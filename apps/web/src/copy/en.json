@@ -1393,14 +1393,14 @@
     "screen": ""
   },
   "album.check_code": {
-    "text": "Three words",
+    "text": "Three words on the phone that asked",
     "status": "draft",
     "where": "Album › Join requests › text",
     "who": "Album members, whenever they open an album's people",
     "screen": ""
   },
   "album.same_words_on_phone": {
-    "text": "Same words on {name}'s phone? Then it's {name}. If not, decline.",
+    "text": "Call {name}, or ask in person: same words on {name}'s phone? Then it's {name}. If not, decline.",
     "status": "draft",
     "where": "Album › Join requests › text",
     "who": "Admins answering requests",
@@ -3318,7 +3318,7 @@
     "screen": ""
   },
   "invite.may_ask_you_for_these": {
-    "text": "{owner} may ask for these three words, to check it's you:",
+    "text": "If {owner} asks, read out these three words so they know it's you:",
     "status": "draft",
     "where": "Invite & join › text",
     "who": "People joining by a link",
@@ -5221,8 +5221,8 @@
     "who": "The person an album was handed to",
     "screen": ""
   },
-  "albums.waiting_for_the_admin": {
-    "text": "Waiting for the album's Admin to accept",
+  "albums.waiting_for_to_accept": {
+    "text": "Waiting for {owner} to accept",
     "status": "draft",
     "where": "Your albums › text",
     "who": "Everyone, every time they open Your albums",

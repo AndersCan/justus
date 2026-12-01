@@ -151,7 +151,7 @@ test("B asks to join A's album by link, A accepts, B sees the photo", async ({ i
 
   const askRow = a.locator("li", { hasText: `wants to join “${ALBUM}”` });
   await expect(askRow).toBeVisible({ timeout: 60_000 });
-  await expect(askRow).toContainText(`Three words ${code}`);
+  await expect(askRow).toContainText(`${words("album.check_code")} ${code}`);
   const oneDay = words("link_kind.1_day");
   await expect(askRow.locator('[data-copy-id="album.asked_with_link"]')).toContainText(oneDay);
   await a.getByRole("button", { name: "Accept, can add photos", exact: true }).click();
@@ -691,11 +691,15 @@ test("B asks by link, A turns off the links: B is told the link no longer works 
   await b.goto("/join");
   await expect(b.getByRole("button", { name: "Link no longer works: Off trip" })).toHaveCount(0);
   await expect(
-    b.getByRole("button", { name: /^Waiting for the album.s Admin to accept: Off trip$/ }),
+    b.getByRole("button", {
+      name: new RegExp(`^${pattern("albums.waiting_for_to_accept").source}: Off trip$`),
+    }),
   ).toBeVisible();
 
   await b
-    .getByRole("button", { name: /^Waiting for the album.s Admin to accept: Off trip$/ })
+    .getByRole("button", {
+      name: new RegExp(`^${pattern("albums.waiting_for_to_accept").source}: Off trip$`),
+    })
     .click();
   await b.getByRole("button", { name: "Cancel request", exact: true }).click();
   await expect(b.getByRole("button", { name: /Off trip/ })).toHaveCount(0);

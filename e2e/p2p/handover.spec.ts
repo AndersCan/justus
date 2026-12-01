@@ -118,12 +118,14 @@ test("Ada hands the album to Ben and leaves; Ben is the Admin, accepts Cy, and C
     await askToJoin(c, link, album);
     const cyDialog = c.getByRole("dialog", { name: pattern("invite.waiting_for_to_let_you_in") });
     // The three words show once the stored ask has them.
-    await expect(cyDialog.locator(".text-lg")).toBeVisible({ timeout: 20_000 });
+    await expect(cyDialog.getByText(/^[a-z]+ [a-z]+ [a-z]+$/)).toBeVisible({ timeout: 20_000 });
     const cyWords = await cyDialog.innerText();
     await c.goto("/sharing");
     await expect(
-      c.getByRole("button", { name: `${words("albums.waiting_for_the_admin")}: ${album}` }),
-      "Cy waits for the album's Admin",
+      c.getByRole("button", {
+        name: `${words("albums.waiting_for_to_accept", { owner: "Ada" })}: ${album}`,
+      }),
+      "Cy waits for Ada",
     ).toBeVisible({ timeout: 20_000 });
     // 60 s: Cy's request travels over the hub to Ada's phone.
     await expect(a.getByText(wants).first()).toBeVisible({ timeout: 60_000 });
@@ -177,6 +179,12 @@ test("Ada hands the album to Ben and leaves; Ben is the Admin, accepts Cy, and C
     await expect(card.getByText(words("album.check_code"))).toBeVisible({ timeout: 60_000 });
     const code = (await card.locator(".text-lg").innerText()).trim();
     expect(cyWords, "Cy's screen shows the words on Ben's card").toContain(code);
+    await expect(
+      c.getByRole("button", {
+        name: `${words("albums.waiting_for_to_accept", { owner: "Ben" })}: ${album}`,
+      }),
+      "Cy's row names Ben once Ada has left",
+    ).toBeVisible({ timeout: 20_000 });
     await card
       .getByRole("button", { name: words("album.accept_as_collaborator"), exact: true })
       .click();
@@ -615,12 +623,18 @@ test("Ada's links sent before she hands the album on: an old link after a handov
     // Cy opens the live link: Ben sees the request with the same three words.
     await askToJoin(c, linkLive, album);
     const cyDialog = c.getByRole("dialog", { name: pattern("invite.waiting_for_to_let_you_in") });
-    await expect(cyDialog.locator(".text-lg")).toBeVisible({ timeout: 20_000 });
+    await expect(cyDialog.getByText(/^[a-z]+ [a-z]+ [a-z]+$/)).toBeVisible({ timeout: 20_000 });
     const cyWords = await cyDialog.innerText();
     // 60 s: Cy's request travels to Ben's phone.
     await expect(card.getByText(words("album.check_code"))).toBeVisible({ timeout: 60_000 });
     const code = (await card.locator(".text-lg").innerText()).trim();
     expect(cyWords, "Cy's screen shows the words on Ben's card").toContain(code);
+    await expect(
+      c.getByRole("button", {
+        name: `${words("albums.waiting_for_to_accept", { owner: "Ben" })}: ${album}`,
+      }),
+      "Cy's row names Ben once Ada has left",
+    ).toBeVisible({ timeout: 20_000 });
     await card
       .getByRole("button", { name: words("album.accept_as_collaborator"), exact: true })
       .click();

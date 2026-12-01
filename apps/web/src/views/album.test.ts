@@ -610,10 +610,10 @@ describe("album join requests", () => {
       { ...ask("b", true, "lamp ocean tiger"), requesterName: "Ben" },
     ]);
     const rows = [...host.querySelectorAll<HTMLElement>('li[data-motion-key^="request:"]')];
-    expect(flat(rows[0]!)).toContain("Three words maple river stone");
-    expect(flat(rows[1]!)).toContain("Three words lamp ocean tiger");
-    expect(flat(rows[0]!)).toContain("Same words on Ben's phone? Then it's Ben. If not, decline.");
-    expect(flat(rows[1]!)).toContain("Same words on Ben's phone? Then it's Ben. If not, decline.");
+    expect(flat(rows[0]!)).toContain("Three words on the phone that asked maple river stone");
+    expect(flat(rows[1]!)).toContain("Three words on the phone that asked lamp ocean tiger");
+    expect(flat(rows[0]!)).toContain(copy("album.same_words_on_phone", { name: "Ben" }));
+    expect(flat(rows[1]!)).toContain(copy("album.same_words_on_phone", { name: "Ben" }));
     expect(rows[0]!.querySelector(".text-lg")?.textContent?.trim()).toBe("maple river stone");
     expect(rows[1]!.querySelector(".text-lg")?.textContent?.trim()).toBe("lamp ocean tiger");
     expect(host.textContent).not.toContain("Not sure who it is?");
@@ -646,8 +646,8 @@ describe("album join requests", () => {
     expect(text).toContain("Dad");
     expect(text).toContain("· Friend");
     expect(text).toContain("Ben");
-    expect(text).toContain("Three words maple river stone");
-    expect(text).not.toContain("· Three words");
+    expect(text).toContain("Three words on the phone that asked maple river stone");
+    expect(text).not.toContain("· Three words on the phone that asked");
     expect(text).not.toContain("Then it's");
     expect(text).not.toContain("wants to join");
     render(requestIdentity(row, html`wants to join Trip`), host);
@@ -733,8 +733,12 @@ describe("album join requests", () => {
     ]);
     await vi.waitFor(() => expect(host.textContent).toContain("Not your friend Dad"));
     const rows = [...host.querySelectorAll<HTMLElement>('li[data-motion-key^="request:"]')];
-    const rowB = rows.find((r) => flat(r).includes("Three words lamp ocean tiger"))!;
-    const rowA = rows.find((r) => flat(r).includes("Three words maple river stone"))!;
+    const rowB = rows.find((r) =>
+      flat(r).includes("Three words on the phone that asked lamp ocean tiger"),
+    )!;
+    const rowA = rows.find((r) =>
+      flat(r).includes("Three words on the phone that asked maple river stone"),
+    )!;
     expect(rowB.textContent).toContain("Not your friend Dad");
     expect(rowA.textContent).not.toContain("Not your friend");
     expect(rowB.textContent).toContain("typed a friend's name.");
@@ -753,7 +757,7 @@ describe("album join requests", () => {
   test("without codes there is no three words text", async () => {
     const host = await show([ask("nils", true)]);
     expect(host.textContent).not.toContain("Three words");
-    expect(host.textContent).not.toContain("Same words");
+    expect(host.textContent).not.toContain("same words");
     expect(host.textContent).not.toContain("Not sure who it is?");
   });
 
@@ -1224,8 +1228,8 @@ describe("album join requests", () => {
     expect(flat(dialog)).toContain("nils");
     expect(flat(dialog)).toContain("ola");
     expect(flat(dialog)).toContain("Asked");
-    expect(flat(dialog)).toContain("Three words maple river stone");
-    expect(flat(dialog)).toContain("Three words lamp ocean tiger");
+    expect(flat(dialog)).toContain("Three words on the phone that asked maple river stone");
+    expect(flat(dialog)).toContain("Three words on the phone that asked lamp ocean tiger");
     expect(flat(dialog)).not.toContain("Then it's");
     expect([...dialog.querySelectorAll(".text-lg")].map((x) => x.textContent?.trim())).toEqual([
       "maple river stone",
