@@ -21,10 +21,10 @@ import {
 
 const ALBUM = "Asleep batch trip";
 const FIRST = "asleep-first.png";
-const PICKED = Array.from(
-  { length: 100 },
-  (_, i) => `asleep-${String(i + 1).padStart(3, "0")}.png`,
-);
+const PICKED = Array.from({ length: 100 }, (_, i) => {
+  const number = String(i + 1).padStart(3, "0");
+  return `asleep-${number}.png`;
+});
 
 test.afterEach(() => resumeAll());
 
@@ -68,14 +68,16 @@ test("the 100 photos Ada adds while Ben's phone sleeps all show on waking, and h
 
   // Sampled inside Ben's page, from before the resume, so a short empty spell is not missed.
   await b.evaluate((emptyText) => {
-    const sample = () => {
+    function sample() {
       const empty = [...document.querySelectorAll("h2")].some(
         (h) => h.textContent.trim() === emptyText,
       );
-      if (empty) window.badSample ??= `Ben's album reads "${emptyText}"`;
-      else if (!document.querySelector("[data-photo-tile]"))
+      if (empty) {
+        window.badSample ??= `Ben's album reads "${emptyText}"`;
+      } else if (!document.querySelector("[data-photo-tile]")) {
         window.badSample ??= "Ben's album has no photo tile";
-    };
+      }
+    }
     sample();
     setInterval(sample, 100);
   }, words("gallery.no_photos_in_this_album"));
