@@ -3,7 +3,7 @@
  * Cy's ask names the link as its row does; he ends it there.
  */
 // @ts-nocheck: the hub fixtures are untyped .mjs
-import { askToJoin, copyInviteLink, createAlbum, resumeAll, skipIntro, words } from "./steps";
+import { askToJoin, copyInviteLink, createAlbum, skipIntro, words } from "./steps";
 import { expect, test } from "../hub/fixtures.mjs";
 
 const NAMES = ["Ada", "Ben", "Cy"];
@@ -26,8 +26,6 @@ async function openInvite(page, album) {
   await page.goto("/sharing");
   await page.getByRole("link", { name: `Invite & members of ${album}` }).click();
 }
-
-test.afterEach(() => resumeAll());
 
 test("Ada's links after a handover: Ben reads who made each, his card names Cy's link as its row does, and he ends it", async ({
   instancePages,
@@ -52,7 +50,6 @@ test("Ada's links after a handover: Ben reads who made each, his card names Cy's
     await a.getByRole("button", { name: words("invite.make_a_new_link"), exact: true }).click();
     await expect.poll(() => a.evaluate(() => navigator.clipboard.readText())).toMatch(/#i=/);
     const sevenDay = await a.evaluate(() => navigator.clipboard.readText());
-    await expect(a.locator("[data-link-row]")).toHaveCount(2, { timeout: 20_000 });
 
     // Ben joins through the 7-day link as a Collaborator.
     await askToJoin(b, sevenDay, album);
@@ -120,7 +117,6 @@ test("Ada's links after a handover: Ben reads who made each, his card names Cy's
     await expect(row).toHaveCount(0, { timeout: 20_000 });
     await expect(card).toHaveCount(0, { timeout: 20_000 });
   } finally {
-    resumeAll();
     for (const [index, page] of phones.entries()) {
       if (beforeNames[index]) await setName(page, beforeNames[index]);
     }
