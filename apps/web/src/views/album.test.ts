@@ -2461,7 +2461,7 @@ describe("album member status", () => {
         ? role.nextElementSibling.textContent?.trim()
         : undefined;
     });
-    expect(lines).toEqual(["2 full photos", "1 full photo, 1 preview"]);
+    expect(lines).toEqual(["2 full photos", "1 full photo, 1 preview", undefined]);
     expect(host.querySelectorAll("[data-member-photos]").length).toBe(2);
   });
 
@@ -2500,6 +2500,7 @@ describe("album member status", () => {
     ] as never);
     await gallery.load();
     expect(kimLine()).toBe("2 full photos");
+    expect(host.querySelector('[data-copy-id="members.preview_means"]')).toBeNull();
   });
 });
 
