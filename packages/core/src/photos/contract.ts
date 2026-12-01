@@ -212,6 +212,7 @@ export const folderSummarySchema = s.object({
   invitedFriends: s.optional(
     s.array(s.object({ identity: s.string, role: s.oneOf("reader", "member") })),
   ),
+  identities: s.optional(s.array(s.object({ key: s.string, identity: s.string }))),
 });
 
 export const askSummarySchema = s.object({

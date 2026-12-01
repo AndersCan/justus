@@ -208,6 +208,49 @@ describe("list", () => {
     expect(owned.invite?.owner, "Trip: list: a given owner is kept").toBe("them");
   });
 
+  it("lists the identity of each other person read, not this phone, the old ones or unread keys", () => {
+    const source: AlbumSummarySource = {
+      ...readerSource({
+        role: "creator",
+        earlier: [{ key: "old", name: "x" }],
+        notice: undefined,
+      }),
+      selfDrive: { key: "share" },
+      memberDrives: new Map([
+        ["a", 1],
+        ["b", 1],
+        ["old", 1],
+      ]),
+      viewers: { v: 1 },
+    };
+    const identities: Record<string, string> = {
+      share: "me",
+      a: "ben",
+      v: "cara",
+      old: "gone",
+    };
+    function listed(options: Parameters<typeof albumSummary>[1]) {
+      return albumSummary(source, options).identities;
+    }
+    expect(
+      {
+        others: listed({ ownIdentity: "me", identityOf: (k) => identities[k] }),
+        notMe: listed({ ownIdentity: "ben", identityOf: (k) => identities[k] }),
+        unread: listed({ ownIdentity: "me", identityOf: () => undefined }),
+        noReader: listed({ ownIdentity: "me" }),
+      },
+      "Trip: list: members and Viewers, no self, old, unread or own identity",
+    ).toEqual({
+      others: [
+        { key: "v", identity: "cara" },
+        { key: "a", identity: "ben" },
+      ],
+      notMe: [{ key: "v", identity: "cara" }],
+      unread: undefined,
+      noReader: undefined,
+    });
+  });
+
   it("a member reports who handed the album to whom; an Admin or a moved album does not", () => {
     const adminChanged = { fromName: "Ada", toName: "Ben" };
     const member = albumSummary(
