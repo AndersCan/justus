@@ -1,7 +1,8 @@
 /**
  * Two real bare instances: Ada lets Ben in to look. Ben asks to add photos while Ada's phone is
  * stopped and his phone has dropped it; once it runs again, her album page shows the ask, she lets
- * him with one tap, and the photo he then adds reaches her. Run: pnpm test:e2e-p2p -g "ask to add"
+ * him with one tap, and the photo he then adds reaches her. She stops him adding photos, he asks
+ * again, and her card comes back. Run: pnpm test:e2e-p2p -g "ask to add"
  */
 // @ts-nocheck: the hub fixtures are untyped .mjs
 import {
@@ -31,7 +32,7 @@ test("ask to add: Ben asks while Ada's phone is stopped, Ada lets him, his photo
   instancePages,
   instances,
 }) => {
-  test.setTimeout(330_000);
+  test.setTimeout(480_000);
   const [a, b] = instancePages;
   const stamp = Date.now().toString(36);
   const album = `Ask to add ${stamp}`;
@@ -105,6 +106,26 @@ test("ask to add: Ben asks while Ada's phone is stopped, Ada lets him, his photo
     const bySam = a.getByRole("button", { name: samName, exact: true });
     // 60 s: Ben's photo crosses the hub to Ada's phone.
     await expect(byBen.or(bySam).locator("img")).toBeAttached({ timeout: 60_000 });
+
+    // Ada stops Ben adding photos: he can ask again, and her card comes back.
+    await a
+      .getByRole("link", { name: /Invite & members/ })
+      .first()
+      .click();
+    await a.getByRole("button", { name: benOrSam("album.make_a_viewer") }).click();
+    await a.getByRole("button", { name: words("album.make_viewer"), exact: true }).click();
+    // 60 s: Ben's new role crosses the hub to his phone.
+    await expect(ask).toBeVisible({ timeout: 60_000 });
+    await expect(askedLine).toHaveCount(0);
+    await a.getByRole("link", { name: "See photos in this album" }).click();
+    await expect(byBen.or(bySam)).toBeVisible();
+    await expect(a.locator("[data-add-ask]"), "the answered ask stays gone").toHaveCount(0);
+    await ask.click();
+    await expect(askedLine).toHaveText(words("gallery.asked_admin", { who: "Ada" }), {
+      timeout: 20_000,
+    });
+    // 60 s: Ada's phone reads the second ask from Ben's.
+    await expect(card).toBeVisible({ timeout: 60_000 });
   } finally {
     resumeAll();
   }

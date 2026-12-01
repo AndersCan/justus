@@ -37,6 +37,16 @@ export async function writeAddAsk(drive: Drive, options: { at: number }): Promis
   }
 }
 
+/** Viewer: takes the ask off the Viewer's own drive; nothing happens when there is none. */
+export async function removeAddAsk(drive: Drive): Promise<AskResult> {
+  try {
+    await drive.del(DRIVE_PATH_ADD_ASK);
+    return [null, undefined];
+  } catch (thrown: unknown) {
+    return [{ reason: thrown instanceof Error ? thrown.message : String(thrown) }, null];
+  }
+}
+
 /** A Viewer's ask from their drive, or undefined when there is none (or it cannot be read yet). Never rejects. */
 export async function readAddAsk(drive: Drive): Promise<{ askedAt: number } | undefined> {
   try {
