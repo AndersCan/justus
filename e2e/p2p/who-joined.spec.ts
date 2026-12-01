@@ -22,13 +22,14 @@ import {
 } from "./steps";
 
 const ALBUM = "Summer joined";
+const ALL_ALBUM = "Summer on All";
 const FILE = "joined-ada.png";
 
-async function letIn(a, joiner, button) {
+async function letIn(a, joiner, button, album = ALBUM) {
   const link = await copyInviteLink(a);
-  await askToJoin(joiner, link, ALBUM);
+  await askToJoin(joiner, link, album);
   // 60 s: the join request travels over the hub to Ada's phone.
-  await expect(a.getByText(`wants to join “${ALBUM}”`)).toBeVisible({ timeout: 60_000 });
+  await expect(a.getByText(`wants to join “${album}”`)).toBeVisible({ timeout: 60_000 });
   await a.getByRole("button", { name: button, exact: true }).click();
   await a.getByRole("link", { name: "See photos in this album" }).click();
   // 60 s: the album syncs to the joiner after Ada accepts.
@@ -116,4 +117,36 @@ test("Ben gets Cy's photos and reads that Cy joined Summer in place of his own l
   } finally {
     resumeAll();
   }
+});
+
+test("Dee reads that Cy joined Summer on Photos > All, and Dismiss there clears the album page too", async ({
+  instancePages,
+}) => {
+  test.setTimeout(240_000);
+  const [a, d, c] = instancePages;
+  await skipIntro([a, d, c]);
+  await setName(a, "Ada");
+  await setName(d, "Dee");
+  await setName(c, "Cy");
+  await createAlbum(a, ALL_ALBUM, "joined-all-ada.png", 91);
+  await letIn(a, d, "Accept, can only look", ALL_ALBUM);
+  const albumPage = new URL(d.url()).pathname;
+  const onAll = (page) =>
+    page.getByRole("status").filter({
+      hasText: words("notices.joined_album_named", { name: "Cy", albumName: ALL_ALBUM }),
+    });
+  await d.goto("/");
+  await letIn(a, c, "Accept, can add photos", ALL_ALBUM);
+  // 90 s: Dee's phone hears of Cy from Ada's lists; nothing but All is open on it.
+  await expect(onAll(d)).toBeVisible({ timeout: 90_000 });
+  const dismiss = d.getByRole("button", {
+    name: words("albums.dismiss_notice_about", { name: ALL_ALBUM }),
+  });
+  await dismiss.click();
+  await expect(onAll(d)).toHaveCount(0);
+  await d.goto(albumPage);
+  await expect(d.getByRole("heading", { name: ALL_ALBUM })).toBeVisible();
+  await expect(
+    d.getByRole("status").filter({ hasText: words("notices.joined_this_album", { name: "Cy" }) }),
+  ).toHaveCount(0);
 });

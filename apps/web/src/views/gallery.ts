@@ -62,7 +62,13 @@ import {
 import { ownerShown } from "../utils/invite-link";
 import { joinActor, joinedNow } from "../machines/sharing/join-request";
 import { stillToDropLine } from "./still-to-drop";
-import { adminChangedNotice, joinedNotice, whoJoinedNotice, whoLeftNotice } from "./notices";
+import {
+  adminChangedNotice,
+  joinedNotice,
+  whoJoinedNotice,
+  whoJoinedNotices,
+  whoLeftNotice,
+} from "./notices";
 import { adminName, inviteRow, knownAdminName, waitingForAdmin } from "./invite";
 import { pendingAsks } from "./albums";
 import { openLightbox } from "./lightbox";
@@ -1106,6 +1112,7 @@ function photosBody(page: PhotosPage, scope: PhotoScope) {
     >
       ${dropOverlay(page, scope)} ${pageHeader(page, scope.kind)} ${waitingForAdmin()}
       ${scope.kind !== "album" ? pendingAsks() : null}
+      ${scope.kind === "all" ? whoJoinedNotices(page.folders, !page.foldersSettled) : null}
       ${
         scope.kind === "album"
           ? album
