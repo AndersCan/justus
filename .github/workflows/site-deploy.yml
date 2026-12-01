@@ -26,7 +26,7 @@ jobs:
     timeout-minutes: 10
     environment:
       name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
+      url: ${{ steps.retry.outputs.page_url || steps.deployment.outputs.page_url }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
@@ -50,25 +50,23 @@ jobs:
           path: out
 
       # GitHub can list the uploaded artifact a few seconds late; deploy-pages
-      # fails with "Found 0 artifact(s)" if it looks first.
-      - name: Wait until the artifact is listed
-        run: |
-          for i in $(seq 1 30); do
-            n=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts" --jq '[.artifacts[] | select(.name == "github-pages")] | length')
-            [ "$n" -gt 0 ] && exit 0
-            sleep 2
-          done
-          echo "github-pages artifact not listed after 60 s"
-          exit 1
-        env:
-          GH_TOKEN: ${{ github.token }}
-
+      # fails with "Found 0 artifact(s)" if it looks first. Look once more.
       - name: Deploy to GitHub Pages
         id: deployment
+        continue-on-error: true
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
+
+      - name: Wait before the second deploy
+        if: steps.deployment.outcome == 'failure'
+        run: sleep 30
+
+      - name: Deploy to GitHub Pages (second try)
+        id: retry
+        if: steps.deployment.outcome == 'failure'
         uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
 
       - name: Comment the previews
         run: node scripts/site-previews.mjs comment site-previews.json "$SITE_URL"
         env:
           GH_TOKEN: ${{ github.token }}
-          SITE_URL: ${{ steps.deployment.outputs.page_url }}
+          SITE_URL: ${{ steps.retry.outputs.page_url || steps.deployment.outputs.page_url }}
