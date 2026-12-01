@@ -40,7 +40,8 @@ import {
 } from "../utils/holders";
 import { photosInScope } from "../utils/photo-scope";
 import { formatRelative, linkMadeText } from "../utils/time";
-import { linkKindOf, type ValidFor } from "../machines/sharing/invite-link-machine";
+import { linkKindOf } from "../machines/sharing/invite-link-machine";
+import { linkName } from "../utils/link-name";
 import { memberBadge } from "./avatar";
 import { roleLabel } from "./albums";
 import { confirmAction } from "./confirm";
@@ -756,24 +757,11 @@ function inviteAccept(request: InviteRequest, options: InviteAcceptOptions) {
   </button>`;
 }
 
-/** A link's kind as it reads before "link": "the 1-day link". */
-const LINK_KIND_WORD: Record<ValidFor, string> = {
-  "10m": copy("link_kind.10_minute"),
-  "1h": copy("link_kind.1_hour"),
-  "1d": copy("link_kind.1_day"),
-  "7d": copy("link_kind.7_day"),
-};
-
 /** "Asked 5 min ago", with which of the album's links it came through and when it was made, when the phone could tell. */
 function askedLine(r: PeopleVm["requests"][number]): TemplateResult {
   const when = formatRelative(r.requestedAt);
-  const kind = r.link ? linkKindOf(r.link) : undefined;
-  if (!r.link || !kind) return t("album.asked", { when });
-  return t("album.asked_with_link", {
-    when,
-    kind: LINK_KIND_WORD[kind],
-    made: linkMadeText(r.link.madeAt),
-  });
+  if (!r.link || !linkKindOf(r.link)) return t("album.asked", { when });
+  return t("album.asked_with_link", { when, link: linkName(r.link) });
 }
 
 /** "You removed Bo this morning", or "Ada removed Bo on 12 Nov" when an earlier Admin did it. */

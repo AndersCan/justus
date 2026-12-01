@@ -1,7 +1,7 @@
 import { html } from "lit-html";
 import { live } from "lit-html/directives/live.js";
 import { repeat } from "lit-html/directives/repeat.js";
-import type { FolderSummary, InvitedFriend, SyncStatus } from "@justus/core";
+import type { FolderSummary, InvitedFriend, InviteLinkSummary, SyncStatus } from "@justus/core";
 import { watch } from "@mantaq/lit";
 import { join, joinActor, joinViewOf } from "../machines/sharing/join-request";
 import { people } from "../machines/people-machine";
@@ -11,6 +11,7 @@ import { syncActor } from "../machines/sync-machine";
 import { buildInviteLink, ownerShown } from "../utils/invite-link";
 import { qrPath } from "../utils/qr";
 import { linkEndText } from "../utils/time";
+import { linkName } from "../utils/link-name";
 import {
   inviteLink,
   inviteLinkActor,
@@ -179,11 +180,11 @@ function linkList(
   folder: FolderSummary,
   myName: string,
   view: InviteLinkView,
-  live: { endsAt: number }[],
+  live: InviteLinkSummary[],
   now: number,
 ) {
   if (live.length === 0) return null;
-  return html`<h3 class="ui-label mb-1">${t("invite.links_you_sent")}</h3>
+  return html`<h3 class="ui-label mb-1">${t("invite.live_invite_links")}</h3>
     <ul class="mb-4 divide-y divide-line">
       ${repeat(
         live,
@@ -195,7 +196,10 @@ function linkList(
             data-link-row
             data-ends-at=${l.endsAt}
           >
-            <span class="min-w-0 text-sm text-fg">${t("invite.works_until", { end })}</span>
+            <span class="min-w-0 text-sm text-fg">
+              <span class="block">${linkName(l, now)}</span>
+              ${t("invite.works_until", { end })}
+            </span>
             <span class="flex shrink-0 gap-2">
               <button
                 class="ui-btn-ghost"

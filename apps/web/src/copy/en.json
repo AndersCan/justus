@@ -1379,7 +1379,7 @@
     "screen": ""
   },
   "album.asked_with_link": {
-    "text": "Asked {when} with the {kind} link made {made}",
+    "text": "Asked {when} with the {link}",
     "status": "draft",
     "where": "Album › Invite & members › request card and Accept all sheet",
     "who": "The Admin, on a request that came through one of the album's links",
@@ -3429,11 +3429,32 @@
     "who": "Admins sending invites; people joining by a link",
     "screen": "album"
   },
-  "invite.links_you_sent": {
-    "text": "Links you sent",
+  "invite.live_invite_links": {
+    "text": "Live invite links",
     "status": "draft",
-    "where": "Invite & join › text",
-    "who": "Admins sending invites",
+    "where": "Invite & join › heading over the link rows",
+    "who": "The Admin, over the album's live links",
+    "screen": "album"
+  },
+  "invite.link_you_made": {
+    "text": "{kind} link you made {made}",
+    "status": "draft",
+    "where": "Invite & join › link rows; Album › Invite & members › request card",
+    "who": "The Admin, on the album's live links and the requests that came through them",
+    "screen": "album"
+  },
+  "invite.link_made_by": {
+    "text": "{kind} link {by} made {made}",
+    "status": "draft",
+    "where": "Invite & join › link rows; Album › Invite & members › request card",
+    "who": "The Admin, on the album's live links and the requests that came through them",
+    "screen": "album"
+  },
+  "invite.link_made": {
+    "text": "Link {by} made {made}",
+    "status": "draft",
+    "where": "Invite & join › a link row of an unusual length",
+    "who": "The Admin, on the album's live links",
     "screen": "album"
   },
   "invite.works_until": {
@@ -4118,8 +4139,8 @@
   "photo_holders.you_in_a_sentence": {
     "text": "you",
     "status": "draft",
-    "where": "Photo viewer › Who has this photo › text",
-    "who": "People who tap the photo's holders",
+    "where": "Photo viewer › Who has this photo › text; Invite & join › a link row of an unusual length",
+    "who": "People who tap the photo's holders; the Admin, on the album's live links",
     "screen": ""
   },
   "photo_holders.a_phone_says_what_it": {
