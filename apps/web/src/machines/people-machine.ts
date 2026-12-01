@@ -301,7 +301,7 @@ export const peopleMachine = machine("people", {
             return { state: lettingViewerAddPhotos };
           },
         });
-        /** The sheet is opened while the album page's change is still saving, so it stays open once saved. */
+        /** The sheet is opened while a change that belongs to the album page is still saving, so it stays open once saved. */
         m.on(lettingViewerAddPhotos, {
           event: openSheet,
           handler: (_e, opts) => {
@@ -310,6 +310,19 @@ export const peopleMachine = machine("people", {
             const { closedSheet: _closed, ...fromSheet } = pending;
             opts.context.set({ pending: fromSheet, error: null, qrShown: false });
             return { emit: [sheetOpened.create()] };
+          },
+        });
+        /** The sheet is closed while a Viewer is still being let add photos, so the result is told on the album page. */
+        m.on(lettingViewerAddPhotos, {
+          event: closeSheet,
+          handler: (_e, opts) => {
+            const { pending, ...rest } = opts.context.get();
+            opts.context.set({
+              ...rest,
+              pending: pending && { ...pending, closedSheet: true },
+              qrShown: false,
+            });
+            return {};
           },
         });
         /** The person asks for the invite QR code while an invite is being taken back; it stays up until the sheet closes. */

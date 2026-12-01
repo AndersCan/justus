@@ -156,6 +156,35 @@ describe("letting a Viewer add photos from the album page", () => {
     expect(t.outputs.at(-1)).toMatchObject({ payload: { name: "Ben" } });
   });
 
+  test("a sheet opened and closed again while saving: a failure is still told on the album page", async () => {
+    const t = fromClosedSheet();
+    t.send("OPEN");
+    t.send("CLOSE");
+    t.answer([new Error("disk full"), null]);
+    await settles(t.actor, "peopleSheetClosed");
+    expect(t.outputs.at(-1)).toMatchObject({
+      type: "ALBUM_PAGE_LET_FAILED",
+      payload: { folderId: "f1", name: "Ben" },
+    });
+  });
+
+  test("a Sharing row's change, with the sheet closed while it saves: a failure is told on the album page", async () => {
+    const t = fromClosedSheet();
+    t.answer([null, { ok: true }]);
+    await settles(t.actor, "peopleSheetClosed");
+    t.send("OPEN");
+    t.ask();
+    t.send("SHOW_QR");
+    t.send("CLOSE");
+    expect(t.actor.snapshot().context).toMatchObject({ qrShown: false });
+    t.answer([new Error("disk full"), null]);
+    await settles(t.actor, "peopleSheetClosed");
+    expect(t.outputs.at(-1)).toMatchObject({
+      type: "ALBUM_PAGE_LET_FAILED",
+      payload: { folderId: "f1", name: "Ben" },
+    });
+  });
+
   test("OPEN while the open sheet's own change saves does nothing", async () => {
     const t = fromClosedSheet();
     t.send("OPEN");
