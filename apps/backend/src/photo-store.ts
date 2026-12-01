@@ -3230,7 +3230,8 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     try {
       const { length, peers } = drive.stats();
       const before = rt.indexFetches.get(key);
-      if (peers === 0 || before === "running" || before === length) return;
+      const handled = before === "running" || before === length;
+      if (peers === 0 || handled) return;
       rt.indexFetches.set(key, "running");
       if ((await drive.fetchIndex({ timeoutMs: INDEX_FETCH_MS })) !== "fetched") {
         rt.indexFetches.delete(key);
