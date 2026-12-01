@@ -152,34 +152,54 @@ describe("a drive whose file index is not all on this phone", () => {
     });
   });
 
-  it("starts no second fetch while one runs, even once the drive is longer", async () => {
+  it("tells nothing when the fetch times out, and asks again on a later list", async () => {
     const t = await benSawOnePhoto();
     await t.adaAddsUnseen("two.jpg");
-    t.index.answer = () => new Promise<Answer>(() => {});
-    await t.names();
-    await t.adaAddsUnseen("three.jpg");
+    t.index.answer = async () => "timedOut";
 
     await t.names();
     await settle();
+    const pushes = t.adds().length;
+    await t.names();
+    await settle();
 
-    expect(t.index.calls.length).toBe(1);
+    expect({ pushes, calls: t.index.calls.length }).toEqual({ pushes: 0, calls: 2 });
   });
 
-  for (const answer of ["nothing", "timedOut"] as const) {
-    it(`tells nothing when the fetch answers "${answer}", and asks again on a later list`, async () => {
-      const t = await benSawOnePhoto();
-      await t.adaAddsUnseen("two.jpg");
-      t.index.answer = async () => answer;
+  it("tells the screen once when the index came by itself after the list failed, while another drive was still being listed", async () => {
+    const t = await benSawOnePhoto();
+    await t.adaAddsUnseen("two.jpg");
+    t.index.answer = async () => {
+      t.index.cut = false;
+      return "nothing";
+    };
 
-      await t.names();
-      await settle();
-      const pushes = t.adds().length;
-      await t.names();
-      await settle();
+    const first = await t.names();
+    await until(() => t.adds().length > 0);
+    await settle();
 
-      expect({ pushes, calls: t.index.calls.length }).toEqual({ pushes: 0, calls: 2 });
+    expect({ first, pushes: t.adds(), after: await t.names() }).toEqual({
+      first: ["one.jpg"],
+      pushes: [{ cause: "add", folderId: t.albumAtBen, memberKey: t.adaKey }],
+      after: ["one.jpg", "two.jpg"],
     });
-  }
+  });
+
+  it("tells the screen once for a length when the index is all here and the list keeps failing", async () => {
+    const t = await benSawOnePhoto();
+    await t.adaAddsUnseen("two.jpg");
+    t.index.answer = async () => "nothing";
+
+    await t.names();
+    await until(() => t.adds().length > 0);
+    await t.names();
+    await settle();
+
+    expect({ pushes: t.adds().length, calls: t.index.calls.length }).toEqual({
+      pushes: 1,
+      calls: 1,
+    });
+  });
 
   it("logs a fetch that fails, tells nothing, and asks again on a later list", async () => {
     const t = await benSawOnePhoto();

@@ -3233,7 +3233,8 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       const handled = before === "running" || before === length;
       if (peers === 0 || handled) return;
       rt.indexFetches.set(key, "running");
-      if ((await drive.fetchIndex({ timeoutMs: INDEX_FETCH_MS })) !== "fetched") {
+      // "nothing" also tells: the index may have arrived since the list that failed.
+      if ((await drive.fetchIndex({ timeoutMs: INDEX_FETCH_MS })) === "timedOut") {
         rt.indexFetches.delete(key);
         return;
       }
