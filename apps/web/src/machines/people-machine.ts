@@ -33,7 +33,7 @@ const showingPeople = state("showingPeople")();
 const removingMember = state("removingMember")();
 /** Removing the member failed; the sheet stays open, says why, and the member stays in the album. */
 const couldNotRemoveMember = state("couldNotRemoveMember")();
-/** Saving that the Viewer can add photos; the sheet's buttons wait. */
+/** Saving that the Viewer can add photos; the buttons that change members wait. */
 const lettingViewerAddPhotos = state("lettingViewerAddPhotos")();
 /** It could not be saved; the person stays a Viewer and the sheet says why. */
 const couldNotLetViewerAddPhotos = state("couldNotLetViewerAddPhotos")();
@@ -60,6 +60,7 @@ const removeFailed = event("REMOVE_FAILED")<{ message: string }>();
 const letViewerAddPhotos = event("LET_VIEWER_ADD_PHOTOS")<{
   folderId: string;
   memberKey: string;
+  name?: string;
 }>();
 /** The Viewer can add photos now. */
 const viewerCanAddPhotos = event("VIEWER_CAN_ADD_PHOTOS")();
@@ -91,7 +92,10 @@ const showQr = event("SHOW_QR")();
 const sheetOpened = event("SHEET_OPENED")();
 
 /** The Viewer can add photos now; the view tells the Admin. */
-const viewerLetAddPhotos = event("VIEWER_LET_ADD_PHOTOS")<{ memberKey: string }>();
+const viewerLetAddPhotos = event("VIEWER_LET_ADD_PHOTOS")<{ name: string }>();
+
+/** Letting a Viewer add photos from the album page failed; the view tells the Admin there. */
+const albumPageLetFailed = event("ALBUM_PAGE_LET_FAILED")<{ folderId: string; name: string }>();
 
 /** The Collaborator is a Viewer now; the view tells the Admin. */
 const memberMadeViewer = event("MEMBER_MADE_VIEWER")<{ memberKey: string }>();
@@ -103,7 +107,7 @@ const memberRemoved = event("MEMBER_REMOVED")<{ memberKey: string }>();
 const inviteWithdrawn = event("INVITE_WITHDRAWN")<{ name: string }>();
 
 type PeopleContext = {
-  pending: { folderId: string; memberKey: string; name?: string } | null;
+  pending: { folderId: string; memberKey: string; name?: string; closedSheet?: true } | null;
   error: string | null;
   qrShown: boolean;
 };
@@ -118,6 +122,17 @@ function isAlreadyEnrolled(err: unknown) {
 /** The friend's invite is already gone, so there is nothing left to take back. */
 function isOfferGone(err: unknown) {
   return (err as { code?: string } | null)?.code === "justus.photos/offer-gone";
+}
+
+/** A change to the album's members or invites is being saved. */
+export function peopleBusy(s: Snapshot<PeopleContext>): boolean {
+  const state = nameOf(s);
+  return (
+    state === "removingMember" ||
+    state === "lettingViewerAddPhotos" ||
+    state === "makingViewer" ||
+    state === "takingBackInvite"
+  );
 }
 
 /** The People sheet view model as a pure function of the actor snapshot and
@@ -136,11 +151,7 @@ export function peopleViewModel(
   return {
     ...buildPeople(deps.status, deps.requests, deps.friends, deps.presence),
     open: state !== "peopleSheetClosed",
-    busy:
-      state === "removingMember" ||
-      state === "lettingViewerAddPhotos" ||
-      state === "makingViewer" ||
-      state === "takingBackInvite",
+    busy: peopleBusy(s),
     qrShown: s.context.qrShown,
     error:
       fatalErrorOf(s)?.message ?? (state === "couldNotTakeBackInvite" ? null : s.context.error),
@@ -180,7 +191,14 @@ export const peopleMachine = machine("people", {
         inviteTakenBack,
         takeBackFailed,
       ],
-      outputs: [sheetOpened, viewerLetAddPhotos, memberMadeViewer, memberRemoved, inviteWithdrawn],
+      outputs: [
+        sheetOpened,
+        viewerLetAddPhotos,
+        albumPageLetFailed,
+        memberMadeViewer,
+        memberRemoved,
+        inviteWithdrawn,
+      ],
       states: [
         peopleSheetClosed,
         showingPeople,
@@ -273,6 +291,40 @@ export const peopleMachine = machine("people", {
             },
           });
         }
+        /** The Admin lets a Viewer who asked add photos from the album page; the sheet stays closed. */
+        m.on(peopleSheetClosed, {
+          event: letViewerAddPhotos,
+          to: [lettingViewerAddPhotos],
+          handler: (e, opts) => {
+            const pending = { ...e.payload, closedSheet: true as const };
+            opts.context.set({ ...opts.context.get(), pending, error: null });
+            return { state: lettingViewerAddPhotos };
+          },
+        });
+        /** The sheet is opened while a change that belongs to the album page is still saving, so it stays open once saved. */
+        m.on(lettingViewerAddPhotos, {
+          event: openSheet,
+          handler: (_e, opts) => {
+            const pending = opts.context.get().pending;
+            if (!pending?.closedSheet) return {};
+            const { closedSheet: _closed, ...fromSheet } = pending;
+            opts.context.set({ pending: fromSheet, error: null, qrShown: false });
+            return { emit: [sheetOpened.create()] };
+          },
+        });
+        /** The sheet is closed while a Viewer is still being let add photos, so the result is told on the album page. */
+        m.on(lettingViewerAddPhotos, {
+          event: closeSheet,
+          handler: (_e, opts) => {
+            const { pending, ...rest } = opts.context.get();
+            opts.context.set({
+              ...rest,
+              pending: pending && { ...pending, closedSheet: true },
+              qrShown: false,
+            });
+            return {};
+          },
+        });
         /** The person asks for the invite QR code while an invite is being taken back; it stays up until the sheet closes. */
         m.on(takingBackInvite, {
           event: showQr,
@@ -415,21 +467,33 @@ export const peopleMachine = machine("people", {
             })();
           },
         });
-        /** The Viewer can add photos and the sheet shows the updated list. */
+        /** The Viewer can add photos. The open sheet shows the updated list; a closed one stays closed. */
         m.on(lettingViewerAddPhotos, {
           event: viewerCanAddPhotos,
-          to: [showingPeople],
+          to: [showingPeople, peopleSheetClosed],
           handler: (_e, opts) => {
-            const memberKey = opts.context.get().pending?.memberKey ?? "";
+            const pending = opts.context.get().pending;
             opts.context.set({ ...opts.context.get(), pending: null, error: null });
-            return { state: showingPeople, emit: [viewerLetAddPhotos.create({ memberKey })] };
+            return {
+              state: pending?.closedSheet ? peopleSheetClosed : showingPeople,
+              emit: [viewerLetAddPhotos.create({ name: pending?.name ?? "" })],
+            };
           },
         });
-        /** Saving failed: the sheet stays open and says why, and the person stays a Viewer. */
+        /** Saving failed and the person stays a Viewer. The open sheet says why; from the album page, with the sheet closed, the view is told. */
         m.on(lettingViewerAddPhotos, {
           event: letViewerAddFailed,
-          to: [couldNotLetViewerAddPhotos],
+          to: [couldNotLetViewerAddPhotos, peopleSheetClosed],
           handler: (e, opts) => {
+            const pending = opts.context.get().pending;
+            if (pending?.closedSheet) {
+              opts.context.set({ ...opts.context.get(), pending: null, error: null });
+              const { folderId, name = "" } = pending;
+              return {
+                state: peopleSheetClosed,
+                emit: [albumPageLetFailed.create({ folderId, name })],
+              };
+            }
             opts.context.set({ ...opts.context.get(), pending: null, error: e.payload.message });
             return { state: couldNotLetViewerAddPhotos };
           },
@@ -505,6 +569,6 @@ export const people = {
     peopleActor.send(takeBackInvite.create({ folderId, identity, name })),
   remove: (folderId: string, memberKey: string) =>
     peopleActor.send(removeMember.create({ folderId, memberKey })),
-  letViewerAddPhotos: (folderId: string, memberKey: string) =>
-    peopleActor.send(letViewerAddPhotos.create({ folderId, memberKey })),
+  letViewerAddPhotos: (folderId: string, memberKey: string, name?: string) =>
+    peopleActor.send(letViewerAddPhotos.create({ folderId, memberKey, name })),
 };

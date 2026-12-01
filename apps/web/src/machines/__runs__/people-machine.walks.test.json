@@ -39,6 +39,26 @@
           }
         }
       ]
+    },
+    {
+      "name": "The Admin lets a Viewer add photos from the album page",
+      "end": "peopleSheetClosed",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "LET_VIEWER_ADD_PHOTOS",
+          "payload": {
+            "folderId": "trip",
+            "memberKey": "ben",
+            "name": "Ben"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "VIEWER_CAN_ADD_PHOTOS",
+          "payload": {}
+        }
+      ]
     }
   ]
 }

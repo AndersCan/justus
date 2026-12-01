@@ -19,3 +19,16 @@ test("Anna opens People, removes Nils, takes back invite to Kim", async () => {
   await actor.settled();
   expect(actor.state.name).toBe("showingPeople");
 });
+
+test("The Admin lets a Viewer add photos from the album page", async () => {
+  const actor = make.create({
+    gateway: { makeMember: () => new Promise<never>(() => {}) } as never,
+  });
+  actor.send({
+    type: "LET_VIEWER_ADD_PHOTOS",
+    payload: { folderId: "trip", memberKey: "ben", name: "Ben" },
+  });
+  actor.inject({ type: "VIEWER_CAN_ADD_PHOTOS" });
+  await actor.settled();
+  expect(actor.state.name).toBe("peopleSheetClosed");
+});

@@ -144,6 +144,17 @@ export function shownName(
   return friendName ?? (m.name || copy("people.unknown_device"));
 }
 
+/** The Viewers asking to add photos, in member order, for the Admin to answer. */
+export function addAsksOf(
+  status: SyncStatus,
+  friends: Readonly<Record<string, string>>,
+): { key: string; name: string }[] {
+  if (status.folder.role !== "creator") return [];
+  return status.members
+    .filter((m) => m.viewer && m.askedToAdd !== undefined)
+    .map((m) => ({ key: m.key, name: shownName(m, friends) }));
+}
+
 /** View-model for the People sheet. The first member the
  * backend reports is this device, which always counts as connected. */
 export function buildPeople(

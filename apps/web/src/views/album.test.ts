@@ -1495,6 +1495,12 @@ describe("album viewer rows", () => {
     await vi.waitFor(() => expect(toast).toHaveBeenCalledWith("Kimmy can add photos now"));
   });
 
+  test("a let with no name says They can add photos now", async () => {
+    people.open();
+    people.letViewerAddPhotos("f1", "k1");
+    await vi.waitFor(() => expect(toast).toHaveBeenCalledWith("They can add photos now"));
+  });
+
   test("the Admin removes a Collaborator and gets a toast naming them", async () => {
     vi.mocked(gateway.removeMember).mockResolvedValue([null, { ok: true }] as any);
     vi.mocked(confirmAction).mockResolvedValueOnce(true);
