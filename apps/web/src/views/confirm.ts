@@ -1,4 +1,4 @@
-import { html, render } from "lit-html";
+import { html, nothing, render } from "lit-html";
 
 import { button } from "#design/components/button.ts";
 
@@ -18,18 +18,34 @@ type ConfirmOptions = {
   tone?: "danger" | "accent";
 };
 
+/** Like confirmAction, plus a box that starts unticked; `checked` is the box when the confirm button was pressed. */
+export function confirmWithCheckbox(
+  options: ConfirmOptions & { checkboxLabel: string; checkboxHint: string },
+): Promise<{ ok: boolean; checked: boolean }> {
+  return openConfirm(options);
+}
+
 export function confirmAction(options: ConfirmOptions): Promise<boolean> {
+  return openConfirm(options).then((answer) => answer.ok);
+}
+
+function openConfirm(
+  options: ConfirmOptions & { checkboxLabel?: string; checkboxHint?: string },
+): Promise<{ ok: boolean; checked: boolean }> {
   return new Promise((resolve) => {
     const host = document.createElement("div");
     const detailId = `confirm-detail-${++detailIds}`;
+    const hintId = `${detailId}-hint`;
     document.body.appendChild(host);
     const previouslyFocused =
       document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    let result = false;
+    let ok = false;
+    let checked = false;
     const dialog = () =>
       host.querySelector("wa-dialog") as (HTMLElement & { open: boolean }) | null;
     const finish = (value: boolean) => {
-      result = value;
+      ok = value;
+      checked = value && host.querySelector("input")?.checked === true;
       const el = dialog();
       if (el) el.open = false;
     };
@@ -38,8 +54,19 @@ export function confirmAction(options: ConfirmOptions): Promise<boolean> {
       render(null, host);
       host.remove();
       previouslyFocused?.focus();
-      resolve(result);
+      resolve({ ok, checked });
     };
+    const checkbox = options.checkboxLabel
+      ? html`<label class="mt-3 flex cursor-pointer items-start gap-2 text-sm font-medium text-fg">
+            <input
+              class="mt-0.5 h-5 w-5 shrink-0"
+              type="checkbox"
+              aria-describedby=${hintId}
+            />
+            <span class="min-w-0 break-words">${options.checkboxLabel}</span>
+          </label>
+          <p id=${hintId} class="mt-1 pl-7 text-xs text-muted">${options.checkboxHint}</p>`
+      : nothing;
     const confirmVariant = options.tone === "danger" ? "danger" : "primary";
     // without-header: the built-in close X loads a data: icon,
     // which the CSP blocks. Keep, Escape and a tap outside all close it.
@@ -54,6 +81,7 @@ export function confirmAction(options: ConfirmOptions): Promise<boolean> {
         >
           <h3 class="break-words text-base font-semibold text-fg">${options.title}</h3>
           ${options.detail ? html`<p id=${detailId} class="text-sm text-muted">${options.detail}</p>` : null}
+          ${checkbox}
           <div slot="footer" class="flex flex-wrap justify-end gap-2">
             ${button({
               label: options.cancelLabel ?? copy("confirm.keep"),

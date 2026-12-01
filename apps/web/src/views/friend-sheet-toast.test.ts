@@ -35,4 +35,25 @@ describe("friend sheet toasts", () => {
     await setup([{ message: "boom" }, null]);
     expect(hoisted.toast).toHaveBeenCalledWith("Couldn't remove Ben. Try again.");
   });
+
+  test("the toast names the albums the friend was taken out of", async () => {
+    const { friendRemovedText } = await import("./friend-sheet");
+    expect(friendRemovedText({ name: "Ben", albums: ["Summer", "Winter"] })).toBe(
+      "Removed Ben from friends and from Summer and Winter.",
+    );
+  });
+
+  test("a failed album is named after the ones that worked", async () => {
+    const { friendRemovedText } = await import("./friend-sheet");
+    expect(friendRemovedText({ name: "Ben", albums: ["Summer"], failed: ["Winter"] })).toBe(
+      "Removed Ben from friends and from Summer. Couldn't remove Ben from Winter.",
+    );
+  });
+
+  test("when every album failed the friend is still said to be removed", async () => {
+    const { friendRemovedText } = await import("./friend-sheet");
+    expect(friendRemovedText({ name: "Ben", albums: [], failed: ["Winter"] })).toBe(
+      "Removed Ben from friends. Couldn't remove Ben from Winter.",
+    );
+  });
 });

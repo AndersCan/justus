@@ -1,4 +1,5 @@
-import { html } from "lit-html";
+import { html, nothing } from "lit-html";
+import type { FolderSummary } from "@justus/core";
 import { watch } from "@mantaq/lit";
 import { repeat } from "lit-html/directives/repeat.js";
 import { folders, foldersActor, foldersViewModel } from "../machines/folders-machine";
@@ -11,8 +12,11 @@ import { errorBanner } from "./error-banner";
 import { logsPanel } from "./logs";
 import { appLockSection, refreshAppLock } from "./app-lock";
 import { densitySetting, themeSetting } from "./theme-toggle";
-import { friends, friendsActor, savedFriends } from "../machines/friends-machine";
-import { confirmAction } from "./confirm";
+import { albumsChanging, friends, friendsActor, savedFriends } from "../machines/friends-machine";
+import { confirmAction, confirmWithCheckbox } from "./confirm";
+import { albumsWithFriend, type FriendAlbum } from "../utils/friend-albums";
+import { nameList } from "../utils/people";
+import { gateway } from "../gateway";
 import { friendSheetView, rememberFocus } from "./friend-sheet";
 import { toast } from "./toast";
 
@@ -115,27 +119,77 @@ function helpSection() {
   </a>`;
 }
 
-async function removeFriend(identity: string, name: string, remove: (identity: string) => void) {
-  const ok = await confirmAction({
+interface RemoveFriendOptions {
+  identity: string;
+  name: string;
+  remove: (identity: string, albums?: FriendAlbum[]) => void;
+  readAlbums: () => Promise<FriendAlbum[]>;
+}
+
+/** The albums this phone runs with the friend in them, read now; none when the read fails. */
+async function readFriendAlbums(identity: string): Promise<FriendAlbum[]> {
+  const [, result] = await gateway.folders();
+  const reply = result as { folders?: FolderSummary[]; archived?: FolderSummary[] } | undefined;
+  return albumsWithFriend({
+    albums: [...(reply?.folders ?? []), ...(reply?.archived ?? [])],
+    identity,
+  });
+}
+
+let readingAlbums = false;
+
+async function removeFriend(options: RemoveFriendOptions) {
+  const { identity, name, remove } = options;
+  // A second tap while the albums are read would open a second dialog.
+  if (readingAlbums) return;
+  readingAlbums = true;
+  const albums = await options.readAlbums();
+  readingAlbums = false;
+  if (albums.length === 0) {
+    const ok = await confirmAction({
+      title: copy("settings_friends.confirm_title", { name }),
+      detail: copy("settings_friends.confirm_detail", { name }),
+      confirmLabel: copy("settings_friends.remove"),
+      tone: "danger",
+    });
+    if (ok) remove(identity);
+    return;
+  }
+  const albumNames = nameList(albums.map((album) => album.name));
+  const answer = await confirmWithCheckbox({
     title: copy("settings_friends.confirm_title", { name }),
-    detail: copy("settings_friends.confirm_detail", { name }),
+    detail: copy("settings_friends.confirm_detail_shared", { name }),
     confirmLabel: copy("settings_friends.remove"),
     tone: "danger",
+    checkboxLabel: copy("settings_friends.also_remove", { name, albums: albumNames }),
+    checkboxHint: copy("settings_friends.also_remove_hint", { name, n: albums.length }),
   });
-  if (ok) remove(identity);
+  if (answer.ok) remove(identity, answer.checked ? albums : undefined);
 }
 
 export function friendsSection(
   actor: typeof friendsActor = friendsActor,
-  remove: (identity: string) => void = friends.remove,
+  remove: (identity: string, albums?: FriendAlbum[]) => void = friends.remove,
   open: typeof friends.open = friends.open,
+  readAlbums: (identity: string) => Promise<FriendAlbum[]> = readFriendAlbums,
 ) {
   return watch(actor, (snapshot) => {
     if (snapshot.path[0] === "loadingFriends") return null;
     const rows = savedFriends(snapshot.context.friends);
-    const removing = snapshot.path[0] === "removingFriend";
+    const removing =
+      snapshot.path[0] === "removingFriend" || snapshot.path[0] === "removingFromAlbums";
+    const changing = albumsChanging(snapshot);
+    const progress = changing
+      ? html`<p class="mb-2 text-sm text-muted" role="status">
+          ${t("settings_friends.removing_from", {
+            name: changing.name,
+            albums: nameList(changing.albums),
+          })}
+        </p>`
+      : nothing;
     return html`<section class="ui-card p-5">
       <h2 class="ui-label mb-1">${t("settings_friends.friends")}</h2>
+      ${progress}
       ${
         rows.length === 0
           ? html`<p class="text-sm text-muted">${t("settings_friends.empty")}</p>`
@@ -161,7 +215,13 @@ export function friendsSection(
                     type="button"
                     ?disabled=${removing}
                     aria-label=${copy("settings_friends.remove_label", { name: f.name })}
-                    @click=${() => removeFriend(f.identity, f.name, remove)}
+                    @click=${() =>
+                      removeFriend({
+                        identity: f.identity,
+                        name: f.name,
+                        remove,
+                        readAlbums: () => readAlbums(f.identity),
+                      })}
                   >
                     ${t("settings_friends.remove")}
                   </button>
