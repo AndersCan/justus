@@ -74,11 +74,22 @@ describe("shareSheetPanel", () => {
     const rows = host.querySelectorAll("li button");
     expect(rows[0]?.getAttribute("aria-label")).toBe("Add 3 photos to Summer");
     expect(rows[1]?.getAttribute("aria-label")).toBe("Add 3 photos to Home");
-    expect(rows[0]?.textContent).toContain("Yours · 3 members");
+    expect(rows[0]?.textContent).toContain("Yours · Goes to 2 phones");
     expect(rows[0]?.hasAttribute("autofocus")).toBe(true);
     expect(rows[1]?.hasAttribute("autofocus")).toBe(false);
     expect(buttons(host)).not.toContain("Create album");
     expect(rows[0]?.querySelector("span")?.classList.contains("truncate")).toBe(true);
+  });
+
+  test("a row says how many other phones the photos go to: none, or one", () => {
+    const host = draw({
+      count: 3,
+      albums: [folder("Solo", { members: 1 }), folder("Pair", { role: "member", members: 2 })],
+    });
+    const lines = Array.from(host.querySelectorAll("li button span:last-child")).map((s) =>
+      s.textContent?.trim(),
+    );
+    expect(lines).toEqual(["Yours · Only on your phone", "Can add photos · Goes to 1 phone"]);
   });
 
   test("one photo reads singular", () => {

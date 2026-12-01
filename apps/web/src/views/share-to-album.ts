@@ -17,7 +17,7 @@ import {
   sharedPhotosViewOf,
 } from "../machines/shared-photos-machine";
 import { planAdd } from "../utils/add-photos";
-import { roleAndCount } from "./albums";
+import { roleLabel } from "./albums";
 import { modalDialog } from "./modal-dialog";
 import { addPicked, addableAlbum } from "./photo-picker";
 import { startAlbum } from "./start-album";
@@ -43,6 +43,12 @@ export type ShareSheetActions = {
 const sheetModal = modalDialog();
 
 function albumRow(count: number, folder: FolderSummary, first: boolean, on: ShareSheetActions) {
+  // `members` includes this phone.
+  const others = folder.members - 1;
+  const goesTo =
+    others > 0
+      ? copy("add_photos.goes_to_names", { names: String(others), n: others })
+      : copy("holders.only_on_your_phone");
   return html`<li>
     <button
       type="button"
@@ -52,7 +58,9 @@ function albumRow(count: number, folder: FolderSummary, first: boolean, on: Shar
       @click=${() => on.add(folder.id)}
     >
       <span class="block truncate text-lg font-medium text-fg">${folder.name}</span>
-      <span class="mt-0.5 block truncate text-sm text-muted">${roleAndCount(folder)}</span>
+      <span class="mt-0.5 block truncate text-sm text-muted"
+        >${roleLabel(folder.role, folder.pending)} · ${goesTo}</span
+      >
     </button>
   </li>`;
 }
