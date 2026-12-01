@@ -1,11 +1,12 @@
 {
-  "version": 1,
+  "version": 2,
   "skills": {
     "mantaq": {
       "source": "AndersCan/mantaq",
+      "commit": "535bef830686769f706f76009b93c325ff021e1d",
       "sourceType": "github",
       "skillPath": "skills/mantaq/SKILL.md",
-      "computedHash": "89c3db51983bd74a8f9844281c0fa7dae5cad2412f979c33ab6d447289cce9a6"
+      "computedHash": "c6f7410500cfbe893f29f8f24aebb421229d5f03ddf268446c1df41c01b22f5f"
     }
   }
 }
