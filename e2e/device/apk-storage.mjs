@@ -1,7 +1,7 @@
 import { join, relative, sep } from "node:path";
 import { readdirSync, readFileSync } from "node:fs";
-import { spawn } from "node:child_process";
 import { pipeline } from "node:stream";
+import { spawn } from "node:child_process";
 
 function filesUnder(dir) {
   return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
@@ -25,7 +25,7 @@ function copyTar({ adb, serial, app, dir }) {
     // Not .pipe(): if unpacking ends first, this closes adb's output too, so adb can still exit.
     pipeline(adbTar.stdout, unpack.stdin, () => {});
     const ended = [adbTar, unpack].map((child) => new Promise((done) => child.on("close", done)));
-    Promise.all(ended).then(() => resolve(startError));
+    void Promise.all(ended).then(() => resolve(startError));
   });
 }
 

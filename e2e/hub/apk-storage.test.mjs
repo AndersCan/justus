@@ -1,8 +1,8 @@
 import { chmodSync, mkdirSync, mkdtempSync, symlinkSync, writeFileSync } from "node:fs";
 import { copyApkStorage, secretsIn } from "../device/apk-storage.mjs";
+import { describe, expect, it } from "vite-plus/test";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { describe, expect, it } from "vite-plus/test";
 
 const KEY = "f274dfd3f13400b54b2101ab03d160b4c2303f79e1d78c9ce157cb01bbd2b6d8";
 const PHOTO = Buffer.from(Array.from({ length: 256 }, (_, i) => (i * 7) % 256));
