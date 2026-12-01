@@ -1,8 +1,9 @@
 /**
  * Three real bare instances: Ada has Ben saved as a friend and Cara in her Trip album. Ada's
  * Add a friend sheet says Ben will see the names, Ben's invite reads "With Cara", and he joins.
+ * Sorts after join-flow: its first-run test needs the third phone without an album.
  *
- *   pnpm test:e2e-p2p e2e/p2p/invite-people.spec.ts
+ *   pnpm test:e2e-p2p e2e/p2p/who-is-in.spec.ts
  */
 // @ts-nocheck: the hub fixtures are untyped .mjs
 import { expect, test } from "../hub/fixtures.mjs";
@@ -44,7 +45,9 @@ test("Ben's invite to Trip reads who is already in, Ada's sheet says so, and Ben
   });
   await a.getByRole("button", { name: accept, exact: true }).click();
   await expect(b, "Ben lands in First").toHaveURL(/\/albums\/[^/]+$/, { timeout: 60_000 });
-  const members = a.locator("section", { has: a.getByRole("heading", { name: "Members" }) });
+  const members = a.locator("section", {
+    has: a.getByRole("heading", { name: words("album.members") }),
+  });
   // Only a connected member can be tapped.
   const tap = members
     .locator("li", { has: a.locator(`[role="img"][aria-label="${words("people.connected")}"]`) })
@@ -53,10 +56,10 @@ test("Ben's invite to Trip reads who is already in, Ada's sheet says so, and Ben
     .first();
   await expect(tap).toBeVisible({ timeout: 60_000 });
   await tap.click();
-  await a.getByRole("button", { name: "Add to friends", exact: true }).click();
-  await a.getByRole("textbox", { name: "Name", exact: true }).fill(ben);
-  await a.getByRole("button", { name: "Save", exact: true }).click();
-  await expect(a.getByText(`Saved ${ben} as a friend`)).toBeVisible();
+  await a.getByRole("button", { name: words("friend_sheet.add_to_friends"), exact: true }).click();
+  await a.getByRole("textbox", { name: words("friend_sheet.name"), exact: true }).fill(ben);
+  await a.getByRole("button", { name: words("friend_sheet.save"), exact: true }).click();
+  await expect(a.getByText(words("friend_sheet.saved_as_a_friend", { name: ben }))).toBeVisible();
 
   // Cara joins Trip.
   await createAlbum(a, trip, `trip-${run}.png`, 52);
@@ -68,12 +71,17 @@ test("Ben's invite to Trip reads who is already in, Ada's sheet says so, and Ben
   await expect(c, "Cara lands in Trip").toHaveURL(/\/albums\/[^/]+$/, { timeout: 60_000 });
 
   // Ada adds Ben as a viewer; her sheet says he sees the names first.
-  await a.getByRole("button", { name: "Add a friend" }).click();
+  await a.getByRole("button", { name: words("invite.add_a_friend") }).click();
   await expect(
     a.getByRole("dialog").locator(`[data-copy-id="add_friend_sheet.they_see_who_is_in"]`),
   ).toHaveText(words("add_friend_sheet.they_see_who_is_in", { albumName: trip }));
   await a.getByRole("dialog").getByRole("checkbox", { name: ben }).check();
-  await a.getByRole("button", { name: `Add ${ben}, can only look`, exact: true }).click();
+  await a
+    .getByRole("button", {
+      name: words("add_friend_sheet.add_as_viewers", { names: ben }),
+      exact: true,
+    })
+    .click();
 
   // Ben's invite names Cara, and he joins.
   await b.goto("/sharing");
@@ -82,6 +90,6 @@ test("Ben's invite to Trip reads who is already in, Ada's sheet says so, and Ben
     words("albums.invite_with_one", { a: cara }),
     { timeout: 60_000 },
   );
-  await row.getByRole("button", { name: "Join" }).click();
+  await row.getByRole("button", { name: words("albums.join_2") }).click();
   await expect(b, "Ben lands in Trip").toHaveURL(/\/albums\/[^/]+$/, { timeout: 60_000 });
 });
