@@ -100,7 +100,7 @@ export type Gallery = {
   complete: boolean;
 };
 
-/** Longest a drive's photo list may take before the gallery skips that drive. */
+/** Longest a drive's photo list may take before the gallery stops waiting for it. */
 const SCAN_TIMEOUT_MS = 3000;
 
 /**
