@@ -1,8 +1,8 @@
 import { chmodSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { copyApkStorage, secretsIn } from "../device/apk-storage.mjs";
 import { expect, it } from "vite-plus/test";
 import { dirname, join } from "node:path";
 import { tmpdir } from "node:os";
-import { copyApkStorage, secretsIn } from "../device/apk-storage.mjs";
 
 const PHOTO = Buffer.from(Array.from({ length: 256 }, (_, i) => (i * 7) % 256));
 
@@ -16,8 +16,10 @@ it("still copies what comes after a file that vanished while the app ran", async
     mkdirSync(dirname(join(device, path)), { recursive: true });
     writeFileSync(join(device, path), content);
   }
-  // As adb does: exec-out joins its arguments into one device command and sends that command's stderr down the same
-  // stream as its stdout. The device tar here meets a file that vanished between listing and reading it.
+  /**
+   * As adb does: exec-out joins its arguments into one device command and sends that command's stderr down the same
+   * stream as its stdout. The device tar here meets a file that vanished between listing and reading it.
+   */
   const bin = mkdtempSync(join(tmpdir(), "adb-"));
   const adb = join(bin, "adb");
   mkdirSync(join(bin, "device"));
