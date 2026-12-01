@@ -119,7 +119,7 @@ const reach = (hub: ReturnType<typeof createFakeHub>, p: Phone, connected: boole
 async function owedInvite(s: Awaited<ReturnType<typeof scene>>) {
   await s.kim.store.close();
   reach(s.hub, s.kim, false);
-  (s.admin.deps as { offerReachMs?: number }).offerReachMs = 50;
+  Object.assign(s.admin.deps, { offerReachMs: 50 });
   const offered = await s.admin.store.offerAlbum(s.folderId, identityOf(s.kim));
   expect(offered[1]).toEqual({ ok: true, waiting: true });
 }
@@ -251,6 +251,24 @@ describe("who is in the album, on a friend's invite", { timeout: 40_000 }, () =>
     await until(() => s.admin.reads.waiting > 0);
     expect((await s.admin.store.archiveAlbum(s.folderId))[0]).toBeNull();
     s.admin.reads.open();
+    await sleep(500);
+    expect(await s.offers()).toEqual([]);
+    await s.close();
+  });
+
+  it("sends no waiting invite once a restart finds this phone is not the Admin", async () => {
+    const s = await scene();
+    await owedInvite(s);
+    await s.admin.store.close();
+    const file = join(s.admin.deps.storageDir, "justus.json");
+    const saved = JSON.parse(readFileSync(file, "utf8"));
+    // The saved handover names an Admin drive that is not this phone's.
+    saved.folders[0].adminChain = [s.adminKey, "e".repeat(64)];
+    writeFileSync(file, JSON.stringify(saved));
+    s.admin.store = createPhotoStore(restarted(s.admin.deps));
+    await s.admin.store.ready();
+    expect((await s.admin.store.folders()).folders[0]!.role).toBe("reader");
+    await kimBack(s);
     await sleep(500);
     expect(await s.offers()).toEqual([]);
     await s.close();
