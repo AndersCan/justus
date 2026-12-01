@@ -8,9 +8,6 @@ import { askToJoin, copyInviteLink, createAlbum, skipIntro, words } from "./step
 import { expect, test } from "../hub/fixtures.mjs";
 import { pngOf, runColour } from "../add-photos.js";
 
-const SOLO = "Recipients solo";
-const TRIP = "Recipients trip";
-
 /** Ada picks a photo on Photos and gets the album sheet; returns the sheet and a row by album name. */
 async function openSheet(a) {
   await a.goto("/");
@@ -38,6 +35,10 @@ test("Ada's album sheet says only her phone, then 1 phone once Ben joins", async
   instancePages,
 }) => {
   test.setTimeout(360_000);
+  // A retry shares the phones, so each run needs its own album names.
+  const run = Date.now().toString(36);
+  const SOLO = `Recipients solo ${run}`;
+  const TRIP = `Recipients trip ${run}`;
   const [a, b] = instancePages;
   const onlyYou = words("holders.only_on_your_phone");
   const onePhone = words("add_photos.goes_to_names", { names: "1", n: 1 });
@@ -52,14 +53,19 @@ test("Ada's album sheet says only her phone, then 1 phone once Ben joins", async
   await expect(before.sheet).toBeHidden();
 
   await a.goto("/sharing");
-  await a.getByRole("link", { name: new RegExp(`^Photos in ${TRIP}$`) }).click();
+  await a
+    .getByRole("link", { name: words("albums.photos_in", { name: TRIP }), exact: true })
+    .click();
   const link = await copyInviteLink(a);
   await askToJoin(b, link, TRIP);
   // 60 s: the join request travels over the hub to Ada's phone.
-  await expect(a.getByText(`wants to join “${TRIP}”`), "join · Ada: request").toBeVisible({
+  await expect(
+    a.getByText(words("album.wants_to_join", { folderName: TRIP })),
+    "join · Ada: request",
+  ).toBeVisible({
     timeout: 60_000,
   });
-  await a.getByRole("button", { name: "Accept, can add photos", exact: true }).click();
+  await a.getByRole("button", { name: words("album.accept_as_collaborator"), exact: true }).click();
   // 60 s: Ben's phone opens the album once Ada's Accept reaches it.
   await expect(b, "join · Ben: album opens").toHaveURL(/\/albums\/[^/]+$/, { timeout: 60_000 });
 
