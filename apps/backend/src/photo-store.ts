@@ -62,6 +62,7 @@ import {
   writeLeftNote,
   PASS_ON_DELETE_MS,
 } from "./albums/lifecycle";
+import { type ToDrop, withoutDropped } from "./albums/to-drop";
 import { addRemovedPerson, readRemovedPeople } from "./albums/removed-people";
 import { PEER_PROTOCOL } from "./versions";
 import { STATE_VERSION, stateVersionOf } from "./versions";
@@ -307,7 +308,7 @@ type PersistedState = {
  * `deletedByAdmin` with `passOn` also keeps the Admin's delete note to pass on to members who were away.
  * `waitingForAdminToSeeYouLeft`: a Member or Viewer left; this phone's own drive in the
  * album (`selfNs`) keeps saying so until the Admin's list (`listedIn`) drops it.
- * `waitingForAdminToHearYouDeleted`: this phone was removed and deleted its copy; it
+ * `waitingForAdminToHearYouDeleted`: this phone deleted its copy (it was removed, or the Admin deleted the album); it
  * tells the Admin (`admin`) until that phone answers, at most `COPY_DELETED_HOLD_MS`. */
 type GoneRecord = {
   id: string;
@@ -330,6 +331,8 @@ type GoneRecord = {
   dismissed?: true;
   /** `deletedForEveryone`: the deleted album's invite codes (live first, then turned-off ones). This phone keeps them announce-only and answers an ask through any of them that the link no longer works. */
   inviteCodes?: string[];
+  /** `deletedForEveryone`: see `ToDrop`. */
+  toDrop?: ToDrop;
   at: number;
 };
 
@@ -400,6 +403,8 @@ type FolderRecord = {
   declinedAsks?: Record<string, number>;
   /** Creator only: people this album's Admins removed, by phone identity (see Removal). Cleared when they are let back in. */
   removals?: Record<string, Removal>;
+  /** Creator only, while deleting the album: see `ToDrop`. */
+  toDrop?: ToDrop;
   /** Creator only: invite codes turned off. A joiner that asked through one
    * still gets its answer under that code. */
   retiredInvites?: string[];
@@ -764,7 +769,7 @@ type FolderRuntime = {
   unheld: Set<string>;
 };
 
-/** Only a phone the Admin removed tells the Admin it deleted its copy; any other leave is seen on the Admin's own list. */
+/** Of the phones that leave, only one the Admin removed tells the Admin it deleted its copy; any other leave is seen on the Admin's own list. */
 export function adminToTellDeleted(record: {
   notice?: { kind: string };
   invite?: { owner?: string };
@@ -1079,6 +1084,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     }
     const removals = parseRemovals(f.removals);
     if (removals && Object.keys(removals).length > 0) out.removals = removals;
+    if (isTextJSON(f.toDrop)) out.toDrop = f.toDrop as ToDrop;
     if (isTextJSON(f.heldAsks)) {
       const heldAsks: Record<string, string> = {};
       for (const [id, code] of Object.entries(f.heldAsks)) {
@@ -1308,6 +1314,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
         ...(g.kind === "deletedForEveryone" && deletedCodes(g.inviteCodes).length > 0
           ? { inviteCodes: deletedCodes(g.inviteCodes) }
           : {}),
+        ...(isTextJSON(g.toDrop) ? { toDrop: g.toDrop as ToDrop } : {}),
         at: typeof g.at === "number" ? g.at : 0,
       });
     }
@@ -2547,6 +2554,8 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
         return error ? Either.left(error) : Either.right();
       },
       writeDeleteNote: async () => {
+        // A restart while deleting keeps the first list: the members are not loaded then.
+        if (rt.record.toDrop === undefined) await listToDrop(rt);
         const [error] = await writeDeleteNote(rt.folderDrive, {
           adminName: state.name,
           at: Date.now(),
@@ -2561,6 +2570,19 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
           rt.record.selfNs ?? `member/${rt.record.shareKey}`,
         ),
     };
+  }
+
+  /** Admin: saves who has the album, before the delete note tells them to drop it. */
+  async function listToDrop(rt: FolderRuntime): Promise<void> {
+    // Verifies who each one is from their drives here: an entry with no identity never comes off.
+    await resolveSwarmKeys().catch(() => false);
+    const others = (await albumPeople(rt)).filter((p) => !p.self);
+    if (others.length === 0) return;
+    patchRecord(rt, {
+      toDrop: Object.fromEntries(
+        others.map((p) => [p.key, { name: p.name, identity: presence.identities.get(p.key) }]),
+      ),
+    });
   }
 
   /** Drops what a Member kept after leaving: the album's drive goes, this phone's own drive in it is released (not deleted: the same invite reopens the same key). Never rejects. */
@@ -2760,6 +2782,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
         ...(listedIn === undefined ? {} : { listedIn }),
         ...(passOn === undefined ? {} : { passOn }),
         ...(inviteCodes.length > 0 ? { inviteCodes } : {}),
+        ...(rt.record.toDrop ? { toDrop: rt.record.toDrop } : {}),
         at: Date.now(),
       },
     ];
@@ -2784,6 +2807,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       case "shownInYourAlbums":
         if (rt.record.lifecycle === undefined) return;
         markLifecycle(rt, undefined);
+        patchRecord(rt, { toDrop: undefined });
         deps.onChanged({ cause: "add", folderId: id });
         return;
       case "leavingAlbum":
@@ -2836,6 +2860,8 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
           undefined,
           keptDeleteNotes.delete(id) ? true : undefined,
         );
+        const admin = rt.record.invite?.owner;
+        if (admin) noteDeleted(rt.record, admin);
         return;
       }
     }
@@ -2856,7 +2882,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     if (wasShown) deps.onChanged({ cause: "remove", folderId: id });
   }
 
-  /** A removed phone deleted the album: keeps a record and tells the Admin's phone. */
+  /** This phone deleted its copy of a removed or deleted album: keeps a record and tells the Admin's phone. */
   function noteDeleted(record: FolderRecord, admin: string) {
     state.gone.push({
       id: record.id,
@@ -5636,12 +5662,31 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     receiveOffer(connId, sender, message);
   }
 
-  /** Admin: a removed phone says it deleted its copy. Marks the person as left and answers once it has a final view. */
+  /** Admin: the person `identity` has dropped the album, so comes off its `toDrop`, also while it is still being deleted. */
+  function markAlbumDropped(identity: string, album: string) {
+    function isAlbum(shareKey: string) {
+      return deps.drives.discoveryKeyOf(shareKey) === album;
+    }
+    state.gone = state.gone.map((g) =>
+      g.kind === "deletedForEveryone" && isAlbum(g.shareKey)
+        ? { ...g, toDrop: withoutDropped(g.toDrop, identity) }
+        : g,
+    );
+    for (const rt of runtimes.values()) {
+      if (rt.record.lifecycle !== "deleting" || !isAlbum(rt.record.shareKey)) continue;
+      patchRecord(rt, { toDrop: withoutDropped(rt.record.toDrop, identity) });
+    }
+    saveState();
+  }
+
+  /** Admin: a phone says it deleted its copy. Takes it off a deleted album's list; in a live album, marks a removed person as left. Answers once it has a final view. */
   async function onCopyDeleted(connId: number, sender: string, album: string): Promise<void> {
     if (!setupDone || closed) return;
+    markAlbumDropped(sender, album);
     const results: string[] = [];
     for (const rt of runtimes.values()) {
-      if (rt.record.role !== "creator") continue;
+      // A deleting album's drive is being cleared: nothing writes to it.
+      if (rt.record.role !== "creator" || rt.record.lifecycle === "deleting") continue;
       const current = new Set<string>();
       for (const p of await albumPeople(rt)) {
         const identity = presence.identities.get(p.key);
@@ -7950,6 +7995,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
           shareKey: g.shareKey,
           ...(g.listedIn ? { listedIn: g.listedIn } : {}),
           ...(g.inviteCodes ? { inviteCodes: g.inviteCodes } : {}),
+          ...(g.toDrop ? { toDrop: Object.keys(g.toDrop) } : {}),
         })),
         indexedPhotos: [...contentIndex.values()].reduce((n, arr) => n + arr.length, 0),
         asks: state.asks.map((a) => ({ code: a.code, owner: a.owner, status: a.status })),

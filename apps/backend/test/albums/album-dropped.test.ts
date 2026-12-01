@@ -1,0 +1,262 @@
+/**
+ * The Admin's phone keeps who still has to drop a deleted album, and takes a person off
+ * once their phone says it did. Over the checked fake drives.
+ */
+import { describe, expect, it } from "vite-plus/test";
+import { readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { createPhotoStore, type PhotoStore } from "../../src/photo-store.ts";
+import type { Drive } from "../../src/ports/drive-store.ts";
+import { addFakeNode, createFakeHub, setFakeNodeConnected } from "../fakes/fake-world.ts";
+import { fakeStoreDeps, restarted, type FakeStoreDeps } from "../fakes/fake-store-deps.ts";
+
+const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
+
+async function until(done: () => boolean | Promise<boolean>, ms = 15_000): Promise<void> {
+  for (let waited = 0; waited < ms && !(await done()); waited += 20) await sleep(20);
+}
+
+type Phone = { deps: FakeStoreDeps; store: PhotoStore; logged: string[] };
+
+function phone(hub: ReturnType<typeof createFakeHub>, deviceName: string): Phone {
+  const node = addFakeNode(hub);
+  setFakeNodeConnected({ hub, node, connected: true });
+  const logged: string[] = [];
+  const log = (...parts: unknown[]) => void logged.push(JSON.stringify(parts));
+  const deps = fakeStoreDeps({ hub, node, deviceName, log });
+  return { deps, store: createPhotoStore(deps), logged };
+}
+
+async function away(p: Phone) {
+  await p.store.close();
+  setFakeNodeConnected({ hub: p.deps.hub, node: p.deps.node, connected: false });
+}
+
+async function back(p: Phone) {
+  setFakeNodeConnected({ hub: p.deps.hub, node: p.deps.node, connected: true });
+  p.deps = restarted(p.deps);
+  p.store = createPhotoStore(p.deps);
+  await p.store.ready();
+}
+
+async function restart(p: Phone) {
+  await p.store.close();
+  await back(p);
+}
+
+type Debug = {
+  identityDrive: string;
+  gone: { kind: string; shareKey: string; toDrop?: string[] }[];
+};
+const debugOf = (p: Phone) => p.store.debugState() as Debug;
+const identityOf = (p: Phone) => debugOf(p).identityDrive;
+
+type Listed = Record<string, { name: string; identity?: string }>;
+type Saved = {
+  folders: { toDrop?: Listed; lifecycle?: string }[];
+  gone: { kind: string; toDrop?: Listed; dismissed?: true }[];
+};
+const stateFile = (p: Phone) => join(p.deps.storageDir, "justus.json");
+const savedOf = (p: Phone) => JSON.parse(readFileSync(stateFile(p), "utf8")) as Saved;
+const deletedOf = (p: Phone) => savedOf(p).gone.find((g) => g.kind === "deletedForEveryone");
+const waiting = (p: Phone) =>
+  savedOf(p).gone.filter((g) => g.kind === "waitingForAdminToHearYouDeleted");
+const hasAlbum = async (p: Phone, shareKey: string) =>
+  (await p.store.folders()).folders.some((f) => f.shareKey === shareKey);
+
+/** Anna's album "Hytta" with a photo; Nils and Maya asked to join and are Members who list it. */
+async function album() {
+  const hub = createFakeHub();
+  const anna = phone(hub, "Anna");
+  const nils = phone(hub, "Nils");
+  const maya = phone(hub, "Maya");
+  for (const p of [anna, nils, maya]) await p.store.ready();
+  const { id, shareKey, invite } = (await anna.store.createFolder("Hytta"))[1]!.folder;
+  await anna.store.addBytes("a.jpg", new Uint8Array([1, 2, 3]), id);
+  const keys: string[] = [];
+  for (const p of [nils, maya]) {
+    await p.store.ask({ code: invite!.code, owner: identityOf(anna) });
+    let requesterKey = "";
+    await until(async () => {
+      requesterKey = (await anna.store.requests()).requests[0]?.requesterKey ?? "";
+      return requesterKey !== "";
+    });
+    keys.push(requesterKey);
+    expect((await anna.store.respond(id, requesterKey, true, "member"))[0]).toBeNull();
+    await until(async () => (await p.store.list({ all: true })).length === 1);
+  }
+  const mayaKey = keys[1];
+  const mayaListed = { [mayaKey]: { name: "Maya", identity: identityOf(maya) } };
+  const close = async () => {
+    for (const p of [anna, nils, maya]) await p.store.close();
+  };
+  return { anna, nils, maya, id, shareKey, mayaKey, mayaListed, close };
+}
+
+/** Holds the Admin's delete after the note is written, with the album still being deleted. */
+function holdDelete(p: Phone) {
+  const release = p.deps.drives.release.bind(p.deps.drives);
+  let open = () => {};
+  const held = new Promise<void>((r) => (open = r));
+  p.deps.drives.release = async (drive: Drive) => {
+    await held;
+    return release(drive);
+  };
+  return open;
+}
+
+/** Maya is away, Anna deletes, Nils hears and tells Anna. */
+async function mayaMissedTheDelete() {
+  const s = await album();
+  await away(s.maya);
+  expect((await s.anna.store.deleteAlbum(s.id))[0]).toBeNull();
+  await until(() => Object.keys(deletedOf(s.anna)?.toDrop ?? {}).length === 1);
+  return s;
+}
+
+describe("who still has to drop a deleted album", () => {
+  it("lists only the member whose phone was away, also when a drop arrives mid-delete", async () => {
+    const s = await album();
+    await away(s.maya);
+    // A delete that fails keeps no list: the next try takes a new one.
+    const drive = await s.anna.deps.drives.openOwn(`folder/${s.id}`);
+    const put = drive.put.bind(drive);
+    drive.put = async (path: string, bytes: Uint8Array) => {
+      if (path === "/deleted.json") throw new Error("no room");
+      return put(path, bytes);
+    };
+    expect((await s.anna.store.deleteAlbum(s.id))[0]).not.toBeNull();
+    expect(savedOf(s.anna).folders).toHaveLength(1);
+    expect(savedOf(s.anna).folders[0]).not.toHaveProperty("toDrop");
+    drive.put = put;
+    const finish = holdDelete(s.anna);
+    const deleted = s.anna.store.deleteAlbum(s.id);
+    await until(() => waiting(s.nils).length === 0 && savedOf(s.nils).gone.length === 1);
+    await until(() => Object.keys(savedOf(s.anna).folders[0]?.toDrop ?? {}).length === 1);
+    expect(savedOf(s.anna).folders).toMatchObject([{ lifecycle: "deleting" }]);
+    expect(savedOf(s.anna).folders[0].toDrop).toEqual(s.mayaListed);
+    // Nils's message wrote nothing to the drive being cleared.
+    expect(s.anna.logged.filter((l) => l.includes("copyDeleted.handled"))).toEqual([
+      expect.stringContaining("no-album"),
+    ]);
+    finish();
+    expect((await deleted)[0]).toBeNull();
+    await until(() => deletedOf(s.anna) !== undefined);
+    expect(deletedOf(s.anna)?.toDrop).toEqual(s.mayaListed);
+    expect(debugOf(s.anna).gone).toMatchObject([
+      { kind: "deletedForEveryone", toDrop: [s.mayaKey] },
+    ]);
+
+    const empty = (await s.anna.store.createFolder("Empty"))[1]!.folder;
+    expect((await s.anna.store.deleteAlbum(empty.id))[0]).toBeNull();
+    await until(() => debugOf(s.anna).gone.length === 2);
+    const noPhones = debugOf(s.anna).gone.find((g) => g.shareKey === empty.shareKey);
+    expect(noPhones).toBeDefined();
+    expect(noPhones).not.toHaveProperty("toDrop");
+    await s.close();
+  }, 40_000);
+
+  it("takes nobody off for a drop of another album while still deleting", async () => {
+    const s = await album();
+    // Held before the note is written: the list is saved and nobody has heard yet.
+    const drive = await s.anna.deps.drives.openOwn(`folder/${s.id}`);
+    const put = drive.put.bind(drive);
+    let writeNote = () => {};
+    const held = new Promise<void>((r) => (writeNote = r));
+    drive.put = async (path: string, bytes: Uint8Array) => {
+      if (path === "/deleted.json") await held;
+      return put(path, bytes);
+    };
+    const deleted = s.anna.store.deleteAlbum(s.id);
+    await until(() => savedOf(s.anna).folders[0]?.toDrop !== undefined);
+    const listed = savedOf(s.anna).folders[0].toDrop;
+    expect(Object.keys(listed ?? {})).toHaveLength(2);
+
+    const annaId = identityOf(s.anna);
+    const links = (
+      s.maya.store.debugState() as { connections: { conn: number; identityKey: string | null }[] }
+    ).connections.filter((c) => c.identityKey === annaId);
+    expect(links.length).toBeGreaterThan(0);
+    const album2 = s.anna.deps.drives.discoveryKeyOf("ab".repeat(32));
+    for (const link of links) {
+      s.maya.deps.network.sendAnswer(link.conn, { kind: "copyDeleted", album: album2 });
+    }
+    await until(() => s.anna.logged.some((l) => l.includes("copyDeleted.handled")));
+    expect(s.anna.logged.some((l) => l.includes("copyDeleted.handled"))).toBe(true);
+    expect(savedOf(s.anna).folders).toMatchObject([{ lifecycle: "deleting" }]);
+    expect(savedOf(s.anna).folders[0].toDrop).toEqual(listed);
+    writeNote();
+    expect((await deleted)[0]).toBeNull();
+    await s.close();
+  }, 40_000);
+
+  it("takes nobody off a deleted album for a drop of another album", async () => {
+    const s = await mayaMissedTheDelete();
+    await away(s.anna);
+    await back(s.maya);
+    await until(() => waiting(s.maya).length === 1);
+    // Maya's phone now tells about some other album it deleted.
+    await away(s.maya);
+    const saved = JSON.parse(readFileSync(stateFile(s.maya), "utf8")) as {
+      gone: { kind: string; shareKey: string }[];
+    };
+    for (const g of saved.gone) {
+      if (g.kind === "waitingForAdminToHearYouDeleted") g.shareKey = "ab".repeat(32);
+    }
+    writeFileSync(stateFile(s.maya), JSON.stringify(saved));
+    await back(s.anna);
+    await back(s.maya);
+    await until(() => waiting(s.maya).length === 0);
+    expect(waiting(s.maya)).toEqual([]);
+    expect(deletedOf(s.anna)?.toDrop).toEqual(s.mayaListed);
+    await s.close();
+  }, 40_000);
+
+  it("keeps the list across the Admin's restarts, during the delete and after", async () => {
+    const s = await album();
+    await away(s.maya);
+    holdDelete(s.anna);
+    void s.anna.store.deleteAlbum(s.id);
+    await until(() => Object.keys(savedOf(s.anna).folders[0]?.toDrop ?? {}).length === 1);
+    expect(savedOf(s.anna).folders).toMatchObject([{ lifecycle: "deleting" }]);
+    // The app stops mid-delete without closing: the held store never goes on.
+    setFakeNodeConnected({ hub: s.anna.deps.hub, node: s.anna.deps.node, connected: false });
+    await back(s.anna);
+    await until(() => deletedOf(s.anna) !== undefined);
+    expect(deletedOf(s.anna)?.toDrop).toEqual(s.mayaListed);
+    await restart(s.anna);
+    expect(deletedOf(s.anna)?.toDrop).toEqual(s.mayaListed);
+    expect(debugOf(s.anna).gone).toMatchObject([{ toDrop: [s.mayaKey] }]);
+    await s.close();
+  }, 40_000);
+
+  it("clears the list once the away member's phone drops the album", async () => {
+    const s = await mayaMissedTheDelete();
+    expect(deletedOf(s.anna)?.toDrop).toEqual(s.mayaListed);
+    await back(s.maya);
+    await until(async () => !(await hasAlbum(s.maya, s.shareKey)));
+    await until(() => deletedOf(s.anna)?.toDrop === undefined && waiting(s.maya).length === 0);
+    expect(await hasAlbum(s.maya, s.shareKey)).toBe(false);
+    expect(deletedOf(s.anna)).toBeDefined();
+    expect(deletedOf(s.anna)?.toDrop).toBeUndefined();
+    expect(debugOf(s.anna).gone).toHaveLength(1);
+    expect(debugOf(s.anna).gone[0]).not.toHaveProperty("toDrop");
+    expect(waiting(s.maya)).toEqual([]);
+    await s.close();
+  }, 40_000);
+
+  it("is told later by a phone that dropped the album while the Admin was away", async () => {
+    const s = await mayaMissedTheDelete();
+    await away(s.anna);
+    await back(s.maya);
+    await until(async () => !(await hasAlbum(s.maya, s.shareKey)));
+    await until(() => waiting(s.maya).length === 1);
+    expect(waiting(s.maya)).toHaveLength(1);
+    await back(s.anna);
+    await until(() => waiting(s.maya).length === 0);
+    expect(waiting(s.maya)).toEqual([]);
+    expect(deletedOf(s.anna)).toBeDefined();
+    expect(deletedOf(s.anna)?.toDrop).toBeUndefined();
+    await s.close();
+  }, 40_000);
+});

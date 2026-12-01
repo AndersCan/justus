@@ -566,7 +566,7 @@ export type FriendMessage =
   | { kind: "offerRefused"; code: string }
   | { kind: "offerWithdrawn"; code: string }
   | { kind: "offerTaken"; code: string }
-  /** A removed phone deleted its copy of the album whose old key has this discovery key. */
+  /** The sender deleted its copy (it was removed, or the Admin deleted the album) of the album whose key (the old one, after a Remove) has this discovery key. */
   | { kind: "copyDeleted"; album: string }
   /** The Admin's phone handled `copyDeleted` for `album`; the sender can stop telling it. */
   | { kind: "copyDeletedSeen"; album: string }
