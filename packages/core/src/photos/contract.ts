@@ -174,6 +174,12 @@ export const syncMemberSchema = s.object({
   stillToDrop: s.optional(s.array(s.string)),
 });
 
+const inviteLinkSchema = s.object({
+  madeAt: s.number,
+  endsAt: s.number,
+  madeBy: s.optional(s.string),
+});
+
 export const folderSummarySchema = s.object({
   id: s.string,
   name: s.string,
@@ -187,7 +193,7 @@ export const folderSummarySchema = s.object({
     s.object({
       code: s.string,
       owner: s.string,
-      links: s.optional(s.array(s.object({ madeAt: s.number, endsAt: s.number }))),
+      links: s.optional(s.array(inviteLinkSchema)),
     }),
   ),
   notice: s.optional(
@@ -259,7 +265,7 @@ export const joinRequestSchema = s.object({
   requesterIdentity: s.optional(s.string),
   declinedEarlier: s.optional(s.boolean),
   removedEarlier: s.optional(s.object({ name: s.string, at: s.number, by: s.optional(s.string) })),
-  link: s.optional(s.object({ madeAt: s.number, endsAt: s.number })),
+  link: s.optional(inviteLinkSchema),
 });
 
 export const photoChangedSchema = s.object({

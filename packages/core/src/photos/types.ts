@@ -174,6 +174,8 @@ export type InviteLinkSummary = {
   madeAt: number;
   /** When it stops working (ms since the epoch): the link's end time. */
   endsAt: number;
+  /** The name of the earlier Admin who made it; absent for a link this phone made. */
+  madeBy?: string;
 };
 
 /** A friend the Admin invited who has not joined yet. */
@@ -275,8 +277,8 @@ export type JoinRequest = {
   declinedEarlier?: boolean;
   /** This phone was removed from the album and not let back in since: the name it had, when (ms since the epoch), and who removed it when that was not this phone (an earlier Admin). */
   removedEarlier?: { name: string; at: number; by?: string };
-  /** The Admin's own link this ask came through: when it was made and when it ends (ms since the epoch). Absent when the phone cannot tell. */
-  link?: { madeAt: number; endsAt: number };
+  /** The album's link this ask came through, made by the Admin or an earlier one. Absent when the phone cannot tell. */
+  link?: InviteLinkSummary;
 };
 
 export type PhotoChangedCause =

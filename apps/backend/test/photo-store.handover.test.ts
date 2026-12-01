@@ -217,6 +217,79 @@ describe("handing an album to a Collaborator", () => {
     await s.cy.store.close();
   });
 
+  it("names who made each live link, after the new Admin's phone restarts and after a second handover", async () => {
+    const s = await scene();
+    const day = 24 * 60 * 60 * 1000;
+    const now = Math.floor(Date.now() / 1000) * 1000;
+    const adaDay = now + day;
+    const adaWeek = now + 7 * day - 60_000;
+    const benHour = now + 60 * 60 * 1000;
+    const makers = async (p: Pick<Phone, "store">) =>
+      new Map(
+        (await p.store.folders()).folders
+          .find((f) => f.name === "Trip")!
+          .invite!.links!.map((l: { endsAt: number; madeBy?: string }) => [
+            l.endsAt,
+            l.madeBy ?? "no madeBy",
+          ]),
+      );
+
+    expect((await s.ada.store.saveInviteLink(s.folderId, adaDay))[0]).toBeNull();
+    expect((await s.ada.store.saveInviteLink(s.folderId, adaWeek))[0]).toBeNull();
+    expect(
+      (await trip(s.ada)).invite!.links!.some(
+        (l: { endsAt: number; madeBy?: string }) => "madeBy" in l,
+      ),
+    ).toBe(false);
+
+    expect((await s.ada.store.handOver(s.folderId, s.benKey))[0]).toBeNull();
+    await until(async () => (await trip(s.ben)).role === "creator");
+    expect(await makers(s.ben)).toEqual(
+      new Map([
+        [adaDay, "Ada"],
+        [adaWeek, "Ada"],
+      ]),
+    );
+
+    const benFolderId = (await trip(s.ben)).id;
+    expect((await s.ben.store.saveInviteLink(benFolderId, benHour))[0]).toBeNull();
+    const withBens = new Map([
+      [adaDay, "Ada"],
+      [adaWeek, "Ada"],
+      [benHour, "no madeBy"],
+    ]);
+    expect(await makers(s.ben)).toEqual(withBens);
+
+    const dee = phone(s.hub, "Dee");
+    await dee.store.ready();
+    const { code, owner } = (await trip(s.ben)).invite!;
+    expect((await dee.store.ask({ code, owner, linkEnd: adaDay }))[0]).toBeNull();
+    await until(async () => (await s.ben.store.requests()).requests.length === 1);
+    expect((await s.ben.store.requests()).requests[0]!.link).toMatchObject({
+      endsAt: adaDay,
+      madeBy: "Ada",
+    });
+    await dee.store.close();
+
+    await s.ben.store.close();
+    const ben = createPhotoStore(restarted(s.ben.deps));
+    await ben.ready();
+    expect(await makers({ store: ben })).toEqual(withBens);
+
+    await until(async () => (await ben.handOver(benFolderId, s.cyKey))[0] === null);
+    await until(async () => (await trip(s.cy)).role === "creator");
+    expect(await makers(s.cy)).toEqual(
+      new Map([
+        [adaDay, "Ada"],
+        [adaWeek, "Ada"],
+        [benHour, "Ben"],
+      ]),
+    );
+    await ben.close();
+    await s.ada.store.close();
+    await s.cy.store.close();
+  }, 60_000);
+
   it("lets the new Admin change the lists on their own drive", async () => {
     const s = await scene();
     expect((await s.ada.store.handOver(s.folderId, s.benKey))[0]).toBeNull();
