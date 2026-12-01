@@ -846,6 +846,13 @@
     "who": "The album's Admin",
     "screen": ""
   },
+  "add_friend_sheet.they_see_who_is_in": {
+    "text": "Before they join, they see the names of the people in “{albumName}”.",
+    "status": "draft",
+    "where": "Album › Invite & members › Add a friend",
+    "who": "The album's Admin",
+    "screen": ""
+  },
   "add_friend_sheet.viewer_meaning": {
     "text": "Sees every photo, can't add any",
     "status": "draft",
@@ -1922,6 +1929,34 @@
     "status": "draft",
     "where": "Your albums › text",
     "who": "Everyone, every time they open Your albums",
+    "screen": ""
+  },
+  "albums.invite_with_one": {
+    "text": "With {a}",
+    "status": "draft",
+    "where": "Your albums › invite",
+    "who": "A friend Ada invited",
+    "screen": ""
+  },
+  "albums.invite_with_two": {
+    "text": "With {a} and {b}",
+    "status": "draft",
+    "where": "Your albums › invite",
+    "who": "A friend Ada invited",
+    "screen": ""
+  },
+  "albums.invite_with_three": {
+    "text": "With {a}, {b} and {c}",
+    "status": "draft",
+    "where": "Your albums › invite",
+    "who": "A friend Ada invited",
+    "screen": ""
+  },
+  "albums.invite_with_more": {
+    "text": "With {a}, {b} and {n} more",
+    "status": "draft",
+    "where": "Your albums › invite",
+    "who": "A friend Ada invited",
     "screen": ""
   },
   "albums.join": {

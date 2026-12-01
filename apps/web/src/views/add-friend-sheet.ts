@@ -129,6 +129,9 @@ export function addFriendSheetView() {
             </li>`,
           )}
         </ul>
+        <p class="mt-3 text-sm text-muted">
+          ${t("add_friend_sheet.they_see_who_is_in", { albumName: p.albumName })}
+        </p>
         <div class="mt-3 flex flex-col gap-2">
           ${roleButton(
             copy("add_friend_sheet.add_as_viewers", { names }),

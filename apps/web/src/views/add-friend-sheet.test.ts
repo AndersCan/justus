@@ -142,6 +142,17 @@ describe("add a friend", () => {
     expect(box(host, "Kari").checked).toBe(false);
   });
 
+  test("the picker says the friends you add see who is in the album", async () => {
+    const host = mount("creator", { i1: "Kari" });
+    button(host, "Add a friend")!.click();
+    await vi.waitFor(() => expect(box(host, "Kari")).toBeTruthy());
+    expect(
+      host
+        .querySelector('[data-copy-id="add_friend_sheet.they_see_who_is_in"]')
+        ?.textContent?.trim(),
+    ).toBe("Before they join, they see the names of the people in “Lisbon trip”.");
+  });
+
   test("role buttons are disabled until someone is ticked and then name who", async () => {
     const host = mount("creator", { i1: "Kari", i2: "ole" });
     button(host, "Add a friend")!.click();
