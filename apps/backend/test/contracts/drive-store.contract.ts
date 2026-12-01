@@ -101,7 +101,45 @@ async function keeperSetup(world: DriveWorld, t: Check) {
   return { a, b, own, remote };
 }
 
+/** `b` has listed `a`'s drive, then was cut off while `a` added 100 photos. */
+async function missedBatch(world: DriveWorld, t: Check) {
+  const { a, b, own, remote } = await pair(world, t);
+  await own.put("/photos/000", bytes("old"));
+  await eventually(
+    () => within(paths(remote), 2_000),
+    (p) => p.length === 1,
+    "b lists the first photo",
+  );
+  await b.disconnect();
+  for (let i = 1; i <= 100; i++)
+    await own.put(`/photos/${String(i).padStart(3, "0")}`, bytes("new"));
+  return { a, b, own, remote };
+}
+
+/** How many photos a list that waits for no peer gives. */
+async function listedHere(drive: Drive): Promise<number> {
+  let n = 0;
+  for await (const _ of drive.list("/photos", { wait: false })) n++;
+  return n;
+}
+
 export const cases: DriveCase[] = [
+  {
+    name: "after fetchIndex, a list that waits for nobody gives photos added while this device was cut off",
+    async run(world, t) {
+      const { b, own, remote } = await missedBatch(world, t);
+      await b.connect();
+      await eventually(
+        async () => remote.version(),
+        (v) => v === own.version(),
+        "b knows the new length",
+      );
+      const outcome = await remote.fetchIndex({ timeoutMs: 10_000 });
+      t.ok(outcome === "fetched" || outcome === "nothing", `arrived: ${outcome}`);
+      t.eq(await listedHere(remote), 101, "all listed");
+      t.eq(await remote.fetchIndex({ timeoutMs: 10_000 }), "nothing", "nothing left");
+    },
+  },
   {
     name: "D1 put round-trips through readBytes and readSmall; a missing path is undefined",
     async run(world, t) {
@@ -1304,6 +1342,50 @@ export const cases: DriveCase[] = [
 
 // The fake replicates in one step, so a failing list can only be made on the real adapter.
 export const realOnlyCases: DriveCase[] = [
+  {
+    name: "fetchIndex says timedOut with nobody to ask, keeps what came, and says fetched once a peer is back",
+    async run(world, t) {
+      const { a, b, own, remote } = await missedBatch(world, t);
+      await b.connect();
+      await eventually(
+        async () => remote.version(),
+        (v) => v === own.version(),
+        "b knows the new length",
+      );
+      await a.disconnect();
+      await eventually(
+        async () => remote.stats().peers,
+        (n) => n === 0,
+        "b has no peer",
+        15_000,
+      );
+      const missing = await listedHere(remote).then(
+        (n) => `listed ${n}`,
+        () => "threw",
+      );
+      t.eq(missing, "threw", "a waiting-free list lacks blocks");
+      const [copyErr, copy] = await b.store.openAt(own.key, own.version(), { timeoutMs: 2_000 });
+      t.noErr([copyErr], "openAt");
+      t.eq(await copy!.fetchIndex({ timeoutMs: 500 }), "nothing", "a copy fetches nothing");
+      const started = Date.now();
+      t.eq(await within(remote.fetchIndex({ timeoutMs: 500 }), 3_000), "timedOut", "no peer");
+      t.ok(Date.now() - started >= 450, "waited for the limit");
+      await a.connect();
+      await eventually(
+        async () => remote.stats().peers,
+        (n) => n > 0,
+        "b has the peer again",
+      );
+      await sleep(1_000);
+      t.eq(
+        await remote.fetchIndex({ timeoutMs: 10_000 }),
+        "fetched",
+        "the timed out fetch had stopped",
+      );
+      await a.disconnect();
+      t.eq(await listedHere(remote), 101, "kept with nobody connected");
+    },
+  },
   {
     name: "R5 clearDeleted is an error value and clears nothing when the new index cannot be fetched",
     async run(world, t) {

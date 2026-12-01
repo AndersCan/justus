@@ -64,6 +64,12 @@ export type Drive = {
   clearDeleted(opts: { timeoutMs: number }): Promise<OpenResult<{ paths: ReadonlySet<string> }>>;
   /** `wait: false` throws for an entry whose block is not on this device instead of waiting for a peer. */
   list(dir: string, opts?: { wait?: boolean }): AsyncIterable<DriveEntry>;
+  /**
+   * Fetches the parts of the file index that peers have and this device lacks, up to the length
+   * known now. "nothing": none were missing, or this is an `openAt` copy. "fetched": all arrived.
+   * "timedOut": not all came within `timeoutMs`; what came is kept.
+   */
+  fetchIndex(opts: { timeoutMs: number }): Promise<"nothing" | "fetched" | "timedOut">;
   createReadStream(path: string): ByteStream;
   /** Fires on a local write and on a replicated append. Returns an unsubscribe. */
   onChange(cb: () => void): () => void;

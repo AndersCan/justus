@@ -7,6 +7,7 @@ import {
   setFakeNodeConnected,
   type FakeWorldOptions,
 } from "../fakes/fake-world.ts";
+import type { DriveScan } from "../../src/gallery-order.ts";
 import { addPhoto, galleryDrives, listGallery } from "../../src/photos/gallery.ts";
 
 type LogEntry = { event: string; fields?: Record<string, unknown> };
@@ -217,6 +218,58 @@ describe("listGallery", () => {
     }
   });
 
+  for (const how of ["fails", "never answers"] as const) {
+    it(`shows a drive as last read when its list ${how}, names it unread, and still hides deletes`, async () => {
+      const [a, b] = devices(2);
+      const da = await a.drives.openOwn("a");
+      const db = await b.drives.openOwn("b");
+      await photoAt(db, { id: "p1", addedAt: 1000 });
+      await photoAt(db, { id: "p2", addedAt: 2000 });
+      const lastEntries = new Map<string, DriveScan["entries"]>();
+      const read = (drive: Drive) =>
+        listGallery(
+          [
+            { key: da.key, drive: da },
+            { key: db.key, drive },
+          ],
+          { removedFrom: da, memberName: () => "X", log: a.log, lastEntries },
+        );
+      const whole = await read(db);
+      await photoAt(db, { id: "p3", addedAt: 3000 });
+      await da.put(
+        "/removed.json",
+        json({ version: 1, removed: { [`${db.key}:p1`]: { memberKey: db.key, removedAt: 5 } } }),
+      );
+      const broken = {
+        ...db,
+        list: () => ({
+          [Symbol.asyncIterator]: () => ({
+            next: () =>
+              how === "fails"
+                ? Promise.reject(new Error("BLOCK_NOT_AVAILABLE"))
+                : new Promise<never>(() => {}),
+          }),
+        }),
+      } as unknown as Drive;
+
+      vi.useFakeTimers();
+      try {
+        const pending = read(broken);
+        await vi.advanceTimersByTimeAsync(3000);
+        const kept = await pending;
+        expect({
+          whole: [whole.photos.map((p) => p.id), whole.unread],
+          kept: [kept.photos.map((p) => p.id), kept.unread, kept.complete],
+        }).toEqual({
+          whole: [["p2", "p1"], []],
+          kept: [["p2"], [{ key: db.key, drive: broken }], false],
+        });
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+  }
+
   it("bounds stuck drives together, not one after another", async () => {
     vi.useFakeTimers();
     try {
@@ -257,7 +310,7 @@ describe("listGallery", () => {
         memberName: noName,
         log: a.log,
       }),
-    ).toEqual({ photos: [], removed: {}, complete: true });
+    ).toEqual({ photos: [], removed: {}, unread: [], complete: true });
   });
 
   it("is complete when the removed list is missing, and returns its tombstones", async () => {

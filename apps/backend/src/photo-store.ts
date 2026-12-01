@@ -8,6 +8,7 @@ import {
   galleryDrives,
   listGallery,
   type Gallery,
+  type GallerySource,
 } from "./photos/gallery";
 import {
   addFormer,
@@ -745,6 +746,10 @@ type FolderRuntime = {
   listing?: Listing;
   /** Counts listings as they start; the newest one to finish is the one kept. */
   listSeq: number;
+  /** Each drive's entries as last read whole, shown while it cannot be listed. */
+  lastEntries: Map<string, DriveEntry[]>;
+  /** By drive key: a file index fetch under way, or the drive length one was fetched up to. */
+  indexFetches: Map<string, "running" | number>;
   /** "<driveKey>:<id>" of photos this phone deleted this session. */
   deletedHere: Set<string>;
   /** Ids this phone took out of its own holding record this session; never recorded again. */
@@ -771,6 +776,8 @@ function withoutHeld(
 
 /** How long the next Admin waits for each photo or preview of the leaving Admin before it stops and tries on the next message. */
 const HANDOVER_PHOTO_MS = 30_000;
+/** How long one fetch of a drive's file index may take. */
+const INDEX_FETCH_MS = 30_000;
 
 export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
   const fs = deps.fs;
@@ -3213,6 +3220,32 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     return stillToDrop({ report: rt.held.get(key), ...proof });
   }
 
+  /**
+   * Fetches the file index a listing lacked, then has the screen list again. Once per drive
+   * length, so a list that keeps failing for another reason does not push for ever.
+   */
+  async function fetchUnread(rt: FolderRuntime, { key, drive }: GallerySource): Promise<void> {
+    const id = rt.record.id;
+    if (runtimes.get(id) !== rt || freezesAlbum(rt.record)) return;
+    try {
+      const { length, peers } = drive.stats();
+      const before = rt.indexFetches.get(key);
+      const handled = before === "running" || before === length;
+      if (peers === 0 || handled) return;
+      rt.indexFetches.set(key, "running");
+      // "nothing" also tells: the index may have arrived since the list that failed.
+      if ((await drive.fetchIndex({ timeoutMs: INDEX_FETCH_MS })) === "timedOut") {
+        rt.indexFetches.delete(key);
+        return;
+      }
+      rt.indexFetches.set(key, length);
+      if (runtimes.get(id) === rt) deps.onChanged({ cause: "add", folderId: id, memberKey: key });
+    } catch (thrown: unknown) {
+      rt.indexFetches.delete(key);
+      log("error", { where: "drive.fetchIndex", drive: short(key), err: errText(thrown) });
+    }
+  }
+
   async function listPhotosIn(rt: FolderRuntime): Promise<Photo[]> {
     const seq = ++rt.listSeq;
     const selfKey = selfKeyOf(rt);
@@ -3228,7 +3261,9 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       removedFrom: rt.folderDrive,
       memberName: (k) => (k === selfKey ? state.name : rt.memberNameCache.get(k)),
       log,
+      lastEntries: rt.lastEntries,
     });
+    for (const source of gallery.unread) void fetchUnread(rt, source);
     const registry = await readRegistryIn(rt.folderDrive);
     const derived = withoutCopiedEarlier(rt, registry.members, gallery.photos);
     const driveByKey = new Map(sources.map((s) => [s.key, s.drive]));
@@ -4761,6 +4796,8 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
         held: new Map(),
         heldBackfilled: false,
         listSeq: 0,
+        lastEntries: new Map(),
+        indexFetches: new Map(),
         deletedHere: new Set(),
         unheld: new Set(),
         former: [],
@@ -4945,6 +4982,8 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       held: new Map(),
       heldBackfilled: false,
       listSeq: 0,
+      lastEntries: new Map(),
+      indexFetches: new Map(),
       deletedHere: new Set(),
       unheld: new Set(),
       former: [],
@@ -6630,6 +6669,8 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
             held: new Map(),
             heldBackfilled: false,
             listSeq: 0,
+            lastEntries: new Map(),
+            indexFetches: new Map(),
             deletedHere: new Set(),
             unheld: new Set(),
             former: [],
@@ -6768,6 +6809,8 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       held: new Map(),
       heldBackfilled: false,
       listSeq: 0,
+      lastEntries: new Map(),
+      indexFetches: new Map(),
       deletedHere: new Set(),
       unheld: new Set(),
       former: [],

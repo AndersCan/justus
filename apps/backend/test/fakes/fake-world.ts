@@ -320,6 +320,11 @@ function makeEntry(options: { hub: FakeHub; node: FakeNode; replica: Replica }):
         yield listed;
       }
     },
+    async fetchIndex() {
+      // A fake copy always arrives whole.
+      assertOpen();
+      return "nothing";
+    },
     createReadStream(path) {
       assertOpen();
       return Readable.from([replica.files.get(path)?.bytes ?? new Uint8Array()]);
@@ -405,6 +410,7 @@ function makeCopy(options: {
         yield { path, size: file.clearedSize ?? file.bytes.length, metadata: file.metadata };
       }
     },
+    fetchIndex: async () => "nothing",
     createReadStream(path) {
       return Readable.from([files.get(path)?.bytes ?? new Uint8Array()]);
     },
