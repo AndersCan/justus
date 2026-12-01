@@ -466,6 +466,79 @@ describe("parseFriendMessage", () => {
   });
 });
 
+describe("who is in the album, on an offer", () => {
+  const code = "d".repeat(64);
+  const offer = (others: unknown) => parseFriendMessage({ kind: "offer", code, others });
+  const plain = { kind: "offer", code, albumName: "this album", ownerName: "the Admin" };
+  const read = (others: unknown) => {
+    const message = offer(others);
+    return message?.kind === "offer" ? message.others : "no offer";
+  };
+
+  test("a good list is read as sent", () => {
+    const others = { count: 2, people: [{ name: "Cara", identity: KEY_A }, { name: "Nils" }] };
+    expect(offer(others)).toEqual({ ...plain, others });
+  });
+
+  test("a count of 0 reads as no list", () => {
+    expect(offer({ count: 0, people: [] })).toStrictEqual(plain);
+  });
+
+  test("a bad list keeps the offer without it", () => {
+    for (const others of [
+      { count: "x", people: [] },
+      { count: 1.5, people: [] },
+      { count: -1, people: [] },
+      { count: 10_001, people: [] },
+      { count: 1 },
+      { count: 1, people: "Cara" },
+      "Cara",
+      null,
+    ]) {
+      expect(offer(others), JSON.stringify(others)).toStrictEqual(plain);
+    }
+  });
+
+  test("the count's limits are 1 and 10000", () => {
+    expect(read({ count: 1, people: [] })).toEqual({ count: 1, people: [] });
+    expect(read({ count: 10_000, people: [] })).toEqual({ count: 10_000, people: [] });
+  });
+
+  test("20 people are kept, with the full count", () => {
+    const people = Array.from({ length: 25 }, (_, i) => ({ name: `p${i}` }));
+    expect(read({ count: 25, people })).toEqual({ count: 25, people: people.slice(0, 20) });
+  });
+
+  test("a bad name and identity are dropped, and so is the entry left with neither", () => {
+    expect(read({ count: 1, people: [{ name: "", identity: "zz" }] })).toStrictEqual({
+      count: 1,
+      people: [],
+    });
+    expect(
+      read({
+        count: 4,
+        people: [
+          null,
+          "Cara",
+          { name: 7, identity: KEY_A },
+          { name: `  ${"n".repeat(90)} `, identity: 7, extra: 1 },
+          { name: "Nils", identity: "zz" },
+        ],
+      }),
+    ).toStrictEqual({
+      count: 4,
+      people: [{ name: "", identity: KEY_A }, { name: "n".repeat(80) }, { name: "Nils" }],
+    });
+  });
+
+  test("the count is never under the people listed", () => {
+    expect(read({ count: 1, people: [{ name: "a" }, { name: "b" }] })).toEqual({
+      count: 2,
+      people: [{ name: "a" }, { name: "b" }],
+    });
+  });
+});
+
 describe("parseViewers", () => {
   const empty = { version: 1, viewers: {} };
   const entry = { key: KEY_A, name: "Nils", addedAt: 5 };

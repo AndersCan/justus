@@ -225,6 +225,12 @@ export type AskSummary = {
   whoMustUpdate?: "you";
 };
 
+/** Someone already in an album, as the Admin's phone named them in an invite. */
+export type OfferPerson = { name: string; identity?: string };
+
+/** The people in an album besides the Admin, when the invite was sent. */
+export type OfferOthers = { count: number; people: OfferPerson[] };
+
 /** An album invite a friend sent straight to this phone, not answered yet.
  * `code` is the album's invite code and `owner` the Admin's identity key. */
 export type OfferSummary = {
@@ -232,6 +238,7 @@ export type OfferSummary = {
   owner: string;
   albumName: string;
   ownerName: string;
+  others?: OfferOthers;
 };
 
 /** This device's read view over the folder it is currently showing. */

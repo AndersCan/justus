@@ -115,6 +115,7 @@ import {
   type HandoverPackage,
   type HandoverProof,
   peerName,
+  parseOthers,
   CLOCK_SLACK_MS,
   DRIVE_FIELD_BOX,
   boxKeyOf,
@@ -198,6 +199,7 @@ import {
   dropOwed,
   keepInvitedRoles,
   holdOffer,
+  offerOthers,
   holdOwed,
   liveOwed,
   mayShowOfferFrom,
@@ -218,6 +220,7 @@ import {
  */
 import type {
   AskSummary,
+  OfferOthers,
   OfferSummary,
   ChangedRole,
   AdminChange,
@@ -267,6 +270,11 @@ export const PhotoError = {
 
 /** Success/failure tuple matching the framework's `Either<E, A>` union. */
 type EitherResult<T> = [CoreError, null] | [null, T];
+
+/** The `others` field of an invite, left out when there is none. */
+function withOthers(others: OfferOthers | undefined): { others?: OfferOthers } {
+  return others ? { others } : {};
+}
 
 function errMsg(e: unknown): string {
   return e instanceof Error ? e.message : String(e);
@@ -1323,6 +1331,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
         owner: o.owner,
         albumName: peerName(o.albumName, DEFAULT_ASK_ALBUM),
         ownerName: peerName(o.ownerName, DEFAULT_ASK_OWNER),
+        ...withOthers(parseOthers(o.others)),
       });
     }
     return out;
@@ -3849,6 +3858,18 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     color?: number;
   };
 
+  /** The people an invite to `recipient` names, from the album's lists on the
+   * Admin's drive (`rt.viewers` can lag behind them). */
+  async function othersFor(rt: FolderRuntime, recipient: string): Promise<OfferOthers | undefined> {
+    const registry = await readRegistryIn(rt.folderDrive);
+    const viewers = await readViewers(rt.folderDrive, { log });
+    return offerOthers([...Object.values(registry.members), ...Object.values(viewers.viewers)], {
+      adminKey: adminKeyOf(rt),
+      recipient,
+      identityOf: (key) => presence.identities.get(key),
+    });
+  }
+
   /** Everyone in the album as this phone sees it: this phone, the Admin, the
    * enrolled members, the Viewers, and (on the Admin's phone) people still moving. */
   async function albumPeople(rt: FolderRuntime): Promise<AlbumPerson[]> {
@@ -6372,9 +6393,15 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     const now = Date.now();
     for (const rt of Array.from(runtimes.values())) {
       const { record } = rt;
-      const invite = record.invite;
-      if (record.role !== "creator" || record.lifecycle || !invite) continue;
-      if (!liveOwed(record.offerOwed, now)[identity]) continue;
+      const owedInvite = () =>
+        record.role === "creator" && !record.lifecycle && liveOwed(record.offerOwed, now)[identity]
+          ? record.invite
+          : undefined;
+      if (!owedInvite()) continue;
+      const others = await othersFor(rt, identity);
+      // Asked again: the invite can be taken back while the lists are read.
+      const invite = owedInvite();
+      if (!invite) continue;
       waiting = true;
       await tellIdentity(invitePorts, {
         identity,
@@ -6383,6 +6410,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
           code: invite.code,
           albumName: record.name,
           ownerName: state.name,
+          ...withOthers(others),
         },
         timeoutMs: 2_000,
       });
@@ -6598,6 +6626,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
         owner: sender,
         albumName: offer.albumName,
         ownerName: offer.ownerName,
+        ...withOthers(offer.others),
       });
       saveState();
       deps.onChanged({ cause: "offer" });
@@ -7430,6 +7459,10 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       if (role !== "reader" && role !== "member")
         return err(PhotoError.INVALID_ROLE, "Role must be reader or member");
       await readyPromise;
+      // Read before the checks below, so no await sits between them and the send.
+      const album = runtimes.get(folderId);
+      const others =
+        album?.record.role === "creator" ? await othersFor(album, identity) : undefined;
       const rt = runtimes.get(folderId);
       if (!rt) return err(PhotoError.FOLDER_NOT_FOUND, `No album ${folderId}`);
       if (rt.record.role !== "creator")
@@ -7450,7 +7483,12 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       try {
         const [offerErr] = await offerAlbumTo(invitePorts, {
           identity,
-          offer: { code: invite.code, albumName: rt.record.name, ownerName: state.name },
+          offer: {
+            code: invite.code,
+            albumName: rt.record.name,
+            ownerName: state.name,
+            ...withOthers(others),
+          },
           reply,
           reachMs: deps.offerReachMs ?? OFFER_REACH_MS,
           resendMs: OFFER_RESEND_MS,

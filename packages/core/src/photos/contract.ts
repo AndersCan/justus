@@ -233,6 +233,12 @@ export const offerSummarySchema = s.object({
   owner: s.string,
   albumName: s.string,
   ownerName: s.string,
+  others: s.optional(
+    s.object({
+      count: s.number,
+      people: s.array(s.object({ name: s.string, identity: s.optional(s.string) })),
+    }),
+  ),
 });
 
 export const deletedAlbumSchema = s.object({

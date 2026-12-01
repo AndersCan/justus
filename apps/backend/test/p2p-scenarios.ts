@@ -936,6 +936,39 @@ export const scenarios: Scenario[] = [
     },
   },
   {
+    name: "friend: a second friend's invite names who is already in",
+    async run(net, t) {
+      const { admin, kari, ole, folderId } = await twoFriendSetup(net);
+      t.noErr(await admin.store.offerAlbum(folderId, kari.identity), "offerAlbum Kari");
+      const first = await eventually(
+        () => kari.peer.store.folders(),
+        (f) => f.offers.length === 1,
+        "the invite on Kari",
+      );
+      t.eq(first.offers[0].others, undefined, "nobody else is in yet");
+      t.noErr(
+        await kari.peer.store.joinOffer(first.offers[0].code, first.offers[0].owner),
+        "joinOffer",
+      );
+      await eventually(
+        () => kari.peer.store.folders(),
+        (f) => f.folders.length === 1 && !f.folders[0].pending,
+        "Kari is in the album",
+      );
+      t.noErr(await admin.store.offerAlbum(folderId, ole.identity), "offerAlbum Ole");
+      const { offers } = await eventually(
+        () => ole.peer.store.folders(),
+        (f) => f.offers[0]?.others !== undefined,
+        "the invite on Ole names who is in",
+      );
+      t.eq(offers[0].others?.count, 1, "one person besides the Admin");
+      t.eq(offers[0].others?.people[0]?.name, "Kari", "Kari is named");
+      await ole.peer.stop();
+      const again = await net.peer("Ole", ole.peer.storageDir);
+      t.eq((await again.store.folders()).offers, offers, "the names survive a restart");
+    },
+  },
+  {
     name: "friend: the friend taps Join and is in the album, no Accept on the Admin",
     async run(net, t) {
       const { admin, friend, folderId, friendIdentity } = await friendSetup(net, true);
