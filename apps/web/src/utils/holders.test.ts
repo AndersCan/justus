@@ -567,10 +567,10 @@ describe("memberPhotosLine", () => {
     const line = (full: number, previews: number, waiting: number) =>
       memberPhotosLine({ full, previews, waiting, total: full + previews + waiting });
     expect(memberPhotosLine(undefined)).toBe("");
-    expect(line(3, 0, 0)).toBe("3 in full");
-    expect(line(1, 2, 0)).toBe("1 in full, 2 previews");
-    expect(line(1, 1, 2)).toBe("1 in full, 1 preview, 2 waiting");
-    expect(line(3, 0, 1)).toBe("3 in full, 1 waiting");
+    expect(line(3, 0, 0)).toBe("3 full photos");
+    expect(line(1, 2, 0)).toBe("1 full photo, 2 previews");
+    expect(line(1, 1, 2)).toBe("1 full photo, 1 preview, 2 waiting");
+    expect(line(3, 0, 1)).toBe("3 full photos, 1 waiting");
     expect(line(0, 2, 1)).toBe("2 previews, 1 waiting");
     expect(line(0, 1, 0)).toBe("1 preview");
   });

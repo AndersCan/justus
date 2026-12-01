@@ -356,6 +356,10 @@ test("every holders line reads right on both phones from add to delete, across a
     rows.locator("[data-member-key]", { hasText: "Ada" }).locator("[data-member-photos]"),
     "Ben has 1 photo and 2 previews · Members: Ada's row",
   ).toHaveText(words("members.n_in_full", { n: 3 }));
+  await expect(
+    rows.locator('[data-copy-id="members.preview_means"]'),
+    "Ben has previews · Members: the line under the list",
+  ).toHaveText(words("members.preview_means"));
   await b
     .getByRole("link", { name: /Invite & members/ })
     .first()

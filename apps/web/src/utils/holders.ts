@@ -256,7 +256,7 @@ export function memberHoldings(
   return out;
 }
 
-/** The Members row line: "1 in full, 2 previews, 1 waiting"; zero parts left out; "" for no line. */
+/** The Members row line: "1 full photo, 2 previews, 1 waiting"; zero parts left out; "" for no line. */
 export function memberPhotosLine(h: MemberHolding | undefined): string {
   if (h === undefined) return "";
   return [

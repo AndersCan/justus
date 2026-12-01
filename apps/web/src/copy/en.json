@@ -5040,7 +5040,7 @@
     "screen": ""
   },
   "members.n_in_full": {
-    "text": "{n} in full",
+    "text": "{n} full {n?photo:photos}",
     "status": "draft",
     "where": "Album › Invite & members › member row",
     "who": "Album members, whenever they open an album's people",
@@ -5057,6 +5057,13 @@
     "text": "{n} waiting",
     "status": "draft",
     "where": "Album › Invite & members › member row",
+    "who": "Album members, whenever they open an album's people",
+    "screen": ""
+  },
+  "members.preview_means": {
+    "text": "A preview is a small copy. Opening the photo on that phone brings the full one.",
+    "status": "draft",
+    "where": "Album › Invite & members › under the members list, while a row counts previews",
     "who": "Album members, whenever they open an album's people",
     "screen": ""
   },
