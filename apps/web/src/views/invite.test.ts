@@ -258,10 +258,10 @@ describe("checkCodeLine", () => {
     expect(host.textContent?.replace(/\s+/g, " ").trim()).toBe(
       `${copy("invite.may_ask_you_for_these", { owner: "Anna" })} maple river stone`,
     );
-    expect(host.querySelector("p.text-lg")?.textContent?.trim()).toBe("maple river stone");
     const ps = [...host.querySelectorAll("p")];
     expect(ps[0]?.className).toContain("text-muted");
-    expect(ps.at(-1)?.className).not.toContain("text-base");
+    expect(ps.at(-1)?.className).toContain("text-sm");
+    expect(ps.at(-1)?.className).not.toContain("text-lg");
     const last = [...host.querySelectorAll("p")].at(-1);
     expect(last?.textContent?.trim()).toBe("maple river stone");
   });
@@ -602,12 +602,12 @@ describe("pendingCard", () => {
 });
 
 describe("checkCodeLine with a request saved by an older version", () => {
-  test.each(["the Admin", ""])("reads %j as the person who invited you, capitalised", (name) => {
+  test.each(["the Admin", ""])("reads %j as the person who invited you", (name) => {
     const host = document.createElement("div");
     render(checkCodeLine("maple river stone", name), host);
     expect(host.querySelector("p")?.textContent).toBe(
       copy("invite.may_ask_you_for_these", {
-        owner: copy("invite_link.the_person_who_invited_you_2"),
+        owner: copy("invite_link.the_person_who_invited_you"),
       }),
     );
   });
