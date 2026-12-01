@@ -22,16 +22,22 @@ it("a phone whose first list read came up empty becomes a Collaborator without a
   dee.drives.open = async (key, options) => {
     const opened = await open(key, options);
     const drive = opened[1];
-    if (drive && key === shareKey && !missed) {
+    if (drive && key === shareKey) {
+      let watching = false;
+      const onChange = drive.onChange.bind(drive);
+      drive.onChange = (cb) => {
+        watching = true;
+        return onChange(cb);
+      };
       const read = drive.readSmall.bind(drive);
       drive.readSmall = async (path, ...rest) => {
-        if (path === "/members.json" && !missed) {
+        if (path !== "/members.json" || watching) return read(path, ...rest);
+        if (!missed) {
           missed = true;
           await drive.update();
           await new Promise((resolve) => setTimeout(resolve, 1500));
-          return undefined;
         }
-        return read(path, ...rest);
+        return undefined;
       };
     }
     return opened;
