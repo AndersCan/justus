@@ -1,7 +1,7 @@
 /**
  * Two real bare instances: Ada lets Ben in to look. Ben asks to add photos while Ada's phone is
- * stopped; once it runs again, her album page shows the ask, she lets him with one tap, and the
- * photo he then adds reaches her. Run: pnpm test:e2e-p2p -g "ask to add"
+ * stopped and his phone has dropped it; once it runs again, her album page shows the ask, she lets
+ * him with one tap, and the photo he then adds reaches her. Run: pnpm test:e2e-p2p -g "ask to add"
  */
 // @ts-nocheck: the hub fixtures are untyped .mjs
 import {
@@ -61,7 +61,14 @@ test("ask to add: Ben asks while Ada's phone is stopped, Ada lets him, his photo
     await expect(ask).toBeVisible();
     await expect(b.locator("input[type=file]"), "a Viewer has no add row").toHaveCount(0);
 
+    const adaConnected = b.getByText(words("gallery.connected_now", { connected: 1 }));
+    // 60 s: Ben's phone shows Ada connected before she goes off; without this the off-wait below can pass at once.
+    await expect(adaConnected, "Ada on · Ben's phone: connected").toBeVisible({ timeout: 60_000 });
     const resumeAda = await pausePhone(instances[0]);
+    // 90 s: Ben's phone drops a gone peer when its connection times out; until then Ada's phone is only slow, not off.
+    await expect(adaConnected, "Ada off · Ben's phone: still connected").toHaveCount(0, {
+      timeout: 90_000,
+    });
     await ask.click();
     await expect(askedLine).toHaveText(words("gallery.asked_admin", { who: "Ada" }), {
       timeout: 20_000,
