@@ -245,10 +245,17 @@ galleryActor.on("change", {
   },
 });
 
-/** The album list has not arrived yet; a failed or busy list is not loading. */
-function foldersLoadingOf(f: Parameters<typeof foldersViewModel>[0]) {
-  const { state } = foldersViewModel(f);
-  return state === "albumsNotLoaded" || state === "loadingAlbums";
+/** What the Photos page knows of the album list. */
+function albumListOf(f: Parameters<typeof foldersViewModel>[0]) {
+  const { state, settled, folders, error } = foldersViewModel(f);
+  return {
+    folders,
+    /** The album list has not arrived yet; a failed or busy list is not loading. */
+    foldersLoading: state === "albumsNotLoaded" || state === "loadingAlbums",
+    foldersSettled: settled,
+    /** Why no album is known; null unless the list failed with none to show. */
+    foldersError: folders.length === 0 && state === "couldNotLoadAlbums" ? error : null,
+  };
 }
 
 /** What an album page says when the album is not in the list. */
@@ -261,18 +268,14 @@ export function missingAlbumText(page: { folders: unknown[]; foldersLoading: boo
 /** Everything the Photos page reads, as one plain value. */
 function photosPageOf(
   g: Parameters<typeof galleryViewModel>[0],
-  folders: FolderSummary[],
+  albums: ReturnType<typeof albumListOf>,
   status: SyncStatus | null,
   requests: JoinRequest[],
   prefs: { density: Density; sort: PhotoSort },
-  foldersLoading: boolean,
-  foldersSettled: boolean,
 ) {
   return {
     ...galleryViewModel(g, status),
-    folders,
-    foldersLoading,
-    foldersSettled,
+    ...albums,
     status,
     lastSync: g.context.lastSyncAt ?? null,
     batch: g.context.batch,
@@ -290,18 +293,10 @@ function pageView(body: (page: PhotosPage) => unknown) {
         watch(requestsActor, (q) =>
           watch(prefsActor, (p) =>
             body(
-              photosPageOf(
-                g,
-                f.context.folders,
-                ss.context.status,
-                q.context.requests,
-                {
-                  density: p.context.density,
-                  sort: p.context.sort,
-                },
-                foldersLoadingOf(f),
-                foldersViewModel(f).settled,
-              ),
+              photosPageOf(g, albumListOf(f), ss.context.status, q.context.requests, {
+                density: p.context.density,
+                sort: p.context.sort,
+              }),
             ),
           ),
         ),
@@ -792,6 +787,8 @@ export function scopeEmptyState(page: PhotosPage, scope: PhotoScope, album: Fold
     );
   }
   if (page.folders.length === 0) {
+    if (page.foldersLoading) return loadingGrid();
+    if (page.foldersError !== null) return null;
     return emptyState(
       copy("gallery.no_photos_yet"),
       copy("gallery.start_an_album_for_a"),
@@ -1053,7 +1050,10 @@ function newPhotosLine(photos: Photo[], albumId: string) {
 }
 
 function loadingGrid() {
-  return html`<div class="grid grid-cols-2 gap-0 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
+  return html`<div
+    class="grid grid-cols-2 gap-0 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5"
+    data-loading-tiles
+  >
     ${Array.from(
       { length: 8 },
       () =>
@@ -1062,8 +1062,23 @@ function loadingGrid() {
   </div>`;
 }
 
+/** Why the photos or the album list did not load, with Retry, or Reload when the photos actor is dead. */
+function loadErrorBanner(page: PhotosPage) {
+  const failed = page.state === "couldNotLoadPhotos" || page.foldersError !== null;
+  return errorBanner(
+    page.error ?? page.foldersError,
+    failed && !page.fatal
+      ? () => {
+          gallery.retry();
+          folders.retry();
+        }
+      : undefined,
+    page.fatal ? () => window.location.reload() : undefined,
+  );
+}
+
 function photosBody(page: PhotosPage, scope: PhotoScope) {
-  const { state, error, fatal } = page;
+  const { state } = page;
   const album =
     scope.kind === "album" ? (page.folders.find((f) => f.id === scope.id) ?? null) : null;
   const loading =
@@ -1099,11 +1114,7 @@ function photosBody(page: PhotosPage, scope: PhotoScope) {
                 <p class="text-muted">${missingAlbumText(page)}</p>`
           : null
       }
-      ${errorBanner(
-        error,
-        state === "couldNotLoadPhotos" && !fatal ? () => gallery.retry() : undefined,
-        fatal ? () => window.location.reload() : undefined,
-      )}
+      ${loadErrorBanner(page)}
       ${photos === null ? null : html`<div data-motion-key="section:photos">${photos}</div>`}
     </div>
   `;
@@ -1182,6 +1193,7 @@ export function albumGridBody(page: PhotosPage, seenNow: SeenContext) {
       @drop=${drop.drop}
     >
       ${dropOverlay(page, scope)} ${pageHeader(page, "album")}
+      ${page.foldersError === null ? null : loadErrorBanner(page)}
       ${
         cards.length === 0
           ? scopeEmptyState(page, scope, null)
