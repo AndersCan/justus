@@ -3889,9 +3889,12 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
   }
 
   function toSummary(rt: FolderRuntime): FolderSummary {
+    const movingIdentities = new Map(
+      Object.entries(rt.record.moving ?? {}).map(([identity, moved]) => [moved.key, identity]),
+    );
     return albumSummary(rt, {
       ownIdentity: ownDrive.key,
-      identityOf: (key) => presence.identities.get(key),
+      identityOf: (key) => presence.identities.get(key) ?? movingIdentities.get(key),
     });
   }
 
@@ -6721,6 +6724,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     }
     resumeOwed();
     resumeDeleted();
+    refreshPresence();
     for (const identity of connectedIdentities()) sendWaitingTo(identity);
   }
 
