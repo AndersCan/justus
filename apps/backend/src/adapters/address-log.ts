@@ -50,7 +50,12 @@ export function watchAddresses<U extends UdxLike>(udx: U, log: AddressLog): U {
     const stamp = () => {
       if (far) log.streams[far] = Date.now();
     };
-    stream.on("data", stamp);
+    // A `data` listener would start the stream before the encrypted stream reads it.
+    const push = stream.push.bind(stream);
+    stream.push = (data: unknown) => {
+      stamp();
+      return push(data);
+    };
     stream.connect = (
       socket: unknown,
       remoteId: number,
