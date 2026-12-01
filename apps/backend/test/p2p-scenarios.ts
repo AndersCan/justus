@@ -405,6 +405,74 @@ export const scenarios: Scenario[] = [
     },
   },
   {
+    name: "restart: the Admin's album list names everyone while their phones are off",
+    async run(net, t) {
+      const idOf = (p: Peer) => (p.store.debugState() as { identityDrive: string }).identityDrive;
+      let admin = await net.peer("Ada");
+      const people = [
+        { peer: await net.peer("Ben"), role: "member" as const },
+        { peer: await net.peer("Vera"), role: "reader" as const },
+        { peer: await net.peer("Dee"), role: "reader" as const },
+      ];
+      const { id, invite } = (await admin.store.createFolder("Trip"))[1]!.folder;
+      const requesterKeys: Record<string, string> = {};
+      for (const { peer, role } of people) {
+        await peer.store.ask({ code: invite!.code, owner: idOf(admin) });
+        const { requests } = await eventually(
+          () => admin.store.requests(),
+          (r) => r.requests.length === 1,
+          `the ask from ${peer.name}`,
+        );
+        requesterKeys[peer.name] = requests[0].requesterKey;
+        t.noErr(await admin.store.respond(id, requests[0].requesterKey, true, role), "accept");
+      }
+      const named = async () => {
+        const album = (await admin.store.folders()).folders[0];
+        return {
+          members: album.members,
+          named: (album.identities ?? [])
+            .map((person: { identity: string }) => person.identity)
+            .sort(),
+        };
+      };
+      const idsOf = (...who: string[]) =>
+        people
+          .filter((p) => who.includes(p.peer.name))
+          .map((p) => idOf(p.peer))
+          .sort();
+      await eventually(named, (n) => n.named.length === 3, "all three read while on");
+      for (const { peer } of people) await peer.stop();
+      // One restart hides the bug: a late drive change reads the identity. Two do not.
+      const restart = async () => {
+        await admin.stop();
+        admin = await net.peer("Ada", admin.storageDir);
+      };
+      await restart();
+      await restart();
+      t.eq(
+        await eventually(
+          named,
+          (n) => n.named.length === 3,
+          "Ben, Vera and Dee after two restarts, phones off",
+        ),
+        { members: 4, named: idsOf("Ben", "Vera", "Dee") },
+        "everyone named",
+      );
+      t.noErr(await admin.store.removeMember(id, requesterKeys.Dee), "remove Dee");
+      await restart();
+      await restart();
+      t.eq(
+        await eventually(
+          named,
+          (n) => n.named.length === 2 && n.members === 3,
+          "Ben and Vera after Dee is removed and two restarts",
+        ),
+        { members: 3, named: idsOf("Ben", "Vera") },
+        "Dee gone, Ben and Vera named",
+      );
+    },
+  },
+  {
     name: "a declined request leaves the joiner a pending reader and clears the inbox",
     async run(net, t) {
       const admin = await net.peer("Phone");
