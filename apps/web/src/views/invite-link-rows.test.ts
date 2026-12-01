@@ -1,7 +1,8 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, test, vi } from "vite-plus/test";
 import { render } from "lit-html";
-import type { FolderSummary } from "@justus/core";
+import type { FolderSummary, InviteLinkSummary } from "@justus/core";
+import { linkMadeText } from "../utils/time";
 
 const mock = vi.hoisted(() => ({
   endInviteLink: vi.fn(),
@@ -28,7 +29,7 @@ const NOW = Date.now();
 const SOON = Math.floor((NOW + DAY) / 1000) * 1000;
 const LATER = Math.floor((NOW + 7 * DAY) / 1000) * 1000;
 
-const folder = (links: { madeAt: number; endsAt: number }[]) =>
+const folder = (links: InviteLinkSummary[]) =>
   ({
     id: "f1",
     name: "Album",
@@ -50,7 +51,7 @@ beforeEach(async () => {
 
 afterEach(() => document.body.replaceChildren());
 
-const mount = (links: { madeAt: number; endsAt: number }[]) => {
+const mount = (links: InviteLinkSummary[]) => {
   const host = document.createElement("div");
   document.body.append(host);
   render(
@@ -79,6 +80,20 @@ describe("the links you sent", () => {
     expect(host.querySelector("select")).not.toBeNull();
     expect(button(host, /^\s*Make a new link\s*$/)).toBeDefined();
     expect(button(host, /Copy invite link|Copy link/)).toBeUndefined();
+  });
+
+  test("under Live invite links, each row first says which link it is and who made it", () => {
+    const host = mount([
+      { madeAt: LATER - 7 * DAY, endsAt: LATER, madeBy: "Ada" },
+      { madeAt: SOON - DAY, endsAt: SOON },
+    ]);
+    expect(host.querySelector("h3")?.textContent?.trim()).toBe("Live invite links");
+    const lines = rows(host).map((row) => row.querySelector("span > span.block")?.textContent);
+    expect(lines).toEqual([
+      `7\u2011day link Ada made ${linkMadeText(LATER - 7 * DAY)}`,
+      `1\u2011day link you made ${linkMadeText(SOON - DAY)}`,
+    ]);
+    for (const row of rows(host)) expect(row.textContent).toContain("Works until");
   });
 
   test("a run-out link has no row; with none the first-link buttons show", () => {

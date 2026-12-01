@@ -667,11 +667,18 @@ describe("album join requests", () => {
         link: { madeAt: madeAt.getTime(), endsAt: madeAt.getTime() + VALID_FOR_MS[kind] },
       });
       const cases = [
-        [row("1d", new Date(2026, 10, 19, 8, 10)), "1\u2011day link made this morning"],
-        [row("10m", new Date(2026, 10, 19, 14, 55)), "10\u2011minute link made this afternoon"],
-        [row("1h", new Date(2026, 10, 18, 19)), "1\u2011hour link made yesterday evening"],
-        [row("7d", new Date(2026, 10, 12, 23, 59)), "7\u2011day link made on 12 Nov"],
-        [row("7d", new Date(2025, 11, 31, 9)), "7\u2011day link made on 31 Dec 2025"],
+        [row("1d", new Date(2026, 10, 19, 8, 10)), "1\u2011day link you made this morning"],
+        [
+          {
+            ...row("1d", new Date(2026, 10, 19, 8, 10)),
+            link: { ...row("1d", new Date(2026, 10, 19, 8, 10)).link, madeBy: "Ada" },
+          },
+          "1\u2011day link Ada made this morning",
+        ],
+        [row("10m", new Date(2026, 10, 19, 14, 55)), "10\u2011minute link you made this afternoon"],
+        [row("1h", new Date(2026, 10, 18, 19)), "1\u2011hour link you made yesterday evening"],
+        [row("7d", new Date(2026, 10, 12, 23, 59)), "7\u2011day link you made on 12 Nov"],
+        [row("7d", new Date(2025, 11, 31, 9)), "7\u2011day link you made on 31 Dec 2025"],
       ] as const;
       for (const [r, tail] of cases) {
         render(requestIdentity(r, null), host);
