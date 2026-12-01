@@ -441,6 +441,7 @@ export const scenarios: Scenario[] = [
           .map((p) => idOf(p.peer))
           .sort();
       await eventually(named, (n) => n.named.length === 3, "all three read while on");
+      await admin.store.setActive(id); // opening it after a restart would read the identities
       for (const { peer } of people) await peer.stop();
       // One restart hides the bug: a late drive change reads the identity. Two do not.
       const restart = async () => {
@@ -449,16 +450,6 @@ export const scenarios: Scenario[] = [
       };
       await restart();
       await restart();
-      t.eq(
-        await eventually(
-          named,
-          (n) => n.named.length === 3,
-          "Ben, Vera and Dee after two restarts, phones off",
-        ),
-        { members: 4, named: idsOf("Ben", "Vera", "Dee") },
-        "everyone named",
-      );
-      await admin.store.setActive(id);
       t.eq(
         await eventually(
           async () => {
@@ -478,6 +469,15 @@ export const scenarios: Scenario[] = [
           ["Vera", true],
         ],
         "member rows keep their identity",
+      );
+      t.eq(
+        await eventually(
+          named,
+          (n) => n.named.length === 3,
+          "Ben, Vera and Dee after two restarts, phones off",
+        ),
+        { members: 4, named: idsOf("Ben", "Vera", "Dee") },
+        "everyone named",
       );
       t.noErr(await admin.store.removeMember(id, requesterKeys.Dee), "remove Dee");
       await restart();
