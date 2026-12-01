@@ -1,5 +1,5 @@
+import { emptyAddressLog, watchAddresses } from "../src/adapters/address-log.ts";
 import { expect, it } from "vite-plus/test";
-import { emptyAddressLog, watchAddresses, type UdxLike } from "../src/adapters/address-log.ts";
 // @ts-expect-error: udx-native ships no types
 import UDX from "udx-native";
 
@@ -9,7 +9,7 @@ function sleep(ms: number) {
 
 it("a watched stream still hands its first bytes to whoever listens later", async () => {
   const log = emptyAddressLog();
-  const udx = watchAddresses(new UDX() as UdxLike, log);
+  const udx = watchAddresses(new UDX(), log);
   const near = udx.createSocket();
   near.bind(0, "127.0.0.1");
   const far = udx.createSocket();
