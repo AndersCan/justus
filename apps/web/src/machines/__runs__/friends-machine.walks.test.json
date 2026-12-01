@@ -1,6 +1,55 @@
 {
   "friends": [
     {
+      "name": "Anna removes Ben from her friends and from the albums she runs",
+      "end": "friendSheetClosed",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "FRIENDS_LOADED",
+          "payload": {
+            "friends": [
+              {
+                "identity": "ben",
+                "name": "Ben"
+              }
+            ]
+          }
+        },
+        {
+          "kind": "event",
+          "event": "REMOVE",
+          "payload": {
+            "identity": "ben",
+            "albums": [
+              {
+                "id": "summer",
+                "name": "Summer",
+                "keys": [
+                  "ben-key"
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "kind": "event",
+          "event": "REMOVED",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "ALBUMS_DONE",
+          "payload": {
+            "removed": [
+              "Summer"
+            ],
+            "failed": []
+          }
+        }
+      ]
+    },
+    {
       "name": "Anna removes Nils from her friends",
       "end": "friendSheetClosed",
       "steps": [

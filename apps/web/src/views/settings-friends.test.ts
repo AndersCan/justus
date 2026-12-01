@@ -2,13 +2,18 @@
 import { html, render } from "lit-html";
 import { beforeEach, describe, expect, test, vi } from "vite-plus/test";
 import { friendsMachine, type FriendsPort } from "../machines/friends-machine";
+import type { FriendAlbum } from "../utils/friend-albums";
 
 const hoisted = vi.hoisted(() => ({
   confirmAction: vi.fn(),
+  confirmWithCheckbox: vi.fn(),
   gateway: { list: vi.fn(), words: vi.fn() },
 }));
 vi.mock("../gateway", () => ({ gateway: { friends: hoisted.gateway } }));
-vi.mock("./confirm", () => ({ confirmAction: hoisted.confirmAction }));
+vi.mock("./confirm", () => ({
+  confirmAction: hoisted.confirmAction,
+  confirmWithCheckbox: hoisted.confirmWithCheckbox,
+}));
 
 const { friendsSection } = await import("./settings");
 
@@ -22,6 +27,7 @@ const removeButtons = (host: HTMLElement) => [
 async function mount(
   friends: { identity: string; name: string }[],
   open?: (t: { identity: string; ownName: string }) => void,
+  albums: FriendAlbum[] = [],
 ) {
   const port = {
     list: vi.fn(async () => [null, { friends }]),
@@ -29,19 +35,22 @@ async function mount(
     words: vi.fn(async () => [null, { words: "early steel produce clap" }]),
     remove: vi.fn(async () => [null, { removed: true }]),
   };
-  const actor = friendsMachine.create({ port: port as unknown as FriendsPort });
+  const removeMember = vi.fn(async () => [null, {}] as [null, unknown]);
+  const actor = friendsMachine.create({ port: port as unknown as FriendsPort, removeMember });
   const host = document.createElement("div");
   document.body.appendChild(host);
   render(
     friendsSection(
       actor,
-      (identity) => actor.send({ type: "REMOVE", payload: { identity } } as never),
+      (identity, albumsToLeave) =>
+        actor.send({ type: "REMOVE", payload: { identity, albums: albumsToLeave } } as never),
       open ?? ((target) => actor.send({ type: "OPEN", payload: { target } } as never)),
+      async () => albums,
     ),
     host,
   );
   await actor.settled();
-  return { host, port };
+  return { host, port, removeMember };
 }
 
 describe("Settings › Friends", () => {
@@ -88,6 +97,72 @@ describe("Settings › Friends", () => {
     await Promise.resolve();
     expect(port.remove).not.toHaveBeenCalled();
     expect(host.textContent).toContain("Ben");
+  });
+});
+
+describe("Settings › Friends in albums you run", () => {
+  const summer = { id: "s", name: "Summer", keys: ["bs"] };
+  const winter = { id: "w", name: "Winter", keys: ["bw"] };
+
+  beforeEach(() => {
+    hoisted.confirmWithCheckbox.mockReset();
+    hoisted.confirmAction.mockReset();
+  });
+
+  test("the box names the albums, and ticking it takes the friend out of each", async () => {
+    hoisted.confirmWithCheckbox.mockResolvedValue({ ok: true, checked: true });
+    const { host, removeMember } = await mount([{ identity: BEN, name: "Ben" }], undefined, [
+      summer,
+      winter,
+    ]);
+    removeButtons(host)[0].click();
+    await vi.waitFor(() => expect(removeMember).toHaveBeenCalledTimes(2));
+    expect(removeMember.mock.calls).toEqual([
+      ["s", "bs"],
+      ["w", "bw"],
+    ]);
+    expect(hoisted.confirmWithCheckbox.mock.calls[0][0]).toMatchObject({
+      checkboxLabel: "Also remove Ben from Summer and Winter",
+    });
+    expect(hoisted.confirmAction).not.toHaveBeenCalled();
+  });
+
+  test("leaving the box unticked removes the friend and no album member", async () => {
+    hoisted.confirmWithCheckbox.mockResolvedValue({ ok: true, checked: false });
+    const { host, port, removeMember } = await mount([{ identity: BEN, name: "Ben" }], undefined, [
+      summer,
+    ]);
+    removeButtons(host)[0].click();
+    await vi.waitFor(() => expect(port.remove).toHaveBeenCalledWith(BEN));
+    await vi.waitFor(() => expect(host.textContent).not.toContain("Ben"));
+    expect(removeMember).not.toHaveBeenCalled();
+  });
+
+  test("Keep removes nothing", async () => {
+    hoisted.confirmWithCheckbox.mockResolvedValue({ ok: false, checked: false });
+    const { host, port } = await mount([{ identity: BEN, name: "Ben" }], undefined, [summer]);
+    removeButtons(host)[0].click();
+    await vi.waitFor(() => expect(hoisted.confirmWithCheckbox).toHaveBeenCalled());
+    await Promise.resolve();
+    expect(port.remove).not.toHaveBeenCalled();
+  });
+
+  test("a line says which albums are being changed, and the buttons wait", async () => {
+    hoisted.confirmWithCheckbox.mockResolvedValue({ ok: true, checked: true });
+    const { host, removeMember } = await mount([{ identity: BEN, name: "Ben" }], undefined, [
+      summer,
+    ]);
+    let finish: (v: [null, unknown]) => void = () => {};
+    removeMember.mockImplementation(() => new Promise((r) => (finish = r)) as never);
+    removeButtons(host)[0].click();
+    await vi.waitFor(() =>
+      expect(host.querySelector("[role=status]")?.textContent).toContain(
+        "Removing Ben from Summer",
+      ),
+    );
+    expect([...host.querySelectorAll("button")].every((b) => b.disabled)).toBe(true);
+    finish([null, {}]);
+    await vi.waitFor(() => expect(host.querySelector("[role=status]")).toBeNull());
   });
 });
 

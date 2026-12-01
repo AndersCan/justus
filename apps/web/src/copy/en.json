@@ -4675,6 +4675,20 @@
     "who": "People with saved friends",
     "screen": ""
   },
+  "friend_sheet.removed_from_friends_and": {
+    "text": "Removed {name} from friends and from {albums}.",
+    "status": "draft",
+    "where": "Settings › Friends › toast",
+    "who": "People with saved friends",
+    "screen": ""
+  },
+  "friend_sheet.couldn_t_remove_from": {
+    "text": "Couldn't remove {name} from {albums}.",
+    "status": "draft",
+    "where": "Settings › Friends › toast",
+    "who": "People with saved friends",
+    "screen": ""
+  },
   "friend_sheet.couldn_t_remove_try_again": {
     "text": "Couldn't remove {name}. Try again.",
     "status": "draft",
@@ -4723,6 +4737,34 @@
     "where": "Settings › Friends › dialog",
     "who": "People with saved friends",
     "screen": ""
+  },
+  "settings_friends.confirm_detail_shared": {
+    "text": "{name} can't send you album invites anymore, unless you're in an album together.",
+    "status": "draft",
+    "where": "Settings › Friends › dialog",
+    "who": "People with saved friends",
+    "screen": ""
+  },
+  "settings_friends.also_remove": {
+    "text": "Also remove {name} from {albums}",
+    "status": "draft",
+    "where": "Settings › Friends › dialog checkbox",
+    "who": "People with saved friends",
+    "screen": ""
+  },
+  "settings_friends.also_remove_hint": {
+    "text": "{name}'s phone keeps the photos it already has and gets nothing new. The photos {name} added leave those albums, and the invite links you sent for them stop working.",
+    "status": "draft",
+    "where": "Settings › Friends › dialog checkbox hint",
+    "who": "People with saved friends",
+    "screen": ""
+  },
+  "settings_friends.removing_from": {
+    "text": "Removing {name} from {albums}…",
+    "status": "draft",
+    "where": "Settings › Friends › progress line",
+    "who": "People with saved friends",
+    "screen": "settings"
   },
   "ask_toast.wants_to_join": {
     "text": "{name} wants to join “{folderName}”",

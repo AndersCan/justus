@@ -1,5 +1,6 @@
 import { Actor, event, state, type Snapshot, machine } from "@mantaq/core";
 import { FriendError, type Friend } from "@justus/core";
+import type { FriendAlbum } from "../utils/friend-albums";
 import { gateway } from "../gateway";
 import { runInvoke } from "./actor-utils";
 
@@ -17,6 +18,9 @@ export type FriendsPort = Pick<
   "list" | "add" | "rename" | "remove" | "words"
 >;
 
+/** Takes one member out of an album this phone runs. */
+export type RemoveMemberPort = (albumId: string, memberKey: string) => Promise<[unknown, unknown]>;
+
 export const FRIEND_NAME_LIMIT = 40;
 export const SAVE_FAILED_COPY = copy("friends.couldn_t_save_try_again");
 
@@ -25,7 +29,13 @@ const loadingFriends = state("loadingFriends")();
 /** No friend sheet is showing. */
 const friendSheetClosed = state("friendSheetClosed")();
 /** A friend is being taken off this phone's list; the Remove buttons wait. */
-const removingFriend = state("removingFriend")<{ identity: string; name: string }>();
+const removingFriend = state("removingFriend")<{
+  identity: string;
+  name: string;
+  albums: FriendAlbum[];
+}>();
+/** The friend is off the list; each album they are in is being changed in turn, and the Remove buttons wait. */
+const removingFromAlbums = state("removingFromAlbums")<{ name: string; albums: FriendAlbum[] }>();
 /** The sheet shows one person from the album and whether they are already a friend. */
 const showingMember = state("showingMember")<FriendTarget>();
 /** The person is typing the name to give this friend, or the new name of a saved friend. */
@@ -52,7 +62,9 @@ const loadFailed = event("LOAD_FAILED")<{ message: string }>();
 /** The friend was saved. */
 const saved = event("SAVED")<{ friend: Friend }>();
 /** The person confirmed taking a saved friend off the list. */
-const remove = event("REMOVE")<{ identity: string }>();
+const remove = event("REMOVE")<{ identity: string; albums?: FriendAlbum[] }>();
+/** Every album was tried; `failed` names the ones where the friend stayed. */
+const albumsDone = event("ALBUMS_DONE")<{ removed: string[]; failed: string[] }>();
 /** The friend was taken off the list. */
 const removed = event("REMOVED")();
 /** The friend could not be taken off the list. */
@@ -67,7 +79,13 @@ const saveFailed = event("SAVE_FAILED")<{ message: string }>();
 const friendSaved = event("FRIEND_SAVED")<{ name: string }>();
 
 /** A friend was taken off the list, so the app can say so. */
-const friendRemoved = event("FRIEND_REMOVED")<{ name: string }>();
+const friendRemoved = event("FRIEND_REMOVED")<{
+  name: string;
+  /** Album names the friend was taken out of; absent when none were asked for. */
+  albums?: string[];
+  /** Album names where taking the friend out failed. */
+  failed?: string[];
+}>();
 /** A friend could not be taken off the list, so the app can say so. */
 const friendNotRemoved = event("FRIEND_NOT_REMOVED")<{ name: string }>();
 
@@ -77,8 +95,8 @@ const initialContext: FriendsContext = { friends: {}, error: null };
 
 /** The friends port is injected so tests and the flow inspector can drive the machine. */
 export const friendsMachine = machine("friends", {
-  create: (options: { port?: FriendsPort }) => {
-    const { port = gateway.friends } = options;
+  create: (options: { port?: FriendsPort; removeMember?: RemoveMemberPort }) => {
+    const { port = gateway.friends, removeMember = gateway.removeMember } = options;
     return Actor({
       inputs: [open, add, rename, type, save, close, remove],
       internal: [
@@ -89,6 +107,7 @@ export const friendsMachine = machine("friends", {
         friendGone,
         removed,
         removeFailed,
+        albumsDone,
         wordsRead,
       ],
       outputs: [friendSaved, friendRemoved, friendNotRemoved],
@@ -99,6 +118,7 @@ export const friendsMachine = machine("friends", {
         namingFriend,
         savingFriend,
         removingFriend,
+        removingFromAlbums,
       ],
       initial: loadingFriends,
       context: initialContext,
@@ -328,7 +348,9 @@ export const friendsMachine = machine("friends", {
             const { identity } = e.payload;
             const name = opts.context.get().friends[identity];
             if (name === undefined) return { state: friendSheetClosed };
-            return { state: removingFriend.create({ identity, name }) };
+            return {
+              state: removingFriend.create({ identity, name, albums: e.payload.albums ?? [] }),
+            };
           },
         });
         /** The friend is taken off this phone's list. */
@@ -346,14 +368,55 @@ export const friendsMachine = machine("friends", {
         /** The friend is gone from the list and the app is told the name. */
         m.on(removingFriend, {
           event: removed,
-          to: [friendSheetClosed],
+          to: [friendSheetClosed, removingFromAlbums],
           handler: (_e, opts) => {
-            const { identity, name } = opts.state.payload;
+            const { identity, name, albums } = opts.state.payload;
             const rest = { ...opts.context.get().friends };
             delete rest[identity];
             opts.context.set({ friends: rest, error: null });
+            if (albums.length > 0) return { state: removingFromAlbums.create({ name, albums }) };
             return { state: friendSheetClosed, emit: [friendRemoved.create({ name })] };
           },
+        });
+        /** Each album in turn: every key the friend has there goes; one that fails does not stop the rest. */
+        m.effect(removingFromAlbums, {
+          name: "removingFromAlbums",
+          sends: [albumsDone],
+          fn: async ({ signal, emit, state: current }) => {
+            const removedFrom: string[] = [];
+            const failedIn: string[] = [];
+            for (const album of current.payload.albums) {
+              let allGone = true;
+              // One at a time: the backend changes one album at a time and each removal moves the album.
+              for (const key of album.keys) {
+                await runInvoke(
+                  signal,
+                  () => removeMember(album.id, key),
+                  () => {},
+                  () => (allGone = false),
+                );
+              }
+              if (allGone) removedFrom.push(album.name);
+              else failedIn.push(album.name);
+            }
+            if (signal.aborted) return;
+            emit(albumsDone.create({ removed: removedFrom, failed: failedIn }));
+          },
+        });
+        /** The albums are done: the app is told which ones. */
+        m.on(removingFromAlbums, {
+          event: albumsDone,
+          to: [friendSheetClosed],
+          handler: (e, opts) => ({
+            state: friendSheetClosed,
+            emit: [
+              friendRemoved.create({
+                name: opts.state.payload.name,
+                albums: e.payload.removed,
+                failed: e.payload.failed,
+              }),
+            ],
+          }),
         });
         /** Removing failed: the friend stays and the app is told the name. */
         m.on(removingFriend, {
@@ -376,7 +439,8 @@ export type FriendSheet = {
     | "showingMember"
     | "namingFriend"
     | "savingFriend"
-    | "removingFriend";
+    | "removingFriend"
+    | "removingFromAlbums";
   target: FriendTarget | null;
   draft: string;
   error: string | null;
@@ -407,6 +471,15 @@ export function friendSheetOf(snapshot: Snapshot<FriendsContext>): FriendSheet {
   };
 }
 
+/** While a removed friend is being taken out of albums: their name and the albums' names. */
+export function albumsChanging(
+  snapshot: Snapshot<FriendsContext>,
+): { name: string; albums: string[] } | undefined {
+  if (snapshot.path[0] !== "removingFromAlbums") return undefined;
+  const payload = snapshot.payload as { name: string; albums: FriendAlbum[] };
+  return { name: payload.name, albums: payload.albums.map((album) => album.name) };
+}
+
 /** The saved friends as rows, sorted by name. */
 export function savedFriends(
   friends: Record<string, string>,
@@ -425,5 +498,6 @@ export const friends = {
   type: (text: string) => friendsActor.send(type.create({ text })),
   save: () => friendsActor.send(save.create()),
   close: () => friendsActor.send(close.create()),
-  remove: (identity: string) => friendsActor.send(remove.create({ identity })),
+  remove: (identity: string, albums?: FriendAlbum[]) =>
+    friendsActor.send(remove.create({ identity, albums })),
 };

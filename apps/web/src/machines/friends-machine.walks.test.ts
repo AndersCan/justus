@@ -32,6 +32,23 @@ test("Anna removes Nils from her friends", async () => {
   expect(actor.state.name).toBe("friendSheetClosed");
 });
 
+test("Anna removes Ben from her friends and from the albums she runs", async () => {
+  const actor = make.create();
+  actor.inject({
+    type: "FRIENDS_LOADED",
+    payload: { friends: [{ identity: "ben", name: "Ben" }] },
+  });
+  await actor.settled();
+  actor.send({
+    type: "REMOVE",
+    payload: { identity: "ben", albums: [{ id: "summer", name: "Summer", keys: ["ben-key"] }] },
+  });
+  actor.inject({ type: "REMOVED" });
+  actor.inject({ type: "ALBUMS_DONE", payload: { removed: ["Summer"], failed: [] } });
+  await actor.settled();
+  expect(actor.state.name).toBe("friendSheetClosed");
+});
+
 test("Anna renames Ben B to Ben", async () => {
   const actor = make.create();
   actor.inject({

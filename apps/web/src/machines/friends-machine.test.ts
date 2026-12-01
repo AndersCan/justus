@@ -34,7 +34,14 @@ const save = () => ({ type: "SAVE" }) as never;
 const close = () => ({ type: "CLOSE" }) as never;
 
 async function setup(
-  options: { list?: Reply; add?: Reply; rename?: Reply; remove?: Reply; words?: Reply } = {},
+  options: {
+    list?: Reply;
+    add?: Reply;
+    rename?: Reply;
+    remove?: Reply;
+    words?: Reply;
+    removeMember?: (albumId: string, memberKey: string) => Promise<[unknown, unknown]>;
+  } = {},
 ) {
   const port = {
     list: vi.fn(options.list ?? (async () => [null, { friends: [] }])),
@@ -50,11 +57,12 @@ async function setup(
     remove: vi.fn(options.remove ?? (async () => [null, { removed: true }] as [null, unknown])),
     words: vi.fn(options.words ?? (async () => [null, {}] as [null, unknown])),
   };
-  const actor = friendsMachine.create({ port: port as unknown as FriendsPort });
+  const removeMember = vi.fn(options.removeMember ?? (async () => [null, {}] as [null, unknown]));
+  const actor = friendsMachine.create({ port: port as unknown as FriendsPort, removeMember });
   const outputs: unknown[] = [];
   actor.on("output", { fn: (e: unknown) => outputs.push(e) } as never);
   await actor.settled();
-  return { actor, port, outputs };
+  return { actor, port, outputs, removeMember };
 }
 
 describe("friends machine", () => {
@@ -459,5 +467,74 @@ describe("friends machine matching words", () => {
       });
     }
     quiet.mockRestore();
+  });
+});
+
+describe("removing a friend from the albums", () => {
+  const albums = [
+    { id: "s", name: "Summer", keys: ["s1", "s2"] },
+    { id: "w", name: "Winter", keys: ["w1"] },
+  ];
+  const removeWith = (identity: string) =>
+    ({ type: "REMOVE", payload: { identity, albums } }) as never;
+
+  test("each key in each album goes in turn, then one output names the albums", async () => {
+    const { actor, removeMember, outputs } = await setup({
+      list: async () => [null, { friends: [{ identity: "k1", name: "Kim" }] }],
+    });
+    actor.send(removeWith("k1"));
+    await actor.settled();
+    expect(removeMember.mock.calls).toEqual([
+      ["s", "s1"],
+      ["s", "s2"],
+      ["w", "w1"],
+    ]);
+    expect(actor.state.name).toBe("friendSheetClosed");
+    expect(actor.snapshot().context.friends).toEqual({});
+    expect(outputs).toEqual([
+      expect.objectContaining({
+        type: "FRIEND_REMOVED",
+        payload: { name: "Kim", albums: ["Summer", "Winter"], failed: [] },
+      }),
+    ]);
+  });
+
+  test("a failing album is named and the others still happen", async () => {
+    const { actor, removeMember, outputs } = await setup({
+      list: async () => [null, { friends: [{ identity: "k1", name: "Kim" }] }],
+      removeMember: async (albumId) =>
+        albumId === "s" ? [new Error("not admin"), null] : [null, {}],
+    });
+    actor.send(removeWith("k1"));
+    await actor.settled();
+    expect(removeMember).toHaveBeenCalledWith("w", "w1");
+    expect(outputs).toEqual([
+      expect.objectContaining({
+        payload: { name: "Kim", albums: ["Winter"], failed: ["Summer"] },
+      }),
+    ]);
+  });
+
+  test("with no albums the output is the same as before", async () => {
+    const { actor, removeMember, outputs } = await setup({
+      list: async () => [null, { friends: [{ identity: "k1", name: "Kim" }] }],
+    });
+    actor.send({ type: "REMOVE", payload: { identity: "k1" } } as never);
+    await actor.settled();
+    expect(removeMember).not.toHaveBeenCalled();
+    expect(outputs).toEqual([
+      expect.objectContaining({ type: "FRIEND_REMOVED", payload: { name: "Kim" } }),
+    ]);
+  });
+
+  test("the albums are left alone when the friend could not be removed", async () => {
+    const { actor, removeMember } = await setup({
+      list: async () => [null, { friends: [{ identity: "k1", name: "Kim" }] }],
+      remove: async () => [new Error("disk"), null],
+    });
+    actor.send(removeWith("k1"));
+    await actor.settled();
+    expect(removeMember).not.toHaveBeenCalled();
+    expect(actor.snapshot().context.friends).toEqual({ k1: "Kim" });
   });
 });

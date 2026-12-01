@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, expect, test } from "vite-plus/test";
 
-import { confirmAction } from "./confirm";
+import { confirmAction, confirmWithCheckbox } from "./confirm";
 
 const buttons = () =>
   [...document.querySelectorAll("[slot=footer] button")].map((b) => b.textContent?.trim());
@@ -67,4 +67,49 @@ test("no detail, no description", () => {
   expect(document.querySelector("[slot=footer] button")?.hasAttribute("aria-describedby")).toBe(
     false,
   );
+});
+
+function tickBox() {
+  const box = document.querySelector<HTMLInputElement>("input[type=checkbox]")!;
+  box.checked = true;
+  box.dispatchEvent(new Event("change", { bubbles: true }));
+}
+
+const withBox = {
+  title: "Remove Ben?",
+  confirmLabel: "Remove",
+  checkboxLabel: "Also remove Ben from Summer",
+  checkboxHint: "Ben's phone keeps its photos.",
+};
+
+test("the box starts unticked, is described by its hint, and Keep keeps focus", async () => {
+  void confirmWithCheckbox(withBox);
+  await twoFrames();
+  const box = document.querySelector<HTMLInputElement>("input[type=checkbox]")!;
+  expect(box.checked).toBe(false);
+  expect(document.getElementById(box.getAttribute("aria-describedby")!)?.textContent).toBe(
+    "Ben's phone keeps its photos.",
+  );
+  expect(document.activeElement?.textContent?.trim()).toBe("Keep");
+});
+
+test("Remove with the box ticked says so; unticked it does not", async () => {
+  const ticked = confirmWithCheckbox(withBox);
+  tickBox();
+  document.querySelector<HTMLButtonElement>("[slot=footer] button:last-child")!.click();
+  document.querySelector("wa-dialog")!.dispatchEvent(new Event("wa-after-hide"));
+  expect(await ticked).toEqual({ ok: true, checked: true });
+  document.body.innerHTML = "";
+  const plain = confirmWithCheckbox(withBox);
+  document.querySelector<HTMLButtonElement>("[slot=footer] button:last-child")!.click();
+  document.querySelector("wa-dialog")!.dispatchEvent(new Event("wa-after-hide"));
+  expect(await plain).toEqual({ ok: true, checked: false });
+});
+
+test("Keep with the box ticked is not a removal", async () => {
+  const kept = confirmWithCheckbox(withBox);
+  tickBox();
+  document.querySelector<HTMLButtonElement>("[slot=footer] button")!.click();
+  document.querySelector("wa-dialog")!.dispatchEvent(new Event("wa-after-hide"));
+  expect(await kept).toEqual({ ok: false, checked: false });
 });

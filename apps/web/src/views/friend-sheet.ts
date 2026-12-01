@@ -4,6 +4,7 @@ import { friendSheetOf, friends, friendsActor } from "../machines/friends-machin
 import { watch } from "@mantaq/lit";
 import { onOutput } from "@mantaq/sugar";
 import { toast } from "./toast";
+import { nameList } from "../utils/people";
 import { modalDialog } from "./modal-dialog";
 
 import { copy, t } from "../copy/copy";
@@ -15,10 +16,34 @@ export function rememberFocus(el: HTMLElement) {
   opener = el;
 }
 
+/** What the toast says once a friend is off the list and any albums were tried. */
+interface FriendRemovedPayload {
+  name: string;
+  albums?: string[];
+  failed?: string[];
+}
+
+export function friendRemovedText(payload: FriendRemovedPayload): string {
+  const { name } = payload;
+  const done = payload.albums ?? [];
+  const failed = payload.failed ?? [];
+  if (done.length === 0 && failed.length === 0) {
+    return copy("friend_sheet.removed_from_friends", { name });
+  }
+  const base =
+    done.length > 0
+      ? copy("friend_sheet.removed_from_friends_and", { name, albums: nameList(done) })
+      : `${copy("friend_sheet.removed_from_friends", { name })}.`;
+  if (failed.length === 0) return base;
+  return `${base} ${copy("friend_sheet.couldn_t_remove_from", { name, albums: nameList(failed) })}`;
+}
+
 onOutput(friendsActor, (e) => {
   const name = (e.payload as { name: string }).name;
   if (e.type === "FRIEND_SAVED") toast(copy("friend_sheet.saved_as_a_friend", { name }));
-  if (e.type === "FRIEND_REMOVED") toast(copy("friend_sheet.removed_from_friends", { name }));
+  if (e.type === "FRIEND_REMOVED") {
+    toast(friendRemovedText(e.payload as FriendRemovedPayload));
+  }
   if (e.type === "FRIEND_NOT_REMOVED") {
     toast(copy("friend_sheet.couldn_t_remove_try_again", { name }));
   }
