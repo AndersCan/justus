@@ -119,6 +119,7 @@ const reach = (hub: ReturnType<typeof createFakeHub>, p: Phone, connected: boole
 async function owedInvite(s: Awaited<ReturnType<typeof scene>>) {
   await s.kim.store.close();
   reach(s.hub, s.kim, false);
+  (s.admin.deps as { offerReachMs?: number }).offerReachMs = 50;
   const offered = await s.admin.store.offerAlbum(s.folderId, identityOf(s.kim));
   expect(offered[1]).toEqual({ ok: true, waiting: true });
 }
@@ -178,6 +179,32 @@ describe("who is in the album, on a friend's invite", { timeout: 40_000 }, () =>
     await s.close();
   });
 
+  it("reads both lists as they are now, the Collaborators' list first", async () => {
+    const s = await scene();
+    const drive = s.admin.opened.get(s.adminKey)!;
+    const read = async (path: string) =>
+      JSON.parse((await drive.readSmall(path, 100_000))!.toString());
+    const members = await read("/members.json");
+    const viewers = await read("/viewers.json");
+    const vera = Object.values(viewers.viewers as Record<string, { key: string }>)[0]!;
+    members.members[vera.key] = { ...vera, name: "Vera the Collaborator" };
+    const nils = "d".repeat(64);
+    viewers.viewers[nils] = { key: nils, name: "Nils", addedAt: Date.now() + 60_000 };
+    await drive.put("/members.json", Buffer.from(JSON.stringify(members)));
+    await drive.put("/viewers.json", Buffer.from(JSON.stringify(viewers)));
+    expect((await s.admin.store.offerAlbum(s.folderId, identityOf(s.kim)))[0]).toBeNull();
+    await until(async () => (await s.offers()).length === 1);
+    expect((await s.offers())[0]!.others).toEqual({
+      count: 3,
+      people: [
+        s.others.people[0],
+        { name: "Vera the Collaborator", identity: identityOf(s.vera) },
+        { name: "Nils" },
+      ],
+    });
+    await s.close();
+  });
+
   it("keeps a saved invite whose list is bad, without the list", async () => {
     const s = await scene();
     expect((await s.admin.store.offerAlbum(s.folderId, identityOf(s.kim)))[0]).toBeNull();
@@ -210,6 +237,19 @@ describe("who is in the album, on a friend's invite", { timeout: 40_000 }, () =>
     await kimBack(s);
     await until(() => s.admin.reads.waiting > 0);
     expect((await s.admin.store.takeBackOffer(s.folderId, identityOf(s.kim)))[0]).toBeNull();
+    s.admin.reads.open();
+    await sleep(500);
+    expect(await s.offers()).toEqual([]);
+    await s.close();
+  });
+
+  it("sends nothing when the album is archived while the lists are read", async () => {
+    const s = await scene();
+    await owedInvite(s);
+    s.admin.reads.close();
+    await kimBack(s);
+    await until(() => s.admin.reads.waiting > 0);
+    expect((await s.admin.store.archiveAlbum(s.folderId))[0]).toBeNull();
     s.admin.reads.open();
     await sleep(500);
     expect(await s.offers()).toEqual([]);
