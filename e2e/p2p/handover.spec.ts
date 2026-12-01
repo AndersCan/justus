@@ -50,6 +50,8 @@ const before = [];
 async function setName(page, name) {
   await page.goto("/settings");
   const field = page.getByRole("textbox", { name: "Your name", exact: true });
+  // The saved name loads after the page: filled before it arrives, the field reads "CyCy".
+  await expect(field).not.toHaveValue("");
   const was = await field.inputValue();
   // A phone named by an earlier run (--repeat-each) keeps its name; filling it again appends.
   if (was === name) return was;
@@ -635,15 +637,15 @@ test("Ada's links sent before she hands the album on: an old link after a handov
   }
 });
 
-async function folderCount(page, instance) {
+async function roleIn(page, instance, path) {
   const res = await page.context().request.get(new URL("/__state", instance.url).href);
-  return (await res.json()).folders.length;
+  return (await res.json()).folders.find((f) => f.id === path?.split("/").pop())?.role;
 }
 
 async function handTo(page, instance, album, name) {
   await page.goto("/sharing");
   await page.getByRole("link", { name: `Invite & members of ${album}` }).click();
-  const id = new URL(page.url()).pathname.split("/").pop();
+  const { pathname } = new URL(page.url());
   const row = page.locator("li[data-member-key]").filter({ hasText: name });
   await expect(row.getByText(words("member.role_collaborator"))).toBeVisible({ timeout: 60_000 });
   await row
@@ -651,14 +653,12 @@ async function handTo(page, instance, album, name) {
     .click();
   await page.getByRole("button", { name: words("album.hand_over_confirm"), exact: true }).click();
   await expect
-    .poll(
-      async () => {
-        const res = await page.context().request.get(new URL("/__state", instance.url).href);
-        return (await res.json()).folders.some((f) => f.id === id);
-      },
-      { message: `the album leaves ${instance.url}`, timeout: 90_000, intervals: [200] },
-    )
-    .toBe(false);
+    .poll(() => roleIn(page, instance, pathname), {
+      message: `the album leaves ${instance.url}`,
+      timeout: 90_000,
+      intervals: [200],
+    })
+    .toBeUndefined();
 }
 
 async function expectFullPhoto(page, file) {
@@ -678,13 +678,14 @@ test("Summer handed on twice, Ada to Ben then Ben to Cy: with both their phones 
   const [a, b, c, d] = instancePages;
   const album = `Twice ${Date.now().toString(36)}`;
   const beforeNames = [];
+  const paths = {};
   try {
     await skipIntro([a, b, c, d]);
     for (const [i, page] of instancePages.entries()) beforeNames[i] = await setName(page, NAMES[i]);
 
     await createAlbum(a, album, "twice-ada.png", 97);
+    paths.Ada = new URL(a.url()).pathname;
     const link = await copyInviteLink(a);
-    const paths = {};
     for (const [page, name] of [
       [b, "Ben"],
       [c, "Cy"],
@@ -744,17 +745,14 @@ test("Summer handed on twice, Ada to Ben then Ben to Cy: with both their phones 
         console.log(`twice cleanup, ${what}: ${String(e).split("\n")[0]}`);
       }
     };
-    const hasAlbum = async (page, instance, role) => {
-      const res = await page.context().request.get(new URL("/__state", instance.url).href);
-      return (await res.json()).folders.some((f) => f.role === role);
-    };
     for (const [page, instance, who] of [
       [b, instances[1], "Ben"],
       [c, instances[2], "Cy"],
       [d, instances[3], "Dee"],
     ]) {
       await attempt(`${who} leaves`, async () => {
-        if (await hasAlbum(page, instance, "member")) await leaveAlbum(page, album, instance);
+        if ((await roleIn(page, instance, paths[who])) === "member")
+          await leaveAlbum(page, album, instance);
       });
     }
     for (const [page, instance, who] of [
@@ -763,13 +761,15 @@ test("Summer handed on twice, Ada to Ben then Ben to Cy: with both their phones 
       [c, instances[2], "Cy"],
     ]) {
       await attempt(`${who} deletes`, async () => {
-        if (!(await hasAlbum(page, instance, "creator"))) return;
+        if ((await roleIn(page, instance, paths[who])) !== "creator") return;
         await page.goto("/sharing");
         await page.getByRole("link", { name: `Invite & members of ${album}` }).click();
         await page.getByRole("button", { name: "More options" }).click();
         await page.getByRole("menuitem", { name: words("album.delete_album") }).click();
         await page.getByRole("button", { name: words("album.delete_album"), exact: true }).click();
-        await expect.poll(() => folderCount(page, instance), { timeout: 30_000 }).toBe(0);
+        await expect
+          .poll(() => roleIn(page, instance, paths[who]), { timeout: 30_000 })
+          .toBeUndefined();
       });
     }
     for (const [i, page] of instancePages.entries()) {
