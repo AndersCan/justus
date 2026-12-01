@@ -840,8 +840,14 @@ describe("making a Collaborator a Viewer", () => {
       }
       return open(key, opts);
     }) as typeof s.admin.deps.drives.open;
+    // Armed once the kept copy is open: the next open is the Viewer's drive for presence.
+    const openAt = s.admin.deps.drives.openAt.bind(s.admin.deps.drives);
+    s.admin.deps.drives.openAt = (async (key: string, version: number, opts: never) => {
+      const opened = await openAt(key, version, opts);
+      armed = true;
+      return opened;
+    }) as typeof s.admin.deps.drives.openAt;
     expect((await s.admin.store.makeViewer(s.folderId, s.key))[0]).toBeNull();
-    armed = true;
     await connect(s);
     await until(() => waiting > 0);
     expect(waiting).toBeGreaterThan(0);

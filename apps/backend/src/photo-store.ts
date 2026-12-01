@@ -66,7 +66,7 @@ import { type ToDrop, withoutDropped } from "./albums/to-drop";
 import { addRemovedPerson, readRemovedPeople } from "./albums/removed-people";
 import { PEER_PROTOCOL } from "./versions";
 import { STATE_VERSION, stateVersionOf } from "./versions";
-import { readAddAsk, writeAddAsk } from "./membership/add-ask";
+import { readAddAsk, removeAddAsk, writeAddAsk } from "./membership/add-ask";
 import { checkCode } from "./membership/check-code";
 import { inviteTopic } from "./membership/invite";
 import { ADMIN_COLOR, fillColors, parseColor, pickColor, takenColors } from "./membership/colors";
@@ -938,6 +938,15 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     if (ask === undefined) viewerAddAsks.delete(keyHex);
     else viewerAddAsks.set(keyHex, ask.askedAt);
     announcePresence();
+  }
+  /** This phone may add photos, or is out: its own ask is over. The drive file goes too, since the Admin's phone reads the ask from there. */
+  async function forgetAddAsk(rt: FolderRuntime): Promise<void> {
+    for (const target of [rt.record, state.folders.find((f) => f.id === rt.record.id)]) {
+      if (target) delete target.askedToAdd;
+    }
+    saveState();
+    const [failed] = await removeAddAsk(rt.selfDrive);
+    if (failed) log("error", { where: "addAsk.remove", err: failed.reason });
   }
   let closed = false;
   let readyPromise: Promise<void> | null = null;
@@ -2097,8 +2106,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       if (rt.memberDrives.has(v.key)) continue;
       await openKeptDrive(rt, v.key, v.keptVersion as number, v.name);
       // Presence skipped this Viewer while their live drive stood in as a member.
-      // The Admin's Make Viewer runs its own presence pass.
-      if (rt.record.role !== "creator") refreshPresence();
+      refreshPresence();
     }
     for (const entry of entries) {
       await loadMemberDrive(rt, entry.key, entry.name);
@@ -2335,6 +2343,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     rt.upgradingViewer = false;
     rt.record.pending = false;
     rt.record.driveKey = selfKey;
+    await forgetAddAsk(rt);
     await refreshMembersFor(rt);
     void clearFormerSelf(rt).catch((e) =>
       log("error", { where: "move.clear", folder: short(rt.record.id), err: errText(e) }),
@@ -3062,7 +3071,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       target.notice = { kind: "removed" };
       target.keptUntil = keptUntil;
     }
-    saveState();
+    await forgetAddAsk(rt);
     await refreshMembersFor(rt);
     armFolderWatchers(rt);
     log("removed.heard", {
@@ -4870,6 +4879,8 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
         former: [],
       };
       runtimes.set(record.id, rt);
+      // Let in while this phone was off.
+      if (role !== "reader") await forgetAddAsk(rt);
       if (!isCreator) {
         void advanceAdmin(rt).catch((e) =>
           log("error", { where: "advanceAdmin", folder: short(record.id), err: errText(e) }),
@@ -7903,10 +7914,13 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       }
       if (rt.record.askedToAdd !== undefined) return ok({ askedAt: rt.record.askedToAdd });
       const askedAt = Date.now();
+      // Set before the write: a let-in meanwhile clears it again.
+      const targets = [rt.record, state.folders.find((f) => f.id === folderId)];
+      for (const target of targets) if (target) target.askedToAdd = askedAt;
       const [failed] = await writeAddAsk(rt.selfDrive, { at: askedAt });
-      if (failed) return err(ErrorCode.HOST_ERROR, `Cannot save the ask: ${failed.reason}`);
-      for (const target of [rt.record, state.folders.find((f) => f.id === folderId)]) {
-        if (target) target.askedToAdd = askedAt;
+      if (failed) {
+        for (const target of targets) delete target?.askedToAdd;
+        return err(ErrorCode.HOST_ERROR, `Cannot save the ask: ${failed.reason}`);
       }
       saveState();
       log("addAsk.sent", { folderId });
