@@ -3,7 +3,7 @@ import { afterEach, describe, expect, test, vi } from "vite-plus/test";
 import { render } from "lit-html";
 import { albumAddRow } from "./gallery";
 import { toast } from "./toast";
-import { folders, foldersActor } from "../machines/folders-machine";
+import { folders } from "../machines/folders-machine";
 import { gateway } from "../gateway";
 
 vi.mock("./toast", () => ({ toast: vi.fn() }));
@@ -112,6 +112,8 @@ describe("album page: a Viewer asks to add photos", () => {
     expect(vi.mocked(toast).mock.calls).toEqual([
       ["Couldn't ask to add photos to “Summer”. Try again."],
     ]);
-    expect(foldersActor.snapshot().context.pendingChange?.kind).toBe("askToAdd");
+    expect(ask(draw())?.disabled).toBe(false);
+    ask(draw())!.click();
+    await vi.waitFor(() => expect(gateway.askToAddPhotos).toHaveBeenCalledTimes(2));
   });
 });
