@@ -1,0 +1,72 @@
+/**
+ * Two real bare instances: on Photos, Ada picks a photo and reads each album row in the sheet. Both albums
+ * say only her phone has them; after Ben joins one, that row says its photos go to 1 phone.
+ * Run: pnpm test:e2e-p2p e2e/p2p/add-recipients.spec.ts
+ */
+// @ts-nocheck: the hub fixtures are untyped .mjs
+import { askToJoin, copyInviteLink, createAlbum, skipIntro, words } from "./steps";
+import { expect, test } from "../hub/fixtures.mjs";
+import { pngOf, runColour } from "../add-photos.js";
+
+const SOLO = "Recipients solo";
+const TRIP = "Recipients trip";
+
+/** Ada picks a photo on Photos and gets the album sheet; returns the sheet and a row by album name. */
+async function openSheet(a) {
+  await a.goto("/");
+  const [chooser] = await Promise.all([
+    a.waitForEvent("filechooser"),
+    a.getByRole("button", { name: words("gallery.add_photos"), exact: true }).click(),
+  ]);
+  await chooser.setFiles({
+    name: "recipients-add.png",
+    mimeType: "image/png",
+    buffer: pngOf(...runColour(88)),
+  });
+  const sheet = a.getByRole("dialog", {
+    name: words("share_to_album.add_photos_to", { count: 1 }),
+  });
+  function row(name) {
+    return sheet.getByRole("button", {
+      name: words("share_to_album.add_photos_to_album", { count: 1, name }),
+    });
+  }
+  return { sheet, row };
+}
+
+test("Ada's album sheet says only her phone, then 1 phone once Ben joins", async ({
+  instancePages,
+}) => {
+  test.setTimeout(360_000);
+  const [a, b] = instancePages;
+  const onlyYou = words("holders.only_on_your_phone");
+  const onePhone = words("add_photos.goes_to_names", { names: "1", n: 1 });
+  await skipIntro([a, b]);
+  await createAlbum(a, SOLO, "recipients-solo.png", 86);
+  await createAlbum(a, TRIP, "recipients-trip.png", 87);
+
+  const before = await openSheet(a);
+  await expect(before.row(SOLO), "before · Ada: solo row").toContainText(onlyYou);
+  await expect(before.row(TRIP), "before · Ada: trip row").toContainText(onlyYou);
+  await before.sheet.getByRole("button", { name: words("share_to_album.not_now") }).click();
+  await expect(before.sheet).toBeHidden();
+
+  await a.goto("/sharing");
+  await a.getByRole("link", { name: new RegExp(`^Photos in ${TRIP}$`) }).click();
+  const link = await copyInviteLink(a);
+  await askToJoin(b, link, TRIP);
+  // 60 s: the join request travels over the hub to Ada's phone.
+  await expect(a.getByText(`wants to join “${TRIP}”`), "join · Ada: request").toBeVisible({
+    timeout: 60_000,
+  });
+  await a.getByRole("button", { name: "Accept, can add photos", exact: true }).click();
+  // 60 s: Ben's phone opens the album once Ada's Accept reaches it.
+  await expect(b, "join · Ben: album opens").toHaveURL(/\/albums\/[^/]+$/, { timeout: 60_000 });
+
+  const after = await openSheet(a);
+  // 60 s: the album list counts Ben once his phone is in.
+  await expect(after.row(TRIP), "after · Ada: trip row").toContainText(onePhone, {
+    timeout: 60_000,
+  });
+  await expect(after.row(SOLO), "after · Ada: solo row").toContainText(onlyYou);
+});
