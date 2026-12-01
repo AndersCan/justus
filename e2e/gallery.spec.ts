@@ -407,3 +407,27 @@ test.describe("dark", () => {
     expect(bg).toBe("rgb(15, 23, 42)");
   });
 });
+
+test("Albums shows loading tiles, not Start an album, until the album list arrives", async ({
+  page,
+}) => {
+  let release = () => {};
+  const released = new Promise<void>((done) => (release = done));
+  await page.routeWebSocket(/.*/, (ws) => {
+    const server = ws.connectToServer();
+    ws.onMessage((message) => {
+      const text = typeof message === "string" ? message : message.toString("latin1");
+      if (text.includes("photos.folders")) void released.then(() => server.send(message));
+      else server.send(message);
+    });
+    server.onMessage((message) => ws.send(message));
+  });
+  await page.goto("/albums");
+  const tiles = page.locator("[data-loading-tiles]");
+  await expect(tiles).toHaveCount(1);
+  await expect(page.getByText("No photos yet")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Start an album" })).toHaveCount(0);
+  release();
+  await expect(page.locator("[data-album-card]").first()).toBeVisible();
+  await expect(tiles).toHaveCount(0);
+});
