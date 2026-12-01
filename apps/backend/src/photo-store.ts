@@ -2575,7 +2575,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
   /** Admin: saves who has the album, before the delete note tells them to drop it. */
   async function listToDrop(rt: FolderRuntime): Promise<void> {
     // Verifies who each one is from their drives here: an entry with no identity never comes off.
-    await resolveSwarmKeys().catch(() => false);
+    await resolveSwarmKeys();
     const others = (await albumPeople(rt)).filter((p) => !p.self);
     if (others.length === 0) return;
     patchRecord(rt, {
