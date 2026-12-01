@@ -1,4 +1,5 @@
-import type { OfferSummary } from "@justus/core";
+import type { OfferOthers, OfferSummary } from "@justus/core";
+import { MAX_OFFER_PEOPLE, peerName } from "./records.ts";
 
 /** The Admin waits this long for a friend's phone to confirm an invite. */
 export const OFFER_REACH_MS = 30_000;
@@ -16,6 +17,32 @@ export function holdOffer(offers: OfferSummary[], incoming: OfferSummary): Offer
     fromSender.slice(0, Math.max(0, fromSender.length - MAX_OFFERS_PER_SENDER + 1)),
   );
   return [...rest.filter((o) => !drop.has(o)), incoming];
+}
+
+/** The people an invite to `recipient` names: everyone on the album's lists but
+ * the Admin and `recipient`, earliest first. A key on both lists counts once, as
+ * its first entry. Undefined when nobody else is in. */
+export function offerOthers(
+  entries: { key: string; name: string; addedAt: number }[],
+  options: {
+    adminKey: string;
+    recipient: string;
+    identityOf: (key: string) => string | undefined;
+  },
+): OfferOthers | undefined {
+  const { adminKey, recipient, identityOf } = options;
+  const byKey = new Map<string, { key: string; name: string; addedAt: number }>();
+  for (const e of entries) if (!byKey.has(e.key)) byKey.set(e.key, e);
+  const others = [...byKey.values()]
+    .filter((e) => e.key !== adminKey && identityOf(e.key) !== recipient)
+    .sort((x, y) => x.addedAt - y.addedAt);
+  if (others.length === 0) return undefined;
+  const people = others.flatMap((e) => {
+    const name = peerName(e.name, "");
+    const identity = identityOf(e.key);
+    return name ? [{ name, ...(identity ? { identity } : {}) }] : [];
+  });
+  return { count: others.length, people: people.slice(0, MAX_OFFER_PEOPLE) };
 }
 
 /** True when a phone may show an invite from `sender`: a friend, or someone it already shares an album with. */

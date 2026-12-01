@@ -1,5 +1,11 @@
 import { describe, expect, test } from "vite-plus/test";
-import { holdOffer, keepInvitedRoles, MAX_OFFERS_PER_SENDER, mayShowOfferFrom } from "./offers";
+import {
+  holdOffer,
+  keepInvitedRoles,
+  MAX_OFFERS_PER_SENDER,
+  mayShowOfferFrom,
+  offerOthers,
+} from "./offers";
 
 const a = "a".repeat(64);
 const b = "b".repeat(64);
@@ -73,5 +79,60 @@ describe("keepInvitedRoles", () => {
   test("is undefined when no friend is left or there were no roles", () => {
     expect(keepInvitedRoles({ [a]: "reader" }, [], undefined)).toBeUndefined();
     expect(keepInvitedRoles(undefined, [a], {})).toBeUndefined();
+  });
+});
+
+describe("offerOthers", () => {
+  const person = (key: string, name: string, addedAt: number) => ({ key, name, addedAt });
+  const options = {
+    adminKey: "admin",
+    recipient: "id-ben",
+    identityOf: (key: string) => (key === "unknown" ? undefined : `id-${key}`),
+  };
+
+  test("names the others, earliest first, ties as given, with the identities it knows", () => {
+    const entries = [
+      person("nils", "Nils", 3),
+      person("unknown", "Uma", 3),
+      person("cara", " Cara ", 1),
+    ];
+    expect(offerOthers(entries, options)).toStrictEqual({
+      count: 3,
+      people: [
+        { name: "Cara", identity: "id-cara" },
+        { name: "Nils", identity: "id-nils" },
+        { name: "Uma" },
+      ],
+    });
+  });
+
+  test("leaves out the Admin and the friend invited, and counts a key once", () => {
+    const entries = [
+      person("admin", "Ada", 1),
+      person("ben", "Ben", 2),
+      person("cara", "Cara", 3),
+      person("cara", "Cara as a Viewer", 0),
+    ];
+    expect(offerOthers(entries, options)).toEqual({
+      count: 1,
+      people: [{ name: "Cara", identity: "id-cara" }],
+    });
+  });
+
+  test("is undefined when nobody else is in", () => {
+    expect(offerOthers([], options)).toBeUndefined();
+    expect(offerOthers([person("admin", "Ada", 1)], options)).toBeUndefined();
+  });
+
+  test("lists 20 and counts all; a nameless person is counted, not listed", () => {
+    const entries = [
+      person("blank", "  ", 0),
+      ...Array.from({ length: 24 }, (_, i) => person(`p${i}`, i ? `p${i}` : "n".repeat(90), i + 1)),
+    ];
+    const others = offerOthers(entries, options);
+    expect(others?.count).toBe(25);
+    expect(others?.people).toHaveLength(20);
+    expect(others?.people[0]?.name).toBe("n".repeat(80));
+    expect(others?.people[19]?.name).toBe("p19");
   });
 });

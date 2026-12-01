@@ -1,4 +1,4 @@
-import type { JoinRequest, LinkOffWhy } from "@justus/core";
+import type { JoinRequest, LinkOffWhy, OfferOthers, OfferPerson } from "@justus/core";
 import type { IdentityProof } from "../ports/drive-store";
 import { parseColor } from "./colors";
 
@@ -74,6 +74,10 @@ export type RequestsFile = {
 
 /** Longest display name or album name taken from a peer's drive. */
 export const MAX_PEER_NAME = 80;
+
+/** An invite names at most this many of the people already in the album. */
+export const MAX_OFFER_PEOPLE = 20;
+const MAX_OFFER_COUNT = 10_000;
 
 export function isHexKey(key: string): boolean {
   return /^[0-9a-f]{64}$/i.test(key);
@@ -554,6 +558,7 @@ export type FriendMessage =
       code: string;
       albumName: string;
       ownerName: string;
+      others?: OfferOthers;
       /** Set when the Admin moved the album: `from` are the keys it had before. */
       move?: MoveOffer;
     }
@@ -582,6 +587,24 @@ function parseMove(value: unknown): MoveOffer | undefined {
   if (!Array.isArray(from) || from.length < 1 || from.length > 10) return undefined;
   if (!from.every((k) => typeof k === "string" && isHexKey(k))) return undefined;
   return { from: from as string[], role };
+}
+
+/** The `others` of an invite, off the wire or off disk. A bad list reads as
+ * none, so it never hides the invite it came with. */
+export function parseOthers(value: unknown): OfferOthers | undefined {
+  if (!isTextJSON(value)) return undefined;
+  const { count, people } = value;
+  if (typeof count !== "number" || !Number.isInteger(count)) return undefined;
+  if (count < 1 || count > MAX_OFFER_COUNT || !Array.isArray(people)) return undefined;
+  const listed: OfferPerson[] = [];
+  for (const entry of people.slice(0, MAX_OFFER_PEOPLE) as unknown[]) {
+    if (!isTextJSON(entry)) continue;
+    const name = peerName(entry.name, "");
+    const identity =
+      typeof entry.identity === "string" && isHexKey(entry.identity) ? entry.identity : undefined;
+    if (name || identity) listed.push({ name, ...(identity ? { identity } : {}) });
+  }
+  return { count: Math.max(count, listed.length), people: listed };
 }
 
 /** Everything the answer channel carries. */
@@ -614,11 +637,13 @@ export function parseFriendMessage(value: unknown): FriendMessage | undefined {
   }
   if (typeof code !== "string" || !isHexKey(code)) return undefined;
   if (kind === "offer") {
+    const others = parseOthers(value.others);
     const base = {
       kind,
       code,
       albumName: peerName(albumName, DEFAULT_ASK_ALBUM),
       ownerName: peerName(ownerName, DEFAULT_ASK_OWNER),
+      ...(others ? { others } : {}),
     } as const;
     if (value.move === undefined) return base;
     // An offer with a bad move must not show as a plain invite.

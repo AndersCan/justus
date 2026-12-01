@@ -12,6 +12,7 @@ import {
   parseRequestsFile,
   validLinkEnd,
   type ChannelMessage,
+  type FriendMessage,
   type RequestsFile,
 } from "./records";
 import { errText, type P2pLog } from "../p2p-log.ts";
@@ -171,7 +172,7 @@ export async function offerAlbumTo(
   ports: InvitePorts,
   options: {
     identity: string;
-    offer: { code: string; albumName: string; ownerName: string };
+    offer: Omit<Extract<FriendMessage, { kind: "offer" }>, "kind" | "move">;
     reply: Promise<"seen" | "refused">;
     reachMs: number;
     resendMs: number;
@@ -185,12 +186,7 @@ export async function offerAlbumTo(
   while (!got && !isClosed() && Date.now() < deadline) {
     await tellIdentity(ports, {
       identity,
-      message: {
-        kind: "offer",
-        code: offer.code,
-        albumName: offer.albumName,
-        ownerName: offer.ownerName,
-      },
+      message: { kind: "offer", ...offer },
       timeoutMs: deadline - Date.now(),
     });
     let timer: ReturnType<typeof setTimeout> | undefined;
