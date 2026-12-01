@@ -468,6 +468,7 @@ describe("album lifecycle in the folders machine", () => {
       dismissWhoLeft: ok(),
       dismissWhoJoined: ok(),
       dismissAdminChanged: ok(),
+      askToAddPhotos: ok(),
       ...port,
     };
     const actor = foldersMachine.create({ gateway: gw as any });
@@ -502,6 +503,7 @@ describe("album lifecycle in the folders machine", () => {
     ["DISMISS_WHO_LEFT", "dismissingWhoLeft", "dismissWhoLeft"],
     ["DISMISS_WHO_JOINED", "dismissingWhoJoined", "dismissWhoJoined"],
     ["DISMISS_ADMIN_CHANGED", "dismissingAdminChanged", "dismissAdminChanged"],
+    ["ASK_TO_ADD_PHOTOS", "askingToAddPhotos", "askToAddPhotos"],
   ] as const)("%s is busy in %s and calls %s", async (type, busy, call) => {
     const { actor, gw } = await loaded();
     send(actor, type, trip);
@@ -531,6 +533,30 @@ describe("album lifecycle in the folders machine", () => {
     send(actor, "DISMISS_WHO_LEFT", trip);
     await vi.waitFor(() => expect(path(actor)).toBe("couldNotChangeAlbum"));
     expect(actor.snapshot().context.pendingChange).toEqual({ kind: "dismissWhoLeft", ...trip });
+  });
+
+  test("asking to add photos lists the album as asked", async () => {
+    const { actor } = await loaded({
+      folders: vi
+        .fn()
+        .mockResolvedValueOnce([null, { folders: [folder("f1", "Trip")], activeFolderId: "f1" }])
+        .mockResolvedValue([
+          null,
+          { folders: [{ ...folder("f1", "Trip"), askedToAdd: 5 }], activeFolderId: "f1" },
+        ]),
+    });
+    send(actor, "ASK_TO_ADD_PHOTOS", trip);
+    await vi.waitFor(() => expect(path(actor)).toBe("showingAlbums"));
+    expect(actor.snapshot().context.folders[0]?.askedToAdd).toBe(5);
+  });
+
+  test("a failed ask stays and keeps what failed", async () => {
+    const { actor } = await loaded({
+      askToAddPhotos: vi.fn().mockResolvedValue([new Error("disk full"), null]),
+    });
+    send(actor, "ASK_TO_ADD_PHOTOS", trip);
+    await vi.waitFor(() => expect(path(actor)).toBe("couldNotChangeAlbum"));
+    expect(actor.snapshot().context.pendingChange).toEqual({ kind: "askToAdd", ...trip });
   });
 
   test("a change that cannot reload the lists fails too", async () => {

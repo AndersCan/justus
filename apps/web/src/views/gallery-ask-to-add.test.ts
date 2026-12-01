@@ -1,0 +1,119 @@
+// @vitest-environment happy-dom
+import { afterEach, describe, expect, test, vi } from "vite-plus/test";
+import { render } from "lit-html";
+import { albumAddRow } from "./gallery";
+import { toast } from "./toast";
+import { folders } from "../machines/folders-machine";
+import { gateway } from "../gateway";
+
+vi.mock("./toast", () => ({ toast: vi.fn() }));
+vi.mock("../gateway", () => ({
+  gateway: { folders: vi.fn(), askToAddPhotos: vi.fn() },
+}));
+
+const album = {
+  id: "f1",
+  name: "Summer",
+  role: "reader",
+  members: 2,
+  invite: { code: "c", owner: "Maya" },
+};
+const status = {
+  folder: { id: "f1", role: "reader" },
+  members: [
+    { name: "Me", admin: false, viewer: true },
+    { name: "Maya", admin: true },
+  ],
+};
+const draw = (over: { album?: object; status?: unknown; foldersSettled?: boolean } = {}) => {
+  const host = document.createElement("div");
+  const shown = { ...album, ...over.album };
+  const page = {
+    status: over.status === undefined ? status : over.status,
+    folders: [shown],
+    foldersSettled: over.foldersSettled ?? true,
+  };
+  render(albumAddRow(page as never, shown as never), host);
+  return host;
+};
+const words = (el: Element | null) => el?.textContent?.replace(/\s+/g, " ").trim();
+const ask = (host: Element) => host.querySelector<HTMLButtonElement>("[data-ask-to-add]");
+const asked = (host: Element) => host.querySelector("[data-asked-to-add]");
+const line = "You can see every photo but not add any. Maya decides who can add photos.";
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
+
+describe("album page: a Viewer asks to add photos", () => {
+  test("the button names the Admin", () => {
+    const host = draw();
+    expect(words(ask(host))).toBe("Ask Maya to let you add photos");
+    expect(ask(host)?.disabled).toBe(false);
+    expect(asked(host)).toBeNull();
+    expect(words(host)).toBe(`${line} Ask Maya to let you add photos`);
+  });
+
+  test("says the Admin when the status is for another album or missing", () => {
+    const other = { ...status, folder: { id: "f2" } };
+    for (const s of [other, null]) {
+      expect(words(ask(draw({ status: s, album: { invite: undefined } })))).toBe(
+        "Ask the Admin to let you add photos",
+      );
+    }
+  });
+
+  test("a tap asks for this album", () => {
+    const send = vi.spyOn(folders, "askToAddPhotos").mockImplementation(() => undefined as never);
+    ask(draw())!.click();
+    expect(send.mock.calls).toEqual([["f1", "Summer"]]);
+  });
+
+  test("the button waits while the albums are busy", () => {
+    expect(ask(draw({ foldersSettled: false }))?.disabled).toBe(true);
+  });
+
+  test("once asked, a line replaces the button", () => {
+    const host = draw({ album: { askedToAdd: 5 } });
+    expect(words(asked(host))).toBe(
+      "Asked Maya. It reaches Maya when both your phones have Justus open.",
+    );
+    expect(ask(host)).toBeNull();
+  });
+
+  test("the asked line says the Admin when the name is unknown", () => {
+    const host = draw({ status: null, album: { askedToAdd: 5, invite: undefined } });
+    expect(words(asked(host))).toBe(
+      "Asked the Admin. It reaches the Admin when both your phones have Justus open.",
+    );
+  });
+
+  test("no button or asked line on a removed, moved, pending or Collaborator album", () => {
+    for (const over of [
+      { notice: { kind: "removed" } },
+      { notice: { kind: "moved" }, askedToAdd: 5 },
+      { pending: true },
+      { role: "member" },
+    ]) {
+      const host = draw({ album: over });
+      expect(ask(host)).toBeNull();
+      expect(asked(host)).toBeNull();
+    }
+  });
+
+  test("a failed ask toasts what and which album, and the button comes back", async () => {
+    vi.mocked(gateway.folders).mockResolvedValue([null, { folders: [album] }] as never);
+    vi.mocked(gateway.askToAddPhotos).mockResolvedValue([new Error("disk full"), null] as never);
+    folders.refresh();
+    await vi.waitFor(() => expect(folders.state()).toBe("showingAlbums"));
+    ask(draw())!.click();
+    await vi.waitFor(() => expect(folders.state()).toBe("couldNotChangeAlbum"));
+    expect(gateway.askToAddPhotos).toHaveBeenCalledWith("f1");
+    expect(vi.mocked(toast).mock.calls).toEqual([
+      ["Couldn't ask to add photos to “Summer”. Try again."],
+    ]);
+    expect(ask(draw())?.disabled).toBe(false);
+    ask(draw())!.click();
+    await vi.waitFor(() => expect(gateway.askToAddPhotos).toHaveBeenCalledTimes(2));
+  });
+});

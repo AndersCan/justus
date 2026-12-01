@@ -125,6 +125,7 @@ export const gateway = {
   /** Admin only: removes the album and every photo in it from every member's phone. */
   deleteAlbum: (folderId: string) => invoke(photoEvents.photos.deleteAlbum(folderId)),
   dismissWhoLeft: (folderId: string) => invoke(photoEvents.photos.dismissWhoLeft(folderId)),
+  askToAddPhotos: (folderId: string) => invoke(photoEvents.photos.askToAddPhotos(folderId)),
   dismissWhoJoined: (folderId: string) => invoke(photoEvents.photos.dismissWhoJoined(folderId)),
   dismissAdminChanged: (folderId: string) =>
     invoke(photoEvents.photos.dismissAdminChanged(folderId)),

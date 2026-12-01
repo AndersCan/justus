@@ -34,4 +34,10 @@ describe("gateway", () => {
     expect(error).toBeNull();
     expect(result).toEqual({ friends: [] });
   });
+
+  it("asks to add photos with the backend's call for this album", async () => {
+    const { gateway } = await import("./gateway");
+    void gateway.askToAddPhotos("f1");
+    expect(sent.at(-1)).toMatchObject({ event: "photos.askToAddPhotos", args: { folderId: "f1" } });
+  });
 });
