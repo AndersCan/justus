@@ -1,8 +1,7 @@
 /**
- * Two real bare instances: Ada lets Ben in to look. Ben asks to add photos while Ada's phone is
- * stopped and his phone has dropped it; once it runs again, her album page shows the ask, she lets
- * him with one tap, and the photo he then adds reaches her. She stops him adding photos, he asks
- * again, and her card comes back. Run: pnpm test:e2e-p2p -g "ask to add"
+ * Two real bare instances: Ben, let in to look, asks to add photos while Ada's phone is stopped.
+ * Once it runs again she lets him with one tap and his photo reaches her. She stops him adding,
+ * he asks again, her card returns. Run: pnpm test:e2e-p2p -g "ask to add"
  */
 // @ts-nocheck: the hub fixtures are untyped .mjs
 import {

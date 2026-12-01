@@ -298,6 +298,17 @@ describe("a Viewer asks to add photos", () => {
 });
 
 describe("removing an ask from a drive", () => {
+  it("answers with no error, also when there is no ask to remove", async () => {
+    const paths: string[] = [];
+    const drive = {
+      del: async (path: string) => {
+        paths.push(path);
+      },
+    } as unknown as Parameters<typeof removeAddAsk>[0];
+    expect(await removeAddAsk(drive)).toEqual([null, undefined]);
+    expect(paths).toEqual([DRIVE_PATH_ADD_ASK]);
+  });
+
   it("returns the reason when the drive refuses", async () => {
     const drive = {
       del: async () => {
