@@ -153,7 +153,8 @@ test("runs with no server: Ada's photo stays on Ben's phone and every phone and 
   const outside = addressReport({
     since,
     here,
-    phones: names.map((name, i) => ({
+    // The fourth phone is in no album here, but the phones stay connected to it from earlier specs.
+    phones: [...names, "Dee"].map((name, i) => ({
       name,
       log: { ...second[i], bound: { ...first[i].bound, ...second[i].bound } },
     })),

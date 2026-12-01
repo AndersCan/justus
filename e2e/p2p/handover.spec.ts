@@ -14,6 +14,9 @@
  * A fourth story has Ada make two links, end one, and hand the album to Ben: Cy's ask through the
  * ended link reads that it was ended, and his ask through the live one reaches Ben.
  *
+ * A fifth story has four phones: Ada hands the album to Ben, Ben hands it to Cy, and both their phones
+ * go off. Cy and Dee open Ada's and Ben's photos in full and see each other's new ones.
+ *
  *   pnpm test:e2e-p2p e2e/p2p/handover.spec.ts
  */
 // @ts-nocheck: the hub fixtures are untyped .mjs
@@ -32,7 +35,7 @@ import {
   words,
 } from "./steps";
 
-const NAMES = ["Ada", "Ben", "Cy"];
+const NAMES = ["Ada", "Ben", "Cy", "Dee"];
 const PHOTOS = ["handover-ada.png", "handover-ada-2.png"];
 
 async function expectLoaded(page, name) {
@@ -47,6 +50,8 @@ const before = [];
 async function setName(page, name) {
   await page.goto("/settings");
   const field = page.getByRole("textbox", { name: "Your name", exact: true });
+  // The saved name loads after the page: filled before it arrives, the field reads "CyCy".
+  await expect(field).not.toHaveValue("");
   const was = await field.inputValue();
   // A phone named by an earlier run (--repeat-each) keeps its name; filling it again appends.
   if (was === name) return was;
@@ -81,7 +86,8 @@ test("Ada hands the album to Ben and leaves; Ben is the Admin, accepts Cy, and C
   const album = `Handover ${Date.now().toString(36)}`;
   try {
     await skipIntro([a, b, c]);
-    for (const [i, page] of instancePages.entries()) before[i] = await setName(page, NAMES[i]);
+    for (const [i, page] of instancePages.slice(0, 3).entries())
+      before[i] = await setName(page, NAMES[i]);
 
     await createAlbum(a, album, "handover-ada.png", 91);
     await a.setInputFiles("input[type=file]", {
@@ -218,7 +224,7 @@ test("Ada hands the album to Ben and leaves; Ben is the Admin, accepts Cy, and C
     resumeAll();
     // join-flow's first-run phone is this one: it must start without an album.
     await leaveAlbum(c, album, instances[2]);
-    for (const [i, page] of instancePages.entries()) {
+    for (const [i, page] of instancePages.slice(0, 3).entries()) {
       if (before[i]) await setName(page, before[i]);
     }
   }
@@ -235,7 +241,7 @@ for (const cyOff of [false, true]) {
     const beforeNames = [];
     try {
       await skipIntro([a, b, c]);
-      for (const [i, page] of instancePages.entries())
+      for (const [i, page] of instancePages.slice(0, 3).entries())
         beforeNames[i] = await setName(page, NAMES[i]);
 
       await createAlbum(a, album, "handover-viewer.png", 93);
@@ -297,7 +303,7 @@ for (const cyOff of [false, true]) {
     } finally {
       resumeAll();
       await leaveAlbum(c, album, instances[2]);
-      for (const [i, page] of instancePages.entries()) {
+      for (const [i, page] of instancePages.slice(0, 3).entries()) {
         if (beforeNames[i]) await setName(page, beforeNames[i]);
       }
     }
@@ -417,7 +423,8 @@ test("after Ada hands the album to Ben, every holders line and Members row on al
   const line = (names) => words("holders.on_and_your_phone", { names });
   try {
     await skipIntro([a, b, c]);
-    for (const [i, page] of instancePages.entries()) beforeNames[i] = await setName(page, NAMES[i]);
+    for (const [i, page] of instancePages.slice(0, 3).entries())
+      beforeNames[i] = await setName(page, NAMES[i]);
 
     await createAlbum(a, album, ADA, 94);
     const adaPath = new URL(a.url()).pathname;
@@ -518,7 +525,7 @@ test("after Ada hands the album to Ben, every holders line and Members row on al
   } finally {
     resumeAll();
     await leaveAlbum(c, album, instances[2]);
-    for (const [i, page] of instancePages.entries()) {
+    for (const [i, page] of instancePages.slice(0, 3).entries()) {
       if (beforeNames[i]) await setName(page, beforeNames[i]);
     }
   }
@@ -534,7 +541,8 @@ test("Ada's links sent before she hands the album on: an old link after a handov
   const beforeNames = [];
   try {
     await skipIntro([a, b, c]);
-    for (const [i, page] of instancePages.entries()) beforeNames[i] = await setName(page, NAMES[i]);
+    for (const [i, page] of instancePages.slice(0, 3).entries())
+      beforeNames[i] = await setName(page, NAMES[i]);
 
     await createAlbum(a, album, "old-link-ada.png", 94);
     const linkLive = await copyInviteLink(a);
@@ -623,8 +631,149 @@ test("Ada's links sent before she hands the album on: an old link after a handov
   } finally {
     resumeAll();
     await leaveAlbum(c, album, instances[2]);
-    for (const [i, page] of instancePages.entries()) {
+    for (const [i, page] of instancePages.slice(0, 3).entries()) {
       if (beforeNames[i]) await setName(page, beforeNames[i]);
+    }
+  }
+});
+
+async function roleIn(page, instance, path) {
+  const res = await page.context().request.get(new URL("/__state", instance.url).href);
+  return (await res.json()).folders.find((f) => f.id === path?.split("/").pop())?.role;
+}
+
+async function handTo(page, instance, album, name) {
+  await page.goto("/sharing");
+  await page.getByRole("link", { name: `Invite & members of ${album}` }).click();
+  const { pathname } = new URL(page.url());
+  const row = page.locator("li[data-member-key]").filter({ hasText: name });
+  await expect(row.getByText(words("member.role_collaborator"))).toBeVisible({ timeout: 60_000 });
+  await row
+    .getByRole("button", { name: words("album.hand_over_to", { album, name }), exact: true })
+    .click();
+  await page.getByRole("button", { name: words("album.hand_over_confirm"), exact: true }).click();
+  await expect
+    .poll(() => roleIn(page, instance, pathname), {
+      message: `the album leaves ${instance.url}`,
+      timeout: 90_000,
+      intervals: [200],
+    })
+    .toBeUndefined();
+}
+
+async function expectFullPhoto(page, file) {
+  await page.getByRole("button", { name: `View ${file}` }).click();
+  // 90 s: the full photo comes from a phone that is on; it never arrives if no phone holds it.
+  await expect(page.locator(".justus-holders-text")).toHaveText(/^On (.+ and )?your phone/, {
+    timeout: 90_000,
+  });
+  await closePhoto(page);
+}
+
+test("Summer handed on twice, Ada to Ben then Ben to Cy: with both their phones off, Cy and Dee open every photo in full and see each other's new ones", async ({
+  instancePages,
+  instances,
+}) => {
+  test.setTimeout(360_000);
+  const [a, b, c, d] = instancePages;
+  const album = `Twice ${Date.now().toString(36)}`;
+  const beforeNames = [];
+  const paths = {};
+  try {
+    await skipIntro([a, b, c, d]);
+    for (const [i, page] of instancePages.entries()) beforeNames[i] = await setName(page, NAMES[i]);
+
+    await createAlbum(a, album, "twice-ada.png", 97);
+    paths.Ada = new URL(a.url()).pathname;
+    const link = await copyInviteLink(a);
+    for (const [page, name] of [
+      [b, "Ben"],
+      [c, "Cy"],
+      [d, "Dee"],
+    ]) {
+      await askToJoin(page, link, album);
+      // 60 s: the join request travels over the hub to Ada's phone.
+      await a
+        .locator(".ui-request-card")
+        .filter({ hasText: name })
+        .getByRole("button", { name: words("album.accept_as_collaborator"), exact: true })
+        .click({ timeout: 60_000 });
+      await expect(page).toHaveURL(/\/albums\/[^/]+$/, { timeout: 60_000 });
+      paths[name] = new URL(page.url()).pathname;
+    }
+
+    // Cy and Dee only see previews here: opening a photo would fetch the full copy and hide the bug.
+    await b.goto(paths.Ben);
+    await addPhoto(b, "twice-ben.png", 98);
+    for (const [page, name] of [
+      [c, "Cy"],
+      [d, "Dee"],
+    ]) {
+      await page.goto(paths[name]);
+      await expectLoaded(page, "twice-ada.png");
+      await expectLoaded(page, "twice-ben.png");
+    }
+
+    await handTo(a, instances[0], album, "Ben");
+    await pausePhone(instances[0]);
+    await handTo(b, instances[1], album, "Cy");
+    await pausePhone(instances[1]);
+
+    for (const [page, name] of [
+      [d, "Dee"],
+      [c, "Cy"],
+    ]) {
+      await page.goto(paths[name]);
+      await expectFullPhoto(page, "twice-ada.png");
+      await expectFullPhoto(page, "twice-ben.png");
+    }
+
+    await d.goto(paths.Dee);
+    await addPhoto(d, "twice-dee.png", 99);
+    await c.goto(paths.Cy);
+    await expectLoaded(c, "twice-dee.png");
+    await addPhoto(c, "twice-cy.png", 100);
+    await d.goto(paths.Dee);
+    await expectLoaded(d, "twice-cy.png");
+  } finally {
+    resumeAll();
+    // Each step has its own try/catch: a cleanup failure must not hide the body's error.
+    const attempt = async (what, step) => {
+      try {
+        await step();
+      } catch (e) {
+        console.log(`twice cleanup, ${what}: ${String(e).split("\n")[0]}`);
+      }
+    };
+    for (const [page, instance, who] of [
+      [b, instances[1], "Ben"],
+      [c, instances[2], "Cy"],
+      [d, instances[3], "Dee"],
+    ]) {
+      await attempt(`${who} leaves`, async () => {
+        if ((await roleIn(page, instance, paths[who])) === "member")
+          await leaveAlbum(page, album, instance);
+      });
+    }
+    for (const [page, instance, who] of [
+      [a, instances[0], "Ada"],
+      [b, instances[1], "Ben"],
+      [c, instances[2], "Cy"],
+    ]) {
+      await attempt(`${who} deletes`, async () => {
+        if ((await roleIn(page, instance, paths[who])) !== "creator") return;
+        await page.goto("/sharing");
+        await page.getByRole("link", { name: `Invite & members of ${album}` }).click();
+        await page.getByRole("button", { name: "More options" }).click();
+        await page.getByRole("menuitem", { name: words("album.delete_album") }).click();
+        await page.getByRole("button", { name: words("album.delete_album"), exact: true }).click();
+        await expect
+          .poll(() => roleIn(page, instance, paths[who]), { timeout: 30_000 })
+          .toBeUndefined();
+      });
+    }
+    for (const [i, page] of instancePages.entries()) {
+      if (beforeNames[i]) await attempt(`name ${i}`, () => setName(page, beforeNames[i]));
     }
   }
 });
