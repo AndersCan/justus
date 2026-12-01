@@ -58,8 +58,8 @@ function albumRow(count: number, folder: FolderSummary, first: boolean, on: Shar
       @click=${() => on.add(folder.id)}
     >
       <span class="block truncate text-lg font-medium text-fg">${folder.name}</span>
-      <span class="mt-0.5 block truncate text-sm text-muted"
-        >${roleLabel(folder.role, folder.pending)} · ${goesTo}</span
+      <span class="mt-0.5 block text-sm text-muted"
+        >${roleLabel(folder.role)} · ${goesTo}</span
       >
     </button>
   </li>`;

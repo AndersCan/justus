@@ -90,6 +90,10 @@ describe("shareSheetPanel", () => {
       s.textContent?.trim(),
     );
     expect(lines).toEqual(["Yours · Only on your phone", "Can add photos · Goes to 1 phone"]);
+    // The line wraps: cut off, it would not say how many phones.
+    expect(host.querySelector("li button span:last-child")?.classList.contains("truncate")).toBe(
+      false,
+    );
   });
 
   test("one photo reads singular", () => {

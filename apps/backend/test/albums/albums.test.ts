@@ -358,6 +358,27 @@ describe("list: Viewers are counted", () => {
   it("a key in both lists counts once", () => {
     expect(count(adminAlbum(["c"], ["c"]))).toBe(2);
   });
+
+  it("people still moving count once each, whether or not their identity is known", () => {
+    const source = adminAlbum(["c"], []);
+    source.record = {
+      ...source.record,
+      earlier: [{ key: "old", name: "Nils" }],
+      moving: { i1: { key: "old" }, i2: { key: "ny" }, i3: { key: "c" } },
+      movingUnknown: { a: { key: "a" }, b: { key: "b" } },
+    };
+    // The Admin, "c", "old", "ny", "a" and "b".
+    expect(count(source)).toBe(6);
+  });
+
+  it("after a handover the Admin counted is the last one in the chain", () => {
+    const member: AlbumSummarySource = {
+      ...readerSource({ role: "member", shareKey: "ada", adminChain: ["ada", "ben"] }),
+      selfDrive: { key: "cy" },
+    };
+    expect(count(member)).toBe(2);
+    expect(count({ ...member, selfDrive: { key: "ben" } })).toBe(1);
+  });
 });
 
 describe("remove", () => {
