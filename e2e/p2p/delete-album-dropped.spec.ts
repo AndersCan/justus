@@ -15,6 +15,7 @@ import {
   resumeAll,
   setName,
   skipIntro,
+  words,
 } from "./steps";
 
 const ALBUM = "Drop Lake";
@@ -39,22 +40,29 @@ test("Ben's phone is off when Ada deletes the album: her record lists Ben, then 
   const link = await copyInviteLink(a);
   await askToJoin(b, link, ALBUM);
   // 60 s: the join request travels over the hub to Ada's phone.
-  await expect(a.getByText(`wants to join “${ALBUM}”`), "join · Ada: request").toBeVisible({
+  await expect(
+    a.getByText(words("album.wants_to_join", { folderName: ALBUM })),
+    "join · Ada: request",
+  ).toBeVisible({
     timeout: 60_000,
   });
-  await a.getByRole("button", { name: "Accept, can add photos", exact: true }).click();
+  await a.getByRole("button", { name: words("album.accept_as_collaborator"), exact: true }).click();
   // 60 s: the album syncs to Ben's phone after Ada accepts.
   await expect(b, "join · Ben: album opens").toHaveURL(/\/albums\/[^/]+$/, { timeout: 60_000 });
   await expect(
-    b.getByRole("button", { name: "View drop-lake.png" }),
+    b.getByRole("button", { name: words("gallery.view", { name: "drop-lake.png" }) }),
     "join · Ben: photo",
   ).toBeVisible({ timeout: 60_000 });
   // 60 s: Ben's row has a presence line only while his phone is not connected; connected means Ada's phone has verified him.
-  const members = a.locator("section", { has: a.getByRole("heading", { name: "Members" }) });
-  await expect(
-    members.locator("[data-member-key]", { hasText: "Ben" }).locator("[data-member-presence]"),
-    "join · Ada's Members: Ben's row is connected",
-  ).toHaveCount(0, { timeout: 60_000 });
+  const members = a.locator("section", {
+    has: a.getByRole("heading", { name: words("album.members") }),
+  });
+  const benPresence = members
+    .locator("[data-member-key]", { hasText: "Ben" })
+    .locator("[data-member-presence]");
+  await expect(benPresence, "join · Ada's Members: Ben's row is connected").toHaveCount(0, {
+    timeout: 60_000,
+  });
 
   const benFolderId = new URL(b.url()).pathname.split("/").filter(Boolean)[1];
   const benFolder = (await stateOf(b, instances[1])).folders.find((f) => f.id === benFolderId);
@@ -65,9 +73,13 @@ test("Ben's phone is off when Ada deletes the album: her record lists Ben, then 
 
   const resumeBen = await pausePhone(instances[1]);
   try {
-    await a.getByRole("button", { name: "More options" }).click();
-    await a.getByRole("menuitem", { name: "Delete album" }).click();
-    await a.getByRole("button", { name: "Delete album", exact: true }).click();
+    // 90 s: Ada's phone drops a gone peer when its connection times out; until then Ben's phone is only slow, not off.
+    await expect(benPresence, "Ben off · Ada's Members: Ben's row").toHaveCount(1, {
+      timeout: 90_000,
+    });
+    await a.getByRole("button", { name: words("album.more_options") }).click();
+    await a.getByRole("menuitem", { name: words("album.delete_album") }).click();
+    await a.getByRole("button", { name: words("album.delete_album"), exact: true }).click();
     // 60 s: the delete runs on Ada's phone, which keeps the phones that still have the album.
     await expect
       .poll(async () => (await goneOnAda())?.toDrop, {
