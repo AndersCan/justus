@@ -3889,7 +3889,10 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
   }
 
   function toSummary(rt: FolderRuntime): FolderSummary {
-    return albumSummary(rt, { ownIdentity: ownDrive.key });
+    return albumSummary(rt, {
+      ownIdentity: ownDrive.key,
+      identityOf: (key) => presence.identities.get(key),
+    });
   }
 
   /** Drive keys of the Admins before the current one, oldest first. */

@@ -114,11 +114,17 @@ function liveLinks(links: readonly LinkTime[] | undefined, now: number): InviteL
     }));
 }
 
+type AlbumSummaryOptions = {
+  ownIdentity: string;
+  /** The identity key this phone has read for a drive key, if any. */
+  identityOf?: (key: string) => string | undefined;
+};
+
 /** What the album list shows for one album. `ownIdentity` names the Admin of
  * an album whose invite has no owner (this device's own). */
 export function albumSummary(
   album: AlbumSummarySource,
-  options: { ownIdentity: string },
+  options: AlbumSummaryOptions,
 ): FolderSummary {
   const { record, selfDrive, memberDrives, viewers } = album;
   const role = record.role;
@@ -137,6 +143,10 @@ export function albumSummary(
   ]);
   for (const key of memberDrives.keys()) if (!earlier.has(key)) people.add(key);
   const memberCount = people.size;
+  const identities = [...people].flatMap((key) => {
+    const identity = key === selfDrive.key ? undefined : options.identityOf?.(key);
+    return identity === undefined || identity === options.ownIdentity ? [] : [{ key, identity }];
+  });
   const isViewer =
     !record.pending &&
     !record.notice &&
@@ -183,6 +193,7 @@ export function albumSummary(
         }
       : {}),
     ...(invitedFriends.length > 0 ? { invitedFriends } : {}),
+    ...(identities.length > 0 ? { identities } : {}),
     ...(record.invite
       ? {
           invite: {

@@ -351,6 +351,18 @@ export const scenarios: Scenario[] = [
         t.eq(self(await admin.store.status())?.identity, idOf(admin), "Admin self identity");
         t.eq(self(await joiner.store.status())?.identity, idOf(joiner), "joiner self identity");
       }
+      const adminList = (await admin.store.folders()).folders.find((f) => f.id === folderId);
+      const joinerList = (await joiner.store.folders()).folders.find(
+        (f) => f.id === joinerFolderId,
+      );
+      t.eq(
+        [
+          adminList?.identities?.map((i: { identity: string }) => i.identity),
+          joinerList?.identities?.map((i: { identity: string }) => i.identity),
+        ],
+        [[idOf(joiner)], [idOf(admin)]],
+        "each phone's album list names the other phone's identity",
+      );
     },
   },
   {

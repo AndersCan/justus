@@ -320,3 +320,11 @@ describe("invite link maker", () => {
     expect(checkPhotoResult("photos.createFolder", created(1))).toContain("links[0].madeBy");
   });
 });
+
+describe("album list identities", () => {
+  it("accepts the identities of the other people in an album", () => {
+    const folder = fixture.results["photos.createFolder"].at(0)?.folder;
+    const withIdentities = { folder: { ...folder, identities: [{ key: "a", identity: "ben" }] } };
+    expect(checkPhotoResult("photos.createFolder", withIdentities)).toBeNull();
+  });
+});
