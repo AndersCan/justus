@@ -3,18 +3,28 @@
  * APK on an emulator) opens it in Chrome, taps Open in Justus, asks to join, Ada accepts, and Ben sees
  * her photo, opens it, and Ada's photo says it is on Ben's phone. Then Ada's phone goes off and Ben's
  * Members list says so, and back. Ben opens Leave album and the Keep button holds the sheet's words.
- * Ben's app is recorded from its start (apk-network.mjs). Run through
+ * Ben's app is recorded from its start (apk-network.mjs), and its storage is read before Ada accepts
+ * and after Ben opens her photo (apk-storage.mjs). Run through
  * `JUSTUS_WALK=1 bash scripts/maestro-e2e.sh` (or the release-walk workflow).
  * Ben's words come from the copy catalogue by id, never as English written here.
  */
 // @ts-nocheck: the p2p steps are untyped
+import {
+  appendFileSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
+import { copyApkStorage, secretsIn } from "./apk-storage.mjs";
 import { spawn } from "node:child_process";
-import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { stripVTControlCharacters } from "node:util";
 import { expect, test } from "@playwright/test";
 import { recordApkNetwork, traceFacts } from "./apk-network.mjs";
-import { networkInterfaces } from "node:os";
+import { networkInterfaces, tmpdir } from "node:os";
 import { apkAddressReport } from "../hub/apk-trace.mjs";
 import {
   copyInviteLink,
@@ -61,6 +71,8 @@ const OPEN = exact(
   )[1],
 );
 
+const APP = "no.cankode.justus";
+const adb = process.env.JUSTUS_WALK_ADB ?? "adb";
 const serial = process.env.JUSTUS_WALK_SERIAL;
 const out = process.env.JUSTUS_WALK_OUT;
 
@@ -70,9 +82,9 @@ const STEPS = [
   "Ben opens Ada's link in Chrome; the invite page shows Open in Justus",
   `Ben taps Open in Justus; after the welcome Justus asks to join this album`,
   "Ben asks to join",
-  "Ada sees Ben's request and accepts",
+  "Ada sees Ben's request; Ben's phone, waiting, holds no album key and no photo; Ada accepts",
   "Ben sees Ada's photo",
-  "Ben opens Ada's photo",
+  "Ben opens Ada's photo; his phone now holds the album key and the photo",
   `Ada reads “${words("holders.on_and_your_phone", { names: `${BEN}'s` })}” on her photo`,
   `Ada's phone goes off; with her photo open the page behind is out of reach; Ben closes it, opens Members and reads “${OFF_WORDS[0]}” or “${OFF_WORDS[1]}” once`,
   `Ada's phone comes back; Ben's album reads “${CONNECTED_NOW}”`,
@@ -120,6 +132,37 @@ async function step(n, fn) {
     throw error;
   } finally {
     s.ms = Date.now() - started;
+  }
+}
+
+async function adaState(page) {
+  const response = await page.context().request.get(new URL("/__state", page.url()).href);
+  return response.json();
+}
+
+// What a phone holding Ada's album stores: its key and a slice of each file her phone keeps for it.
+async function albumSecrets(page) {
+  const id = new URL(page.url()).pathname.split("/").pop();
+  const folder = (await adaState(page)).folders.find((f) => f.id === id);
+  const dir = new URL(`../../.dev-e2e/empty/cache/photos/${id}/`, import.meta.url);
+  const photos = readdirSync(dir).map((name) => {
+    const file = readFileSync(new URL(name, dir));
+    const from = file.length < 256 ? 0 : Math.floor(file.length / 4);
+    return { label: "photo", bytes: file.subarray(from, from + 256) };
+  });
+  if (photos.length === 0) throw new Error("Ada's phone keeps no photo file to look for");
+  return [{ label: "album key", hex: folder?.shareKey }, ...photos];
+}
+
+// Where the secrets show up in a fresh copy of Ben's app storage. The copy never leaves this run.
+async function onBensPhone(secrets) {
+  const dir = mkdtempSync(join(tmpdir(), "ben-storage-"));
+  try {
+    const { error } = await copyApkStorage({ adb, serial, app: APP, dir });
+    if (error) throw new Error(error);
+    return secretsIn(dir, secrets);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
   }
 }
 
@@ -172,9 +215,9 @@ test("Ben joins Ada's album from her invite link on the release build", async ({
     });
     await step(3, () => ben("3-open-link", { LINK: link, OPEN }, 60_000));
     recorder = recordApkNetwork({
-      adb: process.env.JUSTUS_WALK_ADB ?? "adb",
+      adb,
       serial,
-      app: "no.cankode.justus",
+      app: APP,
     });
     await step(4, () =>
       ben(
@@ -204,6 +247,28 @@ test("Ben joins Ada's album from her invite link on the release build", async ({
       await expect(a.getByText(words("album.wants_to_join", { folderName: ALBUM }))).toBeVisible({
         timeout: 120_000,
       });
+      await ben(
+        "6-holds-nothing",
+        {
+          DONE: startsWith("invite.waiting_for_to_let_you_in"),
+          TILE: exact(words("gallery.view", { name: PHOTO })),
+        },
+        30_000,
+      );
+      // Copied after the screen check, so a key that arrives a few seconds after the ask is caught too.
+      const code = new URLSearchParams(new URL(link).hash.slice(1)).get("i");
+      const secrets = [...(await albumSecrets(a)), { label: "invite code", hex: code }];
+      const found = await onBensPhone(secrets);
+      const leaks = found.filter((f) => !f.startsWith("invite code: "));
+      if (leaks.length > 0) {
+        // A cached photo's file name is the album key in base64: never print it.
+        const places = leaks.map((f) => f.replace(": ", " in ").replace(/[\w-]{40,}/g, "<name>"));
+        const where = [...new Set(places)].join("; ");
+        throw new Error(`Ben's phone, not let in yet, holds: ${where}`);
+      }
+      // The invite code, which Ben does hold, shows the search sees his storage.
+      if (found.length === 0)
+        throw new Error("The search of Ben's phone missed the invite code it holds");
       await a
         .getByRole("button", { name: words("album.accept_as_collaborator"), exact: true })
         .click();
@@ -212,9 +277,24 @@ test("Ben joins Ada's album from her invite link on the release build", async ({
     await step(7, () =>
       ben("7-sees-photo", { TILE: exact(words("gallery.view", { name: PHOTO })) }, 120_000),
     );
-    await step(8, () =>
-      ben("8-opens-photo", { TILE: exact(words("gallery.view", { name: PHOTO })) }, 60_000),
-    );
+    await step(8, async () => {
+      await ben("8-opens-photo", { TILE: exact(words("gallery.view", { name: PHOTO })) }, 60_000);
+      const secrets = await albumSecrets(a);
+      // The phone stores the photo a moment after it shows: copy again until both are there.
+      await expect
+        .poll(
+          async () => {
+            const found = await onBensPhone(secrets);
+            return [...new Set(found.map((f) => f.split(": ")[0]))].sort();
+          },
+          {
+            message: "Ben's phone does not hold both the album key and a photo",
+            timeout: 60_000,
+            intervals: [5_000],
+          },
+        )
+        .toEqual(["album key", "photo"]);
+    });
     await step(9, async () => {
       try {
         await a.getByRole("link", { name: words("album.see_photos_in_this_album") }).click();
@@ -273,7 +353,7 @@ test("Ben joins Ada's album from her invite link on the release build", async ({
     await step(13, async () => {
       const seen = await recorder.stop();
       if (seen.error) throw new Error(`Ben's app could not be recorded: ${seen.error}`);
-      const state = await (await a.context().request.get(new URL("/__state", a.url()).href)).json();
+      const state = await adaState(a);
       const ports = Object.keys(state.addresses.bound).map((addr) => Number(addr.split(":").pop()));
       const hosts = [
         "10.0.2.2",
