@@ -295,6 +295,115 @@ describe("a Viewer asks to add photos", () => {
     await again.close();
     await ada.store.close();
   }, 30_000);
+
+  it("is not kept when the Viewer is let in while their ask is still being written", async () => {
+    const hub = createFakeHub();
+    const ada = phone(hub, "Ada");
+    const ben = phone(hub, "Ben");
+    await ada.store.ready();
+    await ben.store.ready();
+    const created = (await ada.store.createFolder("Summer"))[1]!.folder;
+    const benKey = await joinAsMember(ada.store, created.id, ben.store, created.shareKey);
+    await ada.store.setActive(created.id);
+    const id = (await ben.store.folders()).folders.find((f) => f.shareKey === created.shareKey)!.id;
+    await ben.store.setActive(id);
+    const role = async () => (await mine(ben.store, id))?.role;
+    expect((await ada.store.makeViewer(created.id, benKey))[0]).toBeNull();
+    await until(async () => (await role()) === "reader");
+    const drive = await ben.deps.drives.openOwn(`member/${created.shareKey}`);
+    const put = drive.put.bind(drive);
+    let release = () => {};
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    let writing = false;
+    drive.put = (async (...args: Parameters<typeof put>) => {
+      await put(...args);
+      if (args[0] !== DRIVE_PATH_ADD_ASK) return;
+      writing = true;
+      await held;
+    }) as typeof drive.put;
+
+    const asking = ben.store.askToAddPhotos(id);
+    await until(() => writing);
+    expect(writing).toBe(true);
+    expect((await ada.store.makeMember(created.id, benKey))[0]).toBeNull();
+    await until(async () => (await role()) === "member");
+    expect(await role()).toBe("member");
+    await sleep(100);
+    release();
+    await asking;
+    expect((await ada.store.makeViewer(created.id, benKey))[0]).toBeNull();
+    await until(async () => (await role()) === "reader");
+    expect(await role()).toBe("reader");
+    expect((await mine(ben.store, id))?.askedToAdd).toBeUndefined();
+    await ben.store.close();
+    await ada.store.close();
+  }, 30_000);
+
+  it("is not kept when the drive refuses the ask", async () => {
+    const hub = createFakeHub();
+    const ada = phone(hub, "Ada");
+    const ben = phone(hub, "Ben");
+    await ada.store.ready();
+    await ben.store.ready();
+    const created = (await ada.store.createFolder("Summer"))[1]!.folder;
+    const benKey = await joinAsMember(ada.store, created.id, ben.store, created.shareKey);
+    await ada.store.setActive(created.id);
+    const id = (await ben.store.folders()).folders.find((f) => f.shareKey === created.shareKey)!.id;
+    await ben.store.setActive(id);
+    expect((await ada.store.makeViewer(created.id, benKey))[0]).toBeNull();
+    await until(async () => (await mine(ben.store, id))?.role === "reader");
+    const drive = await ben.deps.drives.openOwn(`member/${created.shareKey}`);
+    const put = drive.put.bind(drive);
+    drive.put = (async (...args: Parameters<typeof put>) => {
+      if (args[0] === DRIVE_PATH_ADD_ASK) throw new Error("drive is closed");
+      return put(...args);
+    }) as typeof drive.put;
+    const asked = await ben.store.askToAddPhotos(id);
+    expect(asked[0]).not.toBeNull();
+    expect((await mine(ben.store, id))?.askedToAdd).toBeUndefined();
+    await ben.store.close();
+    await ada.store.close();
+  }, 30_000);
+
+  it("logs a drive that refuses to drop the ask when the Viewer is let in", async () => {
+    const hub = createFakeHub();
+    const ada = phone(hub, "Ada");
+    const events: Array<{ event: string; fields: Record<string, unknown> }> = [];
+    const node = addFakeNode(hub);
+    setFakeNodeConnected({ hub, node, connected: true });
+    const benDeps = fakeStoreDeps({
+      hub,
+      node,
+      deviceName: "Ben",
+      server: new FakeLoopbackServer(),
+      log: (e: { event: string; fields: Record<string, unknown> }) => events.push(e),
+    });
+    const ben = { deps: benDeps, store: createPhotoStore(benDeps) };
+    await ada.store.ready();
+    await ben.store.ready();
+    const created = (await ada.store.createFolder("Summer"))[1]!.folder;
+    const benKey = await joinAsMember(ada.store, created.id, ben.store, created.shareKey);
+    await ada.store.setActive(created.id);
+    const id = (await ben.store.folders()).folders.find((f) => f.shareKey === created.shareKey)!.id;
+    await ben.store.setActive(id);
+    const role = async () => (await mine(ben.store, id))?.role;
+    expect((await ada.store.makeViewer(created.id, benKey))[0]).toBeNull();
+    await until(async () => (await role()) === "reader");
+    const drive = await ben.deps.drives.openOwn(`member/${created.shareKey}`);
+    drive.del = (async () => {
+      throw new Error("drive is closed");
+    }) as typeof drive.del;
+    expect((await ada.store.makeMember(created.id, benKey))[0]).toBeNull();
+    await until(() => events.some((e) => e.fields.where === "addAsk.remove"));
+    expect(events.find((e) => e.fields.where === "addAsk.remove")).toMatchObject({
+      event: "error",
+      fields: { where: "addAsk.remove", err: "drive is closed" },
+    });
+    await ben.store.close();
+    await ada.store.close();
+  }, 30_000);
 });
 
 describe("removing an ask from a drive", () => {

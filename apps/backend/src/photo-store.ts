@@ -1935,8 +1935,6 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     rt.memberDrives.set(keyHex, drive);
     rt.keptAt.set(keyHex, version);
     rt.memberNameCache.set(keyHex, name);
-    // Presence skips a Viewer's drive until their kept copy is in place: look again.
-    refreshPresence();
   }
 
   /** On a Collaborator's phone: the Admin has moved this phone's person to the
@@ -2101,8 +2099,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       if (rt.memberDrives.has(v.key)) continue;
       await openKeptDrive(rt, v.key, v.keptVersion as number, v.name);
       // Presence skipped this Viewer while their live drive stood in as a member.
-      // The Admin's Make Viewer runs its own presence pass.
-      if (rt.record.role !== "creator") refreshPresence();
+      refreshPresence();
     }
     for (const entry of entries) {
       await loadMemberDrive(rt, entry.key, entry.name);
@@ -7851,10 +7848,13 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       }
       if (rt.record.askedToAdd !== undefined) return ok({ askedAt: rt.record.askedToAdd });
       const askedAt = Date.now();
+      // Set before the write: a let-in meanwhile clears it again.
+      const targets = [rt.record, state.folders.find((f) => f.id === folderId)];
+      for (const target of targets) if (target) target.askedToAdd = askedAt;
       const [failed] = await writeAddAsk(rt.selfDrive, { at: askedAt });
-      if (failed) return err(ErrorCode.HOST_ERROR, `Cannot save the ask: ${failed.reason}`);
-      for (const target of [rt.record, state.folders.find((f) => f.id === folderId)]) {
-        if (target) target.askedToAdd = askedAt;
+      if (failed) {
+        for (const target of targets) delete target?.askedToAdd;
+        return err(ErrorCode.HOST_ERROR, `Cannot save the ask: ${failed.reason}`);
       }
       saveState();
       log("addAsk.sent", { folderId });
