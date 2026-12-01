@@ -6954,8 +6954,11 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       // this store in-session (issue #52).
       watchDrive(drive, folderId, drive.key, "add");
       // The Admin's drive may have replicated in while we joined, before the
-      // watcher existed: catch up on its name now.
+      // watcher existed: catch up on its name and on our role now.
       void refreshAlbumName(rt).catch(nameErr(rt));
+      void upgradePendingRole(rt).catch((e) =>
+        log("error", { where: "upgradePendingRole", folder: short(folderId), err: errText(e) }),
+      );
       deps.onChanged({ cause: "request", folderId });
       return ok(await computeStatus());
     }
