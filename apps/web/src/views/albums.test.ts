@@ -1,7 +1,9 @@
 // @vitest-environment happy-dom
+import type { OfferSummary } from "@justus/core";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vite-plus/test";
 import { html, render } from "lit-html";
 import { folders, foldersActor } from "../machines/folders-machine";
+import { friends, friendsActor } from "../machines/friends-machine";
 import { friendOffer, friendOfferActor } from "../machines/sharing/friend-offer";
 import { join, joinActor } from "../machines/sharing/join-request";
 import { buildInviteLink } from "../utils/invite-link";
@@ -54,6 +56,10 @@ vi.mock("../gateway", () => ({
     dismissWhoJoined: mock.dismissWhoJoined,
     dismissAdminChanged: mock.dismissAdminChanged,
     logs: { view: vi.fn(), clear: vi.fn() },
+    friends: {
+      list: async () => [null, { friends: [] }],
+      add: async (identity: string, name: string) => [null, { friend: { identity, name } }],
+    },
   },
 }));
 
@@ -90,7 +96,7 @@ const offer = {
 async function load(
   ids: string[],
   asks: ReturnType<typeof ask>[] = [],
-  offers: (typeof offer)[] = [],
+  offers: (typeof offer & Pick<OfferSummary, "others">)[] = [],
 ) {
   mock.folders.mockResolvedValue([
     null,
@@ -582,6 +588,49 @@ describe("friend invites", () => {
     expect(first?.textContent).toContain("Nils invited you");
     expect(first?.querySelector("button")?.textContent?.trim()).toBe("Join");
     expect(second?.textContent).toContain("Album a");
+  });
+
+  test("an invite names who is already in, before Join, and keeps the line while Joining", async () => {
+    mock.joinOffer.mockReturnValue(new Promise(() => {}));
+    const host = document.createElement("div");
+    render(albumsPanel(), host);
+    const people = [{ name: "Cara" }, { name: "Nils" }];
+    await load([], [], [{ ...offer, others: { count: 2, people } }]);
+    const line = () => host.querySelector("[data-invite-people]")!;
+    expect(line().textContent?.trim()).toBe("With Cara and Nils");
+    expect(line().querySelector('[data-copy-id="albums.invite_with_two"]')).toBeTruthy();
+    expect(line().className).not.toContain("truncate");
+    const button = host.querySelector("button")!;
+    expect(line().compareDocumentPosition(button)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    button.click();
+    await vi.waitFor(() => expect(host.textContent).toContain("Joining “Lisbon trip”..."));
+    expect(line().textContent?.trim()).toBe("With Cara and Nils");
+  });
+
+  test("an invite's names put your saved friends first, under your names for them", async () => {
+    await friendsActor.settled();
+    friends.open({ identity: "nils-b-id", ownName: "Nils" });
+    friends.add();
+    friends.type("Nils B");
+    friends.save();
+    await vi.waitFor(() =>
+      expect(friendsActor.snapshot().context.friends).toEqual({ "nils-b-id": "Nils B" }),
+    );
+    const host = document.createElement("div");
+    render(albumsPanel(), host);
+    const people = [{ name: "Cara" }, { name: "Nils", identity: "nils-b-id" }];
+    await load([], [], [{ ...offer, others: { count: 2, people } }]);
+    expect(host.querySelector("[data-invite-people]")?.textContent?.trim()).toBe(
+      "With Nils B and Cara",
+    );
+  });
+
+  test("an invite without names has no third line", async () => {
+    const host = document.createElement("div");
+    render(albumsPanel(), host);
+    await load([], [], [offer]);
+    expect(rows(host)).toHaveLength(1);
+    expect(host.querySelector("[data-invite-people]")).toBeNull();
   });
 
   test("with invites only, the list shows instead of No albums yet", async () => {

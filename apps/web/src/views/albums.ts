@@ -1,4 +1,4 @@
-import { html } from "lit-html";
+import { html, nothing } from "lit-html";
 import { focusOnArrival } from "./arrival-focus";
 import type { AskSummary, DeletedAlbum, FolderSummary, OfferSummary } from "@justus/core";
 import { watch } from "@mantaq/lit";
@@ -16,6 +16,7 @@ import { SYNC_STATES, syncActor, syncViewModel } from "../machines/sync-machine"
 import { JOIN_STATES, join, joinActor, joinViewOf } from "../machines/sharing/join-request";
 import { requests, requestsActor } from "../machines/requests-machine";
 import { friendOffer, friendOfferActor } from "../machines/sharing/friend-offer";
+import { invitePeopleLine } from "../utils/people";
 import { friendsActor } from "../machines/friends-machine";
 import { people } from "../machines/people-machine";
 import { currentPage, onPageChange, open, type AppPage } from "../machines/router-machine";
@@ -364,6 +365,12 @@ function askRow(ask: AskSummary) {
 function offerRow(offer: OfferSummary) {
   return watch(friendsActor, (f) => {
     const owner = f.context.friends[offer.owner] ?? offer.ownerName;
+    const others = invitePeopleLine(offer, f.context.friends);
+    const peopleRow = others
+      ? html`<span class="mt-1 block break-words text-sm text-fg" data-invite-people
+          >${others}</span
+        >`
+      : nothing;
     return watch(friendOfferActor, (s) => {
       const joining = s.path[0] === "joiningFriendsAlbum";
       const current = (s.payload as { offer?: OfferSummary } | undefined)?.offer;
@@ -377,6 +384,7 @@ function offerRow(offer: OfferSummary) {
           <span class="mt-0.5 block text-xs text-muted"
             >${busy ? copy("albums.joining", { albumName: offer.albumName }) : copy("albums.invited_you", { owner })}</span
           >
+          ${peopleRow}
         </span>
         <button
           class="ui-btn-primary shrink-0"

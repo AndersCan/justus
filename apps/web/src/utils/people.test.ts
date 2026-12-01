@@ -1,4 +1,6 @@
+// @vitest-environment happy-dom
 import { describe, it, expect } from "vite-plus/test";
+import { render } from "lit-html";
 import { copy } from "../copy/copy";
 import type { JoinRequest, SyncStatus } from "@justus/core";
 import type { RequestRow } from "./people";
@@ -11,6 +13,7 @@ import {
   requestRowOf,
   requestsHint,
   addAsksOf,
+  invitePeopleLine,
 } from "./people";
 
 const NOW = 1_000_000_000;
@@ -541,5 +544,53 @@ describe("addAsksOf", () => {
   it("only the Admin gets any", () => {
     expect(addAsksOf(status("member"), {})).toEqual([]);
     expect(addAsksOf(status("reader"), {})).toEqual([]);
+  });
+});
+
+describe("invitePeopleLine", () => {
+  const offer = (count: number, ...people: { name: string; identity?: string }[]) => ({
+    code: "o1",
+    owner: "ada-id",
+    ownerName: "Ada",
+    albumName: "Trip",
+    others: { count, people },
+  });
+  const named = (...names: string[]) => names.map((name) => ({ name }));
+  const words = (o: Parameters<typeof invitePeopleLine>[0], friends = {}) => {
+    const line = invitePeopleLine(o, friends);
+    if (line === undefined) return undefined;
+    const host = document.createElement("div");
+    render(line, host);
+    return host.textContent?.trim();
+  };
+
+  it("says nothing without people", () => {
+    const { others: _, ...bare } = offer(0);
+    expect(words(bare)).toBeUndefined();
+    expect(words(offer(1))).toBeUndefined();
+    expect(words(offer(1, { name: "", identity: "x" }))).toBeUndefined();
+  });
+
+  it("words one, two, three and many", () => {
+    expect(words(offer(1, ...named("Cara")))).toBe("With Cara");
+    expect(words(offer(2, ...named("Cara", "Nils")))).toBe("With Cara and Nils");
+    expect(words(offer(3, ...named("Cara", "Nils", "Bo")))).toBe("With Cara, Nils and Bo");
+    expect(words(offer(4, ...named("Cara", "Nils", "Bo", "Cy")))).toBe(
+      "With Cara, Nils and 2 more",
+    );
+    expect(words(offer(13, ...named("Cara", "Nils", "Bo")))).toBe("With Cara, Nils and 11 more");
+  });
+
+  it("puts saved friends first under your names for them, keeping the rest in order", () => {
+    const people = [{ name: "Cara" }, { name: "Nils", identity: "n" }, { name: "", identity: "b" }];
+    expect(words(offer(2, ...people.slice(0, 2)), { n: "Nils B" })).toBe("With Nils B and Cara");
+    expect(words(offer(3, ...people), { b: "Bo" })).toBe("With Bo, Cara and Nils");
+  });
+
+  it("counts people it cannot name, and says nothing with only one name for several", () => {
+    expect(words(offer(2, ...named("", "Cara", "Nils")))).toBe("With Cara and Nils");
+    expect(words(offer(3, ...named("Cara", "", "Nils")))).toBe("With Cara, Nils and 1 more");
+    expect(words(offer(2, ...named("Cara")))).toBeUndefined();
+    expect(words(offer(9, ...named("Cara", "")))).toBeUndefined();
   });
 });

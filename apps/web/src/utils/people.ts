@@ -1,8 +1,9 @@
-import type { JoinRequest, SyncStatus } from "@justus/core";
+import type { JoinRequest, OfferSummary, SyncStatus } from "@justus/core";
 import { presenceOf, type PresenceClock } from "./presence";
 import { formatRelative } from "./time";
 
-import { copy } from "../copy/copy";
+import type { TemplateResult } from "lit-html";
+import { copy, t } from "../copy/copy";
 export type Person = {
   key: string;
   /** The name shown: your friend name for them when saved, else their own. */
@@ -217,4 +218,26 @@ export function nameList(names: readonly string[]): string {
     others: names.slice(0, -1).join(", "),
     last: names[names.length - 1],
   });
+}
+
+/** An invite's "With …" line, your saved friends first. None when too few names to word it. */
+export function invitePeopleLine(
+  offer: OfferSummary,
+  friends: Readonly<Record<string, string>>,
+): TemplateResult | undefined {
+  const count = offer.others?.count ?? 0;
+  const listed = (offer.others?.people ?? []).map((p) => {
+    const saved = p.identity !== undefined ? friends[p.identity] : undefined;
+    return { name: saved ?? p.name, friend: saved !== undefined };
+  });
+  const [a, b, c] = listed
+    .sort((x, y) => Number(y.friend) - Number(x.friend))
+    .map((p) => p.name)
+    .filter((name) => name !== "");
+  if (a === undefined) return undefined;
+  if (count === 1) return t("albums.invite_with_one", { a });
+  if (b === undefined) return undefined;
+  if (count === 2) return t("albums.invite_with_two", { a, b });
+  if (count === 3 && c !== undefined) return t("albums.invite_with_three", { a, b, c });
+  return t("albums.invite_with_more", { a, b, n: count - 2 });
 }
