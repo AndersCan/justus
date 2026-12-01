@@ -1,4 +1,5 @@
 import { html } from "lit-html";
+import { repeat } from "lit-html/directives/repeat.js";
 import type { AdminChange, DeletedAlbum, FolderSummary, SyncStatus } from "@justus/core";
 
 import { folders } from "../machines/folders-machine";
@@ -146,15 +147,33 @@ export function whoJoinedText(name: string): string {
   return copy("notices.joined_this_album", { name });
 }
 
+/** The same line where no album is open, so it names the album. */
+function whoJoinedAlbumText(name: string, albumName: string): string {
+  return copy("notices.joined_album_named", { name, albumName });
+}
+
 /** One notice for the people who joined the album, one sentence per name and one Dismiss (it clears them all); none when nobody joined. */
-export function whoJoinedNotice(folder: FolderSummary, disabled: boolean) {
+export function whoJoinedNotice(
+  folder: FolderSummary,
+  disabled: boolean,
+  lineOf: (name: string, albumName: string) => string = whoJoinedText,
+) {
   const names = folder.whoJoined ?? [];
   if (names.length === 0) return null;
   return noticeRow(
     "who-joined:" + folder.id,
-    names.map(whoJoinedText).join(" "),
+    names.map((name) => lineOf(name, folder.name)).join(" "),
     folder.name,
     disabled,
     () => folders.dismissWhoJoined(folder.id, folder.name),
+  );
+}
+
+/** Photos > All: one notice per album someone joined. */
+export function whoJoinedNotices(all: readonly FolderSummary[], disabled: boolean) {
+  return repeat(
+    all,
+    (folder) => folder.id,
+    (folder) => whoJoinedNotice(folder, disabled, whoJoinedAlbumText),
   );
 }

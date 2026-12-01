@@ -4003,6 +4003,13 @@
     "who": "Album members, when someone new joins after them",
     "screen": ""
   },
+  "notices.joined_album_named": {
+    "text": "{name} joined “{albumName}”.",
+    "status": "draft",
+    "where": "Photos › notice",
+    "who": "Album members, when someone new joins after them",
+    "screen": ""
+  },
   "notices.you_left": {
     "text": "You left “{albumName}”.",
     "status": "draft",
