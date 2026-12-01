@@ -1,5 +1,5 @@
-import { copyApkStorage, secretsIn } from "../device/apk-storage.mjs";
 import { chmodSync, mkdirSync, mkdtempSync, symlinkSync, writeFileSync } from "node:fs";
+import { copyApkStorage, secretsIn } from "../device/apk-storage.mjs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { describe, expect, it } from "vite-plus/test";

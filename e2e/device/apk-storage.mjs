@@ -1,6 +1,7 @@
-import { spawn } from "node:child_process";
-import { readFileSync, readdirSync } from "node:fs";
 import { join, relative, sep } from "node:path";
+import { readdirSync, readFileSync } from "node:fs";
+import { spawn } from "node:child_process";
+import { pipeline } from "node:stream";
 
 function filesUnder(dir) {
   return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
@@ -12,28 +13,25 @@ function filesUnder(dir) {
 
 function copyTar({ adb, serial, app, dir }) {
   return new Promise((resolve) => {
-    const from = spawn(
+    const adbTar = spawn(
       adb,
       ["-s", serial, "exec-out", "tar", "-C", `/data/data/${app}`, "-cf", "-", "."],
       { stdio: ["ignore", "pipe", "ignore"] },
     );
-    const to = spawn("tar", ["-xf", "-", "-C", dir], { stdio: ["pipe", "ignore", "ignore"] });
+    const unpack = spawn("tar", ["-xf", "-", "-C", dir], { stdio: ["pipe", "ignore", "ignore"] });
     let startError = "";
-    from.on("error", (error) => (startError = String(error)));
-    to.on("error", (error) => (startError = String(error)));
-    // The unpacking tar can end first: drop what it did not take, so adb can still exit.
-    to.stdin.on("error", () => {});
-    to.on("close", () => from.stdout.resume());
-    from.stdout.pipe(to.stdin);
-    const ended = [from, to].map((child) => new Promise((done) => child.on("close", done)));
+    adbTar.on("error", (error) => (startError = String(error)));
+    unpack.on("error", (error) => (startError = String(error)));
+    // Not .pipe(): if unpacking ends first, this closes adb's output too, so adb can still exit.
+    pipeline(adbTar.stdout, unpack.stdin, () => {});
+    const ended = [adbTar, unpack].map((child) => new Promise((done) => child.on("close", done)));
     Promise.all(ended).then(() => resolve(startError));
   });
 }
 
 /**
- * Copies everything Ben's app stored off the emulator (adb root) into `dir`, an empty folder. Never throws; a
- * failure comes back in `error`. Files change while they are copied, so a failing tar is an error only when the
- * app's state file or its photo store did not arrive.
+ * Copies Ben's app storage off the emulator (adb root) into the empty folder `dir`. Never throws: files change
+ * while copied, so `error` is set only when the state file or photo store is missing.
  * @param {{ adb: string, serial: string, app: string, dir: string }} opts
  * @returns {Promise<{ files: number, error: string }>}
  */
@@ -64,9 +62,9 @@ function needlesOf({ label, hex, bytes }) {
     throw new Error(`secret ${label} is not hex`);
   }
   const raw = [hex === undefined ? undefined : Buffer.from(hex, "hex"), bytes].filter(
-    (value) => value !== undefined,
+    (needle) => needle !== undefined,
   );
-  if (raw.length === 0 || raw.some((value) => value.length < 16)) {
+  if (raw.length === 0 || raw.some((needle) => needle.length < 16)) {
     throw new Error(`secret ${label} is too short to look for`);
   }
   return hex === undefined ? raw : [...raw, Buffer.from(hex.toLowerCase())];
