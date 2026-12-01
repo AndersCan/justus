@@ -1,0 +1,7 @@
+appId: no.cankode.justus
+---
+# Step 6 of the release walk: Ada has not accepted yet. Ben's phone still waits and shows no photo.
+# The waiting words and the tile's screen reader label come in with -e from the copy catalogue.
+- assertVisible: ${DONE}
+- assertNotVisible: ${TILE}
+- takeScreenshot: ben-6-holds-nothing
