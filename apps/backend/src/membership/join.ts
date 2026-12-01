@@ -4,7 +4,7 @@
  */
 import type { Drive, DriveStore, OpenResult } from "../ports/drive-store";
 import type { PeerNetwork } from "../ports/peer-network";
-import type { JoinRequest } from "@justus/core";
+import type { InviteLinkSummary, JoinRequest } from "@justus/core";
 import {
   isHexKey,
   CLOCK_SLACK_MS,
@@ -349,19 +349,20 @@ function answerClosesRequest(
   return answeredAsk === undefined || f.request.requestedAt <= answeredAsk;
 }
 
-/** The Admin's own link a request came through: the window ending exactly
+/** The album's link a request came through: the window ending exactly
  * when the asker's link did, and open at the time of the ask. Never reads the
  * current time, so a link that ended while the request waits still names it. */
 function linkOf(
   f: FoundJoinRequest,
   linkTimes: readonly LinkTime[] | undefined,
-): { madeAt: number; endsAt: number } | undefined {
+): InviteLinkSummary | undefined {
   const at = f.request.requestedAt;
   const w = (linkTimes ?? []).find(
     (win) =>
       win.to === f.linkEnd && win.from - CLOCK_SLACK_MS <= at && at <= win.to + CLOCK_SLACK_MS,
   );
-  return w ? { madeAt: w.from, endsAt: w.to } : undefined;
+  if (!w) return undefined;
+  return { madeAt: w.from, endsAt: w.to, ...(w.by !== undefined ? { madeBy: w.by } : {}) };
 }
 
 /** Why the album's links turn this request away, or undefined when they let it through.

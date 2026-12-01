@@ -302,3 +302,21 @@ describe("dropped push", () => {
     ).toContain("args.dropped.people");
   });
 });
+
+describe("invite link maker", () => {
+  const link = (madeBy: unknown) => ({ madeAt: 0, endsAt: 1, madeBy });
+  const requests = (madeBy: unknown) => ({
+    requests: [{ ...fixture.results["photos.requests"][0]!.requests[0]!, link: link(madeBy) }],
+  });
+  const created = (madeBy: unknown) => {
+    const { folder } = fixture.results["photos.createFolder"][0]!;
+    return { folder: { ...folder, invite: { ...folder.invite, links: [link(madeBy)] } } };
+  };
+
+  it("accepts a maker's name on a request's link and an album's links, and names a bad one", () => {
+    expect(checkPhotoResult("photos.requests", requests("Ada"))).toBeNull();
+    expect(checkPhotoResult("photos.createFolder", created("Ada"))).toBeNull();
+    expect(checkPhotoResult("photos.requests", requests(1))).toContain("link.madeBy");
+    expect(checkPhotoResult("photos.createFolder", created(1))).toContain("links[0].madeBy");
+  });
+});

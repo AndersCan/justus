@@ -107,7 +107,11 @@ function liveLinks(links: readonly LinkTime[] | undefined, now: number): InviteL
   return (links ?? [])
     .filter((l) => l.ended === undefined && l.to > now)
     .sort((a, b) => b.from - a.from)
-    .map((l) => ({ madeAt: l.from, endsAt: l.to }));
+    .map((l) => ({
+      madeAt: l.from,
+      endsAt: l.to,
+      ...(l.by !== undefined ? { madeBy: l.by } : {}),
+    }));
 }
 
 /** What the album list shows for one album. `ownIdentity` names the Admin of
