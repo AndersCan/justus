@@ -1248,8 +1248,8 @@
   "album.let_add_photos": {
     "text": "Let {name} add photos",
     "status": "draft",
-    "where": "Album › Invite & members › button",
-    "who": "Album members, whenever they open an album's people",
+    "where": "Album › Invite & members and Photos › album › top › button",
+    "who": "The album's Admin, on a Viewer's row or ask card",
     "screen": ""
   },
   "album.make_a_viewer": {
@@ -1668,8 +1668,8 @@
   "album.can_add_photos_now": {
     "text": "{name} can add photos now",
     "status": "draft",
-    "where": "Album › Invite & members › toast",
-    "who": "Album members, whenever they open an album's people",
+    "where": "Album › Invite & members and Photos › album › toast",
+    "who": "The album's Admin, after letting a Viewer add photos",
     "screen": ""
   },
   "album.no_longer_in_phone_on": {
@@ -1740,6 +1740,13 @@
     "status": "draft",
     "where": "Your albums › text",
     "who": "Everyone, every time they open Your albums",
+    "screen": ""
+  },
+  "albums.verb_let_add_photos": {
+    "text": "let {name} add photos to",
+    "status": "draft",
+    "where": "Photos › album › top › failure toast",
+    "who": "The album's Admin, when letting a Viewer add photos failed",
     "screen": ""
   },
   "albums.couldn_t_try_again": {
@@ -2482,6 +2489,13 @@
     "status": "draft",
     "where": "Photos › text",
     "who": "Everyone, on the Photos tab and inside an album",
+    "screen": ""
+  },
+  "gallery.name_asks_to_add": {
+    "text": "{name} asks to add photos",
+    "status": "draft",
+    "where": "Photos › album › top",
+    "who": "The album's Admin, when a Viewer asked to add photos",
     "screen": ""
   },
   "gallery.name_wants_to_join": {

@@ -104,6 +104,66 @@ describe("letting a Viewer add photos", () => {
   });
 });
 
+describe("letting a Viewer add photos from the album page", () => {
+  type Result = [unknown, unknown];
+  function fromClosedSheet() {
+    let answer!: (r: Result) => void;
+    const actor = peopleMachine.create({
+      gateway: { makeMember: () => new Promise<Result>((r) => (answer = r)) } as any,
+    });
+    const outputs: { type: string; payload?: unknown }[] = [];
+    onOutput(actor, (e) => outputs.push(e));
+    const send = (type: string, payload?: unknown) => (actor as any).send({ type, payload });
+    const ask = () =>
+      send("LET_VIEWER_ADD_PHOTOS", { folderId: "f1", memberKey: "k1", name: "Ben" });
+    ask();
+    return { actor, outputs, send, ask, answer: (r: Result) => answer(r) };
+  }
+  const settles = (actor: ReturnType<typeof peopleMachine.create>, name: string) =>
+    vi.waitFor(() => expect(actor.snapshot().path[0]).toBe(name));
+
+  test("success keeps the sheet closed and names who", async () => {
+    const t = fromClosedSheet();
+    expect(t.actor.snapshot().path[0]).toBe("lettingViewerAddPhotos");
+    t.answer([null, { ok: true }]);
+    await settles(t.actor, "peopleSheetClosed");
+    expect(t.outputs).toEqual([
+      expect.objectContaining({ type: "VIEWER_LET_ADD_PHOTOS", payload: { name: "Ben" } }),
+    ]);
+  });
+
+  test("a failure keeps the sheet closed, tells the view which album and who, and can be retried", async () => {
+    const t = fromClosedSheet();
+    t.answer([new Error("not the Admin"), null]);
+    await settles(t.actor, "peopleSheetClosed");
+    expect(t.actor.snapshot().context).toMatchObject({ pending: null, error: null });
+    expect(t.outputs).toEqual([
+      expect.objectContaining({
+        type: "ALBUM_PAGE_LET_FAILED",
+        payload: { folderId: "f1", name: "Ben" },
+      }),
+    ]);
+    t.ask();
+    expect(t.actor.snapshot().path[0]).toBe("lettingViewerAddPhotos");
+  });
+
+  test("a sheet opened while saving stays open once saved, and asks for join requests", async () => {
+    const t = fromClosedSheet();
+    t.send("OPEN");
+    expect(t.outputs.map((o) => o.type)).toEqual(["SHEET_OPENED"]);
+    t.answer([null, { ok: true }]);
+    await settles(t.actor, "showingPeople");
+    expect(t.outputs.at(-1)).toMatchObject({ payload: { name: "Ben" } });
+  });
+
+  test("OPEN while the open sheet's own change saves does nothing", async () => {
+    const t = fromClosedSheet();
+    t.send("OPEN");
+    t.send("OPEN");
+    expect(t.outputs.map((o) => o.type)).toEqual(["SHEET_OPENED"]);
+  });
+});
+
 describe("people factory", () => {
   const send = (actor: ReturnType<typeof peopleMachine.create>, type: string, payload?: unknown) =>
     (actor as any).send({ type, payload });

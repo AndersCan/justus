@@ -357,9 +357,8 @@ const removedPeople = new Map<
 
 onOutput(peopleActor, (e) => {
   if (e.type !== "viewerLetAddPhotos" && e.type !== "VIEWER_LET_ADD_PHOTOS") return;
-  const key = (e.payload as { memberKey: string }).memberKey;
-  toast(copy("album.can_add_photos_now", { name: memberNames.get(key) ?? copy("album.they") }));
-  memberNames.delete(key);
+  const { name } = e.payload as { name: string };
+  toast(copy("album.can_add_photos_now", { name: name || copy("album.they") }));
 });
 
 onOutput(peopleActor, (e) => {
@@ -654,8 +653,7 @@ function memberRow(
                     ?disabled=${vm.busy}
                     @click=${() => {
                       if (!vm.folder) return;
-                      memberNames.set(p.key, p.name);
-                      people.letViewerAddPhotos(vm.folder.id, p.key);
+                      people.letViewerAddPhotos(vm.folder.id, p.key, p.name);
                     }}
                   >
                     ${t("album.let_add_photos", { name: p.name })}

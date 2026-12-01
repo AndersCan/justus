@@ -3,6 +3,7 @@ import { arrivalFocus } from "./arrival-focus";
 import { takenMonthLine } from "./taken-month";
 import { repeat } from "lit-html/directives/repeat.js";
 import { watch } from "@mantaq/lit";
+import { onOutput } from "@mantaq/sugar";
 import type { FolderSummary, JoinRequest, Photo, SyncMember, SyncStatus } from "@justus/core";
 import {
   gallery,
@@ -18,7 +19,8 @@ import { presenceDotClass } from "#design/components/presence-dot.ts";
 import { syncActor } from "../machines/sync-machine";
 import { foldersActor, foldersViewModel } from "../machines/folders-machine";
 import { friendsActor } from "../machines/friends-machine";
-import { requestRowOf, type RequestRow } from "../utils/people";
+import { addAsksOf, requestRowOf, type RequestRow } from "../utils/people";
+import { people, peopleActor, peopleBusy } from "../machines/people-machine";
 import { presenceClockActor } from "../machines/presence-clock-machine";
 import { presenceOf, type PresenceClock } from "../utils/presence";
 import { requestsActor } from "../machines/requests-machine";
@@ -891,6 +893,45 @@ export function photoWaitLine(w: PhotoWait) {
   </p>`;
 }
 
+onOutput(peopleActor, (e) => {
+  if (e.type !== "ALBUM_PAGE_LET_FAILED") return;
+  const { folderId, name } = e.payload as { folderId: string; name: string };
+  const action = copy("albums.verb_let_add_photos", { name });
+  toast(copy("albums.couldn_t_try_again", { action, name: albumName(folderId) }));
+});
+
+/** One card per Viewer asking to add photos, each with the tap that lets them. */
+function addAsksBlock(status: SyncStatus) {
+  return watch(friendsActor, (f) => {
+    const asks = addAsksOf(status, f.context.friends);
+    if (asks.length === 0) return null;
+    return watch(
+      peopleActor,
+      (p) =>
+        html`<ul class="space-y-2" data-add-asks>
+          ${asks.map(
+            ({ key, name }) =>
+              html`<li class="ui-card p-3 [overflow-wrap:anywhere]" data-add-ask=${key}>
+                <p class="text-sm text-fg">${t("gallery.name_asks_to_add", { name })}</p>
+                <button
+                  class="ui-btn-ghost mt-2"
+                  data-let-add=${key}
+                  ?disabled=${peopleBusy(p)}
+                  @click=${() => {
+                    // A change left from the Sharing page can leave the sheet open; this tap is from the album page.
+                    people.close();
+                    people.letViewerAddPhotos(status.folder.id, key, name);
+                  }}
+                >
+                  ${t("album.let_add_photos", { name })}
+                </button>
+              </li>`,
+          )}
+        </ul>`,
+    );
+  });
+}
+
 export function albumHeader(page: PhotosPage, album: FolderSummary) {
   const status = page.status?.folder.id === album.id ? page.status : null;
   const here = album.role === "creator" ? page.requests.filter((r) => r.folderId === album.id) : [];
@@ -955,6 +996,7 @@ export function albumHeader(page: PhotosPage, album: FolderSummary) {
       )}
       ${adminChangedNotice(album, !page.foldersSettled)}
       ${whoJoinedNotice(album, !page.foldersSettled)} ${whoLeftNotice(album, !page.foldersSettled)}
+      ${album.notice === undefined && status ? addAsksBlock(status) : null}
       ${slot} ${album.notice === undefined && status ? stillToDropLine(status) : null}
       ${album.notice === undefined && status ? photoWaitLine(photoWait(photosInScope(page.photos, { kind: "album", id: album.id }), status.members)) : null}
       ${newPhotosLine(page.photos, album.id)} ${albumAddRow(page, album)}

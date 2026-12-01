@@ -10,6 +10,7 @@ import {
   shownName,
   requestRowOf,
   requestsHint,
+  addAsksOf,
 } from "./people";
 
 const NOW = 1_000_000_000;
@@ -514,5 +515,31 @@ describe("an album handed on", () => {
     const people = buildPeople(s, [], {}, { now: NOW }).people;
     expect(people.find((p) => p.admin)?.handedBy).toBe("Ada");
     expect(people.filter((p) => p.handedBy !== undefined)).toHaveLength(1);
+  });
+});
+
+describe("addAsksOf", () => {
+  const status = (role: string) =>
+    ({
+      folder: { id: "f1", role },
+      members: [
+        { key: "me", name: "Ada" },
+        { key: "k1", name: "Ben", identity: "id1", viewer: true, askedToAdd: 9 },
+        { key: "k2", name: "Cy", viewer: true },
+        { key: "k3", name: "Dee", askedToAdd: 1 },
+        { key: "k4", name: "", viewer: true, askedToAdd: 2 },
+      ],
+    }) as unknown as SyncStatus;
+
+  it("lists the Viewers who asked, in member order, a saved friend name first", () => {
+    expect(addAsksOf(status("creator"), { id1: "Benny" })).toEqual([
+      { key: "k1", name: "Benny" },
+      { key: "k4", name: "Unknown device" },
+    ]);
+  });
+
+  it("only the Admin gets any", () => {
+    expect(addAsksOf(status("member"), {})).toEqual([]);
+    expect(addAsksOf(status("reader"), {})).toEqual([]);
   });
 });
