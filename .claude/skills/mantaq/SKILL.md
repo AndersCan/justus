@@ -9,7 +9,7 @@ allowed-tools: Read Grep Glob Edit Write Bash Shell
 
 Actor-model state machine library for TypeScript. `npm install @mantaq/core`. Minimal primitives: states + events, context, effects, regions, one injectable clock.
 
-**Written against:** `@mantaq/core` 0.9, `@mantaq/sugar` 3.0, `@mantaq/test` 2.1, `@mantaq/traversal` 0.3, `@mantaq/inspect` 0.48, `@mantaq/viz` 0.41. Sibling files share this stamp.
+**Written against:** `@mantaq/core` 0.9, `@mantaq/sugar` 3.0, `@mantaq/test` 2.1, `@mantaq/traversal` 0.4, `@mantaq/inspect` 0.49, `@mantaq/viz` 0.42. Sibling files share this stamp.
 
 ## Trust the installed package over this skill
 
@@ -107,6 +107,6 @@ A design ask that changes what the app does today: your FINAL answer to the pers
 
 - `designing.md`. Design a machine in the code, with the live page open
 - `sugar.md`. Sugar helpers: what exists and when to use each
-- `patterns.md`. Recipes: async effects, retries, regions, event sourcing
+- `patterns.md`. Recipes: async effects, retries, regions, groups for a big machine, event sourcing
 - `testing.md`. Virtual clock, `@mantaq/test`, coverage, testing an app or a web page against its model
 - `reviewing.md`. Review your actor code against mantaq conventions
