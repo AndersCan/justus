@@ -94,6 +94,8 @@ export function galleryDrives(album: AlbumDrives): GallerySource[] {
 export type Gallery = {
   photos: DerivedPhoto[];
   removed: RemovedFile["removed"];
+  /** Drives whose photo list could not be read now. */
+  unread: GallerySource[];
   /** False when a drive scan or the `/removed.json` read threw. A missing file is still complete. */
   complete: boolean;
 };
@@ -101,16 +103,27 @@ export type Gallery = {
 /** Longest a drive's photo list may take before the gallery skips that drive. */
 const SCAN_TIMEOUT_MS = 3000;
 
-/** Reads the album's gallery off its drives. A drive it cannot list is logged and skipped. */
+/**
+ * Reads the album's gallery off its drives. A drive it cannot list is logged and shown as
+ * `lastEntries` has it, or skipped when never read.
+ */
 export async function listGallery(
   sources: GallerySource[],
   options: {
     removedFrom: Drive;
     memberName: (key: string) => string | undefined;
     log: GalleryLog;
+    /** Each drive's entries as last read whole, by drive key; this call updates it. */
+    lastEntries?: Map<string, DriveScan["entries"]>;
   },
 ): Promise<Gallery> {
-  const { removedFrom, memberName, log } = options;
+  const { removedFrom, memberName, log, lastEntries } = options;
+  const unread: GallerySource[] = [];
+  function lastRead(source: GallerySource): DriveScan | null {
+    unread.push(source);
+    const entries = lastEntries?.get(source.key);
+    return entries ? { key: source.key, entries } : null;
+  }
   let complete = true;
   let removedText: string | null = null;
   try {
@@ -147,13 +160,14 @@ export async function listGallery(
         if (entries === "timeout") {
           complete = false;
           log("error", { where: "drive.scan", drive: short(key), err: "list timed out" });
-          return null;
+          return lastRead({ key, drive });
         }
+        lastEntries?.set(key, entries);
         return { key, entries };
       } catch (e: unknown) {
         complete = false;
         log("error", { where: "drive.scan", drive: short(key), err: errText(e) });
-        return null;
+        return lastRead({ key, drive });
       } finally {
         clearTimeout(timer);
       }
@@ -172,6 +186,7 @@ export async function listGallery(
   return {
     photos: deriveGallery(scans, removed, (k) => names.get(k) ?? "Unknown device"),
     removed,
+    unread,
     complete,
   };
 }

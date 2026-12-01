@@ -310,6 +310,21 @@ function wrap(
         yield toDriveEntry(e);
       }
     },
+    async fetchIndex({ timeoutMs }) {
+      const core = raw.core;
+      if (readOnly || core.contiguousLength === core.length) return "nothing";
+      const range = core.download({ start: core.contiguousLength, end: core.length });
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const timedOut = new Promise<"timedOut">((resolve) => {
+        timer = setTimeout(() => resolve("timedOut"), timeoutMs);
+      });
+      try {
+        return await Promise.race([range.done().then(() => "fetched" as const), timedOut]);
+      } finally {
+        clearTimeout(timer);
+        range.destroy();
+      }
+    },
     createReadStream(path) {
       return lastRead.createReadStream(path);
     },
