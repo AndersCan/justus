@@ -166,17 +166,6 @@ async function onBensPhone(secrets) {
   }
 }
 
-// Copies Ben's storage and throws when it holds the album. Returns how many places hold the invite code.
-async function holdsNoAlbum(secrets, code) {
-  const found = await onBensPhone([...secrets, { label: "invite code", hex: code }]);
-  const leaks = found.filter((f) => !f.startsWith("invite code: "));
-  if (leaks.length > 0) {
-    const where = [...new Set(leaks)].map((f) => f.replace(": ", " in ")).join("; ");
-    throw new Error(`Ben's phone, not let in yet, holds: ${where}`);
-  }
-  return found.length;
-}
-
 // Ben's phone: one short Maestro flow, no shell. The flow's own timeouts are the step budget.
 function ben(flow, env, budgetMs) {
   const args = ["--device", serial, "test", "--test-output-dir", join(out, "maestro", flow)];
@@ -254,20 +243,10 @@ test("Ben joins Ada's album from her invite link on the release build", async ({
       ),
     );
     await step(6, async () => {
-      // Ada is on the album's page, so the request is listed there (no toast). A phone that is given the
-      // album the moment it asks never shows the request: the copies taken while waiting catch that.
-      const request = a.getByText(words("album.wants_to_join", { folderName: ALBUM }));
-      const code = new URLSearchParams(new URL(link).hash.slice(1)).get("i");
-      const secrets = await albumSecrets(a);
-      const end = Date.now() + 120_000;
-      while (!(await request.isVisible()) && Date.now() < end) {
-        await holdsNoAlbum(secrets, code);
-      }
-      await expect(request).toBeVisible({ timeout: 5_000 });
-      // The invite code, which Ben does hold, shows the search sees his storage.
-      if ((await holdsNoAlbum(secrets, code)) === 0) {
-        throw new Error("The search of Ben's phone missed the invite code it holds");
-      }
+      // Ada is on the album's page, so the request is listed there (no toast).
+      await expect(a.getByText(words("album.wants_to_join", { folderName: ALBUM }))).toBeVisible({
+        timeout: 120_000,
+      });
       await ben(
         "6-holds-nothing",
         {
@@ -276,6 +255,20 @@ test("Ben joins Ada's album from her invite link on the release build", async ({
         },
         30_000,
       );
+      // Copied after the screen check, so a key that arrives a few seconds after the ask is caught too.
+      const code = new URLSearchParams(new URL(link).hash.slice(1)).get("i");
+      const secrets = [...(await albumSecrets(a)), { label: "invite code", hex: code }];
+      const found = await onBensPhone(secrets);
+      const leaks = found.filter((f) => !f.startsWith("invite code: "));
+      if (leaks.length > 0) {
+        // A cached photo's file name is the album key in base64: never print it.
+        const places = leaks.map((f) => f.replace(": ", " in ").replace(/[\w-]{40,}/g, "<name>"));
+        const where = [...new Set(places)].join("; ");
+        throw new Error(`Ben's phone, not let in yet, holds: ${where}`);
+      }
+      // The invite code, which Ben does hold, shows the search sees his storage.
+      if (found.length === 0)
+        throw new Error("The search of Ben's phone missed the invite code it holds");
       await a
         .getByRole("button", { name: words("album.accept_as_collaborator"), exact: true })
         .click();
