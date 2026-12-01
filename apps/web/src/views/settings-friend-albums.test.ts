@@ -1,0 +1,150 @@
+// @vitest-environment happy-dom
+import { render } from "lit-html";
+import { beforeEach, describe, expect, test, vi } from "vite-plus/test";
+
+const BEN = "b".repeat(64);
+const CY = "c".repeat(64);
+
+const hoisted = vi.hoisted(() => ({
+  confirmAction: vi.fn(),
+  confirmWithCheckbox: vi.fn(),
+  toast: vi.fn(),
+  folders: vi.fn(),
+  removeMember: vi.fn(),
+}));
+vi.mock("../gateway", () => ({
+  gateway: {
+    folders: hoisted.folders,
+    removeMember: hoisted.removeMember,
+    friends: {
+      list: async () => [
+        null,
+        {
+          friends: [
+            { identity: "b".repeat(64), name: "Ben" },
+            { identity: "c".repeat(64), name: "Cy" },
+          ],
+        },
+      ],
+      words: async () => [null, {}],
+      remove: async () => [null, { removed: true }],
+    },
+  },
+}));
+vi.mock("./confirm", () => ({
+  confirmAction: hoisted.confirmAction,
+  confirmWithCheckbox: hoisted.confirmWithCheckbox,
+}));
+vi.mock("./toast", () => ({ toast: hoisted.toast }));
+
+const album = (id: string, name: string, keys: [string, string][]) => ({
+  id,
+  name,
+  role: "creator",
+  identities: keys.map(([key, identity]) => ({ key, identity })),
+});
+
+async function mount() {
+  vi.resetModules();
+  const { friendsSection } = await import("./settings");
+  const { friendsActor } = await import("../machines/friends-machine");
+  const host = document.createElement("div");
+  render(friendsSection(), host);
+  await friendsActor.settled();
+  const button = (label: string) =>
+    host.querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`)!;
+  return { host, button };
+}
+
+describe("Settings › Friends, wired to the app", () => {
+  beforeEach(() => {
+    for (const mock of Object.values(hoisted)) mock.mockReset();
+    hoisted.folders.mockResolvedValue([
+      null,
+      {
+        folders: [
+          album("s", "Summer", [
+            ["bs", BEN],
+            ["cs", CY],
+          ]),
+        ],
+        archived: [album("w", "Winter", [["bw", BEN]])],
+      },
+    ]);
+    hoisted.confirmWithCheckbox.mockResolvedValue({ ok: true, checked: true });
+    hoisted.confirmAction.mockResolvedValue(true);
+    hoisted.removeMember.mockResolvedValue([null, { ok: true }]);
+  });
+
+  test("ticked: Ben leaves each album, an archived one too, and the toast names them", async () => {
+    const { button } = await mount();
+    button("Remove Ben from friends").click();
+    await vi.waitFor(() =>
+      expect(hoisted.toast).toHaveBeenCalledWith(
+        "Removed Ben from friends and from Summer and Winter.",
+      ),
+    );
+    expect(hoisted.removeMember.mock.calls).toEqual([
+      ["s", "bs"],
+      ["w", "bw"],
+    ]);
+  });
+
+  test("an identity saved in capitals matches", async () => {
+    const { albumsWithFriend } = await import("../utils/friend-albums");
+    const albums = [album("s", "Summer", [["bs", BEN]])] as never;
+    expect(albumsWithFriend({ albums, identity: BEN.toUpperCase() })).toHaveLength(1);
+  });
+
+  test("Cy's buttons wait while Ben is taken out of the albums", async () => {
+    let finish: (value: unknown) => void = () => {};
+    hoisted.removeMember.mockImplementation(() => new Promise((resolve) => (finish = resolve)));
+    const { host, button } = await mount();
+    button("Remove Ben from friends").click();
+    await vi.waitFor(() => expect(host.textContent).toContain("Removing Ben from"));
+    const buttons = [...host.querySelectorAll("button")];
+    expect(buttons).toHaveLength(2);
+    expect(buttons.every((one) => one.disabled)).toBe(true);
+    finish([null, {}]);
+  });
+
+  test("two taps while the albums are read open one dialog", async () => {
+    let answer: (value: unknown) => void = () => {};
+    hoisted.folders.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          const earlier = answer;
+          answer = (value) => {
+            earlier(value);
+            resolve(value);
+          };
+        }),
+    );
+    hoisted.confirmAction.mockResolvedValue(false);
+    const { button } = await mount();
+    button("Remove Ben from friends").click();
+    button("Remove Ben from friends").click();
+    answer([null, { folders: [], archived: [] }]);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(hoisted.confirmAction).toHaveBeenCalledTimes(1);
+  });
+
+  test("the box hint says album or albums to match the box", async () => {
+    hoisted.confirmWithCheckbox.mockResolvedValue({ ok: false, checked: false });
+    const { button } = await mount();
+    button("Remove Ben from friends").click();
+    await vi.waitFor(() => expect(hoisted.confirmWithCheckbox).toHaveBeenCalledTimes(1));
+    expect(hoisted.confirmWithCheckbox.mock.calls[0][0].checkboxHint).toContain(
+      "leave those albums, and the invite links you sent for them",
+    );
+    hoisted.folders.mockResolvedValue([
+      null,
+      { folders: [album("s", "Summer", [["bs", BEN]])], archived: [] },
+    ]);
+    button("Remove Ben from friends").click();
+    await vi.waitFor(() => expect(hoisted.confirmWithCheckbox).toHaveBeenCalledTimes(2));
+    expect(hoisted.confirmWithCheckbox.mock.calls[1][0].checkboxHint).toContain(
+      "leave that album, and the invite links you sent for it",
+    );
+  });
+});

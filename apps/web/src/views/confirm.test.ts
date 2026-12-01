@@ -113,3 +113,20 @@ test("Keep with the box ticked is not a removal", async () => {
   document.querySelector("wa-dialog")!.dispatchEvent(new Event("wa-after-hide"));
   expect(await kept).toEqual({ ok: false, checked: false });
 });
+
+test("a box ticked and then unticked is unticked", async () => {
+  const answer = confirmWithCheckbox(withBox);
+  expect(document.querySelector("label")?.textContent?.trim()).toBe("Also remove Ben from Summer");
+  tickBox();
+  const box = document.querySelector<HTMLInputElement>("input[type=checkbox]")!;
+  box.checked = false;
+  box.dispatchEvent(new Event("change", { bubbles: true }));
+  document.querySelector<HTMLButtonElement>("[slot=footer] button:last-child")!.click();
+  document.querySelector("wa-dialog")!.dispatchEvent(new Event("wa-after-hide"));
+  expect(await answer).toEqual({ ok: true, checked: false });
+});
+
+test("a plain confirm has no box", () => {
+  void confirmAction({ title: "Remove Ben?", confirmLabel: "Remove" });
+  expect(document.querySelector("input[type=checkbox]")).toBeNull();
+});

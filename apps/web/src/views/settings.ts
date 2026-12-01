@@ -136,9 +136,15 @@ async function readFriendAlbums(identity: string): Promise<FriendAlbum[]> {
   });
 }
 
+let readingAlbums = false;
+
 async function removeFriend(options: RemoveFriendOptions) {
   const { identity, name, remove } = options;
+  // A second tap while the albums are read would open a second dialog.
+  if (readingAlbums) return;
+  readingAlbums = true;
   const albums = await options.readAlbums();
+  readingAlbums = false;
   if (albums.length === 0) {
     const ok = await confirmAction({
       title: copy("settings_friends.confirm_title", { name }),
@@ -156,7 +162,7 @@ async function removeFriend(options: RemoveFriendOptions) {
     confirmLabel: copy("settings_friends.remove"),
     tone: "danger",
     checkboxLabel: copy("settings_friends.also_remove", { name, albums: albumNames }),
-    checkboxHint: copy("settings_friends.also_remove_hint", { name }),
+    checkboxHint: copy("settings_friends.also_remove_hint", { name, n: albums.length }),
   });
   if (answer.ok) remove(identity, answer.checked ? albums : undefined);
 }

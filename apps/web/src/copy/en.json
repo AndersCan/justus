@@ -4753,7 +4753,7 @@
     "screen": ""
   },
   "settings_friends.also_remove_hint": {
-    "text": "{name}'s phone keeps the photos it already has and gets nothing new. The photos {name} added leave those albums, and the invite links you sent for them stop working.",
+    "text": "{name}'s phone keeps the photos it already has and gets nothing new. The photos {name} added leave {n?that album:those albums}, and the invite links you sent for {n?it:them} stop working.",
     "status": "draft",
     "where": "Settings › Friends › dialog checkbox hint",
     "who": "People with saved friends",

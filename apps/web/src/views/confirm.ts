@@ -18,38 +18,34 @@ type ConfirmOptions = {
   tone?: "danger" | "accent";
 };
 
-/** Like confirmAction, plus a box that starts unticked; resolves with whether it was ticked when Remove was pressed. */
-export async function confirmWithCheckbox(
+/** Like confirmAction, plus a box that starts unticked; `checked` is the box when the confirm button was pressed. */
+export function confirmWithCheckbox(
   options: ConfirmOptions & { checkboxLabel: string; checkboxHint: string },
 ): Promise<{ ok: boolean; checked: boolean }> {
-  let checked = false;
-  const ok = await openConfirm({ ...options, onChecked: (isTicked) => (checked = isTicked) });
-  return { ok, checked: ok && checked };
-}
-
-export function confirmAction(options: ConfirmOptions): Promise<boolean> {
   return openConfirm(options);
 }
 
+export function confirmAction(options: ConfirmOptions): Promise<boolean> {
+  return openConfirm(options).then((answer) => answer.ok);
+}
+
 function openConfirm(
-  options: ConfirmOptions & {
-    checkboxLabel?: string;
-    checkboxHint?: string;
-    onChecked?: (checked: boolean) => void;
-  },
-): Promise<boolean> {
+  options: ConfirmOptions & { checkboxLabel?: string; checkboxHint?: string },
+): Promise<{ ok: boolean; checked: boolean }> {
   return new Promise((resolve) => {
     const host = document.createElement("div");
     const detailId = `confirm-detail-${++detailIds}`;
-    const hintId = `confirm-hint-${detailId}`;
+    const hintId = `${detailId}-hint`;
     document.body.appendChild(host);
     const previouslyFocused =
       document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    let result = false;
+    let ok = false;
+    let checked = false;
     const dialog = () =>
       host.querySelector("wa-dialog") as (HTMLElement & { open: boolean }) | null;
     const finish = (value: boolean) => {
-      result = value;
+      ok = value;
+      checked = value && host.querySelector("input")?.checked === true;
       const el = dialog();
       if (el) el.open = false;
     };
@@ -58,18 +54,14 @@ function openConfirm(
       render(null, host);
       host.remove();
       previouslyFocused?.focus();
-      resolve(result);
+      resolve({ ok, checked });
     };
-    function onTick(event: Event) {
-      if (event.target instanceof HTMLInputElement) options.onChecked?.(event.target.checked);
-    }
     const checkbox = options.checkboxLabel
       ? html`<label class="mt-3 flex cursor-pointer items-start gap-2 text-sm font-medium text-fg">
             <input
               class="mt-0.5 h-5 w-5 shrink-0"
               type="checkbox"
               aria-describedby=${hintId}
-              @change=${onTick}
             />
             <span class="min-w-0 break-words">${options.checkboxLabel}</span>
           </label>
