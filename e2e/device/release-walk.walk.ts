@@ -3,6 +3,7 @@
  * APK on an emulator) opens it in Chrome, taps Open in Justus, asks to join, Ada accepts, and Ben sees
  * her photo, opens it, and Ada's photo says it is on Ben's phone. Then Ada's phone goes off and Ben's
  * Members list says so, and back. Ben opens Leave album and the Keep button holds the sheet's words.
+ * Ada removes Ben and adds a photo, and his storage is read again.
  * Ben's app is recorded from its start (apk-network.mjs), and its storage is read before Ada accepts
  * and after Ben opens her photo (apk-storage.mjs). Run through
  * `JUSTUS_WALK=1 bash scripts/maestro-e2e.sh` (or the release-walk workflow).
@@ -26,7 +27,9 @@ import { expect, test } from "@playwright/test";
 import { recordApkNetwork, traceFacts } from "./apk-network.mjs";
 import { networkInterfaces, tmpdir } from "node:os";
 import { apkAddressReport } from "../hub/apk-trace.mjs";
+import { noisePng } from "../add-photos";
 import {
+  closePhoto,
   copyInviteLink,
   createAlbum,
   pausePhone,
@@ -59,6 +62,9 @@ const CONNECTED_NOW = words("gallery.connected_now", { connected: 1 });
 
 const ALBUM = "Walk";
 const PHOTO = "walk.png";
+const AFTER = "after-the-remove.png";
+const HELD_MS = 40_000;
+const HELD_SECONDS = HELD_MS / 1000;
 const BEN = "Ben";
 const LEAVE_TITLE = words("album.leave", { name: ALBUM });
 // Ben added nothing to the album.
@@ -89,6 +95,7 @@ const STEPS = [
   `Ada's phone goes off; with her photo open the page behind is out of reach; Ben closes it, opens Members and reads “${OFF_WORDS[0]}” or “${OFF_WORDS[1]}” once`,
   `Ada's phone comes back; Ben's album reads “${CONNECTED_NOW}”`,
   `Ben opens Leave album; TalkBack's tree holds “${LEAVE_TITLE}” and its text on the focused Keep`,
+  `Ada removes Ben and adds a photo; ${HELD_SECONDS} s later Ben's phone, still connected, holds nothing of it, and still holds the photo he opened`,
   "Ben's APK sent only to Ada's phone and DHT nodes, from its start to the end of the walk",
 ].map((name) => ({ name, result: "not run", ms: 0, error: "" }));
 
@@ -166,6 +173,12 @@ async function onBensPhone(secrets) {
   }
 }
 
+// "label: path" lines as one sentence; a cached photo's file name is the album key in base64: never print it.
+function placesOf(found) {
+  const places = found.map((f) => f.replace(": ", " in ").replace(/[\w-]{40,}/g, "<name>"));
+  return [...new Set(places)].join("; ");
+}
+
 // Ben's phone: one short Maestro flow, no shell. The flow's own timeouts are the step budget.
 function ben(flow, env, budgetMs) {
   const args = ["--device", serial, "test", "--test-output-dir", join(out, "maestro", flow)];
@@ -208,7 +221,7 @@ test("Ben joins Ada's album from her invite link on the release build", async ({
     await step(1, async () => {
       await skipIntro([a]);
       await setName(a, ADA);
-      await createAlbum(a, ALBUM, PHOTO, 7);
+      await createAlbum(a, ALBUM, PHOTO, 7, noisePng(64, 64));
     });
     await step(2, async () => {
       link = await copyInviteLink(a);
@@ -261,10 +274,7 @@ test("Ben joins Ada's album from her invite link on the release build", async ({
       const found = await onBensPhone(secrets);
       const leaks = found.filter((f) => !f.startsWith("invite code: "));
       if (leaks.length > 0) {
-        // A cached photo's file name is the album key in base64: never print it.
-        const places = leaks.map((f) => f.replace(": ", " in ").replace(/[\w-]{40,}/g, "<name>"));
-        const where = [...new Set(places)].join("; ");
-        throw new Error(`Ben's phone, not let in yet, holds: ${where}`);
+        throw new Error(`Ben's phone, not let in yet, holds: ${placesOf(leaks)}`);
       }
       // The invite code, which Ben does hold, shows the search sees his storage.
       if (found.length === 0)
@@ -351,6 +361,77 @@ test("Ben joins Ada's album from her invite link on the release build", async ({
       ),
     );
     await step(13, async () => {
+      await closePhoto(a);
+      const opened = (await albumSecrets(a)).map((s, i) => ({ ...s, label: `held ${i}` }));
+      await a.getByRole("link", { name: words("gallery.invite_members") }).click();
+      const benRow = a.locator("[data-member-key]", { hasText: BEN });
+      // 60 s: Ada's row for Ben has a presence line only while his phone is not connected.
+      await expect(benRow.locator("[data-member-presence]")).toHaveCount(0, { timeout: 60_000 });
+      await benRow.getByRole("button", { name: words("album.remove_name", { name: BEN }) }).click();
+      await a
+        .locator("wa-dialog[open]")
+        .getByRole("button", { name: words("album.remove_2"), exact: true })
+        .click();
+      // 60 s: the removal is recorded on Ada's phone; the toast lasts about 6 s.
+      await expect(a.locator(".justus-toast")).toContainText(
+        words("album.no_longer_in_phone_on", { name: BEN, album: ALBUM }),
+        { timeout: 60_000 },
+      );
+      await a.getByRole("link", { name: words("album.see_photos_in_this_album") }).click();
+      await a.setInputFiles("input[type=file]", {
+        name: AFTER,
+        mimeType: "image/png",
+        buffer: noisePng(64, 64),
+      });
+      await expect(a.getByRole("button", { name: `View ${AFTER}` }).locator("img")).toBeAttached({
+        timeout: 20_000,
+      });
+      const addedAt = Date.now();
+      /** A removed Ben's app fetches no picture: the picture bytes alone are not enough, so the file name and the album's key after the Remove are searched too. */
+      const heldBefore = opened.map((s) => s.bytes).filter(Boolean);
+      let later = [];
+      // 30 s: the new photo's file on Ada's phone can come a moment after its tile.
+      await expect
+        .poll(
+          async () => {
+            const now = await albumSecrets(a);
+            later = now.filter(
+              (s) => !heldBefore.some((b) => b.equals(s.bytes ?? Buffer.alloc(0))),
+            );
+            return later.length;
+          },
+          { message: "Ada's phone keeps no file of the later photo", timeout: 30_000 },
+        )
+        .toBeGreaterThan(1);
+      later = later.map((s) => ({
+        ...s,
+        label: s.label === "album key" ? "album key after the Remove" : "later photo",
+      }));
+      later.push({ label: "later photo's name", bytes: Buffer.from(AFTER) });
+      /** 120 s: a connection still listed 40 s after the photo exists was alive after it; only Ben's phone knows this album, so any identified connection is his. */
+      await expect
+        .poll(
+          async () =>
+            (await adaState(a)).connections.some(
+              (c) => c.identityKey && Date.now() - Math.max(c.openedAt, addedAt) >= HELD_MS,
+            ),
+          {
+            message: `Ben's phone was not connected to Ada's for ${HELD_SECONDS} s after she added the photo`,
+            timeout: 120_000,
+            intervals: [2_000],
+          },
+        )
+        .toBe(true);
+      const found = await onBensPhone([...opened, ...later]);
+      const leaks = found.filter((f) => !f.startsWith("held "));
+      if (leaks.length > 0) throw new Error(`Ben's phone, removed, holds: ${placesOf(leaks)}`);
+      for (const { label } of opened) {
+        if (!found.some((f) => f.startsWith(`${label}: `))) {
+          throw new Error("The search of Ben's phone missed what he held before the Remove");
+        }
+      }
+    });
+    await step(14, async () => {
       const seen = await recorder.stop();
       if (seen.error) throw new Error(`Ben's app could not be recorded: ${seen.error}`);
       const state = await adaState(a);

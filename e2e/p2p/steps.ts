@@ -10,7 +10,7 @@ export async function skipIntro(pages) {
   }
 }
 
-export async function createAlbum(a, name, file, colour) {
+export async function createAlbum(a, name, file, colour, picture = pngOf(...runColour(colour))) {
   await a.goto("/sharing");
   await a.getByLabel("Album name").fill(name);
   await a.getByRole("button", { name: "Create album" }).click();
@@ -20,7 +20,7 @@ export async function createAlbum(a, name, file, colour) {
   await a.setInputFiles("input[type=file]", {
     name: file,
     mimeType: "image/png",
-    buffer: pngOf(...runColour(colour)),
+    buffer: picture,
   });
   await expect(a.getByRole("button", { name: `View ${file}` }).locator("img")).toBeAttached({
     timeout: 20_000,
