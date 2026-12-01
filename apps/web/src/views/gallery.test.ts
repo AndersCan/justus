@@ -444,7 +444,7 @@ describe("albumAddRow for a reader whose role is not known yet", () => {
       ],
     };
     expect(row(status).text).toBe(
-      "You can see every photo but not add any. Maya decides who can add photos.",
+      "You can see every photo but not add any. Maya decides who can add photos. Ask Maya to let you add photos",
     );
   });
 });

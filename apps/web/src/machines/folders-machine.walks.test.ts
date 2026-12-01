@@ -64,3 +64,27 @@ test("The hand over fails and the album stays", async () => {
   await actor.settled();
   expect(actor.state.name).toBe("couldNotChangeAlbum");
 });
+
+const ask = { type: "ASK_TO_ADD_PHOTOS", payload: { folderId: "summer", name: "Summer" } } as const;
+
+test("A Viewer asks to add photos", async () => {
+  const actor = make.create();
+  actor.send({ type: "REFRESH" });
+  actor.inject(listed);
+  await actor.settled();
+  actor.send(ask);
+  actor.inject(listed);
+  await actor.settled();
+  expect(actor.state.name).toBe("showingAlbums");
+});
+
+test("Asking to add photos fails and the button comes back", async () => {
+  const actor = make.create();
+  actor.send({ type: "REFRESH" });
+  actor.inject(listed);
+  await actor.settled();
+  actor.send(ask);
+  actor.inject({ type: "ALBUM_CHANGE_FAILED", payload: { message: "no" } });
+  await actor.settled();
+  expect(actor.state.name).toBe("couldNotChangeAlbum");
+});

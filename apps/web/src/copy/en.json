@@ -1742,6 +1742,13 @@
     "who": "Everyone, every time they open Your albums",
     "screen": ""
   },
+  "albums.verb_ask_to_add": {
+    "text": "ask to add photos to",
+    "status": "draft",
+    "where": "Your albums › toast",
+    "who": "A Viewer whose ask to add photos could not be saved",
+    "screen": ""
+  },
   "albums.verb_let_add_photos": {
     "text": "let {name} add photos to",
     "status": "draft",
@@ -2615,6 +2622,20 @@
     "status": "draft",
     "where": "Photos › text",
     "who": "Everyone, on the Photos tab and inside an album",
+    "screen": ""
+  },
+  "gallery.ask_admin_to_let_add": {
+    "text": "Ask {who} to let you add photos",
+    "status": "draft",
+    "where": "Photos › album › add row",
+    "who": "A Viewer, under the line saying they can't add photos",
+    "screen": ""
+  },
+  "gallery.asked_admin": {
+    "text": "Asked {who}. It reaches {who} when both your phones have Justus open.",
+    "status": "draft",
+    "where": "Photos › album › add row",
+    "who": "A Viewer, under the line saying they can't add photos, after they asked",
     "screen": ""
   },
   "gallery.you_re_no_longer_in": {

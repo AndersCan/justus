@@ -17,7 +17,7 @@ import {
 import { connectionGivenUp, reachActor } from "../machines/reach-hint-machine";
 import { presenceDotClass } from "#design/components/presence-dot.ts";
 import { syncActor } from "../machines/sync-machine";
-import { foldersActor, foldersViewModel } from "../machines/folders-machine";
+import { folders, foldersActor, foldersViewModel } from "../machines/folders-machine";
 import { friendsActor } from "../machines/friends-machine";
 import { addAsksOf, requestRowOf, type RequestRow } from "../utils/people";
 import { people, peopleActor, peopleBusy } from "../machines/people-machine";
@@ -613,12 +613,36 @@ function cameraButton(page: PhotosPage, album: FolderSummary) {
   </button>`;
 }
 
+/** The Admin's name for the middle of a sentence, "the Admin" when this device doesn't know it. */
+function midSentenceAdmin(page: { status: SyncStatus | null }, album: { id: string }): string {
+  return page.status?.folder.id === album.id ? adminName(page.status) : copy("gallery.the_admin");
+}
+
 /** What a Viewer reads in place of the add row; names the Admin when this device knows them. */
 export function viewerLine(page: { status: SyncStatus | null }, album: { id: string }): string {
-  const known = page.status?.folder.id === album.id;
-  const admin = known ? adminName(page.status) : copy("gallery.the_admin");
+  const admin = midSentenceAdmin(page, album);
   const who = admin === "the Admin" ? copy("gallery.the_admin_2") : admin;
   return copy("gallery.you_re_a_viewer_you", { who });
+}
+
+/** Under the Viewer's line: the button that asks the Admin to let them add photos, or that they asked. */
+function askToAdd(page: PhotosPage, album: FolderSummary) {
+  // The backend refuses an ask on an album with a notice.
+  if (album.notice !== undefined) return null;
+  const who = midSentenceAdmin(page, album);
+  if (album.askedToAdd !== undefined) {
+    return html`<p class="mt-2 text-sm text-muted [overflow-wrap:anywhere]" data-asked-to-add>
+      ${t("gallery.asked_admin", { who })}
+    </p>`;
+  }
+  return html`<button
+    class="ui-btn-primary mt-2 max-w-full [overflow-wrap:anywhere]"
+    data-ask-to-add
+    ?disabled=${!page.foldersSettled}
+    @click=${() => folders.askToAddPhotos(album.id, album.name)}
+  >
+    ${t("gallery.ask_admin_to_let_add", { who })}
+  </button>`;
 }
 
 /** The album's add row: the picker and the camera, then Copy/Send while the Admin is alone.
@@ -634,7 +658,8 @@ export function albumAddRow(page: PhotosPage, album: FolderSummary) {
     return html`<p class="text-sm text-muted">${t("gallery.getting_your_access")}</p>`;
   }
   if (plan.kind === "viewer") {
-    return html`<p class="text-sm text-muted">${viewerLine(page, album)}</p>`;
+    return html`<p class="text-sm text-muted">${viewerLine(page, album)}</p>
+      ${askToAdd(page, album)}`;
   }
   if (plan.kind === "pending") {
     return html`<p class="text-sm text-muted">

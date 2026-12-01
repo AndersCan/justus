@@ -33,6 +33,7 @@ export const FOLDERS_STATES = [
   "dismissingWhoLeft",
   "dismissingWhoJoined",
   "dismissingAdminChanged",
+  "askingToAddPhotos",
   "couldNotLoadAlbums",
   "couldNotCreateAlbum",
   "couldNotOpenAlbum",
@@ -71,7 +72,8 @@ export function foldersViewModel(s: Snapshot<FoldersContext>) {
       state === "dismissingDeletedNotice" ||
       state === "dismissingWhoLeft" ||
       state === "dismissingWhoJoined" ||
-      state === "dismissingAdminChanged",
+      state === "dismissingAdminChanged" ||
+      state === "askingToAddPhotos",
     /** The albums are listed and nothing is in flight: fine, or the last action failed. */
     settled:
       state === "showingAlbums" ||
@@ -116,6 +118,8 @@ const dismissingWhoLeft = state("dismissingWhoLeft")();
 const dismissingWhoJoined = state("dismissingWhoJoined")();
 /** The line naming who handed an album to whom is being dismissed. */
 const dismissingAdminChanged = state("dismissingAdminChanged")();
+/** A Viewer's ask to add photos is being saved on this phone; it reaches the Admin's phone when both are open. */
+const askingToAddPhotos = state("askingToAddPhotos")();
 /** The albums could not be loaded; the person can try again. */
 const couldNotLoadAlbums = state("couldNotLoadAlbums")();
 
@@ -126,7 +130,7 @@ const couldNotOpenAlbum = state("couldNotOpenAlbum")();
 /** The new name was not saved; the old name stays and the person sees why. */
 const couldNotSaveName = state("couldNotSaveName")();
 
-/** The album did not change (archive, restore, leave, delete or dismiss); it stays where it was and the context keeps what failed. */
+/** The album did not change (archive, restore, leave, delete, dismiss or ask to add photos); it stays where it was and the context keeps what failed. */
 const couldNotChangeAlbum = state("couldNotChangeAlbum")();
 
 /** The app asks for the latest list of albums. */
@@ -164,9 +168,11 @@ const dismissWhoLeft = event("DISMISS_WHO_LEFT")<AlbumTarget>();
 const dismissWhoJoined = event("DISMISS_WHO_JOINED")<AlbumTarget>();
 /** A member dismissed the line naming who handed an album to whom. */
 const dismissAdminChanged = event("DISMISS_ADMIN_CHANGED")<AlbumTarget>();
+/** A Viewer asks the Admin to let them add photos. */
+const askToAddPhotos = event("ASK_TO_ADD_PHOTOS")<AlbumTarget>();
 /** The person dismisses the line saying they left an album. */
 const dismissYouLeft = event("DISMISS_YOU_LEFT")();
-/** Archiving, restoring, leaving, deleting or dismissing did not work. */
+/** Archiving, restoring, leaving, deleting, dismissing or asking to add photos did not work. */
 const albumChangeFailed = event("ALBUM_CHANGE_FAILED")<{ message: string; code?: string }>();
 /** The album list could not be loaded. */
 const loadFailed = event("LOAD_FAILED")<{ message: string }>();
@@ -213,7 +219,8 @@ type AlbumChange =
   | "dismiss"
   | "dismissWhoLeft"
   | "dismissWhoJoined"
-  | "dismissAdminChanged";
+  | "dismissAdminChanged"
+  | "askToAdd";
 
 type FoldersContext = {
   /** The name others see; the backend holds it, so status and onboarding report it here. */
@@ -236,7 +243,7 @@ type FoldersContext = {
   reloadAfterName: boolean;
   /** The album this person left last, until dismissed or the next leave replaces it. */
   youLeft: AlbumTarget | undefined;
-  /** The last archive, restore, leave, delete or dismiss, kept after it ends so the screen can toast it. */
+  /** The last archive, restore, leave, delete, dismiss or ask to add photos, kept after it ends so the screen can toast it. */
   pendingChange: (AlbumTarget & { kind: AlbumChange }) | null;
 };
 type FoldersPort = Pick<
@@ -255,6 +262,7 @@ type FoldersPort = Pick<
   | "dismissWhoLeft"
   | "dismissWhoJoined"
   | "dismissAdminChanged"
+  | "askToAddPhotos"
 >;
 
 /** The states where the album list is shown and the person can act on it. */
@@ -289,6 +297,7 @@ const changeStates = [
   ["dismissWhoLeft", dismissingWhoLeft, dismissWhoLeft],
   ["dismissWhoJoined", dismissingWhoJoined, dismissWhoJoined],
   ["dismissAdminChanged", dismissingAdminChanged, dismissAdminChanged],
+  ["askToAdd", askingToAddPhotos, askToAddPhotos],
 ] as const;
 
 type ChangeKind = (typeof changeStates)[number][0];
@@ -339,6 +348,7 @@ function runChange(
     dismissWhoLeft: port.dismissWhoLeft,
     dismissWhoJoined: port.dismissWhoJoined,
     dismissAdminChanged: port.dismissAdminChanged,
+    askToAdd: port.askToAddPhotos,
   };
   let code: string | undefined;
   const fail = (message: string) => emit(albumChangeFailed.create({ message, code }));
@@ -402,6 +412,7 @@ export const foldersMachine = machine("folders", {
         dismissWhoLeft,
         dismissWhoJoined,
         dismissAdminChanged,
+        askToAddPhotos,
         dismissYouLeft,
       ],
       internal: [
@@ -433,6 +444,7 @@ export const foldersMachine = machine("folders", {
         dismissingWhoLeft,
         dismissingWhoJoined,
         dismissingAdminChanged,
+        askingToAddPhotos,
         couldNotLoadAlbums,
         couldNotCreateAlbum,
         couldNotOpenAlbum,
@@ -934,6 +946,20 @@ export const foldersMachine = machine("folders", {
           sends: [loaded, albumChangeFailed],
           fn: (args) => runChange(port, args),
         });
+        for (const at of settledStates) {
+          /** A Viewer asks to add photos; the screen shows it is busy. */
+          m.on(at, {
+            event: askToAddPhotos,
+            to: [askingToAddPhotos],
+            handler: startChange("askToAdd", askingToAddPhotos),
+          });
+        }
+        /** The ask is saved, then the lists are loaded again so the album says it was asked. */
+        m.effect(askingToAddPhotos, {
+          name: "askingToAddPhotos",
+          sends: [loaded, albumChangeFailed],
+          fn: (args) => runChange(port, args),
+        });
         for (const [, inFlight] of changeStates) {
           /** The change is done and the lists are current. */
           m.on(inFlight, {
@@ -1039,4 +1065,6 @@ export const folders = {
     foldersActor.send(dismissWhoJoined.create({ folderId, name })),
   dismissAdminChanged: (folderId: string, name: string) =>
     foldersActor.send(dismissAdminChanged.create({ folderId, name })),
+  askToAddPhotos: (folderId: string, name: string) =>
+    foldersActor.send(askToAddPhotos.create({ folderId, name })),
 };
