@@ -26,11 +26,10 @@ function stubUdx(opts: { throwOnSend?: boolean; throwOnBind?: boolean } = {}) {
       };
     },
     createStream(id: number) {
-      const listeners: Record<string, () => void> = {};
       return {
-        listeners,
-        on(event: string, fn: () => void) {
-          listeners[event] = fn;
+        push(...args: unknown[]) {
+          calls.push(["push", ...args]);
+          return false;
         },
         write(...args: unknown[]) {
           calls.push(["write", ...args]);
@@ -99,14 +98,16 @@ it("notes the far end of a stream on connect and changeRemote", () => {
 
 it("stamps a stream's far end again each time it receives data, not when it writes", () => {
   const log = emptyAddressLog();
-  const stream = watchAddresses(stubUdx(), log).createStream(8);
-  stream.listeners.data();
+  const udx = stubUdx();
+  const stream = watchAddresses(udx, log).createStream(8);
+  stream.push("early");
   expect(log.streams).toEqual({});
   stream.connect("sock", 1, 9000, "10.0.0.1");
   log.streams["10.0.0.1:9000"] = 0;
   // A write to a far end that has gone (a restarted phone's old port) proves nothing is there.
   expect(stream.write("x")).toBe(true);
   expect(log.streams["10.0.0.1:9000"]).toBe(0);
-  stream.listeners.data();
+  expect(stream.push("photo")).toBe(false);
+  expect(udx.calls.at(-1)).toEqual(["push", "photo"]);
   expect(log.streams["10.0.0.1:9000"]).toBeGreaterThan(0);
 });
