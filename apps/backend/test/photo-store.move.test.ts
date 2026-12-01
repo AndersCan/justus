@@ -368,6 +368,27 @@ describe("someone who is moving asks through the new code", () => {
     await s.close();
   });
 
+  it("the album list counts people still moving, and a photo added meanwhile reaches them", async () => {
+    const s = await album();
+    const count = async () =>
+      (await s.admin.store.folders()).folders.find((f) => f.id === s.folderId)!.members;
+    expect(await count(), "before the Remove").toBe(4);
+    await s.admin.store.removeMember(s.folderId, s.keys.ben);
+    expect((await s.admin.store.status()).members, "people list after the Remove").toHaveLength(3);
+    const listed = await count();
+    await s.admin.store.addBytes("after.jpg", new Uint8Array([7, 7, 1]), s.folderId);
+    const again = await follow(s, s.nils);
+    await until(
+      async () => (await again.list({ all: true })).some((p) => p.name === "after.jpg"),
+      6_000,
+    );
+    expect((await again.list({ all: true })).map((p) => p.name)).toContain("after.jpg");
+    expect(listed, "album list after the Remove").toBe(3);
+    expect(await count(), "once Nils has followed").toBe(3);
+    await again.close();
+    await s.close();
+  }, 20_000);
+
   it("seats a Viewer as a Viewer", async () => {
     const s = await album();
     await s.admin.store.removeMember(s.folderId, s.keys.ben);
