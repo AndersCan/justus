@@ -233,8 +233,7 @@ export function receivedOwed(
         answer: "received",
         askedAt: a.requestedAt,
         albumName: album.name,
-        // The owner's name the asker saw was the earlier Admin's.
-        ownerName: album.handoverChains?.[a.code] ? "" : ownerName,
+        ownerName,
       });
     }
   }

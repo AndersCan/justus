@@ -975,9 +975,9 @@ describe("answers: a new Admin owes handedOver first", () => {
     expect(handedOverOwed([album], asked)).toHaveLength(1);
   });
 
-  it("the received answer carries no owner name for a handed-over code", () => {
+  it("the received answer names the new Admin for a handed-over code", () => {
     const [received] = receivedOwed([album], CY, [{ code: CODE, requestedAt: 5 }], "Ben");
-    expect(received).toMatchObject({ answer: "received", ownerName: "" });
+    expect(received).toMatchObject({ answer: "received", ownerName: "Ben" });
     const [plain] = receivedOwed(
       [{ ...album, handoverChains: undefined }],
       CY,
