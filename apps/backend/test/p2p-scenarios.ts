@@ -458,6 +458,27 @@ export const scenarios: Scenario[] = [
         { members: 4, named: idsOf("Ben", "Vera", "Dee") },
         "everyone named",
       );
+      await admin.store.setActive(id);
+      t.eq(
+        await eventually(
+          async () => {
+            const known: Array<[string, boolean]> = [];
+            for (const member of (await admin.store.status()).members) {
+              if (member.name !== "Ada") known.push([member.name, member.identity !== undefined]);
+            }
+            return known.sort();
+          },
+          (rows) => rows.length === 3 && rows.every(([, known]) => known),
+          "every member row has an identity after two restarts, phones off",
+          5000,
+        ),
+        [
+          ["Ben", true],
+          ["Dee", true],
+          ["Vera", true],
+        ],
+        "member rows keep their identity",
+      );
       t.noErr(await admin.store.removeMember(id, requesterKeys.Dee), "remove Dee");
       await restart();
       await restart();
