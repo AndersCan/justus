@@ -123,7 +123,7 @@ describe("a request made with the old Admin's link", () => {
     const [ask] = (await s.cy.store.folders()).asks;
     expect(ask).toMatchObject({ owner: identityOf(s.ben), status: "waiting" });
     await until(async () => (await s.cy.store.folders()).asks[0]?.albumName === "Trip");
-    expect((await s.cy.store.folders()).asks[0]!.ownerName).toBe("");
+    expect((await s.cy.store.folders()).asks[0]!.ownerName).toBe("Ben");
     await s.close();
   }, 40_000);
 
