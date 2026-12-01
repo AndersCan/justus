@@ -966,6 +966,10 @@ function declinedLines(reqVm: ReturnType<typeof requestsViewModel>) {
 }
 
 function membersSection(vm: PeopleVm, id: string, holdings: Map<string, MemberHolding>) {
+  const anyPreviews = vm.people.some((p) => (holdings.get(p.key)?.previews ?? 0) > 0);
+  const previewMeans = anyPreviews
+    ? html`<p class="mt-2 text-xs text-muted">${t("members.preview_means")}</p>`
+    : nothing;
   return html`<section class="ui-card p-5" data-motion-key="section:members">
     <h2 class="ui-label">${t("album.members")}</h2>
     <p class="mb-2 mt-1 text-xs text-muted">${t("album.everyone_in_the_album_sees")}</p>
@@ -980,6 +984,7 @@ function membersSection(vm: PeopleVm, id: string, holdings: Map<string, MemberHo
         (p) => memberRow(vm, p, holdings.get(p.key)),
       )}
     </ul>
+    ${previewMeans}
     <p class="mt-2 text-xs text-muted">${t("album.connected_means_they_have_justus")}</p>
   </section>`;
 }

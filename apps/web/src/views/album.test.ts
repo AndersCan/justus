@@ -2461,8 +2461,7 @@ describe("album member status", () => {
         ? role.nextElementSibling.textContent?.trim()
         : undefined;
     });
-    expect(lines[0]).toBe("2 in full");
-    expect(lines[1]).toBe("1 in full, 1 preview");
+    expect(lines).toEqual(["2 full photos", "1 full photo, 1 preview"]);
     expect(host.querySelectorAll("[data-member-photos]").length).toBe(2);
   });
 
@@ -2486,7 +2485,10 @@ describe("album member status", () => {
     ]);
     const kimLine = () =>
       memberRows(host)[1].querySelector("[data-member-photos]")?.textContent?.trim();
-    expect(kimLine()).toBe("1 in full, 1 preview");
+    expect(kimLine()).toBe("1 full photo, 1 preview");
+    expect(memberRows(host)[1].closest("ul")?.nextElementSibling?.textContent?.trim()).toBe(
+      copy("members.preview_means"),
+    );
     vi.mocked(gateway.list).mockResolvedValue([
       null,
       {
@@ -2497,7 +2499,7 @@ describe("album member status", () => {
       },
     ] as never);
     await gallery.load();
-    expect(kimLine()).toBe("2 in full");
+    expect(kimLine()).toBe("2 full photos");
   });
 });
 
