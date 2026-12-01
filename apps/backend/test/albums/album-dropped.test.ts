@@ -230,6 +230,116 @@ describe("who still has to drop a deleted album", () => {
     await s.close();
   }, 40_000);
 
+  it("lists nobody again when everybody dropped the album before the app stopped mid-delete", async () => {
+    const s = await album();
+    holdDelete(s.anna);
+    void s.anna.store.deleteAlbum(s.id);
+    for (const p of [s.nils, s.maya]) {
+      await until(() => waiting(p).length === 0 && savedOf(p).gone.length === 1);
+      expect(savedOf(p).gone).toMatchObject([{ kind: "deletedByAdmin" }]);
+    }
+    await until(() => Object.keys(savedOf(s.anna).folders[0]?.toDrop ?? {}).length === 0);
+    expect(savedOf(s.anna).folders).toMatchObject([{ lifecycle: "deleting" }]);
+    // The app stops mid-delete without closing: the held store never goes on.
+    setFakeNodeConnected({ hub: s.anna.deps.hub, node: s.anna.deps.node, connected: false });
+    await back(s.anna);
+    await until(() => deletedOf(s.anna) !== undefined);
+    expect(deletedOf(s.anna)).toBeDefined();
+    expect(deletedOf(s.anna)).not.toHaveProperty("toDrop");
+    await s.close();
+  }, 40_000);
+
+  it("knows who each one is when the app stopped before the list was saved", async () => {
+    const s = await album();
+    await away(s.maya);
+    // Held before the list is saved, and never goes on.
+    const drive = await s.anna.deps.drives.openOwn(`folder/${s.id}`);
+    const readSmall = drive.readSmall.bind(drive);
+    let held = false;
+    drive.readSmall = (...args: Parameters<Drive["readSmall"]>) => {
+      if (args[0] !== "/members.json" || savedOf(s.anna).folders[0]?.lifecycle !== "deleting") {
+        return readSmall(...args);
+      }
+      held = true;
+      return new Promise(() => {});
+    };
+    void s.anna.store.deleteAlbum(s.id);
+    await until(() => held);
+    expect(savedOf(s.anna).folders).toMatchObject([{ lifecycle: "deleting" }]);
+    expect(savedOf(s.anna).folders[0]).not.toHaveProperty("toDrop");
+    setFakeNodeConnected({ hub: s.anna.deps.hub, node: s.anna.deps.node, connected: false });
+    await back(s.anna);
+    await until(() => Object.keys(deletedOf(s.anna)?.toDrop ?? {}).length === 1);
+    expect(deletedOf(s.anna)?.toDrop).toEqual(s.mayaListed);
+    await s.close();
+  }, 40_000);
+
+  it("knows a Viewer too when the app stopped before the list was saved", async () => {
+    const s = await album();
+    expect((await s.anna.store.makeViewer(s.id, s.mayaKey))[0]).toBeNull();
+    await away(s.maya);
+    const drive = await s.anna.deps.drives.openOwn(`folder/${s.id}`);
+    const readSmall = drive.readSmall.bind(drive);
+    let held = false;
+    drive.readSmall = (...args: Parameters<Drive["readSmall"]>) => {
+      if (args[0] !== "/members.json" || savedOf(s.anna).folders[0]?.lifecycle !== "deleting") {
+        return readSmall(...args);
+      }
+      held = true;
+      return new Promise(() => {});
+    };
+    void s.anna.store.deleteAlbum(s.id);
+    await until(() => held);
+    setFakeNodeConnected({ hub: s.anna.deps.hub, node: s.anna.deps.node, connected: false });
+    await back(s.anna);
+    await until(() => Object.keys(deletedOf(s.anna)?.toDrop ?? {}).length === 1);
+    expect(deletedOf(s.anna)?.toDrop).toEqual(s.mayaListed);
+    await s.close();
+  }, 40_000);
+
+  it("tells nobody about an album a member left and the Admin saw them leave", async () => {
+    const s = await album();
+    const own = (await s.nils.store.folders()).folders[0];
+    expect((await s.nils.store.leaveAlbum(own.id))[0]).toBeNull();
+    await until(() => savedOf(s.nils).gone.length === 0);
+    expect(savedOf(s.nils).gone).toEqual([]);
+    expect(s.nils.logged.filter((l) => l.includes("copyDeleted.noted"))).toEqual([]);
+    await s.close();
+  }, 40_000);
+
+  it("lists the only member of an album", async () => {
+    const s = await album();
+    const nilsKey = (await s.anna.store.status()).members.find(
+      (m: { name: string }) => m.name === "Nils",
+    )!.key;
+    expect((await s.anna.store.removeMember(s.id, nilsKey))[0]).toBeNull();
+    await until(async () => (await s.anna.store.folders()).folders[0]?.shareKey !== s.shareKey);
+    const moved = (await s.anna.store.folders()).folders[0].shareKey;
+    await until(() => hasAlbum(s.maya, moved));
+    await until(async () => (await s.anna.store.status()).members.length === 2);
+    await away(s.maya);
+    expect((await s.anna.store.deleteAlbum(s.id))[0]).toBeNull();
+    await until(() => deletedOf(s.anna) !== undefined);
+    expect(Object.values(deletedOf(s.anna)?.toDrop ?? {})).toEqual(Object.values(s.mayaListed));
+    await s.close();
+  }, 40_000);
+
+  it("takes off a member who had left unseen before the delete", async () => {
+    const s = await album();
+    await away(s.maya);
+    await away(s.anna);
+    const own = (await s.nils.store.folders()).folders[0];
+    expect((await s.nils.store.leaveAlbum(own.id))[0]).toBeNull();
+    await away(s.nils);
+    await back(s.anna);
+    expect((await s.anna.store.deleteAlbum(s.id))[0]).toBeNull();
+    await back(s.nils);
+    await until(() => savedOf(s.nils).gone.length === 0);
+    await until(() => Object.keys(deletedOf(s.anna)?.toDrop ?? {}).length === 1);
+    expect(deletedOf(s.anna)?.toDrop).toEqual(s.mayaListed);
+    await s.close();
+  }, 40_000);
+
   it("clears the list once the away member's phone drops the album", async () => {
     const s = await mayaMissedTheDelete();
     expect(deletedOf(s.anna)?.toDrop).toEqual(s.mayaListed);

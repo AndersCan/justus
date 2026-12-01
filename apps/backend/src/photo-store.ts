@@ -307,7 +307,7 @@ type PersistedState = {
  * `deletedByAdmin`: the Admin deleted it; the notice shows until dismissed.
  * `deletedByAdmin` with `passOn` also keeps the Admin's delete note to pass on to members who were away.
  * `waitingForAdminToSeeYouLeft`: a Member or Viewer left; this phone's own drive in the
- * album (`selfNs`) keeps saying so until the Admin's list (`listedIn`) drops it.
+ * album (`selfNs`) keeps saying so until the Admin's list (`listedIn`) drops it. It keeps the Admin (`admin`) to tell if the Admin deletes the album first.
  * `waitingForAdminToHearYouDeleted`: this phone deleted its copy (it was removed, or the Admin deleted the album); it
  * tells the Admin (`admin`) until that phone answers, at most `COPY_DELETED_HOLD_MS`. */
 type GoneRecord = {
@@ -2574,6 +2574,11 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
 
   /** Admin: saves who has the album, before the delete note tells them to drop it. */
   async function listToDrop(rt: FolderRuntime): Promise<void> {
+    // After a restart while deleting, nobody's drive is open yet: open them, or no entry knows who it is.
+    await refreshViewers(rt);
+    for (const entry of listedDrives(rt, await readRegistryIn(rt.folderDrive))) {
+      await loadMemberDrive(rt, entry.key, entry.name);
+    }
     // Verifies who each one is from their drives here: an entry with no identity never comes off.
     await resolveSwarmKeys();
     const others = (await albumPeople(rt)).filter((p) => !p.self);
@@ -2782,7 +2787,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
         ...(listedIn === undefined ? {} : { listedIn }),
         ...(passOn === undefined ? {} : { passOn }),
         ...(inviteCodes.length > 0 ? { inviteCodes } : {}),
-        ...(rt.record.toDrop ? { toDrop: rt.record.toDrop } : {}),
+        ...(Object.keys(rt.record.toDrop ?? {}).length > 0 ? { toDrop: rt.record.toDrop } : {}),
         at: Date.now(),
       },
     ];
@@ -2833,6 +2838,13 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
           selfNs,
           list === "viewers" ? list : undefined,
         );
+        const owner = rt.record.invite?.owner;
+        const waiting = state.gone.find((g) => g.id === id);
+        // Kept to tell the Admin if the album is deleted before the leave is seen.
+        if (owner && waiting) {
+          waiting.admin = owner;
+          saveState();
+        }
         if (actor) {
           lifecycles.set(id, actor);
           watchForAdmin(id, actor, rt.folderDrive, rt.selfDrive, list);
@@ -2869,6 +2881,9 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
 
   /** Nothing of a left album is on this phone any more: its saved records go. */
   function finishLeave(id: string) {
+    const deletedMeanwhile = leftThenDeleted.delete(id)
+      ? state.gone.find((g) => g.id === id && g.admin)
+      : undefined;
     const remove = waitingWatchers.get(id);
     waitingWatchers.delete(id);
     remove?.();
@@ -2880,10 +2895,14 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     if (state.activeFolderId === id) state.activeFolderId = shownFolders()[0]?.id ?? null;
     saveState();
     if (wasShown) deps.onChanged({ cause: "remove", folderId: id });
+    if (deletedMeanwhile?.admin) noteDeleted(deletedMeanwhile, deletedMeanwhile.admin);
   }
 
+  /** Albums a Member left whose Admin deleted them before seeing the leave. */
+  const leftThenDeleted = new Set<string>();
+
   /** This phone deleted its copy of a removed or deleted album: keeps a record and tells the Admin's phone. */
-  function noteDeleted(record: FolderRecord, admin: string) {
+  function noteDeleted(record: { id: string; name: string; shareKey: string }, admin: string) {
     state.gone.push({
       id: record.id,
       name: record.name,
@@ -2950,6 +2969,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       try {
         const deleted = await readDeleteNote(album, { log, timeoutMs: 2_000 });
         if (deleted) {
+          leftThenDeleted.add(id);
           actor.send({ type: "deleteHeard", payload: deleted });
           return;
         }
@@ -5674,7 +5694,8 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     );
     for (const rt of runtimes.values()) {
       if (rt.record.lifecycle !== "deleting" || !isAlbum(rt.record.shareKey)) continue;
-      patchRecord(rt, { toDrop: withoutDropped(rt.record.toDrop, identity) });
+      // Empty, not absent: absent means the list is not taken yet, and a restart would take it again.
+      patchRecord(rt, { toDrop: withoutDropped(rt.record.toDrop, identity) ?? {} });
     }
     saveState();
   }
