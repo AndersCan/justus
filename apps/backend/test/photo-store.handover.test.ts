@@ -179,6 +179,26 @@ describe("handing an album to a Collaborator", () => {
     await s.close();
   }, 40_000);
 
+  it("the new Admin's album list no longer counts Ada once she has left", async () => {
+    const hub = createFakeHub();
+    const ada = phone(hub, "Ada");
+    const ben = phone(hub, "Ben");
+    for (const p of [ada, ben]) await p.store.ready();
+    const { id, shareKey } = (await ada.store.createFolder("Trip"))[1]!.folder;
+    const benKey = await joinAsMember(ada.store, id, ben.store, shareKey);
+    await until(async () => {
+      const m = (await ada.store.status()).members;
+      return m.length === 2 && m.every((x: { identity?: string }) => x.identity !== undefined);
+    });
+    expect((await ada.store.handOver(id, benKey))[0]).toBeNull();
+    await until(async () => (await trip(ben)).role === "creator", 30_000);
+    await until(async () => (await ada.store.folders()).folders.length === 0, 30_000);
+    expect((await ben.store.status()).members, "Ben's people list").toHaveLength(1);
+    expect((await trip(ben)).members, "Ben's album list").toBe(1);
+    await ada.store.close();
+    await ben.store.close();
+  }, 60_000);
+
   it("keeps Ben the Admin after his phone restarts", async () => {
     const s = await scene();
     expect((await s.ada.store.handOver(s.folderId, s.benKey))[0]).toBeNull();

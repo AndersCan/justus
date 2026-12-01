@@ -85,6 +85,9 @@ export type AlbumSummarySource = {
     invited?: string[];
     invitedRoles?: Record<string, "reader" | "member">;
     earlier?: Array<{ key: string; name: string }>;
+    adminChain?: string[];
+    moving?: Record<string, { key: string }>;
+    movingUnknown?: Record<string, { key: string }>;
     notice?: FolderNotice;
     whoLeft?: string[];
     askedToAdd?: number;
@@ -117,10 +120,17 @@ export function albumSummary(
   const role = record.role;
   // A pending reader reports the drive it asked to be enrolled with.
   const driveKey = role !== "reader" || record.pending ? selfDrive.key : "";
-  // Everyone who sees the album: the Admin, this device, the live Collaborators
-  // and the Viewers, each counted once on every phone.
+  /** Everyone who sees the album: the Admin, this device, the live Collaborators,
+   * the Viewers and, on the Admin's phone, people still moving, each counted once. */
   const earlier = new Set((record.earlier ?? []).map((e) => e.key));
-  const people = new Set([record.shareKey, selfDrive.key, ...Object.keys(viewers)]);
+  const people = new Set([
+    // After a handover the share key is still the first Admin's drive.
+    record.adminChain?.at(-1) ?? record.shareKey,
+    selfDrive.key,
+    ...Object.keys(viewers),
+    ...Object.values(record.moving ?? {}).map((m) => m.key),
+    ...Object.values(record.movingUnknown ?? {}).map((m) => m.key),
+  ]);
   for (const key of memberDrives.keys()) if (!earlier.has(key)) people.add(key);
   const memberCount = people.size;
   const isViewer =
