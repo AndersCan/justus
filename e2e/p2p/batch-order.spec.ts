@@ -165,6 +165,16 @@ test("Ben's album holds still while Ada adds 60 photos, scrolled down and with a
   // Safari holds nothing on its own: turn the browser's holding off here too.
   await b.addStyleTag({ content: "*, html, body { overflow-anchor: none !important; }" });
 
+  function askTop() {
+    return b.evaluate(
+      () => document.querySelector("[data-ask-to-add]").getBoundingClientRect().top + scrollY,
+    );
+  }
+  await expect(b.locator("[data-ask-to-add]")).toBeVisible({ timeout: 30_000 });
+  // The Ask check below only proves something on a quiet album: no status block yet.
+  await expect(b.locator("[data-photo-status]")).toHaveCount(0);
+  const askAtStart = await askTop();
+
   await b.evaluate(() => scrollTo(0, document.scrollingElement.scrollHeight));
   await b.waitForTimeout(300);
   await startSampling({ page: b });
@@ -175,6 +185,9 @@ test("Ben's album holds still while Ada adds 60 photos, scrolled down and with a
   const scrolled = await stopSampling(b);
   expect(scrolled.max, "Ben's photo moved while Ada's 60 landed").toBeLessThanOrEqual(2);
   expect(scrolled.n).toBeGreaterThanOrEqual(30);
+  // The status block sits under the Ask button, so the button does not move while photos land.
+  await expect(b.locator("[data-photo-status]")).toHaveCount(1);
+  expect(Math.abs((await askTop()) - askAtStart), "the Ask button moved").toBeLessThanOrEqual(1);
 
   await b.evaluate(() => scrollTo(0, 0));
   await b.waitForTimeout(300);

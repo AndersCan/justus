@@ -1,4 +1,5 @@
 import { html, nothing, type TemplateResult } from "lit-html";
+import { Directive, directive } from "lit-html/directive.js";
 import { arrivalFocus } from "./arrival-focus";
 import { takenMonthLine } from "./taken-month";
 import { repeat } from "lit-html/directives/repeat.js";
@@ -1006,7 +1007,7 @@ function addAsksBlock(status: SyncStatus) {
 }
 
 export function albumHeader(page: PhotosPage, album: FolderSummary) {
-  const status = page.status?.folder.id === album.id ? page.status : null;
+  const status = page.status?.folder.id === album.id ? page.status : undefined;
   const here = album.role === "creator" ? page.requests.filter((r) => r.folderId === album.id) : [];
   const waiting = here.length;
   const oldest = here.reduce<(typeof here)[number] | undefined>(
@@ -1064,33 +1065,101 @@ export function albumHeader(page: PhotosPage, album: FolderSummary) {
       ${whoJoinedNotice(album, !page.foldersSettled)} ${whoLeftNotice(album, !page.foldersSettled)}
       ${album.notice === undefined && status ? addAsksBlock(status) : null}
       ${slot} ${album.notice === undefined && status ? stillToDropLine(status) : null}
-      ${album.notice === undefined && status ? photoWaitLine(photoWait(photosInScope(page.photos, { kind: "album", id: album.id }), status.members)) : null}
-      ${newPhotosLine(page.photos, album.id)} ${albumAddRow(page, album)}
+      ${albumAddRow(page, album)}
+      ${watch(seenActor, (s) => albumStatusBlock({ seen: s.context, page, album, status }))}
     </div>
   `;
 }
 
 /** One line for Ben: how many photos are new in this album and who added them, most first. */
-function newPhotosLine(photos: Photo[], albumId: string) {
-  return watch(seenActor, (s) => {
-    const fresh = photosInScope(photos, { kind: "album", id: albumId }).filter((p) =>
-      isNewPhoto(s.context, p),
-    );
-    const from = newPhotosFrom(fresh);
-    if (from === null) return null;
-    const [first, ...next] = from.named;
-    return html`<p class="text-sm text-fg break-words" data-new-photos-line>
-      ${
-        first === undefined
-          ? t("gallery.new_photos_count", { count: from.count })
-          : from.more === undefined && next.length === 0
-            ? t("gallery.new_photos_from_one", { count: first.count, name: first.name })
-            : html`${t("gallery.new_from_first", { count: first.count, name: first.name })}${next.map(
-                (n) => t("gallery.new_from_next", { count: n.count, name: n.name }),
-              )}${from.more === undefined ? null : t("gallery.new_from_more", { count: from.more })}`
-      }
-    </p>`;
+interface NewPhotosInput {
+  seen: SeenContext;
+  photos: Photo[];
+  albumId: string;
+}
+
+function newPhotosLine(input: NewPhotosInput) {
+  const { seen, photos, albumId } = input;
+  const fresh = photosInScope(photos, { kind: "album", id: albumId }).filter((p) =>
+    isNewPhoto(seen, p),
+  );
+  const from = newPhotosFrom(fresh);
+  if (from === null) return undefined;
+  const [first, ...next] = from.named;
+  return html`<p class="text-sm text-fg break-words" data-new-photos-line>
+    ${
+      first === undefined
+        ? t("gallery.new_photos_count", { count: from.count })
+        : from.more === undefined && next.length === 0
+          ? t("gallery.new_photos_from_one", { count: first.count, name: first.name })
+          : html`${t("gallery.new_from_first", { count: first.count, name: first.name })}${next.map(
+              (n) => t("gallery.new_from_next", { count: n.count, name: n.name }),
+            )}${from.more === undefined ? null : t("gallery.new_from_more", { count: from.more })}`
+    }
+  </p>`;
+}
+
+/** The album's status block: the new-photos line, then the photos-coming row. A row that has
+ * shown keeps its place until the page closes, so the block never gets shorter while it is
+ * watched; a quiet album has no block. */
+interface StatusBlockView {
+  albumId: string;
+  line: unknown;
+  wait: unknown;
+}
+
+class PhotoStatus extends Directive {
+  #album: string | undefined;
+  #lineShown = false;
+  #waitShown = false;
+  render(view: StatusBlockView) {
+    if (view.albumId !== this.#album) {
+      this.#album = view.albumId;
+      this.#lineShown = false;
+      this.#waitShown = false;
+    }
+    this.#lineShown ||= view.line != null;
+    this.#waitShown ||= view.wait != null;
+    if (!this.#lineShown && !this.#waitShown) return nothing;
+    return html`<div class="space-y-2" data-photo-status>${statusRow({ content: view.line, shown: this.#lineShown })}${statusRow({ content: view.wait, shown: this.#waitShown })}</div>`;
+  }
+}
+const photoStatus = directive(PhotoStatus);
+
+interface AlbumStatusInput {
+  seen: SeenContext;
+  page: PhotosPage;
+  album: FolderSummary;
+  status: SyncStatus | undefined;
+}
+
+/** The album's status block for this visit: its new-photos line and the photos-coming row. */
+function albumStatusBlock(input: AlbumStatusInput) {
+  const { seen, page, album, status } = input;
+  const wait =
+    album.notice === undefined && status
+      ? photoWaitLine(
+          photoWait(photosInScope(page.photos, { kind: "album", id: album.id }), status.members),
+        )
+      : undefined;
+  return photoStatus({
+    albumId: album.id,
+    line: newPhotosLine({ seen, photos: page.photos, albumId: album.id }),
+    wait,
   });
+}
+
+/** A status row's content; once it has shown, an empty slot of the same height in its place. */
+interface StatusRowInput {
+  content: unknown;
+  shown: boolean;
+}
+
+function statusRow(input: StatusRowInput) {
+  if (input.content != null) return input.content;
+  return input.shown
+    ? html`<div class="h-5" aria-hidden="true" data-photo-status-gap></div>`
+    : nothing;
 }
 
 function loadingGrid() {
