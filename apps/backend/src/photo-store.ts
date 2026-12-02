@@ -2603,7 +2603,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     for (const entry of listedDrives(rt, await readRegistryIn(rt.folderDrive))) {
       await loadMemberDrive(rt, entry.key, entry.name);
     }
-    // Verifies who each one is from their drives here: an entry with no identity never comes off.
+    // Verifies who each one is from their drives here: only a known phone can come off.
     await resolveSwarmKeys();
     const toDrop: ToDrop = {};
     for (const person of await albumPeople(rt)) {

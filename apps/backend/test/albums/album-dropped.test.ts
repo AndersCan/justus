@@ -440,4 +440,29 @@ describe("who still has to drop a deleted album", () => {
     expect((await anna.store.folders()).deleted).toEqual([]);
     await anna.store.close();
   }, 40_000);
+
+  it("leaves out a saved entry no phone can take off, when the app stopped mid-delete", async () => {
+    const scene = await album();
+    await away(scene.maya);
+    holdDelete(scene.anna);
+    void scene.anna.store.deleteAlbum(scene.id);
+    await until(() => waiting(scene.nils).length === 0 && savedOf(scene.nils).gone.length === 1);
+    await until(() => Object.keys(savedOf(scene.anna).folders[0]?.toDrop ?? {}).length === 1);
+    // The app stops mid-delete without closing: the held store never goes on.
+    setFakeNodeConnected({
+      hub: scene.anna.deps.hub,
+      node: scene.anna.deps.node,
+      connected: false,
+    });
+    // A list saved before entries needed an identity: this one can never come off.
+    const saved = savedOf(scene.anna);
+    saved.folders[0].toDrop = { ...saved.folders[0].toDrop, ["cd".repeat(32)]: { name: "Old" } };
+    writeFileSync(stateFile(scene.anna), JSON.stringify(saved));
+    await back(scene.anna);
+    await until(() => deletedOf(scene.anna) !== undefined);
+    expect((await scene.anna.store.folders()).deleted).toEqual([
+      { id: scene.id, name: "Hytta", adminName: "the Admin", stillToDrop: ["Maya"] },
+    ]);
+    await scene.close();
+  }, 40_000);
 });
