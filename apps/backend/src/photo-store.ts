@@ -7850,8 +7850,9 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       await readyPromise;
       const runtime = runtimes.get(folderId);
       if (!runtime) return err(PhotoError.FOLDER_NOT_FOUND, `No album ${folderId}`);
-      if (runtime.record.role !== "creator")
+      if (runtime.record.role !== "creator") {
         return err(PhotoError.NOT_CREATOR, "Only the creator can clear a declined invite");
+      }
       if (!runtime.record.declinedFriends?.includes(identity)) {
         return ok({ ok: true });
       }
