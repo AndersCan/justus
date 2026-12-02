@@ -851,9 +851,16 @@ describe("handover messages", () => {
       album: KEY_B,
       digest: ID,
       admin: pkg(),
-      earlier: { [KEY_A]: 7, [ID]: -1, nothex: 3, [KEY_B]: 1.5 },
+      earlier: { [KEY_A.toUpperCase()]: 7, [ID]: -1, nothex: 3, [KEY_B]: 1.5 },
+      later: { [KEY_A]: 1 },
     });
-    expect(withVersions).toMatchObject({ kind: "handover", earlier: { [KEY_A.toLowerCase()]: 7 } });
+    expect(withVersions).toEqual({
+      kind: "handover",
+      album: KEY_B.toLowerCase(),
+      digest: ID,
+      admin: parseHandoverPackage(pkg()),
+      earlier: { [KEY_A]: 7 },
+    });
     const without = parseFriendMessage({
       kind: "handover",
       album: KEY_B,
