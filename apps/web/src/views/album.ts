@@ -1,4 +1,4 @@
-import type { FolderSummary, Photo } from "@justus/core";
+import type { FolderSummary, InviteLinkSummary, Photo } from "@justus/core";
 import { arrivalFocusWithin } from "./arrival-focus";
 import { renderAlbumFull } from "./album-full.ts";
 import { presenceDot } from "#design/components/presence-dot.ts";
@@ -39,7 +39,7 @@ import {
   type MemberHolding,
 } from "../utils/holders";
 import { photosInScope } from "../utils/photo-scope";
-import { formatRelative, linkMadeText } from "../utils/time";
+import { formatRelative, linkEndText, linkMadeText } from "../utils/time";
 import { linkKindOf } from "../machines/sharing/invite-link-machine";
 import { linkName } from "../utils/link-name";
 import { memberBadge } from "./avatar";
@@ -957,12 +957,40 @@ function acceptedCard(
   );
 }
 
+interface DeclinedLineOptions {
+  request: ReturnType<typeof requestsViewModel>["declined"][number];
+  /** The No has gone out: the Undo toast is closed. */
+  told: boolean;
+  links: InviteLinkSummary[];
+  now: number;
+}
+
+/** "Declined Ben", and, once the No is out, that he can ask again with his link while that link is listed. */
+function declinedLine(options: DeclinedLineOptions) {
+  const { request, told, links, now } = options;
+  const link = links.find((l) => l.endsAt === request.link?.endsAt);
+  const canAskAgain =
+    told && link
+      ? html`<p>${t("album.declined_can_ask_again", { end: linkEndText(link.endsAt, now) })}</p>`
+      : nothing;
+  return html`<p>${declinedToast(request.requesterName)}</p>
+    ${canAskAgain}`;
+}
+
+interface DeclinedLinesOptions {
+  reqVm: ReturnType<typeof requestsViewModel>;
+  links: InviteLinkSummary[];
+}
+
 /** After Decline: who was turned down stays on the page after the toast goes, until the page changes. */
-function declinedLines(reqVm: ReturnType<typeof requestsViewModel>) {
-  if (reqVm.declined.length === 0) return null;
-  return html`<div class="px-1 text-sm text-fg" data-declined-line>
-    ${reqVm.declined.map((r) => html`<p>${declinedToast(r.requesterName)}</p>`)}
-  </div>`;
+function declinedLines(options: DeclinedLinesOptions) {
+  const { reqVm, links } = options;
+  if (reqVm.declined.length === 0) return undefined;
+  const now = Date.now();
+  const lines = reqVm.declined.map((request) =>
+    declinedLine({ request, told: !reqVm.heldDeclines.includes(request), links, now }),
+  );
+  return html`<div class="px-1 text-sm text-fg" data-declined-line>${lines}</div>`;
 }
 
 function membersSection(vm: PeopleVm, id: string, holdings: Map<string, MemberHolding>) {
@@ -1151,6 +1179,7 @@ function albumBody(
     </div>`;
   }
   const removed = status.folder.notice?.kind === "removed";
+  const inviteLinks = status.folder.invite?.links ?? [];
   return html`<div
     class="contents"
     ${gridMotion({ keys: vm.requests.map(requestKey), settle: id })}
@@ -1189,7 +1218,7 @@ function albumBody(
         state === "couldNotCheckAlbum" && !fatal ? () => sync.retry() : undefined,
         fatal ? () => window.location.reload() : undefined,
       )}`,
-      requests: html`${requestsSection(vm, id, reqVm)}${acceptedCard(id, vm, reqVm, friends)}${declinedLines(reqVm)}`,
+      requests: html`${requestsSection(vm, id, reqVm)}${acceptedCard(id, vm, reqVm, friends)}${declinedLines({ reqVm, links: inviteLinks })}`,
       invite: html`<div data-motion-key="section:invite">
         ${invitePanel(
           status.folder,

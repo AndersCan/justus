@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vite-plus/tes
 import { html, render } from "lit-html";
 import type { JoinRequest, Photo, PhotoHolders, SyncStatus } from "@justus/core";
 import { copy } from "../copy/copy";
+import { linkEndText } from "../utils/time";
 import { friends, friendsActor } from "../machines/friends-machine";
 import { people, peopleActor } from "../machines/people-machine";
 import { statusSeen, syncActor } from "../machines/sync-machine";
@@ -979,6 +980,65 @@ describe("album join requests", () => {
     open("/help");
     await vi.waitFor(() => expect(host.querySelector("[data-declined-line]")).toBeNull());
     open("/");
+  });
+
+  describe("the declined line says they can ask again", () => {
+    const soon = Date.now() + 3_600_000;
+    const viaLink = (key: string, endsAt: number) => ({
+      ...ask(key, true),
+      link: { madeAt: Date.now() - 1000, endsAt },
+    });
+    const withLinks = (ends: number[]) =>
+      ({
+        ...status,
+        folder: {
+          ...status.folder,
+          invite: {
+            code: "c1",
+            owner: "o",
+            links: ends.map((endsAt) => ({ madeAt: Date.now() - 2000, endsAt })),
+          },
+        },
+      }) as unknown as SyncStatus;
+    const sentence = (endsAt: number) =>
+      copy("album.declined_can_ask_again", { end: linkEndText(endsAt) });
+    const lineText = (host: HTMLElement) =>
+      [...host.querySelectorAll("[data-declined-line] p")].map((p) => p.textContent!.trim());
+
+    test("once the No went out, the declined line says they can ask again with their own link of two; one with no listed link reads only Declined", async () => {
+      vi.mocked(toast).mockClear();
+      const host = await show(
+        [{ ...viaLink("ola", soon), requesterName: "" }, viaLink("kim", soon + 5000)],
+        withLinks([soon + 60_000, soon]),
+      );
+      button(host, "Decline")!.click();
+      await vi.waitFor(() => expect(toast).toHaveBeenCalled());
+      expect(lineText(host)).toEqual(["Declined that request"]);
+      declineToast().onClose();
+      await requestsActor.settled();
+      await vi.waitFor(() =>
+        expect(lineText(host)).toEqual(["Declined that request", sentence(soon)]),
+      );
+      vi.mocked(toast).mockClear();
+      button(host, "Decline")!.click();
+      await vi.waitFor(() => expect(toast).toHaveBeenCalled());
+      declineToast().onClose();
+      await requestsActor.settled();
+      await vi.waitFor(() => expect(lineText(host)).toContain("Declined kim"));
+      expect(lineText(host).slice(2)).toEqual(["Declined kim"]);
+    });
+
+    test("ending the link takes the sentence away and leaves Declined", async () => {
+      vi.mocked(toast).mockClear();
+      const host = await show([viaLink("nils", soon)], withLinks([soon]));
+      button(host, "Decline")!.click();
+      await vi.waitFor(() => expect(toast).toHaveBeenCalled());
+      declineToast().onClose();
+      await requestsActor.settled();
+      await vi.waitFor(() => expect(lineText(host)).toEqual(["Declined nils", sentence(soon)]));
+      syncActor.send(statusSeen.create({ status: withLinks([]) }));
+      await vi.waitFor(() => expect(lineText(host)).toEqual(["Declined nils"]));
+    });
   });
 
   test("Decline, Undo, then Accept lets the person in and nothing was declined", async () => {

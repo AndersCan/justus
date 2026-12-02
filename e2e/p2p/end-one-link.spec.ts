@@ -9,6 +9,7 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { expect, test } from "../hub/fixtures.mjs";
 import {
+  askToJoin,
   copyInviteLink,
   createAlbum,
   pattern,
@@ -36,6 +37,18 @@ const endOf = (link) => Number(/[#&]e=(\d+)/.exec(link)[1]) * 1000;
 
 test.afterEach(() => resumeAll());
 
+/** Ada makes a 1-day link, then a 7-day one; the newest is listed first. */
+async function makeTwoLinks(a) {
+  const linkA = await copyInviteLink(a);
+  await a.getByRole("combobox", { name: "Link works for" }).selectOption("7d");
+  await a.evaluate(() => navigator.clipboard.writeText(""));
+  await a.getByRole("button", { name: words("invite.make_a_new_link"), exact: true }).click();
+  await expect.poll(() => a.evaluate(() => navigator.clipboard.readText())).toMatch(/#i=/);
+  const linkB = await a.evaluate(() => navigator.clipboard.readText());
+  expect(linkB).not.toBe(linkA);
+  return { linkA, linkB };
+}
+
 test("an ask through an ended link is turned away while Ada's other link lets Ben in", async ({
   instancePages,
   instances,
@@ -47,13 +60,7 @@ test("an ask through an ended link is turned away while Ada's other link lets Be
   await setName(b, "Ben");
   await createAlbum(a, ALBUM, "end-one-link.png", 71);
 
-  const linkA = await copyInviteLink(a);
-  await a.getByRole("combobox", { name: "Link works for" }).selectOption("7d");
-  await a.evaluate(() => navigator.clipboard.writeText(""));
-  await a.getByRole("button", { name: words("invite.make_a_new_link"), exact: true }).click();
-  await expect.poll(() => a.evaluate(() => navigator.clipboard.readText())).toMatch(/#i=/);
-  const linkB = await a.evaluate(() => navigator.clipboard.readText());
-  expect(linkB).not.toBe(linkA);
+  const { linkA, linkB } = await makeTwoLinks(a);
 
   const rows = a.locator("[data-link-row]");
   await expect(rows).toHaveCount(2, { timeout: 20_000 });
@@ -100,4 +107,49 @@ test("an ask through an ended link is turned away while Ada's other link lets Be
   );
   await a.getByRole("button", { name: "Accept, can only look", exact: true }).click();
   await expect(b).toHaveURL(/\/albums\/[^/]+$/, { timeout: 60_000 });
+});
+
+test("after Ada declines Ben, her page says he can ask again with his link; ending it stops him", async ({
+  instancePages,
+}) => {
+  test.setTimeout(240_000);
+  const [a, b] = instancePages;
+  await skipIntro([a, b]);
+  await createAlbum(a, "Decline line", "decline-line.png", 33);
+  const { linkB } = await makeTwoLinks(a);
+  const rows = a.locator("[data-link-row]");
+  await expect(rows).toHaveCount(2, { timeout: 20_000 });
+  const end = /Works until (.+?)\. Anyone/s.exec(await rows.first().innerText())[1];
+
+  await askToJoin(b, linkB, "Decline line");
+  await b.getByRole("dialog").getByRole("button", { name: "Close", exact: true }).click();
+  await expect(a.getByText("wants to join “Decline line”")).toBeVisible({ timeout: 60_000 });
+  await a.getByRole("button", { name: "Decline", exact: true }).click();
+  const toast = a.locator(".justus-toast", { hasText: "Declined" });
+  await expect(toast).toBeVisible();
+  const line = a.locator("[data-declined-line]");
+  await expect(line.getByText(pattern("album.declined_can_ask_again"))).toHaveCount(0);
+  await expect(toast).toHaveCount(0, { timeout: 15_000 });
+  await expect(line.getByText(pattern("album.declined_can_ask_again"))).toContainText(end, {
+    timeout: 20_000,
+  });
+
+  await rows
+    .first()
+    .getByRole("button", { name: /^End the link that works until/ })
+    .click();
+  await a
+    .locator("wa-dialog[open]")
+    .getByRole("button", { name: words("invite.end_link"), exact: true })
+    .click();
+  await expect(rows).toHaveCount(1, { timeout: 20_000 });
+  await expect(line.getByText(pattern("album.declined_can_ask_again"))).toHaveCount(0);
+  await expect(line).toContainText("Declined");
+
+  await b.getByRole("button", { name: "Ask again", exact: true }).click();
+  await expect(
+    b.getByRole("dialog", { name: pattern("join_request.owner_ended_this_link") }),
+  ).toBeVisible({ timeout: 60_000 });
+  await a.waitForTimeout(5000);
+  await expect(a.getByText("wants to join “Decline line”")).toHaveCount(0);
 });
