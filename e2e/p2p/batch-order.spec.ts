@@ -170,6 +170,7 @@ test("Ben's album holds still while Ada adds 60 photos, scrolled down and with a
       () => document.querySelector("[data-ask-to-add]").getBoundingClientRect().top + scrollY,
     );
   }
+  await expect(b.locator("[data-ask-to-add]")).toBeVisible({ timeout: 30_000 });
   const askAtStart = await askTop();
 
   await b.evaluate(() => scrollTo(0, document.scrollingElement.scrollHeight));
