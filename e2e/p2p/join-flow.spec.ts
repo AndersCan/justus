@@ -622,7 +622,13 @@ test("B asks by link, A declines, B taps Ask again, A sees Declined earlier and 
   await expect(a.locator(".justus-toast", { hasText: /^Declined/ })).toHaveCount(0, {
     timeout: 10_000,
   });
-  await expect(a.locator("[data-declined-line]")).toHaveText(/^\s*Declined/);
+  await a.reload();
+  await expect(a.locator("[data-declined-line] p").first()).toHaveText(
+    pattern("album.declined_at"),
+    {
+      timeout: 30_000,
+    },
+  );
   await expect(b.locator("img")).toHaveCount(0);
   await b.getByRole("button", { name: "Ask again", exact: true }).click();
   await expect(

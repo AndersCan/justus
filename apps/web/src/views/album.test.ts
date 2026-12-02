@@ -1,11 +1,11 @@
 // @vitest-environment happy-dom
 import { focusOnArrival } from "./arrival-focus";
-import { afterEach, beforeEach, describe, expect, test, vi } from "vite-plus/test";
+import { afterEach, beforeEach, describe, expect, onTestFinished, test, vi } from "vite-plus/test";
 import { html, render } from "lit-html";
-import type { JoinRequest, Photo, PhotoHolders, SyncStatus } from "@justus/core";
+import type { DeclinedAsk, JoinRequest, Photo, PhotoHolders, SyncStatus } from "@justus/core";
 import { copy } from "../copy/copy";
 import { fakePhoneClock } from "../utils/phone-clock.fake";
-import { linkEndText } from "../utils/time";
+import { linkEndText, linkMadeAtText } from "../utils/time";
 import { friends, friendsActor } from "../machines/friends-machine";
 import { people, peopleActor } from "../machines/people-machine";
 import { statusSeen, syncActor } from "../machines/sync-machine";
@@ -970,25 +970,65 @@ describe("album join requests", () => {
     expect(flat(host)).not.toContain("nils wants");
     expect(host.textContent).toContain("ola");
     expect(gateway.respond).not.toHaveBeenCalled();
+    storeKeeps([], [ask("ola", true)]);
     declineToast().onClose();
     await vi.waitFor(() => expect(gateway.respond).toHaveBeenCalledWith("f1", "nils", false));
     await requestsActor.settled();
     expect(flat(host)).not.toContain("nils wants");
   });
 
-  test("the Declined line stays after the toast closes and goes when the page changes", async () => {
+  const lineText = (host: HTMLElement) =>
+    [...host.querySelectorAll("[data-declined-line] p")].map((p) => p.textContent!.trim());
+  const kept = (requesterName: string, options: Partial<DeclinedAsk> = {}): DeclinedAsk => ({
+    folderId: "f1",
+    requesterKey: requesterName || "unnamed",
+    requesterName,
+    declinedAt: Date.now(),
+    ...options,
+  });
+  const keptText = (requesterName: string, declinedAt: number) =>
+    copy("album.declined_at", { requesterName, when: linkMadeAtText(declinedAt) });
+  /** The phone's store once the No is sent: the card is gone and the No is kept. */
+  function storeKeeps(declined: DeclinedAsk[], waiting: ReturnType<typeof ask>[] = []) {
+    vi.mocked(gateway.requests).mockResolvedValue([null, { requests: waiting, declined }] as never);
+  }
+
+  test("the Declined line stays after the toast closes, with the time, and after the page changes", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    onTestFinished(() => void vi.useRealTimers());
+    vi.setSystemTime(new Date(2026, 11, 2, 9, 40));
     vi.mocked(toast).mockClear();
     const host = await show([ask("nils", true)]);
     expect(host.querySelector("[data-declined-line]")).toBeNull();
     button(host, "Decline")!.click();
     await vi.waitFor(() => expect(host.querySelector("[data-declined-line]")).not.toBeNull());
-    expect(host.querySelector("[data-declined-line]")!.textContent!.trim()).toBe("Declined nils");
+    expect(lineText(host)).toEqual(["Declined nils"]);
+    storeKeeps([kept("nils")]);
     declineToast().onClose();
-    await requestsActor.settled();
-    expect(host.querySelector("[data-declined-line]")!.textContent!.trim()).toBe("Declined nils");
+    await vi.waitFor(() => expect(lineText(host)).toEqual([keptText("nils", Date.now())]));
     open("/help");
-    await vi.waitFor(() => expect(host.querySelector("[data-declined-line]")).toBeNull());
     open("/");
+    await requestsActor.settled();
+    expect(lineText(host)).toEqual([keptText("nils", Date.now())]);
+  });
+
+  test("after a reload the line comes from the phone's store, for this album only", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    onTestFinished(() => void vi.useRealTimers());
+    vi.setSystemTime(new Date(2026, 11, 2, 9, 40));
+    const yesterday = new Date(2026, 11, 1, 9, 40).getTime();
+    const host = await show([ask("ola", true)]);
+    storeKeeps(
+      [kept("nils", { declinedAt: yesterday }), kept(""), kept("other", { folderId: "f2" })],
+      [ask("ola", true)],
+    );
+    requests.refresh();
+    await vi.waitFor(() =>
+      expect(lineText(host)).toEqual([
+        keptText("nils", yesterday),
+        keptText(copy("requests.them"), Date.now()),
+      ]),
+    );
   });
 
   describe("the declined line says they can ask again", () => {
@@ -1011,30 +1051,30 @@ describe("album join requests", () => {
       }) as unknown as SyncStatus;
     const sentence = (endsAt: number) =>
       copy("album.declined_can_ask_again", { end: linkEndText(endsAt) });
-    const lineText = (host: HTMLElement) =>
-      [...host.querySelectorAll("[data-declined-line] p")].map((p) => p.textContent!.trim());
+    const keptAt = (name: string) => expect.stringMatching(`^Declined ${name} at `);
 
     test("once the No went out, the declined line says they can ask again with their own link of two; one with no listed link reads only Declined", async () => {
       vi.mocked(toast).mockClear();
       const host = await show(
-        [{ ...viaLink("ola", soon), requesterName: "" }, viaLink("kim", soon + 5000)],
+        [viaLink("ola", soon), viaLink("kim", soon + 5000)],
         withLinks([soon + 60_000, soon]),
       );
       button(host, "Decline")!.click();
       await vi.waitFor(() => expect(toast).toHaveBeenCalled());
-      expect(lineText(host)).toEqual(["Declined that request"]);
-      declineToast().onClose();
-      await requestsActor.settled();
-      await vi.waitFor(() =>
-        expect(lineText(host)).toEqual(["Declined that request", sentence(soon)]),
+      expect(lineText(host)).toEqual(["Declined ola"]);
+      storeKeeps(
+        [kept("ola", { linkEnd: soon }), kept("kim", { linkEnd: soon + 5000 }), kept("per")],
+        [],
       );
-      vi.mocked(toast).mockClear();
-      button(host, "Decline")!.click();
-      await vi.waitFor(() => expect(toast).toHaveBeenCalled());
       declineToast().onClose();
-      await requestsActor.settled();
-      await vi.waitFor(() => expect(lineText(host)).toContain("Declined kim"));
-      expect(lineText(host).slice(2)).toEqual(["Declined kim"]);
+      await vi.waitFor(() =>
+        expect(lineText(host)).toEqual([
+          keptAt("ola"),
+          sentence(soon),
+          keptAt("kim"),
+          keptAt("per"),
+        ]),
+      );
     });
 
     test("ending the link takes the sentence away and leaves Declined", async () => {
@@ -1042,12 +1082,25 @@ describe("album join requests", () => {
       const host = await show([viaLink("nils", soon)], withLinks([soon]));
       button(host, "Decline")!.click();
       await vi.waitFor(() => expect(toast).toHaveBeenCalled());
+      storeKeeps([kept("nils", { linkEnd: soon })]);
       declineToast().onClose();
-      await requestsActor.settled();
-      await vi.waitFor(() => expect(lineText(host)).toEqual(["Declined nils", sentence(soon)]));
+      await vi.waitFor(() => expect(lineText(host)).toEqual([keptAt("nils"), sentence(soon)]));
       syncActor.send(statusSeen.create({ status: withLinks([]) }));
-      await vi.waitFor(() => expect(lineText(host)).toEqual(["Declined nils"]));
+      await vi.waitFor(() => expect(lineText(host)).toEqual([keptAt("nils")]));
     });
+  });
+
+  test("another album's page shows no line for a held Decline", async () => {
+    vi.mocked(toast).mockClear();
+    const host = await show([ask("nils", true)]);
+    button(host, "Decline")!.click();
+    await vi.waitFor(() => expect(host.querySelector("[data-declined-line]")).not.toBeNull());
+    const f9 = { ...status, folder: { ...status.folder, id: "f9", name: "Cabin" } };
+    syncActor.send(statusSeen.create({ status: f9 as unknown as SyncStatus }));
+    const other = document.createElement("div");
+    render(albumView("f9"), other);
+    await vi.waitFor(() => expect(other.textContent).toContain("Cabin"));
+    expect(other.querySelector("[data-declined-line]")).toBeNull();
   });
 
   test("Decline, Undo, then Accept lets the person in and nothing was declined", async () => {
@@ -1075,10 +1128,13 @@ describe("album join requests", () => {
     vi.mocked(gateway.respond).mockResolvedValueOnce([new Error("offline"), null] as never);
     button(host, "Decline")!.click();
     await vi.waitFor(() => expect(toast).toHaveBeenCalled());
+    vi.mocked(gateway.requests).mockClear();
     declineToast().onClose();
     await vi.waitFor(() => expect(flat(host)).toContain("nils wants"));
     expect(toast).toHaveBeenCalledWith("Couldn't send your No to nils. The request is back.");
     await requestsActor.settled();
+    expect(gateway.requests).not.toHaveBeenCalled();
+    expect(host.querySelector("[data-declined-line]")).toBeNull();
   });
 
   test("a Decline without a name that cannot be sent says 'them' in lower case", async () => {
@@ -1103,6 +1159,7 @@ describe("album join requests", () => {
     ] as never);
     button(host, "Decline")!.click();
     await vi.waitFor(() => expect(toast).toHaveBeenCalled());
+    storeKeeps([]);
     declineToast().onClose();
     await requestsActor.settled();
     await vi.waitFor(() => expect(requestsActor.snapshot().context.heldDeclines).toEqual([]));

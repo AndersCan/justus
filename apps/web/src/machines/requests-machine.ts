@@ -1,5 +1,5 @@
 import { Actor, event, state, type Snapshot, machine } from "@mantaq/core";
-import type { JoinRequest } from "@justus/core";
+import type { DeclinedAsk, JoinRequest } from "@justus/core";
 import { gateway } from "../gateway";
 import { fatalErrorOf, runInvoke, stateNameOf } from "./actor-utils";
 import { removeRequestFromList } from "./requests-list";
@@ -51,7 +51,7 @@ const couldNotLoadRequests = state("couldNotLoadRequests")();
 /** The person opens the requests inbox or asks it to reload. */
 export const refresh = event("REFRESH")();
 /** The list of requests came back. */
-const loaded = event("REQUESTS_LOADED")<{ requests: JoinRequest[] }>();
+const loaded = event("REQUESTS_LOADED")<{ requests: JoinRequest[]; declined: DeclinedAsk[] }>();
 /** The requests could not be loaded (no answer, or the app could not reach them). */
 const loadFailed = event("LOAD_FAILED")<{ message: string }>();
 /** The Admin taps Accept all as Viewers ("reader") or as Collaborators ("member"); only the people on screen at the tap are answered. */
@@ -108,7 +108,7 @@ export const answerSent = event("ANSWER_SENT")<{
 const holdDecline = event("HOLD_DECLINE")<{ folderId: string; requesterKey: string }>();
 /** The Admin taps Undo on the Declined toast: the card comes back exactly as it was. */
 const undoDecline = event("UNDO_DECLINE")<{ folderId: string; requesterKey: string }>();
-/** The Declined toast closed and the No was sent; the held request is forgotten. */
+/** The Declined toast closed and the No went through, or the joiner had cancelled; the held request is forgotten. */
 const declineSent = event("DECLINE_SENT")<{ folderId: string; requesterKey: string }>();
 /** The held No could not be sent; the card comes back so the Admin can answer again. */
 const declineFailed = event("DECLINE_FAILED")<{ folderId: string; requesterKey: string }>();
@@ -142,8 +142,8 @@ type RequestsContext = {
   heldDeclines: { request: JoinRequest; index: number }[];
   /** The last person let in; the album page shows it until the page changes. */
   accepted: JoinRequest | null;
-  /** Who the Admin declined on this page visit, in tap order; the album page names them until the page changes. */
-  declined: JoinRequest[];
+  /** The Nos this phone sent in the last 7 days, as the last load returned them; the album page names them. */
+  declined: DeclinedAsk[];
 };
 
 const initialContext: RequestsContext = {
@@ -180,8 +180,14 @@ function sameAsk(a: JoinRequest, b: JoinRequest): boolean {
   );
 }
 
-function sameKey(r: JoinRequest, p: { folderId: string; requesterKey: string }): boolean {
-  return r.folderId === p.folderId && r.requesterKey === p.requesterKey;
+/** What names one request: its album and its asker's key. */
+interface RequestKey {
+  folderId: string;
+  requesterKey: string;
+}
+
+function sameKey(request: RequestKey, key: RequestKey): boolean {
+  return request.folderId === key.folderId && request.requesterKey === key.requesterKey;
 }
 
 function restoreHeld(
@@ -197,7 +203,6 @@ function restoreHeld(
     ...ctx,
     requests,
     heldDeclines: ctx.heldDeclines.filter((h) => h !== held),
-    declined: ctx.declined.filter((d) => !sameKey(d, key)),
   });
   return held;
 }
@@ -224,7 +229,10 @@ export function requestsViewModel(s: Snapshot<RequestsContext>) {
     error: fatal?.message ?? s.context.error,
     fatal: fatal !== null,
     accepted: s.context.accepted,
-    declined: s.context.declined,
+    /** Kept Nos, without any still held: those show as held. */
+    declined: s.context.declined.filter(
+      (d) => !s.context.heldDeclines.some((h) => sameKey(h.request, d)),
+    ),
     /** Declined people whose No has not gone out yet: the Undo toast is open, or it is being sent. */
     heldDeclines: s.context.heldDeclines.map((h) => h.request),
   };
@@ -299,7 +307,6 @@ export const requestsMachine = machine("requests", {
                   e.payload.requesterKey,
                 ),
                 heldDeclines: [...ctx.heldDeclines, { request, index }],
-                declined: [...ctx.declined, request],
               });
               return {
                 emit: [
@@ -311,14 +318,14 @@ export const requestsMachine = machine("requests", {
               };
             },
           });
-          /** The album page closed: the "is in" card and the declined line are forgotten. */
+          /** The album page closed: the "is in" card is forgotten. */
           m.on(at, {
             event: forgetAccepted,
             to: [],
             handler: (_e, opts) => {
               const ctx = opts.context.get();
-              if (ctx.accepted === null && ctx.declined.length === 0) return {};
-              opts.context.set({ ...ctx, accepted: null, declined: [] });
+              if (ctx.accepted === null) return {};
+              opts.context.set({ ...ctx, accepted: null });
               return {};
             },
           });
@@ -342,7 +349,7 @@ export const requestsMachine = machine("requests", {
                 : {};
             },
           });
-          /** The held No went through; it is forgotten and the state stays as it is. */
+          /** The held No is no longer held; it is forgotten and the state stays as it is. */
           m.on(at, {
             event: declineSent,
             to: [],
@@ -488,12 +495,16 @@ export const requestsMachine = machine("requests", {
               signal,
               () => port.requests(),
               (result) => {
-                const requests = (result as { requests?: JoinRequest[] } | null)?.requests;
+                const answer = result as {
+                  requests?: JoinRequest[];
+                  declined?: DeclinedAsk[];
+                } | null;
+                const requests = answer?.requests;
                 if (!requests) {
                   emit(loadFailed.create({ message: "requests returned no data" }));
                   return;
                 }
-                emit(loaded.create({ requests }));
+                emit(loaded.create({ requests, declined: answer.declined ?? [] }));
               },
               (message) => emit(loadFailed.create({ message })),
             );
@@ -512,7 +523,7 @@ export const requestsMachine = machine("requests", {
             opts.context.set({
               ...ctx,
               requests: listed,
-              declined: ctx.declined.filter((d) => !listed.some((r) => sameKey(r, d))),
+              declined: e.payload.declined,
               error: null,
               loadedOnce: true,
             });
@@ -769,15 +780,19 @@ export const requests = {
     requestsActor.send(holdDecline.create({ folderId, requesterKey })),
   undoDecline: (folderId: string, requesterKey: string) =>
     requestsActor.send(undoDecline.create({ folderId, requesterKey })),
-  /** Sends a held No; if it cannot be sent the card comes back. */
+  /** Sends a held No, then reloads so the kept line shows; if it cannot be sent the card comes back. */
   sendDecline: async (folderId: string, requesterKey: string) => {
     const held = requestsActor
       .snapshot()
       .context.heldDeclines.some((h) => sameKey(h.request, { folderId, requesterKey }));
     if (!held) return;
     const [error] = await gateway.respond(folderId, requesterKey, false);
-    const done = error && codeOf(error) !== REQUEST_CANCELLED_CODE ? declineFailed : declineSent;
-    requestsActor.send(done.create({ folderId, requesterKey }));
+    if (error && codeOf(error) !== REQUEST_CANCELLED_CODE) {
+      requestsActor.send(declineFailed.create({ folderId, requesterKey }));
+      return;
+    }
+    requestsActor.send(declineSent.create({ folderId, requesterKey }));
+    requests.refresh();
   },
   acceptAll: (sheet: AcceptAllSheet) => requestsActor.send(acceptAll.create(sheet)),
   confirmAcceptAll: () => requestsActor.send(confirmAcceptAll.create()),
