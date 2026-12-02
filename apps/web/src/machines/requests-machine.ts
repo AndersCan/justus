@@ -850,7 +850,7 @@ export function wireRequestsToSync(requests: RequestsActor, sync: SyncActor): ()
     const keys = status.members.map((member) => member.key);
     requests.send(membersSeen.create({ folderId: status.folder.id, keys }));
   };
-  act(sync.snapshot().context.status);
+  // Subscribing delivers the current snapshot too.
   return sync.on("change", { fn: (snapshot) => act(snapshot.context.status) });
 }
 

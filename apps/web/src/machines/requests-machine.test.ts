@@ -306,6 +306,7 @@ describe("the is-in card and the member list", () => {
 
   test("the card waits for its person's row, then goes when they are out", async () => {
     const { actor, card, left } = await accepted("k1");
+    actor.send(membersSeen({ folderId: "f2", keys: [] }));
     actor.send(membersSeen({ folderId: "f1", keys: ["k0"] }));
     expect(card()).toBe("k1");
     actor.send(membersSeen({ folderId: "f1", keys: ["k0", "K1"] }));
