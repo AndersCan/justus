@@ -117,8 +117,11 @@ export function canShareInvite(): boolean {
 /** Phone's share sheet in the store apps, the browser's when it has one, otherwise copy. */
 export async function shareInvite(folder: FolderSummary, myName: string) {
   const made = await madeLink(folder, myName);
-  if (!made) return;
-  const link = made.link;
+  if (made) await sendInviteMessage(folder, made.link);
+}
+
+/** Shares the invite message, or copies the link where there is no menu or it failed. */
+async function sendInviteMessage(folder: FolderSummary, link: string) {
   const text = copy("invite.ask_to_join_my_justus", { name: folder.name, link });
   if (isStoreApp()) {
     // Closing the sheet looks like sending from it; the Copy button is the fallback.
@@ -129,8 +132,10 @@ export async function shareInvite(folder: FolderSummary, myName: string) {
     try {
       await navigator.share({ title: copy("invite.justus_album", { name: folder.name }), text });
       return;
-    } catch {
-      // dismissed or failed: fall through to copy
+    } catch (error) {
+      // Closing the menu sends nothing and needs no word.
+      if ((error as { name?: unknown } | null)?.name === "AbortError") return;
+      // failed: fall through to copy
     }
   }
   toast(
@@ -154,6 +159,12 @@ async function copyNewLink(folder: FolderSummary, myName: string) {
   }
 }
 
+/** A row's own link, sent as Send invite link sends: no save, the end time is already kept. */
+async function shareRowLink(folder: FolderSummary, myName: string, endsAt: number) {
+  const link = inviteLinkFor(folder, myName, endsAt);
+  if (link !== null) await sendInviteMessage(folder, link);
+}
+
 /** A row's own link: no save, the end time is already kept. */
 async function copyRowLink(folder: FolderSummary, myName: string, endsAt: number) {
   const link = inviteLinkFor(folder, myName, endsAt);
@@ -175,7 +186,7 @@ async function endRow(folder: FolderSummary, endsAt: number) {
   if (ok) inviteLink.endLink(folder.id, { endsAt });
 }
 
-/** The album's links that still work, newest first, each with its end time, Copy and End. */
+/** The album's links that still work, newest first, each with its end time, Send (where there is a share menu), Copy and End. */
 function linkList(
   folder: FolderSummary,
   myName: string,
@@ -192,15 +203,26 @@ function linkList(
         (l) => {
           const end = linkEndText(l.endsAt, now);
           return html`<li
-            class="flex items-center justify-between gap-2 py-2"
+            class="flex flex-wrap items-center justify-between gap-2 py-2"
             data-link-row
             data-ends-at=${l.endsAt}
           >
-            <span class="min-w-0 text-sm text-fg">
+            <span class="min-w-[12rem] flex-1 text-sm text-fg">
               <span class="block">${linkName(l, now)}</span>
               ${t("invite.works_until", { end })}
             </span>
             <span class="flex shrink-0 gap-2">
+              ${
+                canShareInvite()
+                  ? html`<button
+                    class="ui-btn-ghost"
+                    aria-label=${copy("invite.send_the_link_that_works_until", { end })}
+                    @click=${() => void shareRowLink(folder, myName, l.endsAt)}
+                  >
+                    ${t("invite.send")}
+                  </button>`
+                  : null
+              }
               <button
                 class="ui-btn-ghost"
                 aria-label=${copy("invite.copy_the_link_that_works_until", { end })}

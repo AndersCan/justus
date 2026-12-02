@@ -3542,10 +3542,17 @@
     "screen": "album"
   },
   "invite.works_until": {
-    "text": "Works until {end}. Anyone with it can ask to join.",
+    "text": "Works until {end}, for everyone you send it to. Anyone with it can ask to join.",
     "status": "draft",
     "where": "Invite & join › text",
     "who": "Admins sending invites",
+    "screen": "album"
+  },
+  "invite.send": {
+    "text": "Send",
+    "status": "draft",
+    "where": "Invite & join › link rows › button",
+    "who": "The Admin, on the album's live links",
     "screen": "album"
   },
   "invite.copy": {
@@ -3567,6 +3574,13 @@
     "status": "draft",
     "where": "Invite & join › text",
     "who": "Admins sending invites",
+    "screen": "album"
+  },
+  "invite.send_the_link_that_works_until": {
+    "text": "Send the link that works until {end}",
+    "status": "draft",
+    "where": "Invite & join › link rows › button label for screen readers",
+    "who": "The Admin, on the album's live links",
     "screen": "album"
   },
   "invite.end_the_link_that_works_until": {

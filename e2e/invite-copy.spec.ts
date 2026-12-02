@@ -72,3 +72,52 @@ for (const [name, hold] of [
     ).toBeVisible();
   });
 }
+
+test("sends a live link again: Send shares that row's link and fits a 320 px phone", async ({
+  page,
+  context,
+}) => {
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  await page.addInitScript(() => {
+    const shared: string[] = [];
+    (window as unknown as { __shared: string[] }).__shared = shared;
+    navigator.share = async (data) => {
+      shared.push(data?.text ?? "");
+    };
+  });
+  await page.setViewportSize({ width: 320, height: 640 });
+  await page.goto("/sharing");
+  await page
+    .getByRole("link", { name: /^Invite & members of / })
+    .first()
+    .click();
+  await expect(page.getByRole("heading", { name: "Members" })).toBeVisible({ timeout: 20_000 });
+  await page.reload();
+  await expect(page.locator('[data-copy-id="invite.link_works_for"]')).toBeVisible({
+    timeout: 20_000,
+  });
+  const rows = page.locator("[data-link-row]");
+  if ((await rows.count()) === 0) {
+    await page.locator('button:has([data-copy-id="invite.copy_link"])').first().click();
+    await expect(rows.first()).toBeVisible({ timeout: 10_000 });
+  }
+  const row = rows.first();
+  const endsAt = Number(await row.getAttribute("data-ends-at"));
+  await row.getByRole("button", { name: /^Send the link that works until/ }).click();
+  await expect
+    .poll(() => page.evaluate(() => (window as unknown as { __shared: string[] }).__shared.length))
+    .toBe(1);
+  const text = await page.evaluate(() => (window as unknown as { __shared: string[] }).__shared[0]);
+  expect(text).toMatch(
+    /^Ask to join my Justus album “.+”: https:\/\/anderscan\.github\.io\/justus\/join\/#/,
+  );
+  expect(text).toContain(`e=${endsAt / 1000}`);
+  const box = (await row.boundingBox())!;
+  for (const button of await row.getByRole("button").all()) {
+    const b = (await button.boundingBox())!;
+    expect(b.x).toBeGreaterThanOrEqual(box.x - 0.5);
+    expect(b.x + b.width).toBeLessThanOrEqual(box.x + box.width + 0.5);
+  }
+  const textBox = (await row.locator("span").first().boundingBox())!;
+  expect(textBox.width).toBeGreaterThanOrEqual(160);
+});
