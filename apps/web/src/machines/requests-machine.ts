@@ -1,8 +1,9 @@
 import { Actor, event, state, type Snapshot, machine } from "@mantaq/core";
-import type { DeclinedAsk, JoinRequest } from "@justus/core";
+import type { DeclinedAsk, JoinRequest, SyncStatus } from "@justus/core";
 import { gateway } from "../gateway";
 import { fatalErrorOf, runInvoke, stateNameOf } from "./actor-utils";
 import { removeRequestFromList } from "./requests-list";
+import { syncActor, type SyncActor } from "./sync-machine";
 
 import { copy } from "../copy/copy";
 /**
@@ -122,6 +123,13 @@ export const declineHeld = event("DECLINE_HELD")<{
 }>();
 /** The album page closed: the "is in" card is forgotten. */
 const forgetAccepted = event("FORGET_ACCEPTED")();
+/** Sync reported this album's member list; the "is in" card goes once its person has been on it and is not any more. */
+export const membersSeen = event("MEMBERS_SEEN")<{ folderId: string; keys: string[] }>();
+/** The person on the "is in" card is no longer a member: removed by any Admin, or left. The card has gone. */
+export const acceptedPersonLeft = event("ACCEPTED_PERSON_LEFT")<{
+  folderId: string;
+  requesterKey: string;
+}>();
 /** The person taps Try again after an error, or Retry after a failed answer (the same answer is sent again). */
 const retry = event("RETRY")();
 
@@ -142,6 +150,10 @@ type RequestsContext = {
   heldDeclines: { request: JoinRequest; index: number }[];
   /** The last person let in; the album page shows it until the page changes. */
   accepted: JoinRequest | null;
+  /** The member keys (lowercase) of the album this phone shows, as sync last reported them. */
+  members: { folderId: string; keys: string[] } | null;
+  /** The accepted person has been on that list since Accept; only then can leaving it take the card away. */
+  acceptedListed: boolean;
   /** The Nos this phone sent in the last 7 days, as the last load returned them; the album page names them. */
   declined: DeclinedAsk[];
   /** A reload was asked for while one was under way or an answer was being sent: another load follows. */
@@ -156,6 +168,8 @@ const initialContext: RequestsContext = {
   stoppedBatch: null,
   heldDeclines: [],
   accepted: null,
+  members: null,
+  acceptedListed: false,
   declined: [],
   reloadAsked: false,
 };
@@ -191,6 +205,13 @@ interface RequestKey {
 
 function sameKey(request: RequestKey, key: RequestKey): boolean {
   return request.folderId === key.folderId && request.requesterKey === key.requesterKey;
+}
+
+function listedIn(members: RequestsContext["members"], request: JoinRequest): boolean {
+  return (
+    members?.folderId === request.folderId &&
+    members.keys.includes(request.requesterKey.toLowerCase())
+  );
 }
 
 function restoreHeld(
@@ -260,6 +281,7 @@ export const requestsMachine = machine("requests", {
         declineSent,
         declineFailed,
         forgetAccepted,
+        membersSeen,
       ],
       internal: [loaded, loadFailed, responded, respondFailed, requestWasCancelled],
       outputs: [
@@ -269,6 +291,7 @@ export const requestsMachine = machine("requests", {
         requestCancelledBeforeAnswer,
         declineHeld,
         declineNotSent,
+        acceptedPersonLeft,
       ],
       states: [
         requestsNotLoaded,
@@ -283,8 +306,7 @@ export const requestsMachine = machine("requests", {
       initial: requestsNotLoaded,
       context: initialContext,
       setup: (m) => {
-        // Decline, Undo and the held No finishing work in every state, so a tap on a toast is never lost.
-        for (const at of [
+        const askedStates = [
           showingRequests,
           couldNotSendAnswer,
           sendingAnswer,
@@ -292,7 +314,9 @@ export const requestsMachine = machine("requests", {
           loadingRequests,
           confirmingAcceptAll,
           couldNotLoadRequests,
-        ]) {
+        ] as const;
+        // Decline, Undo and the held No finishing work in every state, so a tap on a toast is never lost.
+        for (const at of askedStates) {
           /** The Admin tapped Decline: the card leaves the list at once, the state stays, and the toast offers Undo. */
           m.on(at, {
             event: holdDecline,
@@ -328,7 +352,7 @@ export const requestsMachine = machine("requests", {
             handler: (_e, opts) => {
               const ctx = opts.context.get();
               if (ctx.accepted === null) return {};
-              opts.context.set({ ...ctx, accepted: null });
+              opts.context.set({ ...ctx, accepted: null, acceptedListed: false });
               return {};
             },
           });
@@ -363,6 +387,31 @@ export const requestsMachine = machine("requests", {
                 heldDeclines: ctx.heldDeclines.filter((h) => !sameKey(h.request, e.payload)),
               });
               return {};
+            },
+          });
+        }
+        for (const at of [requestsNotLoaded, ...askedStates]) {
+          /** The member list is kept; the "is in" card goes when its person was on it and is not any more. */
+          m.on(at, {
+            event: membersSeen,
+            to: [],
+            handler: (e, opts) => {
+              const ctx = opts.context.get();
+              const { folderId, keys } = e.payload;
+              const members = { folderId, keys: keys.map((key) => key.toLowerCase()) };
+              const card = ctx.accepted?.folderId === folderId ? ctx.accepted : null;
+              const acceptedListed = card ? listedIn(members, card) : ctx.acceptedListed;
+              const gone = ctx.acceptedListed && !acceptedListed ? card : null;
+              opts.context.set({
+                ...ctx,
+                members,
+                acceptedListed,
+                accepted: gone ? null : ctx.accepted,
+              });
+              if (!gone) return {};
+              return {
+                emit: [acceptedPersonLeft.create({ folderId, requesterKey: gone.requesterKey })],
+              };
             },
           });
         }
@@ -707,6 +756,9 @@ export const requestsMachine = machine("requests", {
               ),
               pendingRespond: null,
               accepted: pending?.approve && request ? request : ctx.accepted,
+              // A status that already lists them can arrive before the answer does.
+              acceptedListed:
+                pending?.approve && request ? listedIn(ctx.members, request) : ctx.acceptedListed,
               reloadAsked: false,
             });
             const following = ctx.reloadAsked ? loadingRequests : showingRequests;
@@ -784,6 +836,25 @@ export const requestsMachine = machine("requests", {
 });
 
 export const requestsActor = requestsMachine.create();
+
+export type RequestsActor = ReturnType<typeof requestsMachine.create>;
+
+/** Feeds the album's member list from sync to the requests actor: once on the current status,
+ * then on each new status object. */
+export function wireRequestsToSync(requests: RequestsActor, sync: SyncActor): () => void {
+  let lastStatus: SyncStatus | null | undefined;
+  const act = (status: SyncStatus | null) => {
+    if (status === lastStatus) return;
+    lastStatus = status;
+    if (status === null) return;
+    const keys = status.members.map((member) => member.key);
+    requests.send(membersSeen.create({ folderId: status.folder.id, keys }));
+  };
+  act(sync.snapshot().context.status);
+  return sync.on("change", { fn: (snapshot) => act(snapshot.context.status) });
+}
+
+wireRequestsToSync(requestsActor, syncActor);
 
 export const requests = {
   state: () => nameOf(requestsActor.snapshot()),

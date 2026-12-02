@@ -216,6 +216,20 @@
         },
         {
           "kind": "event",
+          "event": "MEMBERS_SEEN",
+          "payload": {
+            "folderId": "f1",
+            "keys": [
+              "me",
+              "a"
+            ]
+          },
+          "actor": {
+            "region": "requests"
+          }
+        },
+        {
+          "kind": "event",
           "event": "LOAD",
           "payload": {},
           "actor": {
