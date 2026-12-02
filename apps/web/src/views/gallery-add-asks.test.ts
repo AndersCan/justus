@@ -16,10 +16,12 @@ vi.mock("../gateway", () => ({
     upload: vi.fn(),
     remove: vi.fn(),
     makeMember: vi.fn(),
+    putAskAway: vi.fn(),
     requests: vi.fn().mockResolvedValue([null, { requests: [] }]),
   },
 }));
 const makeMember = vi.mocked(gateway.makeMember);
+const putAskAway = vi.mocked(gateway.putAskAway);
 
 const album = { id: "f1", name: "Summer", role: "creator", members: 3 };
 const status = {
@@ -51,6 +53,7 @@ const button = (host: Element, key = "k1") =>
 beforeEach(() => {
   vi.mocked(toast).mockClear();
   makeMember.mockReset().mockResolvedValue([null, { ok: true }] as never);
+  putAskAway.mockReset().mockResolvedValue([null, { ok: true }] as never);
 });
 afterEach(() => {
   people.close();
@@ -62,8 +65,8 @@ describe("album page: a Viewer asks to add photos", () => {
   test("one card per asker, in member order, each with a secondary button naming them", () => {
     const host = draw();
     expect([...host.querySelectorAll("[data-add-ask]")].map(words)).toEqual([
-      "Ben asks to add photos Let Ben add photos",
-      "Cy asks to add photos Let Cy add photos",
+      "Ben asks to add photos Let Ben add photos Not now",
+      "Cy asks to add photos Let Cy add photos Not now",
     ]);
     expect(host.querySelector("[data-add-ask]")?.getAttribute("data-add-ask")).toBe("k1");
     expect(button(host).className).toContain("ui-btn-ghost");
@@ -78,7 +81,7 @@ describe("album page: a Viewer asks to add photos", () => {
     } as never);
     const members = [status.members[0], { ...status.members[1], identity: "idb" }];
     expect(words(draw({ status: { ...status, members } }).querySelector("[data-add-ask]"))).toBe(
-      "Benny asks to add photos Let Benny add photos",
+      "Benny asks to add photos Let Benny add photos Not now",
     );
   });
 
@@ -93,6 +96,41 @@ describe("album page: a Viewer asks to add photos", () => {
       { album: { notice: { kind: "removed" } } },
     ])
       expect(draw(over).querySelector("[data-add-asks]")).toBeNull();
+  });
+
+  test("Not now puts the ask away and says so", async () => {
+    draw();
+    (document.querySelector('[data-ask-not-now="k1"]') as HTMLButtonElement).click();
+    expect(putAskAway).toHaveBeenCalledWith("f1", { memberKey: "k1", askedAt: 2 });
+    await vi.waitFor(() =>
+      expect(vi.mocked(toast).mock.calls).toEqual([
+        ["Put away Ben's ask. Let Ben add photos from Invite & members whenever you like."],
+      ]),
+    );
+  });
+
+  test("Not now closes the sheet and, while saving, the card's buttons wait", async () => {
+    let answer!: (r: never) => void;
+    putAskAway.mockReturnValue(new Promise((r) => (answer = r)) as never);
+    people.open();
+    const host = draw();
+    (document.querySelector('[data-ask-not-now="k1"]') as HTMLButtonElement).click();
+    await vi.waitFor(() => expect(peopleActor.snapshot().path[0]).toBe("puttingAskAway"));
+    expect(peopleActor.snapshot().path[0]).toBe("puttingAskAway");
+    expect(button(host, "k2").disabled).toBe(true);
+    expect(host.querySelector<HTMLButtonElement>('[data-ask-not-now="k2"]')?.disabled).toBe(true);
+    answer([null, { ok: true }] as never);
+    await vi.waitFor(() => expect(peopleActor.snapshot().path[0]).toBe("peopleSheetClosed"));
+  });
+
+  test("a failed Not now says so and the card stays", async () => {
+    putAskAway.mockResolvedValue([new Error("disk full"), null] as never);
+    const host = draw();
+    (document.querySelector('[data-ask-not-now="k1"]') as HTMLButtonElement).click();
+    await vi.waitFor(() =>
+      expect(vi.mocked(toast).mock.calls).toEqual([["Couldn't put away Ben's ask. Try again."]]),
+    );
+    expect(host.querySelector('[data-add-ask="k1"]')).not.toBeNull();
   });
 
   test("one tap lets them, even with the sheet left open, and the buttons wait", async () => {

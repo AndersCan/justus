@@ -553,14 +553,59 @@ describe("addAsksOf", () => {
 
   it("lists the Viewers who asked, in member order, a saved friend name first", () => {
     expect(addAsksOf(status("creator"), { id1: "Benny" })).toEqual([
-      { key: "k1", name: "Benny" },
-      { key: "k4", name: "Unknown device" },
+      { key: "k1", name: "Benny", askedAt: 9 },
+      { key: "k4", name: "Unknown device", askedAt: 2 },
     ]);
   });
 
   it("only the Admin gets any", () => {
     expect(addAsksOf(status("member"), {})).toEqual([]);
     expect(addAsksOf(status("reader"), {})).toEqual([]);
+  });
+});
+
+describe("buildPeople asks", () => {
+  it("a put-away flag on a member who is not a Viewer reads no ask", () => {
+    const members = {
+      folder: { id: "f1", role: "creator" },
+      members: [
+        { key: "me", name: "Ada" },
+        { key: "k5", name: "Fay", askPutAway: true },
+      ],
+    } as unknown as SyncStatus;
+    const [, fay] = buildPeople(members, [], {}, { now: NOW }).people;
+    expect(fay?.ask).toBeUndefined();
+  });
+
+  it("a non-Admin reads no ask on any row", () => {
+    const members = {
+      folder: { id: "f1", role: "member" },
+      members: [
+        { key: "me", name: "Ada" },
+        { key: "k1", name: "Ben", viewer: true, askedToAdd: 9 },
+        { key: "k2", name: "Cy", viewer: true, askPutAway: true },
+      ],
+    } as unknown as SyncStatus;
+    const [, benRow, cyRow] = buildPeople(members, [], {}, { now: NOW }).people;
+    expect([benRow?.ask, cyRow?.ask]).toEqual([undefined, undefined]);
+  });
+
+  it("marks a Viewer's waiting ask and a put-away one, and no one else's", () => {
+    const members = {
+      folder: { id: "f1", role: "creator" },
+      members: [
+        { key: "me", name: "Ada" },
+        { key: "k1", name: "Ben", viewer: true, askedToAdd: 9 },
+        { key: "k2", name: "Cy", viewer: true, askPutAway: true },
+        { key: "k3", name: "Dee", askedToAdd: 1 },
+        { key: "k4", name: "Eve", viewer: true },
+      ],
+    } as unknown as SyncStatus;
+    const [, ben, cyRow, deeRow, eveRow] = buildPeople(members, [], {}, { now: NOW }).people;
+    expect([ben?.ask, ben?.askedAt]).toEqual(["asking", 9]);
+    expect([cyRow?.ask, cyRow?.askedAt]).toEqual(["putAway", undefined]);
+    expect(deeRow?.ask).toBeUndefined();
+    expect(eveRow?.ask).toBeUndefined();
   });
 });
 

@@ -1,6 +1,6 @@
 import { describe, expect, test, vi, beforeEach } from "vite-plus/test";
 import { onOutput } from "@mantaq/sugar";
-import { peopleMachine, people, peopleActor, peopleViewModel } from "./people-machine";
+import { people, peopleActor, peopleBusy, peopleMachine, peopleViewModel } from "./people-machine";
 import { gateway } from "../gateway";
 
 const mock = gateway as any;
@@ -11,6 +11,7 @@ vi.mock("../gateway", () => ({
     makeMember: vi.fn(),
     makeViewer: vi.fn(),
     takeBackOffer: vi.fn(),
+    putAskAway: vi.fn(),
     requests: vi.fn().mockResolvedValue([null, { requests: [] }]),
     respond: vi.fn(),
     logs: { view: vi.fn(), clear: vi.fn() },
@@ -21,6 +22,7 @@ beforeEach(() => {
   mock.makeMember.mockReset().mockResolvedValue([null, { ok: true }]);
   mock.makeViewer.mockReset().mockResolvedValue([null, { ok: true }]);
   mock.removeMember.mockReset().mockResolvedValue([null, { ok: true }]);
+  mock.putAskAway.mockReset().mockResolvedValue([null, { ok: true }]);
   people.close();
 });
 
@@ -459,5 +461,137 @@ describe("taking back a friend's invite", () => {
     await vi.waitFor(() => expect(peopleActor.snapshot().path[0]).toBe("couldNotTakeBackInvite"));
     people.close();
     expect(peopleActor.snapshot().path[0]).toBe("peopleSheetClosed");
+  });
+});
+
+describe("putting a Viewer's ask away", () => {
+  type Result = [unknown, unknown];
+  const ask = { memberKey: "k1", askedAt: 2, name: "Ben" };
+  function machine(putAway: () => Promise<Result>) {
+    const calls: unknown[][] = [];
+    const actor = peopleMachine.create({
+      gateway: {
+        putAskAway: (...args: unknown[]) => {
+          calls.push(args);
+          return putAway();
+        },
+      } as any,
+    });
+    const outputs: { type: string; payload?: unknown }[] = [];
+    onOutput(actor, (e) => outputs.push(e));
+    const send = (type: string, payload?: unknown) => (actor as any).send({ type, payload });
+    return { actor, calls, outputs, send };
+  }
+  const settles = (actor: ReturnType<typeof peopleMachine.create>, name: string) =>
+    vi.waitFor(() => expect(actor.snapshot().path[0]).toBe(name));
+  const ok = async (): Promise<Result> => [null, { ok: true }];
+
+  test("from the album page: saved, the sheet stays closed and the view is told who", async () => {
+    const t = machine(ok);
+    t.send("PUT_ASK_AWAY", { folderId: "f1", ...ask });
+    await settles(t.actor, "peopleSheetClosed");
+    expect(t.calls).toEqual([["f1", { memberKey: "k1", askedAt: 2 }]]);
+    expect(t.outputs.filter((o) => o.type === "ASK_PUT_AWAY")).toEqual([
+      expect.objectContaining({ payload: { folderId: "f1", name: "Ben" } }),
+    ]);
+  });
+
+  test("from the open sheet: saved, the sheet stays open", async () => {
+    const t = machine(ok);
+    t.send("OPEN");
+    t.send("PUT_ASK_AWAY", { folderId: "f1", ...ask });
+    await settles(t.actor, "showingPeople");
+    expect(t.outputs.filter((o) => o.type === "ASK_PUT_AWAY")).toEqual([
+      expect.objectContaining({ payload: { folderId: "f1", name: "Ben" } }),
+    ]);
+  });
+
+  test("the sheet closed while the ask is being put away ends closed once saved", async () => {
+    let answer: ((r: Result) => void) | undefined;
+    const t = machine(() => new Promise<Result>((r) => (answer = r)));
+    t.send("OPEN");
+    t.send("PUT_ASK_AWAY", { folderId: "f1", ...ask });
+    t.send("CLOSE");
+    await vi.waitFor(() => expect(answer).toBeDefined());
+    answer?.([null, { ok: true }]);
+    await settles(t.actor, "peopleSheetClosed");
+    expect(t.outputs.filter((o) => o.type === "ASK_PUT_AWAY")).toHaveLength(1);
+  });
+
+  test("the sheet opened while the ask is being put away asks for the latest join requests", async () => {
+    let answer: ((r: Result) => void) | undefined;
+    const t = machine(() => new Promise<Result>((r) => (answer = r)));
+    t.send("PUT_ASK_AWAY", { folderId: "f1", ...ask });
+    t.send("OPEN");
+    expect(t.outputs.map((o) => o.type)).toEqual(["SHEET_OPENED"]);
+    await vi.waitFor(() => expect(answer).toBeDefined());
+    answer?.([null, { ok: true }]);
+    await settles(t.actor, "showingPeople");
+  });
+
+  test("an ask already gone is saved quietly", async () => {
+    const t = machine(async () => [
+      Object.assign(new Error("gone"), { code: "justus.photos/ask-gone" }),
+      null,
+    ]);
+    t.send("PUT_ASK_AWAY", { folderId: "f1", ...ask });
+    await settles(t.actor, "peopleSheetClosed");
+    expect(t.outputs.filter((o) => o.type.startsWith("ASK_"))).toEqual([]);
+  });
+
+  test("a failure goes back where it came from and the view is told who", async () => {
+    const t = machine(async () => [new Error("disk full"), null]);
+    t.send("PUT_ASK_AWAY", { folderId: "f1", ...ask });
+    await settles(t.actor, "peopleSheetClosed");
+    expect(t.outputs.filter((o) => o.type === "ASK_NOT_PUT_AWAY")).toEqual([
+      expect.objectContaining({ payload: { folderId: "f1", name: "Ben" } }),
+    ]);
+  });
+
+  test("a rejected save is a failure, not a crash", async () => {
+    const t = machine(() => Promise.reject(new Error("boom")));
+    t.send("PUT_ASK_AWAY", { folderId: "f1", ...ask });
+    await settles(t.actor, "peopleSheetClosed");
+    expect(t.outputs.filter((o) => o.type === "ASK_NOT_PUT_AWAY")).toEqual([
+      expect.objectContaining({ payload: { folderId: "f1", name: "Ben" } }),
+    ]);
+  });
+
+  test("the people are busy while the ask is being put away", () => {
+    const t = machine(() => new Promise<Result>(() => {}));
+    t.send("PUT_ASK_AWAY", { folderId: "f1", ...ask });
+    expect(peopleBusy(t.actor.snapshot())).toBe(true);
+  });
+});
+
+describe("Not now after another change", () => {
+  test("a failed Remove's error is gone once Not now is saved", async () => {
+    mock.removeMember.mockResolvedValue([new Error("disk full"), null]);
+    people.open();
+    people.remove("f1", "k2");
+    await vi.waitFor(() => expect(peopleActor.snapshot().path[0]).toBe("couldNotRemoveMember"));
+    people.putAskAway("f1", { memberKey: "k1", askedAt: 2, name: "Ben" });
+    await vi.waitFor(() => expect(peopleActor.snapshot().path[0]).toBe("showingPeople"));
+    expect(peopleActor.snapshot().context.error).toBeNull();
+  });
+
+  test("Not now from the album page, then Invite & members while it saves: the sheet is open once saved, and Remove there still runs", async () => {
+    let answer!: (r: unknown) => void;
+    mock.putAskAway.mockReturnValue(new Promise((r) => (answer = r)));
+    people.putAskAway("f1", { memberKey: "k1", askedAt: 2, name: "Ben" });
+    people.open();
+    answer([null, { ok: true }]);
+    await vi.waitFor(() => expect(peopleActor.snapshot().path[0]).not.toBe("puttingAskAway"));
+    expect(peopleActor.snapshot().path[0]).toBe("showingPeople");
+    people.remove("f1", "k2");
+    expect(mock.removeMember).toHaveBeenCalledWith("f1", "k2");
+  });
+
+  test("a failed Not now from the open sheet leaves the sheet open", async () => {
+    mock.putAskAway.mockResolvedValue([new Error("disk full"), null]);
+    people.open();
+    people.putAskAway("f1", { memberKey: "k1", askedAt: 2, name: "Ben" });
+    await vi.waitFor(() => expect(peopleActor.snapshot().path[0]).not.toBe("puttingAskAway"));
+    expect(peopleActor.snapshot().path[0]).toBe("showingPeople");
   });
 });

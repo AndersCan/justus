@@ -565,6 +565,17 @@ export function adminLineText(p: Pick<Person, "handedBy" | "name">, album: strin
   return t("member.handed_to", { fromName: p.handedBy, album, name: p.name });
 }
 
+/** Under a Viewer's line: their ask to add photos, waiting, or put away by the Admin. */
+function askLine(member: PeopleVm["people"][number]) {
+  const { key, name, ask } = member;
+  if (ask === undefined) return undefined;
+  const text =
+    ask === "asking"
+      ? t("album.row_asked_to_add", { name })
+      : t("album.row_ask_put_away", { name });
+  return html`<p class="text-xs text-muted" data-row-ask=${key}>${text}</p>`;
+}
+
 function memberLine(p: PeopleVm["people"][number], album: string) {
   switch (p.role) {
     case "admin":
@@ -639,7 +650,7 @@ function memberRow(
         ${p.you ? null : p.showPresence ? html`<span aria-hidden="true">${dot}</span>` : dot}
         ${p.friend ? html`<span class="shrink-0 text-xs font-normal text-muted">${t("album.friend")}</span>` : null}
       </p>
-      ${memberLine(p, vm.folder?.name ?? "")}${photosLine === "" ? null : html`<p class="text-xs text-muted" data-member-photos>${photosLine}</p>`}${p.showPresence ? html`<p class="text-xs text-muted" data-member-presence>${p.presence}</p>` : null}
+      ${memberLine(p, vm.folder?.name ?? "")}${askLine(p)}${photosLine === "" ? null : html`<p class="text-xs text-muted" data-member-photos>${photosLine}</p>`}${p.showPresence ? html`<p class="text-xs text-muted" data-member-presence>${p.presence}</p>` : null}
       ${
         p.clash
           ? html`<p class="truncate text-xs font-semibold text-warn-fg">
@@ -664,6 +675,25 @@ function memberRow(
   const controls = vm.isAdmin && !p.you && !p.admin && p.key.toLowerCase() !== handingKey;
   const roleButtonClass =
     "ui-btn-ghost min-w-0 flex-1 basis-40 justify-start text-left [overflow-wrap:anywhere]";
+  const waitingAskedAt = p.ask === "asking" ? p.askedAt : undefined;
+  const notNow =
+    waitingAskedAt === undefined
+      ? nothing
+      : html`<button
+          class=${roleButtonClass}
+          data-row-not-now=${p.key}
+          ?disabled=${vm.busy}
+          @click=${() => {
+            if (!vm.folder) return;
+            people.putAskAway(vm.folder.id, {
+              memberKey: p.key,
+              askedAt: waitingAskedAt,
+              name: p.name,
+            });
+          }}
+        >
+          ${t("gallery.ask_not_now")}
+        </button>`;
   return html`<li
     class="py-2 outline-none"
     data-motion-key=${p.key}
@@ -717,6 +747,7 @@ function memberRow(
                     ${t("album.make_a_viewer", { name: p.name })}
                   </button>`
             }
+            ${notNow}
             ${
               vm.folder && !vm.folder.handingOver
                 ? html`<button
