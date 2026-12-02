@@ -53,7 +53,7 @@ function openPhotoKey(): string | undefined {
   return photo ? photoKey(photo) : undefined;
 }
 
-type Held = { key: string; tile: HTMLElement; top: number; scrollY: number };
+type Held = { key: string; top: number; scrollY: number };
 
 interface HeldMove {
   held: Held;
@@ -122,9 +122,7 @@ class PhotoAnchor extends AsyncDirective {
     window.addEventListener("resize", this.#capture);
     this.#stopLightbox = lightboxActor.on("change", {
       fn: () => {
-        const next = openPhotoKey();
-        if (next === this.#openKey) return;
-        this.#openKey = next;
+        this.#openKey = openPhotoKey();
         this.restore();
       },
     });
@@ -157,7 +155,7 @@ class PhotoAnchor extends AsyncDirective {
     this.#held =
       key === undefined || !tile
         ? undefined
-        : { key, tile, top: documentTop(tile), scrollY: window.scrollY };
+        : { key, top: documentTop(tile), scrollY: window.scrollY };
   }
 
   restore() {
@@ -167,11 +165,9 @@ class PhotoAnchor extends AsyncDirective {
       this.capture();
       return;
     }
-    const tile = held.tile.isConnected
-      ? held.tile
-      : [...root.querySelectorAll<HTMLElement>("[data-photo-tile]")].find(
-          (candidate) => candidate.dataset.photoTile === held.key,
-        );
+    const tile = [...root.querySelectorAll<HTMLElement>("[data-photo-tile]")].find(
+      (candidate) => candidate.dataset.photoTile === held.key,
+    );
     if (tile) {
       const delta = scrollNeeded({ held, moved: documentTop(tile) - held.top });
       if (delta !== 0) window.scrollBy({ top: delta, behavior: "instant" });

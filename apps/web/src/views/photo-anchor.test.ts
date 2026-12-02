@@ -51,6 +51,15 @@ describe("pickAnchor", () => {
     ).toBe("b");
   });
 
+  test("a held tile that moved by a whole pixel is dropped", () => {
+    expect(
+      picked({
+        tiles: [tile({ key: "b", top: 20 }), tile({ key: "a", top: 61 })],
+        held: { key: "a", top: 60 },
+      }),
+    ).toBe("b");
+  });
+
   test("drops a held tile that is off the screen, above or below", () => {
     expect(
       picked({
@@ -267,7 +276,7 @@ describe("photoAnchor", () => {
   });
 
   test("measures only down to the first tile below the screen, unless a photo is open", async () => {
-    const tops = { a: 460, b: 560, c: 1100, d: 1200, e: 1300 };
+    const tops = { a: 460, b: 560, c: 1090, d: 1200, e: 1300 };
     await mount({ tops, scroll: 450 });
     measured.clear();
     window.dispatchEvent(new Event("scroll"));
@@ -456,6 +465,9 @@ describe("photoAnchor", () => {
     const remove = vi.spyOn(window, "removeEventListener");
     const { host, change } = await mount({ tops: { old1: 500 }, scroll: 450 });
     expect(document.documentElement.style.overflowAnchor).toBe("none");
+    // Drawing the page again subscribes nothing a second time.
+    await change({ old1: 500 });
+    expect(subscribe).toHaveBeenCalledTimes(1);
     render(nothing, host);
     expect(stops).toEqual(["observer", "lightbox"]);
     expect(remove.mock.calls.map(([type]) => type)).toEqual(["scroll", "resize"]);
