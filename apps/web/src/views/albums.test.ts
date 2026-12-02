@@ -567,9 +567,23 @@ describe("join card", () => {
       copy("albums.press_and_hold_the_message"),
       copy("albums.come_back_here_and_tap"),
     ]);
+    expect(host.querySelector("[role=status][data-copy-steps] li")).not.toBeNull();
     expect(host.querySelector("[role=alert]")).toBeNull();
     expect(host.querySelector(".text-danger-fg")).toBeNull();
     expect(input.value).toBe("typed");
+    vi.unstubAllGlobals();
+  });
+
+  test("typing after the copy steps clears them", async () => {
+    vi.stubGlobal("navigator", { clipboard: { readText: () => Promise.resolve("") } });
+    const host = document.createElement("div");
+    render(joinPanel(), host);
+    host.querySelector<HTMLButtonElement>("button[aria-label='Paste from clipboard']")!.click();
+    await vi.waitFor(() => expect(host.querySelectorAll("[data-copy-steps] li")).toHaveLength(3));
+    const input = host.querySelector<HTMLInputElement>("input[aria-label='Invite link']")!;
+    input.value = "h";
+    input.dispatchEvent(new Event("input"));
+    await vi.waitFor(() => expect(host.querySelectorAll("[data-copy-steps] li")).toHaveLength(0));
     vi.unstubAllGlobals();
   });
 

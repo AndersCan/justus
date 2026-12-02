@@ -477,8 +477,8 @@ export const joinRequestMachine = machine("joinRequest", {
           handler: () => ({ state: noInviteOpen }),
         });
 
-        /** Typing in the box clears the problem under it. */
         for (const from of [showingLinkProblem, showingHowToCopy]) {
+          /** Typing in the box clears the problem under it. */
           m.on(from, {
             event: linkEdited,
             to: [noInviteOpen],

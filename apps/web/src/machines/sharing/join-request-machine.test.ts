@@ -716,6 +716,16 @@ describe("answers with no sheet open", () => {
     expect(error(s)).toBe("");
   });
 
+  test("accepted while the copy steps show opens the album", async () => {
+    const machine = setup();
+    await machine.send("pasteFoundNothing");
+    await machine.send("requestAnswered", accepted);
+    expect({ state: machine.actor.state.name, outputs: machine.outputs }).toEqual({
+      state: "joinedAlbum",
+      outputs: [{ type: "openAlbum", payload: { folderId: "f9" } }],
+    });
+  });
+
   test("an accept names the album it opened", async () => {
     const s = setup();
     await s.send("openLink", { text: LINK });
