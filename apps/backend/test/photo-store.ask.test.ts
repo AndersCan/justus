@@ -331,14 +331,38 @@ describe("ask", () => {
     expect(requests).toHaveLength(1);
     expect(requests[0]).toMatchObject({ folderId: s.folderId, shareKey: s.shareKey });
 
+    const before = Date.now();
     const declined = await s.admin.store.respond(s.folderId, requests[0].requesterKey, false);
     expect(declined[0]).toBeNull();
     expect((await s.admin.store.requests()).requests).toEqual([]);
+    const kept = (await s.admin.store.requests()).declined;
+    expect(kept).toEqual([
+      {
+        folderId: s.folderId,
+        requesterKey: requests[0].requesterKey,
+        requesterName: "Joiner",
+        declinedAt: expect.any(Number),
+      },
+    ]);
+    expect(kept[0]!.declinedAt).toBeGreaterThanOrEqual(before);
+    expect(kept[0]!.declinedAt).toBeLessThanOrEqual(Date.now());
     const saved = JSON.parse(readFileSync(join(s.admin.deps.storageDir, "justus.json"), "utf8"));
     const identity = s.outboxKey;
     expect(saved.folders[0].answers).toEqual({ [identity]: "declined" });
     const outbox = JSON.parse(await filedOutbox(s)).requests[`invite:${s.invite.code}`];
     expect(saved.folders[0].declinedAsks).toEqual({ [identity]: outbox.requestedAt });
+    expect(saved.folders[0].declines).toEqual({
+      [identity]: {
+        requesterKey: requests[0].requesterKey,
+        name: "Joiner",
+        at: kept[0]!.declinedAt,
+      },
+    });
+    await s.admin.store.close();
+    const restartedAdmin = createPhotoStore(restarted(s.admin.deps));
+    await restartedAdmin.ready();
+    expect((await restartedAdmin.requests()).declined).toEqual(kept);
+    await restartedAdmin.close();
     await s.close();
   });
 
@@ -354,11 +378,79 @@ describe("ask", () => {
     await s.outbox.put("/requests.json", Buffer.from(JSON.stringify(file)));
     const again = (await s.admin.store.requests()).requests;
     expect(again).toHaveLength(1);
+    expect((await s.admin.store.requests()).declined).toEqual([]);
     const accepted = await s.admin.store.respond(s.folderId, again[0].requesterKey, true);
     expect(accepted[0]).toBeNull();
     const saved = JSON.parse(readFileSync(join(s.admin.deps.storageDir, "justus.json"), "utf8"));
     expect(saved.folders[0].answers).toEqual({ [s.outboxKey]: "accepted" });
     expect(saved.folders[0].declinedAsks ?? {}).toEqual({});
+    expect(saved.folders[0].declines).toBeUndefined();
+    await s.close();
+  });
+
+  it("a second No keeps one decline, with the newer time", async () => {
+    const s = await scenario();
+    await s.joiner.store.ask({ code: s.invite.code, owner: s.owner });
+    await connect(s);
+    const first = (await s.admin.store.requests()).requests;
+    await s.admin.store.respond(s.folderId, first[0].requesterKey, false);
+    const firstAt = (await s.admin.store.requests()).declined[0]!.declinedAt;
+    const file = JSON.parse(await filedOutbox(s));
+    file.requests[`invite:${s.invite.code}`].requestedAt += 1;
+    await s.outbox.put("/requests.json", Buffer.from(JSON.stringify(file)));
+    const again = (await s.admin.store.requests()).requests;
+    await s.admin.store.respond(s.folderId, again[0].requesterKey, false);
+    const { declined } = await s.admin.store.requests();
+    expect(declined).toHaveLength(1);
+    expect(declined[0]!.declinedAt).toBeGreaterThanOrEqual(firstAt);
+    await s.close();
+  });
+
+  it("a No keeps the end of the link the ask came through", async () => {
+    const s = await scenario();
+    const linkEnd = Math.floor((Date.now() + 60 * 60_000) / 1000) * 1000;
+    await s.admin.store.saveInviteLink(s.folderId, linkEnd);
+    await s.joiner.store.ask({ code: s.invite.code, owner: s.owner, linkEnd });
+    await connect(s);
+    await until(async () => (await s.admin.store.requests()).requests.length === 1);
+    const { requests } = await s.admin.store.requests();
+    await s.admin.store.respond(s.folderId, requests[0].requesterKey, false);
+    expect((await s.admin.store.requests()).declined[0]!.linkEnd).toBe(linkEnd);
+    await s.close();
+  });
+
+  it("a new No drops kept Nos older than seven days", async () => {
+    const s = await scenario();
+    await s.joiner.store.ask({ code: s.invite.code, owner: s.owner });
+    await connect(s);
+    const file = join(s.admin.deps.storageDir, "justus.json");
+    const staleId = "e".repeat(64);
+    const freshId = "f".repeat(64);
+    await s.admin.store.close();
+    const saved = JSON.parse(readFileSync(file, "utf8"));
+    const person = { requesterKey: "1".repeat(64), name: "Old" };
+    saved.folders[0].declines = {
+      [staleId]: { ...person, at: Date.now() - 8 * 24 * 60 * 60_000 },
+      [freshId]: { ...person, at: Date.now() - 60_000 },
+    };
+    writeFileSync(file, JSON.stringify(saved));
+    const admin = createPhotoStore(restarted(s.admin.deps));
+    await admin.ready();
+    await until(async () => (await admin.requests()).requests.length === 1);
+    const { requests } = await admin.requests();
+    await admin.respond(s.folderId, requests[0].requesterKey, false);
+    await admin.close();
+    const after = JSON.parse(readFileSync(file, "utf8"));
+    expect(Object.keys(after.folders[0].declines).sort()).toEqual([freshId, s.outboxKey].sort());
+    await s.close();
+  });
+
+  it("a request nobody declined leaves nothing kept", async () => {
+    const s = await scenario();
+    await s.joiner.store.ask({ code: s.invite.code, owner: s.owner });
+    await connect(s);
+    expect((await s.admin.store.requests()).requests).toHaveLength(1);
+    expect((await s.admin.store.requests()).declined).toEqual([]);
     await s.close();
   });
 

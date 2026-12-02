@@ -9,10 +9,11 @@ import {
   type FakeHub,
   type FakeWorldOptions,
 } from "../fakes/fake-world.ts";
-import { isEnrolled, sealedAskBytes } from "../../src/membership/records.ts";
+import { DECLINE_SHOWN_MS, isEnrolled, sealedAskBytes } from "../../src/membership/records.ts";
 import {
   MAX_PEER_JSON_BYTES,
   acceptJoinRequest,
+  declinesShown,
   readRegistry,
   openAlbum,
   openWithTopic,
@@ -672,6 +673,43 @@ describe("pendingJoinRequests after a decline", () => {
     expect(list(100, { i: "declined" }, { i: 100 })).toBe(0);
     expect(list(200, { i: "declined" })).toBe(0);
     expect(list(200, { i: "accepted" }, { i: 100 })).toBe(0);
+  });
+});
+
+describe("declinesShown", () => {
+  const benId = "b".repeat(64);
+  const cyrusId = "c".repeat(64);
+  const dinaId = "d".repeat(64);
+  const now = 10 * DECLINE_SHOWN_MS;
+
+  interface DeclineAtOptions {
+    at: number;
+    linkEnd?: number;
+  }
+
+  function declineAt(options: DeclineAtOptions) {
+    return { requesterKey: "1".repeat(64), name: "N", ...options };
+  }
+
+  it("lists this album's recent Nos newest first, none for a listed person or an old No", () => {
+    const declines = {
+      [benId]: declineAt({ at: now - 5, linkEnd: 77 }),
+      [cyrusId]: declineAt({ at: now - 1 }),
+      [dinaId]: declineAt({ at: now - DECLINE_SHOWN_MS }),
+    };
+    const key = "1".repeat(64);
+    expect(declinesShown(declines, { folderId: "f", now, listed: new Set() })).toStrictEqual([
+      { folderId: "f", requesterKey: key, requesterName: "N", declinedAt: now - 1 },
+      { folderId: "f", requesterKey: key, requesterName: "N", declinedAt: now - 5, linkEnd: 77 },
+    ]);
+    const hidden = declinesShown(declines, { folderId: "f", now, listed: new Set([cyrusId]) });
+    expect(hidden.map((one) => one.declinedAt)).toEqual([now - 5]);
+    expect(declinesShown(undefined, { folderId: "f", now, listed: new Set() })).toEqual([]);
+  });
+
+  it("keeps a No whose time is just inside the seven days", () => {
+    const declines = { [benId]: declineAt({ at: now - DECLINE_SHOWN_MS + 1 }) };
+    expect(declinesShown(declines, { folderId: "f", now, listed: new Set() })).toHaveLength(1);
   });
 });
 

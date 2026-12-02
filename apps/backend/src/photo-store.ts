@@ -78,6 +78,7 @@ import {
   DRIVE_PATH_REQUESTS,
   readViewers,
   openAlbum,
+  declinesShown,
   pendingJoinRequests,
   linkTurnsAway,
   acceptJoinRequest,
@@ -104,6 +105,8 @@ import {
   parseDeviceName,
   parseEarlier,
   parseRemoved,
+  DECLINE_SHOWN_MS,
+  parseDeclines,
   parseRemovals,
   parseRequestsFile,
   invitesAsked,
@@ -129,6 +132,7 @@ import {
   type RegistryFile,
   type ViewersFile,
   type RemovedFile,
+  type Decline,
   type Removal,
   parseFolderName,
 } from "./membership/records";
@@ -228,6 +232,7 @@ import type {
   FolderNotice,
   DeletedAlbum,
   FolderSummary,
+  DeclinedAsk,
   JoinRequest,
   Photo,
   PhotoChanged,
@@ -401,6 +406,8 @@ type FolderRecord = {
   answers?: Answers;
   /** Creator only: when the ask behind each "declined" answer was made. */
   declinedAsks?: Record<string, number>;
+  /** Creator only: who this phone declined, by identity, for the declined lines; never handed over. */
+  declines?: Record<string, Decline>;
   /** Creator only: people this album's Admins removed, by phone identity (see Removal). Cleared when they are let back in. */
   removals?: Record<string, Removal>;
   /** Creator only, while deleting the album: see `ToDrop`. */
@@ -572,7 +579,7 @@ export interface PhotoStore {
   createFolder(name: string): Promise<EitherResult<{ folder: FolderSummary }>>;
   setActive(folderId: string): Promise<EitherResult<SyncStatus>>;
   setName(name: string): Promise<EitherResult<{ name: string }>>;
-  requests(): Promise<{ requests: JoinRequest[] }>;
+  requests(): Promise<{ requests: JoinRequest[]; declined: DeclinedAsk[] }>;
   /** Admin only: take a member out of the album (their copies stay on their
    * own devices, but the album stops syncing with them). */
   makeMember(folderId: string, memberKey: string): Promise<EitherResult<{ ok: boolean }>>;
@@ -1091,6 +1098,8 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       }
       out.declinedAsks = declinedAsks;
     }
+    const declines = parseDeclines(f.declines);
+    if (declines && Object.keys(declines).length > 0) out.declines = declines;
     const removals = parseRemovals(f.removals);
     if (removals && Object.keys(removals).length > 0) out.removals = removals;
     if (isTextJSON(f.toDrop)) out.toDrop = parseToDrop(f.toDrop);
@@ -5355,6 +5364,11 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
         const { [identity]: _dropped, ...rest } = record.declinedAsks;
         record.declinedAsks = rest;
       }
+      if (record.declines) {
+        const { [identity]: _declined, ...rest } = record.declines;
+        if (Object.keys(rest).length > 0) record.declines = rest;
+        else delete record.declines;
+      }
       if (record.heldAsks) {
         const { [identity]: _held, ...rest } = record.heldAsks;
         if (Object.keys(rest).length > 0) record.heldAsks = rest;
@@ -5370,11 +5384,23 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     saveState();
   }
 
-  /** Remembers which ask a "declined" answer closed, so a newer ask is a new request. */
-  function rememberDeclinedAsk(rt: FolderRuntime, identity: string, askedAt: number) {
-    const persisted = state.folders.find((f) => f.id === rt.record.id);
-    for (const record of persisted ? [rt.record, persisted] : [rt.record]) {
-      record.declinedAsks = { ...record.declinedAsks, [identity]: askedAt };
+  /** Remembers which ask a "declined" answer closed, so a newer ask is a new request, and who was declined, for the declined line. */
+  function rememberDeclinedAsk(runtime: FolderRuntime, asked: FoundJoinRequest) {
+    const persisted = state.folders.find((f) => f.id === runtime.record.id);
+    const now = Date.now();
+    for (const record of persisted ? [runtime.record, persisted] : [runtime.record]) {
+      record.declinedAsks = { ...record.declinedAsks, [asked.identity]: asked.request.requestedAt };
+      const kept: Record<string, Decline> = {};
+      for (const [other, decline] of Object.entries(record.declines ?? {})) {
+        if (now - decline.at < DECLINE_SHOWN_MS) kept[other] = decline;
+      }
+      kept[asked.identity] = {
+        requesterKey: asked.request.requesterKey,
+        name: asked.request.requesterName,
+        at: now,
+        ...(asked.linkEnd !== undefined && { linkEnd: asked.linkEnd }),
+      };
+      record.declines = kept;
     }
     saveState();
   }
@@ -7319,6 +7345,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     async requests() {
       await readyPromise;
       const out: JoinRequest[] = [];
+      const declined: DeclinedAsk[] = [];
       for (const rt of runtimes.values()) {
         if (rt.record.role !== "creator") continue;
         // Enrolled, denied and answered invite requests are not pending (#84, #85).
@@ -7337,21 +7364,27 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
             void deliverAnswers(f.identity).catch(answerErr("deliver"));
           }
         }
-        out.push(
-          ...pendingJoinRequests(found, {
-            registry,
-            denied: deniedRequesters,
-            answers: rt.record.answers,
-            declinedAsks: rt.record.declinedAsks,
-            invited: new Set(rt.record.invited ?? []),
-            linkTimes: rt.record.invite?.links,
-            viewers: new Set(Object.keys(rt.viewers)),
-            checkCodeOf: (id) => checkCode(id, crypto),
-            removals: rt.record.removals,
+        const pending = pendingJoinRequests(found, {
+          registry,
+          denied: deniedRequesters,
+          answers: rt.record.answers,
+          declinedAsks: rt.record.declinedAsks,
+          invited: new Set(rt.record.invited ?? []),
+          linkTimes: rt.record.invite?.links,
+          viewers: new Set(Object.keys(rt.viewers)),
+          checkCodeOf: (id) => checkCode(id, crypto),
+          removals: rt.record.removals,
+        });
+        out.push(...pending);
+        declined.push(
+          ...declinesShown(rt.record.declines, {
+            folderId: rt.record.id,
+            now: Date.now(),
+            listed: new Set(pending.map((r) => r.requesterIdentity ?? "")),
           }),
         );
       }
-      return { requests: out };
+      return { requests: out, declined };
     },
 
     respond(folderId, requesterKey, approve, role = "member") {
@@ -7388,7 +7421,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
           // The joiner is told; a newer ask from them is a new request.
           const asked = found.find((f) => f.request.requesterKey === requesterKey && f.viaInvite);
           setAnswer(rt, reply.identity, "declined");
-          if (asked) rememberDeclinedAsk(rt, reply.identity, asked.request.requestedAt);
+          if (asked) rememberDeclinedAsk(rt, asked);
           deps.onChanged({ cause: "request", folderId });
           void deliverAnswers(reply.identity).catch(answerErr("deliver"));
           return ok({ ok: true });

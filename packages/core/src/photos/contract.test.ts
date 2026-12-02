@@ -240,10 +240,11 @@ describe("photo contract", () => {
       shareKey: "s",
       requestedAt: 1,
     };
-    expect(checkPhotoResult("photos.requests", { requests: [request] })).toBeNull();
+    expect(checkPhotoResult("photos.requests", { requests: [request], declined: [] })).toBeNull();
     expect(
       checkPhotoResult("photos.requests", {
         requests: [{ ...request, checkCode: "maple river stone" }],
+        declined: [],
       }),
     ).toBeNull();
     const ask = {
@@ -307,6 +308,7 @@ describe("invite link maker", () => {
   const link = (madeBy: unknown) => ({ madeAt: 0, endsAt: 1, madeBy });
   const requests = (madeBy: unknown) => ({
     requests: [{ ...fixture.results["photos.requests"][0]!.requests[0]!, link: link(madeBy) }],
+    declined: [],
   });
   const created = (madeBy: unknown) => {
     const { folder } = fixture.results["photos.createFolder"][0]!;
@@ -318,6 +320,27 @@ describe("invite link maker", () => {
     expect(checkPhotoResult("photos.createFolder", created("Ada"))).toBeNull();
     expect(checkPhotoResult("photos.requests", requests(1))).toContain("link.madeBy");
     expect(checkPhotoResult("photos.createFolder", created(1))).toContain("links[0].madeBy");
+  });
+});
+
+describe("declined asks", () => {
+  const declined = { folderId: "f", requesterKey: "k", requesterName: "Ben", declinedAt: 1 };
+
+  it("accepts a kept No and refuses a payload without the list or with a bad time", () => {
+    expect(checkPhotoResult("photos.requests", { requests: [], declined: [declined] })).toBeNull();
+    expect(
+      checkPhotoResult("photos.requests", {
+        requests: [],
+        declined: [{ ...declined, linkEnd: 2 }],
+      }),
+    ).toBeNull();
+    expect(checkPhotoResult("photos.requests", { requests: [] })).toContain("declined");
+    expect(
+      checkPhotoResult("photos.requests", {
+        requests: [],
+        declined: [{ ...declined, declinedAt: "x" }],
+      }),
+    ).toContain("declined[0].declinedAt");
   });
 });
 

@@ -2,12 +2,13 @@
  * The join flow (join, request, accept) over the drive and network ports.
  * photo-store keeps the session state and calls these in order.
  */
+import type { DeclinedAsk, InviteLinkSummary, JoinRequest } from "@justus/core";
 import type { Drive, DriveStore, OpenResult } from "../ports/drive-store";
 import type { PeerNetwork } from "../ports/peer-network";
-import type { InviteLinkSummary, JoinRequest } from "@justus/core";
 import {
   isHexKey,
   CLOCK_SLACK_MS,
+  DECLINE_SHOWN_MS,
   askLinkState,
   isTextJSON,
   parseFolderName,
@@ -19,6 +20,7 @@ import {
   validLinkEnd,
   type LinkTime,
   type RegistryFile,
+  type Decline,
   type Removal,
   type RequestsFile,
   type ViewersFile,
@@ -374,6 +376,32 @@ export function linkTurnsAway(
   if (!f.viaInvite || f.held || options.invited?.has(f.identity)) return undefined;
   const state = askLinkState(options.linkTimes, { at: f.request.requestedAt, linkEnd: f.linkEnd });
   return state === "works" ? undefined : state;
+}
+
+interface DeclinesShownOptions {
+  folderId: string;
+  now: number;
+  /** Identities whose new request is listed. */
+  listed: ReadonlySet<string>;
+}
+
+/** The declines an Admin's page shows for one album: younger than DECLINE_SHOWN_MS, none for a person whose new request is listed, newest first. */
+export function declinesShown(
+  declines: Readonly<Record<string, Decline>> | undefined,
+  options: DeclinesShownOptions,
+): DeclinedAsk[] {
+  const shown: DeclinedAsk[] = [];
+  for (const [identity, decline] of Object.entries(declines ?? {})) {
+    if (options.now - decline.at >= DECLINE_SHOWN_MS || options.listed.has(identity)) continue;
+    shown.push({
+      folderId: options.folderId,
+      requesterKey: decline.requesterKey,
+      requesterName: decline.name,
+      declinedAt: decline.at,
+      ...(decline.linkEnd !== undefined && { linkEnd: decline.linkEnd }),
+    });
+  }
+  return shown.sort((a, b) => b.declinedAt - a.declinedAt);
 }
 
 /** The requests still waiting on the Admin: not enrolled, not denied, and not

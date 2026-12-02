@@ -1,6 +1,7 @@
 import { invokeEvent, type EventSpec, type InvokeEnvelope } from "@ekrooh/bare/core";
 import type {
   AskSummary,
+  DeclinedAsk,
   DeletedAlbum,
   FolderSummary,
   JoinRequest,
@@ -134,7 +135,7 @@ export const photoSpecs = {
     pluginId: "justus.photos",
     name: "photos.requests",
     args: {} as Record<string, never>,
-    result: {} as { requests: JoinRequest[] },
+    result: {} as { requests: JoinRequest[]; declined: DeclinedAsk[] },
   },
   makeMember: {
     pluginId: "justus.photos",
@@ -374,7 +375,7 @@ export const photoEvents = {
     requests(): InvokeEnvelope<
       "photos.requests",
       Record<string, never>,
-      { requests: JoinRequest[] }
+      { requests: JoinRequest[]; declined: DeclinedAsk[] }
     > {
       return invokeEvent(photoSpecs.requests, {}, null, PHOTOS_LIST_TIMEOUT_MS);
     },

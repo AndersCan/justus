@@ -1244,13 +1244,16 @@
             "requesterIdentity": "1010101010101010101010101010101010101010101010101010101010101010",
             "checkCode": "lift nice party"
           }
-        ]
+        ],
+        "declined": []
       },
       {
-        "requests": []
+        "requests": [],
+        "declined": []
       },
       {
-        "requests": []
+        "requests": [],
+        "declined": []
       },
       {
         "requests": [
@@ -1269,13 +1272,16 @@
             },
             "checkCode": "venue very like"
           }
-        ]
+        ],
+        "declined": []
       },
       {
-        "requests": []
+        "requests": [],
+        "declined": []
       },
       {
-        "requests": []
+        "requests": [],
+        "declined": []
       },
       {
         "requests": [
@@ -1290,7 +1296,8 @@
             "viaInvite": true,
             "checkCode": "ancient wasp clerk"
           }
-        ]
+        ],
+        "declined": []
       }
     ],
     "photos.respond": [

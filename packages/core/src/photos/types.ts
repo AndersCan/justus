@@ -294,6 +294,19 @@ export type JoinRequest = {
   link?: InviteLinkSummary;
 };
 
+/** A No this phone's Admin sent in one of its albums in the last 7 days. Only the phone that tapped Decline keeps it; it is never sent to another phone. */
+export type DeclinedAsk = {
+  folderId: string;
+  /** The declined request's key, as on its `JoinRequest`. */
+  requesterKey: string;
+  /** The name they asked with; may be "". */
+  requesterName: string;
+  /** When the No was sent (ms since the epoch). */
+  declinedAt: number;
+  /** The end of the link they said they asked with. Absent when they gave none. */
+  linkEnd?: number;
+};
+
 export type PhotoChangedCause =
   | "add"
   | "remove"

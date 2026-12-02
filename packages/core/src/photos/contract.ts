@@ -10,6 +10,7 @@
  */
 import type {
   AskSummary,
+  DeclinedAsk,
   DeletedAlbum,
   FolderSummary,
   HolderMember,
@@ -277,6 +278,14 @@ export const joinRequestSchema = s.object({
   link: s.optional(inviteLinkSchema),
 });
 
+export const declinedAskSchema = s.object({
+  folderId: s.string,
+  requesterKey: s.string,
+  requesterName: s.string,
+  declinedAt: s.number,
+  linkEnd: s.optional(s.number),
+});
+
 export const photoChangedSchema = s.object({
   cause: s.oneOf(
     "add",
@@ -346,7 +355,10 @@ export const photoResultSchemas = {
   "photos.createFolder": s.object({ folder: folderSummarySchema }),
   "photos.setActive": syncStatusSchema,
   "photos.setName": s.object({ name: s.string }),
-  "photos.requests": s.object({ requests: s.array(joinRequestSchema) }),
+  "photos.requests": s.object({
+    requests: s.array(joinRequestSchema),
+    declined: s.array(declinedAskSchema),
+  }),
   "photos.makeMember": s.object({ ok: s.boolean }),
   "photos.makeViewer": s.object({ ok: s.boolean }),
   "photos.handOver": s.object({ ok: s.boolean }),
@@ -402,5 +414,6 @@ export type _ContractChecks = [
   Assert<Equal<T<typeof deletedAlbumSchema>, DeletedAlbum>>,
   Assert<Equal<T<typeof syncStatusSchema>, SyncStatus>>,
   Assert<Equal<T<typeof joinRequestSchema>, JoinRequest>>,
+  Assert<Equal<T<typeof declinedAskSchema>, DeclinedAsk>>,
   Assert<Equal<T<typeof photoChangedSchema>, PhotoChanged>>,
 ];
