@@ -1,7 +1,7 @@
 import { linkKindOf, type ValidFor } from "../machines/sharing/invite-link-machine";
 import { copy } from "../copy/copy";
 import type { InviteLinkSummary } from "@justus/core";
-import { linkMadeText } from "./time";
+import { linkMadeAtText } from "./time";
 
 /** A link's kind as it reads before "link": "the 1-day link". */
 const LINK_KIND_WORD: Record<ValidFor, string> = {
@@ -13,7 +13,7 @@ const LINK_KIND_WORD: Record<ValidFor, string> = {
 
 /** How a link reads on its row and on a request card that came through it. */
 export function linkName(link: InviteLinkSummary, now = Date.now()): string {
-  const made = linkMadeText(link.madeAt, now);
+  const made = linkMadeAtText(link.madeAt, now);
   const maker = link.madeBy;
   const kindOf = linkKindOf(link);
   if (!kindOf) {

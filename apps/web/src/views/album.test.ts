@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vite-plus/tes
 import { html, render } from "lit-html";
 import type { JoinRequest, Photo, PhotoHolders, SyncStatus } from "@justus/core";
 import { copy } from "../copy/copy";
+import { fakePhoneClock } from "../utils/phone-clock.fake";
 import { linkEndText } from "../utils/time";
 import { friends, friendsActor } from "../machines/friends-machine";
 import { people, peopleActor } from "../machines/people-machine";
@@ -655,9 +656,10 @@ describe("album join requests", () => {
     expect(flat(host)).toContain("Dad wants to join Trip");
   });
 
-  test("a request through a link says its kind and when it was made, never a clock time", () => {
+  test("a request through a link says its kind and the time it was made", () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(new Date(2026, 10, 19, 15, 0));
+    const undoClock = fakePhoneClock("en-GB");
     try {
       const host = document.createElement("div");
       const base = ask("a", true, "maple river stone");
@@ -668,24 +670,30 @@ describe("album join requests", () => {
         link: { madeAt: madeAt.getTime(), endsAt: madeAt.getTime() + VALID_FOR_MS[kind] },
       });
       const cases = [
-        [row("1d", new Date(2026, 10, 19, 8, 10)), "1\u2011day link you made this morning"],
+        [row("1d", new Date(2026, 10, 19, 8, 10)), "1\u2011day link you made at 08:10"],
         [
           {
             ...row("1d", new Date(2026, 10, 19, 8, 10)),
             link: { ...row("1d", new Date(2026, 10, 19, 8, 10)).link, madeBy: "Ada" },
           },
-          "1\u2011day link Ada made this morning",
+          "1\u2011day link Ada made at 08:10",
         ],
-        [row("10m", new Date(2026, 10, 19, 14, 55)), "10\u2011minute link you made this afternoon"],
-        [row("1h", new Date(2026, 10, 18, 19)), "1\u2011hour link you made yesterday evening"],
-        [row("7d", new Date(2026, 10, 12, 23, 59)), "7\u2011day link you made on 12 Nov"],
-        [row("7d", new Date(2025, 11, 31, 9)), "7\u2011day link you made on 31 Dec 2025"],
+        [row("10m", new Date(2026, 10, 19, 14, 55)), "10\u2011minute link you made at 14:55"],
+        [row("1h", new Date(2026, 10, 18, 19)), "1\u2011hour link you made yesterday at 19:00"],
+        [
+          row("7d", new Date(2026, 10, 12, 23, 59)),
+          "7\u2011day link you made on 12\u00a0Nov at 23:59",
+        ],
+        [
+          row("7d", new Date(2025, 11, 31, 9)),
+          "7\u2011day link you made on 31\u00a0Dec\u00a02025 at 09:00",
+        ],
       ] as const;
       for (const [r, tail] of cases) {
         render(requestIdentity(r, null), host);
         const line = host.querySelector('[data-copy-id="album.asked_with_link"]');
         expect(line?.textContent).toBe(`Asked just now with the ${tail}`);
-        expect(line?.textContent).not.toMatch(/\d\d:\d\d|your/);
+        expect(line?.textContent).not.toMatch(/your/);
       }
       const odd = {
         ...base,
@@ -699,6 +707,7 @@ describe("album join requests", () => {
         expect(host.querySelector('[data-copy-id="album.asked_with_link"]')).toBeNull();
       }
     } finally {
+      undoClock();
       vi.useRealTimers();
     }
   });
