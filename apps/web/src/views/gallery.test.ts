@@ -487,9 +487,11 @@ describe("albumAddRow invite buttons while the Admin is alone", () => {
       ...(withInvite ? { invite: { code: "c", owner: "o" } } : {}),
     },
   });
+  // One photo in the album: the invite stays in the header. An empty album moves it under its empty state.
   const row = (a: ReturnType<typeof album>, status: unknown) => {
     const host = document.createElement("div");
-    render(albumAddRow({ status, folders: [a] } as never, a as never), host);
+    const photos = [{ id: "p1", folderId: "f1" }];
+    render(albumAddRow({ status, folders: [a], photos } as never, a as never), host);
     const buttons = [...host.querySelectorAll("button")].map((b) => b.textContent?.trim());
     return { buttons, host };
   };
@@ -506,6 +508,12 @@ describe("albumAddRow invite buttons while the Admin is alone", () => {
     expect(host.innerHTML.indexOf("gallery.alone_next_step")).toBeLessThan(
       host.innerHTML.indexOf("data-invite-hint"),
     );
+  });
+
+  test("the status lists only this phone: still alone, the button stays", () => {
+    const status = { ...statusOf("f1", "creator"), members: [{ key: "k0" }] };
+    const { buttons } = row(album("creator", 1), status);
+    expect(buttons).toContain("Copy invite link");
   });
 
   test("two people in the status, one in the folder list: no line beside the names", () => {
@@ -540,8 +548,9 @@ describe("albumAddRow invite buttons while the Admin is alone", () => {
   });
 
   test("Collaborator whose list still counts one: no invite button", () => {
-    const { buttons } = row(album("member", 1), statusOf("f1", "member"));
+    const { buttons, host } = row(album("member", 1), statusOf("f1", "member"));
     expect(buttons).not.toContain("Copy invite link");
+    expect(host.textContent).not.toContain(copy("gallery.alone_next_step"));
   });
 
   test("buttons come from the open album's status, not the list entry", () => {
@@ -553,6 +562,73 @@ describe("albumAddRow invite buttons while the Admin is alone", () => {
   test("reader alone: no invite button", () => {
     const { buttons } = row(album("reader", 1), statusOf("f1", "reader"));
     expect(buttons).not.toContain("Copy invite link");
+  });
+
+  test("an empty album keeps the invite out of the header; its empty state carries it", () => {
+    const host = document.createElement("div");
+    const a = album("creator", 1);
+    render(
+      albumAddRow(
+        { status: statusOf("f1", "creator"), folders: [a], photos: [] } as never,
+        a as never,
+      ),
+      host,
+    );
+    expect(host.querySelector("button, [data-invite-hint]")).toBeNull();
+    expect(host.querySelectorAll("p")).toHaveLength(0);
+  });
+
+  test("an empty album whose photos are all in another album still keeps the invite out of the header", () => {
+    const host = document.createElement("div");
+    const a = album("creator", 1);
+    const photos = [{ id: "p1", folderId: "other" }];
+    render(
+      albumAddRow({ status: statusOf("f1", "creator"), folders: [a], photos } as never, a as never),
+      host,
+    );
+    expect(host.querySelector("button, [data-invite-hint]")).toBeNull();
+  });
+});
+
+describe("scopeEmptyState for a solo Admin's empty album", () => {
+  test("the next step and the invite sit under the empty text", () => {
+    const host = document.createElement("div");
+    const a = {
+      id: "f1",
+      name: "M",
+      role: "creator",
+      members: 1,
+      invite: { code: "c", owner: "o" },
+    };
+    const status = { name: "Nils", members: [], folder: { ...a } };
+    render(
+      scopeEmptyState({ folders: [a], status, photos: [] } as never, {} as never, a as never),
+      host,
+    );
+    expect(host.querySelector("h2")?.textContent).toBe("No photos in this album yet.");
+    expect(host.querySelector("p")?.textContent).toBe(copy("gallery.add_the_first_one_with"));
+    expect([...host.querySelectorAll("p")].map((p) => p.textContent)).toContain(
+      copy("gallery.alone_next_step"),
+    );
+    expect(host.querySelector("[data-invite-hint]")).not.toBeNull();
+  });
+
+  test("two people: the empty state has no invite", () => {
+    const host = document.createElement("div");
+    const a = {
+      id: "f1",
+      name: "M",
+      role: "creator",
+      members: 2,
+      invite: { code: "c", owner: "o" },
+    };
+    const status = { name: "Nils", members: [{ key: "k0" }, { key: "k1" }], folder: { ...a } };
+    render(
+      scopeEmptyState({ folders: [a], status, photos: [] } as never, {} as never, a as never),
+      host,
+    );
+    expect(host.querySelector("[data-invite-hint]")).toBeNull();
+    expect(host.textContent).not.toContain(copy("gallery.alone_next_step"));
   });
 });
 
