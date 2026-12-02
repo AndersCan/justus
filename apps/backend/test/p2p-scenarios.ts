@@ -1102,7 +1102,7 @@ export const scenarios: Scenario[] = [
         () => back.store.folders(),
         (f) => f.folders[0].declinedFriends?.length === 1,
         "the No on the Admin after the re-send",
-        60_000,
+        45_000,
       );
       t.eq(declined.folders[0].declinedFriends, [friendIdentity], "listed as declined");
       t.eq(declined.folders[0].waitingFor, undefined, "nothing waits");
