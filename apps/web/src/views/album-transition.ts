@@ -28,7 +28,12 @@ export function albumSwap(
 ): void {
   const opening = from?.route === "photoAlbums" && to?.route === "photoAlbum";
   const closing = from?.route === "photoAlbum" && to?.route === "photoAlbums";
-  if (!opening && !closing) return apply();
+  if (!opening && !closing) {
+    apply();
+    // Members opens at its top: its header carries More options, and the album's scroll would hide it.
+    if (from?.route === "photoAlbum" && to?.route === "album") window.scrollTo(0, 0);
+    return;
+  }
   if (opening) gridY = window.scrollY;
   const id = opening ? to.params.id : from.params.id;
   const land = () => {
