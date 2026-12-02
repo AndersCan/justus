@@ -1,6 +1,5 @@
 import { html, nothing } from "lit-html";
 import { repeat } from "lit-html/directives/repeat.js";
-import type { SyncMember } from "@justus/core";
 import { memberColor } from "../utils/palette";
 import { gridMotion } from "./grid-motion";
 
@@ -8,26 +7,29 @@ function dotClass(fill: string | undefined): string {
   return fill === undefined ? "ui-presence-dot-none" : "ui-presence-dot";
 }
 
-/** The album's members as coloured dots, kept by member so a join or removal animates only that dot. */
-export function presenceDots(members: readonly SyncMember[], albumId: string) {
+/** People as a coloured dot and a name each, kept by person so a join or removal animates only theirs. */
+export function presenceDots(
+  people: readonly { key: string; name: string; color?: number }[],
+  albumId: string,
+) {
   return html`<span
-    class="ui-presence-dots"
-    aria-hidden="true"
+    class="contents"
     data-presence-dots
-    ${gridMotion({ keys: members.map((m) => m.key), settle: albumId })}
+    ${gridMotion({ keys: people.map((m) => m.key), settle: albumId })}
   >
     ${repeat(
-      members,
+      people,
       (m) => m.key,
       (m) => {
         const fill = memberColor(m.color);
-        return html`<span class="inline-flex" data-motion-key=${m.key}
+        return html`<span class="inline-flex min-w-0 max-w-full items-center gap-1.5" data-motion-key=${m.key}
           ><span
-            class=${dotClass(fill)}
+            class="${dotClass(fill)} shrink-0"
             style=${fill === undefined ? nothing : `background:${fill};`}
-            title="${m.name}"
+            aria-hidden="true"
           ></span
-        ></span>`;
+          ><span class="truncate">${m.name}</span></span
+        >`;
       },
     )}
   </span>`;

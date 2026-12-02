@@ -45,6 +45,7 @@ import {
 } from "../utils/photo-scope";
 import { gridMotion } from "./grid-motion";
 import { presenceDots } from "./presence-dots";
+import { clashFriend, shownName } from "../utils/people";
 import { errorBanner } from "./error-banner";
 import { startAlbum } from "./start-album";
 import { batchSummary, imageFiles, planAdd } from "../utils/add-photos";
@@ -514,6 +515,8 @@ export function scopePhotos(
   });
 }
 
+const NAMED_AT_MOST = 4;
+
 export function presenceStrip(
   status: SyncStatus,
   lastSync: number | null,
@@ -521,7 +524,6 @@ export function presenceStrip(
   clock: PresenceClock,
 ) {
   const alone = status.members.length <= 1;
-  const others = status.members.length - 1;
   // Members first, self at index 0 (always "connected" to itself).
   const connected = status.members
     .slice(1)
@@ -549,11 +551,37 @@ export function presenceStrip(
         <span class="${dotClass} ${dotPulse}"></span>
         ${dotLabel}
       </span>
-      ${others > 0 ? html`<span>${t("gallery.shared_with_other", { others })}</span>` : null}
       ${lastSync ? html`<span class="text-xs">${t("gallery.updated", { when: formatRelative(lastSync) })}</span>` : null}
-      ${presenceDots(status.members, status.folder.id)}
     </div>
   `;
+}
+
+/** "With Ben, Cy": the other people in the album, each beside their colour. Named as Members names them. */
+export function whoIsIn(status: SyncStatus, friends: Readonly<Record<string, string>>) {
+  const others = status.members.slice(1);
+  if (others.length === 0) return undefined;
+  const named = others.length > NAMED_AT_MOST ? others.slice(0, NAMED_AT_MOST - 1) : others;
+  const more = others.length - named.length;
+  const shown = named.map((m, index) => {
+    const name = shownName(m, friends);
+    const friend = m.identity !== undefined && friends[m.identity] !== undefined;
+    const clash = friend ? undefined : clashFriend(name, friends);
+    const label = clash === undefined ? name : copy("album.not_your_friend", { clash });
+    const separator = index < named.length - 1 || more > 0 ? ", " : "";
+    return {
+      key: m.key,
+      color: m.color,
+      name: `${label}${separator}`,
+    };
+  });
+  const moreText = more > 0 ? t("invite.more", { count: more }) : nothing;
+  return html`<p
+    class="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted"
+    data-who-is-in
+  >
+    ${t("gallery.with")} ${presenceDots(shown, status.folder.id)}
+    ${moreText}
+  </p>`;
 }
 
 function emptyState(title: string, body: string, actions: unknown) {
@@ -677,6 +705,7 @@ export function albumAddRow(page: PhotosPage, album: FolderSummary) {
   const inviteHere =
     others <= 0 &&
     status !== undefined &&
+    status.members.length <= 1 &&
     status.folder.role === "creator" &&
     status.folder.invite !== undefined;
   const row = html`<div class="flex flex-wrap items-center gap-x-3 gap-y-1.5">
@@ -688,6 +717,7 @@ export function albumAddRow(page: PhotosPage, album: FolderSummary) {
   const progress = addProgress(page.batch, album);
   if (!inviteHere) return html`${row}${progress}`;
   return html`${row}${progress}
+    <p class="mt-2 text-sm text-muted">${t("gallery.alone_next_step")}</p>
     <div class="mt-2">${inviteRow(status.folder, status.name)}</div>`;
 }
 
@@ -976,7 +1006,7 @@ export function albumHeader(page: PhotosPage, album: FolderSummary) {
             requestLineText(requestRowOf(oldest, friendsActor.snapshot().context.friends), waiting),
           )
         : status
-          ? watch(presenceClockActor, (pc) =>
+          ? html`${watch(presenceClockActor, (pc) =>
               watch(reachActor, (r) =>
                 presenceStrip(
                   status,
@@ -985,7 +1015,8 @@ export function albumHeader(page: PhotosPage, album: FolderSummary) {
                   pc.context,
                 ),
               ),
-            )
+            )}
+            ${watch(friendsActor, (f) => whoIsIn(status, f.context.friends))}`
           : null;
   return html`
     <div class="space-y-2" data-motion-key="section:album">

@@ -1,6 +1,6 @@
 import { defineConfig, presetWind3 } from "unocss";
 import { avatarClass, avatarSizeClass } from "#design/components/avatar.ts";
-import { presenceDotsClass, presenceDotsItemClass } from "#design/components/presence-dots.ts";
+import { presenceDotsItemClass } from "#design/components/presence-dots.ts";
 import { requestCardClass } from "#design/components/request-card.ts";
 import { errorBannerActionClass, errorBannerClass } from "#design/components/error-banner.ts";
 import { iconButtonClass } from "#design/components/icon-button.ts";
@@ -56,7 +56,6 @@ export default defineConfig({
     "ui-avatar-photo": avatarClass({ fill: "photo" }),
     "ui-avatar-md": avatarSizeClass("md"),
     "ui-avatar-lg": avatarSizeClass("lg"),
-    "ui-presence-dots": presenceDotsClass(),
     "ui-presence-dot": presenceDotsItemClass(),
     "ui-presence-dot-none": presenceDotsItemClass("neutral"),
     // White card so the grey secondary buttons show.

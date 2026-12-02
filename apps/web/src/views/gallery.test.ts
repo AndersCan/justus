@@ -401,7 +401,7 @@ describe("albumHeader for a removed album", () => {
   test("shows no connected, shared or updated line once removed", () => {
     const { host, text } = render_({ ...base, notice: { kind: "removed" } });
     expect(text).not.toContain("connected now");
-    expect(text).not.toContain("shared with");
+    expect(host.querySelector("[data-who-is-in]")).toBeNull();
     expect(text).not.toContain("updated");
     expect(host.querySelector("[data-presence-dots]")).toBeNull();
     expect(text).toContain("You're no longer in Trip. You can still see the photos you have.");
@@ -410,7 +410,7 @@ describe("albumHeader for a removed album", () => {
   test("still shows who is connected while in the album", () => {
     const { host, text } = render_(base);
     expect(text).toContain("1 connected now");
-    expect(text).toContain("shared with 1 other");
+    expect(text).toContain("With Anna");
     expect(host.querySelector("[data-presence-dots]")).not.toBeNull();
   });
 });
@@ -501,6 +501,21 @@ describe("albumAddRow invite buttons while the Admin is alone", () => {
     );
     expect(host.querySelector("[data-invite-hint] [data-copy-id]")).not.toBeNull();
     expect(host.querySelector("[data-invite-hint]")?.textContent?.trim()).toBe("");
+    const line = host.querySelector("p");
+    expect(line?.textContent).toBe(copy("gallery.alone_next_step"));
+    expect(host.innerHTML.indexOf("gallery.alone_next_step")).toBeLessThan(
+      host.innerHTML.indexOf("data-invite-hint"),
+    );
+  });
+
+  test("two people in the status, one in the folder list: no line beside the names", () => {
+    const status = {
+      ...statusOf("f1", "creator"),
+      members: [{ key: "k0" }, { key: "k1" }],
+    };
+    const { buttons, host } = row(album("creator", 1), status);
+    expect(buttons).not.toContain("Copy invite link");
+    expect(host.querySelectorAll("p")).toHaveLength(0);
   });
 
   test("with a second person there is no invite button", () => {

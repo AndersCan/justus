@@ -2589,11 +2589,18 @@
     "who": "Everyone, on the Photos tab and inside an album",
     "screen": ""
   },
-  "gallery.shared_with_other": {
-    "text": "shared with {others} other{others?:s}",
+  "gallery.with": {
+    "text": "With",
     "status": "draft",
-    "where": "Photos › text",
-    "who": "Everyone, on the Photos tab and inside an album",
+    "where": "Photos › album › top",
+    "who": "Everyone in an album with other people, in front of their names",
+    "screen": ""
+  },
+  "gallery.alone_next_step": {
+    "text": "A friend who opens your link asks to join, and you let them in. Both phones need Justus open.",
+    "status": "draft",
+    "where": "Album › Photos › above the invite buttons",
+    "who": "The Admin, while nobody else is in the album",
     "screen": ""
   },
   "gallery.updated": {
