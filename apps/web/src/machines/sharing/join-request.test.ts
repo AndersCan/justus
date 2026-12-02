@@ -53,7 +53,7 @@ vi.mock("../folders-machine", () => {
 });
 
 const { join, joinActor, joinViewOf, joinedNow } = await import("./join-request");
-const { joinRequestMachine } = await import("./join-request-machine");
+const { joinRequestMachine, pasteFoundNothing } = await import("./join-request-machine");
 const { foldersActor } = (await import("../folders-machine")) as unknown as {
   foldersActor: { snapshot: () => { context: { folders: unknown[]; asks: unknown[] } } };
 };
@@ -329,6 +329,18 @@ describe("joinViewOf", () => {
     const view = joinViewOf(joinActor.snapshot());
     expect(view.state).toBe("decidingToAsk");
     expect(view.invite).toEqual({ ...INVITE, album: "", ownerName: "", linkAlbum: "Holiday" });
+  });
+
+  test("the paste box's steps show no invite and no error", () => {
+    const fresh = joinRequestMachine.create({
+      clock: VirtualClock(),
+      known: () => ({ kind: "new" }),
+      port: { ask: () => new Promise<[unknown, unknown]>(() => {}) },
+    });
+    fresh.send(pasteFoundNothing.create());
+    const paste = joinViewOf(fresh.snapshot());
+    expect(paste).toMatchObject({ state: "showingHowToCopy", error: "" });
+    expect(paste.invite).toBeNull();
   });
 });
 

@@ -543,11 +543,11 @@ describe("join card", () => {
     const input = host.querySelector<HTMLInputElement>("input[aria-label='Invite link']")!;
     host.querySelector<HTMLButtonElement>("button[aria-label='Paste from clipboard']")!.click();
     await vi.waitFor(() => expect(input.value).toBe("https://x.test/join?i=abc"));
-    expect(host.textContent).not.toContain("Nothing copied yet");
+    expect(host.querySelectorAll("[data-copy-steps] li")).toHaveLength(0);
     vi.unstubAllGlobals();
   });
 
-  test("Paste with nothing copied says so under the box", async () => {
+  test("Paste with nothing copied shows the three copy steps as help, not an error; typing clears them", async () => {
     const readText = vi.fn().mockResolvedValue("  ");
     vi.stubGlobal("navigator", { clipboard: { readText } });
     const host = document.createElement("div");
@@ -556,11 +556,24 @@ describe("join card", () => {
     input.value = "typed";
     host.querySelector<HTMLButtonElement>("button[aria-label='Paste from clipboard']")!.click();
     await vi.waitFor(() =>
-      expect(host.textContent).toContain(
-        "Nothing copied yet. Copy the link from your chat, then tap Paste.",
+      expect(host.querySelector("[data-copy-steps] p")?.textContent).toBe(
+        copy("albums.copy_the_link_first"),
       ),
     );
+    expect(
+      [...host.querySelectorAll("[data-copy-steps] li")].map((li) => li.textContent?.trim()),
+    ).toEqual([
+      copy("albums.in_your_chat_find_your"),
+      copy("albums.press_and_hold_the_message"),
+      copy("albums.come_back_here_and_tap"),
+    ]);
+    expect(host.querySelector("[role=status][data-copy-steps] li")).not.toBeNull();
+    expect(host.querySelector("[role=alert]")).toBeNull();
+    expect(host.querySelector(".text-danger-fg")).toBeNull();
     expect(input.value).toBe("typed");
+    input.value = "h";
+    input.dispatchEvent(new Event("input"));
+    await vi.waitFor(() => expect(host.querySelectorAll("[data-copy-steps] li")).toHaveLength(0));
     vi.unstubAllGlobals();
   });
 

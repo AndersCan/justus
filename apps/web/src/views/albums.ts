@@ -550,6 +550,11 @@ function joinForm(settled: boolean, busy: boolean, rivalsCreate: boolean) {
     const { state, error } = joinViewOf(s);
     const checking = state === "checkingPastedLink";
     const pasting = checking || state === "sendingPastedRequest";
+    const steps = state === "showingHowToCopy" ? copySteps() : nothing;
+    const problem =
+      state === "showingLinkProblem"
+        ? html`<p class="mt-2 text-xs text-danger-fg" role="alert">${error}</p>`
+        : nothing;
     return html`<form
         class="flex flex-col gap-2 sm:flex-row"
         @submit=${(e: SubmitEvent) => {
@@ -605,12 +610,23 @@ function joinForm(settled: boolean, busy: boolean, rivalsCreate: boolean) {
           </button>
         </div>
       </form>
-      ${
-        state === "showingLinkProblem" && error
-          ? html`<p class="mt-2 text-xs text-danger-fg" role="alert">${error}</p>`
-          : null
-      }`;
+      <div role="status" data-copy-steps>
+        ${steps}
+      </div>
+      ${problem}`;
   });
+}
+
+/** Steps for copying the link from the chat, shown under the paste box when nothing is copied yet. Help, not an error. */
+function copySteps() {
+  return html`<div class="mt-2 text-sm text-fg">
+    <p>${t("albums.copy_the_link_first")}</p>
+    <ol class="mt-1 list-decimal space-y-1 ps-5">
+      <li>${t("albums.in_your_chat_find_your")}</li>
+      <li>${t("albums.press_and_hold_the_message")}</li>
+      <li>${t("albums.come_back_here_and_tap")}</li>
+    </ol>
+  </div>`;
 }
 
 /** Empties every paste box once the request is on its way. */

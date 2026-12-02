@@ -10,7 +10,6 @@ import type { JoinInvite, LinkHints } from "../../utils/invite-link";
 import {
   EXPIRED_LINK,
   GARBLED_LINK,
-  NOTHING_COPIED,
   SEND_FAILED,
   joinRequestMachine,
   oldLinkMessage,
@@ -717,6 +716,16 @@ describe("answers with no sheet open", () => {
     expect(error(s)).toBe("");
   });
 
+  test("accepted while the copy steps show opens the album", async () => {
+    const machine = setup();
+    await machine.send("pasteFoundNothing");
+    await machine.send("requestAnswered", accepted);
+    expect({ state: machine.actor.state.name, outputs: machine.outputs }).toEqual({
+      state: "joinedAlbum",
+      outputs: [{ type: "openAlbum", payload: { folderId: "f9" } }],
+    });
+  });
+
   test("an accept names the album it opened", async () => {
     const s = setup();
     await s.send("openLink", { text: LINK });
@@ -897,12 +906,26 @@ describe("the welcome", () => {
 });
 
 describe("pasteFoundNothing", () => {
-  test("says nothing is copied", async () => {
+  test("shows how to copy the link, with no error", async () => {
     const s = setup();
     await s.send("pasteFoundNothing");
-    expect(s.actor.state.name).toBe("showingLinkProblem");
-    expect(error(s)).toBe("Nothing copied yet. Copy the link from your chat, then tap Paste.");
-    expect(NOTHING_COPIED).toBe(error(s));
+    expect(s.actor.state.name).toBe("showingHowToCopy");
+    expect(error(s)).toBe("");
+  });
+
+  test("from a problem line it replaces the problem with the steps", async () => {
+    const sheet = setup();
+    await sheet.send("askWithPastedLink", { text: "hello" });
+    await sheet.send("pasteFoundNothing");
+    expect(sheet.actor.state.name).toBe("showingHowToCopy");
+    expect(error(sheet)).toBe("");
+  });
+
+  test("from the steps it stays on the steps", async () => {
+    const sheet = setup();
+    await sheet.send("pasteFoundNothing");
+    await sheet.send("pasteFoundNothing");
+    expect(sheet.actor.state.name).toBe("showingHowToCopy");
   });
 
   test("is dropped while a question is open", async () => {
@@ -986,11 +1009,42 @@ describe("askWithPastedLink", () => {
     },
   );
 
-  test("empty text says nothing was copied", async () => {
+  test("blank text shows how to copy the link, with no error", async () => {
     const s = setup();
     await s.send("askWithPastedLink", { text: "  " });
-    expect(s.actor.state.name).toBe("showingLinkProblem");
-    expect(error(s)).toBe(NOTHING_COPIED);
+    expect(s.actor.state.name).toBe("showingHowToCopy");
+    expect(error(s)).toBe("");
+  });
+
+  test("a good link after the steps opens the question", async () => {
+    const sheet = setup();
+    await sheet.send("pasteFoundNothing");
+    await sheet.send("openLink", { text: LINK });
+    expect(sheet.actor.state.name).toBe("decidingToAsk");
+  });
+
+  test("a good pasted link after the steps is checked and sent", async () => {
+    const { port, asks, release } = heldPort();
+    const sheet = setup({ port });
+    await sheet.send("pasteFoundNothing");
+    paste(sheet);
+    await tick();
+    expect(sheet.actor.state.name).toBe("checkingPastedLink");
+    release.check();
+    await tick();
+    release.send();
+    await tick();
+    expect({ state: sheet.actor.state.name, asks }).toEqual({
+      state: "waitingForAdminToAccept",
+      asks: [UNNAMED],
+    });
+  });
+
+  test("typing after the steps clears them", async () => {
+    const sheet = setup();
+    await sheet.send("pasteFoundNothing");
+    await sheet.send("linkEdited");
+    expect(sheet.actor.state.name).toBe("noInviteOpen");
   });
 
   test("text that is not a link says so", async () => {
@@ -1196,7 +1250,7 @@ test("Joe taps Paste with nothing copied", async () => {
   const actor = await drive(async (send) => {
     await send("pasteFoundNothing");
   });
-  expect(actor.state.name).toBe("showingLinkProblem");
+  expect(actor.state.name).toBe("showingHowToCopy");
 });
 
 test("Maya: asks and is declined", async () => {

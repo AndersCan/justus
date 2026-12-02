@@ -269,7 +269,7 @@
     },
     {
       "name": "Joe taps Paste with nothing copied",
-      "end": "showingLinkProblem",
+      "end": "showingHowToCopy",
       "steps": [
         {
           "kind": "event",
