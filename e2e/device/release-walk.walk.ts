@@ -547,10 +547,10 @@ test("Ben joins Ada's album from her invite link on the release build", async ({
     });
     await step(16, async () => {
       cyPage = await browser.newPage({ baseURL: "http://127.0.0.1:8090" });
-      stopWatch.cy = watchAnnounced(cyPage);
       await skipIntro([cyPage]);
       await setName(cyPage, "Cy");
       await askToJoin(cyPage, summerLink, SUMMER);
+      stopWatch.cy = watchAnnounced(cyPage);
       // Cy's three words are read here and never printed.
       const threeWords = cyPage
         .getByRole("dialog", { name: pattern("invite.waiting_for_to_let_you_in") })
