@@ -19,6 +19,19 @@ export function holdOffer(offers: OfferSummary[], incoming: OfferSummary): Offer
   return [...rest.filter((o) => !drop.has(o)), incoming];
 }
 
+/** An invite this phone declined; kept until the Admin's phone confirms it. */
+export type DeclinedOffer = { code: string; owner: string };
+
+/** `list` with `incoming` last; the same code and owner is replaced, and at most MAX_OFFERS_PER_SENDER stay per owner, oldest first out. */
+export function holdDeclined(list: DeclinedOffer[], incoming: DeclinedOffer): DeclinedOffer[] {
+  const rest = list.filter((d) => !(d.code === incoming.code && d.owner === incoming.owner));
+  const fromOwner = rest.filter((d) => d.owner === incoming.owner);
+  const drop = new Set(
+    fromOwner.slice(0, Math.max(0, fromOwner.length - MAX_OFFERS_PER_SENDER + 1)),
+  );
+  return [...rest.filter((d) => !drop.has(d)), incoming];
+}
+
 /** The people an invite to `recipient` names: everyone on the album's lists but
  * the Admin and `recipient`, earliest first. A key on both lists counts once, as
  * its first entry. Undefined when nobody else is in. */
@@ -66,6 +79,30 @@ export function holdOwed(owed: OwedOffers | undefined, identity: string, now: nu
   const next: OwedOffers = { ...owed, [identity]: now };
   const byAge = Object.entries(next).sort((a, b) => a[1] - b[1]);
   return Object.fromEntries(byAge.slice(Math.max(0, byAge.length - MAX_OWED_PER_ALBUM)));
+}
+
+export interface DeclinedFriendOptions {
+  identity: string;
+}
+
+/** `declined` with `identity` last (moved there if listed); past MAX_OWED_PER_ALBUM the oldest go. */
+export function holdDeclinedFriend(
+  declined: string[] | undefined,
+  options: DeclinedFriendOptions,
+): string[] {
+  const { identity } = options;
+  const next = [...(declined ?? []).filter((d) => d !== identity), identity];
+  return next.slice(Math.max(0, next.length - MAX_OWED_PER_ALBUM));
+}
+
+/** `declined` without `identity`; undefined when none are left. */
+export function withoutDeclinedFriend(
+  declined: string[] | undefined,
+  options: DeclinedFriendOptions,
+): string[] | undefined {
+  const { identity } = options;
+  const left = (declined ?? []).filter((d) => d !== identity);
+  return left.length > 0 ? left : undefined;
 }
 
 /** The roles of friends still invited or waiting; `undefined` when none are left. */

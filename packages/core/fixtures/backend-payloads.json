@@ -829,6 +829,113 @@
         "activeFolderId": "",
         "asks": [],
         "offers": []
+      },
+      {
+        "folders": [
+          {
+            "id": "mx5rmisw-ef4880c2",
+            "name": "Contract",
+            "role": "creator",
+            "pending": false,
+            "shareKey": "0505050505050505050505050505050505050505050505050505050505050505",
+            "driveKey": "0505050505050505050505050505050505050505050505050505050505050505",
+            "members": 3,
+            "addedAt": 1700000000000,
+            "identities": [
+              {
+                "key": "0909090909090909090909090909090909090909090909090909090909090909",
+                "identity": "0707070707070707070707070707070707070707070707070707070707070707"
+              }
+            ],
+            "invite": {
+              "code": "0606060606060606060606060606060606060606060606060606060606060606",
+              "owner": "0303030303030303030303030303030303030303030303030303030303030303",
+              "links": [
+                {
+                  "madeAt": 1700000000000,
+                  "endsAt": 1700000000000
+                }
+              ]
+            }
+          },
+          {
+            "id": "mx5rmkm0-0ca11b94",
+            "name": "Declined",
+            "role": "creator",
+            "pending": false,
+            "shareKey": "0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a",
+            "driveKey": "0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a",
+            "members": 1,
+            "addedAt": 1700000000000,
+            "declinedFriends": ["0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b"],
+            "invite": {
+              "code": "0808080808080808080808080808080808080808080808080808080808080808",
+              "owner": "0303030303030303030303030303030303030303030303030303030303030303",
+              "links": []
+            }
+          }
+        ],
+        "archived": [],
+        "deleted": [],
+        "activeFolderId": "mx5rmkm0-0ca11b94",
+        "asks": [],
+        "offers": []
+      },
+      {
+        "folders": [
+          {
+            "id": "mx5rmisw-ef4880c2",
+            "name": "Contract",
+            "role": "creator",
+            "pending": false,
+            "shareKey": "0505050505050505050505050505050505050505050505050505050505050505",
+            "driveKey": "0505050505050505050505050505050505050505050505050505050505050505",
+            "members": 3,
+            "addedAt": 1700000000000,
+            "identities": [
+              {
+                "key": "0909090909090909090909090909090909090909090909090909090909090909",
+                "identity": "0707070707070707070707070707070707070707070707070707070707070707"
+              }
+            ],
+            "invite": {
+              "code": "0606060606060606060606060606060606060606060606060606060606060606",
+              "owner": "0303030303030303030303030303030303030303030303030303030303030303",
+              "links": [
+                {
+                  "madeAt": 1700000000000,
+                  "endsAt": 1700000000000
+                }
+              ]
+            }
+          },
+          {
+            "id": "mx5rmkm0-0ca11b94",
+            "name": "Declined",
+            "role": "creator",
+            "pending": false,
+            "shareKey": "0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a",
+            "driveKey": "0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a",
+            "members": 1,
+            "addedAt": 1700000000000,
+            "invitedFriends": [
+              {
+                "identity": "0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b",
+                "role": "member"
+              }
+            ],
+            "invite": {
+              "code": "0808080808080808080808080808080808080808080808080808080808080808",
+              "owner": "0303030303030303030303030303030303030303030303030303030303030303",
+              "links": []
+            }
+          }
+        ],
+        "archived": [],
+        "deleted": [],
+        "activeFolderId": "mx5rmkm0-0ca11b94",
+        "asks": [],
+        "offers": []
       }
     ],
     "photos.createFolder": [
@@ -1444,6 +1551,16 @@
           "status": "waiting",
           "checkCode": "ancient wasp clerk"
         }
+      }
+    ],
+    "photos.declineOffer": [
+      {
+        "ok": true
+      }
+    ],
+    "photos.clearDeclinedFriend": [
+      {
+        "ok": true
       }
     ],
     "photos.takeBackOffer": [

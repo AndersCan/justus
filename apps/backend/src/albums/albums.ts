@@ -84,6 +84,7 @@ export type AlbumSummarySource = {
     offerOwed?: OwedOffers;
     invited?: string[];
     invitedRoles?: Record<string, "reader" | "member">;
+    declinedFriends?: string[];
     earlier?: Array<{ key: string; name: string }>;
     adminChain?: string[];
     moving?: Record<string, { key: string }>;
@@ -193,6 +194,9 @@ export function albumSummary(
         }
       : {}),
     ...(invitedFriends.length > 0 ? { invitedFriends } : {}),
+    ...(role === "creator" && record.declinedFriends?.length
+      ? { declinedFriends: [...record.declinedFriends] }
+      : {}),
     ...(identities.length > 0 ? { identities } : {}),
     ...(record.invite
       ? {

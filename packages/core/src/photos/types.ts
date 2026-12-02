@@ -166,6 +166,8 @@ export type FolderSummary = {
   waitingFor?: string[];
   /** Admin only: friends invited to this album who have not joined; the ones whose phone has not taken the invite yet come first. */
   invitedFriends?: InvitedFriend[];
+  /** Admin only: identity keys of friends who declined an invite to this album, oldest first, until the Admin clears them or invites them again. Unset when none. */
+  declinedFriends?: string[];
   /** Everyone else in the album whose identity this phone has read: their key in the album and their identity key, the one friends are saved under. This phone and people not read yet are left out. Unset when none. */
   identities?: { key: string; identity: string }[];
 };

@@ -121,6 +121,8 @@ export function createPhotosPlugin(deps: { store: PhotoStore; checkContract?: bo
       saveInviteLink: async (args) => deps.store.saveInviteLink(args.folderId, args.expiresAt),
       endInviteLink: async (args) => deps.store.endInviteLink(args.folderId, args.endsAt),
       takeBackOffer: async (args) => deps.store.takeBackOffer(args.folderId, args.identity),
+      declineOffer: (args) => deps.store.declineOffer(args.code, args.owner),
+      clearDeclinedFriend: (args) => deps.store.clearDeclinedFriend(args.folderId, args.identity),
       offerAlbum: async (args) => deps.store.offerAlbum(args.folderId, args.identity, args.role),
       joinOffer: async (args) => deps.store.joinOffer(args.code, args.owner),
       archiveAlbum: async (args) => deps.store.archiveAlbum(args.folderId),

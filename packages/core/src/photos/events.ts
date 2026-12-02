@@ -203,6 +203,18 @@ export const photoSpecs = {
     args: {} as { folderId: string; identity: string },
     result: {} as { ok: boolean },
   },
+  declineOffer: {
+    pluginId: "justus.photos",
+    name: "photos.declineOffer",
+    args: {} as { code: string; owner: string },
+    result: {} as { ok: boolean },
+  },
+  clearDeclinedFriend: {
+    pluginId: "justus.photos",
+    name: "photos.clearDeclinedFriend",
+    args: {} as { folderId: string; identity: string },
+    result: {} as { ok: boolean },
+  },
   joinOffer: {
     pluginId: "justus.photos",
     name: "photos.joinOffer",
@@ -512,6 +524,27 @@ export const photoEvents = {
         role === undefined ? { folderId, identity } : { folderId, identity, role },
         null,
         PHOTOS_OFFER_TIMEOUT_MS,
+      );
+    },
+    declineOffer(
+      code: string,
+      owner: string,
+    ): InvokeEnvelope<"photos.declineOffer", { code: string; owner: string }, { ok: boolean }> {
+      return invokeEvent(photoSpecs.declineOffer, { code, owner }, null, PHOTOS_SHORT_TIMEOUT_MS);
+    },
+    clearDeclinedFriend(
+      folderId: string,
+      identity: string,
+    ): InvokeEnvelope<
+      "photos.clearDeclinedFriend",
+      { folderId: string; identity: string },
+      { ok: boolean }
+    > {
+      return invokeEvent(
+        photoSpecs.clearDeclinedFriend,
+        { folderId, identity },
+        null,
+        PHOTOS_SHORT_TIMEOUT_MS,
       );
     },
     takeBackOffer(

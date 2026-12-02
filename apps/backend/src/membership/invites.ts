@@ -173,15 +173,15 @@ export async function offerAlbumTo(
   options: {
     identity: string;
     offer: Omit<Extract<FriendMessage, { kind: "offer" }>, "kind" | "move">;
-    reply: Promise<"seen" | "refused">;
+    reply: Promise<"seen" | "refused" | "declined">;
     reachMs: number;
     resendMs: number;
     isClosed: () => boolean;
   },
-): Promise<InviteResult<"seen">> {
+): Promise<InviteResult<"seen" | "declined">> {
   const { identity, offer, reply, resendMs, isClosed } = options;
   const deadline = Date.now() + options.reachMs;
-  let got: "seen" | "refused" | undefined;
+  let got: "seen" | "refused" | "declined" | undefined;
   void reply.then((r) => (got = r));
   while (!got && !isClosed() && Date.now() < deadline) {
     await tellIdentity(ports, {
@@ -202,6 +202,7 @@ export async function offerAlbumTo(
     }
   }
   if (got === "seen") return [null, "seen"];
+  if (got === "declined") return [null, "declined"];
   if (got === "refused")
     return [{ kind: "refused", message: "The friend's phone turned the invite down" }, null];
   return [{ kind: "unreachable", message: "The friend's phone did not answer" }, null];
