@@ -34,6 +34,8 @@ import { copy, t } from "../copy/copy";
 /** Full-screen photo detail. The open photo lives in the lightbox machine. */
 
 export function openLightbox(photo: Photo, within?: Photo[]): void {
+  // DIAG(#2328): release-walk step 8 taps a tile; no lightbox opens on Ben's phone. Remove once the cause is fixed.
+  console.debug(`[diag] lightbox open ${photo.name}`);
   photoSwap(photoKey(photo), "open", () =>
     lightboxActor.send(lightboxEvents.opened.create({ photo, within })),
   );
