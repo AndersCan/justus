@@ -566,6 +566,10 @@ export type FriendMessage =
   | { kind: "offerRefused"; code: string }
   | { kind: "offerWithdrawn"; code: string }
   | { kind: "offerTaken"; code: string }
+  /** The friend declined the invite with this code (sent when it is declined, and again for each invite re-sent with it). */
+  | { kind: "offerDeclined"; code: string }
+  /** The Admin's phone handled `offerDeclined`; the friend can stop answering that code. */
+  | { kind: "offerDeclinedSeen"; code: string }
   /** The sender deleted its copy (it was removed, or the Admin deleted the album) of the album whose key (the old one, after a Remove) has this discovery key. */
   | { kind: "copyDeleted"; album: string }
   /** The Admin's phone handled `copyDeleted` for `album`; the sender can stop telling it. */
@@ -615,6 +619,25 @@ export function isFriendMessageShape(value: unknown): boolean {
   return isTextJSON(value) && typeof value.kind === "string";
 }
 
+type CodeOnlyKind =
+  | "offerSeen"
+  | "offerRefused"
+  | "offerWithdrawn"
+  | "offerTaken"
+  | "offerDeclined"
+  | "offerDeclinedSeen";
+
+function isCodeOnlyKind(kind: unknown): kind is CodeOnlyKind {
+  return (
+    kind === "offerSeen" ||
+    kind === "offerRefused" ||
+    kind === "offerWithdrawn" ||
+    kind === "offerTaken" ||
+    kind === "offerDeclined" ||
+    kind === "offerDeclinedSeen"
+  );
+}
+
 /** A friend message off the wire, or undefined when it is malformed. */
 export function parseFriendMessage(value: unknown): FriendMessage | undefined {
   if (!isTextJSON(value)) return undefined;
@@ -650,14 +673,7 @@ export function parseFriendMessage(value: unknown): FriendMessage | undefined {
     const move = parseMove(value.move);
     return move ? { ...base, move } : undefined;
   }
-  if (
-    kind === "offerSeen" ||
-    kind === "offerRefused" ||
-    kind === "offerWithdrawn" ||
-    kind === "offerTaken"
-  ) {
-    return { kind, code };
-  }
+  if (isCodeOnlyKind(kind)) return { kind, code };
   return undefined;
 }
 

@@ -246,6 +246,25 @@ describe("backend -> web contract, from real backend output", () => {
       (r: any) => r.folders.length === 1 && !r.folders[0].pending,
       "the asker in the album",
     );
+    // The asker declines a second invite, and the Admin clears it.
+    const askerIdentity = (asker.store.debugState() as { identityDrive: string }).identityDrive;
+    const second = await a("photos.createFolder", { name: "Declined" });
+    await a("photos.offerAlbum", { folderId: second.folder.id, identity: askerIdentity });
+    const second_offers = await eventually(
+      () => c("photos.folders"),
+      (r: any) => r.offers.length === 1,
+      "the second invite on the asker",
+    );
+    await c("photos.declineOffer", {
+      code: second_offers.offers[0].code,
+      owner: second_offers.offers[0].owner,
+    });
+    await eventually(
+      () => a("photos.folders"),
+      (r: any) => r.folders.some((f: any) => f.declinedFriends?.length === 1),
+      "the declined friend on the Admin",
+    );
+    await a("photos.clearDeclinedFriend", { folderId: second.folder.id, identity: askerIdentity });
     // The Admin invites a friend who is away, then takes the invite back.
     const away = "ab".repeat(32);
     await a("photos.offerAlbum", { folderId: folder.id, identity: away });

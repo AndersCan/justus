@@ -202,14 +202,18 @@ import { listedPeople, nextWhoJoined, type JoinedPerson } from "./membership/who
 import { createP2pLog, errText, short, type P2pLogSink } from "./p2p-log";
 import {
   dropOwed,
-  keepInvitedRoles,
+  type DeclinedOffer,
+  holdDeclined,
+  holdDeclinedFriend,
   holdOffer,
+  keepInvitedRoles,
   offerOthers,
   holdOwed,
   liveOwed,
   mayShowOfferFrom,
   OFFER_REACH_MS,
   OFFER_RESEND_MS,
+  withoutDeclinedFriend,
   type OwedOffers,
 } from "./membership/offers";
 
@@ -300,6 +304,8 @@ type PersistedState = {
   asks: AskRecord[];
   /** Invites friends sent to this phone, not answered yet. */
   offers: OfferSummary[];
+  /** Invites this phone declined, until the Admin's phone confirms it heard. */
+  declinedOffers: DeclinedOffer[];
   /** Albums that left this phone's list, kept for what still has to be done or shown. */
   gone: GoneRecord[];
   /** Set once an old album is found on the identity drive; unset after its older versions are
@@ -425,6 +431,8 @@ type FolderRecord = {
   offerOwed?: OwedOffers;
   /** Creator only: the role each friend with an open or waiting invite gets on Join. Missing = Collaborator (invites from before this field). */
   invitedRoles?: Record<string, "reader" | "member">;
+  /** Creator only: friends who declined an invite to this album, oldest first, until the Admin clears them or invites them again. */
+  declinedFriends?: string[];
   /** Corestore namespace of this device's drive in the album. Defaults to
    * `member/<shareKey>`; an album joined through an ask keeps `ask/<code>`. */
   selfNs?: string;
@@ -613,6 +621,10 @@ export interface PhotoStore {
   ): Promise<EitherResult<{ ok: boolean; waiting?: boolean }>>;
   /** Admin only: takes back the invite sent to one friend. Their phone is told once; if it is off, a Join later is an ordinary ask the Admin answers. */
   takeBackOffer(folderId: string, identity: string): Promise<EitherResult<{ ok: boolean }>>;
+  /** Friend: turns down a held friend invite. The row goes now and the Admin's phone is told; OFFER_GONE when no such invite is held. */
+  declineOffer(code: string, owner: string): Promise<EitherResult<{ ok: boolean }>>;
+  /** Admin: takes a friend off the album's declined list. ok when they are not on it. */
+  clearDeclinedFriend(folderId: string, identity: string): Promise<EitherResult<{ ok: boolean }>>;
   /** Friend only: taps Join on a held invite. Files the ask and tells the Admin's phone, which accepts with no Accept step. */
   joinOffer(code: string, owner: string): Promise<EitherResult<{ ask: AskSummary }>>;
   /** Hides the album on this phone only; it keeps syncing. */
@@ -1030,6 +1042,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
           activeFolderId,
           asks: loadAsks(parsed.asks),
           offers: loadOffers(parsed.offers),
+          declinedOffers: loadDeclinedOffers(parsed.declinedOffers),
           gone: loadGone(parsed.gone),
           ...(parsed.identityClearPending === true ? { identityClearPending: true as const } : {}),
         };
@@ -1043,6 +1056,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       activeFolderId: null,
       asks: [],
       offers: [],
+      declinedOffers: [],
       gone: [],
     };
   }
@@ -1140,6 +1154,12 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
         if (isHexKey(id) && (r === "reader" || r === "member")) roles[id] = r;
       }
       if (Object.keys(roles).length > 0) out.invitedRoles = roles;
+    }
+    if (Array.isArray(f.declinedFriends)) {
+      const declined = f.declinedFriends.filter(
+        (key: unknown): key is string => typeof key === "string" && isHexKey(key),
+      );
+      if (declined.length > 0) out.declinedFriends = declined;
     }
     if (typeof f.selfNs === "string" && f.selfNs) out.selfNs = f.selfNs;
     if (Array.isArray(f.formerSelf)) {
@@ -1360,6 +1380,18 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
         ownerName: peerName(o.ownerName, DEFAULT_ASK_OWNER),
         ...withOthers(parseOthers(o.others)),
       });
+    }
+    return out;
+  }
+
+  function loadDeclinedOffers(raw: unknown): DeclinedOffer[] {
+    if (!Array.isArray(raw)) return [];
+    let out: DeclinedOffer[] = [];
+    for (const entry of raw) {
+      if (!isTextJSON(entry)) continue;
+      if (typeof entry.code !== "string" || !isHexKey(entry.code)) continue;
+      if (typeof entry.owner !== "string" || !isHexKey(entry.owner)) continue;
+      out = holdDeclined(out, { code: entry.code, owner: entry.owner });
     }
     return out;
   }
@@ -5683,7 +5715,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
   }
 
   /** An Admin waiting for a friend's phone to answer an invite, by `identity:code`. */
-  const offerWaiters = new Map<string, (reply: "seen" | "refused") => void>();
+  const offerWaiters = new Map<string, (reply: "seen" | "refused" | "declined") => void>();
   const invitePorts: InvitePorts = {
     connections: () => Array.from(conns, ([conn, c]) => ({ conn, identity: c.identityKey })),
     provenIdentity: (conn, { timeoutMs }) => withTimeout(verifiedIdentity(conn), timeoutMs),
@@ -5704,6 +5736,18 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       if (message.kind === "offerSeen") moveSeen.add(key);
       settleOwed(sender, message.code, message.kind === "offerSeen");
       offerWaiters.get(key)?.(message.kind === "offerSeen" ? "seen" : "refused");
+      return;
+    }
+    if (message.kind === "offerDeclined") {
+      await onOfferDeclined({ connId, sender, code: message.code });
+      return;
+    }
+    if (message.kind === "offerDeclinedSeen") {
+      const before = state.declinedOffers.length;
+      state.declinedOffers = state.declinedOffers.filter(
+        (d) => !(d.code === message.code && d.owner === sender),
+      );
+      if (state.declinedOffers.length !== before) saveState();
       return;
     }
     if (message.kind === "offerWithdrawn") {
@@ -6738,6 +6782,55 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     }
   }
 
+  interface DeclinedNoOptions {
+    connId: number;
+    sender: string;
+    code: string;
+  }
+
+  /** Admin: a friend's phone says it declined the invite with `code`. Moves the friend from the open invites to the declined list, and always answers so the friend can stop. */
+  async function onOfferDeclined(options: DeclinedNoOptions) {
+    const { connId, sender, code } = options;
+    // Answered only once the albums are loaded, so a No at start-up is not lost.
+    await readyPromise;
+    const key = `${sender}:${code}`;
+    let changed: string | undefined;
+    for (const runtime of runtimes.values()) {
+      const { record } = runtime;
+      const holdsInvite =
+        record.role === "creator" &&
+        !record.handover?.written &&
+        (record.invite?.code === code || record.heldAsks?.[sender] === code) &&
+        (record.invited?.includes(sender) ||
+          Boolean(record.offerOwed?.[sender]) ||
+          offerWaiters.has(key));
+      if (!holdsInvite) continue;
+      for (const target of [record, state.folders.find((f) => f.id === record.id)]) {
+        if (!target) continue;
+        const left = (target.invited ?? []).filter((i) => i !== sender);
+        target.invited = left.length > 0 ? left : undefined;
+        target.offerOwed = dropOwed(target.offerOwed, sender);
+        target.heldAsks = withoutHeld(target.heldAsks, [sender]);
+        target.invitedRoles = keepInvitedRoles(
+          target.invitedRoles,
+          target.invited,
+          target.offerOwed,
+        );
+        target.declinedFriends = holdDeclinedFriend(target.declinedFriends, { identity: sender });
+      }
+      changed = record.id;
+    }
+    if (changed === undefined) {
+      log("offer.declined.ignored", { friend: short(sender) });
+    } else {
+      saveState();
+      log("offer.declined", { friend: short(sender), folder: short(changed) });
+      deps.onChanged({ cause: "offer", folderId: changed });
+    }
+    offerWaiters.get(key)?.("declined");
+    network.sendAnswer(connId, { kind: "offerDeclinedSeen", code });
+  }
+
   /** The friend side of an invite: show it, or turn it down when the sender is a stranger. */
   function receiveOffer(
     connId: number,
@@ -6762,6 +6855,10 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     if (!mayShowOfferFrom(sender, known)) {
       log("offer.refused", { sender: short(sender), code: short(offer.code) });
       network.sendAnswer(connId, { kind: "offerRefused", code: offer.code });
+      return;
+    }
+    if (state.declinedOffers.some((d) => d.code === offer.code && d.owner === sender)) {
+      network.sendAnswer(connId, { kind: "offerDeclined", code: offer.code });
       return;
     }
     const alreadyIn = state.folders.some(
@@ -7638,9 +7735,11 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       const key = `${identity}:${invite.code}`;
       if (offerWaiters.has(key))
         return err(PhotoError.OFFER_PENDING, "This invite is already waiting for that friend");
-      const reply = new Promise<"seen" | "refused">((resolve) => offerWaiters.set(key, resolve));
+      const reply = new Promise<"seen" | "refused" | "declined">((resolve) =>
+        offerWaiters.set(key, resolve),
+      );
       try {
-        const [offerErr] = await offerAlbumTo(invitePorts, {
+        const [offerErr, offerResult] = await offerAlbumTo(invitePorts, {
           identity,
           offer: {
             code: invite.code,
@@ -7660,6 +7759,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
             if (!target) continue;
             target.offerOwed = holdOwed(target.offerOwed, identity, now);
             target.invitedRoles = { ...target.invitedRoles, [identity]: role };
+            target.declinedFriends = withoutDeclinedFriend(target.declinedFriends, { identity });
           }
           saveState();
           log("offer.owed", { friend: short(identity), folder: short(folderId) });
@@ -7668,6 +7768,8 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
           return ok({ ok: true, waiting: true });
         }
         if (offerErr) return err(PhotoError.FRIEND_UNREACHABLE, offerErr.message);
+        // The friend's phone declined it again: the lists stay as the decline left them.
+        if (offerResult === "declined") return ok({ ok: true });
         for (const target of [rt.record, state.folders.find((f) => f.id === folderId)]) {
           if (!target) continue;
           target.offerOwed = dropOwed(target.offerOwed, identity);
@@ -7675,6 +7777,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
             target.invited = [...(target.invited ?? []), identity];
           }
           target.invitedRoles = { ...target.invitedRoles, [identity]: role };
+          target.declinedFriends = withoutDeclinedFriend(target.declinedFriends, { identity });
         }
         saveState();
         deps.onChanged({ cause: "offer", folderId });
@@ -7719,6 +7822,46 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
         message: { kind: "offerWithdrawn", code: cardCode },
         timeoutMs: 2_000,
       }).catch(answerErr("takeBack"));
+      return ok({ ok: true });
+    },
+
+    async declineOffer(code, owner) {
+      await readyPromise;
+      const held = state.offers.find((o) => o.code === code && o.owner === owner);
+      if (!held) return err(PhotoError.OFFER_GONE, "This invite was taken back");
+      state.offers = state.offers.filter((o) => o !== held);
+      const waiting = state.asks.some(
+        (a) => a.code === code && a.owner === owner && a.status === "waiting",
+      );
+      // A Join that timed out: without this the ask keeps going and the Admin gets a join request.
+      if (waiting) await store.cancelAsk(code);
+      state.declinedOffers = holdDeclined(state.declinedOffers, { code, owner });
+      saveState();
+      deps.onChanged({ cause: "offer" });
+      void tellIdentity(invitePorts, {
+        identity: owner,
+        message: { kind: "offerDeclined", code },
+        timeoutMs: 2_000,
+      }).catch(answerErr("offerDeclined"));
+      return ok({ ok: true });
+    },
+
+    async clearDeclinedFriend(folderId, identity) {
+      await readyPromise;
+      const runtime = runtimes.get(folderId);
+      if (!runtime) return err(PhotoError.FOLDER_NOT_FOUND, `No album ${folderId}`);
+      if (runtime.record.role !== "creator") {
+        return err(PhotoError.NOT_CREATOR, "Only the creator can clear a declined invite");
+      }
+      if (!runtime.record.declinedFriends?.includes(identity)) {
+        return ok({ ok: true });
+      }
+      for (const target of [runtime.record, state.folders.find((f) => f.id === folderId)]) {
+        if (!target) continue;
+        target.declinedFriends = withoutDeclinedFriend(target.declinedFriends, { identity });
+      }
+      saveState();
+      deps.onChanged({ cause: "offer", folderId });
       return ok({ ok: true });
     },
 
@@ -8246,6 +8389,8 @@ function updateRequiredStore(inner: PhotoStore): PhotoStore {
     endInviteLink: refuse,
     offerAlbum: refuse,
     takeBackOffer: refuse,
+    declineOffer: refuse,
+    clearDeclinedFriend: refuse,
     joinOffer: refuse,
     archiveAlbum: refuse,
     restoreAlbum: refuse,

@@ -1037,6 +1037,80 @@ export const scenarios: Scenario[] = [
     },
   },
   {
+    name: "friend: Ben declines an invite and Ada's album lists him as declined",
+    async run(net, t) {
+      const { admin, friend, folderId, friendIdentity } = await friendSetup(net, true);
+      t.noErr(await admin.store.offerAlbum(folderId, friendIdentity), "offerAlbum");
+      const held = await eventually(
+        () => friend.store.folders(),
+        (f) => f.offers.length === 1,
+        "the invite on the friend",
+      );
+      const { code, owner } = held.offers[0];
+      t.noErr(await friend.store.declineOffer(code, owner), "declineOffer");
+      t.eq((await friend.store.folders()).offers, [], "the row goes at once");
+      const declined = await eventually(
+        () => admin.store.folders(),
+        (f) => f.folders[0].declinedFriends?.length === 1,
+        "the declined friend on the Admin",
+      );
+      t.eq(declined.folders[0].declinedFriends, [friendIdentity], "listed as declined");
+      t.eq(declined.folders[0].invitedFriends, undefined, "no longer invited");
+      t.noErr(await admin.store.clearDeclinedFriend(folderId, friendIdentity), "clear");
+      t.eq((await admin.store.folders()).folders[0].declinedFriends, undefined, "cleared");
+      // Only the Admin's answer lets this invite show: it emptied the friend's record.
+      t.noErr(await admin.store.offerAlbum(folderId, friendIdentity), "invited again");
+      await eventually(
+        () => friend.store.folders(),
+        (f) => f.offers.length === 1,
+        "the invite back on the friend",
+      );
+    },
+  },
+  {
+    name: "friend: a re-sent invite after a No does not bring the row back and lists the No",
+    async run(net, t) {
+      const friends: string[] = [];
+      const admin = await net.peer("Phone", undefined, { offerReachMs: 3000 });
+      const friend = await net.peer("Kari", undefined, { friends });
+      const idOf = (p: Peer) => (p.store.debugState() as { identityDrive: string }).identityDrive;
+      const friendIdentity = idOf(friend);
+      friends.push(idOf(admin));
+      const created = await admin.store.createFolder("Lisbon");
+      if (created[0]) throw created[0];
+      const folderId = created[1].folder.id;
+      t.noErr(await admin.store.offerAlbum(folderId, friendIdentity), "offerAlbum");
+      const held = await eventually(
+        () => friend.store.folders(),
+        (f) => f.offers.length === 1,
+        "the invite on the friend",
+      );
+      // The Admin's phone is off when the friend says no, so it never hears it.
+      await admin.stop();
+      t.noErr(
+        await friend.store.declineOffer(held.offers[0].code, held.offers[0].owner),
+        "decline",
+      );
+      await friend.stop();
+      const back = await net.peer("Phone", admin.storageDir, { offerReachMs: 3000 });
+      // The friend is off, so the Admin's invite waits and is re-sent when the friend is back.
+      const [error, result] = await back.store.offerAlbum(folderId, friendIdentity);
+      if (error) throw error;
+      t.eq(result, { ok: true, waiting: true }, "the invite waits");
+      const kari = await net.peer("Kari", friend.storageDir, { friends });
+      const declined = await eventually(
+        () => back.store.folders(),
+        (f) => f.folders[0].declinedFriends?.length === 1,
+        "the No on the Admin after the re-send",
+        45_000,
+      );
+      t.eq(declined.folders[0].declinedFriends, [friendIdentity], "listed as declined");
+      t.eq(declined.folders[0].waitingFor, undefined, "nothing waits");
+      t.eq(declined.folders[0].invitedFriends, undefined, "nobody is invited");
+      t.eq((await kari.store.folders()).offers, [], "the row did not come back");
+    },
+  },
+  {
     name: "friend: a second friend's invite names who is already in",
     async run(net, t) {
       const { admin, kari, ole, folderId } = await twoFriendSetup(net);

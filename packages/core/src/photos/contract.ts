@@ -213,6 +213,7 @@ export const folderSummarySchema = s.object({
   invitedFriends: s.optional(
     s.array(s.object({ identity: s.string, role: s.oneOf("reader", "member") })),
   ),
+  declinedFriends: s.optional(s.array(s.string)),
   identities: s.optional(s.array(s.object({ key: s.string, identity: s.string }))),
 });
 
@@ -367,6 +368,8 @@ export const photoResultSchemas = {
   "photos.respond": s.object({ ok: s.boolean }),
   "photos.offerAlbum": s.object({ ok: s.boolean, waiting: s.optional(s.boolean) }),
   "photos.takeBackOffer": s.object({ ok: s.boolean }),
+  "photos.declineOffer": s.object({ ok: s.boolean }),
+  "photos.clearDeclinedFriend": s.object({ ok: s.boolean }),
   "photos.joinOffer": s.object({ ask: askSummarySchema }),
   "photos.archiveAlbum": s.object({ ok: s.boolean }),
   "photos.restoreAlbum": s.object({ ok: s.boolean }),

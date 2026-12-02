@@ -397,6 +397,19 @@ describe("invites: friends and turning a link off", () => {
     ]);
   });
 
+  it("offer: a decline is reported as one", async () => {
+    const { ports } = stubPorts([{ conn: 1, identity: F }]);
+    const result = await offerAlbumTo(ports, {
+      identity: F,
+      offer,
+      reply: Promise.resolve("declined"),
+      reachMs: 500,
+      resendMs: 20,
+      isClosed: () => false,
+    });
+    expect(result, "offer: declined").toEqual([null, "declined"]);
+  });
+
   it("offer: resent until the deadline, then the phone did not answer", async () => {
     const { ports, sent } = stubPorts([{ conn: 1, identity: F }]);
     const started = Date.now();
