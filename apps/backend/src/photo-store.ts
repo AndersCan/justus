@@ -382,7 +382,7 @@ function parseAddedAt(value: unknown): { addedAt?: number } {
 
 /** What a bounded wait on a drive's copy is waiting for. */
 interface DriveReach {
-  arrived: () => boolean | Promise<boolean>;
+  arrived: () => Promise<boolean>;
 }
 
 /** The album drive's list of earlier member drives (see `EarlierFile`). */
@@ -6089,7 +6089,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
         const wanted = message.earlier?.[e.key];
         if (
           wanted !== undefined &&
-          !(await driveReaches(past, { arrived: () => past.version() >= wanted }))
+          !(await driveReaches(past, { arrived: async () => past.version() >= wanted }))
         ) {
           return log("handover.waiting", { folder: short(rt.record.id), from: short(sender) });
         }
