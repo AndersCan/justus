@@ -188,10 +188,6 @@ class PhotoAnchor extends AsyncDirective {
     if (active === this.#hold) active = undefined;
     this.#settle = undefined;
     this.#root = undefined;
-    this.#held = undefined;
-    this.#observer = undefined;
-    this.#stopLightbox = undefined;
-    this.#openKey = undefined;
   }
 }
 

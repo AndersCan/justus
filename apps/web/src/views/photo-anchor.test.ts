@@ -379,6 +379,19 @@ describe("photoAnchor", () => {
     expect(scrollBy).toHaveBeenCalledExactlyOnceWith({ top: 290, behavior: "instant" });
   });
 
+  test("a tile's place counts every box it sits in", async () => {
+    Object.defineProperty(HTMLElement.prototype, "offsetParent", {
+      get(this: HTMLElement) {
+        return this.dataset.photoTile === undefined ? undefined : this.parentElement;
+      },
+      configurable: true,
+    });
+    const { host } = await mount({ old1: 500 }, 450);
+    host.firstElementChild?.setAttribute("data-top", "28");
+    await flush();
+    expect(scrollBy).toHaveBeenCalledExactlyOnceWith({ top: 28, behavior: "instant" });
+  });
+
   test("a photo re-created under the same key is still the held one", async () => {
     const { host, change } = await mount({ old1: 500 }, 450);
     const figure = host.querySelector("figure")!;
