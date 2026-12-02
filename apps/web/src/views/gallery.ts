@@ -1015,8 +1015,7 @@ export function albumHeader(page: PhotosPage, album: FolderSummary) {
                   pc.context,
                 ),
               ),
-            )}
-            ${watch(friendsActor, (f) => whoIsIn(status, f.context.friends))}`
+            )}`
           : null;
   return html`
     <div class="space-y-2" data-motion-key="section:album">
