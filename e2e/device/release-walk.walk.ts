@@ -521,6 +521,8 @@ test("Ben joins Ada's album from her invite link on the release build", async ({
           intervals: [500],
         })
         .toBe(false);
+      // Read Ada's announced address now: her paused phone cannot answer /__state later.
+      await noteAnnounced(a);
       // From here only Ben's phone holds Summer's photo; Ada's phone stays off until Cy has the photo.
       resumeAda = await pausePhone({ port: Number(new URL(a.url()).port) });
     });
@@ -548,7 +550,7 @@ test("Ben joins Ada's album from her invite link on the release build", async ({
         150_000,
       );
       await expect(cyPage).toHaveURL(/\/albums\/[^/]+$/, { timeout: 120_000 });
-      await noteAnnounced(a, cyPage);
+      await noteAnnounced(cyPage);
     });
     await step(17, async () => {
       await cyPage
