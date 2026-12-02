@@ -40,4 +40,22 @@ describe("gateway", () => {
     void gateway.askToAddPhotos("f1");
     expect(sent.at(-1)).toMatchObject({ event: "photos.askToAddPhotos", args: { folderId: "f1" } });
   });
+
+  it("declines an invite with the backend's call for this code and owner", async () => {
+    const { gateway } = await import("./gateway");
+    void gateway.declineOffer("c1", "o1");
+    expect(sent.at(-1)).toMatchObject({
+      event: "photos.declineOffer",
+      args: { code: "c1", owner: "o1" },
+    });
+  });
+
+  it("clears a declined friend with the backend's call for this album and friend", async () => {
+    const { gateway } = await import("./gateway");
+    void gateway.clearDeclinedFriend("f1", "k1");
+    expect(sent.at(-1)).toMatchObject({
+      event: "photos.clearDeclinedFriend",
+      args: { folderId: "f1", identity: "k1" },
+    });
+  });
 });

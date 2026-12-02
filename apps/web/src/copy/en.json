@@ -2008,6 +2008,20 @@
     "who": "Everyone, every time they open Your albums",
     "screen": ""
   },
+  "albums.decline_invite": {
+    "text": "Decline",
+    "status": "draft",
+    "where": "Your albums › button",
+    "who": "Everyone invited by a friend",
+    "screen": ""
+  },
+  "albums.decline_invite_label": {
+    "text": "Decline {owner}'s invite to {albumName}",
+    "status": "draft",
+    "where": "Your albums › screen reader label",
+    "who": "Everyone invited by a friend",
+    "screen": ""
+  },
   "albums.loading": {
     "text": "Loading…",
     "status": "draft",
@@ -3419,6 +3433,20 @@
     "text": "Someone you invited",
     "status": "draft",
     "where": "Invite & join › text",
+    "who": "Admins sending invites",
+    "screen": ""
+  },
+  "invite.clear": {
+    "text": "Clear",
+    "status": "draft",
+    "where": "Invite & join › button",
+    "who": "Admins sending invites",
+    "screen": ""
+  },
+  "invite.clear_name_s_declined_invite": {
+    "text": "Clear {name}'s declined invite",
+    "status": "draft",
+    "where": "Invite & join › aria-label",
     "who": "Admins sending invites",
     "screen": ""
   },
@@ -5167,6 +5195,13 @@
   },
   "member.invited_can_only_look": {
     "text": "Hasn't joined yet · can only look",
+    "status": "draft",
+    "where": "Album › Invite & members › Invited, not in yet › text",
+    "who": "Admins sending invites",
+    "screen": ""
+  },
+  "member.declined_your_invite": {
+    "text": "Declined your invite",
     "status": "draft",
     "where": "Album › Invite & members › Invited, not in yet › text",
     "who": "Admins sending invites",

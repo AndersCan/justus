@@ -26,6 +26,7 @@ import { errorBanner } from "./error-banner";
 import { gridMotion } from "./grid-motion";
 import { deletedNoticeText, noticeRow, youLeftText } from "./notices";
 import { toast } from "./toast";
+import { gateway } from "../gateway";
 
 import { copy, t } from "../copy/copy";
 // A friend's invite opens the album once the Admin's phone lets this phone in;
@@ -362,6 +363,12 @@ function askRow(ask: AskSummary) {
   `;
 }
 
+/** The row leaves with its button, so focus moves to the list that stays. */
+function declineInvite(offer: OfferSummary) {
+  document.querySelector<HTMLElement>("[data-albums-list]")?.focus();
+  void gateway.declineOffer(offer.code, offer.owner);
+}
+
 function offerRow(offer: OfferSummary) {
   return watch(friendsActor, (f) => {
     const owner = f.context.friends[offer.owner] ?? offer.ownerName;
@@ -371,29 +378,46 @@ function offerRow(offer: OfferSummary) {
           >${others}</span
         >`
       : nothing;
+    const declineLabel = copy("albums.decline_invite_label", {
+      owner,
+      albumName: offer.albumName,
+    });
+    function decline() {
+      declineInvite(offer);
+    }
     return watch(friendOfferActor, (s) => {
       const joining = s.path[0] === "joiningFriendsAlbum";
       const current = (s.payload as { offer?: OfferSummary } | undefined)?.offer;
       const busy = joining && current?.code === offer.code && current.owner === offer.owner;
       return html`<li
-        class="ui-card flex items-center gap-3 p-4"
+        class="ui-card flex flex-wrap items-center gap-3 p-4"
         data-motion-key=${"invite:" + offerKey(offer)}
       >
-        <span class="min-w-0 flex-1">
+        <span class="min-w-[10rem] flex-1">
           <span class="block truncate text-lg font-medium text-fg">${offer.albumName}</span>
           <span class="mt-0.5 block text-xs text-muted"
             >${busy ? copy("albums.joining", { albumName: offer.albumName }) : copy("albums.invited_you", { owner })}</span
           >
           ${peopleRow}
         </span>
-        <button
-          class="ui-btn-primary shrink-0"
-          ?disabled=${joining}
-          aria-label=${copy("albums.join", { albumName: offer.albumName })}
-          @click=${() => friendOffer.join(offer)}
-        >
-          ${t("albums.join_2")}
-        </button>
+        <span class="ml-auto flex shrink-0 gap-2">
+          <button
+            class="ui-btn-primary"
+            ?disabled=${joining}
+            aria-label=${copy("albums.join", { albumName: offer.albumName })}
+            @click=${() => friendOffer.join(offer)}
+          >
+            ${t("albums.join_2")}
+          </button>
+          <button
+            class="ui-btn-ghost"
+            aria-label=${declineLabel}
+            ?disabled=${joining}
+            @click=${decline}
+          >
+            ${t("albums.decline_invite")}
+          </button>
+        </span>
       </li>`;
     });
   });
@@ -623,7 +647,14 @@ export function albumsPanel() {
       )}
       ${youLeftNotice(view)} ${deletedNotices(view)}
       <p class="text-sm text-muted" data-motion-key="section:hint">${albumsHint(view.folders)}</p>
-      <div data-motion-key="section:albums">${albumList(view)}</div>
+      <div
+        class="ui-focus"
+        data-motion-key="section:albums"
+        data-albums-list
+        tabindex="-1"
+      >
+        ${albumList(view)}
+      </div>
       ${archivedSection(view)} ${newAlbumSection(view)}
     </div>`;
   });

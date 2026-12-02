@@ -107,6 +107,12 @@ export const gateway = {
   /** Admin only: takes back the invite sent to one saved friend. */
   takeBackOffer: (folderId: string, identity: string) =>
     invoke(photoEvents.photos.takeBackOffer(folderId, identity)),
+  /** Turns down a friend's invite on this phone; the Admin's phone is told. */
+  declineOffer: (code: string, owner: string) =>
+    invoke(photoEvents.photos.declineOffer(code, owner)),
+  /** Admin only: takes one friend off the album's declined list. */
+  clearDeclinedFriend: (folderId: string, identity: string) =>
+    invoke(photoEvents.photos.clearDeclinedFriend(folderId, identity)),
   /** Asks a saved friend's phone, by key alone, to offer them the album; they join as a Viewer (`reader`) or Collaborator (`member`). Fails with FRIEND_REFUSED or FRIEND_UNREACHABLE. */
   offerAlbum: (folderId: string, identity: string, role: "reader" | "member") =>
     invoke(photoEvents.photos.offerAlbum(folderId, identity, role)),
