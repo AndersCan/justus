@@ -317,6 +317,15 @@ test("Ben joins Ada's album from her invite link on the release build", async ({
           words("holders.on_and_your_phone", { names: `${BEN}'s` }),
           { timeout: 120_000 },
         );
+      } catch (error) {
+        // What Ada shows and what her backend holds for Ben, to tell a report never read from one never sent.
+        const text = await a.locator(".justus-holders-text").allInnerTexts();
+        const state = await adaState(a).catch((e) => ({ error: String(e) }));
+        writeFileSync(
+          join(out, "ada-9-holders.json"),
+          JSON.stringify({ holdersText: text, state }, null, 2),
+        );
+        throw error;
       } finally {
         await a.screenshot({ path: join(out, "ada-9-holders.png") });
       }

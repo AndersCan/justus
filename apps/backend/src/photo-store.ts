@@ -4138,6 +4138,14 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
   async function refreshHeld(rt: FolderRuntime, key: string, drive: Drive) {
     const read = await readHeld(drive, { timeoutMs: 1_500, log });
     const prev = rt.held.get(key);
+    log("holders.read", {
+      folder: short(rt.record.id),
+      who: short(key),
+      kind: read.kind,
+      ids: read.kind === "reports" ? read.ids.size : undefined,
+      previews: read.kind === "reports" ? read.previews.size : undefined,
+      prev: prev?.kind ?? "none",
+    });
     if (read.kind === "silent" && prev?.kind === "reports") return;
     // A previews list that failed keeps the previews already known.
     const next: HeldReport =
@@ -4307,12 +4315,18 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
 
   /** A full copy of the photo is now on this phone: record it. */
   async function noteHeld(rt: FolderRuntime, id: string) {
-    if (rt.unheld.has(id)) return;
+    if (rt.unheld.has(id)) {
+      log("holding.skip", { folder: short(rt.record.id), why: "unheld" });
+      return;
+    }
     const drive = rt.selfDrive;
     const mine = rt.held.get(drive.key);
     if (mine?.kind === "reports" && mine.ids.has(id)) return;
     const slot = `${rt.record.id}:${id}`;
-    if (heldPending.has(slot)) return;
+    if (heldPending.has(slot)) {
+      log("holding.skip", { folder: short(rt.record.id), why: "pending" });
+      return;
+    }
     heldPending.add(slot);
     try {
       const [writeErr, wrote] = await markHeld(drive, id);
@@ -4320,6 +4334,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
         log("error", { where: "holding.mark", err: writeErr.message });
         return;
       }
+      log("holding.marked", { folder: short(rt.record.id), photo: short(id), wrote });
       if (!wrote) return;
       if (rt.unheld.has(id)) return await forgetHeld(rt, [id]);
       const now = rt.held.get(drive.key);
