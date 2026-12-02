@@ -119,7 +119,7 @@ test("after Ada declines Ben, her page says he can ask again with his link; endi
   const { linkB } = await makeTwoLinks(a);
   const rows = a.locator("[data-link-row]");
   await expect(rows).toHaveCount(2, { timeout: 20_000 });
-  const end = /Works until (.+?)\. Anyone/s.exec(await rows.first().innerText())[1];
+  const end = /Works until (.+?), for everyone/s.exec(await rows.first().innerText())[1];
 
   await askToJoin(b, linkB, "Decline line");
   await b.getByRole("dialog").getByRole("button", { name: "Close", exact: true }).click();
