@@ -77,17 +77,7 @@ const album = (id: string, role = "creator") => ({
   pending: false,
 });
 
-type AskShape = {
-  code: string;
-  owner: string;
-  ownerName: string;
-  albumName: string;
-  status: "waiting" | "declined" | "linkOff";
-  closed?: true;
-  declinedEarlier?: boolean;
-};
-
-const ask = (status: "waiting" | "declined" | "linkOff", closed?: true): AskShape => ({
+const ask = (status: "waiting" | "declined" | "linkOff", closed?: true) => ({
   code: "c1",
   owner: "anna-id",
   ownerName: "Anna",
@@ -250,17 +240,6 @@ describe("pending asks", () => {
     ).not.toBeNull();
     await load(["a"], [ask("declined")]);
     expect(host.querySelector("section")).toBeNull();
-  });
-
-  test("a turned-off ask after a decline reads 'Not accepted'; a new waiting one still waits", async () => {
-    const host = document.createElement("div");
-    render(pendingAsks(), host);
-    await load(["a"], [{ ...ask("linkOff"), declinedEarlier: true }]);
-    const section = host.querySelector("section[aria-label='Waiting to join']");
-    expect(section?.querySelector("button[aria-label='Not accepted: Summer trip']")).not.toBeNull();
-    expect(section?.textContent).not.toContain("Link no longer works");
-    await load(["a"], [{ ...ask("waiting"), declinedEarlier: true }]);
-    expect(host.querySelector("section")?.textContent).toContain("Waiting for Anna to accept");
   });
 
   test("a dead ask the person closed is not listed", async () => {

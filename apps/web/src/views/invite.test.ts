@@ -521,10 +521,6 @@ describe("joinSheet update screen", () => {
       const askedThenClosed = draw();
       asksHolder.asks = [{ code: "c9", status: "linkOff", declinedEarlier: true }];
       const declinedThenOff = draw();
-      asksHolder.asks = [{ code: "c9", status: "declined" }];
-      const declinedNow = draw();
-      asksHolder.asks = [{ code: "c9", status: "linkOff", declinedEarlier: true, closed: true }];
-      const declinedThenClosed = draw();
       asksHolder.asks = [];
       spy.mockRestore();
       return {
@@ -533,8 +529,6 @@ describe("joinSheet update screen", () => {
         asked,
         askedThenClosed,
         declinedThenOff,
-        declinedNow,
-        declinedThenClosed,
       };
     }
 
@@ -564,22 +558,13 @@ describe("joinSheet update screen", () => {
     });
 
     test.each(STATES)("%s names the reason", async (state, title, body, askedLine) => {
-      const { none, askedElsewhere, asked, askedThenClosed, ...declined } = await draws(state);
+      const { none, askedElsewhere, asked, askedThenClosed, declinedThenOff } = await draws(state);
       const line = "Your request wasn't answered.";
-      const declinedLine = "Anna didn't accept your request.";
       for (const text of [asked, none, askedElsewhere, askedThenClosed]) {
         expect(text).not.toContain("didn't accept");
       }
-      const declinedTexts = [declined.declinedThenOff, declined.declinedNow];
-      expect(declinedTexts.filter((text) => text.includes(declinedLine))).toHaveLength(
-        askedLine ? 2 : 0,
-      );
-      expect(declinedTexts.filter((text) => text.includes(line))).toHaveLength(0);
-      expect(declinedTexts.filter((text) => text.includes("didn't accept"))).toHaveLength(
-        askedLine ? 2 : 0,
-      );
-      expect(declined.declinedThenClosed).not.toContain("didn't accept");
-      expect(declined.declinedThenClosed).not.toContain(line);
+      expect(declinedThenOff.includes("Anna didn't accept your request.")).toBe(askedLine);
+      expect(declinedThenOff.includes(line)).toBe(false);
       for (const text of [none, askedElsewhere, asked]) {
         expect(text).toContain(title);
         expect(text).toContain(body);

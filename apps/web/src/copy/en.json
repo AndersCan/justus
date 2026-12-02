@@ -3775,7 +3775,7 @@
   "invite.didn_t_accept_your_request": {
     "text": "{owner} didn't accept your request.",
     "status": "draft",
-    "where": "Invite & join › declined sheet title; line under an ended, turned-off or replaced link",
+    "where": "Invite & join › text",
     "who": "Admins sending invites; people joining by a link",
     "screen": ""
   },

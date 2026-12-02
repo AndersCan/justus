@@ -111,9 +111,10 @@ const readText = async (drive: Drive, path: string) => drive.readSmall(path, 1 <
 describe("ask after a No", () => {
   const CODE = "c".repeat(64);
   const OWNER = "d".repeat(64);
+  const LINK_END = Date.now() + 86_400_000;
 
   /** A joiner whose saved state already holds a declined ask (and optionally the invite). */
-  async function declinedJoiner(withOffer: boolean, status = "declined") {
+  async function declinedJoiner(withOffer: boolean, held: Record<string, unknown> = {}) {
     const storageDir = makeTmpDir("justus-declined-");
     const declined = {
       code: CODE,
@@ -121,7 +122,8 @@ describe("ask after a No", () => {
       albumName: "Trip",
       ownerName: "Admin",
       askedAt: 1,
-      status,
+      status: "declined",
+      ...held,
     };
     const offers = withOffer ? [{ code: CODE, owner: OWNER, albumName: "Trip" }] : [];
     writeFileSync(
@@ -165,11 +167,21 @@ describe("ask after a No", () => {
     await s.close();
   });
 
-  it("after Not now, a new ask is not marked", async () => {
-    const { s } = await declinedJoiner(false);
-    await s.joiner.store.dismissDeclinedAsk(CODE);
-    const asked = await s.joiner.store.ask({ code: CODE, owner: OWNER });
-    expect(asked[1]!.ask).not.toHaveProperty("declinedEarlier");
+  it("asking again after an ask that was not declined does not mark it", async () => {
+    const { s } = await declinedJoiner(false, {
+      status: "linkOff",
+      why: "ended",
+      linkEnd: LINK_END,
+    });
+    const asked = await s.joiner.store.ask({ code: CODE, owner: OWNER, linkEnd: LINK_END + 1000 });
+    expect(asked[1]?.ask.status).toBe("waiting");
+    expect(asked[1]?.ask).not.toHaveProperty("declinedEarlier");
+    await s.close();
+  });
+
+  it("a saved declinedEarlier that is not true is dropped on load", async () => {
+    const { s } = await declinedJoiner(false, { status: "linkOff", declinedEarlier: "yes" });
+    expect((await s.joiner.store.folders()).asks[0]).not.toHaveProperty("declinedEarlier");
     await s.close();
   });
 
@@ -183,7 +195,7 @@ describe("ask after a No", () => {
   });
 
   it("OK is refused for an ask that is still waiting, which stays", async () => {
-    const { s, saved } = await declinedJoiner(false, "waiting");
+    const { s, saved } = await declinedJoiner(false, { status: "waiting" });
     const dismissed = await s.joiner.store.dismissDeclinedAsk(CODE);
     expect(dismissed[0]!.code).toBe(PhotoError.NOT_FOUND);
     expect(saved().asks).toHaveLength(1);
@@ -1945,7 +1957,7 @@ describe("a joiner's ask is sealed to the Admin's phone", () => {
         await s.close();
       });
 
-      it("a declined asker who asks again with the ended link is told it ended, still marked declined; a new ask with the other link is not", async () => {
+      it("a declined asker who asks again with the ended link is told it ended, still marked declined", async () => {
         const { s, ends } = await twoLinks();
         await s.joiner.store.ask({ code: s.invite.code, owner: s.owner, linkEnd: ends.second });
         await connect(s);
@@ -1962,13 +1974,6 @@ describe("a joiner's ask is sealed to the Admin's phone", () => {
         const said = await joinerSays(s);
         expect(said.why).toBe("ended");
         expect(said.declinedEarlier).toBe(true);
-        const again = await s.joiner.store.ask({
-          code: s.invite.code,
-          owner: s.owner,
-          linkEnd: ends.first,
-        });
-        expect(again[1]!.ask.status).toBe("waiting");
-        expect(again[1]!.ask).not.toHaveProperty("declinedEarlier");
         await s.close();
       });
 

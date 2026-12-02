@@ -24,7 +24,7 @@ export type JoinSheetLines = {
   checkCode?: unknown;
 };
 
-/** What a stopped-link sheet says, or null for a state that is not one. `askedLine`: add "Your request wasn't answered." (or "{owner} didn't accept your request." for a declined ask) when this phone has an ask for the code that is not closed. */
+/** What a stopped-link sheet says, or null for a state that is not one. `askedLine`: add "Your request wasn't answered." when this phone has an ask for the code that is not closed. */
 function stoppedSheet(
   state: string,
   owner: string,

@@ -337,7 +337,7 @@ function deletedNotices(view: FoldersViewModel) {
 function askRow(ask: AskSummary) {
   const title = ask.albumName || copy("albums.album_you_asked_to_join");
   const label =
-    ask.status === "declined" || (ask.status === "linkOff" && ask.declinedEarlier)
+    ask.status === "declined"
       ? copy("albums.not_accepted")
       : ask.status === "linkOff"
         ? copy("albums.link_no_longer_works")

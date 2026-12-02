@@ -156,12 +156,4 @@ test("after Ada declines Ben, her page says he can ask again with his link; endi
   await expect(ended.getByText(words("join_request.your_request_wasn_t_answered"))).toHaveCount(0);
   await a.waitForTimeout(5000);
   await expect(a.getByText("wants to join “Decline line”")).toHaveCount(0);
-  await b.reload();
-  await b.goto("/join");
-  const row = b.getByRole("button", { name: new RegExp(`^${words("albums.not_accepted")}: `) });
-  await expect(row).toBeVisible({ timeout: 20_000 });
-  await row.click();
-  await expect(ended.getByText(pattern("invite.didn_t_accept_your_request"))).toBeVisible({
-    timeout: 20_000,
-  });
 });
