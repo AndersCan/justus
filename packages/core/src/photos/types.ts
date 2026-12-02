@@ -196,6 +196,8 @@ export type DeletedAlbum = {
   name: string;
   /** The Admin's name, as the phone last knew it. */
   adminName: string;
+  /** Only on the phone of the Admin who deleted it: the phones that have not said they dropped the album. Never empty. */
+  stillToDrop?: string[];
 };
 
 /** Why an invite link stopped working for an ask, as the Admin's phone said. Missing: an older Admin's phone, or a code retired before reasons were kept. */

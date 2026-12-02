@@ -246,6 +246,7 @@ export const deletedAlbumSchema = s.object({
   id: s.string,
   name: s.string,
   adminName: s.string,
+  stillToDrop: s.optional(s.array(s.string)),
 });
 
 export const syncStatusSchema = s.object({

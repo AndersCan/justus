@@ -4129,6 +4129,13 @@
     "who": "Everyone, when an album changes or Justus needs an update",
     "screen": ""
   },
+  "notices.still_to_drop": {
+    "text": "{list} {n?phone still has:phones still have} the deleted album “{name}”. {n?It drops:They drop} it when {n?it connects:they connect}.",
+    "status": "draft",
+    "where": "Sharing › Your albums › notice, until every phone dropped the album or Dismiss",
+    "who": "Admins who deleted an album for everyone",
+    "screen": ""
+  },
   "notices.deleted_the_album_and_its": {
     "text": "{admin} deleted “{name}”. The album and its photos were removed from this phone.",
     "status": "draft",

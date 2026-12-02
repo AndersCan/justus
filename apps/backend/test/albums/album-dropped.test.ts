@@ -369,4 +369,75 @@ describe("who still has to drop a deleted album", () => {
     expect(deletedOf(s.anna)?.toDrop).toBeUndefined();
     await s.close();
   }, 40_000);
+
+  it("names the phone that is off on Your albums, through a restart, until it drops the album", async () => {
+    const s = await mayaMissedTheDelete();
+    const line = {
+      id: s.id,
+      name: "Hytta",
+      adminName: "the Admin",
+      stillToDrop: Object.values(s.mayaListed).map((listed) => listed.name),
+    };
+    const shown = async (p: Phone) => (await p.store.folders()).deleted;
+    expect(await shown(s.anna)).toEqual([line]);
+    expect((await shown(s.nils)).map((d) => d.stillToDrop)).toEqual([undefined]);
+    await restart(s.anna);
+    expect(await shown(s.anna)).toEqual([line]);
+    const changes: unknown[] = [];
+    s.anna.deps.onChanged = (change) => void changes.push(change);
+    await back(s.maya);
+    await until(async () => (await shown(s.anna)).length === 0);
+    expect(await shown(s.anna)).toEqual([]);
+    expect(changes).toContainEqual({ cause: "remove", folderId: s.id });
+    await s.close();
+  }, 40_000);
+
+  it("forgets who still has the album once the Admin dismisses the line, and still offers the note", async () => {
+    const s = await mayaMissedTheDelete();
+    expect((await s.anna.store.dismissAlbumNotice(s.id))[0]).toBeNull();
+    expect((await s.anna.store.folders()).deleted).toEqual([]);
+    await restart(s.anna);
+    expect((await s.anna.store.folders()).deleted).toEqual([]);
+    expect(deletedOf(s.anna)).not.toHaveProperty("toDrop");
+    await back(s.maya);
+    await until(async () => !(await hasAlbum(s.maya, s.shareKey)));
+    expect(await hasAlbum(s.maya, s.shareKey)).toBe(false);
+    await s.close();
+  }, 40_000);
+
+  it("names a connected phone only once it goes off without having dropped the album", async () => {
+    const s = await album();
+    const names = async () =>
+      (await s.anna.store.folders()).deleted.flatMap((d) => d.stillToDrop ?? []);
+    s.maya.deps.network.sendAnswer = () => {};
+    expect((await s.anna.store.deleteAlbum(s.id))[0]).toBeNull();
+    await until(() => Object.keys(deletedOf(s.anna)?.toDrop ?? {}).length === 1);
+    expect(deletedOf(s.anna)?.toDrop).toEqual(s.mayaListed);
+    expect(await names()).toEqual([]);
+    const changes: unknown[] = [];
+    s.anna.deps.onChanged = (change) => void changes.push(change);
+    await away(s.maya);
+    await until(async () => (await names()).length === 1);
+    expect(await names()).toEqual(["Maya"]);
+    expect(changes).toContainEqual({ cause: "remove", folderId: s.id });
+    await s.close();
+  }, 40_000);
+
+  it("leaves out a person whose phone never got the album", async () => {
+    const hub = createFakeHub();
+    const anna = phone(hub, "Anna");
+    const maya = phone(hub, "Maya");
+    for (const p of [anna, maya]) await p.store.ready();
+    const { id, invite } = (await anna.store.createFolder("Hytta"))[1]!.folder;
+    await maya.store.ask({ code: invite!.code, owner: identityOf(anna) });
+    await until(async () => (await anna.store.requests()).requests.length === 1);
+    const [{ requesterKey }] = (await anna.store.requests()).requests;
+    await away(maya);
+    expect((await anna.store.respond(id, requesterKey, true, "member"))[0]).toBeNull();
+    expect((await anna.store.deleteAlbum(id))[0]).toBeNull();
+    await until(() => deletedOf(anna) !== undefined);
+    expect(deletedOf(anna)).not.toHaveProperty("toDrop");
+    expect((await anna.store.folders()).deleted).toEqual([]);
+    await anna.store.close();
+  }, 40_000);
 });

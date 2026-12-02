@@ -4,6 +4,7 @@ import type { AdminChange, DeletedAlbum, FolderSummary, SyncStatus } from "@just
 
 import { folders } from "../machines/folders-machine";
 import { copy, t } from "../copy/copy";
+import { nameList } from "../utils/people";
 /** The line under an album's title when it moved to a new key; none otherwise. */
 export function albumNoticeText(notice: FolderSummary["notice"], albumName: string): string | null {
   if (!notice) return null;
@@ -29,11 +30,22 @@ export function youLeftText(albumName: string): string {
   return copy("notices.you_left", { albumName });
 }
 
-/** The line on Your albums after the Admin deleted an album for everyone. */
-export function deletedNoticeText(d: DeletedAlbum): string {
+/** The line on Your albums about a deleted album: the Admin deleted it, or you did and phones still have it. */
+export function deletedNoticeText(album: DeletedAlbum): string {
+  if (album.stillToDrop) {
+    const phones = album.stillToDrop.map((name) => {
+      const shown = name || copy("people.unknown_device");
+      return `${shown}'s`;
+    });
+    return copy("notices.still_to_drop", {
+      list: nameList(phones),
+      n: phones.length,
+      name: album.name,
+    });
+  }
   return copy("notices.deleted_the_album_and_its", {
-    admin: d.adminName || copy("notices.the_admin_2"),
-    name: d.name,
+    admin: album.adminName || copy("notices.the_admin_2"),
+    name: album.name,
   });
 }
 
@@ -91,7 +103,7 @@ export function noticeRow(
     data-motion-key=${key}
     class="flex items-center gap-3 rounded-xl bg-subtle px-4 py-2.5 ring-1 ring-trust-amber/40"
   >
-    <p class="min-w-0 flex-1 text-sm text-fg" role="status">${text}</p>
+    <p class="min-w-0 flex-1 text-sm break-words text-fg" role="status">${text}</p>
     <button
       class="ui-btn-ghost shrink-0"
       aria-label=${copy("albums.dismiss_notice_about", { name: albumName })}

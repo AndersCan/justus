@@ -22,6 +22,24 @@ describe("deletedNoticeText", () => {
   });
 });
 
+describe("a deleted album other phones still have", () => {
+  const line = (stillToDrop: string[]) =>
+    deletedNoticeText({ id: "f", name: "Summer", adminName: "Ada", stillToDrop });
+
+  it("names one and two phones", () => {
+    expect(line(["Ben"])).toBe(
+      "Ben's phone still has the deleted album “Summer”. It drops it when it connects.",
+    );
+    expect(line(["Ben", "Cy"])).toBe(
+      "Ben's and Cy's phones still have the deleted album “Summer”. They drop it when they connect.",
+    );
+  });
+
+  it("says Unknown device for a phone with no name", () => {
+    expect(line([""])).toContain("Unknown device's phone still has");
+  });
+});
+
 describe("albumNoticeText", () => {
   it("tells the Admin to invite again", () => {
     expect(albumNoticeText({ kind: "newKey" }, "Trip")).toBe(

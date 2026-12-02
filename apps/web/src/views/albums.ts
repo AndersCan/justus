@@ -321,7 +321,7 @@ function youLeftNotice(view: FoldersViewModel) {
   );
 }
 
-/** One notice per album the Admin deleted, newest first, until dismissed. */
+/** One notice per deleted album, newest first, until dismissed: the Admin deleted it, or you did and phones still have it. */
 function deletedNotices(view: FoldersViewModel) {
   const newestFirst: DeletedAlbum[] = [...view.deleted].reverse();
   return repeat(
