@@ -210,7 +210,12 @@ function hasEnded(invite: JoinInvite, now: number): boolean {
   return invite.expiresAt !== undefined && now >= invite.expiresAt;
 }
 
-type JoinContext = { error: string };
+type JoinContext = {
+  error: string;
+  /** Asks this phone sent, by invite code, written when the machine hears each went out. */
+  asks: Readonly<Record<string, AskSummary>>;
+};
+type JoinContextHandle = { get(): JoinContext; set(next: JoinContext): void };
 
 export const joinRequestMachine = machine("joinRequest", {
   create: (options: {
@@ -222,21 +227,32 @@ export const joinRequestMachine = machine("joinRequest", {
     ) => AskSummary | undefined;
   }) => {
     const { clock, known = { kind: "new" } } = options;
-    // The default port remembers what it asked, so an answer after the sheet closed finds the ask, as the app's stored asks do.
-    const sent = new Map<string, AskSummary>();
     const port: JoinPort = options.port ?? {
-      ask: async (invite) => {
-        sent.set(invite.code, askOf(invite, clock.now()));
-        return [undefined, {}];
-      },
+      ask: async () => [undefined, {}],
       checkLink: async () => [undefined, { turnedOff: false }],
     };
-    const asked = options.asked ?? ((code: string) => sent.get(code));
+    /** The ask stored for a code: the app passes its own, else the ones this machine sent. */
+    function asked(code: string, context: JoinContextHandle): AskSummary | undefined {
+      return options.asked === undefined ? context.get().asks[code] : options.asked(code);
+    }
+    function remember(context: JoinContextHandle, invite: JoinInvite) {
+      context.set({
+        ...context.get(),
+        asks: { ...context.get().asks, [invite.code]: askOf(invite, clock.now()) },
+      });
+    }
+    function forget(context: JoinContextHandle, code: string) {
+      const { [code]: _gone, ...asks } = context.get().asks;
+      context.set({ ...context.get(), asks });
+    }
+    function setError(context: JoinContextHandle, error: string) {
+      context.set({ ...context.get(), error });
+    }
     /** The album name each opened link carried, so a reopened request can still be compared with the real name. */
     const linkAlbums = new Map<string, string>();
     /** The link's invite with the names this phone heard from the Admin's phone, "" when none. */
-    function screenOf(invite: JoinInvite): JoinScreen {
-      const ask = asked(invite.code);
+    function screenOf(invite: JoinInvite, context: JoinContextHandle): JoinScreen {
+      const ask = asked(invite.code, context);
       if (invite.linkAlbum !== undefined) linkAlbums.set(invite.code, invite.linkAlbum);
       return { ...invite, album: ask?.albumName ?? "", ownerName: ask?.ownerName ?? "" };
     }
@@ -246,8 +262,8 @@ export const joinRequestMachine = machine("joinRequest", {
       return { ...inviteOf(row), ...(linkAlbum === undefined ? {} : { linkAlbum }) };
     }
     /** A waiting screen's payload: the stored ask's names once it has any, else the screen's own. */
-    function withHeard(invite: JoinScreen): JoinScreen {
-      const ask = asked(invite.code);
+    function withHeard(invite: JoinScreen, context: JoinContextHandle): JoinScreen {
+      const ask = asked(invite.code, context);
       return {
         ...invite,
         album: ask?.albumName || invite.album,
@@ -262,8 +278,8 @@ export const joinRequestMachine = machine("joinRequest", {
     }
 
     /** The screen a usable link opens, from what this phone knows about it. */
-    function screenFor(link: JoinInvite) {
-      const invite = screenOf(link);
+    function screenFor(link: JoinInvite, context: JoinContextHandle) {
+      const invite = screenOf(link, context);
       const found = classify(invite);
       if (found.kind === "own" || found.kind === "member") {
         return {
@@ -272,7 +288,7 @@ export const joinRequestMachine = machine("joinRequest", {
         };
       }
       if (found.kind === "waiting") {
-        return { state: waitingFor(asked(invite.code)?.whoMustUpdate).create(invite) };
+        return { state: waitingFor(asked(invite.code, context)?.whoMustUpdate).create(invite) };
       }
       if (found.kind === "stopped") return { state: stoppedScreen(found.why, invite) };
       if (hasEnded(invite, clock.now())) return { state: linkExpired.create(invite) };
@@ -280,8 +296,8 @@ export const joinRequestMachine = machine("joinRequest", {
     }
 
     /** The screen a link pasted under the box opens: like `screenFor`, but a stopped link says so under the box and a new one is checked with no sheet. */
-    function pastedScreenFor(link: JoinInvite, context: { set(next: JoinContext): void }) {
-      const invite = screenOf(link);
+    function pastedScreenFor(link: JoinInvite, context: JoinContextHandle) {
+      const invite = screenOf(link, context);
       const found = classify(invite);
       if (found.kind === "own" || found.kind === "member") {
         return {
@@ -290,14 +306,14 @@ export const joinRequestMachine = machine("joinRequest", {
         };
       }
       if (found.kind === "waiting") {
-        return { state: waitingFor(asked(invite.code)?.whoMustUpdate).create(invite) };
+        return { state: waitingFor(asked(invite.code, context)?.whoMustUpdate).create(invite) };
       }
       if (found.kind === "stopped") {
-        context.set({ error: stoppedLine(found.why, invite.ownerName) });
+        setError(context, stoppedLine(found.why, invite.ownerName));
         return { state: showingLinkProblem };
       }
       if (hasEnded(invite, clock.now())) {
-        context.set({ error: stoppedLine("expired", invite.ownerName) });
+        setError(context, stoppedLine("expired", invite.ownerName));
         return { state: showingLinkProblem };
       }
       return { state: checkingPastedLink.create(invite) };
@@ -349,7 +365,7 @@ export const joinRequestMachine = machine("joinRequest", {
       ],
       initial: noInviteOpen,
       clock,
-      context: { error: "" } as JoinContext,
+      context: { error: "", asks: {} } as JoinContext,
       setup: (m) => {
         for (const from of [
           noInviteOpen,
@@ -383,13 +399,11 @@ export const joinRequestMachine = machine("joinRequest", {
             handler: (e, { actor, context }) => {
               const parsed = parseInviteLink(e.payload.text);
               if (parsed.kind !== "invite") {
-                context.set({
-                  error: parsed.kind === "old" ? oldLinkMessage("") : GARBLED_LINK,
-                });
+                setError(context, parsed.kind === "old" ? oldLinkMessage("") : GARBLED_LINK);
                 return { state: unusableOrStay(actor) };
               }
-              context.set({ error: "" });
-              return screenFor(parsed.invite);
+              setError(context, "");
+              return screenFor(parsed.invite, context);
             },
           });
           /** A tapped request row shows its current answer. */
@@ -428,17 +442,17 @@ export const joinRequestMachine = machine("joinRequest", {
               const text = e.payload.text;
               const parsed = parseInviteLink(text);
               if (parsed.kind !== "invite") {
-                context.set({
-                  error:
-                    text.trim() === ""
-                      ? NOTHING_COPIED
-                      : parsed.kind === "old"
-                        ? oldLinkMessage("")
-                        : GARBLED_LINK,
-                });
+                setError(
+                  context,
+                  text.trim() === ""
+                    ? NOTHING_COPIED
+                    : parsed.kind === "old"
+                      ? oldLinkMessage("")
+                      : GARBLED_LINK,
+                );
                 return { state: showingLinkProblem };
               }
-              context.set({ error: "" });
+              setError(context, "");
               return pastedScreenFor(parsed.invite, context);
             },
           });
@@ -461,7 +475,7 @@ export const joinRequestMachine = machine("joinRequest", {
           event: linkEdited,
           to: [noInviteOpen],
           handler: (_e, { context }) => {
-            context.set({ error: "" });
+            setError(context, "");
             return { state: noInviteOpen };
           },
         });
@@ -471,7 +485,7 @@ export const joinRequestMachine = machine("joinRequest", {
           event: welcomeStarted,
           to: [showingWelcome],
           handler: (_e, { context }) => {
-            context.set({ error: "" });
+            setError(context, "");
             return { state: showingWelcome };
           },
         });
@@ -516,7 +530,8 @@ export const joinRequestMachine = machine("joinRequest", {
             ...stoppedStates,
             checkingLink,
           ],
-          handler: (_e, { actor }) => screenFor(actor.snapshot().payload as JoinInvite),
+          handler: (_e, { actor, context }) =>
+            screenFor(actor.snapshot().payload as JoinInvite, context),
         });
         for (const from of [noInviteOpen, showingLinkProblem]) {
           /** Paste with nothing copied says so under the box. */
@@ -524,7 +539,7 @@ export const joinRequestMachine = machine("joinRequest", {
             event: pasteFoundNothing,
             to: [showingLinkProblem],
             handler: (_e, { context }) => {
-              context.set({ error: NOTHING_COPIED });
+              setError(context, NOTHING_COPIED);
               return { state: showingLinkProblem };
             },
           });
@@ -535,15 +550,15 @@ export const joinRequestMachine = machine("joinRequest", {
           m.on(from, {
             event: requestAnswered,
             to: [joinedAlbum, declinedByAdmin, linkExpired, ...stoppedStates],
-            handler: (e) => {
+            handler: (e, { context }) => {
               if (e.payload.answer === "linkOff") {
-                const row = asked(e.payload.code);
+                const row = asked(e.payload.code, context);
                 return row === undefined
                   ? {}
                   : { state: stoppedScreen(e.payload.why, rowInvite(row)) };
               }
               if (e.payload.answer === "declined") {
-                const row = asked(e.payload.code);
+                const row = asked(e.payload.code, context);
                 return row === undefined ? {} : { state: declinedByAdmin.create(rowInvite(row)) };
               }
               const folderId = e.payload.folderId;
@@ -641,7 +656,7 @@ export const joinRequestMachine = machine("joinRequest", {
                 ? "expired"
                 : undefined;
             if (why !== undefined) {
-              context.set({ error: stoppedLine(why, invite.ownerName) });
+              setError(context, stoppedLine(why, invite.ownerName));
               return { state: showingLinkProblem };
             }
             return { state: sendingPastedRequest.create(invite) };
@@ -651,10 +666,13 @@ export const joinRequestMachine = machine("joinRequest", {
         m.on(sendingPastedRequest, {
           event: requestSent,
           to: [waitingForAdminToAccept, waitingForYouToUpdate],
-          handler: (_e, { actor }) => {
+          handler: (_e, { actor, context }) => {
             const invite = actor.snapshot().payload as JoinScreen;
+            remember(context, invite);
             return {
-              state: waitingFor(asked(invite.code)?.whoMustUpdate).create(withHeard(invite)),
+              state: waitingFor(asked(invite.code, context)?.whoMustUpdate).create(
+                withHeard(invite, context),
+              ),
             };
           },
         });
@@ -663,7 +681,7 @@ export const joinRequestMachine = machine("joinRequest", {
           event: requestFailed,
           to: [showingLinkProblem],
           handler: (e, { context }) => {
-            context.set({ error: e.payload.message });
+            setError(context, e.payload.message);
             return { state: showingLinkProblem };
           },
         });
@@ -673,7 +691,7 @@ export const joinRequestMachine = machine("joinRequest", {
           event: askToJoin,
           to: [sendingRequest, linkExpired],
           handler: (_e, { actor, context }) => {
-            context.set({ error: "" });
+            setError(context, "");
             const invite = actor.snapshot().payload as JoinScreen;
             // The link may have ended while the question was open.
             if (hasEnded(invite, clock.now())) return { state: linkExpired.create(invite) };
@@ -726,10 +744,13 @@ export const joinRequestMachine = machine("joinRequest", {
         m.on(sendingRequest, {
           event: requestSent,
           to: [waitingForAdminToAccept, waitingForYouToUpdate],
-          handler: (_e, { actor }) => {
+          handler: (_e, { actor, context }) => {
             const invite = actor.snapshot().payload as JoinScreen;
+            remember(context, invite);
             return {
-              state: waitingFor(asked(invite.code)?.whoMustUpdate).create(withHeard(invite)),
+              state: waitingFor(asked(invite.code, context)?.whoMustUpdate).create(
+                withHeard(invite, context),
+              ),
             };
           },
         });
@@ -737,10 +758,13 @@ export const joinRequestMachine = machine("joinRequest", {
         m.on(sendingRequestAgain, {
           event: requestSent,
           to: [waitingForAdminToAccept, waitingForYouToUpdate],
-          handler: (_e, { actor }) => {
+          handler: (_e, { actor, context }) => {
             const invite = actor.snapshot().payload as JoinScreen;
+            remember(context, invite);
             return {
-              state: waitingFor(asked(invite.code)?.whoMustUpdate).create(withHeard(invite)),
+              state: waitingFor(asked(invite.code, context)?.whoMustUpdate).create(
+                withHeard(invite, context),
+              ),
             };
           },
         });
@@ -749,7 +773,7 @@ export const joinRequestMachine = machine("joinRequest", {
           event: requestFailed,
           to: [declinedByAdmin],
           handler: (e, { actor, context }) => {
-            context.set({ error: e.payload.message });
+            setError(context, e.payload.message);
             return { state: declinedByAdmin.create(actor.snapshot().payload as JoinScreen) };
           },
         });
@@ -758,7 +782,7 @@ export const joinRequestMachine = machine("joinRequest", {
           event: requestFailed,
           to: [decidingToAsk],
           handler: (e, { actor, context }) => {
-            context.set({ error: e.payload.message });
+            setError(context, e.payload.message);
             return { state: decidingToAsk.create(actor.snapshot().payload as JoinScreen) };
           },
         });
@@ -774,9 +798,9 @@ export const joinRequestMachine = machine("joinRequest", {
           m.on(from, {
             event: cancelRequest,
             to: [noInviteOpen],
-            handler: (_e, { actor }) => {
+            handler: (_e, { actor, context }) => {
               const invite = actor.snapshot().payload as JoinScreen;
-              sent.delete(invite.code);
+              forget(context, invite.code);
               return { state: noInviteOpen, emit: [cancelAsk.create({ code: invite.code })] };
             },
           });
@@ -807,7 +831,7 @@ export const joinRequestMachine = machine("joinRequest", {
             handler: (e, { actor, context }) => {
               const invite = actor.snapshot().payload as JoinScreen;
               // LIMITATION(#810): mantaq#721 sends no change for a payload-only self-transition; setting the context does.
-              context.set({ error: "" });
+              setError(context, "");
               return e.payload.code === invite.code
                 ? {
                     state: from.create({
@@ -840,11 +864,11 @@ export const joinRequestMachine = machine("joinRequest", {
           m.on(from, {
             event: close,
             to: [noInviteOpen],
-            handler: (_e, { actor }) => {
+            handler: (_e, { actor, context }) => {
               const { code } = actor.snapshot().payload as JoinScreen;
-              const row = asked(code);
+              const row = asked(code, context);
               if (row === undefined || row.status === "declined") return { state: noInviteOpen };
-              sent.delete(code);
+              forget(context, code);
               return { state: noInviteOpen, emit: [cancelAsk.create({ code })] };
             },
           });
@@ -855,7 +879,7 @@ export const joinRequestMachine = machine("joinRequest", {
           event: askAgain,
           to: [sendingRequestAgain],
           handler: (_e, { actor, context }) => {
-            context.set({ error: "" });
+            setError(context, "");
 
             return { state: sendingRequestAgain.create(actor.snapshot().payload as JoinScreen) };
           },
@@ -865,7 +889,7 @@ export const joinRequestMachine = machine("joinRequest", {
           event: dismissDecline,
           to: [noInviteOpen],
           handler: (_e, { actor, context }) => {
-            context.set({ error: "" });
+            setError(context, "");
 
             return {
               state: noInviteOpen,
