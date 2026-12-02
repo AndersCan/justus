@@ -225,6 +225,8 @@ export function requestsViewModel(s: Snapshot<RequestsContext>) {
     fatal: fatal !== null,
     accepted: s.context.accepted,
     declined: s.context.declined,
+    /** Declined people whose No has not gone out yet: the Undo toast is open, or it is being sent. */
+    heldDeclines: s.context.heldDeclines.map((h) => h.request),
   };
 }
 

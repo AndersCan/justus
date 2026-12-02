@@ -1154,6 +1154,13 @@
     "who": "Admins answering requests",
     "screen": ""
   },
+  "album.declined_can_ask_again": {
+    "text": "They can ask again with the link that works until {end}. End the link to stop that.",
+    "status": "draft",
+    "where": "Album › Join requests › text",
+    "who": "Admins answering requests",
+    "screen": ""
+  },
   "album.declined_earlier": {
     "text": "Declined earlier",
     "status": "draft",

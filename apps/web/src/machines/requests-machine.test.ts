@@ -602,6 +602,7 @@ describe("requestsViewModel", () => {
       fatal: false,
       accepted: null,
       declined: [],
+      heldDeclines: [],
     });
   });
 
@@ -815,6 +816,18 @@ describe("held decline", () => {
     a.context.declined.map((r) => r.requesterKey);
   const sent = (k: string) =>
     ({ type: "DECLINE_SENT", payload: { folderId: "f1", requesterKey: k } }) as never;
+
+  test("a declined person is held until the No is sent", async () => {
+    const { actor } = setup();
+    actor.send(refresh());
+    await actor.settled();
+    actor.send(hold("k1"));
+    const heldKeys = () =>
+      requestsViewModel(actor.snapshot()).heldDeclines.map((r) => r.requesterKey);
+    expect(heldKeys()).toEqual(["k1"]);
+    actor.send(sent("k1"));
+    expect(heldKeys()).toEqual([]);
+  });
 
   test("a Decline is remembered after it is sent", async () => {
     const { actor } = setup();
