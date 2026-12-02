@@ -223,6 +223,8 @@ export type AskSummary = {
   linkEnd?: number;
   /** True once the person closed a dead request: the row is hidden and the record stays so the link is known to be off. */
   closed?: boolean;
+  /** True when this ask was filed again after the Admin declined this phone's earlier ask through the same code, and that Admin still holds the album. Cleared with the record ("Not now", Cancel request). */
+  declinedEarlier?: boolean;
   /** This phone's check code, shown while it waits. */
   checkCode?: string;
   /** Set while this phone has met the Admin's phone on a newer Justus this session: this phone must update. */

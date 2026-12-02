@@ -24,7 +24,13 @@ vi.mock("../gateway", () => ({
 }));
 
 const asksHolder = vi.hoisted(() => ({
-  asks: [] as { code: string; checkCode?: string; closed?: boolean }[],
+  asks: [] as {
+    code: string;
+    checkCode?: string;
+    closed?: boolean;
+    status?: string;
+    declinedEarlier?: boolean;
+  }[],
 }));
 
 vi.mock("@mantaq/lit", async (orig) => ({
@@ -467,6 +473,12 @@ describe("joinSheet update screen", () => {
   describe("a stopped link", () => {
     const STATES = [
       [
+        "linkEndedByAdmin",
+        "Anna ended this link.",
+        "Ask Anna for a new link if you still want to join.",
+        true,
+      ],
+      [
         "linkTurnedOffByAdmin",
         "Anna turned off this link.",
         "Ask Anna for a new link if you still want to join.",
@@ -507,9 +519,23 @@ describe("joinSheet update screen", () => {
       const asked = draw();
       asksHolder.asks = [{ code: "c9", closed: true }];
       const askedThenClosed = draw();
+      asksHolder.asks = [{ code: "c9", status: "linkOff", declinedEarlier: true }];
+      const declinedThenOff = draw();
+      asksHolder.asks = [{ code: "c9", status: "declined" }];
+      const declinedNow = draw();
+      asksHolder.asks = [{ code: "c9", status: "linkOff", declinedEarlier: true, closed: true }];
+      const declinedThenClosed = draw();
       asksHolder.asks = [];
       spy.mockRestore();
-      return { none, askedElsewhere, asked, askedThenClosed };
+      return {
+        none,
+        askedElsewhere,
+        asked,
+        askedThenClosed,
+        declinedThenOff,
+        declinedNow,
+        declinedThenClosed,
+      };
     }
 
     test("the Close button and the backdrop both close the stopped link", async () => {
@@ -538,8 +564,22 @@ describe("joinSheet update screen", () => {
     });
 
     test.each(STATES)("%s names the reason", async (state, title, body, askedLine) => {
-      const { none, askedElsewhere, asked, askedThenClosed } = await draws(state);
+      const { none, askedElsewhere, asked, askedThenClosed, ...declined } = await draws(state);
       const line = "Your request wasn't answered.";
+      const declinedLine = "Anna didn't accept your request.";
+      for (const text of [asked, none, askedElsewhere, askedThenClosed]) {
+        expect(text).not.toContain("didn't accept");
+      }
+      const declinedTexts = [declined.declinedThenOff, declined.declinedNow];
+      expect(declinedTexts.filter((text) => text.includes(declinedLine))).toHaveLength(
+        askedLine ? 2 : 0,
+      );
+      expect(declinedTexts.filter((text) => text.includes(line))).toHaveLength(0);
+      expect(declinedTexts.filter((text) => text.includes("didn't accept"))).toHaveLength(
+        askedLine ? 2 : 0,
+      );
+      expect(declined.declinedThenClosed).not.toContain("didn't accept");
+      expect(declined.declinedThenClosed).not.toContain(line);
       for (const text of [none, askedElsewhere, asked]) {
         expect(text).toContain(title);
         expect(text).toContain(body);

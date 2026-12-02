@@ -1386,6 +1386,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
         status: a.status,
         ...(a.status === "linkOff" && isLinkOffWhy(a.why) ? { why: a.why } : {}),
         ...(a.closed === true ? { closed: true } : {}),
+        ...(a.declinedEarlier === true ? { declinedEarlier: true } : {}),
         ...(typeof a.shareKey === "string" && isHexKey(a.shareKey) ? { shareKey: a.shareKey } : {}),
         ...(typeof a.replaces === "string" ? { replaces: a.replaces } : {}),
         ...(typeof a.adminDrive === "string" && isHexKey(a.adminDrive)
@@ -5179,6 +5180,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       ...(status === "linkOff" && a.why ? { why: a.why } : {}),
       ...(a.linkEnd === undefined ? {} : { linkEnd: a.linkEnd }),
       ...(a.closed ? { closed: true } : {}),
+      ...(a.declinedEarlier ? { declinedEarlier: true } : {}),
       checkCode: checkCode(ownDrive.key, crypto),
       ...(status === "waiting" && versionGaps.has(a.owner)
         ? { whoMustUpdate: "you" as const }
@@ -5224,8 +5226,10 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       await openSelfDriveIn(`ask/${code}`);
       const ask = newInviteAsk({ code, owner, now: Date.now() });
       const end = validLinkEnd(linkEnd);
+      const before = state.asks.find((a) => a.code === code);
       const filed = {
         ...ask,
+        ...(before?.status === "declined" ? { declinedEarlier: true } : {}),
         ...(names ? { names } : {}),
         ...(replaces ? { replaces } : {}),
         ...(end === undefined ? {} : { linkEnd: end }),
@@ -5533,6 +5537,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     ask.sealedFor ??= ask.owner;
     ask.owner = owner;
     if (ask.names) ask.names = { album: ask.names.album, owner: "" };
+    delete ask.declinedEarlier;
     log("answer.handedOver", { code: short(ask.code), owner: short(owner) });
     saveState();
     deps.onChanged({ cause: "ask", code: ask.code });

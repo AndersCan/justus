@@ -153,6 +153,26 @@ describe("ask after a No", () => {
     await s.close();
   });
 
+  it("asking again after a No marks the new ask as declined earlier, and a restart keeps it", async () => {
+    const { s, saved } = await declinedJoiner(false);
+    const asked = await s.joiner.store.ask({ code: CODE, owner: OWNER });
+    expect(asked[1]!.ask.declinedEarlier).toBe(true);
+    expect(saved().asks[0].declinedEarlier).toBe(true);
+    const again = createPhotoStore(restarted(s.joiner.deps));
+    await again.ready();
+    expect((await again.folders()).asks[0]!.declinedEarlier).toBe(true);
+    await again.close();
+    await s.close();
+  });
+
+  it("after Not now, a new ask is not marked", async () => {
+    const { s } = await declinedJoiner(false);
+    await s.joiner.store.dismissDeclinedAsk(CODE);
+    const asked = await s.joiner.store.ask({ code: CODE, owner: OWNER });
+    expect(asked[1]!.ask).not.toHaveProperty("declinedEarlier");
+    await s.close();
+  });
+
   it("OK on a No takes the ask off the phone and the saved file", async () => {
     const { s, saved } = await declinedJoiner(false);
     const dismissed = await s.joiner.store.dismissDeclinedAsk(CODE);
@@ -1922,6 +1942,33 @@ describe("a joiner's ask is sealed to the Admin's phone", () => {
         await connect(s);
         await until(async () => (await s.admin.store.requests()).requests.length === 1, 6_000);
         expect((await s.admin.store.requests()).requests[0]!.link?.endsAt).toBe(ends.first);
+        await s.close();
+      });
+
+      it("a declined asker who asks again with the ended link is told it ended, still marked declined; a new ask with the other link is not", async () => {
+        const { s, ends } = await twoLinks();
+        await s.joiner.store.ask({ code: s.invite.code, owner: s.owner, linkEnd: ends.second });
+        await connect(s);
+        await until(async () => (await s.admin.store.requests()).requests.length === 1, 6_000);
+        const [request] = (await s.admin.store.requests()).requests;
+        await s.admin.store.respond(s.folderId, request!.requesterKey, false);
+        await until(
+          async () => (await s.joiner.store.folders()).asks[0]?.status === "declined",
+          6_000,
+        );
+        await s.admin.store.endInviteLink(s.folderId, ends.second);
+        await s.joiner.store.ask({ code: s.invite.code, owner: s.owner, linkEnd: ends.second });
+        await connect(s);
+        const said = await joinerSays(s);
+        expect(said.why).toBe("ended");
+        expect(said.declinedEarlier).toBe(true);
+        const again = await s.joiner.store.ask({
+          code: s.invite.code,
+          owner: s.owner,
+          linkEnd: ends.first,
+        });
+        expect(again[1]!.ask.status).toBe("waiting");
+        expect(again[1]!.ask).not.toHaveProperty("declinedEarlier");
         await s.close();
       });
 
