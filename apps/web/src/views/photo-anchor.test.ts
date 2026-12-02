@@ -397,16 +397,18 @@ describe("photoAnchor", () => {
     const host = document.createElement("div");
     document.body.append(host);
     hosts.push(host);
+    scrollY = 450;
     const root = render(page({ tops: { old1: 500 } }), host);
     await flush();
     root.setConnected(false);
     expect(document.documentElement.style.overflowAnchor).toBe("");
     root.setConnected(true);
-    scrollY = 450;
-    render(page({ tops: { old1: 500 } }), host);
+    // Where the photo sat before the page was left is not held against where it sits now.
+    render(page({ tops: { old1: 600 } }), host);
     await flush();
+    expect(scrollBy).not.toHaveBeenCalled();
     expect(document.documentElement.style.overflowAnchor).toBe("none");
-    render(page({ tops: { old1: 790 } }), host);
+    render(page({ tops: { old1: 890 } }), host);
     await flush();
     expect(scrollBy).toHaveBeenCalledExactlyOnceWith({ top: 290, behavior: "instant" });
   });
