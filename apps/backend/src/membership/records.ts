@@ -731,6 +731,36 @@ export function parseRemovals(value: unknown): Record<string, Removal> | undefin
   return out;
 }
 
+/** How long the Admin's phone shows "Declined Ben at 09:40": 7 days from the No. */
+export const DECLINE_SHOWN_MS = 7 * 24 * 60 * 60_000;
+
+/** A No this phone sent: the request's key, the name it asked with, when the No was sent (ms since the epoch) and the link end it claimed. Kept on this phone only, never handed over. */
+export type Decline = { requesterKey: string; name: string; at: number; linkEnd?: number };
+
+/** Declines by phone identity from the saved state; undefined when any entry is malformed. */
+export function parseDeclines(value: unknown): Record<string, Decline> | undefined {
+  if (!isTextJSON(value)) return undefined;
+  const out: Record<string, Decline> = {};
+  for (const [id, raw] of Object.entries(value)) {
+    if (!isHexKey(id) || !isTextJSON(raw)) return undefined;
+    const { requesterKey, name, at, linkEnd } = raw;
+    if (typeof requesterKey !== "string" || !isHexKey(requesterKey)) return undefined;
+    if (typeof name !== "string") return undefined;
+    if (typeof at !== "number" || !Number.isFinite(at)) return undefined;
+    const decline: Decline = {
+      requesterKey: requesterKey.toLowerCase(),
+      name: peerName(name, ""),
+      at,
+    };
+    if (linkEnd !== undefined) {
+      if (typeof linkEnd !== "number" || !Number.isFinite(linkEnd)) return undefined;
+      decline.linkEnd = linkEnd;
+    }
+    out[id.toLowerCase()] = decline;
+  }
+  return out;
+}
+
 /** Everything the next Admin needs from the Admin's phone that is not on a drive. */
 export type HandoverPackage = {
   fromName: string;

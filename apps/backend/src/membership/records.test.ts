@@ -30,6 +30,7 @@ import {
   handoverMessage,
   parseAdminNote,
   parseHandoverPackage,
+  parseDeclines,
   parseRemovals,
   type HandoverProof,
 } from "./records";
@@ -848,6 +849,17 @@ describe("handover messages", () => {
     expect(parseRemovals({ [ID]: { name: "Cy", at: 3 } })).toEqual({ [ID]: { name: "Cy", at: 3 } });
     expect(parseRemovals({ nothex: { name: "Cy", at: 3 } })).toBeUndefined();
     expect(parseRemovals({ [ID]: { name: "  ", at: 3 } })).toBeUndefined();
+  });
+
+  test("parseDeclines keeps a good map", () => {
+    const good = { requesterKey: KEY_A.toUpperCase(), name: "  Ben ", at: 3, linkEnd: 9 };
+    expect(parseDeclines({ [ID.toUpperCase()]: good })).toEqual({
+      [ID]: { requesterKey: KEY_A.toLowerCase(), name: "Ben", at: 3, linkEnd: 9 },
+    });
+    expect(parseDeclines({ [ID]: { ...good, linkEnd: undefined } })?.[ID]).not.toHaveProperty(
+      "linkEnd",
+    );
+    expect(parseDeclines({ [ID]: { ...good, name: "" } })?.[ID]?.name).toBe("");
   });
 
   test("handoverReady and handoverDone carry a hex album (and a digest)", () => {
