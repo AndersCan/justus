@@ -871,8 +871,9 @@ test("A adds friend B to a new album without a link; B joins and sees the photo"
   expect(waitingBefore).toBeGreaterThanOrEqual(1);
 
   await b.goto("/sharing");
-  const invite = b.locator("li", { hasText: "invited you" });
-  await expect(invite).toContainText(lisbon, { timeout: 60_000 });
+  const invites = b.getByRole("listitem").filter({ hasText: "invited you" });
+  const invite = invites.filter({ hasText: lisbon });
+  await expect(invite).toBeVisible({ timeout: 60_000 });
   await invite.getByRole("button", { name: "Join" }).click();
 
   await expect(b).toHaveURL(/\/albums\/[^/]+$/, { timeout: 60_000 });
