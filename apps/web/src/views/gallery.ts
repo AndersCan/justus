@@ -716,14 +716,6 @@ export function albumAddRow(page: PhotosPage, album: FolderSummary) {
       })}
     </p>`;
   }
-  const others = album.members - 1;
-  const status = page.status?.folder.id === album.id ? page.status : undefined;
-  const inviteHere =
-    others <= 0 &&
-    status !== undefined &&
-    status.members.length <= 1 &&
-    status.folder.role === "creator" &&
-    status.folder.invite !== undefined;
   const row = html`<div class="flex flex-wrap items-center gap-x-3 gap-y-1.5">
     ${pickerInput(album.id)}
     <div class="flex min-w-0 max-w-full gap-2">
@@ -731,10 +723,25 @@ export function albumAddRow(page: PhotosPage, album: FolderSummary) {
     </div>
   </div>`;
   const progress = addProgress(page.batch, album);
-  if (!inviteHere) return html`${row}${progress}`;
+  const solo = soloInviteStatus(page, album);
+  // An empty album shows the solo invite under its empty state instead (scopeEmptyState).
+  if (solo === undefined || isEmptyAlbum(page, album)) return html`${row}${progress}`;
   return html`${row}${progress}
     <p class="mt-2 text-sm text-muted">${t("gallery.alone_next_step")}</p>
-    <div class="mt-2">${inviteRow(status.folder, status.name)}</div>`;
+    <div class="mt-2">${inviteRow(solo.folder, solo.name)}</div>`;
+}
+
+/** The album's status when its only member is this Admin and its invite is ready: the next step is inviting. */
+function soloInviteStatus(page: PhotosPage, album: FolderSummary) {
+  const status = page.status?.folder.id === album.id ? page.status : undefined;
+  if (status === undefined) return undefined;
+  const invitable = status.folder.role === "creator" && status.folder.invite !== undefined;
+  const alone = album.members <= 1 && status.members.length <= 1;
+  return invitable && alone ? status : undefined;
+}
+
+function isEmptyAlbum(page: PhotosPage, album: FolderSummary) {
+  return photosInScope(page.photos, { kind: "album", id: album.id }).length === 0;
 }
 
 /** Under the add row: progress while this album adds, then its failures (with Retry) if any. */
@@ -832,10 +839,16 @@ export function scopeEmptyState(page: PhotosPage, scope: PhotoScope, album: Fold
   }
   if (album) {
     const canAdd = addTargets([album]).length > 0;
+    const solo = soloInviteStatus(page, album);
     return emptyState(
       copy("gallery.no_photos_in_this_album"),
       canAdd ? copy("gallery.add_the_first_one_with") : copy("gallery.photos_show_up_here_when"),
-      null,
+      solo
+        ? html`<div class="w-full">
+            <p class="text-sm text-muted">${t("gallery.alone_next_step")}</p>
+            <div class="mt-2">${inviteRow(solo.folder, solo.name)}</div>
+          </div>`
+        : nothing,
     );
   }
   if (page.folders.length === 0) {

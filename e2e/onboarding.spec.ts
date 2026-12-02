@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { pngOf, runColour } from "./add-photos.js";
@@ -124,8 +124,10 @@ test("shared photos wait while the welcome is on screen", async ({ page }) => {
 });
 
 /** Creating the first album lands inside it, where its add button names it,
- * not on "All", where it would be unclear which album photos go to. */
+ * not on "All", where it would be unclear which album photos go to. Its empty
+ * state also shows above the tabs on a 320x640 phone, with no scrolling. */
 test("creating the first album opens it", async ({ page }) => {
+  const copy = JSON.parse(readFileSync(resolve("apps/web/src/copy/en.json"), "utf8"));
   await page.goto("/");
   await page.getByRole("button", { name: "Skip" }).click();
   await page.getByLabel("Your name").fill("Robin Park");
@@ -138,4 +140,14 @@ test("creating the first album opens it", async ({ page }) => {
   await page.getByRole("button", { name: "Create an album" }).click();
   await expect(page).toHaveURL(/\/albums\/[^/]+$/, { timeout: 20_000 });
   await expect(page.getByRole("button", { name: "Add photos to Summer" })).toBeVisible();
+
+  // The layout depends on the width only: the smallest phone the Play emulator runs.
+  await page.setViewportSize({ width: 320, height: 640 });
+  const empty = page.getByText(copy["gallery.no_photos_in_this_album"].text, { exact: true });
+  const tabs = page.getByRole("navigation", { name: "Main" });
+  await expect(empty).toBeVisible();
+  const box = await empty.boundingBox();
+  const nav = await tabs.boundingBox();
+  const bottom = (box?.y ?? Number.POSITIVE_INFINITY) + (box?.height ?? 0);
+  expect(bottom).toBeLessThanOrEqual(Math.min(640, nav?.y ?? 0));
 });
