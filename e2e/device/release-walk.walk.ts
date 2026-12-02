@@ -164,6 +164,23 @@ async function noteAnnounced(...pages) {
   }
 }
 
+async function noop() {}
+
+/** Reads a live phone's announced pair every 300 ms, so a mapping that changes mid-walk is still noted. Returns the stop. */
+function watchAnnounced(page) {
+  const watch = { running: true };
+  const loop = (async () => {
+    while (watch.running) {
+      await noteAnnounced(page);
+      await new Promise((resolve) => setTimeout(resolve, 300));
+    }
+  })();
+  return async () => {
+    watch.running = false;
+    await loop;
+  };
+}
+
 async function adaState(page) {
   const response = await page.context().request.get(new URL("/__state", page.url()).href);
   return response.json();
@@ -242,6 +259,7 @@ test("Ben joins Ada's album from her invite link on the release build", async ({
   mkdirSync(out, { recursive: true });
   let link = "";
   let summerLink = "";
+  const stopWatch = { ada: noop, cy: noop };
   let cyPage;
   let recorder;
   try {
@@ -473,6 +491,7 @@ test("Ben joins Ada's album from her invite link on the release build", async ({
       }
     });
     await step(14, async () => {
+      stopWatch.ada = watchAnnounced(a);
       await createAlbum(a, SUMMER, SUMMER_PHOTO, 7, noisePng(64, 64));
       summerLink = await copyInviteLink(a);
       // Ben never opens this photo: only the handover may put it on his phone.
@@ -521,13 +540,14 @@ test("Ben joins Ada's album from her invite link on the release build", async ({
           intervals: [500],
         })
         .toBe(false);
-      // Read Ada's announced address now: her paused phone cannot answer /__state later.
-      await noteAnnounced(a);
+      // Her paused phone cannot answer /__state, so the reads stop here.
+      await stopWatch.ada();
       // From here only Ben's phone holds Summer's photo; Ada's phone stays off until Cy has the photo.
       resumeAda = await pausePhone({ port: Number(new URL(a.url()).port) });
     });
     await step(16, async () => {
       cyPage = await browser.newPage({ baseURL: "http://127.0.0.1:8090" });
+      stopWatch.cy = watchAnnounced(cyPage);
       await skipIntro([cyPage]);
       await setName(cyPage, "Cy");
       await askToJoin(cyPage, summerLink, SUMMER);
@@ -550,7 +570,6 @@ test("Ben joins Ada's album from her invite link on the release build", async ({
         150_000,
       );
       await expect(cyPage).toHaveURL(/\/albums\/[^/]+$/, { timeout: 120_000 });
-      await noteAnnounced(cyPage);
     });
     await step(17, async () => {
       await cyPage
@@ -572,6 +591,7 @@ test("Ben joins Ada's album from her invite link on the release build", async ({
         Number(addr.split(":").pop()),
       );
       /** Ben dials Ada and Cy at the host:port each announces on the DHT (the runner's public address and mapped port), so only those exact pairs are theirs. */
+      await stopWatch.cy();
       await noteAnnounced(a, cyPage);
       const hosts = [
         "10.0.2.2",
@@ -590,6 +610,8 @@ test("Ben joins Ada's album from her invite link on the release build", async ({
         `Ben's APK sent only to Ada's and Cy's phones at ${addresses} (${report.adaStream} stream packets) and ${report.dhtNodes} DHT nodes. Outside: none`;
     });
   } finally {
+    await stopWatch.ada();
+    await stopWatch.cy();
     resumeAll();
     if (recorder) {
       const seen = await recorder.stop();
