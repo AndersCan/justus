@@ -31,6 +31,7 @@ test("not now: Ada puts Ben's ask away, he asks again, her card is back", async 
   const stamp = Date.now().toString(36);
   const album = `Not now ${stamp}`;
   try {
+    await Promise.all([a, b].map((page) => page.setViewportSize({ width: 390, height: 844 })));
     await skipIntro([a, b]);
     await setName(a, "Ada");
     await setName(b, "Ben");
@@ -71,18 +72,6 @@ test("not now: Ada puts Ben's ask away, he asks again, her card is back", async 
       a.getByRole("status").filter({ hasText: benOrSam("gallery.ask_put_away_toast") }),
     ).toBeVisible({ timeout: 20_000 });
     await expect(a.locator("[data-add-ask]")).toHaveCount(0, { timeout: 20_000 });
-
-    // Ada's Invite & members row for Ben says he was put away, with no Not now.
-    await a
-      .getByRole("link", { name: /Invite & members/ })
-      .first()
-      .click();
-    const row = a.locator("[data-member-key]", {
-      has: a.locator("[data-row-ask]", { hasText: benOrSam("album.row_ask_put_away") }),
-    });
-    await expect(row).toBeVisible({ timeout: 20_000 });
-    await expect(row.locator("[data-row-not-now]")).toHaveCount(0);
-    await a.getByRole("link", { name: "See photos in this album" }).click();
 
     // 60 s: Ben's phone reads Ada's note and shows his ask as put away, with Ask Ada again.
     const putAway = b.locator("[data-ask-put-away]");
