@@ -270,6 +270,99 @@ describe("requests machine factory", () => {
   });
 });
 
+describe("a reload asked for while the phone is busy", () => {
+  type Answer = [unknown, unknown];
+  function list(...keys: string[]): Answer {
+    return [null, { requests: keys.map((key) => request("f1", key)) }];
+  }
+  /** Each load and each answer waits until the test lets it through. */
+  function held() {
+    const loads: ((answer: Answer) => void)[] = [];
+    const answers: ((answer: Answer) => void)[] = [];
+    const made = setup({
+      requests: () => new Promise((resolve) => loads.push(resolve)),
+      respond: () => new Promise((resolve) => answers.push(resolve)),
+    });
+    const outputs: string[] = [];
+    made.actor.on("output", { fn: (e) => void outputs.push(e.type) });
+    made.actor.send(refresh());
+    function keys() {
+      return made.actor.snapshot().context.requests.map((asked) => asked.requesterKey);
+    }
+    return { ...made, loads, answers, outputs, keys };
+  }
+  async function shown(...keys: string[]) {
+    const made = held();
+    made.loads[0]!(list(...keys));
+    await made.actor.settled();
+    return made;
+  }
+
+  test("during a load: one more load follows, however often it was asked", async () => {
+    const { actor, port, loads, keys } = held();
+    actor.send(refresh());
+    actor.send(refresh());
+    loads[0]!(list("k1"));
+    await vi.waitFor(() => expect(port.requests).toHaveBeenCalledTimes(2));
+    expect(actor.state.name).toBe("loadingRequests");
+    loads[1]!(list("k1"));
+    await actor.settled();
+    expect(actor.state.name).toBe("showingRequests");
+    expect(port.requests).toHaveBeenCalledTimes(2);
+    expect(keys()).toEqual(["k1"]);
+  });
+
+  test("during a reload that brings a new ask: it is announced and one more load follows", async () => {
+    const { actor, port, loads, outputs } = await shown();
+    actor.send(refresh());
+    actor.send(refresh());
+    loads[1]!(list("k1"));
+    await vi.waitFor(() => expect(port.requests).toHaveBeenCalledTimes(3));
+    expect(outputs).toEqual(["REQUESTS_ARRIVED"]);
+    loads[2]!(list("k1"));
+    await actor.settled();
+    expect(actor.state.name).toBe("showingRequests");
+    expect(port.requests).toHaveBeenCalledTimes(3);
+  });
+
+  test("during a load that fails: one more load follows instead of the error", async () => {
+    const { actor, port, loads } = held();
+    actor.send(refresh());
+    loads[0]!([new Error("offline"), null]);
+    await vi.waitFor(() => expect(port.requests).toHaveBeenCalledTimes(2));
+    expect(requestsViewModel(actor.snapshot()).error).toBeNull();
+    loads[1]!([new Error("still offline"), null]);
+    await actor.settled();
+    expect(actor.state.name).toBe("couldNotLoadRequests");
+    expect(requestsViewModel(actor.snapshot()).error).toBe("still offline");
+    expect(port.requests).toHaveBeenCalledTimes(2);
+  });
+
+  for (const [how, answer, output] of [
+    ["goes through", [null, { ok: true }], "ANSWER_SENT"],
+    [
+      "was already cancelled",
+      [{ code: "justus.photos/request-cancelled" }, null],
+      "REQUEST_CANCELLED_BEFORE_ANSWER",
+    ],
+  ] as const) {
+    test(`while an answer that ${how} is sent: the list is loaded again`, async () => {
+      const { actor, port, loads, answers, outputs, keys } = await shown("k1", "k2");
+      actor.send(respond("f1", "k1", true));
+      actor.send(refresh());
+      expect(actor.state.name).toBe("sendingAnswer");
+      answers[0]!(answer as unknown as Answer);
+      await vi.waitFor(() => expect(port.requests).toHaveBeenCalledTimes(2));
+      expect(outputs).toEqual([output]);
+      loads[1]!(list("k2"));
+      await actor.settled();
+      expect(actor.state.name).toBe("showingRequests");
+      expect(port.requests).toHaveBeenCalledTimes(2);
+      expect(keys()).toEqual(["k2"]);
+    });
+  }
+});
+
 describe("accept all as Viewers", () => {
   const three = [request("f1", "k1", true), request("f1", "k2", true), request("f1", "k3", true)];
   const load = async (list: JoinRequest[]) => {

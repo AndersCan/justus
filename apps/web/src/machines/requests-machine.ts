@@ -144,6 +144,8 @@ type RequestsContext = {
   accepted: JoinRequest | null;
   /** The Nos this phone sent in the last 7 days, as the last load returned them; the album page names them. */
   declined: DeclinedAsk[];
+  /** A reload was asked for while one was under way or an answer was being sent: another load follows. */
+  reloadAsked: boolean;
 };
 
 const initialContext: RequestsContext = {
@@ -155,6 +157,7 @@ const initialContext: RequestsContext = {
   heldDeclines: [],
   accepted: null,
   declined: [],
+  reloadAsked: false,
 };
 
 /** The error code the backend gives when the joiner cancelled the request. */
@@ -432,6 +435,17 @@ export const requestsMachine = machine("requests", {
             },
           });
         }
+        for (const at of [loadingRequests, sendingAnswer]) {
+          /** A reload asked for now is remembered, so what is saved meanwhile is not missed. */
+          m.on(at, {
+            event: refresh,
+            to: [],
+            handler: (_e, { context }) => {
+              context.set({ ...context.get(), reloadAsked: true });
+              return {};
+            },
+          });
+        }
         /** Accept on the sheet: the listed people are answered one by one. */
         m.on(confirmingAcceptAll, {
           event: confirmAcceptAll,
@@ -510,10 +524,10 @@ export const requestsMachine = machine("requests", {
             );
           },
         });
-        /** The requests are shown; asks not listed before are announced, except at the first load. */
+        /** The requests are shown; asks not listed before are announced, except at the first load. A reload asked for meanwhile starts now. */
         m.on(loadingRequests, {
           event: loaded,
-          to: [showingRequests],
+          to: [showingRequests, loadingRequests],
           handler: (e, opts) => {
             const ctx = opts.context.get();
             const listed = e.payload.requests.filter(
@@ -526,22 +540,26 @@ export const requestsMachine = machine("requests", {
               declined: e.payload.declined,
               error: null,
               loadedOnce: true,
+              reloadAsked: false,
             });
+            const following = ctx.reloadAsked ? loadingRequests : showingRequests;
             if (ctx.loadedOnce && fresh.length > 0) {
-              return {
-                state: showingRequests,
-                emit: [requestsArrived.create({ requests: fresh })],
-              };
+              return { state: following, emit: [requestsArrived.create({ requests: fresh })] };
             }
-            return { state: showingRequests };
+            return { state: following };
           },
         });
-        /** Loading failed: the person sees an error and can try again. */
+        /** Loading failed: the person sees an error and can try again, unless a reload asked for meanwhile starts now. */
         m.on(loadingRequests, {
           event: loadFailed,
-          to: [couldNotLoadRequests],
+          to: [couldNotLoadRequests, loadingRequests],
           handler: (e, opts) => {
-            opts.context.set({ ...opts.context.get(), error: e.payload.message });
+            const context = opts.context.get();
+            if (context.reloadAsked) {
+              opts.context.set({ ...context, reloadAsked: false });
+              return { state: loadingRequests };
+            }
+            opts.context.set({ ...context, error: e.payload.message });
             return { state: couldNotLoadRequests };
           },
         });
@@ -669,10 +687,10 @@ export const requestsMachine = machine("requests", {
             return { state: couldNotSendAnswer };
           },
         });
-        /** The answer went through and that request disappears from the list. */
+        /** The answer went through and that request disappears from the list. A reload asked for meanwhile starts now. */
         m.on(sendingAnswer, {
           event: responded,
-          to: [showingRequests],
+          to: [showingRequests, loadingRequests],
           handler: (e, opts) => {
             const ctx = opts.context.get();
             const pending = ctx.pendingRespond;
@@ -689,10 +707,12 @@ export const requestsMachine = machine("requests", {
               ),
               pendingRespond: null,
               accepted: pending?.approve && request ? request : ctx.accepted,
+              reloadAsked: false,
             });
-            if (!pending) return { state: showingRequests };
+            const following = ctx.reloadAsked ? loadingRequests : showingRequests;
+            if (!pending) return { state: following };
             return {
-              state: showingRequests,
+              state: following,
               emit: [
                 answerSent.create({
                   requesterKey: e.payload.requesterKey,
@@ -705,10 +725,10 @@ export const requestsMachine = machine("requests", {
             };
           },
         });
-        /** The joiner cancelled: the card leaves and the Admin is told who. */
+        /** The joiner cancelled: the card leaves and the Admin is told who. A reload asked for meanwhile starts now. */
         m.on(sendingAnswer, {
           event: requestWasCancelled,
-          to: [showingRequests],
+          to: [showingRequests, loadingRequests],
           handler: (e, opts) => {
             const ctx = opts.context.get();
             const request = ctx.requests.find(
@@ -723,9 +743,10 @@ export const requestsMachine = machine("requests", {
                 e.payload.requesterKey,
               ),
               pendingRespond: null,
+              reloadAsked: false,
             });
             return {
-              state: showingRequests,
+              state: ctx.reloadAsked ? loadingRequests : showingRequests,
               emit: [
                 requestCancelledBeforeAnswer.create({
                   requesterName: request?.requesterName || copy("requests.they"),

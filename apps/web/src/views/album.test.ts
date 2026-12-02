@@ -1012,6 +1012,27 @@ describe("album join requests", () => {
     expect(lineText(host)).toEqual([keptText("nils", Date.now())]);
   });
 
+  test("a load already running when the No is sent does not lose the kept line", async () => {
+    const host = await show([ask("nils", true)]);
+    button(host, "Decline")!.click();
+    await vi.waitFor(() => expect(lineText(host)).toEqual(["Declined nils"]));
+    // A push reload starts before the No is stored, so it returns without it.
+    let staleLoad!: (v: unknown) => void;
+    vi.mocked(gateway.requests).mockReturnValueOnce(
+      new Promise((resolve) => (staleLoad = resolve)) as never,
+    );
+    requests.refresh();
+    storeKeeps([kept("nils")]);
+    declineToast().onClose();
+    await vi.waitFor(() => expect(gateway.respond).toHaveBeenCalledWith("f1", "nils", false));
+    await new Promise((r) => setTimeout(r, 50));
+    staleLoad([null, { requests: [], declined: [] }]);
+    await requestsActor.settled();
+    await vi.waitFor(() => expect(lineText(host)).toEqual([keptText("nils", Date.now())]), {
+      timeout: 2000,
+    });
+  });
+
   test("after a reload the line comes from the phone's store, for this album only", async () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     onTestFinished(() => void vi.useRealTimers());
