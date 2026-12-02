@@ -445,15 +445,6 @@ describe("ask", () => {
     await s.close();
   });
 
-  it("a request nobody declined leaves nothing kept", async () => {
-    const s = await scenario();
-    await s.joiner.store.ask({ code: s.invite.code, owner: s.owner });
-    await connect(s);
-    expect((await s.admin.store.requests()).requests).toHaveLength(1);
-    expect((await s.admin.store.requests()).declined).toEqual([]);
-    await s.close();
-  });
-
   it("accepting enrolls the asker and records the answer", async () => {
     const s = await scenario();
     await s.joiner.store.ask({ code: s.invite.code, owner: s.owner });

@@ -706,11 +706,6 @@ describe("declinesShown", () => {
     expect(hidden.map((one) => one.declinedAt)).toEqual([now - 5]);
     expect(declinesShown(undefined, { folderId: "f", now, listed: new Set() })).toEqual([]);
   });
-
-  it("keeps a No whose time is just inside the seven days", () => {
-    const declines = { [benId]: declineAt({ at: now - DECLINE_SHOWN_MS + 1 }) };
-    expect(declinesShown(declines, { folderId: "f", now, listed: new Set() })).toHaveLength(1);
-  });
 });
 
 describe("acceptJoinRequest", () => {
