@@ -47,6 +47,11 @@ describe("apkAddressReport", () => {
       adaStream: 2,
     });
   });
+  it("allows a packet that is not a DHT message to an exact announced pair", () => {
+    const announced = { ...ada, addresses: new Set(["198.51.100.9:50111"]) };
+    const trace = `${sample}\n${send({ host: "198.51.100.9", port: 50111, bytes: "\\x42" })}`;
+    expect(apkAddressReport({ trace, ada: announced }).outside).toEqual([]);
+  });
   it("counts a stream to an announced host on another port as Ada's or Cy's phone", () => {
     const announced = { ...ada, announcedHosts: new Set(["198.51.100.9"]) };
     const trace = `${sample}\n${send({ host: "198.51.100.9", port: 50112, bytes: "\\xff\\x01\\x00" })}`;

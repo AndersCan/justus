@@ -31,7 +31,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { copyApkStorage, secretsIn } from "./apk-storage.mjs";
-import { spawn } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { join } from "node:path";
 import { stripVTControlCharacters } from "node:util";
 import { expect, test } from "@playwright/test";
@@ -104,7 +104,7 @@ const STEPS = [
   `Ada hands ${SUMMER} to Ben from his Members row; it leaves her phone`,
   `Cy (Chromium) asks with ${SUMMER}'s link, which Ben holds after the handover; Ben sees Cy's three words and accepts on his phone`,
   `With Ada's phone off, Cy opens Ada's photo: “${words("holders.on_and_your_phone", { names: `${BEN}'s` })}”`,
-  "Ben's APK sent only to Ada's and Cy's phones and DHT nodes, from its start to the end of the walk",
+  "Ben's APK sent only to Ada's and Cy's public host and DHT nodes, from its start to the end of the walk",
 ].map((name) => ({ name, result: "not run", ms: 0, error: "" }));
 
 let record = "";
@@ -177,17 +177,30 @@ async function noop() {}
 
 /** Reads a live phone's announced pair every 300 ms, so a mapping that changes mid-walk is still noted. Returns the stop. */
 function watchAnnounced(page) {
-  const watch = { running: true };
+  const watch = { running: true, error: undefined };
   const loop = (async () => {
-    while (watch.running) {
-      await noteAnnounced(page);
+    while (watch.running && watch.error === undefined) {
+      watch.error = await noteAnnounced(page).then(
+        () => undefined,
+        (error: unknown) => error,
+      );
       await new Promise((resolve) => setTimeout(resolve, 300));
     }
   })();
+  // Resolves to the first read error, if one happened; the caller decides where it ends.
   return async () => {
     watch.running = false;
     await loop;
+    return watch.error;
   };
+}
+
+/** How many worklets run on the runner: the e2e server starts two (scripts/e2e-server.mjs:25 and the spawns after it). */
+function workletsOnRunner() {
+  const processes = spawnSync("ps", ["-eo", "args="], { encoding: "utf8" }).stdout;
+  // A worklet's command starts with the bare runtime and runs the bundle; a shell that merely names the bundle does not.
+  return processes.split("\n").filter((args) => /^\S*bare\S*\s.*main\.core\.gen\.js/.test(args))
+    .length;
 }
 
 async function adaState(page) {
@@ -549,8 +562,8 @@ test("Ben joins Ada's album from her invite link on the release build", async ({
           intervals: [500],
         })
         .toBe(false);
-      // Her paused phone cannot answer /__state, so the reads stop here.
-      await stopWatch.ada();
+      /** Her paused phone cannot answer /__state, so the reads stop here. A read error fails this step, not a later cleanup. */
+      expect(await stopWatch.ada(), "Ada's announced address could not be read").toBeUndefined();
       // From here only Ben's phone holds Summer's photo; Ada's phone stays off until Cy has the photo.
       resumeAda = await pausePhone({ port: Number(new URL(a.url()).port) });
     });
@@ -599,12 +612,14 @@ test("Ben joins Ada's album from her invite link on the release build", async ({
       const boundA = await boundAddresses(a);
       const boundCy = await boundAddresses(cyPage);
       const ports = [...boundA, ...boundCy].map((addr) => Number(addr.split(":").pop()));
-      await stopWatch.cy();
+      expect(await stopWatch.cy(), "Cy's announced address could not be read").toBeUndefined();
       await noteAnnounced(a, cyPage);
       /**
-       * Both phones run on the runner behind its one public address: the e2e-server (playwright.walk.config.ts
-       * webServer) serves 8090 (Cy) and 8091 (Ada), and no other worklet runs there. One announced host is the runner's.
+       * Both phones run on the runner behind its one public address. scripts/e2e-server.mjs:25-93 starts exactly
+       * two worklets there, Cy's on 8090 and Ada's on 8091; any other worklet would announce the same host.
        */
+      const worklets = workletsOnRunner();
+      expect(worklets, `The runner runs ${worklets} worklets, not Ada's and Cy's two`).toBe(2);
       const announcedHosts = [...announcedHostsSeen].join(", ");
       expect(
         announcedHostsSeen.size,
@@ -639,11 +654,10 @@ test("Ben joins Ada's album from her invite link on the release build", async ({
       }
       const addresses = report.adaAddresses.join(", ");
       STEPS.at(-1).name =
-        `Ben's APK sent only to Ada's and Cy's phones at ${addresses} (${report.adaStream} stream packets) and ${report.dhtNodes} DHT nodes. Outside: none`;
+        `Ben's APK sent only to Ada's and Cy's public host, at ${addresses} (${report.adaStream} stream packets) and ${report.dhtNodes} DHT nodes. Outside: none`;
     });
   } finally {
-    await stopWatch.ada();
-    await stopWatch.cy();
+    const watchErrors = [await stopWatch.ada(), await stopWatch.cy()].filter(Boolean);
     resumeAll();
     if (recorder) {
       const seen = await recorder.stop();
@@ -651,6 +665,9 @@ test("Ben joins Ada's album from her invite link on the release build", async ({
       record = seen.error
         ? `Ben's app could not be recorded: ${seen.error}`
         : `Ben's app (pid ${seen.pid}) recorded: ${facts.lines} lines, ${facts.binds} binds, ${facts.dhtMessages} DHT messages, ${facts.streamPackets} stream packets.`;
+    }
+    for (const error of watchErrors) {
+      record = `${record}\nA phone's announced address could not be read: ${String(error)}`;
     }
     const text = summary();
     writeFileSync(join(out, "walk-summary.md"), text);
