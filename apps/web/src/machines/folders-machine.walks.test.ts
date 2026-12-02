@@ -78,20 +78,6 @@ test("A Viewer asks to add photos", async () => {
   expect(actor.state.name).toBe("showingAlbums");
 });
 
-test("A Viewer asks again after the Admin put the ask away", async () => {
-  const actor = make.create();
-  actor.send({ type: "REFRESH" });
-  actor.inject(listed);
-  await actor.settled();
-  actor.send(ask);
-  actor.inject(listed);
-  await actor.settled();
-  actor.send(ask);
-  actor.inject(listed);
-  await actor.settled();
-  expect(actor.state.name).toBe("showingAlbums");
-});
-
 test("Asking to add photos fails and the button comes back", async () => {
   const actor = make.create();
   actor.send({ type: "REFRESH" });

@@ -25,8 +25,14 @@ const status = {
     { name: "Maya", admin: true },
   ],
 };
-const draw = (over: { album?: object; status?: unknown; foldersSettled?: boolean } = {}) => {
-  const host = document.createElement("div");
+interface DrawOver {
+  album?: object;
+  status?: unknown;
+  foldersSettled?: boolean;
+  host?: HTMLElement;
+}
+function draw(over: DrawOver = {}) {
+  const host = over.host ?? document.createElement("div");
   const shown = { ...album, ...over.album };
   const page = {
     status: over.status === undefined ? status : over.status,
@@ -35,7 +41,7 @@ const draw = (over: { album?: object; status?: unknown; foldersSettled?: boolean
   };
   render(albumAddRow(page as never, shown as never), host);
   return host;
-};
+}
 const words = (el: Element | null) => el?.textContent?.replace(/\s+/g, " ").trim();
 const ask = (host: Element) => host.querySelector<HTMLButtonElement>("[data-ask-to-add]");
 const asked = (host: Element) => host.querySelector("[data-asked-to-add]");
@@ -112,10 +118,17 @@ describe("album page: a Viewer asks to add photos", () => {
     expect(host.querySelector<HTMLButtonElement>("[data-ask-again]")?.disabled).toBe(true);
   });
 
-  test("the answer sits in a status region in every state, so it is announced when it arrives", () => {
-    for (const state of [{}, { askedToAdd: 5 }, { askedToAdd: 5, askPutAway: true }]) {
-      const wrap = draw({ album: state }).querySelector("[data-ask-line]");
-      expect(wrap?.getAttribute("role")).toBe("status");
+  test("the status region stays the same element when the answer arrives, so it is announced", () => {
+    for (const [before, after] of [
+      [{}, { askedToAdd: 5 }],
+      [{ askedToAdd: 5 }, { askedToAdd: 5, askPutAway: true }],
+      [{ askedToAdd: 5, askPutAway: true }, { askedToAdd: 6 }],
+    ]) {
+      const host = document.createElement("div");
+      const first = draw({ album: before, host }).querySelector("[data-ask-line]");
+      expect(first?.getAttribute("role")).toBe("status");
+      const second = draw({ album: after, host }).querySelector("[data-ask-line]");
+      expect.soft(second === first, JSON.stringify([before, after])).toBe(true);
     }
   });
 
