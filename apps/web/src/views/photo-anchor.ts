@@ -1,0 +1,198 @@
+import { directive, type ElementPart, type PartInfo, PartType } from "lit-html/directive.js";
+import { AsyncDirective } from "lit-html/async-directive.js";
+import { lightboxActor } from "../machines/lightbox-machine";
+import { noChange } from "lit-html";
+import { photoKey } from "../machines/gallery-machine";
+
+/** A photo tile's box on screen: `top` in px from the top of the screen. */
+export type TileBox = { key: string; top: number; height: number };
+
+export interface AnchorView {
+  tiles: readonly TileBox[];
+  screenHeight: number;
+  scrollY: number;
+  openKey: string | undefined;
+  /** The tile held until now, with where it was on screen. */
+  held: { key: string; top: number } | undefined;
+}
+
+/**
+ * The tile to hold still while photos land: the open photo's tile; else the one already held,
+ * while it has not moved on screen (new photos reflow the columns, and another tile takes its
+ * old place); else the first tile wholly on screen; else the first partly on screen. None at
+ * the top of the page with no photo open: new photos push down like a feed.
+ */
+export function pickAnchor(view: AnchorView): string | undefined {
+  const { tiles, screenHeight, scrollY, openKey, held } = view;
+  if (openKey !== undefined && tiles.some((tile) => tile.key === openKey)) return openKey;
+  if (scrollY <= 0) return undefined;
+  function onScreen(tile: TileBox) {
+    return tile.top < screenHeight && tile.top + tile.height > 0;
+  }
+  const still = tiles.find(
+    (tile) => tile.key === held?.key && Math.abs(tile.top - held.top) < 1 && onScreen(tile),
+  );
+  if (still) return still.key;
+  const whole = tiles.find((tile) => tile.top >= 0 && tile.top + tile.height <= screenHeight);
+  if (whole) return whole.key;
+  return tiles.find(onScreen)?.key;
+}
+
+/** Where the element sits in the page, ignoring transforms (so a sliding tile counts as home). */
+function documentTop(tile: HTMLElement): number {
+  let top = 0;
+  for (let at: Element | undefined = tile; at instanceof HTMLElement;) {
+    top += at.offsetTop;
+    at = at.offsetParent ?? undefined;
+  }
+  return top;
+}
+
+function openPhotoKey(): string | undefined {
+  const photo = lightboxActor.snapshot().context.photo;
+  return photo ? photoKey(photo) : undefined;
+}
+
+type Held = { key: string; tile: HTMLElement; top: number; scrollY: number };
+
+interface HeldMove {
+  held: Held;
+  /** How far the held tile moved in the document. */
+  moved: number;
+}
+
+/** How far the page must scroll for the held tile to keep its place; a scroll the person made since is kept. */
+function scrollNeeded(change: HeldMove): number {
+  const { held, moved } = change;
+  const now = window.scrollY;
+  const bottom = document.documentElement.scrollHeight - window.innerHeight;
+  // A page that got shorter under someone at its end was already scrolled up by the browser.
+  const from = now < held.scrollY && now >= bottom - 1 ? held.scrollY : now;
+  return from + moved - now;
+}
+
+let active: (() => void) | undefined;
+
+/** Scrolls the page back by what a change moved the held photo. */
+export function holdAnchor(): void {
+  active?.();
+}
+
+class PhotoAnchor extends AsyncDirective {
+  #settle: string | undefined;
+  #root: Element | undefined;
+  #held: Held | undefined;
+  #observer: MutationObserver | undefined;
+  #stopLightbox: (() => void) | undefined;
+  #openKey: string | undefined;
+  readonly #capture = () => this.capture();
+  readonly #hold = () => this.restore();
+
+  constructor(info: PartInfo) {
+    super(info);
+    if (info.type !== PartType.ELEMENT) throw new Error("photoAnchor-element-only");
+  }
+
+  render(_settle: string) {
+    return noChange;
+  }
+
+  override update(part: ElementPart, [settle]: [string]) {
+    if (!this.#root) this.#connect(part.element);
+    if (settle !== this.#settle) {
+      this.#settle = settle;
+      this.#held = undefined;
+      queueMicrotask(this.#capture);
+    }
+    return noChange;
+  }
+
+  #connect(root: Element) {
+    this.#root = root;
+    active = this.#hold;
+    document.documentElement.style.overflowAnchor = "none";
+    this.#observer = new MutationObserver(() => this.restore());
+    this.#observer.observe(root, {
+      childList: true,
+      subtree: true,
+      characterData: true,
+      attributes: true,
+    });
+    window.addEventListener("scroll", this.#capture, { passive: true });
+    window.addEventListener("resize", this.#capture);
+    this.#stopLightbox = lightboxActor.on("change", {
+      fn: () => {
+        const next = openPhotoKey();
+        if (next === this.#openKey) return;
+        this.#openKey = next;
+        this.restore();
+      },
+    });
+  }
+
+  capture() {
+    const root = this.#root;
+    if (!root) return;
+    const tiles: TileBox[] = [];
+    const elements = new Map<string, HTMLElement>();
+    for (const tile of root.querySelectorAll<HTMLElement>("[data-photo-tile]")) {
+      const key = tile.dataset.photoTile ?? "";
+      const top = documentTop(tile) - window.scrollY;
+      tiles.push({ key, top, height: tile.offsetHeight });
+      elements.set(key, tile);
+      const reachedOpen = this.#openKey === undefined || key === this.#openKey;
+      if (top >= window.innerHeight && reachedOpen) break;
+    }
+    const key = pickAnchor({
+      tiles,
+      screenHeight: window.innerHeight,
+      scrollY: window.scrollY,
+      openKey: this.#openKey,
+      held: this.#held && {
+        key: this.#held.key,
+        top: this.#held.top - this.#held.scrollY,
+      },
+    });
+    const tile = key === undefined ? undefined : elements.get(key);
+    this.#held =
+      key === undefined || !tile
+        ? undefined
+        : { key, tile, top: documentTop(tile), scrollY: window.scrollY };
+  }
+
+  restore() {
+    const root = this.#root;
+    const held = this.#held;
+    if (!root || !held) {
+      this.capture();
+      return;
+    }
+    const tile = held.tile.isConnected
+      ? held.tile
+      : [...root.querySelectorAll<HTMLElement>("[data-photo-tile]")].find(
+          (candidate) => candidate.dataset.photoTile === held.key,
+        );
+    if (tile) {
+      const delta = scrollNeeded({ held, moved: documentTop(tile) - held.top });
+      if (delta !== 0) window.scrollBy({ top: delta, behavior: "instant" });
+    }
+    this.capture();
+  }
+
+  protected override disconnected() {
+    this.#observer?.disconnect();
+    window.removeEventListener("scroll", this.#capture);
+    window.removeEventListener("resize", this.#capture);
+    this.#stopLightbox?.();
+    document.documentElement.style.overflowAnchor = "";
+    if (active === this.#hold) active = undefined;
+    this.#settle = undefined;
+    this.#root = undefined;
+    this.#held = undefined;
+    this.#observer = undefined;
+    this.#stopLightbox = undefined;
+    this.#openKey = undefined;
+  }
+}
+
+export const photoAnchor = directive(PhotoAnchor);

@@ -82,7 +82,12 @@ function reducedMotion(): boolean {
   return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 }
 
-type Options = { keys: string[]; settle: string };
+type Options = {
+  keys: string[];
+  settle: string;
+  /** Runs before tiles are measured, both times; if the page scrolled since the change began, tiles it kept still on screen do not slide. */
+  hold?: () => void;
+};
 
 class GridMotion extends AsyncDirective {
   #settle: string | undefined;
@@ -91,6 +96,8 @@ class GridMotion extends AsyncDirective {
   #first: Measured = new Map();
   #root: Element | undefined;
   #frame = { top: 0, left: 0 };
+  #hold: (() => void) | undefined;
+  #scrollY = 0;
 
   constructor(info: PartInfo) {
     super(info);
@@ -102,6 +109,7 @@ class GridMotion extends AsyncDirective {
   }
 
   override update(part: ElementPart, [opts]: [Options]) {
+    this.#hold = opts.hold;
     const signature = opts.keys.join("\n");
     if (opts.settle !== this.#settle) {
       this.#settle = opts.settle;
@@ -118,8 +126,11 @@ class GridMotion extends AsyncDirective {
       for (const a of el.getAnimations()) a.finish();
     }
     this.#root = root;
+    // Parts above the grid are already in the DOM: hold what they pushed, so first positions are what the person saw.
+    this.#hold?.();
     this.#frame = frameOf(root);
     this.#first = measure(root);
+    this.#scrollY = window.scrollY;
     this.#pending = true;
     queueMicrotask(() => this.#play());
     return noChange;
@@ -131,17 +142,19 @@ class GridMotion extends AsyncDirective {
     this.#pending = false;
     this.#first = new Map();
     if (!root) return;
+    this.#hold?.();
+    const held = this.#hold ? window.scrollY - this.#scrollY : 0;
     const last = measure(root);
     const now = frameOf(root);
     const dx = now.left - this.#frame.left;
-    const dy = now.top - this.#frame.top;
+    const moveY = held === 0 ? now.top - this.#frame.top : 0;
     // A key whose element was re-created is a new tile, not a move.
     for (const [key, f] of first) {
       if (last.get(key)?.el !== f.el && last.has(key)) first.delete(key);
     }
     const plan = planMotion({
       first: new Map(
-        [...boxes(first)].map(([key, b]) => [key, { ...b, top: b.top + dy, left: b.left + dx }]),
+        [...boxes(first)].map(([key, b]) => [key, { ...b, top: b.top + moveY, left: b.left + dx }]),
       ),
       last: boxes(last),
       viewport: { width: window.innerWidth, height: window.innerHeight },

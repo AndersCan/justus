@@ -44,6 +44,7 @@ import {
   type PhotoSort,
 } from "../utils/photo-scope";
 import { gridMotion } from "./grid-motion";
+import { holdAnchor, photoAnchor } from "./photo-anchor";
 import { presenceDots } from "./presence-dots";
 import { clashFriend, shownName } from "../utils/people";
 import { errorBanner } from "./error-banner";
@@ -480,6 +481,17 @@ function photoTimeline(
   );
 }
 
+interface PhotoSettleView {
+  sort: PhotoSort;
+  density: Density;
+}
+
+/** What the grid and the photo anchor treat as a new page: a switch holds nothing. */
+function photoSettle(scope: PhotoScope, options: PhotoSettleView): string {
+  const scopeKey = scope.kind === "album" ? `album:${scope.id}` : scope.kind;
+  return `${scopeKey}|${options.sort}|${options.density}`;
+}
+
 /** A scope's photos, read straight from the actor so tiles and their
  * month headings keep their elements (and loaded images) and move together
  * when photos arrive or leave. */
@@ -493,13 +505,16 @@ export function scopePhotos(
     members?: readonly SyncMember[];
   },
 ) {
-  const scopeKey = view.scope.kind === "album" ? `album:${view.scope.id}` : view.scope.kind;
   return watch(actor, (s) => {
     const photos = photosInScope(s.context.photos, view.scope);
     const members = view.members !== undefined && showsAdderDots(photos) ? view.members : undefined;
     const keys = sortPhotos(photos, view.sort).map(photoKey);
-    const settle = `${scopeKey}|${view.sort}|${view.density}`;
-    return html`<div class="space-y-5" data-album-photos ${gridMotion({ keys, settle })}>
+    const settle = photoSettle(view.scope, view);
+    return html`<div
+      class="space-y-5"
+      data-album-photos
+      ${gridMotion({ keys, settle, hold: holdAnchor })}
+    >
       ${
         photos.length === 0
           ? view.empty()
@@ -1127,6 +1142,7 @@ function photosBody(page: PhotosPage, scope: PhotoScope) {
   return html`
     <div
       class="space-y-5"
+      ${photoAnchor(photoSettle(scope, page))}
       data-vt=${scope.kind === "album" && album ? "album" : nothing}
       @dragenter=${drop.enter}
       @dragover=${drop.over}
