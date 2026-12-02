@@ -104,13 +104,6 @@
     "who": "People joining by a link",
     "screen": ""
   },
-  "join_request.nothing_copied_yet": {
-    "text": "Nothing copied yet. Copy the link from your chat, then tap Paste.",
-    "status": "draft",
-    "where": "Invite & join › text",
-    "who": "People joining by a link",
-    "screen": ""
-  },
   "join_request.this_link_no_longer_works": {
     "text": "This link no longer works. Ask {ownerName} for a new invite link.",
     "status": "draft",
@@ -2132,6 +2125,34 @@
     "status": "draft",
     "where": "Your albums › screen reader label",
     "who": "Everyone, every time they open Your albums",
+    "screen": ""
+  },
+  "albums.copy_the_link_first": {
+    "text": "Copy the link first.",
+    "status": "draft",
+    "where": "Your albums › paste help",
+    "who": "People who tapped Paste with nothing copied",
+    "screen": ""
+  },
+  "albums.in_your_chat_find_your": {
+    "text": "In your chat, find your friend's message with the link.",
+    "status": "draft",
+    "where": "Your albums › paste help, step 1",
+    "who": "People who tapped Paste with nothing copied",
+    "screen": ""
+  },
+  "albums.press_and_hold_the_message": {
+    "text": "Press and hold the message, then tap Copy.",
+    "status": "draft",
+    "where": "Your albums › paste help, step 2",
+    "who": "People who tapped Paste with nothing copied",
+    "screen": ""
+  },
+  "albums.come_back_here_and_tap": {
+    "text": "Come back here and tap Paste.",
+    "status": "draft",
+    "where": "Your albums › paste help, step 3",
+    "who": "People who tapped Paste with nothing copied",
     "screen": ""
   },
   "albums.paste": {

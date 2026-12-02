@@ -35,6 +35,7 @@ import {
 export const JOIN_STATES = [
   "noInviteOpen",
   "showingLinkProblem",
+  "showingHowToCopy",
   "joinedAlbum",
   "alreadyInAlbum",
   "checkingLink",
@@ -72,6 +73,7 @@ export function joinViewOf(snapshot: Snapshot<unknown>): JoinView {
       name === "noInviteOpen" ||
       name === "showingWelcome" ||
       name === "showingLinkProblem" ||
+      name === "showingHowToCopy" ||
       name === "joinedAlbum" ||
       name === "alreadyInAlbum"
         ? null

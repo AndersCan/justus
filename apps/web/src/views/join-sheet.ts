@@ -81,6 +81,19 @@ function sheet(label: string, body: unknown, describedBy?: string) {
   </dialog>`;
 }
 
+/** Join states that draw no sheet: the paste box or the welcome shows them instead. */
+const NO_SHEET_STATES: readonly JoinView["state"][] = [
+  "noInviteOpen",
+  "showingWelcome",
+  "holdingInviteUntilWelcomeEnds",
+  "showingLinkProblem",
+  "showingHowToCopy",
+  "joinedAlbum",
+  "alreadyInAlbum",
+  "checkingPastedLink",
+  "sendingPastedRequest",
+];
+
 /** The joiner's screens: ask, waiting, not accepted. Draws from the view alone, so it can be previewed.
  * No photos or counts: names come only from the Admin's phone. */
 export function renderJoinSheet(
@@ -89,18 +102,8 @@ export function renderJoinSheet(
   lines: JoinSheetLines = {},
 ): TemplateResult | null {
   const { state, invite, error } = view;
-  if (
-    state === "noInviteOpen" ||
-    state === "showingWelcome" ||
-    state === "holdingInviteUntilWelcomeEnds" ||
-    state === "showingLinkProblem" ||
-    state === "joinedAlbum" ||
-    state === "alreadyInAlbum" ||
-    state === "checkingPastedLink" ||
-    state === "sendingPastedRequest" ||
-    !invite
-  )
-    return null;
+  const drawsNoSheet = NO_SHEET_STATES.includes(state);
+  if (drawsNoSheet || !invite) return null;
   const name = invite.ownerName;
   const owner = ownerShown(name, "mid");
   const Owner = ownerShown(name, "start");

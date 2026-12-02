@@ -52,6 +52,7 @@ const NO_SHEET: Record<string, string> = {
   checkingPastedLink: "the paste box button reads Checking the link…",
   sendingPastedRequest: "the paste box button reads Asking…",
   showingLinkProblem: "the paste box shows the problem line",
+  showingHowToCopy: "the paste box shows steps for copying the link",
   alreadyInAlbum: "the album this phone is already in opens",
 };
 

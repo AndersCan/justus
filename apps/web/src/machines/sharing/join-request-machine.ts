@@ -51,7 +51,6 @@ export const oldLinkMessage = (ownerName: string) =>
 export const EXPIRED_LINK = copy("join_request.this_invite_link_has_expired");
 export const expiredBody = (owner: string) =>
   copy("join_request.ask_for_a_new_one", { owner: ownerShown(owner, "mid") });
-export const NOTHING_COPIED = copy("join_request.nothing_copied_yet");
 export const SEND_FAILED = copy("join_request.couldn_t_send_your_request");
 
 /** The one line under the paste box for a link that stopped working: what happened, then what to do. */
@@ -82,6 +81,8 @@ const showingWelcome = state("showingWelcome")();
 const holdingInviteUntilWelcomeEnds = state("holdingInviteUntilWelcomeEnds")<JoinInvite>();
 /** The opened text is not a link that works; the reason shows under the paste box. */
 const showingLinkProblem = state("showingLinkProblem")();
+/** The paste box is empty: steps for copying the link from the chat show under it, as help. */
+const showingHowToCopy = state("showingHowToCopy")();
 /** "Checking <owner>'s link…": the owner's phone is asked whether the link was turned off, for at most a few seconds. Nothing is sent. */
 const checkingLink = state("checkingLink")<JoinScreen>();
 /** The paste box's button reads "Checking the link…": the owner's phone is asked whether the link was turned off, for at most a few seconds. No sheet; nothing is sent. */
@@ -349,6 +350,7 @@ export const joinRequestMachine = machine("joinRequest", {
         showingWelcome,
         holdingInviteUntilWelcomeEnds,
         showingLinkProblem,
+        showingHowToCopy,
         joinedAlbum,
         alreadyInAlbum,
         checkingLink,
@@ -370,6 +372,7 @@ export const joinRequestMachine = machine("joinRequest", {
         for (const from of [
           noInviteOpen,
           showingLinkProblem,
+          showingHowToCopy,
           joinedAlbum,
           alreadyInAlbum,
           checkingLink,
@@ -427,12 +430,19 @@ export const joinRequestMachine = machine("joinRequest", {
           });
         }
 
-        for (const from of [noInviteOpen, showingLinkProblem, joinedAlbum, alreadyInAlbum]) {
+        for (const from of [
+          noInviteOpen,
+          showingLinkProblem,
+          showingHowToCopy,
+          joinedAlbum,
+          alreadyInAlbum,
+        ]) {
           /** "Ask to join" under the paste box: no dialog; problems show under the box. Dropped while a check or send runs. */
           m.on(from, {
             event: askWithPastedLink,
             to: [
               showingLinkProblem,
+              showingHowToCopy,
               alreadyInAlbum,
               checkingPastedLink,
               waitingForAdminToAccept,
@@ -442,14 +452,11 @@ export const joinRequestMachine = machine("joinRequest", {
               const text = e.payload.text;
               const parsed = parseInviteLink(text);
               if (parsed.kind !== "invite") {
-                setError(
-                  context,
-                  text.trim() === ""
-                    ? NOTHING_COPIED
-                    : parsed.kind === "old"
-                      ? oldLinkMessage("")
-                      : GARBLED_LINK,
-                );
+                if (text.trim() === "") {
+                  setError(context, "");
+                  return { state: showingHowToCopy };
+                }
+                setError(context, parsed.kind === "old" ? oldLinkMessage("") : GARBLED_LINK);
                 return { state: showingLinkProblem };
               }
               setError(context, "");
@@ -471,14 +478,16 @@ export const joinRequestMachine = machine("joinRequest", {
         });
 
         /** Typing in the box clears the problem under it. */
-        m.on(showingLinkProblem, {
-          event: linkEdited,
-          to: [noInviteOpen],
-          handler: (_e, { context }) => {
-            setError(context, "");
-            return { state: noInviteOpen };
-          },
-        });
+        for (const from of [showingLinkProblem, showingHowToCopy]) {
+          m.on(from, {
+            event: linkEdited,
+            to: [noInviteOpen],
+            handler: (_e, { context }) => {
+              setError(context, "");
+              return { state: noInviteOpen };
+            },
+          });
+        }
 
         /** The first-run welcome opens. */
         m.on(noInviteOpen, {
@@ -533,19 +542,25 @@ export const joinRequestMachine = machine("joinRequest", {
           handler: (_e, { actor, context }) =>
             screenFor(actor.snapshot().payload as JoinInvite, context),
         });
-        for (const from of [noInviteOpen, showingLinkProblem]) {
-          /** Paste with nothing copied says so under the box. */
+        for (const from of [noInviteOpen, showingLinkProblem, showingHowToCopy]) {
+          /** Paste with nothing copied shows how to copy the link, as help under the box. */
           m.on(from, {
             event: pasteFoundNothing,
-            to: [showingLinkProblem],
+            to: [showingHowToCopy],
             handler: (_e, { context }) => {
-              setError(context, NOTHING_COPIED);
-              return { state: showingLinkProblem };
+              setError(context, "");
+              return { state: showingHowToCopy };
             },
           });
         }
 
-        for (const from of [noInviteOpen, showingLinkProblem, joinedAlbum, alreadyInAlbum]) {
+        for (const from of [
+          noInviteOpen,
+          showingLinkProblem,
+          showingHowToCopy,
+          joinedAlbum,
+          alreadyInAlbum,
+        ]) {
           /** An answer that arrives with no sheet open still counts: accepted opens the album, declined says so. */
           m.on(from, {
             event: requestAnswered,
