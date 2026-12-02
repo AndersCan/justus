@@ -1,0 +1,25 @@
+appId: no.cankode.justus
+---
+# Step 16 of the release walk: Cy asks to join with Summer's link; Ben, now Admin, finds Cy's three words
+# in his request list and accepts. Words come in with -e from the walk, which reads them from Cy's page.
+# The album's join line links to the album's Invite & members page, where the request card is.
+- extendedWaitUntil:
+    visible: ${JOIN_LINE}
+    timeout: 120000
+- tapOn:
+    text: ${JOIN_LINE}
+    waitToSettleTimeoutMs: 500
+- scrollUntilVisible:
+    element:
+      text: ${WORDS}
+    direction: UP
+    timeout: 120000
+# The button's text carries its meaning line too, and sits under the card: scroll to it, then tap.
+- scrollUntilVisible:
+    element:
+      text: ${ACCEPT}
+    direction: DOWN
+    timeout: 120000
+- tapOn:
+    text: ${ACCEPT}
+    waitToSettleTimeoutMs: 500

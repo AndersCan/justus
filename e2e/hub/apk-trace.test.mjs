@@ -39,6 +39,35 @@ describe("apkAddressReport", () => {
       "Ben's APK sent stream packets to 203.0.113.7:41234, which is not Ada's phone",
     ]);
   });
+  it("counts a stream to Ada's exact announced pair as Ada's phone", () => {
+    const announced = { ...ada, addresses: new Set(["198.51.100.9:50111"]) };
+    const trace = `${sample}\n${send({ host: "198.51.100.9", port: 50111, bytes: "\\xff\\x01\\x00" })}`;
+    expect(apkAddressReport({ trace, ada: announced })).toMatchObject({
+      outside: [],
+      adaStream: 2,
+    });
+  });
+  it("allows a packet that is not a DHT message to an exact announced pair", () => {
+    const announced = { ...ada, addresses: new Set(["198.51.100.9:50111"]) };
+    const trace = `${sample}\n${send({ host: "198.51.100.9", port: 50111, bytes: "\\x42" })}`;
+    expect(apkAddressReport({ trace, ada: announced }).outside).toEqual([]);
+  });
+  it("counts a stream to an announced host on another port as Ada's or Cy's phone", () => {
+    const announced = { ...ada, announcedHosts: new Set(["198.51.100.9"]) };
+    const trace = `${sample}\n${send({ host: "198.51.100.9", port: 50112, bytes: "\\xff\\x01\\x00" })}`;
+    expect(apkAddressReport({ trace, ada: announced })).toMatchObject({
+      outside: [],
+      adaStream: 2,
+      adaAddresses: ["10.1.0.4:41234", "198.51.100.9:50112"],
+    });
+  });
+  it("returns a sentence for a stream to a host no phone announced, on any port", () => {
+    const announced = { ...ada, announcedHosts: new Set(["198.51.100.9"]) };
+    const trace = `${sample}\n${send({ host: "198.51.100.10", port: 50112, bytes: "\\xff\\x01\\x00" })}`;
+    expect(apkAddressReport({ trace, ada: announced }).outside).toEqual([
+      "Ben's APK sent stream packets to 198.51.100.10:50112, which is not Ada's phone",
+    ]);
+  });
   it("returns a sentence for a connection to a non-loopback address", () => {
     const trace = `${sample}\n${connect({ host: "93.184.216.34", port: 443 })}`;
     expect(apkAddressReport({ trace, ada }).outside).toEqual([

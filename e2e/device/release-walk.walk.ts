@@ -11,6 +11,17 @@
  */
 // @ts-nocheck: the p2p steps are untyped
 import {
+  askToJoin,
+  closePhoto,
+  copyInviteLink,
+  createAlbum,
+  pattern,
+  pausePhone,
+  resumeAll,
+  setName,
+  skipIntro,
+} from "../p2p/steps";
+import {
   appendFileSync,
   mkdirSync,
   mkdtempSync,
@@ -20,7 +31,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { copyApkStorage, secretsIn } from "./apk-storage.mjs";
-import { spawn } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { join } from "node:path";
 import { stripVTControlCharacters } from "node:util";
 import { expect, test } from "@playwright/test";
@@ -28,15 +39,6 @@ import { recordApkNetwork, traceFacts } from "./apk-network.mjs";
 import { networkInterfaces, tmpdir } from "node:os";
 import { apkAddressReport } from "../hub/apk-trace.mjs";
 import { noisePng } from "../add-photos";
-import {
-  closePhoto,
-  copyInviteLink,
-  createAlbum,
-  pausePhone,
-  resumeAll,
-  setName,
-  skipIntro,
-} from "../p2p/steps";
 
 const catalogue = JSON.parse(
   readFileSync(new URL("../../apps/web/src/copy/en.json", import.meta.url), "utf8"),
@@ -66,6 +68,8 @@ const AFTER = "after-the-remove.png";
 const HELD_MS = 40_000;
 const HELD_SECONDS = HELD_MS / 1000;
 const BEN = "Ben";
+const SUMMER = "Summer";
+const SUMMER_PHOTO = "summer.png";
 const LEAVE_TITLE = words("album.leave", { name: ALBUM });
 // Ben added nothing to the album.
 const LEAVE_DETAIL =
@@ -96,7 +100,11 @@ const STEPS = [
   `Ada's phone comes back; Ben's album reads “${CONNECTED_NOW}”`,
   `Ben opens Leave album; TalkBack's tree holds “${LEAVE_TITLE}” and its text on the focused Keep`,
   `Ada removes Ben and adds a photo; ${HELD_SECONDS} s later Ben's phone, still connected, holds nothing of it, and still holds the photo he opened`,
-  "Ben's APK sent only to Ada's phone and DHT nodes, from its start to the end of the walk",
+  `Ada makes “${SUMMER}” with a photo Ben never opens; Ben asks through her link on his phone and Ada lets him in`,
+  `Ada hands ${SUMMER} to Ben from his Members row; it leaves her phone`,
+  `Cy (Chromium) asks with ${SUMMER}'s link, which Ben holds after the handover; Ben sees Cy's three words and accepts on his phone`,
+  `With Ada's phone off, Cy opens Ada's photo: “${words("holders.on_and_your_phone", { names: `${BEN}'s` })}”`,
+  "Ben's APK sent only to Ada's and Cy's public host and DHT nodes, from its start to the end of the walk",
 ].map((name) => ({ name, result: "not run", ms: 0, error: "" }));
 
 let record = "";
@@ -140,6 +148,59 @@ async function step(n, fn) {
   } finally {
     s.ms = Date.now() - started;
   }
+}
+
+async function boundAddresses(page) {
+  return Object.keys((await adaState(page)).addresses.bound);
+}
+
+/** Each `host:port` a phone announced on the DHT, noted when it is read (a mapped port can change between reads). */
+const announcedSeen = new Set();
+/** The public hosts those phones announce. Ben's stream to one of them on any port is Ada's or Cy's: NAT mapped ports are not announced. */
+const announcedHostsSeen = new Set();
+
+async function noteAnnounced(...pages) {
+  for (const page of pages) {
+    const { host, port } = (await adaState(page)).announced;
+    announcedSeen.add(`${host}:${port}`);
+    announcedHostsSeen.add(host);
+  }
+}
+
+/** One diagnostic field: a label and its values. */
+function listed(options) {
+  const text = options.values.join(", ");
+  return `${options.label}: ${text}`;
+}
+
+async function noop() {}
+
+/** Reads a live phone's announced pair every 300 ms, so a mapping that changes mid-walk is still noted. Returns the stop. */
+function watchAnnounced(page) {
+  const watch = { running: true, error: undefined };
+  const loop = (async () => {
+    while (watch.running && watch.error === undefined) {
+      watch.error = await noteAnnounced(page).then(
+        () => undefined,
+        (error: unknown) => error,
+      );
+      await new Promise((resolve) => setTimeout(resolve, 300));
+    }
+  })();
+  // Resolves to the first read error, if one happened; the caller decides where it ends.
+  return async () => {
+    watch.running = false;
+    await loop;
+    return watch.error;
+  };
+}
+
+/** How many worklets run on the runner: the e2e server starts two (scripts/e2e-server.mjs:25 and the spawns after it). */
+function workletsOnRunner() {
+  const processes = spawnSync("ps", ["-eo", "args="], { encoding: "utf8" }).stdout;
+  // A worklet's command starts with the bare runtime and runs the bundle; a shell that merely names the bundle does not.
+  return processes.split("\n").filter((args) => /^\S*bare\S*\s.*main\.core\.gen\.js/.test(args))
+    .length;
 }
 
 async function adaState(page) {
@@ -208,7 +269,10 @@ function ben(flow, env, budgetMs) {
   });
 }
 
-test("Ben joins Ada's album from her invite link on the release build", async ({ page: a }) => {
+test("Ben joins Ada's album from her invite link on the release build", async ({
+  page: a,
+  browser,
+}) => {
   if (!serial || !out) {
     throw new Error(
       "Run through `JUSTUS_WALK=1 bash scripts/maestro-e2e.sh` (it boots the emulator and installs the release APK)",
@@ -216,6 +280,9 @@ test("Ben joins Ada's album from her invite link on the release build", async ({
   }
   mkdirSync(out, { recursive: true });
   let link = "";
+  let summerLink = "";
+  const stopWatch = { ada: noop, cy: noop };
+  let cyPage;
   let recorder;
   try {
     await step(1, async () => {
@@ -446,26 +513,151 @@ test("Ben joins Ada's album from her invite link on the release build", async ({
       }
     });
     await step(14, async () => {
+      stopWatch.ada = watchAnnounced(a);
+      await createAlbum(a, SUMMER, SUMMER_PHOTO, 7, noisePng(64, 64));
+      summerLink = await copyInviteLink(a);
+      // Ben never opens this photo: only the handover may put it on his phone.
+      await ben(
+        "14-summer-ask",
+        {
+          KEEP: exact(words("confirm.keep")),
+          LINK: summerLink,
+          OPEN,
+          ASK: exact(words("invite.ask_to_join_2")),
+          DONE: startsWith("invite.waiting_for_to_let_you_in"),
+        },
+        150_000,
+      );
+      await expect(a.getByText(words("album.wants_to_join", { folderName: SUMMER }))).toBeVisible({
+        timeout: 120_000,
+      });
+      await a
+        .getByRole("button", { name: words("album.accept_as_collaborator"), exact: true })
+        .click();
+    });
+    await step(15, async () => {
+      await a.goto("/sharing");
+      await a.getByRole("link", { name: `Invite & members of ${SUMMER}` }).click();
+      const id = new URL(a.url()).pathname.split("/").pop();
+      const row = a.getByRole("listitem").filter({ hasText: BEN });
+      await expect(row.getByText(words("member.role_collaborator"))).toBeVisible({
+        timeout: 60_000,
+      });
+      await row
+        .getByRole("button", {
+          name: words("album.hand_over_to", { album: SUMMER, name: BEN }),
+          exact: true,
+        })
+        .click();
+      await expect(
+        a.getByRole("dialog", {
+          name: words("album.hand_over_title", { album: SUMMER, name: BEN }),
+        }),
+      ).toBeVisible();
+      await a.getByRole("button", { name: words("album.hand_over_confirm"), exact: true }).click();
+      await expect
+        .poll(async () => (await adaState(a)).folders.some((f) => f.id === id), {
+          message: `Summer did not leave Ada's phone within 90 s`,
+          timeout: 90_000,
+          intervals: [500],
+        })
+        .toBe(false);
+      /** Her paused phone cannot answer /__state, so the reads stop here. A read error fails this step, not a later cleanup. */
+      expect(await stopWatch.ada(), "Ada's announced address could not be read").toBeUndefined();
+      // From here only Ben's phone holds Summer's photo; Ada's phone stays off until Cy has the photo.
+      resumeAda = await pausePhone({ port: Number(new URL(a.url()).port) });
+    });
+    await step(16, async () => {
+      cyPage = await browser.newPage({ baseURL: "http://127.0.0.1:8090" });
+      await skipIntro([cyPage]);
+      await setName(cyPage, "Cy");
+      await askToJoin(cyPage, summerLink, SUMMER);
+      stopWatch.cy = watchAnnounced(cyPage);
+      // Cy's three words are read here and never printed.
+      const threeWords = cyPage
+        .getByRole("dialog", { name: pattern("invite.waiting_for_to_let_you_in") })
+        .getByText(/^[a-z]+ [a-z]+ [a-z]+$/);
+      await expect(threeWords).toHaveCount(1, { timeout: 20_000 });
+      const cyWords = (await threeWords.textContent()).trim();
+      // Maestro's tree may fold Cy's card into one text: match the words anywhere in it.
+      const wordsOnCard = `.*${exact(cyWords)}.*`;
+      await ben(
+        "16-accept-cy",
+        {
+          JOIN_LINE: exact(words("gallery.name_wants_to_join", { name: "Cy" })),
+          WORDS: wordsOnCard,
+          // The button's text carries its meaning line too: match the label anywhere in it.
+          ACCEPT: `.*${exact(words("album.accept_as_collaborator"))}.*`,
+        },
+        150_000,
+      );
+      await expect(cyPage).toHaveURL(/\/albums\/[^/]+$/, { timeout: 120_000 });
+    });
+    await step(17, async () => {
+      await cyPage
+        .getByRole("button", { name: words("gallery.view", { name: SUMMER_PHOTO }), exact: true })
+        .click({ timeout: 60_000 });
+      // Ada's phone is off: the photo comes from Ben's phone alone.
+      await expect(
+        cyPage.getByText(words("holders.on_and_your_phone", { names: `${BEN}'s` }), {
+          exact: true,
+        }),
+        "Cy's phone did not get Ada's photo in full from Ben's phone within 120 s, with Ada's phone off",
+      ).toBeVisible({ timeout: 120_000 });
+      resumeAda();
+    });
+    await step(18, async () => {
       const seen = await recorder.stop();
       if (seen.error) throw new Error(`Ben's app could not be recorded: ${seen.error}`);
-      const state = await adaState(a);
-      const ports = Object.keys(state.addresses.bound).map((addr) => Number(addr.split(":").pop()));
+      const boundA = await boundAddresses(a);
+      const boundCy = await boundAddresses(cyPage);
+      const ports = [...boundA, ...boundCy].map((addr) => Number(addr.split(":").pop()));
+      expect(await stopWatch.cy(), "Cy's announced address could not be read").toBeUndefined();
+      await noteAnnounced(a, cyPage);
+      /**
+       * Both phones run on the runner behind its one public address. scripts/e2e-server.mjs:25-93 starts exactly
+       * two worklets there, Cy's on 8090 and Ada's on 8091; any other worklet would announce the same host.
+       */
+      const worklets = workletsOnRunner();
+      expect(worklets, `The runner runs ${worklets} worklets, not Ada's and Cy's two`).toBe(2);
+      const announcedHosts = [...announcedHostsSeen].join(", ");
+      expect(
+        announcedHostsSeen.size,
+        `Ada's and Cy's phones announced hosts ${announcedHosts}, not one`,
+      ).toBe(1);
       const hosts = [
         "10.0.2.2",
         ...Object.values(networkInterfaces()).flatMap((list) => list.map((i) => i.address)),
       ];
       const report = apkAddressReport({
         trace: seen.trace,
-        ada: { hosts: new Set(hosts), ports: new Set(ports) },
+        ada: {
+          hosts: new Set(hosts),
+          ports: new Set(ports),
+          addresses: announcedSeen,
+          announcedHosts: announcedHostsSeen,
+        },
       });
+      // Diagnostics for a failing row: every announced pair read, and each phone's bound addresses.
+      const announced = [...announcedSeen];
+      announced.sort();
+      const facts = [
+        listed({ label: "announced", values: announced }),
+        listed({ label: "Ada bound", values: boundA }),
+        listed({ label: "Cy bound", values: boundCy }),
+        listed({ label: "Ada stream", values: report.adaAddresses }),
+      ].join("; ");
       if (report.outside.length > 0) {
-        writeFileSync(join(out, "apk-trace.txt"), seen.trace);
+        writeFileSync(join(out, "apk-trace.txt"), `${facts}\n${seen.trace}`);
+        report.outside.push(facts);
         throw new Error(report.outside.join("; "));
       }
+      const addresses = report.adaAddresses.join(", ");
       STEPS.at(-1).name =
-        `Ben's APK sent only to Ada's phone at ${report.adaAddresses.join(", ")} (${report.adaStream} stream packets) and ${report.dhtNodes} DHT nodes. Outside: none`;
+        `Ben's APK sent only to Ada's and Cy's public host, at ${addresses} (${report.adaStream} stream packets) and ${report.dhtNodes} DHT nodes. Outside: none`;
     });
   } finally {
+    const watchErrors = [await stopWatch.ada(), await stopWatch.cy()].filter(Boolean);
     resumeAll();
     if (recorder) {
       const seen = await recorder.stop();
@@ -473,6 +665,9 @@ test("Ben joins Ada's album from her invite link on the release build", async ({
       record = seen.error
         ? `Ben's app could not be recorded: ${seen.error}`
         : `Ben's app (pid ${seen.pid}) recorded: ${facts.lines} lines, ${facts.binds} binds, ${facts.dhtMessages} DHT messages, ${facts.streamPackets} stream packets.`;
+    }
+    for (const error of watchErrors) {
+      record = `${record}\nA phone's announced address could not be read: ${String(error)}`;
     }
     const text = summary();
     writeFileSync(join(out, "walk-summary.md"), text);
