@@ -119,4 +119,19 @@ describe("a handover to a phone whose copy of an earlier Admin's drive is behind
     expect(world.cyLogged("handover.ready")).toBe(true);
     await world.close();
   }, 120_000);
+
+  it("waits, and does not say ready, while its copy of the lists differs from the sender's", async () => {
+    const world = await benAdminsWithCyBehind();
+    world.lag.behind = false;
+    const { network } = world.ben.deps;
+    const send = network.sendAnswer.bind(network);
+    network.sendAnswer = (...sending: Parameters<typeof send>) => {
+      const [conn, answer] = sending;
+      return send(conn, "digest" in answer ? { ...answer, digest: "0".repeat(64) } : answer);
+    };
+    await world.handToCy();
+    await until({ check: () => world.cyLogged("handover.waiting"), timeoutMs: 30_000 });
+    expect(world.cyLogged("handover.ready")).toBe(false);
+    await world.close();
+  }, 120_000);
 });
