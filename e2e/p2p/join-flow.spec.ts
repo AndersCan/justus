@@ -425,7 +425,7 @@ test("A makes B a Viewer: B loses Add photos, B's photo stays on both phones; A 
   await expect(
     b.getByText(`You're no longer in ${album}. You can still see the photos you have.`),
   ).toBeVisible({ timeout: 60_000 });
-  await expect(b.getByText(/connected now|shared with/)).toHaveCount(0);
+  await expect(b.getByText(/connected now/)).toHaveCount(0);
   await expect(b.locator("[data-presence-dots]")).toHaveCount(0);
   await expect(b.getByRole("button", { name: `Add photos to ${album}` })).toHaveCount(0);
   await expect(b.getByRole("button", { name: `View ${kept}` })).toBeVisible();

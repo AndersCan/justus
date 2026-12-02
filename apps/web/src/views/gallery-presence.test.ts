@@ -1,7 +1,8 @@
 // @vitest-environment happy-dom
 import { describe, expect, test, vi } from "vite-plus/test";
 import { render } from "lit-html";
-import { presenceStrip } from "./gallery";
+import { copy } from "../copy/copy";
+import { presenceStrip, whoIsIn } from "./gallery";
 
 vi.mock("../gateway", () => ({
   gateway: { list: vi.fn(), add: vi.fn(), upload: vi.fn(), remove: vi.fn() },
@@ -64,5 +65,44 @@ describe("presenceStrip", () => {
     };
     expect(at(lostAt(10_000))).toBe("1 connected now");
     expect(at(lostAt(30_000))).toBe("Nobody connected right now");
+  });
+});
+
+describe("whoIsIn", () => {
+  const people = (names: string[]) =>
+    ({
+      folder: { id: "f1" },
+      members: ["Me", ...names].map((name, i) => ({ key: `k${i}`, name, connected: true })),
+    }) as never;
+  const text = (s: never, friends: Record<string, string> = {}) => {
+    const host = document.createElement("div");
+    render(whoIsIn(s, friends), host);
+    return host.querySelector("[data-who-is-in]")?.textContent?.replace(/\s+/g, " ").trim();
+  };
+
+  test("nobody else: nothing", () => {
+    expect(whoIsIn(people([]), {})).toBeUndefined();
+  });
+
+  test("one and four others are all named, you are not", () => {
+    expect(text(people(["Ben"]))).toBe("With Ben");
+    expect(text(people(["Ben", "Cy", "Di", "Ed"]))).toBe("With Ben, Cy, Di, Ed");
+  });
+
+  test("five others: three names, then how many more", () => {
+    expect(text(people(["A", "B", "C", "D", "E"]))).toBe("With A, B, C, 2 more");
+  });
+
+  test("a typed name equal to a saved friend's reads Not your friend, never the name", () => {
+    const s = {
+      folder: { id: "f1" },
+      members: [
+        { key: "k0", name: "Me", connected: true },
+        { key: "k1", name: "Anna", identity: "other", connected: true },
+      ],
+    } as never;
+    expect(text(s, { friendKey: "Anna" })).toBe(
+      `With ${copy("album.not_your_friend", { clash: "Anna" })}`,
+    );
   });
 });

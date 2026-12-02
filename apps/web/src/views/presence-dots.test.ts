@@ -125,7 +125,7 @@ describe("presence dots colour", () => {
   const styles = (members: SyncMember[]) => {
     const host = document.createElement("div");
     render(presenceDots(members, "f1"), host);
-    return [...host.querySelectorAll("[data-motion-key] > span")].map((s) =>
+    return [...host.querySelectorAll("[data-motion-key] > span:first-child")].map((s) =>
       s.getAttribute("style"),
     );
   };
@@ -137,14 +137,14 @@ describe("presence dots colour", () => {
   test("a member with a colour gets a filled dot, not the hollow one", () => {
     const host = document.createElement("div");
     render(presenceDots([k1], "f1"), host);
-    const dot = host.querySelector("[data-motion-key] > span")!;
+    const dot = host.querySelector("[data-motion-key] > span:first-child")!;
     expect(dot.className.split(" ")).toContain("ui-presence-dot");
     expect(dot.className).not.toContain("ui-presence-dot-none");
   });
   test("a member without a colour gets a hollow dot with no style", () => {
     const host = document.createElement("div");
     render(presenceDots([member("k9", "Zed")], "f1"), host);
-    const dot = host.querySelector("[data-motion-key] > span")!;
+    const dot = host.querySelector("[data-motion-key] > span:first-child")!;
     expect(dot.hasAttribute("style")).toBe(false);
     expect(dot.className).toContain("ui-presence-dot-none");
   });
