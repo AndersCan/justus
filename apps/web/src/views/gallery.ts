@@ -678,7 +678,7 @@ function askToAdd(page: PhotosPage, album: FolderSummary) {
  * Or, when this device can't add here, why not. */
 export function albumAddRow(page: PhotosPage, album: FolderSummary) {
   if (album.notice?.kind === "removed") {
-    return html`<p class="text-sm text-muted">
+    return html`<p class="text-sm text-muted" role="status">
       ${t("gallery.you_re_no_longer_in", { name: album.name })}
     </p>`;
   }

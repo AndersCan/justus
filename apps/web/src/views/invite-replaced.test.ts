@@ -53,8 +53,9 @@ const mount = (id: string, code: string, live = false) => {
   return host;
 };
 
-const hasLine = (host: HTMLElement) =>
-  [...host.querySelectorAll('[role="status"]')].some((e) => e.textContent?.includes(LINE));
+function hasLine(host: HTMLElement) {
+  return [...host.querySelectorAll("p")].some((e) => e.textContent?.includes(LINE));
+}
 
 describe("invite card after a removal", () => {
   test("the line replaces the rows, the picker stays; a new link clears the line", async () => {

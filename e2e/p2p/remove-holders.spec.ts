@@ -8,6 +8,7 @@
 // @ts-nocheck: the hub fixtures are untyped .mjs
 import { expect, test } from "../hub/fixtures.mjs";
 import { pngOf, runColour } from "../add-photos.js";
+import { spokenSheet } from "../spoken";
 import {
   askToJoin,
   closePhoto,
@@ -114,6 +115,14 @@ test("Ada reads her Remove sheet, removes Ben, and his photo leaves her album", 
       { message: "Ada's Remove sheet", timeout: 90_000, intervals: [1000] },
     )
     .toBe(expected);
+  const sheet = await spokenSheet(a);
+  expect(
+    { name: sheet.name, keep: sheet.buttons[0] },
+    "Ada · Remove sheet is named as shown and Keep says the sheet's text",
+  ).toEqual({
+    name: words("album.remove", { name: "Ben" }),
+    keep: { name: words("confirm.keep"), description: expected },
+  });
 
   await a.locator("wa-dialog[open]").getByRole("button", { name: "Remove", exact: true }).click();
   // 60 s: the removal is recorded on Ada's phone.
