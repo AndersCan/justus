@@ -1,4 +1,5 @@
 import { html, nothing } from "lit-html";
+import { when } from "lit-html/directives/when.js";
 import { watch } from "@mantaq/lit";
 import type { Photo, SyncStatus } from "@justus/core";
 import {
@@ -26,6 +27,7 @@ import { buildPeople } from "../utils/people";
 import { friendsActor } from "../machines/friends-machine";
 import { syncActor } from "../machines/sync-machine";
 import { photoViewer } from "#design/components/photo-viewer.ts";
+import { knownAdminName } from "./invite";
 import { holdersRow, holdersSheet, closeHolders } from "./photo-holders";
 
 import { copy, t } from "../copy/copy";
@@ -303,6 +305,23 @@ lightboxActor.on("change", {
   },
 });
 
+/** The holders sheet, with the album and Admin names a removed phone's note needs. */
+interface HoldersSheetOptions {
+  photo: Photo;
+  status: SyncStatus | undefined;
+}
+function holdersSheetFor(options: HoldersSheetOptions) {
+  const { photo, status } = options;
+  return watch(foldersActor, (f) =>
+    holdersSheet(photo, {
+      yourName: status?.name ?? "",
+      friends: friendsActor.snapshot().context.friends,
+      album: f.context.folders.find((x) => x.id === photo.folderId)?.name ?? "",
+      admin: status?.folder.id === photo.folderId ? knownAdminName(status) : "",
+    }),
+  );
+}
+
 export function lightboxView() {
   return watch(lightboxActor, (s) => {
     const photo = s.context.photo;
@@ -310,7 +329,11 @@ export function lightboxView() {
     return watch(syncActor, (sync) =>
       watch(presenceClockActor, (pc) => {
         const people = peopleIn(sync.context.status, photo.folderId, pc.context);
-        return html`${lightboxBody(photo, people, s.path[0] === "showingPhotoAlone", pc.context.now)}${s.path[0] === "showingWhoHasThisPhoto" ? holdersSheet(photo, { yourName: sync.context.status?.name ?? "", friends: friendsActor.snapshot().context.friends }) : null}`;
+        const body = lightboxBody(photo, people, s.path[0] === "showingPhotoAlone", pc.context.now);
+        const sheet = when(s.path[0] === "showingWhoHasThisPhoto", () =>
+          holdersSheetFor({ photo, status: sync.context.status ?? undefined }),
+        );
+        return html`${body}${sheet}`;
       }),
     );
   });

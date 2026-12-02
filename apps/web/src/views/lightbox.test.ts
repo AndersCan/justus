@@ -1,12 +1,12 @@
 // @vitest-environment happy-dom
 import { describe, it, expect, afterEach, vi } from "vite-plus/test";
+import { folders, foldersActor } from "../machines/folders-machine";
 import { render } from "lit-html";
 import { openLightbox, closeLightbox, step, deleteFromLightbox, lightboxView } from "./lightbox";
 import { confirmAction } from "./confirm";
 import { toast } from "./toast";
 import { lightboxActor, lightboxEvents } from "../machines/lightbox-machine";
 import { galleryActor, gallery, photoKey } from "../machines/gallery-machine";
-import { folders } from "../machines/folders-machine";
 import { syncActor } from "../machines/sync-machine";
 import { membersChanged, presenceClockActor } from "../machines/presence-clock-machine";
 import { friendsActor } from "../machines/friends-machine";
@@ -418,6 +418,77 @@ describe("the line reads the photo, not the open album", () => {
       "On your phone. Waiting for Ben's phone",
     );
     render(null, host);
+  });
+});
+
+describe("a removed phone's holders sheet", () => {
+  afterEach(() => {
+    closeLightbox();
+    vi.restoreAllMocks();
+  });
+
+  const removed = {
+    ...photo("a"),
+    folderId: "summer",
+    mine: true,
+    holders: { kind: "removed" as const, here: true },
+  };
+  interface SheetOptions {
+    open?: string;
+    folderName?: string;
+  }
+  function openSheet(options: SheetOptions) {
+    const { open, folderName = "Summer" } = options;
+    setPhotos([removed]);
+    vi.spyOn(syncActor, "snapshot").mockReturnValue({
+      context: {
+        status: open && {
+          name: "Ben",
+          folder: { id: open },
+          members: [{ key: "k", name: open === "summer" ? "Ada" : "Dee", admin: true }],
+        },
+      },
+    } as never);
+    vi.spyOn(foldersActor, "snapshot").mockReturnValue({
+      context: {
+        folders: [
+          { id: "winter", name: "Winter" },
+          ...(folderName ? [{ id: "summer", name: folderName }] : []),
+        ],
+      },
+    } as never);
+    openLightbox(removed);
+    lightboxActor.send(lightboxEvents.holdersOpened.create());
+    const host = document.createElement("div");
+    render(lightboxView(), host);
+    return host;
+  }
+  function note(host: Element) {
+    return host.querySelector('[data-copy-id^="photo_holders.removed_"]')?.textContent;
+  }
+  function yourInitials(host: Element) {
+    return host
+      .querySelector('dialog[aria-label="Who has this photo"] li span')
+      ?.textContent?.trim();
+  }
+
+  it("names the Admin of the photo's album", () => {
+    expect(note(openSheet({ open: "summer" }))).toBe(
+      "Ada removed you from “Summer”, so Ada's phone no longer shows this photo there.",
+    );
+  });
+  it("says the Admin when another album is open, never that album's Admin", () => {
+    expect(note(openSheet({ open: "winter" }))).toBe(
+      "The Admin removed you from “Summer”, so the Admin's phone no longer shows this photo there.",
+    );
+  });
+  it("leaves the note out when the photo's album is not on the list", () => {
+    expect(note(openSheet({ open: "summer", folderName: "" }))).toBeUndefined();
+  });
+  it("draws your badge from your name, or from You before any status", () => {
+    expect(yourInitials(openSheet({ open: "summer" }))).toBe("BE");
+    closeLightbox();
+    expect(yourInitials(openSheet({}))).toBe("YO");
   });
 });
 
