@@ -745,6 +745,25 @@ describe("the viewer is a dialog", () => {
     expect(document.activeElement).not.toBe(tile);
   });
 
+  it.each([
+    { where: "partly below the screen", top: 767, preventScroll: true },
+    { where: "partly above the screen", top: -142, preventScroll: true },
+    { where: "wholly below the screen", top: 768, preventScroll: false },
+    { where: "wholly above the screen", top: -143, preventScroll: false },
+  ])("on close, a tile $where is focused with preventScroll $preventScroll", async (at) => {
+    open([photo("a")]);
+    const tile = document.createElement("figure");
+    tile.dataset.photoTile = photoKey(photo("a"));
+    vi.spyOn(tile, "getBoundingClientRect").mockReturnValue(new DOMRect(0, at.top, 143, 143));
+    const focus = vi.spyOn(tile, "focus");
+    document.body.append(tile);
+    await Promise.resolve();
+    lightboxActor.send(lightboxEvents.closed.create());
+    await Promise.resolve();
+    expect(window.innerHeight).toBe(768);
+    expect(focus).toHaveBeenCalledExactlyOnceWith({ preventScroll: at.preventScroll });
+  });
+
   it("a step from Next leaves focus on Next", async () => {
     const host = open([photo("a"), photo("b"), photo("c")]);
     await Promise.resolve();

@@ -353,3 +353,102 @@ describe("a list inside a keyed section", () => {
     expect(keyed).toContain("c");
   });
 });
+
+describe("a hold that scrolls the page", () => {
+  interface HeldList {
+    keys: string[];
+    hold: (() => void) | undefined;
+  }
+
+  function withHold(list: HeldList) {
+    const { keys, hold } = list;
+    return html`<section data-motion-key="wrap">
+      <div ${gridMotion({ keys, settle: "s", hold })}>
+        ${repeat(
+          keys,
+          (key) => key,
+          (key) => html`<figure data-motion-key=${key}></figure>`,
+        )}
+      </div>
+    </section>`;
+  }
+
+  interface PageScroll {
+    holds: "tiles" | "nothing" | "still";
+    /** Where the page is already scrolled when the change begins. */
+    startsAt?: number;
+    /** How far the section moves by layout alone between the two measurements. */
+    sectionShifts?: number;
+    /** A scroll that happens between the two measurements without a hold. */
+    scrollsAfter: number;
+  }
+
+  function mountHeld(keys: string[], options: PageScroll = { holds: "tiles", scrollsAfter: 0 }) {
+    const host = document.createElement("div");
+    document.body.append(host);
+    let scrolled = 0;
+    let reads = 0;
+    const readsAtHold: number[] = [];
+    function hold() {
+      readsAtHold.push(reads);
+      if (readsAtHold.length % 2 === 1) return;
+      scrolled = 100;
+      window.scrollTo(0, scrolled);
+    }
+    Element.prototype.getBoundingClientRect = function (this: Element) {
+      reads += 1;
+      const element = this as HTMLElement;
+      const sectionTop = -scrolled;
+      const top =
+        element.dataset.motionKey === "wrap"
+          ? sectionTop
+          : sectionTop + 100 * [...element.parentElement!.children].indexOf(element);
+      return { left: 0, top, width: 100, height: 100 } as any;
+    };
+    window.scrollTo(0, options.startsAt ?? 0);
+    function stays() {}
+    const used = { tiles: hold, still: stays, nothing: undefined }[options.holds];
+    render(withHold({ keys, hold: used }), host);
+    async function again(next: string[]) {
+      render(withHold({ keys: next, hold: used }), host);
+      if (options.scrollsAfter) {
+        scrolled = options.scrollsAfter;
+        window.scrollTo(0, scrolled);
+      }
+      scrolled += options.sectionShifts ?? 0;
+      await Promise.resolve();
+    }
+    return { readsAtHold, again };
+  }
+
+  afterEach(() => window.scrollTo(0, 0));
+
+  test("holds before the first positions are read and again before the last", async () => {
+    const { readsAtHold, again } = mountHeld(["a", "b"]);
+    await again(["n", "a", "b"]);
+    // The section and its two tiles are read after the first hold; the second comes next.
+    expect(readsAtHold).toEqual([0, 3]);
+  });
+
+  test("a tile the hold kept still on screen does not slide", async () => {
+    const { again } = mountHeld(["a", "b"]);
+    await again(["n", "a", "b"]);
+    expect(calls.map(keyOf)).toEqual([]);
+  });
+
+  test("a hold that scrolls nothing on a scrolled page still compares against the section", async () => {
+    const { again } = mountHeld(["a", "b"], {
+      holds: "still",
+      scrollsAfter: 0,
+      startsAt: 300,
+      sectionShifts: 100,
+    });
+    await again(["a", "b", "n"]);
+    expect(calls.map(keyOf)).toEqual(["n"]);
+    // A grid given no hold keeps comparing against the section when the page scrolled.
+    calls.length = 0;
+    const unheld = mountHeld(["a", "b"], { holds: "nothing", scrollsAfter: 100 });
+    await unheld.again(["a", "b", "m"]);
+    expect(calls.map(keyOf)).toEqual(["m"]);
+  });
+});

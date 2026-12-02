@@ -1,7 +1,6 @@
 /**
- * Two real bare instances: Ada adds 6 photos to an album Ben has open; both phones list them
- * in the order she picked, Ada's phone says they were added, and Ben's album says they are new.
- *
+ * Two real bare instances: Ada adds 6 photos to Ben's open album; both phones list them in her
+ * order, and Ben's album says they are new. The second test: Ben's photo holds still as 60 land.
  *   pnpm test:e2e-p2p e2e/p2p/batch-order.spec.ts
  */
 // @ts-nocheck: the hub fixtures are untyped .mjs
@@ -72,4 +71,139 @@ test("a batch lands in the order picked on both phones, Ada is told, Ben's album
     words("gallery.new_photos_from_one", { count: 6, name: "Ada" }),
     { timeout: 60_000 },
   );
+});
+
+interface PngBatch {
+  prefix: string;
+  count: number;
+  colour: number;
+}
+
+function pngs(options: PngBatch) {
+  return Array.from({ length: options.count }, (_, index) => {
+    const number = index + 1;
+    return {
+      name: `${options.prefix}-${number}.png`,
+      mimeType: "image/png",
+      buffer: pngOf(...runColour(options.colour + index)),
+    };
+  });
+}
+
+interface Sampling {
+  page: unknown;
+  label?: string;
+}
+
+/** Samples how far a tile drifts from where it started, after each DOM change (once every observer has run) and each frame: the tile labelled `label`, else the first one wholly on screen. */
+function startSampling(options: Sampling) {
+  const { page, label } = options;
+  return page.evaluate((name) => {
+    const tiles = [...document.querySelectorAll("[data-photo-tile]")];
+    const whole = tiles.find((tile) => {
+      const box = tile.getBoundingClientRect();
+      return box.top >= 0 && box.bottom <= window.innerHeight;
+    });
+    const held = name ? tiles.find((tile) => tile.getAttribute("aria-label") === name) : whole;
+    const key = held.getAttribute("data-photo-tile");
+    function top() {
+      return [...document.querySelectorAll("[data-photo-tile]")]
+        .find((tile) => tile.getAttribute("data-photo-tile") === key)
+        ?.getBoundingClientRect().top;
+    }
+    const start = top();
+    window.__drift = [];
+    window.__stop = false;
+    function sample() {
+      window.__drift.push((top() ?? start) - start);
+    }
+    window.__observer = new MutationObserver(() => queueMicrotask(sample));
+    window.__observer.observe(document.body, {
+      childList: true,
+      subtree: true,
+      attributes: true,
+      characterData: true,
+    });
+    function frame() {
+      sample();
+      if (!window.__stop) requestAnimationFrame(frame);
+    }
+    requestAnimationFrame(frame);
+  }, label);
+}
+
+function stopSampling(page) {
+  return page.evaluate(() => {
+    window.__stop = true;
+    // An observer left running would feed this tile's drift into the next sampling.
+    window.__observer.disconnect();
+    return { max: Math.max(...window.__drift.map(Math.abs)), n: window.__drift.length };
+  });
+}
+
+test("Ben's album holds still while Ada adds 60 photos, scrolled down and with a photo open", async ({
+  instancePages,
+}) => {
+  test.setTimeout(360_000);
+  const [a, b] = instancePages;
+  await skipIntro([a, b]);
+  await setName(a, "Ada");
+  await setName(b, "Ben");
+  await b.setViewportSize({ width: 320, height: 640 });
+  await createAlbum(a, "Holds still trip", "still-1.png", 120);
+  await a.setInputFiles(
+    "input[type=file]",
+    pngs({ prefix: "still", count: 8, colour: 121 }).slice(1),
+  );
+  await expect(a.locator("[data-photo-tile]")).toHaveCount(8, { timeout: 60_000 });
+  const link = await copyInviteLink(a);
+  await askToJoin(b, link, "Holds still trip");
+  await expect(a.getByText("wants to join “Holds still trip”")).toBeVisible({ timeout: 60_000 });
+  await a.getByRole("button", { name: "Accept, can only look", exact: true }).click();
+  await a.getByRole("link", { name: "See photos in this album" }).click();
+  await expect(b.locator("[data-photo-tile]")).toHaveCount(8, { timeout: 60_000 });
+  // Safari holds nothing on its own: turn the browser's holding off here too.
+  await b.addStyleTag({ content: "*, html, body { overflow-anchor: none !important; }" });
+
+  await b.evaluate(() => scrollTo(0, document.scrollingElement.scrollHeight));
+  await b.waitForTimeout(300);
+  await startSampling({ page: b });
+  await a.setInputFiles("input[type=file]", pngs({ prefix: "held", count: 60, colour: 130 }));
+  await expect(b.locator("[data-photo-tile]")).toHaveCount(68, { timeout: 120_000 });
+  await expect(b.locator("[data-photo-wait]")).toHaveCount(0, { timeout: 120_000 });
+  await b.waitForTimeout(1_000);
+  const scrolled = await stopSampling(b);
+  expect(scrolled.max, "Ben's photo moved while Ada's 60 landed").toBeLessThanOrEqual(2);
+  expect(scrolled.n).toBeGreaterThanOrEqual(30);
+
+  await b.evaluate(() => scrollTo(0, 0));
+  await b.waitForTimeout(300);
+  await b.getByRole("button", { name: "View held-1.png" }).evaluate((tile) => tile.click());
+  await expect(b.locator("[data-lightbox]")).toBeVisible();
+  await startSampling({ page: b, label: "View held-1.png" });
+  const before = await b.evaluate(
+    () =>
+      document
+        .querySelector('[data-photo-tile][aria-label="View held-1.png"]')
+        .getBoundingClientRect().top,
+  );
+  await a.setInputFiles("input[type=file]", pngs({ prefix: "open", count: 60, colour: 190 }));
+  await expect(b.locator("[data-photo-tile]")).toHaveCount(128, { timeout: 120_000 });
+  await expect(b.locator("[data-photo-wait]")).toHaveCount(0, { timeout: 120_000 });
+  await b.waitForTimeout(1_000);
+  const open = await stopSampling(b);
+  expect(open.max, "Ben's open photo moved while Ada's 60 landed").toBeLessThanOrEqual(2);
+  expect(open.n).toBeGreaterThanOrEqual(30);
+
+  await b.keyboard.press("Escape");
+  await expect(b.locator("[data-lightbox]")).toHaveCount(0);
+  await b.waitForTimeout(600);
+  const after = await b.evaluate(() => ({
+    top: document
+      .querySelector('[data-photo-tile][aria-label="View held-1.png"]')
+      .getBoundingClientRect().top,
+    scrollY: window.scrollY,
+  }));
+  expect(Math.abs(after.top - before)).toBeLessThanOrEqual(2);
+  expect(after.scrollY).toBeGreaterThan(0);
 });

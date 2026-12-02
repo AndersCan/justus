@@ -287,6 +287,14 @@ function lightboxBody(
   `;
 }
 
+/** A tile partly on screen takes focus where it is: scrolling it fully into view would move it. */
+function focusTile(key: string): void {
+  const tile = tileOf(key);
+  if (!tile) return;
+  const box = tile.getBoundingClientRect();
+  tile.focus({ preventScroll: box.bottom > 0 && box.top < window.innerHeight });
+}
+
 // The viewer is a dialog: focus goes to Close on open and back to the photo's tile on close.
 let shownKey: string | undefined;
 lightboxActor.on("change", {
@@ -299,7 +307,7 @@ lightboxActor.on("change", {
       );
     }
     if (!photo && key !== undefined) {
-      queueMicrotask(() => tileOf(key)?.focus());
+      queueMicrotask(() => focusTile(key));
     }
     shownKey = photo ? photoKey(photo) : undefined;
   },
