@@ -380,6 +380,11 @@ function parseAddedAt(value: unknown): { addedAt?: number } {
   return typeof value === "number" && Number.isFinite(value) ? { addedAt: value } : {};
 }
 
+/** The drive version a handover waits for. */
+interface DriveReach {
+  version: number;
+}
+
 /** The album drive's list of earlier member drives (see `EarlierFile`). */
 const DRIVE_PATH_EARLIER = "/earlier.json";
 
@@ -5878,6 +5883,17 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     }
   }
 
+  /** Waits (bounded) until this phone's copy of `drive` is at `version` or later. */
+  async function driveReaches(drive: Drive, options: DriveReach): Promise<boolean> {
+    const deadline = Date.now() + HANDOVER_READ_MS;
+    for (;;) {
+      await Promise.race([drive.update().catch(() => undefined), sleep(2_000)]);
+      if (drive.version() >= options.version) return true;
+      if (Date.now() >= deadline || closed) return false;
+      await sleep(200);
+    }
+  }
+
   /** Admin: one proof per invite code, each handing the code on to identity `to`. */
   async function signHandover(
     rt: FolderRuntime,
@@ -6010,6 +6026,11 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     });
     if (!admin) return log("error", { where: "handover.package", folder: short(rt.record.id) });
     handoverSent.set(rt.record.id, JSON.stringify(admin));
+    const earlier: Record<string, number> = {};
+    for (const entry of parseEarlier(await readText(rt.folderDrive, DRIVE_PATH_EARLIER))) {
+      const held = rt.memberDrives.get(entry.key);
+      if (entry.keptVersion === undefined && held) earlier[entry.key] = held.version();
+    }
     const sent = await tellIdentity(invitePorts, {
       identity: handover.to.identity,
       message: {
@@ -6017,6 +6038,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
         album: deps.drives.discoveryKeyOf(rt.record.shareKey),
         digest: await listsDigest(rt.folderDrive, hashText),
         admin,
+        ...(Object.keys(earlier).length > 0 ? { earlier } : {}),
       },
       timeoutMs: 2_000,
     });
@@ -6068,6 +6090,10 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
         if (successorOf(rt, listed.members, e) && !pastAdmins.includes(e.key)) continue;
         const past =
           rt.memberDrives.get(e.key) ?? (await openDriveWithTopic(e.key, { server: false }));
+        const wanted = message.earlier?.[e.key];
+        if (wanted !== undefined && !(await driveReaches(past, { version: wanted }))) {
+          return log("handover.waiting", { folder: short(rt.record.id), from: short(sender) });
+        }
         const [pastErr, pastHeld] = await holdPhotos(past, {
           hash: hashText,
           timeoutMs: HANDOVER_PHOTO_MS,

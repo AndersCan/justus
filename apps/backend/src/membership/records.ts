@@ -575,7 +575,14 @@ export type FriendMessage =
   /** The Admin's phone handled `copyDeleted` for `album`; the sender can stop telling it. */
   | { kind: "copyDeletedSeen"; album: string }
   /** Admin to the next Admin: the album's lists and links, to be confirmed with `handoverReady`. */
-  | { kind: "handover"; album: string; digest: string; admin: HandoverPackage }
+  | {
+      kind: "handover";
+      album: string;
+      digest: string;
+      admin: HandoverPackage;
+      /** Version of each earlier Admin's drive (by key) the sender holds; the receiver waits to reach it before it holds their photos. Absent from an older phone. */
+      earlier?: Record<string, number>;
+    }
   /** Next Admin to the Admin: its copy of the lists matches `digest` and it holds every photo and preview that `photos` (see `photosDigest`) covers. */
   | { kind: "handoverReady"; album: string; digest: string; photos: string }
   /** Next Admin to the Admin: the next Admin's phone is the Admin now. */
@@ -638,6 +645,19 @@ function isCodeOnlyKind(kind: unknown): kind is CodeOnlyKind {
   );
 }
 
+/** The drive versions a handover lists, or undefined when absent; malformed entries are dropped. */
+function parseEarlierVersions(value: unknown): Record<string, number> | undefined {
+  if (!isTextJSON(value)) return undefined;
+  const out: Record<string, number> = {};
+  for (const [key, version] of Object.entries(value)) {
+    const isVersion = typeof version === "number" && Number.isInteger(version) && version >= 0;
+    if (isHexKey(key) && isVersion) {
+      out[key.toLowerCase()] = version;
+    }
+  }
+  return Object.keys(out).length > 0 ? out : undefined;
+}
+
 /** A friend message off the wire, or undefined when it is malformed. */
 export function parseFriendMessage(value: unknown): FriendMessage | undefined {
   if (!isTextJSON(value)) return undefined;
@@ -653,7 +673,9 @@ export function parseFriendMessage(value: unknown): FriendMessage | undefined {
       return { kind, album: albumKey, digest, photos: value.photos.toLowerCase() };
     }
     const admin = parseHandoverPackage(value.admin);
-    return admin ? { kind, album: albumKey, digest, admin } : undefined;
+    if (!admin) return undefined;
+    const earlier = parseEarlierVersions(value.earlier);
+    return { kind, album: albumKey, digest, admin, ...(earlier ? { earlier } : {}) };
   }
   if (kind === "copyDeleted" || kind === "copyDeletedSeen") {
     return typeof album === "string" && isHexKey(album) ? { kind, album } : undefined;
