@@ -6001,7 +6001,6 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
           return log("handover.waiting", { folder: short(rt.record.id), from: short(sender) });
         if (past.key !== selfKeyOf(rt)) for (const id of pastHeld.photoIds) fetched.add(id);
       }
-      await startHolding(rt).catch(() => {});
       await Promise.all(
         [...fetched].map((id) =>
           noteHeld(rt, id).catch((e) => log("error", { where: "noteHeld", err: errText(e) })),
