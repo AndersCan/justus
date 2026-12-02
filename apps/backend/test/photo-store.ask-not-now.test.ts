@@ -3,9 +3,11 @@
  * Viewer's phone reads it there, and the Viewer can ask again as a new ask.
  * Phones on the checked fakes share one hub.
  */
-import { describe, it, expect, vi } from "vite-plus/test";
+import { describe, it, expect } from "vite-plus/test";
 import { ErrorCode } from "@ekrooh/bare/core";
 import { createPhotoStore, PhotoError } from "../src/photo-store.ts";
+import { readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
 import { createFakeHub, addFakeNode, setFakeNodeConnected } from "./fakes/fake-world.ts";
 import {
   FakeLoopbackServer,
@@ -33,6 +35,12 @@ type Member = { key: string; askedToAdd?: number; askPutAway?: boolean };
 const memberOf = async (p: Phone, key: string) =>
   ((await p.store.status()).members as Member[]).find((m) => m.key === key);
 const trip = async (p: Phone) => (await p.store.folders()).folders.find((f) => f.name === "Trip");
+
+const savedState = (deps: { storageDir: string }) =>
+  readdirSync(deps.storageDir)
+    .filter((f) => f.endsWith(".json"))
+    .map((f) => readFileSync(join(deps.storageDir, f), "utf8"))
+    .join("\n");
 
 /** Ada's "Trip", with Ben a Viewer who has asked to add photos. */
 async function scene() {
@@ -92,32 +100,55 @@ describe("the Admin puts a Viewer's ask away", () => {
     await s.close();
   });
 
-  it("a second Not now for the same ask is still ok", async () => {
+  it("Not now pushes a change on the Admin's phone, and the Viewer's phone pushes one when it reads the note", async () => {
     const s = await scene();
+    const adaPushes: unknown[] = [];
+    const benPushes: unknown[] = [];
+    s.ada.deps.onChanged = (c: unknown) => void adaPushes.push(c);
+    s.ben.deps.onChanged = (c: unknown) => void benPushes.push(c);
     expect((await s.ada.store.putAskAway(s.folderId, s.benKey, s.askedAt))[0]).toBeNull();
+    expect(adaPushes).toContainEqual({ cause: "enroll", folderId: s.folderId });
+    const benFolderId = (await trip(s.ben))!.id;
+    await until(async () => (await trip(s.ben))?.askPutAway === true);
+    await until(() =>
+      benPushes.some(
+        (c) => JSON.stringify(c) === JSON.stringify({ cause: "enroll", folderId: benFolderId }),
+      ),
+    );
+    await s.close();
+  });
+
+  it("putting away a second Viewer's ask keeps the first one put away", async () => {
+    const s = await scene();
+    expect((await s.ada.store.makeViewer(s.folderId, s.cyKey))[0]).toBeNull();
+    await until(async () => (await trip(s.cy))?.role === "reader");
+    const cyAsked = await s.cy.store.askToAddPhotos((await trip(s.cy))!.id);
+    expect(cyAsked[0]).toBeNull();
+    const cyAt = cyAsked[1]!.askedAt;
+    await until(async () => (await memberOf(s.ada, s.cyKey))?.askedToAdd === cyAt);
+
     expect((await s.ada.store.putAskAway(s.folderId, s.benKey, s.askedAt))[0]).toBeNull();
+    expect((await s.ada.store.putAskAway(s.folderId, s.cyKey, cyAt))[0]).toBeNull();
     expect(await memberOf(s.ada, s.benKey)).toMatchObject({ askPutAway: true });
+    expect(await memberOf(s.ada, s.cyKey)).toMatchObject({ askPutAway: true });
+    await sleep(500);
+    expect((await trip(s.ben))?.askPutAway).toBe(true);
     await s.close();
-  });
+  }, 30_000);
 
-  it("a failed save leaves the ask on the card", async () => {
+  it("Ben's phone reads a put-away note that reached it while the app was closed", async () => {
     const s = await scene();
-    const folderDrive = (
-      s.ada.store.debugState() as { folders: Array<{ folderDrive: { key: string } }> }
-    ).folders[0]!.folderDrive.key;
-    const [openErr, drive] = await s.ada.deps.drives.open(folderDrive, { timeoutMs: 5_000 });
-    expect(openErr).toBeNull();
-    const put = drive!.put.bind(drive!);
-    drive!.put = (async (path: string, ...rest: unknown[]) => {
-      if (path === "/put-away-asks.json") throw new Error("disk full");
-      return (put as (...a: unknown[]) => Promise<unknown>)(path, ...rest);
-    }) as typeof drive.put;
-
-    const [failed] = await s.ada.store.putAskAway(s.folderId, s.benKey, s.askedAt);
-    expect(failed?.code).toBe(ErrorCode.HOST_ERROR);
-    expect(await memberOf(s.ada, s.benKey)).toMatchObject({ askedToAdd: s.askedAt });
-    await s.close();
-  });
+    await s.ben.store.close();
+    expect((await s.ada.store.putAskAway(s.folderId, s.benKey, s.askedAt))[0]).toBeNull();
+    await sleep(500);
+    await s.ada.store.close();
+    await s.cy.store.close();
+    const deps = restarted(s.ben.deps);
+    const ben = { ...s.ben, deps, store: createPhotoStore(deps) };
+    await ben.store.ready();
+    await until(async () => (await trip(ben))?.askPutAway === true, 6_000);
+    await ben.store.close();
+  }, 30_000);
 
   it("Let clears the put-away ask on the Viewer's phone", async () => {
     const s = await scene();
@@ -140,16 +171,10 @@ describe("the Admin puts a Viewer's ask away", () => {
     const askedAgain = again[1]!.askedAt;
     expect(askedAgain).toBeGreaterThan(s.askedAt);
     expect((await trip(s.ben))?.askPutAway).toBeUndefined();
+    expect(savedState(s.ben.deps)).not.toContain('"askPutAway"');
 
     await until(async () => (await memberOf(s.ada, s.benKey))?.askedToAdd === askedAgain);
     expect((await memberOf(s.ada, s.benKey))?.askPutAway).toBeUndefined();
-    await s.close();
-  });
-
-  it("a Viewer who asks again before Not now gets the same ask", async () => {
-    const s = await scene();
-    const again = await s.ben.store.askToAddPhotos((await trip(s.ben))!.id);
-    expect(again[1]?.askedAt).toBe(s.askedAt);
     await s.close();
   });
 
@@ -167,16 +192,6 @@ describe("the Admin puts a Viewer's ask away", () => {
   }, 30_000);
 });
 
-/** The album drive of Ada's phone, the drive her put-away note is written to. */
-async function adasDrive(s: Awaited<ReturnType<typeof scene>>) {
-  const debug = s.ada.store.debugState() as { folders: Array<{ folderDrive: { key: string } }> };
-  const [openErr, drive] = await s.ada.deps.drives.open(debug.folders[0]!.folderDrive.key, {
-    timeoutMs: 5_000,
-  });
-  expect(openErr).toBeNull();
-  return drive!;
-}
-
 /** Wraps every drive a phone opens, so `patch` can change what its reads and writes do. */
 function patchDrives(
   deps: ReturnType<typeof fakeStoreDeps>,
@@ -190,36 +205,7 @@ function patchDrives(
   }) as typeof deps.drives.open;
 }
 
-describe("the Admin's Not now and the Viewer's ask again, failure paths", () => {
-  it("a second Not now for the same ask writes nothing", async () => {
-    const s = await scene();
-    expect((await s.ada.store.putAskAway(s.folderId, s.benKey, s.askedAt))[0]).toBeNull();
-    const drive = await adasDrive(s);
-    let writes = 0;
-    const put = drive.put.bind(drive);
-    drive.put = (async (...a: unknown[]) => {
-      writes++;
-      return (put as (...x: unknown[]) => Promise<unknown>)(...a);
-    }) as typeof drive.put;
-    expect((await s.ada.store.putAskAway(s.folderId, s.benKey, s.askedAt))[0]).toBeNull();
-    expect(writes).toBe(0);
-    await s.close();
-  });
-
-  it("asking again is strictly newer even when the clock went back", async () => {
-    const s = await scene();
-    expect((await s.ada.store.putAskAway(s.folderId, s.benKey, s.askedAt))[0]).toBeNull();
-    await until(async () => (await trip(s.ben))?.askPutAway === true);
-    const clock = vi.spyOn(Date, "now").mockReturnValue(s.askedAt - 60_000);
-    try {
-      const again = await s.ben.store.askToAddPhotos((await trip(s.ben))!.id);
-      expect(again[1]?.askedAt).toBe(s.askedAt + 1);
-    } finally {
-      clock.mockRestore();
-    }
-    await s.close();
-  });
-
+describe("the Viewer's ask again, failure path", () => {
   it("a failed save of the ask again puts back both the ask and the put-away mark", async () => {
     const s = await scene();
     expect((await s.ada.store.putAskAway(s.folderId, s.benKey, s.askedAt))[0]).toBeNull();

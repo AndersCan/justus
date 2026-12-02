@@ -67,6 +67,19 @@ const MAX_PUT_AWAY_BYTES = 65_536;
 
 export type PutAwayAsks = Record<string, number>;
 
+export interface PutAwayEntryInput {
+  key: string;
+  askedAt: unknown;
+}
+
+/** One stored put-away entry as `[lower-case key, askedAt]`; a bad key or `askedAt` gives none. */
+export function putAwayEntry(options: PutAwayEntryInput): [string, number] | undefined {
+  const { key, askedAt } = options;
+  const validKey = isHexKey(key);
+  const validAt = typeof askedAt === "number" && Number.isFinite(askedAt) && askedAt > 0;
+  return validKey && validAt ? [key.toLowerCase(), askedAt] : undefined;
+}
+
 /** The put-away asks in `text`; a missing, malformed, oversized or other-version file counts as none. Bad entries are skipped. */
 export function parsePutAwayAsks(text: string | undefined): PutAwayAsks {
   if (text === undefined) return {};
@@ -81,9 +94,8 @@ export function parsePutAwayAsks(text: string | undefined): PutAwayAsks {
   if (!isTextJSON(asks)) return {};
   const out: PutAwayAsks = {};
   for (const [key, askedAt] of Object.entries(asks)) {
-    const validKey = isHexKey(key);
-    const validAt = typeof askedAt === "number" && Number.isFinite(askedAt) && askedAt > 0;
-    if (validKey && validAt) out[key.toLowerCase()] = askedAt;
+    const entry = putAwayEntry({ key, askedAt });
+    if (entry) out[entry[0]] = entry[1];
   }
   return out;
 }

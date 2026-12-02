@@ -67,6 +67,7 @@ import { addRemovedPerson, readRemovedPeople } from "./albums/removed-people";
 import { PEER_PROTOCOL } from "./versions";
 import { STATE_VERSION, stateVersionOf } from "./versions";
 import {
+  putAwayEntry,
   type PutAwayAsks,
   readAddAsk,
   readPutAwayAsks,
@@ -1096,9 +1097,8 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     if (isTextJSON(putAway)) {
       const asks: PutAwayAsks = {};
       for (const [key, askedAt] of Object.entries(putAway)) {
-        const validKey = isHexKey(key);
-        const validAt = typeof askedAt === "number" && Number.isFinite(askedAt) && askedAt > 0;
-        if (validKey && validAt) asks[key.toLowerCase()] = askedAt;
+        const entry = putAwayEntry({ key, askedAt });
+        if (entry) asks[entry[0]] = entry[1];
       }
       if (Object.keys(asks).length > 0) out.putAwayAsks = asks;
     }
@@ -5018,6 +5018,9 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
         void advanceAdmin(rt).catch((e) =>
           log("error", { where: "advanceAdmin", folder: short(record.id), err: errText(e) }),
         );
+        void notePutAway(rt).catch((e) =>
+          log("error", { where: "notePutAway", folder: short(record.id), err: errText(e) }),
+        );
       }
       // A delete the Admin made while this phone was away, or work a restart
       // must finish: the album is removed before anything else opens.
@@ -8279,6 +8282,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       for (const target of targets) {
         if (!target) continue;
         target.askedToAdd = askedAt;
+        delete target.askPutAway;
       }
       const [failed] = await writeAddAsk(rt.selfDrive, { at: askedAt });
       if (failed) {
