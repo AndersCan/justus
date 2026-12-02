@@ -1,5 +1,6 @@
 import { VirtualClock } from "@mantaq/core";
 import { onOutput } from "@mantaq/sugar";
+import { createDriver } from "@mantaq/inspect/drive";
 import { expectNoDesignErrors, inspect, missedReach } from "@mantaq/inspect";
 import { recordRuns } from "@mantaq/inspect/record";
 import type { VizRun } from "@mantaq/viz";
@@ -2018,5 +2019,70 @@ describe("the link's album name when the same invite is opened again", () => {
     await s.send("requestAnswered", { code: INVITE.code, answer: "declined" });
     await s.send("askAgain");
     expect(asks.at(-1)).toMatchObject({ linkAlbum: HINTS.album });
+  });
+});
+
+describe("asks the machine sent", () => {
+  const heldPage = () =>
+    createDriver(
+      {
+        id: "joinRequest",
+        create: () => {
+          const clock = VirtualClock();
+          return { actor: joinRequestMachine.create({ clock }), clock };
+        },
+      },
+      { effectMode: "held" },
+    );
+  const toClosedWaiting = [
+    { kind: "event", event: "openLink", payload: { text: LINK } },
+    { kind: "event", event: "linkChecked", payload: { turnedOff: false } },
+    { kind: "event", event: "askToJoin", payload: {} },
+    { kind: "event", event: "requestSent", payload: {} },
+    { kind: "event", event: "closeWaiting", payload: {} },
+  ] as const;
+
+  test.each([
+    [{ answer: "declined" }, "declinedByAdmin"],
+    [{ answer: "linkOff", why: "turnedOff" }, "linkTurnedOffByAdmin"],
+  ])(
+    "an answer %j after the waiting screen closed plays on a page that holds effects",
+    (answer, end) => {
+      const driver = heldPage();
+      driver.reset();
+      let live = driver.reset();
+      for (const step of toClosedWaiting) live = driver.step(step as never);
+      live = driver.step({
+        kind: "event",
+        event: "requestAnswered",
+        payload: { code: INVITE.code, ...answer },
+      } as never);
+      expect(live.state).toBe(end);
+    },
+  );
+
+  test("the machine forgets an ask it cancels or closes", async () => {
+    const waiting = (s: Setup) =>
+      (s.actor.snapshot().context as { asks: Record<string, AskSummary> }).asks[INVITE.code];
+    const s = await waitingSetup();
+    expect(waiting(s)?.status).toBe("waiting");
+    await s.send("cancelRequest");
+    expect(waiting(s)).toBeUndefined();
+
+    const stopped = await waitingSetup();
+    await stopped.send("requestAnswered", {
+      code: INVITE.code,
+      answer: "linkOff",
+      why: "turnedOff",
+    });
+    await stopped.send("closeStoppedLink");
+    expect(waiting(stopped)).toBeUndefined();
+  });
+
+  test("an asked passed in wins over the machine's own asks", async () => {
+    const s = await waitingSetup({ asked: () => undefined });
+    await s.send("closeWaiting");
+    await s.send("requestAnswered", { code: INVITE.code, answer: "declined" });
+    expect(s.actor.state.name).toBe("noInviteOpen");
   });
 });
