@@ -417,9 +417,8 @@ test("A makes B a Viewer: B loses Add photos, B's photo stays on both phones; A 
     .click();
   const people = a.locator("section", { has: a.getByRole("heading", { name: "Members" }) });
   await people.getByRole("button", { name: /^Remove /, exact: false }).click();
-  await expect(
-    a.getByText(/Everyone else stays in the album and keeps their photos/),
-  ).toBeVisible();
+  // B added one photo: whether or not A's list has loaded, the sheet says it leaves her album now.
+  await expect(a.getByText(/added (leaves|leave) this album on your phone now\./)).toBeVisible();
   await a.getByRole("button", { name: "Remove", exact: true }).last().click();
   await expect(a.getByText(`is no longer in ${album}`)).toBeVisible({ timeout: 60_000 });
 

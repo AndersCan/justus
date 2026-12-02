@@ -475,49 +475,75 @@ onOutput(requestsActor, (e) => {
   if (!a.approve) toast(declinedToast(a.requesterName));
 });
 
-/** What the Remove sheet says: what the person's phone keeps, whose phones lose the photos they added, and that they see they are out. */
-export function removeDetail(input: {
+/** A name from another phone on one line: whitespace collapsed so it cannot add a line to a sheet. */
+function oneLine(text: string): string {
+  return text.replace(/\s+/g, " ").trim();
+}
+
+interface DropLineOptions {
+  /** The phones drop the photos the next time they connect, not now. */
+  later: boolean;
+  who: readonly Pick<Person, "name">[];
+  /** How many photos Ben added: "it" for one, "them" for more. */
+  added: number;
+}
+
+/** One sentence of the Remove sheet's third line: the phones in `who` drop the photos Ben added. */
+function dropLine(options: DropLineOptions): string {
+  const { later, who, added } = options;
+  if (who.length === 0) return "";
+  const list = nameList(who.map((p) => `${oneLine(p.name)}'s`));
+  return later
+    ? copy("album.remove_others_drop_later", { list, n: who.length, k: added })
+    : copy("album.remove_others_drop_now", { list, n: who.length, k: added });
+}
+
+interface RemoveDetailOptions {
   /** The person being removed, as their Members row shows them. */
   person: Pick<Person, "key" | "name">;
   /** This album's photos on this phone; undefined while the photo list is not loaded. */
   photos: readonly Photo[] | undefined;
-  people: readonly Pick<Person, "key" | "name" | "you">[];
-}): string {
-  const { person, photos, people } = input;
-  const name = person.name;
+  people: readonly Pick<Person, "key" | "name" | "you" | "connected">[];
+}
+
+/** What the Remove sheet says, one line per phone group joined by \n: what the person's phone keeps, whether the photos they added leave this phone, and which other phones drop them now or the next time they connect. */
+export function removeDetail(options: RemoveDetailOptions): string {
+  const { person, photos, people } = options;
+  // A name comes from another phone: collapse whitespace so it cannot add a line.
+  const name = oneLine(person.name);
   const own = photos?.filter((p) => p.member?.key === person.key) ?? [];
   const keeps = photos === undefined ? undefined : memberKeeps(photos, person.key);
-  const parts =
-    keeps?.kind !== "known"
-      ? []
-      : [
-          keeps.yours > 0 ? copy("album.remove_part_yours", { n: keeps.yours }) : "",
-          keeps.others > 0
-            ? copy("album.remove_part_others", { count: photoCount(keeps.others) })
-            : "",
-          own.length > 0
-            ? copy("album.remove_part_added", { count: photoCount(own.length), name })
-            : "",
-        ].filter((x) => x !== "");
-  const kept =
-    parts.length === 0
-      ? copy("album.remove_gets_nothing", { name })
-      : copy("album.remove_keeps", { name, parts: nameList(parts) });
-  const leave = own.length === 0 ? "" : copy("album.remove_added_leave_now", { name });
+  const kept = keeps?.kind === "known" ? keeps.yours + keeps.others + own.length : undefined;
+  const line1 =
+    kept === undefined
+      ? copy("album.remove_phone_keeps_unknown", { name })
+      : kept === 0
+        ? copy("album.remove_phone_keeps_none", { name })
+        : copy("album.remove_phone_keeps", { name, count: photoCount(kept) });
+  const line2 =
+    photos === undefined
+      ? copy("album.remove_added_leave_now_unknown", { name })
+      : own.length === 0
+        ? ""
+        : copy("album.remove_added_leave_now", {
+            count: photoCount(own.length),
+            name,
+            a: own.length,
+          });
   const holders = leaverHolders(own);
   const named =
     holders.kind !== "known"
       ? []
       : people.filter((p) => !p.you && p.key !== person.key && holders.keys.has(p.key));
-  const later =
-    named.length === 0
-      ? ""
-      : copy("album.leave_lose_them_when_they_connect", {
-          list: nameList(named.map((p) => p.name)),
-          n: named.length,
-          k: 0, // "them": the sentence before names "The photos"
-        });
-  return kept + leave + later + copy("album.remove_sees_and_everyone_else", { name });
+  const connected = named.filter((p) => p.connected);
+  const away = named.filter((p) => !p.connected);
+  const now = dropLine({ later: false, who: connected, added: own.length });
+  const later = dropLine({ later: true, who: away, added: own.length });
+  const line3 = now !== "" && later !== "" ? `${now} ${later}` : now + later;
+  const lines = [line1];
+  if (line2 !== "") lines.push(line2);
+  if (line3 !== "") lines.push(line3);
+  return lines.join("\n");
 }
 
 /** The words under an Admin's name: who left and handed the album on when it was handed on, else the plain role. */
