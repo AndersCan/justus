@@ -1005,11 +1005,11 @@ describe("album join requests", () => {
     const lineText = (host: HTMLElement) =>
       [...host.querySelectorAll("[data-declined-line] p")].map((p) => p.textContent!.trim());
 
-    test("once the No went out, the declined line says they can ask again with their link; one with no listed link reads only Declined", async () => {
+    test("once the No went out, the declined line says they can ask again with their own link of two; one with no listed link reads only Declined", async () => {
       vi.mocked(toast).mockClear();
       const host = await show(
         [{ ...viaLink("ola", soon), requesterName: "" }, viaLink("kim", soon + 5000)],
-        withLinks([soon]),
+        withLinks([soon + 60_000, soon]),
       );
       button(host, "Decline")!.click();
       await vi.waitFor(() => expect(toast).toHaveBeenCalled());
