@@ -42,6 +42,7 @@ export function createLazyMedia(server: LoopbackServer, fs: FileSystem): LazyMed
       registered.add(route);
       server.registerRoute("GET", route, (_req, res) => {
         void (async () => {
+          console.info(`[justus] media request ${route}`);
           const current = sources.get(route);
           if (!current) {
             res.writeHead(404, { "Content-Type": "text/plain" });
