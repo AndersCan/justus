@@ -615,12 +615,21 @@ describe("albumHeader join request line", () => {
     return { host, text: host.textContent?.replace(/\s+/g, " ") ?? "" };
   };
 
-  test("the Admin sees who wants to join and no link in that line, not the alone line", () => {
+  test("the Admin's join line is the one link to the album's requests, not the alone line", () => {
     const { host, text } = draw_({});
     expect(text).toContain("Ben wants to join");
     expect(text).not.toContain("Only you so far");
-    expect(host.querySelector("[data-request-line] a")).toBeNull();
-    expect(host.querySelectorAll('a[href="/sharing/f1"]').length).toBe(1);
+    const link = host.querySelector("[data-request-line] a");
+    expect({
+      href: link?.getAttribute("href"),
+      cls: link?.className,
+      text: link?.textContent?.trim(),
+    }).toEqual({
+      href: "/sharing/f1",
+      cls: "ui-link",
+      text: "Ben wants to join",
+    });
+    expect(host.querySelector(".ui-tab-badge")).toBeNull();
   });
 
   test("the line shows without a sync status", () => {

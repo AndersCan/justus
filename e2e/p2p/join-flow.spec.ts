@@ -183,7 +183,7 @@ test("B asks to join A's album by link, A accepts, B sees the photo", async ({ i
   await expect(b.getByText("1 connected now")).toBeVisible({ timeout: 30_000 });
 });
 
-test("A sees B's request on the album page, Invite & members opens the card, Accept lets B in", async ({
+test("A sees B's request on the album page, the line opens the card, Accept lets B in", async ({
   instancePages,
 }) => {
   test.setTimeout(150_000);
@@ -197,8 +197,9 @@ test("A sees B's request on the album page, Invite & members opens the card, Acc
   await askToJoin(b, link, LINE_ALBUM);
   const line = a.locator("[data-request-line]");
   await expect(line).toContainText("wants to join", { timeout: 60_000 });
-  await a.getByRole("link", { name: /^Invite & members/ }).click();
+  await line.getByRole("link", { name: /wants to join$/ }).click();
   await expect(a).toHaveURL(/\/sharing\/[^/]+$/);
+  await expect(a.getByRole("button", { name: "Accept, can only look", exact: true })).toBeVisible();
   await a.getByRole("button", { name: "Accept, can only look", exact: true }).click();
   await expect(b.getByRole("button", { name: `View ${LINE_PHOTO}` }).locator("img")).toBeAttached({
     timeout: 60_000,

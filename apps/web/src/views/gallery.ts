@@ -919,12 +919,12 @@ export function requestLineText(oldest: RequestRow, waiting: number): TemplateRe
 }
 
 /** Who is waiting to join this album, in words. */
-function requestLine(text: TemplateResult) {
+function requestLine(albumId: string, text: TemplateResult) {
   return html`<p
     class="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-fg"
     data-request-line
   >
-    ${text}
+    <a class="ui-link" href="/sharing/${encodeURIComponent(albumId)}">${text}</a>
   </p>`;
 }
 
@@ -1003,6 +1003,7 @@ export function albumHeader(page: PhotosPage, album: FolderSummary) {
       ? null
       : oldest !== undefined
         ? requestLine(
+            album.id,
             requestLineText(requestRowOf(oldest, friendsActor.snapshot().context.friends), waiting),
           )
         : status
@@ -1034,15 +1035,6 @@ export function albumHeader(page: PhotosPage, album: FolderSummary) {
           href="/sharing/${album.id}"
         >
           ${t("gallery.invite_members")}
-          ${
-            waiting > 0
-              ? html`<span
-                  class="ui-tab-badge"
-                  aria-label=${copy("gallery.waiting_for_approval", { waiting })}
-                  >${waiting}</span
-                >`
-              : null
-          }
         </a>
       </div>
       ${watch(joinActor, (j) =>
