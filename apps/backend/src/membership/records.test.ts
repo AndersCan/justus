@@ -845,6 +845,39 @@ describe("handover messages", () => {
     expect("removals" in parseHandoverPackage(pkg())!).toBe(false);
   });
 
+  test("a handover lists the drive versions the sender holds; one without the list, or an old phone's parse, ignores it", () => {
+    const withVersions = parseFriendMessage({
+      kind: "handover",
+      album: KEY_B,
+      digest: ID,
+      admin: pkg(),
+      earlier: { [KEY_A.toUpperCase()]: 7, [ID]: -1, nothex: 3, [KEY_B]: 1.5 },
+      later: { [KEY_A]: 1 },
+    });
+    expect(withVersions).toEqual({
+      kind: "handover",
+      album: KEY_B.toLowerCase(),
+      digest: ID,
+      admin: parseHandoverPackage(pkg()),
+      earlier: { [KEY_A]: 7 },
+    });
+    const without = parseFriendMessage({
+      kind: "handover",
+      album: KEY_B,
+      digest: ID,
+      admin: pkg(),
+    });
+    expect(without && "earlier" in without).toBe(false);
+    const allBad = parseFriendMessage({
+      kind: "handover",
+      album: KEY_B,
+      digest: ID,
+      admin: pkg(),
+      earlier: { [KEY_A]: "7" },
+    });
+    expect(allBad && "earlier" in allBad).toBe(false);
+  });
+
   test("parseRemovals keeps a good list and refuses a bad one", () => {
     expect(parseRemovals({ [ID]: { name: "Cy", at: 3 } })).toEqual({ [ID]: { name: "Cy", at: 3 } });
     expect(parseRemovals({ nothex: { name: "Cy", at: 3 } })).toBeUndefined();
