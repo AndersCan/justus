@@ -9,9 +9,10 @@ const mocks = vi.hoisted(() => ({
   cancelAsk: vi.fn(),
   open: vi.fn(),
   refresh: vi.fn(),
-  currentPage: vi.fn(() => undefined as { route: string } | undefined),
+  currentPage: vi.fn(() => undefined as { route: string; params?: { id: string } } | undefined),
   listeners: [] as (() => void)[],
   pageChanged: [] as ((page: unknown, old: unknown) => void)[],
+  lightboxChanged: [] as ((s: unknown, prev: unknown) => void)[],
 }));
 
 vi.mock("../../gateway", () => ({
@@ -27,6 +28,14 @@ vi.mock("../router-machine", () => ({
   onPageChange: (fn: (page: unknown, old: unknown) => void) => {
     mocks.pageChanged.push(fn);
     return () => {};
+  },
+}));
+vi.mock("../lightbox-machine", () => ({
+  lightboxActor: {
+    on: (_e: string, o: { fn: (s: unknown, prev: unknown) => void }) => {
+      mocks.lightboxChanged.push(o.fn);
+      return () => {};
+    },
   },
 }));
 vi.mock("../folders-machine", () => {
@@ -79,6 +88,15 @@ describe("the line saying you were let in", () => {
     await accept();
     expect(joinedNow(joinActor.snapshot())).toEqual({ folderId: "f1" });
     move({ route: "photoAlbum", params: { id: "f1" } });
+    await settle();
+    expect(joinedNow(joinActor.snapshot())).toBeUndefined();
+  });
+
+  test("goes when the person opens a photo on the album the accept opened", async () => {
+    await accept();
+    mocks.currentPage.mockReturnValue({ route: "photoAlbum", params: { id: "f1" } });
+    for (const fn of mocks.lightboxChanged)
+      fn({ context: { photo: {} } }, { context: { photo: undefined } });
     await settle();
     expect(joinedNow(joinActor.snapshot())).toBeUndefined();
   });

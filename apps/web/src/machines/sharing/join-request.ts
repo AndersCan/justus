@@ -5,6 +5,7 @@ import { currentPage, onPageChange, open } from "../router-machine";
 import { classifyInvite } from "../../utils/classify-invite";
 import type { AskSummary } from "@justus/core";
 import { folders, foldersActor } from "../folders-machine";
+import { lightboxActor } from "../lightbox-machine";
 import {
   requestAnswered,
   whoMustUpdateChanged,
@@ -15,6 +16,7 @@ import {
   askToJoin,
   askWithPastedLink,
   albumClosed,
+  photoOpened,
   linkEdited,
   cancelRequest,
   closeStoppedLink,
@@ -125,6 +127,18 @@ onPageChange((_page, old) => {
   if (now !== undefined && old?.route === "photoAlbum" && old.params.id === now.folderId) {
     joinActor.send(albumClosed.create());
   }
+});
+
+/** Opening a photo on the album the accept opened is the first look: the line goes. */
+lightboxActor.on("change", {
+  fn: (s, prev) => {
+    if (prev.context.photo !== undefined || s.context.photo === undefined) return;
+    const now = joinedNow(joinActor.snapshot());
+    const page = currentPage();
+    if (now !== undefined && page?.route === "photoAlbum" && page.params.id === now.folderId) {
+      joinActor.send(photoOpened.create());
+    }
+  },
 });
 
 /**

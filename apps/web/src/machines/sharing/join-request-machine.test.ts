@@ -736,6 +736,17 @@ describe("answers with no sheet open", () => {
     expect(s.actor.state.name).toBe("noInviteOpen");
   });
 
+  test("photoOpened after an accept clears the line; in any other state it changes nothing", async () => {
+    const s = setup();
+    await s.send("openLink", { text: LINK });
+    await s.send("photoOpened");
+    expect(s.actor.state.name).toBe("decidingToAsk");
+    await s.send("askToJoin");
+    await s.send("requestAnswered", { code: INVITE.code, answer: "accepted", folderId: "f9" });
+    await s.send("photoOpened");
+    expect(s.actor.state.name).toBe("noInviteOpen");
+  });
+
   test("an answer with no row while the line shows keeps the line's album", async () => {
     const s = await closed({ asked: () => undefined });
     await s.send("requestAnswered", accepted);
@@ -1471,6 +1482,8 @@ describe("joiner design", () => {
   ];
   const target = {
     machine: joinRequestMachine,
+    // The extra input widened the search; the default 2000 runs no longer reach every state.
+    fuzz: { iterations: 8000 },
     tests: [
       {
         name: "Maya opens Nils's link and asks",

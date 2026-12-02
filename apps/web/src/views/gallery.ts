@@ -665,7 +665,7 @@ function askToAdd(page: PhotosPage, album: FolderSummary) {
     </p>`;
   }
   return html`<button
-    class="ui-btn-primary mt-2 max-w-full [overflow-wrap:anywhere]"
+    class="ui-btn-ghost mt-2 max-w-full [overflow-wrap:anywhere]"
     data-ask-to-add
     ?disabled=${!page.foldersSettled}
     @click=${() => folders.askToAddPhotos(album.id, album.name)}
