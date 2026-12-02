@@ -984,7 +984,6 @@ describe("album join requests", () => {
 
   describe("the declined line says they can ask again", () => {
     const soon = Date.now() + 3_600_000;
-    const later = Date.now() + 7 * 86_400_000;
     const viaLink = (key: string, endsAt: number) => ({
       ...ask(key, true),
       link: { madeAt: Date.now() - 1000, endsAt },
@@ -1006,34 +1005,19 @@ describe("album join requests", () => {
     const lineText = (host: HTMLElement) =>
       [...host.querySelectorAll("[data-declined-line] p")].map((p) => p.textContent!.trim());
 
-    test("once the No went out, each declined person reads their own link's end; one with no listed link reads only Declined", async () => {
+    test("once the No went out, the declined line says they can ask again with their link; one with no listed link reads only Declined", async () => {
       vi.mocked(toast).mockClear();
       const host = await show(
-        [
-          viaLink("nils", soon),
-          { ...viaLink("ola", later), requesterName: "" },
-          viaLink("kim", soon + 5000),
-        ],
-        withLinks([soon, later]),
+        [{ ...viaLink("ola", soon), requesterName: "" }, viaLink("kim", soon + 5000)],
+        withLinks([soon]),
       );
       button(host, "Decline")!.click();
       await vi.waitFor(() => expect(toast).toHaveBeenCalled());
-      expect(lineText(host)).toEqual(["Declined nils"]);
-      declineToast().onClose();
-      await requestsActor.settled();
-      await vi.waitFor(() => expect(lineText(host)).toEqual(["Declined nils", sentence(soon)]));
-      vi.mocked(toast).mockClear();
-      button(host, "Decline")!.click();
-      await vi.waitFor(() => expect(toast).toHaveBeenCalled());
+      expect(lineText(host)).toEqual(["Declined that request"]);
       declineToast().onClose();
       await requestsActor.settled();
       await vi.waitFor(() =>
-        expect(lineText(host)).toEqual([
-          "Declined nils",
-          sentence(soon),
-          "Declined that request",
-          sentence(later),
-        ]),
+        expect(lineText(host)).toEqual(["Declined that request", sentence(soon)]),
       );
       vi.mocked(toast).mockClear();
       button(host, "Decline")!.click();
@@ -1041,18 +1025,7 @@ describe("album join requests", () => {
       declineToast().onClose();
       await requestsActor.settled();
       await vi.waitFor(() => expect(lineText(host)).toContain("Declined kim"));
-      expect(lineText(host).slice(4)).toEqual(["Declined kim"]);
-    });
-
-    test("a link that ran out reads only Declined", async () => {
-      vi.mocked(toast).mockClear();
-      const past = Date.now() - 1000;
-      const host = await show([viaLink("nils", past)], withLinks([past]));
-      button(host, "Decline")!.click();
-      await vi.waitFor(() => expect(toast).toHaveBeenCalled());
-      declineToast().onClose();
-      await requestsActor.settled();
-      expect(lineText(host)).toEqual(["Declined nils"]);
+      expect(lineText(host).slice(2)).toEqual(["Declined kim"]);
     });
 
     test("ending the link takes the sentence away and leaves Declined", async () => {

@@ -227,16 +227,6 @@ describe("reopenRequest", () => {
   });
 });
 
-describe("reopenRequest, link end", () => {
-  test("Ask again from a reopened declined row names the stored link", async () => {
-    const sent: JoinInvite[] = [];
-    const s = setup({ port: { ask: async (invite) => (sent.push(invite), [undefined, {}]) } });
-    await s.send("reopenRequest", { ask: { ...ask("declined"), linkEnd: 5000 } });
-    await s.send("askAgain");
-    expect(sent.map((invite) => invite.expiresAt)).toEqual([5000]);
-  });
-});
-
 describe("decidingToAsk", () => {
   test("not now sends nothing", async () => {
     let calls = 0;

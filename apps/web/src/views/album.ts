@@ -968,7 +968,7 @@ interface DeclinedLineOptions {
 /** "Declined Ben", and, once the No is out, that he can ask again with his link while that link is listed. */
 function declinedLine(options: DeclinedLineOptions) {
   const { request, told, links, now } = options;
-  const link = links.find((l) => l.endsAt === request.link?.endsAt && l.endsAt > now);
+  const link = links.find((l) => l.endsAt === request.link?.endsAt);
   const canAskAgain =
     told && link
       ? html`<p>${t("album.declined_can_ask_again", { end: linkEndText(link.endsAt, now) })}</p>`
