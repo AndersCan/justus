@@ -6089,7 +6089,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
         const wanted = message.earlier?.[e.key];
         if (
           wanted !== undefined &&
-          !(await driveReaches(past, { arrived: async () => past.version() >= wanted }))
+          !(await driveReaches(past, { arrived: () => Promise.resolve(past.version() >= wanted) }))
         ) {
           return log("handover.waiting", { folder: short(rt.record.id), from: short(sender) });
         }
