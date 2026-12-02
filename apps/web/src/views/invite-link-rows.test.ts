@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vite-plus/test";
 import { render } from "lit-html";
 import type { FolderSummary, InviteLinkSummary } from "@justus/core";
-import { linkMadeText } from "../utils/time";
+import { linkMadeAtText } from "../utils/time";
 
 const mock = vi.hoisted(() => ({
   endInviteLink: vi.fn(),
@@ -90,8 +90,8 @@ describe("the links you sent", () => {
     expect(host.querySelector("h3")?.textContent?.trim()).toBe("Live invite links");
     const lines = rows(host).map((row) => row.querySelector("span > span.block")?.textContent);
     expect(lines).toEqual([
-      `7\u2011day link Ada made ${linkMadeText(LATER - 7 * DAY)}`,
-      `1\u2011day link you made ${linkMadeText(SOON - DAY)}`,
+      `7\u2011day link Ada made ${linkMadeAtText(LATER - 7 * DAY)}`,
+      `1\u2011day link you made ${linkMadeAtText(SOON - DAY)}`,
     ]);
     for (const row of rows(host)) expect(row.textContent).toContain("Works until");
   });

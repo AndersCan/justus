@@ -81,11 +81,22 @@ const MONTHS_SHORT = [
   "Dec",
 ] as const;
 
-/** When an invite link ends: "14:05" on the same day as `now`, else "Sat 14 Nov 14:05". */
+function localMidnight(day: Date): number {
+  return new Date(day.getFullYear(), day.getMonth(), day.getDate()).getTime();
+}
+
+/** A clock time in the phone's own style: "09:05" or "9:05 AM". The one place the app formats a clock time for people. */
+export function clockTime(timestamp: number): string {
+  return new Date(timestamp)
+    .toLocaleTimeString(undefined, { timeStyle: "short", numberingSystem: "latn" })
+    .replace(/\s/g, "\u00a0");
+}
+
+/** When an invite link ends: "14:05" on the same day as `now`, else "Sat 14 Nov 14:05" (12-hour phones: "2:05 PM"). */
 export function linkEndText(expiresAt: number, now = Date.now()): string {
   const end = new Date(expiresAt);
   const today = new Date(now);
-  const hhmm = `${String(end.getHours()).padStart(2, "0")}:${String(end.getMinutes()).padStart(2, "0")}`;
+  const hhmm = clockTime(expiresAt);
   const sameDay =
     end.getFullYear() === today.getFullYear() &&
     end.getMonth() === today.getMonth() &&
@@ -98,8 +109,7 @@ export function linkEndText(expiresAt: number, now = Date.now()): string {
 export function linkMadeText(madeAt: number, now = Date.now()): string {
   const made = new Date(Math.min(madeAt, now));
   const today = new Date(now);
-  const midnight = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
-  const days = Math.round((midnight(today) - midnight(made)) / 86_400_000);
+  const days = Math.round((localMidnight(today) - localMidnight(made)) / 86_400_000);
   const hour = made.getHours();
   if (days === 0) {
     if (hour < 12) return copy("time.this_morning");
@@ -114,5 +124,24 @@ export function linkMadeText(madeAt: number, now = Date.now()): string {
   const year = made.getFullYear() === today.getFullYear() ? "" : ` ${made.getFullYear()}`;
   return copy("time.on_day", {
     day: `${made.getDate()} ${MONTHS_SHORT[made.getMonth()]}${year}`,
+  });
+}
+
+/** When a link was made, with its clock time on every day: "at 09:05", "yesterday at 09:40", "on 3 Dec at 09:40", "on 31 Dec 2025 at 09:00". */
+export function linkMadeAtText(madeAt: number, now = Date.now()): string {
+  const clamped = Math.min(madeAt, now);
+  const made = new Date(clamped);
+  const today = new Date(now);
+  const days = Math.round((localMidnight(today) - localMidnight(made)) / 86_400_000);
+  const time = clockTime(clamped);
+  if (days === 0) return copy("time.made_at", { time });
+  if (days === 1) return copy("time.made_yesterday_at", { time });
+  const madeYear = made.getFullYear();
+  const year = madeYear === today.getFullYear() ? "" : `\u00a0${madeYear}`;
+  const month = MONTHS_SHORT[made.getMonth()];
+  const date = made.getDate();
+  return copy("time.made_on_day_at", {
+    day: `${date}\u00a0${month}${year}`,
+    time,
   });
 }

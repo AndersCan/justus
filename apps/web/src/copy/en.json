@@ -811,6 +811,27 @@
     "who": "The Admin, on a request that came through one of the album's links",
     "screen": ""
   },
+  "time.made_at": {
+    "text": "at {time}",
+    "status": "draft",
+    "where": "Invite & join › link rows; Album › Invite & members › request card, when the link was made",
+    "who": "The Admin, on the album's live links and the requests that came through them",
+    "screen": ""
+  },
+  "time.made_yesterday_at": {
+    "text": "yesterday at {time}",
+    "status": "draft",
+    "where": "Invite & join › link rows; Album › Invite & members › request card, when the link was made",
+    "who": "The Admin, on the album's live links and the requests that came through them",
+    "screen": ""
+  },
+  "time.made_on_day_at": {
+    "text": "on {day} at {time}",
+    "status": "draft",
+    "where": "Invite & join › link rows; Album › Invite & members › request card, when the link was made",
+    "who": "The Admin, on the album's live links and the requests that came through them",
+    "screen": ""
+  },
   "add_friend_sheet.add_as_viewers": {
     "text": "Add {names}, can only look",
     "status": "draft",
