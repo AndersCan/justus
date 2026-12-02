@@ -179,6 +179,23 @@ describe("presenceWords", () => {
     s.members[1] = { ...s.members[1]!, lastSeenAt: NOW - 10_000 };
     expect(buildPeople(s, [], {}, { now: NOW }).people[1]!.connected).toBe(true);
   });
+  it("a friend lost 10 s ago is connected for the row but has no open connection; open rows say so", () => {
+    const members = status("member").members.map((m, i) =>
+      i === 0 ? { ...m, connected: false } : i === 1 ? { ...m, lastSeenAt: NOW - 10_000 } : m,
+    );
+    const [you, maya, alex] = buildPeople(
+      { ...status("member"), members },
+      [],
+      {},
+      { now: NOW },
+    ).people;
+    expect([
+      you?.connectionOpen,
+      maya?.connected,
+      maya?.connectionOpen,
+      alex?.connectionOpen,
+    ]).toEqual([true, true, false, true]);
+  });
 });
 
 describe("clashFriend", () => {

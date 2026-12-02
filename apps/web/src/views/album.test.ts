@@ -2130,31 +2130,46 @@ describe("leave and delete copy", () => {
     ],
     [1, [], "Delete “Trip”?", `${tail} 1 photo are removed from this phone. This can't be undone.`],
   ])("alone, %i photos", (photos, others, title, detail) => {
-    expect(deleteSheet("Trip", photos, others)).toEqual({ title, detail });
+    expect(deleteSheet({ name: "Trip", photos, others })).toEqual({ title, detail });
   });
 
   const head = (photos: number) =>
     `${tail} ${photos === 1 ? "1 photo" : `${photos} photos`}, including the ones other people added, will be removed from every member's phone.`;
   const rest = " This can't be undone. Photos saved to a phone's camera roll are not touched.";
-  const on = (name: string) => ({ name, connected: true });
-  const off = (name: string) => ({ name, connected: false });
+  function openPhone(name: string) {
+    return { name, connectionOpen: true };
+  }
+  function shutPhone(name: string) {
+    return { name, connectionOpen: false };
+  }
   test.each([
-    [1, [on("Ann")], " Ann loses it now."],
-    [1, [off("Ann")], " Ann loses it the next time their phone connects."],
+    [1, [openPhone("Ann")], " Ann loses it now."],
+    [1, [shutPhone("Ann")], " Ann loses it the next time their phone connects."],
     [
       5,
-      [on("Ann"), off("Bo")],
+      [openPhone("Ann"), shutPhone("Bo")],
       " Ann loses it now. Bo loses it the next time their phone connects.",
     ],
-    [5, [off("Ann"), off("Bo")], " Ann and Bo lose it the next time their phones connect."],
-    [5, [on("Ann"), on("Bo"), on("Cy")], " Ann, Bo and Cy lose it now."],
     [
       5,
-      [on("Ann"), on("Bo"), on("Cy"), on("Di"), off("Ed"), off("Flo")],
+      [shutPhone("Ann"), shutPhone("Bo")],
+      " Ann and Bo lose it the next time their phones connect.",
+    ],
+    [5, [openPhone("Ann"), openPhone("Bo"), openPhone("Cy")], " Ann, Bo and Cy lose it now."],
+    [
+      5,
+      [
+        openPhone("Ann"),
+        openPhone("Bo"),
+        openPhone("Cy"),
+        openPhone("Di"),
+        shutPhone("Ed"),
+        shutPhone("Flo"),
+      ],
       " Ann, Bo, Cy and Di lose it now. Ed and Flo lose it the next time their phones connect.",
     ],
   ])("with others, %i photos, %j", (photos, others, lose) => {
-    expect(deleteSheet("Trip", photos, others)).toEqual({
+    expect(deleteSheet({ name: "Trip", photos, others })).toEqual({
       title: "Delete “Trip” for everyone?",
       detail: head(photos) + lose + rest,
     });

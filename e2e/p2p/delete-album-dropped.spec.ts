@@ -1,8 +1,6 @@
 /**
- * Two real bare instances: Ben's phone is off when Ada deletes the album, her phone's record lists him, and
- * when his phone starts the album leaves it and Ada's list clears.
- *
- *   JUSTUS_HUB_BASE_PORT=9922 JUSTUS_HUB_DHT_PORT=49922 pnpm test:e2e-p2p e2e/p2p/delete-album-dropped.spec.ts
+ * Two real bare instances: Ben's phone is off when Ada deletes the album, and her record lists him until his phone drops it.
+ * A second test checks the Delete sheet right after Ben's connection closes.
  */
 // @ts-nocheck: the hub fixtures are untyped .mjs
 import { expect, test } from "../hub/fixtures.mjs";
@@ -27,21 +25,26 @@ async function stateOf(page, instance) {
   return res.json();
 }
 
-test("Ben's phone is off when Ada deletes the album: her record lists Ben, then clears when his phone drops it", async ({
-  instancePages,
-  instances,
-}) => {
-  test.setTimeout(600_000);
-  const [a, b] = instancePages;
+interface BenJoins {
+  a: unknown;
+  b: unknown;
+  album: string;
+  file: string;
+  colour: number;
+}
+
+// Ada creates the album, Ben joins, and Ada's Members shows him connected. Returns Ben's presence line on Ada's row.
+async function benJoins(options: BenJoins) {
+  const { a, b, album, file, colour } = options;
   await skipIntro([a, b]);
   await setName(a, "Ada");
   await setName(b, "Ben");
-  await createAlbum(a, ALBUM, "drop-lake.png", 93);
+  await createAlbum(a, album, file, colour);
   const link = await copyInviteLink(a);
-  await askToJoin(b, link, ALBUM);
+  await askToJoin(b, link, album);
   // 60 s: the join request travels over the hub to Ada's phone.
   await expect(
-    a.getByText(words("album.wants_to_join", { folderName: ALBUM })),
+    a.getByText(words("album.wants_to_join", { folderName: album })),
     "join · Ada: request",
   ).toBeVisible({
     timeout: 60_000,
@@ -50,7 +53,7 @@ test("Ben's phone is off when Ada deletes the album: her record lists Ben, then 
   // 60 s: the album syncs to Ben's phone after Ada accepts.
   await expect(b, "join · Ben: album opens").toHaveURL(/\/albums\/[^/]+$/, { timeout: 60_000 });
   await expect(
-    b.getByRole("button", { name: words("gallery.view", { name: "drop-lake.png" }) }),
+    b.getByRole("button", { name: words("gallery.view", { name: file }) }),
     "join · Ben: photo",
   ).toBeVisible({ timeout: 60_000 });
   // 60 s: Ben's row has a presence line only while his phone is not connected; connected means Ada's phone has verified him.
@@ -63,6 +66,41 @@ test("Ben's phone is off when Ada deletes the album: her record lists Ben, then 
   await expect(benPresence, "join · Ada's Members: Ben's row is connected").toHaveCount(0, {
     timeout: 60_000,
   });
+  return { benPresence };
+}
+
+// Opens Ada's Delete sheet, reads its text, then keeps the album.
+async function deleteSheetText(a) {
+  await a.getByRole("button", { name: words("album.more_options") }).click();
+  await a.getByRole("menuitem", { name: words("album.delete_album") }).click();
+  const text = await a.locator('wa-dialog[open] [id^="confirm-detail"]').innerText();
+  await a.getByRole("button", { name: words("confirm.keep"), exact: true }).click();
+  await expect(a.locator("wa-dialog[open]")).toHaveCount(0);
+  return text.replace(/\s+/g, " ").trim();
+}
+
+interface SheetDetailOptions {
+  now: string;
+  later: string;
+}
+
+/** The whole Delete sheet detail for one photo, with the given "now" and "later" sentences. */
+function sheetDetail(options: SheetDetailOptions) {
+  return words("album.the_album_and_its_including", {
+    count: words("album.1_photo"),
+    ...options,
+  })
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+test("Ben's phone is off when Ada deletes the album: her record lists Ben, then clears when his phone drops it", async ({
+  instancePages,
+  instances,
+}) => {
+  test.setTimeout(600_000);
+  const [a, b] = instancePages;
+  const { benPresence } = await benJoins({ a, b, album: ALBUM, file: "drop-lake.png", colour: 93 });
 
   const benFolderId = new URL(b.url()).pathname.split("/").filter(Boolean)[1];
   const benFolder = (await stateOf(b, instances[1])).folders.find((f) => f.id === benFolderId);
@@ -116,4 +154,49 @@ test("Ben's phone is off when Ada deletes the album: her record lists Ben, then 
     })
     .toBeUndefined();
   expect((await goneOnAda()).kind).toBe("deletedForEveryone");
+});
+
+test("Ben's phone just closed: Ada's Delete sheet says he loses the album the next time his phone connects", async ({
+  instancePages,
+  instances,
+}) => {
+  test.setTimeout(300_000);
+  const [a, b] = instancePages;
+  await benJoins({ a, b, album: "Shut Pond", file: "shut-pond.png", colour: 95 });
+  const benSwarm = (await stateOf(b, instances[1])).swarmKey;
+  expect(await deleteSheetText(a)).toEqual(
+    sheetDetail({ now: words("album.lose_it_now", { list: "Ben", n: 1 }), later: "" }),
+  );
+
+  const resumeBen = await pausePhone(instances[1]);
+  try {
+    // 90 s: the hub stops Ben's phone; Ada's connection to it closes when the transport times out (17-18 s measured).
+    await expect
+      .poll(
+        async () =>
+          (await stateOf(a, instances[0])).connections.filter((c) => c.noiseKey === benSwarm)
+            .length,
+        {
+          message: "just closed · Ada's phone lost Ben's connection",
+          timeout: 90_000,
+          intervals: [250],
+        },
+      )
+      .toBe(0);
+    // 10 s absorbs the status push (0.4-0.5 s measured). The 30 s rule keeps Ben's row connected for 30 s after the close, so the old rule says "now" for the whole budget.
+    await expect
+      .poll(() => deleteSheetText(a), {
+        message: "just closed · Ada's sheet: Ben loses it the next time",
+        timeout: 10_000,
+        intervals: [500],
+      })
+      .toEqual(
+        sheetDetail({
+          now: "",
+          later: words("album.lose_it_when_they_connect", { list: "Ben", n: 1 }),
+        }),
+      );
+  } finally {
+    resumeBen();
+  }
 });
