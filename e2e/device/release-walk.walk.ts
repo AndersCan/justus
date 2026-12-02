@@ -154,6 +154,16 @@ async function boundAddresses(page) {
   return Object.keys((await adaState(page)).addresses.bound);
 }
 
+/** Each `host:port` a phone announced on the DHT, noted when it is read (a mapped port can change between reads). */
+const announcedSeen = new Set();
+
+async function noteAnnounced(...pages) {
+  for (const page of pages) {
+    const { host, port } = (await adaState(page)).announced;
+    announcedSeen.add(`${host}:${port}`);
+  }
+}
+
 async function adaState(page) {
   const response = await page.context().request.get(new URL("/__state", page.url()).href);
   return response.json();
@@ -538,6 +548,7 @@ test("Ben joins Ada's album from her invite link on the release build", async ({
         150_000,
       );
       await expect(cyPage).toHaveURL(/\/albums\/[^/]+$/, { timeout: 120_000 });
+      await noteAnnounced(a, cyPage);
     });
     await step(17, async () => {
       await cyPage
@@ -559,16 +570,14 @@ test("Ben joins Ada's album from her invite link on the release build", async ({
         Number(addr.split(":").pop()),
       );
       /** Ben dials Ada and Cy at the host:port each announces on the DHT (the runner's public address and mapped port), so only those exact pairs are theirs. */
-      const announced = [await adaState(a), await adaState(cyPage)].map(
-        (state) => `${state.announced.host}:${state.announced.port}`,
-      );
+      await noteAnnounced(a, cyPage);
       const hosts = [
         "10.0.2.2",
         ...Object.values(networkInterfaces()).flatMap((list) => list.map((i) => i.address)),
       ];
       const report = apkAddressReport({
         trace: seen.trace,
-        ada: { hosts: new Set(hosts), ports: new Set(ports), addresses: new Set(announced) },
+        ada: { hosts: new Set(hosts), ports: new Set(ports), addresses: announcedSeen },
       });
       if (report.outside.length > 0) {
         writeFileSync(join(out, "apk-trace.txt"), seen.trace);
