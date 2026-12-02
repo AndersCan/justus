@@ -29,6 +29,17 @@ const link = buildInviteLink({
   ownerName: "Nils",
 });
 
+interface NeedOptions {
+  root: ParentNode;
+  selector: string;
+}
+
+function need<T extends Element>(options: NeedOptions): T {
+  const found = options.root.querySelector<T>(options.selector);
+  if (!found) throw new Error(`no element for ${options.selector}`);
+  return found;
+}
+
 afterEach(() => {
   vi.unstubAllGlobals();
   document.body.replaceChildren();
@@ -60,6 +71,29 @@ describe("Start sharing screen", () => {
     host.querySelector<HTMLButtonElement>("button[aria-label='Paste from clipboard']")!.click();
     await vi.waitFor(() => expect(next.className).toContain("ui-btn-primary"));
     expect(next.className).not.toContain("ui-btn-ghost");
+    expect(create.getAttribute("variant")).toBe("neutral");
+    expect(create.getAttribute("appearance")).toBe("filled");
+  });
+
+  test("an invite beats a typed album name; a blank name leaves Paste primary", () => {
+    const host = document.createElement("div");
+    document.body.append(host);
+    render(chooseStep(), host);
+    const create = need<HTMLElement>({ root: host, selector: "[data-create-album]" });
+    const next = need<HTMLElement>({ root: host, selector: "[data-join-continue]" });
+    const paste = need<HTMLElement>({ root: host, selector: "[data-paste]" });
+    const name = need<HTMLInputElement>({ root: host, selector: "[data-album-name]" });
+    const box = need<HTMLInputElement>({ root: host, selector: "[data-join-input]" });
+    name.value = "   ";
+    name.dispatchEvent(new Event("input"));
+    expect(paste.classList.contains("ui-btn-primary")).toBe(true);
+    expect(create.getAttribute("variant")).toBe("neutral");
+    name.value = "Summer";
+    name.dispatchEvent(new Event("input"));
+    box.value = link;
+    box.dispatchEvent(new Event("input"));
+    expect(next.classList.contains("ui-btn-primary")).toBe(true);
+    expect(paste.classList.contains("ui-btn-ghost")).toBe(true);
     expect(create.getAttribute("variant")).toBe("neutral");
     expect(create.getAttribute("appearance")).toBe("filled");
   });
