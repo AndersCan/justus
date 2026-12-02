@@ -105,4 +105,15 @@ describe("whoIsIn", () => {
       `With ${copy("album.not_your_friend", { clash: "Anna" })}`,
     );
   });
+
+  test("a saved friend reads by the saved name, never as Not your friend", () => {
+    const s = {
+      folder: { id: "f1" },
+      members: [
+        { key: "k0", name: "Me", connected: true },
+        { key: "k1", name: "anna", identity: "id1", connected: true },
+      ],
+    } as never;
+    expect(text(s, { id1: "Anna" })).toBe("With Anna");
+  });
 });
