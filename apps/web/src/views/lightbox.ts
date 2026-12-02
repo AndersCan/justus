@@ -308,7 +308,7 @@ lightboxActor.on("change", {
 /** The holders sheet, with the album and Admin names a removed phone's note needs. */
 interface HoldersSheetOptions {
   photo: Photo;
-  status: SyncStatus | null | undefined;
+  status: SyncStatus | undefined;
 }
 function holdersSheetFor(options: HoldersSheetOptions) {
   const { photo, status } = options;
@@ -331,7 +331,7 @@ export function lightboxView() {
         const people = peopleIn(sync.context.status, photo.folderId, pc.context);
         const body = lightboxBody(photo, people, s.path[0] === "showingPhotoAlone", pc.context.now);
         const sheet = when(s.path[0] === "showingWhoHasThisPhoto", () =>
-          holdersSheetFor({ photo, status: sync.context.status }),
+          holdersSheetFor({ photo, status: sync.context.status ?? undefined }),
         );
         return html`${body}${sheet}`;
       }),

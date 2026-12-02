@@ -58,17 +58,29 @@ function personRow(name: string, badge: TemplateResult, detail?: string) {
   </li>`;
 }
 
+/** What the sheet knows about the phone showing it. */
+interface HoldersSheetViewer {
+  yourName: string;
+  friends: Readonly<Record<string, string>>;
+  /** The album's name on this phone; "" leaves the removed note out. */
+  album: string;
+  /** The Admin's name as the album's list gives it; "" says "the Admin". */
+  admin: string;
+}
+
 /**
  * Why a removed phone lists only itself: the Admin removed it, so for its own photo the Admin's
  * phone no longer shows it in that album. Follows from the removal; never a report from the Admin's phone.
  */
-function removedNote(photo: Photo, who: { album: string; admin: string }) {
+function removedNote(photo: Photo, who: HoldersSheetViewer) {
   if (photo.holders?.kind !== "removed" || who.album === "") return undefined;
+  const adminInSentence = who.admin || copy("gallery.the_admin");
+  const whose = `${adminInSentence}'s`;
   const note = photo.mine
     ? t("photo_holders.removed_your_photo", {
         who: who.admin || copy("gallery.the_admin_2"),
         album: who.album,
-        whose: `${who.admin || copy("gallery.the_admin")}'s`,
+        whose,
       })
     : t("photo_holders.removed_other_photo", {
         who: who.admin || copy("gallery.the_admin_2"),
@@ -77,18 +89,7 @@ function removedNote(photo: Photo, who: { album: string; admin: string }) {
   return html`<p class="mt-2 break-words text-xs text-muted">${note}</p>`;
 }
 
-export function holdersSheet(
-  photo: Photo,
-  who: {
-    yourName: string;
-    friends: Readonly<Record<string, string>>;
-    /** The album's name on this phone; "" leaves the removed note out. */
-    album: string;
-    /** The Admin's name as the album's list gives it; "" says "the Admin". */
-    admin: string;
-  },
-  now = Date.now(),
-) {
+export function holdersSheet(photo: Photo, who: HoldersSheetViewer, now = Date.now()) {
   const rows = holdersSheetRows(photo.holders);
   const resolve = (m: HolderMember) => {
     const name = shownName(m, who.friends);

@@ -1,12 +1,12 @@
 // @vitest-environment happy-dom
 import { describe, it, expect, afterEach, vi } from "vite-plus/test";
+import { folders, foldersActor } from "../machines/folders-machine";
 import { render } from "lit-html";
 import { openLightbox, closeLightbox, step, deleteFromLightbox, lightboxView } from "./lightbox";
 import { confirmAction } from "./confirm";
 import { toast } from "./toast";
 import { lightboxActor, lightboxEvents } from "../machines/lightbox-machine";
 import { galleryActor, gallery, photoKey } from "../machines/gallery-machine";
-import { folders, foldersActor } from "../machines/folders-machine";
 import { syncActor } from "../machines/sync-machine";
 import { membersChanged, presenceClockActor } from "../machines/presence-clock-machine";
 import { friendsActor } from "../machines/friends-machine";
