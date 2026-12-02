@@ -1,6 +1,11 @@
-import { html } from "lit-html";
-import { ref } from "lit-html/directives/ref.js";
+import { folders, foldersActor } from "../machines/folders-machine";
 import { friendSheetOf, friends, friendsActor } from "../machines/friends-machine";
+import { html, nothing } from "lit-html";
+import { addFriend } from "../machines/sharing/add-friend";
+import type { FolderSummary } from "@justus/core";
+import { friendAlbums } from "../utils/friend-albums";
+import { openAddFriend } from "./add-friend-sheet";
+import { ref } from "lit-html/directives/ref.js";
 import { watch } from "@mantaq/lit";
 import { onOutput } from "@mantaq/sugar";
 import { toast } from "./toast";
@@ -11,9 +16,84 @@ import { copy, t } from "../copy/copy";
 let opener: HTMLElement | null = null;
 const friendModal = modalDialog(() => opener ?? undefined);
 
-/** Remember the row that opened the sheet so focus can go back to it. */
+/** Remember the row that opened the sheet so focus can go back to it, and read the album list again. */
 export function rememberFocus(el: HTMLElement) {
   opener = el;
+  folders.refresh();
+}
+
+interface FriendTarget {
+  identity: string;
+  name: string;
+}
+
+/** Add a friend for this one friend and album, already ticked, in place of the friend sheet. */
+function addTo(album: FolderSummary, friend: FriendTarget) {
+  const button = opener;
+  if (!button) return;
+  closeSheet();
+  openAddFriend(
+    button,
+    { folderId: album.id, albumName: album.name },
+    { [friend.identity]: friend.name },
+    [],
+  );
+  addFriend.toggleFriend(friend.identity);
+}
+
+function sharedRow(album: FolderSummary) {
+  return html`<li class="py-1 [overflow-wrap:anywhere]">${album.name}</li>`;
+}
+
+function sharedList(shared: readonly FolderSummary[], friend: FriendTarget) {
+  if (shared.length === 0) return nothing;
+  const rows = shared.map(sharedRow);
+  return html`<h4 class="ui-label mb-1">${t("friend_sheet.albums_you_share", { name: friend.name })}</h4>
+    <ul class="text-sm text-fg" data-friend-shared>
+      ${rows}
+    </ul>`;
+}
+
+function addableRow(album: FolderSummary, friend: FriendTarget) {
+  const label = copy("friend_sheet.add_to_album_label", {
+    name: friend.name,
+    albumName: album.name,
+  });
+  function add() {
+    addTo(album, friend);
+  }
+  return html`<li>
+    <button
+      class="ui-btn-ghost w-full justify-start text-left [overflow-wrap:anywhere]"
+      aria-label=${label}
+      @click=${add}
+    >
+      ${album.name}
+    </button>
+  </li>`;
+}
+
+function addableList(addable: readonly FolderSummary[], friend: FriendTarget) {
+  if (addable.length === 0) return nothing;
+  const rows = addable.map((album) => addableRow(album, friend));
+  return html`<h4 class="ui-label mt-3 mb-1">${t("friend_sheet.add_to_album", { name: friend.name })}</h4>
+    <ul class="flex flex-col gap-2" data-friend-addable>
+      ${rows}
+    </ul>`;
+}
+
+function albumsBlock(friend: FriendTarget) {
+  return watch(foldersActor, ({ context }) => {
+    const { shared, addable } = friendAlbums({
+      identity: friend.identity,
+      folders: context.folders,
+      archived: context.archived,
+    });
+    if (shared.length + addable.length === 0) return nothing;
+    return html`<div class="mt-4 max-h-[40vh] overflow-y-auto" data-friend-albums>
+      ${sharedList(shared, friend)} ${addableList(addable, friend)}
+    </div>`;
+  });
 }
 
 /** What the toast says once a friend is off the list and any albums were tried. */
@@ -99,8 +179,11 @@ export function friendSheetView() {
     const busy = sheet.state === "savingFriend";
     let body;
     if (sheet.state === "showingMember") {
+      const albums =
+        known === undefined ? nothing : albumsBlock({ identity: target.identity, name: title });
       body = html` ${known !== undefined ? html`<p class="mt-1 text-sm text-muted">${t("friend_sheet.saved_as_a_friend_2")}</p>` : null}
         ${wordsBlock(title, target.words)}
+        ${albums}
         <div class="mt-4 flex justify-end gap-2">
           <button class="ui-btn-ghost" data-dismiss @click=${closeSheet}>
             ${t("friend_sheet.close")}

@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vite-plus/test";
 import type { FolderSummary } from "@justus/core";
-import { albumsWithFriend } from "./friend-albums";
+import { albumsWithFriend, friendAlbums } from "./friend-albums";
 
 const BEN = "b".repeat(64);
 
@@ -39,5 +39,62 @@ describe("albumsWithFriend", () => {
   test("compares identities in lower case", () => {
     const albums = [album({ identities: [{ key: "k1", identity: BEN.toUpperCase() }] })];
     expect(albumsWithFriend({ albums, identity: BEN })).toHaveLength(1);
+  });
+});
+
+describe("friendAlbums", () => {
+  const lists = (folders: FolderSummary[], archived: FolderSummary[] = []) => ({
+    identity: BEN,
+    folders,
+    archived,
+  });
+  const CAL = "c".repeat(64);
+
+  test("a friend in the identities is shared and not offered, in lower case too", () => {
+    const summer = album({ identities: [{ key: "k", identity: BEN.toUpperCase() }] });
+    const { shared, addable } = friendAlbums(lists([summer]));
+    expect(shared).toEqual([summer]);
+    expect(addable).toEqual([]);
+  });
+
+  test("an archived album is shared and never offered", () => {
+    const old = album({
+      id: "o",
+      archivedAt: 1,
+      identities: [{ key: "k", identity: BEN }],
+    } as never);
+    const { shared, addable } = friendAlbums(lists([], [old]));
+    expect(shared).toEqual([old]);
+    expect(addable).toEqual([]);
+  });
+
+  test("an album this phone was removed from is not shared", () => {
+    const gone = album({
+      identities: [{ key: "k", identity: BEN }],
+      notice: { kind: "removed" } as never,
+    });
+    expect(friendAlbums(lists([gone])).shared).toEqual([]);
+  });
+
+  test("an invited friend is in neither list", () => {
+    const waiting = album({ invitedFriends: [{ identity: BEN, name: "Ben" } as never] });
+    expect(friendAlbums(lists([waiting]))).toEqual({ shared: [], addable: [] });
+  });
+
+  test("an album someone has not been read in is offered only once every other person is read", () => {
+    const one = [{ key: "k", identity: CAL }];
+    const unread = album({ id: "u", members: 3, identities: one });
+    const read = album({ id: "r", members: 2, identities: one });
+    expect(friendAlbums(lists([unread, read])).addable).toEqual([read]);
+  });
+
+  test("an album where this phone is only a member is in neither list", () => {
+    const theirs = album({ role: "member", members: 2, identities: [{ key: "k", identity: CAL }] });
+    expect(friendAlbums(lists([theirs]))).toEqual({ shared: [], addable: [] });
+  });
+
+  test("an album the person is alone in is offered", () => {
+    const alone = album({ members: 1 });
+    expect(friendAlbums(lists([alone])).addable).toEqual([alone]);
   });
 });

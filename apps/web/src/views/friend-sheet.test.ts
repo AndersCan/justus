@@ -1,11 +1,20 @@
 // @vitest-environment happy-dom
 import { beforeEach, describe, expect, test, vi } from "vite-plus/test";
 import { render } from "lit-html";
+import type { FolderSummary } from "@justus/core";
 
-const hoisted = vi.hoisted(() => ({ list: vi.fn(), rename: vi.fn(), words: vi.fn() }));
+const hoisted = vi.hoisted(() => ({
+  list: vi.fn(),
+  rename: vi.fn(),
+  words: vi.fn(),
+  folders: vi.fn(),
+  offerAlbum: vi.fn(),
+}));
 vi.mock("./toast", () => ({ toast: vi.fn() }));
 vi.mock("../gateway", () => ({
   gateway: {
+    folders: hoisted.folders,
+    offerAlbum: hoisted.offerAlbum,
     friends: {
       list: hoisted.list,
       add: vi.fn(),
@@ -16,7 +25,11 @@ vi.mock("../gateway", () => ({
   },
 }));
 
-beforeEach(() => hoisted.words.mockReset().mockResolvedValue([null, {}]));
+beforeEach(() => {
+  hoisted.words.mockReset().mockResolvedValue([null, {}]);
+  hoisted.folders.mockReset().mockResolvedValue([null, { folders: [], archived: [] }]);
+  hoisted.offerAlbum.mockReset().mockResolvedValue([null, { ok: true }]);
+});
 
 const BEN = "b".repeat(64);
 const CAL = "c".repeat(64);
@@ -225,5 +238,131 @@ describe("friend sheet matching words", () => {
     expect(words.compareDocumentPosition(input) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(document.activeElement).toBe(input);
     host.remove();
+  });
+});
+
+describe("friend sheet albums", () => {
+  function album(extra: Partial<FolderSummary>): FolderSummary {
+    return {
+      id: "a",
+      name: "Summer",
+      role: "creator",
+      shareKey: "s",
+      driveKey: "d",
+      members: 1,
+      addedAt: 0,
+      ...extra,
+    };
+  }
+  const SUMMER = album({
+    id: "summer",
+    name: "Summer",
+    members: 2,
+    identities: [{ key: "k1", identity: BEN }],
+  });
+  const WINTER = album({ id: "winter", name: "Winter" });
+
+  async function openWith(folders: FolderSummary[], identity = BEN) {
+    hoisted.folders.mockResolvedValue([null, { folders, archived: [] }]);
+    const result = await open(identity);
+    document.body.append(result.host);
+    const { folders: foldersApi, foldersActor } = await import("../machines/folders-machine");
+    foldersApi.refresh();
+    await vi.waitFor(() => expect(foldersActor.snapshot().context.folders).toEqual(folders));
+    await Promise.resolve();
+    return result;
+  }
+  const names = (host: HTMLElement, hook: string) =>
+    [...host.querySelectorAll(`[${hook}] li`)].map((li) => li.textContent?.trim());
+
+  test("a saved friend sees the albums shared and the ones to add them to", async () => {
+    const { host } = await openWith([SUMMER, WINTER]);
+    expect(names(host, "data-friend-shared")).toEqual(["Summer"]);
+    expect(names(host, "data-friend-addable")).toEqual(["Winter"]);
+    expect(host.textContent).toContain("Albums you share with Ben B");
+    expect(host.textContent).toContain("Add Ben B to");
+    host.remove();
+  });
+
+  test("someone who is not saved sees no albums", async () => {
+    const { host } = await openWith([SUMMER, WINTER], CAL);
+    expect(host.querySelector("[data-friend-albums]")).toBeNull();
+    host.remove();
+  });
+
+  test("with nothing shared and nothing to add there is no heading", async () => {
+    const { host } = await openWith([album({ role: "member", members: 3 })]);
+    expect(host.querySelector("h4")).toBeNull();
+    host.remove();
+  });
+
+  test("an album where he is invited, or one person is not read yet, is not offered", async () => {
+    const invited = album({
+      id: "i",
+      name: "Invited",
+      members: 2,
+      identities: [{ key: "k", identity: CAL }],
+      invitedFriends: [{ identity: BEN, name: "Ben B" } as never],
+    });
+    const unread = album({
+      id: "u",
+      name: "Unread",
+      members: 3,
+      identities: [{ key: "k", identity: CAL }],
+    });
+    const read = album({
+      id: "r",
+      name: "Read",
+      members: 2,
+      identities: [{ key: "k", identity: CAL }],
+    });
+    const { host } = await openWith([invited, unread, read]);
+    expect(names(host, "data-friend-addable")).toEqual(["Read"]);
+    host.remove();
+  });
+
+  test("opening the sheet asks for the album list again", async () => {
+    await openWith([WINTER]);
+    const before = hoisted.folders.mock.calls.length;
+    const { rememberFocus } = await import("./friend-sheet");
+    rememberFocus(document.createElement("button"));
+    await vi.waitFor(() => expect(hoisted.folders.mock.calls.length).toBeGreaterThan(before));
+    document.body.replaceChildren();
+  });
+
+  test("a push that puts him in the album moves it to the shared list", async () => {
+    const { host } = await openWith([WINTER]);
+    expect(names(host, "data-friend-addable")).toEqual(["Winter"]);
+    const joined = album({
+      id: "winter",
+      name: "Winter",
+      members: 2,
+      identities: [{ key: "k", identity: BEN }],
+    });
+    hoisted.folders.mockResolvedValue([null, { folders: [joined], archived: [] }]);
+    const { folders } = await import("../machines/folders-machine");
+    folders.refresh();
+    await vi.waitFor(() => expect(names(host, "data-friend-shared")).toEqual(["Winter"]));
+    expect(host.querySelector("[data-friend-addable]")).toBeNull();
+    host.remove();
+  });
+
+  test("tapping an album closes the sheet and opens Add a friend with him ticked", async () => {
+    const { host, friendsActor } = await openWith([WINTER]);
+    const { addFriendSheetView } = await import("./add-friend-sheet");
+    const addHost = document.createElement("div");
+    document.body.append(addHost);
+    render(addFriendSheetView(), addHost);
+    const { rememberFocus } = await import("./friend-sheet");
+    rememberFocus(document.body.appendChild(document.createElement("button")));
+    host.querySelector<HTMLButtonElement>("[data-friend-addable] button")!.click();
+    await friendsActor.settled();
+    await vi.waitFor(() => expect(host.querySelector("dialog")).toBeNull());
+    await vi.waitFor(() => expect(addHost.querySelector("dialog")).not.toBeNull());
+    const box = addHost.querySelector<HTMLInputElement>("input[type=checkbox]")!;
+    expect(box.checked).toBe(true);
+    expect(addHost.textContent).toContain("Winter");
+    host.remove();
+    addHost.remove();
   });
 });
