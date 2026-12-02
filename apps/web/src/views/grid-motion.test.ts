@@ -397,12 +397,12 @@ describe("a hold that scrolls the page", () => {
     }
     Element.prototype.getBoundingClientRect = function (this: Element) {
       reads += 1;
-      const el = this as HTMLElement;
+      const element = this as HTMLElement;
       const sectionTop = -scrolled;
       const top =
-        el.dataset.motionKey === "wrap"
+        element.dataset.motionKey === "wrap"
           ? sectionTop
-          : sectionTop + 100 * [...el.parentElement!.children].indexOf(el);
+          : sectionTop + 100 * [...element.parentElement!.children].indexOf(element);
       return { left: 0, top, width: 100, height: 100 } as any;
     };
     window.scrollTo(0, options.startsAt ?? 0);

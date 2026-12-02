@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import type * as Anchor from "./photo-anchor";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 import { nothing, render } from "lit-html";
 
@@ -18,7 +19,7 @@ vi.mock("../gateway", () => ({
 const settles: string[] = [];
 const holds = vi.fn();
 vi.mock("./photo-anchor", async (original) => {
-  const real = await original<typeof import("./photo-anchor")>();
+  const real = await original<typeof Anchor>();
   return {
     holdAnchor: holds,
     photoAnchor: (settle: string) => {
@@ -32,15 +33,17 @@ const { galleryView, scopePhotos } = await import("./gallery");
 const { galleryActor } = await import("../machines/gallery-machine");
 const { prefs } = await import("../machines/prefs-machine");
 
-const photo = (id: string) => ({
-  id,
-  name: id,
-  folderId: "f1",
-  url: "u",
-  mine: false,
-  addedAt: 0,
-  member: { key: "k", name: "k" },
-});
+function photo(id: string) {
+  return {
+    id,
+    name: id,
+    folderId: "f1",
+    url: "u",
+    mine: false,
+    addedAt: 0,
+    member: { key: "k", name: "k" },
+  };
+}
 
 const hosts: HTMLElement[] = [];
 function draw(body: unknown) {
