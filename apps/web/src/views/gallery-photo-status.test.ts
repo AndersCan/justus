@@ -95,6 +95,16 @@ describe("the album's status block", () => {
     expect(root.querySelector("[data-photo-wait]")).toBeNull();
   });
 
+  it("keeps the new-photos line's slot when its photos are gone", async () => {
+    await ready();
+    const root = host();
+    draw(root, [photo("n1", false)]);
+    expect(root.querySelector("[data-new-photos-line]")).not.toBeNull();
+    draw(root, []);
+    expect(root.querySelector("[data-new-photos-line]")).toBeNull();
+    expect(root.querySelectorAll("[data-photo-status] [data-photo-status-gap]")).toHaveLength(1);
+  });
+
   it("forgets the rows of the album it showed before, in the same host", async () => {
     await ready();
     const root = host();

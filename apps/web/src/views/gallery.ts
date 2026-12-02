@@ -1007,7 +1007,7 @@ function addAsksBlock(status: SyncStatus) {
 }
 
 export function albumHeader(page: PhotosPage, album: FolderSummary) {
-  const status = page.status?.folder.id === album.id ? page.status : null;
+  const status = page.status?.folder.id === album.id ? page.status : undefined;
   const here = album.role === "creator" ? page.requests.filter((r) => r.folderId === album.id) : [];
   const waiting = here.length;
   const oldest = here.reduce<(typeof here)[number] | undefined>(
@@ -1066,7 +1066,7 @@ export function albumHeader(page: PhotosPage, album: FolderSummary) {
       ${album.notice === undefined && status ? addAsksBlock(status) : null}
       ${slot} ${album.notice === undefined && status ? stillToDropLine(status) : null}
       ${albumAddRow(page, album)}
-      ${watch(seenActor, (s) => albumStatusBlock({ seen: s.context, page, album }))}
+      ${watch(seenActor, (s) => albumStatusBlock({ seen: s.context, page, album, status }))}
     </div>
   `;
 }
@@ -1130,12 +1130,12 @@ interface AlbumStatusInput {
   seen: SeenContext;
   page: PhotosPage;
   album: FolderSummary;
+  status: SyncStatus | undefined;
 }
 
 /** The album's status block for this visit: its new-photos line and the photos-coming row. */
 function albumStatusBlock(input: AlbumStatusInput) {
-  const { seen, page, album } = input;
-  const status = page.status?.folder.id === album.id ? page.status : undefined;
+  const { seen, page, album, status } = input;
   const wait =
     album.notice === undefined && status
       ? photoWaitLine(

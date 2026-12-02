@@ -171,6 +171,8 @@ test("Ben's album holds still while Ada adds 60 photos, scrolled down and with a
     );
   }
   await expect(b.locator("[data-ask-to-add]")).toBeVisible({ timeout: 30_000 });
+  // The Ask check below only proves something on a quiet album: no status block yet.
+  await expect(b.locator("[data-photo-status]")).toHaveCount(0);
   const askAtStart = await askTop();
 
   await b.evaluate(() => scrollTo(0, document.scrollingElement.scrollHeight));
