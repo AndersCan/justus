@@ -62,7 +62,7 @@ import {
   writeLeftNote,
   PASS_ON_DELETE_MS,
 } from "./albums/lifecycle";
-import { type ToDrop, withoutDropped } from "./albums/to-drop";
+import { parseToDrop, type ToDrop, withoutDropped } from "./albums/to-drop";
 import { addRemovedPerson, readRemovedPeople } from "./albums/removed-people";
 import { PEER_PROTOCOL } from "./versions";
 import { STATE_VERSION, stateVersionOf } from "./versions";
@@ -1093,7 +1093,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     }
     const removals = parseRemovals(f.removals);
     if (removals && Object.keys(removals).length > 0) out.removals = removals;
-    if (isTextJSON(f.toDrop)) out.toDrop = f.toDrop as ToDrop;
+    if (isTextJSON(f.toDrop)) out.toDrop = parseToDrop(f.toDrop);
     if (isTextJSON(f.heldAsks)) {
       const heldAsks: Record<string, string> = {};
       for (const [id, code] of Object.entries(f.heldAsks)) {
@@ -1323,7 +1323,9 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
         ...(g.kind === "deletedForEveryone" && deletedCodes(g.inviteCodes).length > 0
           ? { inviteCodes: deletedCodes(g.inviteCodes) }
           : {}),
-        ...(isTextJSON(g.toDrop) ? { toDrop: g.toDrop as ToDrop } : {}),
+        ...(g.kind === "deletedForEveryone" && isTextJSON(g.toDrop)
+          ? { toDrop: parseToDrop(g.toDrop) }
+          : {}),
         at: typeof g.at === "number" ? g.at : 0,
       });
     }
@@ -1558,9 +1560,22 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
   function onPeerDown(peerKey: string) {
     const down = peerDisconnected(presence, { peerKey, now: Date.now(), log });
     if (down === "still-connected") return;
-    if (down === "member-down") saveLastSeen();
+    if (down === "member-down") {
+      saveLastSeen();
+      announceStillToDrop(peerKey);
+    }
     announcePresence();
     announceHolders();
+  }
+
+  /** Admin: a phone that still has a deleted album went off, so Your albums names it now. */
+  function announceStillToDrop(peerKey: string) {
+    for (const album of state.gone) {
+      const keys = Object.keys(album.toDrop ?? {});
+      if (keys.some((key) => presence.peerKeys.get(key) === peerKey)) {
+        deps.onChanged({ cause: "remove", folderId: album.id });
+      }
+    }
   }
 
   async function readDeviceName(drive: Drive): Promise<string> {
@@ -2588,15 +2603,16 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     for (const entry of listedDrives(rt, await readRegistryIn(rt.folderDrive))) {
       await loadMemberDrive(rt, entry.key, entry.name);
     }
-    // Verifies who each one is from their drives here: an entry with no identity never comes off.
+    // Verifies who each one is from their drives here: only a known phone can come off.
     await resolveSwarmKeys();
-    const others = (await albumPeople(rt)).filter((p) => !p.self);
-    if (others.length === 0) return;
-    patchRecord(rt, {
-      toDrop: Object.fromEntries(
-        others.map((p) => [p.key, { name: p.name, identity: presence.identities.get(p.key) }]),
-      ),
-    });
+    const toDrop: ToDrop = {};
+    for (const person of await albumPeople(rt)) {
+      // Nothing of this person's drive is here: their phone never got the album.
+      const identity = presence.identities.get(person.key);
+      if (person.self || identity === undefined) continue;
+      toDrop[person.key] = { name: person.name, identity };
+    }
+    if (Object.keys(toDrop).length > 0) patchRecord(rt, { toDrop });
   }
 
   /** Drops what a Member kept after leaving: the album's drive goes, this phone's own drive in it is released (not deleted: the same invite reopens the same key). Never rejects. */
@@ -5699,22 +5715,29 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     receiveOffer(connId, sender, message);
   }
 
+  /** Admin: who still has a deleted album, without phones connected since the delete: those drop it at once. */
+  function phonesOffStillToDrop(album: GoneRecord): string[] {
+    const off: string[] = [];
+    for (const [key, phone] of Object.entries(album.toDrop ?? {})) {
+      if (!memberPresence(presence, key).connected) off.push(phone.name);
+    }
+    return off;
+  }
+
   /** Admin: the person `identity` has dropped the album, so comes off its `toDrop`, also while it is still being deleted. */
   function markAlbumDropped(identity: string, album: string) {
     function isAlbum(shareKey: string) {
       return deps.drives.discoveryKeyOf(shareKey) === album;
     }
-    state.gone = state.gone.map((g) =>
-      g.kind === "deletedForEveryone" && isAlbum(g.shareKey)
-        ? { ...g, toDrop: withoutDropped(g.toDrop, identity) }
-        : g,
-    );
+    const listed = state.gone.filter((gone) => gone.toDrop && isAlbum(gone.shareKey));
+    for (const gone of listed) gone.toDrop = withoutDropped(gone.toDrop, identity);
     for (const rt of runtimes.values()) {
       if (rt.record.lifecycle !== "deleting" || !isAlbum(rt.record.shareKey)) continue;
       // Empty, not absent: absent means the list is not taken yet, and a restart would take it again.
       patchRecord(rt, { toDrop: withoutDropped(rt.record.toDrop, identity) ?? {} });
     }
     saveState();
+    for (const gone of listed) deps.onChanged({ cause: "remove", folderId: gone.id });
   }
 
   /** Admin: a phone says it deleted its copy. Takes it off a deleted album's list; in a live album, marks a removed person as left. Answers once it has a final view. */
@@ -7185,11 +7208,12 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       for (const rt of runtimes.values()) {
         (rt.record.lifecycle === "archived" ? archived : folders).push(toSummary(rt));
       }
-      const deleted: DeletedAlbum[] = state.gone.flatMap((g) =>
-        g.kind === "deletedByAdmin" && !g.dismissed
-          ? [{ id: g.id, name: g.name, adminName: g.adminName ?? DEFAULT_ASK_OWNER }]
-          : [],
-      );
+      const deleted: DeletedAlbum[] = state.gone.flatMap((g) => {
+        const notice = { id: g.id, name: g.name, adminName: g.adminName ?? DEFAULT_ASK_OWNER };
+        if (g.kind === "deletedByAdmin") return g.dismissed ? [] : [notice];
+        const off = phonesOffStillToDrop(g);
+        return off.length > 0 ? [{ ...notice, stillToDrop: off }] : [];
+      });
       return {
         folders,
         archived,
@@ -7970,12 +7994,19 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     async dismissAlbumNotice(folderId) {
       await readyPromise;
       const found = state.gone.find(
-        (g) => g.id === folderId && g.kind === "deletedByAdmin" && !g.dismissed,
+        (g) =>
+          g.id === folderId &&
+          (g.kind === "deletedForEveryone" || (g.kind === "deletedByAdmin" && !g.dismissed)),
       );
       if (!found) return err(PhotoError.FOLDER_NOT_FOUND, `No notice for ${folderId}`);
-      state.gone = found.passOn
-        ? state.gone.map((g) => (g === found ? { ...g, dismissed: true as const } : g))
-        : state.gone.filter((g) => g !== found);
+      if (found.kind === "deletedForEveryone") {
+        // The record stays to offer the note; only who still has the album is forgotten.
+        delete found.toDrop;
+      } else if (found.passOn) {
+        state.gone = state.gone.map((g) => (g === found ? { ...g, dismissed: true as const } : g));
+      } else {
+        state.gone = state.gone.filter((g) => g !== found);
+      }
       saveState();
       deps.onChanged({ cause: "remove", folderId });
       return ok({ ok: true });

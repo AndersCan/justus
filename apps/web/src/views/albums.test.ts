@@ -1192,6 +1192,33 @@ describe("archived and deleted sections", () => {
     expect(host.querySelector("[aria-label='Dismiss notice about Old']")).not.toBeNull();
   });
 
+  test("a deleted album a phone still has shows its line, which leaves once the phone dropped it", async () => {
+    const host = document.createElement("div");
+    render(albumsPanel(), host);
+    const reply = (stillToDrop?: string[]) => [
+      null,
+      {
+        folders: [album("a")],
+        archived: [],
+        deleted: stillToDrop ? [{ id: "d1", name: "Summer", adminName: "Ada", stillToDrop }] : [],
+        activeFolderId: "a",
+      },
+    ];
+    const notices = () =>
+      [...host.querySelectorAll("[role=status]")].map((n) => n.textContent?.trim());
+    mock.folders.mockResolvedValue(reply(["Ben"]));
+    folders.refresh();
+    await vi.waitFor(() =>
+      expect(notices()).toEqual([
+        "Ben's phone still has the deleted album “Summer”. It drops it when it connects.",
+      ]),
+    );
+    expect(host.querySelector("[aria-label='Dismiss notice about Summer']")).not.toBeNull();
+    mock.folders.mockResolvedValue(reply());
+    folders.refresh();
+    await vi.waitFor(() => expect(notices()).toEqual([]));
+  });
+
   test("an archived row opens its page, and an Admin's row shows the requests waiting", async () => {
     vi.restoreAllMocks();
     const host = document.createElement("div");

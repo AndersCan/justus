@@ -71,6 +71,9 @@ test("Ben's phone is off when Ada deletes the album: her record lists Ben, then 
   const goneOnAda = async () =>
     (await stateOf(a, instances[0])).gone.find((g) => g.shareKey === shareKey);
 
+  const stillToDrop = a.getByText(
+    words("notices.still_to_drop", { list: "Ben's", n: 1, name: ALBUM }),
+  );
   const resumeBen = await pausePhone(instances[1]);
   try {
     // 90 s: Ada's phone drops a gone peer when its connection times out; until then Ben's phone is only slow, not off.
@@ -88,6 +91,7 @@ test("Ben's phone is off when Ada deletes the album: her record lists Ben, then 
       })
       .toEqual([benKey]);
     expect((await goneOnAda()).kind).toBe("deletedForEveryone");
+    await expect(stillToDrop, "Ben off · Ada's Albums: Ben's phone still has it").toBeVisible();
   } finally {
     resumeBen();
   }
@@ -100,6 +104,10 @@ test("Ben's phone is off when Ada deletes the album: her record lists Ben, then 
       { message: "Ben back · Ben's phone dropped the album", timeout: 120_000 },
     )
     .toBe(false);
+  // 120 s: Ben's phone tells Ada's, and the line leaves her open page by itself.
+  await expect(stillToDrop, "Ben back · Ada's Albums: the line is gone").toHaveCount(0, {
+    timeout: 120_000,
+  });
   // 120 s: Ben's phone tells Ada's, which takes him off the list.
   await expect
     .poll(async () => (await goneOnAda())?.toDrop, {
