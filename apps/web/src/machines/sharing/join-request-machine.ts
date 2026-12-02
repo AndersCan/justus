@@ -384,50 +384,49 @@ export const joinRequestMachine = machine("joinRequest", {
           linkExpired,
           ...stoppedStates,
         ]) {
-          /** A link opens the screen that fits what this phone knows about it. */
-          m.on(from, {
-            event: openLink,
-            to: [
-              showingLinkProblem,
-              alreadyInAlbum,
-              checkingLink,
-              checkingPastedLink,
-              decidingToAsk,
-              waitingForAdminToAccept,
-              waitingForYouToUpdate,
-              declinedByAdmin,
-              linkExpired,
-              ...stoppedStates,
-            ],
-            handler: (e, { actor, context }) => {
-              const parsed = parseInviteLink(e.payload.text);
-              if (parsed.kind !== "invite") {
-                setError(context, parsed.kind === "old" ? oldLinkMessage("") : GARBLED_LINK);
-                return { state: unusableOrStay(actor) };
-              }
-              setError(context, "");
-              return screenFor(parsed.invite, context);
-            },
-          });
-          /** A tapped request row shows its current answer. */
-          m.on(from, {
-            event: reopenRequest,
-            to: [
-              waitingForAdminToAccept,
-              waitingForYouToUpdate,
-              declinedByAdmin,
-              linkExpired,
-              ...stoppedStates,
-            ],
-            handler: (e) => {
-              const { ask: row } = e.payload;
-              const invite = rowInvite(row);
-              if (row.status === "linkOff") return { state: stoppedScreen(row.why, invite) };
-              return row.status === "declined"
-                ? { state: declinedByAdmin.create(invite) }
-                : { state: waitingFor(row.whoMustUpdate).create(invite) };
-            },
-          });
+          m.state(from)
+            /** A link opens the screen that fits what this phone knows about it. */
+            .on(openLink, {
+              to: [
+                showingLinkProblem,
+                alreadyInAlbum,
+                checkingLink,
+                checkingPastedLink,
+                decidingToAsk,
+                waitingForAdminToAccept,
+                waitingForYouToUpdate,
+                declinedByAdmin,
+                linkExpired,
+                ...stoppedStates,
+              ],
+              handler: (e, { actor, context }) => {
+                const parsed = parseInviteLink(e.payload.text);
+                if (parsed.kind !== "invite") {
+                  setError(context, parsed.kind === "old" ? oldLinkMessage("") : GARBLED_LINK);
+                  return { state: unusableOrStay(actor) };
+                }
+                setError(context, "");
+                return screenFor(parsed.invite, context);
+              },
+            })
+            /** A tapped request row shows its current answer. */
+            .on(reopenRequest, {
+              to: [
+                waitingForAdminToAccept,
+                waitingForYouToUpdate,
+                declinedByAdmin,
+                linkExpired,
+                ...stoppedStates,
+              ],
+              handler: (e) => {
+                const { ask: row } = e.payload;
+                const invite = rowInvite(row);
+                if (row.status === "linkOff") return { state: stoppedScreen(row.why, invite) };
+                return row.status === "declined"
+                  ? { state: declinedByAdmin.create(invite) }
+                  : { state: waitingFor(row.whoMustUpdate).create(invite) };
+              },
+            });
         }
 
         for (const from of [
@@ -437,121 +436,120 @@ export const joinRequestMachine = machine("joinRequest", {
           joinedAlbum,
           alreadyInAlbum,
         ]) {
-          /** "Ask to join" under the paste box: no dialog; problems show under the box. Dropped while a check or send runs. */
-          m.on(from, {
-            event: askWithPastedLink,
-            to: [
-              showingLinkProblem,
-              showingHowToCopy,
-              alreadyInAlbum,
-              checkingPastedLink,
-              waitingForAdminToAccept,
-              waitingForYouToUpdate,
-            ],
-            handler: (e, { context }) => {
-              const text = e.payload.text;
-              const parsed = parseInviteLink(text);
-              if (parsed.kind !== "invite") {
-                if (text.trim() === "") {
-                  setError(context, "");
-                  return { state: showingHowToCopy };
+          m.state(from)
+            /** "Ask to join" under the paste box: no dialog; problems show under the box. Dropped while a check or send runs. */
+            .on(askWithPastedLink, {
+              to: [
+                showingLinkProblem,
+                showingHowToCopy,
+                alreadyInAlbum,
+                checkingPastedLink,
+                waitingForAdminToAccept,
+                waitingForYouToUpdate,
+              ],
+              handler: (e, { context }) => {
+                const text = e.payload.text;
+                const parsed = parseInviteLink(text);
+                if (parsed.kind !== "invite") {
+                  if (text.trim() === "") {
+                    setError(context, "");
+                    return { state: showingHowToCopy };
+                  }
+                  setError(context, parsed.kind === "old" ? oldLinkMessage("") : GARBLED_LINK);
+                  return { state: showingLinkProblem };
                 }
-                setError(context, parsed.kind === "old" ? oldLinkMessage("") : GARBLED_LINK);
-                return { state: showingLinkProblem };
-              }
-              setError(context, "");
-              return pastedScreenFor(parsed.invite, context);
-            },
-          });
+                setError(context, "");
+                return pastedScreenFor(parsed.invite, context);
+              },
+            });
         }
-        /** The joiner moved on from the album: the line is done. */
-        m.on(joinedAlbum, {
-          event: albumClosed,
-          to: [noInviteOpen],
-          handler: () => ({ state: noInviteOpen }),
-        });
-        /** The joiner looked at a photo: the line is done. */
-        m.on(joinedAlbum, {
-          event: photoOpened,
-          to: [noInviteOpen],
-          handler: () => ({ state: noInviteOpen }),
-        });
+        m.state(joinedAlbum)
+          /** The joiner moved on from the album: the line is done. */
+          .on(albumClosed, {
+            to: [noInviteOpen],
+            handler: () => ({ state: noInviteOpen }),
+          })
+          /** The joiner looked at a photo: the line is done. */
+          .on(photoOpened, {
+            to: [noInviteOpen],
+            handler: () => ({ state: noInviteOpen }),
+          });
 
         for (const from of [showingLinkProblem, showingHowToCopy]) {
-          /** Typing in the box clears the problem under it. */
-          m.on(from, {
-            event: linkEdited,
-            to: [noInviteOpen],
-            handler: (_e, { context }) => {
-              setError(context, "");
-              return { state: noInviteOpen };
-            },
-          });
+          m.state(from)
+            /** Typing in the box clears the problem under it. */
+            .on(linkEdited, {
+              to: [noInviteOpen],
+              handler: (_e, { context }) => {
+                setError(context, "");
+                return { state: noInviteOpen };
+              },
+            });
         }
 
-        /** The first-run welcome opens. */
-        m.on(noInviteOpen, {
-          event: welcomeStarted,
-          to: [showingWelcome],
-          handler: (_e, { context }) => {
-            setError(context, "");
-            return { state: showingWelcome };
-          },
-        });
-        /** A usable link during the welcome waits; an unusable one is dropped. */
-        m.on(showingWelcome, {
-          event: openLink,
-          to: [holdingInviteUntilWelcomeEnds, showingWelcome],
-          handler: (e) => {
-            const parsed = parseInviteLink(e.payload.text);
-            return parsed.kind === "invite"
-              ? { state: holdingInviteUntilWelcomeEnds.create(parsed.invite) }
-              : { state: showingWelcome };
-          },
-        });
-        /** A newer link replaces the held one; an unusable one leaves it. */
-        m.on(holdingInviteUntilWelcomeEnds, {
-          event: openLink,
-          to: [holdingInviteUntilWelcomeEnds],
-          handler: (e, { actor }) => {
-            const parsed = parseInviteLink(e.payload.text);
-            return {
-              state: holdingInviteUntilWelcomeEnds.create(
-                parsed.kind === "invite" ? parsed.invite : (actor.snapshot().payload as JoinInvite),
-              ),
-            };
-          },
-        });
-        /** The name is saved with no link waiting: nothing opens. */
-        m.on(showingWelcome, {
-          event: welcomeEnded,
-          to: [noInviteOpen],
-          handler: () => ({ state: noInviteOpen }),
-        });
-        /** The name is saved: the held link opens the screen that fits it now. */
-        m.on(holdingInviteUntilWelcomeEnds, {
-          event: welcomeEnded,
-          to: [
-            alreadyInAlbum,
-            waitingForAdminToAccept,
-            waitingForYouToUpdate,
-            linkExpired,
-            ...stoppedStates,
-            checkingLink,
-          ],
-          handler: (_e, { actor, context }) =>
-            screenFor(actor.snapshot().payload as JoinInvite, context),
-        });
-        for (const from of [noInviteOpen, showingLinkProblem, showingHowToCopy]) {
-          /** Paste with nothing copied shows how to copy the link, as help under the box. */
-          m.on(from, {
-            event: pasteFoundNothing,
-            to: [showingHowToCopy],
+        m.state(noInviteOpen)
+          /** The first-run welcome opens. */
+          .on(welcomeStarted, {
+            to: [showingWelcome],
             handler: (_e, { context }) => {
               setError(context, "");
-              return { state: showingHowToCopy };
+              return { state: showingWelcome };
             },
           });
+        m.state(showingWelcome)
+          /** A usable link during the welcome waits; an unusable one is dropped. */
+          .on(openLink, {
+            to: [holdingInviteUntilWelcomeEnds, showingWelcome],
+            handler: (e) => {
+              const parsed = parseInviteLink(e.payload.text);
+              return parsed.kind === "invite"
+                ? { state: holdingInviteUntilWelcomeEnds.create(parsed.invite) }
+                : { state: showingWelcome };
+            },
+          })
+          /** The name is saved with no link waiting: nothing opens. */
+          .on(welcomeEnded, {
+            to: [noInviteOpen],
+            handler: () => ({ state: noInviteOpen }),
+          });
+        m.state(holdingInviteUntilWelcomeEnds)
+          /** A newer link replaces the held one; an unusable one leaves it. */
+          .on(openLink, {
+            to: [holdingInviteUntilWelcomeEnds],
+            handler: (e, { actor }) => {
+              const parsed = parseInviteLink(e.payload.text);
+              return {
+                state: holdingInviteUntilWelcomeEnds.create(
+                  parsed.kind === "invite"
+                    ? parsed.invite
+                    : (actor.snapshot().payload as JoinInvite),
+                ),
+              };
+            },
+          })
+          /** The name is saved: the held link opens the screen that fits it now. */
+          .on(welcomeEnded, {
+            to: [
+              alreadyInAlbum,
+              waitingForAdminToAccept,
+              waitingForYouToUpdate,
+              linkExpired,
+              ...stoppedStates,
+              checkingLink,
+            ],
+            handler: (_e, { actor, context }) =>
+              screenFor(actor.snapshot().payload as JoinInvite, context),
+          });
+        for (const from of [noInviteOpen, showingLinkProblem, showingHowToCopy]) {
+          m.state(from)
+            /** Paste with nothing copied shows how to copy the link, as help under the box. */
+            .on(pasteFoundNothing, {
+              to: [showingHowToCopy],
+              handler: (_e, { context }) => {
+                setError(context, "");
+                return { state: showingHowToCopy };
+              },
+            });
         }
 
         for (const from of [
@@ -561,30 +559,30 @@ export const joinRequestMachine = machine("joinRequest", {
           joinedAlbum,
           alreadyInAlbum,
         ]) {
-          /** An answer that arrives with no sheet open still counts: accepted opens the album, declined says so. */
-          m.on(from, {
-            event: requestAnswered,
-            to: [joinedAlbum, declinedByAdmin, linkExpired, ...stoppedStates],
-            handler: (e, { context }) => {
-              if (e.payload.answer === "linkOff") {
-                const row = asked(e.payload.code, context);
-                return row === undefined
+          m.state(from)
+            /** An answer that arrives with no sheet open still counts: accepted opens the album, declined says so. */
+            .on(requestAnswered, {
+              to: [joinedAlbum, declinedByAdmin, linkExpired, ...stoppedStates],
+              handler: (e, { context }) => {
+                if (e.payload.answer === "linkOff") {
+                  const row = asked(e.payload.code, context);
+                  return row === undefined
+                    ? {}
+                    : { state: stoppedScreen(e.payload.why, rowInvite(row)) };
+                }
+                if (e.payload.answer === "declined") {
+                  const row = asked(e.payload.code, context);
+                  return row === undefined ? {} : { state: declinedByAdmin.create(rowInvite(row)) };
+                }
+                const folderId = e.payload.folderId;
+                return folderId === undefined
                   ? {}
-                  : { state: stoppedScreen(e.payload.why, rowInvite(row)) };
-              }
-              if (e.payload.answer === "declined") {
-                const row = asked(e.payload.code, context);
-                return row === undefined ? {} : { state: declinedByAdmin.create(rowInvite(row)) };
-              }
-              const folderId = e.payload.folderId;
-              return folderId === undefined
-                ? {}
-                : {
-                    state: joinedAlbum.create({ folderId }),
-                    emit: [openAlbum.create({ folderId })],
-                  };
-            },
-          });
+                  : {
+                      state: joinedAlbum.create({ folderId }),
+                      emit: [openAlbum.create({ folderId })],
+                    };
+              },
+            });
         }
 
         for (const from of [
@@ -597,20 +595,20 @@ export const joinRequestMachine = machine("joinRequest", {
           linkExpired,
           ...stoppedStates,
         ]) {
-          /** An accept for an earlier request still opens the album over another sheet. A decline leaves the open sheet alone; the request row shows it. The open declined sheet takes no answer. */
-          m.on(from, {
-            event: requestAnswered,
-            to: [joinedAlbum],
-            handler: (e) => {
-              const answer = e.payload;
-              return answer.answer === "accepted" && answer.folderId !== undefined
-                ? {
-                    state: joinedAlbum.create({ folderId: answer.folderId }),
-                    emit: [openAlbum.create({ folderId: answer.folderId })],
-                  }
-                : {};
-            },
-          });
+          m.state(from)
+            /** An accept for an earlier request still opens the album over another sheet. A decline leaves the open sheet alone; the request row shows it. The open declined sheet takes no answer. */
+            .on(requestAnswered, {
+              to: [joinedAlbum],
+              handler: (e) => {
+                const answer = e.payload;
+                return answer.answer === "accepted" && answer.folderId !== undefined
+                  ? {
+                      state: joinedAlbum.create({ folderId: answer.folderId }),
+                      emit: [openAlbum.create({ folderId: answer.folderId })],
+                    }
+                  : {};
+              },
+            });
         }
 
         const checkFn = ({
@@ -635,90 +633,86 @@ export const joinRequestMachine = machine("joinRequest", {
               ),
             () => emit(linkChecked.create({ turnedOff: false })),
           );
-        /** The owner's phone is asked whether the link is off. Nothing is sent, and no failure is shown: not knowing leads to the question. */
-        m.effect(checkingLink, {
-          name: "checkLink",
-          sends: [linkChecked],
-          fn: checkFn,
-        });
-        /** The same check for a pasted link; the answer is handled under the box. */
-        m.effect(checkingPastedLink, {
-          name: "checkPastedLink",
-          sends: [linkChecked],
-          fn: checkFn,
-        });
-        /** Off: the link is refused before any question. Anything else: today's question. */
-        m.on(checkingLink, {
-          event: linkChecked,
-          to: [linkTurnedOffByAdmin, decidingToAsk],
-          handler: (e, { actor }) => {
-            const invite = actor.snapshot().payload as JoinScreen;
-            return e.payload.turnedOff
-              ? { state: linkTurnedOffByAdmin.create(invite) }
-              : { state: decidingToAsk.create(invite) };
-          },
-        });
-
-        /** Off or ended: the link is refused under the box. Anything else: the request goes out. */
-        m.on(checkingPastedLink, {
-          event: linkChecked,
-          to: [showingLinkProblem, sendingPastedRequest],
-          handler: (e, { actor, context }) => {
-            const invite = actor.snapshot().payload as JoinScreen;
-            const why = e.payload.turnedOff
-              ? "turnedOff"
-              : hasEnded(invite, clock.now())
-                ? "expired"
-                : undefined;
-            if (why !== undefined) {
-              setError(context, stoppedLine(why, invite.ownerName));
+        m.state(checkingLink)
+          /** The owner's phone is asked whether the link is off. Nothing is sent, and no failure is shown: not knowing leads to the question. */
+          .effect({
+            name: "checkLink",
+            sends: [linkChecked],
+            fn: checkFn,
+          })
+          /** Off: the link is refused before any question. Anything else: today's question. */
+          .on(linkChecked, {
+            to: [linkTurnedOffByAdmin, decidingToAsk],
+            handler: (e, { actor }) => {
+              const invite = actor.snapshot().payload as JoinScreen;
+              return e.payload.turnedOff
+                ? { state: linkTurnedOffByAdmin.create(invite) }
+                : { state: decidingToAsk.create(invite) };
+            },
+          });
+        m.state(checkingPastedLink)
+          /** The same check for a pasted link; the answer is handled under the box. */
+          .effect({
+            name: "checkPastedLink",
+            sends: [linkChecked],
+            fn: checkFn,
+          })
+          /** Off or ended: the link is refused under the box. Anything else: the request goes out. */
+          .on(linkChecked, {
+            to: [showingLinkProblem, sendingPastedRequest],
+            handler: (e, { actor, context }) => {
+              const invite = actor.snapshot().payload as JoinScreen;
+              const why = e.payload.turnedOff
+                ? "turnedOff"
+                : hasEnded(invite, clock.now())
+                  ? "expired"
+                  : undefined;
+              if (why !== undefined) {
+                setError(context, stoppedLine(why, invite.ownerName));
+                return { state: showingLinkProblem };
+              }
+              return { state: sendingPastedRequest.create(invite) };
+            },
+          });
+        m.state(sendingPastedRequest)
+          /** The request is on its way: "Waiting for <Admin>". */
+          .on(requestSent, {
+            to: [waitingForAdminToAccept, waitingForYouToUpdate],
+            handler: (_e, { actor, context }) => {
+              const invite = actor.snapshot().payload as JoinScreen;
+              remember(context, invite);
+              return {
+                state: waitingFor(asked(invite.code, context)?.whoMustUpdate).create(
+                  withHeard(invite, context),
+                ),
+              };
+            },
+          })
+          /** The send failed: the box keeps the link and says so under it. */
+          .on(requestFailed, {
+            to: [showingLinkProblem],
+            handler: (e, { context }) => {
+              setError(context, e.payload.message);
               return { state: showingLinkProblem };
-            }
-            return { state: sendingPastedRequest.create(invite) };
-          },
-        });
-        /** The request is on its way: "Waiting for <Admin>". */
-        m.on(sendingPastedRequest, {
-          event: requestSent,
-          to: [waitingForAdminToAccept, waitingForYouToUpdate],
-          handler: (_e, { actor, context }) => {
-            const invite = actor.snapshot().payload as JoinScreen;
-            remember(context, invite);
-            return {
-              state: waitingFor(asked(invite.code, context)?.whoMustUpdate).create(
-                withHeard(invite, context),
-              ),
-            };
-          },
-        });
-        /** The send failed: the box keeps the link and says so under it. */
-        m.on(sendingPastedRequest, {
-          event: requestFailed,
-          to: [showingLinkProblem],
-          handler: (e, { context }) => {
-            setError(context, e.payload.message);
-            return { state: showingLinkProblem };
-          },
-        });
-
-        /** "Ask to join": the request goes out and the buttons lock. */
-        m.on(decidingToAsk, {
-          event: askToJoin,
-          to: [sendingRequest, linkExpired],
-          handler: (_e, { actor, context }) => {
-            setError(context, "");
-            const invite = actor.snapshot().payload as JoinScreen;
-            // The link may have ended while the question was open.
-            if (hasEnded(invite, clock.now())) return { state: linkExpired.create(invite) };
-            return { state: sendingRequest.create(invite) };
-          },
-        });
-        /** "Not now": nothing was sent. */
-        m.on(decidingToAsk, {
-          event: notNow,
-          to: [noInviteOpen],
-          handler: () => ({ state: noInviteOpen }),
-        });
+            },
+          });
+        m.state(decidingToAsk)
+          /** "Ask to join": the request goes out and the buttons lock. */
+          .on(askToJoin, {
+            to: [sendingRequest, linkExpired],
+            handler: (_e, { actor, context }) => {
+              setError(context, "");
+              const invite = actor.snapshot().payload as JoinScreen;
+              // The link may have ended while the question was open.
+              if (hasEnded(invite, clock.now())) return { state: linkExpired.create(invite) };
+              return { state: sendingRequest.create(invite) };
+            },
+          })
+          /** "Not now": nothing was sent. */
+          .on(notNow, {
+            to: [noInviteOpen],
+            handler: () => ({ state: noInviteOpen }),
+          });
 
         const sendFn = ({
           signal,
@@ -737,138 +731,135 @@ export const joinRequestMachine = machine("joinRequest", {
             () => emit(requestSent.create()),
             () => emit(requestFailed.create({ message: SEND_FAILED })),
           );
-        /** The request is handed to the phone's sharing layer. */
-        m.effect(sendingRequest, {
-          name: "sendRequest",
-          sends: [requestSent, requestFailed],
-          fn: sendFn,
-        });
-        /** The declined request is handed to the phone's sharing layer again; it replaces the declined one. */
-        m.effect(sendingRequestAgain, {
-          name: "sendRequestAgain",
-          sends: [requestSent, requestFailed],
-          fn: sendFn,
-        });
-        /** The request from the paste box is handed to the phone's sharing layer. */
-        m.effect(sendingPastedRequest, {
-          name: "sendPastedRequest",
-          sends: [requestSent, requestFailed],
-          fn: sendFn,
-        });
-        /** The request is on its way: "Waiting for <Admin>". */
-        m.on(sendingRequest, {
-          event: requestSent,
-          to: [waitingForAdminToAccept, waitingForYouToUpdate],
-          handler: (_e, { actor, context }) => {
-            const invite = actor.snapshot().payload as JoinScreen;
-            remember(context, invite);
-            return {
-              state: waitingFor(asked(invite.code, context)?.whoMustUpdate).create(
-                withHeard(invite, context),
-              ),
-            };
-          },
-        });
-        /** The declined request is on its way again. */
-        m.on(sendingRequestAgain, {
-          event: requestSent,
-          to: [waitingForAdminToAccept, waitingForYouToUpdate],
-          handler: (_e, { actor, context }) => {
-            const invite = actor.snapshot().payload as JoinScreen;
-            remember(context, invite);
-            return {
-              state: waitingFor(asked(invite.code, context)?.whoMustUpdate).create(
-                withHeard(invite, context),
-              ),
-            };
-          },
-        });
-        /** The send failed: back to the declined screen, with the error shown. */
-        m.on(sendingRequestAgain, {
-          event: requestFailed,
-          to: [declinedByAdmin],
-          handler: (e, { actor, context }) => {
-            setError(context, e.payload.message);
-            return { state: declinedByAdmin.create(actor.snapshot().payload as JoinScreen) };
-          },
-        });
-        /** The send failed: back to the question, with the error shown. */
-        m.on(sendingRequest, {
-          event: requestFailed,
-          to: [decidingToAsk],
-          handler: (e, { actor, context }) => {
-            setError(context, e.payload.message);
-            return { state: decidingToAsk.create(actor.snapshot().payload as JoinScreen) };
-          },
-        });
-
-        for (const from of [waitingForAdminToAccept, waitingForYouToUpdate]) {
-          /** The joiner closes the screen; the request stays pending. */
-          m.on(from, {
-            event: closeWaiting,
-            to: [noInviteOpen],
-            handler: () => ({ state: noInviteOpen }),
-          });
-          /** The joiner takes the request back; the app removes it from this phone. */
-          m.on(from, {
-            event: cancelRequest,
-            to: [noInviteOpen],
+        m.state(sendingRequest)
+          /** The request is handed to the phone's sharing layer. */
+          .effect({
+            name: "sendRequest",
+            sends: [requestSent, requestFailed],
+            fn: sendFn,
+          })
+          /** The request is on its way: "Waiting for <Admin>". */
+          .on(requestSent, {
+            to: [waitingForAdminToAccept, waitingForYouToUpdate],
             handler: (_e, { actor, context }) => {
               const invite = actor.snapshot().payload as JoinScreen;
-              forget(context, invite.code);
-              return { state: noInviteOpen, emit: [cancelAsk.create({ code: invite.code })] };
+              remember(context, invite);
+              return {
+                state: waitingFor(asked(invite.code, context)?.whoMustUpdate).create(
+                  withHeard(invite, context),
+                ),
+              };
             },
-          });
-          /** The Admin answered. Only an answer for this request counts. */
-          m.on(from, {
-            event: requestAnswered,
-            to: [joinedAlbum, declinedByAdmin, linkExpired, ...stoppedStates],
-            handler: (e, { actor }) => {
-              const invite = actor.snapshot().payload as JoinScreen;
-              if (e.payload.code !== invite.code) return {};
-              if (e.payload.answer === "declined") return { state: declinedByAdmin.create(invite) };
-              if (e.payload.answer === "linkOff") {
-                return { state: stoppedScreen(e.payload.why, invite) };
-              }
-              const folderId = e.payload.folderId;
-              return folderId === undefined
-                ? {}
-                : {
-                    state: joinedAlbum.create({ folderId }),
-                    emit: [openAlbum.create({ folderId })],
-                  };
-            },
-          });
-          /** The Admin's phone sent the names for this request. Another request's names change nothing. */
-          m.on(from, {
-            event: namesHeard,
-            to: [from],
+          })
+          /** The send failed: back to the question, with the error shown. */
+          .on(requestFailed, {
+            to: [decidingToAsk],
             handler: (e, { actor, context }) => {
-              const invite = actor.snapshot().payload as JoinScreen;
-              // LIMITATION(#810): mantaq#721 sends no change for a payload-only self-transition; setting the context does.
-              setError(context, "");
-              return e.payload.code === invite.code
-                ? {
-                    state: from.create({
-                      ...invite,
-                      album: e.payload.album,
-                      ownerName: e.payload.ownerName,
-                    }),
-                  }
-                : { state: from.create(invite) };
+              setError(context, e.payload.message);
+              return { state: decidingToAsk.create(actor.snapshot().payload as JoinScreen) };
             },
           });
-          /** The phones compared versions: the screen says who must update. Another request's mark changes nothing. */
-          m.on(from, {
-            event: whoMustUpdateChanged,
+        m.state(sendingRequestAgain)
+          /** The declined request is handed to the phone's sharing layer again; it replaces the declined one. */
+          .effect({
+            name: "sendRequestAgain",
+            sends: [requestSent, requestFailed],
+            fn: sendFn,
+          })
+          /** The declined request is on its way again. */
+          .on(requestSent, {
             to: [waitingForAdminToAccept, waitingForYouToUpdate],
-            handler: (e, { actor }) => {
+            handler: (_e, { actor, context }) => {
               const invite = actor.snapshot().payload as JoinScreen;
-              return e.payload.code === invite.code
-                ? { state: waitingFor(e.payload.who).create(invite) }
-                : { state: from.create(invite) };
+              remember(context, invite);
+              return {
+                state: waitingFor(asked(invite.code, context)?.whoMustUpdate).create(
+                  withHeard(invite, context),
+                ),
+              };
+            },
+          })
+          /** The send failed: back to the declined screen, with the error shown. */
+          .on(requestFailed, {
+            to: [declinedByAdmin],
+            handler: (e, { actor, context }) => {
+              setError(context, e.payload.message);
+              return { state: declinedByAdmin.create(actor.snapshot().payload as JoinScreen) };
             },
           });
+        m.state(sendingPastedRequest)
+          /** The request from the paste box is handed to the phone's sharing layer. */
+          .effect({
+            name: "sendPastedRequest",
+            sends: [requestSent, requestFailed],
+            fn: sendFn,
+          });
+
+        for (const from of [waitingForAdminToAccept, waitingForYouToUpdate]) {
+          m.state(from)
+            /** The joiner closes the screen; the request stays pending. */
+            .on(closeWaiting, {
+              to: [noInviteOpen],
+              handler: () => ({ state: noInviteOpen }),
+            })
+            /** The joiner takes the request back; the app removes it from this phone. */
+            .on(cancelRequest, {
+              to: [noInviteOpen],
+              handler: (_e, { actor, context }) => {
+                const invite = actor.snapshot().payload as JoinScreen;
+                forget(context, invite.code);
+                return { state: noInviteOpen, emit: [cancelAsk.create({ code: invite.code })] };
+              },
+            })
+            /** The Admin answered. Only an answer for this request counts. */
+            .on(requestAnswered, {
+              to: [joinedAlbum, declinedByAdmin, linkExpired, ...stoppedStates],
+              handler: (e, { actor }) => {
+                const invite = actor.snapshot().payload as JoinScreen;
+                if (e.payload.code !== invite.code) return {};
+                if (e.payload.answer === "declined") {
+                  return { state: declinedByAdmin.create(invite) };
+                }
+                if (e.payload.answer === "linkOff") {
+                  return { state: stoppedScreen(e.payload.why, invite) };
+                }
+                const folderId = e.payload.folderId;
+                return folderId === undefined
+                  ? {}
+                  : {
+                      state: joinedAlbum.create({ folderId }),
+                      emit: [openAlbum.create({ folderId })],
+                    };
+              },
+            })
+            /** The Admin's phone sent the names for this request. Another request's names change nothing. */
+            .on(namesHeard, {
+              to: [from],
+              handler: (e, { actor, context }) => {
+                const invite = actor.snapshot().payload as JoinScreen;
+                // LIMITATION(#810): mantaq#721 sends no change for a payload-only self-transition; setting the context does.
+                setError(context, "");
+                return e.payload.code === invite.code
+                  ? {
+                      state: from.create({
+                        ...invite,
+                        album: e.payload.album,
+                        ownerName: e.payload.ownerName,
+                      }),
+                    }
+                  : { state: from.create(invite) };
+              },
+            })
+            /** The phones compared versions: the screen says who must update. Another request's mark changes nothing. */
+            .on(whoMustUpdateChanged, {
+              to: [waitingForAdminToAccept, waitingForYouToUpdate],
+              handler: (e, { actor }) => {
+                const invite = actor.snapshot().payload as JoinScreen;
+                return e.payload.code === invite.code
+                  ? { state: waitingFor(e.payload.who).create(invite) }
+                  : { state: from.create(invite) };
+              },
+            });
         }
 
         /** The joiner closes a stopped-link or expired screen; a dead request leaves Waiting to join. */
@@ -876,8 +867,7 @@ export const joinRequestMachine = machine("joinRequest", {
           ...stoppedStates.map((st) => [st, closeStoppedLink] as const),
           [linkExpired, dismissExpired] as const,
         ]) {
-          m.on(from, {
-            event: close,
+          m.state(from).on(close, {
             to: [noInviteOpen],
             handler: (_e, { actor, context }) => {
               const { code } = actor.snapshot().payload as JoinScreen;
@@ -889,31 +879,32 @@ export const joinRequestMachine = machine("joinRequest", {
           });
         }
 
-        /** "Ask again": the same request goes out again. */
-        m.on(declinedByAdmin, {
-          event: askAgain,
-          to: [sendingRequestAgain],
-          handler: (_e, { actor, context }) => {
-            setError(context, "");
+        m.state(declinedByAdmin)
+          /** "Ask again": the same request goes out again. */
+          .on(askAgain, {
+            to: [sendingRequestAgain],
+            handler: (_e, { actor, context }) => {
+              setError(context, "");
 
-            return { state: sendingRequestAgain.create(actor.snapshot().payload as JoinScreen) };
-          },
-        });
-        /** "Not now": the request comes off this phone. */
-        m.on(declinedByAdmin, {
-          event: dismissDecline,
-          to: [noInviteOpen],
-          handler: (_e, { actor, context }) => {
-            setError(context, "");
+              return { state: sendingRequestAgain.create(actor.snapshot().payload as JoinScreen) };
+            },
+          })
+          /** "Not now": the request comes off this phone. */
+          .on(dismissDecline, {
+            to: [noInviteOpen],
+            handler: (_e, { actor, context }) => {
+              setError(context, "");
 
-            return {
-              state: noInviteOpen,
-              emit: [
-                dismissDeclinedAsk.create({ code: (actor.snapshot().payload as JoinScreen).code }),
-              ],
-            };
-          },
-        });
+              return {
+                state: noInviteOpen,
+                emit: [
+                  dismissDeclinedAsk.create({
+                    code: (actor.snapshot().payload as JoinScreen).code,
+                  }),
+                ],
+              };
+            },
+          });
       },
     });
   },

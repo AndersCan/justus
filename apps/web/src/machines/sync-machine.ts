@@ -108,179 +108,172 @@ export const syncMachine = machine("sync", {
         pendingEnroll: null,
       } as SyncContext,
       setup: (m) => {
-        /** Another machine reports a newer status: it becomes the status shown, in any state. */
-        m.onAny({
-          event: statusSeen,
-          handler: (e, opts) => {
-            opts.context.set({ ...opts.context.get(), status: e.payload.status });
-            return {};
-          },
-        });
-        /** A newer status says the Admin has not approved the person yet. */
-        m.on(showingAlbum, {
-          event: statusSeen,
-          to: [waitingForAdminApproval],
-          handler: (e) =>
-            e.payload.status.folder?.pending ? { state: waitingForAdminApproval } : {},
-        });
-        /** A newer status says the Admin has approved the person. */
-        m.on(waitingForAdminApproval, {
-          event: statusSeen,
-          to: [showingAlbum],
-          handler: (e) => (e.payload.status.folder?.pending ? {} : { state: showingAlbum }),
-        });
-        /** The first check starts and any old error is cleared. */
-        m.on(albumNotChecked, {
-          event: refresh,
-          to: [checkingAlbum],
-          handler: (_e, opts) => {
-            opts.context.set({ ...opts.context.get(), error: null });
-            return { state: checkingAlbum };
-          },
-        });
-        for (const at of [showingAlbum, waitingForAdminApproval, couldNotAddMember]) {
-          /** A reload starts and any old error is cleared. */
-          m.on(at, {
-            event: refresh,
+        m.any()
+          /** Another machine reports a newer status: it becomes the status shown, in any state. */
+          .on(statusSeen, {
+            handler: (e, opts) => {
+              opts.context.set({ ...opts.context.get(), status: e.payload.status });
+              return {};
+            },
+          });
+        m.state(showingAlbum)
+          /** A newer status says the Admin has not approved the person yet. */
+          .on(statusSeen, {
+            to: [waitingForAdminApproval],
+            handler: (e) =>
+              e.payload.status.folder?.pending ? { state: waitingForAdminApproval } : {},
+          });
+        m.state(waitingForAdminApproval)
+          /** A newer status says the Admin has approved the person. */
+          .on(statusSeen, {
+            to: [showingAlbum],
+            handler: (e) => (e.payload.status.folder?.pending ? {} : { state: showingAlbum }),
+          });
+        m.state(albumNotChecked)
+          /** The first check starts and any old error is cleared. */
+          .on(refresh, {
             to: [checkingAlbum],
             handler: (_e, opts) => {
               opts.context.set({ ...opts.context.get(), error: null });
               return { state: checkingAlbum };
             },
           });
-          /** Setting up the person's album for sharing starts and any earlier error is cleared. */
-          m.on(at, {
-            event: enroll,
-            to: [addingMemberByKey],
+        for (const at of [showingAlbum, waitingForAdminApproval, couldNotAddMember]) {
+          m.state(at)
+            /** A reload starts and any old error is cleared. */
+            .on(refresh, {
+              to: [checkingAlbum],
+              handler: (_e, opts) => {
+                opts.context.set({ ...opts.context.get(), error: null });
+                return { state: checkingAlbum };
+              },
+            })
+            /** Setting up the person's album for sharing starts and any earlier error is cleared. */
+            .on(enroll, {
+              to: [addingMemberByKey],
+              handler: (e, opts) => {
+                opts.context.set({
+                  ...opts.context.get(),
+                  error: null,
+                  pendingEnroll: { key: e.payload.key, name: e.payload.name },
+                });
+                return { state: addingMemberByKey };
+              },
+            });
+        }
+        m.state(checkingAlbum)
+          /** A reload asked while a check is running: the running check may have read the album before the news (the Admin connecting) landed, so it starts again. */
+          .on(refresh, {
+            to: [checkingAlbum],
+            handler: () => ({ state: checkingAlbum }),
+          })
+          /** The album status is fetched; if that fails or returns nothing, the status fails and the person sees an error. */
+          .effect({
+            name: "checkingAlbum",
+            sends: [status, statusFailed],
+            fn: ({ signal, emit }) => {
+              return runInvoke(
+                signal,
+                () => port.status(),
+                (result) =>
+                  result
+                    ? emit(status.create({ status: result as SyncStatus }))
+                    : emit(statusFailed.create({ message: "no status returned" })),
+                (message) => emit(statusFailed.create({ message })),
+              );
+            },
+          })
+          /** The album status is shown and any error is cleared. */
+          .on(status, {
+            to: [showingAlbum, waitingForAdminApproval],
+            handler: (e, opts) => {
+              opts.context.set({
+                ...opts.context.get(),
+                status: e.payload.status,
+                error: null,
+                pendingEnroll: null,
+              });
+              return {
+                state: e.payload.status.folder?.pending ? waitingForAdminApproval : showingAlbum,
+              };
+            },
+          })
+          /** The check failed: the person sees an error and can try again. */
+          .on(statusFailed, {
+            to: [couldNotCheckAlbum],
+            handler: (e, opts) => {
+              opts.context.set({
+                ...opts.context.get(),
+                error: e.payload.message,
+                pendingEnroll: null,
+              });
+              return { state: couldNotCheckAlbum };
+            },
+          });
+        m.state(couldNotCheckAlbum)
+          /** A reload after an error starts and the error message goes away. */
+          .on(refresh, {
+            to: [checkingAlbum],
+            handler: (_e, opts) => {
+              opts.context.set({ ...opts.context.get(), error: null });
+              return { state: checkingAlbum };
+            },
+          })
+          /** Try again after an error: the check starts again and the error message goes away. */
+          .on(retry, {
+            to: [checkingAlbum],
+            handler: (_e, opts) => {
+              opts.context.set({ ...opts.context.get(), error: null });
+              return { state: checkingAlbum };
+            },
+          });
+        m.state(addingMemberByKey)
+          /** The album is set up with its key and name; if that fails or returns no status, setting up fails and the person stays on the sharing screen. */
+          .effect({
+            name: "addingMemberByKey",
+            sends: [enrolled, enrollFailed],
+            fn: ({ signal, emit, context }) => {
+              const pending = context.get().pendingEnroll;
+              if (!pending) {
+                emit(enrollFailed.create({ message: "no pending enrollment" }));
+                return;
+              }
+              return runInvoke(
+                signal,
+                () => port.enroll(pending.key, pending.name),
+                (result) =>
+                  result
+                    ? emit(enrolled.create({ status: result as SyncStatus }))
+                    : emit(enrollFailed.create({ message: "enroll returned no status" })),
+                (message) => emit(enrollFailed.create({ message })),
+              );
+            },
+          })
+          /** The album is set up and its status is shown. */
+          .on(enrolled, {
+            to: [showingAlbum],
             handler: (e, opts) => {
               opts.context.set({
                 ...opts.context.get(),
                 error: null,
-                pendingEnroll: { key: e.payload.key, name: e.payload.name },
+                status: e.payload.status,
+                pendingEnroll: null,
               });
-              return { state: addingMemberByKey };
+              return { state: showingAlbum };
+            },
+          })
+          /** Setting up failed: the person sees an error and can try again. */
+          .on(enrollFailed, {
+            to: [couldNotAddMember],
+            handler: (e, opts) => {
+              opts.context.set({
+                ...opts.context.get(),
+                error: e.payload.message,
+                pendingEnroll: null,
+              });
+              return { state: couldNotAddMember };
             },
           });
-        }
-        /** A reload asked while a check is running: the running check may have read the album before the news (the Admin connecting) landed, so it starts again. */
-        m.on(checkingAlbum, {
-          event: refresh,
-          to: [checkingAlbum],
-          handler: () => ({ state: checkingAlbum }),
-        });
-        /** A reload after an error starts and the error message goes away. */
-        m.on(couldNotCheckAlbum, {
-          event: refresh,
-          to: [checkingAlbum],
-          handler: (_e, opts) => {
-            opts.context.set({ ...opts.context.get(), error: null });
-            return { state: checkingAlbum };
-          },
-        });
-        /** Try again after an error: the check starts again and the error message goes away. */
-        m.on(couldNotCheckAlbum, {
-          event: retry,
-          to: [checkingAlbum],
-          handler: (_e, opts) => {
-            opts.context.set({ ...opts.context.get(), error: null });
-            return { state: checkingAlbum };
-          },
-        });
-
-        /** The album status is fetched; if that fails or returns nothing, the status fails and the person sees an error. */
-        m.effect(checkingAlbum, {
-          name: "checkingAlbum",
-          sends: [status, statusFailed],
-          fn: ({ signal, emit }) => {
-            return runInvoke(
-              signal,
-              () => port.status(),
-              (result) =>
-                result
-                  ? emit(status.create({ status: result as SyncStatus }))
-                  : emit(statusFailed.create({ message: "no status returned" })),
-              (message) => emit(statusFailed.create({ message })),
-            );
-          },
-        });
-        /** The album status is shown and any error is cleared. */
-        m.on(checkingAlbum, {
-          event: status,
-          to: [showingAlbum, waitingForAdminApproval],
-          handler: (e, opts) => {
-            opts.context.set({
-              ...opts.context.get(),
-              status: e.payload.status,
-              error: null,
-              pendingEnroll: null,
-            });
-            return {
-              state: e.payload.status.folder?.pending ? waitingForAdminApproval : showingAlbum,
-            };
-          },
-        });
-        /** The check failed: the person sees an error and can try again. */
-        m.on(checkingAlbum, {
-          event: statusFailed,
-          to: [couldNotCheckAlbum],
-          handler: (e, opts) => {
-            opts.context.set({
-              ...opts.context.get(),
-              error: e.payload.message,
-              pendingEnroll: null,
-            });
-            return { state: couldNotCheckAlbum };
-          },
-        });
-
-        /** The album is set up with its key and name; if that fails or returns no status, setting up fails and the person stays on the sharing screen. */
-        m.effect(addingMemberByKey, {
-          name: "addingMemberByKey",
-          sends: [enrolled, enrollFailed],
-          fn: ({ signal, emit, context }) => {
-            const pending = context.get().pendingEnroll;
-            if (!pending) {
-              emit(enrollFailed.create({ message: "no pending enrollment" }));
-              return;
-            }
-            return runInvoke(
-              signal,
-              () => port.enroll(pending.key, pending.name),
-              (result) =>
-                result
-                  ? emit(enrolled.create({ status: result as SyncStatus }))
-                  : emit(enrollFailed.create({ message: "enroll returned no status" })),
-              (message) => emit(enrollFailed.create({ message })),
-            );
-          },
-        });
-        /** The album is set up and its status is shown. */
-        m.on(addingMemberByKey, {
-          event: enrolled,
-          to: [showingAlbum],
-          handler: (e, opts) => {
-            opts.context.set({
-              ...opts.context.get(),
-              error: null,
-              status: e.payload.status,
-              pendingEnroll: null,
-            });
-            return { state: showingAlbum };
-          },
-        });
-        /** Setting up failed: the person sees an error and can try again. */
-        m.on(addingMemberByKey, {
-          event: enrollFailed,
-          to: [couldNotAddMember],
-          handler: (e, opts) => {
-            opts.context.set({
-              ...opts.context.get(),
-              error: e.payload.message,
-              pendingEnroll: null,
-            });
-            return { state: couldNotAddMember };
-          },
-        });
       },
     });
   },

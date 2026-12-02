@@ -31,47 +31,46 @@ export const presenceClockMachine = machine("presenceClock", {
       clock: options.clock,
       context: { now: options.clock.now() } as PresenceClock,
       setup: (m) => {
-        /** Someone's phone is not connected: the clock starts ticking. */
-        m.on(everyoneConnected, {
-          event: membersChanged,
-          to: [someoneNotConnected, everyoneConnected],
-          handler: (e, opts) => {
-            opts.context.set({ now: options.clock.now() });
-            return {
-              state: e.payload.someoneNotConnected ? someoneNotConnected : everyoneConnected,
-            };
-          },
-        });
-        // Returning `{}` keeps the running interval; returning the same state would restart it.
-        /** Still someone away: the clock carries on, and stops once everyone is connected. */
-        m.on(someoneNotConnected, {
-          event: membersChanged,
-          to: [everyoneConnected],
-          handler: (e, opts) => {
-            opts.context.set({ now: options.clock.now() });
-            return e.payload.someoneNotConnected ? {} : { state: everyoneConnected };
-          },
-        });
-        /** 15 s passed: the clock moves on. */
-        m.on(someoneNotConnected, {
-          event: clockTicked,
-          to: [],
-          handler: (_e, opts) => {
-            opts.context.set({ now: options.clock.now() });
-            return {};
-          },
-        });
-        /** While someone is away a tick fires every 15 s; it stops when everyone is back. */
-        m.effect(someoneNotConnected, {
-          name: "someoneNotConnected",
-          sends: [clockTicked],
-          fn: (input) => {
-            options.clock.setInterval(PRESENCE_TICK_MS, {
-              cb: () => input.emit(clockTicked.create()),
-              signal: input.signal,
-            });
-          },
-        });
+        m.state(everyoneConnected)
+          /** Someone's phone is not connected: the clock starts ticking. */
+          .on(membersChanged, {
+            to: [someoneNotConnected, everyoneConnected],
+            handler: (e, opts) => {
+              opts.context.set({ now: options.clock.now() });
+              return {
+                state: e.payload.someoneNotConnected ? someoneNotConnected : everyoneConnected,
+              };
+            },
+          });
+        m.state(someoneNotConnected)
+          // Returning `{}` keeps the running interval; returning the same state would restart it.
+          /** Still someone away: the clock carries on, and stops once everyone is connected. */
+          .on(membersChanged, {
+            to: [everyoneConnected],
+            handler: (e, opts) => {
+              opts.context.set({ now: options.clock.now() });
+              return e.payload.someoneNotConnected ? {} : { state: everyoneConnected };
+            },
+          })
+          /** 15 s passed: the clock moves on. */
+          .on(clockTicked, {
+            to: [],
+            handler: (_e, opts) => {
+              opts.context.set({ now: options.clock.now() });
+              return {};
+            },
+          })
+          /** While someone is away a tick fires every 15 s; it stops when everyone is back. */
+          .effect({
+            name: "someoneNotConnected",
+            sends: [clockTicked],
+            fn: (input) => {
+              options.clock.setInterval(PRESENCE_TICK_MS, {
+                cb: () => input.emit(clockTicked.create()),
+                signal: input.signal,
+              });
+            },
+          });
       },
     });
   },

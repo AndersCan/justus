@@ -1,6 +1,6 @@
 # Testing Mantaq
 
-Deterministic tests with the VirtualClock + vitest. Harness and coverage from `@mantaq/test` (`npm install @mantaq/test`) and `@mantaq/traversal`. Check exact signatures against the installed types.
+Deterministic tests with the VirtualClock + vitest (`npm install -D vitest`). Harness and coverage from `@mantaq/test` (`npm install @mantaq/test`) and `@mantaq/traversal`. Check exact signatures against the installed types.
 
 ## Deterministic Tests (VirtualClock)
 
@@ -26,21 +26,20 @@ const form = machine("form", {
       states: [fillingForm, submitting, submitted],
       initial: fillingForm,
       setup: (m) => {
-        m.on(fillingForm, {
-          event: submit,
+        m.state(fillingForm).on(submit, {
           to: [submitting],
           handler: () => ({ state: submitting }),
         });
-        m.on(submitting, {
-          event: submitDone,
-          to: [submitted],
-          handler: () => ({ state: submitted }),
-        });
-        m.effect(submitting, {
-          name: "submitDelay",
-          sends: [submitDone],
-          fn: (input) => withTimeout(800, { input, event: () => submitDone.create() }),
-        });
+        m.state(submitting)
+          .on(submitDone, {
+            to: [submitted],
+            handler: () => ({ state: submitted }),
+          })
+          .effect({
+            name: "submitDelay",
+            sends: [submitDone],
+            fn: (input) => withTimeout(800, { input, event: () => submitDone.create() }),
+          });
       },
     }),
 });
@@ -180,22 +179,32 @@ After you change a machine, run every test file that imports its file, whole fil
 
 ## Design Gate
 
+A test file next to the machine's other tests:
+
 <!-- docs-check: skip -->
 
 ```ts
 import { expectAllStatesReached, expectNoDesignErrors, expectReached } from "@mantaq/inspect";
-import { join } from "node:path";
+import { test } from "vitest";
 import { invite } from "./invite.machine.ts";
 
 const target = {
   machine: invite,
-  source: { file: join(import.meta.dirname, "invite-link.ts"), root: import.meta.dirname },
+  // The machine's own file, from the folder you run the tests in. A wrong path fails the check.
+  source: { file: "src/invite.machine.ts", root: "." },
 };
-expectNoDesignErrors(target); // fuzzes: handler throws, unhandled effect sends, dead ends, unreachable states, events no state handles; with `source`: vague or undocumented names, handlers and effects
-expectAllStatesReached(target);
-expectReached(target, { transitions: [{ from: "waitingForAnswer", event: "ACCEPT" }] });
-expectNoDesignErrors({ ...target, fuzz: false }); // structure only, no fuzzing
+
+// Fuzzes: handler throws, unhandled effect sends, dead ends, unreachable states, events no state handles.
+// With `source`: vague or undocumented names, handlers and effects.
+test("the invite has no design errors", () => expectNoDesignErrors(target));
+
+test("every invite state is reached", () => {
+  expectAllStatesReached(target);
+  expectReached(target, { transitions: [{ from: "waitingForAnswer", event: "ACCEPT" }] });
+});
 ```
+
+`expectNoDesignErrors({ ...target, fuzz: false })` checks the structure only.
 
 Fuzz throws in app code are real findings: fix them, never suppress.
 
@@ -203,7 +212,7 @@ Bad data without a crash: export `<machine id>Expectations` beside the machine, 
 `mustSee` lists contexts some run must reach. Tests can pass the block as `expectations` on the target.
 Payloads come from `source` or `payloads: { event: [...] }`. If fuzzing sent an event with no payload and the machine read a field of it, all three checks stop and name the event and the fields: add `source` or real payloads, never reshape the design to get past it.
 
-With `@mantaq/test` 2.0 the `*` any-node (`m.onAny`) counts in coverage: it is one node, covered once its event fires from any state.
+With `@mantaq/test` 2.0 the `*` any-node (`m.any().on`) counts in coverage: it is one node, covered once its event fires from any state.
 
 ## Messages Between Machines
 

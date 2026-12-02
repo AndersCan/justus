@@ -91,117 +91,112 @@ export const membershipMachine = machine("membership", {
           : viewerInAlbum.create({ joinedAt: start.joinedAt }),
       context: {},
       setup: (m) => {
-        /** The Admin lets a Viewer add photos, so the role is saved next. */
-        m.on(viewerInAlbum, {
-          event: makeCollaborator,
-          to: [makingCollaborator],
-          handler: (_e, { actor }) => ({
-            state: makingCollaborator.create({ joinedAt: joinedAtOf(actor.snapshot().payload) }),
-          }),
-        });
-        /** The role is saved; if it cannot be, the person stays a Viewer. */
-        m.effect(makingCollaborator, {
-          name: "saveCollaborator",
-          sends: [roleSaved, roleSaveFailed],
-          fn: (input) =>
-            withPromise({
-              promise: Promise.resolve().then(() => port.makeCollaborator()),
-              signal: input.signal,
-              emit: input.emit,
-              events: {
-                success: (result) =>
-                  Either.match<typeof result, RoleResult>(result, {
-                    onLeft: (err) => roleSaveFailed.create({ reason: err.reason }),
-                    onRight: () => roleSaved.create(),
-                  }),
-                error: (cause) => roleSaveFailed.create({ reason: String(cause) }),
-              },
+        m.state(viewerInAlbum)
+          /** The Admin lets a Viewer add photos, so the role is saved next. */
+          .on(makeCollaborator, {
+            to: [makingCollaborator],
+            handler: (_e, { actor }) => ({
+              state: makingCollaborator.create({ joinedAt: joinedAtOf(actor.snapshot().payload) }),
             }),
-        });
-        /** The role was saved, so the person is a Collaborator. */
-        m.on(makingCollaborator, {
-          event: roleSaved,
-          to: [collaboratorInAlbum],
-          handler: (_e, { actor }) => ({
-            state: collaboratorInAlbum.create({ joinedAt: joinedAtOf(actor.snapshot().payload) }),
-          }),
-        });
-        /** The role could not be saved, so the person stays a Viewer. */
-        m.on(makingCollaborator, {
-          event: roleSaveFailed,
-          to: [viewerInAlbum],
-          handler: (_e, { actor }) => ({
-            state: viewerInAlbum.create({ joinedAt: joinedAtOf(actor.snapshot().payload) }),
-          }),
-        });
-
-        /** A Viewer's left note is newer than their join, so they are taken off the lists; an older note changes nothing. */
-        m.on(viewerInAlbum, {
-          event: leftNoteRead,
-          to: [markingAsLeft],
-          handler: (e, { actor }) => {
-            const joinedAt = joinedAtOf(actor.snapshot().payload);
-            if (e.payload.leftAt <= joinedAt) return {};
-            return { state: markingAsLeft.create({ joinedAt, role: "reader" }) };
-          },
-        });
-        /** A Collaborator's left note is newer than their join, so they are taken off the lists; an older note changes nothing. */
-        m.on(collaboratorInAlbum, {
-          event: leftNoteRead,
-          to: [markingAsLeft],
-          handler: (e, { actor }) => {
-            const joinedAt = joinedAtOf(actor.snapshot().payload);
-            if (e.payload.leftAt <= joinedAt) return {};
-            return { state: markingAsLeft.create({ joinedAt, role: "member" }) };
-          },
-        });
-        /** They left while the Admin was making them a Collaborator: leaving wins, so they are taken off whichever list holds them. */
-        m.on(makingCollaborator, {
-          event: leftNoteRead,
-          to: [markingAsLeft],
-          handler: (e, { actor }) => {
-            const joinedAt = joinedAtOf(actor.snapshot().payload);
-            if (e.payload.leftAt <= joinedAt) return {};
-            return { state: markingAsLeft.create({ joinedAt, role: "reader" }) };
-          },
-        });
-        /** The leaver is taken off the lists and noted as left. */
-        m.effect(markingAsLeft, {
-          name: "markLeft",
-          sends: [leaverMarked, leaverMarkFailed],
-          fn: (input) =>
-            withPromise({
-              promise: Promise.resolve().then(() => port.markLeft()),
-              signal: input.signal,
-              emit: input.emit,
-              events: {
-                success: (result) =>
-                  Either.match<typeof result, MarkResult>(result, {
-                    onLeft: (err) => leaverMarkFailed.create({ reason: err.reason }),
-                    onRight: () => leaverMarked.create(),
-                  }),
-                error: (cause) => leaverMarkFailed.create({ reason: String(cause) }),
-              },
+          })
+          /** A Viewer's left note is newer than their join, so they are taken off the lists; an older note changes nothing. */
+          .on(leftNoteRead, {
+            to: [markingAsLeft],
+            handler: (e, { actor }) => {
+              const joinedAt = joinedAtOf(actor.snapshot().payload);
+              if (e.payload.leftAt <= joinedAt) return {};
+              return { state: markingAsLeft.create({ joinedAt, role: "reader" }) };
+            },
+          });
+        m.state(makingCollaborator)
+          /** The role is saved; if it cannot be, the person stays a Viewer. */
+          .effect({
+            name: "saveCollaborator",
+            sends: [roleSaved, roleSaveFailed],
+            fn: (input) =>
+              withPromise({
+                promise: Promise.resolve().then(() => port.makeCollaborator()),
+                signal: input.signal,
+                emit: input.emit,
+                events: {
+                  success: (result) =>
+                    Either.match<typeof result, RoleResult>(result, {
+                      onLeft: (err) => roleSaveFailed.create({ reason: err.reason }),
+                      onRight: () => roleSaved.create(),
+                    }),
+                  error: (cause) => roleSaveFailed.create({ reason: String(cause) }),
+                },
+              }),
+          })
+          /** The role was saved, so the person is a Collaborator. */
+          .on(roleSaved, {
+            to: [collaboratorInAlbum],
+            handler: (_e, { actor }) => ({
+              state: collaboratorInAlbum.create({ joinedAt: joinedAtOf(actor.snapshot().payload) }),
             }),
-        });
-        /** They are off the lists, so they have left. */
-        m.on(markingAsLeft, {
-          event: leaverMarked,
-          to: [left],
-          handler: () => ({ state: left }),
-        });
-        /** Taking them off failed, so they stay in the album with the role they had. */
-        m.on(markingAsLeft, {
-          event: leaverMarkFailed,
-          to: [viewerInAlbum, collaboratorInAlbum],
-          handler: (_e, { actor }) => {
-            const { payload } = actor.snapshot();
-            if (!isLeaving(payload)) return {};
-            return payload.role === "member"
-              ? { state: collaboratorInAlbum.create({ joinedAt: payload.joinedAt }) }
-              : { state: viewerInAlbum.create({ joinedAt: payload.joinedAt }) };
-          },
-        });
+          })
+          /** The role could not be saved, so the person stays a Viewer. */
+          .on(roleSaveFailed, {
+            to: [viewerInAlbum],
+            handler: (_e, { actor }) => ({
+              state: viewerInAlbum.create({ joinedAt: joinedAtOf(actor.snapshot().payload) }),
+            }),
+          })
+          /** They left while the Admin was making them a Collaborator: leaving wins, so they are taken off whichever list holds them. */
+          .on(leftNoteRead, {
+            to: [markingAsLeft],
+            handler: (e, { actor }) => {
+              const joinedAt = joinedAtOf(actor.snapshot().payload);
+              if (e.payload.leftAt <= joinedAt) return {};
+              return { state: markingAsLeft.create({ joinedAt, role: "reader" }) };
+            },
+          });
+        m.state(collaboratorInAlbum)
+          /** A Collaborator's left note is newer than their join, so they are taken off the lists; an older note changes nothing. */
+          .on(leftNoteRead, {
+            to: [markingAsLeft],
+            handler: (e, { actor }) => {
+              const joinedAt = joinedAtOf(actor.snapshot().payload);
+              if (e.payload.leftAt <= joinedAt) return {};
+              return { state: markingAsLeft.create({ joinedAt, role: "member" }) };
+            },
+          });
+        m.state(markingAsLeft)
+          /** The leaver is taken off the lists and noted as left. */
+          .effect({
+            name: "markLeft",
+            sends: [leaverMarked, leaverMarkFailed],
+            fn: (input) =>
+              withPromise({
+                promise: Promise.resolve().then(() => port.markLeft()),
+                signal: input.signal,
+                emit: input.emit,
+                events: {
+                  success: (result) =>
+                    Either.match<typeof result, MarkResult>(result, {
+                      onLeft: (err) => leaverMarkFailed.create({ reason: err.reason }),
+                      onRight: () => leaverMarked.create(),
+                    }),
+                  error: (cause) => leaverMarkFailed.create({ reason: String(cause) }),
+                },
+              }),
+          })
+          /** They are off the lists, so they have left. */
+          .on(leaverMarked, {
+            to: [left],
+            handler: () => ({ state: left }),
+          })
+          /** Taking them off failed, so they stay in the album with the role they had. */
+          .on(leaverMarkFailed, {
+            to: [viewerInAlbum, collaboratorInAlbum],
+            handler: (_e, { actor }) => {
+              const { payload } = actor.snapshot();
+              if (!isLeaving(payload)) return {};
+              return payload.role === "member"
+                ? { state: collaboratorInAlbum.create({ joinedAt: payload.joinedAt }) }
+                : { state: viewerInAlbum.create({ joinedAt: payload.joinedAt }) };
+            },
+          });
       },
     });
   },

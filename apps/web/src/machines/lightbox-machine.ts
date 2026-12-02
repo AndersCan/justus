@@ -52,87 +52,87 @@ export const lightboxMachine = machine("lightbox", {
       context: { photo: undefined, sequence: undefined } as LightboxContext,
       setup: (m) => {
         for (const at of [noPhotoOpen, showingPhoto, showingPhotoAlone, showingWhoHasThisPhoto]) {
-          /** Opening a photo works from any state; it also replaces the open photo. */
-          m.on(at, {
-            event: opened,
-            to: [showingPhoto],
-            handler: (e, opts) => {
-              opts.context.set({ photo: e.payload.photo, sequence: e.payload.within });
-              return { state: showingPhoto };
-            },
-          });
+          m.state(at)
+            /** Opening a photo works from any state; it also replaces the open photo. */
+            .on(opened, {
+              to: [showingPhoto],
+              handler: (e, opts) => {
+                opts.context.set({ photo: e.payload.photo, sequence: e.payload.within });
+                return { state: showingPhoto };
+              },
+            });
         }
-        /** A tap on the photo hides the controls; another brings them back. */
-        m.on(showingPhoto, {
-          event: photoTapped,
-          to: [showingPhotoAlone],
-          handler: () => ({ state: showingPhotoAlone }),
-        });
-        /** A tap on the photo alone brings its controls back. */
-        m.on(showingPhotoAlone, {
-          event: photoTapped,
-          to: [showingPhoto],
-          handler: () => ({ state: showingPhoto }),
-        });
-        /** The holders row is tapped: the sheet listing which phones hold the photo opens. */
-        m.on(showingPhoto, {
-          event: holdersOpened,
-          to: [showingWhoHasThisPhoto],
-          handler: () => ({ state: showingWhoHasThisPhoto }),
-        });
-        /** The sheet is dismissed: back to the photo. */
-        m.on(showingWhoHasThisPhoto, {
-          event: holdersClosed,
-          to: [showingPhoto],
-          handler: () => ({ state: showingPhoto }),
-        });
-        for (const at of [showingPhoto, showingPhotoAlone, showingWhoHasThisPhoto]) {
-          /** Closing forgets the photo and its grid. */
-          m.on(at, {
-            event: closed,
-            to: [noPhotoOpen],
-            handler: (_e, opts) => {
-              opts.context.set({ photo: undefined, sequence: undefined });
-              return { state: noPhotoOpen };
-            },
+        m.state(showingPhoto)
+          /** A tap on the photo hides the controls; another brings them back. */
+          .on(photoTapped, {
+            to: [showingPhotoAlone],
+            handler: () => ({ state: showingPhotoAlone }),
+          })
+          /** The holders row is tapped: the sheet listing which phones hold the photo opens. */
+          .on(holdersOpened, {
+            to: [showingWhoHasThisPhoto],
+            handler: () => ({ state: showingWhoHasThisPhoto }),
           });
-          /** A new photo list: the view closes when its photo is gone; otherwise the open photo and the steps are the fresh objects, so live changes (who has it) reach the view. */
-          m.on(at, {
-            event: photoListChanged,
-            to: [noPhotoOpen],
-            handler: (e, opts) => {
-              const c = opts.context.get();
-              const { photos } = e.payload;
-              const current = c.photo;
-              const fresh = current ? photos.find((p) => samePhoto(p, current)) : undefined;
-              if (!fresh) {
+        m.state(showingPhotoAlone)
+          /** A tap on the photo alone brings its controls back. */
+          .on(photoTapped, {
+            to: [showingPhoto],
+            handler: () => ({ state: showingPhoto }),
+          });
+        m.state(showingWhoHasThisPhoto)
+          /** The sheet is dismissed: back to the photo. */
+          .on(holdersClosed, {
+            to: [showingPhoto],
+            handler: () => ({ state: showingPhoto }),
+          });
+        for (const at of [showingPhoto, showingPhotoAlone, showingWhoHasThisPhoto]) {
+          m.state(at)
+            /** Closing forgets the photo and its grid. */
+            .on(closed, {
+              to: [noPhotoOpen],
+              handler: (_e, opts) => {
                 opts.context.set({ photo: undefined, sequence: undefined });
                 return { state: noPhotoOpen };
-              }
-              opts.context.set({
-                photo: fresh,
-                sequence: c.sequence
-                  ?.map((s) => photos.find((p) => samePhoto(p, s)))
-                  .filter((p): p is Photo => p !== undefined),
-              });
-              return {};
-            },
-          });
-          /** Stepping stays open and closes the sheet, and keeps the controls hidden; a photo that is no longer in the list is left as it is. */
-          m.on(at, {
-            event: stepped,
-            to: [showingPhoto, showingPhotoAlone],
-            handler: (e, opts) => {
-              const c = opts.context.get();
-              const { photos, dir } = e.payload;
-              if (!c.photo) return {};
-              const current = c.photo;
-              const i = photos.findIndex((p) => samePhoto(p, current));
-              if (i === -1) return {};
-              opts.context.set({ ...c, photo: photos[(i + dir + photos.length) % photos.length] });
-              return { state: at === showingPhotoAlone ? showingPhotoAlone : showingPhoto };
-            },
-          });
+              },
+            })
+            /** A new photo list: the view closes when its photo is gone; otherwise the open photo and the steps are the fresh objects, so live changes (who has it) reach the view. */
+            .on(photoListChanged, {
+              to: [noPhotoOpen],
+              handler: (e, opts) => {
+                const c = opts.context.get();
+                const { photos } = e.payload;
+                const current = c.photo;
+                const fresh = current ? photos.find((p) => samePhoto(p, current)) : undefined;
+                if (!fresh) {
+                  opts.context.set({ photo: undefined, sequence: undefined });
+                  return { state: noPhotoOpen };
+                }
+                opts.context.set({
+                  photo: fresh,
+                  sequence: c.sequence
+                    ?.map((s) => photos.find((p) => samePhoto(p, s)))
+                    .filter((p): p is Photo => p !== undefined),
+                });
+                return {};
+              },
+            })
+            /** Stepping stays open and closes the sheet, and keeps the controls hidden; a photo that is no longer in the list is left as it is. */
+            .on(stepped, {
+              to: [showingPhoto, showingPhotoAlone],
+              handler: (e, opts) => {
+                const c = opts.context.get();
+                const { photos, dir } = e.payload;
+                if (!c.photo) return {};
+                const current = c.photo;
+                const i = photos.findIndex((p) => samePhoto(p, current));
+                if (i === -1) return {};
+                opts.context.set({
+                  ...c,
+                  photo: photos[(i + dir + photos.length) % photos.length],
+                });
+                return { state: at === showingPhotoAlone ? showingPhotoAlone : showingPhoto };
+              },
+            });
         }
       },
     });

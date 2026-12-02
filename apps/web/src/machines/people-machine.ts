@@ -258,15 +258,15 @@ export const peopleMachine = machine("people", {
       initial: peopleSheetClosed,
       context: { pending: null, error: null, qrShown: false } as PeopleContext,
       setup: (m) => {
-        /** Opening the sheet clears any old error and asks for the latest join requests. */
-        m.on(peopleSheetClosed, {
-          event: openSheet,
-          to: [showingPeople],
-          handler: (_e, opts) => {
-            opts.context.set({ pending: null, error: null, qrShown: false });
-            return { state: showingPeople, emit: [sheetOpened.create()] };
-          },
-        });
+        m.state(peopleSheetClosed)
+          /** Opening the sheet clears any old error and asks for the latest join requests. */
+          .on(openSheet, {
+            to: [showingPeople],
+            handler: (_e, opts) => {
+              opts.context.set({ pending: null, error: null, qrShown: false });
+              return { state: showingPeople, emit: [sheetOpened.create()] };
+            },
+          });
         for (const at of [
           showingPeople,
           couldNotRemoveMember,
@@ -274,386 +274,370 @@ export const peopleMachine = machine("people", {
           couldNotMakeViewer,
           couldNotTakeBackInvite,
         ]) {
-          /** Closing the sheet hides it again. */
-          m.on(at, {
-            event: closeSheet,
-            to: [peopleSheetClosed],
-            handler: (_e, opts) => {
-              opts.context.set({ ...opts.context.get(), qrShown: false });
-              return { state: peopleSheetClosed };
+          m.state(at)
+            /** Closing the sheet hides it again. */
+            .on(closeSheet, {
+              to: [peopleSheetClosed],
+              handler: (_e, opts) => {
+                opts.context.set({ ...opts.context.get(), qrShown: false });
+                return { state: peopleSheetClosed };
+              },
+            })
+            /** The person asks for the invite QR code; it stays up until the sheet closes. */
+            .on(showQr, {
+              handler: (_e, opts) => {
+                opts.context.set({ ...opts.context.get(), qrShown: true });
+                return {};
+              },
+            })
+            /** The Admin picks a member to remove; the sheet shows that it is working. */
+            .on(removeMember, {
+              to: [removingMember],
+              handler: (e, opts) => {
+                opts.context.set({ ...opts.context.get(), pending: e.payload, error: null });
+                return { state: removingMember };
+              },
+            })
+            /** The Admin lets a Viewer add photos; the sheet shows that it is working. */
+            .on(letViewerAddPhotos, {
+              to: [lettingViewerAddPhotos],
+              handler: (e, opts) => {
+                opts.context.set({ ...opts.context.get(), pending: e.payload, error: null });
+                return { state: lettingViewerAddPhotos };
+              },
+            })
+            /** The Admin makes a Collaborator a Viewer; the sheet shows that it is working. */
+            .on(makeViewer, {
+              to: [makingViewer],
+              handler: (e, opts) => {
+                opts.context.set({ ...opts.context.get(), pending: e.payload, error: null });
+                return { state: makingViewer };
+              },
+            })
+            /** The Admin puts a Viewer's ask away; the sheet stays open and shows that it is working. */
+            .on(putAskAway, {
+              to: [puttingAskAway],
+              handler: (e, transition) => {
+                const { folderId, memberKey, name } = e.payload;
+                transition.context.set({
+                  ...transition.context.get(),
+                  pending: { folderId, memberKey, name },
+                  error: null,
+                });
+                return { state: puttingAskAway.create(e.payload) };
+              },
+            });
+        }
+        for (const at of [peopleSheetClosed, showingPeople, couldNotTakeBackInvite]) {
+          m.state(at)
+            /** The Invite card is on the album page whether or not the sheet is open, so Take back works from a closed sheet too; the machine shows that the invite is being taken back. */
+            .on(takeBackInvite, {
+              to: [takingBackInvite],
+              handler: (e, opts) => {
+                const { folderId, identity, name } = e.payload;
+                opts.context.set({
+                  ...opts.context.get(),
+                  pending: { folderId, memberKey: identity, name },
+                  error: null,
+                });
+                return { state: takingBackInvite };
+              },
+            });
+        }
+        m.state(peopleSheetClosed)
+          /** The Admin lets a Viewer who asked add photos from the album page; the sheet stays closed. */
+          .on(letViewerAddPhotos, {
+            to: [lettingViewerAddPhotos],
+            handler: (e, opts) => {
+              const pending = { ...e.payload, closedSheet: true as const };
+              opts.context.set({ ...opts.context.get(), pending, error: null });
+              return { state: lettingViewerAddPhotos };
+            },
+          })
+          /** The Admin puts a Viewer's ask away from the album page; the sheet stays closed. */
+          .on(putAskAway, {
+            to: [puttingAskAway],
+            handler: (e, transition) => {
+              const { folderId, memberKey, name } = e.payload;
+              const pending = { folderId, memberKey, name, closedSheet: true as const };
+              transition.context.set({ ...transition.context.get(), pending, error: null });
+              return { state: puttingAskAway.create(e.payload) };
             },
           });
-          /** The person asks for the invite QR code; it stays up until the sheet closes. */
-          m.on(at, {
-            event: showQr,
+        m.state(puttingAskAway)
+          /** The ask is put away on the Admin's drive. An ask that is already gone counts as done. */
+          .effect({
+            name: "puttingAskAway",
+            sends: [askPutAwaySaved, askPutAwayFailed],
+            fn: (input) => {
+              const { folderId, memberKey, askedAt } = input.state.payload;
+              return runInvoke(
+                input.signal,
+                async () => {
+                  const [err] = await port.putAskAway(folderId, { memberKey, askedAt });
+                  return isAskGone(err) ? [undefined, "gone"] : [err, "saved"];
+                },
+                (result) => input.emit(askPutAwaySaved.create({ gone: result === "gone" })),
+                (message) => input.emit(askPutAwayFailed.create({ message })),
+              );
+            },
+          })
+          /** The ask is put away and the sheet, open or closed, shows the updated list. An ask that was already gone says nothing. */
+          .on(askPutAwaySaved, {
+            to: [showingPeople, peopleSheetClosed],
+            handler: (e, opts) => {
+              const { folderId, name } = opts.state.payload;
+              const closedSheet = opts.context.get().pending?.closedSheet;
+              opts.context.set({ ...opts.context.get(), pending: null });
+              const next = closedSheet ? peopleSheetClosed : showingPeople;
+              if (e.payload.gone) return { state: next };
+              return { state: next, emit: [askPutAwayDone.create({ folderId, name })] };
+            },
+          })
+          /** Saving failed: the sheet or the album page says so, and the ask stays on the card. */
+          .on(askPutAwayFailed, {
+            to: [showingPeople, peopleSheetClosed],
+            handler: (_e, opts) => {
+              const { folderId, name } = opts.state.payload;
+              const closedSheet = opts.context.get().pending?.closedSheet;
+              opts.context.set({ ...opts.context.get(), pending: null });
+              return {
+                state: closedSheet ? peopleSheetClosed : showingPeople,
+                emit: [askNotPutAway.create({ folderId, name })],
+              };
+            },
+          });
+        for (const at of [lettingViewerAddPhotos, puttingAskAway]) {
+          m.state(at)
+            /** The sheet is opened while a change that belongs to the album page is still saving, so it stays open once saved. */
+            .on(openSheet, {
+              handler: (_e, opts) => {
+                const pending = opts.context.get().pending;
+                if (!pending?.closedSheet) return {};
+                const { closedSheet: _closed, ...fromSheet } = pending;
+                opts.context.set({ pending: fromSheet, error: null, qrShown: false });
+                return { emit: [sheetOpened.create()] };
+              },
+            })
+            /** The sheet is closed while a change that belongs to the album page is still saving, so the result is told on the album page. */
+            .on(closeSheet, {
+              handler: (_e, opts) => {
+                const { pending, ...rest } = opts.context.get();
+                opts.context.set({
+                  ...rest,
+                  pending: pending && { ...pending, closedSheet: true },
+                  qrShown: false,
+                });
+                return {};
+              },
+            });
+        }
+        m.state(takingBackInvite)
+          /** The person asks for the invite QR code while an invite is being taken back; it stays up until the sheet closes. */
+          .on(showQr, {
             handler: (_e, opts) => {
               opts.context.set({ ...opts.context.get(), qrShown: true });
               return {};
             },
-          });
-          /** The Admin picks a member to remove; the sheet shows that it is working. */
-          m.on(at, {
-            event: removeMember,
-            to: [removingMember],
+          })
+          /** The friend's invite is taken back. An invite that is already gone counts as done. */
+          .effect({
+            name: "takingBackInvite",
+            sends: [inviteTakenBack, takeBackFailed],
+            fn: ({ signal, emit, context }) => {
+              const pending = context.get().pending;
+              if (!pending) {
+                emit(takeBackFailed.create({ message: "no invite to take back" }));
+                return;
+              }
+              return (async () => {
+                try {
+                  const [err] = await port.takeBackOffer(pending.folderId, pending.memberKey);
+                  if (signal.aborted) return;
+                  if (!err) emit(inviteTakenBack.create({ gone: false }));
+                  else if (isOfferGone(err)) emit(inviteTakenBack.create({ gone: true }));
+                  else emit(takeBackFailed.create({ message: err.message || "unknown error" }));
+                } catch (e) {
+                  if (signal.aborted) return;
+                  emit(
+                    takeBackFailed.create({ message: e instanceof Error ? e.message : String(e) }),
+                  );
+                }
+              })();
+            },
+          })
+          /** The invite is gone and the Invite card drops the friend's row; an invite that was already gone says nothing. */
+          .on(inviteTakenBack, {
+            to: [showingPeople],
             handler: (e, opts) => {
-              opts.context.set({ ...opts.context.get(), pending: e.payload, error: null });
-              return { state: removingMember };
+              const name = opts.context.get().pending?.name ?? "";
+              opts.context.set({ ...opts.context.get(), pending: null, error: null });
+              if (e.payload.gone) return { state: showingPeople };
+              return { state: showingPeople, emit: [inviteWithdrawn.create({ name })] };
             },
-          });
-          /** The Admin lets a Viewer add photos; the sheet shows that it is working. */
-          m.on(at, {
-            event: letViewerAddPhotos,
-            to: [lettingViewerAddPhotos],
+          })
+          /** Taking back failed: the Invite card says why and the friend stays invited. */
+          .on(takeBackFailed, {
+            to: [couldNotTakeBackInvite],
             handler: (e, opts) => {
-              opts.context.set({ ...opts.context.get(), pending: e.payload, error: null });
-              return { state: lettingViewerAddPhotos };
+              opts.context.set({ ...opts.context.get(), pending: null, error: e.payload.message });
+              return { state: couldNotTakeBackInvite };
             },
           });
-          /** The Admin makes a Collaborator a Viewer; the sheet shows that it is working. */
-          m.on(at, {
-            event: makeViewer,
-            to: [makingViewer],
-            handler: (e, opts) => {
-              opts.context.set({ ...opts.context.get(), pending: e.payload, error: null });
-              return { state: makingViewer };
-            },
-          });
-          /** The Admin puts a Viewer's ask away; the sheet stays open and shows that it is working. */
-          m.on(at, {
-            event: putAskAway,
-            to: [puttingAskAway],
-            handler: (e, transition) => {
-              const { folderId, memberKey, name } = e.payload;
-              transition.context.set({
-                ...transition.context.get(),
-                pending: { folderId, memberKey, name },
-                error: null,
-              });
-              return { state: puttingAskAway.create(e.payload) };
-            },
-          });
-        }
-        for (const at of [peopleSheetClosed, showingPeople, couldNotTakeBackInvite]) {
-          /** The Invite card is on the album page whether or not the sheet is open, so Take back works from a closed sheet too; the machine shows that the invite is being taken back. */
-          m.on(at, {
-            event: takeBackInvite,
-            to: [takingBackInvite],
-            handler: (e, opts) => {
-              const { folderId, identity, name } = e.payload;
-              opts.context.set({
-                ...opts.context.get(),
-                pending: { folderId, memberKey: identity, name },
-                error: null,
-              });
-              return { state: takingBackInvite };
-            },
-          });
-        }
-        /** The Admin lets a Viewer who asked add photos from the album page; the sheet stays closed. */
-        m.on(peopleSheetClosed, {
-          event: letViewerAddPhotos,
-          to: [lettingViewerAddPhotos],
-          handler: (e, opts) => {
-            const pending = { ...e.payload, closedSheet: true as const };
-            opts.context.set({ ...opts.context.get(), pending, error: null });
-            return { state: lettingViewerAddPhotos };
-          },
-        });
-        /** The Admin puts a Viewer's ask away from the album page; the sheet stays closed. */
-        m.on(peopleSheetClosed, {
-          event: putAskAway,
-          to: [puttingAskAway],
-          handler: (e, transition) => {
-            const { folderId, memberKey, name } = e.payload;
-            const pending = { folderId, memberKey, name, closedSheet: true as const };
-            transition.context.set({ ...transition.context.get(), pending, error: null });
-            return { state: puttingAskAway.create(e.payload) };
-          },
-        });
-        /** The ask is put away on the Admin's drive. An ask that is already gone counts as done. */
-        m.effect(puttingAskAway, {
-          name: "puttingAskAway",
-          sends: [askPutAwaySaved, askPutAwayFailed],
-          fn: (input) => {
-            const { folderId, memberKey, askedAt } = input.state.payload;
-            return runInvoke(
-              input.signal,
-              async () => {
-                const [err] = await port.putAskAway(folderId, { memberKey, askedAt });
-                return isAskGone(err) ? [undefined, "gone"] : [err, "saved"];
-              },
-              (result) => input.emit(askPutAwaySaved.create({ gone: result === "gone" })),
-              (message) => input.emit(askPutAwayFailed.create({ message })),
-            );
-          },
-        });
-        /** The ask is put away and the sheet, open or closed, shows the updated list. An ask that was already gone says nothing. */
-        m.on(puttingAskAway, {
-          event: askPutAwaySaved,
-          to: [showingPeople, peopleSheetClosed],
-          handler: (e, opts) => {
-            const { folderId, name } = opts.state.payload;
-            const closedSheet = opts.context.get().pending?.closedSheet;
-            opts.context.set({ ...opts.context.get(), pending: null });
-            const next = closedSheet ? peopleSheetClosed : showingPeople;
-            if (e.payload.gone) return { state: next };
-            return { state: next, emit: [askPutAwayDone.create({ folderId, name })] };
-          },
-        });
-        /** Saving failed: the sheet or the album page says so, and the ask stays on the card. */
-        m.on(puttingAskAway, {
-          event: askPutAwayFailed,
-          to: [showingPeople, peopleSheetClosed],
-          handler: (_e, opts) => {
-            const { folderId, name } = opts.state.payload;
-            const closedSheet = opts.context.get().pending?.closedSheet;
-            opts.context.set({ ...opts.context.get(), pending: null });
-            return {
-              state: closedSheet ? peopleSheetClosed : showingPeople,
-              emit: [askNotPutAway.create({ folderId, name })],
-            };
-          },
-        });
-        for (const at of [lettingViewerAddPhotos, puttingAskAway]) {
-          /** The sheet is opened while a change that belongs to the album page is still saving, so it stays open once saved. */
-          m.on(at, {
-            event: openSheet,
+        m.state(removingMember)
+          /** The person asks for the invite QR code while a member is being removed; it stays up until the sheet closes. */
+          .on(showQr, {
             handler: (_e, opts) => {
-              const pending = opts.context.get().pending;
-              if (!pending?.closedSheet) return {};
-              const { closedSheet: _closed, ...fromSheet } = pending;
-              opts.context.set({ pending: fromSheet, error: null, qrShown: false });
-              return { emit: [sheetOpened.create()] };
-            },
-          });
-          /** The sheet is closed while a change that belongs to the album page is still saving, so the result is told on the album page. */
-          m.on(at, {
-            event: closeSheet,
-            handler: (_e, opts) => {
-              const { pending, ...rest } = opts.context.get();
-              opts.context.set({
-                ...rest,
-                pending: pending && { ...pending, closedSheet: true },
-                qrShown: false,
-              });
+              opts.context.set({ ...opts.context.get(), qrShown: true });
               return {};
             },
-          });
-        }
-        /** The person asks for the invite QR code while an invite is being taken back; it stays up until the sheet closes. */
-        m.on(takingBackInvite, {
-          event: showQr,
-          handler: (_e, opts) => {
-            opts.context.set({ ...opts.context.get(), qrShown: true });
-            return {};
-          },
-        });
-        /** The friend's invite is taken back. An invite that is already gone counts as done. */
-        m.effect(takingBackInvite, {
-          name: "takingBackInvite",
-          sends: [inviteTakenBack, takeBackFailed],
-          fn: ({ signal, emit, context }) => {
-            const pending = context.get().pending;
-            if (!pending) {
-              emit(takeBackFailed.create({ message: "no invite to take back" }));
-              return;
-            }
-            return (async () => {
-              try {
-                const [err] = await port.takeBackOffer(pending.folderId, pending.memberKey);
-                if (signal.aborted) return;
-                if (!err) emit(inviteTakenBack.create({ gone: false }));
-                else if (isOfferGone(err)) emit(inviteTakenBack.create({ gone: true }));
-                else emit(takeBackFailed.create({ message: err.message || "unknown error" }));
-              } catch (e) {
-                if (signal.aborted) return;
-                emit(
-                  takeBackFailed.create({ message: e instanceof Error ? e.message : String(e) }),
-                );
+          })
+          /** The member is taken out of the album. */
+          .effect({
+            name: "removingMember",
+            sends: [removed, removeFailed],
+            fn: ({ signal, emit, context }) => {
+              const pending = context.get().pending;
+              if (!pending) {
+                emit(removeFailed.create({ message: "no member to remove" }));
+                return;
               }
-            })();
-          },
-        });
-        /** The invite is gone and the Invite card drops the friend's row; an invite that was already gone says nothing. */
-        m.on(takingBackInvite, {
-          event: inviteTakenBack,
-          to: [showingPeople],
-          handler: (e, opts) => {
-            const name = opts.context.get().pending?.name ?? "";
-            opts.context.set({ ...opts.context.get(), pending: null, error: null });
-            if (e.payload.gone) return { state: showingPeople };
-            return { state: showingPeople, emit: [inviteWithdrawn.create({ name })] };
-          },
-        });
-        /** Taking back failed: the Invite card says why and the friend stays invited. */
-        m.on(takingBackInvite, {
-          event: takeBackFailed,
-          to: [couldNotTakeBackInvite],
-          handler: (e, opts) => {
-            opts.context.set({ ...opts.context.get(), pending: null, error: e.payload.message });
-            return { state: couldNotTakeBackInvite };
-          },
-        });
-        /** The person asks for the invite QR code while a member is being removed; it stays up until the sheet closes. */
-        m.on(removingMember, {
-          event: showQr,
-          handler: (_e, opts) => {
-            opts.context.set({ ...opts.context.get(), qrShown: true });
-            return {};
-          },
-        });
-        /** The person asks for the invite QR code while a Viewer is being let add photos; it stays up until the sheet closes. */
-        m.on(lettingViewerAddPhotos, {
-          event: showQr,
-          handler: (_e, opts) => {
-            opts.context.set({ ...opts.context.get(), qrShown: true });
-            return {};
-          },
-        });
-        /** The person asks for the invite QR code while a Collaborator is being made a Viewer; it stays up until the sheet closes. */
-        m.on(makingViewer, {
-          event: showQr,
-          handler: (_e, opts) => {
-            opts.context.set({ ...opts.context.get(), qrShown: true });
-            return {};
-          },
-        });
-        /** The Collaborator is made a Viewer. */
-        m.effect(makingViewer, {
-          name: "makingViewer",
-          sends: [madeViewer, makeViewerFailed],
-          fn: ({ signal, emit, context }) => {
-            const pending = context.get().pending;
-            if (!pending) {
-              emit(makeViewerFailed.create({ message: "no member to update" }));
-              return;
-            }
-            return runInvoke(
-              signal,
-              () => port.makeViewer(pending.folderId, pending.memberKey),
-              () => emit(madeViewer.create()),
-              (message) => emit(makeViewerFailed.create({ message })),
-            );
-          },
-        });
-        /** The Collaborator is a Viewer and the sheet shows the updated row. */
-        m.on(makingViewer, {
-          event: madeViewer,
-          to: [showingPeople],
-          handler: (_e, opts) => {
-            const memberKey = opts.context.get().pending?.memberKey ?? "";
-            opts.context.set({ ...opts.context.get(), pending: null, error: null });
-            return { state: showingPeople, emit: [memberMadeViewer.create({ memberKey })] };
-          },
-        });
-        /** Saving failed: the sheet stays open and says why, and the person stays a Collaborator. */
-        m.on(makingViewer, {
-          event: makeViewerFailed,
-          to: [couldNotMakeViewer],
-          handler: (e, opts) => {
-            opts.context.set({ ...opts.context.get(), pending: null, error: e.payload.message });
-            return { state: couldNotMakeViewer };
-          },
-        });
-        /** The Viewer is made a Collaborator. */
-        m.effect(lettingViewerAddPhotos, {
-          name: "lettingViewerAddPhotos",
-          sends: [viewerCanAddPhotos, letViewerAddFailed],
-          fn: ({ signal, emit, context }) => {
-            const pending = context.get().pending;
-            if (!pending) {
-              emit(letViewerAddFailed.create({ message: "no member to update" }));
-              return;
-            }
-            return (async () => {
-              try {
-                const [err] = await port.makeMember(pending.folderId, pending.memberKey);
-                if (signal.aborted) return;
-                if (!err || isAlreadyEnrolled(err)) emit(viewerCanAddPhotos.create());
-                else emit(letViewerAddFailed.create({ message: err.message || "unknown error" }));
-              } catch (e) {
-                if (signal.aborted) return;
-                emit(
-                  letViewerAddFailed.create({
-                    message: e instanceof Error ? e.message : String(e),
-                  }),
-                );
-              }
-            })();
-          },
-        });
-        /** The Viewer can add photos. The open sheet shows the updated list; a closed one stays closed. */
-        m.on(lettingViewerAddPhotos, {
-          event: viewerCanAddPhotos,
-          to: [showingPeople, peopleSheetClosed],
-          handler: (_e, opts) => {
-            const pending = opts.context.get().pending;
-            opts.context.set({ ...opts.context.get(), pending: null, error: null });
-            return {
-              state: pending?.closedSheet ? peopleSheetClosed : showingPeople,
-              emit: [viewerLetAddPhotos.create({ name: pending?.name ?? "" })],
-            };
-          },
-        });
-        /** Saving failed and the person stays a Viewer. The open sheet says why; from the album page, with the sheet closed, the view is told. */
-        m.on(lettingViewerAddPhotos, {
-          event: letViewerAddFailed,
-          to: [couldNotLetViewerAddPhotos, peopleSheetClosed],
-          handler: (e, opts) => {
-            const pending = opts.context.get().pending;
-            if (pending?.closedSheet) {
+              return runInvoke(
+                signal,
+                () => port.removeMember(pending.folderId, pending.memberKey),
+                () => emit(removed.create()),
+                (message) => emit(removeFailed.create({ message })),
+              );
+            },
+          })
+          /** The member is gone and the sheet shows the updated list. */
+          .on(removed, {
+            to: [showingPeople],
+            handler: (_e, opts) => {
+              const pending = opts.context.get().pending;
               opts.context.set({ ...opts.context.get(), pending: null, error: null });
-              const { folderId, name = "" } = pending;
+              if (!pending) return { state: showingPeople };
               return {
-                state: peopleSheetClosed,
-                emit: [albumPageLetFailed.create({ folderId, name })],
+                state: showingPeople,
+                emit: [memberRemoved.create({ memberKey: pending.memberKey })],
               };
-            }
-            opts.context.set({ ...opts.context.get(), pending: null, error: e.payload.message });
-            return { state: couldNotLetViewerAddPhotos };
-          },
-        });
-        /** The member is taken out of the album. */
-        m.effect(removingMember, {
-          name: "removingMember",
-          sends: [removed, removeFailed],
-          fn: ({ signal, emit, context }) => {
-            const pending = context.get().pending;
-            if (!pending) {
-              emit(removeFailed.create({ message: "no member to remove" }));
-              return;
-            }
-            return runInvoke(
-              signal,
-              () => port.removeMember(pending.folderId, pending.memberKey),
-              () => emit(removed.create()),
-              (message) => emit(removeFailed.create({ message })),
-            );
-          },
-        });
-        /** The member is gone and the sheet shows the updated list. */
-        m.on(removingMember, {
-          event: removed,
-          to: [showingPeople],
-          handler: (_e, opts) => {
-            const pending = opts.context.get().pending;
-            opts.context.set({ ...opts.context.get(), pending: null, error: null });
-            if (!pending) return { state: showingPeople };
-            return {
-              state: showingPeople,
-              emit: [memberRemoved.create({ memberKey: pending.memberKey })],
-            };
-          },
-        });
-        /** Removing failed: the sheet stays open and tells the person what went wrong, and the member stays in the album. */
-        m.on(removingMember, {
-          event: removeFailed,
-          to: [couldNotRemoveMember],
-          handler: (e, opts) => {
-            opts.context.set({ ...opts.context.get(), pending: null, error: e.payload.message });
-            return { state: couldNotRemoveMember };
-          },
-        });
+            },
+          })
+          /** Removing failed: the sheet stays open and tells the person what went wrong, and the member stays in the album. */
+          .on(removeFailed, {
+            to: [couldNotRemoveMember],
+            handler: (e, opts) => {
+              opts.context.set({ ...opts.context.get(), pending: null, error: e.payload.message });
+              return { state: couldNotRemoveMember };
+            },
+          });
+        m.state(lettingViewerAddPhotos)
+          /** The person asks for the invite QR code while a Viewer is being let add photos; it stays up until the sheet closes. */
+          .on(showQr, {
+            handler: (_e, opts) => {
+              opts.context.set({ ...opts.context.get(), qrShown: true });
+              return {};
+            },
+          })
+          /** The Viewer is made a Collaborator. */
+          .effect({
+            name: "lettingViewerAddPhotos",
+            sends: [viewerCanAddPhotos, letViewerAddFailed],
+            fn: ({ signal, emit, context }) => {
+              const pending = context.get().pending;
+              if (!pending) {
+                emit(letViewerAddFailed.create({ message: "no member to update" }));
+                return;
+              }
+              return (async () => {
+                try {
+                  const [err] = await port.makeMember(pending.folderId, pending.memberKey);
+                  if (signal.aborted) return;
+                  if (!err || isAlreadyEnrolled(err)) emit(viewerCanAddPhotos.create());
+                  else emit(letViewerAddFailed.create({ message: err.message || "unknown error" }));
+                } catch (e) {
+                  if (signal.aborted) return;
+                  emit(
+                    letViewerAddFailed.create({
+                      message: e instanceof Error ? e.message : String(e),
+                    }),
+                  );
+                }
+              })();
+            },
+          })
+          /** The Viewer can add photos. The open sheet shows the updated list; a closed one stays closed. */
+          .on(viewerCanAddPhotos, {
+            to: [showingPeople, peopleSheetClosed],
+            handler: (_e, opts) => {
+              const pending = opts.context.get().pending;
+              opts.context.set({ ...opts.context.get(), pending: null, error: null });
+              return {
+                state: pending?.closedSheet ? peopleSheetClosed : showingPeople,
+                emit: [viewerLetAddPhotos.create({ name: pending?.name ?? "" })],
+              };
+            },
+          })
+          /** Saving failed and the person stays a Viewer. The open sheet says why; from the album page, with the sheet closed, the view is told. */
+          .on(letViewerAddFailed, {
+            to: [couldNotLetViewerAddPhotos, peopleSheetClosed],
+            handler: (e, opts) => {
+              const pending = opts.context.get().pending;
+              if (pending?.closedSheet) {
+                opts.context.set({ ...opts.context.get(), pending: null, error: null });
+                const { folderId, name = "" } = pending;
+                return {
+                  state: peopleSheetClosed,
+                  emit: [albumPageLetFailed.create({ folderId, name })],
+                };
+              }
+              opts.context.set({ ...opts.context.get(), pending: null, error: e.payload.message });
+              return { state: couldNotLetViewerAddPhotos };
+            },
+          });
+        m.state(makingViewer)
+          /** The person asks for the invite QR code while a Collaborator is being made a Viewer; it stays up until the sheet closes. */
+          .on(showQr, {
+            handler: (_e, opts) => {
+              opts.context.set({ ...opts.context.get(), qrShown: true });
+              return {};
+            },
+          })
+          /** The Collaborator is made a Viewer. */
+          .effect({
+            name: "makingViewer",
+            sends: [madeViewer, makeViewerFailed],
+            fn: ({ signal, emit, context }) => {
+              const pending = context.get().pending;
+              if (!pending) {
+                emit(makeViewerFailed.create({ message: "no member to update" }));
+                return;
+              }
+              return runInvoke(
+                signal,
+                () => port.makeViewer(pending.folderId, pending.memberKey),
+                () => emit(madeViewer.create()),
+                (message) => emit(makeViewerFailed.create({ message })),
+              );
+            },
+          })
+          /** The Collaborator is a Viewer and the sheet shows the updated row. */
+          .on(madeViewer, {
+            to: [showingPeople],
+            handler: (_e, opts) => {
+              const memberKey = opts.context.get().pending?.memberKey ?? "";
+              opts.context.set({ ...opts.context.get(), pending: null, error: null });
+              return { state: showingPeople, emit: [memberMadeViewer.create({ memberKey })] };
+            },
+          })
+          /** Saving failed: the sheet stays open and says why, and the person stays a Collaborator. */
+          .on(makeViewerFailed, {
+            to: [couldNotMakeViewer],
+            handler: (e, opts) => {
+              opts.context.set({ ...opts.context.get(), pending: null, error: e.payload.message });
+              return { state: couldNotMakeViewer };
+            },
+          });
       },
     });
   },
