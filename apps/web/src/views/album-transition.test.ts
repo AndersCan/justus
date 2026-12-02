@@ -246,3 +246,50 @@ test("a close started during the open keeps the page marked when the open is ski
   expect(document.documentElement.hasAttribute("data-vt-photo")).toBe(false);
   expect(document.querySelectorAll("[data-photo-tile][data-vt]")).toHaveLength(0);
 });
+
+describe("Members from a scrolled album page", () => {
+  /** Records window.scrollTo calls; restores the real one when `run` returns. */
+  function recordScroll(run: () => void): number[][] {
+    const calls: number[][] = [];
+    const real = Object.getOwnPropertyDescriptor(window, "scrollTo");
+    Object.defineProperty(window, "scrollTo", {
+      value: (...args: number[]) => calls.push(args),
+      configurable: true,
+    });
+    try {
+      run();
+    } finally {
+      if (real) Object.defineProperty(window, "scrollTo", real);
+    }
+    return calls;
+  }
+
+  test("opens at the top, not at the album's scroll", () => {
+    reduceMotion(false);
+    Object.defineProperty(window, "scrollY", { value: 132, configurable: true });
+    const members: AppPage = { route: "album", params: { id: "a1" } };
+    let applied = 0;
+    const scrolls = recordScroll(() =>
+      albumSwap(page, members, () => {
+        applied += 1;
+      }),
+    );
+    expect(applied).toBe(1);
+    expect(scrolls).toEqual([[0, 0]]);
+  });
+
+  test("other page moves keep the scroll", () => {
+    reduceMotion(false);
+    const members: AppPage = { route: "album", params: { id: "a1" } };
+    let applied = 0;
+    function apply() {
+      applied += 1;
+    }
+    const scrolls = recordScroll(() => {
+      albumSwap(members, page, apply);
+      albumSwap(grid, members, apply);
+    });
+    expect(applied).toBe(2);
+    expect(scrolls).toEqual([]);
+  });
+});

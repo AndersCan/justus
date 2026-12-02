@@ -8,12 +8,6 @@ appId: no.cankode.justus
 - tapOn:
     text: ${MEMBERS}
     waitToSettleTimeoutMs: 500
-# The Members page can reopen scrolled down from step 10, which takes its header and More options off screen.
-- scrollUntilVisible:
-    element:
-      text: ${MORE}
-    direction: UP
-    timeout: 20000
 - tapOn:
     text: ${MORE}
     waitToSettleTimeoutMs: 500
