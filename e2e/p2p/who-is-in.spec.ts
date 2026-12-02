@@ -23,7 +23,7 @@ test.afterEach(() => resumeAll());
 test("Ben's invite to Trip reads who is already in, Ada's sheet says so, and Ben joins", async ({
   instancePages,
 }) => {
-  test.setTimeout(300_000);
+  test.setTimeout(420_000);
   const [a, b, c] = instancePages;
   const run = Date.now().toString(36);
   const ben = "Ben";
@@ -92,6 +92,52 @@ test("Ben's invite to Trip reads who is already in, Ada's sheet says so, and Ben
   );
   await row.getByRole("button", { name: words("albums.join_2") }).click();
   await expect(b, "Ben lands in Trip").toHaveURL(/\/albums\/[^/]+$/, { timeout: 60_000 });
+
+  // Ada invites Ben to Winter and he declines.
+  const winter = `Winter ${run}`;
+  await createAlbum(a, winter, `winter-${run}.png`, 94);
+  await a.getByRole("link", { name: new RegExp(`^${words("gallery.invite_members")}`) }).click();
+  async function addBen() {
+    await a.getByRole("button", { name: words("invite.add_a_friend") }).click();
+    await a.getByRole("dialog").getByRole("checkbox", { name: ben }).check();
+    await a
+      .getByRole("button", {
+        name: words("add_friend_sheet.add_as_viewers", { names: ben }),
+        exact: true,
+      })
+      .click();
+  }
+  await addBen();
+  await b.goto("/sharing");
+  const offered = b.locator('li[data-motion-key^="invite:"]').filter({ hasText: winter });
+  const decline = offered.getByRole("button", {
+    name: words("albums.decline_invite_label", { owner: "Ada", albumName: winter }),
+    exact: true,
+  });
+  await expect(decline, "Ada's invite travels to Ben").toBeVisible({ timeout: 60_000 });
+  await decline.click();
+  await expect(offered, "the row goes").toHaveCount(0);
+
+  const declined = a.locator("[data-declined-friend]");
+  await expect(declined, "Ben's No travels to Ada").toContainText(
+    words("member.declined_your_invite"),
+    { timeout: 60_000 },
+  );
+  await declined
+    .getByRole("button", { name: words("invite.clear_name_s_declined_invite", { name: ben }) })
+    .click();
+  await expect(declined, "Clear takes the row away").toHaveCount(0);
+
+  // Invited again, Ben gets the row back; Ada takes it back so no invite is left behind.
+  await addBen();
+  await expect(decline, "the new invite travels to Ben").toBeVisible({ timeout: 60_000 });
+  await expect(offered.getByRole("button", { name: words("albums.join_2") })).toBeVisible();
+  const takeBack = a.getByRole("button", {
+    name: words("invite.take_back_name_s_invite", { name: ben }),
+    exact: true,
+  });
+  await takeBack.click();
+  await expect(offered, "the take back travels to Ben").toHaveCount(0, { timeout: 60_000 });
 });
 
 test("Ada reads what comes next once she sends the link, and the album page says who is in Summer on both phones", async ({

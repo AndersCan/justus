@@ -4,6 +4,7 @@ import { render } from "lit-html";
 import type { FolderSummary } from "@justus/core";
 import { copy } from "../copy/copy";
 import { linkEndText } from "../utils/time";
+import { gateway } from "../gateway";
 import { inviteLink, inviteLinkActor, inviteLinkViewOf } from "../machines/sharing/invite-link";
 import {
   checkCodeLine,
@@ -20,6 +21,7 @@ vi.mock("../gateway", () => ({
     friends: { list: async () => [null, { friends: [] }] },
     turnOffInvite: vi.fn(() => new Promise(() => {})),
     saveInviteLink: vi.fn(async () => [null, { ok: true }]),
+    clearDeclinedFriend: vi.fn(async () => [null, { ok: true }]),
   },
 }));
 
@@ -339,6 +341,7 @@ describe("waiting invites line", () => {
 });
 
 describe("invited friends list", () => {
+  afterEach(() => document.body.replaceChildren());
   const takeBack = vi.hoisted(() => vi.fn());
   vi.mock("../machines/people-machine", async (orig) => ({
     ...(await orig<object>()),
@@ -438,6 +441,89 @@ describe("invited friends list", () => {
     });
     button(host)?.click();
     expect(takeBack).toHaveBeenCalledWith("f1", "k", "Kari");
+  });
+
+  const mountDeclined = (
+    declinedFriends: string[],
+    options: { friends?: Record<string, string>; members?: string[] } = {},
+  ) => {
+    const host = document.createElement("div");
+    document.body.append(host);
+    const declinedFolder: FolderSummary = { ...folder("creator"), declinedFriends };
+    render(
+      invitePanel(
+        declinedFolder,
+        "Nils",
+        "Nils",
+        false,
+        () => {},
+        options.members ?? [],
+        options.friends ?? {},
+        true,
+      ),
+      host,
+    );
+    return host;
+  };
+
+  test("a friend who declined has a row saying so and a Clear button, under the heading", () => {
+    const host = mountDeclined(["k"], { friends: { k: "Kari" } });
+    expect(host.textContent).toContain("Invited, not in yet");
+    const row = host.querySelector('[data-declined-friend="k"]');
+    expect(row?.textContent).toContain("Kari");
+    expect(row?.textContent).toContain("Declined your invite");
+    expect(button(host)?.textContent?.trim()).toBe("Clear");
+    expect(button(host)?.getAttribute("aria-label")).toBe("Clear Kari's declined invite");
+    expect(button(host)?.disabled).toBe(false);
+  });
+
+  test("friends who have not joined are listed before those who declined", () => {
+    const host = document.createElement("div");
+    const both: FolderSummary = {
+      ...folder("creator"),
+      invitedFriends: [{ identity: "k", role: "reader" }],
+      declinedFriends: ["o"],
+    };
+    render(
+      invitePanel(both, "Nils", "Nils", false, () => {}, [], { k: "Kari", o: "Ole" }),
+      host,
+    );
+    const names = [...host.querySelectorAll("li .font-semibold")].map((name) => name.textContent);
+    expect(names).toEqual(["Kari", "Ole"]);
+  });
+
+  test("a declined friend without a saved name is Someone you invited, and the button reads Clear", () => {
+    const host = mountDeclined(["k"]);
+    expect(host.textContent).toContain("Someone you invited");
+    expect(button(host)?.hasAttribute("aria-label")).toBe(false);
+  });
+
+  test("a declined friend who is now a member is not listed", () => {
+    const host = mountDeclined(["k"], { members: ["k"] });
+    expect(host.textContent).not.toContain("Invited, not in yet");
+    expect(host.querySelector("[data-declined-friend]")).toBeNull();
+  });
+
+  test("a declined friend is offered under Add a friend again", () => {
+    const host = mountDeclined(["k"], { friends: { k: "Kari" } });
+    expect(host.textContent).toContain("From your friends: Kari.");
+    expect(host.textContent).toContain("Add a friend");
+  });
+
+  test("Clear takes the friend off the declined list and leaves focus on the card heading", () => {
+    const host = mountDeclined(["k"]);
+    button(host)?.click();
+    expect(gateway.clearDeclinedFriend).toHaveBeenCalledWith("f1", "k");
+    expect(document.activeElement).toBe(host.querySelector("[data-invite-heading]"));
+    expect(document.activeElement?.getAttribute("tabindex")).toBe("-1");
+  });
+
+  test("a failed Take back still shows its alert once no row is left", () => {
+    const host = mountInvited("creator", [], { error: "boom" });
+    expect(host.querySelector('[role="alert"]')?.textContent).toContain(
+      "Couldn't take back the invite.",
+    );
+    expect(host.textContent).not.toContain("Invited, not in yet");
   });
 
   test("a failed Take back shows an alert in the card", () => {

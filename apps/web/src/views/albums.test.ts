@@ -28,6 +28,7 @@ const mock = vi.hoisted(() => ({
   requests: vi.fn(),
   status: vi.fn(),
   joinOffer: vi.fn(),
+  declineOffer: vi.fn(),
   createFolder: vi.fn(),
   leaveAlbum: vi.fn(),
   stayAdmin: vi.fn(),
@@ -47,6 +48,7 @@ vi.mock("../gateway", () => ({
     ask: mock.ask,
     linkTurnedOff: mock.linkTurnedOff,
     joinOffer: mock.joinOffer,
+    declineOffer: mock.declineOffer,
     createFolder: mock.createFolder,
     leaveAlbum: mock.leaveAlbum,
     stayAdmin: mock.stayAdmin,
@@ -109,6 +111,12 @@ async function load(
   await foldersActor.settled();
   await vi.waitFor(() => expect(foldersActor.snapshot().context.asks).toEqual(asks));
   await vi.waitFor(() => expect(foldersActor.snapshot().context.offers).toEqual(offers));
+}
+
+/** An earlier Join may still be waiting for its answer: end it. */
+async function endAnyJoin() {
+  friendOffer.askAnswered(offer.code, "accepted", "f0");
+  await friendOfferActor.settled();
 }
 
 const rows = (host: HTMLElement) => [
@@ -641,6 +649,41 @@ describe("friend invites", () => {
     expect(rows(host)).toHaveLength(1);
   });
 
+  test("an invite row has Join, then a grey Decline that names the saved friend and the album", async () => {
+    await endAnyJoin();
+    await friendsActor.settled();
+    friends.open({ identity: "nils-id", ownName: "Nils" });
+    friends.add();
+    friends.type("Nils H");
+    friends.save();
+    await vi.waitFor(() =>
+      expect(friendsActor.snapshot().context.friends["nils-id"]).toBe("Nils H"),
+    );
+    const host = document.createElement("div");
+    render(albumsPanel(), host);
+    await load([], [], [offer]);
+    const buttons = [...host.querySelectorAll("li button")];
+    expect(buttons.map((button) => button.textContent?.trim())).toEqual(["Join", "Decline"]);
+    expect(buttons[1]?.getAttribute("aria-label")).toBe("Decline Nils H's invite to Lisbon trip");
+    expect(buttons[1]?.className).toBe("ui-btn-ghost");
+    expect(buttons[1]?.hasAttribute("disabled")).toBe(false);
+    friends.remove("nils-id");
+  });
+
+  test("Decline tells the backend at once and leaves focus on the list", async () => {
+    await endAnyJoin();
+    mock.declineOffer.mockResolvedValue([null, { ok: true }]);
+    const host = document.createElement("div");
+    document.body.append(host);
+    render(albumsPanel(), host);
+    await load([], [], [offer]);
+    host.querySelectorAll<HTMLButtonElement>("li button")[1]?.click();
+    expect(mock.declineOffer).toHaveBeenCalledWith("o1", "nils-id");
+    expect(document.activeElement).toBe(host.querySelector("[data-albums-list]"));
+    expect(document.activeElement?.getAttribute("tabindex")).toBe("-1");
+    host.remove();
+  });
+
   test("Join asks the backend and the row shows Joining", async () => {
     mock.joinOffer.mockReturnValue(new Promise(() => {}));
     const host = document.createElement("div");
@@ -650,7 +693,8 @@ describe("friend invites", () => {
     await vi.waitFor(() => expect(friendOfferActor.snapshot().path[0]).toBe("joiningFriendsAlbum"));
     expect(mock.joinOffer).toHaveBeenCalledWith("o1", "nils-id");
     await vi.waitFor(() => expect(host.textContent).toContain("Joining “Lisbon trip”..."));
-    expect(host.querySelector("button")?.hasAttribute("disabled")).toBe(true);
+    const buttons = [...host.querySelectorAll("li button")];
+    expect(buttons.map((button) => button.hasAttribute("disabled"))).toEqual([true, true]);
   });
 
   test("an accepted answer opens the album", async () => {

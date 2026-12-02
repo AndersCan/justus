@@ -1,4 +1,4 @@
-import { html } from "lit-html";
+import { html, nothing } from "lit-html";
 import { live } from "lit-html/directives/live.js";
 import { repeat } from "lit-html/directives/repeat.js";
 import type { FolderSummary, InvitedFriend, InviteLinkSummary, SyncStatus } from "@justus/core";
@@ -365,7 +365,35 @@ export function waitingLine(waitingFor: string[] | undefined): string | null {
   return copy("invite.waiting_for_friends");
 }
 
-/** The friends the Admin invited who are not in the album yet, each with a Take back button. An identity that already joined is left out. */
+interface DeclinedRowOptions {
+  folderId: string;
+  name: string | undefined;
+}
+
+/** One friend who declined, with Clear. The row leaves with its button, so focus moves to the card's heading. */
+function declinedRow(identity: string, options: DeclinedRowOptions) {
+  const { folderId, name } = options;
+  const shown = name ?? t("invite.someone_you_invited");
+  const label = name ? copy("invite.clear_name_s_declined_invite", { name }) : nothing;
+  function clear() {
+    document.querySelector<HTMLElement>("[data-invite-heading]")?.focus();
+    void gateway.clearDeclinedFriend(folderId, identity);
+  }
+  return html`<li
+    class="flex items-center justify-between gap-2 py-2"
+    data-declined-friend=${identity}
+  >
+    <span class="min-w-0 text-sm text-fg">
+      <span class="font-semibold">${shown}</span>
+      <span class="block text-xs text-muted">${t("member.declined_your_invite")}</span>
+    </span>
+    <button class="ui-btn-ghost shrink-0" aria-label=${label} @click=${clear}>
+      ${t("invite.clear")}
+    </button>
+  </li>`;
+}
+
+/** The friends the Admin invited who are not in the album: those who have not joined, each with Take back, then those who declined, each with Clear. An identity that already joined is left out. */
 function invitedList(
   folder: FolderSummary,
   memberIdentities: string[],
@@ -376,11 +404,18 @@ function invitedList(
   const invited = (folder.invitedFriends ?? []).filter(
     (f: InvitedFriend) => !memberIdentities.includes(f.identity),
   );
-  if (invited.length === 0 && !takeBackError) return null;
+  const declined = (folder.declinedFriends ?? []).filter(
+    (identity) => !memberIdentities.includes(identity),
+  );
+  const empty = invited.length === 0 && declined.length === 0;
+  if (empty && !takeBackError) return nothing;
+  const declinedRows = declined.map((identity) =>
+    declinedRow(identity, { folderId: folder.id, name: friends[identity] }),
+  );
   return html`<div class="mt-4">
     ${
-      invited.length === 0
-        ? null
+      empty
+        ? nothing
         : html`<h3 class="ui-label mb-1">${t("invite.invited_not_in_yet")}</h3>
             <ul class="divide-y divide-line">
               ${invited.map((f) => {
@@ -410,6 +445,7 @@ function invitedList(
                   </button>
                 </li>`;
               })}
+              ${declinedRows}
             </ul>`
     }
     ${
@@ -546,7 +582,9 @@ function invitePanelBody(
   const hasLive = liveLinks.length > 0;
   return html`
     <section class="ui-card p-5">
-      <h2 class="ui-label mb-1">${t("invite.invite_people")}</h2>
+      <h2 class="ui-label ui-focus mb-1" data-invite-heading tabindex="-1">
+        ${t("invite.invite_people")}
+      </h2>
       ${
         replaced
           ? html`<p class="mb-4 text-sm text-fg">
