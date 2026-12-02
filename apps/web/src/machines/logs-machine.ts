@@ -50,74 +50,68 @@ export const logsMachine = machine("logs", {
         updatedAt: undefined,
       } as LogsContext,
       setup: (m) => {
-        /** A fetch is in flight. */
-        m.onAny({
-          event: loadingStarted,
-          handler: (_e, opts) => {
-            opts.context.set({ ...opts.context.get(), loading: true });
-            return {};
-          },
-        });
-        /** Fresh entries replace the old ones (lines already held keep their objects) and any error is cleared. */
-        m.onAny({
-          event: loaded,
-          handler: (e, opts) => {
-            const c = opts.context.get();
-            opts.context.set({
-              ...c,
-              loading: false,
-              error: undefined,
-              entries: keepSeenEntries(c.entries, e.payload.entries),
-              updatedAt: e.payload.at,
-            });
-            return {};
-          },
-        });
-        /** The fetch failed: the old entries stay and the error is shown. */
-        m.onAny({
-          event: loadFailed,
-          handler: (e, opts) => {
-            opts.context.set({ ...opts.context.get(), loading: false, error: e.payload.message });
-            return {};
-          },
-        });
-        /** The severity filter changes. */
-        m.onAny({
-          event: levelChosen,
-          handler: (e, opts) => {
-            opts.context.set({ ...opts.context.get(), level: e.payload.level });
-            return {};
-          },
-        });
-        /** A source filter is added or removed. */
-        m.onAny({
-          event: sourceToggled,
-          handler: (e, opts) => {
-            const c = opts.context.get();
-            const { source } = e.payload;
-            const next = c.sources.includes(source)
-              ? c.sources.filter((s) => s !== source)
-              : [...c.sources, source];
-            opts.context.set({ ...c, sources: next });
-            return {};
-          },
-        });
-        /** Polling pauses or resumes. */
-        m.onAny({
-          event: paused,
-          handler: (e, opts) => {
-            opts.context.set({ ...opts.context.get(), paused: e.payload.paused });
-            return {};
-          },
-        });
-        /** The buffer was cleared on the device. */
-        m.onAny({
-          event: cleared,
-          handler: (e, opts) => {
-            opts.context.set({ ...opts.context.get(), entries: [], updatedAt: e.payload.at });
-            return {};
-          },
-        });
+        m.any()
+          /** A fetch is in flight. */
+          .on(loadingStarted, {
+            handler: (_e, opts) => {
+              opts.context.set({ ...opts.context.get(), loading: true });
+              return {};
+            },
+          })
+          /** Fresh entries replace the old ones (lines already held keep their objects) and any error is cleared. */
+          .on(loaded, {
+            handler: (e, opts) => {
+              const c = opts.context.get();
+              opts.context.set({
+                ...c,
+                loading: false,
+                error: undefined,
+                entries: keepSeenEntries(c.entries, e.payload.entries),
+                updatedAt: e.payload.at,
+              });
+              return {};
+            },
+          })
+          /** The fetch failed: the old entries stay and the error is shown. */
+          .on(loadFailed, {
+            handler: (e, opts) => {
+              opts.context.set({ ...opts.context.get(), loading: false, error: e.payload.message });
+              return {};
+            },
+          })
+          /** The severity filter changes. */
+          .on(levelChosen, {
+            handler: (e, opts) => {
+              opts.context.set({ ...opts.context.get(), level: e.payload.level });
+              return {};
+            },
+          })
+          /** A source filter is added or removed. */
+          .on(sourceToggled, {
+            handler: (e, opts) => {
+              const c = opts.context.get();
+              const { source } = e.payload;
+              const next = c.sources.includes(source)
+                ? c.sources.filter((s) => s !== source)
+                : [...c.sources, source];
+              opts.context.set({ ...c, sources: next });
+              return {};
+            },
+          })
+          /** Polling pauses or resumes. */
+          .on(paused, {
+            handler: (e, opts) => {
+              opts.context.set({ ...opts.context.get(), paused: e.payload.paused });
+              return {};
+            },
+          })
+          /** The buffer was cleared on the device. */
+          .on(cleared, {
+            handler: (e, opts) => {
+              opts.context.set({ ...opts.context.get(), entries: [], updatedAt: e.payload.at });
+              return {};
+            },
+          });
       },
     });
   },

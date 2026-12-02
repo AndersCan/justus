@@ -465,263 +465,272 @@ export const foldersMachine = machine("folders", {
         ...noPending,
       } as FoldersContext,
       setup: (m) => {
-        /** The backend reports this device's name: it becomes the name shown, in any state. */
-        m.onAny({
-          event: nameSeen,
-          handler: (e, opts) => {
-            opts.context.set({ ...opts.context.get(), userName: e.payload.name });
-            return {};
-          },
-        });
-        /** Dismissing the line about a left album works in any state and changes no state. */
-        m.onAny({
-          event: dismissYouLeft,
-          handler: (_e, opts) => {
-            opts.context.set({ ...opts.context.get(), youLeft: undefined });
-            return {};
-          },
-        });
-        /** First load of albums starts and any error is cleared. */
-        m.on(albumsNotLoaded, {
-          event: refresh,
-          to: [loadingAlbums],
-          handler: (_e, opts) => {
-            opts.context.set({ ...opts.context.get(), error: null });
-            return { state: loadingAlbums };
-          },
-        });
-        for (const at of settledStates) {
-          /** Refreshing the albums starts a reload and clears any error. */
-          m.on(at, {
-            event: refresh,
+        m.any()
+          /** The backend reports this device's name: it becomes the name shown, in any state. */
+          .on(nameSeen, {
+            handler: (e, opts) => {
+              opts.context.set({ ...opts.context.get(), userName: e.payload.name });
+              return {};
+            },
+          })
+          /** Dismissing the line about a left album works in any state and changes no state. */
+          .on(dismissYouLeft, {
+            handler: (_e, opts) => {
+              opts.context.set({ ...opts.context.get(), youLeft: undefined });
+              return {};
+            },
+          });
+        m.state(albumsNotLoaded)
+          /** First load of albums starts and any error is cleared. */
+          .on(refresh, {
             to: [loadingAlbums],
             handler: (_e, opts) => {
               opts.context.set({ ...opts.context.get(), error: null });
               return { state: loadingAlbums };
             },
           });
-        }
-        /** After an error, refreshing starts a reload and clears the error. */
-        m.on(couldNotLoadAlbums, {
-          event: refresh,
-          to: [loadingAlbums],
-          handler: (_e, opts) => {
-            opts.context.set({ ...opts.context.get(), error: null });
-            return { state: loadingAlbums };
-          },
-        });
-        /** Try again after an error reloads the albums. */
-        m.on(couldNotLoadAlbums, {
-          event: retry,
-          to: [loadingAlbums],
-          handler: (_e, opts) => {
-            opts.context.set({ ...opts.context.get(), error: null });
-            return { state: loadingAlbums };
-          },
-        });
-
-        /** The albums are fetched from the app's storage. */
-        m.effect(loadingAlbums, {
-          name: "loadingAlbums",
-          sends: [loaded, loadFailed],
-          fn: ({ signal, emit }) => {
-            return runInvoke(
-              signal,
-              () => port.folders(),
-              (result) => {
-                const r = result as {
-                  folders?: FolderSummary[];
-                  activeFolderId?: string;
-                  asks?: AskSummary[];
-                  offers?: OfferSummary[];
-                  archived?: FolderSummary[];
-                  deleted?: DeletedAlbum[];
-                } | null;
-                // `activeFolderId` may legitimately be null (a fresh device with no
-                // folder chosen yet) — only a missing folder list is a real load
-                // failure. Treating null as an error wedged first-run users on the
-                // error screen instead of the empty gallery.
-                if (!r?.folders) {
-                  emit(loadFailed.create({ message: "albums returned no data" }));
-                  return;
-                }
-                emit(
-                  loaded.create({
-                    folders: r.folders,
-                    asks: r.asks ?? [],
-                    offers: r.offers ?? [],
-                    activeId: r.activeFolderId ?? null,
-                    archived: r.archived ?? [],
-                    deleted: r.deleted ?? [],
-                  }),
-                );
+        for (const at of settledStates) {
+          m.state(at)
+            /** Refreshing the albums starts a reload and clears any error. */
+            .on(refresh, {
+              to: [loadingAlbums],
+              handler: (_e, opts) => {
+                opts.context.set({ ...opts.context.get(), error: null });
+                return { state: loadingAlbums };
               },
-              (message) => emit(loadFailed.create({ message })),
-            );
-          },
-        });
-        /** The albums are listed and the active album is marked; an empty first-run device with no album chosen is fine. */
-        m.on(loadingAlbums, {
-          event: loaded,
-          to: [showingAlbums, couldNotSaveName],
-          handler: (e, opts) => {
-            const before = opts.context.get();
-            const nameFailed = before.reloadAfterName && before.error !== null;
-            opts.context.set({
-              ...before,
-              folders: e.payload.folders,
-              asks: e.payload.asks,
-              offers: e.payload.offers,
-              archived: e.payload.archived ?? [],
-              deleted: e.payload.deleted ?? [],
-              activeId: e.payload.activeId,
-              reloadAfterName: false,
-              error: nameFailed ? before.error : null,
             });
-            return { state: nameFailed ? couldNotSaveName : showingAlbums };
-          },
-        });
-        /** Loading failed: an error is shown with a way to try again. */
-        m.on(loadingAlbums, {
-          event: loadFailed,
-          to: [couldNotLoadAlbums],
-          handler: (e, opts) => {
-            opts.context.set({ ...opts.context.get(), error: e.payload.message });
-            return { state: couldNotLoadAlbums };
-          },
-        });
+        }
+        m.state(couldNotLoadAlbums)
+          /** After an error, refreshing starts a reload and clears the error. */
+          .on(refresh, {
+            to: [loadingAlbums],
+            handler: (_e, opts) => {
+              opts.context.set({ ...opts.context.get(), error: null });
+              return { state: loadingAlbums };
+            },
+          })
+          /** Try again after an error reloads the albums. */
+          .on(retry, {
+            to: [loadingAlbums],
+            handler: (_e, opts) => {
+              opts.context.set({ ...opts.context.get(), error: null });
+              return { state: loadingAlbums };
+            },
+          });
+        m.state(loadingAlbums)
+          /** The albums are fetched from the app's storage. */
+          .effect({
+            name: "loadingAlbums",
+            sends: [loaded, loadFailed],
+            fn: ({ signal, emit }) => {
+              return runInvoke(
+                signal,
+                () => port.folders(),
+                (result) => {
+                  const r = result as {
+                    folders?: FolderSummary[];
+                    activeFolderId?: string;
+                    asks?: AskSummary[];
+                    offers?: OfferSummary[];
+                    archived?: FolderSummary[];
+                    deleted?: DeletedAlbum[];
+                  } | null;
+                  // `activeFolderId` may legitimately be null (a fresh device with no
+                  // folder chosen yet) — only a missing folder list is a real load
+                  // failure. Treating null as an error wedged first-run users on the
+                  // error screen instead of the empty gallery.
+                  if (!r?.folders) {
+                    emit(loadFailed.create({ message: "albums returned no data" }));
+                    return;
+                  }
+                  emit(
+                    loaded.create({
+                      folders: r.folders,
+                      asks: r.asks ?? [],
+                      offers: r.offers ?? [],
+                      activeId: r.activeFolderId ?? null,
+                      archived: r.archived ?? [],
+                      deleted: r.deleted ?? [],
+                    }),
+                  );
+                },
+                (message) => emit(loadFailed.create({ message })),
+              );
+            },
+          })
+          /** The albums are listed and the active album is marked; an empty first-run device with no album chosen is fine. */
+          .on(loaded, {
+            to: [showingAlbums, couldNotSaveName],
+            handler: (e, opts) => {
+              const before = opts.context.get();
+              const nameFailed = before.reloadAfterName && before.error !== null;
+              opts.context.set({
+                ...before,
+                folders: e.payload.folders,
+                asks: e.payload.asks,
+                offers: e.payload.offers,
+                archived: e.payload.archived ?? [],
+                deleted: e.payload.deleted ?? [],
+                activeId: e.payload.activeId,
+                reloadAfterName: false,
+                error: nameFailed ? before.error : null,
+              });
+              return { state: nameFailed ? couldNotSaveName : showingAlbums };
+            },
+          })
+          /** Loading failed: an error is shown with a way to try again. */
+          .on(loadFailed, {
+            to: [couldNotLoadAlbums],
+            handler: (e, opts) => {
+              opts.context.set({ ...opts.context.get(), error: e.payload.message });
+              return { state: couldNotLoadAlbums };
+            },
+          });
 
         for (const at of settledStates) {
-          /** The person starts creating an album; the screen shows it is busy. */
-          m.on(at, {
-            event: createFolder,
-            to: [creatingAlbum],
+          m.state(at)
+            /** The person starts creating an album; the screen shows it is busy. */
+            .on(createFolder, {
+              to: [creatingAlbum],
+              handler: (e, opts) => {
+                opts.context.set({
+                  ...opts.context.get(),
+                  ...noPending,
+                  error: null,
+                  pendingCreate: e.payload.name,
+                });
+                return { state: creatingAlbum };
+              },
+            });
+        }
+        m.state(creatingAlbum)
+          /** The new album is created. */
+          .effect({
+            name: "creatingAlbum",
+            sends: [created, createFailed],
+            fn: ({ signal, emit, context }) => {
+              const name = context.get().pendingCreate;
+              if (!name) {
+                emit(createFailed.create({ message: "no album name" }));
+                return;
+              }
+              return runInvoke(
+                signal,
+                () => port.createFolder(name),
+                (result) =>
+                  result
+                    ? emit(created.create({ folder: (result as { folder: FolderSummary }).folder }))
+                    : emit(createFailed.create({ message: "create returned no album" })),
+                (message) => emit(createFailed.create({ message })),
+              );
+            },
+          })
+          /** The new album appears first in the list and is opened. */
+          .on(created, {
+            to: [showingAlbums],
+            handler: (e, opts) => {
+              const context = opts.context.get();
+              opts.context.set({
+                ...context,
+                ...noPending,
+                folders: [e.payload.folder, ...context.folders],
+                activeId: e.payload.folder.id,
+                error: null,
+              });
+              return { state: showingAlbums };
+            },
+          })
+          /** Creating failed: the list is unchanged and the person sees why. */
+          .on(createFailed, {
+            to: [couldNotCreateAlbum],
+            handler: (e, opts) => {
+              opts.context.set({ ...opts.context.get(), ...noPending, error: e.payload.message });
+              return { state: couldNotCreateAlbum };
+            },
+          });
+
+        for (const at of settledStates) {
+          m.state(at)
+            /** The person picks another album; the screen shows it is busy. */
+            .on(setActive, {
+              to: [openingAlbum],
+              handler: (e, opts) => {
+                opts.context.set({
+                  ...opts.context.get(),
+                  ...noPending,
+                  error: null,
+                  pendingActive: e.payload.folderId,
+                });
+                return { state: openingAlbum };
+              },
+            });
+        }
+        m.state(openingAlbum)
+          /** The chosen album is opened. */
+          .effect({
+            name: "openingAlbum",
+            sends: [switched, switchFailed],
+            fn: ({ signal, emit, context }) => {
+              const folderId = context.get().pendingActive;
+              if (!folderId) {
+                emit(switchFailed.create({ message: "no album to switch to" }));
+                return;
+              }
+              return runInvoke(
+                signal,
+                () => port.setActive(folderId),
+                (result) =>
+                  result
+                    ? emit(switched.create({ status: result as SyncStatus }))
+                    : emit(switchFailed.create({ message: "switch returned no status" })),
+                (message) => emit(switchFailed.create({ message })),
+              );
+            },
+          })
+          /** The picked album is now open and the sync status follows it. */
+          .on(switched, {
+            to: [showingAlbums],
             handler: (e, opts) => {
               opts.context.set({
                 ...opts.context.get(),
                 ...noPending,
+                activeId: e.payload.status.folder.id,
                 error: null,
-                pendingCreate: e.payload.name,
               });
-              return { state: creatingAlbum };
+              return {
+                state: showingAlbums,
+                emit: [statusSeen.create({ status: e.payload.status })],
+              };
             },
-          });
-        }
-        /** The new album is created. */
-        m.effect(creatingAlbum, {
-          name: "creatingAlbum",
-          sends: [created, createFailed],
-          fn: ({ signal, emit, context }) => {
-            const name = context.get().pendingCreate;
-            if (!name) {
-              emit(createFailed.create({ message: "no album name" }));
-              return;
-            }
-            return runInvoke(
-              signal,
-              () => port.createFolder(name),
-              (result) =>
-                result
-                  ? emit(created.create({ folder: (result as { folder: FolderSummary }).folder }))
-                  : emit(createFailed.create({ message: "create returned no album" })),
-              (message) => emit(createFailed.create({ message })),
-            );
-          },
-        });
-        /** The new album appears first in the list and is opened. */
-        m.on(creatingAlbum, {
-          event: created,
-          to: [showingAlbums],
-          handler: (e, opts) => {
-            const context = opts.context.get();
-            opts.context.set({
-              ...context,
-              ...noPending,
-              folders: [e.payload.folder, ...context.folders],
-              activeId: e.payload.folder.id,
-              error: null,
-            });
-            return { state: showingAlbums };
-          },
-        });
-        /** Creating failed: the list is unchanged and the person sees why. */
-        m.on(creatingAlbum, {
-          event: createFailed,
-          to: [couldNotCreateAlbum],
-          handler: (e, opts) => {
-            opts.context.set({ ...opts.context.get(), ...noPending, error: e.payload.message });
-            return { state: couldNotCreateAlbum };
-          },
-        });
-
-        for (const at of settledStates) {
-          /** The person picks another album; the screen shows it is busy. */
-          m.on(at, {
-            event: setActive,
-            to: [openingAlbum],
+          })
+          /** Opening the album failed: the previous album stays open and the person sees why. */
+          .on(switchFailed, {
+            to: [couldNotOpenAlbum],
             handler: (e, opts) => {
-              opts.context.set({
-                ...opts.context.get(),
-                ...noPending,
-                error: null,
-                pendingActive: e.payload.folderId,
-              });
-              return { state: openingAlbum };
+              opts.context.set({ ...opts.context.get(), ...noPending, error: e.payload.message });
+              return { state: couldNotOpenAlbum };
             },
           });
-        }
-        /** The chosen album is opened. */
-        m.effect(openingAlbum, {
-          name: "openingAlbum",
-          sends: [switched, switchFailed],
-          fn: ({ signal, emit, context }) => {
-            const folderId = context.get().pendingActive;
-            if (!folderId) {
-              emit(switchFailed.create({ message: "no album to switch to" }));
-              return;
-            }
-            return runInvoke(
-              signal,
-              () => port.setActive(folderId),
-              (result) =>
-                result
-                  ? emit(switched.create({ status: result as SyncStatus }))
-                  : emit(switchFailed.create({ message: "switch returned no status" })),
-              (message) => emit(switchFailed.create({ message })),
-            );
-          },
-        });
-        /** The picked album is now open and the sync status follows it. */
-        m.on(openingAlbum, {
-          event: switched,
-          to: [showingAlbums],
-          handler: (e, opts) => {
-            opts.context.set({
-              ...opts.context.get(),
-              ...noPending,
-              activeId: e.payload.status.folder.id,
-              error: null,
-            });
-            return {
-              state: showingAlbums,
-              emit: [statusSeen.create({ status: e.payload.status })],
-            };
-          },
-        });
-        /** Opening the album failed: the previous album stays open and the person sees why. */
-        m.on(openingAlbum, {
-          event: switchFailed,
-          to: [couldNotOpenAlbum],
-          handler: (e, opts) => {
-            opts.context.set({ ...opts.context.get(), ...noPending, error: e.payload.message });
-            return { state: couldNotOpenAlbum };
-          },
-        });
 
         for (const at of settledStates) {
-          /** The person starts changing their name; the screen shows it is busy. */
-          m.on(at, {
-            event: setName,
+          m.state(at)
+            /** The person starts changing their name; the screen shows it is busy. */
+            .on(setName, {
+              to: [savingName],
+              handler: (e, opts) => {
+                opts.context.set({
+                  ...opts.context.get(),
+                  ...noPending,
+                  error: null,
+                  pendingName: e.payload.name,
+                });
+                return { state: savingName };
+              },
+            });
+        }
+        m.state(loadingAlbums)
+          /** A Save pressed while the album list loads is kept; the list loads again once the name is saved. */
+          .on(setName, {
             to: [savingName],
             handler: (e, opts) => {
               opts.context.set({
@@ -729,275 +738,268 @@ export const foldersMachine = machine("folders", {
                 ...noPending,
                 error: null,
                 pendingName: e.payload.name,
+                reloadAfterName: true,
               });
               return { state: savingName };
             },
           });
-        }
-        /** A Save pressed while the album list loads is kept; the list loads again once the name is saved. */
-        m.on(loadingAlbums, {
-          event: setName,
-          to: [savingName],
-          handler: (e, opts) => {
-            opts.context.set({
-              ...opts.context.get(),
-              ...noPending,
-              error: null,
-              pendingName: e.payload.name,
-              reloadAfterName: true,
-            });
-            return { state: savingName };
-          },
-        });
-        /** The new name is saved. */
-        m.effect(savingName, {
-          name: "savingName",
-          sends: [nameSaved, renameFailed],
-          fn: ({ signal, emit, context }) => {
-            const name = context.get().pendingName;
-            if (!name) {
-              emit(renameFailed.create({ message: "no name given" }));
-              return;
-            }
-            return runInvoke(
-              signal,
-              () => port.setName(name),
-              (result) =>
-                result
-                  ? emit(
-                      nameSaved.create({
-                        name: (result as { name?: string } | null)?.name ?? name,
-                      }),
-                    )
-                  : emit(renameFailed.create({ message: "setName returned no data" })),
-              (message) => emit(renameFailed.create({ message })),
-            );
-          },
-        });
-        /** The new name is saved and shown everywhere. */
-        m.on(savingName, {
-          event: nameSaved,
-          to: [showingAlbums, loadingAlbums],
-          handler: (e, opts) => {
-            const reload = opts.context.get().reloadAfterName;
-            opts.context.set({
-              ...opts.context.get(),
-              ...noPending,
-              userName: e.payload.name,
-              error: null,
-            });
-            return {
-              state: reload ? loadingAlbums : showingAlbums,
-              emit: [renamed.create({ name: e.payload.name })],
-            };
-          },
-        });
-        /** Saving the name failed: the old name stays and the person sees why; a list load the Save interrupted runs again first. */
-        m.on(savingName, {
-          event: renameFailed,
-          to: [couldNotSaveName, loadingAlbums],
-          handler: (e, opts) => {
-            const reload = opts.context.get().reloadAfterName;
-            opts.context.set({
-              ...opts.context.get(),
-              ...noPending,
-              reloadAfterName: reload,
-              error: e.payload.message,
-            });
-            return { state: reload ? loadingAlbums : couldNotSaveName };
-          },
-        });
-
-        for (const at of actableStates) {
-          /** The person archives an album; the screen shows it is busy. */
-          m.on(at, {
-            event: archiveAlbum,
-            to: [archivingAlbum],
-            handler: startChange("archive", archivingAlbum),
-          });
-        }
-        /** The change is made, then the lists are loaded again so every list is current. */
-        m.effect(archivingAlbum, {
-          name: "archivingAlbum",
-          sends: [loaded, albumChangeFailed],
-          fn: (args) => runChange(port, args),
-        });
-        for (const at of actableStates) {
-          /** The person restores an archived album; the screen shows it is busy. */
-          m.on(at, {
-            event: restoreAlbum,
-            to: [restoringAlbum],
-            handler: startChange("restore", restoringAlbum),
-          });
-        }
-        /** The change is made, then the lists are loaded again so every list is current. */
-        m.effect(restoringAlbum, {
-          name: "restoringAlbum",
-          sends: [loaded, albumChangeFailed],
-          fn: (args) => runChange(port, args),
-        });
-        for (const at of actableStates) {
-          /** The person leaves an album; the screen shows it is busy. */
-          m.on(at, {
-            event: leaveAlbum,
-            to: [leavingAlbum],
-            handler: startChange("leave", leavingAlbum),
-          });
-        }
-        /** The change is made, then the lists are loaded again so every list is current. */
-        m.effect(leavingAlbum, {
-          name: "leavingAlbum",
-          sends: [loaded, albumChangeFailed],
-          fn: (args) => runChange(port, args),
-        });
-        for (const at of actableStates) {
-          /** The Admin hands the album to a Collaborator; the screen shows it is busy. */
-          m.on(at, {
-            event: handOverAlbum,
-            to: [handingOverAlbum],
-            handler: startChange("handOver", handingOverAlbum),
-          });
-          /** The Admin calls the handover off; the screen shows it is busy. */
-          m.on(at, {
-            event: stayAdmin,
-            to: [stayingAdmin],
-            handler: startChange("stayAdmin", stayingAdmin),
-          });
-        }
-        /** The handover is written down, then the lists are loaded again so the album shows it is being handed over. */
-        m.effect(handingOverAlbum, {
-          name: "handingOverAlbum",
-          sends: [loaded, albumChangeFailed],
-          fn: (args) => runChange(port, args),
-        });
-        /** The handover is called off, then the lists are loaded again. */
-        m.effect(stayingAdmin, {
-          name: "stayingAdmin",
-          sends: [loaded, albumChangeFailed],
-          fn: (args) => runChange(port, args),
-        });
-        for (const at of actableStates) {
-          /** The Admin deletes an album; the screen shows it is busy. */
-          m.on(at, {
-            event: deleteAlbum,
-            to: [deletingAlbum],
-            handler: startChange("delete", deletingAlbum),
-          });
-        }
-        /** The change is made, then the lists are loaded again so every list is current. */
-        m.effect(deletingAlbum, {
-          name: "deletingAlbum",
-          sends: [loaded, albumChangeFailed],
-          fn: (args) => runChange(port, args),
-        });
-        for (const at of settledStates) {
-          /** The person dismisses the deleted-album notice; the screen shows it is busy. */
-          m.on(at, {
-            event: dismissDeletedNotice,
-            to: [dismissingDeletedNotice],
-            handler: startChange("dismiss", dismissingDeletedNotice),
-          });
-        }
-        /** The change is made, then the lists are loaded again so every list is current. */
-        m.effect(dismissingDeletedNotice, {
-          name: "dismissingDeletedNotice",
-          sends: [loaded, albumChangeFailed],
-          fn: (args) => runChange(port, args),
-        });
-        for (const at of settledStates) {
-          /** The Admin dismisses the line naming who left; the screen shows it is busy. */
-          m.on(at, {
-            event: dismissWhoLeft,
-            to: [dismissingWhoLeft],
-            handler: startChange("dismissWhoLeft", dismissingWhoLeft),
-          });
-        }
-        /** The change is made, then the lists are loaded again so every list is current. */
-        m.effect(dismissingWhoLeft, {
-          name: "dismissingWhoLeft",
-          sends: [loaded, albumChangeFailed],
-          fn: (args) => runChange(port, args),
-        });
-        for (const at of settledStates) {
-          /** A member dismisses the line naming who joined; the screen shows it is busy. */
-          m.on(at, {
-            event: dismissWhoJoined,
-            to: [dismissingWhoJoined],
-            handler: startChange("dismissWhoJoined", dismissingWhoJoined),
-          });
-        }
-        /** The change is made, then the lists are loaded again so every list is current. */
-        m.effect(dismissingWhoJoined, {
-          name: "dismissingWhoJoined",
-          sends: [loaded, albumChangeFailed],
-          fn: (args) => runChange(port, args),
-        });
-        for (const at of settledStates) {
-          /** A member dismisses the line naming who handed the album to whom; the screen shows it is busy. */
-          m.on(at, {
-            event: dismissAdminChanged,
-            to: [dismissingAdminChanged],
-            handler: startChange("dismissAdminChanged", dismissingAdminChanged),
-          });
-        }
-        /** The change is made, then the lists are loaded again so every list is current. */
-        m.effect(dismissingAdminChanged, {
-          name: "dismissingAdminChanged",
-          sends: [loaded, albumChangeFailed],
-          fn: (args) => runChange(port, args),
-        });
-        for (const at of settledStates) {
-          /** A Viewer asks to add photos; the screen shows it is busy. */
-          m.on(at, {
-            event: askToAddPhotos,
-            to: [askingToAddPhotos],
-            handler: startChange("askToAdd", askingToAddPhotos),
-          });
-        }
-        /** The ask is saved, then the lists are loaded again so the album says it was asked. */
-        m.effect(askingToAddPhotos, {
-          name: "askingToAddPhotos",
-          sends: [loaded, albumChangeFailed],
-          fn: (args) => runChange(port, args),
-        });
-        for (const [, inFlight] of changeStates) {
-          /** The change is done and the lists are current. */
-          m.on(inFlight, {
-            event: loaded,
-            to: [showingAlbums],
-            handler: (e, opts) => {
-              const before = opts.context.get();
-              const left = before.pendingChange;
-              opts.context.set({
-                ...before,
-                youLeft:
-                  left?.kind === "leave" && !left.removed
-                    ? { folderId: left.folderId, name: left.name }
-                    : before.youLeft,
-                folders: e.payload.folders,
-                asks: e.payload.asks,
-                offers: e.payload.offers,
-                archived: e.payload.archived ?? [],
-                deleted: e.payload.deleted ?? [],
-                activeId: e.payload.activeId,
-                error: null,
-              });
-              return { state: showingAlbums };
+        m.state(savingName)
+          /** The new name is saved. */
+          .effect({
+            name: "savingName",
+            sends: [nameSaved, renameFailed],
+            fn: ({ signal, emit, context }) => {
+              const name = context.get().pendingName;
+              if (!name) {
+                emit(renameFailed.create({ message: "no name given" }));
+                return;
+              }
+              return runInvoke(
+                signal,
+                () => port.setName(name),
+                (result) =>
+                  result
+                    ? emit(
+                        nameSaved.create({
+                          name: (result as { name?: string } | null)?.name ?? name,
+                        }),
+                      )
+                    : emit(renameFailed.create({ message: "setName returned no data" })),
+                (message) => emit(renameFailed.create({ message })),
+              );
             },
-          });
-          /** The change failed: the album stays where it was and the context keeps what failed. */
-          m.on(inFlight, {
-            event: albumChangeFailed,
-            to: [couldNotChangeAlbum],
+          })
+          /** The new name is saved and shown everywhere. */
+          .on(nameSaved, {
+            to: [showingAlbums, loadingAlbums],
             handler: (e, opts) => {
+              const reload = opts.context.get().reloadAfterName;
               opts.context.set({
                 ...opts.context.get(),
-                error: e.payload.message,
-                changeCode: e.payload.code,
+                ...noPending,
+                userName: e.payload.name,
+                error: null,
               });
-              return { state: couldNotChangeAlbum };
+              return {
+                state: reload ? loadingAlbums : showingAlbums,
+                emit: [renamed.create({ name: e.payload.name })],
+              };
+            },
+          })
+          /** Saving the name failed: the old name stays and the person sees why; a list load the Save interrupted runs again first. */
+          .on(renameFailed, {
+            to: [couldNotSaveName, loadingAlbums],
+            handler: (e, opts) => {
+              const reload = opts.context.get().reloadAfterName;
+              opts.context.set({
+                ...opts.context.get(),
+                ...noPending,
+                reloadAfterName: reload,
+                error: e.payload.message,
+              });
+              return { state: reload ? loadingAlbums : couldNotSaveName };
             },
           });
+
+        for (const at of actableStates) {
+          m.state(at)
+            /** The person archives an album; the screen shows it is busy. */
+            .on(archiveAlbum, {
+              to: [archivingAlbum],
+              handler: startChange("archive", archivingAlbum),
+            });
+        }
+        m.state(archivingAlbum)
+          /** The change is made, then the lists are loaded again so every list is current. */
+          .effect({
+            name: "archivingAlbum",
+            sends: [loaded, albumChangeFailed],
+            fn: (args) => runChange(port, args),
+          });
+        for (const at of actableStates) {
+          m.state(at)
+            /** The person restores an archived album; the screen shows it is busy. */
+            .on(restoreAlbum, {
+              to: [restoringAlbum],
+              handler: startChange("restore", restoringAlbum),
+            });
+        }
+        m.state(restoringAlbum)
+          /** The change is made, then the lists are loaded again so every list is current. */
+          .effect({
+            name: "restoringAlbum",
+            sends: [loaded, albumChangeFailed],
+            fn: (args) => runChange(port, args),
+          });
+        for (const at of actableStates) {
+          m.state(at)
+            /** The person leaves an album; the screen shows it is busy. */
+            .on(leaveAlbum, {
+              to: [leavingAlbum],
+              handler: startChange("leave", leavingAlbum),
+            });
+        }
+        m.state(leavingAlbum)
+          /** The change is made, then the lists are loaded again so every list is current. */
+          .effect({
+            name: "leavingAlbum",
+            sends: [loaded, albumChangeFailed],
+            fn: (args) => runChange(port, args),
+          });
+        for (const at of actableStates) {
+          m.state(at)
+            /** The Admin hands the album to a Collaborator; the screen shows it is busy. */
+            .on(handOverAlbum, {
+              to: [handingOverAlbum],
+              handler: startChange("handOver", handingOverAlbum),
+            })
+            /** The Admin calls the handover off; the screen shows it is busy. */
+            .on(stayAdmin, {
+              to: [stayingAdmin],
+              handler: startChange("stayAdmin", stayingAdmin),
+            });
+        }
+        m.state(handingOverAlbum)
+          /** The handover is written down, then the lists are loaded again so the album shows it is being handed over. */
+          .effect({
+            name: "handingOverAlbum",
+            sends: [loaded, albumChangeFailed],
+            fn: (args) => runChange(port, args),
+          });
+        m.state(stayingAdmin)
+          /** The handover is called off, then the lists are loaded again. */
+          .effect({
+            name: "stayingAdmin",
+            sends: [loaded, albumChangeFailed],
+            fn: (args) => runChange(port, args),
+          });
+        for (const at of actableStates) {
+          m.state(at)
+            /** The Admin deletes an album; the screen shows it is busy. */
+            .on(deleteAlbum, {
+              to: [deletingAlbum],
+              handler: startChange("delete", deletingAlbum),
+            });
+        }
+        m.state(deletingAlbum)
+          /** The change is made, then the lists are loaded again so every list is current. */
+          .effect({
+            name: "deletingAlbum",
+            sends: [loaded, albumChangeFailed],
+            fn: (args) => runChange(port, args),
+          });
+        for (const at of settledStates) {
+          m.state(at)
+            /** The person dismisses the deleted-album notice; the screen shows it is busy. */
+            .on(dismissDeletedNotice, {
+              to: [dismissingDeletedNotice],
+              handler: startChange("dismiss", dismissingDeletedNotice),
+            });
+        }
+        m.state(dismissingDeletedNotice)
+          /** The change is made, then the lists are loaded again so every list is current. */
+          .effect({
+            name: "dismissingDeletedNotice",
+            sends: [loaded, albumChangeFailed],
+            fn: (args) => runChange(port, args),
+          });
+        for (const at of settledStates) {
+          m.state(at)
+            /** The Admin dismisses the line naming who left; the screen shows it is busy. */
+            .on(dismissWhoLeft, {
+              to: [dismissingWhoLeft],
+              handler: startChange("dismissWhoLeft", dismissingWhoLeft),
+            });
+        }
+        m.state(dismissingWhoLeft)
+          /** The change is made, then the lists are loaded again so every list is current. */
+          .effect({
+            name: "dismissingWhoLeft",
+            sends: [loaded, albumChangeFailed],
+            fn: (args) => runChange(port, args),
+          });
+        for (const at of settledStates) {
+          m.state(at)
+            /** A member dismisses the line naming who joined; the screen shows it is busy. */
+            .on(dismissWhoJoined, {
+              to: [dismissingWhoJoined],
+              handler: startChange("dismissWhoJoined", dismissingWhoJoined),
+            });
+        }
+        m.state(dismissingWhoJoined)
+          /** The change is made, then the lists are loaded again so every list is current. */
+          .effect({
+            name: "dismissingWhoJoined",
+            sends: [loaded, albumChangeFailed],
+            fn: (args) => runChange(port, args),
+          });
+        for (const at of settledStates) {
+          m.state(at)
+            /** A member dismisses the line naming who handed the album to whom; the screen shows it is busy. */
+            .on(dismissAdminChanged, {
+              to: [dismissingAdminChanged],
+              handler: startChange("dismissAdminChanged", dismissingAdminChanged),
+            });
+        }
+        m.state(dismissingAdminChanged)
+          /** The change is made, then the lists are loaded again so every list is current. */
+          .effect({
+            name: "dismissingAdminChanged",
+            sends: [loaded, albumChangeFailed],
+            fn: (args) => runChange(port, args),
+          });
+        for (const at of settledStates) {
+          m.state(at)
+            /** A Viewer asks to add photos; the screen shows it is busy. */
+            .on(askToAddPhotos, {
+              to: [askingToAddPhotos],
+              handler: startChange("askToAdd", askingToAddPhotos),
+            });
+        }
+        m.state(askingToAddPhotos)
+          /** The ask is saved, then the lists are loaded again so the album says it was asked. */
+          .effect({
+            name: "askingToAddPhotos",
+            sends: [loaded, albumChangeFailed],
+            fn: (args) => runChange(port, args),
+          });
+        for (const [, inFlight] of changeStates) {
+          m.state(inFlight)
+            /** The change is done and the lists are current. */
+            .on(loaded, {
+              to: [showingAlbums],
+              handler: (e, opts) => {
+                const before = opts.context.get();
+                const left = before.pendingChange;
+                opts.context.set({
+                  ...before,
+                  youLeft:
+                    left?.kind === "leave" && !left.removed
+                      ? { folderId: left.folderId, name: left.name }
+                      : before.youLeft,
+                  folders: e.payload.folders,
+                  asks: e.payload.asks,
+                  offers: e.payload.offers,
+                  archived: e.payload.archived ?? [],
+                  deleted: e.payload.deleted ?? [],
+                  activeId: e.payload.activeId,
+                  error: null,
+                });
+                return { state: showingAlbums };
+              },
+            })
+            /** The change failed: the album stays where it was and the context keeps what failed. */
+            .on(albumChangeFailed, {
+              to: [couldNotChangeAlbum],
+              handler: (e, opts) => {
+                opts.context.set({
+                  ...opts.context.get(),
+                  error: e.payload.message,
+                  changeCode: e.payload.code,
+                });
+                return { state: couldNotChangeAlbum };
+              },
+            });
         }
       },
     });

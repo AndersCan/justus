@@ -68,91 +68,85 @@ export const reachMachine = machine("reach", {
       clock: options.clock,
       context: { name: "" } as ReachContext,
       setup: (m) => {
-        /** Nobody else can be reached: the first wait starts and no hint is shown yet. */
-        m.on(noWifiHint, {
-          event: unreachable,
-          to: [tryingToReachMembers],
-          handler: (e, opts) => {
-            opts.context.set({ name: e.payload.name });
-            return { state: tryingToReachMembers };
-          },
-        });
-        // Returning `{}` keeps the running timer; returning the same state would restart it.
-        /** Still nobody reachable: the first wait carries on and the member named may change. */
-        m.on(tryingToReachMembers, {
-          event: unreachable,
-          to: [],
-          handler: (e, opts) => {
-            opts.context.set({ name: e.payload.name });
-            return {};
-          },
-        });
-        /** Still nobody reachable: the second wait carries on and the member named may change. */
-        m.on(waitingBeforeWifiHint, {
-          event: unreachable,
-          to: [],
-          handler: (e, opts) => {
-            opts.context.set({ name: e.payload.name });
-            return {};
-          },
-        });
-        /** Still nobody reachable: the hint stays and the member named may change. */
-        m.on(showingWifiHint, {
-          event: unreachable,
-          to: [],
-          handler: (e, opts) => {
-            opts.context.set({ name: e.payload.name });
-            return {};
-          },
-        });
-        /** Someone is reachable again during the first wait: it ends. */
-        m.on(tryingToReachMembers, {
-          event: reached,
-          to: [noWifiHint],
-          handler: () => ({ state: noWifiHint }),
-        });
-        /** Someone is reachable again during the second wait: it ends. */
-        m.on(waitingBeforeWifiHint, {
-          event: reached,
-          to: [noWifiHint],
-          handler: () => ({ state: noWifiHint }),
-        });
-        /** Someone is reachable again: the WiFi hint goes away. */
-        m.on(showingWifiHint, {
-          event: reached,
-          to: [noWifiHint],
-          handler: () => ({ state: noWifiHint }),
-        });
-
-        /** A 15 second wait runs; it is cancelled if someone becomes reachable. */
-        m.effect(tryingToReachMembers, {
-          name: "tryingToReachMembers",
-          sends: [connectingTimedOut],
-          fn: (input) =>
-            withTimeout(CONNECTING_FOR_MS, { input, event: () => connectingTimedOut.create() }),
-        });
-        /** Nobody was reachable for the first wait: the album stops saying it is connecting. */
-        m.on(tryingToReachMembers, {
-          event: connectingTimedOut,
-          to: [waitingBeforeWifiHint],
-          handler: () => ({ state: waitingBeforeWifiHint }),
-        });
-        /** The rest of the 30 seconds runs; it is cancelled if someone becomes reachable. */
-        m.effect(waitingBeforeWifiHint, {
-          name: "waitingBeforeWifiHint",
-          sends: [due],
-          fn: (input) =>
-            withTimeout(REACH_HINT_AFTER_MS - CONNECTING_FOR_MS, {
-              input,
-              event: () => due.create(),
-            }),
-        });
-        /** Nobody was reachable for the whole wait: the WiFi hint appears. */
-        m.on(waitingBeforeWifiHint, {
-          event: due,
-          to: [showingWifiHint],
-          handler: () => ({ state: showingWifiHint }),
-        });
+        m.state(noWifiHint)
+          /** Nobody else can be reached: the first wait starts and no hint is shown yet. */
+          .on(unreachable, {
+            to: [tryingToReachMembers],
+            handler: (e, opts) => {
+              opts.context.set({ name: e.payload.name });
+              return { state: tryingToReachMembers };
+            },
+          });
+        m.state(tryingToReachMembers)
+          // Returning `{}` keeps the running timer; returning the same state would restart it.
+          /** Still nobody reachable: the first wait carries on and the member named may change. */
+          .on(unreachable, {
+            to: [],
+            handler: (e, opts) => {
+              opts.context.set({ name: e.payload.name });
+              return {};
+            },
+          })
+          /** Someone is reachable again during the first wait: it ends. */
+          .on(reached, {
+            to: [noWifiHint],
+            handler: () => ({ state: noWifiHint }),
+          })
+          /** A 15 second wait runs; it is cancelled if someone becomes reachable. */
+          .effect({
+            name: "tryingToReachMembers",
+            sends: [connectingTimedOut],
+            fn: (input) =>
+              withTimeout(CONNECTING_FOR_MS, { input, event: () => connectingTimedOut.create() }),
+          })
+          /** Nobody was reachable for the first wait: the album stops saying it is connecting. */
+          .on(connectingTimedOut, {
+            to: [waitingBeforeWifiHint],
+            handler: () => ({ state: waitingBeforeWifiHint }),
+          });
+        m.state(waitingBeforeWifiHint)
+          /** Still nobody reachable: the second wait carries on and the member named may change. */
+          .on(unreachable, {
+            to: [],
+            handler: (e, opts) => {
+              opts.context.set({ name: e.payload.name });
+              return {};
+            },
+          })
+          /** Someone is reachable again during the second wait: it ends. */
+          .on(reached, {
+            to: [noWifiHint],
+            handler: () => ({ state: noWifiHint }),
+          })
+          /** The rest of the 30 seconds runs; it is cancelled if someone becomes reachable. */
+          .effect({
+            name: "waitingBeforeWifiHint",
+            sends: [due],
+            fn: (input) =>
+              withTimeout(REACH_HINT_AFTER_MS - CONNECTING_FOR_MS, {
+                input,
+                event: () => due.create(),
+              }),
+          })
+          /** Nobody was reachable for the whole wait: the WiFi hint appears. */
+          .on(due, {
+            to: [showingWifiHint],
+            handler: () => ({ state: showingWifiHint }),
+          });
+        m.state(showingWifiHint)
+          /** Still nobody reachable: the hint stays and the member named may change. */
+          .on(unreachable, {
+            to: [],
+            handler: (e, opts) => {
+              opts.context.set({ name: e.payload.name });
+              return {};
+            },
+          })
+          /** Someone is reachable again: the WiFi hint goes away. */
+          .on(reached, {
+            to: [noWifiHint],
+            handler: () => ({ state: noWifiHint }),
+          });
       },
     });
   },

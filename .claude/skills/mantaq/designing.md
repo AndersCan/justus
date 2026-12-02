@@ -9,8 +9,8 @@ Someone asks you to design, plan or rethink a feature or a rule ("design this wi
 - Write the machine (section 1, or section 2 for a change) and one recorded walk per story the ask names (section 6). Do it before you ask anything.
 - The ask changes something the app already does (section 2 found its machines): the reply you give the user (not a mid-run status) starts with a `Today:` block, before any link to your change: one line per story the ask names, each a full URL (section 3) to its recorded walk on the machines the app runs, with the real `run=` title copied from the machine's `__runs__` JSON. Never `run=…`, a bare title, or prose in place of the link. Links to a branch or pull request preview are the change: list them after the `Today:` block, never in it. Then the drawn change. A story with no walk of today: record one on the real machine first (section 6). This is the default, not a gate: do not wait for an answer before drawing the change.
 - The `Today:` block belongs to your FINAL answer to the person, the last message they read, not only the first one. When you handed work to a subagent or helper, the lead still opens its final answer with the `Today:` block (real flows-site `run=` links for each machine touched, pasted from the helper's result or recorded by you), before any finding, summary or link to your change. Before sending the final answer, check its first line is `Today:`; if a helper wrote the findings, rewrite the answer around the `Today:` block. Start a helper only after you have the walks, or tell it to return them. A final answer that opens with findings, a diff summary or a preview link is wrong: move the `Today:` block to the top.
-- Reply with one preview link per walk (section 3). If the repo's flow docs say a design ask gets a preview, push and open the draft pull request without asking.
-- Open questions go after the links, as questions about the drawn machine. This is the default, not a gate: when the ask names no feature at all, one question first is fine.
+- Reply with one preview link per walk (section 3, which says when to ask before you push).
+- Open questions go after the links, as questions about the drawn machine. This is the default, not a gate: when the ask names no feature at all, one question first is fine. A timeout the ask gives no length or outcome for is such a question: draw its placeholder (SKILL.md "Rules"), then ask.
 
 ## 0. Set up (no mantaq or no live page yet)
 
@@ -54,8 +54,7 @@ Skip what is already there: `@mantaq/core` in package.json, `mantaqViz` in the v
          initial: waitingForAnswer,
          setup: (m) => {
            /** The invitee follows the link. */
-           m.on(waitingForAnswer, {
-             event: accept,
+           m.state(waitingForAnswer).on(accept, {
              to: [accepted],
              handler: () => {
                log("accepted");
@@ -89,18 +88,18 @@ Skip what is already there: `@mantaq/core` in package.json, `mantaqViz` in the v
          states: [waitingForAnswer, expired],
          initial: waitingForAnswer,
          setup: (m) => {
-           /** Nobody answered: the invite expires. */
-           m.on(waitingForAnswer, {
-             event: waitedTooLong,
-             to: [expired],
-             handler: () => ({ state: expired }),
-           });
-           /** Gives the invitee 15 minutes. */
-           m.effect(waitingForAnswer, {
-             name: "answerDeadline",
-             sends: [waitedTooLong],
-             fn: (input) => withTimeout(900_000, { input, event: () => waitedTooLong.create() }),
-           });
+           m.state(waitingForAnswer)
+             /** Nobody answered: the invite expires. */
+             .on(waitedTooLong, {
+               to: [expired],
+               handler: () => ({ state: expired }),
+             })
+             /** Gives the invitee 15 minutes. */
+             .effect({
+               name: "answerDeadline",
+               sends: [waitedTooLong],
+               fn: (input) => withTimeout(900_000, { input, event: () => waitedTooLong.create() }),
+             });
          },
        }),
    });
@@ -133,9 +132,9 @@ No live page in the repo: add `mantaqViz({ machines })` per the `@mantaq/inspect
 
 ## 4. Make the page readable without code
 
-- Every state, event, `m.on` / `m.onAny` and `m.effect` gets a one-sentence JSDoc in domain words.
+- Every state, event, `m.state(s).on`, `m.any().on` and `.effect` gets a one-sentence JSDoc in domain words.
 - Every handler declares `to`. Every effect declares `sends`.
-- One `m.on` per state, not an `onAny` that branches on state: the diagram cannot draw it.
+- One `m.state(s).on` per state, not an `m.any().on` that branches on state: the diagram cannot draw it.
 
 <!-- docs-check: skip -->
 
@@ -144,7 +143,7 @@ No live page in the repo: add `mantaqViz({ machines })` per the `@mantaq/inspect
 const waitingForAnswer = state("waitingForAnswer")();
 
 /** The invitee follows the link. */
-m.on(waitingForAnswer, { event: accept, to: [accepted], handler: () => ({ state: accepted }) });
+m.state(waitingForAnswer).on(accept, { to: [accepted], handler: () => ({ state: accepted }) });
 ```
 
 ## 5. Supported order, not a rule

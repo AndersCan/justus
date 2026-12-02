@@ -36,38 +36,35 @@ export const prefsMachine = machine("prefs", {
         picture: readProfilePicture(),
       } as PrefsContext,
       setup: (m) => {
-        /** The timeline choice is remembered. */
-        m.onAny({
-          event: sortChosen,
-          handler: (e, opts) => {
-            opts.context.set({ ...opts.context.get(), sort: e.payload.sort });
-            return {};
-          },
-        });
-        /** The density choice is remembered. */
-        m.onAny({
-          event: densityChosen,
-          handler: (e, opts) => {
-            opts.context.set({ ...opts.context.get(), density: e.payload.density });
-            return {};
-          },
-        });
-        /** The theme choice is remembered. */
-        m.onAny({
-          event: themeChosen,
-          handler: (e, opts) => {
-            opts.context.set({ ...opts.context.get(), theme: e.payload.theme });
-            return {};
-          },
-        });
-        /** The picture is replaced, or removed when empty. */
-        m.onAny({
-          event: pictureSet,
-          handler: (e, opts) => {
-            opts.context.set({ ...opts.context.get(), picture: e.payload.dataUrl });
-            return {};
-          },
-        });
+        m.any()
+          /** The timeline choice is remembered. */
+          .on(sortChosen, {
+            handler: (e, opts) => {
+              opts.context.set({ ...opts.context.get(), sort: e.payload.sort });
+              return {};
+            },
+          })
+          /** The density choice is remembered. */
+          .on(densityChosen, {
+            handler: (e, opts) => {
+              opts.context.set({ ...opts.context.get(), density: e.payload.density });
+              return {};
+            },
+          })
+          /** The theme choice is remembered. */
+          .on(themeChosen, {
+            handler: (e, opts) => {
+              opts.context.set({ ...opts.context.get(), theme: e.payload.theme });
+              return {};
+            },
+          })
+          /** The picture is replaced, or removed when empty. */
+          .on(pictureSet, {
+            handler: (e, opts) => {
+              opts.context.set({ ...opts.context.get(), picture: e.payload.dataUrl });
+              return {};
+            },
+          });
       },
     });
   },

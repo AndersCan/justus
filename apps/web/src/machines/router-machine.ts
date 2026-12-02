@@ -76,14 +76,14 @@ export const routerMachine = machine("router", {
       initial: showingPage,
       context: { page: options.page } as RouterContext,
       setup: (m) => {
-        /** A new page replaces the old one; the machine stays where it is. */
-        m.on(showingPage, {
-          event: navigated,
-          handler: (e, opts) => {
-            opts.context.set({ page: e.payload.page });
-            return {};
-          },
-        });
+        m.state(showingPage)
+          /** A new page replaces the old one; the machine stays where it is. */
+          .on(navigated, {
+            handler: (e, opts) => {
+              opts.context.set({ page: e.payload.page });
+              return {};
+            },
+          });
       },
     });
   },

@@ -9,7 +9,7 @@ allowed-tools: Read Grep Glob Edit Write Bash Shell
 
 Actor-model state machine library for TypeScript. `npm install @mantaq/core`. Minimal primitives: states + events, context, effects, regions, one injectable clock.
 
-**Written against:** `@mantaq/core` 0.9, `@mantaq/sugar` 3.0, `@mantaq/test` 2.1, `@mantaq/traversal` 0.4, `@mantaq/inspect` 0.49, `@mantaq/viz` 0.42. Sibling files share this stamp.
+**Written against:** `@mantaq/core` 0.10, `@mantaq/sugar` 3.1, `@mantaq/test` 2.1, `@mantaq/traversal` 0.4, `@mantaq/inspect` 0.53, `@mantaq/viz` 0.43. Sibling files share this stamp.
 
 ## Trust the installed package over this skill
 
@@ -42,7 +42,7 @@ One way to do things; don't invent competing patterns.
 - **Context.** Plain, cloneable shared data that accumulates across transitions. Not a substitute for states. `context.set()` is the write signal for subscribers.
 - **State payload.** Data tied to one visit to a state, passed on transition. Per-visit data → payload. Cross-step data → context.
 - **Effect.** `{ name, sends, fn }`: a named side effect that runs when a state is entered and is aborted when it is left. All async work, timers and I/O live here. Never in transition handlers. `sends` declares the internal events `fn` emits, and the diagram links them.
-- **Transition handler.** Pure decision: gets `(event, { context, state })`, where `state` is the typed current state. Read them, return the next state and/or events to emit. Registered per state (`m.on`) or for every state (`m.onAny`), with `to` listing every state it may return (compile-checked; omit `to` for a handler that only stays). `to` is what the diagram draws, and returning a state not in `to` fails to compile.
+- **Transition handler.** Pure decision: gets `(event, { context, state })`, where `state` is the typed current state. Read them, return the next state and/or events to emit. Registered per state (`m.state(s).on(event, …)`) or for every state (`m.any().on(event, …)`), with `to` listing every state it may return (compile-checked; omit `to` for a handler that only stays). Effects use `m.state(s).effect({ name, fn })`. A state's links sit on one chain, each with its JSDoc right above it. `to` is what the diagram draws, and returning a state not in `to` fails to compile.
 - **Clock.** The only source of time, and only for a machine with timers. `create` receives `{ clock }`: real time in the app, a `VirtualClock` in tests and on the live page. A machine with a timer passes it on, `Actor({ clock, … })`; a machine with no timers takes no `clock` and its actor has no time. Forget it on a timer and the compiler stops: `Property 'clock' is missing in type '{ signal: AbortSignal; … }' but required in type '{ clock: Clock; }'`. Fix: `create: ({ clock }) => Actor({ clock, … })`. A `clock` in a machine with no timers is noise: remove it.
 - **Regions.** Child actors composed into a parent. Forwarding events into a child is manual.
 - **Actor.** Build it with `Actor({...})` (a function, no `new`). Wires the above together: declared `inputs` (what callers send), `internal` events (emitted back to itself), `outputs` (emitted outward), states, initial state, context, clock, and a `setup` that registers handlers and effects.
@@ -70,7 +70,7 @@ Rule of thumb: a question about _where we go_ belongs in a transition; a questio
 - Declare every event an actor emits (`internal` / `outputs`), and handle each internal event in every state that can receive it.
 - Final states ignore all events.
 - Domain failures (declined card, timeout) are states and events: recoverable → non-final state with retry, terminal → final state. Never booleans in context.
-- **A timeout's length and outcome are the person's decisions.** Ask how long, and whether running out can be retried or ends the journey. Never guess either.
+- **A timeout's length and outcome are the person's decisions.** The ask gives them: use them. It does not: draw 15 minutes and a state the person can retry from, start the waiting state's JSDoc with "Placeholder, not decided:" and both choices, and make how long, and whether running out can be retried or ends the journey, the first question under the links. Never present a placeholder as decided.
 - Handlers and effects should not throw for expected failures. A throw sends the actor to a terminal error state (`snapshot().error`, `on("error")`). Treat that as a bug signal, not control flow.
 - Read the current state from the handler's `state` argument, not `actor.state`.
 - **State names read without the notes.** Work in progress is a verb plus its object (`sendingRequest`, `addingMember`), waiting says what for (`waitingForAnswer`), and an outcome says how it ended (`joined`, `declined`, `expired`). A state names its object (`loadingPhotos`, `showingAlbums`, `couldNotLoadAlbums`), never a bare `ok`, `ready`, `idle`, `loading`, `error`, `open`, `closed` or `busy`. Never `done` or `approved` for a save that is still running.

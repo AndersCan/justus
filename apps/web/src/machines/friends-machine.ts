@@ -123,310 +123,299 @@ export const friendsMachine = machine("friends", {
       initial: loadingFriends,
       context: initialContext,
       setup: (m) => {
-        /** The saved friends are read from this device; if that fails, the app carries on with no friends. */
-        m.effect(loadingFriends, {
-          name: "loadingFriends",
-          sends: [loaded, loadFailed],
-          fn: ({ signal, emit }) =>
-            runInvoke(
-              signal,
-              () => port.list(),
-              (result) =>
-                emit(
-                  loaded.create({
-                    friends: (result as { friends: Friend[] } | null)?.friends ?? [],
-                  }),
-                ),
-              (message) => {
-                console.error("friends: could not load", message);
-                emit(loadFailed.create({ message }));
-              },
-            ),
-        });
-        /** The friends are known, so the sheet can open. */
-        m.on(loadingFriends, {
-          event: loaded,
-          to: [friendSheetClosed],
-          handler: (e, opts) => {
-            const friends: Record<string, string> = {};
-            for (const f of e.payload.friends) friends[f.identity] = f.name;
-            opts.context.set({ friends, error: null });
-            return { state: friendSheetClosed };
-          },
-        });
-        /** Reading the friends failed; nobody is shown as a friend and no error is shown. */
-        m.on(loadingFriends, {
-          event: loadFailed,
-          to: [friendSheetClosed],
-          handler: () => ({ state: friendSheetClosed }),
-        });
-
-        /** The person taps a member and the friend sheet opens for them. */
-        m.on(friendSheetClosed, {
-          event: open,
-          to: [showingMember],
-          handler: (e, opts) => {
-            opts.context.set({ ...opts.context.get(), error: null });
-            return { state: showingMember.create(e.payload.target) };
-          },
-        });
-        /** The matching words are read once per sheet opening; a failure leaves the sheet without them. */
-        m.effect(showingMember, {
-          name: "readingWords",
-          sends: [wordsRead],
-          fn: ({ signal, emit, state: current }) => {
-            const { identity, words } = current.payload;
-            if (words !== undefined) return;
-            return runInvoke(
-              signal,
-              () => port.words(identity),
-              (result) => {
-                const found = (result as { words?: string } | null)?.words;
-                if (typeof found === "string" && found !== "") {
-                  emit(wordsRead.create({ identity, words: found }));
-                }
-              },
-              (message) => console.error("friends: could not read words", message),
-            );
-          },
-        });
-        /** The words arrived while the sheet still shows this person. */
-        m.on(showingMember, {
-          event: wordsRead,
-          to: [showingMember],
-          handler: (e, opts) => {
-            // Same state name, so only a context write makes the view redraw.
-            opts.context.set({ ...opts.context.get() });
-            return {
-              state: showingMember.create({ ...opts.state.payload, words: e.payload.words }),
-            };
-          },
-        });
-        /** The person starts naming a member who is not a friend yet, with their own name as the first draft. */
-        m.on(showingMember, {
-          event: add,
-          to: [namingFriend, showingMember],
-          handler: (_e, opts) => {
-            const target = opts.state.payload;
-            if (opts.context.get().friends[target.identity] !== undefined) {
-              return { state: showingMember.create(target) };
-            }
-            return { state: namingFriend.create({ ...target, draft: target.ownName }) };
-          },
-        });
-        /** The person starts renaming a saved friend, with the saved name as the draft. */
-        m.on(showingMember, {
-          event: rename,
-          to: [namingFriend, showingMember],
-          handler: (_e, opts) => {
-            const target = opts.state.payload;
-            const savedName = opts.context.get().friends[target.identity];
-            if (savedName === undefined) return { state: showingMember.create(target) };
-            return { state: namingFriend.create({ ...target, draft: savedName, renaming: true }) };
-          },
-        });
-        /** Closing the sheet from the member view hides it. */
-        m.on(showingMember, {
-          event: close,
-          to: [friendSheetClosed],
-          handler: (_e, opts) => {
-            opts.context.set({ ...opts.context.get(), error: null });
-            return { state: friendSheetClosed };
-          },
-        });
-        /** Closing the sheet while naming throws the draft away. */
-        m.on(namingFriend, {
-          event: close,
-          to: [friendSheetClosed],
-          handler: (_e, opts) => {
-            opts.context.set({ ...opts.context.get(), error: null });
-            return { state: friendSheetClosed };
-          },
-        });
-        /** Typing changes the draft, cut to the longest name allowed, and clears any save error. */
-        m.on(namingFriend, {
-          event: type,
-          to: [namingFriend],
-          handler: (e, opts) => {
-            opts.context.set({ ...opts.context.get(), error: null });
-            return {
-              state: namingFriend.create({
-                ...opts.state.payload,
-                draft: e.payload.text.slice(0, FRIEND_NAME_LIMIT),
-              }),
-            };
-          },
-        });
-        /** Save starts only when the draft has something other than spaces in it; an unchanged name for a rename just closes the sheet. */
-        m.on(namingFriend, {
-          event: save,
-          to: [savingFriend, namingFriend, friendSheetClosed],
-          handler: (_e, opts) => {
-            const { identity, ownName, words, draft, renaming } = opts.state.payload;
-            const name = draft.trim();
-            if (name === "") return { state: namingFriend.create(opts.state.payload) };
-            if (renaming && opts.context.get().friends[identity] === name) {
+        m.state(loadingFriends)
+          /** The saved friends are read from this device; if that fails, the app carries on with no friends. */
+          .effect({
+            name: "loadingFriends",
+            sends: [loaded, loadFailed],
+            fn: ({ signal, emit }) =>
+              runInvoke(
+                signal,
+                () => port.list(),
+                (result) =>
+                  emit(
+                    loaded.create({
+                      friends: (result as { friends: Friend[] } | null)?.friends ?? [],
+                    }),
+                  ),
+                (message) => {
+                  console.error("friends: could not load", message);
+                  emit(loadFailed.create({ message }));
+                },
+              ),
+          })
+          /** The friends are known, so the sheet can open. */
+          .on(loaded, {
+            to: [friendSheetClosed],
+            handler: (e, opts) => {
+              const friends: Record<string, string> = {};
+              for (const f of e.payload.friends) friends[f.identity] = f.name;
+              opts.context.set({ friends, error: null });
+              return { state: friendSheetClosed };
+            },
+          })
+          /** Reading the friends failed; nobody is shown as a friend and no error is shown. */
+          .on(loadFailed, {
+            to: [friendSheetClosed],
+            handler: () => ({ state: friendSheetClosed }),
+          });
+        m.state(friendSheetClosed)
+          /** The person taps a member and the friend sheet opens for them. */
+          .on(open, {
+            to: [showingMember],
+            handler: (e, opts) => {
+              opts.context.set({ ...opts.context.get(), error: null });
+              return { state: showingMember.create(e.payload.target) };
+            },
+          })
+          /** Remove starts only for someone on the list. */
+          .on(remove, {
+            to: [removingFriend, friendSheetClosed],
+            handler: (e, opts) => {
+              const { identity } = e.payload;
+              const name = opts.context.get().friends[identity];
+              if (name === undefined) return { state: friendSheetClosed };
+              return {
+                state: removingFriend.create({ identity, name, albums: e.payload.albums ?? [] }),
+              };
+            },
+          });
+        m.state(showingMember)
+          /** The matching words are read once per sheet opening; a failure leaves the sheet without them. */
+          .effect({
+            name: "readingWords",
+            sends: [wordsRead],
+            fn: ({ signal, emit, state: current }) => {
+              const { identity, words } = current.payload;
+              if (words !== undefined) return;
+              return runInvoke(
+                signal,
+                () => port.words(identity),
+                (result) => {
+                  const found = (result as { words?: string } | null)?.words;
+                  if (typeof found === "string" && found !== "") {
+                    emit(wordsRead.create({ identity, words: found }));
+                  }
+                },
+                (message) => console.error("friends: could not read words", message),
+              );
+            },
+          })
+          /** The words arrived while the sheet still shows this person. */
+          .on(wordsRead, {
+            to: [showingMember],
+            handler: (e, opts) => {
+              // Same state name, so only a context write makes the view redraw.
+              opts.context.set({ ...opts.context.get() });
+              return {
+                state: showingMember.create({ ...opts.state.payload, words: e.payload.words }),
+              };
+            },
+          })
+          /** The person starts naming a member who is not a friend yet, with their own name as the first draft. */
+          .on(add, {
+            to: [namingFriend, showingMember],
+            handler: (_e, opts) => {
+              const target = opts.state.payload;
+              if (opts.context.get().friends[target.identity] !== undefined) {
+                return { state: showingMember.create(target) };
+              }
+              return { state: namingFriend.create({ ...target, draft: target.ownName }) };
+            },
+          })
+          /** The person starts renaming a saved friend, with the saved name as the draft. */
+          .on(rename, {
+            to: [namingFriend, showingMember],
+            handler: (_e, opts) => {
+              const target = opts.state.payload;
+              const savedName = opts.context.get().friends[target.identity];
+              if (savedName === undefined) return { state: showingMember.create(target) };
+              return {
+                state: namingFriend.create({ ...target, draft: savedName, renaming: true }),
+              };
+            },
+          })
+          /** Closing the sheet from the member view hides it. */
+          .on(close, {
+            to: [friendSheetClosed],
+            handler: (_e, opts) => {
               opts.context.set({ ...opts.context.get(), error: null });
               return { state: friendSheetClosed };
-            }
-            return { state: savingFriend.create({ identity, ownName, words, name, renaming }) };
-          },
-        });
-
-        /** The name is saved on this device; if that fails, the person sees why and can try again. */
-        m.effect(savingFriend, {
-          name: "savingFriend",
-          sends: [saved, saveFailed, friendGone],
-          fn: ({ signal, emit, state: current }) => {
-            const { identity, name, renaming } = current.payload;
-            let gone = false;
-            return runInvoke(
-              signal,
-              async () => {
-                if (!renaming) return port.add(identity, name);
-                const outcome = await port.rename(identity, name);
-                gone = (outcome[0] as { code?: string } | null)?.code === FriendError.NOT_FOUND;
-                return outcome;
-              },
-              (result) =>
-                emit(
-                  saved.create({
-                    friend: (result as { friend: Friend } | null)?.friend ?? { identity, name },
-                  }),
-                ),
-              (message) => emit(gone ? friendGone.create() : saveFailed.create({ message })),
-            );
-          },
-        });
-        /** The friend is kept and the sheet closes; a new friend is announced by name, a rename says nothing. */
-        m.on(savingFriend, {
-          event: saved,
-          to: [friendSheetClosed],
-          handler: (e, opts) => {
-            const ctx = opts.context.get();
-            opts.context.set({
-              friends: { ...ctx.friends, [e.payload.friend.identity]: e.payload.friend.name },
-              error: null,
-            });
-            return {
-              state: friendSheetClosed,
-              emit: opts.state.payload.renaming
-                ? []
-                : [friendSaved.create({ name: e.payload.friend.name })],
-            };
-          },
-        });
-        /** Saving failed: the person is back at the name with their draft and a short message; a rename stays a rename. */
-        m.on(savingFriend, {
-          event: saveFailed,
-          to: [namingFriend],
-          handler: (_e, opts) => {
-            const { identity, ownName, words, name, renaming } = opts.state.payload;
-            opts.context.set({ ...opts.context.get(), error: SAVE_FAILED_COPY });
-            return {
-              state: namingFriend.create({ identity, ownName, words, draft: name, renaming }),
-            };
-          },
-        });
-        /** The friend was taken off the list meanwhile: the sheet closes quietly and the name is dropped here too. */
-        m.on(savingFriend, {
-          event: friendGone,
-          to: [friendSheetClosed],
-          handler: (_e, opts) => {
-            const rest = { ...opts.context.get().friends };
-            delete rest[opts.state.payload.identity];
-            opts.context.set({ friends: rest, error: null });
-            return { state: friendSheetClosed };
-          },
-        });
-
-        /** Remove starts only for someone on the list. */
-        m.on(friendSheetClosed, {
-          event: remove,
-          to: [removingFriend, friendSheetClosed],
-          handler: (e, opts) => {
-            const { identity } = e.payload;
-            const name = opts.context.get().friends[identity];
-            if (name === undefined) return { state: friendSheetClosed };
-            return {
-              state: removingFriend.create({ identity, name, albums: e.payload.albums ?? [] }),
-            };
-          },
-        });
-        /** The friend is taken off this phone's list. */
-        m.effect(removingFriend, {
-          name: "removingFriend",
-          sends: [removed, removeFailed],
-          fn: ({ signal, emit, state: current }) =>
-            runInvoke(
-              signal,
-              () => port.remove(current.payload.identity),
-              () => emit(removed.create()),
-              (message) => emit(removeFailed.create({ message })),
-            ),
-        });
-        /** The friend is gone from the list and the app is told the name. */
-        m.on(removingFriend, {
-          event: removed,
-          to: [friendSheetClosed, removingFromAlbums],
-          handler: (_e, opts) => {
-            const { identity, name, albums } = opts.state.payload;
-            const rest = { ...opts.context.get().friends };
-            delete rest[identity];
-            opts.context.set({ friends: rest, error: null });
-            if (albums.length > 0) return { state: removingFromAlbums.create({ name, albums }) };
-            return { state: friendSheetClosed, emit: [friendRemoved.create({ name })] };
-          },
-        });
-        /** Each album in turn: every key the friend has there goes; one that fails does not stop the rest. */
-        m.effect(removingFromAlbums, {
-          name: "removingFromAlbums",
-          sends: [albumsDone],
-          fn: async ({ signal, emit, state: current }) => {
-            const removedFrom: string[] = [];
-            const failedIn: string[] = [];
-            for (const album of current.payload.albums) {
-              let allGone = true;
-              // One at a time: the backend changes one album at a time and each removal moves the album.
-              for (const key of album.keys) {
-                await runInvoke(
-                  signal,
-                  () => removeMember(album.id, key),
-                  () => {},
-                  () => (allGone = false),
-                );
+            },
+          });
+        m.state(namingFriend)
+          /** Closing the sheet while naming throws the draft away. */
+          .on(close, {
+            to: [friendSheetClosed],
+            handler: (_e, opts) => {
+              opts.context.set({ ...opts.context.get(), error: null });
+              return { state: friendSheetClosed };
+            },
+          })
+          /** Typing changes the draft, cut to the longest name allowed, and clears any save error. */
+          .on(type, {
+            to: [namingFriend],
+            handler: (e, opts) => {
+              opts.context.set({ ...opts.context.get(), error: null });
+              return {
+                state: namingFriend.create({
+                  ...opts.state.payload,
+                  draft: e.payload.text.slice(0, FRIEND_NAME_LIMIT),
+                }),
+              };
+            },
+          })
+          /** Save starts only when the draft has something other than spaces in it; an unchanged name for a rename just closes the sheet. */
+          .on(save, {
+            to: [savingFriend, namingFriend, friendSheetClosed],
+            handler: (_e, opts) => {
+              const { identity, ownName, words, draft, renaming } = opts.state.payload;
+              const name = draft.trim();
+              if (name === "") return { state: namingFriend.create(opts.state.payload) };
+              if (renaming && opts.context.get().friends[identity] === name) {
+                opts.context.set({ ...opts.context.get(), error: null });
+                return { state: friendSheetClosed };
               }
-              if (allGone) removedFrom.push(album.name);
-              else failedIn.push(album.name);
-            }
-            if (signal.aborted) return;
-            emit(albumsDone.create({ removed: removedFrom, failed: failedIn }));
-          },
-        });
-        /** The albums are done: the app is told which ones. */
-        m.on(removingFromAlbums, {
-          event: albumsDone,
-          to: [friendSheetClosed],
-          handler: (e, opts) => ({
-            state: friendSheetClosed,
-            emit: [
-              friendRemoved.create({
-                name: opts.state.payload.name,
-                albums: e.payload.removed,
-                failed: e.payload.failed,
-              }),
-            ],
-          }),
-        });
-        /** Removing failed: the friend stays and the app is told the name. */
-        m.on(removingFriend, {
-          event: removeFailed,
-          to: [friendSheetClosed],
-          handler: (_e, opts) => ({
-            state: friendSheetClosed,
-            emit: [friendNotRemoved.create({ name: opts.state.payload.name })],
-          }),
-        });
+              return { state: savingFriend.create({ identity, ownName, words, name, renaming }) };
+            },
+          });
+        m.state(savingFriend)
+          /** The name is saved on this device; if that fails, the person sees why and can try again. */
+          .effect({
+            name: "savingFriend",
+            sends: [saved, saveFailed, friendGone],
+            fn: ({ signal, emit, state: current }) => {
+              const { identity, name, renaming } = current.payload;
+              let gone = false;
+              return runInvoke(
+                signal,
+                async () => {
+                  if (!renaming) return port.add(identity, name);
+                  const outcome = await port.rename(identity, name);
+                  gone = (outcome[0] as { code?: string } | null)?.code === FriendError.NOT_FOUND;
+                  return outcome;
+                },
+                (result) =>
+                  emit(
+                    saved.create({
+                      friend: (result as { friend: Friend } | null)?.friend ?? { identity, name },
+                    }),
+                  ),
+                (message) => emit(gone ? friendGone.create() : saveFailed.create({ message })),
+              );
+            },
+          })
+          /** The friend is kept and the sheet closes; a new friend is announced by name, a rename says nothing. */
+          .on(saved, {
+            to: [friendSheetClosed],
+            handler: (e, opts) => {
+              const ctx = opts.context.get();
+              opts.context.set({
+                friends: { ...ctx.friends, [e.payload.friend.identity]: e.payload.friend.name },
+                error: null,
+              });
+              return {
+                state: friendSheetClosed,
+                emit: opts.state.payload.renaming
+                  ? []
+                  : [friendSaved.create({ name: e.payload.friend.name })],
+              };
+            },
+          })
+          /** Saving failed: the person is back at the name with their draft and a short message; a rename stays a rename. */
+          .on(saveFailed, {
+            to: [namingFriend],
+            handler: (_e, opts) => {
+              const { identity, ownName, words, name, renaming } = opts.state.payload;
+              opts.context.set({ ...opts.context.get(), error: SAVE_FAILED_COPY });
+              return {
+                state: namingFriend.create({ identity, ownName, words, draft: name, renaming }),
+              };
+            },
+          })
+          /** The friend was taken off the list meanwhile: the sheet closes quietly and the name is dropped here too. */
+          .on(friendGone, {
+            to: [friendSheetClosed],
+            handler: (_e, opts) => {
+              const rest = { ...opts.context.get().friends };
+              delete rest[opts.state.payload.identity];
+              opts.context.set({ friends: rest, error: null });
+              return { state: friendSheetClosed };
+            },
+          });
+        m.state(removingFriend)
+          /** The friend is taken off this phone's list. */
+          .effect({
+            name: "removingFriend",
+            sends: [removed, removeFailed],
+            fn: ({ signal, emit, state: current }) =>
+              runInvoke(
+                signal,
+                () => port.remove(current.payload.identity),
+                () => emit(removed.create()),
+                (message) => emit(removeFailed.create({ message })),
+              ),
+          })
+          /** The friend is gone from the list and the app is told the name. */
+          .on(removed, {
+            to: [friendSheetClosed, removingFromAlbums],
+            handler: (_e, opts) => {
+              const { identity, name, albums } = opts.state.payload;
+              const rest = { ...opts.context.get().friends };
+              delete rest[identity];
+              opts.context.set({ friends: rest, error: null });
+              if (albums.length > 0) return { state: removingFromAlbums.create({ name, albums }) };
+              return { state: friendSheetClosed, emit: [friendRemoved.create({ name })] };
+            },
+          })
+          /** Removing failed: the friend stays and the app is told the name. */
+          .on(removeFailed, {
+            to: [friendSheetClosed],
+            handler: (_e, opts) => ({
+              state: friendSheetClosed,
+              emit: [friendNotRemoved.create({ name: opts.state.payload.name })],
+            }),
+          });
+        m.state(removingFromAlbums)
+          /** Each album in turn: every key the friend has there goes; one that fails does not stop the rest. */
+          .effect({
+            name: "removingFromAlbums",
+            sends: [albumsDone],
+            fn: async ({ signal, emit, state: current }) => {
+              const removedFrom: string[] = [];
+              const failedIn: string[] = [];
+              for (const album of current.payload.albums) {
+                let allGone = true;
+                // One at a time: the backend changes one album at a time and each removal moves the album.
+                for (const key of album.keys) {
+                  await runInvoke(
+                    signal,
+                    () => removeMember(album.id, key),
+                    () => {},
+                    () => (allGone = false),
+                  );
+                }
+                if (allGone) removedFrom.push(album.name);
+                else failedIn.push(album.name);
+              }
+              if (signal.aborted) return;
+              emit(albumsDone.create({ removed: removedFrom, failed: failedIn }));
+            },
+          })
+          /** The albums are done: the app is told which ones. */
+          .on(albumsDone, {
+            to: [friendSheetClosed],
+            handler: (e, opts) => ({
+              state: friendSheetClosed,
+              emit: [
+                friendRemoved.create({
+                  name: opts.state.payload.name,
+                  albums: e.payload.removed,
+                  failed: e.payload.failed,
+                }),
+              ],
+            }),
+          });
       },
     });
   },

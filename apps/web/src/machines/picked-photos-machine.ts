@@ -32,26 +32,26 @@ export const pickedPhotosMachine = machine("pickedPhotos", {
       initial: noPickedPhotos,
       context: initialContext,
       setup: (m) => {
-        /** Picked photos are held and the sheet opens; an empty pick opens nothing. */
-        m.on(noPickedPhotos, {
-          event: photosPicked,
-          to: [choosingAlbumForPickedPhotos],
-          handler: (e, opts) => {
-            if (e.payload.photos.length === 0) return {};
-            opts.context.set({ photos: e.payload.photos });
-            return { state: choosingAlbumForPickedPhotos };
-          },
-        });
-        for (const ev of [addStarted, cancelled]) {
-          /** The album took them, or she closed the sheet: nothing is held. */
-          m.on(choosingAlbumForPickedPhotos, {
-            event: ev,
-            to: [noPickedPhotos],
-            handler: (_e, opts) => {
-              opts.context.set({ photos: [] });
-              return { state: noPickedPhotos };
+        m.state(noPickedPhotos)
+          /** Picked photos are held and the sheet opens; an empty pick opens nothing. */
+          .on(photosPicked, {
+            to: [choosingAlbumForPickedPhotos],
+            handler: (e, opts) => {
+              if (e.payload.photos.length === 0) return {};
+              opts.context.set({ photos: e.payload.photos });
+              return { state: choosingAlbumForPickedPhotos };
             },
           });
+        for (const ev of [addStarted, cancelled]) {
+          m.state(choosingAlbumForPickedPhotos)
+            /** The album took them, or she closed the sheet: nothing is held. */
+            .on(ev, {
+              to: [noPickedPhotos],
+              handler: (_e, opts) => {
+                opts.context.set({ photos: [] });
+                return { state: noPickedPhotos };
+              },
+            });
         }
       },
     });

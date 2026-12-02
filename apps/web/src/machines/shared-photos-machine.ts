@@ -80,108 +80,103 @@ export const sharedPhotosMachine = machine("sharedPhotos", {
           return { state: choosingAlbumForSharedPhotos };
         };
 
-        /** The inbox was listed: if photos wait and no welcome is up, the sheet opens. */
-        m.on(noSharedPhotos, {
-          event: sharedPhotosListed,
-          to: [choosingAlbumForSharedPhotos],
-          handler: (e, opts) => {
-            const ctx = { ...opts.context.get(), waiting: e.payload.batches };
-            if (ctx.canAsk && ctx.waiting.length > 0) return ask(ctx, opts);
-            opts.context.set(ctx);
-            return {};
-          },
-        });
-        /** A page appeared: once the welcome is gone, waiting photos open the sheet. */
-        m.on(noSharedPhotos, {
-          event: pageShown,
-          to: [choosingAlbumForSharedPhotos],
-          handler: (e, opts) => {
-            const ctx = { ...opts.context.get(), canAsk: !e.payload.welcome };
-            if (ctx.canAsk && ctx.waiting.length > 0) return ask(ctx, opts);
-            opts.context.set(ctx);
-            return {};
-          },
-        });
+        m.state(noSharedPhotos)
+          /** The inbox was listed: if photos wait and no welcome is up, the sheet opens. */
+          .on(sharedPhotosListed, {
+            to: [choosingAlbumForSharedPhotos],
+            handler: (e, opts) => {
+              const ctx = { ...opts.context.get(), waiting: e.payload.batches };
+              if (ctx.canAsk && ctx.waiting.length > 0) return ask(ctx, opts);
+              opts.context.set(ctx);
+              return {};
+            },
+          })
+          /** A page appeared: once the welcome is gone, waiting photos open the sheet. */
+          .on(pageShown, {
+            to: [choosingAlbumForSharedPhotos],
+            handler: (e, opts) => {
+              const ctx = { ...opts.context.get(), canAsk: !e.payload.welcome };
+              if (ctx.canAsk && ctx.waiting.length > 0) return ask(ctx, opts);
+              opts.context.set(ctx);
+              return {};
+            },
+          });
         for (const at of [choosingAlbumForSharedPhotos, addingSharedPhotos, clearingSharedPhotos]) {
-          /** The open sheet keeps its count; only what waits is updated. */
-          m.on(at, {
-            event: sharedPhotosListed,
-            handler: (e, opts) => {
-              opts.context.set({ ...opts.context.get(), waiting: e.payload.batches });
-              return {};
-            },
-          });
-          /** The welcome coming or going changes whether the sheet may open next. */
-          m.on(at, {
-            event: pageShown,
-            handler: (e, opts) => {
-              opts.context.set({ ...opts.context.get(), canAsk: !e.payload.welcome });
-              return {};
-            },
-          });
+          m.state(at)
+            /** The open sheet keeps its count; only what waits is updated. */
+            .on(sharedPhotosListed, {
+              handler: (e, opts) => {
+                opts.context.set({ ...opts.context.get(), waiting: e.payload.batches });
+                return {};
+              },
+            })
+            /** The welcome coming or going changes whether the sheet may open next. */
+            .on(pageShown, {
+              handler: (e, opts) => {
+                opts.context.set({ ...opts.context.get(), canAsk: !e.payload.welcome });
+                return {};
+              },
+            });
         }
 
-        /** She closed the sheet: the shared copies are removed, the originals stay in the other app. */
-        m.on(choosingAlbumForSharedPhotos, {
-          event: notNowTapped,
-          to: [clearingSharedPhotos],
-          handler: () => ({ state: clearingSharedPhotos }),
-        });
-        /** An album took the photos and the add started. */
-        m.on(choosingAlbumForSharedPhotos, {
-          event: addStarted,
-          to: [addingSharedPhotos],
-          handler: () => ({ state: addingSharedPhotos }),
-        });
-        /** Every photo went in: the shared copies are removed. */
-        m.on(addingSharedPhotos, {
-          event: addEnded,
-          to: [clearingSharedPhotos, noSharedPhotos],
-          handler: (e, opts) => {
-            if (e.payload.failed === 0) return { state: clearingSharedPhotos };
-            // The inbox keeps them; the next start offers what is left.
-            console.warn("justus:share-in.add-failed", e.payload.failed);
-            const ctx = opts.context.get();
-            opts.context.set({ ...ctx, waiting: without(ctx.waiting, ctx.shown), shown: [] });
-            return { state: noSharedPhotos };
-          },
-        });
-
-        /** The shown batches are removed from the inbox. */
-        m.effect(clearingSharedPhotos, {
-          name: "removingFromInbox",
-          sends: [inboxCleared, inboxClearFailed],
-          fn: ({ signal, emit, context }) =>
-            runInvoke(
-              signal,
-              () => port.remove(context.get().shown.map((b) => b.id)),
-              () => emit(inboxCleared.create()),
-              (message) => emit(inboxClearFailed.create({ message })),
-            ),
-        });
-        /** The batches left the inbox; a share that came meanwhile gets its own sheet. */
-        m.on(clearingSharedPhotos, {
-          event: inboxCleared,
-          to: [choosingAlbumForSharedPhotos, noSharedPhotos],
-          handler: (_e, opts) => {
-            const ctx = opts.context.get();
-            const next = { ...ctx, waiting: without(ctx.waiting, ctx.shown), shown: [] };
-            if (next.canAsk && next.waiting.length > 0) return ask(next, opts);
-            opts.context.set(next);
-            return { state: noSharedPhotos };
-          },
-        });
-        /** The batches could not be removed; the next start offers them again. */
-        m.on(clearingSharedPhotos, {
-          event: inboxClearFailed,
-          to: [noSharedPhotos],
-          handler: (e, opts) => {
-            console.warn("justus:share-in.remove-failed", e.payload.message);
-            const ctx = opts.context.get();
-            opts.context.set({ ...ctx, waiting: without(ctx.waiting, ctx.shown), shown: [] });
-            return { state: noSharedPhotos };
-          },
-        });
+        m.state(choosingAlbumForSharedPhotos)
+          /** She closed the sheet: the shared copies are removed, the originals stay in the other app. */
+          .on(notNowTapped, {
+            to: [clearingSharedPhotos],
+            handler: () => ({ state: clearingSharedPhotos }),
+          })
+          /** An album took the photos and the add started. */
+          .on(addStarted, {
+            to: [addingSharedPhotos],
+            handler: () => ({ state: addingSharedPhotos }),
+          });
+        m.state(addingSharedPhotos)
+          /** Every photo went in: the shared copies are removed. */
+          .on(addEnded, {
+            to: [clearingSharedPhotos, noSharedPhotos],
+            handler: (e, opts) => {
+              if (e.payload.failed === 0) return { state: clearingSharedPhotos };
+              // The inbox keeps them; the next start offers what is left.
+              console.warn("justus:share-in.add-failed", e.payload.failed);
+              const ctx = opts.context.get();
+              opts.context.set({ ...ctx, waiting: without(ctx.waiting, ctx.shown), shown: [] });
+              return { state: noSharedPhotos };
+            },
+          });
+        m.state(clearingSharedPhotos)
+          /** The shown batches are removed from the inbox. */
+          .effect({
+            name: "removingFromInbox",
+            sends: [inboxCleared, inboxClearFailed],
+            fn: ({ signal, emit, context }) =>
+              runInvoke(
+                signal,
+                () => port.remove(context.get().shown.map((b) => b.id)),
+                () => emit(inboxCleared.create()),
+                (message) => emit(inboxClearFailed.create({ message })),
+              ),
+          })
+          /** The batches left the inbox; a share that came meanwhile gets its own sheet. */
+          .on(inboxCleared, {
+            to: [choosingAlbumForSharedPhotos, noSharedPhotos],
+            handler: (_e, opts) => {
+              const ctx = opts.context.get();
+              const next = { ...ctx, waiting: without(ctx.waiting, ctx.shown), shown: [] };
+              if (next.canAsk && next.waiting.length > 0) return ask(next, opts);
+              opts.context.set(next);
+              return { state: noSharedPhotos };
+            },
+          })
+          /** The batches could not be removed; the next start offers them again. */
+          .on(inboxClearFailed, {
+            to: [noSharedPhotos],
+            handler: (e, opts) => {
+              console.warn("justus:share-in.remove-failed", e.payload.message);
+              const ctx = opts.context.get();
+              opts.context.set({ ...ctx, waiting: without(ctx.waiting, ctx.shown), shown: [] });
+              return { state: noSharedPhotos };
+            },
+          });
       },
     });
   },

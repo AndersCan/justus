@@ -27,29 +27,29 @@ export const appLockMachine = machine("appLock", {
       initial: showingLockSwitch,
       context: { status: undefined } as AppLockContext,
       setup: (m) => {
-        /** A fresh status from the host replaces what the card shows, in any state. */
-        m.onAny({
-          event: statusRead,
-          handler: (e, opts) => {
-            opts.context.set({ status: e.payload.status });
-            return {};
-          },
-        });
-        /** The switch is disabled while the host is asked. */
-        m.on(showingLockSwitch, {
-          event: saveStarted,
-          to: [savingLockChoice],
-          handler: () => ({ state: savingLockChoice }),
-        });
-        /** The host answered: the switch is usable again. */
-        m.on(savingLockChoice, {
-          event: saveEnded,
-          to: [showingLockSwitch],
-          handler: (e, opts) => {
-            opts.context.set({ status: e.payload.status });
-            return { state: showingLockSwitch };
-          },
-        });
+        m.any()
+          /** A fresh status from the host replaces what the card shows, in any state. */
+          .on(statusRead, {
+            handler: (e, opts) => {
+              opts.context.set({ status: e.payload.status });
+              return {};
+            },
+          });
+        m.state(showingLockSwitch)
+          /** The switch is disabled while the host is asked. */
+          .on(saveStarted, {
+            to: [savingLockChoice],
+            handler: () => ({ state: savingLockChoice }),
+          });
+        m.state(savingLockChoice)
+          /** The host answered: the switch is usable again. */
+          .on(saveEnded, {
+            to: [showingLockSwitch],
+            handler: (e, opts) => {
+              opts.context.set({ status: e.payload.status });
+              return { state: showingLockSwitch };
+            },
+          });
       },
     });
   },

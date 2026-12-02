@@ -190,237 +190,232 @@ export const albumLifecycleMachine = machine("albumLifecycle", {
       context: { role: start.role, error: null } as LifecycleContext,
       setup: (m) => {
         for (const at of [shownInYourAlbums, archived]) {
-          /** The role is learned and kept; a payload that is not a role is ignored. */
-          m.on(at, {
-            event: roleSeen,
-            to: [at],
-            handler: (e, { context }) => {
-              if (!isRolePayload(e.payload)) return {};
-              context.set({ ...context.get(), role: e.payload.role });
-              return { state: at };
+          m.state(at)
+            /** The role is learned and kept; a payload that is not a role is ignored. */
+            .on(roleSeen, {
+              to: [at],
+              handler: (e, { context }) => {
+                if (!isRolePayload(e.payload)) return {};
+                context.set({ ...context.get(), role: e.payload.role });
+                return { state: at };
+              },
+            })
+            /** The album was deleted by the Admin, so this phone removes its copy. */
+            .on(deleteHeard, {
+              to: [removingDeletedAlbum],
+              handler: (e, { context }) =>
+                context.get().role === "creator"
+                  ? {}
+                  : { state: removingDeletedAlbum.create({ adminName: e.payload.adminName }) },
+            });
+        }
+        m.state(shownInYourAlbums)
+          /** The person archives the album; it leaves Your albums on this phone. */
+          .on(archive, {
+            to: [archived],
+            handler: (_e, { context }) => {
+              context.set({ ...context.get(), error: null });
+              return { state: archived };
+            },
+          })
+          /** A Member or Viewer leaves; the Admin cannot. */
+          .on(leave, {
+            to: [leavingAlbum],
+            handler: (_e, { context }) =>
+              context.get().role === "creator" ? {} : { state: leavingAlbum },
+          });
+        m.state(archived)
+          /** The person restores the album, so it shows in Your albums again. */
+          .on(restore, {
+            to: [shownInYourAlbums],
+            handler: (_e, { context }) => {
+              context.set({ ...context.get(), error: null });
+              return { state: shownInYourAlbums };
             },
           });
-          /** The album was deleted by the Admin, so this phone removes its copy. */
-          m.on(at, {
-            event: deleteHeard,
-            to: [removingDeletedAlbum],
-            handler: (e, { context }) =>
-              context.get().role === "creator"
-                ? {}
-                : { state: removingDeletedAlbum.create({ adminName: e.payload.adminName }) },
-          });
-        }
-        /** The person archives the album; it leaves Your albums on this phone. */
-        m.on(shownInYourAlbums, {
-          event: archive,
-          to: [archived],
-          handler: (_e, { context }) => {
-            context.set({ ...context.get(), error: null });
-            return { state: archived };
-          },
-        });
-        /** The person restores the album, so it shows in Your albums again. */
-        m.on(archived, {
-          event: restore,
-          to: [shownInYourAlbums],
-          handler: (_e, { context }) => {
-            context.set({ ...context.get(), error: null });
-            return { state: shownInYourAlbums };
-          },
-        });
-        /** A Member or Viewer leaves; the Admin cannot. */
-        m.on(shownInYourAlbums, {
-          event: leave,
-          to: [leavingAlbum],
-          handler: (_e, { context }) =>
-            context.get().role === "creator" ? {} : { state: leavingAlbum },
-        });
         for (const at of [shownInYourAlbums, archived]) {
-          /** The new Admin's phone has the album; only the Admin was handing it over. */
-          m.on(at, {
-            event: handOverFinished,
-            to: [leavingAfterHandover],
-            handler: (_e, { context }) =>
-              context.get().role === "creator" ? { state: leavingAfterHandover } : {},
-          });
+          m.state(at)
+            /** The new Admin's phone has the album; only the Admin was handing it over. */
+            .on(handOverFinished, {
+              to: [leavingAfterHandover],
+              handler: (_e, { context }) =>
+                context.get().role === "creator" ? { state: leavingAfterHandover } : {},
+            });
         }
-        /** The Admin deletes the album; nobody else can. */
-        m.on(shownInYourAlbums, {
-          event: deleteForEveryone,
-          to: [deletingForEveryone],
-          handler: (_e, { context }) =>
-            context.get().role === "creator" ? { state: deletingForEveryone } : {},
-        });
-        /** A phone the Admin lists writes the left note and then removes the copy; any other just removes it and forgets the album. */
-        m.effect(leavingAlbum, {
-          name: "leaveAlbum",
-          sends: [leaveSaved, leaveFailed],
-          fn: (input) =>
-            withPromise({
-              promise: Promise.resolve().then(async (): Promise<Either<PortError, boolean>> => {
-                if (!(await port.adminListsYou())) {
+        m.state(shownInYourAlbums)
+          /** The Admin deletes the album; nobody else can. */
+          .on(deleteForEveryone, {
+            to: [deletingForEveryone],
+            handler: (_e, { context }) =>
+              context.get().role === "creator" ? { state: deletingForEveryone } : {},
+          });
+        m.state(leavingAlbum)
+          /** A phone the Admin lists writes the left note and then removes the copy; any other just removes it and forgets the album. */
+          .effect({
+            name: "leaveAlbum",
+            sends: [leaveSaved, leaveFailed],
+            fn: (input) =>
+              withPromise({
+                promise: Promise.resolve().then(async (): Promise<Either<PortError, boolean>> => {
+                  if (!(await port.adminListsYou())) {
+                    await port.removeCopy("nothing");
+                    await port.forget();
+                    return Either.right(false);
+                  }
+                  const written = await port.writeLeftNote();
+                  if (Either.isLeft(written)) return written;
+                  await port.removeCopy("leftNote");
+                  return Either.right(true);
+                }),
+                signal: input.signal,
+                emit: input.emit,
+                events: {
+                  success: (result) =>
+                    Either.match<typeof result, LeaveResult>(result, {
+                      onLeft: (err) => leaveFailed.create({ reason: err.reason }),
+                      onRight: (waiting) => leaveSaved.create({ waiting }),
+                    }),
+                  error: (cause) => leaveFailed.create({ reason: String(cause) }),
+                },
+              }),
+          })
+          /** The leave is done: a phone the Admin lists waits for the Admin to see it, any other has nothing left. */
+          .on(leaveSaved, {
+            to: [waitingForAdminToSeeYouLeft, leftAlbum],
+            handler: (e) => ({
+              state: e.payload.waiting ? waitingForAdminToSeeYouLeft : leftAlbum,
+            }),
+          })
+          /** The leave could not be saved, so the album stays and the reason is kept. */
+          .on(leaveFailed, {
+            to: [shownInYourAlbums],
+            handler: (e, { context }) => {
+              context.set({ ...context.get(), error: e.payload.reason });
+              return { state: shownInYourAlbums };
+            },
+          });
+        m.state(leavingAfterHandover)
+          /** This phone removes its copy; the new Admin's phone serves the album now. */
+          .effect({
+            name: "removeHandedOverAlbum",
+            sends: [handOverRemoved],
+            fn: (input) =>
+              withPromise({
+                promise: Promise.resolve().then(async () => {
                   await port.removeCopy("nothing");
                   await port.forget();
-                  return Either.right(false);
-                }
-                const written = await port.writeLeftNote();
-                if (Either.isLeft(written)) return written;
-                await port.removeCopy("leftNote");
-                return Either.right(true);
+                }),
+                signal: input.signal,
+                emit: input.emit,
+                events: {
+                  success: () => handOverRemoved.create(),
+                  error: () => handOverRemoved.create(),
+                },
               }),
-              signal: input.signal,
-              emit: input.emit,
-              events: {
-                success: (result) =>
-                  Either.match<typeof result, LeaveResult>(result, {
-                    onLeft: (err) => leaveFailed.create({ reason: err.reason }),
-                    onRight: (waiting) => leaveSaved.create({ waiting }),
-                  }),
-                error: (cause) => leaveFailed.create({ reason: String(cause) }),
-              },
-            }),
-        });
-        /** The leave is done: a phone the Admin lists waits for the Admin to see it, any other has nothing left. */
-        m.on(leavingAlbum, {
-          event: leaveSaved,
-          to: [waitingForAdminToSeeYouLeft, leftAlbum],
-          handler: (e) => ({
-            state: e.payload.waiting ? waitingForAdminToSeeYouLeft : leftAlbum,
-          }),
-        });
-        /** The leave could not be saved, so the album stays and the reason is kept. */
-        m.on(leavingAlbum, {
-          event: leaveFailed,
-          to: [shownInYourAlbums],
-          handler: (e, { context }) => {
-            context.set({ ...context.get(), error: e.payload.reason });
-            return { state: shownInYourAlbums };
-          },
-        });
-        /** This phone removes its copy; the new Admin's phone serves the album now. */
-        m.effect(leavingAfterHandover, {
-          name: "removeHandedOverAlbum",
-          sends: [handOverRemoved],
-          fn: (input) =>
-            withPromise({
-              promise: Promise.resolve().then(async () => {
-                await port.removeCopy("nothing");
-                await port.forget();
+          })
+          /** The copy is gone and nothing of the album is left on this phone. */
+          .on(handOverRemoved, {
+            to: [leftAlbum],
+            handler: () => ({ state: leftAlbum }),
+          });
+        m.state(waitingForAdminToSeeYouLeft)
+          /** The Admin's member list dropped this phone, so the kept drives go. */
+          .on(adminSawYouLeave, {
+            to: [removingYourLastCopy],
+            handler: () => ({ state: removingYourLastCopy }),
+          })
+          /** The Admin deleted the album before seeing the leave; no notice, they had left. */
+          .on(deleteHeard, {
+            to: [removingYourLastCopy],
+            handler: () => ({ state: removingYourLastCopy }),
+          });
+        m.state(removingYourLastCopy)
+          /** The drives kept for telling the Admin are removed. */
+          .effect({
+            name: "forgetAlbum",
+            sends: [lastCopyRemoved],
+            fn: (input) =>
+              withPromise({
+                promise: Promise.resolve().then(() => port.forget()),
+                signal: input.signal,
+                emit: input.emit,
+                events: {
+                  success: () => lastCopyRemoved.create(),
+                  error: () => lastCopyRemoved.create(),
+                },
               }),
-              signal: input.signal,
-              emit: input.emit,
-              events: {
-                success: () => handOverRemoved.create(),
-                error: () => handOverRemoved.create(),
-              },
-            }),
-        });
-        /** The copy is gone and nothing of the album is left on this phone. */
-        m.on(leavingAfterHandover, {
-          event: handOverRemoved,
-          to: [leftAlbum],
-          handler: () => ({ state: leftAlbum }),
-        });
-        /** The Admin's member list dropped this phone, so the kept drives go. */
-        m.on(waitingForAdminToSeeYouLeft, {
-          event: adminSawYouLeave,
-          to: [removingYourLastCopy],
-          handler: () => ({ state: removingYourLastCopy }),
-        });
-        /** The Admin deleted the album before seeing the leave; no notice, they had left. */
-        m.on(waitingForAdminToSeeYouLeft, {
-          event: deleteHeard,
-          to: [removingYourLastCopy],
-          handler: () => ({ state: removingYourLastCopy }),
-        });
-        /** The drives kept for telling the Admin are removed. */
-        m.effect(removingYourLastCopy, {
-          name: "forgetAlbum",
-          sends: [lastCopyRemoved],
-          fn: (input) =>
-            withPromise({
-              promise: Promise.resolve().then(() => port.forget()),
-              signal: input.signal,
-              emit: input.emit,
-              events: {
-                success: () => lastCopyRemoved.create(),
-                error: () => lastCopyRemoved.create(),
-              },
-            }),
-        });
-        /** Nothing of the album is left on this phone. */
-        m.on(removingYourLastCopy, {
-          event: lastCopyRemoved,
-          to: [leftAlbum],
-          handler: () => ({ state: leftAlbum }),
-        });
-        /** The delete note is written into the album, then this phone's copy is removed. */
-        m.effect(deletingForEveryone, {
-          name: "deleteForEveryone",
-          sends: [deleteSaved, deleteFailed],
-          fn: (input) =>
-            withPromise({
-              promise: Promise.resolve().then(async (): Promise<Either<PortError, void>> => {
-                const written = await port.writeDeleteNote();
-                if (Either.isLeft(written)) return written;
-                await port.removeCopy("deleteNote");
-                return Either.right();
+          })
+          /** Nothing of the album is left on this phone. */
+          .on(lastCopyRemoved, {
+            to: [leftAlbum],
+            handler: () => ({ state: leftAlbum }),
+          });
+        m.state(deletingForEveryone)
+          /** The delete note is written into the album, then this phone's copy is removed. */
+          .effect({
+            name: "deleteForEveryone",
+            sends: [deleteSaved, deleteFailed],
+            fn: (input) =>
+              withPromise({
+                promise: Promise.resolve().then(async (): Promise<Either<PortError, void>> => {
+                  const written = await port.writeDeleteNote();
+                  if (Either.isLeft(written)) return written;
+                  await port.removeCopy("deleteNote");
+                  return Either.right();
+                }),
+                signal: input.signal,
+                emit: input.emit,
+                events: {
+                  success: (result) =>
+                    Either.match<typeof result, DeleteResult>(result, {
+                      onLeft: (err) => deleteFailed.create({ reason: err.reason }),
+                      onRight: () => deleteSaved.create(),
+                    }),
+                  error: (cause) => deleteFailed.create({ reason: String(cause) }),
+                },
               }),
-              signal: input.signal,
-              emit: input.emit,
-              events: {
-                success: (result) =>
-                  Either.match<typeof result, DeleteResult>(result, {
-                    onLeft: (err) => deleteFailed.create({ reason: err.reason }),
-                    onRight: () => deleteSaved.create(),
-                  }),
-                error: (cause) => deleteFailed.create({ reason: String(cause) }),
-              },
-            }),
-        });
-        /** The delete note is saved and the photos are gone from the Admin's phone. */
-        m.on(deletingForEveryone, {
-          event: deleteSaved,
-          to: [deletedForEveryone],
-          handler: () => ({ state: deletedForEveryone }),
-        });
-        /** The delete note could not be written, so the album stays and the reason is kept. */
-        m.on(deletingForEveryone, {
-          event: deleteFailed,
-          to: [shownInYourAlbums],
-          handler: (e, { context }) => {
-            context.set({ ...context.get(), error: e.payload.reason });
-            return { state: shownInYourAlbums };
-          },
-        });
-        /** This phone's copy of the deleted album is removed. */
-        m.effect(removingDeletedAlbum, {
-          name: "removeDeletedAlbum",
-          sends: [deletedAlbumRemoved],
-          fn: (input) =>
-            withPromise({
-              promise: Promise.resolve().then(() => port.removeCopy("deleteNote")),
-              signal: input.signal,
-              emit: input.emit,
-              events: {
-                success: () => deletedAlbumRemoved.create(),
-                error: () => deletedAlbumRemoved.create(),
-              },
-            }),
-        });
-        /** The copy is gone, so the notice names the Admin who deleted the album. */
-        m.on(removingDeletedAlbum, {
-          event: deletedAlbumRemoved,
-          to: [deletedByAdmin],
-          handler: (_e, { actor }) => {
-            const { payload } = actor.snapshot();
-            const adminName =
-              typeof payload === "object" && payload !== null && "adminName" in payload
-                ? String(payload.adminName)
-                : "The Admin";
-            return { state: deletedByAdmin.create({ adminName }) };
-          },
-        });
+          })
+          /** The delete note is saved and the photos are gone from the Admin's phone. */
+          .on(deleteSaved, {
+            to: [deletedForEveryone],
+            handler: () => ({ state: deletedForEveryone }),
+          })
+          /** The delete note could not be written, so the album stays and the reason is kept. */
+          .on(deleteFailed, {
+            to: [shownInYourAlbums],
+            handler: (e, { context }) => {
+              context.set({ ...context.get(), error: e.payload.reason });
+              return { state: shownInYourAlbums };
+            },
+          });
+        m.state(removingDeletedAlbum)
+          /** This phone's copy of the deleted album is removed. */
+          .effect({
+            name: "removeDeletedAlbum",
+            sends: [deletedAlbumRemoved],
+            fn: (input) =>
+              withPromise({
+                promise: Promise.resolve().then(() => port.removeCopy("deleteNote")),
+                signal: input.signal,
+                emit: input.emit,
+                events: {
+                  success: () => deletedAlbumRemoved.create(),
+                  error: () => deletedAlbumRemoved.create(),
+                },
+              }),
+          })
+          /** The copy is gone, so the notice names the Admin who deleted the album. */
+          .on(deletedAlbumRemoved, {
+            to: [deletedByAdmin],
+            handler: (_e, { actor }) => {
+              const { payload } = actor.snapshot();
+              const adminName =
+                typeof payload === "object" && payload !== null && "adminName" in payload
+                  ? String(payload.adminName)
+                  : "The Admin";
+              return { state: deletedByAdmin.create({ adminName }) };
+            },
+          });
       },
     });
   },
