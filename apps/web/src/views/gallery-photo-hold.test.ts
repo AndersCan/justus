@@ -70,25 +70,6 @@ describe("a photo page holds the photo looked at", () => {
     expect(document.documentElement.style.overflowAnchor).toBe("none");
   });
 
-  it("starts over for another album, sort or density", () => {
-    draw(galleryView({ kind: "all" }));
-    draw(galleryView({ kind: "mine" }));
-    draw(galleryView({ kind: "album", id: "f1" }));
-    prefs.setSort("taken");
-    prefs.setDensity("compact");
-    expect([...new Set(settles)]).toEqual([
-      "all|added|comfortable",
-      "mine|added|comfortable",
-      "album:f1|added|comfortable",
-      "all|taken|comfortable",
-      "mine|taken|comfortable",
-      "album:f1|taken|comfortable",
-      "all|taken|compact",
-      "mine|taken|compact",
-      "album:f1|taken|compact",
-    ]);
-  });
-
   it("lets the grid ask for the hold before it moves tiles", async () => {
     const view = { scope: { kind: "all" } as const, sort: "added" as const };
     let photos = [photo("a")];

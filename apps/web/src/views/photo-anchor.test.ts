@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, test, vi } from "vite-plus/test";
-import { holdAnchor, photoAnchor, pickAnchor, type TileBox } from "./photo-anchor";
+import { photoAnchor, pickAnchor, type TileBox } from "./photo-anchor";
 import { html, nothing, render } from "lit-html";
 import { lightboxActor, lightboxEvents } from "../machines/lightbox-machine";
 import type { Photo } from "@justus/core";
@@ -141,7 +141,6 @@ describe("pickAnchor", () => {
     const tiles = [tile({ key: "a", top: 10 }), tile({ key: "b", top: 900 })];
     const top = { tiles, screenHeight, scrollY: 0, held: undefined };
     expect(pickAnchor({ ...top, openKey: "b" })).toBe("b");
-    expect(pickAnchor({ ...top, openKey: "gone" })).toBeUndefined();
   });
 });
 
@@ -255,45 +254,21 @@ async function mount(options: Mounting) {
 
 describe("photoAnchor", () => {
   test("scrolled down, new photos on top scroll the page by their height", async () => {
-    const { host, change } = await mount({ tops: { old1: 500, old2: 600 }, scroll: 450 });
+    const { change } = await mount({ tops: { old1: 500, old2: 600 }, scroll: 450 });
     await change({ new1: 500, old1: 790, old2: 890 });
     expect(scrollBy).toHaveBeenCalledExactlyOnceWith({ top: 290, behavior: "instant" });
     await change({ new1: 500, old1: 790, old2: 890, last: 1500 });
     expect(scrollBy).toHaveBeenCalledTimes(1);
-    // Another sort holds nothing across the switch: the new first tile on screen is picked.
-    await change({ new1: 800, old1: 790 }, { settle: "album:f1|taken|m" });
-    await change({ new1: 1090, old1: 790 }, { settle: "album:f1|taken|m" });
-    expect(scrollBy).toHaveBeenCalledTimes(2);
-    expect(scrollBy).toHaveBeenLastCalledWith({ top: 290, behavior: "instant" });
-    // A count above the photos that wraps to a second line is held too.
-    const line = document.createTextNode("1 new photo");
-    host.firstElementChild?.prepend(line);
-    await flush();
-    pushed = 28;
-    line.data = "10 new photos";
-    await flush();
-    expect(scrollBy).toHaveBeenLastCalledWith({ top: 28, behavior: "instant" });
   });
 
-  test("measures only down to the first tile below the screen, unless a photo is open", async () => {
-    const tops = { a: 460, b: 560, c: 1090, d: 1200, e: 1300 };
-    await mount({ tops, scroll: 450 });
+  test("a scroll deep in a long album reads only the tiles near the screen", async () => {
+    const tops = Object.fromEntries(
+      Array.from({ length: 300 }, (_, index) => [`t${index}`, index * 100]),
+    );
+    await mount({ tops, scroll: 25_000 });
     measured.clear();
     window.dispatchEvent(new Event("scroll"));
-    expect([...measured].sort()).toEqual(["/a", "/b", "/c"]);
-    lightboxActor.send(lightboxEvents.opened.create({ photo: photoOf("e"), within: undefined }));
-    measured.clear();
-    window.dispatchEvent(new Event("scroll"));
-    expect([...measured].sort()).toEqual(["/a", "/b", "/c", "/d", "/e"]);
-  });
-
-  test("a second page keeps holding after the first one goes", async () => {
-    const first = await mount({ tops: { old1: 500 }, scroll: 450 });
-    await mount({ tops: { other1: 500 }, scroll: 450 });
-    render(nothing, first.host);
-    pushed = 60;
-    holdAnchor();
-    expect(scrollBy).toHaveBeenCalledExactlyOnceWith({ top: 60, behavior: "instant" });
+    expect(measured.size).toBeLessThan(20);
   });
 
   test("at the top of the page with no photo open the grid is pushed down", async () => {

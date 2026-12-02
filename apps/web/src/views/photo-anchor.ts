@@ -48,6 +48,14 @@ function documentTop(tile: HTMLElement): number {
   return top;
 }
 
+function measureTile(tile: HTMLElement): TileBox {
+  return {
+    key: tile.dataset.photoTile ?? "",
+    top: documentTop(tile) - window.scrollY,
+    height: tile.offsetHeight,
+  };
+}
+
 function openPhotoKey(): string | undefined {
   const photo = lightboxActor.snapshot().context.photo;
   return photo ? photoKey(photo) : undefined;
@@ -131,15 +139,31 @@ class PhotoAnchor extends AsyncDirective {
   capture() {
     const root = this.#root;
     if (!root) return;
+    const all = [...root.querySelectorAll<HTMLElement>("[data-photo-tile]")];
     const tiles: TileBox[] = [];
     const elements = new Map<string, HTMLElement>();
-    for (const tile of root.querySelectorAll<HTMLElement>("[data-photo-tile]")) {
-      const key = tile.dataset.photoTile ?? "";
-      const top = documentTop(tile) - window.scrollY;
-      tiles.push({ key, top, height: tile.offsetHeight });
-      elements.set(key, tile);
-      const reachedOpen = this.#openKey === undefined || key === this.#openKey;
-      if (top >= window.innerHeight && reachedOpen) break;
+    /**
+     * Tiles come in page order, so a search skips the ones wholly above the screen without
+     * measuring them: a scroll costs the tiles on screen, not every tile above it.
+     */
+    let low = 0;
+    let high = all.length;
+    while (low < high) {
+      const mid = (low + high) >> 1;
+      if (documentTop(all[mid]) + all[mid].offsetHeight <= window.scrollY) low = mid + 1;
+      else high = mid;
+    }
+    for (let index = low; index < all.length; index++) {
+      const box = measureTile(all[index]);
+      tiles.push(box);
+      elements.set(box.key, all[index]);
+      if (box.top >= window.innerHeight) break;
+    }
+    const open = all.find((tile) => tile.dataset.photoTile === this.#openKey);
+    if (open && !elements.has(this.#openKey ?? "")) {
+      const box = measureTile(open);
+      tiles.push(box);
+      elements.set(box.key, open);
     }
     const key = pickAnchor({
       tiles,
