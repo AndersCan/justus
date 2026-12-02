@@ -577,6 +577,17 @@ describe("albumAddRow invite buttons while the Admin is alone", () => {
     expect(host.querySelector("button, [data-invite-hint]")).toBeNull();
     expect(host.querySelectorAll("p")).toHaveLength(0);
   });
+
+  test("an empty album whose photos are all in another album still keeps the invite out of the header", () => {
+    const host = document.createElement("div");
+    const a = album("creator", 1);
+    const photos = [{ id: "p1", folderId: "other" }];
+    render(
+      albumAddRow({ status: statusOf("f1", "creator"), folders: [a], photos } as never, a as never),
+      host,
+    );
+    expect(host.querySelector("button, [data-invite-hint]")).toBeNull();
+  });
 });
 
 describe("scopeEmptyState for a solo Admin's empty album", () => {

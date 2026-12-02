@@ -144,7 +144,7 @@ test("creating the first album opens it", async ({ page }) => {
   // The layout depends on the width only: the smallest phone the Play emulator runs.
   await page.setViewportSize({ width: 320, height: 640 });
   const empty = page.getByText(copy["gallery.no_photos_in_this_album"].text, { exact: true });
-  const tabs = page.getByRole("navigation", { name: "Main" });
+  const tabs = page.getByRole("navigation", { name: copy["app.main"].text });
   await expect(empty).toBeVisible();
   const box = await empty.boundingBox();
   const nav = await tabs.boundingBox();
