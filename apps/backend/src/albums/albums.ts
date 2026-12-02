@@ -194,7 +194,7 @@ export function albumSummary(
         }
       : {}),
     ...(invitedFriends.length > 0 ? { invitedFriends } : {}),
-    ...(role === "creator" && record.declinedFriends?.length
+    ...(role === "creator" && record.declinedFriends
       ? { declinedFriends: [...record.declinedFriends] }
       : {}),
     ...(identities.length > 0 ? { identities } : {}),
