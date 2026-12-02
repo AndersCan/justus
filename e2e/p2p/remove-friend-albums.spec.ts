@@ -32,10 +32,11 @@ async function joinAlbum(options: JoinOptions) {
   const link = await copyInviteLink(a);
   await askToJoin(b, link, name);
   // 60 s: the join request travels over the hub to Ada's phone.
-  await expect(a.getByText(`wants to join “${name}”`), `join ${name} · Ada: request`).toBeVisible({
+  const asks = a.getByText(words("album.wants_to_join", { folderName: name }));
+  await expect(asks, `join ${name} · Ada: request`).toBeVisible({
     timeout: 60_000,
   });
-  await a.getByRole("button", { name: "Accept, can add photos", exact: true }).click();
+  await a.getByRole("button", { name: words("album.accept_as_collaborator"), exact: true }).click();
   // 60 s: the album syncs to Ben's phone after Ada accepts.
   await expect(b, `join ${name} · Ben: album opens`).toHaveURL(/\/albums\/[^/]+$/, {
     timeout: 60_000,
@@ -103,14 +104,16 @@ test("Ada removes Ben from friends with the box ticked, and both albums lose him
   const box = dialog.getByRole("checkbox", { name: pattern("settings_friends.also_remove") });
   await expect(box, "dialog: box").not.toBeChecked();
   await box.check();
-  await dialog.getByRole("button", { name: "Remove", exact: true }).click();
+  await dialog.getByRole("button", { name: words("settings_friends.remove"), exact: true }).click();
   const toastStart = words("friend_sheet.removed_from_friends_and", { name: "Ben" }).split(
     "{albums}",
   )[0];
   // 180 s: each album moves to new drives before the toast.
-  await expect(a.locator(".justus-toast"), "removed · Ada's toast").toContainText(toastStart, {
-    timeout: 180_000,
-  });
+  // An earlier spec's ask can still be on screen as a toast of its own.
+  await expect(
+    a.locator(".justus-toast", { hasText: toastStart }),
+    "removed · Ada's toast",
+  ).toBeVisible({ timeout: 180_000 });
 
   for (const id of [summerId, winterId]) {
     await a.goto(`/sharing/${id}`);
