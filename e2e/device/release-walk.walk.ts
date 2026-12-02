@@ -164,6 +164,12 @@ async function noteAnnounced(...pages) {
   }
 }
 
+/** One diagnostic field: a label and its values. */
+function listed(options) {
+  const text = options.values.join(", ");
+  return `${options.label}: ${text}`;
+}
+
 async function noop() {}
 
 /** Reads a live phone's announced pair every 300 ms, so a mapping that changes mid-walk is still noted. Returns the stop. */
@@ -587,9 +593,9 @@ test("Ben joins Ada's album from her invite link on the release build", async ({
     await step(18, async () => {
       const seen = await recorder.stop();
       if (seen.error) throw new Error(`Ben's app could not be recorded: ${seen.error}`);
-      const ports = [...(await boundAddresses(a)), ...(await boundAddresses(cyPage))].map((addr) =>
-        Number(addr.split(":").pop()),
-      );
+      const boundA = await boundAddresses(a);
+      const boundCy = await boundAddresses(cyPage);
+      const ports = [...boundA, ...boundCy].map((addr) => Number(addr.split(":").pop()));
       /** Ben dials Ada and Cy at the host:port each announces on the DHT (the runner's public address and mapped port), so only those exact pairs are theirs. */
       await stopWatch.cy();
       await noteAnnounced(a, cyPage);
@@ -601,8 +607,18 @@ test("Ben joins Ada's album from her invite link on the release build", async ({
         trace: seen.trace,
         ada: { hosts: new Set(hosts), ports: new Set(ports), addresses: announcedSeen },
       });
+      // Diagnostics for a failing row: every announced pair read, and each phone's bound addresses.
+      const announced = [...announcedSeen];
+      announced.sort();
+      const facts = [
+        listed({ label: "announced", values: announced }),
+        listed({ label: "Ada bound", values: boundA }),
+        listed({ label: "Cy bound", values: boundCy }),
+        listed({ label: "Ada stream", values: report.adaAddresses }),
+      ].join("; ");
       if (report.outside.length > 0) {
-        writeFileSync(join(out, "apk-trace.txt"), seen.trace);
+        writeFileSync(join(out, "apk-trace.txt"), `${facts}\n${seen.trace}`);
+        report.outside.push(facts);
         throw new Error(report.outside.join("; "));
       }
       const addresses = report.adaAddresses.join(", ");
