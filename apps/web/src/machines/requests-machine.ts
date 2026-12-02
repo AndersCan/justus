@@ -839,18 +839,18 @@ export const requestsActor = requestsMachine.create();
 
 export type RequestsActor = ReturnType<typeof requestsMachine.create>;
 
-/** Feeds the album's member list from sync to the requests actor: once on the current status,
- * then on each new status object. */
+/** Feeds the album's member list from sync to the requests actor: once per new status object,
+ * the current one included. */
 export function wireRequestsToSync(requests: RequestsActor, sync: SyncActor): () => void {
   let lastStatus: SyncStatus | null | undefined;
-  const act = (status: SyncStatus | null) => {
+  function act(status: SyncStatus | null) {
     if (status === lastStatus) return;
     lastStatus = status;
     if (status === null) return;
     const keys = status.members.map((member) => member.key);
     requests.send(membersSeen.create({ folderId: status.folder.id, keys }));
-  };
-  // Subscribing delivers the current snapshot too.
+  }
+  // Subscribing also delivers the current snapshot.
   return sync.on("change", { fn: (snapshot) => act(snapshot.context.status) });
 }
 

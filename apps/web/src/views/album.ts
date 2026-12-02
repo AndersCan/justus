@@ -441,8 +441,9 @@ onOutput(requestsActor, (e) => {
   if (e.type === acceptedPersonLeft.type) {
     // The card is about to go: a focus on it moves to the link to the same place.
     const card = document.querySelector('[data-motion-key="section:accepted"]');
-    if (card?.contains(document.activeElement))
+    if (card?.contains(document.activeElement)) {
       document.querySelector<HTMLElement>("[data-album-photos-link]")?.focus();
+    }
     return;
   }
   if (e.type === allAccepted.type && isAcceptedBatch(e.payload)) {
