@@ -133,18 +133,6 @@ describe("album page: a Viewer asks to add photos", () => {
     expect(host.querySelector('[data-add-ask="k1"]')).not.toBeNull();
   });
 
-  test("an ask already gone is not announced", async () => {
-    putAskAway.mockResolvedValue([
-      Object.assign(new Error("gone"), { code: "justus.photos/ask-gone" }),
-      null,
-    ] as never);
-    draw();
-    (document.querySelector('[data-ask-not-now="k1"]') as HTMLButtonElement).click();
-    await vi.waitFor(() => expect(putAskAway).toHaveBeenCalled());
-    await new Promise((done) => setTimeout(done, 0));
-    expect(vi.mocked(toast).mock.calls).toEqual([]);
-  });
-
   test("one tap lets them, even with the sheet left open, and the buttons wait", async () => {
     let answer!: (r: never) => void;
     makeMember.mockReturnValue(new Promise((r) => (answer = r)) as never);

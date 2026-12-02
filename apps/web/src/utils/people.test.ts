@@ -565,6 +565,31 @@ describe("addAsksOf", () => {
 });
 
 describe("buildPeople asks", () => {
+  it("a put-away flag on a member who is not a Viewer reads no ask", () => {
+    const members = {
+      folder: { id: "f1", role: "creator" },
+      members: [
+        { key: "me", name: "Ada" },
+        { key: "k5", name: "Fay", askPutAway: true },
+      ],
+    } as unknown as SyncStatus;
+    const [, fay] = buildPeople(members, [], {}, { now: NOW }).people;
+    expect(fay?.ask).toBeUndefined();
+  });
+
+  it("a non-Admin reads no ask on any row", () => {
+    const members = {
+      folder: { id: "f1", role: "member" },
+      members: [
+        { key: "me", name: "Ada" },
+        { key: "k1", name: "Ben", viewer: true, askedToAdd: 9 },
+        { key: "k2", name: "Cy", viewer: true, askPutAway: true },
+      ],
+    } as unknown as SyncStatus;
+    const [, benRow, cyRow] = buildPeople(members, [], {}, { now: NOW }).people;
+    expect([benRow?.ask, cyRow?.ask]).toEqual([undefined, undefined]);
+  });
+
   it("marks a Viewer's waiting ask and a put-away one, and no one else's", () => {
     const members = {
       folder: { id: "f1", role: "creator" },

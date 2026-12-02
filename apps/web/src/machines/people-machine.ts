@@ -86,13 +86,12 @@ const inviteTakenBack = event("INVITE_TAKEN_BACK")<{ gone: boolean }>();
 /** The invite could not be taken back. */
 const takeBackFailed = event("TAKE_BACK_FAILED")<{ message: string }>();
 
-/** Saving that a Viewer's ask to add photos is put away; the buttons that change members wait. `closedSheet` is set when the album page's card was tapped, so the sheet stays closed. */
+/** Saving that a Viewer's ask to add photos is put away; the buttons that change members wait. */
 const puttingAskAway = state("puttingAskAway")<{
   folderId: string;
   memberKey: string;
   askedAt: number;
   name: string;
-  closedSheet: boolean;
 }>();
 
 /** The Admin puts a Viewer's ask to add photos away. `askedAt` is the exact ask on screen. */
@@ -323,9 +322,15 @@ export const peopleMachine = machine("people", {
           m.on(at, {
             event: putAskAway,
             to: [puttingAskAway],
-            handler: (e) => ({
-              state: puttingAskAway.create({ ...e.payload, closedSheet: false }),
-            }),
+            handler: (e, transition) => {
+              const { folderId, memberKey, name } = e.payload;
+              transition.context.set({
+                ...transition.context.get(),
+                pending: { folderId, memberKey, name },
+                error: null,
+              });
+              return { state: puttingAskAway.create(e.payload) };
+            },
           });
         }
         for (const at of [peopleSheetClosed, showingPeople, couldNotTakeBackInvite]) {
@@ -358,7 +363,12 @@ export const peopleMachine = machine("people", {
         m.on(peopleSheetClosed, {
           event: putAskAway,
           to: [puttingAskAway],
-          handler: (e) => ({ state: puttingAskAway.create({ ...e.payload, closedSheet: true }) }),
+          handler: (e, transition) => {
+            const { folderId, memberKey, name } = e.payload;
+            const pending = { folderId, memberKey, name, closedSheet: true as const };
+            transition.context.set({ ...transition.context.get(), pending, error: null });
+            return { state: puttingAskAway.create(e.payload) };
+          },
         });
         /** The ask is put away on the Admin's drive. An ask that is already gone counts as done. */
         m.effect(puttingAskAway, {
@@ -377,12 +387,37 @@ export const peopleMachine = machine("people", {
             );
           },
         });
+        /** The sheet is opened or closed while the ask is being put away, so the result is shown where the sheet is once saved. */
+        m.on(puttingAskAway, {
+          event: openSheet,
+          handler: (_e, transition) => {
+            const pending = transition.context.get().pending;
+            if (!pending?.closedSheet) return {};
+            const { closedSheet: _closed, ...fromSheet } = pending;
+            transition.context.set({ pending: fromSheet, error: null, qrShown: false });
+            return { emit: [sheetOpened.create()] };
+          },
+        });
+        m.on(puttingAskAway, {
+          event: closeSheet,
+          handler: (_e, transition) => {
+            const { pending, ...rest } = transition.context.get();
+            transition.context.set({
+              ...rest,
+              pending: pending && { ...pending, closedSheet: true },
+              qrShown: false,
+            });
+            return {};
+          },
+        });
         /** The ask is put away and the sheet, open or closed, shows the updated list. An ask that was already gone says nothing. */
         m.on(puttingAskAway, {
           event: askPutAwaySaved,
           to: [showingPeople, peopleSheetClosed],
           handler: (e, opts) => {
-            const { folderId, name, closedSheet } = opts.state.payload;
+            const { folderId, name } = opts.state.payload;
+            const closedSheet = opts.context.get().pending?.closedSheet;
+            opts.context.set({ ...opts.context.get(), pending: null });
             const next = closedSheet ? peopleSheetClosed : showingPeople;
             if (e.payload.gone) return { state: next };
             return { state: next, emit: [askPutAwayDone.create({ folderId, name })] };
@@ -393,7 +428,9 @@ export const peopleMachine = machine("people", {
           event: askPutAwayFailed,
           to: [showingPeople, peopleSheetClosed],
           handler: (_e, opts) => {
-            const { folderId, name, closedSheet } = opts.state.payload;
+            const { folderId, name } = opts.state.payload;
+            const closedSheet = opts.context.get().pending?.closedSheet;
+            opts.context.set({ ...opts.context.get(), pending: null });
             return {
               state: closedSheet ? peopleSheetClosed : showingPeople,
               emit: [askNotPutAway.create({ folderId, name })],

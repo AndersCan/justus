@@ -42,14 +42,14 @@ async function invoke<R>(envelope: InvokeEnvelope<string, Record<string, unknown
   return guardResult(envelope, await bus.invoke(envelope));
 }
 
-/** The plugin-invoke shell the mantaq actors drive. Every call returns the
- * framework's `Either` tuple `[error, result]`. */
 /** The Viewer whose ask to add photos is put away, and the exact ask on screen. */
 export interface PutAskAwayOptions {
   memberKey: string;
   askedAt: number;
 }
 
+/** The plugin-invoke shell the mantaq actors drive. Every call returns the
+ * framework's `Either` tuple `[error, result]`. */
 export const gateway = {
   /** Every album's photos, newest first. */
   list: () => listAllPhotos((position) => invoke(photoEvents.photos.list(true, position))),

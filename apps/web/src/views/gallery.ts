@@ -975,15 +975,11 @@ onOutput(peopleActor, (e) => {
 });
 
 onOutput(peopleActor, (e) => {
-  if (e.type !== "ASK_PUT_AWAY") return;
-  const { name } = e.payload as { name: string };
-  toast(copy("gallery.ask_put_away_toast", { name }));
-});
-
-onOutput(peopleActor, (e) => {
-  if (e.type !== "ASK_NOT_PUT_AWAY") return;
-  const { name } = e.payload as { name: string };
-  toast(copy("gallery.ask_put_away_failed", { name }));
+  if (e.type === "ASK_PUT_AWAY") {
+    toast(copy("gallery.ask_put_away_toast", { name: (e.payload as { name: string }).name }));
+  } else if (e.type === "ASK_NOT_PUT_AWAY") {
+    toast(copy("gallery.ask_put_away_failed", { name: (e.payload as { name: string }).name }));
+  }
 });
 
 /** Not now on an ask card: the sheet closes, then the ask is put away. */

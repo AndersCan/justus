@@ -1645,8 +1645,9 @@ describe("album viewer rows", () => {
     ]);
   });
 
-  test("a Viewer's waiting ask reads on their row, with Let and Not now", () => {
-    const asking = {
+  /** A status with the Admin and one Viewer, Kimmy, who has the given ask fields. */
+  const kimmyViewer = (ask: Record<string, unknown>) =>
+    ({
       ...status,
       members: [
         { key: "k0", name: "Me", admin: true, connected: true, color: 0 },
@@ -1657,10 +1658,13 @@ describe("album viewer rows", () => {
           connected: true,
           identity: "i1",
           viewer: true,
-          askedToAdd: 5,
+          ...ask,
         },
       ],
-    } as unknown as SyncStatus;
+    }) as unknown as SyncStatus;
+
+  test("a Viewer's waiting ask reads on their row, with Let and Not now", () => {
+    const asking = kimmyViewer({ askedToAdd: 5 });
     syncActor.send(statusSeen.create({ status: asking }));
     people.open();
     const host = document.createElement("div");
@@ -1676,21 +1680,7 @@ describe("album viewer rows", () => {
   });
 
   test("a Viewer whose ask the Admin put away reads that, with Let and no Not now", () => {
-    const putAway = {
-      ...status,
-      members: [
-        { key: "k0", name: "Me", admin: true, connected: true, color: 0 },
-        {
-          key: "k1",
-          name: "Kimmy",
-          admin: false,
-          connected: true,
-          identity: "i1",
-          viewer: true,
-          askPutAway: true,
-        },
-      ],
-    } as unknown as SyncStatus;
+    const putAway = kimmyViewer({ askPutAway: true });
     syncActor.send(statusSeen.create({ status: putAway }));
     people.open();
     const host = document.createElement("div");
@@ -1722,22 +1712,24 @@ describe("album viewer rows", () => {
     expect(controls(row)).not.toContain("Not now");
   });
 
+  test("while Not now on the row saves, the row's Not now waits", async () => {
+    let answer!: (r: unknown) => void;
+    vi.mocked(gateway.putAskAway).mockReturnValueOnce(new Promise((r) => (answer = r)) as never);
+    const asking = kimmyViewer({ askedToAdd: 5 });
+    syncActor.send(statusSeen.create({ status: asking }));
+    people.open();
+    const host = document.createElement("div");
+    render(albumView("f1"), host);
+    buttonNamed(host, /^Not now$/)?.click();
+    await vi.waitFor(() => expect(peopleActor.snapshot().path[0]).toBe("puttingAskAway"));
+    const waited = host.querySelector<HTMLButtonElement>('[data-row-not-now="k1"]')?.disabled;
+    answer([null, { ok: true }]);
+    await vi.waitFor(() => expect(peopleActor.snapshot().path[0]).toBe("showingPeople"));
+    expect(waited).toBe(true);
+  });
+
   test("Not now on the row puts the ask away and keeps the sheet open", async () => {
-    const asking = {
-      ...status,
-      members: [
-        { key: "k0", name: "Me", admin: true, connected: true, color: 0 },
-        {
-          key: "k1",
-          name: "Kimmy",
-          admin: false,
-          connected: true,
-          identity: "i1",
-          viewer: true,
-          askedToAdd: 5,
-        },
-      ],
-    } as unknown as SyncStatus;
+    const asking = kimmyViewer({ askedToAdd: 5 });
     syncActor.send(statusSeen.create({ status: asking }));
     people.open();
     const host = document.createElement("div");

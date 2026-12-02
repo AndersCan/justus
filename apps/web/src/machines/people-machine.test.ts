@@ -501,6 +501,20 @@ describe("putting a Viewer's ask away", () => {
     t.send("OPEN");
     t.send("PUT_ASK_AWAY", { folderId: "f1", ...ask });
     await settles(t.actor, "showingPeople");
+    expect(t.outputs.filter((o) => o.type === "ASK_PUT_AWAY")).toEqual([
+      expect.objectContaining({ payload: { folderId: "f1", name: "Ben" } }),
+    ]);
+  });
+
+  test("the sheet closed while the ask is being put away ends closed once saved", async () => {
+    let answer: ((r: Result) => void) | undefined;
+    const t = machine(() => new Promise<Result>((r) => (answer = r)));
+    t.send("OPEN");
+    t.send("PUT_ASK_AWAY", { folderId: "f1", ...ask });
+    t.send("CLOSE");
+    await vi.waitFor(() => expect(answer).toBeDefined());
+    answer?.([null, { ok: true }]);
+    await settles(t.actor, "peopleSheetClosed");
     expect(t.outputs.filter((o) => o.type === "ASK_PUT_AWAY")).toHaveLength(1);
   });
 
@@ -536,5 +550,37 @@ describe("putting a Viewer's ask away", () => {
     const t = machine(() => new Promise<Result>(() => {}));
     t.send("PUT_ASK_AWAY", { folderId: "f1", ...ask });
     expect(peopleBusy(t.actor.snapshot())).toBe(true);
+  });
+});
+
+describe("Not now after another change", () => {
+  test("a failed Remove's error is gone once Not now is saved", async () => {
+    mock.removeMember.mockResolvedValue([new Error("disk full"), null]);
+    people.open();
+    people.remove("f1", "k2");
+    await vi.waitFor(() => expect(peopleActor.snapshot().path[0]).toBe("couldNotRemoveMember"));
+    people.putAskAway("f1", { memberKey: "k1", askedAt: 2, name: "Ben" });
+    await vi.waitFor(() => expect(peopleActor.snapshot().path[0]).toBe("showingPeople"));
+    expect(peopleActor.snapshot().context.error).toBeNull();
+  });
+
+  test("Not now from the album page, then Invite & members while it saves: the sheet is open once saved, and Remove there still runs", async () => {
+    let answer!: (r: unknown) => void;
+    mock.putAskAway.mockReturnValue(new Promise((r) => (answer = r)));
+    people.putAskAway("f1", { memberKey: "k1", askedAt: 2, name: "Ben" });
+    people.open();
+    answer([null, { ok: true }]);
+    await vi.waitFor(() => expect(peopleActor.snapshot().path[0]).not.toBe("puttingAskAway"));
+    expect(peopleActor.snapshot().path[0]).toBe("showingPeople");
+    people.remove("f1", "k2");
+    expect(mock.removeMember).toHaveBeenCalledWith("f1", "k2");
+  });
+
+  test("a failed Not now from the open sheet leaves the sheet open", async () => {
+    mock.putAskAway.mockResolvedValue([new Error("disk full"), null]);
+    people.open();
+    people.putAskAway("f1", { memberKey: "k1", askedAt: 2, name: "Ben" });
+    await vi.waitFor(() => expect(peopleActor.snapshot().path[0]).not.toBe("puttingAskAway"));
+    expect(peopleActor.snapshot().path[0]).toBe("showingPeople");
   });
 });

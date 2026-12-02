@@ -11,12 +11,7 @@ import { onOutput } from "@mantaq/sugar";
 import { friends, friendsActor } from "../machines/friends-machine";
 import { folders, foldersActor, foldersViewModel } from "../machines/folders-machine";
 import { presenceClockActor } from "../machines/presence-clock-machine";
-import {
-  type AskToPutAway,
-  people,
-  peopleActor,
-  peopleViewModel,
-} from "../machines/people-machine";
+import { people, peopleActor, peopleViewModel } from "../machines/people-machine";
 import {
   acceptAllKeys,
   type AcceptedBatch,
@@ -570,35 +565,6 @@ export function adminLineText(p: Pick<Person, "handedBy" | "name">, album: strin
   return t("member.handed_to", { fromName: p.handedBy, album, name: p.name });
 }
 
-/** What the Not now button on a Viewer's row needs. */
-interface NotNowOptions {
-  folderId?: string;
-  busy: boolean;
-  person: PeopleVm["people"][number];
-  roleClass: string;
-}
-
-/** Not now on a Viewer's row with a waiting ask; the sheet stays open. */
-function notNowButton(options: NotNowOptions) {
-  const { folderId, busy, person, roleClass } = options;
-  const { key, name, askedAt, ask } = person;
-  const waiting = ask === "asking" && askedAt !== undefined;
-  if (folderId === undefined || !waiting) return nothing;
-  return html`<button
-    class=${roleClass}
-    data-row-not-now=${key}
-    ?disabled=${busy}
-    @click=${putAwayFromRow(folderId, { memberKey: key, askedAt, name })}
-  >
-    ${t("gallery.ask_not_now")}
-  </button>`;
-}
-
-/** Not now on a Viewer's row: the ask is put away and the sheet stays open. */
-function putAwayFromRow(folderId: string, ask: AskToPutAway) {
-  return () => people.putAskAway(folderId, ask);
-}
-
 /** Under a Viewer's line: their ask to add photos, waiting, or put away by the Admin. */
 function askLine(member: PeopleVm["people"][number]) {
   const { key, name, ask } = member;
@@ -709,6 +675,25 @@ function memberRow(
   const controls = vm.isAdmin && !p.you && !p.admin && p.key.toLowerCase() !== handingKey;
   const roleButtonClass =
     "ui-btn-ghost min-w-0 flex-1 basis-40 justify-start text-left [overflow-wrap:anywhere]";
+  const waitingAskedAt = p.ask === "asking" ? p.askedAt : undefined;
+  const notNow =
+    waitingAskedAt === undefined
+      ? nothing
+      : html`<button
+          class=${roleButtonClass}
+          data-row-not-now=${p.key}
+          ?disabled=${vm.busy}
+          @click=${() => {
+            if (!vm.folder) return;
+            people.putAskAway(vm.folder.id, {
+              memberKey: p.key,
+              askedAt: waitingAskedAt,
+              name: p.name,
+            });
+          }}
+        >
+          ${t("gallery.ask_not_now")}
+        </button>`;
   return html`<li
     class="py-2 outline-none"
     data-motion-key=${p.key}
@@ -762,12 +747,7 @@ function memberRow(
                     ${t("album.make_a_viewer", { name: p.name })}
                   </button>`
             }
-            ${notNowButton({
-              folderId: vm.folder?.id,
-              busy: vm.busy,
-              person: p,
-              roleClass: roleButtonClass,
-            })}
+            ${notNow}
             ${
               vm.folder && !vm.folder.handingOver
                 ? html`<button

@@ -174,6 +174,7 @@ export function buildPeople(
   clock: PresenceClock,
 ): People {
   const members = status?.members ?? [];
+  const asksAreMine = status?.folder?.role === "creator";
   const people = members
     .map((m, i): Person => {
       const you = i === 0;
@@ -199,9 +200,10 @@ export function buildPeople(
         connectionOpen: you || m.connected,
         presence: you ? "" : presenceWords(m, clock),
         showPresence: !you && presenceOf(m, clock) !== "connected",
-        ...(m.viewer &&
+        ...(asksAreMine &&
+          m.viewer &&
           m.askedToAdd !== undefined && { ask: "asking" as const, askedAt: m.askedToAdd }),
-        ...(m.viewer && m.askPutAway === true && { ask: "putAway" as const }),
+        ...(asksAreMine && m.viewer && m.askPutAway === true && { ask: "putAway" as const }),
       };
     })
     .sort((a, b) => Number(b.you) - Number(a.you) || Number(b.admin) - Number(a.admin));
