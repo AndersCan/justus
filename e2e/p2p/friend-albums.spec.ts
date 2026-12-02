@@ -1,11 +1,5 @@
-/**
- * Two real bare instances: Ada reads in Ben's friend sheet (Settings > Friends) that they share
- * Summer, adds him to Winter from there, and Ben's Sharing tab shows the invite.
- *
- *   pnpm test:e2e-p2p -g "friend's sheet lists"
- */
+/** Ada reads in Ben's friend sheet (Settings > Friends) that they share Summer, adds him to Winter from there, and Ben's Sharing tab shows the invite: `pnpm test:e2e-p2p -g "friend's sheet lists"`. */
 // @ts-nocheck: the hub fixtures are untyped .mjs
-import { expect, test } from "../hub/fixtures.mjs";
 import {
   askToJoin,
   copyInviteLink,
@@ -15,6 +9,7 @@ import {
   skipIntro,
   words,
 } from "./steps";
+import { expect, test } from "../hub/fixtures.mjs";
 
 test("A friend's sheet lists the albums you share and adds them to another", async ({
   instancePages,
@@ -65,11 +60,10 @@ test("A friend's sheet lists the albums you share and adds them to another", asy
   await expect(
     sheet.locator("[data-friend-shared]").getByText(summer, { exact: true }),
   ).toBeVisible();
-  const add = (albumName) =>
-    sheet.getByRole("button", {
-      name: words("friend_sheet.add_to_album_label", { name: ben, albumName }),
-      exact: true,
-    });
+  function add(albumName) {
+    const name = words("friend_sheet.add_to_album_label", { name: ben, albumName });
+    return sheet.getByRole("button", { name, exact: true });
+  }
   await expect(add(summer), "Summer is not offered").toHaveCount(0);
 
   await add(winter).click();
