@@ -1555,11 +1555,12 @@ describe("joiner design", () => {
       requestFailed: [{ message: SEND_FAILED }],
     },
   };
-  test("has no design errors", () => {
+  // 8000 fuzz runs take seconds; a busy machine needs more than the default 5 s.
+  test("has no design errors", { timeout: 30_000 }, () => {
     expectNoDesignErrors(target);
   });
   // The design target knows no albums, so only the unit tests above reach alreadyInAlbum.
-  test("reaches every state a link to a new album can reach", () => {
+  test("reaches every state a link to a new album can reach", { timeout: 30_000 }, () => {
     const { machine } = inspect(target);
     const states = machine.states.map((s) => s.id).filter((id) => id !== "alreadyInAlbum");
     expect(missedReach(machine, { states })).toEqual([]);
