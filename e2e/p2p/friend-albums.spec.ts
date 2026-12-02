@@ -81,6 +81,7 @@ test("A friend's sheet lists the albums you share and adds them to another", asy
     a.getByText(words("add_friend_sheet.asked_to_join_as_collaborators", { names: ben })),
   ).toBeVisible({
     timeout: 60_000,
+    message: "Ada's ask reaches Ben's phone",
   });
 
   await b.goto("/sharing");
