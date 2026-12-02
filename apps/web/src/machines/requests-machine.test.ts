@@ -350,6 +350,24 @@ describe("the is-in card and the member list", () => {
     expect(card()).toBeNull();
     expect(left).toEqual([{ folderId: "f1", requesterKey: "k2" }]);
   });
+
+  test("a later list that still names the person keeps the card", async () => {
+    const { actor, card, left } = await accepted("k1");
+    actor.send(membersSeen({ folderId: "f1", keys: ["k0", "k1"] }));
+    actor.send(membersSeen({ folderId: "f1", keys: ["k0", "k1", "k3"] }));
+    expect(card()).toBe("k1");
+    expect(left).toEqual([]);
+  });
+
+  test("another album's list naming the person does not count as their row", async () => {
+    const { actor, card, left } = await accepted();
+    actor.send(membersSeen({ folderId: "f2", keys: ["k1"] }));
+    actor.send(respond("f1", "k1", true));
+    await actor.settled();
+    actor.send(membersSeen({ folderId: "f1", keys: ["k0"] }));
+    expect(card()).toBe("k1");
+    expect(left).toEqual([]);
+  });
 });
 
 describe("wireRequestsToSync", () => {
