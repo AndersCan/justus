@@ -387,29 +387,6 @@ export const peopleMachine = machine("people", {
             );
           },
         });
-        /** The sheet is opened or closed while the ask is being put away, so the result is shown where the sheet is once saved. */
-        m.on(puttingAskAway, {
-          event: openSheet,
-          handler: (_e, transition) => {
-            const pending = transition.context.get().pending;
-            if (!pending?.closedSheet) return {};
-            const { closedSheet: _closed, ...fromSheet } = pending;
-            transition.context.set({ pending: fromSheet, error: null, qrShown: false });
-            return { emit: [sheetOpened.create()] };
-          },
-        });
-        m.on(puttingAskAway, {
-          event: closeSheet,
-          handler: (_e, transition) => {
-            const { pending, ...rest } = transition.context.get();
-            transition.context.set({
-              ...rest,
-              pending: pending && { ...pending, closedSheet: true },
-              qrShown: false,
-            });
-            return {};
-          },
-        });
         /** The ask is put away and the sheet, open or closed, shows the updated list. An ask that was already gone says nothing. */
         m.on(puttingAskAway, {
           event: askPutAwaySaved,
@@ -437,30 +414,32 @@ export const peopleMachine = machine("people", {
             };
           },
         });
-        /** The sheet is opened while a change that belongs to the album page is still saving, so it stays open once saved. */
-        m.on(lettingViewerAddPhotos, {
-          event: openSheet,
-          handler: (_e, opts) => {
-            const pending = opts.context.get().pending;
-            if (!pending?.closedSheet) return {};
-            const { closedSheet: _closed, ...fromSheet } = pending;
-            opts.context.set({ pending: fromSheet, error: null, qrShown: false });
-            return { emit: [sheetOpened.create()] };
-          },
-        });
-        /** The sheet is closed while a Viewer is still being let add photos, so the result is told on the album page. */
-        m.on(lettingViewerAddPhotos, {
-          event: closeSheet,
-          handler: (_e, opts) => {
-            const { pending, ...rest } = opts.context.get();
-            opts.context.set({
-              ...rest,
-              pending: pending && { ...pending, closedSheet: true },
-              qrShown: false,
-            });
-            return {};
-          },
-        });
+        for (const at of [lettingViewerAddPhotos, puttingAskAway]) {
+          /** The sheet is opened while a change that belongs to the album page is still saving, so it stays open once saved. */
+          m.on(at, {
+            event: openSheet,
+            handler: (_e, opts) => {
+              const pending = opts.context.get().pending;
+              if (!pending?.closedSheet) return {};
+              const { closedSheet: _closed, ...fromSheet } = pending;
+              opts.context.set({ pending: fromSheet, error: null, qrShown: false });
+              return { emit: [sheetOpened.create()] };
+            },
+          });
+          /** The sheet is closed while a change that belongs to the album page is still saving, so the result is told on the album page. */
+          m.on(at, {
+            event: closeSheet,
+            handler: (_e, opts) => {
+              const { pending, ...rest } = opts.context.get();
+              opts.context.set({
+                ...rest,
+                pending: pending && { ...pending, closedSheet: true },
+                qrShown: false,
+              });
+              return {};
+            },
+          });
+        }
         /** The person asks for the invite QR code while an invite is being taken back; it stays up until the sheet closes. */
         m.on(takingBackInvite, {
           event: showQr,

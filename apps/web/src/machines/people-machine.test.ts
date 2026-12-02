@@ -518,6 +518,17 @@ describe("putting a Viewer's ask away", () => {
     expect(t.outputs.filter((o) => o.type === "ASK_PUT_AWAY")).toHaveLength(1);
   });
 
+  test("the sheet opened while the ask is being put away asks for the latest join requests", async () => {
+    let answer: ((r: Result) => void) | undefined;
+    const t = machine(() => new Promise<Result>((r) => (answer = r)));
+    t.send("PUT_ASK_AWAY", { folderId: "f1", ...ask });
+    t.send("OPEN");
+    expect(t.outputs.map((o) => o.type)).toEqual(["SHEET_OPENED"]);
+    await vi.waitFor(() => expect(answer).toBeDefined());
+    answer?.([null, { ok: true }]);
+    await settles(t.actor, "showingPeople");
+  });
+
   test("an ask already gone is saved quietly", async () => {
     const t = machine(async () => [
       Object.assign(new Error("gone"), { code: "justus.photos/ask-gone" }),
