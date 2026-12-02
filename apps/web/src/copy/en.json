@@ -2806,8 +2806,22 @@
     "who": "A Viewer, under the line saying they can't add photos",
     "screen": ""
   },
+  "gallery.ask_put_away": {
+    "text": "Your ask to add photos is put away for now.",
+    "status": "draft",
+    "where": "Photos › album › add row, under the Viewer's line",
+    "who": "A Viewer whose ask to add photos the Admin put away",
+    "screen": ""
+  },
+  "gallery.ask_admin_again": {
+    "text": "Ask {who} again",
+    "status": "draft",
+    "where": "Photos › album › add row › button",
+    "who": "A Viewer whose ask the Admin put away",
+    "screen": ""
+  },
   "gallery.asked_admin": {
-    "text": "Asked {who}. It reaches {who} when both your phones have Justus open.",
+    "text": "Asked {who}. You'll see the answer when both your phones have Justus open.",
     "status": "draft",
     "where": "Photos › album › add row",
     "who": "A Viewer, under the line saying they can't add photos, after they asked",
