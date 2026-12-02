@@ -678,7 +678,7 @@ function askToAdd(page: PhotosPage, album: FolderSummary) {
   const who = midSentenceAdmin(page, album);
   const busy = !page.foldersSettled;
   const putAway = album.askPutAway === true;
-  const asked = !putAway && album.askedToAdd !== undefined;
+  const asked = album.askedToAdd !== undefined;
   // One template for every state: the status region is never swapped out, so its text is announced.
   const line = putAway
     ? html`<p class="text-sm text-muted [overflow-wrap:anywhere]" data-ask-put-away>
