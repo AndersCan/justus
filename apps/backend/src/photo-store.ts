@@ -2269,6 +2269,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     if (!read.ok) return;
     // No ask waiting (`askedToAdd` unset) never matches, so a stale `askPutAway` clears here too.
     const putAway = read.asks[selfKeyOf(rt)] === record.askedToAdd ? record.askedToAdd : undefined;
+    if (putAway === record.askPutAway) return;
     setAskPutAway(rt, putAway);
     deps.onChanged({ cause: "enroll", folderId: record.id });
   }
