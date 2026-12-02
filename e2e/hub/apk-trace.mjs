@@ -41,13 +41,10 @@ function messages({ call, line }) {
 }
 
 /**
- * Reads an strace record of Ben's app (recordApkNetwork) and names every address it should not have used.
- * Allowed: Ada's phone (host in `ada.hosts`, port in `ada.ports`), DHT messages to any node, loopback.
- * Not allowed: a stream packet to anyone but Ada's phone, any other packet to an address that is not Ada's,
- * and a connect to any non-loopback address.
- * @param {{ trace: string, ada: { hosts: Set<string>, ports: Set<number> } }} input
+ * Names each address Ben's app used that is not Ada's phone, a DHT node or loopback.
+ * `ada.addresses` holds exact `host:port` pairs.
+ * @param {{ trace: string, ada: { hosts: Set<string>, ports: Set<number>, addresses?: Set<string> } }} input
  * @returns {{ outside: string[], adaStream: number, dhtNodes: number, adaAddresses: string[] }}
- *   `outside`: one sentence each, sorted, no duplicates; empty means the record is clean.
  */
 export function apkAddressReport({ trace, ada }) {
   if (trace.trim() === "") {
@@ -72,7 +69,9 @@ export function apkAddressReport({ trace, ada }) {
       const target = destination(message) ?? peerOfSocket(line);
       const bytes = payload(message);
       const toAda =
-        target !== undefined && ada.hosts.has(target.host) && ada.ports.has(target.port);
+        target !== undefined &&
+        ((ada.hosts.has(target.host) && ada.ports.has(target.port)) ||
+          ada.addresses?.has(show(target)) === true);
       if (STREAM.test(bytes)) {
         if (!target) {
           outside.add(`Could not read this line of the record: ${line.slice(0, 100)}`);

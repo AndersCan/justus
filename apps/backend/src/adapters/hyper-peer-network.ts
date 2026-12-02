@@ -361,7 +361,9 @@ export function createHyperPeerNetwork(deps: {
     },
     debug() {
       return {
-        ...(addresses ? { addresses } : {}),
+        ...(addresses
+          ? { addresses, announced: { host: swarm.dht.host, port: swarm.dht.port } }
+          : {}),
         swarmKey: toHex(swarm.keyPair.publicKey),
         swarmConnections: swarm.connections.size,
         connections: [...conns].map(([conn, c]) => ({

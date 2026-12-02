@@ -558,16 +558,17 @@ test("Ben joins Ada's album from her invite link on the release build", async ({
       const ports = [...(await boundAddresses(a)), ...(await boundAddresses(cyPage))].map((addr) =>
         Number(addr.split(":").pop()),
       );
-      /** Cy's phone is on this runner too, and the emulator reaches it at the runner's public address (the DHT announces that one), not at a local one: that address is this runner's, so it is one of its hosts. */
-      const publicAddress = (await (await fetch("https://api.ipify.org")).text()).trim();
+      /** Ben dials Ada and Cy at the host:port each announces on the DHT (the runner's public address and mapped port), so only those exact pairs are theirs. */
+      const announced = [await adaState(a), await adaState(cyPage)].map(
+        (state) => `${state.announced.host}:${state.announced.port}`,
+      );
       const hosts = [
         "10.0.2.2",
-        publicAddress,
         ...Object.values(networkInterfaces()).flatMap((list) => list.map((i) => i.address)),
       ];
       const report = apkAddressReport({
         trace: seen.trace,
-        ada: { hosts: new Set(hosts), ports: new Set(ports) },
+        ada: { hosts: new Set(hosts), ports: new Set(ports), addresses: new Set(announced) },
       });
       if (report.outside.length > 0) {
         writeFileSync(join(out, "apk-trace.txt"), seen.trace);
