@@ -106,12 +106,15 @@ export function leaveDetail(input: {
 
 const photoCount = (n: number) => (n === 1 ? copy("album.1_photo") : copy("album.photos", { n }));
 
-/** The delete sheet: with others it names who loses the album now and who when their phone connects; alone it is just this phone. */
-export function deleteSheet(
-  name: string,
-  photos: number,
-  others: readonly { name: string; connected: boolean }[],
-) {
+/** The delete sheet: with others it names who loses the album now and who when their phone connects; alone it is just this phone. "Now" only for an open connection, so a phone closed seconds ago is never "now". */
+interface DeleteSheetOptions {
+  name: string;
+  photos: number;
+  others: readonly Pick<Person, "name" | "connectionOpen">[];
+}
+
+export function deleteSheet(options: DeleteSheetOptions) {
+  const { name, photos, others } = options;
   const count = photoCount(photos);
   if (others.length === 0) {
     return {
@@ -119,8 +122,9 @@ export function deleteSheet(
       detail: copy("album.the_album_and_its_are", { count }),
     };
   }
-  const now = others.filter((o) => o.connected).map((o) => o.name);
-  const later = others.filter((o) => !o.connected).map((o) => o.name);
+  const now: string[] = [];
+  const later: string[] = [];
+  for (const member of others) (member.connectionOpen ? now : later).push(member.name);
   return {
     title: copy("album.delete_for_everyone", { name }),
     detail: copy("album.the_album_and_its_including", {
@@ -274,7 +278,7 @@ async function chooseAlbumAction(value: string, status: Status, people: readonly
   }
   if (value === "delete") {
     const others = people.filter((p) => !p.you);
-    const sheet = deleteSheet(name, status.photos, others);
+    const sheet = deleteSheet({ name, photos: status.photos, others });
     const ok = await confirmAction({
       ...sheet,
       confirmLabel: copy("album.delete_album"),

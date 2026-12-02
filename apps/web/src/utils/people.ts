@@ -29,7 +29,10 @@ export type Person = {
    * album; "waiting" is the own row before the Admin accepts, and shows the waiting line. */
   role: "admin" | "collaborator" | "viewer" | "waiting";
   you: boolean;
+  /** Connected now, or lost under 30 s ago (the phone-off rule in presence.ts). For presence words and dots; never for a sentence that promises "now". */
   connected: boolean;
+  /** This phone has an open connection to theirs at this moment; no 30 s grace. False when unknown. Read by sentences that promise "now", such as the Delete sheet. */
+  connectionOpen: boolean;
   /** "connected", "Phone off, last seen 2h ago" or "hasn't connected yet"; empty on your own row. */
   presence: string;
   /** The row prints its presence words: always when the phone is not connected, else only for a same-name row. False on your own row. */
@@ -187,6 +190,7 @@ export function buildPeople(
         role: you ? ownRole(status?.folder) : otherRole(m),
         you,
         connected: you || presenceOf(m, clock) === "connected",
+        connectionOpen: you || m.connected,
         presence: you ? "" : presenceWords(m, clock),
         showPresence: !you && presenceOf(m, clock) !== "connected",
       };
