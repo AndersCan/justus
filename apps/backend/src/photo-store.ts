@@ -202,11 +202,11 @@ import { listedPeople, nextWhoJoined, type JoinedPerson } from "./membership/who
 import { createP2pLog, errText, short, type P2pLogSink } from "./p2p-log";
 import {
   dropOwed,
+  type DeclinedOffer,
   holdDeclined,
   holdDeclinedFriend,
   holdOffer,
   keepInvitedRoles,
-  type DeclinedOffer,
   offerOthers,
   holdOwed,
   liveOwed,
@@ -1156,8 +1156,8 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       if (Object.keys(roles).length > 0) out.invitedRoles = roles;
     }
     if (Array.isArray(f.declinedFriends)) {
-      const declined = (f.declinedFriends as unknown[]).filter(
-        (c): c is string => typeof c === "string" && isHexKey(c),
+      const declined = f.declinedFriends.filter(
+        (key: unknown): key is string => typeof key === "string" && isHexKey(key),
       );
       if (declined.length > 0) out.declinedFriends = declined;
     }
@@ -1387,7 +1387,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
   function loadDeclinedOffers(raw: unknown): DeclinedOffer[] {
     if (!Array.isArray(raw)) return [];
     let out: DeclinedOffer[] = [];
-    for (const entry of raw as unknown[]) {
+    for (const entry of raw) {
       if (!isTextJSON(entry)) continue;
       if (typeof entry.code !== "string" || !isHexKey(entry.code)) continue;
       if (typeof entry.owner !== "string" || !isHexKey(entry.owner)) continue;
@@ -5739,7 +5739,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       return;
     }
     if (message.kind === "offerDeclined") {
-      await onOfferDeclined(connId, sender, message.code);
+      await onOfferDeclined({ connId, sender, code: message.code });
       return;
     }
     if (message.kind === "offerDeclinedSeen") {
@@ -6782,14 +6782,21 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     }
   }
 
+  interface DeclinedNoOptions {
+    connId: number;
+    sender: string;
+    code: string;
+  }
+
   /** Admin: a friend's phone says it declined the invite with `code`. Moves the friend from the open invites to the declined list, and always answers so the friend can stop. */
-  async function onOfferDeclined(connId: number, sender: string, code: string) {
+  async function onOfferDeclined(options: DeclinedNoOptions) {
+    const { connId, sender, code } = options;
     // Answered only once the albums are loaded, so a No at start-up is not lost.
     await readyPromise;
     const key = `${sender}:${code}`;
     let changed: string | undefined;
-    for (const rt of runtimes.values()) {
-      const { record } = rt;
+    for (const runtime of runtimes.values()) {
+      const { record } = runtime;
       const holdsInvite =
         record.role === "creator" &&
         !record.handover?.written &&
@@ -6802,6 +6809,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
         if (!target) continue;
         const left = (target.invited ?? []).filter((i) => i !== sender);
         target.invited = left.length > 0 ? left : undefined;
+        target.offerOwed = dropOwed(target.offerOwed, sender);
         target.heldAsks = withoutHeld(target.heldAsks, [sender]);
         target.invitedRoles = keepInvitedRoles(
           target.invitedRoles,
@@ -6850,7 +6858,6 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       return;
     }
     if (state.declinedOffers.some((d) => d.code === offer.code && d.owner === sender)) {
-      log("offer.declined.again", { sender: short(sender), code: short(offer.code) });
       network.sendAnswer(connId, { kind: "offerDeclined", code: offer.code });
       return;
     }
@@ -7830,7 +7837,6 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       if (waiting) await store.cancelAsk(code);
       state.declinedOffers = holdDeclined(state.declinedOffers, { code, owner });
       saveState();
-      log("offer.declined.noted", { owner: short(owner), code: short(code) });
       deps.onChanged({ cause: "offer" });
       void tellIdentity(invitePorts, {
         identity: owner,
@@ -7842,14 +7848,14 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
 
     async clearDeclinedFriend(folderId, identity) {
       await readyPromise;
-      const rt = runtimes.get(folderId);
-      if (!rt) return err(PhotoError.FOLDER_NOT_FOUND, `No album ${folderId}`);
-      if (rt.record.role !== "creator")
+      const runtime = runtimes.get(folderId);
+      if (!runtime) return err(PhotoError.FOLDER_NOT_FOUND, `No album ${folderId}`);
+      if (runtime.record.role !== "creator")
         return err(PhotoError.NOT_CREATOR, "Only the creator can clear a declined invite");
-      if (!rt.record.declinedFriends?.includes(identity)) {
+      if (!runtime.record.declinedFriends?.includes(identity)) {
         return ok({ ok: true });
       }
-      for (const target of [rt.record, state.folders.find((f) => f.id === folderId)]) {
+      for (const target of [runtime.record, state.folders.find((f) => f.id === folderId)]) {
         if (!target) continue;
         target.declinedFriends = withoutDeclinedFriend(target.declinedFriends, { identity });
       }

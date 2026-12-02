@@ -167,11 +167,32 @@ async function invitedPair() {
   Object.assign(ben.deps, { isFriend: (id: string) => id === adaIdentity });
   await ben.store.ready();
   const benIdentity = identityOf(ben);
-  const folderId = (await ada.store.createFolder("Trip"))[1]!.folder.id;
+  const folderId = (await createAlbum(ada.store, "Trip")).id;
   expect((await ada.store.offerAlbum(folderId, benIdentity))[0]).toBeNull();
   await expect.poll(async () => (await ben.store.folders()).offers.length).toBe(1);
   const [offer] = (await ben.store.folders()).offers;
-  return { ada, ben, benIdentity, folderId, code: offer!.code, owner: offer!.owner };
+  if (!offer) throw new Error("no invite held");
+  return { ada, ben, benIdentity, folderId, code: offer.code, owner: offer.owner };
+}
+
+async function createAlbum(store: ReturnType<typeof createPhotoStore>, name: string) {
+  const [error, created] = await store.createFolder(name);
+  if (error) throw error;
+  return created.folder;
+}
+
+/** The first album a phone lists. */
+async function firstAlbum(phone: Phone) {
+  const [album] = (await phone.store.folders()).folders;
+  if (!album) throw new Error("no album listed");
+  return album;
+}
+
+/** The first album in a saved state. */
+function firstSaved(saved: Saved): Record<string, unknown> {
+  const [album] = saved.folders;
+  if (!album) throw new Error("no album saved");
+  return album;
 }
 
 /** Closes the phone, edits what it saved, and starts it again. */
@@ -191,7 +212,7 @@ async function reopenWith(phone: Phone, edit: (saved: Saved) => void): Promise<u
 
 /** Ada invites Ben to one more album, so the two restarted phones are connected again. */
 async function reconnect(ada: Phone, benIdentity: string): Promise<void> {
-  const other = (await ada.store.createFolder("Other"))[1]!.folder.id;
+  const other = (await createAlbum(ada.store, "Other")).id;
   expect(await ada.store.offerAlbum(other, benIdentity)).toEqual([null, { ok: true }]);
 }
 
@@ -219,13 +240,15 @@ describe("the Admin's answer", () => {
   it("a No for a code the Admin did not invite with changes nothing, and is still answered", async () => {
     const { ada, ben, benIdentity, owner } = await invitedPair();
     await reopenWith(ben, (saved) => {
-      saved.offers.push({ ...saved.offers[0]!, code: OTHER_CODE });
+      saved.offers.push({ ...savedOffer(OTHER_CODE), owner: saved.offers[0]?.owner ?? ADMIN });
     });
     await reconnect(ada, benIdentity);
     await declineAndHear(ben, { code: OTHER_CODE, owner });
-    const [album] = (await ada.store.folders()).folders;
-    expect(album!.declinedFriends).toBeUndefined();
-    expect(album!.invitedFriends?.map((friend) => friend.identity)).toEqual([benIdentity]);
+    const album = await firstAlbum(ada);
+    expect(album.declinedFriends).toBeUndefined();
+    expect(album.invitedFriends?.map((friend: { identity: string }) => friend.identity)).toEqual([
+      benIdentity,
+    ]);
     await ada.store.close();
     await ben.store.close();
   });
@@ -233,17 +256,17 @@ describe("the Admin's answer", () => {
   it("a No for the older code the Admin still holds the invite under is listed", async () => {
     const { ada, ben, benIdentity, folderId, owner } = await invitedPair();
     const changes = await reopenWith(ada, (saved) => {
-      saved.folders[0]!.heldAsks = { [benIdentity]: OTHER_CODE };
+      firstSaved(saved).heldAsks = { [benIdentity]: OTHER_CODE };
     });
     await reopenWith(ben, (saved) => {
-      saved.offers.push({ ...saved.offers[0]!, code: OTHER_CODE });
+      saved.offers.push({ ...savedOffer(OTHER_CODE), owner: saved.offers[0]?.owner ?? ADMIN });
     });
     await reconnect(ada, benIdentity);
     await declineAndHear(ben, { code: OTHER_CODE, owner });
-    const [album] = (await ada.store.folders()).folders;
-    expect(album!.declinedFriends).toEqual([benIdentity]);
-    expect(album!.invitedFriends).toBeUndefined();
-    const saved = savedState(ada.deps).folders[0]!;
+    const album = await firstAlbum(ada);
+    expect(album.declinedFriends).toEqual([benIdentity]);
+    expect(album.invitedFriends).toBeUndefined();
+    const saved = firstSaved(savedState(ada.deps));
     expect(saved.declinedFriends).toEqual([benIdentity]);
     expect(saved.heldAsks).toBeUndefined();
     expect(changes).toContainEqual({ cause: "offer", folderId });
@@ -258,13 +281,11 @@ describe("the Admin's answer", () => {
       saved.declinedOffers = [{ code, owner }];
     });
     await reopenWith(ada, (saved) => {
-      saved.folders[0]!.invited = [];
-      saved.folders[0]!.offerOwed = { [benIdentity]: Date.now() };
+      firstSaved(saved).invited = [];
+      firstSaved(saved).offerOwed = { [benIdentity]: Date.now() };
     });
-    await expect
-      .poll(async () => (await ada.store.folders()).folders[0]!.declinedFriends)
-      .toEqual([benIdentity]);
-    expect((await ada.store.folders()).folders[0]!.waitingFor).toBeUndefined();
+    await expect.poll(async () => (await firstAlbum(ada)).declinedFriends).toEqual([benIdentity]);
+    expect((await firstAlbum(ada)).waitingFor).toBeUndefined();
     await ada.store.close();
     await ben.store.close();
   });
@@ -273,7 +294,7 @@ describe("the Admin's answer", () => {
     const { ada, ben, benIdentity, code, owner } = await invitedPair();
     const adaIdentity = identityOf(ada);
     await reopenWith(ben, (saved) => {
-      saved.offers.push({ ...saved.offers[0]!, code: OTHER_CODE });
+      saved.offers.push({ ...savedOffer(OTHER_CODE), owner: saved.offers[0]?.owner ?? ADMIN });
     });
     await ada.store.close();
     const deps = restarted(ada.deps);
@@ -298,9 +319,49 @@ describe("the Admin's answer", () => {
     await sleep(200);
     release();
     await ready;
-    await expect
-      .poll(async () => (await ada.store.folders()).folders[0]!.declinedFriends)
-      .toEqual([benIdentity]);
+    await expect.poll(async () => (await firstAlbum(ada)).declinedFriends).toEqual([benIdentity]);
+    await ada.store.close();
+    await ben.store.close();
+  });
+
+  it("inviting again takes the friend off the declined list", async () => {
+    const { ada, ben, benIdentity, folderId } = await invitedPair();
+    await reopenWith(ada, (saved) => {
+      firstSaved(saved).declinedFriends = [benIdentity];
+    });
+    expect(await ada.store.offerAlbum(folderId, benIdentity)).toEqual([null, { ok: true }]);
+    expect((await firstAlbum(ada)).declinedFriends).toBeUndefined();
+    await ada.store.close();
+    await ben.store.close();
+  });
+
+  it("an invite that has to wait takes the friend off the declined list too", async () => {
+    const { ada, ben, benIdentity, folderId } = await invitedPair();
+    await ben.store.close();
+    Object.assign(ada.deps, { offerReachMs: 100 });
+    await reopenWith(ada, (saved) => {
+      firstSaved(saved).declinedFriends = [benIdentity];
+    });
+    expect(await ada.store.offerAlbum(folderId, benIdentity)).toEqual([
+      null,
+      { ok: true, waiting: true },
+    ]);
+    expect((await firstAlbum(ada)).declinedFriends).toBeUndefined();
+    await ada.store.close();
+  });
+
+  it("an invite again after a No the Admin never heard is declined at once", async () => {
+    const { ada, ben, benIdentity, folderId, code, owner } = await invitedPair();
+    await reopenWith(ben, (saved) => {
+      saved.offers = [];
+      saved.declinedOffers = [{ code, owner }];
+    });
+    expect((await ada.store.takeBackOffer(folderId, benIdentity))[0]).toBeNull();
+    expect(await ada.store.offerAlbum(folderId, benIdentity)).toEqual([null, { ok: true }]);
+    const album = await firstAlbum(ada);
+    expect(album.declinedFriends).toEqual([benIdentity]);
+    expect(album.invitedFriends).toBeUndefined();
+    expect((await ben.store.folders()).offers).toEqual([]);
     await ada.store.close();
     await ben.store.close();
   });
@@ -308,11 +369,11 @@ describe("the Admin's answer", () => {
   it("a No from a friend with no invite to that album lists nobody", async () => {
     const { ada, ben, benIdentity, code, owner } = await invitedPair();
     await reopenWith(ada, (saved) => {
-      saved.folders[0]!.invited = [];
+      firstSaved(saved).invited = [];
     });
     await reconnect(ada, benIdentity);
     await declineAndHear(ben, { code, owner });
-    expect((await ada.store.folders()).folders[0]!.declinedFriends).toBeUndefined();
+    expect((await firstAlbum(ada)).declinedFriends).toBeUndefined();
     await ada.store.close();
     await ben.store.close();
   });
@@ -320,7 +381,7 @@ describe("the Admin's answer", () => {
   it("a phone that has written the handover lists nobody", async () => {
     const { ada, ben, benIdentity, code, owner } = await invitedPair();
     await reopenWith(ada, (saved) => {
-      saved.folders[0]!.handover = {
+      firstSaved(saved).handover = {
         to: { key: FRIEND, identity: FRIEND, name: "Cy" },
         at: 1,
         written: true,
@@ -329,7 +390,7 @@ describe("the Admin's answer", () => {
     });
     await reconnect(ada, benIdentity);
     await declineAndHear(ben, { code, owner });
-    const state = savedState(ada.deps).folders[0]!;
+    const state = firstSaved(savedState(ada.deps));
     expect(state.declinedFriends).toBeUndefined();
     expect(state.invited).toEqual([benIdentity]);
     await ada.store.close();
@@ -339,13 +400,13 @@ describe("the Admin's answer", () => {
   it("a phone that is no longer the Admin lists nobody and shows no declined list", async () => {
     const { ada, ben, benIdentity, code, owner } = await invitedPair();
     await reopenWith(ada, (saved) => {
-      saved.folders[0]!.role = "reader";
-      saved.folders[0]!.declinedFriends = [OTHER_FRIEND];
+      firstSaved(saved).role = "reader";
+      firstSaved(saved).declinedFriends = [OTHER_FRIEND];
     });
     await reconnect(ada, benIdentity);
     await declineAndHear(ben, { code, owner });
-    expect((await ada.store.folders()).folders[0]!.declinedFriends).toBeUndefined();
-    const state = savedState(ada.deps).folders[0]!;
+    expect((await firstAlbum(ada)).declinedFriends).toBeUndefined();
+    const state = firstSaved(savedState(ada.deps));
     expect(state.declinedFriends).toEqual([OTHER_FRIEND]);
     expect(state.invited).toEqual([benIdentity]);
     await ada.store.close();
@@ -358,7 +419,7 @@ describe("the Admin's declined list", () => {
     const deps = fakeStoreDeps({ hub: createFakeHub(), deviceName: "Ada" });
     const store = createPhotoStore(deps);
     await store.ready();
-    const folderId = (await store.createFolder("Trip"))[1]!.folder.id;
+    const folderId = (await createAlbum(store, "Trip")).id;
     await store.close();
     const file = join(deps.storageDir, "justus.json");
     const saved = JSON.parse(readFileSync(file, "utf8"));
@@ -384,7 +445,7 @@ describe("the Admin's declined list", () => {
     expect(await store.clearDeclinedFriend(folderId, FRIEND)).toEqual([null, { ok: true }]);
     expect((await store.folders()).folders[0].declinedFriends).toEqual([OTHER_FRIEND]);
     expect(await store.clearDeclinedFriend(folderId, FRIEND)).toEqual([null, { ok: true }]);
-    expect(savedState(deps).folders[0]!.declinedFriends).toEqual([OTHER_FRIEND]);
+    expect(firstSaved(savedState(deps)).declinedFriends).toEqual([OTHER_FRIEND]);
     await store.clearDeclinedFriend(folderId, OTHER_FRIEND);
     expect((await store.folders()).folders[0].declinedFriends).toBeUndefined();
     await store.close();
@@ -421,11 +482,12 @@ describe("the Admin's declined list", () => {
     const hub = createFakeHub();
     const owner = createPhotoStore(fakeStoreDeps({ hub, deviceName: "Ada" }));
     await owner.ready();
-    const shareKey = (await owner.createFolder("Trip"))[1]!.folder.shareKey;
+    const shareKey = (await createAlbum(owner, "Trip")).shareKey;
     const reader = createPhotoStore(fakeStoreDeps({ hub, deviceName: "Reader" }));
     await reader.ready();
-    const joined = await reader.join(shareKey);
-    const [error] = await reader.clearDeclinedFriend(joined[1]!.folder.id, FRIEND);
+    const [joinError, joined] = await reader.join(shareKey);
+    if (joinError) throw joinError;
+    const [error] = await reader.clearDeclinedFriend(joined.folder.id, FRIEND);
     expect(error?.code).toBe("justus.photos/not-creator");
     await owner.close();
     await reader.close();

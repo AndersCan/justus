@@ -49,32 +49,16 @@ describe("waiting friend invites", () => {
 });
 
 describe("declined invites kept by the friend", () => {
-  it("the same code and owner is held once", () => {
-    const held = holdDeclined(holdDeclined([], { code: "c1", owner: "a" }), {
-      code: "c1",
-      owner: "a",
-    });
-    expect(held).toEqual([{ code: "c1", owner: "a" }]);
-  });
-
-  it("the same code from another owner is a second record", () => {
-    const held = holdDeclined(holdDeclined([], { code: "c1", owner: "a" }), {
-      code: "c1",
-      owner: "b",
-    });
-    expect(held).toHaveLength(2);
-  });
-
-  it("past the cap the owner's oldest goes and other owners keep theirs", () => {
-    let held = holdDeclined([], { code: "other", owner: "b" });
-    for (let i = 0; i < MAX_OFFERS_PER_SENDER + 3; i++) {
-      held = holdDeclined(held, { code: `c${i}`, owner: "a" });
+  it("holds a code once per owner, and past the cap that owner's oldest goes", () => {
+    let held = holdDeclined([], { code: "c0", owner: "b" });
+    for (let index = 0; index <= MAX_OFFERS_PER_SENDER; index++) {
+      held = holdDeclined(held, { code: `c${index}`, owner: "a" });
     }
-    const fromA = held.filter((d) => d.owner === "a").map((d) => d.code);
-    const last = MAX_OFFERS_PER_SENDER + 2;
-    expect(fromA).toEqual(Array.from({ length: MAX_OFFERS_PER_SENDER }, (_, i) => `c${i + 3}`));
-    expect(fromA.at(-1)).toBe(`c${last}`);
-    expect(held.filter((d) => d.owner === "b")).toEqual([{ code: "other", owner: "b" }]);
+    held = holdDeclined(held, { code: "c1", owner: "a" });
+    const codes = Array.from({ length: MAX_OFFERS_PER_SENDER - 1 }, (_, index) => `c${index + 2}`);
+    expect(held).toEqual(
+      ["c0", ...codes, "c1"].map((code, index) => ({ code, owner: index === 0 ? "b" : "a" })),
+    );
   });
 });
 
