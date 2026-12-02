@@ -293,6 +293,32 @@ describe("friend sheet albums", () => {
   test("with nothing shared and nothing to add there is no heading", async () => {
     const { host } = await openWith([album({ role: "member", members: 3 })]);
     expect(host.querySelector("h4")).toBeNull();
+    expect(host.querySelector("[data-friend-albums]")).toBeNull();
+    host.remove();
+  });
+
+  test("with only an album to add him to, there is no shared heading", async () => {
+    const { host } = await openWith([WINTER]);
+    expect([...host.querySelectorAll("h4")].map((h) => h.textContent?.trim())).toEqual([
+      "Add Ben B to",
+    ]);
+    host.remove();
+  });
+
+  test("an archived album he is in is listed as shared", async () => {
+    const old = album({ id: "old", name: "Old", identities: [{ key: "k", identity: BEN }] });
+    const { host } = await openWith([]);
+    hoisted.folders.mockResolvedValue([null, { folders: [], archived: [old] }]);
+    const { folders } = await import("../machines/folders-machine");
+    folders.refresh();
+    await vi.waitFor(() => expect(names(host, "data-friend-shared")).toEqual(["Old"]));
+    host.remove();
+  });
+
+  test("each album button is named for the screen reader with him and the album", async () => {
+    const { host } = await openWith([WINTER]);
+    const button = host.querySelector("[data-friend-addable] button");
+    expect(button?.getAttribute("aria-label")).toBe("Add Ben B to Winter");
     host.remove();
   });
 
@@ -362,6 +388,11 @@ describe("friend sheet albums", () => {
     const box = addHost.querySelector<HTMLInputElement>("input[type=checkbox]")!;
     expect(box.checked).toBe(true);
     expect(addHost.textContent).toContain("Winter");
+    const roles = [...addHost.querySelectorAll<HTMLButtonElement>("button.ui-btn-primary")];
+    expect(roles.map((b) => [b.textContent?.replace(/\s+/g, " ").trim(), b.disabled])).toEqual([
+      ["Add Ben B, can only look Sees every photo, can't add any", false],
+      ["Add Ben B, can add photos Sees every photo and can add their own", false],
+    ]);
     host.remove();
     addHost.remove();
   });

@@ -68,6 +68,11 @@ describe("friendAlbums", () => {
     expect(addable).toEqual([]);
   });
 
+  test("an archived album he is not in is never offered", () => {
+    const old = album({ id: "o", members: 1 });
+    expect(friendAlbums(lists([], [old]))).toEqual({ shared: [], addable: [] });
+  });
+
   test("an album this phone was removed from is not shared", () => {
     const gone = album({
       identities: [{ key: "k", identity: BEN }],
