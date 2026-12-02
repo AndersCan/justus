@@ -1084,3 +1084,33 @@ test("A takes back the invite sent to friend B: the row goes on A and the invite
     )
     .toBe(0);
 });
+
+test("Ben's welcome: the line greets him, goes once he opens a photo, and the ask button is the grey one", async ({
+  instancePages,
+}) => {
+  test.setTimeout(150_000);
+  const [a, b] = instancePages;
+  await skipIntro([a, b]);
+  const album = "Welcome trip";
+  const file = "hub-welcome.png";
+  await createAlbum(a, album, file, 71);
+  const link = await copyInviteLink(a);
+  await askToJoin(b, link, album);
+  // A's request card arrives over the DHT, so it gets the file's usual long wait.
+  await expect(a.getByText(`wants to join “${album}”`)).toBeVisible({ timeout: 60_000 });
+  await a.getByRole("button", { name: "Accept, can only look", exact: true }).click();
+  await expect(b).toHaveURL(/\/albums\/[^/]+$/, { timeout: 60_000 });
+
+  const welcome = b.getByText(words("notices.now_in_album", { albumName: album }), { exact: true });
+  await expect(welcome).toBeVisible();
+  const ask = b.locator("[data-ask-to-add]");
+  await expect(ask).toHaveClass(/\bui-btn-ghost\b/, { timeout: 60_000 });
+  await expect(ask).not.toHaveClass(/\bui-btn-primary\b/);
+
+  // The photo arrives over the DHT too, so the tile gets the long wait.
+  const tile = b.getByRole("button", { name: `View ${file}` });
+  await expect(tile).toBeVisible({ timeout: 60_000 });
+  await tile.click();
+  await b.getByRole("button", { name: "Close" }).click();
+  await expect(welcome).toHaveCount(0);
+});

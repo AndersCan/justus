@@ -736,6 +736,17 @@ describe("answers with no sheet open", () => {
     expect(s.actor.state.name).toBe("noInviteOpen");
   });
 
+  test("photoOpened after an accept clears the line; in any other state it changes nothing", async () => {
+    const s = setup();
+    await s.send("openLink", { text: LINK });
+    await s.send("photoOpened");
+    expect(s.actor.state.name).toBe("decidingToAsk");
+    await s.send("askToJoin");
+    await s.send("requestAnswered", { code: INVITE.code, answer: "accepted", folderId: "f9" });
+    await s.send("photoOpened");
+    expect(s.actor.state.name).toBe("noInviteOpen");
+  });
+
   test("an answer with no row while the line shows keeps the line's album", async () => {
     const s = await closed({ asked: () => undefined });
     await s.send("requestAnswered", accepted);
@@ -1471,6 +1482,8 @@ describe("joiner design", () => {
   ];
   const target = {
     machine: joinRequestMachine,
+    // The extra input widened the search; the default 2000 runs no longer reach every state.
+    fuzz: { iterations: 8000 },
     tests: [
       {
         name: "Maya opens Nils's link and asks",
@@ -1542,11 +1555,12 @@ describe("joiner design", () => {
       requestFailed: [{ message: SEND_FAILED }],
     },
   };
-  test("has no design errors", () => {
+  // 8000 fuzz runs take seconds; a busy machine needs more than the default 5 s.
+  test("has no design errors", { timeout: 30_000 }, () => {
     expectNoDesignErrors(target);
   });
   // The design target knows no albums, so only the unit tests above reach alreadyInAlbum.
-  test("reaches every state a link to a new album can reach", () => {
+  test("reaches every state a link to a new album can reach", { timeout: 30_000 }, () => {
     const { machine } = inspect(target);
     const states = machine.states.map((s) => s.id).filter((id) => id !== "alreadyInAlbum");
     expect(missedReach(machine, { states })).toEqual([]);

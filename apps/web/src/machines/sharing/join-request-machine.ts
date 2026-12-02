@@ -138,6 +138,8 @@ export const reopenRequest = event("reopenRequest")<{ ask: AskSummary }>();
 export const askWithPastedLink = event("askWithPastedLink")<{ text: string }>();
 /** The joiner left the album page the accept opened, so the line saying they were let in goes. */
 export const albumClosed = event("albumClosed")();
+/** The joiner opened a photo on the album page the accept opened: they have had their first look, so the line saying they were let in goes. */
+export const photoOpened = event("photoOpened")();
 /** The joiner changed the text in the paste box. */
 export const linkEdited = event("linkEdited")();
 /** The joiner taps "Ask to join". */
@@ -310,6 +312,7 @@ export const joinRequestMachine = machine("joinRequest", {
         askWithPastedLink,
         linkEdited,
         albumClosed,
+        photoOpened,
         reopenRequest,
         askToJoin,
         notNow,
@@ -443,6 +446,12 @@ export const joinRequestMachine = machine("joinRequest", {
         /** The joiner moved on from the album: the line is done. */
         m.on(joinedAlbum, {
           event: albumClosed,
+          to: [noInviteOpen],
+          handler: () => ({ state: noInviteOpen }),
+        });
+        /** The joiner looked at a photo: the line is done. */
+        m.on(joinedAlbum, {
+          event: photoOpened,
           to: [noInviteOpen],
           handler: () => ({ state: noInviteOpen }),
         });
