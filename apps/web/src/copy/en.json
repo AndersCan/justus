@@ -2099,11 +2099,11 @@
     "who": "Everyone, every time they open Your albums",
     "screen": "welcome-start"
   },
-  "albums.got_an_invite_link_from": {
-    "text": "Got an invite link from someone? Paste it here to ask to join their album. They'll see your name and can accept or decline.",
+  "albums.your_friend_sends_the_invite": {
+    "text": "Your friend sends the invite link in a message. Copy it there, then tap Paste. They'll see your name and can accept or decline.",
     "status": "draft",
     "where": "Your albums › text",
-    "who": "Everyone, every time they open Your albums",
+    "who": "Everyone opening Join an album or the start screen",
     "screen": "welcome-start"
   },
   "albums.paste_the_invite_link": {

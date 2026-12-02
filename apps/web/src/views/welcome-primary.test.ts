@@ -35,15 +35,27 @@ afterEach(() => {
 });
 
 describe("Start sharing screen", () => {
-  test("Create an album is primary until an invite is pasted, then Ask to join is", async () => {
+  test("Paste is primary on first paint; a typed name moves it to Create, an invite to Ask to join", async () => {
     const host = document.createElement("div");
     document.body.append(host);
     render(chooseStep(), host);
     const create = host.querySelector("[data-create-album]")!;
     const next = host.querySelector("[data-join-continue]")!;
+    const paste = host.querySelector("button[aria-label='Paste from clipboard']")!;
+    const name = host.querySelector<HTMLInputElement>("[data-album-name]")!;
+    expect(create.getAttribute("variant")).toBe("neutral");
+    expect(create.getAttribute("appearance")).toBe("filled");
+    expect(paste.className).toContain("ui-btn-primary");
+    expect(next.className).toContain("ui-btn-ghost");
+    name.value = "Summer";
+    name.dispatchEvent(new Event("input"));
     expect(create.getAttribute("variant")).toBe("brand");
     expect(create.hasAttribute("appearance")).toBe(false);
-    expect(next.className).toContain("ui-btn-ghost");
+    expect(paste.className).toContain("ui-btn-ghost");
+    name.value = "";
+    name.dispatchEvent(new Event("input"));
+    expect(paste.className).toContain("ui-btn-primary");
+    expect(create.getAttribute("variant")).toBe("neutral");
     vi.stubGlobal("navigator", { clipboard: { readText: async () => link } });
     host.querySelector<HTMLButtonElement>("button[aria-label='Paste from clipboard']")!.click();
     await vi.waitFor(() => expect(next.className).toContain("ui-btn-primary"));

@@ -58,3 +58,33 @@ test("a waiting request can be cancelled and asked again", async ({ page }) => {
   await expect(again).toBeVisible({ timeout: 15_000 });
   await again.getByRole("button", { name: "Cancel request" }).click();
 });
+
+test("a friend's link: Paste shows how to copy it, then fills the box", async ({
+  page,
+  context,
+}) => {
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  await page.setViewportSize({ width: 360, height: 800 });
+  await page.goto("/join");
+  await expect(page.getByText(words("albums.your_friend_sends_the_invite"))).toBeVisible();
+  const paste = page.getByRole("button", { name: "Paste from clipboard" });
+  const ask = page.getByRole("button", { name: "Ask to join", exact: true });
+  await expect(paste).toHaveClass(/\bui-btn-primary\b/);
+  await expect(ask).toHaveClass(/\bui-btn-ghost\b/);
+  await page.evaluate(() => navigator.clipboard.writeText(""));
+  await paste.click();
+  const steps = page.getByRole("status").filter({ hasText: words("albums.copy_the_link_first") });
+  await expect(steps).toBeVisible();
+  await expect(steps.locator("li")).toHaveCount(3);
+  await expect(page.getByRole("alert")).toHaveCount(0);
+  const code = Array.from({ length: 64 }, () => Math.floor(Math.random() * 16).toString(16)).join(
+    "",
+  );
+  const link = `justus://join?i=${code}&o=${"b".repeat(64)}&n=Friend%20test&a=Nils`;
+  await page.evaluate((text) => navigator.clipboard.writeText(text), link);
+  await paste.click();
+  await expect(page.getByLabel("Invite link")).toHaveValue(link);
+  await expect(page.locator("[data-copy-steps] li")).toHaveCount(0);
+  await expect(ask).toHaveClass(/\bui-btn-primary\b/);
+  await expect(paste).toHaveClass(/\bui-btn-ghost\b/);
+});

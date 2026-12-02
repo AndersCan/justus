@@ -1,3 +1,4 @@
+import { applyPrimaryButtons, joinPanel, pendingAsks } from "./albums";
 import { html } from "lit-html";
 import { focusOnArrival } from "./arrival-focus";
 import { watch } from "@mantaq/lit";
@@ -14,7 +15,6 @@ import {
   onboardingViewModel,
 } from "../machines/onboarding-machine";
 import { onStateChange } from "../machines/actor-utils";
-import { joinPanel, pendingAsks } from "./albums";
 import { currentPage, open } from "../machines/router-machine";
 import { avatarColor, initialsOf } from "../utils/avatar";
 import { gateway } from "../gateway";
@@ -277,6 +277,12 @@ function lockStep(vm: ReturnType<typeof onboardingViewModel>) {
   `;
 }
 
+/** Typing an album name moves the filled button to Create, unless an invite link is already in the box. */
+function albumNameTyped(event: Event) {
+  const scope = (event.currentTarget as HTMLElement).closest("[data-invite-scope]");
+  if (scope) applyPrimaryButtons(scope);
+}
+
 export function chooseStep() {
   return html`
     <div class="mx-auto max-w-md space-y-4" data-invite-scope>
@@ -305,13 +311,16 @@ export function chooseStep() {
             <h2 class="ui-label">${t("welcome.create_an_album")}</h2>
             <input
               class="ui-input"
+              data-album-name
               placeholder=${copy("welcome.album_name")}
               aria-label=${copy("welcome.album_name")}
               maxlength="60"
               required
+              @input=${albumNameTyped}
             />
             <wa-button
-              variant="brand"
+              variant="neutral"
+              appearance="filled"
               data-create-album
               class="w-full"
               type="submit"
@@ -323,7 +332,7 @@ export function chooseStep() {
           </form>
         `;
       })}
-      ${joinPanel(true)}
+      ${joinPanel()}
     </div>
   `;
 }
