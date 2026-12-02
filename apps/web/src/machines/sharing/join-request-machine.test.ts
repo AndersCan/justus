@@ -227,6 +227,16 @@ describe("reopenRequest", () => {
   });
 });
 
+describe("reopenRequest, link end", () => {
+  test("Ask again from a reopened declined row names the stored link", async () => {
+    const sent: JoinInvite[] = [];
+    const s = setup({ port: { ask: async (invite) => (sent.push(invite), [undefined, {}]) } });
+    await s.send("reopenRequest", { ask: { ...ask("declined"), linkEnd: 5000 } });
+    await s.send("askAgain");
+    expect(sent.map((invite) => invite.expiresAt)).toEqual([5000]);
+  });
+});
+
 describe("decidingToAsk", () => {
   test("not now sends nothing", async () => {
     let calls = 0;
@@ -678,6 +688,18 @@ describe("answers with no sheet open", () => {
     await s.send("requestAnswered", declinedAnswer);
     expect(s.actor.state.name).toBe("declinedByAdmin");
     expect(payload(s)).toEqual(NAMED);
+  });
+
+  test("Ask again after a decline with no sheet open names the link it was asked with", async () => {
+    const sent: JoinInvite[] = [];
+    const s = await closed({
+      asked: () => ({ ...ask("waiting"), linkEnd: 5000 }),
+      port: { ask: async (invite) => (sent.push(invite), [undefined, {}]) },
+    });
+    await s.send("requestAnswered", declinedAnswer);
+    sent.length = 0;
+    await s.send("askAgain");
+    expect(sent.map((invite) => invite.expiresAt)).toEqual([5000]);
   });
 
   test("declined with no stored ask stays quiet", async () => {

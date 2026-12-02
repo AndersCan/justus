@@ -33,6 +33,8 @@ export type AskSummary = {
   askedAt: number;
   status: "waiting" | "declined" | "linkOff";
   why?: LinkOffWhy;
+  /** The end time of the link this ask was made with, when it named one. */
+  linkEnd?: number;
   whoMustUpdate?: "you";
 };
 
@@ -881,7 +883,13 @@ function askOf(invite: JoinInvite, askedAt: number): AskSummary {
 }
 
 function inviteOf(row: AskSummary): JoinScreen {
-  return { code: row.code, owner: row.owner, album: row.albumName, ownerName: row.ownerName };
+  return {
+    code: row.code,
+    owner: row.owner,
+    album: row.albumName,
+    ownerName: row.ownerName,
+    ...(row.linkEnd === undefined ? {} : { expiresAt: row.linkEnd }),
+  };
 }
 
 /** From a screen with no invite, an unusable link shows its error; from an invite screen, the screen stays. */
