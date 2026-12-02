@@ -1,5 +1,5 @@
 /**
- * Three real bare instances: Ben opens one of Ada's two photos and adds one, Cy sees it. Ada's Remove sheet says what his phone keeps, that his photo leaves her album now and that Cy's phone drops it now; she removes him and Cy's copy goes. After the removal, Ben's sheet on his own photo and on Ada's says why only his phone is listed.
+ * Three real bare instances: Ben opens one of Ada's two photos and adds one, Cy sees it. Ada's Remove sheet says what his phone keeps, that his photo leaves her album now and that Cy's phone drops it now; she removes him and Cy's copy goes.
  */
 // @ts-nocheck: the hub fixtures are untyped .mjs
 import { expect, test } from "../hub/fixtures.mjs";

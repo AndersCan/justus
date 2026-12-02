@@ -1,4 +1,5 @@
 import { html, nothing } from "lit-html";
+import { when } from "lit-html/directives/when.js";
 import { watch } from "@mantaq/lit";
 import type { Photo, SyncStatus } from "@justus/core";
 import {
@@ -307,7 +308,7 @@ lightboxActor.on("change", {
 /** The holders sheet, with the album and Admin names a removed phone's note needs. */
 interface HoldersSheetOptions {
   photo: Photo;
-  status: SyncStatus | undefined;
+  status: SyncStatus | null | undefined;
 }
 function holdersSheetFor(options: HoldersSheetOptions) {
   const { photo, status } = options;
@@ -329,10 +330,9 @@ export function lightboxView() {
       watch(presenceClockActor, (pc) => {
         const people = peopleIn(sync.context.status, photo.folderId, pc.context);
         const body = lightboxBody(photo, people, s.path[0] === "showingPhotoAlone", pc.context.now);
-        const sheet =
-          s.path[0] === "showingWhoHasThisPhoto"
-            ? holdersSheetFor({ photo, status: sync.context.status ?? undefined })
-            : undefined;
+        const sheet = when(s.path[0] === "showingWhoHasThisPhoto", () =>
+          holdersSheetFor({ photo, status: sync.context.status }),
+        );
         return html`${body}${sheet}`;
       }),
     );

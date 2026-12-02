@@ -113,6 +113,11 @@ describe("a removed phone's sheet", () => {
   it("leaves the note out when the album's name is unknown", () => {
     const el = draw(holdersSheet({ ...photo(removed), mine: true }, { ...removedBen, album: "" }));
     expect(note(el)).toBeUndefined();
+    expect(
+      [...el.querySelectorAll("p")].map((p) => p.textContent?.replace(/\s+/g, " ").trim()),
+    ).toEqual([
+      "No server in the middle keeps a copy. Copies someone saved or sent outside Justus aren't on this list.",
+    ]);
   });
   it("leaves the note out on a phone still in the album", () => {
     const el = draw(holdersSheet({ ...photo(h({})), mine: true }, removedBen));

@@ -63,7 +63,7 @@ function personRow(name: string, badge: TemplateResult, detail?: string) {
  * phone no longer shows it in that album. Follows from the removal; never a report from the Admin's phone.
  */
 function removedNote(photo: Photo, who: { album: string; admin: string }) {
-  if (photo.holders?.kind !== "removed" || who.album === "") return null;
+  if (photo.holders?.kind !== "removed" || who.album === "") return undefined;
   const note = photo.mine
     ? t("photo_holders.removed_your_photo", {
         who: who.admin || copy("gallery.the_admin_2"),
