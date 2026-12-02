@@ -2382,11 +2382,12 @@ describe("the Remove sheet", () => {
     const photos = [
       photo(true, "k0", holders({ others: [hm("k1")] })),
       photo(true, "k0", holders({ others: [hm("k1")] })),
+      photo(false, "k2", holders({ others: [hm("k1")] })),
       photo(false, "k1", holders({ others: [hm("k2")] })),
     ];
     expect(removeDetail({ person: ben, photos, people })).toBe(
       lines(
-        "Ben's phone keeps the 3 photos it already has.",
+        "Ben's phone keeps the 4 photos it already has.",
         "The 1 photo Ben added leaves this album on your phone now.",
         "Cy's phone drops it now.",
       ),
@@ -2413,6 +2414,10 @@ describe("the Remove sheet", () => {
         "The 1 photo Ben added leaves this album on your phone now.",
         "Cy's and Di's phones drop it the next time they connect.",
       ),
+    );
+    const onPeople = people.map((p) => ({ ...p, connected: true }));
+    expect(removeDetail({ person: ben, photos: two, people: onPeople }).split("\n")[2]).toBe(
+      "Cy's and Di's phones drop it now.",
     );
   });
 
@@ -2458,12 +2463,12 @@ describe("the Remove sheet", () => {
   test("a name with a line break never adds a line", () => {
     const messy = [
       { key: "k0", name: "Ada", you: true, connected: true },
-      { key: "k1", name: "Ben\nX", you: false, connected: true },
+      { key: "k1", name: " Ben\nX ", you: false, connected: true },
       { key: "k2", name: "Cy\n\nZ", you: false, connected: true },
     ];
     const photos = [photo(false, "k1", holders({ others: [hm("k2")] }))];
     expect(
-      removeDetail({ person: { key: "k1", name: "Ben\nX" }, photos, people: messy }).split("\n"),
+      removeDetail({ person: { key: "k1", name: " Ben\nX " }, photos, people: messy }).split("\n"),
     ).toEqual([
       "Ben X's phone keeps the 1 photo it already has.",
       "The 1 photo Ben X added leaves this album on your phone now.",
