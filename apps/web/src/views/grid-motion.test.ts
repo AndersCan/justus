@@ -445,11 +445,10 @@ describe("a hold that scrolls the page", () => {
     });
     await again(["a", "b", "n"]);
     expect(calls.map(keyOf)).toEqual(["n"]);
-  });
-
-  test("with no hold, a page that scrolled in between still compares against the section", async () => {
-    const { again } = mountHeld(["a", "b"], { holds: "nothing", scrollsAfter: 100 });
-    await again(["a", "b", "n"]);
-    expect(calls.map(keyOf)).toEqual(["n"]);
+    // A grid given no hold keeps comparing against the section when the page scrolled.
+    calls.length = 0;
+    const unheld = mountHeld(["a", "b"], { holds: "nothing", scrollsAfter: 100 });
+    await unheld.again(["a", "b", "m"]);
+    expect(calls.map(keyOf)).toEqual(["m"]);
   });
 });

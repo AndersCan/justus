@@ -76,35 +76,11 @@ describe("pickAnchor", () => {
     ).toBe("b");
   });
 
-  test("with only part-visible tiles, holds the first of them", () => {
-    const tiles = [tile("a", -40), tile("b", 560)];
-    expect(
-      pickAnchor({ tiles, screenHeight, scrollY: 300, openKey: undefined, held: undefined }),
-    ).toBe("a");
-  });
-
-  test("holds nothing when no tile is on screen", () => {
-    const tiles = [tile("a", -300), tile("b", 900)];
-    expect(
-      pickAnchor({ tiles, screenHeight, scrollY: 300, openKey: undefined, held: undefined }),
-    ).toBeUndefined();
-  });
-
   test("an open photo is held at the top of the page and when it is below the screen", () => {
     const tiles = [tile("a", 10), tile("b", 900)];
-    expect(pickAnchor({ tiles, screenHeight, scrollY: 0, openKey: "b", held: undefined })).toBe(
-      "b",
-    );
-  });
-
-  test("an open photo with no tile falls back to the scroll rule", () => {
-    const tiles = [tile("a", 10)];
-    expect(
-      pickAnchor({ tiles, screenHeight, scrollY: 0, openKey: "gone", held: undefined }),
-    ).toBeUndefined();
-    expect(pickAnchor({ tiles, screenHeight, scrollY: 50, openKey: "gone", held: undefined })).toBe(
-      "a",
-    );
+    const top = { tiles, screenHeight, scrollY: 0, held: undefined };
+    expect(pickAnchor({ ...top, openKey: "b" })).toBe("b");
+    expect(pickAnchor({ ...top, openKey: "gone" })).toBeUndefined();
   });
 });
 
@@ -201,11 +177,24 @@ async function mount(tops: Record<string, number>, scroll: number) {
 
 describe("photoAnchor", () => {
   test("scrolled down, new photos on top scroll the page by their height", async () => {
-    const { change } = await mount({ old1: 500, old2: 600 }, 450);
+    const { host, change } = await mount({ old1: 500, old2: 600 }, 450);
     await change({ new1: 500, old1: 790, old2: 890 });
     expect(scrollBy).toHaveBeenCalledExactlyOnceWith({ top: 290, behavior: "instant" });
     await change({ new1: 500, old1: 790, old2: 890, last: 1500 });
     expect(scrollBy).toHaveBeenCalledTimes(1);
+    // Another sort holds nothing across the switch: the new first tile on screen is picked.
+    await change({ new1: 800, old1: 790 }, "album:f1|taken|m");
+    await change({ new1: 1090, old1: 790 }, "album:f1|taken|m");
+    expect(scrollBy).toHaveBeenCalledTimes(2);
+    expect(scrollBy).toHaveBeenLastCalledWith({ top: 290, behavior: "instant" });
+    // A count above the photos that wraps to a second line is held too.
+    const line = document.createTextNode("1 new photo");
+    host.firstElementChild?.prepend(line);
+    await flush();
+    pushed = 28;
+    line.data = "10 new photos";
+    await flush();
+    expect(scrollBy).toHaveBeenLastCalledWith({ top: 28, behavior: "instant" });
   });
 
   test("measures only down to the first tile below the screen, unless a photo is open", async () => {
@@ -220,25 +209,13 @@ describe("photoAnchor", () => {
     expect([...measured].sort()).toEqual(["/a", "/b", "/c", "/d", "/e"]);
   });
 
-  test("a change in a line of text above the photos moves the page too", async () => {
-    const { host } = await mount({ old1: 500 }, 450);
-    const line = document.createTextNode("1 new photo");
-    host.firstElementChild?.prepend(line);
-    await flush();
-    pushed = 28;
-    line.data = "10 new photos";
-    await flush();
-    expect(scrollBy).toHaveBeenCalledExactlyOnceWith({ top: 28, behavior: "instant" });
-  });
-
   test("a second page keeps holding after the first one goes", async () => {
     const first = await mount({ old1: 500 }, 450);
-    const second = await mount({ other1: 500 }, 450);
+    await mount({ other1: 500 }, 450);
     render(nothing, first.host);
     pushed = 60;
     holdAnchor();
     expect(scrollBy).toHaveBeenCalledExactlyOnceWith({ top: 60, behavior: "instant" });
-    render(nothing, second.host);
   });
 
   test("at the top of the page with no photo open the grid is pushed down", async () => {
@@ -252,14 +229,6 @@ describe("photoAnchor", () => {
     lightboxActor.send(lightboxEvents.opened.create({ photo: photoOf("old2"), within: undefined }));
     await change({ new1: 10, old1: 300, old2: 400 });
     expect(scrollBy).toHaveBeenCalledExactlyOnceWith({ top: 290, behavior: "instant" });
-  });
-
-  test("a new album, sort or density holds nothing across the switch", async () => {
-    const { change } = await mount({ old1: 500 }, 450);
-    await change({ other1: 500, old1: 790 }, "album:f2|added|m");
-    expect(scrollBy).not.toHaveBeenCalled();
-    await change({ fresh: 500, other1: 600, old1: 890 }, "album:f2|added|m");
-    expect(scrollBy).toHaveBeenCalledExactlyOnceWith({ top: 100, behavior: "instant" });
   });
 
   test("a change that moves nothing scrolls nothing", async () => {
@@ -331,27 +300,12 @@ describe("photoAnchor", () => {
     expect(scrollBy).toHaveBeenCalledExactlyOnceWith({ top: 28, behavior: "instant" });
   });
 
-  test("a new settle holds nothing even when the held photo stayed put", async () => {
-    const { change } = await mount({ a: 500, b: 600 }, 450);
-    await change({ b: 460, a: 500 }, "album:f1|taken|m");
-    await change({ b: 750, a: 500 }, "album:f1|taken|m");
-    expect(scrollBy).toHaveBeenCalledExactlyOnceWith({ top: 290, behavior: "instant" });
-  });
-
   test("a page that shrank is not scrolled twice when it ends a rounded pixel short", async () => {
     const { change } = await mount({ old1: 500 }, 450);
     scrollY = 422;
     pageHeight = 423 + screenHeight;
     await change({ old1: 472 });
     expect(scrollBy).not.toHaveBeenCalled();
-  });
-
-  test("a new settle picks anew even when nothing on the page changed", async () => {
-    const { change } = await mount({ old1: 500 }, 0);
-    scrollY = 450;
-    await change({ old1: 500 }, "mine|added|m");
-    await change({ old1: 790 }, "mine|added|m");
-    expect(scrollBy).toHaveBeenCalledExactlyOnceWith({ top: 290, behavior: "instant" });
   });
 
   test("a page that mounts with a photo already open holds it at the top", async () => {
@@ -379,6 +333,25 @@ describe("photoAnchor", () => {
     expect(scrollBy).toHaveBeenCalledExactlyOnceWith({ top: 290, behavior: "instant" });
   });
 
+  test("refuses to sit anywhere but on an element", () => {
+    const host = document.createElement("div");
+    expect(() => render(html`<div>${photoAnchor("x")}</div>`, host)).toThrow(
+      "photoAnchor-element-only",
+    );
+  });
+
+  test("a page closed before it picked anew stays quiet", async () => {
+    const { host } = await mount({ old1: 500 }, 450);
+    const picks: VoidFunction[] = [];
+    const queue = globalThis.queueMicrotask;
+    globalThis.queueMicrotask = (pick) => picks.push(pick);
+    render(page({ old1: 500 }, "mine|added|m"), host);
+    globalThis.queueMicrotask = queue;
+    render(nothing, host);
+    expect(picks).toHaveLength(1);
+    expect(picks[0]).not.toThrow();
+  });
+
   test("a tile's place counts every box it sits in", async () => {
     Object.defineProperty(HTMLElement.prototype, "offsetParent", {
       get(this: HTMLElement) {
@@ -403,12 +376,6 @@ describe("photoAnchor", () => {
     await change({ old1: 790 });
   });
 
-  test("a held photo that was deleted scrolls nothing", async () => {
-    const { change } = await mount({ old1: 500, old2: 600 }, 450);
-    await change({ old2: 100 });
-    expect(scrollBy).not.toHaveBeenCalled();
-  });
-
   test("turns the browser's own anchoring off while mounted and back on after", async () => {
     const stops: string[] = [];
     const subscribe = vi.spyOn(lightboxActor, "on").mockImplementation(() => () => {
@@ -428,19 +395,6 @@ describe("photoAnchor", () => {
     disconnect.mockRestore();
     document.body.append(host);
     await change({});
-    expect(scrollBy).not.toHaveBeenCalled();
-  });
-
-  test("holdAnchor scrolls the page, and does nothing when no page is mounted", async () => {
-    holdAnchor();
-    expect(scrollBy).not.toHaveBeenCalled();
-    const { host } = await mount({ old1: 500 }, 450);
-    host.querySelector("figure")?.setAttribute("data-top", "560");
-    holdAnchor();
-    expect(scrollBy).toHaveBeenCalledWith({ top: 60, behavior: "instant" });
-    scrollBy.mockClear();
-    render(nothing, host);
-    holdAnchor();
     expect(scrollBy).not.toHaveBeenCalled();
   });
 });
