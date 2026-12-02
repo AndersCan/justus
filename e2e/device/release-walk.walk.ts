@@ -317,6 +317,20 @@ test("Ben joins Ada's album from her invite link on the release build", async ({
           words("holders.on_and_your_phone", { names: `${BEN}'s` }),
           { timeout: 120_000 },
         );
+      } catch (error) {
+        // What Ada shows, and her backend's log: whether it read Ben's holder report (its stdout is not kept).
+        const text = await a.locator(".justus-holders-text").allInnerTexts();
+        const logs = await a
+          .context()
+          .request.get(new URL("/__logs?format=text", a.url()).href)
+          .then((response) => response.text())
+          .catch((e) => String(e));
+        writeFileSync(
+          join(out, "ada-9-holders.json"),
+          JSON.stringify({ holdersText: text }, undefined, 2),
+        );
+        writeFileSync(join(out, "ada-9-logs.txt"), logs);
+        throw error;
       } finally {
         await a.screenshot({ path: join(out, "ada-9-holders.png") });
       }
