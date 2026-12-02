@@ -5046,6 +5046,20 @@
     "who": "People who tap the photo's holders",
     "screen": ""
   },
+  "photo_holders.removed_your_photo": {
+    "text": "{who} removed you from “{album}”, so {whose} phone no longer shows this photo there.",
+    "status": "draft",
+    "where": "Photo viewer › Who has this photo › under the list, on a photo you added",
+    "who": "People removed from an album who open a photo they kept",
+    "screen": ""
+  },
+  "photo_holders.removed_other_photo": {
+    "text": "{who} removed you from “{album}”. This list shows only your phone now.",
+    "status": "draft",
+    "where": "Photo viewer › Who has this photo › under the list, on a photo someone else added",
+    "who": "People removed from an album who open a photo they kept",
+    "screen": ""
+  },
   "full_photo.names_preview": {
     "text": "The photo no longer shows for {list}.",
     "status": "draft",

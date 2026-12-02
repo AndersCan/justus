@@ -1,5 +1,5 @@
 /**
- * Three real bare instances: Ben opens one of Ada's two photos and adds one, Cy sees it. Ada's Remove sheet says what his phone keeps, that his photo leaves her album now and that Cy's phone drops it now; she removes him and Cy's copy goes.
+ * Three real bare instances: Ben opens one of Ada's two photos and adds one, Cy sees it. Ada's Remove sheet says what his phone keeps, that his photo leaves her album now and that Cy's phone drops it now; she removes him and Cy's copy goes. After the removal, Ben's sheet on his own photo and on Ada's says why only his phone is listed.
  */
 // @ts-nocheck: the hub fixtures are untyped .mjs
 import { expect, test } from "../hub/fixtures.mjs";
@@ -21,10 +21,10 @@ const ADA_1 = "remove-ada-1.png";
 const ADA_2 = "remove-ada-2.png";
 const BEN_FILE = "remove-ben.png";
 
-test("Ada reads her Remove sheet, removes Ben, and his photo leaves her album and Cy's", async ({
+test("Ada reads her Remove sheet, removes Ben, and his photo leaves her album and Cy's; Ben's own photo says why only his phone has it", async ({
   instancePages,
 }) => {
-  test.setTimeout(360_000);
+  test.setTimeout(420_000);
   const [a, b, c] = instancePages;
   await skipIntro([a, b, c]);
   await setName(a, "Ada");
@@ -151,4 +151,32 @@ test("Ada reads her Remove sheet, removes Ben, and his photo leaves her album an
     a.getByRole("button", { name: `View ${BEN_FILE}` }),
     "after remove · Ada: Ben's photo",
   ).toHaveCount(0, { timeout: 20_000 });
+
+  // 60 s: Ben's phone reads Ada's removed list over the hub.
+  async function readNote(options) {
+    const { file, id, params } = options;
+    await b.getByRole("button", { name: `View ${file}` }).click();
+    await expect(b.locator(".justus-holders-text"), `after remove · Ben: ${file} row`).toHaveText(
+      words("holders.on_your_phone_removed"),
+      { timeout: 60_000 },
+    );
+    await b.locator("[data-holders-row]").click();
+    const holders = b.getByRole("dialog", { name: words("photo_holders.who_has_this_photo") });
+    await expect(
+      holders.locator(`[data-copy-id="${id}"]`),
+      `after remove · Ben: ${file} note`,
+    ).toHaveText(words(id, params));
+    await holders.getByRole("button", { name: words("photo_holders.close") }).click();
+    await closePhoto(b);
+  }
+  await readNote({
+    file: BEN_FILE,
+    id: "photo_holders.removed_your_photo",
+    params: { who: "Ada", whose: "Ada's", album: ALBUM },
+  });
+  await readNote({
+    file: ADA_1,
+    id: "photo_holders.removed_other_photo",
+    params: { who: "Ada", album: ALBUM },
+  });
 });
