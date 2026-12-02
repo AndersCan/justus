@@ -88,7 +88,7 @@ function localMidnight(day: Date): number {
 /** A clock time in the phone's own style: "09:05" or "9:05 AM". The one place the app formats a clock time for people. */
 export function clockTime(timestamp: number): string {
   return new Date(timestamp)
-    .toLocaleTimeString(undefined, { timeStyle: "short", numberingSystem: "latn" })
+    .toLocaleTimeString(undefined, { timeStyle: "short" })
     .replace(/\s/g, "\u00a0");
 }
 

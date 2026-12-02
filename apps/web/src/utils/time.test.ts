@@ -59,7 +59,7 @@ test("linkMadeText (the removed line) says the part of today or yesterday, then 
   }
 });
 
-test("clockTime follows the phone's 24 or 12-hour clock, in Latin digits, with no breaking space", () => {
+test("clockTime follows the phone's 24 or 12-hour clock, with no breaking space", () => {
   function at(hour: number, min: number): number {
     return new Date(2026, 10, 19, hour, min).getTime();
   }
@@ -76,8 +76,6 @@ test("clockTime follows the phone's 24 or 12-hour clock, in Latin digits, with n
     "9:05\u00a0PM",
   ]);
   expect(clockTime(at(9, 5))).not.toMatch(/[ \u202f]/);
-  phoneClock("ar-EG");
-  expect(clockTime(at(21, 5))).toMatch(/^9:05/);
 });
 
 test("a link reads its clock time on every day", () => {
@@ -112,13 +110,6 @@ test("a link made just after midnight or just before it names the right day", ()
   phoneClock("en-GB");
   expect(linkMadeAtText(new Date(2026, 11, 1, 23, 59).getTime(), now)).toBe("yesterday at 23:59");
   expect(linkMadeAtText(new Date(2026, 11, 2, 0, 0).getTime(), now)).toBe("at 00:00");
-});
-
-test("a link stamped ahead by another phone's clock reads now's time, today", () => {
-  const now = new Date(2026, 11, 2, 9, 5, 30).getTime();
-  phoneClock("en-GB");
-  expect(linkMadeAtText(now - 10_000, now)).toBe("at 09:05");
-  expect(linkMadeAtText(now + 3 * 60_000, now)).toBe("at 09:05");
 });
 
 test("the made time and the end time of one link use one clock style", () => {

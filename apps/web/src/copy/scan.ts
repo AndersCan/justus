@@ -73,7 +73,6 @@ const RENAME: Record<string, string> = {
   toLowerCase: "name",
   toLocaleTimeString: "time",
   linkEndText: "end",
-  clockTime: "time",
   shortPeer: "device",
   length: "count",
   value: "number",
