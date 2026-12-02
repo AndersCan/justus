@@ -270,6 +270,99 @@ describe("requests machine factory", () => {
   });
 });
 
+describe("a reload asked for while the phone is busy", () => {
+  type Answer = [unknown, unknown];
+  function list(...keys: string[]): Answer {
+    return [null, { requests: keys.map((key) => request("f1", key)) }];
+  }
+  /** Each load and each answer waits until the test lets it through. */
+  function held() {
+    const loads: ((answer: Answer) => void)[] = [];
+    const answers: ((answer: Answer) => void)[] = [];
+    const made = setup({
+      requests: () => new Promise((resolve) => loads.push(resolve)),
+      respond: () => new Promise((resolve) => answers.push(resolve)),
+    });
+    const outputs: string[] = [];
+    made.actor.on("output", { fn: (e) => void outputs.push(e.type) });
+    made.actor.send(refresh());
+    function keys() {
+      return made.actor.snapshot().context.requests.map((asked) => asked.requesterKey);
+    }
+    return { ...made, loads, answers, outputs, keys };
+  }
+  async function shown(...keys: string[]) {
+    const made = held();
+    made.loads[0]!(list(...keys));
+    await made.actor.settled();
+    return made;
+  }
+
+  test("during a load: one more load follows, however often it was asked", async () => {
+    const { actor, port, loads, keys } = held();
+    actor.send(refresh());
+    actor.send(refresh());
+    loads[0]!(list("k1"));
+    await vi.waitFor(() => expect(port.requests).toHaveBeenCalledTimes(2));
+    expect(actor.state.name).toBe("loadingRequests");
+    loads[1]!(list("k1"));
+    await actor.settled();
+    expect(actor.state.name).toBe("showingRequests");
+    expect(port.requests).toHaveBeenCalledTimes(2);
+    expect(keys()).toEqual(["k1"]);
+  });
+
+  test("during a reload that brings a new ask: it is announced and one more load follows", async () => {
+    const { actor, port, loads, outputs } = await shown();
+    actor.send(refresh());
+    actor.send(refresh());
+    loads[1]!(list("k1"));
+    await vi.waitFor(() => expect(port.requests).toHaveBeenCalledTimes(3));
+    expect(outputs).toEqual(["REQUESTS_ARRIVED"]);
+    loads[2]!(list("k1"));
+    await actor.settled();
+    expect(actor.state.name).toBe("showingRequests");
+    expect(port.requests).toHaveBeenCalledTimes(3);
+  });
+
+  test("during a load that fails: one more load follows instead of the error", async () => {
+    const { actor, port, loads } = held();
+    actor.send(refresh());
+    loads[0]!([new Error("offline"), null]);
+    await vi.waitFor(() => expect(port.requests).toHaveBeenCalledTimes(2));
+    expect(requestsViewModel(actor.snapshot()).error).toBeNull();
+    loads[1]!([new Error("still offline"), null]);
+    await actor.settled();
+    expect(actor.state.name).toBe("couldNotLoadRequests");
+    expect(requestsViewModel(actor.snapshot()).error).toBe("still offline");
+    expect(port.requests).toHaveBeenCalledTimes(2);
+  });
+
+  for (const [how, answer, output] of [
+    ["goes through", [null, { ok: true }], "ANSWER_SENT"],
+    [
+      "was already cancelled",
+      [{ code: "justus.photos/request-cancelled" }, null],
+      "REQUEST_CANCELLED_BEFORE_ANSWER",
+    ],
+  ] as const) {
+    test(`while an answer that ${how} is sent: the list is loaded again`, async () => {
+      const { actor, port, loads, answers, outputs, keys } = await shown("k1", "k2");
+      actor.send(respond("f1", "k1", true));
+      actor.send(refresh());
+      expect(actor.state.name).toBe("sendingAnswer");
+      answers[0]!(answer as unknown as Answer);
+      await vi.waitFor(() => expect(port.requests).toHaveBeenCalledTimes(2));
+      expect(outputs).toEqual([output]);
+      loads[1]!(list("k2"));
+      await actor.settled();
+      expect(actor.state.name).toBe("showingRequests");
+      expect(port.requests).toHaveBeenCalledTimes(2);
+      expect(keys()).toEqual(["k2"]);
+    });
+  }
+});
+
 describe("accept all as Viewers", () => {
   const three = [request("f1", "k1", true), request("f1", "k2", true), request("f1", "k3", true)];
   const load = async (list: JoinRequest[]) => {
@@ -812,10 +905,16 @@ describe("held decline", () => {
     expect(actor.snapshot().context.requests.map((r) => r.requesterKey)).toEqual(["k1", "k2"]);
   });
 
-  const keysOf = (a: { context: { declined: { requesterKey: string }[] } }) =>
-    a.context.declined.map((r) => r.requesterKey);
   const sent = (k: string) =>
     ({ type: "DECLINE_SENT", payload: { folderId: "f1", requesterKey: k } }) as never;
+  const kept = (requesterKey: string, folderId = "f1") => ({
+    folderId,
+    requesterKey,
+    requesterName: requesterKey,
+    declinedAt: 5,
+  });
+  const keptKeys = (a: { snapshot: () => Parameters<typeof requestsViewModel>[0] }) =>
+    requestsViewModel(a.snapshot()).declined.map((d) => `${d.folderId} ${d.requesterKey}`);
 
   test("a declined person is held until the No is sent", async () => {
     const { actor } = setup();
@@ -829,67 +928,35 @@ describe("held decline", () => {
     expect(heldKeys()).toEqual([]);
   });
 
-  test("a Decline is remembered after it is sent", async () => {
-    const { actor } = setup();
+  test("a load gives the kept Nos; one still held shows only as held, and leaving the page keeps them", async () => {
+    const { actor } = setup({
+      requests: () =>
+        Promise.resolve([
+          null,
+          {
+            requests: [request("f1", "k1", true), request("f1", "k2")],
+            declined: [kept("k1"), kept("k1", "f2")],
+          },
+        ]),
+    });
     actor.send(refresh());
     await actor.settled();
     actor.send(hold("k1"));
-    actor.send(hold("k2"));
-    expect(keysOf(actor.snapshot())).toEqual(["k1", "k2"]);
+    expect(keptKeys(actor)).toEqual(["f2 k1"]);
     actor.send(sent("k1"));
-    expect(actor.snapshot().context.heldDeclines.map((h) => h.request.requesterKey)).toEqual([
-      "k2",
-    ]);
-    expect(keysOf(actor.snapshot())).toEqual(["k1", "k2"]);
-    expect(requestsViewModel(actor.snapshot()).declined).toBe(actor.snapshot().context.declined);
-  });
-
-  test("Undo takes only that person off the declined list", async () => {
-    const { actor } = setup();
-    actor.send(refresh());
+    expect(keptKeys(actor)).toEqual(["f1 k1", "f2 k1"]);
+    actor.send(respond("f1", "k2", true));
     await actor.settled();
-    actor.send(hold("k1"));
-    actor.send(hold("k2"));
-    actor.send({ type: "UNDO_DECLINE", payload: { folderId: "f1", requesterKey: "k1" } } as never);
-    expect(keysOf(actor.snapshot())).toEqual(["k2"]);
-  });
-
-  test("a No that could not be sent takes the person off the declined list", async () => {
-    const { actor } = setup();
-    actor.send(refresh());
-    await actor.settled();
-    actor.send(hold("k1"));
-    actor.send({
-      type: "DECLINE_FAILED",
-      payload: { folderId: "f1", requesterKey: "k1" },
-    } as never);
-    expect(keysOf(actor.snapshot())).toEqual([]);
-    expect(actor.snapshot().context.requests.map((r) => r.requesterKey)).toContain("k1");
-  });
-
-  test("a new ask from a declined person takes him off the list, but not while the No is held", async () => {
-    const { actor } = setup();
-    actor.send(refresh());
-    await actor.settled();
-    actor.send(hold("k1"));
-    actor.send(refresh());
-    await actor.settled();
-    expect(keysOf(actor.snapshot())).toEqual(["k1"]);
-    actor.send(sent("k1"));
-    actor.send(refresh());
-    await actor.settled();
-    expect(keysOf(actor.snapshot())).toEqual([]);
-    expect(actor.snapshot().context.requests.map((r) => r.requesterKey)).toContain("k1");
-  });
-
-  test("leaving the page forgets the declined list", async () => {
-    const { actor } = setup();
-    actor.send(refresh());
-    await actor.settled();
-    actor.send(hold("k1"));
-    actor.send(sent("k1"));
     actor.send({ type: "FORGET_ACCEPTED" } as never);
-    expect(keysOf(actor.snapshot())).toEqual([]);
+    expect(actor.snapshot().context.accepted).toBeNull();
+    expect(keptKeys(actor)).toEqual(["f1 k1", "f2 k1"]);
+  });
+
+  test("an answer without kept Nos has none", async () => {
+    const { actor } = setup();
+    actor.send(refresh());
+    await actor.settled();
+    expect(keptKeys(actor)).toEqual([]);
   });
 
   test("hold emits and removes", async () => {

@@ -13,7 +13,8 @@
           "kind": "event",
           "event": "REQUESTS_LOADED",
           "payload": {
-            "requests": []
+            "requests": [],
+            "declined": []
           }
         },
         {
@@ -35,7 +36,8 @@
                 "requestedAt": 0,
                 "viaInvite": true
               }
-            ]
+            ],
+            "declined": []
           }
         }
       ]
@@ -63,7 +65,8 @@
                 "requestedAt": 0,
                 "viaInvite": true
               }
-            ]
+            ],
+            "declined": []
           }
         },
         {
@@ -109,7 +112,8 @@
                 "requestedAt": 0,
                 "viaInvite": true
               }
-            ]
+            ],
+            "declined": []
           }
         },
         {
@@ -155,7 +159,8 @@
                 "requestedAt": 0,
                 "viaInvite": true
               }
-            ]
+            ],
+            "declined": []
           }
         },
         {
@@ -219,7 +224,8 @@
                 "requestedAt": 0,
                 "viaInvite": true
               }
-            ]
+            ],
+            "declined": []
           }
         },
         {
@@ -272,7 +278,8 @@
                 "requestedAt": 0,
                 "viaInvite": true
               }
-            ]
+            ],
+            "declined": []
           }
         }
       ]
@@ -318,7 +325,8 @@
                 "requestedAt": 0,
                 "viaInvite": true
               }
-            ]
+            ],
+            "declined": []
           }
         },
         {
@@ -367,7 +375,8 @@
           "kind": "event",
           "event": "REQUESTS_LOADED",
           "payload": {
-            "requests": []
+            "requests": [],
+            "declined": []
           }
         }
       ]
@@ -413,7 +422,8 @@
                 "requestedAt": 0,
                 "viaInvite": true
               }
-            ]
+            ],
+            "declined": []
           }
         },
         {
@@ -462,7 +472,8 @@
           "kind": "event",
           "event": "REQUESTS_LOADED",
           "payload": {
-            "requests": []
+            "requests": [],
+            "declined": []
           }
         }
       ]
@@ -508,7 +519,8 @@
                 "requestedAt": 0,
                 "viaInvite": true
               }
-            ]
+            ],
+            "declined": []
           }
         },
         {

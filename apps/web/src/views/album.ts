@@ -1,4 +1,4 @@
-import type { FolderSummary, InviteLinkSummary, Photo } from "@justus/core";
+import type { FolderSummary, InviteLinkSummary, JoinRequest, Photo } from "@justus/core";
 import { arrivalFocusWithin } from "./arrival-focus";
 import { renderAlbumFull } from "./album-full.ts";
 import { presenceDot } from "#design/components/presence-dot.ts";
@@ -39,7 +39,7 @@ import {
   type MemberHolding,
 } from "../utils/holders";
 import { photosInScope } from "../utils/photo-scope";
-import { formatRelative, linkEndText, linkMadeText } from "../utils/time";
+import { formatRelative, linkEndText, linkMadeAtText, linkMadeText } from "../utils/time";
 import { linkKindOf } from "../machines/sharing/invite-link-machine";
 import { linkName } from "../utils/link-name";
 import { memberBadge } from "./avatar";
@@ -983,40 +983,44 @@ function acceptedCard(
   );
 }
 
-interface DeclinedLineOptions {
-  request: ReturnType<typeof requestsViewModel>["declined"][number];
-  /** The No has gone out: the Undo toast is closed. */
-  told: boolean;
-  links: InviteLinkSummary[];
-  now: number;
-}
-
-/** "Declined Ben", and, once the No is out, that he can ask again with his link while that link is listed. */
-function declinedLine(options: DeclinedLineOptions) {
-  const { request, told, links, now } = options;
-  const link = links.find((l) => l.endsAt === request.link?.endsAt);
-  const canAskAgain =
-    told && link
-      ? html`<p>${t("album.declined_can_ask_again", { end: linkEndText(link.endsAt, now) })}</p>`
-      : nothing;
-  return html`<p>${declinedToast(request.requesterName)}</p>
-    ${canAskAgain}`;
-}
-
 interface DeclinedLinesOptions {
+  id: string;
   reqVm: ReturnType<typeof requestsViewModel>;
   links: InviteLinkSummary[];
 }
 
-/** After Decline: who was turned down stays on the page after the toast goes, until the page changes. */
+/** Whom the Admin declined in this album: "Declined Ben" while Undo is open, then the kept line with its time and, while the asker's link is listed, that they can ask again. */
 function declinedLines(options: DeclinedLinesOptions) {
-  const { reqVm, links } = options;
-  if (reqVm.declined.length === 0) return undefined;
+  const { id, reqVm, links } = options;
+  const held = reqVm.heldDeclines.filter((r) => r.folderId === id);
+  const kept = reqVm.declined.filter((d) => d.folderId === id);
+  if (held.length === 0 && kept.length === 0) return undefined;
   const now = Date.now();
-  const lines = reqVm.declined.map((request) =>
-    declinedLine({ request, told: !reqVm.heldDeclines.includes(request), links, now }),
-  );
-  return html`<div class="px-1 text-sm text-fg" data-declined-line>${lines}</div>`;
+  const heldLines = held.map(heldDeclineLine);
+  const keptLines = kept.map((declined) => keptDeclineLine({ declined, links, now }));
+  return html`<div class="px-1 text-sm text-fg" data-declined-line>${heldLines} ${keptLines}</div>`;
+}
+
+function heldDeclineLine(request: JoinRequest) {
+  return html`<p>${declinedToast(request.requesterName)}</p>`;
+}
+
+interface KeptDeclineLineOptions {
+  declined: ReturnType<typeof requestsViewModel>["declined"][number];
+  links: InviteLinkSummary[];
+  now: number;
+}
+
+function keptDeclineLine(options: KeptDeclineLineOptions) {
+  const { declined, links, now } = options;
+  const requesterName = declined.requesterName || copy("requests.them");
+  const when = linkMadeAtText(declined.declinedAt, now);
+  const link = links.find((candidate) => candidate.endsAt === declined.linkEnd);
+  const canAskAgain = link
+    ? html`<p>${t("album.declined_can_ask_again", { end: linkEndText(link.endsAt, now) })}</p>`
+    : nothing;
+  return html`<p>${t("album.declined_at", { requesterName, when })}</p>
+    ${canAskAgain}`;
 }
 
 function membersSection(vm: PeopleVm, id: string, holdings: Map<string, MemberHolding>) {
@@ -1244,7 +1248,7 @@ function albumBody(
         state === "couldNotCheckAlbum" && !fatal ? () => sync.retry() : undefined,
         fatal ? () => window.location.reload() : undefined,
       )}`,
-      requests: html`${requestsSection(vm, id, reqVm)}${acceptedCard(id, vm, reqVm, friends)}${declinedLines({ reqVm, links: inviteLinks })}`,
+      requests: html`${requestsSection(vm, id, reqVm)}${acceptedCard(id, vm, reqVm, friends)}${declinedLines({ id, reqVm, links: inviteLinks })}`,
       invite: html`<div data-motion-key="section:invite">
         ${invitePanel(
           status.folder,

@@ -1175,6 +1175,13 @@
     "who": "Admins answering requests",
     "screen": ""
   },
+  "album.declined_at": {
+    "text": "Declined {requesterName} {when}",
+    "status": "draft",
+    "where": "Album › Invite & members › declined line, once the No is sent and after a reload",
+    "who": "Admins who declined someone in the last 7 days",
+    "screen": ""
+  },
   "album.declined_can_ask_again": {
     "text": "They can ask again with the link that works until {end}. End the link to stop that.",
     "status": "draft",

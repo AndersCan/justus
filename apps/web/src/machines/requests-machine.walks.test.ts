@@ -36,7 +36,7 @@ const family = [
 test("Maya asks to join, and Nils accepts her as a Collaborator", async () => {
   const actor = make.create();
   actor.send({ type: "REFRESH" });
-  actor.inject({ type: "REQUESTS_LOADED", payload: { requests: [maya] } });
+  actor.inject({ type: "REQUESTS_LOADED", payload: { requests: [maya], declined: [] } });
   actor.send({
     type: "RESPOND",
     payload: { folderId: "f1", requesterKey: "k1", approve: true, role: "member" },
@@ -51,7 +51,7 @@ test("Maya asks to join, and Nils accepts her as a Collaborator", async () => {
 test("Maya: asks and is declined", async () => {
   const actor = make.create();
   actor.send({ type: "REFRESH" });
-  actor.inject({ type: "REQUESTS_LOADED", payload: { requests: [maya] } });
+  actor.inject({ type: "REQUESTS_LOADED", payload: { requests: [maya], declined: [] } });
   actor.send({
     type: "RESPOND",
     payload: { folderId: "f1", requesterKey: "k1", approve: false, role: "member" },
@@ -66,7 +66,7 @@ test("Maya: asks and is declined", async () => {
 test("Three wedding guests ask, and Nils accepts each as a Collaborator", async () => {
   const actor = make.create();
   actor.send({ type: "REFRESH" });
-  actor.inject({ type: "REQUESTS_LOADED", payload: { requests: guests } });
+  actor.inject({ type: "REQUESTS_LOADED", payload: { requests: guests, declined: [] } });
   for (const guest of guests) {
     actor.send({
       type: "RESPOND",
@@ -90,7 +90,7 @@ test("Three wedding guests ask, and Nils accepts all of them as Collaborators at
     if (e.type === "ALL_ACCEPTED") accepted.push(e.payload);
   });
   actor.send({ type: "REFRESH" });
-  actor.inject({ type: "REQUESTS_LOADED", payload: { requests: guests } });
+  actor.inject({ type: "REQUESTS_LOADED", payload: { requests: guests, declined: [] } });
   actor.send({
     type: "ACCEPT_ALL",
     payload: { folderId: "f1", requesterKeys: acceptAllKeys(guests, "f1"), role: "member" },
@@ -102,7 +102,7 @@ test("Three wedding guests ask, and Nils accepts all of them as Collaborators at
       payload: { folderId: "f1", requesterKey: guest.requesterKey },
     });
   }
-  actor.inject({ type: "REQUESTS_LOADED", payload: { requests: [] } });
+  actor.inject({ type: "REQUESTS_LOADED", payload: { requests: [], declined: [] } });
   await actor.settled();
   expect(requestsViewModel(actor.snapshot()).state).toBe("showingRequests");
   expect(accepted).toEqual([{ count: 3, role: "member" }]);
@@ -115,7 +115,7 @@ test("Nils's family asks to look, and he accepts all three as Viewers", async ()
     if (e.type === "ALL_ACCEPTED" && isAcceptedBatch(e.payload)) counts.push(e.payload.count);
   });
   actor.send({ type: "REFRESH" });
-  actor.inject({ type: "REQUESTS_LOADED", payload: { requests: family } });
+  actor.inject({ type: "REQUESTS_LOADED", payload: { requests: family, declined: [] } });
   actor.send({
     type: "ACCEPT_ALL",
     payload: { folderId: "f1", requesterKeys: acceptAllKeys(family, "f1"), role: "reader" },
@@ -127,7 +127,7 @@ test("Nils's family asks to look, and he accepts all three as Viewers", async ()
       payload: { folderId: "f1", requesterKey: person.requesterKey },
     });
   }
-  actor.inject({ type: "REQUESTS_LOADED", payload: { requests: [] } });
+  actor.inject({ type: "REQUESTS_LOADED", payload: { requests: [], declined: [] } });
   await actor.settled();
   expect(requestsViewModel(actor.snapshot()).state).toBe("showingRequests");
   expect(counts).toEqual([3]);
@@ -138,13 +138,13 @@ test("Nils taps Accept all for the family, spots someone he doesn't know and can
   const outputs: string[] = [];
   onOutput(actor, (e) => outputs.push(e.type));
   actor.send({ type: "REFRESH" });
-  actor.inject({ type: "REQUESTS_LOADED", payload: { requests: family } });
+  actor.inject({ type: "REQUESTS_LOADED", payload: { requests: family, declined: [] } });
   actor.send({
     type: "ACCEPT_ALL",
     payload: { folderId: "f1", requesterKeys: acceptAllKeys(family, "f1"), role: "reader" },
   });
   actor.send({ type: "CANCEL_ACCEPT_ALL" });
-  actor.inject({ type: "REQUESTS_LOADED", payload: { requests: family } });
+  actor.inject({ type: "REQUESTS_LOADED", payload: { requests: family, declined: [] } });
   await actor.settled();
   const view = requestsViewModel(actor.snapshot());
   expect(view.state).toBe("showingRequests");
@@ -163,9 +163,9 @@ test("Ana asks while Nils looks at his photos, and Nils hears she wants to join"
       );
   });
   actor.send({ type: "REFRESH" });
-  actor.inject({ type: "REQUESTS_LOADED", payload: { requests: [] } });
+  actor.inject({ type: "REQUESTS_LOADED", payload: { requests: [], declined: [] } });
   actor.send({ type: "REFRESH" });
-  actor.inject({ type: "REQUESTS_LOADED", payload: { requests: [ana] } });
+  actor.inject({ type: "REQUESTS_LOADED", payload: { requests: [ana], declined: [] } });
   await actor.settled();
   expect(arrived).toEqual(["Ana"]);
   expect(requestsViewModel(actor.snapshot()).state).toBe("showingRequests");
@@ -174,7 +174,7 @@ test("Ana asks while Nils looks at his photos, and Nils hears she wants to join"
 test("Maya cancels before Nils accepts, and Nils is told", async () => {
   const actor = make.create();
   actor.send({ type: "REFRESH" });
-  actor.inject({ type: "REQUESTS_LOADED", payload: { requests: [maya] } });
+  actor.inject({ type: "REQUESTS_LOADED", payload: { requests: [maya], declined: [] } });
   actor.send({
     type: "RESPOND",
     payload: { folderId: "f1", requesterKey: "k1", approve: true, role: "member" },
