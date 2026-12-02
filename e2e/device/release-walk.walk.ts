@@ -156,11 +156,14 @@ async function boundAddresses(page) {
 
 /** Each `host:port` a phone announced on the DHT, noted when it is read (a mapped port can change between reads). */
 const announcedSeen = new Set();
+/** The public hosts those phones announce. Ben's stream to one of them on any port is Ada's or Cy's: NAT mapped ports are not announced. */
+const announcedHostsSeen = new Set();
 
 async function noteAnnounced(...pages) {
   for (const page of pages) {
     const { host, port } = (await adaState(page)).announced;
     announcedSeen.add(`${host}:${port}`);
+    announcedHostsSeen.add(host);
   }
 }
 
@@ -596,16 +599,29 @@ test("Ben joins Ada's album from her invite link on the release build", async ({
       const boundA = await boundAddresses(a);
       const boundCy = await boundAddresses(cyPage);
       const ports = [...boundA, ...boundCy].map((addr) => Number(addr.split(":").pop()));
-      /** Ben dials Ada and Cy at the host:port each announces on the DHT (the runner's public address and mapped port), so only those exact pairs are theirs. */
       await stopWatch.cy();
       await noteAnnounced(a, cyPage);
+      /**
+       * Both phones run on the runner behind its one public address: the e2e-server (playwright.walk.config.ts
+       * webServer) serves 8090 (Cy) and 8091 (Ada), and no other worklet runs there. One announced host is the runner's.
+       */
+      const announcedHosts = [...announcedHostsSeen].join(", ");
+      expect(
+        announcedHostsSeen.size,
+        `Ada's and Cy's phones announced hosts ${announcedHosts}, not one`,
+      ).toBe(1);
       const hosts = [
         "10.0.2.2",
         ...Object.values(networkInterfaces()).flatMap((list) => list.map((i) => i.address)),
       ];
       const report = apkAddressReport({
         trace: seen.trace,
-        ada: { hosts: new Set(hosts), ports: new Set(ports), addresses: announcedSeen },
+        ada: {
+          hosts: new Set(hosts),
+          ports: new Set(ports),
+          addresses: announcedSeen,
+          announcedHosts: announcedHostsSeen,
+        },
       });
       // Diagnostics for a failing row: every announced pair read, and each phone's bound addresses.
       const announced = [...announcedSeen];

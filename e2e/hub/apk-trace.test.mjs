@@ -47,11 +47,20 @@ describe("apkAddressReport", () => {
       adaStream: 2,
     });
   });
-  it("returns a sentence for a stream to the announced host on another port", () => {
-    const announced = { ...ada, addresses: new Set(["198.51.100.9:50111"]) };
+  it("counts a stream to an announced host on another port as Ada's or Cy's phone", () => {
+    const announced = { ...ada, announcedHosts: new Set(["198.51.100.9"]) };
     const trace = `${sample}\n${send({ host: "198.51.100.9", port: 50112, bytes: "\\xff\\x01\\x00" })}`;
+    expect(apkAddressReport({ trace, ada: announced })).toMatchObject({
+      outside: [],
+      adaStream: 2,
+      adaAddresses: ["10.1.0.4:41234", "198.51.100.9:50112"],
+    });
+  });
+  it("returns a sentence for a stream to a host no phone announced, on any port", () => {
+    const announced = { ...ada, announcedHosts: new Set(["198.51.100.9"]) };
+    const trace = `${sample}\n${send({ host: "198.51.100.10", port: 50112, bytes: "\\xff\\x01\\x00" })}`;
     expect(apkAddressReport({ trace, ada: announced }).outside).toEqual([
-      "Ben's APK sent stream packets to 198.51.100.9:50112, which is not Ada's phone",
+      "Ben's APK sent stream packets to 198.51.100.10:50112, which is not Ada's phone",
     ]);
   });
   it("returns a sentence for a connection to a non-loopback address", () => {

@@ -41,9 +41,8 @@ function messages({ call, line }) {
 }
 
 /**
- * Names each address Ben's app used that is not Ada's phone, a DHT node or loopback.
- * `ada.addresses` holds exact `host:port` pairs.
- * @param {{ trace: string, ada: { hosts: Set<string>, ports: Set<number>, addresses?: Set<string> } }} input
+ * Names addresses Ben's app used outside Ada's phone, DHT nodes and loopback.
+ * @param {{ trace: string, ada: { hosts: Set<string>, ports: Set<number>, addresses?: Set<string>, announcedHosts?: Set<string> } }} input
  * @returns {{ outside: string[], adaStream: number, dhtNodes: number, adaAddresses: string[] }}
  */
 export function apkAddressReport({ trace, ada }) {
@@ -77,7 +76,7 @@ export function apkAddressReport({ trace, ada }) {
           outside.add(`Could not read this line of the record: ${line.slice(0, 100)}`);
           continue;
         }
-        if (toAda) {
+        if (toAda || ada.announcedHosts?.has(target.host) === true) {
           adaStream += 1;
           adaAddresses.add(show(target));
           continue;
