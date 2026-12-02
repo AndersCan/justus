@@ -29,25 +29,71 @@ const link = buildInviteLink({
   ownerName: "Nils",
 });
 
+interface NeedOptions {
+  root: ParentNode;
+  selector: string;
+}
+
+function need<T extends Element>(options: NeedOptions): T {
+  const found = options.root.querySelector<T>(options.selector);
+  if (!found) throw new Error(`no element for ${options.selector}`);
+  return found;
+}
+
 afterEach(() => {
   vi.unstubAllGlobals();
   document.body.replaceChildren();
 });
 
 describe("Start sharing screen", () => {
-  test("Create an album is primary until an invite is pasted, then Ask to join is", async () => {
+  test("Paste is primary on first paint; a typed name moves it to Create, an invite to Ask to join", async () => {
     const host = document.createElement("div");
     document.body.append(host);
     render(chooseStep(), host);
     const create = host.querySelector("[data-create-album]")!;
     const next = host.querySelector("[data-join-continue]")!;
+    const paste = host.querySelector("button[aria-label='Paste from clipboard']")!;
+    const name = host.querySelector<HTMLInputElement>("[data-album-name]")!;
+    expect(create.getAttribute("variant")).toBe("neutral");
+    expect(create.getAttribute("appearance")).toBe("filled");
+    expect(paste.className).toContain("ui-btn-primary");
+    expect(next.className).toContain("ui-btn-ghost");
+    name.value = "Summer";
+    name.dispatchEvent(new Event("input"));
     expect(create.getAttribute("variant")).toBe("brand");
     expect(create.hasAttribute("appearance")).toBe(false);
-    expect(next.className).toContain("ui-btn-ghost");
+    expect(paste.className).toContain("ui-btn-ghost");
+    name.value = "";
+    name.dispatchEvent(new Event("input"));
+    expect(paste.className).toContain("ui-btn-primary");
+    expect(create.getAttribute("variant")).toBe("neutral");
     vi.stubGlobal("navigator", { clipboard: { readText: async () => link } });
     host.querySelector<HTMLButtonElement>("button[aria-label='Paste from clipboard']")!.click();
     await vi.waitFor(() => expect(next.className).toContain("ui-btn-primary"));
     expect(next.className).not.toContain("ui-btn-ghost");
+    expect(create.getAttribute("variant")).toBe("neutral");
+    expect(create.getAttribute("appearance")).toBe("filled");
+  });
+
+  test("an invite beats a typed album name; a blank name leaves Paste primary", () => {
+    const host = document.createElement("div");
+    document.body.append(host);
+    render(chooseStep(), host);
+    const create = need<HTMLElement>({ root: host, selector: "[data-create-album]" });
+    const next = need<HTMLElement>({ root: host, selector: "[data-join-continue]" });
+    const paste = need<HTMLElement>({ root: host, selector: "[data-paste]" });
+    const name = need<HTMLInputElement>({ root: host, selector: "[data-album-name]" });
+    const box = need<HTMLInputElement>({ root: host, selector: "[data-join-input]" });
+    name.value = "   ";
+    name.dispatchEvent(new Event("input"));
+    expect(paste.classList.contains("ui-btn-primary")).toBe(true);
+    expect(create.getAttribute("variant")).toBe("neutral");
+    name.value = "Summer";
+    name.dispatchEvent(new Event("input"));
+    box.value = link;
+    box.dispatchEvent(new Event("input"));
+    expect(next.classList.contains("ui-btn-primary")).toBe(true);
+    expect(paste.classList.contains("ui-btn-ghost")).toBe(true);
     expect(create.getAttribute("variant")).toBe("neutral");
     expect(create.getAttribute("appearance")).toBe("filled");
   });

@@ -523,29 +523,48 @@ export function hasInviteLink(text: string): boolean {
   return parseInviteLink(text).kind === "invite";
 }
 
-/** Swaps which button is primary inside `scope`: "Ask to join" when an invite is pasted, else Create. */
-export function applyPrimaryButtons(scope: ParentNode, invite: boolean) {
-  const next = scope.querySelector("[data-join-continue]");
-  next?.classList.toggle("ui-btn-primary", invite);
-  next?.classList.toggle("ui-btn-ghost", !invite);
-  const create = scope.querySelector("[data-create-album]");
-  create?.setAttribute("variant", invite ? "neutral" : "brand");
-  if (invite) create?.setAttribute("appearance", "filled");
-  else create?.removeAttribute("appearance");
+/** The one filled button on a join card: Ask to join once an invite is in the box, else Create an album once the album name has text, else Paste. */
+export function mainAction(
+  invite: boolean,
+  naming: boolean,
+): "askToJoin" | "createAlbum" | "paste" {
+  if (invite) return "askToJoin";
+  return naming ? "createAlbum" : "paste";
 }
 
-function joinSection(settled: boolean, busy: boolean, rivalsCreate: boolean) {
+/** Gives the main action's button the filled style inside `scope` and quiets the rest. The start screen's scope holds Create; on the Join tab the form alone is the scope. */
+export function applyPrimaryButtons(scope: ParentNode) {
+  const link = scope.querySelector<HTMLInputElement>("[data-join-input]");
+  const name = scope.querySelector<HTMLInputElement>("[data-album-name]");
+  const action = mainAction(hasInviteLink(link?.value ?? ""), (name?.value.trim() ?? "") !== "");
+  const style = (el: Element | null, primary: boolean) => {
+    el?.classList.toggle("ui-btn-primary", primary);
+    el?.classList.toggle("ui-btn-ghost", !primary);
+  };
+  style(scope.querySelector("[data-paste]"), action === "paste");
+  style(scope.querySelector("[data-join-continue]"), action === "askToJoin");
+  const create = scope.querySelector("[data-create-album]");
+  if (action === "createAlbum") {
+    create?.setAttribute("variant", "brand");
+    create?.removeAttribute("appearance");
+  } else {
+    create?.setAttribute("variant", "neutral");
+    create?.setAttribute("appearance", "filled");
+  }
+}
+
+function joinSection(settled: boolean, busy: boolean) {
   return html`
     <section class="ui-card p-5">
       <h2 class="ui-label mb-1">${t("albums.join_with_an_invite_link")}</h2>
-      <p class="mb-3 text-sm text-fg">${t("albums.got_an_invite_link_from")}</p>
-      ${joinForm(settled, busy, rivalsCreate)}
+      <p class="mb-3 text-sm text-fg">${t("albums.your_friend_sends_the_invite")}</p>
+      ${joinForm(settled, busy)}
     </section>
   `;
 }
 
-/** The paste box, its buttons and the problem line. One template for every join state, so the primary class `applyPrimaryButtons` sets survives a re-render. */
-function joinForm(settled: boolean, busy: boolean, rivalsCreate: boolean) {
+/** The paste box, its buttons and the problem line. One template for every join state. The first-paint classes are static, so lit never rewrites what `applyPrimaryButtons` sets. */
+function joinForm(settled: boolean, busy: boolean) {
   return watch(joinActor, (s) => {
     const { state, error } = joinViewOf(s);
     const checking = state === "checkingPastedLink";
@@ -573,16 +592,12 @@ function joinForm(settled: boolean, busy: boolean, rivalsCreate: boolean) {
           autocomplete="off"
           autocorrect="off"
           ?readonly=${pasting}
-          @input=${(e: Event) => {
-            const input = e.currentTarget as HTMLInputElement;
-            const scope = input.closest("[data-invite-scope]");
-            if (scope) applyPrimaryButtons(scope, hasInviteLink(input.value));
-            join.linkEdited();
-          }}
+          @input=${linkTyped}
         />
         <div class="flex gap-2">
           <button
-            class="ui-btn-ghost flex-1"
+            class="ui-btn-primary flex-1"
+            data-paste
             type="button"
             aria-label=${copy("albums.paste_from_clipboard")}
             @click=${(e: Event) => {
@@ -594,7 +609,7 @@ function joinForm(settled: boolean, busy: boolean, rivalsCreate: boolean) {
             ${t("albums.paste")}
           </button>
           <button
-            class="${rivalsCreate ? "ui-btn-ghost" : "ui-btn-primary"} flex-1"
+            class="ui-btn-ghost flex-1"
             data-join-continue
             type="submit"
             ?disabled=${busy || !settled}
@@ -615,6 +630,14 @@ function joinForm(settled: boolean, busy: boolean, rivalsCreate: boolean) {
       </div>
       ${problem}`;
   });
+}
+
+/** Typing or pasting in the link box moves the filled button, then tells the machine the box changed. */
+function linkTyped(event: Event) {
+  const input = event.currentTarget as HTMLInputElement;
+  const scope = input.closest("[data-invite-scope]") ?? input.form;
+  if (scope) applyPrimaryButtons(scope);
+  join.linkEdited();
 }
 
 /** Steps for copying the link from the chat, shown under the paste box when nothing is copied yet. Help, not an error. */
@@ -704,10 +727,9 @@ export function pendingAsks() {
 }
 
 /** Sharing → Join: paste an invite to ask into someone's album. */
-/** `rivalsCreate`: a Create an album button sits beside it, so "Ask to join" is primary only once a link is pasted. */
-export function joinPanel(rivalsCreate = false) {
+export function joinPanel() {
   return watch(syncActor, (s) => {
     const syncVm = syncViewModel(s);
-    return joinSection(syncVm.settled, syncVm.busy, rivalsCreate);
+    return joinSection(syncVm.settled, syncVm.busy);
   });
 }

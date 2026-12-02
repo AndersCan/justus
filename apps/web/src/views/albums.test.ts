@@ -440,19 +440,16 @@ describe("Join tab", () => {
     expect(document.querySelector("dialog")).toBeNull();
   });
 
-  test("Ask to join is primary only once an invite link is pasted", () => {
-    const scope = document.createElement("div");
-    scope.setAttribute("data-invite-scope", "");
-    scope.innerHTML = '<wa-button variant="brand" data-create-album></wa-button>';
-    const panel = document.createElement("div");
-    scope.append(panel);
-    render(joinPanel(true), panel);
-    const next = scope.querySelector("[data-join-continue]")!;
-    const create = scope.querySelector("[data-create-album]")!;
-    const input = scope.querySelector("input")!;
+  test("on the join tab Paste stands out until an invite is in the box", () => {
+    const host = document.createElement("div");
+    render(joinPanel(), host);
+    const paste = host.querySelector<HTMLButtonElement>(
+      "button[aria-label='Paste from clipboard']",
+    )!;
+    const next = host.querySelector("[data-join-continue]")!;
+    expect(paste.className).toContain("ui-btn-primary");
     expect(next.className).toContain("ui-btn-ghost");
-    expect(create.getAttribute("variant")).toBe("brand");
-    expect(create.hasAttribute("appearance")).toBe(false);
+    const input = host.querySelector<HTMLInputElement>("input")!;
     input.value = buildInviteLink({
       code: "a".repeat(64),
       owner: "b".repeat(64),
@@ -462,19 +459,12 @@ describe("Join tab", () => {
     input.dispatchEvent(new Event("input"));
     expect(next.className).toContain("ui-btn-primary");
     expect(next.className).not.toContain("ui-btn-ghost");
-    expect(create.getAttribute("variant")).toBe("neutral");
-    expect(create.getAttribute("appearance")).toBe("filled");
-    input.value = "not a link";
+    expect(paste.className).toContain("ui-btn-ghost");
+    expect(paste.className).not.toContain("ui-btn-primary");
+    input.value = "";
     input.dispatchEvent(new Event("input"));
+    expect(paste.className).toContain("ui-btn-primary");
     expect(next.className).toContain("ui-btn-ghost");
-    expect(create.getAttribute("variant")).toBe("brand");
-    expect(create.hasAttribute("appearance")).toBe(false);
-  });
-
-  test("on the join tab alone Ask to join stays primary", () => {
-    const host = document.createElement("div");
-    render(joinPanel(), host);
-    expect(host.querySelector("[data-join-continue]")!.className).toContain("ui-btn-primary");
   });
 
   test("Ask to join with a garbled link keeps the text; typing removes the line", async () => {
@@ -1431,7 +1421,7 @@ describe("primary button follows the invite box", () => {
     const panel = document.createElement("div");
     scope.append(panel);
     document.body.append(scope);
-    render(joinPanel(true), panel);
+    render(joinPanel(), panel);
     return scope;
   };
 
@@ -1447,7 +1437,7 @@ describe("primary button follows the invite box", () => {
     expect(scope.querySelector("[data-create-album]")!.getAttribute("appearance")).toBe("filled");
   });
 
-  test("clearing the box after Ask to join makes Create primary again", () => {
+  test("clearing the box after Ask to join makes Paste primary again", () => {
     const scope = mountScope();
     const input = scope.querySelector("input")!;
     input.value = link;
@@ -1455,11 +1445,12 @@ describe("primary button follows the invite box", () => {
     input.value = "";
     input.dispatchEvent(new Event("input"));
     expect(scope.querySelector("[data-join-continue]")!.className).toContain("ui-btn-ghost");
-    expect(scope.querySelector("[data-create-album]")!.getAttribute("variant")).toBe("brand");
-    expect(scope.querySelector("[data-create-album]")!.hasAttribute("appearance")).toBe(false);
+    expect(scope.querySelector("[data-paste]")!.className).toContain("ui-btn-primary");
+    expect(scope.querySelector("[data-create-album]")!.getAttribute("variant")).toBe("neutral");
+    expect(scope.querySelector("[data-create-album]")!.getAttribute("appearance")).toBe("filled");
   });
 
-  test("the box the app clears after a request makes Create primary again", async () => {
+  test("the box the app clears after a request makes Paste primary again", async () => {
     const scope = mountScope();
     const input = scope.querySelector("input")!;
     input.value = link;
@@ -1468,7 +1459,7 @@ describe("primary button follows the invite box", () => {
     join.reopenRequest({ ...ask("waiting"), askedAt: 0 } as never);
     await vi.waitFor(() => expect(input.value).toBe(""));
     expect(scope.querySelector("[data-join-continue]")!.className).toContain("ui-btn-ghost");
-    expect(scope.querySelector("[data-create-album]")!.getAttribute("variant")).toBe("brand");
+    expect(scope.querySelector("[data-paste]")!.className).toContain("ui-btn-primary");
     join.closeWaiting();
     scope.remove();
   });
