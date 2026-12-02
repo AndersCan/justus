@@ -76,7 +76,7 @@ describe("album page: a Viewer asks to add photos", () => {
   test("once asked, a line replaces the button", () => {
     const host = draw({ album: { askedToAdd: 5 } });
     expect(words(asked(host))).toBe(
-      "Asked Maya. It reaches Maya when both your phones have Justus open.",
+      "Asked Maya. You'll see the answer when both your phones have Justus open.",
     );
     expect(ask(host)).toBeNull();
   });
@@ -84,8 +84,39 @@ describe("album page: a Viewer asks to add photos", () => {
   test("the asked line says the Admin when the name is unknown", () => {
     const host = draw({ status: null, album: { askedToAdd: 5, invite: undefined } });
     expect(words(asked(host))).toBe(
-      "Asked the Admin. It reaches the Admin when both your phones have Justus open.",
+      "Asked the Admin. You'll see the answer when both your phones have Justus open.",
     );
+  });
+
+  test("once the Admin puts the ask away, the Viewer reads it and can ask again", () => {
+    const host = draw({ album: { askedToAdd: 5, askPutAway: true } });
+    expect(words(host.querySelector("[data-ask-put-away]"))).toBe(
+      "Your ask to add photos is put away for now.",
+    );
+    expect(asked(host)).toBeNull();
+    expect(ask(host)).toBeNull();
+    expect(host.querySelector<HTMLButtonElement>("[data-ask-again]")?.textContent?.trim()).toBe(
+      "Ask Maya again",
+    );
+  });
+
+  test("a tap on ask again asks for this album", () => {
+    const send = vi.spyOn(folders, "askToAddPhotos").mockImplementation(() => undefined as never);
+    const host = draw({ album: { askedToAdd: 5, askPutAway: true } });
+    host.querySelector<HTMLButtonElement>("[data-ask-again]")?.click();
+    expect(send.mock.calls).toEqual([["f1", "Summer"]]);
+  });
+
+  test("ask again waits while the albums are busy", () => {
+    const host = draw({ album: { askedToAdd: 5, askPutAway: true }, foldersSettled: false });
+    expect(host.querySelector<HTMLButtonElement>("[data-ask-again]")?.disabled).toBe(true);
+  });
+
+  test("the answer sits in a status region in every state, so it is announced when it arrives", () => {
+    for (const state of [{}, { askedToAdd: 5 }, { askedToAdd: 5, askPutAway: true }]) {
+      const wrap = draw({ album: state }).querySelector("[data-ask-line]");
+      expect(wrap?.getAttribute("role")).toBe("status");
+    }
   });
 
   test("no button or asked line on a removed, moved, pending or Collaborator album", () => {

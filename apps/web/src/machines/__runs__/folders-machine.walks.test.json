@@ -1,6 +1,63 @@
 {
   "folders": [
     {
+      "name": "A Viewer asks again after the Admin put the ask away",
+      "end": "showingAlbums",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "REFRESH",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "ALBUMS_LOADED",
+          "payload": {
+            "folders": [],
+            "asks": [],
+            "offers": [],
+            "activeId": null
+          }
+        },
+        {
+          "kind": "event",
+          "event": "ASK_TO_ADD_PHOTOS",
+          "payload": {
+            "folderId": "summer",
+            "name": "Summer"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "ALBUMS_LOADED",
+          "payload": {
+            "folders": [],
+            "asks": [],
+            "offers": [],
+            "activeId": null
+          }
+        },
+        {
+          "kind": "event",
+          "event": "ASK_TO_ADD_PHOTOS",
+          "payload": {
+            "folderId": "summer",
+            "name": "Summer"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "ALBUMS_LOADED",
+          "payload": {
+            "folders": [],
+            "asks": [],
+            "offers": [],
+            "activeId": null
+          }
+        }
+      ]
+    },
+    {
       "name": "A Viewer asks to add photos",
       "end": "showingAlbums",
       "steps": [

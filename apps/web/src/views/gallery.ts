@@ -670,24 +670,44 @@ export function viewerLine(page: { status: SyncStatus | null }, album: { id: str
   return copy("gallery.you_re_a_viewer_you", { who });
 }
 
-/** Under the Viewer's line: the button that asks the Admin to let them add photos, or that they asked. */
+/** Under the Viewer's line: the ask to add photos, its answer and the button. The answer sits in a
+ * live region that is on the page before the answer arrives, so a screen reader announces it. */
 function askToAdd(page: PhotosPage, album: FolderSummary) {
   // The backend refuses an ask on an album with a notice.
   if (album.notice !== undefined) return null;
   const who = midSentenceAdmin(page, album);
-  if (album.askedToAdd !== undefined) {
-    return html`<p class="mt-2 text-sm text-muted [overflow-wrap:anywhere]" data-asked-to-add>
-      ${t("gallery.asked_admin", { who })}
-    </p>`;
+  const busy = !page.foldersSettled;
+  if (album.askPutAway === true) {
+    return html`<div class="mt-2" role="status" data-ask-line>
+        <p class="text-sm text-muted [overflow-wrap:anywhere]" data-ask-put-away>
+          ${t("gallery.ask_put_away")}
+        </p>
+      </div>
+      <button
+        class="ui-btn-ghost mt-2 max-w-full [overflow-wrap:anywhere]"
+        data-ask-again
+        ?disabled=${busy}
+        @click=${() => folders.askToAddPhotos(album.id, album.name)}
+      >
+        ${t("gallery.ask_admin_again", { who })}
+      </button>`;
   }
-  return html`<button
-    class="ui-btn-ghost mt-2 max-w-full [overflow-wrap:anywhere]"
-    data-ask-to-add
-    ?disabled=${!page.foldersSettled}
-    @click=${() => folders.askToAddPhotos(album.id, album.name)}
-  >
-    ${t("gallery.ask_admin_to_let_add", { who })}
-  </button>`;
+  if (album.askedToAdd !== undefined) {
+    return html`<div class="mt-2" role="status" data-ask-line>
+      <p class="text-sm text-muted [overflow-wrap:anywhere]" data-asked-to-add>
+        ${t("gallery.asked_admin", { who })}
+      </p>
+    </div>`;
+  }
+  return html`<div class="mt-2" role="status" data-ask-line></div>
+    <button
+      class="ui-btn-ghost mt-2 max-w-full [overflow-wrap:anywhere]"
+      data-ask-to-add
+      ?disabled=${busy}
+      @click=${() => folders.askToAddPhotos(album.id, album.name)}
+    >
+      ${t("gallery.ask_admin_to_let_add", { who })}
+    </button>`;
 }
 
 /** The album's add row: the picker and the camera, then Copy/Send while the Admin is alone.
