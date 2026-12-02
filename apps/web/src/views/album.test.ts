@@ -867,6 +867,61 @@ describe("album join requests", () => {
     open("/");
   });
 
+  const withNils = {
+    ...status,
+    members: [
+      ...status.members,
+      { key: "NILS", name: "nils", connected: false, identity: "in", color: 4, admin: false },
+    ],
+  } as SyncStatus;
+
+  /** Ada accepts nils and the card has focus; his row is not there yet. */
+  async function acceptedNils() {
+    const host = await show([ask("nils", true)]);
+    document.body.append(host);
+    onTestFinished(() => {
+      host.remove();
+      open("/");
+    });
+    button(host, "Accept, can only look")!.click();
+    await vi.waitFor(() =>
+      expect(document.activeElement).toBe(acceptedSection(host)!.querySelector("a")),
+    );
+    return host;
+  }
+
+  const sees = async (next: SyncStatus) => {
+    syncActor.send(statusSeen.create({ status: next }));
+    await requestsActor.settled();
+  };
+  const nilsRow = (host: HTMLElement) => host.querySelector('[data-member-key="NILS"]');
+
+  test("the is-in card waits for the row, and goes with it when the person is out", async () => {
+    const host = await acceptedNils();
+    await sees({ ...status });
+    expect(acceptedSection(host)).not.toBeNull();
+    await sees(withNils);
+    await vi.waitFor(() => expect(nilsRow(host)).not.toBeNull());
+    expect(acceptedSection(host)).not.toBeNull();
+    await sees({ ...status });
+    await vi.waitFor(() => expect(nilsRow(host)).toBeNull());
+    expect(acceptedSection(host)).toBeNull();
+    const link = host.querySelector("[data-album-photos-link]")!;
+    expect(link.textContent?.trim()).toBe("See photos in this album");
+    expect(document.activeElement).toBe(link);
+  });
+
+  test("the card going leaves focus alone when focus is elsewhere", async () => {
+    const host = await acceptedNils();
+    await sees(withNils);
+    const elsewhere = document.createElement("button");
+    host.append(elsewhere);
+    elsewhere.focus();
+    await sees({ ...status });
+    await vi.waitFor(() => expect(acceptedSection(host)).toBeNull());
+    expect(document.activeElement).toBe(elsewhere);
+  });
+
   test("the card comes after the requests section", async () => {
     const host = await show([ask("nils", true), ask("ola", true)]);
     button(host, "Accept, can only look")!.click();

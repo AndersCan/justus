@@ -10,7 +10,7 @@ import { peopleMachine, wirePeopleToRequests } from "./people-machine";
 import { prefsMachine } from "./prefs-machine";
 import { presenceClockMachine, wirePresenceClock } from "./presence-clock-machine";
 import { reachMachine, wireReachToSync } from "./reach-hint-machine";
-import { requestsMachine, refresh } from "./requests-machine";
+import { refresh, requestsMachine, wireRequestsToSync } from "./requests-machine";
 import { routerMachine } from "./router-machine";
 import { seenMachine } from "./seen-machine";
 import { pickedPhotosMachine } from "./picked-photos-machine";
@@ -39,6 +39,7 @@ export const justusMachine = machine("justus", {
     wireFoldersToSync(folders, sync);
     wireReachToSync(reach, sync);
     wirePresenceClock(presenceClock, { sync, gallery });
+    wireRequestsToSync(requests, sync);
     wirePeopleToRequests(people, { refresh: () => requests.send(refresh.create()) });
     wireAsksToJoin(folders, join);
     return {

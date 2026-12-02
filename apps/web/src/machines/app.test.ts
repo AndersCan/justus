@@ -28,7 +28,7 @@ test("the factory returns every machine the app has, the router as its actor", (
   expect(made.actor.snapshot().context).toHaveProperty("page");
 });
 
-test("fuzzing finds exactly the eight wires between the app's machines", async () => {
+test("fuzzing finds exactly the nine wires between the app's machines", async () => {
   const loaded = await inspectFile(join(here, "app.ts"));
   const machine = loaded.machines.find((m) => m.id === "justus");
   expect(machine).toBeDefined();
@@ -45,6 +45,7 @@ test("fuzzing finds exactly the eight wires between the app's machines", async (
     "sync → folders",
     "sync → presenceClock",
     "sync → reach",
+    "sync → requests",
   ]);
   expect(machine!.regions).toHaveLength(20);
 }, 60_000);
@@ -112,7 +113,7 @@ test("a saved name, an opened album, a sync status, a waiting request and an ope
   made.people.send({ type: "OPEN" } as never);
 });
 
-test("the whole-app walk names who sent each of its eight messages, in order", async () => {
+test("the whole-app walk names who sent each of its nine messages, in order", async () => {
   const loaded = await inspectFile(join(here, "app.ts"), { fuzz: false });
   const run = loaded.machines.find((m) => m.id === "justus")?.runs[0];
   expect(run).toBeDefined();
@@ -144,6 +145,7 @@ test("the whole-app walk names who sent each of its eight messages, in order", a
     ["sync", "NAME_SEEN", "folders"],
     ["sync", "UNREACHABLE", "reach"],
     ["sync", "MEMBERS_CHANGED", "presenceClock"],
+    ["sync", "MEMBERS_SEEN", "requests"],
     ["gallery", "MEMBERS_CHANGED", "presenceClock"],
     ["people", "REFRESH", "requests"],
   ]);

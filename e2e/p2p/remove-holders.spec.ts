@@ -180,3 +180,39 @@ test("Ada reads her Remove sheet, removes Ben, and his photo leaves her album an
     params: { who: "Ada", album: ALBUM },
   });
 });
+
+const IN_OUT = "In and out";
+
+test("Ada lets Ben in and removes him on the same page, and the page stops saying Ben is in", async ({
+  instancePages,
+}) => {
+  test.setTimeout(240_000);
+  const [a, b] = instancePages;
+  await skipIntro([a, b]);
+  await setName(a, "Ada");
+  await setName(b, "Ben");
+  // A friend name from an earlier spec would win over "Ben" on the card.
+  await removeAllFriends(a);
+  await createAlbum(a, IN_OUT, "in-out.png", 84);
+  const link = await copyInviteLink(a);
+  await askToJoin(b, link, IN_OUT);
+  // 60 s: the join request travels over the hub to Ada's phone.
+  await expect(a.getByText(`wants to join “${IN_OUT}”`), "in-out · Ada: request").toBeVisible({
+    timeout: 60_000,
+  });
+  await a.getByRole("button", { name: "Accept, can add photos", exact: true }).click();
+  const card = a.getByText(words("album.name_is_in", { name: "Ben" }), { exact: true });
+  await expect(card, "in-out · Ada: Ben is in").toBeVisible({ timeout: 20_000 });
+  const members = a.locator("section", { has: a.getByRole("heading", { name: "Members" }) });
+  const benRow = members.locator("[data-member-key]", { hasText: "Ben" });
+  // 60 s: Ben's row arrives over the hub; the click waits for it.
+  await benRow
+    .getByRole("button", { name: words("album.remove_name", { name: "Ben" }) })
+    .click({ timeout: 60_000 });
+  await a.locator("wa-dialog[open]").getByRole("button", { name: "Remove", exact: true }).click();
+  // 60 s: the removal is recorded on Ada's phone.
+  await expect(benRow, "in-out · Ada: Ben's row goes").toHaveCount(0, { timeout: 60_000 });
+  await expect(card, "in-out · Ada: the card goes with his row").toHaveCount(0, {
+    timeout: 10_000,
+  });
+});
