@@ -1549,7 +1549,7 @@ describe("album viewer rows", () => {
       expect(confirmAction).toHaveBeenLastCalledWith({
         title: "Remove Kimmy?",
         detail:
-          "Kimmy's phone keeps 1 of your photos and the 1 photo Kimmy added, and gets nothing added after. The photos Kimmy added leave the album on your phone now. Kimmy sees they're no longer in the album. Everyone else stays in the album and keeps their photos; this reaches their phones the next time they connect to yours.",
+          "Kimmy's phone keeps the 2 photos it already has.\nThe 1 photo Kimmy added leaves this album on your phone now.",
         confirmLabel: "Remove",
         tone: "danger",
       }),
@@ -2352,9 +2352,10 @@ describe("removed from the album", () => {
 describe("the Remove sheet", () => {
   const ben = { key: "k1", name: "Ben" };
   const people = [
-    { key: "k0", name: "Ada", you: true },
-    { key: "k1", name: "Ben", you: false },
-    { key: "k2", name: "Cy", you: false },
+    { key: "k0", name: "Ada", you: true, connected: true },
+    { key: "k1", name: "Ben", you: false, connected: true },
+    { key: "k2", name: "Cy", you: false, connected: true },
+    { key: "k3", name: "Di", you: false, connected: false },
   ];
   const holders = (p: Partial<PhotoHolders>) =>
     ({
@@ -2373,36 +2374,71 @@ describe("the Remove sheet", () => {
   const hm = (key: string) => ({ key, name: key, connected: true });
   const photo = (mine: boolean, by: string, h: PhotoHolders) =>
     ({ id: `${by}${Math.random()}`, mine, member: hm(by), holders: h }) as unknown as Photo;
-  const tail =
-    " Everyone else stays in the album and keeps their photos; this reaches their phones the next time they connect to yours.";
+  function lines(...text: string[]): string {
+    return text.join("\n");
+  }
 
-  test("says what Ben keeps, that his photos leave now, and who else loses them", () => {
+  test("says what Ben keeps, that his photos leave now, and which phone drops them now", () => {
     const photos = [
       photo(true, "k0", holders({ others: [hm("k1")] })),
       photo(true, "k0", holders({ others: [hm("k1")] })),
-      photo(false, "k1", holders({ others: [hm("k2")], previews: [] })),
+      photo(false, "k1", holders({ others: [hm("k2")] })),
     ];
     expect(removeDetail({ person: ben, photos, people })).toBe(
-      "Ben's phone keeps 2 of your photos and the 1 photo Ben added, and gets nothing added after. The photos Ben added leave the album on your phone now. Cy loses them the next time their phone connects. Ben sees they're no longer in the album." +
-        tail,
+      lines(
+        "Ben's phone keeps the 3 photos it already has.",
+        "The 1 photo Ben added leaves this album on your phone now.",
+        "Cy's phone drops it now.",
+      ),
     );
   });
 
-  test("a Viewer's phone keeps only what it holds; none held says only that nothing is added", () => {
-    const held = [photo(true, "k0", holders({ others: [hm("k1")] }))];
-    expect(removeDetail({ person: ben, photos: held, people })).toBe(
-      "Ben's phone keeps 1 of your photos, and gets nothing added after. Ben sees they're no longer in the album." +
-        tail,
+  test("a phone that is off drops them the next time it connects, one that is on drops them now", () => {
+    const photos = [
+      photo(false, "k1", holders({ others: [hm("k2"), hm("k3")] })),
+      photo(false, "k1", holders({ others: [hm("k2"), hm("k3")] })),
+    ];
+    expect(removeDetail({ person: ben, photos, people })).toBe(
+      lines(
+        "Ben's phone keeps the 2 photos it already has.",
+        "The 2 photos Ben added leave this album on your phone now.",
+        "Cy's phone drops them now. Di's phone drops them the next time it connects.",
+      ),
     );
+    const offPeople = people.map((p) => ({ ...p, connected: false }));
+    const two = [photo(false, "k1", holders({ others: [hm("k2"), hm("k3")] }))];
+    expect(removeDetail({ person: ben, photos: two, people: offPeople })).toBe(
+      lines(
+        "Ben's phone keeps the 1 photo it already has.",
+        "The 1 photo Ben added leaves this album on your phone now.",
+        "Cy's and Di's phones drop it the next time they connect.",
+      ),
+    );
+  });
+
+  test("Ben added nothing: one line, the photos he holds", () => {
+    const held = [
+      photo(true, "k0", holders({ others: [hm("k1")] })),
+      photo(true, "k0", holders({ others: [hm("k1")] })),
+    ];
+    expect(removeDetail({ person: ben, photos: held, people })).toBe(
+      "Ben's phone keeps the 2 photos it already has.",
+    );
+  });
+
+  test("Ben holds nothing: one line says no photos", () => {
     const previewOnly = [photo(true, "k0", holders({ previews: [hm("k1")] }))];
     expect(removeDetail({ person: ben, photos: previewOnly, people })).toBe(
-      "Ben gets nothing added after. Ben sees they're no longer in the album." + tail,
+      "Ben's phone keeps no photos from this album.",
     );
   });
 
-  test("an unloaded photo list says only that nothing is added", () => {
+  test("an unloaded photo list still says his photos leave", () => {
     expect(removeDetail({ person: ben, photos: undefined, people })).toBe(
-      "Ben gets nothing added after. Ben sees they're no longer in the album." + tail,
+      lines(
+        "Ben's phone keeps the photos it already has.",
+        "The photos Ben added leave this album on your phone now.",
+      ),
     );
   });
 
@@ -2412,9 +2448,27 @@ describe("the Remove sheet", () => {
       photo(false, "k1", holders({ others: [hm("zz")] })),
     ];
     expect(removeDetail({ person: ben, photos, people })).toBe(
-      "Ben gets nothing added after. The photos Ben added leave the album on your phone now. Ben sees they're no longer in the album." +
-        tail,
+      lines(
+        "Ben's phone keeps the photos it already has.",
+        "The 1 photo Ben added leaves this album on your phone now.",
+      ),
     );
+  });
+
+  test("a name with a line break never adds a line", () => {
+    const messy = [
+      { key: "k0", name: "Ada", you: true, connected: true },
+      { key: "k1", name: "Ben\nX", you: false, connected: true },
+      { key: "k2", name: "Cy\n\nZ", you: false, connected: true },
+    ];
+    const photos = [photo(false, "k1", holders({ others: [hm("k2")] }))];
+    expect(
+      removeDetail({ person: { key: "k1", name: "Ben\nX" }, photos, people: messy }).split("\n"),
+    ).toEqual([
+      "Ben X's phone keeps the 1 photo it already has.",
+      "The 1 photo Ben X added leaves this album on your phone now.",
+      "Cy Z's phone drops it now.",
+    ]);
   });
 });
 

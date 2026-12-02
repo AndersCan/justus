@@ -80,7 +80,7 @@ function openConfirm(
           @wa-after-hide=${onAfterHide}
         >
           <h3 class="break-words text-base font-semibold text-fg">${options.title}</h3>
-          ${options.detail ? html`<p id=${detailId} class="text-sm text-muted">${options.detail}</p>` : null}
+          ${options.detail ? html`<p id=${detailId} class="whitespace-pre-line text-sm text-muted">${options.detail}</p>` : null}
           ${checkbox}
           <div slot="footer" class="flex flex-wrap justify-end gap-2">
             ${button({

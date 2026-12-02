@@ -1,9 +1,5 @@
 /**
- * Two real bare instances: Ben opens one of Ada's two photos and adds one. Ada's Remove sheet says what his
- * phone keeps (the photo he opened and his own, not the one he only has a preview of), she removes him,
- * and his photo leaves her album.
- *
- *   pnpm test:e2e-p2p e2e/p2p/remove-holders.spec.ts
+ * Three real bare instances: Ben opens one of Ada's two photos and adds one, Cy sees it. Ada's Remove sheet says what his phone keeps, that his photo leaves her album now and that Cy's phone drops it now; she removes him and Cy's copy goes.
  */
 // @ts-nocheck: the hub fixtures are untyped .mjs
 import { expect, test } from "../hub/fixtures.mjs";
@@ -25,14 +21,15 @@ const ADA_1 = "remove-ada-1.png";
 const ADA_2 = "remove-ada-2.png";
 const BEN_FILE = "remove-ben.png";
 
-test("Ada reads her Remove sheet, removes Ben, and his photo leaves her album", async ({
+test("Ada reads her Remove sheet, removes Ben, and his photo leaves her album and Cy's", async ({
   instancePages,
 }) => {
   test.setTimeout(360_000);
-  const [a, b] = instancePages;
-  await skipIntro([a, b]);
+  const [a, b, c] = instancePages;
+  await skipIntro([a, b, c]);
   await setName(a, "Ada");
   await setName(b, "Ben");
+  await setName(c, "Cy");
   // join-flow saves this phone as "Sam" on Ada's; a friend name wins over "Ben" on her Members row and sheet.
   await removeAllFriends(a);
   await createAlbum(a, ALBUM, ADA_1, 81);
@@ -55,8 +52,7 @@ test("Ada reads her Remove sheet, removes Ben, and his photo leaves her album", 
     timeout: 60_000,
   });
   await a.getByRole("button", { name: "Accept, can add photos", exact: true }).click();
-  await a.getByRole("link", { name: "See photos in this album" }).click();
-  // 60 s: the album and its photos sync to Ben's phone after Ada accepts.
+  // Ada stays on the request list, or Cy's request would not show below. 60 s: the album and its photos sync to Ben's phone after Ada accepts.
   await expect(b, "join · Ben: album opens").toHaveURL(/\/albums\/[^/]+$/, { timeout: 60_000 });
   await Promise.all(
     [ADA_1, ADA_2].map((file) =>
@@ -75,16 +71,28 @@ test("Ada reads her Remove sheet, removes Ben, and his photo leaves her album", 
   );
   await closePhoto(b);
 
+  await askToJoin(c, link, ALBUM);
+  await expect(a.getByText(`wants to join “${ALBUM}”`), "join · Ada: Cy's request").toBeVisible({
+    timeout: 60_000,
+  });
+  await a.getByRole("button", { name: "Accept, can add photos", exact: true }).click();
+  await a.getByRole("link", { name: "See photos in this album" }).first().click();
+  await expect(c, "join · Cy: album opens").toHaveURL(/\/albums\/[^/]+$/, { timeout: 60_000 });
+
   await b.setInputFiles("input[type=file]", {
     name: BEN_FILE,
     mimeType: "image/png",
     buffer: pngOf(...runColour(83)),
   });
-  // 60 s: Ben's photo reaches Ada's phone.
+  // 60 s: Ben's photo reaches Ada's and Cy's phones.
   await expect(
     a.getByRole("button", { name: `View ${BEN_FILE}` }),
     "add · Ada: Ben's photo",
   ).toBeVisible({ timeout: 60_000 });
+  await expect(
+    c.getByRole("button", { name: `View ${BEN_FILE}` }).locator("img"),
+    "add · Cy: Ben's photo",
+  ).toBeAttached({ timeout: 60_000 });
 
   await a
     .getByRole("link", { name: /Invite & members/ })
@@ -92,12 +100,12 @@ test("Ada reads her Remove sheet, removes Ben, and his photo leaves her album", 
     .click();
   const rows = a.locator("section", { has: a.getByRole("heading", { name: "Members" }) });
   const benRow = rows.locator("[data-member-key]", { hasText: "Ben" });
-  // The sentence for this album, written out: a wording change to the Remove sheet fails here.
-  const expected =
-    "Ben's phone keeps 1 of your photos and the 1 photo Ben added, and gets nothing added after. " +
-    "The photos Ben added leave the album on your phone now. " +
-    "Ben sees they're no longer in the album. " +
-    "Everyone else stays in the album and keeps their photos; this reaches their phones the next time they connect to yours.";
+  // The lines for this album, written out: a wording change to the Remove sheet fails here.
+  const expected = [
+    words("album.remove_phone_keeps", { name: "Ben", count: words("album.photos", { n: 2 }) }),
+    words("album.remove_added_leave_now", { count: words("album.1_photo"), name: "Ben", a: 1 }),
+    words("album.remove_others_drop_now", { list: "Cy's", n: 1, k: 1 }),
+  ].join("\n");
 
   const sheetText = a.locator("wa-dialog[open] p");
   const openSheet = async () => {
@@ -121,7 +129,7 @@ test("Ada reads her Remove sheet, removes Ben, and his photo leaves her album", 
     "Ada · Remove sheet is named as shown and Keep says the sheet's text",
   ).toEqual({
     name: words("album.remove", { name: "Ben" }),
-    keep: { name: words("confirm.keep"), description: expected },
+    keep: { name: words("confirm.keep"), description: expected.replaceAll("\n", " ") },
   });
 
   await a.locator("wa-dialog[open]").getByRole("button", { name: "Remove", exact: true }).click();
@@ -134,7 +142,11 @@ test("Ada reads her Remove sheet, removes Ben, and his photo leaves her album", 
     a.getByRole("button", { name: `View ${ADA_1}` }),
     "after remove · Ada: her photo",
   ).toBeVisible();
-  // The sheet said Ben's photos leave her album now.
+  // The sheet said Ben's photos leave her album now and Cy's phone drops them now.
+  await expect(
+    c.getByRole("button", { name: `View ${BEN_FILE}` }),
+    "after remove · Cy: Ben's photo",
+  ).toHaveCount(0, { timeout: 30_000 });
   await expect(
     a.getByRole("button", { name: `View ${BEN_FILE}` }),
     "after remove · Ada: Ben's photo",
