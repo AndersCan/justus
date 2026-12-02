@@ -76,7 +76,22 @@ async function deleteSheetText(a) {
   const text = await a.locator('wa-dialog[open] [id^="confirm-detail"]').innerText();
   await a.getByRole("button", { name: words("confirm.keep"), exact: true }).click();
   await expect(a.locator("wa-dialog[open]")).toHaveCount(0);
-  return text;
+  return text.replace(/\s+/g, " ").trim();
+}
+
+interface SheetDetailOptions {
+  now: string;
+  later: string;
+}
+
+/** The whole Delete sheet detail for one photo, with the given "now" and "later" sentences. */
+function sheetDetail(options: SheetDetailOptions) {
+  return words("album.the_album_and_its_including", {
+    count: words("album.1_photo"),
+    ...options,
+  })
+    .replace(/\s+/g, " ")
+    .trim();
 }
 
 test("Ben's phone is off when Ada deletes the album: her record lists Ben, then clears when his phone drops it", async ({
@@ -147,10 +162,10 @@ test("Ben's phone just closed: Ada's Delete sheet says he loses the album the ne
 }) => {
   test.setTimeout(300_000);
   const [a, b] = instancePages;
-  await benJoins({ a, b, album: "Closed Lake", file: "closed-lake.png", colour: 95 });
+  await benJoins({ a, b, album: "Shut Pond", file: "shut-pond.png", colour: 95 });
   const benSwarm = (await stateOf(b, instances[1])).swarmKey;
-  expect(await deleteSheetText(a)).toContain(
-    words("album.lose_it_now", { list: "Ben", n: 1 }).trim(),
+  expect(await deleteSheetText(a)).toEqual(
+    sheetDetail({ now: words("album.lose_it_now", { list: "Ben", n: 1 }), later: "" }),
   );
 
   const resumeBen = await pausePhone(instances[1]);
@@ -175,7 +190,12 @@ test("Ben's phone just closed: Ada's Delete sheet says he loses the album the ne
         timeout: 10_000,
         intervals: [500],
       })
-      .toContain(words("album.lose_it_when_they_connect", { list: "Ben", n: 1 }).trim());
+      .toEqual(
+        sheetDetail({
+          now: "",
+          later: words("album.lose_it_when_they_connect", { list: "Ben", n: 1 }),
+        }),
+      );
   } finally {
     resumeBen();
   }
