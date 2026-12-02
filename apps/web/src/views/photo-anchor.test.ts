@@ -297,6 +297,13 @@ describe("photoAnchor", () => {
     expect(scrollBy).toHaveBeenCalledExactlyOnceWith({ top: 290, behavior: "instant" });
   });
 
+  test("an open photo two tiles below the screen is held", async () => {
+    const { change } = await mount({ tops: { old1: 10, old2: 1000, old3: 2000 }, scroll: 0 });
+    lightboxActor.send(lightboxEvents.opened.create({ photo: photoOf("old3"), within: undefined }));
+    await change({ new1: 10, old1: 300, old2: 1290, old3: 2290 });
+    expect(scrollBy).toHaveBeenCalledExactlyOnceWith({ top: 290, behavior: "instant" });
+  });
+
   test("follows where the person scrolled to", async () => {
     const { change } = await mount({ tops: { old1: 500, old2: 600 }, scroll: 450 });
     scrollY = 550;
