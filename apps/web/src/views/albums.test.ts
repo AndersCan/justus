@@ -547,7 +547,7 @@ describe("join card", () => {
     vi.unstubAllGlobals();
   });
 
-  test("Paste with nothing copied shows the three copy steps as help, not an error", async () => {
+  test("Paste with nothing copied shows the three copy steps as help, not an error; typing clears them", async () => {
     const readText = vi.fn().mockResolvedValue("  ");
     vi.stubGlobal("navigator", { clipboard: { readText } });
     const host = document.createElement("div");
@@ -571,16 +571,6 @@ describe("join card", () => {
     expect(host.querySelector("[role=alert]")).toBeNull();
     expect(host.querySelector(".text-danger-fg")).toBeNull();
     expect(input.value).toBe("typed");
-    vi.unstubAllGlobals();
-  });
-
-  test("typing after the copy steps clears them", async () => {
-    vi.stubGlobal("navigator", { clipboard: { readText: () => Promise.resolve("") } });
-    const host = document.createElement("div");
-    render(joinPanel(), host);
-    host.querySelector<HTMLButtonElement>("button[aria-label='Paste from clipboard']")!.click();
-    await vi.waitFor(() => expect(host.querySelectorAll("[data-copy-steps] li")).toHaveLength(3));
-    const input = host.querySelector<HTMLInputElement>("input[aria-label='Invite link']")!;
     input.value = "h";
     input.dispatchEvent(new Event("input"));
     await vi.waitFor(() => expect(host.querySelectorAll("[data-copy-steps] li")).toHaveLength(0));

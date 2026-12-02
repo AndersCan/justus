@@ -334,15 +334,13 @@ describe("joinViewOf", () => {
   test("the paste box's steps show no invite and no error", () => {
     const fresh = joinRequestMachine.create({
       clock: VirtualClock(),
-      known: () => ({ kind: "new" }) as never,
+      known: () => ({ kind: "new" }),
       port: { ask: () => new Promise<[unknown, unknown]>(() => {}) },
     });
     fresh.send(pasteFoundNothing.create());
-    expect(joinViewOf(fresh.snapshot())).toEqual({
-      state: "showingHowToCopy",
-      invite: null,
-      error: "",
-    });
+    const paste = joinViewOf(fresh.snapshot());
+    expect(paste).toMatchObject({ state: "showingHowToCopy", error: "" });
+    expect(paste.invite).toBeNull();
   });
 });
 
