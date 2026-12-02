@@ -96,10 +96,11 @@ async function photoLines(drive: Drive): Promise<string[]> {
 export async function holdPhotos(
   drive: Drive,
   options: { hash: (text: string) => string; timeoutMs: number },
-): Promise<AlbumResult<{ digest: string }>> {
+): Promise<AlbumResult<{ digest: string; photoIds: string[] }>> {
   try {
     await drive.update();
     const lines: string[] = [];
+    const photoIds: string[] = [];
     for (const dir of PHOTO_DIRS) {
       const entries: { path: string; size: number }[] = [];
       for await (const entry of drive.list(dir)) entries.push(entry);
@@ -109,9 +110,14 @@ export async function holdPhotos(
           return [{ kind: "photo-missing", message: `${entry.path}: ${found}` }, null];
         }
         lines.push(`${entry.path}:${entry.size}`);
+        if (dir === "/photos") {
+          const name = entry.path.slice(dir.length + 1);
+          const dot = name.lastIndexOf(".");
+          photoIds.push(dot > 0 ? name.slice(0, dot) : name);
+        }
       }
     }
-    return [null, { digest: options.hash(lines.sort().join("\n")) }];
+    return [null, { digest: options.hash(lines.sort().join("\n")), photoIds }];
   } catch (thrown: unknown) {
     return [{ kind: "photo-missing", message: errText(thrown) }, null];
   }

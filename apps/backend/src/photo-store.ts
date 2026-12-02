@@ -5984,6 +5984,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       });
       if (holdErr)
         return log("handover.waiting", { folder: short(rt.record.id), from: short(sender) });
+      const fetched = new Set(held.photoIds);
       // The leaving Admin's phone may be the last to hold earlier Admins' photos: take them too.
       const listed = await readRegistryIn(rt.folderDrive);
       const pastAdmins = pastAdminKeys(rt.record);
@@ -5992,10 +5993,20 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
         if (successorOf(rt, listed.members, e) && !pastAdmins.includes(e.key)) continue;
         const past =
           rt.memberDrives.get(e.key) ?? (await openDriveWithTopic(e.key, { server: false }));
-        const [pastErr] = await holdPhotos(past, { hash: hashText, timeoutMs: HANDOVER_PHOTO_MS });
+        const [pastErr, pastHeld] = await holdPhotos(past, {
+          hash: hashText,
+          timeoutMs: HANDOVER_PHOTO_MS,
+        });
         if (pastErr)
           return log("handover.waiting", { folder: short(rt.record.id), from: short(sender) });
+        if (past.key !== selfKeyOf(rt)) for (const id of pastHeld.photoIds) fetched.add(id);
       }
+      await startHolding(rt).catch(() => {});
+      await Promise.all(
+        [...fetched].map((id) =>
+          noteHeld(rt, id).catch((e) => log("error", { where: "noteHeld", err: errText(e) })),
+        ),
+      );
       const [takeErr, taken] = await takeAdminRecords(rt.folderDrive, rt.selfDrive, {
         self: selfKeyOf(rt),
         leaving: { key: rt.folderDrive.key, name: message.admin.fromName },

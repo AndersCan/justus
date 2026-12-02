@@ -14,6 +14,9 @@
  * A fourth story has Ada make two links, end one, and hand the album to Ben: Cy's ask through the
  * ended link reads that it was ended, and his ask through the live one reaches Ben.
  *
+ * A sixth story has Ada hand her three photos to Ben with nobody having opened one: Ben's Members row
+ * says he has all three in full on his and Cy's phones, and with Ada's phone off Cy's line names Ben.
+ *
  * A fifth story has four phones: Ada hands the album to Ben, Ben hands it to Cy, and both their phones
  * go off. Cy and Dee open Ada's and Ben's photos in full and see each other's new ones.
  *
@@ -530,6 +533,98 @@ test("after Ada hands the album to Ben, every holders line and Members row on al
     ]) {
       await expectMembers(page, album, "after, Ada off", phone, 2, 3);
     }
+  } finally {
+    resumeAll();
+    await leaveAlbum(c, album, instances[2]);
+    for (const [i, page] of instancePages.slice(0, 3).entries()) {
+      if (beforeNames[i]) await setName(page, beforeNames[i]);
+    }
+  }
+});
+
+async function expectRowPhotos(page, album, step, phone, name, text) {
+  await page.goto("/sharing");
+  await page.getByRole("link", { name: `Invite & members of ${album}` }).click();
+  const row = page.locator("li[data-member-key]").filter({ hasText: name });
+  await expect(
+    row.locator("[data-member-photos]"),
+    `${step} · ${phone}'s phone: ${name}'s row`,
+  ).toHaveText(text, { timeout: 60_000 });
+}
+
+test("after Ada hands her three photos to Ben, his row says he has them in full on Ben's and Cy's phones before anyone opens one", async ({
+  instancePages,
+  instances,
+}) => {
+  test.setTimeout(420_000);
+  const [a, b, c] = instancePages;
+  const album = `Handover full ${Date.now().toString(36)}`;
+  const FILES = ["handover-full-1.png", "handover-full-2.png", "handover-full-3.png"];
+  const beforeNames = [];
+  try {
+    await skipIntro([a, b, c]);
+    for (const [i, page] of instancePages.slice(0, 3).entries())
+      beforeNames[i] = await setName(page, NAMES[i]);
+
+    await createAlbum(a, album, FILES[0], 130);
+    await addPhoto(a, FILES[1], 131);
+    await addPhoto(a, FILES[2], 132);
+    const link = await copyInviteLink(a);
+    const wants = words("album.wants_to_join", { folderName: album });
+
+    await askToJoin(b, link, album);
+    await expect(a.getByText(wants)).toBeVisible({ timeout: 60_000 });
+    await a
+      .getByRole("button", { name: words("album.accept_as_collaborator"), exact: true })
+      .click();
+    await expect(b).toHaveURL(/\/albums\/[^/]+$/, { timeout: 60_000 });
+
+    await askToJoin(c, link, album);
+    await expect(a.getByText(wants)).toBeVisible({ timeout: 60_000 });
+    await a.getByRole("button", { name: words("album.accept_as_viewer"), exact: true }).click();
+    await expect(c).toHaveURL(/\/albums\/[^/]+$/, { timeout: 60_000 });
+    const cyPath = new URL(c.url()).pathname;
+
+    // Previews only: never click View before the rows are read, opening a photo records it and hides the bug.
+    for (const page of [b, c]) {
+      for (const file of FILES) await expectLoaded(page, file);
+    }
+
+    await a.goto("/sharing");
+    await a.getByRole("link", { name: `Invite & members of ${album}` }).click();
+    const id = new URL(a.url()).pathname.split("/").pop();
+    const row = a.locator("li[data-member-key]").filter({ hasText: "Ben" });
+    await expect(row.getByText(words("member.role_collaborator"))).toBeVisible({ timeout: 60_000 });
+    await row
+      .getByRole("button", {
+        name: words("album.hand_over_to", { album, name: "Ben" }),
+        exact: true,
+      })
+      .click();
+    await a.getByRole("button", { name: words("album.hand_over_confirm"), exact: true }).click();
+    await expect
+      .poll(
+        async () => {
+          const res = await a.context().request.get(new URL("/__state", instances[0].url).href);
+          return (await res.json()).folders.some((f) => f.id === id);
+        },
+        { message: "the album leaves Ada's phone", timeout: 90_000, intervals: [200] },
+      )
+      .toBe(false);
+
+    const full = words("members.n_in_full", { n: 3 });
+    await expectRowPhotos(b, album, "after, nobody opened", "Ben", "Ben", full);
+    await expectRowPhotos(c, album, "after, nobody opened", "Cy", "Ben", full);
+
+    await pausePhone(instances[0]);
+    await c.goto(cyPath);
+    await expectHoldersLine(
+      c,
+      "Ada off",
+      "Cy",
+      FILES[0],
+      words("holders.on_and_your_phone", { names: "Ben's" }),
+    );
   } finally {
     resumeAll();
     await leaveAlbum(c, album, instances[2]);
