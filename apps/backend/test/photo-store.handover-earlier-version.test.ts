@@ -1,6 +1,7 @@
 /**
  * Ben hands the album to Cy while Cy's copy of Ada's drive is behind the version Ben holds:
  * Cy's phone does not say "ready" (Ben may be the only holder) until its copy catches up.
+ * A handover from an older phone lists no versions, so there is nothing to wait for.
  */
 import { addFakeNode, createFakeHub, setFakeNodeConnected } from "./fakes/fake-world.ts";
 import { describe, expect, it } from "vite-plus/test";
@@ -30,66 +31,92 @@ function present<Value>(value: Value): NonNullable<Value> {
   return value;
 }
 
+/** Ada hands to Ben; Cy joins too. Cy's copy of Ada's drive can be held back with `lag.behind`. */
+async function benAdminsWithCyBehind() {
+  const hub = createFakeHub();
+  function phone(deviceName: string) {
+    const events: P2pEvent[] = [];
+    const node = addFakeNode(hub);
+    setFakeNodeConnected({ hub, node, connected: true });
+    function log(event: P2pEvent): void {
+      events.push(event);
+    }
+    const deps = fakeStoreDeps({ hub, node, deviceName, server: new FakeLoopbackServer(), log });
+    return { deps, events, store: createPhotoStore(deps) };
+  }
+  const ada = phone("Ada");
+  const ben = phone("Ben");
+  const cyPhone = phone("Cy");
+  function cyLogged(name: string): boolean {
+    return cyPhone.events.some((logged) => logged.event === name);
+  }
+  const lag = { behind: false };
+  const adaKeyBox: { hex?: string } = {};
+  const open = cyPhone.deps.drives.open.bind(cyPhone.deps.drives);
+  cyPhone.deps.drives.open = async (...args: Parameters<typeof open>) => {
+    const result = await open(...args);
+    const drive = result[1];
+    if (drive) {
+      const version = drive.version.bind(drive);
+      drive.version = () => (lag.behind && drive.key === adaKeyBox.hex ? 0 : version());
+    }
+    return result;
+  };
+  const phones = [ada, ben, cyPhone];
+  await Promise.all(phones.map((each) => each.store.ready()));
+  const created = await ada.store.createFolder("Trip");
+  const { id: folderId, shareKey } = present(created[1]).folder;
+  const display = join(ada.deps.cacheDir, "p.jpg");
+  const thumb = join(ada.deps.cacheDir, "t.jpg");
+  writeFileSync(display, new Uint8Array([1, 2, 3]));
+  writeFileSync(thumb, new Uint8Array([4, 5]));
+  expect((await ada.store.add(display, "p.jpg", folderId, { thumb }))[0]).toBeNull();
+  const benKey = await joinAsMember(ada.store, folderId, ben.store, shareKey);
+  const cyKey = await joinAsMember(ada.store, folderId, cyPhone.store, shareKey);
+  await until({ check: async () => (await ada.store.status()).members.length === 3 });
+  async function folderOf(member: typeof ben) {
+    const { folders } = await member.store.folders();
+    return present(folders.find((folder) => folder.name === "Trip"));
+  }
+  adaKeyBox.hex = (await ada.store.status()).members.find(
+    (m: { key: string }) => m.key !== benKey && m.key !== cyKey,
+  )?.key;
+  expect((await ada.store.handOver(folderId, benKey))[0]).toBeNull();
+  await until({ check: async () => (await folderOf(ben)).role === "creator", timeoutMs: 30_000 });
+
+  lag.behind = true;
+  async function handToCy(): Promise<void> {
+    expect((await ben.store.handOver((await folderOf(ben)).id, cyKey))[0]).toBeNull();
+  }
+  async function close(): Promise<void> {
+    await Promise.all(phones.map((each) => each.store.close()));
+  }
+  return { ben, cyLogged, lag, handToCy, close };
+}
+
 describe("a handover to a phone whose copy of an earlier Admin's drive is behind", () => {
   it("waits for that drive to reach the sender's version, then says ready", async () => {
-    const hub = createFakeHub();
-    function phone(deviceName: string) {
-      const events: P2pEvent[] = [];
-      const node = addFakeNode(hub);
-      setFakeNodeConnected({ hub, node, connected: true });
-      function log(event: P2pEvent): void {
-        events.push(event);
-      }
-      const deps = fakeStoreDeps({ hub, node, deviceName, server: new FakeLoopbackServer(), log });
-      return { deps, events, store: createPhotoStore(deps) };
-    }
-    const ada = phone("Ada");
-    const ben = phone("Ben");
-    const cyPhone = phone("Cy");
-    function cyLogged(name: string): boolean {
-      return cyPhone.events.some((logged) => logged.event === name);
-    }
-    let behind = false;
-    const adaKeyBox: { hex?: string } = {};
-    const open = cyPhone.deps.drives.open.bind(cyPhone.deps.drives);
-    cyPhone.deps.drives.open = async (...args: Parameters<typeof open>) => {
-      const result = await open(...args);
-      const drive = result[1];
-      if (drive) {
-        const version = drive.version.bind(drive);
-        drive.version = () => (behind && drive.key === adaKeyBox.hex ? 0 : version());
-      }
-      return result;
+    const world = await benAdminsWithCyBehind();
+    await world.handToCy();
+    await until({ check: () => world.cyLogged("handover.waiting"), timeoutMs: 30_000 });
+    expect(world.cyLogged("handover.ready")).toBe(false);
+
+    world.lag.behind = false;
+    await until({ check: () => world.cyLogged("handover.ready"), timeoutMs: 30_000 });
+    await world.close();
+  }, 120_000);
+
+  it("says ready without waiting when an older phone lists no versions", async () => {
+    const world = await benAdminsWithCyBehind();
+    const { network } = world.ben.deps;
+    const send = network.sendAnswer.bind(network);
+    network.sendAnswer = (...sending: Parameters<typeof send>) => {
+      const [conn, answer] = sending;
+      return send(conn, "earlier" in answer ? { ...answer, earlier: undefined } : answer);
     };
-    const phones = [ada, ben, cyPhone];
-    await Promise.all(phones.map((each) => each.store.ready()));
-    const created = await ada.store.createFolder("Trip");
-    const { id: folderId, shareKey } = present(created[1]).folder;
-    const display = join(ada.deps.cacheDir, "p.jpg");
-    const thumb = join(ada.deps.cacheDir, "t.jpg");
-    writeFileSync(display, new Uint8Array([1, 2, 3]));
-    writeFileSync(thumb, new Uint8Array([4, 5]));
-    expect((await ada.store.add(display, "p.jpg", folderId, { thumb }))[0]).toBeNull();
-    const benKey = await joinAsMember(ada.store, folderId, ben.store, shareKey);
-    const cyKey = await joinAsMember(ada.store, folderId, cyPhone.store, shareKey);
-    await until({ check: async () => (await ada.store.status()).members.length === 3 });
-    async function folderOf(member: typeof ben) {
-      const { folders } = await member.store.folders();
-      return present(folders.find((folder) => folder.name === "Trip"));
-    }
-    adaKeyBox.hex = (await ada.store.status()).members.find(
-      (m: { key: string }) => m.key !== benKey && m.key !== cyKey,
-    )?.key;
-    expect((await ada.store.handOver(folderId, benKey))[0]).toBeNull();
-    await until({ check: async () => (await folderOf(ben)).role === "creator", timeoutMs: 30_000 });
-
-    behind = true;
-    expect((await ben.store.handOver((await folderOf(ben)).id, cyKey))[0]).toBeNull();
-    await until({ check: () => cyLogged("handover.waiting"), timeoutMs: 30_000 });
-    expect(cyLogged("handover.ready")).toBe(false);
-
-    behind = false;
-    await until({ check: () => cyLogged("handover.ready"), timeoutMs: 30_000 });
-    await Promise.all(phones.map((each) => each.store.close()));
+    await world.handToCy();
+    await until({ check: () => world.cyLogged("handover.ready"), timeoutMs: 30_000 });
+    expect(world.cyLogged("handover.ready")).toBe(true);
+    await world.close();
   }, 120_000);
 });
