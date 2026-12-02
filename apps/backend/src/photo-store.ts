@@ -3597,6 +3597,12 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
         mime,
         open: async () => {
           await spoolToFile(drive, drivePath, spoolPath);
+          log("photo.spooled", {
+            folder: short(rt.record.id),
+            photo: short(p.id),
+            display,
+            own: driveKey === selfKeyOf(rt),
+          });
           if (driveKey !== selfKeyOf(rt)) {
             if (display) {
               void noteHeld(rt, p.id).catch((e) =>
@@ -4321,7 +4327,10 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     }
     const drive = rt.selfDrive;
     const mine = rt.held.get(drive.key);
-    if (mine?.kind === "reports" && mine.ids.has(id)) return;
+    if (mine?.kind === "reports" && mine.ids.has(id)) {
+      log("holding.skip", { folder: short(rt.record.id), why: "held" });
+      return;
+    }
     const slot = `${rt.record.id}:${id}`;
     if (heldPending.has(slot)) {
       log("holding.skip", { folder: short(rt.record.id), why: "pending" });
