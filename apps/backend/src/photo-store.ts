@@ -66,7 +66,14 @@ import { parseToDrop, type ToDrop, withoutDropped } from "./albums/to-drop";
 import { addRemovedPerson, readRemovedPeople } from "./albums/removed-people";
 import { PEER_PROTOCOL } from "./versions";
 import { STATE_VERSION, stateVersionOf } from "./versions";
-import { readAddAsk, removeAddAsk, writeAddAsk } from "./membership/add-ask";
+import {
+  type PutAwayAsks,
+  readAddAsk,
+  readPutAwayAsks,
+  removeAddAsk,
+  writeAddAsk,
+  writePutAwayAsks,
+} from "./membership/add-ask";
 import { checkCode } from "./membership/check-code";
 import { inviteTopic } from "./membership/invite";
 import { ADMIN_COLOR, fillColors, parseColor, pickColor, takenColors } from "./membership/colors";
@@ -253,6 +260,7 @@ export const PhotoError = {
   NOT_CREATOR: "justus.photos/not-creator",
   ALREADY_ENROLLED: "justus.photos/already-enrolled",
   NOT_FOUND: "justus.photos/not-found",
+  ASK_GONE: "justus.photos/ask-gone",
   INVALID_KEY: "justus.photos/invalid-key",
   FOLDER_NOT_FOUND: "justus.photos/folder-not-found",
   NAME_REQUIRED: "justus.photos/name-required",
@@ -470,6 +478,10 @@ type FolderRecord = {
   whoLeft?: string[];
   /** Viewer only: when this phone asked the Admin to let it add photos (ms epoch). */
   askedToAdd?: number;
+  /** Viewer only: the `askedAt` of this phone's ask that the Admin put away for now, as read from the Admin's drive. Unset otherwise. */
+  askPutAway?: number;
+  /** Admin: the asks to add photos put away for now, Viewer key → that ask's `askedAt`. */
+  putAwayAsks?: PutAwayAsks;
   /** Not creator: the latest `addedAt` this phone has dealt with; unset on albums from before this field, which start silently. */
   joinedUpTo?: number;
   /** Not creator: people the Admin let in after this phone, oldest first, until dismissed. */
@@ -646,6 +658,12 @@ export interface PhotoStore {
   dismissWhoLeft(folderId: string): Promise<EitherResult<{ ok: boolean }>>;
   /** A Viewer asks the Admin to let them add photos. Saved on the Viewer's drive for the Admin's phone to read. */
   askToAddPhotos(folderId: string): Promise<EitherResult<{ askedAt: number }>>;
+  /** The Admin puts a Viewer's ask to add photos away for now. `askedAt` names the exact ask on the card. */
+  putAskAway(
+    folderId: string,
+    memberKey: string,
+    askedAt: number,
+  ): Promise<EitherResult<{ ok: boolean }>>;
   dismissWhoJoined(folderId: string): Promise<EitherResult<{ ok: boolean }>>;
   /** Clears the "deleted by the Admin" notice of an album. */
   dismissAlbumNotice(folderId: string): Promise<EitherResult<{ ok: boolean }>>;
@@ -1070,6 +1088,20 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     const out: Partial<FolderRecord> = {};
     if (typeof f.askedToAdd === "number" && Number.isFinite(f.askedToAdd))
       out.askedToAdd = f.askedToAdd;
+    const putAwayAt = f.askPutAway;
+    const isPutAwayAt =
+      typeof putAwayAt === "number" && Number.isFinite(putAwayAt) && putAwayAt > 0;
+    if (isPutAwayAt) out.askPutAway = putAwayAt;
+    const putAway = f.putAwayAsks;
+    if (isTextJSON(putAway)) {
+      const asks: PutAwayAsks = {};
+      for (const [key, askedAt] of Object.entries(putAway)) {
+        const validKey = isHexKey(key);
+        const validAt = typeof askedAt === "number" && Number.isFinite(askedAt) && askedAt > 0;
+        if (validKey && validAt) asks[key.toLowerCase()] = askedAt;
+      }
+      if (Object.keys(asks).length > 0) out.putAwayAsks = asks;
+    }
     const inv = f.invite;
     if (isTextJSON(inv) && typeof inv.code === "string" && isHexKey(inv.code)) {
       const links = Array.isArray(inv.links)
@@ -1743,6 +1775,9 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
           void noteWhoJoined(rt).catch((e) =>
             log("error", { where: "noteWhoJoined", folder: short(folderId), err: errText(e) }),
           );
+          void notePutAway(rt).catch((e) =>
+            log("error", { where: "notePutAway", folder: short(folderId), err: errText(e) }),
+          );
           void advanceAdmin(rt).catch((e) =>
             log("error", { where: "advanceAdmin", folder: short(folderId), err: errText(e) }),
           );
@@ -2225,6 +2260,26 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       saveState();
       deps.onChanged({ cause: "enroll", folderId: record.id });
     });
+  }
+
+  /** Not the Admin: reads whether the Admin put this phone's ask away, from the Admin's drive, and saves it. */
+  async function notePutAway(rt: FolderRuntime): Promise<void> {
+    const { record } = rt;
+    const read = await readPutAwayAsks(rt.folderDrive);
+    if (!read.ok) return;
+    // No ask waiting (`askedToAdd` unset) never matches, so a stale `askPutAway` clears here too.
+    const putAway = read.asks[selfKeyOf(rt)] === record.askedToAdd ? record.askedToAdd : undefined;
+    setAskPutAway(rt, putAway);
+    deps.onChanged({ cause: "enroll", folderId: record.id });
+  }
+
+  function setAskPutAway(rt: FolderRuntime, askedAt: number | undefined): void {
+    for (const target of [rt.record, state.folders.find((f) => f.id === rt.record.id)]) {
+      if (!target) continue;
+      if (askedAt === undefined) delete target.askPutAway;
+      else target.askPutAway = askedAt;
+    }
+    saveState();
   }
 
   const clearingEarlier = new Set<string>();
@@ -4382,6 +4437,19 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     if (marked > 0 || previewed > 0) deps.onChanged({ cause: "holders", folderId: rt.record.id });
   }
 
+  /** The Admin's view of one Viewer's ask: `askPutAway` when the Admin put it away, else `askedToAdd`. */
+  function askFieldsOf(
+    rt: FolderRuntime,
+    key: string,
+  ): Pick<SyncMember, "askedToAdd" | "askPutAway"> {
+    const askedAt = viewerAddAsks.get(key);
+    const adminCanSee =
+      rt.record.role === "creator" && !rt.record.handover?.written && askedAt !== undefined;
+    if (!adminCanSee) return {};
+    if (rt.record.putAwayAsks?.[key] === askedAt) return { askPutAway: true };
+    return { askedToAdd: askedAt };
+  }
+
   async function computeStatus(): Promise<SyncStatus> {
     const rt = activeRuntime();
     if (!rt) {
@@ -4429,12 +4497,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
               admin: person.admin,
               ...memberPresence(presence, person.key),
               ...(person.viewer ? { viewer: true as const } : {}),
-              ...(person.viewer &&
-              rt.record.role === "creator" &&
-              !rt.record.handover?.written &&
-              viewerAddAsks.has(person.key)
-                ? { askedToAdd: viewerAddAsks.get(person.key) }
-                : {}),
+              ...askFieldsOf(rt, person.key),
               ...(person.color === undefined ? {} : { color: person.color }),
               ...(person.admin && handedBy !== undefined ? { handedBy } : {}),
             },
@@ -5987,6 +6050,30 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     return ok({ ok: true });
   }
 
+  /** The Admin's answer to a Viewer's ask: saved on the Admin's drive, so every phone of that Viewer reads it. */
+  async function putAskAwayNow(
+    rt: FolderRuntime,
+    folderId: string,
+    key: string,
+    askedAt: number,
+  ): Promise<EitherResult<{ ok: boolean }>> {
+    // viewerAddAsks only holds Viewers' asks, so this also refuses a non-Viewer key.
+    const isWaiting = viewerAddAsks.get(key) === askedAt;
+    if (!isWaiting) return err(PhotoError.ASK_GONE, "That ask is no longer waiting");
+    if (rt.record.putAwayAsks?.[key] === askedAt) return ok({ ok: true });
+    // A new ask always has a newer `askedAt`, so entries for old asks never match and need no pruning.
+    const next: PutAwayAsks = { ...rt.record.putAwayAsks, [key]: askedAt };
+    const [failed] = await writePutAwayAsks(rt.selfDrive, next);
+    if (failed) return err(ErrorCode.HOST_ERROR, `Cannot put the ask away: ${failed.reason}`);
+    for (const target of [rt.record, state.folders.find((f) => f.id === folderId)]) {
+      if (target) target.putAwayAsks = next;
+    }
+    saveState();
+    log("addAsk.putAway", { folder: short(folderId) });
+    deps.onChanged({ cause: "enroll", folderId });
+    return ok({ ok: true });
+  }
+
   /** Admin: lets the Viewer `key` add photos, through the membership actor. */
   async function makeMemberNow(
     rt: FolderRuntime,
@@ -6268,6 +6355,9 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     );
     void checkRemovedNote(rt, 2_000).catch((e) =>
       log("error", { where: "checkRemovedNote", folder: short(rt.record.id), err: errText(e) }),
+    );
+    void notePutAway(rt).catch((e) =>
+      log("error", { where: "notePutAway", folder: short(rt.record.id), err: errText(e) }),
     );
     deps.onChanged({ cause: "enroll", folderId: rt.record.id });
   }
@@ -7913,6 +8003,22 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       return ok({ ask: summary });
     },
 
+    async putAskAway(folderId, memberKey, askedAt) {
+      await readyPromise;
+      const rt = runtimes.get(folderId);
+      if (!rt) return err(PhotoError.FOLDER_NOT_FOUND, `No album ${folderId}`);
+      if (rt.record.role !== "creator")
+        return err(PhotoError.NOT_CREATOR, "Only the Admin can answer an ask to add photos");
+      if (rt.record.handover?.written)
+        return err(PhotoError.HANDOVER_REFUSED, "The album has been handed over");
+      if (!isHexKey(memberKey)) {
+        return err(PhotoError.INVALID_KEY, "Member key must be a 64-char hex key");
+      }
+      return oneChangePerAlbum(folderId, () =>
+        putAskAwayNow(rt, folderId, memberKey.toLowerCase(), askedAt),
+      );
+    },
+
     async makeMember(folderId, memberKey) {
       await readyPromise;
       const rt = runtimes.get(folderId);
@@ -8162,14 +8268,26 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       if (rt.record.pending || rt.record.notice || (rt.record.role === "reader" && !listed)) {
         return err(PhotoError.INVALID_ROLE, "Only a Viewer can ask to add photos");
       }
-      if (rt.record.askedToAdd !== undefined) return ok({ askedAt: rt.record.askedToAdd });
-      const askedAt = Date.now();
+      const { askedToAdd: previous, askPutAway: previousPutAway } = rt.record;
+      const putAway = previous !== undefined && previousPutAway === previous;
+      if (previous !== undefined && !putAway) return ok({ askedAt: previous });
+      // A put-away ask is asked again as a strictly newer ask, so the Admin's phone sees a new card.
+      const askedAt = previous === undefined ? Date.now() : Math.max(Date.now(), previous + 1);
       // Set before the write: a let-in meanwhile clears it again.
       const targets = [rt.record, state.folders.find((f) => f.id === folderId)];
-      for (const target of targets) if (target) target.askedToAdd = askedAt;
+      for (const target of targets) {
+        if (!target) continue;
+        target.askedToAdd = askedAt;
+      }
       const [failed] = await writeAddAsk(rt.selfDrive, { at: askedAt });
       if (failed) {
-        for (const target of targets) delete target?.askedToAdd;
+        for (const target of targets) {
+          if (!target) continue;
+          if (previous === undefined) delete target.askedToAdd;
+          else target.askedToAdd = previous;
+          if (previousPutAway === undefined) delete target.askPutAway;
+          else target.askPutAway = previousPutAway;
+        }
         return err(ErrorCode.HOST_ERROR, `Cannot save the ask: ${failed.reason}`);
       }
       saveState();
@@ -8424,6 +8542,7 @@ function updateRequiredStore(inner: PhotoStore): PhotoStore {
     dismissAdminChanged: refuse,
     dismissWhoLeft: refuse,
     askToAddPhotos: refuse,
+    putAskAway: refuse,
     dismissWhoJoined: refuse,
     dismissAlbumNotice: refuse,
     dismissDeclinedAsk: refuse,

@@ -183,7 +183,23 @@ describe("backend -> web contract, from real backend output", () => {
       (r: any) => r.members.some((m: any) => m.viewer === true),
       "the Viewer's own phone lists it as a Viewer",
     );
-    await w("photos.askToAddPhotos", { folderId: watcherFolder.id });
+    const asked = await w("photos.askToAddPhotos", { folderId: watcherFolder.id });
+    const waiting = await eventually(
+      () => a("photos.status"),
+      (r: any) => r.members.some((m: any) => m.askedToAdd !== undefined),
+      "Ada's phone shows the Viewer's ask",
+    );
+    const viewerKey = waiting.members.find((m: any) => m.askedToAdd !== undefined).key;
+    await a("photos.putAskAway", {
+      folderId: folder.id,
+      memberKey: viewerKey,
+      askedAt: asked.askedAt,
+    });
+    await eventually(
+      () => w("photos.folders"),
+      (r: any) => r.folders.some((f: any) => f.id === watcherFolder.id && f.askPutAway === true),
+      "the Viewer's phone shows the ask put away",
+    );
 
     // A stranger asks, is declined, taps OK, and the same link asks again.
     const ask = {

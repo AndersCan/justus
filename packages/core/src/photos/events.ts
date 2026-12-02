@@ -263,6 +263,12 @@ export const photoSpecs = {
     args: {} as { folderId: string },
     result: {} as { askedAt: number },
   },
+  putAskAway: {
+    pluginId: "justus.photos",
+    name: "photos.putAskAway",
+    args: {} as { folderId: string; memberKey: string; askedAt: number },
+    result: {} as { ok: boolean },
+  },
   dismissAdminChanged: {
     pluginId: "justus.photos",
     name: "photos.dismissAdminChanged",
@@ -622,6 +628,22 @@ export const photoEvents = {
       folderId: string,
     ): InvokeEnvelope<"photos.askToAddPhotos", { folderId: string }, { askedAt: number }> {
       return invokeEvent(photoSpecs.askToAddPhotos, { folderId }, null, PHOTOS_SHORT_TIMEOUT_MS);
+    },
+    putAskAway(
+      folderId: string,
+      memberKey: string,
+      askedAt: number,
+    ): InvokeEnvelope<
+      "photos.putAskAway",
+      { folderId: string; memberKey: string; askedAt: number },
+      { ok: boolean }
+    > {
+      return invokeEvent(
+        photoSpecs.putAskAway,
+        { folderId, memberKey, askedAt },
+        null,
+        PHOTOS_SHORT_TIMEOUT_MS,
+      );
     },
     dismissDeclinedAsk(
       code: string,

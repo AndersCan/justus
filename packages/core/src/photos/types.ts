@@ -104,8 +104,10 @@ export type SyncMember = {
   identity?: string;
   /** Accepted as a Viewer: sees every photo, adds none. Unset for the Admin and Collaborators. */
   viewer?: boolean;
-  /** On the Admin's phone only: when this Viewer asked to add photos (ms epoch). Unset otherwise. */
+  /** On the Admin's phone only: when this Viewer asked to add photos (ms epoch). Unset otherwise, and unset while the ask is put away. */
   askedToAdd?: number;
+  /** On the Admin's phone only: this Viewer's ask to add photos is put away for now. `askedToAdd` is then unset. */
+  askPutAway?: boolean;
   /** The person's colour seat in the album, the same on every phone: 0 for the Admin, then 1, 2, … in
    * the order people were let in. Unset until the Admin's phone has given one. */
   color?: number;
@@ -156,6 +158,8 @@ export type FolderSummary = {
   whoLeft?: string[];
   /** Viewer only: when this phone asked the Admin to let it add photos (ms epoch). Unset when it has not asked, or once its role changed or it was removed. */
   askedToAdd?: number;
+  /** Viewer only: the Admin put this phone's ask away for now. Set together with `askedToAdd`; unset once the phone asks again, its role changes or it is removed. */
+  askPutAway?: boolean;
   /** Names of people let in after this phone, oldest first, until dismissed. Unset when none. */
   whoJoined?: string[];
   /** Not the Admin: the album's Admin changed while this phone was in it. Kept in memory only, so it is gone when the app restarts or `dismissWhoJoined` is called. Unset otherwise. */
