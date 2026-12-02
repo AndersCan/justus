@@ -2239,6 +2239,27 @@
     "who": "People saving someone as a friend",
     "screen": ""
   },
+  "friend_sheet.albums_you_share": {
+    "text": "Albums you share with {name}",
+    "status": "draft",
+    "where": "Friends › a saved friend",
+    "who": "People looking at a saved friend",
+    "screen": ""
+  },
+  "friend_sheet.add_to_album": {
+    "text": "Add {name} to",
+    "status": "draft",
+    "where": "Friends › a saved friend",
+    "who": "People looking at a saved friend",
+    "screen": ""
+  },
+  "friend_sheet.add_to_album_label": {
+    "text": "Add {name} to {albumName}",
+    "status": "draft",
+    "where": "Friends › a saved friend",
+    "who": "People looking at a saved friend",
+    "screen": ""
+  },
   "friend_sheet.close": {
     "text": "Close",
     "status": "draft",

@@ -17,6 +17,7 @@ import { confirmAction, confirmWithCheckbox } from "./confirm";
 import { albumsWithFriend, type FriendAlbum } from "../utils/friend-albums";
 import { nameList } from "../utils/people";
 import { gateway } from "../gateway";
+import { addFriendSheetView } from "./add-friend-sheet";
 import { friendSheetView, rememberFocus } from "./friend-sheet";
 import { toast } from "./toast";
 
@@ -261,7 +262,7 @@ function bindingsBody(foldersVm: FoldersViewModel, syncVm: SyncViewModel) {
       ${profileSection(foldersVm)} ${appearanceSection()} ${appLockSection()} ${friendsSection()}
       ${helpSection()} ${advancedSection()}
     </div>
-    ${friendSheetView()}
+    ${friendSheetView()} ${addFriendSheetView()}
   `;
 }
 

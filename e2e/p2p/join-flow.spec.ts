@@ -846,7 +846,7 @@ test("A adds friend B to a new album without a link; B joins and sees the photo"
     await a.getByRole("button", { name: "Save", exact: true }).click();
     await expect(a.getByText("Saved Sam as a friend")).toBeVisible();
   } else {
-    await a.getByRole("button", { name: "Close" }).click();
+    await a.getByRole("button", { name: "Close", exact: true }).click();
   }
 
   const lisbon = "Lisbon trip";
@@ -981,7 +981,7 @@ test("A saved friend and a stranger with the friend's name ask by link: only the
     await a.getByRole("button", { name: "Save", exact: true }).click();
     await expect(a.getByText("Saved Sam as a friend")).toBeVisible();
   } else {
-    await a.getByRole("button", { name: "Close" }).click();
+    await a.getByRole("button", { name: "Close", exact: true }).click();
   }
 
   const second = "Friend second album";
@@ -1048,7 +1048,7 @@ test("A takes back the invite sent to friend B: the row goes on A and the invite
     await a.getByRole("button", { name: "Save", exact: true }).click();
     await expect(a.getByText("Saved Sam as a friend")).toBeVisible();
   } else {
-    await a.getByRole("button", { name: "Close" }).click();
+    await a.getByRole("button", { name: "Close", exact: true }).click();
   }
 
   const porto = "Porto trip";
