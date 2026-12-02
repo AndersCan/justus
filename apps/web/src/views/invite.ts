@@ -527,7 +527,7 @@ function invitePanelBody(
       <h2 class="ui-label mb-1">${t("invite.invite_people")}</h2>
       ${
         replaced
-          ? html`<p class="mb-4 text-sm text-fg" role="status">
+          ? html`<p class="mb-4 text-sm text-fg">
               ${t("invite.link_replaced_by_removal", { name: view.removedName })}
             </p>`
           : null

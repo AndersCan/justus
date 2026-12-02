@@ -489,6 +489,10 @@ test("Back trip: A removes B while C waits on the same link; C is told the link 
   await expect(a.getByText(`is no longer in ${album}.`)).toBeVisible({
     timeout: 60_000,
   });
+  await expect(
+    a.getByRole("status").filter({ hasText: `is no longer in ${album}.` }),
+    "remove · Ada: the toast is said once",
+  ).toHaveCount(1);
   await expect(a.getByText(`wants to join “${album}”`)).toHaveCount(0, { timeout: 30_000 });
   const replacedSheet = c.getByRole("dialog", { name: /replaced this link\.$/ });
   await expect(replacedSheet).toBeVisible({ timeout: 60_000 });
@@ -501,6 +505,12 @@ test("Back trip: A removes B while C waits on the same link; C is told the link 
   await expect(c.getByRole("button", { name: new RegExp(`${album}$`) })).toHaveCount(0);
   const replaced = a.getByText("was removed, so your old invite link stopped working");
   await expect(replaced).toBeVisible({ timeout: 60_000 });
+  await expect(
+    a
+      .getByRole("status")
+      .filter({ hasText: "was removed, so your old invite link stopped working" }),
+    "remove · Ada: the old-link line is not announced",
+  ).toHaveCount(0);
   await expect(a.getByText("Works until")).toHaveCount(0);
   await expect(
     b.getByText(`You're no longer in ${album}. You can still see the photos you have.`),
