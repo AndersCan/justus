@@ -41,6 +41,15 @@ describe("gateway", () => {
     expect(sent.at(-1)).toMatchObject({ event: "photos.askToAddPhotos", args: { folderId: "f1" } });
   });
 
+  it("puts a Viewer's ask away with the backend's call for this album, Viewer and ask", async () => {
+    const { gateway } = await import("./gateway");
+    void gateway.putAskAway("f1", { memberKey: "k1", askedAt: 7 });
+    expect(sent.at(-1)).toMatchObject({
+      event: "photos.putAskAway",
+      args: { folderId: "f1", memberKey: "k1", askedAt: 7 },
+    });
+  });
+
   it("declines an invite with the backend's call for this code and owner", async () => {
     const { gateway } = await import("./gateway");
     void gateway.declineOffer("c1", "o1");

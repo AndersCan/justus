@@ -44,6 +44,12 @@ async function invoke<R>(envelope: InvokeEnvelope<string, Record<string, unknown
 
 /** The plugin-invoke shell the mantaq actors drive. Every call returns the
  * framework's `Either` tuple `[error, result]`. */
+/** The Viewer whose ask to add photos is put away, and the exact ask on screen. */
+export interface PutAskAwayOptions {
+  memberKey: string;
+  askedAt: number;
+}
+
 export const gateway = {
   /** Every album's photos, newest first. */
   list: () => listAllPhotos((position) => invoke(photoEvents.photos.list(true, position))),
@@ -141,6 +147,9 @@ export const gateway = {
   cancelAsk: (code: string) => invoke(photoEvents.photos.cancelAsk(code)),
   makeMember: (folderId: string, memberKey: string) =>
     invoke(photoEvents.photos.makeMember(folderId, memberKey)),
+  /** Admin only: puts a Viewer's ask to add photos away; `askedAt` names the exact ask on screen. */
+  putAskAway: (folderId: string, ask: PutAskAwayOptions) =>
+    invoke(photoEvents.photos.putAskAway(folderId, ask.memberKey, ask.askedAt)),
   /** Admin only: turns a Collaborator into a Viewer; the photos they added stay. */
   makeViewer: (folderId: string, memberKey: string) =>
     invoke(photoEvents.photos.makeViewer(folderId, memberKey)),

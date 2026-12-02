@@ -60,6 +60,7 @@ vi.mock("../gateway", () => ({
     archiveAlbum: vi.fn().mockResolvedValue([null, { ok: true }]),
     requests: vi.fn().mockResolvedValue([null, { requests: [] }]),
     removeMember: vi.fn(),
+    putAskAway: vi.fn().mockResolvedValue([null, { ok: true }]),
     saveInviteLink: vi.fn().mockResolvedValue([null, { ok: true }]),
     makeMember: vi.fn().mockResolvedValue([null, { ok: true }]),
     makeViewer: vi.fn().mockResolvedValue([null, { ok: true }]),
@@ -1642,6 +1643,110 @@ describe("album viewer rows", () => {
       "Hand Trip to Kimmy",
       "Remove Kimmy",
     ]);
+  });
+
+  test("a Viewer's waiting ask reads on their row, with Let and Not now", () => {
+    const asking = {
+      ...status,
+      members: [
+        { key: "k0", name: "Me", admin: true, connected: true, color: 0 },
+        {
+          key: "k1",
+          name: "Kimmy",
+          admin: false,
+          connected: true,
+          identity: "i1",
+          viewer: true,
+          askedToAdd: 5,
+        },
+      ],
+    } as unknown as SyncStatus;
+    syncActor.send(statusSeen.create({ status: asking }));
+    people.open();
+    const host = document.createElement("div");
+    render(albumView("f1"), host);
+    const row = memberRows(host)[1];
+    expect(flat(row.querySelector("[data-row-ask]")!).trim()).toBe("Kimmy asked to add photos");
+    expect(controls(row).slice(-4)).toEqual([
+      "Let Kimmy add photos",
+      "Not now",
+      "Hand Trip to Kimmy",
+      "Remove Kimmy",
+    ]);
+  });
+
+  test("a Viewer whose ask the Admin put away reads that, with Let and no Not now", () => {
+    const putAway = {
+      ...status,
+      members: [
+        { key: "k0", name: "Me", admin: true, connected: true, color: 0 },
+        {
+          key: "k1",
+          name: "Kimmy",
+          admin: false,
+          connected: true,
+          identity: "i1",
+          viewer: true,
+          askPutAway: true,
+        },
+      ],
+    } as unknown as SyncStatus;
+    syncActor.send(statusSeen.create({ status: putAway }));
+    people.open();
+    const host = document.createElement("div");
+    render(albumView("f1"), host);
+    const row = memberRows(host)[1];
+    expect(flat(row.querySelector("[data-row-ask]")!).trim()).toBe("You put away Kimmy's ask");
+    expect(controls(row)).not.toContain("Not now");
+    expect(controls(row).slice(-3)).toEqual([
+      "Let Kimmy add photos",
+      "Hand Trip to Kimmy",
+      "Remove Kimmy",
+    ]);
+  });
+
+  test("a Viewer with no ask has no ask line and no Not now", () => {
+    const plainViewer = {
+      ...status,
+      members: [
+        { key: "k0", name: "Me", admin: true, connected: true, color: 0 },
+        { key: "k1", name: "Nils", admin: false, connected: true, identity: "i1", viewer: true },
+      ],
+    } as unknown as SyncStatus;
+    syncActor.send(statusSeen.create({ status: plainViewer }));
+    people.open();
+    const host = document.createElement("div");
+    render(albumView("f1"), host);
+    const row = memberRows(host)[1];
+    expect(row.querySelector("[data-row-ask]")).toBeNull();
+    expect(controls(row)).not.toContain("Not now");
+  });
+
+  test("Not now on the row puts the ask away and keeps the sheet open", async () => {
+    const asking = {
+      ...status,
+      members: [
+        { key: "k0", name: "Me", admin: true, connected: true, color: 0 },
+        {
+          key: "k1",
+          name: "Kimmy",
+          admin: false,
+          connected: true,
+          identity: "i1",
+          viewer: true,
+          askedToAdd: 5,
+        },
+      ],
+    } as unknown as SyncStatus;
+    syncActor.send(statusSeen.create({ status: asking }));
+    people.open();
+    const host = document.createElement("div");
+    render(albumView("f1"), host);
+    buttonNamed(host, /^Not now$/)?.click();
+    await vi.waitFor(() =>
+      expect(gateway.putAskAway).toHaveBeenCalledWith("f1", { memberKey: "k1", askedAt: 5 }),
+    );
+    await vi.waitFor(() => expect(peopleActor.snapshot().path[0]).toBe("showingPeople"));
   });
 
   test("Remove on a Collaborator says what their phone keeps and whose photos leave", async () => {

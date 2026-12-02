@@ -39,6 +39,10 @@ export type Person = {
   showPresence: boolean;
   /** Another row shows the same name, so the row prints its presence words. Unset otherwise. */
   sameName?: true;
+  /** On the Admin's phone, for a Viewer: their ask to add photos is waiting (`asking`), or the Admin put it away (`putAway`). Unset otherwise. */
+  ask?: "asking" | "putAway";
+  /** When the waiting ask was made (ms epoch). Set with `ask: "asking"`. */
+  askedAt?: number;
 };
 
 /** A pending join request with the name to show: your friend name for the
@@ -152,11 +156,13 @@ export function shownName(
 export function addAsksOf(
   status: SyncStatus,
   friends: Readonly<Record<string, string>>,
-): { key: string; name: string }[] {
+): { key: string; name: string; askedAt: number }[] {
   if (status.folder.role !== "creator") return [];
-  return status.members
-    .filter((m) => m.viewer && m.askedToAdd !== undefined)
-    .map((m) => ({ key: m.key, name: shownName(m, friends) }));
+  return status.members.flatMap((m) =>
+    m.viewer && m.askedToAdd !== undefined
+      ? [{ key: m.key, name: shownName(m, friends), askedAt: m.askedToAdd }]
+      : [],
+  );
 }
 
 /** View-model for the People sheet. The first member the
@@ -193,6 +199,9 @@ export function buildPeople(
         connectionOpen: you || m.connected,
         presence: you ? "" : presenceWords(m, clock),
         showPresence: !you && presenceOf(m, clock) !== "connected",
+        ...(m.viewer &&
+          m.askedToAdd !== undefined && { ask: "asking" as const, askedAt: m.askedToAdd }),
+        ...(m.viewer && m.askPutAway === true && { ask: "putAway" as const }),
       };
     })
     .sort((a, b) => Number(b.you) - Number(a.you) || Number(b.admin) - Number(a.admin));

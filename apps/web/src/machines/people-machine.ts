@@ -23,6 +23,7 @@ const PEOPLE_STATES = [
   "couldNotMakeViewer",
   "takingBackInvite",
   "couldNotTakeBackInvite",
+  "puttingAskAway",
 ] as const;
 
 /** The People sheet is hidden. */
@@ -85,6 +86,31 @@ const inviteTakenBack = event("INVITE_TAKEN_BACK")<{ gone: boolean }>();
 /** The invite could not be taken back. */
 const takeBackFailed = event("TAKE_BACK_FAILED")<{ message: string }>();
 
+/** Saving that a Viewer's ask to add photos is put away; the buttons that change members wait. `closedSheet` is set when the album page's card was tapped, so the sheet stays closed. */
+const puttingAskAway = state("puttingAskAway")<{
+  folderId: string;
+  memberKey: string;
+  askedAt: number;
+  name: string;
+  closedSheet: boolean;
+}>();
+
+/** The Admin puts a Viewer's ask to add photos away. `askedAt` is the exact ask on screen. */
+const putAskAway = event("PUT_ASK_AWAY")<{
+  folderId: string;
+  memberKey: string;
+  askedAt: number;
+  name: string;
+}>();
+/** The ask is put away, or it was already gone. */
+const askPutAwaySaved = event("ASK_PUT_AWAY_SAVED")<{ gone: boolean }>();
+/** The ask could not be put away. */
+const askPutAwayFailed = event("PUT_ASK_AWAY_FAILED")<{ message: string }>();
+/** The ask is put away; the view tells the Admin. */
+const askPutAwayDone = event("ASK_PUT_AWAY")<{ folderId: string; name: string }>();
+/** The ask could not be put away; the view tells the Admin. */
+const askNotPutAway = event("ASK_NOT_PUT_AWAY")<{ folderId: string; name: string }>();
+
 /** The person asks to see the invite QR code. */
 const showQr = event("SHOW_QR")();
 
@@ -124,6 +150,11 @@ function isOfferGone(err: unknown) {
   return (err as { code?: string } | null)?.code === "justus.photos/offer-gone";
 }
 
+/** The ask was already answered or replaced, so there is nothing left to put away. */
+function isAskGone(err: unknown) {
+  return err instanceof Object && "code" in err && err.code === "justus.photos/ask-gone";
+}
+
 /** A change to the album's members or invites is being saved. */
 export function peopleBusy(s: Snapshot<PeopleContext>): boolean {
   const state = nameOf(s);
@@ -131,8 +162,16 @@ export function peopleBusy(s: Snapshot<PeopleContext>): boolean {
     state === "removingMember" ||
     state === "lettingViewerAddPhotos" ||
     state === "makingViewer" ||
-    state === "takingBackInvite"
+    state === "takingBackInvite" ||
+    state === "puttingAskAway"
   );
+}
+
+/** The Viewer whose ask to add photos the Admin puts away, with the exact ask on screen. */
+export interface AskToPutAway {
+  memberKey: string;
+  askedAt: number;
+  name: string;
 }
 
 /** The People sheet view model as a pure function of the actor snapshot and
@@ -164,7 +203,7 @@ export function peopleViewModel(
 
 type PeoplePort = Pick<
   typeof gateway,
-  "removeMember" | "makeMember" | "makeViewer" | "takeBackOffer"
+  "removeMember" | "makeMember" | "makeViewer" | "takeBackOffer" | "putAskAway"
 >;
 
 /** The Admin's removal runs through `gateway` so tests and the flow inspector can drive it. */
@@ -180,8 +219,11 @@ export const peopleMachine = machine("people", {
         makeViewer,
         takeBackInvite,
         showQr,
+        putAskAway,
       ],
       internal: [
+        askPutAwaySaved,
+        askPutAwayFailed,
         removed,
         removeFailed,
         viewerCanAddPhotos,
@@ -198,6 +240,8 @@ export const peopleMachine = machine("people", {
         memberMadeViewer,
         memberRemoved,
         inviteWithdrawn,
+        askPutAwayDone,
+        askNotPutAway,
       ],
       states: [
         peopleSheetClosed,
@@ -210,6 +254,7 @@ export const peopleMachine = machine("people", {
         couldNotMakeViewer,
         takingBackInvite,
         couldNotTakeBackInvite,
+        puttingAskAway,
       ],
       initial: peopleSheetClosed,
       context: { pending: null, error: null, qrShown: false } as PeopleContext,
@@ -274,6 +319,14 @@ export const peopleMachine = machine("people", {
               return { state: makingViewer };
             },
           });
+          /** The Admin puts a Viewer's ask away; the sheet stays open and shows that it is working. */
+          m.on(at, {
+            event: putAskAway,
+            to: [puttingAskAway],
+            handler: (e) => ({
+              state: puttingAskAway.create({ ...e.payload, closedSheet: false }),
+            }),
+          });
         }
         for (const at of [peopleSheetClosed, showingPeople, couldNotTakeBackInvite]) {
           /** The Invite card is on the album page whether or not the sheet is open, so Take back works from a closed sheet too; the machine shows that the invite is being taken back. */
@@ -299,6 +352,52 @@ export const peopleMachine = machine("people", {
             const pending = { ...e.payload, closedSheet: true as const };
             opts.context.set({ ...opts.context.get(), pending, error: null });
             return { state: lettingViewerAddPhotos };
+          },
+        });
+        /** The Admin puts a Viewer's ask away from the album page; the sheet stays closed. */
+        m.on(peopleSheetClosed, {
+          event: putAskAway,
+          to: [puttingAskAway],
+          handler: (e) => ({ state: puttingAskAway.create({ ...e.payload, closedSheet: true }) }),
+        });
+        /** The ask is put away on the Admin's drive. An ask that is already gone counts as done. */
+        m.effect(puttingAskAway, {
+          name: "puttingAskAway",
+          sends: [askPutAwaySaved, askPutAwayFailed],
+          fn: (input) => {
+            const { folderId, memberKey, askedAt } = input.state.payload;
+            return runInvoke(
+              input.signal,
+              async () => {
+                const [err] = await port.putAskAway(folderId, { memberKey, askedAt });
+                return isAskGone(err) ? [undefined, "gone"] : [err, "saved"];
+              },
+              (result) => input.emit(askPutAwaySaved.create({ gone: result === "gone" })),
+              (message) => input.emit(askPutAwayFailed.create({ message })),
+            );
+          },
+        });
+        /** The ask is put away and the sheet, open or closed, shows the updated list. An ask that was already gone says nothing. */
+        m.on(puttingAskAway, {
+          event: askPutAwaySaved,
+          to: [showingPeople, peopleSheetClosed],
+          handler: (e, opts) => {
+            const { folderId, name, closedSheet } = opts.state.payload;
+            const next = closedSheet ? peopleSheetClosed : showingPeople;
+            if (e.payload.gone) return { state: next };
+            return { state: next, emit: [askPutAwayDone.create({ folderId, name })] };
+          },
+        });
+        /** Saving failed: the sheet or the album page says so, and the ask stays on the card. */
+        m.on(puttingAskAway, {
+          event: askPutAwayFailed,
+          to: [showingPeople, peopleSheetClosed],
+          handler: (_e, opts) => {
+            const { folderId, name, closedSheet } = opts.state.payload;
+            return {
+              state: closedSheet ? peopleSheetClosed : showingPeople,
+              emit: [askNotPutAway.create({ folderId, name })],
+            };
           },
         });
         /** The sheet is opened while a change that belongs to the album page is still saving, so it stays open once saved. */
@@ -571,4 +670,6 @@ export const people = {
     peopleActor.send(removeMember.create({ folderId, memberKey })),
   letViewerAddPhotos: (folderId: string, memberKey: string, name?: string) =>
     peopleActor.send(letViewerAddPhotos.create({ folderId, memberKey, name })),
+  putAskAway: (folderId: string, ask: AskToPutAway) =>
+    peopleActor.send(putAskAway.create({ folderId, ...ask })),
 };

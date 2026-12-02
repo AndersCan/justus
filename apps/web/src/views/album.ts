@@ -11,7 +11,12 @@ import { onOutput } from "@mantaq/sugar";
 import { friends, friendsActor } from "../machines/friends-machine";
 import { folders, foldersActor, foldersViewModel } from "../machines/folders-machine";
 import { presenceClockActor } from "../machines/presence-clock-machine";
-import { people, peopleActor, peopleViewModel } from "../machines/people-machine";
+import {
+  type AskToPutAway,
+  people,
+  peopleActor,
+  peopleViewModel,
+} from "../machines/people-machine";
 import {
   acceptAllKeys,
   type AcceptedBatch,
@@ -565,6 +570,46 @@ export function adminLineText(p: Pick<Person, "handedBy" | "name">, album: strin
   return t("member.handed_to", { fromName: p.handedBy, album, name: p.name });
 }
 
+/** What the Not now button on a Viewer's row needs. */
+interface NotNowOptions {
+  folderId?: string;
+  busy: boolean;
+  person: PeopleVm["people"][number];
+  roleClass: string;
+}
+
+/** Not now on a Viewer's row with a waiting ask; the sheet stays open. */
+function notNowButton(options: NotNowOptions) {
+  const { folderId, busy, person, roleClass } = options;
+  const { key, name, askedAt, ask } = person;
+  const waiting = ask === "asking" && askedAt !== undefined;
+  if (folderId === undefined || !waiting) return nothing;
+  return html`<button
+    class=${roleClass}
+    data-row-not-now=${key}
+    ?disabled=${busy}
+    @click=${putAwayFromRow(folderId, { memberKey: key, askedAt, name })}
+  >
+    ${t("gallery.ask_not_now")}
+  </button>`;
+}
+
+/** Not now on a Viewer's row: the ask is put away and the sheet stays open. */
+function putAwayFromRow(folderId: string, ask: AskToPutAway) {
+  return () => people.putAskAway(folderId, ask);
+}
+
+/** Under a Viewer's line: their ask to add photos, waiting, or put away by the Admin. */
+function askLine(member: PeopleVm["people"][number]) {
+  const { key, name, ask } = member;
+  if (ask === undefined) return undefined;
+  const text =
+    ask === "asking"
+      ? t("album.row_asked_to_add", { name })
+      : t("album.row_ask_put_away", { name });
+  return html`<p class="text-xs text-muted" data-row-ask=${key}>${text}</p>`;
+}
+
 function memberLine(p: PeopleVm["people"][number], album: string) {
   switch (p.role) {
     case "admin":
@@ -639,7 +684,7 @@ function memberRow(
         ${p.you ? null : p.showPresence ? html`<span aria-hidden="true">${dot}</span>` : dot}
         ${p.friend ? html`<span class="shrink-0 text-xs font-normal text-muted">${t("album.friend")}</span>` : null}
       </p>
-      ${memberLine(p, vm.folder?.name ?? "")}${photosLine === "" ? null : html`<p class="text-xs text-muted" data-member-photos>${photosLine}</p>`}${p.showPresence ? html`<p class="text-xs text-muted" data-member-presence>${p.presence}</p>` : null}
+      ${memberLine(p, vm.folder?.name ?? "")}${askLine(p)}${photosLine === "" ? null : html`<p class="text-xs text-muted" data-member-photos>${photosLine}</p>`}${p.showPresence ? html`<p class="text-xs text-muted" data-member-presence>${p.presence}</p>` : null}
       ${
         p.clash
           ? html`<p class="truncate text-xs font-semibold text-warn-fg">
@@ -717,6 +762,12 @@ function memberRow(
                     ${t("album.make_a_viewer", { name: p.name })}
                   </button>`
             }
+            ${notNowButton({
+              folderId: vm.folder?.id,
+              busy: vm.busy,
+              person: p,
+              roleClass: roleButtonClass,
+            })}
             ${
               vm.folder && !vm.folder.handingOver
                 ? html`<button

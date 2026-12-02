@@ -1294,6 +1294,20 @@
     "who": "The album's Admin, on a Viewer's row or ask card",
     "screen": ""
   },
+  "album.row_asked_to_add": {
+    "text": "{name} asked to add photos",
+    "status": "draft",
+    "where": "Album › Invite & members › Viewer row, under the role line",
+    "who": "The album's Admin, on a Viewer's row with a waiting ask",
+    "screen": ""
+  },
+  "album.row_ask_put_away": {
+    "text": "You put away {name}'s ask",
+    "status": "draft",
+    "where": "Album › Invite & members › Viewer row, under the role line",
+    "who": "The album's Admin, on a Viewer's row after Not now",
+    "screen": ""
+  },
   "album.make_a_viewer": {
     "text": "Stop {name} adding photos",
     "status": "draft",
@@ -2636,6 +2650,27 @@
     "status": "draft",
     "where": "Photos › album › top",
     "who": "The album's Admin, when a Viewer asked to add photos",
+    "screen": ""
+  },
+  "gallery.ask_not_now": {
+    "text": "Not now",
+    "status": "draft",
+    "where": "Photos › album › top › ask card, and Album › Invite & members › Viewer row",
+    "who": "The album's Admin, when a Viewer asked to add photos",
+    "screen": ""
+  },
+  "gallery.ask_put_away_toast": {
+    "text": "Put away {name}'s ask. Let {name} add photos from Invite & members whenever you like.",
+    "status": "draft",
+    "where": "Toast after Not now on an ask",
+    "who": "The album's Admin, after Not now",
+    "screen": ""
+  },
+  "gallery.ask_put_away_failed": {
+    "text": "Couldn't put away {name}'s ask. Try again.",
+    "status": "draft",
+    "where": "Toast when Not now could not be saved",
+    "who": "The album's Admin, when Not now failed",
     "screen": ""
   },
   "gallery.name_wants_to_join": {

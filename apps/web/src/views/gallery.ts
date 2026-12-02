@@ -21,7 +21,7 @@ import { syncActor } from "../machines/sync-machine";
 import { folders, foldersActor, foldersViewModel } from "../machines/folders-machine";
 import { friendsActor } from "../machines/friends-machine";
 import { addAsksOf, requestRowOf, type RequestRow } from "../utils/people";
-import { people, peopleActor, peopleBusy } from "../machines/people-machine";
+import { type AskToPutAway, people, peopleActor, peopleBusy } from "../machines/people-machine";
 import { presenceClockActor } from "../machines/presence-clock-machine";
 import { presenceOf, type PresenceClock } from "../utils/presence";
 import { requestsActor } from "../machines/requests-machine";
@@ -974,6 +974,26 @@ onOutput(peopleActor, (e) => {
   toast(copy("albums.couldn_t_try_again", { action, name: albumName(folderId) }));
 });
 
+onOutput(peopleActor, (e) => {
+  if (e.type !== "ASK_PUT_AWAY") return;
+  const { name } = e.payload as { name: string };
+  toast(copy("gallery.ask_put_away_toast", { name }));
+});
+
+onOutput(peopleActor, (e) => {
+  if (e.type !== "ASK_NOT_PUT_AWAY") return;
+  const { name } = e.payload as { name: string };
+  toast(copy("gallery.ask_put_away_failed", { name }));
+});
+
+/** Not now on an ask card: the sheet closes, then the ask is put away. */
+function putAwayFromCard(folderId: string, ask: AskToPutAway) {
+  return () => {
+    people.close();
+    people.putAskAway(folderId, ask);
+  };
+}
+
 /** One card per Viewer asking to add photos, each with the tap that lets them. */
 function addAsksBlock(status: SyncStatus) {
   return watch(friendsActor, (f) => {
@@ -984,21 +1004,31 @@ function addAsksBlock(status: SyncStatus) {
       (p) =>
         html`<ul class="space-y-2" data-add-asks>
           ${asks.map(
-            ({ key, name }) =>
+            ({ key, name, askedAt }) =>
               html`<li class="ui-card p-3 [overflow-wrap:anywhere]" data-add-ask=${key}>
                 <p class="text-sm text-fg">${t("gallery.name_asks_to_add", { name })}</p>
-                <button
-                  class="ui-btn-ghost mt-2"
-                  data-let-add=${key}
-                  ?disabled=${peopleBusy(p)}
-                  @click=${() => {
-                    // A change left from the Sharing page can leave the sheet open; this tap is from the album page.
-                    people.close();
-                    people.letViewerAddPhotos(status.folder.id, key, name);
-                  }}
-                >
-                  ${t("album.let_add_photos", { name })}
-                </button>
+                <div class="mt-2 flex flex-wrap gap-2">
+                  <button
+                    class="ui-btn-ghost"
+                    data-let-add=${key}
+                    ?disabled=${peopleBusy(p)}
+                    @click=${() => {
+                      // A change left from the Sharing page can leave the sheet open; this tap is from the album page.
+                      people.close();
+                      people.letViewerAddPhotos(status.folder.id, key, name);
+                    }}
+                  >
+                    ${t("album.let_add_photos", { name })}
+                  </button>
+                  <button
+                    class="ui-btn-ghost"
+                    data-ask-not-now=${key}
+                    ?disabled=${peopleBusy(p)}
+                    @click=${putAwayFromCard(status.folder.id, { memberKey: key, askedAt, name })}
+                  >
+                    ${t("gallery.ask_not_now")}
+                  </button>
+                </div>
               </li>`,
           )}
         </ul>`,
