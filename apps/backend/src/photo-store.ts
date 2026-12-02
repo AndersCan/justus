@@ -380,9 +380,9 @@ function parseAddedAt(value: unknown): { addedAt?: number } {
   return typeof value === "number" && Number.isFinite(value) ? { addedAt: value } : {};
 }
 
-/** The drive version a handover waits for. */
+/** What a bounded wait on a drive's copy is waiting for. */
 interface DriveReach {
-  version: number;
+  arrived: () => boolean | Promise<boolean>;
 }
 
 /** The album drive's list of earlier member drives (see `EarlierFile`). */
@@ -5874,21 +5874,17 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
 
   /** Waits until `drive` shows the lists with this digest, up to {@link HANDOVER_READ_MS}. */
   async function listsReach(drive: Drive, digest: string, without?: string): Promise<boolean> {
-    const deadline = Date.now() + HANDOVER_READ_MS;
-    for (;;) {
-      await Promise.race([drive.update().catch(() => undefined), sleep(2_000)]);
-      if ((await listsDigest(drive, hashText, { without })) === digest) return true;
-      if (Date.now() >= deadline || closed) return false;
-      await sleep(200);
-    }
+    return driveReaches(drive, {
+      arrived: async () => (await listsDigest(drive, hashText, { without })) === digest,
+    });
   }
 
-  /** Waits (bounded) until this phone's copy of `drive` is at `version` or later. */
+  /** Waits until this phone's copy of `drive` has what `options` asks, up to {@link HANDOVER_READ_MS}. */
   async function driveReaches(drive: Drive, options: DriveReach): Promise<boolean> {
     const deadline = Date.now() + HANDOVER_READ_MS;
     for (;;) {
       await Promise.race([drive.update().catch(() => undefined), sleep(2_000)]);
-      if (drive.version() >= options.version) return true;
+      if (await options.arrived()) return true;
       if (Date.now() >= deadline || closed) return false;
       await sleep(200);
     }
@@ -6091,7 +6087,10 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
         const past =
           rt.memberDrives.get(e.key) ?? (await openDriveWithTopic(e.key, { server: false }));
         const wanted = message.earlier?.[e.key];
-        if (wanted !== undefined && !(await driveReaches(past, { version: wanted }))) {
+        if (
+          wanted !== undefined &&
+          !(await driveReaches(past, { arrived: () => past.version() >= wanted }))
+        ) {
           return log("handover.waiting", { folder: short(rt.record.id), from: short(sender) });
         }
         const [pastErr, pastHeld] = await holdPhotos(past, {
