@@ -2049,7 +2049,6 @@ describe("asks the machine sent", () => {
     "an answer %j after the waiting screen closed plays on a page that holds effects",
     (answer, end) => {
       const driver = heldPage();
-      driver.reset();
       let live = driver.reset();
       for (const step of toClosedWaiting) live = driver.step(step as never);
       live = driver.step({
@@ -2061,22 +2060,21 @@ describe("asks the machine sent", () => {
     },
   );
 
-  test("the machine forgets an ask it cancels or closes", async () => {
-    const waiting = (s: Setup) =>
-      (s.actor.snapshot().context as { asks: Record<string, AskSummary> }).asks[INVITE.code];
-    const s = await waitingSetup();
-    expect(waiting(s)?.status).toBe("waiting");
-    await s.send("cancelRequest");
-    expect(waiting(s)).toBeUndefined();
+  test("a pasted link's ask is answered after the waiting screen closed", async () => {
+    const session = setup();
+    await session.send("askWithPastedLink", { text: LINK });
+    await session.send("closeWaiting");
+    await session.send("requestAnswered", { code: INVITE.code, answer: "declined" });
+    expect(session.actor.state.name).toBe("declinedByAdmin");
+  });
 
-    const stopped = await waitingSetup();
-    await stopped.send("requestAnswered", {
-      code: INVITE.code,
-      answer: "linkOff",
-      why: "turnedOff",
-    });
-    await stopped.send("closeStoppedLink");
-    expect(waiting(stopped)).toBeUndefined();
+  test("Ask again from a tapped row is answered after the waiting screen closed", async () => {
+    const session = setup();
+    await session.send("reopenRequest", { ask: ask("declined") });
+    await session.send("askAgain");
+    await session.send("closeWaiting");
+    await session.send("requestAnswered", { code: INVITE.code, answer: "declined" });
+    expect(session.actor.state.name).toBe("declinedByAdmin");
   });
 
   test("an asked passed in wins over the machine's own asks", async () => {
