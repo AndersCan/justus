@@ -717,7 +717,6 @@ export function albumAddRow(page: PhotosPage, album: FolderSummary) {
   const progress = addProgress(page.batch, album);
   if (!inviteHere) return html`${row}${progress}`;
   return html`${row}${progress}
-    <p class="mt-2 text-sm text-muted">${t("gallery.alone_next_step")}</p>
     <div class="mt-2">${inviteRow(status.folder, status.name)}</div>`;
 }
 
