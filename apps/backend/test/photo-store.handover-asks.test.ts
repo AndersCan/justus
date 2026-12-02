@@ -82,6 +82,22 @@ describe("a request made with the old Admin's link", () => {
     await s.close();
   }, 40_000);
 
+  it("asked again after Ada's No is not marked declined once Ben holds the album", async () => {
+    const s = await scene();
+    await s.cy.store.ask({ code: s.code, owner: identityOf(s.ada) });
+    await until(async () => (await s.ada.store.requests()).requests.length === 1);
+    const [first] = (await s.ada.store.requests()).requests;
+    await s.ada.store.respond(s.folderId, first!.requesterKey, false);
+    await until(async () => (await s.cy.store.folders()).asks[0]?.status === "declined");
+    const again = await s.cy.store.ask({ code: s.code, owner: identityOf(s.ada) });
+    expect(again[1]!.ask.declinedEarlier).toBe(true);
+    await until(async () => (await s.ada.store.requests()).requests.length === 1);
+    await s.handOver();
+    await until(async () => (await s.cy.store.folders()).asks[0]?.owner === identityOf(s.ben));
+    expect((await s.cy.store.folders()).asks[0]).not.toHaveProperty("declinedEarlier");
+    await s.close();
+  }, 40_000);
+
   it("filed before the handover, with Ada's phone off from then on, reaches Ben without Cy asking again", async () => {
     const s = await scene();
     await s.cy.store.ask({ code: s.code, owner: identityOf(s.ada) });

@@ -634,13 +634,15 @@ export function joinSheet() {
     const { invite } = view;
     if (!invite) return renderJoinSheet(view, join);
     return renderJoinSheet(view, join, {
-      asked: watch(foldersActor, (f) =>
-        f.context.asks.some((a) => a.code === invite.code && !a.closed)
-          ? html`<p class="mt-3 text-sm text-fg">
-              ${t("join_request.your_request_wasn_t_answered")}
-            </p>`
-          : null,
-      ),
+      asked: watch(foldersActor, (f) => {
+        const ask = f.context.asks.find((a) => a.code === invite.code);
+        if (!ask || ask.closed) return undefined;
+        const declined = ask.status === "declined" || ask.declinedEarlier;
+        const line = declined
+          ? t("invite.didn_t_accept_your_request", { owner: ownerShown(invite.ownerName, "start") })
+          : t("join_request.your_request_wasn_t_answered");
+        return html`<p class="mt-3 text-sm text-fg">${line}</p>`;
+      }),
       checkCode: watch(foldersActor, (f) =>
         checkCodeLine(
           f.context.asks.find((a) => a.code === invite.code)?.checkCode,

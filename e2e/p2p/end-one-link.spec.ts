@@ -109,7 +109,7 @@ test("an ask through an ended link is turned away while Ada's other link lets Be
   await expect(b).toHaveURL(/\/albums\/[^/]+$/, { timeout: 60_000 });
 });
 
-test("after Ada declines Ben, her page says he can ask again with his link; ending it stops him", async ({
+test("after Ada declines Ben, her page says he can ask again with his link; ending it stops him, and he reads that Ada did not accept him", async ({
   instancePages,
 }) => {
   test.setTimeout(240_000);
@@ -138,6 +138,9 @@ test("after Ada declines Ben, her page says he can ask again with his link; endi
     .first()
     .getByRole("button", { name: /^End the link that works until/ })
     .click();
+  await expect(a.locator('wa-dialog[open] [id^="confirm-detail"]')).toHaveText(
+    words("invite.end_link_detail", { end }),
+  );
   await a
     .locator("wa-dialog[open]")
     .getByRole("button", { name: words("invite.end_link"), exact: true })
@@ -147,9 +150,10 @@ test("after Ada declines Ben, her page says he can ask again with his link; endi
   await expect(line).toContainText("Declined");
 
   await b.getByRole("button", { name: "Ask again", exact: true }).click();
-  await expect(
-    b.getByRole("dialog", { name: pattern("join_request.owner_ended_this_link") }),
-  ).toBeVisible({ timeout: 60_000 });
+  const ended = b.getByRole("dialog", { name: pattern("join_request.owner_ended_this_link") });
+  await expect(ended).toBeVisible({ timeout: 60_000 });
+  await expect(ended.getByText(pattern("invite.didn_t_accept_your_request"))).toBeVisible();
+  await expect(ended.getByText(words("join_request.your_request_wasn_t_answered"))).toHaveCount(0);
   await a.waitForTimeout(5000);
   await expect(a.getByText("wants to join “Decline line”")).toHaveCount(0);
 });

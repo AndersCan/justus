@@ -225,6 +225,7 @@ export const askSummarySchema = s.object({
   why: s.optional(s.oneOf("expired", "turnedOff", "replaced", "albumDeleted", "ended")),
   linkEnd: s.optional(s.number),
   closed: s.optional(s.boolean),
+  declinedEarlier: s.optional(s.boolean),
   checkCode: s.optional(s.string),
   whoMustUpdate: s.optional(s.oneOf("you")),
 });
