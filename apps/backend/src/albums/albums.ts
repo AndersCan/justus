@@ -92,6 +92,7 @@ export type AlbumSummarySource = {
     notice?: FolderNotice;
     whoLeft?: string[];
     askedToAdd?: number;
+    askPutAway?: number;
     whoJoined?: { name: string }[];
     handover?: { to: { name: string; key: string }; written?: boolean };
   };
@@ -176,6 +177,9 @@ export function albumSummary(
     addedAt: record.createdAt,
     ...(record.notice ? { notice: record.notice } : {}),
     ...(isViewer && record.askedToAdd !== undefined ? { askedToAdd: record.askedToAdd } : {}),
+    ...(isViewer && record.askedToAdd !== undefined && record.askPutAway === record.askedToAdd
+      ? { askPutAway: true }
+      : {}),
     ...(role === "creator" && record.whoLeft?.length ? { whoLeft: record.whoLeft } : {}),
     ...(role !== "creator" && !record.notice && record.whoJoined?.length
       ? { whoJoined: record.whoJoined.map((j) => j.name) }
