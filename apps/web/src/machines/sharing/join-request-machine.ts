@@ -212,25 +212,6 @@ function choose(choice: ScreenChoice) {
   return { state: choosingWhichScreenToShow.create(choice), emit: [screenChosen.create()] };
 }
 
-/** The choice an Admin's answer makes, or none: an accept needs its album, a decline or stop needs the request's screen. */
-interface AnswerChoiceOptions {
-  answer: RequestAnswer;
-  inviteFor: () => JoinScreen | undefined;
-}
-function answerChoice(options: AnswerChoiceOptions): ScreenChoice | undefined {
-  const { answer, inviteFor } = options;
-  if (answer.answer === "accepted") {
-    return answer.folderId === undefined
-      ? undefined
-      : { kind: "accepted", folderId: answer.folderId };
-  }
-  const invite = inviteFor();
-  if (invite === undefined) return undefined;
-  return answer.answer === "declined"
-    ? { kind: "declined", invite }
-    : { kind: "linkOff", invite, why: answer.why };
-}
-
 /** The screen that says why a link stopped working. */
 function stoppedScreen(why: LinkOffWhy | undefined, invite: JoinScreen) {
   switch (why) {
@@ -510,14 +491,18 @@ export const joinRequestMachine = machine("joinRequest", {
             .on(requestAnswered, {
               to: [choosingWhichScreenToShow],
               handler: (e, { context }) => {
-                const choice = answerChoice({
-                  answer: e.payload,
-                  inviteFor: () => {
-                    const row = asked(e.payload.code, context);
-                    return row === undefined ? undefined : rowInvite(row);
-                  },
-                });
-                return choice === undefined ? {} : choose(choice);
+                const answer = e.payload;
+                if (answer.answer === "accepted") {
+                  return answer.folderId === undefined
+                    ? {}
+                    : choose({ kind: "accepted", folderId: answer.folderId });
+                }
+                const row = asked(answer.code, context);
+                if (row === undefined) return {};
+                const invite = rowInvite(row);
+                return answer.answer === "declined"
+                  ? choose({ kind: "declined", invite })
+                  : choose({ kind: "linkOff", invite, why: answer.why });
               },
             });
         }
@@ -831,9 +816,16 @@ export const joinRequestMachine = machine("joinRequest", {
               to: [choosingWhichScreenToShow],
               handler: (e, { actor }) => {
                 const invite = actor.snapshot().payload as JoinScreen;
-                if (e.payload.code !== invite.code) return {};
-                const choice = answerChoice({ answer: e.payload, inviteFor: () => invite });
-                return choice === undefined ? {} : choose(choice);
+                const answer = e.payload;
+                if (answer.code !== invite.code) return {};
+                if (answer.answer === "accepted") {
+                  return answer.folderId === undefined
+                    ? {}
+                    : choose({ kind: "accepted", folderId: answer.folderId });
+                }
+                return answer.answer === "declined"
+                  ? choose({ kind: "declined", invite })
+                  : choose({ kind: "linkOff", invite, why: answer.why });
               },
             })
             /** The Admin's phone sent the names for this request. Another request's names change nothing. */

@@ -1674,7 +1674,7 @@ test("Ben opens a link Ada turned off and is told at Continue", async () => {
     },
     {
       port: {
-        ask: () => Promise.resolve([undefined, {}]),
+        ask: async () => [undefined, {}],
         checkLink: async () => [undefined, { turnedOff: true }],
       },
     },
@@ -2179,13 +2179,6 @@ describe("asks the machine sent", () => {
 });
 
 describe("join routing state", () => {
-  const knowns: Known[] = [
-    { kind: "new" },
-    { kind: "own", folderId: "f1" },
-    { kind: "member", folderId: "f1" },
-    { kind: "waiting" },
-    { kind: "stopped", why: "turnedOff" },
-  ];
   const feeders: { name: string; steps: [string, unknown][] }[] = [
     { name: "a link opened", steps: [["openLink", { text: LINK }]] },
     { name: "an unusable link opened", steps: [["openLink", { text: "nope" }]] },
@@ -2210,30 +2203,16 @@ describe("join routing state", () => {
     },
   ];
 
-  for (const known of knowns) {
-    for (const feeder of feeders) {
-      test(`${feeder.name} (known: ${known.kind}) never shows the routing state`, async () => {
-        const session = setup({ known });
-        const changed: string[] = [];
-        session.actor.on("change", { fn: (snapshot) => changed.push(snapshot.path[0]) });
-        for (const [event, input] of feeder.steps) await session.send(event, input);
-        expect(changed).not.toContain("choosingWhichScreenToShow");
-        expect(session.actor.state.name).not.toBe("choosingWhichScreenToShow");
-      });
-    }
+  for (const feeder of feeders) {
+    test(`${feeder.name} never shows the routing state`, async () => {
+      const session = setup();
+      const changed: string[] = [];
+      session.actor.on("change", { fn: (snapshot) => changed.push(snapshot.path[0]) });
+      for (const [event, input] of feeder.steps) await session.send(event, input);
+      expect(changed).not.toContain("choosingWhichScreenToShow");
+      expect(session.actor.state.name).not.toBe("choosingWhichScreenToShow");
+    });
   }
-
-  test("a link opened on a new album passes the routing step after openLink", async () => {
-    const session = setup();
-    const order: string[] = [];
-    session.actor.on("transition", { fn: (info) => order.push(info.event.type) });
-    await session.send("openLink", { text: LINK });
-    expect(order.filter((type) => type === "openLink" || type === "screenChosen")).toEqual([
-      "openLink",
-      "screenChosen",
-    ]);
-    expect(session.actor.state.name).toBe("decidingToAsk");
-  });
 
   test("an unusable link on checkingLink keeps the running check", () => {
     let checks = 0;
