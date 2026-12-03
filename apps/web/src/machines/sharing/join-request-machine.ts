@@ -125,6 +125,24 @@ const joinedAlbum = state("joinedAlbum")<{ folderId: string }>();
 /** A link to an album this phone is already in: the app opens it. */
 const alreadyInAlbum = state("alreadyInAlbum")<{ folderId: string }>();
 
+/** What the next screen is chosen from. */
+type ScreenChoice =
+  /** A link opened, or held through the welcome. */
+  | { kind: "link"; invite: JoinInvite }
+  /** A link under the paste box: problems show under the box, no sheet. */
+  | { kind: "pastedLink"; invite: JoinInvite }
+  /** Text that is not a usable link, with the line under the box. */
+  | { kind: "linkProblem"; error: string }
+  /** A tapped request row. */
+  | { kind: "request"; ask: AskSummary }
+  | { kind: "accepted"; folderId: string }
+  | { kind: "declined"; invite: JoinScreen }
+  | { kind: "linkOff"; invite: JoinScreen; why?: LinkOffWhy };
+/** Picks the screen for an opened or pasted link, a tapped request row, a link held through the welcome, or an answer from the Admin. Never on screen: left in the step that entered it. */
+const choosingWhichScreenToShow = state("choosingWhichScreenToShow")<ScreenChoice>();
+/** The screen to show is picked from choosingWhichScreenToShow's payload. */
+const screenChosen = event("screenChosen")();
+
 /** The first-run welcome opened on this phone. */
 export const welcomeStarted = event("welcomeStarted")();
 /** The person finished the welcome: their name is saved. */
@@ -188,6 +206,30 @@ const openAlbum = event("openAlbum")<{ folderId: string }>();
 export const dismissDeclinedAsk = event("dismissDeclinedAsk")<{ code: string }>();
 /** Asks the app to take the request off this phone: a waiting one stops reaching the Admin; a dead one leaves Waiting to join. */
 export const cancelAsk = event("cancelAsk")<{ code: string }>();
+
+/** Hands the routing step a choice; the screen is picked there, in the same send. */
+function choose(choice: ScreenChoice) {
+  return { state: choosingWhichScreenToShow.create(choice), emit: [screenChosen.create()] };
+}
+
+/** The choice an Admin's answer makes, or none: an accept needs its album, a decline or stop needs the request's screen. */
+interface AnswerChoiceOptions {
+  answer: RequestAnswer;
+  inviteFor: () => JoinScreen | undefined;
+}
+function answerChoice(options: AnswerChoiceOptions): ScreenChoice | undefined {
+  const { answer, inviteFor } = options;
+  if (answer.answer === "accepted") {
+    return answer.folderId === undefined
+      ? undefined
+      : { kind: "accepted", folderId: answer.folderId };
+  }
+  const invite = inviteFor();
+  if (invite === undefined) return undefined;
+  return answer.answer === "declined"
+    ? { kind: "declined", invite }
+    : { kind: "linkOff", invite, why: answer.why };
+}
 
 /** The screen that says why a link stopped working. */
 function stoppedScreen(why: LinkOffWhy | undefined, invite: JoinScreen) {
@@ -343,9 +385,10 @@ export const joinRequestMachine = machine("joinRequest", {
         whoMustUpdateChanged,
         namesHeard,
       ],
-      internal: [requestSent, requestFailed, linkChecked],
+      internal: [requestSent, requestFailed, linkChecked, screenChosen],
       outputs: [openAlbum, dismissDeclinedAsk, cancelAsk],
       states: [
+        choosingWhichScreenToShow,
         noInviteOpen,
         showingWelcome,
         holdingInviteUntilWelcomeEnds,
@@ -369,6 +412,50 @@ export const joinRequestMachine = machine("joinRequest", {
       clock,
       context: { error: "", asks: {} } as JoinContext,
       setup: (m) => {
+        const openLinkFrom = [showingLinkProblem, showingHowToCopy, joinedAlbum, alreadyInAlbum];
+        for (const from of [noInviteOpen, ...openLinkFrom]) {
+          m.state(from)
+            /** A link opens the screen that fits what this phone knows about it, picked by the routing step. */
+            .on(openLink, {
+              to: [choosingWhichScreenToShow],
+              handler: (e) => {
+                const parsed = parseInviteLink(e.payload.text);
+                if (parsed.kind !== "invite") {
+                  return choose({
+                    kind: "linkProblem",
+                    error: parsed.kind === "old" ? oldLinkMessage("") : GARBLED_LINK,
+                  });
+                }
+                return choose({ kind: "link", invite: parsed.invite });
+              },
+            });
+        }
+
+        for (const from of [
+          checkingLink,
+          checkingPastedLink,
+          decidingToAsk,
+          waitingForAdminToAccept,
+          waitingForYouToUpdate,
+          declinedByAdmin,
+          linkExpired,
+          ...stoppedStates,
+        ]) {
+          m.state(from)
+            /** A usable link opens its screen; an unusable one shows its error and the current screen stays. */
+            .on(openLink, {
+              to: [choosingWhichScreenToShow],
+              handler: (e, { context }) => {
+                const parsed = parseInviteLink(e.payload.text);
+                if (parsed.kind !== "invite") {
+                  setError(context, parsed.kind === "old" ? oldLinkMessage("") : GARBLED_LINK);
+                  return {};
+                }
+                return choose({ kind: "link", invite: parsed.invite });
+              },
+            });
+        }
+
         for (const from of [
           noInviteOpen,
           showingLinkProblem,
@@ -385,47 +472,10 @@ export const joinRequestMachine = machine("joinRequest", {
           ...stoppedStates,
         ]) {
           m.state(from)
-            /** A link opens the screen that fits what this phone knows about it. */
-            .on(openLink, {
-              to: [
-                showingLinkProblem,
-                alreadyInAlbum,
-                checkingLink,
-                checkingPastedLink,
-                decidingToAsk,
-                waitingForAdminToAccept,
-                waitingForYouToUpdate,
-                declinedByAdmin,
-                linkExpired,
-                ...stoppedStates,
-              ],
-              handler: (e, { actor, context }) => {
-                const parsed = parseInviteLink(e.payload.text);
-                if (parsed.kind !== "invite") {
-                  setError(context, parsed.kind === "old" ? oldLinkMessage("") : GARBLED_LINK);
-                  return { state: unusableOrStay(actor) };
-                }
-                setError(context, "");
-                return screenFor(parsed.invite, context);
-              },
-            })
             /** A tapped request row shows its current answer. */
             .on(reopenRequest, {
-              to: [
-                waitingForAdminToAccept,
-                waitingForYouToUpdate,
-                declinedByAdmin,
-                linkExpired,
-                ...stoppedStates,
-              ],
-              handler: (e) => {
-                const { ask: row } = e.payload;
-                const invite = rowInvite(row);
-                if (row.status === "linkOff") return { state: stoppedScreen(row.why, invite) };
-                return row.status === "declined"
-                  ? { state: declinedByAdmin.create(invite) }
-                  : { state: waitingFor(row.whoMustUpdate).create(invite) };
-              },
+              to: [choosingWhichScreenToShow],
+              handler: (e) => choose({ kind: "request", ask: e.payload.ask }),
             });
         }
 
@@ -439,14 +489,7 @@ export const joinRequestMachine = machine("joinRequest", {
           m.state(from)
             /** "Ask to join" under the paste box: no dialog; problems show under the box. Dropped while a check or send runs. */
             .on(askWithPastedLink, {
-              to: [
-                showingLinkProblem,
-                showingHowToCopy,
-                alreadyInAlbum,
-                checkingPastedLink,
-                waitingForAdminToAccept,
-                waitingForYouToUpdate,
-              ],
+              to: [showingHowToCopy, choosingWhichScreenToShow],
               handler: (e, { context }) => {
                 const text = e.payload.text;
                 const parsed = parseInviteLink(text);
@@ -455,11 +498,26 @@ export const joinRequestMachine = machine("joinRequest", {
                     setError(context, "");
                     return { state: showingHowToCopy };
                   }
-                  setError(context, parsed.kind === "old" ? oldLinkMessage("") : GARBLED_LINK);
-                  return { state: showingLinkProblem };
+                  return choose({
+                    kind: "linkProblem",
+                    error: parsed.kind === "old" ? oldLinkMessage("") : GARBLED_LINK,
+                  });
                 }
-                setError(context, "");
-                return pastedScreenFor(parsed.invite, context);
+                return choose({ kind: "pastedLink", invite: parsed.invite });
+              },
+            })
+            /** An answer that arrives with no sheet open still counts: accepted opens the album, declined says so. */
+            .on(requestAnswered, {
+              to: [choosingWhichScreenToShow],
+              handler: (e, { context }) => {
+                const choice = answerChoice({
+                  answer: e.payload,
+                  inviteFor: () => {
+                    const row = asked(e.payload.code, context);
+                    return row === undefined ? undefined : rowInvite(row);
+                  },
+                });
+                return choice === undefined ? {} : choose(choice);
               },
             });
         }
@@ -529,16 +587,9 @@ export const joinRequestMachine = machine("joinRequest", {
           })
           /** The name is saved: the held link opens the screen that fits it now. */
           .on(welcomeEnded, {
-            to: [
-              alreadyInAlbum,
-              waitingForAdminToAccept,
-              waitingForYouToUpdate,
-              linkExpired,
-              ...stoppedStates,
-              checkingLink,
-            ],
-            handler: (_e, { actor, context }) =>
-              screenFor(actor.snapshot().payload as JoinInvite, context),
+            to: [choosingWhichScreenToShow],
+            handler: (_e, { actor }) =>
+              choose({ kind: "link", invite: actor.snapshot().payload as JoinInvite }),
           });
         for (const from of [noInviteOpen, showingLinkProblem, showingHowToCopy]) {
           m.state(from)
@@ -548,39 +599,6 @@ export const joinRequestMachine = machine("joinRequest", {
               handler: (_e, { context }) => {
                 setError(context, "");
                 return { state: showingHowToCopy };
-              },
-            });
-        }
-
-        for (const from of [
-          noInviteOpen,
-          showingLinkProblem,
-          showingHowToCopy,
-          joinedAlbum,
-          alreadyInAlbum,
-        ]) {
-          m.state(from)
-            /** An answer that arrives with no sheet open still counts: accepted opens the album, declined says so. */
-            .on(requestAnswered, {
-              to: [joinedAlbum, declinedByAdmin, linkExpired, ...stoppedStates],
-              handler: (e, { context }) => {
-                if (e.payload.answer === "linkOff") {
-                  const row = asked(e.payload.code, context);
-                  return row === undefined
-                    ? {}
-                    : { state: stoppedScreen(e.payload.why, rowInvite(row)) };
-                }
-                if (e.payload.answer === "declined") {
-                  const row = asked(e.payload.code, context);
-                  return row === undefined ? {} : { state: declinedByAdmin.create(rowInvite(row)) };
-                }
-                const folderId = e.payload.folderId;
-                return folderId === undefined
-                  ? {}
-                  : {
-                      state: joinedAlbum.create({ folderId }),
-                      emit: [openAlbum.create({ folderId })],
-                    };
               },
             });
         }
@@ -598,14 +616,11 @@ export const joinRequestMachine = machine("joinRequest", {
           m.state(from)
             /** An accept for an earlier request still opens the album over another sheet. A decline leaves the open sheet alone; the request row shows it. The open declined sheet takes no answer. */
             .on(requestAnswered, {
-              to: [joinedAlbum],
+              to: [choosingWhichScreenToShow],
               handler: (e) => {
                 const answer = e.payload;
                 return answer.answer === "accepted" && answer.folderId !== undefined
-                  ? {
-                      state: joinedAlbum.create({ folderId: answer.folderId }),
-                      emit: [openAlbum.create({ folderId: answer.folderId })],
-                    }
+                  ? choose({ kind: "accepted", folderId: answer.folderId })
                   : {};
               },
             });
@@ -813,23 +828,12 @@ export const joinRequestMachine = machine("joinRequest", {
             })
             /** The Admin answered. Only an answer for this request counts. */
             .on(requestAnswered, {
-              to: [joinedAlbum, declinedByAdmin, linkExpired, ...stoppedStates],
+              to: [choosingWhichScreenToShow],
               handler: (e, { actor }) => {
                 const invite = actor.snapshot().payload as JoinScreen;
                 if (e.payload.code !== invite.code) return {};
-                if (e.payload.answer === "declined") {
-                  return { state: declinedByAdmin.create(invite) };
-                }
-                if (e.payload.answer === "linkOff") {
-                  return { state: stoppedScreen(e.payload.why, invite) };
-                }
-                const folderId = e.payload.folderId;
-                return folderId === undefined
-                  ? {}
-                  : {
-                      state: joinedAlbum.create({ folderId }),
-                      emit: [openAlbum.create({ folderId })],
-                    };
+                const choice = answerChoice({ answer: e.payload, inviteFor: () => invite });
+                return choice === undefined ? {} : choose(choice);
               },
             })
             /** The Admin's phone sent the names for this request. Another request's names change nothing. */
@@ -905,6 +909,54 @@ export const joinRequestMachine = machine("joinRequest", {
               };
             },
           });
+
+        /** The one routing step: the screen a choice names, picked from its payload. Never on screen. */
+        m.state(choosingWhichScreenToShow).on(screenChosen, {
+          to: [
+            showingLinkProblem,
+            alreadyInAlbum,
+            joinedAlbum,
+            checkingLink,
+            checkingPastedLink,
+            waitingForAdminToAccept,
+            waitingForYouToUpdate,
+            declinedByAdmin,
+            linkExpired,
+            ...stoppedStates,
+          ],
+          handler: (_e, { actor, context }) => {
+            const choice = actor.snapshot().payload as ScreenChoice;
+            switch (choice.kind) {
+              case "link":
+                setError(context, "");
+                return screenFor(choice.invite, context);
+              case "pastedLink":
+                setError(context, "");
+                return pastedScreenFor(choice.invite, context);
+              case "linkProblem":
+                setError(context, choice.error);
+                return { state: showingLinkProblem };
+              case "request": {
+                const invite = rowInvite(choice.ask);
+                if (choice.ask.status === "linkOff") {
+                  return { state: stoppedScreen(choice.ask.why, invite) };
+                }
+                return choice.ask.status === "declined"
+                  ? { state: declinedByAdmin.create(invite) }
+                  : { state: waitingFor(choice.ask.whoMustUpdate).create(invite) };
+              }
+              case "accepted":
+                return {
+                  state: joinedAlbum.create({ folderId: choice.folderId }),
+                  emit: [openAlbum.create({ folderId: choice.folderId })],
+                };
+              case "declined":
+                return { state: declinedByAdmin.create(choice.invite) };
+              case "linkOff":
+                return { state: stoppedScreen(choice.why, choice.invite) };
+            }
+          },
+        });
       },
     });
   },
@@ -929,38 +981,4 @@ function inviteOf(row: AskSummary): JoinScreen {
     ownerName: row.ownerName,
     ...(row.linkEnd === undefined ? {} : { expiresAt: row.linkEnd }),
   };
-}
-
-/** From a screen with no invite, an unusable link shows its error; from an invite screen, the screen stays. */
-function unusableOrStay(actor: { snapshot(): { path: string[]; payload?: unknown } }) {
-  const snap = actor.snapshot();
-  const invite = snap.payload as JoinScreen;
-  switch (snap.path[0]) {
-    case "checkingLink":
-      return checkingLink.create(invite);
-    case "checkingPastedLink":
-      return checkingPastedLink.create(invite);
-    case "decidingToAsk":
-      return decidingToAsk.create(invite);
-    case "waitingForAdminToAccept":
-      return waitingForAdminToAccept.create(invite);
-    case "waitingForYouToUpdate":
-      return waitingForYouToUpdate.create(invite);
-    case "declinedByAdmin":
-      return declinedByAdmin.create(invite);
-    case "linkExpired":
-      return linkExpired.create(invite);
-    case "linkTurnedOffByAdmin":
-      return linkTurnedOffByAdmin.create(invite);
-    case "linkEndedByAdmin":
-      return linkEndedByAdmin.create(invite);
-    case "linkReplacedByAdmin":
-      return linkReplacedByAdmin.create(invite);
-    case "albumDeletedByAdmin":
-      return albumDeletedByAdmin.create(invite);
-    case "linkStoppedForUnknownReason":
-      return linkStoppedForUnknownReason.create(invite);
-    default:
-      return showingLinkProblem;
-  }
 }
