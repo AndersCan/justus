@@ -69,6 +69,14 @@
         },
         {
           "kind": "event",
+          "event": "screenChosen",
+          "payload": {},
+          "actor": {
+            "region": "join"
+          }
+        },
+        {
+          "kind": "event",
           "event": "REFRESH",
           "payload": {},
           "actor": {

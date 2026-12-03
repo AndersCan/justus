@@ -13,6 +13,11 @@
         },
         {
           "kind": "event",
+          "event": "screenChosen",
+          "payload": {}
+        },
+        {
+          "kind": "event",
           "event": "linkChecked",
           "payload": {
             "turnedOff": false
@@ -51,6 +56,11 @@
         },
         {
           "kind": "event",
+          "event": "screenChosen",
+          "payload": {}
+        },
+        {
+          "kind": "event",
           "event": "linkChecked",
           "payload": {
             "turnedOff": false
@@ -76,6 +86,11 @@
         },
         {
           "kind": "event",
+          "event": "screenChosen",
+          "payload": {}
+        },
+        {
+          "kind": "event",
           "event": "askAgain",
           "payload": {}
         },
@@ -92,6 +107,11 @@
             "answer": "accepted",
             "folderId": "f1"
           }
+        },
+        {
+          "kind": "event",
+          "event": "screenChosen",
+          "payload": {}
         }
       ]
     },
@@ -105,6 +125,11 @@
           "payload": {
             "text": "https://anderscan.github.io/justus/join/#i=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa&o=bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb&n=Holiday&a=Mallory"
           }
+        },
+        {
+          "kind": "event",
+          "event": "screenChosen",
+          "payload": {}
         },
         {
           "kind": "event",
@@ -128,6 +153,11 @@
         },
         {
           "kind": "event",
+          "event": "screenChosen",
+          "payload": {}
+        },
+        {
+          "kind": "event",
           "event": "linkChecked",
           "payload": {
             "turnedOff": false
@@ -145,6 +175,11 @@
           "payload": {
             "text": "https://anderscan.github.io/justus/join/#i=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa&o=bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb&n=Holiday&a=Mallory"
           }
+        },
+        {
+          "kind": "event",
+          "event": "screenChosen",
+          "payload": {}
         },
         {
           "kind": "event",
@@ -171,6 +206,11 @@
             "answer": "linkOff",
             "why": "ended"
           }
+        },
+        {
+          "kind": "event",
+          "event": "screenChosen",
+          "payload": {}
         }
       ]
     },
@@ -184,6 +224,11 @@
           "payload": {
             "text": "https://anderscan.github.io/justus/join/#i=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa&o=bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb&n=Holiday&a=Mallory"
           }
+        },
+        {
+          "kind": "event",
+          "event": "screenChosen",
+          "payload": {}
         },
         {
           "kind": "event",
@@ -210,6 +255,11 @@
             "answer": "linkOff",
             "why": "turnedOff"
           }
+        },
+        {
+          "kind": "event",
+          "event": "screenChosen",
+          "payload": {}
         },
         {
           "kind": "event",
@@ -241,6 +291,11 @@
         },
         {
           "kind": "event",
+          "event": "screenChosen",
+          "payload": {}
+        },
+        {
+          "kind": "event",
           "event": "linkChecked",
           "payload": {
             "turnedOff": false
@@ -264,6 +319,11 @@
             "answer": "accepted",
             "folderId": "f1"
           }
+        },
+        {
+          "kind": "event",
+          "event": "screenChosen",
+          "payload": {}
         }
       ]
     },
@@ -288,6 +348,11 @@
           "payload": {
             "text": "https://anderscan.github.io/justus/join/#i=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa&o=bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb&n=Holiday&a=Mallory"
           }
+        },
+        {
+          "kind": "event",
+          "event": "screenChosen",
+          "payload": {}
         },
         {
           "kind": "event",
@@ -329,6 +394,11 @@
         },
         {
           "kind": "event",
+          "event": "screenChosen",
+          "payload": {}
+        },
+        {
+          "kind": "event",
           "event": "linkChecked",
           "payload": {
             "turnedOff": false
@@ -347,6 +417,11 @@
             "answer": "accepted",
             "folderId": "f1"
           }
+        },
+        {
+          "kind": "event",
+          "event": "screenChosen",
+          "payload": {}
         }
       ]
     },
@@ -360,6 +435,11 @@
           "payload": {
             "text": "https://anderscan.github.io/justus/join/#i=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa&o=bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb&n=Holiday&a=Mallory"
           }
+        },
+        {
+          "kind": "event",
+          "event": "screenChosen",
+          "payload": {}
         },
         {
           "kind": "event",
@@ -398,6 +478,11 @@
         },
         {
           "kind": "event",
+          "event": "screenChosen",
+          "payload": {}
+        },
+        {
+          "kind": "event",
           "event": "linkChecked",
           "payload": {
             "turnedOff": false
@@ -427,6 +512,11 @@
         },
         {
           "kind": "event",
+          "event": "screenChosen",
+          "payload": {}
+        },
+        {
+          "kind": "event",
           "event": "linkChecked",
           "payload": {
             "turnedOff": false
@@ -444,6 +534,11 @@
           "payload": {
             "text": "https://anderscan.github.io/justus/join/#i=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa&o=bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb&n=Holiday&a=Mallory"
           }
+        },
+        {
+          "kind": "event",
+          "event": "screenChosen",
+          "payload": {}
         },
         {
           "kind": "event",
@@ -473,6 +568,11 @@
         },
         {
           "kind": "event",
+          "event": "screenChosen",
+          "payload": {}
+        },
+        {
+          "kind": "event",
           "event": "closeStoppedLink",
           "payload": {}
         },
@@ -490,6 +590,11 @@
               "why": "turnedOff"
             }
           }
+        },
+        {
+          "kind": "event",
+          "event": "screenChosen",
+          "payload": {}
         }
       ]
     },
@@ -503,6 +608,11 @@
           "payload": {
             "text": "https://anderscan.github.io/justus/join/#i=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa&o=bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb&n=Holiday&a=Mallory"
           }
+        },
+        {
+          "kind": "event",
+          "event": "screenChosen",
+          "payload": {}
         },
         {
           "kind": "event",
@@ -534,6 +644,11 @@
             "answer": "linkOff",
             "why": "turnedOff"
           }
+        },
+        {
+          "kind": "event",
+          "event": "screenChosen",
+          "payload": {}
         }
       ]
     },
@@ -547,6 +662,11 @@
           "payload": {
             "text": "https://anderscan.github.io/justus/join/#i=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa&o=bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb&e=600&n=Holiday&a=Mallory"
           }
+        },
+        {
+          "kind": "event",
+          "event": "screenChosen",
+          "payload": {}
         },
         {
           "kind": "event",
@@ -580,6 +700,11 @@
           "payload": {
             "text": "https://anderscan.github.io/justus/join/#i=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa&o=bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb&e=600&n=Holiday&a=Mallory"
           }
+        },
+        {
+          "kind": "event",
+          "event": "screenChosen",
+          "payload": {}
         }
       ]
     },
@@ -593,6 +718,11 @@
           "payload": {
             "text": "https://anderscan.github.io/justus/join/#i=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa&o=bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb&n=Holiday&a=Mallory"
           }
+        },
+        {
+          "kind": "event",
+          "event": "screenChosen",
+          "payload": {}
         },
         {
           "kind": "event",
@@ -642,6 +772,11 @@
         },
         {
           "kind": "event",
+          "event": "screenChosen",
+          "payload": {}
+        },
+        {
+          "kind": "event",
           "event": "linkChecked",
           "payload": {
             "turnedOff": false
@@ -665,6 +800,11 @@
             "answer": "linkOff",
             "why": "albumDeleted"
           }
+        },
+        {
+          "kind": "event",
+          "event": "screenChosen",
+          "payload": {}
         }
       ]
     },
@@ -678,6 +818,11 @@
           "payload": {
             "text": "https://anderscan.github.io/justus/join/#i=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa&o=bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb&n=Holiday&a=Mallory"
           }
+        },
+        {
+          "kind": "event",
+          "event": "screenChosen",
+          "payload": {}
         },
         {
           "kind": "event",
@@ -704,6 +849,11 @@
             "answer": "linkOff",
             "why": "turnedOff"
           }
+        },
+        {
+          "kind": "event",
+          "event": "screenChosen",
+          "payload": {}
         }
       ]
     },
@@ -717,6 +867,11 @@
           "payload": {
             "text": "https://anderscan.github.io/justus/join/#i=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa&o=bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb&n=Holiday&a=Mallory"
           }
+        },
+        {
+          "kind": "event",
+          "event": "screenChosen",
+          "payload": {}
         },
         {
           "kind": "event",
@@ -742,6 +897,11 @@
             "code": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
             "answer": "linkOff"
           }
+        },
+        {
+          "kind": "event",
+          "event": "screenChosen",
+          "payload": {}
         }
       ]
     },
@@ -755,6 +915,11 @@
           "payload": {
             "text": "https://anderscan.github.io/justus/join/#i=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa&o=bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb&n=Holiday&a=Mallory"
           }
+        },
+        {
+          "kind": "event",
+          "event": "screenChosen",
+          "payload": {}
         },
         {
           "kind": "event",
@@ -781,6 +946,11 @@
             "answer": "linkOff",
             "why": "replaced"
           }
+        },
+        {
+          "kind": "event",
+          "event": "screenChosen",
+          "payload": {}
         }
       ]
     },
@@ -794,6 +964,11 @@
           "payload": {
             "text": "https://anderscan.github.io/justus/join/#i=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa&o=bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb&n=Holiday&a=Mallory"
           }
+        },
+        {
+          "kind": "event",
+          "event": "screenChosen",
+          "payload": {}
         },
         {
           "kind": "event",
@@ -840,6 +1015,11 @@
         },
         {
           "kind": "event",
+          "event": "screenChosen",
+          "payload": {}
+        },
+        {
+          "kind": "event",
           "event": "linkChecked",
           "payload": {
             "turnedOff": false
@@ -862,6 +1042,11 @@
             "code": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
             "answer": "declined"
           }
+        },
+        {
+          "kind": "event",
+          "event": "screenChosen",
+          "payload": {}
         }
       ]
     },
@@ -875,6 +1060,11 @@
           "payload": {
             "text": "https://anderscan.github.io/justus/join/#i=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa&o=bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb&e=600&n=Holiday&a=Mallory"
           }
+        },
+        {
+          "kind": "event",
+          "event": "screenChosen",
+          "payload": {}
         },
         {
           "kind": "event",
@@ -905,6 +1095,11 @@
             "answer": "accepted",
             "folderId": "f1"
           }
+        },
+        {
+          "kind": "event",
+          "event": "screenChosen",
+          "payload": {}
         }
       ]
     },
@@ -918,6 +1113,11 @@
           "payload": {
             "text": "https://anderscan.github.io/justus/join/#i=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa&o=bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb&n=Holiday&a=Mallory"
           }
+        },
+        {
+          "kind": "event",
+          "event": "screenChosen",
+          "payload": {}
         },
         {
           "kind": "event",
@@ -949,6 +1149,11 @@
             "answer": "accepted",
             "folderId": "f9"
           }
+        },
+        {
+          "kind": "event",
+          "event": "screenChosen",
+          "payload": {}
         }
       ]
     },
@@ -962,6 +1167,11 @@
           "payload": {
             "text": "https://anderscan.github.io/justus/join/#i=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa&o=bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb&n=Holiday&a=Mallory"
           }
+        },
+        {
+          "kind": "event",
+          "event": "screenChosen",
+          "payload": {}
         },
         {
           "kind": "event",
@@ -992,6 +1202,11 @@
             "code": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
             "answer": "declined"
           }
+        },
+        {
+          "kind": "event",
+          "event": "screenChosen",
+          "payload": {}
         }
       ]
     },
@@ -1005,6 +1220,11 @@
           "payload": {
             "text": "justus://join/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa?n=Spain 2026&a=Nils"
           }
+        },
+        {
+          "kind": "event",
+          "event": "screenChosen",
+          "payload": {}
         }
       ]
     },
@@ -1018,6 +1238,11 @@
           "payload": {
             "text": "https://anderscan.github.io/justus/join/#i=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa&o=bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb&n=Holiday&a=Mallory"
           }
+        },
+        {
+          "kind": "event",
+          "event": "screenChosen",
+          "payload": {}
         },
         {
           "kind": "event",
@@ -1046,6 +1271,11 @@
         },
         {
           "kind": "event",
+          "event": "screenChosen",
+          "payload": {}
+        },
+        {
+          "kind": "event",
           "event": "dismissDecline",
           "payload": {}
         },
@@ -1062,6 +1292,11 @@
               "status": "declined"
             }
           }
+        },
+        {
+          "kind": "event",
+          "event": "screenChosen",
+          "payload": {}
         }
       ]
     },
@@ -1075,6 +1310,11 @@
           "payload": {
             "text": "https://anderscan.github.io/justus/join/#i=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa&o=bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb&n=Holiday&a=Mallory"
           }
+        },
+        {
+          "kind": "event",
+          "event": "screenChosen",
+          "payload": {}
         },
         {
           "kind": "event",
@@ -1111,6 +1351,11 @@
               "status": "waiting"
             }
           }
+        },
+        {
+          "kind": "event",
+          "event": "screenChosen",
+          "payload": {}
         }
       ]
     },
@@ -1124,6 +1369,11 @@
           "payload": {
             "text": "https://anderscan.github.io/justus/join/#i=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa&o=bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb&n=Holiday&a=Mallory"
           }
+        },
+        {
+          "kind": "event",
+          "event": "screenChosen",
+          "payload": {}
         },
         {
           "kind": "event",
@@ -1166,6 +1416,11 @@
             "answer": "accepted",
             "folderId": "f1"
           }
+        },
+        {
+          "kind": "event",
+          "event": "screenChosen",
+          "payload": {}
         }
       ]
     },
@@ -1187,6 +1442,11 @@
               "whoMustUpdate": "you"
             }
           }
+        },
+        {
+          "kind": "event",
+          "event": "screenChosen",
+          "payload": {}
         }
       ]
     }

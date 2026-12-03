@@ -1575,6 +1575,31 @@ describe("joiner design", () => {
           },
         ],
       },
+      {
+        name: "Maya's link is replaced while she waits",
+        steps: [
+          { kind: "event" as const, event: "openLink", payload: { text: LINK } },
+          { kind: "event" as const, event: "linkChecked", payload: { turnedOff: false } },
+          { kind: "event" as const, event: "askToJoin", payload: undefined },
+          { kind: "event" as const, event: "requestSent", payload: undefined },
+          {
+            kind: "event" as const,
+            event: "requestAnswered",
+            payload: { code: INVITE.code, answer: "linkOff", why: "replaced" },
+          },
+        ],
+      },
+      {
+        name: "Maya is declined and asks again",
+        steps: [
+          {
+            kind: "event" as const,
+            event: "reopenRequest",
+            payload: { ask: ask("declined") },
+          },
+          { kind: "event" as const, event: "askAgain", payload: undefined },
+        ],
+      },
     ] as VizRun[],
     payloads: {
       askWithPastedLink: [
@@ -2150,5 +2175,59 @@ describe("asks the machine sent", () => {
     await s.send("closeWaiting");
     await s.send("requestAnswered", { code: INVITE.code, answer: "declined" });
     expect(s.actor.state.name).toBe("noInviteOpen");
+  });
+});
+
+describe("join routing state", () => {
+  const feeders: { name: string; steps: [string, unknown][] }[] = [
+    { name: "a link opened", steps: [["openLink", { text: LINK }]] },
+    { name: "an unusable link opened", steps: [["openLink", { text: "nope" }]] },
+    { name: "a link pasted", steps: [["askWithPastedLink", { text: LINK }]] },
+    { name: "a waiting row reopened", steps: [["reopenRequest", { ask: ask("waiting") }]] },
+    { name: "a declined row reopened", steps: [["reopenRequest", { ask: ask("declined") }]] },
+    {
+      name: "a link held through the welcome",
+      steps: [
+        ["welcomeStarted", undefined],
+        ["openLink", { text: LINK }],
+        ["welcomeEnded", undefined],
+      ],
+    },
+    {
+      name: "an accept with no sheet open",
+      steps: [["requestAnswered", { code: INVITE.code, answer: "accepted", folderId: "f1" }]],
+    },
+    {
+      name: "a decline with no sheet open",
+      steps: [["requestAnswered", { code: INVITE.code, answer: "declined" }]],
+    },
+  ];
+
+  for (const feeder of feeders) {
+    test(`${feeder.name} never shows the routing state`, async () => {
+      const session = setup();
+      const changed: string[] = [];
+      session.actor.on("change", { fn: (snapshot) => changed.push(snapshot.path[0]) });
+      for (const [event, input] of feeder.steps) await session.send(event, input);
+      expect(changed).not.toContain("choosingWhichScreenToShow");
+      expect(session.actor.state.name).not.toBe("choosingWhichScreenToShow");
+    });
+  }
+
+  test("an unusable link on checkingLink keeps the running check", () => {
+    let checks = 0;
+    const port: JoinPort = {
+      ask: () => Promise.resolve([undefined, {}]),
+      checkLink: () => {
+        checks += 1;
+        return new Promise(() => {});
+      },
+    };
+    const session = setup({ port });
+    session.actor.send({ type: "openLink", payload: { text: LINK } } as never);
+    session.actor.send({ type: "openLink", payload: { text: "nope" } } as never);
+    expect(session.actor.state.name).toBe("checkingLink");
+    expect(error(session)).toBe(GARBLED_LINK);
+    expect(checks).toBe(1);
   });
 });
