@@ -3898,6 +3898,13 @@
     "who": "Admins sending invites; people joining by a link",
     "screen": ""
   },
+  "invite.didn_t_accept_your_request_twice": {
+    "text": "{owner} didn't accept your request twice.",
+    "status": "draft",
+    "where": "Invite & join › text",
+    "who": "People joining by a link",
+    "screen": ""
+  },
   "invite.nothing_was_shared_with_you": {
     "text": "Nothing was shared with you.",
     "status": "draft",

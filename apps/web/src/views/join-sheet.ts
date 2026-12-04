@@ -241,6 +241,24 @@ export function renderJoinSheet(
       WAITING_LINE_ID,
     );
   }
+  if (state === "declinedTwiceByAdmin") {
+    const twiceTitle = copy("invite.didn_t_accept_your_request_twice", { owner: Owner });
+    return sheet(
+      twiceTitle,
+      html`<h3 class="break-words text-base font-semibold text-fg">${twiceTitle}</h3>
+        <p class="mt-3 text-sm text-fg">${t("invite.nothing_was_shared_with_you")}</p>
+        <div class="mt-4 flex justify-end">
+          <button
+            class="ui-btn-primary"
+            data-dismiss
+            autofocus
+            @click=${() => actions.dismissDecline()}
+          >
+            ${t("invite.close")}
+          </button>
+        </div>`,
+    );
+  }
   const title = copy("invite.didn_t_accept_your_request", { owner: Owner });
   return sheet(
     title,

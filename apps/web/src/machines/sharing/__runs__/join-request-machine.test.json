@@ -116,6 +116,77 @@
       ]
     },
     {
+      "name": "Ben is declined twice and can only close",
+      "end": "declinedTwiceByAdmin",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "openLink",
+          "payload": {
+            "text": "https://anderscan.github.io/justus/join/#i=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa&o=bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb&n=Holiday&a=Mallory"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "screenChosen",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "linkChecked",
+          "payload": {
+            "turnedOff": false
+          }
+        },
+        {
+          "kind": "event",
+          "event": "askToJoin",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "requestSent",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "requestAnswered",
+          "payload": {
+            "code": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "answer": "declined"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "screenChosen",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "askAgain",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "requestSent",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "requestAnswered",
+          "payload": {
+            "code": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "answer": "declined"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "screenChosen",
+          "payload": {}
+        }
+      ]
+    },
+    {
       "name": "Ben opens a link Ada turned off and is told at Continue",
       "end": "linkTurnedOffByAdmin",
       "steps": [
