@@ -95,6 +95,10 @@ export const designTheme: Record<string, Record<string, string | [string, string
       "16px",
       "1.5rem"
     ],
+    "lg": [
+      "18px",
+      "1.75rem"
+    ],
     "xl": [
       "20px",
       "1.75rem"

@@ -1,3 +1,4 @@
+import { listRow } from "#design/components/list-row.ts";
 import { html, nothing } from "lit-html";
 import { focusOnArrival } from "./arrival-focus";
 import type { AskSummary, DeletedAlbum, FolderSummary, OfferSummary } from "@justus/core";
@@ -213,44 +214,37 @@ export function roleAndCount(folder: FolderSummary): string {
 }
 
 function albumRow(folder: FolderSummary) {
-  return html`
-    <li
-      class="flex items-center gap-3 rounded-2xl border border-line p-4"
-      data-motion-key=${"album:" + folder.id}
-    >
-      <a
-        class="ui-focus min-w-0 flex-1"
-        href="/sharing/${folder.id}"
-        aria-label=${copy("albums.invite_members_of", { name: folder.name })}
-      >
-        <span class="block truncate text-lg font-medium text-fg">${folder.name}</span>
-        <span
-          class="mt-0.5 block text-xs ${folder.pending ? "font-semibold text-warn-fg" : "text-muted"}"
-          >${roleAndCount(folder)}</span
-        >
-      </a>
-      ${watch(requestsActor, (q) => {
-        const waiting =
-          folder.role === "creator"
-            ? q.context.requests.filter((r) => r.folderId === folder.id).length
-            : 0;
-        return waiting > 0
-          ? html`<span
-              class="shrink-0 rounded-full bg-accent px-2 py-0.5 text-xs font-semibold text-on-fill"
-              aria-label=${copy("albums.waiting_for_approval_2", { waiting })}
-              >${waiting}</span
-            >`
-          : null;
-      })}
-      <a
-        class="ui-btn-ghost inline-flex shrink-0 items-center"
-        href="/albums/${folder.id}"
-        aria-label=${copy("albums.photos_in", { name: folder.name })}
-        >${t("albums.photos")}</a
-      >
-      <span class="text-muted" aria-hidden="true">›</span>
-    </li>
-  `;
+  const waitingBadge = watch(requestsActor, (q) => {
+    const waiting =
+      folder.role === "creator"
+        ? q.context.requests.filter((r) => r.folderId === folder.id).length
+        : 0;
+    return waiting > 0
+      ? html`<span
+          class="shrink-0 rounded-full bg-accent px-2 py-0.5 text-xs font-semibold text-on-fill"
+          aria-label=${copy("albums.waiting_for_approval_2", { waiting })}
+          >${waiting}</span
+        >`
+      : nothing;
+  });
+  const photosHref = "/albums/" + folder.id;
+  const trailing = html`${waitingBadge}<a
+    class="ui-btn-ghost inline-flex shrink-0 items-center"
+    href=${photosHref}
+    aria-label=${copy("albums.photos_in", { name: folder.name })}
+    >${t("albums.photos")}</a
+  >`;
+  const row = listRow({
+    title: folder.name,
+    subtitle: roleAndCount(folder),
+    tone: folder.pending ? "warning" : "neutral",
+    label: copy("albums.invite_members_of", { name: folder.name }),
+    href: "/sharing/" + folder.id,
+    chevron: true,
+    trailing,
+  });
+  const motionKey = "album:" + folder.id;
+  return html`<li data-motion-key=${motionKey}>${row}</li>`;
 }
 
 /** The Archived section: only when something is archived; the count adds the Admin's waiting requests. */
@@ -271,28 +265,40 @@ function archivedSection(view: FoldersViewModel) {
         ${repeat(
           view.archived,
           (f) => f.id,
-          (f) => html`<li
-            class="flex items-center gap-3 rounded-2xl border border-line p-4"
-            data-motion-key=${"archived:" + f.id}
-          >
-            <a class="ui-focus min-w-0 flex-1" href=${"/sharing/" + f.id}>
-              <span class="block truncate text-lg font-medium text-fg">${f.name}</span>
-              <span class="mt-0.5 block text-xs text-muted">${roleAndCount(f)}</span>
-            </a>
-            ${waitingChip(f, q.context.requests)}
-            <button
-              class="ui-btn-ghost shrink-0"
-              aria-label=${copy("albums.restore", { name: f.name })}
-              ?disabled=${!view.settled}
-              @click=${() => folders.restore(f.id, f.name)}
-            >
-              ${t("albums.restore_2")}
-            </button>
-          </li>`,
+          (f) => archivedRow(f, { requests: q.context.requests, settled: view.settled }),
         )}
       </ul>
     </details>`;
   });
+}
+
+interface ArchivedRowOptions {
+  requests: readonly { folderId: string }[];
+  settled: boolean;
+}
+
+function archivedRow(folder: FolderSummary, options: ArchivedRowOptions) {
+  const unsettled = !options.settled;
+  function restore() {
+    folders.restore(folder.id, folder.name);
+  }
+  const trailing = html`${waitingChip(folder, options.requests)}
+    <button
+      class="ui-btn-ghost shrink-0"
+      aria-label=${copy("albums.restore", { name: folder.name })}
+      ?disabled=${unsettled}
+      @click=${restore}
+    >
+      ${t("albums.restore_2")}
+    </button>`;
+  const row = listRow({
+    title: folder.name,
+    subtitle: roleAndCount(folder),
+    href: "/sharing/" + folder.id,
+    trailing,
+  });
+  const motionKey = "archived:" + folder.id;
+  return html`<li data-motion-key=${motionKey}>${row}</li>`;
 }
 
 /** "1 waiting" on an archived album's row, for the Admin only. */
@@ -343,24 +349,17 @@ function askRow(ask: AskSummary) {
       : ask.status === "linkOff"
         ? copy("albums.link_no_longer_works")
         : copy("albums.waiting_for_to_accept", { owner: ownerShown(ask.ownerName, "mid") });
-  const muted = ask.status !== "waiting";
-  return html`
-    <li data-motion-key=${"ask:" + ask.code}>
-      <button
-        class="ui-focus flex w-full items-center gap-3 rounded-2xl border border-line p-4 text-left"
-        aria-label="${label}: ${title}"
-        @click=${() => join.reopenRequest(ask)}
-      >
-        <span class="min-w-0 flex-1">
-          <span class="block truncate text-lg font-medium text-fg">${title}</span>
-          <span class="mt-0.5 block text-xs ${muted ? "text-muted" : "font-semibold text-warn-fg"}"
-            >${label}</span
-          >
-        </span>
-        <span class="text-muted" aria-hidden="true">›</span>
-      </button>
-    </li>
-  `;
+  const tone = ask.status === "waiting" ? "warning" : "neutral";
+  const row = listRow({
+    title,
+    subtitle: label,
+    tone,
+    label: `${label}: ${title}`,
+    onClick: () => join.reopenRequest(ask),
+    chevron: true,
+  });
+  const motionKey = "ask:" + ask.code;
+  return html`<li data-motion-key=${motionKey}>${row}</li>`;
 }
 
 /** The row leaves with its button, so focus moves to the list that stays. */
@@ -389,36 +388,34 @@ function offerRow(offer: OfferSummary) {
       const joining = s.path[0] === "joiningFriendsAlbum";
       const current = (s.payload as { offer?: OfferSummary } | undefined)?.offer;
       const busy = joining && current?.code === offer.code && current.owner === offer.owner;
-      return html`<li
-        class="ui-card flex flex-wrap items-center gap-3 p-4"
-        data-motion-key=${"invite:" + offerKey(offer)}
-      >
-        <span class="min-w-[10rem] flex-1">
-          <span class="block truncate text-lg font-medium text-fg">${offer.albumName}</span>
-          <span class="mt-0.5 block text-xs text-muted"
-            >${busy ? copy("albums.joining", { albumName: offer.albumName }) : copy("albums.invited_you", { owner })}</span
-          >
-          ${peopleRow}
-        </span>
-        <span class="ml-auto flex shrink-0 gap-2">
-          <button
-            class="ui-btn-primary"
-            ?disabled=${joining}
-            aria-label=${copy("albums.join", { albumName: offer.albumName })}
-            @click=${() => friendOffer.join(offer)}
-          >
-            ${t("albums.join_2")}
-          </button>
-          <button
-            class="ui-btn-ghost"
-            aria-label=${declineLabel}
-            ?disabled=${joining}
-            @click=${decline}
-          >
-            ${t("albums.decline_invite")}
-          </button>
-        </span>
-      </li>`;
+      const invitedText = busy
+        ? copy("albums.joining", { albumName: offer.albumName })
+        : copy("albums.invited_you", { owner });
+      const subtitle = html`${invitedText}${peopleRow}`;
+      function joinOffer() {
+        friendOffer.join(offer);
+      }
+      const trailing = html`<span class="flex shrink-0 gap-2">
+        <button
+          class="ui-btn-primary"
+          ?disabled=${joining}
+          aria-label=${copy("albums.join", { albumName: offer.albumName })}
+          @click=${joinOffer}
+        >
+          ${t("albums.join_2")}
+        </button>
+        <button
+          class="ui-btn-ghost"
+          aria-label=${declineLabel}
+          ?disabled=${joining}
+          @click=${decline}
+        >
+          ${t("albums.decline_invite")}
+        </button>
+      </span>`;
+      const row = listRow({ title: offer.albumName, subtitle, trailing });
+      const motionKey = "invite:" + offerKey(offer);
+      return html`<li data-motion-key=${motionKey}>${row}</li>`;
     });
   });
 }

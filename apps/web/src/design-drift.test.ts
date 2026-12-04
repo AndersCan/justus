@@ -25,14 +25,11 @@ const KNOWN_HAND_DRAWN: Record<string, { count: number; what: string }> = {
     count: 2,
     what: "show/hide key toggle, coral add button",
   },
-  "views/albums.ts": { count: 1, what: "album row button" },
   "views/gallery.ts": {
     count: 3,
     what: "sort switch, album tile link, add-photos tile",
   },
   "views/photo-holders.ts": { count: 1, what: "holders row button" },
-  "views/share-to-album.ts": { count: 1, what: "album row button" },
-  "views/settings.ts": { count: 1, what: "settings card link" },
 };
 
 const HINT =

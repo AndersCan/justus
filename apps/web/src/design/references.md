@@ -5,7 +5,7 @@ Components start from MIT-licensed design systems: structure, spacing and access
 
 | System | Repository | Licence | Copyright | Components taken |
 | --- | --- | --- | --- | --- |
-| Primer React | https://github.com/primer/react | MIT | Copyright (c) 2018 GitHub, Inc. | button, tab, tab badge, avatar, presence dots, confirm dialog |
+| Primer React | https://github.com/primer/react | MIT | Copyright (c) 2018 GitHub, Inc. | button, tab, tab badge, avatar, presence dots, confirm dialog, list row |
 | GOV.UK Frontend | https://github.com/alphagov/govuk-frontend | MIT | Copyright (C) 2017 Crown Copyright (Government Digital Service) | tabs, error banner |
 | Fluent UI | https://github.com/microsoft/fluentui | MIT | Copyright (c) Microsoft Corporation. | sheet |
 | Web Awesome | https://github.com/shoelace-style/webawesome | MIT | Copyright (c) 2023 Fonticons, Inc. | toast |

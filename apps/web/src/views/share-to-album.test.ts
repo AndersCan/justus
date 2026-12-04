@@ -78,7 +78,7 @@ describe("shareSheetPanel", () => {
     expect(rows[0]?.hasAttribute("autofocus")).toBe(true);
     expect(rows[1]?.hasAttribute("autofocus")).toBe(false);
     expect(buttons(host)).not.toContain("Create album");
-    expect(rows[0]?.querySelector("span")?.classList.contains("truncate")).toBe(true);
+    expect(rows[0]?.querySelector("span.truncate")?.textContent).toBe("Summer");
   });
 
   test("a row says how many other phones the photos go to: none, or one", () => {
@@ -86,12 +86,12 @@ describe("shareSheetPanel", () => {
       count: 3,
       albums: [folder("Solo", { members: 1 }), folder("Pair", { role: "member", members: 2 })],
     });
-    const lines = Array.from(host.querySelectorAll("li button span:last-child")).map((s) =>
+    const lines = Array.from(host.querySelectorAll("li button span.text-xs")).map((s) =>
       s.textContent?.trim(),
     );
     expect(lines).toEqual(["Yours · Only on your phone", "Can add photos · Goes to 1 phone"]);
     // The line wraps: cut off, it would not say how many phones.
-    expect(host.querySelector("li button span:last-child")?.classList.contains("truncate")).toBe(
+    expect(host.querySelector("li button span.text-xs")?.classList.contains("truncate")).toBe(
       false,
     );
   });

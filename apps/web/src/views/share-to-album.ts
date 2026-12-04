@@ -1,3 +1,4 @@
+import { listRow } from "#design/components/list-row.ts";
 import { html, type TemplateResult } from "lit-html";
 import { keyed } from "lit-html/directives/keyed.js";
 import { ref } from "lit-html/directives/ref.js";
@@ -49,20 +50,14 @@ function albumRow(count: number, folder: FolderSummary, first: boolean, on: Shar
     others > 0
       ? copy("add_photos.goes_to_names", { names: String(others), n: others })
       : copy("holders.only_on_your_phone");
-  return html`<li>
-    <button
-      type="button"
-      class="ui-focus w-full rounded-2xl border border-line p-4 text-left"
-      aria-label=${copy("share_to_album.add_photos_to_album", { count, name: folder.name })}
-      ?autofocus=${first}
-      @click=${() => on.add(folder.id)}
-    >
-      <span class="block truncate text-lg font-medium text-fg">${folder.name}</span>
-      <span class="mt-0.5 block text-sm text-muted"
-        >${roleLabel(folder.role)} · ${goesTo}</span
-      >
-    </button>
-  </li>`;
+  const row = listRow({
+    title: folder.name,
+    subtitle: `${roleLabel(folder.role)} · ${goesTo}`,
+    label: copy("share_to_album.add_photos_to_album", { count, name: folder.name }),
+    onClick: () => on.add(folder.id),
+    autofocus: first,
+  });
+  return html`<li>${row}</li>`;
 }
 
 /** The sheet's panel, from plain values (tested in happy-dom). */
