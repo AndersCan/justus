@@ -30,4 +30,23 @@ describe("listRow with trailing", () => {
     buttons[0]?.click();
     expect(clicks).toBe(1);
   });
+
+  it("with href, trailing and chevron keeps the link's label and the chevron beside the controls", () => {
+    const host = mount(
+      listRow({
+        title: "Summer",
+        subtitle: "Yours",
+        href: "#",
+        label: "Open Summer",
+        trailing,
+        chevron: true,
+      }),
+    );
+    expect({
+      link: host.querySelector("a")?.getAttribute("aria-label"),
+      linkText: host.querySelector("a")?.textContent,
+      controls: host.querySelector("button")?.textContent,
+      chevron: host.textContent?.includes("›"),
+    }).toEqual({ link: "Open Summer", linkText: "SummerYours", controls: "Photos", chevron: true });
+  });
 });

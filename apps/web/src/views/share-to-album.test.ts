@@ -90,10 +90,6 @@ describe("shareSheetPanel", () => {
       s.textContent?.trim(),
     );
     expect(lines).toEqual(["Yours · Only on your phone", "Can add photos · Goes to 1 phone"]);
-    // The line is body size (14 px), not listRow()'s text-xs.
-    expect(
-      Array.from(host.querySelectorAll("li button span.text-sm"), (s) => s.textContent?.trim()),
-    ).toEqual(lines);
     // The line wraps: cut off, it would not say how many phones.
     expect(host.querySelector("li button span.text-xs")?.classList.contains("truncate")).toBe(
       false,

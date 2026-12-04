@@ -377,7 +377,7 @@ function offerRow(offer: OfferSummary) {
         ? copy("albums.joining", { albumName: offer.albumName })
         : copy("albums.invited_you", { owner });
       const subtitle = html`${invitedText}${peopleRow}`;
-      const trailing = html`<span class="flex shrink-0 gap-2">
+      const trailing = html`<span class="flex flex-wrap justify-end gap-2">
         <button
           class="ui-btn-primary"
           ?disabled=${joining}

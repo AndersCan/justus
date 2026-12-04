@@ -718,6 +718,17 @@ describe("friend invites", () => {
     friends.remove("nils-id");
   });
 
+  test("an invite's Join and Decline wrap as a group, so they do not crowd the album name", async () => {
+    const host = document.createElement("div");
+    render(albumsPanel(), host);
+    await load([], [], [offer]);
+    const group = host.querySelector("li button")?.parentElement;
+    expect({ tag: group?.tagName, wraps: group?.classList.contains("flex-wrap") }).toEqual({
+      tag: "SPAN",
+      wraps: true,
+    });
+  });
+
   test("Decline tells the backend at once and leaves focus on the list", async () => {
     await endAnyJoin();
     mock.declineOffer.mockResolvedValue([null, { ok: true }]);

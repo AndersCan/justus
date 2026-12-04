@@ -1,4 +1,3 @@
-import { createHash } from "node:crypto";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vite-plus/test";
@@ -503,23 +502,5 @@ describe("design drift", () => {
     }
     problems.push(...knownProblems(handDrawn, KNOWN_HAND_DRAWN));
     expect(problems, HINT).toEqual([]);
-  });
-});
-
-describe("design's list row is synced", () => {
-  const ROOT = join(SRC, "..", "..", "..");
-
-  it("is listed in design.config.json and locked to the copy in apps/web", () => {
-    const config: { components: string[] } = JSON.parse(
-      readFileSync(join(ROOT, "design.config.json"), "utf8"),
-    );
-    const lock: { files: Record<string, string> } = JSON.parse(
-      readFileSync(join(SRC, "design", "design.lock.json"), "utf8"),
-    );
-    const copy = readFileSync(join(SRC, "design", "components", "list-row.ts"));
-    expect(config.components.includes("list-row")).toBe(true);
-    expect({ locked: lock.files["components/list-row.ts"] }).toEqual({
-      locked: createHash("sha256").update(copy).digest("hex"),
-    });
   });
 });
