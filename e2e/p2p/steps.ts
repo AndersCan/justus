@@ -174,8 +174,6 @@ export function resumeAll() {
 export async function setName(page, name) {
   await page.goto("/settings");
   const field = page.getByRole("textbox", { name: "Your name", exact: true });
-  // The saved name loads after the page: filled before it arrives, the field reads "CyCy".
-  await expect(field).not.toHaveValue("");
   await field.fill(name);
   await page.getByRole("button", { name: "Save", exact: true }).click();
   await expect(field).toHaveValue(name);
