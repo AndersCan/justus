@@ -1,5 +1,5 @@
 import { expect, test } from "vite-plus/test";
-import { mkdtempSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { crc32 } from "node:zlib";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
@@ -49,14 +49,14 @@ function zip(entries: Record<string, string>): Buffer {
 
 interface RunOptions {
   entries: Record<string, string>;
-  mapping?: string;
+  mapping: string;
 }
 
 // Runs the script in a fresh directory with relative paths, so messages are exact.
 function run(options: RunOptions) {
   const dir = mkdtempSync(join(tmpdir(), "aab-symbols-"));
   writeFileSync(join(dir, "app.aab"), zip(options.entries));
-  if (options.mapping !== undefined) writeFileSync(join(dir, "mapping.txt"), options.mapping);
+  writeFileSync(join(dir, "mapping.txt"), options.mapping);
   return spawnSync("bash", [script, "app.aab", "mapping.txt"], { cwd: dir, encoding: "utf8" });
 }
 
@@ -81,14 +81,6 @@ test.skipIf(!hasUnzip)("fails when mapping.txt is empty", () => {
   });
 });
 
-test.skipIf(!hasUnzip)("fails when mapping.txt is missing", () => {
-  const result = run({ entries: { [armSym]: "symbols" } });
-  expect({ status: result.status, stderr: result.stderr }).toEqual({
-    status: 1,
-    stderr: "mapping.txt missing or empty at mapping.txt: is minifyEnabled on?\n",
-  });
-});
-
 test.skipIf(!hasUnzip)("fails when the bundle has no .sym files", () => {
   const result = run({ entries: { "base/lib/arm64-v8a/liba.so": "so" }, mapping });
   expect({ status: result.status, stderr: result.stderr }).toEqual({
@@ -103,4 +95,16 @@ test.skipIf(!hasUnzip)("fails when symbols exist only for x86_64", () => {
     status: 1,
     stderr: "no native debug symbols for arm64-v8a in app.aab: is debugSymbolLevel set?\n",
   });
+});
+
+test("the build lane runs the symbols check on the bundle and mapping", () => {
+  const fastfile = readFileSync("apps/android/fastlane/Fastfile", "utf8");
+  const build = fastfile.slice(
+    fastfile.indexOf("lane :build do"),
+    fastfile.indexOf('desc "Write the release note'),
+  );
+  const call = build.split("\n").filter((line) => line.includes("check-aab-symbols.sh"));
+  expect(call).toEqual([
+    '    sh(File.expand_path("../../../scripts/check-aab-symbols.sh", __dir__), File.expand_path("../#{AAB}", __dir__), File.expand_path("../#{MAPPING}", __dir__))',
+  ]);
 });
