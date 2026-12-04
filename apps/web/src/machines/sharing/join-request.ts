@@ -49,6 +49,7 @@ export const JOIN_STATES = [
   "waitingForAdminToAccept",
   "waitingForYouToUpdate",
   "declinedByAdmin",
+  "declinedTwiceByAdmin",
   "linkExpired",
   "linkTurnedOffByAdmin",
   "linkEndedByAdmin",

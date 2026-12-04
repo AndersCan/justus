@@ -496,6 +496,55 @@ describe("declined", () => {
   });
 });
 
+describe("declined twice", () => {
+  const declinedTwice = async (options: Parameters<typeof setup>[0] = {}) => {
+    const s = await waitingSetup(options);
+    await s.send("requestAnswered", { code: INVITE.code, answer: "declined" });
+    await s.send("askAgain");
+    await s.send("requestAnswered", { code: INVITE.code, answer: "declined" });
+    return s;
+  };
+
+  test("a No after Ask again reads twice", async () => {
+    const s = await declinedTwice();
+    expect(s.actor.state.name).toBe("declinedTwiceByAdmin");
+  });
+
+  test("the first No still reads declined", async () => {
+    const s = await waitingSetup();
+    await s.send("requestAnswered", { code: INVITE.code, answer: "declined" });
+    expect(s.actor.state.name).toBe("declinedByAdmin");
+  });
+
+  test("a stored ask marked declinedEarlier reads twice when its No arrives with no sheet open", async () => {
+    const s = await waitingSetup({ asked: () => ({ ...ask("waiting"), declinedEarlier: true }) });
+    await s.send("closeWaiting");
+    await s.send("requestAnswered", { code: INVITE.code, answer: "declined" });
+    expect(s.actor.state.name).toBe("declinedTwiceByAdmin");
+    expect(payload(s)).toEqual(NAMED);
+  });
+
+  test("a tapped Not accepted row marked declinedEarlier opens twice", async () => {
+    const s = setup();
+    await s.send("reopenRequest", { ask: { ...ask("declined"), declinedEarlier: true } });
+    expect(s.actor.state.name).toBe("declinedTwiceByAdmin");
+  });
+
+  test("Close takes the request off this phone", async () => {
+    const s = await declinedTwice();
+    await s.send("dismissDecline");
+    expect(s.actor.state.name).toBe("noInviteOpen");
+    expect(s.outputs).toEqual([{ type: "dismissDeclinedAsk", payload: { code: INVITE.code } }]);
+  });
+
+  test("Ask again does nothing on the twice screen", async () => {
+    const s = await declinedTwice();
+    await s.send("askAgain");
+    expect(s.actor.state.name).toBe("declinedTwiceByAdmin");
+    expect(s.outputs).toEqual([]);
+  });
+});
+
 describe("ask again", () => {
   const declined = async (options: Parameters<typeof setup>[0] = {}) => {
     const s = await waitingSetup(options);
@@ -1215,7 +1264,7 @@ const make = recordRuns(joinRequestMachine);
 const ROW = (status: AskSummary["status"]) => ask(status);
 
 async function drive(
-  steps: (send: Setup["send"]) => Promise<void>,
+  steps: (send: Setup["send"], stateName: () => string) => Promise<void>,
   options: Parameters<typeof setup>[0] = {},
 ) {
   const actor = make.create({ clock: VirtualClock(), ...options });
@@ -1223,7 +1272,7 @@ async function drive(
     actor.send({ type, payload } as never);
     await actor.settled();
   };
-  await steps(send);
+  await steps(send, () => actor.state.name);
   return actor;
 }
 
@@ -1271,6 +1320,19 @@ test("Ana is declined and asks again in one tap", async () => {
     await send("requestAnswered", { code: INVITE.code, answer: "accepted", folderId: "f1" });
   });
   expect(actor.state.name).toBe("joinedAlbum");
+});
+
+test("Ben is declined twice and can only close", async () => {
+  const actor = await drive(async (send, stateName) => {
+    await send("openLink", { text: LINK });
+    await send("askToJoin");
+    await send("requestAnswered", { code: INVITE.code, answer: "declined" });
+    await send("askAgain");
+    await send("requestAnswered", { code: INVITE.code, answer: "declined" });
+    expect(stateName()).toBe("declinedTwiceByAdmin");
+    await send("dismissDecline");
+  });
+  expect(actor.state.name).toBe("noInviteOpen");
 });
 
 test("Maya: reopens her ask while waiting", async () => {
@@ -1617,6 +1679,7 @@ describe("joiner design", () => {
       reopenRequest: [
         { ask: { ...ask("waiting") } },
         { ask: { ...ask("declined") } },
+        { ask: { ...ask("declined"), declinedEarlier: true } },
         { ask: { ...ask("linkOff") } },
         { ask: { ...ask("linkOff"), why: "turnedOff" } },
         { ask: { ...ask("waiting"), whoMustUpdate: "you" } },
@@ -2167,7 +2230,7 @@ describe("asks the machine sent", () => {
     await session.send("askAgain");
     await session.send("closeWaiting");
     await session.send("requestAnswered", { code: INVITE.code, answer: "declined" });
-    expect(session.actor.state.name).toBe("declinedByAdmin");
+    expect(session.actor.state.name).toBe("declinedTwiceByAdmin");
   });
 
   test("an asked passed in wins over the machine's own asks", async () => {

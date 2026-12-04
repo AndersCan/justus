@@ -45,6 +45,7 @@ const labels: [JoinView["state"], string][] = [
   ["waitingForYouToUpdate", copy("invite.update_justus_to_join", { album: invite.album })],
   ["declinedByAdmin", copy("invite.didn_t_accept_your_request", { owner })],
   ["sendingRequestAgain", copy("invite.didn_t_accept_your_request", { owner })],
+  ["declinedTwiceByAdmin", copy("invite.didn_t_accept_your_request_twice", { owner })],
   ["linkExpired", EXPIRED_LINK],
   ["linkTurnedOffByAdmin", copy("join_request.owner_turned_off_this_link", { owner })],
   ["linkEndedByAdmin", copy("join_request.owner_ended_this_link", { owner })],
@@ -129,6 +130,28 @@ describe("renderJoinSheet", () => {
     const declined = document.createElement("div");
     render(renderJoinSheet({ state: "declinedByAdmin", invite, error: "" }, actions), declined);
     expect([...declined.querySelectorAll("button")].map((b) => b.disabled)).toEqual([false, false]);
+  });
+
+  test("the declined-twice sheet offers only Close, and Close dismisses", () => {
+    const dismissDecline = vi.fn();
+    const askAgain = vi.fn();
+    const div = document.createElement("div");
+    render(
+      renderJoinSheet(
+        { state: "declinedTwiceByAdmin", invite, error: "" },
+        { ...actions, dismissDecline, askAgain },
+      ),
+      div,
+    );
+    const buttons = [...div.querySelectorAll("button")];
+    expect(buttons.map((button) => button.textContent?.trim())).toEqual(["Close"]);
+    expect(buttons[0]?.hasAttribute("data-dismiss")).toBe(true);
+    expect(buttons[0]?.hasAttribute("autofocus")).toBe(true);
+    expect(buttons[0]?.classList.contains("ui-btn-primary")).toBe(true);
+    expect(div.textContent).not.toContain(copy("invite.you_can_ask_again", { owner }));
+    buttons[0]?.click();
+    expect(dismissDecline).toHaveBeenCalledTimes(1);
+    expect(askAgain).not.toHaveBeenCalled();
   });
 
   test("a failed Ask again shows its error on the declined sheet", () => {

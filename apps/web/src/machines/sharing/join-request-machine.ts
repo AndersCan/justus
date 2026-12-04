@@ -36,6 +36,8 @@ export type AskSummary = {
   /** The end time of the link this ask was made with, when it named one. */
   linkEnd?: number;
   whoMustUpdate?: "you";
+  /** True when this ask was made again after a No through the same link. */
+  declinedEarlier?: boolean;
 };
 
 /** Sends the request; resolves `[error, result]` like the gateway. */
@@ -101,6 +103,8 @@ const waitingForAdminToAccept = state("waitingForAdminToAccept")<JoinScreen>();
 const waitingForYouToUpdate = state("waitingForYouToUpdate")<JoinScreen>();
 /** "<owner> didn't accept your request." OK takes the request off this phone; the link can be asked through again. */
 const declinedByAdmin = state("declinedByAdmin")<JoinScreen>();
+/** "<owner> didn't accept your request twice." Only Close: the request comes off this phone. */
+const declinedTwiceByAdmin = state("declinedTwiceByAdmin")<JoinScreen>();
 /** The link's end time has passed; nothing is sent. */
 const linkExpired = state("linkExpired")<JoinScreen>();
 /** "<owner> turned off this link." The request was not answered; "Ask <owner> for a new link if you still want to join." */
@@ -167,7 +171,7 @@ export const askToJoin = event("askToJoin")();
 export const notNow = event("notNow")();
 /** The joiner closes the waiting screen; the request stays. */
 export const closeWaiting = event("closeWaiting")();
-/** The joiner taps "Not now" on the declined screen. */
+/** The joiner taps "Not now" on the declined screen, or "Close" on the declined-twice screen. */
 export const dismissDecline = event("dismissDecline")();
 /** The joiner taps "Ask again" on the declined screen. */
 export const askAgain = event("askAgain")();
@@ -230,6 +234,13 @@ function stoppedScreen(why: LinkOffWhy | undefined, invite: JoinScreen) {
   }
 }
 
+/** The declined screen for a stored ask: twice once this phone asked again after a No through the same link. */
+function declinedScreen(row: AskSummary | undefined, invite: JoinScreen) {
+  return row?.declinedEarlier === true
+    ? declinedTwiceByAdmin.create(invite)
+    : declinedByAdmin.create(invite);
+}
+
 function hasEnded(invite: JoinInvite, now: number): boolean {
   return invite.expiresAt !== undefined && now >= invite.expiresAt;
 }
@@ -259,10 +270,10 @@ export const joinRequestMachine = machine("joinRequest", {
     function asked(code: string, context: JoinContextHandle): AskSummary | undefined {
       return options.asked === undefined ? context.get().asks[code] : options.asked(code);
     }
-    function remember(context: JoinContextHandle, invite: JoinInvite) {
+    function remember(context: JoinContextHandle, row: AskSummary) {
       context.set({
         ...context.get(),
-        asks: { ...context.get().asks, [invite.code]: askOf(invite, clock.now()) },
+        asks: { ...context.get().asks, [row.code]: row },
       });
     }
     function forget(context: JoinContextHandle, code: string) {
@@ -386,6 +397,7 @@ export const joinRequestMachine = machine("joinRequest", {
         waitingForAdminToAccept,
         waitingForYouToUpdate,
         declinedByAdmin,
+        declinedTwiceByAdmin,
         linkExpired,
         ...stoppedStates,
       ],
@@ -419,6 +431,7 @@ export const joinRequestMachine = machine("joinRequest", {
           waitingForAdminToAccept,
           waitingForYouToUpdate,
           declinedByAdmin,
+          declinedTwiceByAdmin,
           linkExpired,
           ...stoppedStates,
         ]) {
@@ -449,6 +462,7 @@ export const joinRequestMachine = machine("joinRequest", {
           waitingForAdminToAccept,
           waitingForYouToUpdate,
           declinedByAdmin,
+          declinedTwiceByAdmin,
           linkExpired,
           ...stoppedStates,
         ]) {
@@ -680,7 +694,7 @@ export const joinRequestMachine = machine("joinRequest", {
             to: [waitingForAdminToAccept, waitingForYouToUpdate],
             handler: (_e, { actor, context }) => {
               const invite = actor.snapshot().payload as JoinScreen;
-              remember(context, invite);
+              remember(context, askOf(invite, clock.now()));
               return {
                 state: waitingFor(asked(invite.code, context)?.whoMustUpdate).create(
                   withHeard(invite, context),
@@ -743,7 +757,7 @@ export const joinRequestMachine = machine("joinRequest", {
             to: [waitingForAdminToAccept, waitingForYouToUpdate],
             handler: (_e, { actor, context }) => {
               const invite = actor.snapshot().payload as JoinScreen;
-              remember(context, invite);
+              remember(context, askOf(invite, clock.now()));
               return {
                 state: waitingFor(asked(invite.code, context)?.whoMustUpdate).create(
                   withHeard(invite, context),
@@ -771,7 +785,7 @@ export const joinRequestMachine = machine("joinRequest", {
             to: [waitingForAdminToAccept, waitingForYouToUpdate],
             handler: (_e, { actor, context }) => {
               const invite = actor.snapshot().payload as JoinScreen;
-              remember(context, invite);
+              remember(context, { ...askOf(invite, clock.now()), declinedEarlier: true });
               return {
                 state: waitingFor(asked(invite.code, context)?.whoMustUpdate).create(
                   withHeard(invite, context),
@@ -902,6 +916,24 @@ export const joinRequestMachine = machine("joinRequest", {
             },
           });
 
+        m.state(declinedTwiceByAdmin)
+          /** "Close": the request comes off this phone. */
+          .on(dismissDecline, {
+            to: [noInviteOpen],
+            handler: (_e, { actor, context }) => {
+              setError(context, "");
+
+              return {
+                state: noInviteOpen,
+                emit: [
+                  dismissDeclinedAsk.create({
+                    code: (actor.snapshot().payload as JoinScreen).code,
+                  }),
+                ],
+              };
+            },
+          });
+
         /** The one routing step: the screen a choice names, picked from its payload. Never on screen. */
         m.state(choosingWhichScreenToShow).on(screenChosen, {
           to: [
@@ -913,6 +945,7 @@ export const joinRequestMachine = machine("joinRequest", {
             waitingForAdminToAccept,
             waitingForYouToUpdate,
             declinedByAdmin,
+            declinedTwiceByAdmin,
             linkExpired,
             ...stoppedStates,
           ],
@@ -934,7 +967,7 @@ export const joinRequestMachine = machine("joinRequest", {
                   return { state: stoppedScreen(choice.ask.why, invite) };
                 }
                 return choice.ask.status === "declined"
-                  ? { state: declinedByAdmin.create(invite) }
+                  ? { state: declinedScreen(choice.ask, invite) }
                   : { state: waitingFor(choice.ask.whoMustUpdate).create(invite) };
               }
               case "accepted":
@@ -943,7 +976,7 @@ export const joinRequestMachine = machine("joinRequest", {
                   emit: [openAlbum.create({ folderId: choice.folderId })],
                 };
               case "declined":
-                return { state: declinedByAdmin.create(choice.invite) };
+                return { state: declinedScreen(asked(choice.invite.code, context), choice.invite) };
               case "linkOff":
                 return { state: stoppedScreen(choice.why, choice.invite) };
             }
