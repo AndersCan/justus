@@ -663,7 +663,9 @@ test("B asks by link, A declines twice, B reads it and has only Close", async ({
   await expect(a.getByText(`wants to join “${TWICE_ALBUM}”`)).toBeVisible({ timeout: 60_000 });
   await a.getByRole("button", { name: "Decline" }).click();
 
-  await b.getByRole("button", { name: words("invite.ask_again"), exact: true }).click();
+  const askAgain = b.getByRole("button", { name: words("invite.ask_again"), exact: true });
+  await expect(askAgain).toBeVisible({ timeout: 60_000 });
+  await askAgain.click();
   await expect(a.getByText(`wants to join “${TWICE_ALBUM}”`)).toBeVisible({ timeout: 60_000 });
   await expect(a.locator("li", { hasText: `wants to join “${TWICE_ALBUM}”` })).toContainText(
     words("album.declined_earlier"),
