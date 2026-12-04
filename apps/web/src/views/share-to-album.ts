@@ -52,7 +52,8 @@ function albumRow(count: number, folder: FolderSummary, first: boolean, on: Shar
       : copy("holders.only_on_your_phone");
   const row = listRow({
     title: folder.name,
-    subtitle: `${roleLabel(folder.role)} · ${goesTo}`,
+    // listRow() draws its subtitle at text-xs; this keeps the sheet's 14 px line until design#90 adds a size option.
+    subtitle: html`<span class="text-sm">${roleLabel(folder.role)} · ${goesTo}</span>`,
     label: copy("share_to_album.add_photos_to_album", { count, name: folder.name }),
     onClick: () => on.add(folder.id),
     autofocus: first,

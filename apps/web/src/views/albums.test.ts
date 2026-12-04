@@ -143,6 +143,20 @@ describe("albums list", () => {
     expect(ordinary?.classList.contains("text-muted")).toBe(true);
   });
 
+  test("an archived album's row opens its sharing page, and Restore restores that album", async () => {
+    const host = document.createElement("div");
+    render(albumsPanel(), host);
+    mock.folders.mockResolvedValue([
+      undefined,
+      { folders: [album("a")], archived: [album("z")], deleted: [], activeFolderId: "a" },
+    ]);
+    folders.refresh();
+    await foldersActor.settled();
+    await vi.waitFor(() => expect(host.querySelector('a[href="/sharing/z"]')).toBeTruthy());
+    const row = host.querySelector<HTMLAnchorElement>('a[href="/sharing/z"]')?.parentElement;
+    expect(row?.querySelector("button")?.getAttribute("aria-label")).toBe("Restore Album z");
+  });
+
   test("removing the middle album keeps the other rows, and adding one keeps every row", async () => {
     const host = document.createElement("div");
     render(albumsPanel(), host);
