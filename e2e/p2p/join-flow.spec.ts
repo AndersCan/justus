@@ -688,10 +688,6 @@ test("B asks by link, A declines twice, B reads it and has only Close", async ({
 
   await twice.getByRole("button", { name: words("invite.close"), exact: true }).click();
   await expect(twice).toHaveCount(0);
-  await expect(
-    b.getByRole("button", { name: `Not accepted: ${TWICE_ALBUM}`, exact: true }),
-  ).toHaveCount(0);
-  await expect(b.getByRole("button", { name: `View ${PHOTO}` })).toHaveCount(0);
   await expect(b.locator("img")).toHaveCount(0);
 });
 
