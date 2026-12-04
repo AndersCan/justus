@@ -658,19 +658,24 @@ test("B asks by link, A declines twice, B reads it and has only Close", async ({
   await skipIntro([a, b]);
   await createAlbum(a, TWICE_ALBUM, PHOTO, 37);
   const link = await copyInviteLink(a);
+  const wantsToJoin = words("album.wants_to_join", { folderName: TWICE_ALBUM });
   await askToJoin(b, link, TWICE_ALBUM);
 
-  await expect(a.getByText(`wants to join “${TWICE_ALBUM}”`)).toBeVisible({ timeout: 60_000 });
-  await a.getByRole("button", { name: "Decline" }).click();
+  await expect(a.getByText(wantsToJoin)).toBeVisible({
+    timeout: 60_000,
+  });
+  await a.getByRole("button", { name: words("album.decline"), exact: true }).click();
 
   const askAgain = b.getByRole("button", { name: words("invite.ask_again"), exact: true });
   await expect(askAgain).toBeVisible({ timeout: 60_000 });
   await askAgain.click();
-  await expect(a.getByText(`wants to join “${TWICE_ALBUM}”`)).toBeVisible({ timeout: 60_000 });
-  await expect(
-    a.getByRole("listitem").filter({ hasText: `wants to join “${TWICE_ALBUM}”` }),
-  ).toContainText(words("album.declined_earlier"));
-  await a.getByRole("button", { name: "Decline" }).click();
+  await expect(a.getByText(wantsToJoin)).toBeVisible({
+    timeout: 60_000,
+  });
+  await expect(a.getByRole("listitem").filter({ hasText: wantsToJoin })).toContainText(
+    words("album.declined_earlier"),
+  );
+  await a.getByRole("button", { name: words("album.decline"), exact: true }).click();
 
   const twice = b.getByRole("dialog", { name: pattern("invite.didn_t_accept_your_request_twice") });
   await expect(twice).toBeVisible({ timeout: 60_000 });
