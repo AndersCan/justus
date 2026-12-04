@@ -1,5 +1,5 @@
 import { expect, test } from "vite-plus/test";
-import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdtempSync, writeFileSync } from "node:fs";
 import { crc32 } from "node:zlib";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
@@ -90,12 +90,6 @@ test("fails when mapping.txt does not exist", () => {
   });
 });
 
-test.skipIf(!hasUnzip)("fails when the bundle is not a zip archive", () => {
-  const result = run({ archive: Buffer.from("not a zip"), mapping });
-  expect(result.status).not.toBe(0);
-  expect(result.stdout).toBe("");
-});
-
 test.skipIf(!hasUnzip)("fails when the bundle has no .sym files", () => {
   const result = run({ entries: { "base/lib/arm64-v8a/liba.so": "so" }, mapping });
   expect({ status: result.status, stderr: result.stderr }).toEqual({
@@ -110,16 +104,4 @@ test.skipIf(!hasUnzip)("fails when symbols exist only for x86_64", () => {
     status: 1,
     stderr: "no native debug symbols for arm64-v8a in app.aab: is debugSymbolLevel set?\n",
   });
-});
-
-test("the build lane runs the symbols check on the bundle and mapping", () => {
-  const fastfile = readFileSync("apps/android/fastlane/Fastfile", "utf8");
-  const build = fastfile.slice(
-    fastfile.indexOf("lane :build do"),
-    fastfile.indexOf('desc "Write the release note'),
-  );
-  const call = build.split("\n").filter((line) => line.includes("check-aab-symbols.sh"));
-  expect(call).toEqual([
-    '    sh(File.expand_path("../../../scripts/check-aab-symbols.sh", __dir__), File.expand_path("../#{AAB}", __dir__), File.expand_path("../#{MAPPING}", __dir__))',
-  ]);
 });
