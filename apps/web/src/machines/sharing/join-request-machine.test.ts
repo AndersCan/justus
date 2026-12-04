@@ -1264,7 +1264,7 @@ const make = recordRuns(joinRequestMachine);
 const ROW = (status: AskSummary["status"]) => ask(status);
 
 async function drive(
-  steps: (send: Setup["send"]) => Promise<void>,
+  steps: (send: Setup["send"], stateName: () => string) => Promise<void>,
   options: Parameters<typeof setup>[0] = {},
 ) {
   const actor = make.create({ clock: VirtualClock(), ...options });
@@ -1272,7 +1272,7 @@ async function drive(
     actor.send({ type, payload } as never);
     await actor.settled();
   };
-  await steps(send);
+  await steps(send, () => actor.state.name);
   return actor;
 }
 
@@ -1323,12 +1323,13 @@ test("Ana is declined and asks again in one tap", async () => {
 });
 
 test("Ben is declined twice and can only close", async () => {
-  const actor = await drive(async (send) => {
+  const actor = await drive(async (send, stateName) => {
     await send("openLink", { text: LINK });
     await send("askToJoin");
     await send("requestAnswered", { code: INVITE.code, answer: "declined" });
     await send("askAgain");
     await send("requestAnswered", { code: INVITE.code, answer: "declined" });
+    expect(stateName()).toBe("declinedTwiceByAdmin");
     await send("dismissDecline");
   });
   expect(actor.state.name).toBe("noInviteOpen");
