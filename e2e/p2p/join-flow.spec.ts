@@ -55,6 +55,7 @@ const RELOAD_ALBUM = "Reload trip";
 const RELOAD_PHOTO = "hub-reload.png";
 const REASK_ALBUM = "Second try";
 const REASK_PHOTO = "hub-reask.png";
+const TWICE_ALBUM = "Twice trip";
 const LINE_ALBUM = "Line trip";
 const LINE_PHOTO = "hub-line.png";
 
@@ -647,6 +648,41 @@ test("B asks by link, A declines, B taps Ask again, A sees Declined earlier and 
   await expect
     .poll(() => bImg.evaluate((i: HTMLImageElement) => i.naturalWidth), { timeout: 60_000 })
     .toBeGreaterThan(0);
+});
+
+test("B asks by link, A declines twice, B reads it and has only Close", async ({
+  instancePages,
+}) => {
+  test.setTimeout(240_000);
+  const [a, b] = instancePages;
+  await skipIntro([a, b]);
+  await createAlbum(a, TWICE_ALBUM, PHOTO, 37);
+  const link = await copyInviteLink(a);
+  await askToJoin(b, link, TWICE_ALBUM);
+
+  await expect(a.getByText(`wants to join “${TWICE_ALBUM}”`)).toBeVisible({ timeout: 60_000 });
+  await a.getByRole("button", { name: "Decline" }).click();
+
+  await b.getByRole("button", { name: words("invite.ask_again"), exact: true }).click();
+  await expect(a.getByText(`wants to join “${TWICE_ALBUM}”`)).toBeVisible({ timeout: 60_000 });
+  await expect(a.locator("li", { hasText: `wants to join “${TWICE_ALBUM}”` })).toContainText(
+    words("album.declined_earlier"),
+  );
+  await a.getByRole("button", { name: "Decline" }).click();
+
+  const twice = b.getByRole("dialog", { name: pattern("invite.didn_t_accept_your_request_twice") });
+  await expect(twice).toBeVisible({ timeout: 60_000 });
+  await expect(twice.getByRole("button")).toHaveCount(1);
+  await expect(twice.getByRole("button")).toHaveText(words("invite.close"));
+  await expect(b.getByRole("button", { name: words("invite.ask_again"), exact: true })).toHaveCount(
+    0,
+  );
+  await expect(twice.getByText(pattern("invite.you_can_ask_again"))).toHaveCount(0);
+  await expect(b.locator("img")).toHaveCount(0);
+
+  await twice.getByRole("button", { name: words("invite.close"), exact: true }).click();
+  await expect(twice).toHaveCount(0);
+  await expect(b.locator("img")).toHaveCount(0);
 });
 
 test("B asks by link, A turns off the links: B is told the link no longer works and sees nothing of the album; B asks with A's new link", async ({
