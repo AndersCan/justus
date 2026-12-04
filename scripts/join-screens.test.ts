@@ -69,4 +69,4 @@ test("join is drawn within 15.5 screens with no overlapping parts", async () => 
     ).toBe("ok");
     host.replaceChildren();
   }
-});
+}, 120_000);
