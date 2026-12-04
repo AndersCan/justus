@@ -12,18 +12,12 @@ const manifest: Record<string, string[]> = JSON.parse(
 );
 const machineFiles = [...new Set(Object.values(manifest).flat())];
 const joinFile = "apps/web/src/machines/sharing/join-request-machine.ts";
-const screen = { width: 632, height: 464 };
+const frame = { width: 632, height: 464 };
 const barScreens = 15.5;
-/** Machines that already draw overlapping parts on main, pinned to their count; a new overlap or a grown count fails. */
+/** Machines that already draw overlapping parts on main, pinned to their count. */
 const knownOverlaps: Record<string, string> = { people: "1" };
-/** The viewer's CSS sizes rem and em at 16px; happy-dom does not run that CSS. */
+/** The viewer sizes rem and em at 16px; happy-dom does not run that CSS. */
 const pixelsPerRem = 16;
-
-interface Drawing {
-  floor: number;
-  cap: number;
-  natural: { width: number; height: number };
-}
 
 interface StyleLength {
   style: string;
@@ -31,37 +25,26 @@ interface StyleLength {
 }
 
 function lengthIn(options: StyleLength): number {
-  const match = new RegExp(`--${options.name}:\\s*([\\d.]+)(rem|em|px)`).exec(options.style);
+  const match = new RegExp(`--${options.name}:\\s*([\\d.]+)(rem|em)`).exec(options.style);
   if (match === null) throw new Error(`no --${options.name} in the drawing's style`);
-  return Number(match[1]) * (match[2] === "px" ? 1 : pixelsPerRem);
+  return Number(match[1]) * pixelsPerRem;
 }
 
-function drawingOf(svg: SVGSVGElement): Drawing {
+/** Screens the drawing covers: its `clamp(floor, 100%, cap)` width against the frame, at its aspect ratio. */
+function screensOf(svg: SVGSVGElement): number {
   const style = svg.getAttribute("style") ?? "";
-  return {
-    floor: lengthIn({ style, name: "graph-floor" }),
-    cap: lengthIn({ style, name: "graph-cap" }),
-    natural: {
-      width: Number(svg.getAttribute("width")),
-      height: Number(svg.getAttribute("height")),
-    },
-  };
+  const floor = lengthIn({ style, name: "graph-floor" });
+  const cap = lengthIn({ style, name: "graph-cap" });
+  const width = Math.max(floor, Math.min(frame.width, cap));
+  const natural = Number(svg.getAttribute("width"));
+  const height = (width * Number(svg.getAttribute("height"))) / natural;
+  return Math.round(((width * height) / (frame.width * frame.height)) * 100) / 100;
 }
 
-/**
- * Screens the drawing covers: the viewer's `clamp(floor, 100%, cap)` width, with
- * the window as the 100%, at the drawing's own aspect ratio.
- */
-function screensOf(drawing: Drawing): number {
-  const width = Math.max(drawing.floor, Math.min(screen.width, drawing.cap));
-  const height = (width * drawing.natural.height) / drawing.natural.width;
-  return Math.round(((width * height) / (screen.width * screen.height)) * 100) / 100;
-}
-
-function mountHost(): HTMLDivElement {
+function mountHost(): HTMLElement {
   const host = document.createElement("div");
-  host.style.width = `${screen.width}px`;
-  host.style.height = `${screen.height}px`;
+  host.style.width = `${frame.width}px`;
+  host.style.height = `${frame.height}px`;
   document.body.append(host);
   return host;
 }
@@ -75,25 +58,24 @@ function drawnSvg(host: HTMLElement, machine: VizMachine): SVGSVGElement {
 }
 
 test("every manifest machine draws with no overlapping parts, bar the pinned ones", async () => {
-  const loaded = await Promise.all(
-    machineFiles.map((file) => inspectFile(join(root, file), { fuzz: false })),
-  );
   const host = mountHost();
   const found: Record<string, string> = {};
-  for (const machine of loaded.flatMap((file) => file.machines)) {
+  const files = await Promise.all(
+    machineFiles.map((file) => inspectFile(join(root, file), { fuzz: false })),
+  );
+  for (const machine of files.flatMap((file) => file.machines)) {
+    if (Object.hasOwn(found, machine.id)) throw new Error(`duplicate machine id ${machine.id}`);
     found[machine.id] = drawnSvg(host, machine).getAttribute("data-overlaps") ?? "none";
   }
-  const expected = Object.fromEntries(
-    Object.keys(found).map((id) => [id, knownOverlaps[id] ?? "none"]),
-  );
-  expect(found).toEqual(expected);
+  // A pin with no machine behind it fails too, since its key is missing from `found`.
+  const clear = Object.fromEntries(Object.keys(found).map((id) => [id, "none"]));
+  expect(found).toEqual({ ...clear, ...knownOverlaps });
 }, 120_000);
 
 test("join is drawn within 15.5 screens", async () => {
-  const loaded = await inspectFile(join(root, joinFile), { fuzz: false });
-  const [machine] = loaded.machines;
+  const [machine] = (await inspectFile(join(root, joinFile), { fuzz: false })).machines;
   if (machine === undefined) throw new Error(`${joinFile}: no machine`);
-  const screens = screensOf(drawingOf(drawnSvg(mountHost(), machine)));
+  const screens = screensOf(drawnSvg(mountHost(), machine));
   expect(screens > barScreens ? `${machine.id}: ${screens} screens, bar ${barScreens}` : "ok").toBe(
     "ok",
   );
