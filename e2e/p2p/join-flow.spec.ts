@@ -661,17 +661,16 @@ test("B asks by link, A declines twice, B reads it and has only Close", async ({
   const wantsToJoin = words("album.wants_to_join", { folderName: TWICE_ALBUM });
   await askToJoin(b, link, TWICE_ALBUM);
 
+  await expect(a.getByText(wantsToJoin)).toBeVisible({ timeout: 60_000 });
   await a.getByRole("button", { name: words("album.decline"), exact: true }).click();
 
   await expect(b.getByRole("button", { name: words("invite.ask_again"), exact: true })).toBeVisible(
     { timeout: 60_000 },
   );
   await b.getByRole("button", { name: words("invite.ask_again"), exact: true }).click();
-  await expect(a.getByText(wantsToJoin)).toBeVisible({
-    timeout: 60_000,
-  });
   await expect(a.getByRole("listitem").filter({ hasText: wantsToJoin })).toContainText(
     words("album.declined_earlier"),
+    { timeout: 60_000 },
   );
   await a.getByRole("button", { name: words("album.decline"), exact: true }).click();
 
@@ -686,7 +685,9 @@ test("B asks by link, A declines twice, B reads it and has only Close", async ({
 
   await twice.getByRole("button", { name: words("invite.close"), exact: true }).click();
   await expect(twice).toHaveCount(0);
-  await expect(b.getByRole("button", { name: `View ${PHOTO}` })).toHaveCount(0);
+  await expect(b.getByRole("button", { name: words("gallery.view", { name: PHOTO }) })).toHaveCount(
+    0,
+  );
 });
 
 test("B asks by link, A turns off the links: B is told the link no longer works and sees nothing of the album; B asks with A's new link", async ({
