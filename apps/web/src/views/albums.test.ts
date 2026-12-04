@@ -124,6 +124,25 @@ const rows = (host: HTMLElement) => [
 ];
 
 describe("albums list", () => {
+  test("a pending album's line is in the warning colour; an ordinary album's is muted", async () => {
+    const host = document.createElement("div");
+    render(albumsPanel(), host);
+    mock.folders.mockResolvedValue([
+      null,
+      {
+        folders: [{ ...album("a"), pending: true }, album("b")],
+        asks: [],
+        offers: [],
+        activeFolderId: "a",
+      },
+    ]);
+    folders.refresh();
+    await vi.waitFor(() => expect(rows(host)).toHaveLength(2));
+    const [pending, ordinary] = rows(host).map((row) => row.querySelector("span.text-xs"));
+    expect(pending?.classList.contains("text-warn-fg")).toBe(true);
+    expect(ordinary?.classList.contains("text-muted")).toBe(true);
+  });
+
   test("removing the middle album keeps the other rows, and adding one keeps every row", async () => {
     const host = document.createElement("div");
     render(albumsPanel(), host);
@@ -235,6 +254,18 @@ describe("pending asks", () => {
     expect(section?.querySelectorAll("li")).toHaveLength(1);
     section?.querySelector("button")?.click();
     await vi.waitFor(() => expect(joinActor.snapshot().path[0]).toBe("waitingForAdminToAccept"));
+  });
+
+  test("a waiting ask's line is in the warning colour; a turned-off ask's is muted", async () => {
+    const host = document.createElement("div");
+    render(pendingAsks(), host);
+    await load(["a"], [ask("waiting")]);
+    function line() {
+      return host.querySelector("section[aria-label='Waiting to join'] span.text-xs");
+    }
+    expect(line()?.classList.contains("text-warn-fg")).toBe(true);
+    await load(["a"], [ask("linkOff")]);
+    expect(line()?.classList.contains("text-muted")).toBe(true);
   });
 
   test("a turned-off ask is listed as 'Link no longer works', a declined one is not", async () => {

@@ -227,10 +227,9 @@ function albumRow(folder: FolderSummary) {
         >`
       : nothing;
   });
-  const photosHref = "/albums/" + folder.id;
-  const trailing = html`${waitingBadge}<a
+  const photos = html`<a
     class="ui-btn-ghost inline-flex shrink-0 items-center"
-    href=${photosHref}
+    href="/albums/${folder.id}"
     aria-label=${copy("albums.photos_in", { name: folder.name })}
     >${t("albums.photos")}</a
   >`;
@@ -241,10 +240,9 @@ function albumRow(folder: FolderSummary) {
     label: copy("albums.invite_members_of", { name: folder.name }),
     href: "/sharing/" + folder.id,
     chevron: true,
-    trailing,
+    trailing: html`${waitingBadge}${photos}`,
   });
-  const motionKey = "album:" + folder.id;
-  return html`<li data-motion-key=${motionKey}>${row}</li>`;
+  return html`<li data-motion-key=${"album:" + folder.id}>${row}</li>`;
 }
 
 /** The Archived section: only when something is archived; the count adds the Admin's waiting requests. */
@@ -265,40 +263,27 @@ function archivedSection(view: FoldersViewModel) {
         ${repeat(
           view.archived,
           (f) => f.id,
-          (f) => archivedRow(f, { requests: q.context.requests, settled: view.settled }),
+          (f) =>
+            html`<li data-motion-key=${"archived:" + f.id}>
+              ${listRow({
+                title: f.name,
+                subtitle: roleAndCount(f),
+                href: "/sharing/" + f.id,
+                trailing: html`${waitingChip(f, q.context.requests)}
+                  <button
+                    class="ui-btn-ghost shrink-0"
+                    aria-label=${copy("albums.restore", { name: f.name })}
+                    ?disabled=${!view.settled}
+                    @click=${() => folders.restore(f.id, f.name)}
+                  >
+                    ${t("albums.restore_2")}
+                  </button>`,
+              })}
+            </li>`,
         )}
       </ul>
     </details>`;
   });
-}
-
-interface ArchivedRowOptions {
-  requests: readonly { folderId: string }[];
-  settled: boolean;
-}
-
-function archivedRow(folder: FolderSummary, options: ArchivedRowOptions) {
-  const unsettled = !options.settled;
-  function restore() {
-    folders.restore(folder.id, folder.name);
-  }
-  const trailing = html`${waitingChip(folder, options.requests)}
-    <button
-      class="ui-btn-ghost shrink-0"
-      aria-label=${copy("albums.restore", { name: folder.name })}
-      ?disabled=${unsettled}
-      @click=${restore}
-    >
-      ${t("albums.restore_2")}
-    </button>`;
-  const row = listRow({
-    title: folder.name,
-    subtitle: roleAndCount(folder),
-    href: "/sharing/" + folder.id,
-    trailing,
-  });
-  const motionKey = "archived:" + folder.id;
-  return html`<li data-motion-key=${motionKey}>${row}</li>`;
 }
 
 /** "1 waiting" on an archived album's row, for the Admin only. */
@@ -392,15 +377,12 @@ function offerRow(offer: OfferSummary) {
         ? copy("albums.joining", { albumName: offer.albumName })
         : copy("albums.invited_you", { owner });
       const subtitle = html`${invitedText}${peopleRow}`;
-      function joinOffer() {
-        friendOffer.join(offer);
-      }
       const trailing = html`<span class="flex shrink-0 gap-2">
         <button
           class="ui-btn-primary"
           ?disabled=${joining}
           aria-label=${copy("albums.join", { albumName: offer.albumName })}
-          @click=${joinOffer}
+          @click=${() => friendOffer.join(offer)}
         >
           ${t("albums.join_2")}
         </button>
