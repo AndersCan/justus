@@ -117,7 +117,7 @@
     },
     {
       "name": "Ben is declined twice and can only close",
-      "end": "declinedTwiceByAdmin",
+      "end": "noInviteOpen",
       "steps": [
         {
           "kind": "event",
@@ -182,6 +182,11 @@
         {
           "kind": "event",
           "event": "screenChosen",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "dismissDecline",
           "payload": {}
         }
       ]

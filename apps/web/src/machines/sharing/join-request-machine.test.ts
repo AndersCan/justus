@@ -1329,8 +1329,9 @@ test("Ben is declined twice and can only close", async () => {
     await send("requestAnswered", { code: INVITE.code, answer: "declined" });
     await send("askAgain");
     await send("requestAnswered", { code: INVITE.code, answer: "declined" });
+    await send("dismissDecline");
   });
-  expect(actor.state.name).toBe("declinedTwiceByAdmin");
+  expect(actor.state.name).toBe("noInviteOpen");
 });
 
 test("Maya: reopens her ask while waiting", async () => {
