@@ -2,6 +2,7 @@
 import type { OfferSummary } from "@justus/core";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vite-plus/test";
 import { html, render } from "lit-html";
+import { listRow } from "#design/components/list-row.ts";
 import { folders, foldersActor } from "../machines/folders-machine";
 import { friends, friendsActor } from "../machines/friends-machine";
 import { friendOffer, friendOfferActor } from "../machines/sharing/friend-offer";
@@ -1518,5 +1519,41 @@ describe("primary button follows the invite box", () => {
     expect(scope.querySelector("[data-paste]")!.className).toContain("ui-btn-primary");
     join.closeWaiting();
     scope.remove();
+  });
+});
+
+describe("listRow branches the views do not reach", () => {
+  const trailing = html`<button type="button">Photos</button>`;
+  function mountRow(template: ReturnType<typeof listRow>): HTMLElement {
+    const host = document.createElement("div");
+    render(template, host);
+    return host;
+  }
+
+  test("with neither href nor onClick draws no link and keeps the trailing control", () => {
+    const host = mountRow(listRow({ title: "Summer", subtitle: "Yours", trailing }));
+    expect(host.querySelector("a")).toBeNull();
+    const buttons = host.querySelectorAll("button");
+    expect(buttons).toHaveLength(1);
+    expect(buttons[0]?.textContent).toBe("Photos");
+  });
+
+  test("with href, trailing and chevron keeps the link's label and the chevron beside the controls", () => {
+    const host = mountRow(
+      listRow({
+        title: "Summer",
+        subtitle: "Yours",
+        href: "#",
+        label: "Open Summer",
+        trailing,
+        chevron: true,
+      }),
+    );
+    expect({
+      link: host.querySelector("a")?.getAttribute("aria-label"),
+      linkText: host.querySelector("a")?.textContent,
+      controls: host.querySelector("button")?.textContent,
+      chevron: host.textContent?.includes("›"),
+    }).toEqual({ link: "Open Summer", linkText: "SummerYours", controls: "Photos", chevron: true });
   });
 });
