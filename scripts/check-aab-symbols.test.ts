@@ -48,15 +48,16 @@ function zip(entries: Record<string, string>): Buffer {
 }
 
 interface RunOptions {
-  entries: Record<string, string>;
-  mapping: string;
+  entries?: Record<string, string>;
+  archive?: Buffer;
+  mapping?: string;
 }
 
 // Runs the script in a fresh directory with relative paths, so messages are exact.
 function run(options: RunOptions) {
   const dir = mkdtempSync(join(tmpdir(), "aab-symbols-"));
-  writeFileSync(join(dir, "app.aab"), zip(options.entries));
-  writeFileSync(join(dir, "mapping.txt"), options.mapping);
+  writeFileSync(join(dir, "app.aab"), options.archive ?? zip(options.entries ?? {}));
+  if (options.mapping !== undefined) writeFileSync(join(dir, "mapping.txt"), options.mapping);
   return spawnSync("bash", [script, "app.aab", "mapping.txt"], { cwd: dir, encoding: "utf8" });
 }
 
@@ -79,6 +80,20 @@ test.skipIf(!hasUnzip)("fails when mapping.txt is empty", () => {
     status: 1,
     stderr: "mapping.txt missing or empty at mapping.txt: is minifyEnabled on?\n",
   });
+});
+
+test("fails when mapping.txt does not exist", () => {
+  const result = run({ entries: { [armSym]: "symbols" } });
+  expect({ status: result.status, stderr: result.stderr }).toEqual({
+    status: 1,
+    stderr: "mapping.txt missing or empty at mapping.txt: is minifyEnabled on?\n",
+  });
+});
+
+test.skipIf(!hasUnzip)("fails when the bundle is not a zip archive", () => {
+  const result = run({ archive: Buffer.from("not a zip"), mapping });
+  expect(result.status).not.toBe(0);
+  expect(result.stdout).toBe("");
 });
 
 test.skipIf(!hasUnzip)("fails when the bundle has no .sym files", () => {
