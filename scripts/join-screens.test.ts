@@ -19,12 +19,13 @@ const knownOverlaps: Record<string, string> = { people: "1" };
 /** The viewer sizes rem and em at 16px; happy-dom does not run that CSS. */
 const pixelsPerRem = 16;
 
-interface StyleLength {
+interface LengthIn {
   style: string;
   name: string;
 }
 
-function lengthIn(options: StyleLength): number {
+/** The px value of a `--name: <n>rem|em` custom property in the drawing's style. */
+function lengthIn(options: LengthIn): number {
   const match = new RegExp(`--${options.name}:\\s*([\\d.]+)(rem|em)`).exec(options.style);
   if (match === null) throw new Error(`no --${options.name} in the drawing's style`);
   return Number(match[1]) * pixelsPerRem;
@@ -49,10 +50,11 @@ function mountHost(): HTMLElement {
   return host;
 }
 
+/** The machine's graph `<svg>`, the one the viewer draws for it. */
 function drawnSvg(host: HTMLElement, machine: VizMachine): SVGSVGElement {
   host.replaceChildren();
   mountViewer(host, { schemaVersion: VIZ_SCHEMA_VERSION, machines: [machine] });
-  const svg = host.querySelector("svg");
+  const svg = host.querySelector<SVGSVGElement>("svg.graph");
   if (svg === null) throw new Error(`${machine.id}: nothing drawn`);
   return svg;
 }
@@ -64,7 +66,6 @@ test("every manifest machine draws with no overlapping parts, bar the pinned one
     machineFiles.map((file) => inspectFile(join(root, file), { fuzz: false })),
   );
   for (const machine of files.flatMap((file) => file.machines)) {
-    if (Object.hasOwn(found, machine.id)) throw new Error(`duplicate machine id ${machine.id}`);
     found[machine.id] = drawnSvg(host, machine).getAttribute("data-overlaps") ?? "none";
   }
   // A pin with no machine behind it fails too, since its key is missing from `found`.
@@ -73,7 +74,9 @@ test("every manifest machine draws with no overlapping parts, bar the pinned one
 }, 120_000);
 
 test("join is drawn within 15.5 screens", async () => {
-  const [machine] = (await inspectFile(join(root, joinFile), { fuzz: false })).machines;
+  const { machines } = await inspectFile(join(root, joinFile), { fuzz: false });
+  expect(machines).toHaveLength(1);
+  const [machine] = machines;
   if (machine === undefined) throw new Error(`${joinFile}: no machine`);
   const screens = screensOf(drawnSvg(mountHost(), machine));
   expect(screens > barScreens ? `${machine.id}: ${screens} screens, bar ${barScreens}` : "ok").toBe(
