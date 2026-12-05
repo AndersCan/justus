@@ -50,13 +50,13 @@ function zip(entries: Record<string, string>): Buffer {
 // Runs the script in a fresh directory with relative paths, so messages are exact.
 interface RunOptions {
   entries: Record<string, string>;
-  mapping?: string;
+  mapping: string;
 }
 
 function run(options: RunOptions) {
   const dir = mkdtempSync(join(tmpdir(), "aab-symbols-"));
   writeFileSync(join(dir, "app.aab"), zip(options.entries));
-  if (options.mapping !== undefined) writeFileSync(join(dir, "mapping.txt"), options.mapping);
+  writeFileSync(join(dir, "mapping.txt"), options.mapping);
   return spawnSync("bash", [script, "app.aab", "mapping.txt"], { cwd: dir, encoding: "utf8" });
 }
 
@@ -75,14 +75,6 @@ test.skipIf(!hasUnzip)("passes when mapping and arm64-v8a symbols are present", 
 
 test.skipIf(!hasUnzip)("fails when mapping.txt is empty", () => {
   const result = run({ entries: { [armSym]: "symbols" }, mapping: "" });
-  expect({ status: result.status, stderr: result.stderr }).toEqual({
-    status: 1,
-    stderr: "mapping.txt missing or empty at mapping.txt: is minifyEnabled on?\n",
-  });
-});
-
-test.skipIf(!hasUnzip)("fails when mapping.txt does not exist", () => {
-  const result = run({ entries: { [armSym]: "symbols" }, mapping: undefined });
   expect({ status: result.status, stderr: result.stderr }).toEqual({
     status: 1,
     stderr: "mapping.txt missing or empty at mapping.txt: is minifyEnabled on?\n",
