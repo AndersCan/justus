@@ -47,6 +47,7 @@ platform :android do
     readelf = Dir[File.join(ENV.fetch("ANDROID_HOME", ""), "ndk/*/toolchains/llvm/prebuilt/*/bin/llvm-readelf")].max
     readelf ||= "llvm-readelf"
     sh({ "READELF" => readelf }, File.expand_path("../../../scripts/check-aab-page-size.sh", __dir__), File.expand_path("../#{AAB}", __dir__))
+    sh(File.expand_path("../../../scripts/check-aab-symbols.sh", __dir__), File.expand_path("../#{AAB}", __dir__), File.expand_path("../#{MAPPING}", __dir__))
   end
 
   desc "Write the release note (the [user]: lines of the version's changelog) to changelogs/<code>.txt"
