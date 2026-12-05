@@ -1,3 +1,4 @@
+import { listRow } from "#design/components/list-row.ts";
 import { html, nothing } from "lit-html";
 import type { FolderSummary } from "@justus/core";
 import { watch } from "@mantaq/lit";
@@ -108,16 +109,12 @@ function appearanceSection() {
 }
 
 function helpSection() {
-  return html`<a
-    class="ui-card ui-focus flex items-center justify-between gap-3 p-5 hover:bg-subtle"
-    href=${pathFor("help")}
-  >
-    <span>
-      <span class="block text-sm font-medium text-fg">${t("settings.help")}</span>
-      <span class="mt-0.5 block text-xs text-muted">${t("settings.how_peer_to_peer_works")}</span>
-    </span>
-    <span class="text-muted" aria-hidden="true">›</span>
-  </a>`;
+  return listRow({
+    title: t("settings.help"),
+    subtitle: t("settings.how_peer_to_peer_works"),
+    href: pathFor("help"),
+    chevron: true,
+  });
 }
 
 interface RemoveFriendOptions {

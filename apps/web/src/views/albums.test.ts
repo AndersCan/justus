@@ -2,6 +2,7 @@
 import type { OfferSummary } from "@justus/core";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vite-plus/test";
 import { html, render } from "lit-html";
+import { listRow } from "#design/components/list-row.ts";
 import { folders, foldersActor } from "../machines/folders-machine";
 import { friends, friendsActor } from "../machines/friends-machine";
 import { friendOffer, friendOfferActor } from "../machines/sharing/friend-offer";
@@ -124,6 +125,39 @@ const rows = (host: HTMLElement) => [
 ];
 
 describe("albums list", () => {
+  test("a pending album's line is in the warning colour; an ordinary album's is muted", async () => {
+    const host = document.createElement("div");
+    render(albumsPanel(), host);
+    mock.folders.mockResolvedValue([
+      null,
+      {
+        folders: [{ ...album("a"), pending: true }, album("b")],
+        asks: [],
+        offers: [],
+        activeFolderId: "a",
+      },
+    ]);
+    folders.refresh();
+    await vi.waitFor(() => expect(rows(host)).toHaveLength(2));
+    const [pending, ordinary] = rows(host).map((row) => row.querySelector("span.text-xs"));
+    expect(pending?.classList.contains("text-warn-fg")).toBe(true);
+    expect(ordinary?.classList.contains("text-muted")).toBe(true);
+  });
+
+  test("an archived album's row opens its sharing page and offers Restore for that album", async () => {
+    const host = document.createElement("div");
+    render(albumsPanel(), host);
+    mock.folders.mockResolvedValue([
+      undefined,
+      { folders: [album("a")], archived: [album("z")], deleted: [], activeFolderId: "a" },
+    ]);
+    folders.refresh();
+    await foldersActor.settled();
+    await vi.waitFor(() => expect(host.querySelector('a[href="/sharing/z"]')).toBeTruthy());
+    const row = host.querySelector<HTMLAnchorElement>('a[href="/sharing/z"]')?.parentElement;
+    expect(row?.querySelector("button")?.getAttribute("aria-label")).toBe("Restore Album z");
+  });
+
   test("removing the middle album keeps the other rows, and adding one keeps every row", async () => {
     const host = document.createElement("div");
     render(albumsPanel(), host);
@@ -235,6 +269,18 @@ describe("pending asks", () => {
     expect(section?.querySelectorAll("li")).toHaveLength(1);
     section?.querySelector("button")?.click();
     await vi.waitFor(() => expect(joinActor.snapshot().path[0]).toBe("waitingForAdminToAccept"));
+  });
+
+  test("a waiting ask's line is in the warning colour; a turned-off ask's is muted", async () => {
+    const host = document.createElement("div");
+    render(pendingAsks(), host);
+    await load(["a"], [ask("waiting")]);
+    function line() {
+      return host.querySelector("section[aria-label='Waiting to join'] span.text-xs");
+    }
+    expect(line()?.classList.contains("text-warn-fg")).toBe(true);
+    await load(["a"], [ask("linkOff")]);
+    expect(line()?.classList.contains("text-muted")).toBe(true);
   });
 
   test("a turned-off ask is listed as 'Link no longer works', a declined one is not", async () => {
@@ -1462,5 +1508,40 @@ describe("primary button follows the invite box", () => {
     expect(scope.querySelector("[data-paste]")!.className).toContain("ui-btn-primary");
     join.closeWaiting();
     scope.remove();
+  });
+});
+
+describe("listRow with onClick and trailing", () => {
+  test("the title is the button and the trailing control sits beside it, not inside it", () => {
+    const host = document.createElement("div");
+    const taps: number[] = [];
+    function onClick() {
+      taps.push(1);
+    }
+    const trailing = html`<button type="button" data-photos>Photos</button>`;
+    render(listRow({ title: "Summer", subtitle: "Yours", onClick, trailing }), host);
+    const target = host.querySelector<HTMLButtonElement>("button:not([data-photos])");
+    const control = host.querySelector<HTMLButtonElement>("[data-photos]");
+    expect({
+      targetText: target?.textContent,
+      controlInsideTarget: target?.querySelector("[data-photos]") !== null,
+      controlCount: host.querySelectorAll("[data-photos]").length,
+    }).toEqual({ targetText: "SummerYours", controlInsideTarget: false, controlCount: 1 });
+    target?.click();
+    expect(taps).toHaveLength(1);
+    control?.click();
+    expect(taps).toHaveLength(1);
+  });
+});
+
+describe("listRow with neither href nor onClick", () => {
+  test("draws a plain div with no link or button", () => {
+    const host = document.createElement("div");
+    render(listRow({ title: "Summer", subtitle: "Yours" }), host);
+    expect({
+      div: host.querySelector("div > div")?.textContent,
+      links: host.querySelectorAll("a").length,
+      buttons: host.querySelectorAll("button").length,
+    }).toEqual({ div: "SummerYours", links: 0, buttons: 0 });
   });
 });
