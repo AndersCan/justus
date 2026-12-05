@@ -1523,37 +1523,26 @@ describe("primary button follows the invite box", () => {
 });
 
 describe("listRow branches the views do not reach", () => {
-  const trailing = html`<button type="button">Photos</button>`;
-  function mountRow(template: ReturnType<typeof listRow>): HTMLElement {
+  test("with onClick and trailing draws a button for the target beside the trailing controls", () => {
     const host = document.createElement("div");
-    render(template, host);
-    return host;
-  }
-
-  test("with neither href nor onClick draws no link and keeps the trailing control", () => {
-    const host = mountRow(listRow({ title: "Summer", subtitle: "Yours", trailing }));
-    expect(host.querySelector("a")).toBeNull();
-    const buttons = host.querySelectorAll("button");
-    expect(buttons).toHaveLength(1);
-    expect(buttons[0]?.textContent).toBe("Photos");
-  });
-
-  test("with href, trailing and chevron keeps the link's label and the chevron beside the controls", () => {
-    const host = mountRow(
+    const taps: string[] = [];
+    render(
       listRow({
         title: "Summer",
         subtitle: "Yours",
-        href: "#",
-        label: "Open Summer",
-        trailing,
-        chevron: true,
+        onClick: () => taps.push("tap"),
+        trailing: html`<button type="button">Photos</button>`,
       }),
+      host,
     );
+    const target = host.querySelector("button");
+    const controls = host.querySelectorAll("button");
+    target?.click();
     expect({
-      link: host.querySelector("a")?.getAttribute("aria-label"),
-      linkText: host.querySelector("a")?.textContent,
-      controls: host.querySelector("button")?.textContent,
-      chevron: host.textContent?.includes("›"),
-    }).toEqual({ link: "Open Summer", linkText: "SummerYours", controls: "Photos", chevron: true });
+      count: controls.length,
+      targetText: target?.textContent,
+      controlsText: controls[1]?.textContent,
+      taps,
+    }).toEqual({ count: 2, targetText: "SummerYours", controlsText: "Photos", taps: ["tap"] });
   });
 });
