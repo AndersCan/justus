@@ -2,4 +2,4 @@
 "@justus/android": patch
 ---
 
-[user]: A join link that stops working while Justus is checking it no longer leaves the screen stuck: the check keeps running and the screen stays as it is.
+[user]: Opening or pasting a link Justus cannot read while it is checking a join link no longer restarts that check: the screen stays as it is and the check keeps running.
