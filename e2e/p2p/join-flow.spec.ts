@@ -661,7 +661,9 @@ test("B asks by link, A declines twice, B reads it and has only Close", async ({
   const wantsToJoin = words("album.wants_to_join", { folderName: TWICE_ALBUM });
   await askToJoin(b, link, TWICE_ALBUM);
 
-  await expect(a.getByText(wantsToJoin)).toBeVisible({ timeout: 60_000 });
+  await expect(a.getByRole("listitem").filter({ hasText: wantsToJoin })).toBeVisible({
+    timeout: 60_000,
+  });
   await expect(
     b.getByRole("dialog", { name: pattern("invite.waiting_for_to_let_you_in") }),
   ).toBeVisible();
