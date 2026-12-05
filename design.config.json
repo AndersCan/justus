@@ -19,6 +19,8 @@
     "badge",
     "link",
     "list-row",
+    "card",
+    "section-heading",
     "photo-viewer"
   ]
 }

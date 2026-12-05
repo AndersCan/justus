@@ -736,7 +736,7 @@ export function waitingForAdmin() {
 export function pendingCard(status: SyncStatus | null) {
   const admin = ownerShown(knownAdminName(status), "start");
   return status?.folder?.pending
-    ? html`<div class="ui-card flex items-center gap-3 border-l-4 border-l-warn p-4" role="status">
+    ? html`<div class="ui-card-warning flex items-center gap-3 p-4" role="status">
         <span
           class="h-2 w-2 shrink-0 animate-pulse rounded-full bg-warn motion-reduce:animate-none"
         ></span>

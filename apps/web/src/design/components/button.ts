@@ -4,7 +4,7 @@
 import type { Example } from "../example.ts"
 import { html, type TemplateResult } from "lit-html"
 
-export type ButtonVariant = "primary" | "default" | "invisible" | "danger" | "link" | "inactive"
+export type ButtonVariant = "primary" | "default" | "invisible" | "danger" | "link" | "inactive" | "action"
 export type ButtonSize = "sm" | "md" | "lg"
 
 export type ButtonProps = {
@@ -28,6 +28,8 @@ const fills: Record<ButtonVariant, string> = {
   danger: "bg-danger-fg text-on-fill hover:opacity-90",
   link: "bg-transparent text-accent hover:underline",
   inactive: "bg-surface text-muted border border-solid border-line opacity-60 cursor-not-allowed",
+  // Not Primer: the one add button per screen (color.action). No hover.
+  action: "bg-action text-on-action",
 }
 
 // Primer sizes small, medium, large. min-h, not h: apps put these classes on buttons with two-line labels.
