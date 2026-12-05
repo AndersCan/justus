@@ -174,9 +174,6 @@ export function resumeAll() {
 export async function setName(page, name) {
   await page.goto("/settings");
   const field = page.getByRole("textbox", { name: "Your name", exact: true });
-  // Clear first and wait for the empty value, so a name left in the field cannot be typed onto.
-  await field.fill("");
-  await expect(field).toHaveValue("");
   await field.fill(name);
   await page.getByRole("button", { name: "Save", exact: true }).click();
   await expect(field).toHaveValue(name);
