@@ -1522,27 +1522,14 @@ describe("primary button follows the invite box", () => {
   });
 });
 
-describe("listRow branches the views do not reach", () => {
-  test("with onClick and trailing draws a button for the target beside the trailing controls", () => {
+describe("listRow with neither href nor onClick", () => {
+  test("draws a plain div with no link or button", () => {
     const host = document.createElement("div");
-    const taps: string[] = [];
-    render(
-      listRow({
-        title: "Summer",
-        subtitle: "Yours",
-        onClick: () => taps.push("tap"),
-        trailing: html`<button type="button">Photos</button>`,
-      }),
-      host,
-    );
-    const target = host.querySelector("button");
-    const controls = host.querySelectorAll("button");
-    target?.click();
+    render(listRow({ title: "Summer", subtitle: "Yours" }), host);
     expect({
-      count: controls.length,
-      targetText: target?.textContent,
-      controlsText: controls[1]?.textContent,
-      taps,
-    }).toEqual({ count: 2, targetText: "SummerYours", controlsText: "Photos", taps: ["tap"] });
+      div: host.querySelector("div > div")?.textContent,
+      links: host.querySelectorAll("a").length,
+      buttons: host.querySelectorAll("button").length,
+    }).toEqual({ div: "SummerYours", links: 0, buttons: 0 });
   });
 });
