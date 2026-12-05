@@ -31,3 +31,13 @@ test("Settings page: tapping a friend opens the sheet with the words", async () 
     expect(host.querySelector("[data-friend-words]")?.textContent).toBe("early steel produce clap"),
   );
 });
+
+test("Settings: the Help row links to the help page and shows a chevron", async () => {
+  const { settingsView } = await import("./settings");
+  const { friendsActor } = await import("../machines/friends-machine");
+  await friendsActor.settled();
+  const host = document.createElement("div");
+  render(settingsView(), host);
+  await vi.waitFor(() => expect(host.querySelector("a[href='/help']")).not.toBeNull());
+  expect(host.querySelector("a[href='/help']")?.textContent).toContain("›");
+});
