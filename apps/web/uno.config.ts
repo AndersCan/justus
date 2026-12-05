@@ -8,6 +8,8 @@ import { radioCardsItemClass } from "#design/components/radio-cards.ts";
 import { badgeClass } from "#design/components/badge.ts";
 import { linkClass } from "#design/components/link.ts";
 import { buttonClass } from "#design/components/button.ts";
+import { cardClass } from "#design/components/card.ts";
+import { sectionHeadingClass } from "#design/components/section-heading.ts";
 import { inputClass } from "#design/components/input.ts";
 import { sheetClass, sheetScrimClass } from "#design/components/sheet.ts";
 import { tabBadgeClass } from "#design/components/tab-badge.ts";
@@ -33,13 +35,14 @@ export default defineConfig({
   },
   theme: designTheme,
   shortcuts: {
-    "ui-card": "rounded-2xl bg-surface ring-1 ring-line",
+    "ui-card": cardClass(),
+    "ui-card-warning": cardClass({ tone: "warning" }),
     "ui-focus":
       "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/50 focus-visible:ring-offset-0",
-    "ui-btn":
-      "ui-focus inline-flex min-h-11 items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-medium transition active:scale-[.98] disabled:pointer-events-none disabled:opacity-50",
     "ui-btn-primary": buttonClass({ variant: "primary" }),
     "ui-btn-ghost": buttonClass({ variant: "default" }),
+    // The one add button per screen: design's coral action fill.
+    "ui-btn-action": buttonClass({ variant: "action" }),
     "ui-input": inputClass(),
     // The bottom padding clears the iPhone home bar; placing the sheet is app code.
     // A sheet is a <dialog> filling the screen; its panel sits at the bottom on phones, centred from sm.
@@ -80,6 +83,6 @@ export default defineConfig({
     "ui-chip-on": badgeClass({ variant: "soft", tone: "accent", size: "md", radius: "full" }),
     // A link standing alone gets the 44px tap height; that is app layout.
     "ui-link": `${linkClass({ size: "md", weight: "bold", underline: "always" })} inline-flex min-h-11 items-center`,
-    "ui-label": "text-xs font-semibold uppercase tracking-wider text-muted",
+    "ui-label": sectionHeadingClass(),
   },
 });

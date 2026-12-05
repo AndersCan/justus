@@ -976,7 +976,7 @@ function requestsSection(vm: PeopleVm, id: string, reqVm: ReturnType<typeof requ
         })
       : nothing;
   return html`<section
-    class="ui-card border-l-4 border-l-warn p-5"
+    class="ui-card-warning p-5"
     data-motion-key="section:requests"
   >
     <h2 class="ui-label mb-3">${t("album.asking_to_join")}</h2>
@@ -1324,7 +1324,7 @@ function addPhotosButton(id: string) {
   return html`${pickerInput(id, after)}${watch(galleryActor, (g) => {
     const vm = galleryViewModel(g, null);
     return html`<button
-      class="ui-btn bg-action text-on-action"
+      class="ui-btn-action"
       ?disabled=${!vm.settled}
       @click=${() => void startAdd(id, "library", after)}
     >

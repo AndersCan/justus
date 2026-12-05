@@ -207,11 +207,13 @@ a{color:inherit;text-decoration:inherit}
 .whitespace-nowrap{white-space:nowrap;}
 .border{border-width:1px;}
 .border-2{border-width:2px;}
+.border-l-4{border-left-width:4px;}
 .border-current{border-color:currentColor;}
 .border-danger\/40{border-color:rgb(var(--danger) / 0.4);}
 .border-line{--un-border-opacity:1;border-color:rgb(var(--line) / var(--un-border-opacity));}
 .border-muted{--un-border-opacity:1;border-color:rgb(var(--muted) / var(--un-border-opacity));}
 .focus\:border-accent:focus{--un-border-opacity:1;border-color:rgb(var(--accent) / var(--un-border-opacity));}
+.border-l-warn{--un-border-opacity:1;--un-border-left-opacity:var(--un-border-opacity);border-left-color:rgb(var(--warn) / var(--un-border-left-opacity));}
 .border-t-transparent{border-top-color:transparent;}
 .rounded{border-radius:0.25rem;}
 .rounded-control,
@@ -228,6 +230,7 @@ a{color:inherit;text-decoration:inherit}
 .bg-accent-soft{--un-bg-opacity:1;background-color:rgb(var(--accent-soft) / var(--un-bg-opacity));}
 .bg-accent-strong{--un-bg-opacity:1;background-color:rgb(var(--accent-strong) / var(--un-bg-opacity));}
 .bg-accent\/10{background-color:rgb(var(--accent) / 0.1);}
+.bg-action{--un-bg-opacity:1;background-color:rgb(var(--action) / var(--un-bg-opacity));}
 .bg-black{--un-bg-opacity:1;background-color:rgb(0 0 0 / var(--un-bg-opacity));}
 .bg-black\/40{background-color:rgb(0 0 0 / 0.4);}
 .bg-canvas\/90{background-color:rgb(var(--canvas) / 0.9);}
@@ -286,6 +289,7 @@ a{color:inherit;text-decoration:inherit}
 .text-danger-fg{--un-text-opacity:1;color:rgb(var(--danger-fg) / var(--un-text-opacity));}
 .text-fg{--un-text-opacity:1;color:rgb(var(--fg) / var(--un-text-opacity));}
 .text-muted{--un-text-opacity:1;color:rgb(var(--muted) / var(--un-text-opacity));}
+.text-on-action{--un-text-opacity:1;color:rgb(var(--on-action) / var(--un-text-opacity));}
 .text-on-fill{--un-text-opacity:1;color:rgb(var(--on-fill) / var(--un-text-opacity));}
 .text-transparent{color:transparent;}
 .text-warn-fg{--un-text-opacity:1;color:rgb(var(--warn-fg) / var(--un-text-opacity));}
@@ -298,6 +302,8 @@ a{color:inherit;text-decoration:inherit}
 .font-medium{font-weight:500;}
 .font-normal{font-weight:400;}
 .leading-4{line-height:1rem;}
+.tracking-wider{letter-spacing:0.05em;}
+.uppercase{text-transform:uppercase;}
 .underline{text-decoration-line:underline;}
 .hover\:underline:hover{text-decoration-line:underline;}
 .underline-offset-2{text-underline-offset:2px;}

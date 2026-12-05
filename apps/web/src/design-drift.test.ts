@@ -13,17 +13,14 @@ type Element = { tag: string; line: number; tokens: string[] };
 
 /** Shortcuts in uno.config.ts that justus draws itself, with what design lacks. */
 const APP_SHORTCUTS: Record<string, string> = {
-  "ui-card": "app card surface; design has no card",
   "ui-focus": "focus ring for controls design does not draw yet",
-  "ui-btn": "base of the coral add button; design has no action button yet",
-  "ui-label": "section label text, not a component",
 };
 
 /** Hand-drawn controls that stay until design has the component, counted per file. */
 const KNOWN_HAND_DRAWN: Record<string, { count: number; what: string }> = {
   "views/album.ts": {
-    count: 2,
-    what: "show/hide key toggle, coral add button",
+    count: 1,
+    what: "show/hide key toggle",
   },
   "views/gallery.ts": {
     count: 3,
@@ -385,10 +382,7 @@ describe("design drift", () => {
     );
     expect(appShortcutProblems(shortcuts)).toEqual([
       "uno.config.ts shortcut ui-chip is drawn in justus, not design. Build it in AndersCan/design, sync it, and call its class function here; or add ui-chip to APP_SHORTCUTS with what design lacks.",
-      "APP_SHORTCUTS lists ui-card, which is no longer a local shortcut: remove it.",
       "APP_SHORTCUTS lists ui-focus, which is no longer a local shortcut: remove it.",
-      "APP_SHORTCUTS lists ui-btn, which is no longer a local shortcut: remove it.",
-      "APP_SHORTCUTS lists ui-label, which is no longer a local shortcut: remove it.",
     ]);
   });
 
