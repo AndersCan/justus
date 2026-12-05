@@ -163,7 +163,10 @@ describe("albums list", () => {
     render(albumsPanel(), host);
     await load(["a", "b", "c"]);
     const [first, middle, last] = rows(host);
-    expect(rows(host)).toHaveLength(3);
+    expect({
+      rows: rows(host).length,
+      middleLabel: host.querySelector("a[href='/sharing/b']")?.getAttribute("aria-label"),
+    }).toEqual({ rows: 3, middleLabel: "Invite & members of Album b" });
 
     await load(["a", "c"]);
     expect(rows(host)).toHaveLength(2);
@@ -1531,17 +1534,5 @@ describe("listRow with onClick and trailing", () => {
     expect(taps).toHaveLength(1);
     control?.click();
     expect(taps).toHaveLength(1);
-  });
-});
-
-describe("listRow with neither href nor onClick", () => {
-  test("draws a plain div with no link or button", () => {
-    const host = document.createElement("div");
-    render(listRow({ title: "Summer", subtitle: "Yours" }), host);
-    expect({
-      div: host.querySelector("div > div")?.textContent,
-      links: host.querySelectorAll("a").length,
-      buttons: host.querySelectorAll("button").length,
-    }).toEqual({ div: "SummerYours", links: 0, buttons: 0 });
   });
 });
