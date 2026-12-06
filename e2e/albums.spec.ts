@@ -32,15 +32,16 @@ test("a new album made in Sharing opens its invite page; All shows every photo; 
   ).trim();
 
   await page.getByLabel(copyText("albums.album_name")).fill("Trip 2026");
-  await page.evaluate(() => {
+  const fallback = copyText("album.this_album_isn_t_showing");
+  await page.evaluate((text) => {
     const w = window as any;
     w.__sawFallback = false;
     new MutationObserver(() => {
-      if (document.body.innerText.includes("This album isn't showing right now")) {
+      if (document.body.innerText.includes(text)) {
         w.__sawFallback = true;
       }
     }).observe(document.body, { subtree: true, childList: true, characterData: true });
-  });
+  }, fallback);
   await page.getByRole("button", { name: copyText("albums.create_album") }).click();
 
   await expect(page).toHaveURL(/\/sharing\/[^/]+$/, { timeout: 20_000 });
@@ -121,7 +122,8 @@ test("New album is a real dialog: focus stays inside, a drag out keeps it, Escap
   }
 
   await sheet.getByLabel(copyText("albums.album_name")).fill("Ga");
-  const field = (await sheet.getByLabel(copyText("albums.album_name")).boundingBox())!;
+  const field = await sheet.getByLabel(copyText("albums.album_name")).boundingBox();
+  if (field === null) throw new Error("the album name field has no box");
   await page.mouse.move(field.x + 10, field.y + 10);
   await page.mouse.down();
   await page.mouse.move(5, 5);
