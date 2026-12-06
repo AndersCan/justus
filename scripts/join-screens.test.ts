@@ -31,14 +31,27 @@ function lengthIn(options: LengthIn): number {
   return Number(match[1]) * pixelsPerRem;
 }
 
+interface PositiveAttr {
+  svg: SVGSVGElement;
+  name: string;
+}
+
+/** A positive number from an attribute; a missing or bad one throws rather than passing as NaN. */
+function positiveAttr(options: PositiveAttr): number {
+  const raw = options.svg.getAttribute(options.name);
+  const number = Number(raw);
+  if (!(number > 0)) throw new Error(`svg ${options.name} is not a positive number: ${raw}`);
+  return number;
+}
+
 /** Screens the drawing covers: its `clamp(floor, 100%, cap)` width against the frame, at its aspect ratio. */
 function screensOf(svg: SVGSVGElement): number {
   const style = svg.getAttribute("style") ?? "";
   const floor = lengthIn({ style, name: "graph-floor" });
   const cap = lengthIn({ style, name: "graph-cap" });
   const width = Math.max(floor, Math.min(frame.width, cap));
-  const natural = Number(svg.getAttribute("width"));
-  const height = (width * Number(svg.getAttribute("height"))) / natural;
+  const height =
+    (width * positiveAttr({ svg, name: "height" })) / positiveAttr({ svg, name: "width" });
   return Math.round(((width * height) / (frame.width * frame.height)) * 100) / 100;
 }
 
@@ -85,7 +98,5 @@ test("join is drawn within 15.5 screens", async () => {
   const [machine] = machines;
   if (machine === undefined) throw new Error(`${joinFile}: no machine`);
   const screens = screensOf(drawnSvg(mountHost(), machine));
-  expect(screens > barScreens ? `${machine.id}: ${screens} screens, bar ${barScreens}` : "ok").toBe(
-    "ok",
-  );
+  expect(screens, `${machine.id}: screens`).toBeLessThanOrEqual(barScreens);
 }, 120_000);
