@@ -1,17 +1,30 @@
 import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
-import { resolve } from "node:path";
+import { isCatalogue, isEditRequest, isEditsFile, isRecord, EDITS_VERSION } from "./is-copy-edits";
+import type { Catalogue, EditsFile } from "./is-copy-edits";
 import type { Plugin } from "vite";
+import { resolve } from "node:path";
 
 /**
  * Dev-only: saved copy edits (`.copy-edits.json` at the repo root) are written
- * by Alt+E edit mode and shown on the next load. Active only on `pnpm dev:copy`
- * (`VITE_COPY_EDIT=1`), never in a build.
+ * by Alt+E edit mode and shown on the next load. Added to the dev server only
+ * when `pnpm dev:copy` sets `VITE_COPY_EDIT=1`, never in a build.
  */
-export const EDITS_VERSION = 1;
+export { EDITS_VERSION };
+export type { Catalogue, EditsFile };
 
-export type EditsFile = { version: 1; edits: Record<string, { old: string; new: string }> };
+export type Either<Failure, Success> = { left: Failure } | { right: Success };
 
-type Catalogue = Record<string, { text: string }>;
+export function left<Failure>(failure: Failure): { left: Failure } {
+  return { left: failure };
+}
+
+export function right<Success>(success: Success): { right: Success } {
+  return { right: success };
+}
+
+const MAX_LENGTH = 500;
+const DEFAULT_EDITS_FILE = ".copy-edits.json";
+const EN_PATH_SUFFIX = "/src/copy/en.json";
 
 export interface RecordEditOptions {
   ids: string[];
@@ -19,101 +32,163 @@ export interface RecordEditOptions {
   catalogue: Catalogue;
 }
 
-const MAX_LENGTH = 500;
+export interface CopyEditsOptions {
+  /** Repo-relative (or absolute) path of the saved-edits file. Undefined means the default. */
+  editsFile: string | undefined;
+}
+
+export interface EditsRequest {
+  method: string | undefined;
+  body: string;
+  editsPath: string;
+  enPath: string;
+}
+
+export interface EditsAnswer {
+  status: number;
+  body: string;
+}
+
+function parseJson(raw: string): Either<string, unknown> {
+  try {
+    return right(JSON.parse(raw));
+  } catch {
+    return left("The file is not valid JSON");
+  }
+}
+
+function emptyEdits(): EditsFile {
+  return { version: EDITS_VERSION, edits: {} };
+}
 
 /** An empty file when `raw` is undefined; refuses a file written by another version. */
-export function readEdits(raw: string | undefined): EditsFile {
-  if (raw === undefined) return { version: EDITS_VERSION, edits: {} };
-  const parsed = JSON.parse(raw) as { version?: unknown; edits?: EditsFile["edits"] };
-  if (parsed.version !== EDITS_VERSION) {
-    throw new Error(`Unknown .copy-edits.json version ${String(parsed.version)}: update justus`);
+export function readEdits(raw: string | undefined): Either<string, EditsFile> {
+  if (raw === undefined) return right(emptyEdits());
+  const parsed = parseJson(raw);
+  if ("left" in parsed) return parsed;
+  if (isEditsFile(parsed.right)) return right(parsed.right);
+  const version = isRecord(parsed.right) ? parsed.right.version : undefined;
+  if (isRecord(parsed.right) && version !== EDITS_VERSION) {
+    return left(`Unknown .copy-edits.json version ${String(version)}: update justus`);
   }
-  return { version: EDITS_VERSION, edits: parsed.edits ?? {} };
+  return left(".copy-edits.json is not a copy-edits file");
+}
+
+/** Reads the saved-edits file at `path`; a missing file is an empty one. */
+export function readEditsFile(path: string): Either<string, EditsFile> {
+  return readEdits(existsSync(path) ? readFileSync(path, "utf8") : undefined);
+}
+
+function textProblem(text: string): string | undefined {
+  if (text === "") return "Text is empty";
+  if (text.length > MAX_LENGTH) return `Text is longer than ${MAX_LENGTH} characters`;
+  if (/[{}]/.test(text)) return "Text has a brace; placeholders cannot be edited";
+  return undefined;
 }
 
 /** Returns the file with `text` saved under each id. Reverting to the original text removes the id. */
-export function recordEdit(file: EditsFile, options: RecordEditOptions): EditsFile {
-  const { ids, text, catalogue } = options;
-  const trimmed = text.trim();
-  if (trimmed === "") throw new Error("Text is empty");
-  if (trimmed.length > MAX_LENGTH) throw new Error(`Text is longer than ${MAX_LENGTH} characters`);
-  if (/[{}]/.test(trimmed)) throw new Error("Text has a brace; placeholders cannot be edited");
+export function recordEdit(file: EditsFile, options: RecordEditOptions): Either<string, EditsFile> {
+  const { ids, catalogue } = options;
+  const text = options.text.trim();
+  const problem = textProblem(text);
+  if (problem !== undefined) return left(problem);
   const edits = { ...file.edits };
   for (const id of ids) {
-    const entry = catalogue[id];
-    if (!entry) throw new Error(`Unknown copy id: ${id}`);
+    const entry = Object.hasOwn(catalogue, id) ? catalogue[id] : undefined;
+    if (entry === undefined) return left(`Unknown copy id: ${id}`);
     const old = edits[id]?.old ?? entry.text;
-    if (trimmed === old) delete edits[id];
-    else edits[id] = { old, new: trimmed };
+    if (text === old) delete edits[id];
+    else edits[id] = { old, new: text };
   }
-  return { version: EDITS_VERSION, edits };
+  return right({ version: EDITS_VERSION, edits });
 }
 
 /** The catalogue with each saved text put in place of the one in en.json. */
 export function applyEdits(catalogue: Catalogue, file: EditsFile): Catalogue {
   const next: Catalogue = { ...catalogue };
   for (const [id, edit] of Object.entries(file.edits)) {
-    if (next[id]) next[id] = { ...next[id], text: edit.new };
+    const entry = Object.hasOwn(next, id) ? next[id] : undefined;
+    if (entry !== undefined) next[id] = { ...entry, text: edit.new };
   }
   return next;
 }
 
-export function copyEditsPlugin(): Plugin {
-  let root = "";
-  let editsPath = "";
-  const enPath = () => resolve(root, "src/copy/en.json");
-  const loadEdits = (): EditsFile =>
-    readEdits(existsSync(editsPath) ? readFileSync(editsPath, "utf8") : undefined);
-  const loadCatalogue = (): Catalogue => JSON.parse(readFileSync(enPath(), "utf8")) as Catalogue;
+function readCatalogue(enPath: string): Either<string, Catalogue> {
+  const parsed = parseJson(readFileSync(enPath, "utf8"));
+  if ("left" in parsed) return parsed;
+  if (isCatalogue(parsed.right)) return right(parsed.right);
+  return left("en.json is not a copy catalogue");
+}
 
+function json(status: number, value: unknown): EditsAnswer {
+  return { status, body: JSON.stringify(value) };
+}
+
+function saveEdit(request: EditsRequest): EditsAnswer {
+  const parsed = parseJson(request.body);
+  if ("left" in parsed) return json(400, { error: parsed.left });
+  if (!isEditRequest(parsed.right)) return json(400, { error: "Bad request: expected { ids, text }" });
+  const loaded = readEditsFile(request.editsPath);
+  if ("left" in loaded) return json(400, { error: loaded.left });
+  const catalogue = readCatalogue(request.enPath);
+  if ("left" in catalogue) return json(400, { error: catalogue.left });
+  const next = recordEdit(loaded.right, { ids: parsed.right.ids, text: parsed.right.text, catalogue: catalogue.right });
+  if ("left" in next) return json(400, { error: next.left });
+  try {
+    const temporaryPath = `${request.editsPath}.tmp`;
+    writeFileSync(temporaryPath, `${JSON.stringify(next.right, null, 2)}\n`);
+    renameSync(temporaryPath, request.editsPath);
+  } catch (error: unknown) {
+    return json(500, { error: String(error) });
+  }
+  return json(200, {});
+}
+
+/** Answers one request to `/__copy-edits`: GET reads the saved edits, POST saves one edit. */
+export function answerEditsRequest(request: EditsRequest): EditsAnswer {
+  if (request.method === "GET") {
+    const loaded = readEditsFile(request.editsPath);
+    return "left" in loaded ? json(500, { error: loaded.left }) : json(200, loaded.right);
+  }
+  if (request.method !== "POST") return { status: 405, body: "" };
+  return saveEdit(request);
+}
+
+export function copyEditsPlugin(options: CopyEditsOptions): Plugin {
+  let editsPath = "";
+  let enPath = "";
   return {
     name: "justus-copy-edits",
     enforce: "pre",
-    apply: (_config, env) => env.command === "serve" && process.env.VITE_COPY_EDIT === "1",
+    apply: "serve",
     configResolved(config) {
-      root = config.root;
-      // The repo root is two levels up from apps/web; a relative override is taken from there too.
-      const override = process.env.JUSTUS_COPY_EDITS_FILE;
-      editsPath = resolve(root, "../..", override ?? ".copy-edits.json");
+      // The repo root is two levels up from apps/web.
+      const repoRoot = resolve(config.root, "../..");
+      editsPath = resolve(repoRoot, options.editsFile ?? DEFAULT_EDITS_FILE);
+      enPath = resolve(config.root, "src/copy/en.json");
     },
     configureServer(server) {
-      server.middlewares.use("/__copy-edits", (req, res) => {
-        if (req.method === "GET") {
-          res.setHeader("content-type", "application/json");
-          res.end(JSON.stringify(loadEdits()));
-          return;
-        }
-        if (req.method !== "POST") {
-          res.statusCode = 405;
-          res.end();
-          return;
-        }
+      server.middlewares.use("/__copy-edits", (request, response) => {
         let body = "";
-        req.on("data", (chunk: Buffer) => {
+        request.on("data", (chunk: Buffer) => {
           body += chunk.toString();
         });
-        req.on("end", () => {
-          res.setHeader("content-type", "application/json");
-          try {
-            const { ids, text } = JSON.parse(body) as { ids: string[]; text: string };
-            if (!Array.isArray(ids) || typeof text !== "string") throw new Error("Bad request");
-            const next = recordEdit(loadEdits(), { ids, text, catalogue: loadCatalogue() });
-            const tmp = `${editsPath}.tmp`;
-            writeFileSync(tmp, `${JSON.stringify(next, null, 2)}\n`);
-            renameSync(tmp, editsPath);
-            res.end("{}");
-          } catch (error) {
-            res.statusCode = 400;
-            res.end(JSON.stringify({ error: error instanceof Error ? error.message : String(error) }));
-          }
+        request.on("end", () => {
+          const answer = answerEditsRequest({ method: request.method, body, editsPath, enPath });
+          response.statusCode = answer.status;
+          response.setHeader("content-type", "application/json");
+          response.end(answer.body);
         });
       });
     },
-    transform(code, id) {
-      if (!id.endsWith("/src/copy/en.json")) return null;
-      const edited = applyEdits(JSON.parse(code) as Catalogue, loadEdits());
-      // No addWatchFile: the page must not reload on save.
-      return { code: JSON.stringify(edited), map: null };
+    // A load hook, not transform: it takes one argument, and no file watch is added,
+    // so the page does not reload on save.
+    load(id: string) {
+      if (!id.endsWith(EN_PATH_SUFFIX)) return undefined;
+      const catalogue = readCatalogue(enPath);
+      const edits = readEditsFile(editsPath);
+      if ("left" in catalogue || "left" in edits) return undefined;
+      return { code: JSON.stringify(applyEdits(catalogue.right, edits.right)) };
     },
   };
 }
