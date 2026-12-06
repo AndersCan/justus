@@ -6,7 +6,7 @@ import {
   isEditRequest,
   isEditsFile,
   isRecord,
-} from "./is-copy-edits";
+} from "./is-copy-edits.ts";
 import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import type { Plugin } from "vite";
 import { resolve } from "node:path";
@@ -73,9 +73,10 @@ export function readEdits(raw: string | undefined): Either<string, EditsFile> {
   if (raw === undefined) return right(emptyEdits());
   const parsed = parseJson(raw);
   if ("left" in parsed) return parsed;
-  if (isEditsFile(parsed.right)) return right(parsed.right);
-  const version = isRecord(parsed.right) ? parsed.right.version : undefined;
-  if (isRecord(parsed.right) && version !== EDITS_VERSION) {
+  const parsedJson = parsed.right;
+  if (isEditsFile(parsedJson)) return right(parsedJson);
+  const version = isRecord(parsedJson) ? parsedJson.version : undefined;
+  if (isRecord(parsedJson) && version !== EDITS_VERSION) {
     return left(`Unknown .copy-edits.json version ${String(version)}: update justus`);
   }
   return left(".copy-edits.json is not a copy-edits file");
@@ -139,7 +140,8 @@ function json(options: JsonOptions): EditsAnswer {
 function saveEdit(request: EditsRequest): EditsAnswer {
   const parsed = parseJson(request.body);
   if ("left" in parsed) return json({ status: 400, value: { error: parsed.left } });
-  if (!isEditRequest(parsed.right)) {
+  const editRequestJson = parsed.right;
+  if (!isEditRequest(editRequestJson)) {
     return json({ status: 400, value: { error: "Bad request: expected { ids, text }" } });
   }
   const loaded = readEditsFile(request.editsPath);
@@ -147,8 +149,8 @@ function saveEdit(request: EditsRequest): EditsAnswer {
   const catalogue = readCatalogue(request.enPath);
   if ("left" in catalogue) return json({ status: 400, value: { error: catalogue.left } });
   const next = recordEdit(loaded.right, {
-    ids: parsed.right.ids,
-    text: parsed.right.text,
+    ids: editRequestJson.ids,
+    text: editRequestJson.text,
     catalogue: catalogue.right,
   });
   if ("left" in next) return json({ status: 400, value: { error: next.left } });
@@ -174,7 +176,13 @@ export function answerEditsRequest(request: EditsRequest): EditsAnswer {
   return saveEdit(request);
 }
 
-export function copyEditsPlugin(options: CopyEditsOptions): Plugin {
+/** The plugin with the two hooks the tests call, typed as they are used. */
+export interface EditsPlugin extends Plugin {
+  configResolved: (config: { root: string }) => void;
+  load: (id: string) => { code: string } | undefined;
+}
+
+export function copyEditsPlugin(options: CopyEditsOptions): EditsPlugin {
   let editsPath = "";
   let enPath = "";
   return {

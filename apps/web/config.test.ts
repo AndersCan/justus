@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vite-plus/test";
-import { parseCopyEditConfig } from "./config";
+import { parseCopyEditConfig } from "./config.ts";
 
 describe("parseCopyEditConfig", () => {
   it("is enabled only for VITE_COPY_EDIT=1", () => {

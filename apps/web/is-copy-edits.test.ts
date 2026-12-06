@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vite-plus/test";
-import { isCatalogue, isEditRequest, isEditsFile, isRecord } from "./is-copy-edits";
+import { isCatalogue, isEditRequest, isEditsFile, isRecord } from "./is-copy-edits.ts";
 
 describe("isRecord", () => {
   it("accepts objects and refuses primitives and arrays", () => {

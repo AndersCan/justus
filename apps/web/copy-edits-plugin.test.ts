@@ -1,15 +1,16 @@
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vite-plus/test";
 import {
-  applyEdits,
   answerEditsRequest,
+  applyEdits,
   copyEditsPlugin,
   type EditsFile,
+  type EditsPlugin,
   readEdits,
   recordEdit,
-} from "./copy-edits-plugin";
+} from "./copy-edits-plugin.ts";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { tmpdir } from "node:os";
 
 const catalogue = {
   a: { text: "Skip" },
@@ -131,21 +132,13 @@ afterEach(() => {
 });
 
 /** The plugin's hooks, which Vite calls with a config object. */
-interface TestPlugin {
-  name: string;
-  enforce: string;
-  apply: string;
-  configResolved: (config: { root: string }) => void;
-  load: (id: string) => { code: string } | undefined;
-}
-
 interface PluginOptions {
   repo: Repo;
   editsFile?: string;
 }
 
-function pluginFor(options: PluginOptions): TestPlugin {
-  const plugin = copyEditsPlugin({ editsFile: options.editsFile }) as unknown as TestPlugin;
+function pluginFor(options: PluginOptions): EditsPlugin {
+  const plugin = copyEditsPlugin({ editsFile: options.editsFile });
   plugin.configResolved({ root: options.repo.root });
   return plugin;
 }
@@ -309,8 +302,10 @@ describe("load hook", () => {
       override,
       JSON.stringify({ version: 1, edits: { b: { old: "Hi {name}", new: "x" } } }),
     );
-    expect(pluginFor({ repo, editsFile: override }).load(repo.enPath)?.code).toContain(
-      '"text":"x"',
-    );
+    const loaded = pluginFor({ repo, editsFile: override }).load(repo.enPath);
+    expect(JSON.parse(loaded?.code ?? "null")).toEqual({
+      a: { text: "Skip" },
+      b: { text: "x" },
+    });
   });
 });
