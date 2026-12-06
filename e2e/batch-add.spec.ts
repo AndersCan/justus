@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { openAlbum, pickPhotos, pngOf, runColour } from "./add-photos.js";
+import { copyText } from "./copy.js";
 
 /**
  * Adding many photos at once: one pick inside an album, then a batch the
@@ -49,9 +50,9 @@ test("one photo that fails doesn't stop the rest, and can be retried", async ({ 
   await expect(page.locator("figure img")).toHaveCount(before + 1, { timeout: 20_000 });
 
   // Retry only re-sends the failed one (it fails again), then Dismiss clears it.
-  await alert.getByRole("button", { name: "Retry" }).click();
+  await alert.getByRole("button", { name: copyText("error_banner.retry") }).click();
   await expect(alert).toContainText("1 photo couldn't be added to", { timeout: 20_000 });
-  await alert.getByRole("button", { name: "Dismiss" }).click();
+  await alert.getByRole("button", { name: copyText("albums.dismiss") }).click();
   await expect(alert).toHaveCount(0);
   await expect(page.locator("figure img")).toHaveCount(before + 1);
 });
@@ -65,7 +66,7 @@ test("dropping photos onto an album adds them there without asking", async ({ pa
     dt.items.add(new File([new Uint8Array(data)], "dropped.png", { type: "image/png" }));
     return dt;
   }, bytes);
-  const target = page.getByRole("heading", { name: "Photos", level: 1 });
+  const target = page.getByRole("heading", { name: copyText("app.photos"), level: 1 });
   await target.dispatchEvent("dragenter", { dataTransfer: transfer });
   await expect(page.getByText(`Drop to add to ${name}`)).toBeVisible();
   await target.dispatchEvent("dragover", { dataTransfer: transfer });

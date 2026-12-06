@@ -1,9 +1,11 @@
-import { expect, test } from "@playwright/test";
+import { expect, type Page, test } from "@playwright/test";
+import { copyText } from "./copy.js";
 
-const createButton = (page: import("@playwright/test").Page) =>
-  page.getByRole("button", { name: "Create album" });
+function createButton(page: Page) {
+  return page.getByRole("button", { name: copyText("albums.create_album") });
+}
 
-async function expectCreateButton(page: import("@playwright/test").Page) {
+async function expectCreateButton(page: Page) {
   const button = createButton(page);
   await expect(button).toBeVisible({ timeout: 20_000 });
   // The role query resolves to the real <button> inside the component's shadow DOM.
@@ -17,7 +19,7 @@ async function expectCreateButton(page: import("@playwright/test").Page) {
   });
   expect(style.background).toBe("rgb(189, 74, 34)");
   expect(style.color).toBe("rgb(255, 255, 255)");
-  const input = await page.getByLabel("Album name").boundingBox();
+  const input = await page.getByLabel(copyText("albums.album_name")).boundingBox();
   expect(Math.abs(style.height - (input?.height ?? 0))).toBeLessThanOrEqual(1);
 }
 
@@ -62,10 +64,10 @@ test("no request leaves the device", async ({ page }) => {
   await page.goto("/");
   await expect(page.locator("figure img").first()).toBeAttached({ timeout: 20_000 });
   await page.locator("figure").first().click();
-  await page.getByRole("button", { name: "More options" }).click();
-  await page.getByRole("menuitem", { name: "Delete" }).click();
+  await page.getByRole("button", { name: copyText("album.more_options") }).click();
+  await page.getByRole("menuitem", { name: copyText("album.delete_2") }).click();
   await expect(page.locator("dialog[open]")).toBeVisible({ timeout: 5_000 });
-  await page.getByRole("button", { name: "Keep" }).click();
+  await page.getByRole("button", { name: copyText("confirm.keep") }).click();
   await expect(page.locator("dialog[open]")).toHaveCount(0, { timeout: 5_000 });
   const violations = await page.evaluate(() => (window as unknown as { __csp: string[] }).__csp);
   expect(external).toEqual([]);

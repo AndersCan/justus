@@ -1,4 +1,5 @@
 import { expect, type Page } from "@playwright/test";
+import { copyText } from "./copy.js";
 import { randomBytes } from "node:crypto";
 import { deflateSync } from "node:zlib";
 
@@ -6,11 +7,15 @@ type FilePayload = { name: string; mimeType: string; buffer: Buffer };
 
 /**
  * Opens the first album from Photos' Albums tab, where photos are added (All
- * has no "Add photos"), and waits for its photos. Resolves its name.
+ * has no copyText("album.add_photos")), and waits for its photos. Resolves its name.
  */
 export async function openAlbum(page: Page): Promise<string> {
   await page.goto("/albums");
-  await page.getByRole("list", { name: "Albums" }).getByRole("link").first().click();
+  await page
+    .getByRole("list", { name: copyText("gallery.albums") })
+    .getByRole("link")
+    .first()
+    .click();
   await expect(page).toHaveURL(/\/albums\/[^/]+$/);
   await expect(page.locator("figure img").first()).toBeAttached({ timeout: 20_000 });
   return (await page.getByRole("heading", { level: 2 }).first().innerText()).trim();

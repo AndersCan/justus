@@ -13,7 +13,7 @@ export default defineConfig({
    * The e2e/hub unit tests are vitest specs (run via `test:e2e-hub`), not Playwright
    * specs, so they must be excluded here too or Playwright collects and fails on them.
    */
-  testIgnore: ["**/p2p/**", "**/hub/**"],
+  testIgnore: ["**/p2p/**", "**/hub/**", "**/copy-edit/**"],
   // Tests share ONE stateful worklet (fresh per run, but order matters) —
   // run serially and keep assertions order-independent.
   fullyParallel: false,
@@ -43,7 +43,7 @@ export default defineConfig({
     },
     {
       name: "chromium",
-      testIgnore: ["**/p2p/**", "**/hub/**", "onboarding.spec.ts"],
+      testIgnore: ["**/p2p/**", "**/hub/**", "**/copy-edit/**", "onboarding.spec.ts"],
       use: { browserName: "chromium" },
     },
   ],

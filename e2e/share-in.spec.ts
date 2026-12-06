@@ -12,6 +12,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { openAlbum, pngOf, runColour } from "./add-photos.js";
 import { writeSharedBatch } from "./share-in-helper.js";
+import { copyText } from "./copy.js";
 
 const CACHE = resolve(".dev-e2e/cache");
 const fixture = (n: string) => resolve("e2e/fixtures/share-in", n);
@@ -114,7 +115,7 @@ test("Not now removes the shared photos from the inbox and adds nothing", async 
     await page.evaluate(() => dispatchEvent(new CustomEvent("justus:shared")));
     const sheet = page.getByRole("dialog", { name: "Add 2 photos to" });
     await expect(sheet).toBeVisible();
-    await sheet.getByRole("button", { name: "Not now" }).click();
+    await sheet.getByRole("button", { name: copyText("gallery.ask_not_now") }).click();
     await expect(sheet).toBeHidden();
     await expect.poll(() => existsSync(shared.batchDir), { timeout: 10_000 }).toBe(false);
   } finally {
@@ -134,7 +135,7 @@ test.describe("a phone start, which passes through the welcome", () => {
       await expect(page).not.toHaveURL(/\/welcome$/, { timeout: 20_000 });
       const sheet = page.getByRole("dialog", { name: "Add 2 photos to" });
       await expect(sheet).toBeVisible();
-      await sheet.getByRole("button", { name: "Not now" }).click();
+      await sheet.getByRole("button", { name: copyText("gallery.ask_not_now") }).click();
       await expect.poll(() => existsSync(shared.batchDir), { timeout: 10_000 }).toBe(false);
     } finally {
       shared.cleanup();
