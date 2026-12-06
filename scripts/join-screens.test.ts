@@ -61,16 +61,22 @@ function drawnSvg(host: HTMLElement, machine: VizMachine): SVGSVGElement {
 
 test("every manifest machine draws with no overlapping parts, bar the pinned ones", async () => {
   const host = mountHost();
-  const found: Record<string, string> = {};
   const files = await Promise.all(
     machineFiles.map((file) => inspectFile(join(root, file), { fuzz: false })),
   );
+  const seen = new Set<string>();
   for (const machine of files.flatMap((file) => file.machines)) {
-    found[machine.id] = drawnSvg(host, machine).getAttribute("data-overlaps") ?? "none";
+    const svg = drawnSvg(host, machine);
+    seen.add(machine.id);
+    // Unpinned machines must draw no data-overlaps at all (expected undefined).
+    expect({
+      machine: machine.id,
+      overlaps: svg.getAttribute("data-overlaps") ?? undefined,
+    }).toEqual({ machine: machine.id, overlaps: knownOverlaps[machine.id] });
   }
-  // A pin with no machine behind it fails too, since its key is missing from `found`.
-  const clear = Object.fromEntries(Object.keys(found).map((id) => [id, "none"]));
-  expect(found).toEqual({ ...clear, ...knownOverlaps });
+  // A pin with no machine behind it fails too.
+  const unseen = Object.keys(knownOverlaps).filter((id) => !seen.has(id));
+  expect(unseen, "pinned machines missing from the manifest").toEqual([]);
 }, 120_000);
 
 test("join is drawn within 15.5 screens", async () => {
