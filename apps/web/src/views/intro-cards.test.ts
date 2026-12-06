@@ -14,6 +14,12 @@ describe("intro cards", () => {
     expect(INTRO_CARDS[0]?.body).toBe(copy("intro_cards.your_photos_go_straight_from"));
   });
 
+  test("first card body is the owner-approved sentence", () => {
+    expect(INTRO_CARDS[0]?.body).toBe(
+      "Photos go from your phone to theirs. Nobody else gets a copy, not even us. No account needed.",
+    );
+  });
+
   test("second card promises no per-photo choice, which a Viewer does not get", () => {
     expect(INTRO_CARDS[1]?.body as string).not.toContain("photos you pick");
   });
