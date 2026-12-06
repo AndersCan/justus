@@ -16,7 +16,7 @@ test.use({ storageState: { cookies: [], origins: [] } });
 /**
  * First run: the intro cards, the profile step, then the create-or-join
  * choice. Saving the name re-renders the avatar preview; it once threw inside
- * the save transition, killing the onboarding actor and leaving copyText("settings.saving") up
+ * the save transition, killing the onboarding actor and leaving the saving label up
  * for good.
  */
 test("the intro saves the name and moves on to the choice", async ({ page }) => {
@@ -123,7 +123,9 @@ test("shared photos wait while the welcome is on screen", async ({ page }) => {
     ).toBeVisible({
       timeout: 20_000,
     });
-    await expect(page.getByRole("dialog", { name: "Add 2 photos to" })).toHaveCount(0);
+    await expect(
+      page.getByRole("dialog", { name: copyText("share_to_album.add_photos_to", { count: 2 }) }),
+    ).toHaveCount(0);
   } finally {
     rmSync(dir, { recursive: true, force: true });
     rmSync(resolve(EMPTY_CACHE, "shared-in", id), { recursive: true, force: true });
@@ -145,7 +147,9 @@ test("creating the first album opens it", async ({ page }) => {
   await page.getByLabel(copyText("albums.album_name")).fill("Summer");
   await page.getByRole("button", { name: copyText("welcome.create_an_album") }).click();
   await expect(page).toHaveURL(/\/albums\/[^/]+$/, { timeout: 20_000 });
-  await expect(page.getByRole("button", { name: "Add photos to Summer" })).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: copyText("gallery.add_photos_to", { name: "Summer" }) }),
+  ).toBeVisible();
 
   // The layout depends on the width only: the smallest phone the Play emulator runs.
   await page.setViewportSize({ width: 320, height: 640 });

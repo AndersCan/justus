@@ -26,7 +26,9 @@ test("picking several photos adds them all to the album on screen", async ({ pag
 
   await expect(page.locator("figure img")).toHaveCount(before + 3, { timeout: 20_000 });
   for (const name of ["batch-1.png", "batch-2.png", "batch-3.png"]) {
-    const img = page.getByRole("button", { name: `View ${name}` }).locator("img");
+    const img = page
+      .getByRole("button", { name: copyText("gallery.view", { name }) })
+      .locator("img");
     await expect
       .poll(() => img.evaluate((i: HTMLImageElement) => i.naturalWidth))
       .toBeGreaterThan(0);
@@ -68,7 +70,9 @@ test("dropping photos onto an album adds them there without asking", async ({ pa
   }, bytes);
   const target = page.getByRole("heading", { name: copyText("app.photos"), level: 1 });
   await target.dispatchEvent("dragenter", { dataTransfer: transfer });
-  await expect(page.getByText(`Drop to add to ${name}`)).toBeVisible();
+  await expect(
+    page.getByText(copyText("gallery.drop_to_add_to", { albumName: name })),
+  ).toBeVisible();
   await target.dispatchEvent("dragover", { dataTransfer: transfer });
   await target.dispatchEvent("drop", { dataTransfer: transfer });
 

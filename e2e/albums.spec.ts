@@ -85,7 +85,11 @@ test("a new album made in Sharing opens its invite page; All shows every photo; 
 
   await views.getByRole("link", { name: copyText("gallery.albums") }).click();
   const albums = page.getByRole("list", { name: copyText("gallery.albums") });
-  await expect(albums.getByRole("link", { name: `Trip 2026, ${inTrip} photos` })).toBeVisible();
+  await expect(
+    albums.getByRole("link", {
+      name: copyText("gallery.photo_2", { name: "Trip 2026", count: inTrip }),
+    }),
+  ).toBeVisible();
   await albums.getByRole("link", { name: new RegExp(`^${seedName}, `) }).click();
   await expect(page.getByRole("heading", { name: seedName })).toBeVisible({ timeout: 20_000 });
   await expect(page.locator("figure img")).toHaveCount(total, { timeout: 20_000 });
@@ -210,7 +214,9 @@ test("Archive from the album page lands on Sharing with the album under Archived
   await expect(page.getByRole("button", { name: copyText("albums.undo") })).toBeVisible();
 
   await page.getByRole("button", { name: copyText("albums.undo") }).click();
-  await expect(page.getByRole("link", { name: "Invite & members of Summer trip" })).toBeVisible();
+  await expect(
+    page.getByRole("link", { name: copyText("albums.invite_members_of", { name: "Summer trip" }) }),
+  ).toBeVisible();
 });
 
 test("Back and the Sharing tab after Archive show a live Sharing page, and the Undo toast stays behind", async ({
@@ -244,6 +250,10 @@ test("Back and the Sharing tab after Archive show a live Sharing page, and the U
   await expect(page.getByRole("button", { name: copyText("albums.undo") })).toHaveCount(0);
 
   await page.getByText(/Archived \(\d+\)/).click();
-  await page.getByRole("button", { name: "Restore Winter trip" }).click();
-  await expect(page.getByRole("link", { name: "Invite & members of Winter trip" })).toBeVisible();
+  await page
+    .getByRole("button", { name: copyText("albums.restore", { name: "Winter trip" }) })
+    .click();
+  await expect(
+    page.getByRole("link", { name: copyText("albums.invite_members_of", { name: "Winter trip" }) }),
+  ).toBeVisible();
 });

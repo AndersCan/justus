@@ -44,7 +44,9 @@ test("photos sort by date added or by the date taken in their EXIF", async ({ pa
     buffer: jpegTakenIn1998(),
   });
   await expect(page.locator("figure img")).toHaveCount(before + 1, { timeout: 20_000 });
-  const tile = page.getByRole("button", { name: "View fireworks-1998.jpg" });
+  const tile = page.getByRole("button", {
+    name: copyText("gallery.view", { name: "fireworks-1998.jpg" }),
+  });
 
   // Date added: it was just added, so it leads under copyText("photo_scope.recently_added").
   const sort = page.getByRole("radiogroup", { name: copyText("gallery.sort_by") });
@@ -57,14 +59,16 @@ test("photos sort by date added or by the date taken in their EXIF", async ({ pa
   await expect(page.getByRole("heading", { name: /^July 1998/ })).toBeVisible();
   await expect(page.locator("figure").last()).toHaveAttribute(
     "aria-label",
-    "View fireworks-1998.jpg",
+    copyText("gallery.view", { name: "fireworks-1998.jpg" }),
   );
   await expect
     .poll(() => tile.locator("img").evaluate((img: HTMLImageElement) => img.naturalWidth))
     .toBeGreaterThan(0);
 
   await tile.click();
-  await expect(page.getByText("Taken July 4, 1998", { exact: true })).toBeVisible();
+  await expect(
+    page.getByText(copyText("lightbox.taken", { date: "July 4, 1998" }), { exact: true }),
+  ).toBeVisible();
   await page.keyboard.press("Escape");
 
   // Put the default back for later specs.
