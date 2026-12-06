@@ -28,7 +28,7 @@ import tools.fastlane.screengrab.UiAutomatorScreenshotStrategy
 
 // Raw full-screen captures for the images in store-listing/: no caption, no scaling, so the
 // store page never has to enlarge them. Separate from ListingScreenshots, which feeds the
-// release. Files go to <app external files>/store-captures; android-device.yml pulls them.
+// release. Files go to <app external files>/store-captures; the Play screenshots step does not pull them.
 class StoreCaptures {
   private val instrumentation = InstrumentationRegistry.getInstrumentation()
   private val device = UiDevice.getInstance(instrumentation)

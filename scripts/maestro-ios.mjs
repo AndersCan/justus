@@ -2,7 +2,7 @@
 // Walks .maestro/flows/first-run.yaml on an iPhone Simulator (up to the share menu), or with
 // --ipad .maestro/ios/ipad-share.yaml on an iPad Simulator. Builds the Debug app, boots the
 // first available Simulator, installs, and runs Maestro.
-// CI glue for .github/workflows/ios-device.yml; the green run is its test.
+// Manual run only (no CI job); the browser specs cover the invite page.
 import { spawn, spawnSync } from "node:child_process";
 import {
   cpSync,
