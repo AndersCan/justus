@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { copyText } from "./copy.js";
 import { openAlbum } from "./add-photos.js";
 
 /**
@@ -29,8 +30,10 @@ test("a tapped photo grows into the viewer and shrinks back", async ({ page }) =
   await page.evaluate(() => ((window as any).__groups = []));
   await page.locator("[data-photo-tile]").first().click();
   await expect(page.locator("[data-controls]")).toHaveAttribute("data-controls", "shown");
-  await page.getByRole("button", { name: "Close" }).click();
-  await expect(page.getByRole("button", { name: "Close" })).toHaveCount(0);
+  await page.getByRole("button", { name: copyText("add_friend_sheet.close") }).click();
+  await expect(page.getByRole("button", { name: copyText("add_friend_sheet.close") })).toHaveCount(
+    0,
+  );
   await expect(page.locator("[data-photo-tile][data-vt]")).toHaveCount(0);
   const groups = await page.evaluate(() => (window as any).__groups as string[]);
   expect(groups).toContain("::view-transition-group(photo)");

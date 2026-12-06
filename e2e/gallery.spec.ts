@@ -2,6 +2,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { openAlbum, pickPhotos } from "./add-photos.js";
+import { copyText } from "./copy.js";
 
 /** A real, decodable 64x64 JPEG — dropped into the dev inbox to test the
  * inbox → photos.add → push → live-gallery path. */
@@ -45,7 +46,7 @@ async function expectAllImagesDecodable(page: import("@playwright/test").Page) {
 test("gallery loads seeded photos, all decodable, no console errors", async ({ page }) => {
   const consoleErrors: string[] = [];
   page.on("console", (msg) => {
-    if (msg.type() === "error") consoleErrors.push(msg.text());
+    if (msg.type() === copyText("logs.error")) consoleErrors.push(msg.text());
   });
 
   await page.goto("/");
@@ -59,7 +60,7 @@ test("gallery loads seeded photos, all decodable, no console errors", async ({ p
   await expectAllImagesDecodable(page);
 
   // The gallery must not be stuck in loading (the actor-wedge failure mode).
-  await expect(page.getByText("Loading…")).toHaveCount(0, { timeout: 20_000 });
+  await expect(page.getByText(copyText("album.loading"))).toHaveCount(0, { timeout: 20_000 });
   await expect(page.getByText("No photos yet")).toHaveCount(0);
 
   expect(consoleErrors, `console errors:\n${consoleErrors.join("\n")}`).toEqual([]);
@@ -145,33 +146,35 @@ test("adding identical bytes twice is deduped to one entry (#20)", async ({ page
 
 test("settings has profile and appearance, and no album tools", async ({ page }) => {
   await page.goto("/settings");
-  await expect(page.getByRole("heading", { name: "Profile" })).toBeVisible({ timeout: 20_000 });
-  await expect(page.getByRole("heading", { name: "Appearance" })).toBeVisible();
-  await expect(page.getByRole("radio", { name: "Dark" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: copyText("settings.profile") })).toBeVisible({
+    timeout: 20_000,
+  });
+  await expect(page.getByRole("heading", { name: copyText("settings.appearance") })).toBeVisible();
+  await expect(page.getByRole("radio", { name: copyText("theme_toggle.dark") })).toBeVisible();
   await expect(page.getByRole("link", { name: /Your albums/ })).toHaveCount(0);
   await expect(page.getByRole("heading", { name: "Active album" })).toHaveCount(0);
 });
 
 test("the Compact grid setting shrinks the photo tiles", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
-  const nav = page.getByRole("navigation", { name: "Main" }).last();
+  const nav = page.getByRole("navigation", { name: copyText("app.main") }).last();
   // Navigate in-app (no reload), the way a user switches tabs.
-  const tileWidth = async () => {
-    await nav.getByRole("link", { name: "Photos" }).click();
+  async function tileWidth() {
+    await nav.getByRole("link", { name: copyText("app.photos") }).click();
     const tile = page.locator("figure").first();
     await expect(tile).toBeVisible({ timeout: 20_000 });
     return (await tile.boundingBox())!.width;
-  };
-  const pick = async (label: string) => {
-    await nav.getByRole("link", { name: "Settings" }).click();
+  }
+  async function pick(label: string) {
+    await nav.getByRole("link", { name: copyText("app.settings") }).click();
     await page.getByRole("radio", { name: label }).click();
     await expect(page.getByRole("radio", { name: label })).toHaveAttribute("aria-checked", "true");
-  };
+  }
 
   await page.goto("/");
-  await pick("Comfortable");
+  await pick(copyText("theme_toggle.comfortable"));
   const comfortable = await tileWidth();
-  await pick("Compact");
+  await pick(copyText("theme_toggle.compact"));
   const compact = await tileWidth();
   expect(compact).toBeLessThan(comfortable * 0.8);
 });
@@ -182,21 +185,29 @@ test("an album page offers the invite at once and keeps the QR behind a tap", as
     .getByRole("link", { name: /^Invite & members of / })
     .first()
     .click();
-  await expect(page.getByRole("heading", { name: "Members" })).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByRole("heading", { name: copyText("album.members") })).toBeVisible({
+    timeout: 20_000,
+  });
   await expect(
     page.getByRole("button", { name: /^(Send invite link|Copy invite link|Make a new link)$/ }),
   ).toBeVisible();
   await expect(page.getByText(/Nobody sees a photo until you accept/)).toBeVisible();
-  await expect(page.getByText("Link works for")).toBeVisible();
+  await expect(page.getByText(copyText("invite.link_works_for"))).toBeVisible();
   await expect(page.getByRole("combobox", { name: /Link works for/ })).toHaveValue("1d");
-  await expect(page.getByRole("button", { name: "With them now? Show a QR code" })).toHaveCount(0);
-  await expect(page.getByRole("img", { name: "QR code for the invite" })).toHaveCount(0);
+  await expect(
+    page.getByRole("button", { name: copyText("invite.with_them_now_show_a") }),
+  ).toHaveCount(0);
+  await expect(
+    page.getByRole("img", { name: copyText("invite.qr_code_for_the_invite") }),
+  ).toHaveCount(0);
   await page
     .getByRole("button", { name: /^(Send invite link|Copy invite link|Make a new link)$/ })
     .click();
   await expect(page.getByText(/Works until/).first()).toBeVisible();
-  await page.getByRole("button", { name: "With them now? Show a QR code" }).click();
-  await expect(page.getByRole("img", { name: "QR code for the invite" })).toBeVisible();
+  await page.getByRole("button", { name: copyText("invite.with_them_now_show_a") }).click();
+  await expect(
+    page.getByRole("img", { name: copyText("invite.qr_code_for_the_invite") }),
+  ).toBeVisible();
 });
 
 async function openInvitePanel(page: Page) {
@@ -205,7 +216,9 @@ async function openInvitePanel(page: Page) {
     .getByRole("link", { name: /^Invite & members of / })
     .first()
     .click();
-  await expect(page.getByRole("heading", { name: "Members" })).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByRole("heading", { name: copyText("album.members") })).toBeVisible({
+    timeout: 20_000,
+  });
 }
 
 test("the owner can turn off the links they sent", async ({ page }) => {
@@ -214,15 +227,21 @@ test("the owner can turn off the links they sent", async ({ page }) => {
     .getByRole("button", { name: /^(Send invite link|Copy invite link|Make a new link)$/ })
     .click();
   await expect(page.getByText(/Works until/).first()).toBeVisible();
-  await page.getByRole("button", { name: "Turn off links you sent" }).click();
-  await expect(page.getByRole("heading", { name: "Turn off links you sent?" })).toBeVisible();
-  await page.getByRole("button", { name: "Turn off", exact: true }).click();
-  await expect(page.getByText("Links turned off", { exact: true })).toBeVisible();
-  const line = page.getByText("Links turned off. Links you sent no longer work.");
-  const turnOffButton = page.getByRole("button", { name: "Turn off links you sent" });
+  await page.getByRole("button", { name: copyText("invite.turn_off_links_you_sent_2") }).click();
+  await expect(
+    page.getByRole("heading", { name: copyText("invite.turn_off_links_you_sent") }),
+  ).toBeVisible();
+  await page.getByRole("button", { name: copyText("invite.turn_off"), exact: true }).click();
+  await expect(
+    page.getByText(copyText("invite_link.links_turned_off"), { exact: true }),
+  ).toBeVisible();
+  const line = page.getByText(copyText("invite.links_turned_off_links_you"));
+  const turnOffButton = page.getByRole("button", {
+    name: copyText("invite.turn_off_links_you_sent_2"),
+  });
   await expect(line).toBeVisible();
   await expect(turnOffButton).toHaveCount(0);
-  await expect(page.getByText("Link works for")).toBeVisible();
+  await expect(page.getByText(copyText("invite.link_works_for"))).toBeVisible();
   await page
     .getByRole("button", { name: /^(Send invite link|Copy invite link|Make a new link)$/ })
     .click({ timeout: 20_000 });
@@ -237,10 +256,14 @@ test("keeping the links leaves the invite panel as it was", async ({ page }) => 
     .getByRole("button", { name: /^(Send invite link|Copy invite link|Make a new link)$/ })
     .click();
   await expect(page.getByText(/Works until/).first()).toBeVisible();
-  await page.getByRole("button", { name: "Turn off links you sent" }).click();
-  await expect(page.getByRole("heading", { name: "Turn off links you sent?" })).toBeVisible();
-  await page.getByRole("button", { name: "Keep" }).click();
-  await expect(page.getByRole("heading", { name: "Turn off links you sent?" })).toHaveCount(0);
+  await page.getByRole("button", { name: copyText("invite.turn_off_links_you_sent_2") }).click();
+  await expect(
+    page.getByRole("heading", { name: copyText("invite.turn_off_links_you_sent") }),
+  ).toBeVisible();
+  await page.getByRole("button", { name: copyText("confirm.keep") }).click();
+  await expect(
+    page.getByRole("heading", { name: copyText("invite.turn_off_links_you_sent") }),
+  ).toHaveCount(0);
   await expect(page.getByText(/Works until/).first()).toBeVisible();
 });
 
@@ -252,26 +275,26 @@ test("a photo's Delete sits in its More menu and asks first", async ({ page }) =
   await expect(page.locator('button[aria-label^="Delete"]')).toHaveCount(0);
 
   await first.click();
-  const close = page.getByRole("button", { name: "Close" });
-  const more = page.getByRole("button", { name: "More options" });
+  const close = page.getByRole("button", { name: copyText("add_friend_sheet.close") });
+  const more = page.getByRole("button", { name: copyText("album.more_options") });
   await expect(close).toBeVisible({ timeout: 5_000 });
   await expect(more).toBeVisible();
 
   // Escape closes only the menu.
   await more.click();
-  const item = page.getByRole("menuitem", { name: "Delete" });
-  await expect(item).toBeVisible();
+  const menuItem = page.getByRole("menuitem", { name: copyText("album.delete_2") });
+  await expect(menuItem).toBeVisible();
   await page.keyboard.press("Escape");
-  await expect(item).toBeHidden();
+  await expect(menuItem).toBeHidden();
   await expect(close).toBeVisible();
 
   // Delete asks first; Keep leaves the photo alone.
   await more.click();
-  await expect(item).toHaveCSS("color", "rgb(185, 28, 28)");
-  await item.click();
+  await expect(menuItem).toHaveCSS("color", "rgb(185, 28, 28)");
+  await menuItem.click();
   const dialog = page.getByRole("dialog", { name: /^Delete “.+”\?$/ });
   await expect(dialog).toBeVisible({ timeout: 5_000 });
-  const keep = page.getByRole("button", { name: "Keep" });
+  const keep = page.getByRole("button", { name: copyText("confirm.keep") });
   await expect(keep).toBeFocused();
   await keep.click();
   await expect(dialog).toHaveCount(0, { timeout: 5_000 });
@@ -292,16 +315,20 @@ test.describe("holders", () => {
     await expect(page.locator("figure").first()).toBeAttached({ timeout: 20_000 });
     await page.locator("figure").first().click();
     const row = page.getByRole("button", { name: /show who has this photo$/ });
-    await expect(row).toContainText("Only on your phone", { timeout: 20_000 });
+    await expect(row).toContainText(copyText("holders.only_on_your_phone"), { timeout: 20_000 });
 
     await row.click();
-    const sheet = page.getByRole("dialog", { name: "Who has this photo" });
+    const sheet = page.getByRole("dialog", { name: copyText("photo_holders.who_has_this_photo") });
     await expect(sheet).toBeVisible();
     await page.keyboard.press("Escape");
     await expect(sheet).toHaveCount(0);
-    await expect(page.getByRole("button", { name: "Close" })).toBeVisible();
+    await expect(
+      page.getByRole("button", { name: copyText("add_friend_sheet.close") }),
+    ).toBeVisible();
     await page.keyboard.press("Escape");
-    await expect(page.getByRole("button", { name: "Close" })).toHaveCount(0, { timeout: 5_000 });
+    await expect(
+      page.getByRole("button", { name: copyText("add_friend_sheet.close") }),
+    ).toHaveCount(0, { timeout: 5_000 });
   });
 });
 
@@ -319,7 +346,9 @@ test.describe("screen reader", () => {
     const alt = (await viewer.locator("img[alt]:not([alt=''])").first().getAttribute("alt")) ?? "";
     expect(alt).not.toBe("");
     await expect(page.getByRole("dialog", { name: alt, exact: true })).toBeVisible();
-    await expect(page.getByRole("button", { name: "Close" })).toBeFocused();
+    await expect(
+      page.getByRole("button", { name: copyText("add_friend_sheet.close") }),
+    ).toBeFocused();
     await expect(page.locator("[data-app-shell]")).toHaveAttribute("inert", "");
     await expect(page.locator("[data-announce]")).toHaveCount(1);
     await expect(page.locator("[data-app-shell] [data-announce]")).toHaveCount(0);
@@ -333,7 +362,7 @@ test.describe("screen reader", () => {
       );
     expect(named("dialog", alt)).toBe(true);
     if (tileName) expect(named(undefined, tileName)).toBe(false);
-    expect(named(undefined, "Photos")).toBe(false);
+    expect(named(undefined, copyText("app.photos"))).toBe(false);
 
     for (let i = 0; i < 6; i++) {
       await page.keyboard.press("Tab");
@@ -342,11 +371,13 @@ test.describe("screen reader", () => {
       ).toBeNull();
     }
 
-    await page.getByRole("button", { name: "Close" }).focus();
+    await page.getByRole("button", { name: copyText("add_friend_sheet.close") }).focus();
     await page.keyboard.press("ArrowRight");
     await expect(page.getByRole("dialog", { name: alt, exact: true })).toHaveCount(0);
     const lastAlt = await viewer.locator("img[alt]:not([alt=''])").first().getAttribute("alt");
-    await expect(page.getByRole("button", { name: "Close" })).toBeFocused();
+    await expect(
+      page.getByRole("button", { name: copyText("add_friend_sheet.close") }),
+    ).toBeFocused();
 
     await page.keyboard.press("Escape");
     await expect(viewer).toHaveCount(0, { timeout: 5_000 });
@@ -376,18 +407,22 @@ test.describe("photo alone", () => {
 
     await page.mouse.click(160, 250);
     await expect(viewer).toHaveAttribute("data-controls", "hidden");
-    await expect(page.getByRole("button", { name: "Close" })).toBeHidden();
+    await expect(
+      page.getByRole("button", { name: copyText("add_friend_sheet.close") }),
+    ).toBeHidden();
     await page.mouse.click(160, 250);
     await expect(viewer).toHaveAttribute("data-controls", "shown");
 
-    await page.getByRole("button", { name: "More options" }).click();
-    await expect(page.getByRole("menuitem", { name: "Delete" })).toBeVisible();
+    await page.getByRole("button", { name: copyText("album.more_options") }).click();
+    await expect(page.getByRole("menuitem", { name: copyText("album.delete_2") })).toBeVisible();
     await page.mouse.click(160, 250);
-    await expect(page.getByRole("menuitem", { name: "Delete" })).toBeHidden();
+    await expect(page.getByRole("menuitem", { name: copyText("album.delete_2") })).toBeHidden();
     await expect(viewer).toHaveAttribute("data-controls", "shown");
 
     await page.keyboard.press("Escape");
-    await expect(page.getByRole("button", { name: "Close" })).toHaveCount(0, { timeout: 5_000 });
+    await expect(
+      page.getByRole("button", { name: copyText("add_friend_sheet.close") }),
+    ).toHaveCount(0, { timeout: 5_000 });
   });
 });
 
@@ -397,8 +432,8 @@ test.describe("dark", () => {
     await page.goto("/");
     await expect(page.locator("figure").first()).toBeAttached({ timeout: 20_000 });
     await page.locator("figure").first().click();
-    await page.getByRole("button", { name: "More options" }).click();
-    await page.getByRole("menuitem", { name: "Delete" }).click();
+    await page.getByRole("button", { name: copyText("album.more_options") }).click();
+    await page.getByRole("menuitem", { name: copyText("album.delete_2") }).click();
     const dialog = page.locator("dialog[open]");
     await expect(dialog).toBeVisible({ timeout: 5_000 });
     const bg = await dialog
@@ -426,7 +461,9 @@ test("Albums shows loading tiles, not Start an album, until the album list arriv
   const tiles = page.locator("[data-loading-tiles]");
   await expect(tiles).toHaveCount(1);
   await expect(page.getByText("No photos yet")).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "Start an album" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: copyText("gallery.start_an_album") })).toHaveCount(
+    0,
+  );
   release();
   await expect(page.locator("[data-album-card]").first()).toBeVisible();
   await expect(tiles).toHaveCount(0);

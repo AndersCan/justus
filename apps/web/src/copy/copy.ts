@@ -1,3 +1,4 @@
+import { type CopyParams, fill } from "./fill";
 import { html, nothing, type TemplateResult } from "lit-html";
 import en from "./en.json";
 
@@ -10,24 +11,13 @@ import en from "./en.json";
  */
 
 export type CopyId = keyof typeof en;
-export type CopyParams = Record<string, string | number>;
 export type CopyStatus = "draft" | "approved";
 
 type Entry = { text: string; status: CopyStatus; where: string; who: string; screen: string };
 
 const catalogue = en as Record<CopyId, Entry>;
 
-const PLACEHOLDER = /\{(\w+)(?:\?([^:}]*):([^}]*))?\}/g;
-
-/** Text with its placeholders filled; a missing param leaves the placeholder as written. */
-export function fill(text: string, params: CopyParams = {}): string {
-  return text.replace(PLACEHOLDER, (whole, name: string, one?: string, other?: string) => {
-    const v = params[name];
-    if (v === undefined) return whole;
-    if (one === undefined) return String(v);
-    return Number(v) === 1 ? one : (other ?? "");
-  });
-}
+export { fill, type CopyParams };
 
 /** The words for an id, as a string (toasts, aria-labels, titles, state text). */
 export function copy(id: CopyId, params?: CopyParams): string {

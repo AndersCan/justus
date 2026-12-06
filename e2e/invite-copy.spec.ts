@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { copyText } from "./copy.js";
 
 /** Safari's rule: a clipboard write must start inside the tap. */
 async function clipboardNeedsTap(page: Page) {
@@ -47,7 +48,9 @@ for (const [name, hold] of [
       .getByRole("link", { name: /^Invite & members of / })
       .first()
       .click();
-    await expect(page.getByRole("heading", { name: "Members" })).toBeVisible({ timeout: 20_000 });
+    await expect(page.getByRole("heading", { name: copyText("album.members") })).toBeVisible({
+      timeout: 20_000,
+    });
     await page.reload();
     await expect(page.locator('[data-copy-id="invite.link_works_for"]')).toBeVisible({
       timeout: 20_000,
@@ -91,7 +94,9 @@ test("sends a live link again: Send shares that row's link and fits a 320 px pho
     .getByRole("link", { name: /^Invite & members of / })
     .first()
     .click();
-  await expect(page.getByRole("heading", { name: "Members" })).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByRole("heading", { name: copyText("album.members") })).toBeVisible({
+    timeout: 20_000,
+  });
   await page.reload();
   await expect(page.locator('[data-copy-id="invite.link_works_for"]')).toBeVisible({
     timeout: 20_000,

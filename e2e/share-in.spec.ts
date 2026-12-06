@@ -12,6 +12,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { openAlbum, pngOf, runColour } from "./add-photos.js";
 import { writeSharedBatch } from "./share-in-helper.js";
+import { copyText } from "./copy.js";
 
 const CACHE = resolve(".dev-e2e/cache");
 const fixture = (n: string) => resolve("e2e/fixtures/share-in", n);
@@ -93,13 +94,21 @@ test("photos shared from another app go into the album tapped on the sheet", asy
   const shared = shareTwo(21, ["share-c.png", "share-d.png"]);
   try {
     await page.evaluate(() => dispatchEvent(new CustomEvent("justus:shared")));
-    const sheet = page.getByRole("dialog", { name: "Add 2 photos to" });
+    const sheet = page.getByRole("dialog", {
+      name: copyText("share_to_album.add_photos_to", { count: 2 }),
+    });
     await expect(sheet).toBeVisible();
-    await sheet.getByRole("button", { name: `Add 2 photos to ${album}` }).click();
+    await sheet
+      .getByRole("button", {
+        name: copyText("share_to_album.add_photos_to_album", { count: 2, name: album }),
+      })
+      .click();
     await expect(sheet).toBeHidden();
     await expect(page).toHaveURL(albumUrl);
     await expect(page.locator("figure img")).toHaveCount(before + 2, { timeout: 20_000 });
-    await expect(page.getByRole("button", { name: "View share-c.png" })).toBeVisible();
+    await expect(
+      page.getByRole("button", { name: copyText("gallery.view", { name: "share-c.png" }) }),
+    ).toBeVisible();
     await expect.poll(() => existsSync(shared.batchDir), { timeout: 10_000 }).toBe(false);
   } finally {
     shared.cleanup();
@@ -112,9 +121,11 @@ test("Not now removes the shared photos from the inbox and adds nothing", async 
   const shared = shareTwo(23, ["share-e.png", "share-f.png"]);
   try {
     await page.evaluate(() => dispatchEvent(new CustomEvent("justus:shared")));
-    const sheet = page.getByRole("dialog", { name: "Add 2 photos to" });
+    const sheet = page.getByRole("dialog", {
+      name: copyText("share_to_album.add_photos_to", { count: 2 }),
+    });
     await expect(sheet).toBeVisible();
-    await sheet.getByRole("button", { name: "Not now" }).click();
+    await sheet.getByRole("button", { name: copyText("gallery.ask_not_now") }).click();
     await expect(sheet).toBeHidden();
     await expect.poll(() => existsSync(shared.batchDir), { timeout: 10_000 }).toBe(false);
   } finally {
@@ -132,9 +143,11 @@ test.describe("a phone start, which passes through the welcome", () => {
     try {
       await page.goto("/");
       await expect(page).not.toHaveURL(/\/welcome$/, { timeout: 20_000 });
-      const sheet = page.getByRole("dialog", { name: "Add 2 photos to" });
+      const sheet = page.getByRole("dialog", {
+        name: copyText("share_to_album.add_photos_to", { count: 2 }),
+      });
       await expect(sheet).toBeVisible();
-      await sheet.getByRole("button", { name: "Not now" }).click();
+      await sheet.getByRole("button", { name: copyText("gallery.ask_not_now") }).click();
       await expect.poll(() => existsSync(shared.batchDir), { timeout: 10_000 }).toBe(false);
     } finally {
       shared.cleanup();
