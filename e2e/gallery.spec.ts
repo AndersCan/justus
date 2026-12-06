@@ -46,7 +46,7 @@ async function expectAllImagesDecodable(page: import("@playwright/test").Page) {
 test("gallery loads seeded photos, all decodable, no console errors", async ({ page }) => {
   const consoleErrors: string[] = [];
   page.on("console", (msg) => {
-    if (msg.type() === copyText("logs.error")) consoleErrors.push(msg.text());
+    if (msg.type() === "error") consoleErrors.push(msg.text()); // not copy
   });
 
   await page.goto("/");
@@ -61,7 +61,7 @@ test("gallery loads seeded photos, all decodable, no console errors", async ({ p
 
   // The gallery must not be stuck in loading (the actor-wedge failure mode).
   await expect(page.getByText(copyText("album.loading"))).toHaveCount(0, { timeout: 20_000 });
-  await expect(page.getByText("No photos yet")).toHaveCount(0);
+  await expect(page.getByText(copyText("gallery.no_photos_yet"))).toHaveCount(0);
 
   expect(consoleErrors, `console errors:\n${consoleErrors.join("\n")}`).toEqual([]);
 });
@@ -460,7 +460,7 @@ test("Albums shows loading tiles, not Start an album, until the album list arriv
   await page.goto("/albums");
   const tiles = page.locator("[data-loading-tiles]");
   await expect(tiles).toHaveCount(1);
-  await expect(page.getByText("No photos yet")).toHaveCount(0);
+  await expect(page.getByText(copyText("gallery.no_photos_yet"))).toHaveCount(0);
   await expect(page.getByRole("button", { name: copyText("gallery.start_an_album") })).toHaveCount(
     0,
   );

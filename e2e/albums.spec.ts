@@ -36,7 +36,7 @@ test("a new album made in Sharing opens its invite page; All shows every photo; 
     const w = window as any;
     w.__sawFallback = false;
     new MutationObserver(() => {
-      if (document.body.innerText.includes("This album isn't showing right now")) {
+      if (document.body.innerText.includes(copyText("album.this_album_isn_t_showing"))) {
         w.__sawFallback = true;
       }
     }).observe(document.body, { subtree: true, childList: true, characterData: true });

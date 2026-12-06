@@ -123,7 +123,11 @@ test("shared photos wait while the welcome is on screen", async ({ page }) => {
     ).toBeVisible({
       timeout: 20_000,
     });
-    await expect(page.getByRole("dialog", { name: "Add 2 photos to" })).toHaveCount(0);
+    await expect(
+      page.getByRole("dialog", {
+        name: copyText("share_to_album.add_photos_to", { count: 2 }),
+      }),
+    ).toHaveCount(0);
   } finally {
     rmSync(dir, { recursive: true, force: true });
     rmSync(resolve(EMPTY_CACHE, "shared-in", id), { recursive: true, force: true });

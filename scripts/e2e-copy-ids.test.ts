@@ -99,3 +99,9 @@ test("e2e files do not match catalogue wording by text outside PENDING", () => {
   }
   expect(failures).toEqual([]);
 });
+
+test("copyText fills a catalogue text and refuses an unknown id", async () => {
+  const { copyText } = await import("../e2e/copy.ts");
+  expect(copyText("share_to_album.add_photos_to", { count: 2 })).toBe("Add 2 photos to");
+  expect(() => copyText("no.such.id")).toThrow("Unknown copy id: no.such.id");
+});

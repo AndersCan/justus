@@ -7,7 +7,7 @@ type FilePayload = { name: string; mimeType: string; buffer: Buffer };
 
 /**
  * Opens the first album from Photos' Albums tab, where photos are added (All
- * has no copyText("album.add_photos")), and waits for its photos. Resolves its name.
+ * has no Add photos button), and waits for its photos. Resolves its name.
  */
 export async function openAlbum(page: Page): Promise<string> {
   await page.goto("/albums");
