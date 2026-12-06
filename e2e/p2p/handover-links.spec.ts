@@ -18,7 +18,7 @@ async function setName(page, name) {
   // A phone named by an earlier run (--repeat-each) keeps its name; filling it again appends.
   if (was === name) return was;
   await field.fill(name);
-  await page.getByRole("button", { name: copyText("friend_sheet.save"), exact: true }).click();
+  await page.getByRole("button", { name: copyText("settings.save"), exact: true }).click();
   await expect(field).toHaveValue(name);
   return was;
 }

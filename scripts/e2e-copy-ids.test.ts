@@ -80,7 +80,6 @@ function wordingMatches(source: string, catalogue: Catalogue): string[] {
   const messages: string[] = [];
   const lines = source.split("\n");
   for (const [index, line] of lines.entries()) {
-    if (line.endsWith("// not copy")) continue;
     for (const match of line.matchAll(STRING)) {
       const hit = patterns.find(([, pattern]) => pattern.test(match[2]));
       const lineNumber = index + 1;
@@ -119,9 +118,11 @@ test("a placeholder text matches its filled wording", () => {
   ]);
 });
 
-test("a line ending in // not copy is not flagged", () => {
+test("a trailing // not copy comment does not exempt a catalogue text on the line", () => {
   const twoIds = { a: { text: "Skip" } };
-  expect(wordingMatches('await page.getByText("Skip"); // not copy', twoIds)).toEqual([]);
+  expect(wordingMatches('await page.getByText("Skip"); // not copy', twoIds)).toEqual([
+    '1: matches en.json "a"',
+  ]);
 });
 
 test("store texts and texts with no words of their own are not flagged", () => {

@@ -62,7 +62,7 @@ async function setName(page, name) {
   // A phone named by an earlier run (--repeat-each) keeps its name; filling it again appends.
   if (was === name) return was;
   await field.fill(name);
-  await page.getByRole("button", { name: copyText("friend_sheet.save"), exact: true }).click();
+  await page.getByRole("button", { name: copyText("settings.save"), exact: true }).click();
   await expect(field).toHaveValue(name);
   return was;
 }
@@ -594,7 +594,7 @@ test("after Ada hands her three photos to Ben, his row says he has them in full 
   test.setTimeout(420_000);
   const [a, b, c] = instancePages;
   const stamp = Date.now().toString(36);
-  const album = `Handover full ${stamp}`; // not copy
+  const album = `Handover all ${stamp}`;
   const FILES = ["handover-full-1.png", "handover-full-2.png", "handover-full-3.png"];
   const beforeNames = [];
   try {

@@ -178,7 +178,7 @@ export async function setName(page, name) {
   await page.goto("/settings");
   const field = page.getByRole("textbox", { name: copyText("settings.your_name"), exact: true });
   await field.fill(name);
-  await page.getByRole("button", { name: copyText("friend_sheet.save"), exact: true }).click();
+  await page.getByRole("button", { name: copyText("settings.save"), exact: true }).click();
   await expect(field).toHaveValue(name);
   // Settings draws the saved name as avatar initials; the field alone only echoes the typing, so
   // the phone could still send its device name in a join request.
@@ -186,6 +186,6 @@ export async function setName(page, name) {
 }
 
 export async function closePhoto(page) {
-  await page.getByRole("button", { name: copyText("add_friend_sheet.close") }).click();
+  await page.getByRole("button", { name: copyText("lightbox.close") }).click();
   await expect(page.locator(".justus-holders-text")).toHaveCount(0);
 }
