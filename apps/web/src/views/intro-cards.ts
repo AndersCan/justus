@@ -1,6 +1,6 @@
 import { html, type TemplateResult } from "lit-html";
 
-import { copy } from "../copy/copy";
+import { copy, t } from "../copy/copy";
 function phoneToPhone(): TemplateResult {
   return html`<svg
     class="h-28 w-auto text-fg"
@@ -51,12 +51,12 @@ export const INTRO_CARDS: {
 }[] = [
   {
     icon: phoneToPhone(),
-    title: copy("intro_cards.no_server_in_the_middle"),
+    title: t("intro_cards.no_server_in_the_middle"),
     body: copy("intro_cards.your_photos_go_straight_from"),
   },
   {
     icon: "✉️",
-    title: copy("intro_cards.you_decide_who_joins"),
+    title: t("intro_cards.you_decide_who_joins"),
     body: copy("intro_cards.share_an_album_with_a"),
   },
 ];
