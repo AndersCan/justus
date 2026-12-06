@@ -1,10 +1,11 @@
-import { expect, test } from "@playwright/test";
+import { expect, type Page, test } from "@playwright/test";
 import { copyText } from "./copy.js";
 
-const createButton = (page: import("@playwright/test").Page) =>
-  page.getByRole("button", { name: copyText("albums.create_album") });
+function createButton(page: Page) {
+  return page.getByRole("button", { name: copyText("albums.create_album") });
+}
 
-async function expectCreateButton(page: import("@playwright/test").Page) {
+async function expectCreateButton(page: Page) {
   const button = createButton(page);
   await expect(button).toBeVisible({ timeout: 20_000 });
   // The role query resolves to the real <button> inside the component's shadow DOM.

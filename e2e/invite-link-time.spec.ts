@@ -1,7 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
+import { copyText } from "./copy.js";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { copyText } from "./copy.js";
 
 const STATE = resolve(".dev-e2e/storage/justus.json");
 const DAY = 24 * 60 * 60_000;

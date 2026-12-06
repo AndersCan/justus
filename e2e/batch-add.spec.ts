@@ -28,7 +28,7 @@ test("picking several photos adds them all to the album on screen", async ({ pag
   for (const name of ["batch-1.png", "batch-2.png", "batch-3.png"]) {
     const img = page
       .getByRole("button", { name: copyText("gallery.view", { name }) })
-      .locator("img");
+      .getByRole("img");
     await expect
       .poll(() => img.evaluate((i: HTMLImageElement) => i.naturalWidth))
       .toBeGreaterThan(0);

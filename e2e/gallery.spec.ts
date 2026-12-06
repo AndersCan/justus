@@ -159,17 +159,17 @@ test("the Compact grid setting shrinks the photo tiles", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   const nav = page.getByRole("navigation", { name: copyText("app.main") }).last();
   // Navigate in-app (no reload), the way a user switches tabs.
-  const tileWidth = async () => {
+  async function tileWidth() {
     await nav.getByRole("link", { name: copyText("app.photos") }).click();
     const tile = page.locator("figure").first();
     await expect(tile).toBeVisible({ timeout: 20_000 });
     return (await tile.boundingBox())!.width;
-  };
-  const pick = async (label: string) => {
+  }
+  async function pick(label: string) {
     await nav.getByRole("link", { name: copyText("app.settings") }).click();
     await page.getByRole("radio", { name: label }).click();
     await expect(page.getByRole("radio", { name: label })).toHaveAttribute("aria-checked", "true");
-  };
+  }
 
   await page.goto("/");
   await pick(copyText("theme_toggle.comfortable"));
@@ -282,16 +282,16 @@ test("a photo's Delete sits in its More menu and asks first", async ({ page }) =
 
   // Escape closes only the menu.
   await more.click();
-  const item = page.getByRole("menuitem", { name: copyText("album.delete_2") });
-  await expect(item).toBeVisible();
+  const menuItem = page.getByRole("menuitem", { name: copyText("album.delete_2") });
+  await expect(menuItem).toBeVisible();
   await page.keyboard.press("Escape");
-  await expect(item).toBeHidden();
+  await expect(menuItem).toBeHidden();
   await expect(close).toBeVisible();
 
   // Delete asks first; Keep leaves the photo alone.
   await more.click();
-  await expect(item).toHaveCSS("color", "rgb(185, 28, 28)");
-  await item.click();
+  await expect(menuItem).toHaveCSS("color", "rgb(185, 28, 28)");
+  await menuItem.click();
   const dialog = page.getByRole("dialog", { name: /^Delete “.+”\?$/ });
   await expect(dialog).toBeVisible({ timeout: 5_000 });
   const keep = page.getByRole("button", { name: copyText("confirm.keep") });

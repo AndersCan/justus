@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
-import { words } from "./p2p/steps.js";
 import { copyText } from "./copy.js";
+import { words } from "./p2p/steps.js";
 
 test("an expired invite link says so under the box and sends nothing", async ({ page }) => {
   await page.goto("/join");
@@ -34,7 +34,7 @@ test("a waiting request can be cancelled and asked again", async ({ page }) => {
     "",
   );
   const link = `justus://join?i=${code}&o=${"b".repeat(64)}&n=Cancel%20test&a=Nils`;
-  const ask = async () => {
+  async function ask() {
     await page.goto("/join");
     await page.getByLabel(copyText("albums.invite_link")).fill(link);
     await page.getByRole("button", { name: copyText("albums.ask_to_join"), exact: true }).click();
@@ -43,7 +43,7 @@ test("a waiting request can be cancelled and asked again", async ({ page }) => {
         owner: words("invite_link.the_person_who_invited_you"),
       }),
     });
-  };
+  }
   const waiting = await ask();
   await expect(waiting).toBeVisible({ timeout: 15_000 });
   await expect(page.getByLabel(copyText("albums.invite_link"))).toHaveValue("");

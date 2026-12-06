@@ -6,9 +6,9 @@ const PLACEHOLDER = /\{(\w+)(?:\?([^:}]*):([^}]*))?\}/g;
 /** Text with its placeholders filled; a missing param leaves the placeholder as written. */
 export function fill(text: string, params: CopyParams = {}): string {
   return text.replace(PLACEHOLDER, (whole, name: string, one?: string, other?: string) => {
-    const v = params[name];
-    if (v === undefined) return whole;
-    if (one === undefined) return String(v);
-    return Number(v) === 1 ? one : (other ?? "");
+    const paramValue = params[name];
+    if (paramValue === undefined) return whole;
+    if (one === undefined) return String(paramValue);
+    return Number(paramValue) === 1 ? one : (other ?? "");
   });
 }
