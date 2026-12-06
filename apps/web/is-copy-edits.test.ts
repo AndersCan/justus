@@ -30,6 +30,10 @@ describe("isEditsFile", () => {
     expect(isEditsFile({ version: 1 })).toBe(false);
     expect(isEditsFile({ version: 1, edits: { a: { old: "Skip", new: 3 } } })).toBe(false);
   });
+
+  it("refuses a JSON null edit entry", () => {
+    expect(isEditsFile(JSON.parse('{"version":1,"edits":{"a":null}}'))).toBe(false);
+  });
 });
 
 describe("isCatalogue", () => {
@@ -43,6 +47,10 @@ describe("isCatalogue", () => {
 
   it("refuses an entry that is not an object", () => {
     expect(isCatalogue({ a: "Skip" })).toBe(false);
+  });
+
+  it("refuses a JSON null entry", () => {
+    expect(isCatalogue(JSON.parse('{"a":null}'))).toBe(false);
   });
 
   it("refuses an entry without text", () => {
