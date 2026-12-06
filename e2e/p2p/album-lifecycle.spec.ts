@@ -1,4 +1,3 @@
-import { copyText } from "../copy.js";
 /**
  * Two real bare instances, driven through the real UI: B archives and restores
  * A's album without A noticing; A deletes it and it leaves B's phone, with a
@@ -7,6 +6,7 @@ import { copyText } from "../copy.js";
  *   pnpm test:e2e-p2p -g "B archives"
  */
 // @ts-nocheck: the hub fixtures are untyped .mjs
+import { copyText } from "../copy.js";
 import { expect, test } from "../hub/fixtures.mjs";
 import { askToJoin, copyInviteLink, createAlbum, skipIntro, words } from "./steps";
 

@@ -1,4 +1,3 @@
-import { copyText } from "../copy.js";
 /**
  * Two real bare instances: Ben's phone is paused with his album open while Ada adds 100 photos;
  * from the moment it is back his album never reads as empty, and it ends with all 101 photos
@@ -7,6 +6,7 @@ import { copyText } from "../copy.js";
  *   pnpm test:e2e-p2p -g "while Ben's phone sleeps"
  */
 // @ts-nocheck: the hub fixtures are untyped .mjs
+import { copyText } from "../copy.js";
 import { expect, test } from "../hub/fixtures.mjs";
 import { pngOf, runColour } from "../add-photos.js";
 import {

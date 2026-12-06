@@ -1,4 +1,3 @@
-import { copyText } from "../copy.js";
 /**
  * Three real bare instances: Ben and Cy join Ada's album as Viewers, and each Viewer's "Who has this
  * photo" sheet names what the other Viewer's phone has. Kept in its own file, last in the suite:
@@ -7,6 +6,7 @@ import { copyText } from "../copy.js";
  *   pnpm test:e2e-p2p e2e/p2p/viewer-holders.spec.ts
  */
 // @ts-nocheck: the hub fixtures are untyped .mjs
+import { copyText } from "../copy.js";
 import { expect, test } from "../hub/fixtures.mjs";
 import {
   askToJoin,

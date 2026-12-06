@@ -1,4 +1,3 @@
-import { copyText } from "../copy.js";
 /**
  * Two real bare instances, driven through the real UI: after the Admin opens
  * Invite & members from Photos and taps Sharing, the Sharing list stays
@@ -10,6 +9,7 @@ import { copyText } from "../copy.js";
  * stale page (#234).
  */
 // @ts-nocheck: the hub fixtures are untyped .mjs
+import { copyText } from "../copy.js";
 import { expect, test } from "../hub/fixtures.mjs";
 import { pngOf, runColour } from "../add-photos.js";
 import { copyInviteLink, pattern, skipIntro } from "./steps";

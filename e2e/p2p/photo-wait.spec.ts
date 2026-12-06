@@ -1,4 +1,3 @@
-import { copyText } from "../copy.js";
 /**
  * Two real bare instances: Ben's phone is paused, Ada adds 3 photos and her album page says
  * they wait for Ben's phone; when Ben's phone is back it fetches the previews by itself
@@ -7,6 +6,7 @@ import { copyText } from "../copy.js";
  *   pnpm test:e2e-p2p e2e/p2p/photo-wait.spec.ts
  */
 // @ts-nocheck: the hub fixtures are untyped .mjs
+import { copyText } from "../copy.js";
 import { expect, test } from "../hub/fixtures.mjs";
 import { pngOf, runColour } from "../add-photos.js";
 import {

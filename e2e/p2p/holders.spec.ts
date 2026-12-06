@@ -1,4 +1,3 @@
-import { copyText } from "../copy.js";
 /**
  * Two real bare instances, one story: Ada adds a photo, Ben joins, his phone has the preview, he opens it, Ben's phone is
  * taken off and back, Ada reads his row say Phone off and count up, Ada adds a photo while Ben's phone is off and its line names him, Ada adds two more photos and Members says what Ben's phone holds, both phones reload, each phone restarts while the other is off, Ada removes Ben, Ada deletes the photo. After each step the "who has this
@@ -8,6 +7,7 @@ import { copyText } from "../copy.js";
  *   pnpm test:e2e-p2p e2e/p2p/holders.spec.ts
  */
 // @ts-nocheck: the hub fixtures are untyped .mjs
+import { copyText } from "../copy.js";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test } from "../hub/fixtures.mjs";

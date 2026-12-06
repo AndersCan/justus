@@ -1,4 +1,3 @@
-import { copyText } from "../copy.js";
 /**
  * Two real bare instances: Ben joins, his phone is taken off, Ada waits for his row to say Phone off, removes him,
  * and reads that his phone learns it the next time it connects. Ben's phone comes back and shows he is out.
@@ -6,6 +5,7 @@ import { copyText } from "../copy.js";
  *   pnpm test:e2e-p2p e2e/p2p/remove-told.spec.ts
  */
 // @ts-nocheck: the hub fixtures are untyped .mjs
+import { copyText } from "../copy.js";
 import { expect, test } from "../hub/fixtures.mjs";
 import {
   askToJoin,

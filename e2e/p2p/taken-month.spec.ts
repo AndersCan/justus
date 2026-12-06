@@ -1,4 +1,3 @@
-import { copyText } from "../copy.js";
 /**
  * Two real bare instances: Ada adds 4 photos taken months ago, and Ben, on Photos > All, taps
  * 4 taken in <month> and lands on that month's heading in Date taken, without saving it.
@@ -6,6 +5,7 @@ import { copyText } from "../copy.js";
  *   pnpm test:e2e-p2p -g "taken month"
  */
 // @ts-nocheck: the hub fixtures are untyped .mjs
+import { copyText } from "../copy.js";
 import { expect, test } from "../hub/fixtures.mjs";
 import { askToJoin, copyInviteLink, createAlbum, skipIntro } from "./steps";
 

@@ -1,4 +1,3 @@
-import { copyText } from "../copy.js";
 /**
  * Two real bare instances: Ada archives her album, Cy asks to join with her
  * link, and Ada answers him from the Archived row without restoring it.
@@ -6,6 +5,7 @@ import { copyText } from "../copy.js";
  *   pnpm test:e2e-p2p -g "Ada archives Summer"
  */
 // @ts-nocheck: the hub fixtures are untyped .mjs
+import { copyText } from "../copy.js";
 import { expect, test } from "../hub/fixtures.mjs";
 import { askToJoin, copyInviteLink, createAlbum, skipIntro, words } from "./steps";
 

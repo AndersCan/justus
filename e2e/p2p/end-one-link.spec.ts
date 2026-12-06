@@ -1,4 +1,3 @@
-import { copyText } from "../copy.js";
 /**
  * Two real bare instances: Ada makes two links to one album and ends the second. Ben's ask through
  * the ended link is turned away and never reaches her; the first link still lets him in.
@@ -6,6 +5,7 @@ import { copyText } from "../copy.js";
  *   pnpm test:e2e-p2p e2e/p2p/end-one-link.spec.ts
  */
 // @ts-nocheck: the hub fixtures are untyped .mjs
+import { copyText } from "../copy.js";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { expect, test } from "../hub/fixtures.mjs";

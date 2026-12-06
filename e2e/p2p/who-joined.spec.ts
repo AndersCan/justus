@@ -1,4 +1,3 @@
-import { copyText } from "../copy.js";
 /**
  * Three real bare instances: Ben's phone is off while Ada lets Cy into the album, and when it
  * is back Ben's album page says Cy joined, in place of his own "You're now in" line, until he
@@ -8,6 +7,7 @@ import { copyText } from "../copy.js";
  *   pnpm test:e2e-p2p -g "Ben gets Cy's photos"
  */
 // @ts-nocheck: the hub fixtures are untyped .mjs
+import { copyText } from "../copy.js";
 import { expect, test } from "../hub/fixtures.mjs";
 import { pngOf, runColour } from "../add-photos.js";
 import {

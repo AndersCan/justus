@@ -1,4 +1,3 @@
-import { copyText } from "../copy.js";
 /**
  * Three real bare instances: Ada makes an album, lets Ben in to look and Cy in to add photos. Cy
  * adds a photo; Ben's tiles then read who added each photo, and each tile's dot has the colour of
@@ -7,6 +6,7 @@ import { copyText } from "../copy.js";
  *   pnpm test:e2e-p2p -g "who added"
  */
 // @ts-nocheck: the hub fixtures are untyped .mjs
+import { copyText } from "../copy.js";
 import { pngOf, runColour } from "../add-photos.js";
 import { expect, test } from "../hub/fixtures.mjs";
 import { askToJoin, copyInviteLink, createAlbum, setName, skipIntro, words } from "./steps";

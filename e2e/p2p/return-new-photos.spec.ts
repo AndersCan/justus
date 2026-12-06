@@ -1,4 +1,3 @@
-import { copyText } from "../copy.js";
 /**
  * Two real bare instances: Ben looks at an album and closes his page, Ada adds 2 photos, and
  * Ben opening the page the way the phone app does (`/index.html`) lands in that album with
@@ -7,6 +6,7 @@ import { copyText } from "../copy.js";
  *   pnpm test:e2e-p2p -g "return"
  */
 // @ts-nocheck: the hub fixtures are untyped .mjs
+import { copyText } from "../copy.js";
 import { expect, test } from "../hub/fixtures.mjs";
 import { pngOf, runColour } from "../add-photos.js";
 import { askToJoin, copyInviteLink, createAlbum, skipIntro } from "./steps";

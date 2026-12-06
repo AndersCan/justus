@@ -1,4 +1,3 @@
-import { copyText } from "../copy.js";
 /**
  * copyInviteLink must return the link of the album it copied, not a link an
  * earlier test left on the clipboard. Main run 43578226803: delete-photo pasted
@@ -8,6 +7,7 @@ import { copyText } from "../copy.js";
  *   pnpm test:e2e-p2p stale-clipboard
  */
 // @ts-nocheck: the hub fixtures are untyped .mjs
+import { copyText } from "../copy.js";
 import { expect, test } from "../hub/fixtures.mjs";
 import { copyInviteLink, createAlbum, skipIntro } from "./steps";
 

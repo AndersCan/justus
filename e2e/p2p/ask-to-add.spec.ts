@@ -1,10 +1,10 @@
-import { copyText } from "../copy.js";
 /**
  * Two real bare instances: Ben, let in to look, asks to add photos while Ada's phone is stopped.
  * Once it runs again she lets him with one tap and his photo reaches her. She stops him adding,
  * he asks again, her card returns. Run: pnpm test:e2e-p2p -g "ask to add"
  */
 // @ts-nocheck: the hub fixtures are untyped .mjs
+import { copyText } from "../copy.js";
 import {
   askToJoin,
   copyInviteLink,

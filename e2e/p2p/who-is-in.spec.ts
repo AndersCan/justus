@@ -1,4 +1,3 @@
-import { copyText } from "../copy.js";
 /**
  * Test 1, three real bare instances: Ada has Ben saved as a friend and Cara in her Trip album. Ada's
  * Add a friend sheet says Ben will see the names, Ben's invite reads the one-friend line with Cara, and he joins.
@@ -7,6 +6,7 @@ import { copyText } from "../copy.js";
  *   pnpm test:e2e-p2p e2e/p2p/who-is-in.spec.ts
  */
 // @ts-nocheck: the hub fixtures are untyped .mjs
+import { copyText } from "../copy.js";
 import { expect, test } from "../hub/fixtures.mjs";
 import {
   askToJoin,

@@ -1,4 +1,3 @@
-import { copyText } from "../copy.js";
 /**
  * A phone that holds only the invite link never gets the album key, a photo or another
  * member's key, in what it stored, in every answer message that reached it, or on its disk.
@@ -8,6 +7,7 @@ import { copyText } from "../copy.js";
  *   pnpm test:e2e-p2p e2e/p2p/link-only.spec.ts
  */
 // @ts-nocheck: the hub fixtures are untyped .mjs
+import { copyText } from "../copy.js";
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test } from "../hub/fixtures.mjs";

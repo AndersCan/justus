@@ -1,4 +1,3 @@
-import { copyText } from "../copy.js";
 /**
  * Two real bare instances: Ben joins Ada's album and adds a photo. His Leave sheet names Ada as losing it now,
  * he leaves, and Ada's album no longer lists his photo.
@@ -6,6 +5,7 @@ import { copyText } from "../copy.js";
  *   pnpm test:e2e-p2p e2e/p2p/leave-holders.spec.ts
  */
 // @ts-nocheck: the hub fixtures are untyped .mjs
+import { copyText } from "../copy.js";
 import { expect, test } from "../hub/fixtures.mjs";
 import { pngOf, runColour } from "../add-photos.js";
 import { spokenSheet } from "../spoken";
