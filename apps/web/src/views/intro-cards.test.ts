@@ -5,7 +5,7 @@ import { INTRO_CARDS } from "./intro-cards";
 describe("intro cards", () => {
   test("titles", () => {
     expect(INTRO_CARDS.map((c) => c.title)).toEqual([
-      "Photos go straight to your friends",
+      "Only your friends get your photos",
       "You decide who joins",
     ]);
   });

@@ -138,7 +138,7 @@ describe("onboarding actor factory", () => {
     send(actor, "SAVE_PROFILE");
     await actor.settled();
     expect(actor.state.name).toBe("askingForName");
-    expect(actor.snapshot().context.error).toBe("Enter a name to continue");
+    expect(actor.snapshot().context.error).toBe("Type a name to continue.");
     expect(setName).not.toHaveBeenCalled();
   });
 
@@ -320,7 +320,7 @@ describe("onboarding App lock offer", () => {
     expect(actor.state.name).toBe("offeringAppLock");
     expect(actor.snapshot().context.lock).toEqual({ available: true, enabled: false });
     expect(onboardingViewModel(actor.snapshot(), "").error).toBe(
-      "Couldn't turn on App lock. Try again.",
+      "Couldn't turn on App lock. Try again in Settings.",
     );
     send(actor, "TURN_ON_APP_LOCK");
     expect(actor.state.name).toBe("turningOnAppLock");
@@ -335,7 +335,7 @@ describe("onboarding App lock offer", () => {
     await actor.settled();
     expect(actor.state.name).toBe("offeringAppLock");
     expect(onboardingViewModel(actor.snapshot(), "").error).toBe(
-      "Couldn't turn on App lock. Try again.",
+      "Couldn't turn on App lock. Try again in Settings.",
     );
   });
 
