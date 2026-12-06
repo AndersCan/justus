@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
+import { copyText } from "./copy.js";
 
 const STATE = resolve(".dev-e2e/storage/justus.json");
 const DAY = 24 * 60 * 60_000;
@@ -40,12 +41,14 @@ test("copies a link that works for the time picked while its end time saved", as
     .getByRole("link", { name: /^Invite & members of / })
     .first()
     .click();
-  await expect(page.getByRole("heading", { name: "Members" })).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByRole("heading", { name: copyText("album.members") })).toBeVisible({
+    timeout: 20_000,
+  });
   await page.reload();
   await expect(page.locator('[data-copy-id="invite.link_works_for"]')).toBeVisible({
     timeout: 20_000,
   });
-  const picker = page.getByRole("combobox", { name: "Link works for" });
+  const picker = page.getByRole("combobox", { name: copyText("invite.link_works_for") });
   await expect(picker).toHaveValue("1d");
   // With a link already shown, the button makes another one at the time picked before the tap.
   const another = page.locator('button:has([data-copy-id="invite.make_a_new_link"])');

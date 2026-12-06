@@ -1,26 +1,27 @@
 import { expect, test } from "@playwright/test";
 import { words } from "./p2p/steps.js";
+import { copyText } from "./copy.js";
 
 test("an expired invite link says so under the box and sends nothing", async ({ page }) => {
   await page.goto("/join");
   const link = `justus://join?i=${"a".repeat(64)}&o=${"b".repeat(64)}&e=1&n=Trip&a=Nils`;
-  await page.getByLabel("Invite link").fill(link);
-  await page.getByRole("button", { name: "Ask to join", exact: true }).click();
+  await page.getByLabel(copyText("albums.invite_link")).fill(link);
+  await page.getByRole("button", { name: copyText("albums.ask_to_join"), exact: true }).click();
   await expect(page.getByRole("alert")).toHaveText(
     "This invite link has expired. Ask the person who invited you for a new one.",
   );
   await expect(page.getByRole("dialog")).toHaveCount(0);
-  await expect(page.getByLabel("Invite link")).toHaveValue(link);
+  await expect(page.getByLabel(copyText("albums.invite_link"))).toHaveValue(link);
   await expect(page.getByRole("button", { name: /: Album you asked to join$/ })).toHaveCount(0);
 });
 
 test("text that is not a link says so under the box until you type", async ({ page }) => {
   await page.goto("/join");
-  const box = page.getByLabel("Invite link");
+  const box = page.getByLabel(copyText("albums.invite_link"));
   await box.fill("hello");
-  await page.getByRole("button", { name: "Ask to join", exact: true }).click();
+  await page.getByRole("button", { name: copyText("albums.ask_to_join"), exact: true }).click();
   await expect(page.getByRole("alert")).toHaveText(
-    "That doesn't look like a Justus invite link. Copy the whole message from your chat, then tap Paste.",
+    copyText("join_request.that_invite_doesn_t_look"),
   );
   await expect(box).toHaveValue("hello");
   await box.press("End");
@@ -35,8 +36,8 @@ test("a waiting request can be cancelled and asked again", async ({ page }) => {
   const link = `justus://join?i=${code}&o=${"b".repeat(64)}&n=Cancel%20test&a=Nils`;
   const ask = async () => {
     await page.goto("/join");
-    await page.getByLabel("Invite link").fill(link);
-    await page.getByRole("button", { name: "Ask to join", exact: true }).click();
+    await page.getByLabel(copyText("albums.invite_link")).fill(link);
+    await page.getByRole("button", { name: copyText("albums.ask_to_join"), exact: true }).click();
     return page.getByRole("dialog", {
       name: words("invite.waiting_for_to_let_you_in", {
         owner: words("invite_link.the_person_who_invited_you"),
@@ -45,8 +46,8 @@ test("a waiting request can be cancelled and asked again", async ({ page }) => {
   };
   const waiting = await ask();
   await expect(waiting).toBeVisible({ timeout: 15_000 });
-  await expect(page.getByLabel("Invite link")).toHaveValue("");
-  await waiting.getByRole("button", { name: "Cancel request" }).click();
+  await expect(page.getByLabel(copyText("albums.invite_link"))).toHaveValue("");
+  await waiting.getByRole("button", { name: copyText("invite.cancel_request") }).click();
   await expect(waiting).toBeHidden();
   const row = page.getByRole("button", {
     name: `${words("albums.waiting_for_to_accept", { owner: words("invite_link.the_person_who_invited_you") })}: Album you asked to join`,
@@ -56,7 +57,7 @@ test("a waiting request can be cancelled and asked again", async ({ page }) => {
   await expect(row).toHaveCount(0);
   const again = await ask();
   await expect(again).toBeVisible({ timeout: 15_000 });
-  await again.getByRole("button", { name: "Cancel request" }).click();
+  await again.getByRole("button", { name: copyText("invite.cancel_request") }).click();
 });
 
 test("a friend's link: Paste shows how to copy it, then fills the box", async ({
@@ -67,8 +68,8 @@ test("a friend's link: Paste shows how to copy it, then fills the box", async ({
   await page.setViewportSize({ width: 360, height: 800 });
   await page.goto("/join");
   await expect(page.getByText(words("albums.your_friend_sends_the_invite"))).toBeVisible();
-  const paste = page.getByRole("button", { name: "Paste from clipboard" });
-  const ask = page.getByRole("button", { name: "Ask to join", exact: true });
+  const paste = page.getByRole("button", { name: copyText("albums.paste_from_clipboard") });
+  const ask = page.getByRole("button", { name: copyText("albums.ask_to_join"), exact: true });
   await expect(paste).toHaveClass(/\bui-btn-primary\b/);
   await expect(ask).toHaveClass(/\bui-btn-ghost\b/);
   await page.evaluate(() => navigator.clipboard.writeText(""));
@@ -83,7 +84,7 @@ test("a friend's link: Paste shows how to copy it, then fills the box", async ({
   const link = `justus://join?i=${code}&o=${"b".repeat(64)}&n=Friend%20test&a=Nils`;
   await page.evaluate((text) => navigator.clipboard.writeText(text), link);
   await paste.click();
-  await expect(page.getByLabel("Invite link")).toHaveValue(link);
+  await expect(page.getByLabel(copyText("albums.invite_link"))).toHaveValue(link);
   await expect(page.locator("[data-copy-steps] li")).toHaveCount(0);
   await expect(ask).toHaveClass(/\bui-btn-primary\b/);
   await expect(paste).toHaveClass(/\bui-btn-ghost\b/);
