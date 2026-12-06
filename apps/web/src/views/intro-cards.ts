@@ -56,7 +56,7 @@ export const INTRO_CARDS: {
   },
   {
     icon: "✉️",
-    title: copy("intro_cards.you_decide_who_joins"),
+    title: t("intro_cards.you_decide_who_joins"),
     body: copy("intro_cards.share_an_album_with_a"),
   },
 ];

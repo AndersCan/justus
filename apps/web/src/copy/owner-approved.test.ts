@@ -2,7 +2,7 @@ import { describe, expect, it } from "vite-plus/test";
 import en from "./en.json";
 
 /**
- * The five strings the owner decided in sandbox#726. Pinned here so an edit to en.json
+ * The five strings the owner decided. Pinned here so an edit to en.json
  * that drops the approval or changes the owner's words fails a test.
  */
 const OWNER_APPROVED: Record<string, { text: string; status: string }> = {
