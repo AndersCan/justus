@@ -1,6 +1,13 @@
+import {
+  type Catalogue,
+  EDITS_VERSION,
+  type EditsFile,
+  isCatalogue,
+  isEditRequest,
+  isEditsFile,
+  isRecord,
+} from "./is-copy-edits";
 import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
-import { isCatalogue, isEditRequest, isEditsFile, isRecord, EDITS_VERSION } from "./is-copy-edits";
-import type { Catalogue, EditsFile } from "./is-copy-edits";
 import type { Plugin } from "vite";
 import { resolve } from "node:path";
 
@@ -120,35 +127,48 @@ function readCatalogue(enPath: string): Either<string, Catalogue> {
   return left("en.json is not a copy catalogue");
 }
 
-function json(status: number, value: unknown): EditsAnswer {
-  return { status, body: JSON.stringify(value) };
+interface JsonOptions {
+  status: number;
+  value: unknown;
+}
+
+function json(options: JsonOptions): EditsAnswer {
+  return { status: options.status, body: JSON.stringify(options.value) };
 }
 
 function saveEdit(request: EditsRequest): EditsAnswer {
   const parsed = parseJson(request.body);
-  if ("left" in parsed) return json(400, { error: parsed.left });
-  if (!isEditRequest(parsed.right)) return json(400, { error: "Bad request: expected { ids, text }" });
+  if ("left" in parsed) return json({ status: 400, value: { error: parsed.left } });
+  if (!isEditRequest(parsed.right)) {
+    return json({ status: 400, value: { error: "Bad request: expected { ids, text }" } });
+  }
   const loaded = readEditsFile(request.editsPath);
-  if ("left" in loaded) return json(400, { error: loaded.left });
+  if ("left" in loaded) return json({ status: 400, value: { error: loaded.left } });
   const catalogue = readCatalogue(request.enPath);
-  if ("left" in catalogue) return json(400, { error: catalogue.left });
-  const next = recordEdit(loaded.right, { ids: parsed.right.ids, text: parsed.right.text, catalogue: catalogue.right });
-  if ("left" in next) return json(400, { error: next.left });
+  if ("left" in catalogue) return json({ status: 400, value: { error: catalogue.left } });
+  const next = recordEdit(loaded.right, {
+    ids: parsed.right.ids,
+    text: parsed.right.text,
+    catalogue: catalogue.right,
+  });
+  if ("left" in next) return json({ status: 400, value: { error: next.left } });
   try {
     const temporaryPath = `${request.editsPath}.tmp`;
-    writeFileSync(temporaryPath, `${JSON.stringify(next.right, null, 2)}\n`);
+    writeFileSync(temporaryPath, `${JSON.stringify(next.right, undefined, 2)}\n`);
     renameSync(temporaryPath, request.editsPath);
   } catch (error: unknown) {
-    return json(500, { error: String(error) });
+    return json({ status: 500, value: { error: String(error) } });
   }
-  return json(200, {});
+  return json({ status: 200, value: {} });
 }
 
 /** Answers one request to `/__copy-edits`: GET reads the saved edits, POST saves one edit. */
 export function answerEditsRequest(request: EditsRequest): EditsAnswer {
   if (request.method === "GET") {
     const loaded = readEditsFile(request.editsPath);
-    return "left" in loaded ? json(500, { error: loaded.left }) : json(200, loaded.right);
+    return "left" in loaded
+      ? json({ status: 500, value: { error: loaded.left } })
+      : json({ status: 200, value: loaded.right });
   }
   if (request.method !== "POST") return { status: 405, body: "" };
   return saveEdit(request);
@@ -181,8 +201,10 @@ export function copyEditsPlugin(options: CopyEditsOptions): Plugin {
         });
       });
     },
-    // A load hook, not transform: it takes one argument, and no file watch is added,
-    // so the page does not reload on save.
+    /**
+     * A load hook, not transform: it takes one argument, and no file watch is added,
+     * so the page does not reload on save.
+     */
     load(id: string) {
       if (!id.endsWith(EN_PATH_SUFFIX)) return undefined;
       const catalogue = readCatalogue(enPath);

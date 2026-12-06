@@ -14,7 +14,7 @@ export interface EditRequest {
 }
 
 export function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null;
+  return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
 function isEdit(value: unknown): value is { old: string; new: string } {
