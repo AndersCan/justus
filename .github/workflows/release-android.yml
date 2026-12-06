@@ -27,8 +27,6 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 60
     environment: play
-    outputs:
-      shots: ${{ steps.screenshots.outcome }}
     defaults:
       run:
         working-directory: apps/android
@@ -73,30 +71,6 @@ jobs:
         run: pnpm exec playwright install --with-deps chromium
       - name: Gate on check + unit tests
         run: pnpm exec vp check && pnpm exec vp run -r test
-      # Play listing screenshots. A failure only keeps Play's previous ones.
-      - name: Store screenshots
-        id: screenshots
-        continue-on-error: true
-        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
-        with:
-          api-level: 36
-          target: google_apis
-          arch: x86_64
-          profile: pixel_3
-          disable-animations: true
-          emulator-options: -no-window -no-snapshot -noaudio -no-boot-anim -wipe-data
-          working-directory: apps/android
-          script: bundle exec fastlane screenshots serial:emulator-5554
-      - name: Warn about skipped screenshots
-        if: ${{ steps.screenshots.outcome == 'failure' }}
-        run: echo "::warning::Store screenshots failed; the Play listing keeps its previous screenshots."
-      - name: Upload store screenshots
-        if: ${{ always() }}
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
-        with:
-          name: store-screenshots
-          path: apps/android/fastlane/metadata/android/en-US/images/phoneScreenshots/*.png
-          retention-days: 14
       - name: Gate on release note
         working-directory: .
         run: node scripts/check-copy-release.mjs note "$VERSION_NAME"
@@ -144,24 +118,3 @@ jobs:
           name: justus-android-mapping
           path: apps/android/app/build/outputs/mapping/release/mapping.txt
           retention-days: 30
-
-  # Keeps the website's screenshots in step with the Play listing.
-  publish-screenshots:
-    needs: bundle
-    if: ${{ needs.bundle.outputs.shots == 'success' && (github.event_name == 'push' || inputs.upload) }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    permissions:
-      contents: write
-    env:
-      GH_TOKEN: ${{ github.token }}
-      GH_REPO: ${{ github.repository }}
-    steps:
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: store-screenshots
-          path: shots
-      - name: Publish to the store-screenshots release
-        run: |
-          gh release view store-screenshots >/dev/null 2>&1 || gh release create store-screenshots --prerelease --latest=false --title "Store screenshots" --notes "Play listing screenshots from the latest release. Replaced by every release; the website downloads them." --target "$GITHUB_SHA"
-          gh release upload store-screenshots shots/*.png --clobber

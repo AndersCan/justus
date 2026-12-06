@@ -66,5 +66,7 @@ intent, an update keeping data, and the iOS share sheet. Run `first-run.yaml` on
   `adb install -r`, then this build over it, then run the flow. Not wired into the script.
 - `ios/ipad-share.yaml`: iOS share sheet on an iPad (`node scripts/maestro-ios.mjs --ipad`).
   `node scripts/maestro-ios.mjs` runs iOS first-run.
+- App-switcher cover (`MainActivity.kt:267`, FLAG_SECURE): with app lock on, open an album, then
+  open the app switcher. The album preview must be blank.
 
 The join and invite flows are browser specs in `e2e/p2p/` (join-flow, invite-back).
