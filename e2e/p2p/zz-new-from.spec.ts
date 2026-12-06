@@ -59,7 +59,7 @@ test("new from: Ben scrolls Photos > All, then the album reads 3 new from Ada, 2
     .locator("[data-photo-tile]")
     .filter({ has: ben.locator(`img[alt^="${run}-"]`) });
   const adaCyTiles = runTiles.filter({ has: ben.locator(`img[alt*="-ada-"], img[alt*="-cy-"]`) });
-  // 90 s: Ada's and Cy's photos and the first one cross the hub to Ben's phone.
+  // 90 s: photos from Ada and Cy, and the first one, cross the hub to Ben's phone.
   await expect(runTiles).toHaveCount(6, { timeout: 90_000 });
   const marks = adaCyTiles.locator('[data-copy-id="gallery.new_photo"]');
   await expect(marks).toHaveCount(5);

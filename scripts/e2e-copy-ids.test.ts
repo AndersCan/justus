@@ -8,34 +8,7 @@ type Catalogue = Record<string, { text: string }>;
  * e2e files that still match wording by text. Each one is removed from here in the
  * PR that migrates it to `copyText` (e2e/copy.ts). Empty means done.
  */
-const PENDING: string[] = [
-  "e2e/p2p/album-lifecycle.spec.ts",
-  "e2e/p2p/archived-request.spec.ts",
-  "e2e/p2p/ask-not-now.spec.ts",
-  "e2e/p2p/ask-to-add.spec.ts",
-  "e2e/p2p/batch-asleep.spec.ts",
-  "e2e/p2p/batch-order.spec.ts",
-  "e2e/p2p/delete-album-dropped.spec.ts",
-  "e2e/p2p/delete-photo.spec.ts",
-  "e2e/p2p/end-one-link.spec.ts",
-  "e2e/p2p/holders.spec.ts",
-  "e2e/p2p/invite-back.spec.ts",
-  "e2e/p2p/leave-holders.spec.ts",
-  "e2e/p2p/link-only.spec.ts",
-  "e2e/p2p/photo-wait.spec.ts",
-  "e2e/p2p/remove-friend-albums.spec.ts",
-  "e2e/p2p/remove-holders.spec.ts",
-  "e2e/p2p/remove-told.spec.ts",
-  "e2e/p2p/return-new-photos.spec.ts",
-  "e2e/p2p/same-name.spec.ts",
-  "e2e/p2p/stale-clipboard.spec.ts",
-  "e2e/p2p/taken-month.spec.ts",
-  "e2e/p2p/viewer-holders.spec.ts",
-  "e2e/p2p/who-added.spec.ts",
-  "e2e/p2p/who-is-in.spec.ts",
-  "e2e/p2p/who-joined.spec.ts",
-  "e2e/p2p/zz-new-from.spec.ts",
-];
+const PENDING: string[] = [];
 
 const ROOT = new URL("..", import.meta.url).pathname;
 const STRING = /(["'`])((?:\\.|(?!\1).)*)\1/g;

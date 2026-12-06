@@ -1,3 +1,4 @@
+import { copyText } from "../copy.js";
 /**
  * Two real bare instances: Ben, let in to look, asks to add photos while Ada's phone is stopped.
  * Once it runs again she lets him with one tap and his photo reaches her. She stops him adding,
@@ -43,9 +44,11 @@ test("ask to add: Ben asks while Ada's phone is stopped, Ada lets him, his photo
     const link = await copyInviteLink(a);
     await askToJoin(b, link, album);
     // 60 s: the join request travels over the hub to Ada's phone.
-    await expect(a.getByText(`wants to join “${album}”`)).toBeVisible({ timeout: 60_000 });
-    await a.getByRole("button", { name: "Accept, can only look", exact: true }).click();
-    await a.getByRole("link", { name: "See photos in this album" }).click();
+    await expect(a.getByText(copyText("album.wants_to_join", { folderName: album }))).toBeVisible({
+      timeout: 60_000,
+    });
+    await a.getByRole("button", { name: copyText("album.accept_as_viewer"), exact: true }).click();
+    await a.getByRole("link", { name: copyText("album.see_photos_in_this_album") }).click();
     // 60 s: the album syncs to Ben after Ada accepts.
     await expect(b).toHaveURL(/\/albums\/[^/]+$/, { timeout: 60_000 });
 
@@ -116,7 +119,7 @@ test("ask to add: Ben asks while Ada's phone is stopped, Ada lets him, his photo
     // 60 s: Ben's new role crosses the hub to his phone.
     await expect(ask).toBeVisible({ timeout: 60_000 });
     await expect(askedLine).toHaveCount(0);
-    await a.getByRole("link", { name: "See photos in this album" }).click();
+    await a.getByRole("link", { name: copyText("album.see_photos_in_this_album") }).click();
     await expect(byBen.or(bySam)).toBeVisible();
     await expect(a.locator("[data-add-ask]"), "the answered ask stays gone").toHaveCount(0);
     await ask.click();

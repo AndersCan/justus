@@ -1,3 +1,4 @@
+import { copyText } from "../copy.js";
 /**
  * Two real bare instances: Ada archives her album, Cy asks to join with her
  * link, and Ada answers him from the Archived row without restoring it.
@@ -24,7 +25,7 @@ test("Ada archives Summer, Cy asks with her link, Ada opens Cy's request from Ar
   // The page may still be loading when a tap lands; open the menu and tap again until it sticks.
   await expect(async () => {
     if (a.url().endsWith("/sharing")) return;
-    await a.getByRole("button", { name: "More options" }).click({ timeout: 5_000 });
+    await a.getByRole("button", { name: copyText("album.more_options") }).click({ timeout: 5_000 });
     const archive = a.getByRole("menuitem", { name: words("album.archive") });
     await expect(archive).toContainText(words("album.archive_hint", { name: ALBUM }), {
       timeout: 5_000,

@@ -1,3 +1,4 @@
+import { copyText } from "../copy.js";
 /**
  * A phone that holds only the invite link never gets the album key, a photo or another
  * member's key, in what it stored, in every answer message that reached it, or on its disk.
@@ -167,7 +168,9 @@ test("a link holder with an edited link who opens, asks, waits, is declined, ask
   // An unedited link names the same album: no warning.
   await expect(c.locator("[data-link-named-other]")).toHaveCount(0);
   await a.getByRole("button", { name: words("album.accept_as_collaborator"), exact: true }).click();
-  await expect(c.getByRole("button", { name: `Add photos to ${album}` })).toBeVisible({
+  await expect(
+    c.getByRole("button", { name: copyText("gallery.add_photos_to", { name: album }) }),
+  ).toBeVisible({
     timeout: 60_000,
   });
   const shareKey = (await folderOf(a, aInst, id)).shareKey;
@@ -373,7 +376,9 @@ test("a removed person never gets the new key or a later photo, even after a Col
     buffer: pngOf(...runColour(79)),
   });
   await expect(
-    a.getByRole("button", { name: "View link-removed-2.png" }).locator("img"),
+    a
+      .getByRole("button", { name: copyText("gallery.view", { name: "link-removed-2.png" }) })
+      .locator("img"),
   ).toBeAttached({
     timeout: 20_000,
   });

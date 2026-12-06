@@ -1,3 +1,4 @@
+import { copyText } from "../copy.js";
 /**
  * Two real bare instances: Ben, let in to look, asks to add photos. Ada taps Not now, so Ben reads
  * that his ask is put away and asks again, and Ada's one card is back. Run: pnpm test:e2e-p2p -g "not now"
@@ -39,9 +40,11 @@ test("not now: Ada puts Ben's ask away, he asks again, her card is back", async 
     const link = await copyInviteLink(a);
     await askToJoin(b, link, album);
     // 60 s: the join request travels over the hub to Ada's phone.
-    await expect(a.getByText(`wants to join “${album}”`)).toBeVisible({ timeout: 60_000 });
-    await a.getByRole("button", { name: "Accept, can only look", exact: true }).click();
-    await a.getByRole("link", { name: "See photos in this album" }).click();
+    await expect(a.getByText(copyText("album.wants_to_join", { folderName: album }))).toBeVisible({
+      timeout: 60_000,
+    });
+    await a.getByRole("button", { name: copyText("album.accept_as_viewer"), exact: true }).click();
+    await a.getByRole("link", { name: copyText("album.see_photos_in_this_album") }).click();
     // 60 s: the album syncs to Ben after Ada accepts.
     await expect(b).toHaveURL(/\/albums\/[^/]+$/, { timeout: 60_000 });
 

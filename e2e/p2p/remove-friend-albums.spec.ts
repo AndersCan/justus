@@ -1,3 +1,4 @@
+import { copyText } from "../copy.js";
 /** Ben joins two of Ada's albums and she saves him as a friend; removing him with "Also remove" ticked empties both Members lists of him. */
 // @ts-nocheck: the hub fixtures are untyped .mjs
 import type { Page } from "@playwright/test";
@@ -42,7 +43,7 @@ async function joinAlbum(options: JoinOptions) {
     timeout: 60_000,
   });
   await expect(
-    b.getByRole("button", { name: `View ${file}` }),
+    b.getByRole("button", { name: copyText("gallery.view", { name: file }) }),
     `join ${name} · Ben: photo`,
   ).toBeVisible({ timeout: 60_000 });
   return albumId;

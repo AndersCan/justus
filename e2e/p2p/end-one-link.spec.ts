@@ -1,3 +1,4 @@
+import { copyText } from "../copy.js";
 /**
  * Two real bare instances: Ada makes two links to one album and ends the second. Ben's ask through
  * the ended link is turned away and never reaches her; the first link still lets him in.
@@ -40,7 +41,7 @@ test.afterEach(() => resumeAll());
 /** Ada makes a 1-day link, then a 7-day one; the newest is listed first. */
 async function makeTwoLinks(a) {
   const linkA = await copyInviteLink(a);
-  await a.getByRole("combobox", { name: "Link works for" }).selectOption("7d");
+  await a.getByRole("combobox", { name: copyText("invite.link_works_for") }).selectOption("7d");
   await a.evaluate(() => navigator.clipboard.writeText(""));
   await a.getByRole("button", { name: words("invite.make_a_new_link"), exact: true }).click();
   await expect.poll(() => a.evaluate(() => navigator.clipboard.readText())).toMatch(/#i=/);
@@ -79,14 +80,14 @@ test("an ask through an ended link is turned away while Ada's other link lets Be
   await expect(rows).toHaveCount(1, { timeout: 20_000 });
 
   await b.goto("/join");
-  await b.getByLabel("Invite link").fill(linkB);
-  await b.getByRole("button", { name: "Ask to join", exact: true }).click();
+  await b.getByLabel(copyText("albums.invite_link")).fill(linkB);
+  await b.getByRole("button", { name: copyText("albums.ask_to_join"), exact: true }).click();
   // 60 s: the ask travels to Ada's phone, which reads and refuses it.
   const ended = b.getByRole("dialog", { name: pattern("join_request.owner_ended_this_link") });
   await expect(ended).toBeVisible({ timeout: 60_000 });
   // Ada's phone has answered, so a request that was going to arrive would have by now.
   await a.waitForTimeout(5000);
-  await expect(a.getByText(`wants to join “${ALBUM}”`)).toHaveCount(0);
+  await expect(a.getByText(copyText("album.wants_to_join", { folderName: ALBUM }))).toHaveCount(0);
   const saved = savedLinks(instances[0].storageDir);
   expect(saved.find((l) => l.to === endOf(linkB))?.ended).toEqual(expect.any(Number));
   const keptLink = saved.find((l) => l.to === endOf(linkA));
@@ -95,17 +96,19 @@ test("an ask through an ended link is turned away while Ada's other link lets Be
 
   await ended.getByRole("button", { name: words("invite.close") }).click();
   await b.goto("/join");
-  await b.getByLabel("Invite link").fill(linkA);
-  await b.getByRole("button", { name: "Ask to join", exact: true }).click();
+  await b.getByLabel(copyText("albums.invite_link")).fill(linkA);
+  await b.getByRole("button", { name: copyText("albums.ask_to_join"), exact: true }).click();
   await expect(
     b.getByRole("dialog", { name: pattern("invite.waiting_for_to_let_you_in") }),
   ).toBeVisible({ timeout: 20_000 });
-  await expect(a.getByText(`wants to join “${ALBUM}”`)).toBeVisible({ timeout: 60_000 });
+  await expect(a.getByText(copyText("album.wants_to_join", { folderName: ALBUM }))).toBeVisible({
+    timeout: 60_000,
+  });
   // The card names the link Ben came through: the 1-day one, not the ended 7-day one.
   await expect(a.getByText(pattern("album.asked_with_link"))).toContainText(
     `with the ${words("link_kind.1_day")} link`,
   );
-  await a.getByRole("button", { name: "Accept, can only look", exact: true }).click();
+  await a.getByRole("button", { name: copyText("album.accept_as_viewer"), exact: true }).click();
   await expect(b).toHaveURL(/\/albums\/[^/]+$/, { timeout: 60_000 });
 });
 
@@ -122,9 +125,14 @@ test("after Ada declines Ben, her page says he can ask again with his link; endi
   const end = /Works until (.+?), for everyone/s.exec(await rows.first().innerText())[1];
 
   await askToJoin(b, linkB, "Decline line");
-  await b.getByRole("dialog").getByRole("button", { name: "Close", exact: true }).click();
-  await expect(a.getByText("wants to join “Decline line”")).toBeVisible({ timeout: 60_000 });
-  await a.getByRole("button", { name: "Decline", exact: true }).click();
+  await b
+    .getByRole("dialog")
+    .getByRole("button", { name: copyText("add_friend_sheet.close"), exact: true })
+    .click();
+  await expect(
+    a.getByText(copyText("album.wants_to_join", { folderName: "Decline line" })),
+  ).toBeVisible({ timeout: 60_000 });
+  await a.getByRole("button", { name: copyText("album.decline"), exact: true }).click();
   const toast = a.locator(".justus-toast", { hasText: "Declined" });
   await expect(toast).toBeVisible();
   const line = a.locator("[data-declined-line]");
@@ -149,11 +157,13 @@ test("after Ada declines Ben, her page says he can ask again with his link; endi
   await expect(line.getByText(pattern("album.declined_can_ask_again"))).toHaveCount(0);
   await expect(line).toContainText("Declined");
 
-  await b.getByRole("button", { name: "Ask again", exact: true }).click();
+  await b.getByRole("button", { name: copyText("invite.ask_again"), exact: true }).click();
   const ended = b.getByRole("dialog", { name: pattern("join_request.owner_ended_this_link") });
   await expect(ended).toBeVisible({ timeout: 60_000 });
   await expect(ended.getByText(pattern("invite.didn_t_accept_your_request"))).toBeVisible();
   await expect(ended.getByText(words("join_request.your_request_wasn_t_answered"))).toHaveCount(0);
   await a.waitForTimeout(5000);
-  await expect(a.getByText("wants to join “Decline line”")).toHaveCount(0);
+  await expect(
+    a.getByText(copyText("album.wants_to_join", { folderName: "Decline line" })),
+  ).toHaveCount(0);
 });

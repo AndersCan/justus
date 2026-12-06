@@ -1,6 +1,7 @@
+import { copyText } from "../copy.js";
 /**
  * Two real bare instances: Ada adds 4 photos taken months ago, and Ben, on Photos > All, taps
- * "4 taken in <month>" and lands on that month's heading in Date taken, without saving it.
+ * 4 taken in <month> and lands on that month's heading in Date taken, without saving it.
  *
  *   pnpm test:e2e-p2p -g "taken month"
  */
@@ -48,8 +49,8 @@ test("taken month: Ben taps 4 taken in a past month on Photos and lands on it by
   const link = await copyInviteLink(a);
   await askToJoin(b, link, album);
   await expect(a.getByText(`wants to join \u201c${album}\u201d`)).toBeVisible({ timeout: 60_000 });
-  await a.getByRole("button", { name: "Accept, can only look", exact: true }).click();
-  await a.getByRole("link", { name: "See photos in this album" }).click();
+  await a.getByRole("button", { name: copyText("album.accept_as_viewer"), exact: true }).click();
+  await a.getByRole("link", { name: copyText("album.see_photos_in_this_album") }).click();
   await expect(b).toHaveURL(/\/albums\/[^/]+$/, { timeout: 60_000 });
 
   const d = new Date();
@@ -69,12 +70,14 @@ test("taken month: Ben taps 4 taken in a past month on Photos and lands on it by
     })),
   );
   for (const name of names) {
-    await expect(a.getByRole("button", { name: `View ${name}` })).toBeVisible({ timeout: 60_000 });
+    await expect(
+      a.getByRole("button", { name: copyText("gallery.view", { name: name }) }),
+    ).toBeVisible({ timeout: 60_000 });
   }
 
   await b
-    .getByRole("navigation", { name: "Show photos" })
-    .getByRole("link", { name: "All", exact: true })
+    .getByRole("navigation", { name: copyText("album.photos", { n: "Show" }) })
+    .getByRole("link", { name: copyText("gallery.all"), exact: true })
     .click();
   const line = b
     .locator('button:has([data-copy-id="gallery.taken_in_month"])')
@@ -82,7 +85,7 @@ test("taken month: Ben taps 4 taken in a past month on Photos and lands on it by
   await expect(line).toBeVisible({ timeout: 60_000 });
   await line.click();
 
-  await expect(b.getByRole("radio", { name: "Date taken" })).toHaveAttribute(
+  await expect(b.getByRole("radio", { name: copyText("gallery.date_taken") })).toHaveAttribute(
     "aria-checked",
     "true",
   );
@@ -90,7 +93,9 @@ test("taken month: Ben taps 4 taken in a past month on Photos and lands on it by
   await expect(heading).toBeFocused();
   await expect(heading).toBeInViewport();
   for (const name of names) {
-    await expect(b.getByRole("button", { name: `View ${name}` })).toBeVisible();
+    await expect(
+      b.getByRole("button", { name: copyText("gallery.view", { name: name }) }),
+    ).toBeVisible();
   }
   expect(await b.evaluate(() => localStorage.getItem("justus:photo-sort"))).not.toBe("taken");
 });

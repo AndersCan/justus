@@ -1,3 +1,4 @@
+import { copyText } from "../copy.js";
 /**
  * Two real bare instances, one story: Ada adds a photo, Ben joins, his phone has the preview, he opens it, Ben's phone is
  * taken off and back, Ada reads his row say Phone off and count up, Ada adds a photo while Ben's phone is off and its line names him, Ada adds two more photos and Members says what Ben's phone holds, both phones reload, each phone restarts while the other is off, Ada removes Ben, Ada deletes the photo. After each step the "who has this
@@ -38,7 +39,7 @@ test.afterEach(() => resumeAll());
 async function expectHoldersLine(page, step, phone, text) {
   const line = page.locator(".justus-holders-text");
   if ((await line.count()) === 0) {
-    await page.getByRole("button", { name: `View ${FILE}` }).click();
+    await page.getByRole("button", { name: copyText("gallery.view", { name: FILE }) }).click();
   }
   // 60 s: the full photo can take that long to arrive on a loaded runner; the wait ends when the text matches.
   await expect(line, `${step} · ${phone}'s phone: holders line`).toHaveText(text, {
@@ -97,12 +98,18 @@ async function shareAlbum(instancePages, album) {
   const link = await copyInviteLink(a);
   await askToJoin(b, link, album);
   // 60 s: the join request travels over the hub to Ada's phone.
-  await expect(a.getByText(`wants to join “${album}”`)).toBeVisible({ timeout: 60_000 });
-  await a.getByRole("button", { name: "Accept, can add photos", exact: true }).click();
-  await a.getByRole("link", { name: "See photos in this album" }).click();
+  await expect(a.getByText(copyText("album.wants_to_join", { folderName: album }))).toBeVisible({
+    timeout: 60_000,
+  });
+  await a
+    .getByRole("button", { name: copyText("album.accept_as_collaborator"), exact: true })
+    .click();
+  await a.getByRole("link", { name: copyText("album.see_photos_in_this_album") }).click();
   // 60 s: the album and its photo sync to Ben's phone after Ada accepts.
   await expect(b).toHaveURL(/\/albums\/[^/]+$/, { timeout: 60_000 });
-  await expect(b.getByRole("button", { name: `View ${FILE}` })).toBeVisible({ timeout: 60_000 });
+  await expect(
+    b.getByRole("button", { name: copyText("gallery.view", { name: FILE }) }),
+  ).toBeVisible({ timeout: 60_000 });
 
   // Ben's phone fetches the preview by itself; the full photo comes only when he opens it.
   await expectHoldersLine(
@@ -128,7 +135,9 @@ test("a quiet phone's line says the day it last had it, also after a reload", as
   await closePhoto(a);
   await closePhoto(b);
   const albumPath = new URL(a.url()).pathname;
-  const memberRows = a.locator("section", { has: a.getByRole("heading", { name: "Members" }) });
+  const memberRows = a.locator("section", {
+    has: a.getByRole("heading", { name: copyText("album.members") }),
+  });
   const benRow = memberRows.locator("[data-member-key]", { hasText: "Ben" });
 
   const resumeBen = await pausePhone(instances[1]);
@@ -188,7 +197,9 @@ test("a quiet phone's line says the day it last had it, also after a reload", as
       mimeType: "image/png",
       buffer: pngOf(...runColour(65)),
     });
-    await a.getByRole("button", { name: `View ${LATER}` }).click({ timeout: 20_000 });
+    await a
+      .getByRole("button", { name: copyText("gallery.view", { name: LATER }) })
+      .click({ timeout: 20_000 });
     await expect(
       a.locator(".justus-holders-text"),
       "Ben off, new photo · Ada's phone: holders line",
@@ -288,7 +299,7 @@ test("a quiet phone's line says the day it last had it, also after a reload", as
 
   // Ben's phone fetches the waiting photo's preview after it reconnects.
   await closePhoto(a);
-  await a.getByRole("button", { name: `View ${LATER}` }).click();
+  await a.getByRole("button", { name: copyText("gallery.view", { name: LATER }) }).click();
   // 60 s: Ben's phone fetches the preview after reconnecting.
   await expect(
     a.locator(".justus-holders-text"),
@@ -335,13 +346,17 @@ test("every holders line reads right on both phones from add to delete, across a
     MORE.map((name, i) => ({ name, mimeType: "image/png", buffer: pngOf(...runColour(62 + i)) })),
   );
   for (const name of MORE) {
-    await expect(b.getByRole("button", { name: `View ${name}` })).toBeVisible({ timeout: 60_000 });
+    await expect(
+      b.getByRole("button", { name: copyText("gallery.view", { name: name }) }),
+    ).toBeVisible({ timeout: 60_000 });
   }
   await a
     .getByRole("link", { name: /Invite & members/ })
     .first()
     .click();
-  const rows = a.locator("section", { has: a.getByRole("heading", { name: "Members" }) });
+  const rows = a.locator("section", {
+    has: a.getByRole("heading", { name: copyText("album.members") }),
+  });
   // 60 s: Ada's phone re-reads Ben's record after each of his changes.
   await expect(
     rows.locator("[data-member-key]", { hasText: "Ben" }).locator("[data-member-photos]"),
@@ -364,7 +379,9 @@ test("every holders line reads right on both phones from add to delete, across a
     .getByRole("link", { name: /Invite & members/ })
     .first()
     .click();
-  const bRows = b.locator("section", { has: b.getByRole("heading", { name: "Members" }) });
+  const bRows = b.locator("section", {
+    has: b.getByRole("heading", { name: copyText("album.members") }),
+  });
   await expect(
     bRows.locator("[data-member-key]", { hasText: "Ben" }).locator("[data-member-photos]"),
     "Ben has 1 photo and 2 previews · Ben's Members: Ben's own row",
@@ -374,8 +391,8 @@ test("every holders line reads right on both phones from add to delete, across a
       timeout: 60_000,
     },
   );
-  await b.getByRole("link", { name: "See photos in this album" }).click();
-  await a.getByRole("link", { name: "See photos in this album" }).click();
+  await b.getByRole("link", { name: copyText("album.see_photos_in_this_album") }).click();
+  await a.getByRole("link", { name: copyText("album.see_photos_in_this_album") }).click();
 
   const resume = await pausePhone(instances[1]);
   try {
@@ -472,16 +489,21 @@ test("every holders line reads right on both phones from add to delete, across a
     .getByRole("link", { name: /Invite & members/ })
     .first()
     .click();
-  const people = a.locator("section", { has: a.getByRole("heading", { name: "Members" }) });
+  const people = a.locator("section", {
+    has: a.getByRole("heading", { name: copyText("album.members") }),
+  });
   await people.getByRole("button", { name: /^Remove /, exact: false }).click();
-  await a.getByRole("button", { name: "Remove", exact: true }).last().click();
+  await a
+    .getByRole("button", { name: copyText("album.remove_2"), exact: true })
+    .last()
+    .click();
   // 60 s: the removal syncs to both phones over the hub.
   await expect(a.getByText(`is no longer in ${ALBUM}`)).toBeVisible({ timeout: 60_000 });
   await expect(b.getByText(words("gallery.you_re_no_longer_in", { name: ALBUM }))).toBeVisible({
     timeout: 60_000,
   });
 
-  await a.getByRole("link", { name: "See photos in this album" }).click();
+  await a.getByRole("link", { name: copyText("album.see_photos_in_this_album") }).click();
   await expectHoldersLine(
     a,
     "remove",
@@ -491,15 +513,19 @@ test("every holders line reads right on both phones from add to delete, across a
   await expectHoldersLine(b, "remove", "Ben", words("holders.on_your_phone_removed"));
   await closePhoto(b);
 
-  await a.getByRole("button", { name: "More options" }).click();
-  await a.getByRole("menuitem", { name: "Delete" }).click();
-  const dialog = a.locator("wa-dialog[open]", { hasText: `Delete “${FILE}”?` });
+  await a.getByRole("button", { name: copyText("album.more_options") }).click();
+  await a.getByRole("menuitem", { name: copyText("album.delete_2") }).click();
+  const dialog = a.locator("wa-dialog[open]", {
+    hasText: copyText("album.delete", { name: FILE }),
+  });
   await expect(dialog, "delete · Ada's phone: dialog").toContainText(
     words("full_photo.name_removed_keeps", { name: "Ben" }),
   );
-  await dialog.getByRole("button", { name: "Delete" }).click();
+  await dialog.getByRole("button", { name: copyText("album.delete_2") }).click();
   // 20 s: a local delete.
-  await expect(a.getByRole("button", { name: `View ${FILE}` })).toHaveCount(0, {
+  await expect(
+    a.getByRole("button", { name: copyText("gallery.view", { name: FILE }) }),
+  ).toHaveCount(0, {
     timeout: 20_000,
   });
   await expectHoldersLine(b, "delete", "Ben", words("holders.on_your_phone_removed"));
