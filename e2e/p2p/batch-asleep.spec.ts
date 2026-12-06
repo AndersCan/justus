@@ -6,6 +6,7 @@
  *   pnpm test:e2e-p2p -g "while Ben's phone sleeps"
  */
 // @ts-nocheck: the hub fixtures are untyped .mjs
+import { copyText } from "../copy.js";
 import { expect, test } from "../hub/fixtures.mjs";
 import { pngOf, runColour } from "../add-photos.js";
 import {
@@ -40,11 +41,15 @@ test("the 100 photos Ada adds while Ben's phone sleeps all show on waking, and h
   await createAlbum(a, ALBUM, FIRST, 101);
   const link = await copyInviteLink(a);
   await askToJoin(b, link, ALBUM);
-  await expect(a.getByText(`wants to join “${ALBUM}”`)).toBeVisible({ timeout: 60_000 });
-  await a.getByRole("button", { name: "Accept, can only look", exact: true }).click();
-  await a.getByRole("link", { name: "See photos in this album" }).click();
+  await expect(a.getByText(copyText("album.wants_to_join", { folderName: ALBUM }))).toBeVisible({
+    timeout: 60_000,
+  });
+  await a.getByRole("button", { name: copyText("album.accept_as_viewer"), exact: true }).click();
+  await a.getByRole("link", { name: copyText("album.see_photos_in_this_album") }).click();
   await expect(b).toHaveURL(/\/albums\/[^/]+$/, { timeout: 60_000 });
-  await expect(b.getByRole("button", { name: `View ${FIRST}` })).toBeVisible({ timeout: 60_000 });
+  await expect(
+    b.getByRole("button", { name: copyText("gallery.view", { name: FIRST }) }),
+  ).toBeVisible({ timeout: 60_000 });
 
   const toastText = words("add_photos.added_photos_to", { added: 100, album: ALBUM });
   let shown = [FIRST];
@@ -87,7 +92,7 @@ test("the 100 photos Ada adds while Ben's phone sleeps all show on waking, and h
     resume();
 
     shown = [...picked, ...shown];
-    const expected = shown.map((name) => `View ${name}`);
+    const expected = shown.map((name) => copyText("gallery.view", { name: name }));
     await expect
       .poll(
         async () => {

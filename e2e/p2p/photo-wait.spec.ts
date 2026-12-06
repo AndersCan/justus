@@ -6,6 +6,7 @@
  *   pnpm test:e2e-p2p e2e/p2p/photo-wait.spec.ts
  */
 // @ts-nocheck: the hub fixtures are untyped .mjs
+import { copyText } from "../copy.js";
 import { expect, test } from "../hub/fixtures.mjs";
 import { pngOf, runColour } from "../add-photos.js";
 import {
@@ -24,9 +25,9 @@ test.afterEach(() => resumeAll());
 
 async function setName(page, name) {
   await page.goto("/settings");
-  const field = page.getByRole("textbox", { name: "Your name", exact: true });
+  const field = page.getByRole("textbox", { name: copyText("settings.your_name"), exact: true });
   await field.fill(name);
-  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await page.getByRole("button", { name: copyText("settings.save"), exact: true }).click();
   await expect(field).toHaveValue(name);
 }
 
@@ -42,17 +43,23 @@ test("Ada's waiting line appears while Ben's phone is paused and goes without a 
   await createAlbum(a, ALBUM, "wait-first.png", 51);
   const link = await copyInviteLink(a);
   await askToJoin(b, link, ALBUM);
-  await expect(a.getByText(`wants to join “${ALBUM}”`)).toBeVisible({ timeout: 60_000 });
-  await a.getByRole("button", { name: "Accept, can only look", exact: true }).click();
-  await a.getByRole("link", { name: "See photos in this album" }).click();
+  await expect(a.getByText(copyText("album.wants_to_join", { folderName: ALBUM }))).toBeVisible({
+    timeout: 60_000,
+  });
+  await a.getByRole("button", { name: copyText("album.accept_as_viewer"), exact: true }).click();
+  await a.getByRole("link", { name: copyText("album.see_photos_in_this_album") }).click();
   await expect(b).toHaveURL(/\/albums\/[^/]+$/, { timeout: 60_000 });
-  await expect(b.getByRole("button", { name: "View wait-first.png" })).toBeVisible({
+  await expect(
+    b.getByRole("button", { name: copyText("gallery.view", { name: "wait-first.png" }) }),
+  ).toBeVisible({
     timeout: 60_000,
   });
   await b.goto("/settings");
 
   // Ada has read Ben's record (he has the first preview) before his phone goes away, so a new photo reads as missing from it.
-  await a.getByRole("button", { name: "View wait-first.png" }).click();
+  await a
+    .getByRole("button", { name: copyText("gallery.view", { name: "wait-first.png" }) })
+    .click();
   await a.getByRole("button", { name: /show who has this photo$/ }).click();
   await expect(a.locator('[data-copy-id="full_photo.only_preview"]')).toBeVisible({
     timeout: 60_000,
@@ -79,7 +86,7 @@ test("Ada's waiting line appears while Ben's phone is paused and goes without a 
   });
 
   // 90 s: Ada's phone needs about 14 s to see Ben is gone and the strip reads him as connected for 30 s more,
-  // so "Connecting to Ben…" (first 15 s) never shows; resuming sooner never cuts the link.
+  // so the connecting-to-Ben line (first 15 s) never shows; resuming sooner never cuts the link.
   await expect(
     a.getByText(words("gallery.nobody_connected_right_now"), { exact: true }),
     "Ada sees Ben's link drop",

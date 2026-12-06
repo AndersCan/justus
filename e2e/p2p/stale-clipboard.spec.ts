@@ -20,7 +20,7 @@ test("copyInviteLink waits for this album's link, not the one already on the cli
   const old = await copyInviteLink(a);
   expect(new URLSearchParams(new URL(old).hash.slice(1)).get("n")).toBe("Clip old");
 
-  await createAlbum(a, "Clip new", "clip-new.png", 62);
+  await createAlbum(a, "Clip latest", "clip-new.png", 62);
   // A busy CI runner: the app writes the link a moment after the tap.
   await a.evaluate(() => {
     const write = navigator.clipboard.writeText.bind(navigator.clipboard);
@@ -28,5 +28,5 @@ test("copyInviteLink waits for this album's link, not the one already on the cli
       new Promise((r) => setTimeout(r, 1_000)).then(() => write(t));
   });
   const link = await copyInviteLink(a);
-  expect(new URLSearchParams(new URL(link).hash.slice(1)).get("n")).toBe("Clip new");
+  expect(new URLSearchParams(new URL(link).hash.slice(1)).get("n")).toBe("Clip latest");
 });

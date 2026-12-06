@@ -2,6 +2,7 @@
  * Three real bare instances: Ben opens one of Ada's two photos and adds one, Cy sees it. Ada's Remove sheet says what his phone keeps, that his photo leaves her album now and that Cy's phone drops it now; she removes him and Cy's copy goes.
  */
 // @ts-nocheck: the hub fixtures are untyped .mjs
+import { copyText } from "../copy.js";
 import { expect, test } from "../hub/fixtures.mjs";
 import { pngOf, runColour } from "../add-photos.js";
 import { spokenSheet } from "../spoken";
@@ -16,7 +17,7 @@ import {
   words,
 } from "./steps";
 
-const ALBUM = "Remove trip";
+const ALBUM = "Holiday trip";
 const ADA_1 = "remove-ada-1.png";
 const ADA_2 = "remove-ada-2.png";
 const BEN_FILE = "remove-ben.png";
@@ -39,7 +40,7 @@ test("Ada reads her Remove sheet, removes Ben, and his photo leaves her album an
     buffer: pngOf(...runColour(82)),
   });
   await expect(
-    a.getByRole("button", { name: `View ${ADA_2}` }).locator("img"),
+    a.getByRole("button", { name: copyText("gallery.view", { name: ADA_2 }) }).locator("img"),
     `setup · Ada: ${ADA_2}`,
   ).toBeAttached({
     timeout: 20_000,
@@ -48,22 +49,30 @@ test("Ada reads her Remove sheet, removes Ben, and his photo leaves her album an
   const link = await copyInviteLink(a);
   await askToJoin(b, link, ALBUM);
   // 60 s: the join request travels over the hub to Ada's phone.
-  await expect(a.getByText(`wants to join “${ALBUM}”`), "join · Ada: request").toBeVisible({
+  await expect(
+    a.getByText(copyText("album.wants_to_join", { folderName: ALBUM })),
+    "join · Ada: request",
+  ).toBeVisible({
     timeout: 60_000,
   });
-  await a.getByRole("button", { name: "Accept, can add photos", exact: true }).click();
+  await a
+    .getByRole("button", { name: copyText("album.accept_as_collaborator"), exact: true })
+    .click();
   // Ada stays on the request list, or Cy's request would not show below. 60 s: the album and its photos sync to Ben's phone after Ada accepts.
   await expect(b, "join · Ben: album opens").toHaveURL(/\/albums\/[^/]+$/, { timeout: 60_000 });
   await Promise.all(
     [ADA_1, ADA_2].map((file) =>
-      expect(b.getByRole("button", { name: `View ${file}` }), `join · Ben: ${file}`).toBeVisible({
+      expect(
+        b.getByRole("button", { name: copyText("gallery.view", { name: file }) }),
+        `join · Ben: ${file}`,
+      ).toBeVisible({
         timeout: 60_000,
       }),
     ),
   );
 
   // Ben opens the first photo only, so he holds it in full and has a preview of the second.
-  await b.getByRole("button", { name: `View ${ADA_1}` }).click();
+  await b.getByRole("button", { name: copyText("gallery.view", { name: ADA_1 }) }).click();
   // 60 s: the full photo can take that long to arrive on a loaded runner.
   await expect(b.locator(".justus-holders-text"), "open · Ben: holders line").toHaveText(
     words("holders.on_and_your_phone", { names: "Ada's" }),
@@ -72,11 +81,19 @@ test("Ada reads her Remove sheet, removes Ben, and his photo leaves her album an
   await closePhoto(b);
 
   await askToJoin(c, link, ALBUM);
-  await expect(a.getByText(`wants to join “${ALBUM}”`), "join · Ada: Cy's request").toBeVisible({
+  await expect(
+    a.getByText(copyText("album.wants_to_join", { folderName: ALBUM })),
+    "join · Ada: Cy's request",
+  ).toBeVisible({
     timeout: 60_000,
   });
-  await a.getByRole("button", { name: "Accept, can add photos", exact: true }).click();
-  await a.getByRole("link", { name: "See photos in this album" }).first().click();
+  await a
+    .getByRole("button", { name: copyText("album.accept_as_collaborator"), exact: true })
+    .click();
+  await a
+    .getByRole("link", { name: copyText("album.see_photos_in_this_album") })
+    .first()
+    .click();
   await expect(c, "join · Cy: album opens").toHaveURL(/\/albums\/[^/]+$/, { timeout: 60_000 });
 
   await b.setInputFiles("input[type=file]", {
@@ -86,11 +103,11 @@ test("Ada reads her Remove sheet, removes Ben, and his photo leaves her album an
   });
   // 60 s: Ben's photo reaches Ada's and Cy's phones.
   await expect(
-    a.getByRole("button", { name: `View ${BEN_FILE}` }),
+    a.getByRole("button", { name: copyText("gallery.view", { name: BEN_FILE }) }),
     "add · Ada: Ben's photo",
   ).toBeVisible({ timeout: 60_000 });
   await expect(
-    c.getByRole("button", { name: `View ${BEN_FILE}` }).locator("img"),
+    c.getByRole("button", { name: copyText("gallery.view", { name: BEN_FILE }) }).locator("img"),
     "add · Cy: Ben's photo",
   ).toBeAttached({ timeout: 60_000 });
 
@@ -98,7 +115,9 @@ test("Ada reads her Remove sheet, removes Ben, and his photo leaves her album an
     .getByRole("link", { name: /Invite & members/ })
     .first()
     .click();
-  const rows = a.locator("section", { has: a.getByRole("heading", { name: "Members" }) });
+  const rows = a.locator("section", {
+    has: a.getByRole("heading", { name: copyText("album.members") }),
+  });
   const benRow = rows.locator("[data-member-key]", { hasText: "Ben" });
   // The lines for this album, written out: a wording change to the Remove sheet fails here.
   const expected = [
@@ -117,7 +136,9 @@ test("Ada reads her Remove sheet, removes Ben, and his photo leaves her album an
     .poll(
       async () => {
         const text = await openSheet();
-        if (text !== expected) await a.getByRole("button", { name: "Keep", exact: true }).click();
+        if (text !== expected) {
+          await a.getByRole("button", { name: copyText("confirm.keep"), exact: true }).click();
+        }
         return text;
       },
       { message: "Ada's Remove sheet", timeout: 90_000, intervals: [1000] },
@@ -132,30 +153,33 @@ test("Ada reads her Remove sheet, removes Ben, and his photo leaves her album an
     keep: { name: words("confirm.keep"), description: expected.replaceAll("\n", " ") },
   });
 
-  await a.locator("wa-dialog[open]").getByRole("button", { name: "Remove", exact: true }).click();
+  await a
+    .locator("wa-dialog[open]")
+    .getByRole("button", { name: copyText("album.remove_2"), exact: true })
+    .click();
   // 60 s: the removal is recorded on Ada's phone.
   await expect(a.getByText(`is no longer in ${ALBUM}`), "remove · Ada").toBeVisible({
     timeout: 60_000,
   });
-  await a.getByRole("link", { name: "See photos in this album" }).click();
+  await a.getByRole("link", { name: copyText("album.see_photos_in_this_album") }).click();
   await expect(
-    a.getByRole("button", { name: `View ${ADA_1}` }),
+    a.getByRole("button", { name: copyText("gallery.view", { name: ADA_1 }) }),
     "after remove · Ada: her photo",
   ).toBeVisible();
   // The sheet said Ben's photos leave her album now and Cy's phone drops them now.
   await expect(
-    c.getByRole("button", { name: `View ${BEN_FILE}` }),
+    c.getByRole("button", { name: copyText("gallery.view", { name: BEN_FILE }) }),
     "after remove · Cy: Ben's photo",
   ).toHaveCount(0, { timeout: 30_000 });
   await expect(
-    a.getByRole("button", { name: `View ${BEN_FILE}` }),
+    a.getByRole("button", { name: copyText("gallery.view", { name: BEN_FILE }) }),
     "after remove · Ada: Ben's photo",
   ).toHaveCount(0, { timeout: 20_000 });
 
   // 60 s: Ben's phone reads Ada's removed list over the hub.
   async function readNote(options) {
     const { file, id, params } = options;
-    await b.getByRole("button", { name: `View ${file}` }).click();
+    await b.getByRole("button", { name: copyText("gallery.view", { name: file }) }).click();
     await expect(b.locator(".justus-holders-text"), `after remove · Ben: ${file} row`).toHaveText(
       words("holders.on_your_phone_removed"),
       { timeout: 60_000 },
@@ -181,7 +205,7 @@ test("Ada reads her Remove sheet, removes Ben, and his photo leaves her album an
   });
 });
 
-const IN_OUT = "In and out";
+const IN_OUT = "Inside out";
 
 test("Ada lets Ben in and removes him on the same page, and the page stops saying Ben is in", async ({
   instancePages,
@@ -197,19 +221,29 @@ test("Ada lets Ben in and removes him on the same page, and the page stops sayin
   const link = await copyInviteLink(a);
   await askToJoin(b, link, IN_OUT);
   // 60 s: the join request travels over the hub to Ada's phone.
-  await expect(a.getByText(`wants to join “${IN_OUT}”`), "in-out · Ada: request").toBeVisible({
+  await expect(
+    a.getByText(copyText("album.wants_to_join", { folderName: IN_OUT })),
+    "in-out · Ada: request",
+  ).toBeVisible({
     timeout: 60_000,
   });
-  await a.getByRole("button", { name: "Accept, can add photos", exact: true }).click();
+  await a
+    .getByRole("button", { name: copyText("album.accept_as_collaborator"), exact: true })
+    .click();
   const card = a.getByText(words("album.name_is_in", { name: "Ben" }), { exact: true });
   await expect(card, "in-out · Ada: Ben is in").toBeVisible({ timeout: 20_000 });
-  const members = a.locator("section", { has: a.getByRole("heading", { name: "Members" }) });
+  const members = a.locator("section", {
+    has: a.getByRole("heading", { name: copyText("album.members") }),
+  });
   const benRow = members.locator("[data-member-key]", { hasText: "Ben" });
   // 60 s: Ben's row arrives over the hub; the click waits for it.
   await benRow
     .getByRole("button", { name: words("album.remove_name", { name: "Ben" }) })
     .click({ timeout: 60_000 });
-  await a.locator("wa-dialog[open]").getByRole("button", { name: "Remove", exact: true }).click();
+  await a
+    .locator("wa-dialog[open]")
+    .getByRole("button", { name: copyText("album.remove_2"), exact: true })
+    .click();
   // 60 s: the removal is recorded on Ada's phone.
   await expect(benRow, "in-out · Ada: Ben's row goes").toHaveCount(0, { timeout: 60_000 });
   await expect(card, "in-out · Ada: the card goes with his row").toHaveCount(0, {

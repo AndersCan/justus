@@ -17,6 +17,7 @@
  *   pnpm test:e2e-p2p e2e/p2p/delete-photo.spec.ts -g "while Ada's phone is off"
  */
 // @ts-nocheck: the hub fixtures are untyped .mjs
+import { copyText } from "../copy.js";
 import type { Page } from "@playwright/test";
 import { expect, test } from "../hub/fixtures.mjs";
 import { pngOf, runColour } from "../add-photos.js";
@@ -38,6 +39,34 @@ const ALBUM = "Delete trip";
 const ANA = "del-ana.png";
 const BEN = "del-ben.png";
 const BEN2 = "del-ben2.png";
+const LIST = "\u0001";
+
+function escapeRegExp(text: string): string {
+  return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+/** One catalogue sentence as a pattern: the list of names it holds reads as any text. */
+function sentencePattern(sentence: string): string {
+  const [before, after] = sentence.split(LIST).map(escapeRegExp);
+  return `${before}.+${after}`;
+}
+
+interface ToastOptions {
+  deleted: string;
+  sentences: string[];
+}
+
+/** A toast: its deleted line, then one of the catalogue sentences. */
+function toastRe(options: ToastOptions): RegExp {
+  const line = escapeRegExp(options.deleted);
+  const patterns: string[] = [];
+  for (const sentence of options.sentences) patterns.push(sentencePattern(sentence));
+  const alternatives = patterns.join("|");
+  return new RegExp(`^\\s*${line} (?:${alternatives})\\s*$`);
+}
+
+const HOLDERS_SENTENCES = [1, 2].map((n) => copyText("full_photo.names_have", { list: LIST, n }));
+const PREVIEW_SENTENCE = copyText("full_photo.names_preview", { list: LIST });
 
 // The local DHT needs 5 nodes (apps/backend/scripts/local-dht.mjs): on 3, an idle
 // album creator cannot NAT-sample enough nodes, aborts the joiner's holepunch,
@@ -89,7 +118,7 @@ async function recordToasts(page) {
   return () => page.evaluate(() => window.__toasts ?? []);
 }
 
-// Each row of the open "Who has this photo" sheet: its name and its badge's colour ("outline" when it has none).
+// Each row of the open who-has-this-photo sheet: its name and its badge's colour ("outline" when it has none).
 async function sheetRows(page, name) {
   await page.getByRole("button", { name: words("gallery.view", { name }) }).click();
   await page.locator("[data-holders-row]").click();
@@ -140,14 +169,22 @@ test("a member deletes only their own photo, the Admin's delete closes Ben's ope
   await createAlbum(a, ALBUM, ANA, 41);
   const link = await copyInviteLink(a);
   await askToJoin(b, link, ALBUM);
-  await expect(a.getByText(`wants to join “${ALBUM}”`)).toBeVisible({ timeout: 60_000 });
-  await a.getByRole("button", { name: "Accept, can add photos", exact: true }).click();
+  await expect(a.getByText(copyText("album.wants_to_join", { folderName: ALBUM }))).toBeVisible({
+    timeout: 60_000,
+  });
+  await a
+    .getByRole("button", { name: copyText("album.accept_as_collaborator"), exact: true })
+    .click();
   // Accepting happens on the members page; the photos are one tap away.
-  await a.getByRole("link", { name: "See photos in this album" }).click();
+  await a.getByRole("link", { name: copyText("album.see_photos_in_this_album") }).click();
   await expect(b).toHaveURL(/\/albums\/[^/]+$/, { timeout: 60_000 });
-  await expect(b.getByRole("button", { name: `View ${ANA}` })).toBeVisible({ timeout: 60_000 });
+  await expect(
+    b.getByRole("button", { name: copyText("gallery.view", { name: ANA }) }),
+  ).toBeVisible({ timeout: 60_000 });
   // Ben is a Viewer until the Admin's enrolment reaches his phone; adds before that are refused.
-  await expect(b.getByRole("button", { name: `Add photos to ${ALBUM}` })).toBeVisible({
+  await expect(
+    b.getByRole("button", { name: copyText("gallery.add_photos_to", { name: ALBUM }) }),
+  ).toBeVisible({
     timeout: 60_000,
   });
 
@@ -160,13 +197,15 @@ test("a member deletes only their own photo, the Admin's delete closes Ben's ope
       mimeType: "image/png",
       buffer: pngOf(...runColour(colour)),
     });
-    await expect(a.getByRole("button", { name: `View ${file}` })).toBeVisible({ timeout: 60_000 });
+    await expect(
+      a.getByRole("button", { name: copyText("gallery.view", { name: file }) }),
+    ).toBeVisible({ timeout: 60_000 });
   }
 
   await expectBenLine(a, words("member.role_collaborator"));
 
   // Ana opens her photo: Ben's phone has only its preview. Her line then changes by itself, and the photo stays put, once Ben opens it.
-  await a.getByRole("button", { name: `View ${ANA}` }).click();
+  await a.getByRole("button", { name: copyText("gallery.view", { name: ANA }) }).click();
   const anaLine = a.getByRole("button", { name: /show who has this photo$/ });
   await expect(anaLine).toContainText(/On your phone\. Preview on .+'s phone/, {
     timeout: 60_000,
@@ -175,7 +214,7 @@ test("a member deletes only their own photo, the Admin's delete closes Ben's ope
   const before = await lightboxImage.boundingBox();
 
   // Ben (a member) has no menu on Ana's photo.
-  await b.getByRole("button", { name: `View ${ANA}` }).click();
+  await b.getByRole("button", { name: copyText("gallery.view", { name: ANA }) }).click();
   await expect(b.getByRole("button", { name: /show who has this photo$/ })).toContainText(
     /On .+'s and your phone/,
     { timeout: 60_000 },
@@ -183,10 +222,12 @@ test("a member deletes only their own photo, the Admin's delete closes Ben's ope
   await expect(b.locator('[data-copy-id="lightbox.who_deletes_adder_admin"]')).toBeVisible();
   await expect(anaLine).toContainText(/On .+'s and your phone/, { timeout: 60_000 });
   expect(await lightboxImage.boundingBox()).toEqual(before);
-  await a.getByRole("button", { name: "Close" }).click();
+  await a.getByRole("button", { name: copyText("add_friend_sheet.close") }).click();
 
-  await expect(b.getByRole("button", { name: "Close" })).toBeVisible();
-  await expect(b.getByRole("button", { name: "More options" })).toHaveCount(0, { timeout: 20_000 });
+  await expect(b.getByRole("button", { name: copyText("add_friend_sheet.close") })).toBeVisible();
+  await expect(b.getByRole("button", { name: copyText("album.more_options") })).toHaveCount(0, {
+    timeout: 20_000,
+  });
 
   const aToasts = await recordToasts(a);
   const bToasts = await recordToasts(b);
@@ -195,22 +236,32 @@ test("a member deletes only their own photo, the Admin's delete closes Ben's ope
   expect(benIdsBefore.length).toBeGreaterThan(0);
 
   // The Admin deletes Ana's photo: Ben's open view closes by itself.
-  await a.getByRole("button", { name: `View ${ANA}` }).click();
-  await a.getByRole("button", { name: "More options" }).click();
-  await a.getByRole("menuitem", { name: "Delete" }).click();
-  const dialog = a.locator("wa-dialog[open]", { hasText: `Delete “${ANA}”?` });
-  await expect(a.getByText(`Delete “${ANA}”?`)).toBeVisible();
+  await a.getByRole("button", { name: copyText("gallery.view", { name: ANA }) }).click();
+  await a.getByRole("button", { name: copyText("album.more_options") }).click();
+  await a.getByRole("menuitem", { name: copyText("album.delete_2") }).click();
+  const dialog = a.locator("wa-dialog[open]", { hasText: copyText("album.delete", { name: ANA }) });
+  await expect(a.getByText(copyText("album.delete", { name: ANA }))).toBeVisible();
   await expect(dialog).toContainText(
     /.+'s phones? stops? showing it and drops? (its|their) cop(y|ies) once (it's|they're) connected\. Copies saved outside Justus can.t be taken back\./,
   );
-  await dialog.getByRole("button", { name: "Delete" }).click();
-  await expect(a.getByRole("button", { name: "Close" })).toHaveCount(0, { timeout: 20_000 });
-  await expect(a.getByRole("button", { name: `View ${ANA}` })).toHaveCount(0, { timeout: 20_000 });
-  await expect(a.locator(".justus-toast", { hasText: `Deleted “${ANA}”.` })).toHaveText(
-    /^\s*Deleted “del-ana\.png”\. .+ (has|have) the full photo\.\s*$/,
+  await dialog.getByRole("button", { name: copyText("album.delete_2") }).click();
+  await expect(a.getByRole("button", { name: copyText("add_friend_sheet.close") })).toHaveCount(0, {
+    timeout: 20_000,
+  });
+  await expect(
+    a.getByRole("button", { name: copyText("gallery.view", { name: ANA }) }),
+  ).toHaveCount(0, { timeout: 20_000 });
+  await expect(
+    a.locator(".justus-toast", { hasText: copyText("lightbox.deleted", { name: ANA }) }),
+  ).toHaveText(
+    toastRe({ deleted: copyText("lightbox.deleted", { name: ANA }), sentences: HOLDERS_SENTENCES }),
   );
-  await expect(b.getByRole("button", { name: "Close" })).toHaveCount(0, { timeout: 60_000 });
-  await expect(b.getByRole("button", { name: `View ${ANA}` })).toHaveCount(0, { timeout: 20_000 });
+  await expect(b.getByRole("button", { name: copyText("add_friend_sheet.close") })).toHaveCount(0, {
+    timeout: 60_000,
+  });
+  await expect(
+    b.getByRole("button", { name: copyText("gallery.view", { name: ANA }) }),
+  ).toHaveCount(0, { timeout: 20_000 });
   await expect
     .poll(async () =>
       (await bToasts()).filter((t) =>
@@ -227,34 +278,45 @@ test("a member deletes only their own photo, the Admin's delete closes Ben's ope
   await expect
     .poll(() =>
       a
-        .getByRole("button", { name: `View ${BEN}` })
+        .getByRole("button", { name: copyText("gallery.view", { name: BEN }) })
         .locator("img")
         .evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth > 0),
     )
     .toBe(true);
 
   // Ben's sheet learns that Ana's phone only showed the preview.
-  await b.getByRole("button", { name: `View ${BEN}` }).click();
+  await b.getByRole("button", { name: copyText("gallery.view", { name: BEN }) }).click();
   await b.getByRole("button", { name: /show who has this photo$/ }).click();
-  const sheet = b.getByRole("dialog", { name: "Who has this photo" });
+  const sheet = b.getByRole("dialog", { name: copyText("photo_holders.who_has_this_photo") });
   await expect(sheet.locator('[data-copy-id="full_photo.only_preview"]')).toBeVisible({
     timeout: 60_000,
   });
   await b.keyboard.press("Escape");
 
   // Ben deletes his own photo through the menu; it leaves both phones.
-  await b.getByRole("button", { name: "More options" }).click();
-  await b.getByRole("menuitem", { name: "Delete" }).click();
-  const benDialog = b.locator("wa-dialog[open]", { hasText: `Delete “${BEN}”?` });
+  await b.getByRole("button", { name: copyText("album.more_options") }).click();
+  await b.getByRole("menuitem", { name: copyText("album.delete_2") }).click();
+  const benDialog = b.locator("wa-dialog[open]", {
+    hasText: copyText("album.delete", { name: BEN }),
+  });
   await expect(benDialog).toContainText(
     /.+'s phones? stops? showing it and drops? (its|their) cop(y|ies) once (it's|they're) connected\./,
   );
-  await benDialog.getByRole("button", { name: "Delete" }).click();
-  await expect(b.locator(".justus-toast", { hasText: `Deleted “${BEN}”.` })).toHaveText(
-    /^\s*Deleted “del-ben\.png”\. The photo no longer shows for .+\.\s*$/,
+  await benDialog.getByRole("button", { name: copyText("album.delete_2") }).click();
+  await expect(
+    b.locator(".justus-toast", { hasText: copyText("lightbox.deleted", { name: BEN }) }),
+  ).toHaveText(
+    toastRe({
+      deleted: copyText("lightbox.deleted", { name: BEN }),
+      sentences: [PREVIEW_SENTENCE],
+    }),
   );
-  await expect(b.getByRole("button", { name: `View ${BEN}` })).toHaveCount(0, { timeout: 20_000 });
-  await expect(a.getByRole("button", { name: `View ${BEN}` })).toHaveCount(0, {
+  await expect(
+    b.getByRole("button", { name: copyText("gallery.view", { name: BEN }) }),
+  ).toHaveCount(0, { timeout: 20_000 });
+  await expect(
+    a.getByRole("button", { name: copyText("gallery.view", { name: BEN }) }),
+  ).toHaveCount(0, {
     timeout: 60_000,
   });
   await expect
@@ -266,15 +328,19 @@ test("a member deletes only their own photo, the Admin's delete closes Ben's ope
     .toHaveLength(1);
 
   // The Admin deletes another member's photo; it leaves both phones.
-  await a.getByRole("button", { name: `View ${BEN2}` }).click();
-  await a.getByRole("button", { name: "More options" }).click();
-  await a.getByRole("menuitem", { name: "Delete" }).click();
+  await a.getByRole("button", { name: copyText("gallery.view", { name: BEN2 }) }).click();
+  await a.getByRole("button", { name: copyText("album.more_options") }).click();
+  await a.getByRole("menuitem", { name: copyText("album.delete_2") }).click();
   await a
-    .locator("wa-dialog[open]", { hasText: `Delete “${BEN2}”?` })
-    .getByRole("button", { name: "Delete" })
+    .locator("wa-dialog[open]", { hasText: copyText("album.delete", { name: BEN2 }) })
+    .getByRole("button", { name: copyText("album.delete_2") })
     .click();
-  await expect(a.getByRole("button", { name: `View ${BEN2}` })).toHaveCount(0, { timeout: 20_000 });
-  await expect(b.getByRole("button", { name: `View ${BEN2}` })).toHaveCount(0, {
+  await expect(
+    a.getByRole("button", { name: copyText("gallery.view", { name: BEN2 }) }),
+  ).toHaveCount(0, { timeout: 20_000 });
+  await expect(
+    b.getByRole("button", { name: copyText("gallery.view", { name: BEN2 }) }),
+  ).toHaveCount(0, {
     timeout: 60_000,
   });
   await expect
@@ -392,7 +458,7 @@ test("a photo the Admin deletes while Ben's phone is off leaves his phone when i
     const albumA = new URL(a.url()).pathname;
     const inAlbum = await sheetRows(a, GONE);
     expect(inAlbum, "Ben off · Ada's sheet in its album").toEqual([
-      ["You", expect.stringMatching(/^background:/)],
+      [copyText("photo_holders.you"), expect.stringMatching(/^background:/)],
       ["Ben", expect.stringMatching(/^background:/)],
     ]);
     // Ada's last album is now another one, as when she browses Photos > All after opening it.

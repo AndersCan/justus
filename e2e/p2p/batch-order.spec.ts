@@ -4,6 +4,7 @@
  *   pnpm test:e2e-p2p e2e/p2p/batch-order.spec.ts
  */
 // @ts-nocheck: the hub fixtures are untyped .mjs
+import { copyText } from "../copy.js";
 import { expect, test } from "../hub/fixtures.mjs";
 import { pngOf, runColour } from "../add-photos.js";
 import { askToJoin, copyInviteLink, createAlbum, setName, skipIntro, words } from "./steps";
@@ -22,11 +23,15 @@ test("a batch lands in the order picked on both phones, Ada is told, Ben's album
   await createAlbum(a, ALBUM, "order-first.png", 81);
   const link = await copyInviteLink(a);
   await askToJoin(b, link, ALBUM);
-  await expect(a.getByText(`wants to join “${ALBUM}”`)).toBeVisible({ timeout: 60_000 });
-  await a.getByRole("button", { name: "Accept, can only look", exact: true }).click();
-  await a.getByRole("link", { name: "See photos in this album" }).click();
+  await expect(a.getByText(copyText("album.wants_to_join", { folderName: ALBUM }))).toBeVisible({
+    timeout: 60_000,
+  });
+  await a.getByRole("button", { name: copyText("album.accept_as_viewer"), exact: true }).click();
+  await a.getByRole("link", { name: copyText("album.see_photos_in_this_album") }).click();
   await expect(b).toHaveURL(/\/albums\/[^/]+$/, { timeout: 60_000 });
-  await expect(b.getByRole("button", { name: "View order-first.png" })).toBeVisible({
+  await expect(
+    b.getByRole("button", { name: copyText("gallery.view", { name: "order-first.png" }) }),
+  ).toBeVisible({
     timeout: 60_000,
   });
   // Ben has looked at the first photo, so only the batch is new.
@@ -48,10 +53,12 @@ test("a batch lands in the order picked on both phones, Ada is told, Ben's album
     "Ada's end toast",
   ).toBeVisible({ timeout: 60_000 });
   await expect(
-    a.locator("[data-toast-host]").getByRole("button", { name: "Dismiss" }),
+    a.locator("[data-toast-host]").getByRole("button", { name: copyText("albums.dismiss") }),
   ).toBeVisible();
 
-  const expected = [...PICKED, "order-first.png"].map((name) => `View ${name}`);
+  const expected = [...PICKED, "order-first.png"].map((name) =>
+    copyText("gallery.view", { name: name }),
+  );
   for (const [who, page] of [
     ["Ada", a],
     ["Ben", b],
@@ -158,9 +165,13 @@ test("Ben's album holds still while Ada adds 60 photos, scrolled down and with a
   await expect(a.locator("[data-photo-tile]")).toHaveCount(8, { timeout: 60_000 });
   const link = await copyInviteLink(a);
   await askToJoin(b, link, "Holds still trip");
-  await expect(a.getByText("wants to join “Holds still trip”")).toBeVisible({ timeout: 60_000 });
-  await a.getByRole("button", { name: "Accept, can only look", exact: true }).click();
-  await a.getByRole("link", { name: "See photos in this album" }).click();
+  await expect(
+    a.getByText(copyText("album.wants_to_join", { folderName: "Holds still trip" })),
+  ).toBeVisible({
+    timeout: 60_000,
+  });
+  await a.getByRole("button", { name: copyText("album.accept_as_viewer"), exact: true }).click();
+  await a.getByRole("link", { name: copyText("album.see_photos_in_this_album") }).click();
   await expect(b.locator("[data-photo-tile]")).toHaveCount(8, { timeout: 60_000 });
   // Safari holds nothing on its own: turn the browser's holding off here too.
   await b.addStyleTag({ content: "*, html, body { overflow-anchor: none !important; }" });
@@ -191,9 +202,11 @@ test("Ben's album holds still while Ada adds 60 photos, scrolled down and with a
 
   await b.evaluate(() => scrollTo(0, 0));
   await b.waitForTimeout(300);
-  await b.getByRole("button", { name: "View held-1.png" }).evaluate((tile) => tile.click());
+  await b
+    .getByRole("button", { name: copyText("gallery.view", { name: "held-1.png" }) })
+    .evaluate((tile) => tile.click());
   await expect(b.locator("[data-lightbox]")).toBeVisible();
-  await startSampling({ page: b, label: "View held-1.png" });
+  await startSampling({ page: b, label: copyText("gallery.view", { name: "held-1.png" }) });
   const before = await b.evaluate(
     () =>
       document

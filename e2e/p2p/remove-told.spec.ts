@@ -5,6 +5,7 @@
  *   pnpm test:e2e-p2p e2e/p2p/remove-told.spec.ts
  */
 // @ts-nocheck: the hub fixtures are untyped .mjs
+import { copyText } from "../copy.js";
 import { expect, test } from "../hub/fixtures.mjs";
 import {
   askToJoin,
@@ -39,18 +40,25 @@ test("Ada removes Ben while his phone is off, reads that it learns later, and Be
   const link = await copyInviteLink(a);
   await askToJoin(b, link, ALBUM);
   // 60 s: the join request travels over the hub to Ada's phone.
-  await expect(a.getByText(`wants to join “${ALBUM}”`), "join · Ada: request").toBeVisible({
+  await expect(
+    a.getByText(copyText("album.wants_to_join", { folderName: ALBUM })),
+    "join · Ada: request",
+  ).toBeVisible({
     timeout: 60_000,
   });
-  await a.getByRole("button", { name: "Accept, can add photos", exact: true }).click();
+  await a
+    .getByRole("button", { name: copyText("album.accept_as_collaborator"), exact: true })
+    .click();
   // 60 s: the album syncs to Ben's phone after Ada accepts.
   await expect(b, "join · Ben: album opens").toHaveURL(/\/albums\/[^/]+$/, { timeout: 60_000 });
 
-  const members = a.locator("section", { has: a.getByRole("heading", { name: "Members" }) });
+  const members = a.locator("section", {
+    has: a.getByRole("heading", { name: copyText("album.members") }),
+  });
   const benRow = members.locator("[data-member-key]", { hasText: "Ben" });
   // 60 s: Ben's row has a presence line only while his phone is not connected.
   await expect(
-    b.getByRole("button", { name: "View told-lake.png" }),
+    b.getByRole("button", { name: copyText("gallery.view", { name: "told-lake.png" }) }),
     "join · Ben: photo",
   ).toBeVisible({
     timeout: 60_000,
@@ -67,9 +75,12 @@ test("Ada removes Ben while his phone is off, reads that it learns later, and Be
       "Ben off · Ada's Members: Ben's row",
     ).toHaveText(phoneOff(words("time.just_now")), { timeout: 180_000 });
     await benRow.getByRole("button", { name: words("album.remove_name", { name: "Ben" }) }).click();
-    await a.locator("wa-dialog[open]").getByRole("button", { name: "Remove", exact: true }).click();
+    await a
+      .locator("wa-dialog[open]")
+      .getByRole("button", { name: copyText("album.remove_2"), exact: true })
+      .click();
     // 60 s: the removal is recorded on Ada's phone; the toast lasts about 6 s.
-    await expect(a.locator(".justus-toast"), "Ben off, removed · Ada's toast").toContainText(
+    await expect(a.locator(".justus-toast"), "Ben off, then removed · Ada's toast").toContainText(
       words("album.no_longer_in_phone_off", { name: "Ben", album: ALBUM }),
       {
         timeout: 60_000,

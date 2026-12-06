@@ -1,11 +1,12 @@
 /**
  * Two real bare instances: Ben looks at an album and closes his page, Ada adds 2 photos, and
  * Ben opening the page the way the phone app does (`/index.html`) lands in that album with
- * "New" on Ada's 2 photos only.
+ * the new-photo label on Ada's 2 photos only.
  *
  *   pnpm test:e2e-p2p -g "return"
  */
 // @ts-nocheck: the hub fixtures are untyped .mjs
+import { copyText } from "../copy.js";
 import { expect, test } from "../hub/fixtures.mjs";
 import { pngOf, runColour } from "../add-photos.js";
 import { askToJoin, copyInviteLink, createAlbum, skipIntro } from "./steps";
@@ -23,11 +24,15 @@ test("Ben's phone app opens on the album with Ada's 2 new photos marked New", as
   await createAlbum(a, ALBUM, FIRST, 61);
   const link = await copyInviteLink(a);
   await askToJoin(b, link, ALBUM);
-  await expect(a.getByText(`wants to join “${ALBUM}”`)).toBeVisible({ timeout: 60_000 });
-  await a.getByRole("button", { name: "Accept, can only look", exact: true }).click();
-  await a.getByRole("link", { name: "See photos in this album" }).click();
+  await expect(a.getByText(copyText("album.wants_to_join", { folderName: ALBUM }))).toBeVisible({
+    timeout: 60_000,
+  });
+  await a.getByRole("button", { name: copyText("album.accept_as_viewer"), exact: true }).click();
+  await a.getByRole("link", { name: copyText("album.see_photos_in_this_album") }).click();
   await expect(b).toHaveURL(/\/albums\/[^/]+$/, { timeout: 60_000 });
-  await expect(b.getByRole("button", { name: `View ${FIRST}` }).locator("img")).toBeAttached({
+  await expect(
+    b.getByRole("button", { name: copyText("gallery.view", { name: FIRST }) }).locator("img"),
+  ).toBeAttached({
     timeout: 60_000,
   });
   const albumPath = new URL(b.url()).pathname;
@@ -45,7 +50,9 @@ test("Ben's phone app opens on the album with Ada's 2 new photos marked New", as
     })),
   );
   for (const name of NEW_PHOTOS) {
-    await expect(a.getByRole("button", { name: `View ${name}` })).toBeVisible({ timeout: 60_000 });
+    await expect(
+      a.getByRole("button", { name: copyText("gallery.view", { name: name }) }),
+    ).toBeVisible({ timeout: 60_000 });
   }
 
   // The phone app starts the page at /index.html.
@@ -58,13 +65,13 @@ test("Ben's phone app opens on the album with Ada's 2 new photos marked New", as
   for (const name of NEW_PHOTOS) {
     await expect(
       ben
-        .getByRole("button", { name: `View ${name}` })
+        .getByRole("button", { name: copyText("gallery.view", { name: name }) })
         .locator('[data-copy-id="gallery.new_photo"]'),
     ).toHaveCount(1);
   }
   await expect(
     ben
-      .getByRole("button", { name: `View ${FIRST}` })
+      .getByRole("button", { name: copyText("gallery.view", { name: FIRST }) })
       .locator('[data-copy-id="gallery.new_photo"]'),
   ).toHaveCount(0);
 });

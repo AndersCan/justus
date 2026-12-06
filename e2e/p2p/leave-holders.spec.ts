@@ -5,6 +5,7 @@
  *   pnpm test:e2e-p2p e2e/p2p/leave-holders.spec.ts
  */
 // @ts-nocheck: the hub fixtures are untyped .mjs
+import { copyText } from "../copy.js";
 import { expect, test } from "../hub/fixtures.mjs";
 import { pngOf, runColour } from "../add-photos.js";
 import { spokenSheet } from "../spoken";
@@ -27,12 +28,18 @@ test("Ben reads his Leave sheet, leaves, and Ada's album drops his photo", async
   const link = await copyInviteLink(a);
   await askToJoin(b, link, ALBUM);
   // 60 s: the join request travels over the hub to Ada's phone.
-  await expect(a.getByText(`wants to join “${ALBUM}”`)).toBeVisible({ timeout: 60_000 });
-  await a.getByRole("button", { name: "Accept, can add photos", exact: true }).click();
-  await a.getByRole("link", { name: "See photos in this album" }).click();
+  await expect(a.getByText(copyText("album.wants_to_join", { folderName: ALBUM }))).toBeVisible({
+    timeout: 60_000,
+  });
+  await a
+    .getByRole("button", { name: copyText("album.accept_as_collaborator"), exact: true })
+    .click();
+  await a.getByRole("link", { name: copyText("album.see_photos_in_this_album") }).click();
   // 60 s: the album and its photo sync to Ben's phone after Ada accepts.
   await expect(b).toHaveURL(/\/albums\/[^/]+$/, { timeout: 60_000 });
-  await expect(b.getByRole("button", { name: `View ${ADA_FILE}` })).toBeVisible({
+  await expect(
+    b.getByRole("button", { name: copyText("gallery.view", { name: ADA_FILE }) }),
+  ).toBeVisible({
     timeout: 60_000,
   });
 
@@ -41,11 +48,15 @@ test("Ben reads his Leave sheet, leaves, and Ada's album drops his photo", async
     mimeType: "image/png",
     buffer: pngOf(...runColour(72)),
   });
-  await expect(b.getByRole("button", { name: `View ${BEN_FILE}` }).locator("img")).toBeAttached({
+  await expect(
+    b.getByRole("button", { name: copyText("gallery.view", { name: BEN_FILE }) }).locator("img"),
+  ).toBeAttached({
     timeout: 20_000,
   });
   // 60 s: the photo reaches Ada's phone.
-  await expect(a.getByRole("button", { name: `View ${BEN_FILE}` })).toBeVisible({
+  await expect(
+    a.getByRole("button", { name: copyText("gallery.view", { name: BEN_FILE }) }),
+  ).toBeVisible({
     timeout: 60_000,
   });
 
@@ -56,21 +67,25 @@ test("Ben reads his Leave sheet, leaves, and Ada's album drops his photo", async
     words("album.leave_lose_them_now", { list: "Ada", n: 1, k: 1 }) +
     words("album.leave_come_back", { adminName: "Ada" });
 
-  const openSheet = async () => {
+  async function openSheet() {
     await b.goto("/sharing");
-    await b.getByRole("link", { name: `Invite & members of ${ALBUM}` }).click();
-    const more = b.getByRole("button", { name: "More options" });
+    await b
+      .getByRole("link", { name: copyText("albums.invite_members_of", { name: ALBUM }) })
+      .click();
+    const more = b.getByRole("button", { name: copyText("album.more_options") });
     await expect(more).toBeEnabled({ timeout: 30_000 });
     await more.click();
-    await b.getByRole("menuitem", { name: "Leave album" }).click();
+    await b.getByRole("menuitem", { name: copyText("album.leave_album") }).click();
     return sheetText.innerText({ timeout: 10_000 });
-  };
+  }
   // The sheet is a snapshot when it opens, so reopen it until Ada's copy and her presence are known.
   await expect
     .poll(
       async () => {
         const text = await openSheet();
-        if (text !== expected) await b.getByRole("button", { name: "Keep", exact: true }).click();
+        if (text !== expected) {
+          await b.getByRole("button", { name: copyText("confirm.keep"), exact: true }).click();
+        }
         return text;
       },
       { message: "Ben's Leave sheet", timeout: 90_000, intervals: [1000] },
@@ -87,15 +102,19 @@ test("Ben reads his Leave sheet, leaves, and Ada's album drops his photo", async
     { name: words("album.leave_2"), description: "" },
   ]);
 
-  await b.getByRole("button", { name: "Leave", exact: true }).click();
+  await b.getByRole("button", { name: copyText("album.leave_2"), exact: true }).click();
   await expect(b).toHaveURL(/\/sharing$/, { timeout: 30_000 });
   await expect(
     b.getByRole("status").filter({ hasText: words("notices.you_left", { albumName: ALBUM }) }),
   ).toBeVisible();
 
   // 60 s: Ben's phone removes his photo entries and Ada's phone reads the note.
-  await expect(a.getByRole("button", { name: `View ${BEN_FILE}` })).toHaveCount(0, {
+  await expect(
+    a.getByRole("button", { name: copyText("gallery.view", { name: BEN_FILE }) }),
+  ).toHaveCount(0, {
     timeout: 60_000,
   });
-  await expect(a.getByRole("button", { name: `View ${ADA_FILE}` })).toBeVisible();
+  await expect(
+    a.getByRole("button", { name: copyText("gallery.view", { name: ADA_FILE }) }),
+  ).toBeVisible();
 });

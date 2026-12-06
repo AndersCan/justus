@@ -1,11 +1,12 @@
 /**
  * Test 1, three real bare instances: Ada has Ben saved as a friend and Cara in her Trip album. Ada's
- * Add a friend sheet says Ben will see the names, Ben's invite reads "With Cara", and he joins.
+ * Add a friend sheet says Ben will see the names, Ben's invite reads the one-friend line with Cara, and he joins.
  * Sorts after join-flow: its first-run test needs the third phone without an album.
  *
  *   pnpm test:e2e-p2p e2e/p2p/who-is-in.spec.ts
  */
 // @ts-nocheck: the hub fixtures are untyped .mjs
+import { copyText } from "../copy.js";
 import { expect, test } from "../hub/fixtures.mjs";
 import {
   askToJoin,
@@ -181,12 +182,18 @@ test("Ada reads what comes next once she sends the link, and the album page says
 
   await expect(b, "Ben lands in Summer").toHaveURL(/\/albums\/[^/]+$/, { timeout: 60_000 });
   await a.goto(albumUrl);
-  await expect(a.locator("[data-who-is-in]"), "Ada's page").toHaveText("With Ben", {
-    timeout: 20_000,
-  });
-  await expect(b.locator("[data-who-is-in]"), "Ben's page").toHaveText("With Ada", {
-    timeout: 20_000,
-  });
-  await expect(next, "Ben is in").toHaveCount(0);
+  await expect(a.locator("[data-who-is-in]"), "Ada's page").toHaveText(
+    copyText("albums.invite_with_one", { a: "Ben" }),
+    {
+      timeout: 20_000,
+    },
+  );
+  await expect(b.locator("[data-who-is-in]"), "Ben's page").toHaveText(
+    copyText("albums.invite_with_one", { a: "Ada" }),
+    {
+      timeout: 20_000,
+    },
+  );
+  await expect(next, copyText("album.name_is_in", { name: "Ben" })).toHaveCount(0);
   await expect(b.locator('[data-copy-id="gallery.alone_next_step"]')).toHaveCount(0);
 });

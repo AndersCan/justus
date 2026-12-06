@@ -6,6 +6,7 @@
  *   pnpm test:e2e-p2p e2e/p2p/viewer-holders.spec.ts
  */
 // @ts-nocheck: the hub fixtures are untyped .mjs
+import { copyText } from "../copy.js";
 import { expect, test } from "../hub/fixtures.mjs";
 import {
   askToJoin,
@@ -21,10 +22,10 @@ const FILE = "holders-ada.png";
 
 const VIEWERS_ALBUM = "Holders viewers";
 
-/** Opens the photo if none is open, then its "Who has this photo" sheet. */
+/** Opens the photo if none is open, then its copyText("photo_holders.who_has_this_photo") sheet. */
 async function openSheet(page) {
   if ((await page.locator(".justus-holders-text").count()) === 0) {
-    await page.getByRole("button", { name: `View ${FILE}` }).click();
+    await page.getByRole("button", { name: copyText("gallery.view", { name: FILE }) }).click();
   }
   await page.locator("[data-holders-row]").click();
   return page.getByRole("dialog", { name: words("photo_holders.who_has_this_photo") });
@@ -33,7 +34,7 @@ async function openSheet(page) {
 /** The names listed under the sheet heading with copy id `id`. */
 const namesUnder = (sheet, id) => sheet.locator(`h4:has([data-copy-id="${id}"]) + ul li .text-fg`);
 
-/** Expects the sheet to list `full` under "Has the full photo", `preview` under "Has the preview", and nobody under "Hasn't said yet". */
+/** Expects the sheet to list `full` under copyText("full_photo.has"), `preview` under copyText("full_photo.only_preview"), and nobody under copyText("photo_holders.hasn_t_said_yet"). */
 async function expectSheet(page, step, phone, { full, preview }) {
   const sheet = await openSheet(page);
   // 60 s: the other phone's record replicates over the hub.
@@ -72,12 +73,16 @@ test("a Viewer's sheet names what another Viewer's phone has, as the Admin's doe
     const link = await copyInviteLink(a);
     await askToJoin(page, link, VIEWERS_ALBUM);
     // 60 s: the join request travels over the hub to Ada's phone.
-    await expect(a.getByText(`wants to join “${VIEWERS_ALBUM}”`)).toBeVisible({ timeout: 60_000 });
-    await a.getByRole("button", { name: "Accept, can only look", exact: true }).click();
-    await a.getByRole("link", { name: "See photos in this album" }).click();
+    await expect(
+      a.getByText(copyText("album.wants_to_join", { folderName: VIEWERS_ALBUM })),
+    ).toBeVisible({ timeout: 60_000 });
+    await a.getByRole("button", { name: copyText("album.accept_as_viewer"), exact: true }).click();
+    await a.getByRole("link", { name: copyText("album.see_photos_in_this_album") }).click();
     // 60 s: the album and its photo sync to the joiner after Ada accepts.
     await expect(page).toHaveURL(/\/albums\/[^/]+$/, { timeout: 60_000 });
-    await expect(page.getByRole("button", { name: `View ${FILE}` })).toBeVisible({
+    await expect(
+      page.getByRole("button", { name: copyText("gallery.view", { name: FILE }) }),
+    ).toBeVisible({
       timeout: 60_000,
     });
   }
