@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { pngOf, runColour } from "./add-photos.js";
@@ -134,7 +134,6 @@ test("shared photos wait while the welcome is on screen", async ({ page }) => {
  * not on copyText("gallery.all"), where it would be unclear which album photos go to. Its empty
  * state also shows above the tabs on a 320x640 phone, with no scrolling. */
 test("creating the first album opens it", async ({ page }) => {
-  const copy = JSON.parse(readFileSync(resolve("apps/web/src/copy/en.json"), "utf8"));
   await page.goto("/");
   await page.getByRole("button", { name: copyText("welcome.skip") }).click();
   await page.getByLabel(copyText("settings.your_name")).fill("Robin Park");
