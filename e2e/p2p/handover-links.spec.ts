@@ -3,6 +3,7 @@
  * Cy's ask names the link as its row does; he ends it there.
  */
 // @ts-nocheck: the hub fixtures are untyped .mjs
+import { copyText } from "../copy.js";
 import { askToJoin, copyInviteLink, createAlbum, skipIntro, words } from "./steps";
 import { expect, test } from "../hub/fixtures.mjs";
 
@@ -10,21 +11,23 @@ const NAMES = ["Ada", "Ben", "Cy"];
 
 async function setName(page, name) {
   await page.goto("/settings");
-  const field = page.getByRole("textbox", { name: "Your name", exact: true });
+  const field = page.getByRole("textbox", { name: copyText("settings.your_name"), exact: true });
   // The saved name loads after the page: filled before it arrives, the field reads "CyCy".
   await expect(field).not.toHaveValue("");
   const was = await field.inputValue();
   // A phone named by an earlier run (--repeat-each) keeps its name; filling it again appends.
   if (was === name) return was;
   await field.fill(name);
-  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await page.getByRole("button", { name: copyText("friend_sheet.save"), exact: true }).click();
   await expect(field).toHaveValue(name);
   return was;
 }
 
 async function openInvite(page, album) {
   await page.goto("/sharing");
-  await page.getByRole("link", { name: `Invite & members of ${album}` }).click();
+  await page
+    .getByRole("link", { name: copyText("albums.invite_members_of", { name: album }) })
+    .click();
 }
 
 test("Ada's links after a handover: Ben reads who made each, his card names Cy's link as its row does, and he ends it", async ({
@@ -45,7 +48,7 @@ test("Ada's links after a handover: Ben reads who made each, his card names Cy's
     // Ada makes a 1-day link (the default) and a 7-day link.
     await createAlbum(a, album, "links-ada.png", 61);
     const oneDay = await copyInviteLink(a);
-    await a.getByRole("combobox", { name: "Link works for" }).selectOption("7d");
+    await a.getByRole("combobox", { name: copyText("invite.link_works_for") }).selectOption("7d");
     await a.evaluate(() => navigator.clipboard.writeText(""));
     await a.getByRole("button", { name: words("invite.make_a_new_link"), exact: true }).click();
     await expect.poll(() => a.evaluate(() => navigator.clipboard.readText())).toMatch(/#i=/);
@@ -70,7 +73,7 @@ test("Ada's links after a handover: Ben reads who made each, his card names Cy's
         .getByText(words("member.role_collaborator")),
     ).toBeVisible({ timeout: 60_000 });
     const id = new URL(a.url()).pathname.split("/").pop();
-    await a.getByRole("button", { name: "More options" }).click();
+    await a.getByRole("button", { name: copyText("album.more_options") }).click();
     await a.getByRole("menuitem", { name: words("album.leave_album") }).click();
     await a.getByRole("button", { name: words("album.hand_over_confirm"), exact: true }).click();
     await expect
@@ -84,7 +87,7 @@ test("Ada's links after a handover: Ben reads who made each, his card names Cy's
       )
       .toBe(false);
 
-    // Ben reads "Live invite links", each row naming Ada and the kind of link.
+    // Ben sees the live invite links heading, each row naming Ada and the kind of link.
     await openInvite(b, album);
     await expect(
       b.getByRole("heading", { name: words("invite.live_invite_links"), exact: true }),

@@ -1,4 +1,5 @@
 // @ts-nocheck: the hub fixtures are untyped .mjs
+import { copyText } from "../copy.js";
 import { expect } from "../hub/fixtures.mjs";
 import { pngOf, runColour } from "../add-photos.js";
 import { listenerPids, portHeldBy } from "../../apps/backend/scripts/port-utils.mjs";
@@ -12,17 +13,19 @@ export async function skipIntro(pages) {
 
 export async function createAlbum(a, name, file, colour, picture = pngOf(...runColour(colour))) {
   await a.goto("/sharing");
-  await a.getByLabel("Album name").fill(name);
-  await a.getByRole("button", { name: "Create album" }).click();
+  await a.getByLabel(copyText("albums.album_name")).fill(name);
+  await a.getByRole("button", { name: copyText("albums.create_album") }).click();
   await expect(a).toHaveURL(/\/sharing\/[^/]+$/, { timeout: 20_000 });
-  await a.getByRole("link", { name: "See photos in this album" }).click();
+  await a.getByRole("link", { name: copyText("album.see_photos_in_this_album") }).click();
   await expect(a).toHaveURL(/\/albums\/[^/]+$/, { timeout: 20_000 });
   await a.setInputFiles("input[type=file]", {
     name: file,
     mimeType: "image/png",
     buffer: picture,
   });
-  await expect(a.getByRole("button", { name: `View ${file}` }).locator("img")).toBeAttached({
+  await expect(
+    a.getByRole("button", { name: copyText("gallery.view", { name: file }) }).locator("img"),
+  ).toBeAttached({
     timeout: 20_000,
   });
 }
@@ -46,8 +49,8 @@ export async function copyInviteLink(a) {
 
 export async function askToJoin(b, link, _album) {
   await b.goto("/join");
-  await b.getByLabel("Invite link").fill(link);
-  await b.getByRole("button", { name: "Ask to join", exact: true }).click();
+  await b.getByLabel(copyText("albums.invite_link")).fill(link);
+  await b.getByRole("button", { name: copyText("albums.ask_to_join"), exact: true }).click();
   await expect(
     b.getByRole("dialog", { name: pattern("invite.waiting_for_to_let_you_in") }),
   ).toBeVisible({ timeout: 20_000 });
@@ -173,9 +176,9 @@ export function resumeAll() {
 
 export async function setName(page, name) {
   await page.goto("/settings");
-  const field = page.getByRole("textbox", { name: "Your name", exact: true });
+  const field = page.getByRole("textbox", { name: copyText("settings.your_name"), exact: true });
   await field.fill(name);
-  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await page.getByRole("button", { name: copyText("friend_sheet.save"), exact: true }).click();
   await expect(field).toHaveValue(name);
   // Settings draws the saved name as avatar initials; the field alone only echoes the typing, so
   // the phone could still send its device name in a join request.
@@ -183,6 +186,6 @@ export async function setName(page, name) {
 }
 
 export async function closePhoto(page) {
-  await page.getByRole("button", { name: "Close" }).click();
+  await page.getByRole("button", { name: copyText("add_friend_sheet.close") }).click();
   await expect(page.locator(".justus-holders-text")).toHaveCount(0);
 }

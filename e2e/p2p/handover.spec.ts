@@ -14,15 +14,16 @@
  * A fourth story has Ada make two links, end one, and hand the album to Ben: Cy's ask through the
  * ended link reads that it was ended, and his ask through the live one reaches Ben.
  *
- * A sixth story has Ada hand her three photos to Ben with nobody having opened one: Ben's Members row
- * says he has all three in full on his and Cy's phones, and with Ada's phone off Cy's line names Ben.
+ * A sixth story has Ada hand her three photos to Ben with nobody having opened one: the Members row
+ * of Ben says he has all three in full on his phone and on the phone of Cy; with Ada off, Cy's line names Ben.
  *
  * A fifth story has four phones: Ada hands the album to Ben, Ben hands it to Cy, and both their phones
- * go off. Cy and Dee open Ada's and Ben's photos in full and see each other's new ones.
+ * go off. Cy and Dee open the photos of Ada and of Ben in full and see each other's new ones.
  *
  *   pnpm test:e2e-p2p e2e/p2p/handover.spec.ts
  */
 // @ts-nocheck: the hub fixtures are untyped .mjs
+import { copyText } from "../copy.js";
 import { expect, test } from "../hub/fixtures.mjs";
 import { pngOf, runColour } from "../add-photos.js";
 import {
@@ -42,7 +43,9 @@ const NAMES = ["Ada", "Ben", "Cy", "Dee"];
 const PHOTOS = ["handover-ada.png", "handover-ada-2.png"];
 
 async function expectLoaded(page, name) {
-  const img = page.getByRole("button", { name: `View ${name}` }).locator("img");
+  const img = page
+    .getByRole("button", { name: copyText("gallery.view", { name: name }) })
+    .locator("img");
   await expect(img).toBeAttached({ timeout: 60_000 });
   await expect
     .poll(() => img.evaluate((i) => i.naturalWidth), { timeout: 60_000 })
@@ -52,14 +55,14 @@ const before = [];
 
 async function setName(page, name) {
   await page.goto("/settings");
-  const field = page.getByRole("textbox", { name: "Your name", exact: true });
+  const field = page.getByRole("textbox", { name: copyText("settings.your_name"), exact: true });
   // The saved name loads after the page: filled before it arrives, the field reads "CyCy".
   await expect(field).not.toHaveValue("");
   const was = await field.inputValue();
   // A phone named by an earlier run (--repeat-each) keeps its name; filling it again appends.
   if (was === name) return was;
   await field.fill(name);
-  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await page.getByRole("button", { name: copyText("friend_sheet.save"), exact: true }).click();
   await expect(field).toHaveValue(name);
   return was;
 }
@@ -69,12 +72,14 @@ async function leaveAlbum(page, album, instance) {
   const res = await page.context().request.get(new URL("/__state", instance.url).href);
   if ((await res.json()).folders.length === 0) return;
   await page.goto("/sharing");
-  await page.getByRole("link", { name: `Invite & members of ${album}` }).click();
-  const more = page.getByRole("button", { name: "More options" });
+  await page
+    .getByRole("link", { name: copyText("albums.invite_members_of", { name: album }) })
+    .click();
+  const more = page.getByRole("button", { name: copyText("album.more_options") });
   await expect(more).toBeEnabled({ timeout: 30_000 });
   await more.click();
   await page.getByRole("menuitem", { name: words("album.leave_album") }).click();
-  await page.getByRole("button", { name: "Leave", exact: true }).click();
+  await page.getByRole("button", { name: copyText("album.leave_2"), exact: true }).click();
   await expect(page).toHaveURL(/\/sharing$/, { timeout: 30_000 });
 }
 
@@ -99,7 +104,9 @@ test("Ada hands the album to Ben and leaves; Ben is the Admin, accepts Cy, and C
       buffer: pngOf(...runColour(92)),
     });
     await expect(
-      a.getByRole("button", { name: "View handover-ada-2.png" }).locator("img"),
+      a
+        .getByRole("button", { name: copyText("gallery.view", { name: "handover-ada-2.png" }) })
+        .locator("img"),
     ).toBeAttached({
       timeout: 20_000,
     });
@@ -135,7 +142,9 @@ test("Ada hands the album to Ben and leaves; Ben is the Admin, accepts Cy, and C
 
     // Ada hands the album to Ben. Her phone lists Ben as a Collaborator before Leave album shows.
     await a.goto("/sharing");
-    await a.getByRole("link", { name: `Invite & members of ${album}` }).click();
+    await a
+      .getByRole("link", { name: copyText("albums.invite_members_of", { name: album }) })
+      .click();
     await expect(
       a
         .locator("li[data-member-key]")
@@ -143,7 +152,7 @@ test("Ada hands the album to Ben and leaves; Ben is the Admin, accepts Cy, and C
         .getByText(words("member.role_collaborator")),
     ).toBeVisible({ timeout: 60_000 });
     const id = new URL(a.url()).pathname.split("/").pop();
-    await a.getByRole("button", { name: "More options" }).click();
+    await a.getByRole("button", { name: copyText("album.more_options") }).click();
     await a.getByRole("menuitem", { name: words("album.leave_album") }).click();
     const confirm = a.getByRole("dialog", {
       name: words("album.hand_over_title", { album, name: "Ben" }),
@@ -167,7 +176,9 @@ test("Ada hands the album to Ben and leaves; Ben is the Admin, accepts Cy, and C
       timeout: 30_000,
     });
     await expect(a.getByText(words("album.handing_over", { album, name: "Ben" }))).toHaveCount(0);
-    await expect(a.getByRole("link", { name: `Invite & members of ${album}` })).toHaveCount(0);
+    await expect(
+      a.getByRole("link", { name: copyText("albums.invite_members_of", { name: album }) }),
+    ).toHaveCount(0);
     await pausePhone(instances[0]);
 
     // Ben reads the notice and sees Cy's request with the same three words.
@@ -176,7 +187,9 @@ test("Ada hands the album to Ben and leaves; Ben is the Admin, accepts Cy, and C
       timeout: 60_000,
     });
     await b.goto("/sharing");
-    await b.getByRole("link", { name: `Invite & members of ${album}` }).click();
+    await b
+      .getByRole("link", { name: copyText("albums.invite_members_of", { name: album }) })
+      .click();
     const card = b.locator(".ui-request-card").filter({ hasText: "Cy" });
     // 60 s: Cy's request reaches Ben's phone with the album's lists.
     await expect(card.getByText(words("album.check_code"))).toBeVisible({ timeout: 60_000 });
@@ -197,7 +210,9 @@ test("Ada hands the album to Ben and leaves; Ben is the Admin, accepts Cy, and C
     // Each phone gives the album its own id, so Cy's page has its own path.
     const cyAlbumPath = new URL(c.url()).pathname;
     await c.goto("/sharing");
-    await c.getByRole("link", { name: `Invite & members of ${album}` }).click();
+    await c
+      .getByRole("link", { name: copyText("albums.invite_members_of", { name: album }) })
+      .click();
     const rows = c.locator("li[data-member-key]");
     await expect(
       rows
@@ -219,16 +234,22 @@ test("Ada hands the album to Ben and leaves; Ben is the Admin, accepts Cy, and C
 
     // Ben, the Admin, deletes one of Ada's photos; it leaves Cy's phone too.
     await b.goto(benAlbumPath);
-    await b.getByRole("button", { name: `View ${PHOTOS[0]}` }).click();
-    await b.getByRole("button", { name: "More options" }).click();
-    await b.getByRole("menuitem", { name: "Delete" }).click();
-    const dialog = b.locator("wa-dialog[open]", { hasText: `Delete “${PHOTOS[0]}”?` });
-    await dialog.getByRole("button", { name: "Delete" }).click();
+    await b.getByRole("button", { name: copyText("gallery.view", { name: PHOTOS[0] }) }).click();
+    await b.getByRole("button", { name: copyText("album.more_options") }).click();
+    await b.getByRole("menuitem", { name: copyText("album.delete_2") }).click();
+    const dialog = b.locator("wa-dialog[open]", {
+      hasText: copyText("album.delete", { name: PHOTOS[0] }),
+    });
+    await dialog.getByRole("button", { name: copyText("album.delete_2") }).click();
     for (const page of [b, c]) {
-      await expect(page.getByRole("button", { name: `View ${PHOTOS[0]}` })).toHaveCount(0, {
+      await expect(
+        page.getByRole("button", { name: copyText("gallery.view", { name: PHOTOS[0] }) }),
+      ).toHaveCount(0, {
         timeout: 60_000,
       });
-      await expect(page.getByRole("button", { name: `View ${PHOTOS[1]}` })).toHaveCount(1);
+      await expect(
+        page.getByRole("button", { name: copyText("gallery.view", { name: PHOTOS[1] }) }),
+      ).toHaveCount(1);
     }
   } finally {
     // Instances keep their state across specs; later specs find rows by name. A name never set cannot be saved empty.
@@ -275,7 +296,9 @@ for (const cyOff of [false, true]) {
       await expect(c.getByText(words("gallery.you_re_a_viewer_you", { who: "Ada" }))).toBeVisible();
 
       await a.goto("/sharing");
-      await a.getByRole("link", { name: `Invite & members of ${album}` }).click();
+      await a
+        .getByRole("link", { name: copyText("albums.invite_members_of", { name: album }) })
+        .click();
       await expect(
         a
           .locator("li[data-member-key]")
@@ -284,7 +307,7 @@ for (const cyOff of [false, true]) {
       ).toBeVisible({ timeout: 60_000 });
       const id = new URL(a.url()).pathname.split("/").pop();
       const resumeCy = cyOff ? await pausePhone(instances[2]) : () => {};
-      await a.getByRole("button", { name: "More options" }).click();
+      await a.getByRole("button", { name: copyText("album.more_options") }).click();
       await a.getByRole("menuitem", { name: words("album.leave_album") }).click();
       await a.getByRole("button", { name: words("album.hand_over_confirm"), exact: true }).click();
       await expect
@@ -306,7 +329,9 @@ for (const cyOff of [false, true]) {
       await expect(c.getByText(words("notices.now_in_album", { albumName: album }))).toHaveCount(0);
       await expect(c.getByText(words("gallery.you_re_a_viewer_you", { who: "Ben" }))).toBeVisible();
 
-      await c.getByRole("button", { name: `Dismiss notice about ${album}` }).click();
+      await c
+        .getByRole("button", { name: copyText("albums.dismiss_notice_about", { name: album }) })
+        .click();
       await expect(line).toHaveCount(0);
       await c.goto(cyAlbumPath);
       await expect(c.getByText(words("gallery.you_re_a_viewer_you", { who: "Ben" }))).toBeVisible();
@@ -343,7 +368,9 @@ test("Ada hands the album to Ben, a Viewer, from his Members row; Ben's phone is
     await expect(b).toHaveURL(/\/albums\/[^/]+$/, { timeout: 60_000 });
     const benAlbumPath = new URL(b.url()).pathname;
     await a.goto("/sharing");
-    await a.getByRole("link", { name: `Invite & members of ${album}` }).click();
+    await a
+      .getByRole("link", { name: copyText("albums.invite_members_of", { name: album }) })
+      .click();
     const id = new URL(a.url()).pathname.split("/").pop();
     const row = a.locator("li[data-member-key]").filter({ hasText: "Ben" });
     await expect(row.getByText(words("member.role_viewer"))).toBeVisible({ timeout: 60_000 });
@@ -384,7 +411,7 @@ test("Ada hands the album to Ben, a Viewer, from his Members row; Ben's phone is
 
 /** Opens the photo, expects its holders line to read exactly `text`, and closes it. */
 async function expectHoldersLine(page, step, phone, file, text) {
-  await page.getByRole("button", { name: `View ${file}` }).click();
+  await page.getByRole("button", { name: copyText("gallery.view", { name: file }) }).click();
   // 60 s: the full photo can take that long to arrive on a loaded runner; the wait ends when the text matches.
   await expect(
     page.locator(".justus-holders-text"),
@@ -399,14 +426,18 @@ async function addPhoto(page, file, colour) {
     mimeType: "image/png",
     buffer: pngOf(...runColour(colour)),
   });
-  await expect(page.getByRole("button", { name: `View ${file}` }).locator("img")).toBeAttached({
+  await expect(
+    page.getByRole("button", { name: copyText("gallery.view", { name: file }) }).locator("img"),
+  ).toBeAttached({
     timeout: 20_000,
   });
 }
 
 async function expectMembers(page, album, step, phone, rows, inFull) {
   await page.goto("/sharing");
-  await page.getByRole("link", { name: `Invite & members of ${album}` }).click();
+  await page
+    .getByRole("link", { name: copyText("albums.invite_members_of", { name: album }) })
+    .click();
   const list = page.locator("li[data-member-key]");
   // 60 s: the people list follows the handover over the hub.
   await expect(list, `${step} · ${phone}'s phone: Members rows`).toHaveCount(rows, {
@@ -476,7 +507,9 @@ test("after Ada hands the album to Ben, every holders line and Members row on al
 
     // Ada hands the album to Ben.
     await a.goto("/sharing");
-    await a.getByRole("link", { name: `Invite & members of ${album}` }).click();
+    await a
+      .getByRole("link", { name: copyText("albums.invite_members_of", { name: album }) })
+      .click();
     await expect(
       a
         .locator("li[data-member-key]")
@@ -484,7 +517,7 @@ test("after Ada hands the album to Ben, every holders line and Members row on al
         .getByText(words("member.role_collaborator")),
     ).toBeVisible({ timeout: 60_000 });
     const id = new URL(a.url()).pathname.split("/").pop();
-    await a.getByRole("button", { name: "More options" }).click();
+    await a.getByRole("button", { name: copyText("album.more_options") }).click();
     await a.getByRole("menuitem", { name: words("album.leave_album") }).click();
     await a.getByRole("button", { name: words("album.hand_over_confirm"), exact: true }).click();
     await expect
@@ -544,7 +577,9 @@ test("after Ada hands the album to Ben, every holders line and Members row on al
 
 async function expectRowPhotos(page, album, step, phone, name, text) {
   await page.goto("/sharing");
-  await page.getByRole("link", { name: `Invite & members of ${album}` }).click();
+  await page
+    .getByRole("link", { name: copyText("albums.invite_members_of", { name: album }) })
+    .click();
   const row = page.locator("li[data-member-key]").filter({ hasText: name });
   await expect(
     row.locator("[data-member-photos]"),
@@ -558,7 +593,8 @@ test("after Ada hands her three photos to Ben, his row says he has them in full 
 }) => {
   test.setTimeout(420_000);
   const [a, b, c] = instancePages;
-  const album = `Handover full ${Date.now().toString(36)}`;
+  const stamp = Date.now().toString(36);
+  const album = `Handover full ${stamp}`; // not copy
   const FILES = ["handover-full-1.png", "handover-full-2.png", "handover-full-3.png"];
   const beforeNames = [];
   try {
@@ -591,7 +627,9 @@ test("after Ada hands her three photos to Ben, his row says he has them in full 
     }
 
     await a.goto("/sharing");
-    await a.getByRole("link", { name: `Invite & members of ${album}` }).click();
+    await a
+      .getByRole("link", { name: copyText("albums.invite_members_of", { name: album }) })
+      .click();
     const id = new URL(a.url()).pathname.split("/").pop();
     const row = a.locator("li[data-member-key]").filter({ hasText: "Ben" });
     await expect(row.getByText(words("member.role_collaborator"))).toBeVisible({ timeout: 60_000 });
@@ -649,7 +687,7 @@ test("Ada's links sent before she hands the album on: an old link after a handov
 
     await createAlbum(a, album, "old-link-ada.png", 94);
     const linkLive = await copyInviteLink(a);
-    await a.getByRole("combobox", { name: "Link works for" }).selectOption("7d");
+    await a.getByRole("combobox", { name: copyText("invite.link_works_for") }).selectOption("7d");
     await a.evaluate(() => navigator.clipboard.writeText(""));
     await a.getByRole("button", { name: words("invite.make_a_new_link"), exact: true }).click();
     await expect.poll(() => a.evaluate(() => navigator.clipboard.readText())).toMatch(/#i=/);
@@ -680,7 +718,9 @@ test("Ada's links sent before she hands the album on: an old link after a handov
 
     // Ada hands the album to Ben and her phone goes off.
     await a.goto("/sharing");
-    await a.getByRole("link", { name: `Invite & members of ${album}` }).click();
+    await a
+      .getByRole("link", { name: copyText("albums.invite_members_of", { name: album }) })
+      .click();
     await expect(
       a
         .locator("li[data-member-key]")
@@ -688,7 +728,7 @@ test("Ada's links sent before she hands the album on: an old link after a handov
         .getByText(words("member.role_collaborator")),
     ).toBeVisible({ timeout: 60_000 });
     const id = new URL(a.url()).pathname.split("/").pop();
-    await a.getByRole("button", { name: "More options" }).click();
+    await a.getByRole("button", { name: copyText("album.more_options") }).click();
     await a.getByRole("menuitem", { name: words("album.leave_album") }).click();
     await a.getByRole("button", { name: words("album.hand_over_confirm"), exact: true }).click();
     await expect
@@ -704,13 +744,15 @@ test("Ada's links sent before she hands the album on: an old link after a handov
 
     // Cy opens the ended link: it stays ended, and Ben sees no request.
     await c.goto("/join");
-    await c.getByLabel("Invite link").fill(linkEnded);
-    await c.getByRole("button", { name: "Ask to join", exact: true }).click();
+    await c.getByLabel(copyText("albums.invite_link")).fill(linkEnded);
+    await c.getByRole("button", { name: copyText("albums.ask_to_join"), exact: true }).click();
     // 60 s: Cy's phone re-points the ask to Ben, whose phone opens it and refuses it.
     const ended = c.getByRole("dialog", { name: pattern("join_request.owner_ended_this_link") });
     await expect(ended).toBeVisible({ timeout: 60_000 });
     await b.goto("/sharing");
-    await b.getByRole("link", { name: `Invite & members of ${album}` }).click();
+    await b
+      .getByRole("link", { name: copyText("albums.invite_members_of", { name: album }) })
+      .click();
     const card = b.locator(".ui-request-card").filter({ hasText: "Cy" });
     await expect(card).toHaveCount(0);
     await ended.getByRole("button", { name: words("invite.close") }).click();
@@ -753,7 +795,9 @@ async function roleIn(page, instance, path) {
 
 async function handTo(page, instance, album, name) {
   await page.goto("/sharing");
-  await page.getByRole("link", { name: `Invite & members of ${album}` }).click();
+  await page
+    .getByRole("link", { name: copyText("albums.invite_members_of", { name: album }) })
+    .click();
   const { pathname } = new URL(page.url());
   const row = page.locator("li[data-member-key]").filter({ hasText: name });
   await expect(row.getByText(words("member.role_collaborator"))).toBeVisible({ timeout: 60_000 });
@@ -771,7 +815,7 @@ async function handTo(page, instance, album, name) {
 }
 
 async function expectFullPhoto(page, file) {
-  await page.getByRole("button", { name: `View ${file}` }).click();
+  await page.getByRole("button", { name: copyText("gallery.view", { name: file }) }).click();
   // 90 s: the full photo comes from a phone that is on; it never arrives if no phone holds it.
   await expect(page.locator(".justus-holders-text")).toHaveText(/^On (.+ and )?your phone/, {
     timeout: 90_000,
@@ -872,8 +916,10 @@ test("Summer handed on twice, Ada to Ben then Ben to Cy: with both their phones 
       await attempt(`${who} deletes`, async () => {
         if ((await roleIn(page, instance, paths[who])) !== "creator") return;
         await page.goto("/sharing");
-        await page.getByRole("link", { name: `Invite & members of ${album}` }).click();
-        await page.getByRole("button", { name: "More options" }).click();
+        await page
+          .getByRole("link", { name: copyText("albums.invite_members_of", { name: album }) })
+          .click();
+        await page.getByRole("button", { name: copyText("album.more_options") }).click();
         await page.getByRole("menuitem", { name: words("album.delete_album") }).click();
         await page.getByRole("button", { name: words("album.delete_album"), exact: true }).click();
         await expect
