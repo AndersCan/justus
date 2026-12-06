@@ -50,8 +50,9 @@ test("B archives and restores A's album without A noticing; A deletes it and it 
     await b.getByRole("menuitem", { name: copyText("album.archive") }).click({ timeout: 5_000 });
     await expect(b).toHaveURL(/\/sharing$/, { timeout: 5_000 });
   }).toPass({ timeout: 40_000 });
-  const rowOf = (page) =>
-    page.getByRole("link", { name: copyText("albums.invite_members_of", { name: ALBUM }) });
+  function rowOf(page) {
+    return page.getByRole("link", { name: copyText("albums.invite_members_of", { name: ALBUM }) });
+  }
   await expect(rowOf(b)).toHaveCount(0);
   await expect(b.getByText("Archived (1)")).toBeVisible();
   const aMembers = a.locator("section", {
@@ -101,10 +102,11 @@ test("B joins A's album and is told so; B leaves: B reads that he left and A rea
     b.getByRole("status").filter({ hasText: words("notices.now_in_album", { albumName: name }) }),
   ).toBeVisible({ timeout: 30_000 });
 
-  const members = (page) =>
-    page.locator("section", {
+  function members(page) {
+    return page.locator("section", {
       has: page.getByRole("heading", { name: copyText("album.members") }),
     });
+  }
   await openAlbumPage(a, name);
   await expect(members(a).locator("li")).toHaveCount(2, { timeout: 60_000 });
 

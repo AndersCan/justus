@@ -67,7 +67,7 @@ test("Ben reads his Leave sheet, leaves, and Ada's album drops his photo", async
     words("album.leave_lose_them_now", { list: "Ada", n: 1, k: 1 }) +
     words("album.leave_come_back", { adminName: "Ada" });
 
-  const openSheet = async () => {
+  async function openSheet() {
     await b.goto("/sharing");
     await b
       .getByRole("link", { name: copyText("albums.invite_members_of", { name: ALBUM }) })
@@ -77,14 +77,15 @@ test("Ben reads his Leave sheet, leaves, and Ada's album drops his photo", async
     await more.click();
     await b.getByRole("menuitem", { name: copyText("album.leave_album") }).click();
     return sheetText.innerText({ timeout: 10_000 });
-  };
+  }
   // The sheet is a snapshot when it opens, so reopen it until Ada's copy and her presence are known.
   await expect
     .poll(
       async () => {
         const text = await openSheet();
-        if (text !== expected)
+        if (text !== expected) {
           await b.getByRole("button", { name: copyText("confirm.keep"), exact: true }).click();
+        }
         return text;
       },
       { message: "Ben's Leave sheet", timeout: 90_000, intervals: [1000] },

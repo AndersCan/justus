@@ -136,8 +136,9 @@ test("Ada reads her Remove sheet, removes Ben, and his photo leaves her album an
     .poll(
       async () => {
         const text = await openSheet();
-        if (text !== expected)
+        if (text !== expected) {
           await a.getByRole("button", { name: copyText("confirm.keep"), exact: true }).click();
+        }
         return text;
       },
       { message: "Ada's Remove sheet", timeout: 90_000, intervals: [1000] },
