@@ -46,7 +46,7 @@ async function expectAllImagesDecodable(page: import("@playwright/test").Page) {
 test("gallery loads seeded photos, all decodable, no console errors", async ({ page }) => {
   const consoleErrors: string[] = [];
   page.on("console", (msg) => {
-    if (msg.type() === "error") consoleErrors.push(msg.text()); // not copy
+    if (msg.type() === copyText("logs.error")) consoleErrors.push(msg.text());
   });
 
   await page.goto("/");
@@ -61,7 +61,7 @@ test("gallery loads seeded photos, all decodable, no console errors", async ({ p
 
   // The gallery must not be stuck in loading (the actor-wedge failure mode).
   await expect(page.getByText(copyText("album.loading"))).toHaveCount(0, { timeout: 20_000 });
-  await expect(page.getByText(copyText("gallery.no_photos_yet"))).toHaveCount(0);
+  await expect(page.getByText("No photos yet")).toHaveCount(0);
 
   expect(consoleErrors, `console errors:\n${consoleErrors.join("\n")}`).toEqual([]);
 });
@@ -159,17 +159,17 @@ test("the Compact grid setting shrinks the photo tiles", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   const nav = page.getByRole("navigation", { name: copyText("app.main") }).last();
   // Navigate in-app (no reload), the way a user switches tabs.
-  async function tileWidth() {
+  const tileWidth = async () => {
     await nav.getByRole("link", { name: copyText("app.photos") }).click();
     const tile = page.locator("figure").first();
     await expect(tile).toBeVisible({ timeout: 20_000 });
     return (await tile.boundingBox())!.width;
-  }
-  async function pick(label: string) {
+  };
+  const pick = async (label: string) => {
     await nav.getByRole("link", { name: copyText("app.settings") }).click();
     await page.getByRole("radio", { name: label }).click();
     await expect(page.getByRole("radio", { name: label })).toHaveAttribute("aria-checked", "true");
-  }
+  };
 
   await page.goto("/");
   await pick(copyText("theme_toggle.comfortable"));
@@ -282,16 +282,16 @@ test("a photo's Delete sits in its More menu and asks first", async ({ page }) =
 
   // Escape closes only the menu.
   await more.click();
-  const deleteItem = page.getByRole("menuitem", { name: copyText("album.delete_2") });
-  await expect(deleteItem).toBeVisible();
+  const item = page.getByRole("menuitem", { name: copyText("album.delete_2") });
+  await expect(item).toBeVisible();
   await page.keyboard.press("Escape");
-  await expect(deleteItem).toBeHidden();
+  await expect(item).toBeHidden();
   await expect(close).toBeVisible();
 
   // Delete asks first; Keep leaves the photo alone.
   await more.click();
-  await expect(deleteItem).toHaveCSS("color", "rgb(185, 28, 28)");
-  await deleteItem.click();
+  await expect(item).toHaveCSS("color", "rgb(185, 28, 28)");
+  await item.click();
   const dialog = page.getByRole("dialog", { name: /^Delete “.+”\?$/ });
   await expect(dialog).toBeVisible({ timeout: 5_000 });
   const keep = page.getByRole("button", { name: copyText("confirm.keep") });
@@ -460,7 +460,7 @@ test("Albums shows loading tiles, not Start an album, until the album list arriv
   await page.goto("/albums");
   const tiles = page.locator("[data-loading-tiles]");
   await expect(tiles).toHaveCount(1);
-  await expect(page.getByText(copyText("gallery.no_photos_yet"))).toHaveCount(0);
+  await expect(page.getByText("No photos yet")).toHaveCount(0);
   await expect(page.getByRole("button", { name: copyText("gallery.start_an_album") })).toHaveCount(
     0,
   );

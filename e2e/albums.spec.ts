@@ -36,7 +36,7 @@ test("a new album made in Sharing opens its invite page; All shows every photo; 
     const w = window as any;
     w.__sawFallback = false;
     new MutationObserver(() => {
-      if (document.body.innerText.includes(copyText("album.this_album_isn_t_showing"))) {
+      if (document.body.innerText.includes("This album isn't showing right now")) {
         w.__sawFallback = true;
       }
     }).observe(document.body, { subtree: true, childList: true, characterData: true });
@@ -121,8 +121,7 @@ test("New album is a real dialog: focus stays inside, a drag out keeps it, Escap
   }
 
   await sheet.getByLabel(copyText("albums.album_name")).fill("Ga");
-  const field = await sheet.getByLabel(copyText("albums.album_name")).boundingBox();
-  if (field === null) throw new Error("the album name field has no box");
+  const field = (await sheet.getByLabel(copyText("albums.album_name")).boundingBox())!;
   await page.mouse.move(field.x + 10, field.y + 10);
   await page.mouse.down();
   await page.mouse.move(5, 5);

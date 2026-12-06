@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
-import { copyText } from "./copy.js";
 import { openAlbum } from "./add-photos.js";
+import { copyText } from "./copy.js";
 
 /**
  * A tapped photo grows into the viewer and shrinks back. Records the names of

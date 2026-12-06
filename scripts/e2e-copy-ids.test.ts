@@ -47,7 +47,6 @@ export function wordingMatches(source: string, catalogue: Catalogue): string[] {
   const messages: string[] = [];
   const lines = source.split("\n");
   for (const [index, line] of lines.entries()) {
-    if (line.trimEnd().endsWith("// not copy")) continue;
     for (const match of line.matchAll(STRING)) {
       const id = idByText.get(match[2]);
       const lineNumber = index + 1;
@@ -78,14 +77,14 @@ test("a wording matcher finds a catalogue text in a quoted string", () => {
   ]);
 });
 
-test("placeholder texts, store texts and `// not copy` lines are not flagged", () => {
+test("placeholder texts and store texts are not flagged", () => {
   const cat = {
     g: { text: "Hi {name}" },
     "store.title": { text: "Justus" },
     n: { text: "Done" },
   };
   expect(wordingMatches('x("Hi Ann"); y("Justus");', cat)).toEqual([]);
-  expect(wordingMatches('x("Done"); // not copy', cat)).toEqual([]);
+  expect(wordingMatches('x("Done");', cat)).toEqual(['1: matches en.json "n"']);
 });
 
 test("e2e files do not match catalogue wording by text outside PENDING", () => {
