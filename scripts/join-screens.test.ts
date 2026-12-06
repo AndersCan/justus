@@ -19,18 +19,6 @@ const knownOverlaps: Record<string, string> = { people: "1" };
 /** The viewer sizes rem and em at 16px; happy-dom does not run that CSS. */
 const pixelsPerRem = 16;
 
-interface LengthIn {
-  style: string;
-  name: string;
-}
-
-/** The px value of a `--name: <n>rem|em` custom property in the drawing's style. */
-function lengthIn(options: LengthIn): number {
-  const match = new RegExp(`--${options.name}:\\s*([\\d.]+)(rem|em)`).exec(options.style);
-  if (match === null) throw new Error(`no --${options.name} in the drawing's style`);
-  return Number(match[1]) * pixelsPerRem;
-}
-
 interface PositiveAttr {
   svg: SVGSVGElement;
   name: string;
@@ -47,10 +35,13 @@ function positiveAttr(options: PositiveAttr): number {
 /** Screens the drawing covers: its `clamp(floor, 100%, cap)` width against the frame, at its aspect ratio. */
 function screensOf(svg: SVGSVGElement): number {
   const style = svg.getAttribute("style") ?? "";
-  const width = Math.max(
-    lengthIn({ style, name: "graph-floor" }),
-    Math.min(frame.width, lengthIn({ style, name: "graph-cap" })),
-  );
+  /** The px value of a `--name: <n>rem|em` custom property in the drawing's style. */
+  function lengthIn(name: string): number {
+    const match = new RegExp(`--${name}:\\s*([\\d.]+)(rem|em)`).exec(style);
+    if (match === null) throw new Error(`no --${name} in the drawing's style`);
+    return Number(match[1]) * pixelsPerRem;
+  }
+  const width = Math.max(lengthIn("graph-floor"), Math.min(frame.width, lengthIn("graph-cap")));
   const height =
     (width * positiveAttr({ svg, name: "height" })) / positiveAttr({ svg, name: "width" });
   return Math.round(((width * height) / (frame.width * frame.height)) * 100) / 100;
