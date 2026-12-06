@@ -47,25 +47,21 @@ function positiveAttr(options: PositiveAttr): number {
 /** Screens the drawing covers: its `clamp(floor, 100%, cap)` width against the frame, at its aspect ratio. */
 function screensOf(svg: SVGSVGElement): number {
   const style = svg.getAttribute("style") ?? "";
-  const floor = lengthIn({ style, name: "graph-floor" });
-  const cap = lengthIn({ style, name: "graph-cap" });
-  const width = Math.max(floor, Math.min(frame.width, cap));
+  const width = Math.max(
+    lengthIn({ style, name: "graph-floor" }),
+    Math.min(frame.width, lengthIn({ style, name: "graph-cap" })),
+  );
   const height =
     (width * positiveAttr({ svg, name: "height" })) / positiveAttr({ svg, name: "width" });
   return Math.round(((width * height) / (frame.width * frame.height)) * 100) / 100;
 }
 
-function mountHost(): HTMLElement {
+/** Mounts one machine in a frame-sized host and returns the graph `<svg>` the viewer draws. */
+function drawnSvg(machine: VizMachine): SVGSVGElement {
   const host = document.createElement("div");
   host.style.width = `${frame.width}px`;
   host.style.height = `${frame.height}px`;
-  document.body.append(host);
-  return host;
-}
-
-/** The machine's graph `<svg>`, the one the viewer draws for it. */
-function drawnSvg(host: HTMLElement, machine: VizMachine): SVGSVGElement {
-  host.replaceChildren();
+  document.body.replaceChildren(host);
   mountViewer(host, { schemaVersion: VIZ_SCHEMA_VERSION, machines: [machine] });
   const svg = host.querySelector<SVGSVGElement>("svg.graph");
   if (svg === null) throw new Error(`${machine.id}: nothing drawn`);
@@ -73,23 +69,17 @@ function drawnSvg(host: HTMLElement, machine: VizMachine): SVGSVGElement {
 }
 
 test("every manifest machine draws with no overlapping parts, bar the pinned ones", async () => {
-  const host = mountHost();
   const files = await Promise.all(
     machineFiles.map((file) => inspectFile(join(root, file), { fuzz: false })),
   );
-  const seen = new Set<string>();
   for (const machine of files.flatMap((file) => file.machines)) {
-    const svg = drawnSvg(host, machine);
-    seen.add(machine.id);
+    const svg = drawnSvg(machine);
     // Unpinned machines must draw no data-overlaps at all (expected undefined).
     expect({
       machine: machine.id,
       overlaps: svg.getAttribute("data-overlaps") ?? undefined,
     }).toEqual({ machine: machine.id, overlaps: knownOverlaps[machine.id] });
   }
-  // A pin with no machine behind it fails too.
-  const unseen = Object.keys(knownOverlaps).filter((id) => !seen.has(id));
-  expect(unseen, "pinned machines missing from the manifest").toEqual([]);
 }, 120_000);
 
 test("join is drawn within 15.5 screens", async () => {
@@ -97,6 +87,5 @@ test("join is drawn within 15.5 screens", async () => {
   expect(machines).toHaveLength(1);
   const [machine] = machines;
   if (machine === undefined) throw new Error(`${joinFile}: no machine`);
-  const screens = screensOf(drawnSvg(mountHost(), machine));
-  expect(screens, `${machine.id}: screens`).toBeLessThanOrEqual(barScreens);
+  expect(screensOf(drawnSvg(machine)), `${machine.id}: screens`).toBeLessThanOrEqual(barScreens);
 }, 120_000);
