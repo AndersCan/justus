@@ -17,7 +17,12 @@ export function editableIds(text: string, options: EditableOptions): string[] {
   if (trimmed === "") return [];
   if (spanId !== undefined) {
     const entry = catalogue[spanId];
-    return entry && !entry.text.includes("{") && entry.text === trimmed ? [spanId] : [];
+    const editable =
+      !spanId.startsWith("store.") &&
+      entry !== undefined &&
+      !entry.text.includes("{") &&
+      entry.text === trimmed;
+    return editable ? [spanId] : [];
   }
   return Object.keys(catalogue).filter((id) => {
     const entry = catalogue[id];

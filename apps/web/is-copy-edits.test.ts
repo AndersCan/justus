@@ -20,6 +20,11 @@ describe("isEditsFile", () => {
     expect(isEditsFile({ version: 1, edits: [] })).toBe(false);
   });
 
+  it("refuses an edit entry that is not an object", () => {
+    expect(isEditsFile({ version: 1, edits: { a: "Skip" } })).toBe(false);
+    expect(isEditsFile({ version: 1, edits: { a: 1 } })).toBe(false);
+  });
+
   it("refuses another version, a missing edits map, or a non-string text", () => {
     expect(isEditsFile({ version: 2, edits: {} })).toBe(false);
     expect(isEditsFile({ version: 1 })).toBe(false);
@@ -34,6 +39,10 @@ describe("isCatalogue", () => {
 
   it("refuses a value that is not an object", () => {
     expect(isCatalogue("Skip")).toBe(false);
+  });
+
+  it("refuses an entry that is not an object", () => {
+    expect(isCatalogue({ a: "Skip" })).toBe(false);
   });
 
   it("refuses an entry without text", () => {

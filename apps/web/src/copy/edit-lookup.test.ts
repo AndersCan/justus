@@ -38,4 +38,10 @@ describe("editableIds", () => {
   it("does not offer a span id that is not in the catalogue", () => {
     expect(editableIds("Skip", { catalogue: { a: { text: "Skip" } }, spanId: "zzz" })).toEqual([]);
   });
+
+  it("never offers a store.* id for a clicked span", () => {
+    const catalogue = { "store.title": { text: "Justus" }, a: { text: "Skip" } };
+    expect(editableIds("Justus", { catalogue, spanId: "store.title" })).toEqual([]);
+    expect(editableIds("Skip", { catalogue, spanId: "a" })).toEqual(["a"]);
+  });
 });

@@ -84,7 +84,11 @@ export function readEdits(raw: string | undefined): Either<string, EditsFile> {
 
 /** Reads the saved-edits file at `path`; a missing file is an empty one. */
 export function readEditsFile(path: string): Either<string, EditsFile> {
-  return readEdits(existsSync(path) ? readFileSync(path, "utf8") : undefined);
+  try {
+    return readEdits(existsSync(path) ? readFileSync(path, "utf8") : undefined);
+  } catch (error: unknown) {
+    return left(`Could not read ${path}: ${String(error)}`);
+  }
 }
 
 function textProblem(text: string): string | undefined {
@@ -122,7 +126,13 @@ export function applyEdits(catalogue: Catalogue, file: EditsFile): Catalogue {
 }
 
 function readCatalogue(enPath: string): Either<string, Catalogue> {
-  const parsed = parseJson(readFileSync(enPath, "utf8"));
+  let raw: string;
+  try {
+    raw = readFileSync(enPath, "utf8");
+  } catch (error: unknown) {
+    return left(`Could not read ${enPath}: ${String(error)}`);
+  }
+  const parsed = parseJson(raw);
   if ("left" in parsed) return parsed;
   if (isCatalogue(parsed.right)) return right(parsed.right);
   return left("en.json is not a copy catalogue");

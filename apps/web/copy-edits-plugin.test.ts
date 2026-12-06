@@ -104,6 +104,11 @@ describe("applyEdits", () => {
     const file = savedEdits(empty, { ids: ["a"], text: "Later" });
     expect(applyEdits(catalogue, file)).toEqual({ a: { text: "Later" }, b: { text: "Hi {name}" } });
   });
+
+  it("skips an edited id that is no longer in the catalogue", () => {
+    const file: EditsFile = { version: 1, edits: { gone: { old: "Old", new: "New" } } };
+    expect(applyEdits(catalogue, file)).toEqual(catalogue);
+  });
 });
 
 const catalogueJson = JSON.stringify({ a: { text: "Skip" }, b: { text: "Hi {name}" } });
@@ -248,6 +253,30 @@ describe("answerEditsRequest", () => {
       status: 400,
       body: JSON.stringify({ error: "The file is not valid JSON" }),
     });
+  });
+
+  it("POST answers 400 when the saved file cannot be read", () => {
+    const repo = makeRepo();
+    mkdirSync(repo.editsPath);
+    const answer = answerEditsRequest({
+      method: "POST",
+      body: JSON.stringify({ ids: ["a"], text: "Later" }),
+      ...repo,
+    });
+    expect(answer.status).toBe(400);
+    expect(JSON.parse(answer.body)).toEqual({ error: expect.stringContaining("Could not read") });
+  });
+
+  it("POST answers 400 when en.json cannot be read", () => {
+    const repo = makeRepo();
+    rmSync(repo.enPath);
+    const answer = answerEditsRequest({
+      method: "POST",
+      body: JSON.stringify({ ids: ["a"], text: "Later" }),
+      ...repo,
+    });
+    expect(answer.status).toBe(400);
+    expect(JSON.parse(answer.body)).toEqual({ error: expect.stringContaining("Could not read") });
   });
 
   it("POST answers 500 when the file cannot be written", () => {

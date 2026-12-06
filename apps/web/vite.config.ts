@@ -1,5 +1,5 @@
-import { copyEditConfig } from "./config";
-import { copyEditsPlugin } from "./copy-edits-plugin";
+import { copyEditConfig } from "./config.ts";
+import { copyEditsPlugin } from "./copy-edits-plugin.ts";
 import { defineConfig } from "vite-plus";
 import { fileURLToPath } from "node:url";
 import UnoCSS from "unocss/vite";
