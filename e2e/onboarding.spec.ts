@@ -13,6 +13,15 @@ function copyText(id: string): string {
 }
 const INTRO_HEADING = copyText("intro_cards.no_server_in_the_middle");
 const DECIDE_HEADING = copyText("intro_cards.you_decide_who_joins");
+const SKIP = copyText("welcome.skip");
+const NEXT = copyText("welcome.next");
+const CONTINUE = copyText("welcome.continue");
+const BACK = copyText("welcome.back");
+const YOUR_NAME = copyText("welcome.your_name");
+const START_SHARING = copyText("welcome.start_sharing");
+const CREATE_AN_ALBUM = copyText("welcome.create_an_album");
+const ALBUM_NAME = copyText("start_album.album_name");
+const ASK_TO_JOIN = copyText("invite.ask_to_join_unnamed");
 
 // A fresh install: no welcome-seen flag, so "/" lands on the intro. A phone that already has an
 // album skips the intro, so this file runs on the worklet with no sample album (playwright.config.ts,
@@ -30,15 +39,15 @@ test("the intro saves the name and moves on to the choice", async ({ page }) => 
   await expect(page).toHaveURL(/\/welcome$/);
 
   await expect(page.getByRole("heading", { name: INTRO_HEADING })).toBeVisible();
-  await page.getByRole("button", { name: "Skip" }).click();
-  const name = page.getByLabel("Your name");
+  await page.getByRole("button", { name: SKIP }).click();
+  const name = page.getByLabel(YOUR_NAME);
   const preview = page.locator("[data-avatar] span");
   await name.fill("");
   await name.pressSequentially("Robin Park");
   await expect(preview).toHaveText("RP");
 
-  await page.getByRole("button", { name: "Continue" }).click();
-  await expect(page.getByRole("heading", { name: "Start sharing" })).toBeVisible({
+  await page.getByRole("button", { name: CONTINUE }).click();
+  await expect(page.getByRole("heading", { name: START_SHARING })).toBeVisible({
     timeout: 20_000,
   });
   expect(await page.evaluate(() => localStorage.getItem("justus:welcome-seen"))).toBe("1");
@@ -47,20 +56,20 @@ test("the intro saves the name and moves on to the choice", async ({ page }) => 
 test("two cards, no Skip on the last, Back returns to the card left", async ({ page }) => {
   await page.goto("/");
   await expect(page.getByRole("heading", { name: INTRO_HEADING })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Skip" })).toBeVisible();
-  await page.getByRole("button", { name: "Next" }).click();
+  await expect(page.getByRole("button", { name: SKIP })).toBeVisible();
+  await page.getByRole("button", { name: NEXT }).click();
   await expect(page.getByRole("heading", { name: DECIDE_HEADING })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Skip" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: SKIP })).toHaveCount(0);
 
-  await page.getByRole("button", { name: "Continue" }).click();
-  await expect(page.getByLabel("Your name")).toBeVisible();
-  await page.getByRole("button", { name: "Back" }).click();
+  await page.getByRole("button", { name: CONTINUE }).click();
+  await expect(page.getByLabel(YOUR_NAME)).toBeVisible();
+  await page.getByRole("button", { name: BACK }).click();
   await expect(page.getByRole("heading", { name: DECIDE_HEADING })).toBeVisible();
 
-  await page.getByRole("button", { name: "Back" }).click();
+  await page.getByRole("button", { name: BACK }).click();
   await expect(page.getByRole("heading", { name: INTRO_HEADING })).toBeVisible();
-  await page.getByRole("button", { name: "Skip" }).click();
-  await page.getByRole("button", { name: "Back" }).click();
+  await page.getByRole("button", { name: SKIP }).click();
+  await page.getByRole("button", { name: BACK }).click();
   await expect(page.getByRole("heading", { name: INTRO_HEADING })).toBeVisible();
 });
 
@@ -69,12 +78,12 @@ test("the tabs stay hidden until the name is saved", async ({ page }) => {
   await page.goto("/");
   await expect(page.getByRole("heading", { name: INTRO_HEADING })).toBeVisible();
   await expect(tabs).toHaveCount(0);
-  await page.getByRole("button", { name: "Skip" }).click();
-  await expect(page.getByLabel("Your name")).toBeVisible();
+  await page.getByRole("button", { name: SKIP }).click();
+  await expect(page.getByLabel(YOUR_NAME)).toBeVisible();
   await expect(tabs).toHaveCount(0);
-  await page.getByLabel("Your name").fill("Robin Park");
-  await page.getByRole("button", { name: "Continue" }).click();
-  await expect(page.getByRole("heading", { name: "Start sharing" })).toBeVisible({
+  await page.getByLabel(YOUR_NAME).fill("Robin Park");
+  await page.getByRole("button", { name: CONTINUE }).click();
+  await expect(page.getByRole("heading", { name: START_SHARING })).toBeVisible({
     timeout: 20_000,
   });
   await expect(tabs.getByRole("link", { name: "Photos" })).toBeVisible();
@@ -85,10 +94,10 @@ test("an invite link opened before the welcome asks once the name is saved", asy
   const owner = "b".repeat(64);
   await page.goto(`/join?i=${code}&o=${owner}&n=Garden&a=Tom`);
   await expect(page).toHaveURL(/\/welcome$/);
-  await page.getByRole("button", { name: "Skip" }).click();
-  await page.getByLabel("Your name").fill("Joe");
-  await page.getByRole("button", { name: "Continue" }).click();
-  const question = page.getByRole("dialog", { name: "Ask to join this album?" });
+  await page.getByRole("button", { name: SKIP }).click();
+  await page.getByLabel(YOUR_NAME).fill("Joe");
+  await page.getByRole("button", { name: CONTINUE }).click();
+  const question = page.getByRole("dialog", { name: ASK_TO_JOIN });
   await expect(question).toBeVisible({ timeout: 20_000 });
   // The names typed into the link are never shown.
   await expect(page.getByText(/Garden|Tom/)).toHaveCount(0);
@@ -107,10 +116,10 @@ test("shared photos wait while the welcome is on screen", async ({ page }) => {
     await page.goto("/");
     await expect(page).toHaveURL(/\/welcome$/);
     await page.evaluate(() => dispatchEvent(new CustomEvent("justus:shared")));
-    await page.getByRole("button", { name: "Skip" }).click();
-    await page.getByLabel("Your name").fill("Robin Park");
-    await page.getByRole("button", { name: "Continue" }).click();
-    await expect(page.getByRole("heading", { name: "Start sharing" })).toBeVisible({
+    await page.getByRole("button", { name: SKIP }).click();
+    await page.getByLabel(YOUR_NAME).fill("Robin Park");
+    await page.getByRole("button", { name: CONTINUE }).click();
+    await expect(page.getByRole("heading", { name: START_SHARING })).toBeVisible({
       timeout: 20_000,
     });
     await expect(page.getByRole("dialog", { name: "Add 2 photos to" })).toHaveCount(0);
@@ -126,15 +135,15 @@ test("shared photos wait while the welcome is on screen", async ({ page }) => {
 test("creating the first album opens it", async ({ page }) => {
   const copy = JSON.parse(readFileSync(resolve("apps/web/src/copy/en.json"), "utf8"));
   await page.goto("/");
-  await page.getByRole("button", { name: "Skip" }).click();
-  await page.getByLabel("Your name").fill("Robin Park");
-  await page.getByRole("button", { name: "Continue" }).click();
-  await expect(page.getByRole("heading", { name: "Start sharing" })).toBeVisible({
+  await page.getByRole("button", { name: SKIP }).click();
+  await page.getByLabel(YOUR_NAME).fill("Robin Park");
+  await page.getByRole("button", { name: CONTINUE }).click();
+  await expect(page.getByRole("heading", { name: START_SHARING })).toBeVisible({
     timeout: 20_000,
   });
 
-  await page.getByLabel("Album name").fill("Summer");
-  await page.getByRole("button", { name: "Create an album" }).click();
+  await page.getByLabel(ALBUM_NAME).fill("Summer");
+  await page.getByRole("button", { name: CREATE_AN_ALBUM }).click();
   await expect(page).toHaveURL(/\/albums\/[^/]+$/, { timeout: 20_000 });
   await expect(page.getByRole("button", { name: "Add photos to Summer" })).toBeVisible();
 
