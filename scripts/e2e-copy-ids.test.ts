@@ -18,11 +18,8 @@ const PENDING: string[] = [
   "e2e/p2p/delete-album-dropped.spec.ts",
   "e2e/p2p/delete-photo.spec.ts",
   "e2e/p2p/end-one-link.spec.ts",
-  "e2e/p2p/handover-links.spec.ts",
-  "e2e/p2p/handover.spec.ts",
   "e2e/p2p/holders.spec.ts",
   "e2e/p2p/invite-back.spec.ts",
-  "e2e/p2p/join-flow.spec.ts",
   "e2e/p2p/leave-holders.spec.ts",
   "e2e/p2p/link-only.spec.ts",
   "e2e/p2p/photo-wait.spec.ts",
@@ -32,7 +29,6 @@ const PENDING: string[] = [
   "e2e/p2p/return-new-photos.spec.ts",
   "e2e/p2p/same-name.spec.ts",
   "e2e/p2p/stale-clipboard.spec.ts",
-  "e2e/p2p/steps.ts",
   "e2e/p2p/taken-month.spec.ts",
   "e2e/p2p/viewer-holders.spec.ts",
   "e2e/p2p/who-added.spec.ts",
@@ -119,6 +115,13 @@ test("a placeholder text matches its filled wording", () => {
   expect(wordingMatches('x("Hi Ann"); y("Add 2 photos to");', cat)).toEqual([
     '1: matches en.json "g"',
     '1: matches en.json "n"',
+  ]);
+});
+
+test("a trailing // not copy comment does not exempt a catalogue text on the line", () => {
+  const twoIds = { a: { text: "Skip" } };
+  expect(wordingMatches('await page.getByText("Skip"); // not copy', twoIds)).toEqual([
+    '1: matches en.json "a"',
   ]);
 });
 
