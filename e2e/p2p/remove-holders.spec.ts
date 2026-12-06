@@ -17,7 +17,7 @@ import {
   words,
 } from "./steps";
 
-const ALBUM = copyText("album.remove_name", { name: "trip" });
+const ALBUM = "Holiday trip";
 const ADA_1 = "remove-ada-1.png";
 const ADA_2 = "remove-ada-2.png";
 const BEN_FILE = "remove-ben.png";

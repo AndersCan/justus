@@ -498,7 +498,11 @@ test("every holders line reads right on both phones from add to delete, across a
     .last()
     .click();
   // 60 s: the removal syncs to both phones over the hub.
-  await expect(a.getByText(`is no longer in ${ALBUM}`)).toBeVisible({ timeout: 60_000 });
+  const removedOn = copyText("album.no_longer_in_phone_on", { name: "Ben", album: ALBUM });
+  const removedOff = copyText("album.no_longer_in_phone_off", { name: "Ben", album: ALBUM });
+  await expect(a.getByText(removedOn).or(a.getByText(removedOff))).toBeVisible({
+    timeout: 60_000,
+  });
   await expect(b.getByText(words("gallery.you_re_no_longer_in", { name: ALBUM }))).toBeVisible({
     timeout: 60_000,
   });

@@ -39,6 +39,34 @@ const ALBUM = "Delete trip";
 const ANA = "del-ana.png";
 const BEN = "del-ben.png";
 const BEN2 = "del-ben2.png";
+const LIST = "\u0001";
+
+function escapeRegExp(text: string): string {
+  return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+/** One catalogue sentence as a pattern: the list of names it holds reads as any text. */
+function sentencePattern(sentence: string): string {
+  const [before, after] = sentence.split(LIST).map(escapeRegExp);
+  return `${before}.+${after}`;
+}
+
+interface ToastOptions {
+  deleted: string;
+  sentences: string[];
+}
+
+/** A toast: its deleted line, then one of the catalogue sentences. */
+function toastRe(options: ToastOptions): RegExp {
+  const line = escapeRegExp(options.deleted);
+  const patterns: string[] = [];
+  for (const sentence of options.sentences) patterns.push(sentencePattern(sentence));
+  const alternatives = patterns.join("|");
+  return new RegExp(`^\\s*${line} (?:${alternatives})\\s*$`);
+}
+
+const HOLDERS_SENTENCES = [1, 2].map((n) => copyText("full_photo.names_have", { list: LIST, n }));
+const PREVIEW_SENTENCE = copyText("full_photo.names_preview", { list: LIST });
 
 // The local DHT needs 5 nodes (apps/backend/scripts/local-dht.mjs): on 3, an idle
 // album creator cannot NAT-sample enough nodes, aborts the joiner's holepunch,
@@ -225,7 +253,9 @@ test("a member deletes only their own photo, the Admin's delete closes Ben's ope
   ).toHaveCount(0, { timeout: 20_000 });
   await expect(
     a.locator(".justus-toast", { hasText: copyText("lightbox.deleted", { name: ANA }) }),
-  ).toHaveText(/^\s*Deleted “del-ana\.png”\. .+ (has|have) the full photo\.\s*$/);
+  ).toHaveText(
+    toastRe({ deleted: copyText("lightbox.deleted", { name: ANA }), sentences: HOLDERS_SENTENCES }),
+  );
   await expect(b.getByRole("button", { name: copyText("add_friend_sheet.close") })).toHaveCount(0, {
     timeout: 60_000,
   });
@@ -275,7 +305,12 @@ test("a member deletes only their own photo, the Admin's delete closes Ben's ope
   await benDialog.getByRole("button", { name: copyText("album.delete_2") }).click();
   await expect(
     b.locator(".justus-toast", { hasText: copyText("lightbox.deleted", { name: BEN }) }),
-  ).toHaveText(/^\s*Deleted “del-ben\.png”\. The photo no longer shows for .+\.\s*$/);
+  ).toHaveText(
+    toastRe({
+      deleted: copyText("lightbox.deleted", { name: BEN }),
+      sentences: [PREVIEW_SENTENCE],
+    }),
+  );
   await expect(
     b.getByRole("button", { name: copyText("gallery.view", { name: BEN }) }),
   ).toHaveCount(0, { timeout: 20_000 });

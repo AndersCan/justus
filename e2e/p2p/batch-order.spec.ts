@@ -165,7 +165,11 @@ test("Ben's album holds still while Ada adds 60 photos, scrolled down and with a
   await expect(a.locator("[data-photo-tile]")).toHaveCount(8, { timeout: 60_000 });
   const link = await copyInviteLink(a);
   await askToJoin(b, link, "Holds still trip");
-  await expect(a.getByText("wants to join “Holds still trip”")).toBeVisible({ timeout: 60_000 });
+  await expect(
+    a.getByText(copyText("album.wants_to_join", { folderName: "Holds still trip" })),
+  ).toBeVisible({
+    timeout: 60_000,
+  });
   await a.getByRole("button", { name: copyText("album.accept_as_viewer"), exact: true }).click();
   await a.getByRole("link", { name: copyText("album.see_photos_in_this_album") }).click();
   await expect(b.locator("[data-photo-tile]")).toHaveCount(8, { timeout: 60_000 });

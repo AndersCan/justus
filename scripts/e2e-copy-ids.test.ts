@@ -4,12 +4,6 @@ import { readdirSync, readFileSync, statSync } from "node:fs";
 
 type Catalogue = Record<string, { text: string }>;
 
-/**
- * e2e files that still match wording by text. Each one is removed from here in the
- * PR that migrates it to `copyText` (e2e/copy.ts). Empty means done.
- */
-const PENDING: string[] = [];
-
 const ROOT = new URL("..", import.meta.url).pathname;
 const STRING = /(["'`])((?:\\.|(?!\1).)*)\1/g;
 
@@ -107,11 +101,10 @@ test("store texts and texts with no words of their own are not flagged", () => {
   expect(wordingMatches('x("Justus"); y("Ann"); z("Ann, here");', cat)).toEqual([]);
 });
 
-test("e2e files do not match catalogue wording by text outside PENDING", () => {
+test("e2e files do not match catalogue wording by text", () => {
   const failures: string[] = [];
   for (const file of e2eFiles(join(ROOT, "e2e"))) {
     const rel = relative(ROOT, file);
-    if (PENDING.includes(rel)) continue;
     for (const message of wordingMatches(readFileSync(file, "utf8"), catalogue)) {
       failures.push(`${rel}:${message}; use copyText (e2e/copy.ts)`);
     }

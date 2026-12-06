@@ -48,7 +48,9 @@ test("taken month: Ben taps 4 taken in a past month on Photos and lands on it by
   await createAlbum(a, album, "taken-month-first.png", 71);
   const link = await copyInviteLink(a);
   await askToJoin(b, link, album);
-  await expect(a.getByText(`wants to join \u201c${album}\u201d`)).toBeVisible({ timeout: 60_000 });
+  await expect(a.getByText(copyText("album.wants_to_join", { folderName: album }))).toBeVisible({
+    timeout: 60_000,
+  });
   await a.getByRole("button", { name: copyText("album.accept_as_viewer"), exact: true }).click();
   await a.getByRole("link", { name: copyText("album.see_photos_in_this_album") }).click();
   await expect(b).toHaveURL(/\/albums\/[^/]+$/, { timeout: 60_000 });
@@ -76,7 +78,7 @@ test("taken month: Ben taps 4 taken in a past month on Photos and lands on it by
   }
 
   await b
-    .getByRole("navigation", { name: copyText("album.photos", { n: "Show" }) })
+    .getByRole("navigation", { name: copyText("gallery.show_photos") })
     .getByRole("link", { name: copyText("gallery.all"), exact: true })
     .click();
   const line = b
