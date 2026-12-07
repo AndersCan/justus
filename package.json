@@ -22,6 +22,8 @@
     "screens": "node scripts/screens/screens.ts",
     "flows:dev": "node scripts/flows-dev.mjs",
     "dev:peers": "JUSTUS_PEERS=2 pnpm --parallel --filter './apps/*' run dev",
+    "dev:copy": "VITE_COPY_EDIT=1 pnpm --filter @justus/web run dev",
+    "test:copy-edit": "playwright test --config playwright.copy-edit.config.ts",
     "store:render": "npm --prefix \"${DESIGN:-../design}\" run store -- render \"$PWD\"",
     "store:listing": "npm --prefix \"${DESIGN:-../design}\" run store -- dev \"$PWD\""
   },

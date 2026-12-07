@@ -1,0 +1,24 @@
+import { defineConfig } from "@playwright/test";
+
+/**
+ * Alt+E copy editor against the dev server with VITE_COPY_EDIT=1. The edits
+ * file lives under test-results/, and storage starts empty so Welcome shows.
+ */
+export default defineConfig({
+  testDir: "./e2e/copy-edit",
+  fullyParallel: false,
+  workers: 1,
+  reporter: "list",
+  use: {
+    baseURL: "http://127.0.0.1:5174",
+    storageState: { cookies: [], origins: [] },
+  },
+  webServer: {
+    command:
+      "VITE_TRANSPORT_MODE=mock VITE_COPY_EDIT=1 JUSTUS_COPY_EDITS_FILE=test-results/copy-edits.json pnpm --filter @justus/web exec vp dev --host 127.0.0.1 --port 5174 --strictPort",
+    url: "http://127.0.0.1:5174",
+    reuseExistingServer: false,
+    timeout: 90_000,
+  },
+  projects: [{ name: "chromium", use: { browserName: "chromium" } }],
+});

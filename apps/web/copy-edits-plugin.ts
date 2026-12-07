@@ -213,6 +213,12 @@ export function copyEditsPlugin(options: CopyEditsOptions): EditsPlugin {
         });
         request.on("end", () => {
           const answer = answerEditsRequest({ method: request.method, body, editsPath, enPath });
+          // A saved edit changes the catalogue module: drop it so a reload loads the new words.
+          if (request.method === "POST" && answer.status === 200) {
+            for (const mod of server.moduleGraph.getModulesByFile(enPath) ?? []) {
+              server.moduleGraph.invalidateModule(mod);
+            }
+          }
           response.statusCode = answer.status;
           response.setHeader("content-type", "application/json");
           response.end(answer.body);

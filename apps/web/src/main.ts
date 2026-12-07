@@ -43,6 +43,10 @@ import { join } from "./machines/sharing/join-request";
 import { landOnLastAlbum } from "./views/landing";
 
 import { copy, t } from "./copy/copy";
+// Dev only: `pnpm dev:copy` (VITE_COPY_EDIT=1) loads the Alt+E copy editor; builds drop this branch.
+if (import.meta.env.DEV && import.meta.env.VITE_COPY_EDIT === "1") {
+  void import("./copy/edit-mode").then(({ startEditMode }) => startEditMode());
+}
 // The Android/iOS shells serve the app from a path ending in index.html —
 // normalize to the gallery route so first load never lands on "Not found".
 const appStart = window.location.pathname.endsWith("/index.html");

@@ -5,3 +5,29 @@
   text-decoration: underline dotted;
   text-underline-offset: 3px;
 }
+
+/* Dev copy editor (src/copy/edit-mode.ts): only dev builds with VITE_COPY_EDIT=1 set these. */
+html[data-copy-editing] :where(h1, h2, h3, p, span, button, label, li, a):hover {
+  outline: 2px dashed rgb(var(--warn));
+}
+[data-copy-editing] {
+  outline: 2px solid rgb(var(--warn));
+  outline-offset: 2px;
+}
+[data-copy-edited] {
+  text-decoration: underline wavy rgb(var(--warn));
+}
+#copy-edit-banner {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 9999;
+  padding: 0.5rem 1rem;
+  background: rgb(var(--warn));
+  color: rgb(var(--warn-fg));
+  font:
+    600 0.875rem/1.3 system-ui,
+    sans-serif;
+  text-align: center;
+}
