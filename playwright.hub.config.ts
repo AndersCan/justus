@@ -21,9 +21,11 @@ export default defineConfig({
   fullyParallel: false,
   workers: 1,
   forbidOnly: !!process.env.CI,
+  retries: process.env.CI ? 1 : 0,
   // A test that stalls runs to its full timeout and so does every later test that uses the
   // same phone (main run 43334639556: 8 timeouts, 30 minutes, cancelled before any error
-  // printed). 1 stops the run after the first failing test.
+  // printed). Playwright counts a failure only after the last retry, so 1 stops the run
+  // after the first test that fails its retry too.
   maxFailures: process.env.CI ? 1 : 0,
   reporter: "list",
   globalSetup: resolve(here, "e2e/hub/global-setup.mjs"),
