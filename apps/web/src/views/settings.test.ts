@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { expect, test, vi } from "vite-plus/test";
-import { render } from "lit-html";
+import { nothing, render } from "lit-html";
 
 vi.mock("../gateway", () => {
   const any = (): unknown =>
@@ -16,6 +16,12 @@ vi.mock("../gateway", () => {
   };
   return { gateway: new Proxy({}, { get: (_t, k) => (k === "friends" ? friends : any()) }) };
 });
+
+// Unmount through lit so the field's ref clears the draft; removing the host alone leaves it behind.
+function unmount(host: HTMLElement) {
+  render(nothing, host);
+  host.remove();
+}
 
 function fieldIn(host: HTMLElement): HTMLInputElement {
   const found = host.querySelector<HTMLInputElement>("input[autocomplete='name']");
@@ -51,7 +57,7 @@ test("Settings name: a name that arrives while the field is focused does not rep
     { timeout: 5000 },
   );
   expect(field.value).toBe("Ada");
-  host.remove();
+  unmount(host);
 });
 
 async function mountSettingsWithName(name: string) {
@@ -78,5 +84,32 @@ test("Settings name: a field left without typing shows the next name that arrive
   field.blur();
   foldersActor.send(nameSeen.create({ name: "Eli" }));
   await vi.waitFor(() => expect(field.value).toBe("Eli"), { timeout: 5000 });
-  host.remove();
+  unmount(host);
+});
+
+test("Settings name: a focus event starts the draft, so a name arriving after it does not replace the field", async () => {
+  const { host, field, foldersActor, nameSeen } = await mountSettingsWithName("Dee");
+  field.dispatchEvent(new Event("focus"));
+  foldersActor.send(nameSeen.create({ name: "Eli" }));
+  await vi.waitFor(
+    () => expect(host.querySelector(".ui-avatar-lg")?.textContent?.trim()).toBe("EL"),
+    { timeout: 5000 },
+  );
+  expect(field.value).toBe("Dee");
+  unmount(host);
+});
+
+test("Settings name: a typed draft survives blur, so a later name does not replace it", async () => {
+  const { host, field, foldersActor, nameSeen } = await mountSettingsWithName("Dee");
+  field.focus();
+  field.value = "Ada";
+  field.dispatchEvent(new Event("input", { bubbles: true }));
+  field.blur();
+  foldersActor.send(nameSeen.create({ name: "Eli" }));
+  await vi.waitFor(
+    () => expect(host.querySelector(".ui-avatar-lg")?.textContent?.trim()).toBe("EL"),
+    { timeout: 5000 },
+  );
+  expect(field.value).toBe("Ada");
+  unmount(host);
 });
