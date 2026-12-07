@@ -81,7 +81,7 @@ layer, Host, Actor). Use those terms exactly.
 | `pnpm screens`                                    | One PNG per screen, in walk order, into `test-results/screens/`; flags `--theme`, `--out`         |
 | `pnpm test:e2e`                                   | Playwright against the real worklet (needs `libatomic1` on Linux)                                 |
 | `pnpm test:e2e-hub` / `test:e2e-p2p`              | Multi-peer hub / p2p suites                                                                       |
-| `pnpm test:native`                                | Maestro on an Android emulator (needs SDK + AVD; gates release)                                   |
+| `pnpm test:native`                                | Maestro flows on a real Android phone over USB (manual, not in CI; see `.maestro/README.md`)      |
 | `cd apps/android && ./gradlew :app:assembleDebug` | Android APK (see `apps/android/README.md`)                                                        |
 | `cd apps/android && ./gradlew :app:bundleRelease` | Signed Play bundle; release runbook in `docs/release-android.md`                                  |
 | `node apps/desktop/scripts/build.mjs`             | Desktop app (needs zig 0.17; Linux: GTK3 + WebKitGTK 4.1 dev libs)                                |
@@ -123,7 +123,7 @@ Both `store:*` commands run design's `npm run store`. They need design cloned at
 - **Seed/imported images must be real decodable files** (e2e asserts `naturalWidth > 0`).
 - **`libnativehelper.so` ships in the bare-host AAR** (ekrooh#45 fixed, since 0.5.0); the
   app no longer carries its own shim.
-- Emulators cannot P2P each other (NAT); one emulator reaches a worklet on the same machine over the public DHT (the release walk).
+- Emulators cannot P2P each other (NAT); one emulator reaches a worklet on the same machine over the public DHT.
 
 ## Do / don't
 
