@@ -177,7 +177,14 @@ export function resumeAll() {
 export async function setName(page, name) {
   await page.goto("/settings");
   const field = page.getByRole("textbox", { name: copyText("settings.your_name"), exact: true });
-  await field.fill(name);
+  /**
+   * The field first draws the name it had before the settings page loaded it. A fill that lands
+   * between those two draws keeps the old name's letters ("DeeBen"), so refill until it holds.
+   */
+  await expect(async () => {
+    await field.fill(name);
+    await expect(field).toHaveValue(name, { timeout: 1_000 });
+  }).toPass({ timeout: 15_000 });
   await page.getByRole("button", { name: copyText("settings.save"), exact: true }).click();
   await expect(field).toHaveValue(name);
   // Settings draws the saved name as avatar initials; the field alone only echoes the typing, so
