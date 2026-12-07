@@ -58,8 +58,8 @@ test("a device that never returns fails fast", () => {
 });
 
 // Runs the script's variant pick and screen-lock step against a stub `adb` that records its calls.
-function walkSetup(env: Record<string, string>) {
-  const dir = mkdtempSync(join(tmpdir(), "maestro-walk-"));
+function setup(env: Record<string, string>) {
+  const dir = mkdtempSync(join(tmpdir(), "maestro-setup-"));
   const adb = join(dir, "adb");
   writeFileSync(adb, `#!/bin/sh\necho "$*" >> "${dir}/calls"\nexit 0\n`);
   chmodSync(adb, 0o755);
@@ -68,7 +68,7 @@ function walkSetup(env: Record<string, string>) {
     driver,
     `set -uo pipefail
 SERIAL=emulator-5554; ADB="${adb}"; : > "${dir}/calls"
-eval "$(sed -n '/^VARIANT=/,/^fi$/p; /^if \\[\\[ "\\$WALK" != 1 \\]\\]; then/,/^fi$/p' "${script}")"
+eval "$(sed -n '/^VARIANT=/,/^fi$/p; /^"\\$ADB" -s "\\$SERIAL" shell locksettings set-pin 1111/p' "${script}")"
 echo "apk=$APK"; cat "${dir}/calls"
 `,
   );
@@ -80,16 +80,22 @@ echo "apk=$APK"; cat "${dir}/calls"
   return r.stdout;
 }
 
-test("walk mode builds the release APK and sets no screen PIN", () => {
-  const out = walkSetup({ JUSTUS_WALK: "1", JUSTUS_VARIANT: "debug" });
-  expect(out).toContain("apk=apps/android/app/build/outputs/apk/release/app-release.apk");
-  expect(out).not.toContain("locksettings");
+const pin = "-s emulator-5554 shell locksettings set-pin 1111";
+
+test("the debug variant is the default and the screen PIN is set", () => {
+  expect(setup({ JUSTUS_VARIANT: "" }).split("\n")).toEqual([
+    "apk=apps/android/app/build/outputs/apk/debug/app-debug.apk",
+    pin,
+    "",
+  ]);
 });
 
-test("the flow suite keeps the debug APK and the screen PIN", () => {
-  const out = walkSetup({ JUSTUS_WALK: "", JUSTUS_VARIANT: "" });
-  expect(out).toContain("apk=apps/android/app/build/outputs/apk/debug/app-debug.apk");
-  expect(out).toContain("locksettings set-pin 1111");
+test("the release variant builds the release APK and sets the screen PIN", () => {
+  expect(setup({ JUSTUS_VARIANT: "release" }).split("\n")).toEqual([
+    "apk=apps/android/app/build/outputs/apk/release/app-release.apk",
+    pin,
+    "",
+  ]);
 });
 
 // Runs the script's share-in inbox check against a stub app storage with the given batches.

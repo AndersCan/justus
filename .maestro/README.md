@@ -4,9 +4,9 @@ Mobile-UI (Maestro) flows for the Justus Android app. Justus is a WebView app
 (applicationId `no.cankode.justus`, namespace `io.justus.app`): MainActivity loads the built web
 layer from a Bare worklet's loopback server via a WebView, and the web layer renders lit-html UI.
 
-Run locally with `pnpm test:native` (`scripts/maestro-e2e.sh`). The release workflow
-(`.github/workflows/release-android.yml`) runs the same script on an x86_64 API 36 emulator before
-the Play upload. The flows are single-device: an emulator cannot reach another emulator, so only the release walk (below) meets a second person.
+Run locally with `pnpm test:native` (`scripts/maestro-e2e.sh`). No CI job runs these: device
+tests are manual. Everything a browser can show is tested in Playwright with a mocked host
+(`e2e/`). The flows are single-device, and an emulator cannot reach another emulator.
 
 ## What the flow covers
 
@@ -53,8 +53,20 @@ times the relaunched worklet must reopen the album "M" from `first-run.yaml` out
 The UI cannot show this: the intro-seen flag lives in web storage keyed by the loopback port,
 which changes every launch.
 
-## Release walk
+## Manual real-device suite
 
-Actions › release-walk › Run workflow walks Ada (web, Chromium) and Ben (the release APK) through an invite: `e2e/device/release-walk.walk.ts` with Ben's steps in `.maestro/walk/`, outside `flows/*.yaml`. A branch dispatch walks main's deployed invite page.
+Run these by hand on a real phone (USB serial, `pnpm test:native <serial>` for the flows). They
+cover only what the native shell shows: the worklet inside the APK, the Android picker and share
+intent, an update keeping data, and the iOS share sheet. Run `first-run.yaml` once on the release
+(R8) build too.
 
-After the join walk, the update walk (`e2e/device/update-walk.update.ts`, `playwright.update-walk.config.ts`) puts the last release (the last `v*` tag, built by `scripts/walk-from.sh`) on Ben's phone, joins Ada's album "Walk" on it (Ada runs that release's own server), installs this build over it with `adb install -r`, and checks Walk and its photo are still on his phone. Both builds must be built on one machine (same debug key).
+- `flows/first-run.yaml`: boot, native photo picker. Run on the release build.
+- `flows/share-in.yaml`: Android share intent into an album.
+- `walk/update-opens.yaml`: an update keeps the data. Install the previous release first with
+  `adb install -r`, then this build over it, then run the flow. Not wired into the script.
+- `ios/ipad-share.yaml`: iOS share sheet on an iPad (`node scripts/maestro-ios.mjs --ipad`).
+  `node scripts/maestro-ios.mjs` runs iOS first-run.
+- App-switcher cover (`MainActivity.kt:267`, FLAG_SECURE): with app lock on, open an album, then
+  open the app switcher. The album preview must be blank.
+
+The join and invite flows are browser specs in `e2e/p2p/` (join-flow, invite-back).

@@ -9,7 +9,6 @@
 # Usage:
 #   bash scripts/maestro-e2e.sh                # default AVD Medium_Phone_API_36.1
 #   bash scripts/maestro-e2e.sh <serial>       # target a specific emulator-XXXX
-#   JUSTUS_WALK=1 bash scripts/maestro-e2e.sh [serial]   # release build, run the walk instead of the flows
 #
 # NOTE: this is NOT part of the fast `vp check` gate — it needs the Android SDK,
 # an arm64 AVD image, and a debug APK build.
@@ -22,10 +21,6 @@ FLOWS_DIR="$MAESTRO_DIR/flows"
 OUT_DIR="$MAESTRO_DIR/out"
 # JUSTUS_VARIANT=release runs the R8-minified release build (debug-signed, see app/build.gradle).
 VARIANT="${JUSTUS_VARIANT:-debug}"
-# JUSTUS_WALK=1 runs the release walk (playwright.walk.config.ts) instead of the flow suite. The walk
-# is always the release build.
-WALK="${JUSTUS_WALK:-}"
-[[ "$WALK" == 1 ]] && VARIANT=release
 if [[ "$VARIANT" == "release" ]]; then
   GRADLE_ARGS=(:app:assembleRelease -Pjustus.deviceCheck)
   APK="apps/android/app/build/outputs/apk/release/app-release.apk"
@@ -76,23 +71,6 @@ done
 #    need node/pnpm on PATH — apps/android/build.gradle already handles the PATH
 #    itself, so we only need to invoke the wrapper from apps/android.
 # ----------------------------------------------------------------------------
-if [[ "$WALK" == 1 ]]; then
-  # The release before this one, built in its own folder, for the update walk.
-  if [[ -z "${JUSTUS_WALK_FROM:-}" ]]; then
-    echo
-    echo "▶ Building the release before this one ..."
-    walk_from="$(bash "$REPO_ROOT/scripts/walk-from.sh")" || exit 1
-    echo "$walk_from"
-    JUSTUS_WALK_FROM="$(sed -n 's/^JUSTUS_WALK_FROM=//p' <<<"$walk_from")"
-    JUSTUS_WALK_FROM_TAG="$(sed -n 's/^JUSTUS_WALK_FROM_TAG=//p' <<<"$walk_from")"
-  fi
-  export JUSTUS_WALK_FROM JUSTUS_WALK_FROM_TAG
-  WALK_FROM_APK="$JUSTUS_WALK_FROM/apps/android/app/build/outputs/apk/release/app-release.apk"
-  if [[ ! -f "$WALK_FROM_APK" ]]; then
-    echo "✗ no ${JUSTUS_WALK_FROM_TAG:-earlier release} APK at $WALK_FROM_APK: run bash scripts/walk-from.sh" >&2
-    exit 1
-  fi
-fi
 echo
 echo "▶ Building $VARIANT APK..."
 if ! ( cd "$REPO_ROOT/apps/android" && ./gradlew "${GRADLE_ARGS[@]}" ); then
@@ -210,11 +188,9 @@ echo "✓ APK installed."
 "$ADB" -s "$SERIAL" shell svc power stayon true || true
 
 # The App lock flow needs a phone screen lock. Restore the device on exit so a local emulator
-# is not left with a PIN. The walk sets none: a device without a lock shows no lock card.
-if [[ "$WALK" != 1 ]]; then
-  "$ADB" -s "$SERIAL" shell locksettings set-pin 1111 || true
-  trap '"$ADB" -s "$SERIAL" shell locksettings clear --old 1111 >/dev/null 2>&1 || true' EXIT
-fi
+# is not left with a PIN.
+"$ADB" -s "$SERIAL" shell locksettings set-pin 1111 || true
+trap '"$ADB" -s "$SERIAL" shell locksettings clear --old 1111 >/dev/null 2>&1 || true' EXIT
 
 # ----------------------------------------------------------------------------
 # 5. Run the Maestro flow suite
@@ -230,29 +206,6 @@ if [[ "$VARIANT" == "release" ]]; then
 else
   run_as() { "$ADB" -s "$SERIAL" shell "run-as $APP sh -c '$1'"; }
 fi
-
-# The walk opens Ada's invite link in the emulator's Chrome. Chrome's test switch file skips its first
-# run, and set-debug-app makes Chrome read it (needs adb root, set above for the release build).
-prepare_chrome() {
-  "$ADB" -s "$SERIAL" shell 'echo "_ --disable-fre --no-default-browser-check --no-first-run" > /data/local/tmp/chrome-command-line' || return 1
-  "$ADB" -s "$SERIAL" shell chmod 755 /data/local/tmp/chrome-command-line || return 1
-  "$ADB" -s "$SERIAL" shell am set-debug-app --persistent com.android.chrome || return 1
-  "$ADB" -s "$SERIAL" shell am force-stop com.android.chrome
-}
-
-run_walk() {
-  ( cd "$REPO_ROOT" && JUSTUS_WALK_SERIAL="$SERIAL" JUSTUS_WALK_OUT="$OUT_DIR/walk" \
-      JUSTUS_WALK_APK="$REPO_ROOT/$APK" JUSTUS_WALK_ADB="$ADB" \
-      pnpm exec playwright test --config playwright.walk.config.ts )
-}
-
-# The update walk: the last release on Ben's phone, then this build installed over it.
-run_update_walk() {
-  ( cd "$REPO_ROOT" && JUSTUS_WALK_SERIAL="$SERIAL" JUSTUS_WALK_OUT="$OUT_DIR/walk-update" \
-      JUSTUS_WALK_APK="$REPO_ROOT/$APK" JUSTUS_WALK_ADB="$ADB" \
-      JUSTUS_WALK_FROM="$JUSTUS_WALK_FROM" JUSTUS_WALK_FROM_TAG="$JUSTUS_WALK_FROM_TAG" \
-      pnpm exec playwright test --config playwright.update-walk.config.ts )
-}
 
 # The share-in flow shares two photos from the Files app: put them in Downloads, make the media
 # store list them, and tell the flow which package is Files.
@@ -302,33 +255,12 @@ run_maestro_suite() {
 }
 
 mkdir -p "$OUT_DIR"
-[[ "$WALK" == 1 ]] || prepare_share_in || { echo "✗ could not put the share-in photos on the device"; exit 1; }
-if [[ "$WALK" == 1 ]]; then
+prepare_share_in || { echo "✗ could not put the share-in photos on the device"; exit 1; }
+echo
+echo "▶ Running Maestro flows from $FLOWS_DIR ..."
+if ! run_maestro_suite; then
   echo
-  echo "▶ Preparing Chrome, then running the release walk ..."
-  mkdir -p "$OUT_DIR/walk"
-  if prepare_chrome && run_walk; then
-    echo "✓ Release walk passed on $SERIAL."
-    echo
-    echo "▶ Running the update walk from ${JUSTUS_WALK_FROM_TAG} ..."
-    mkdir -p "$OUT_DIR/walk-update"
-    if run_update_walk; then
-      echo "✓ Update walk passed on $SERIAL."
-      exit 0
-    fi
-    echo "✗ Update walk FAILED: see $OUT_DIR/walk-update/update-walk-summary.md — capturing diagnostics..."
-  fi
-  echo
-  echo "✗ Walk FAILED: see $OUT_DIR/walk/walk-summary.md — capturing diagnostics..."
-else
-  echo
-  echo "▶ Running Maestro flows from $FLOWS_DIR ..."
-fi
-if [[ "$WALK" == 1 ]] || ! run_maestro_suite; then
-  if [[ "$WALK" != 1 ]]; then
-    echo
-    echo "✗ Maestro suite FAILED — capturing diagnostics..."
-  fi
+  echo "✗ Maestro suite FAILED — capturing diagnostics..."
   mkdir -p "$OUT_DIR"
 
   logcat_file="$OUT_DIR/logcat-JUSTUS_ANDROID.txt"

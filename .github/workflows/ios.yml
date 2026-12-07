@@ -23,6 +23,7 @@ permissions:
 jobs:
   simulator:
     name: ios (simulator build + unit tests)
+    # Swift unit tests need an iOS Simulator (macOS runner); no physical device is used.
     runs-on: macos-latest
     timeout-minutes: 45
     steps:
