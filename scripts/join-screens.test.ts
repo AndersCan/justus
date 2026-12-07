@@ -14,8 +14,6 @@ const machineFiles = [...new Set(Object.values(manifest).flat())];
 const joinFile = "apps/web/src/machines/sharing/join-request-machine.ts";
 const frame = { width: 632, height: 464 };
 const barScreens = 15.5;
-/** Machines that already draw overlapping parts on main, pinned to their count. */
-const knownOverlaps: Record<string, string> = { people: "1" };
 /** The viewer sizes rem and em at 16px; happy-dom does not run that CSS. */
 const pixelsPerRem = 16;
 
@@ -59,17 +57,16 @@ function drawnSvg(machine: VizMachine): SVGSVGElement {
   return svg;
 }
 
-test("every manifest machine draws with no overlapping parts, bar the pinned ones", async () => {
+test("every manifest machine draws with no overlapping parts", async () => {
   const files = await Promise.all(
     machineFiles.map((file) => inspectFile(join(root, file), { fuzz: false })),
   );
   for (const machine of files.flatMap((file) => file.machines)) {
     const svg = drawnSvg(machine);
-    // Unpinned machines must draw no data-overlaps at all (expected undefined).
     expect({
       machine: machine.id,
       overlaps: svg.getAttribute("data-overlaps") ?? undefined,
-    }).toEqual({ machine: machine.id, overlaps: knownOverlaps[machine.id] });
+    }).toEqual({ machine: machine.id, overlaps: undefined });
   }
 }, 120_000);
 
