@@ -39,7 +39,10 @@ test.afterEach(() => resumeAll());
 async function expectHoldersLine(page, step, phone, text) {
   const line = page.locator(".justus-holders-text");
   if ((await line.count()) === 0) {
-    await page.getByRole("button", { name: copyText("gallery.view", { name: FILE }) }).click();
+    // The tile waits for the photo to sync, so it gets the same 60 s as the line below.
+    await page
+      .getByRole("button", { name: copyText("gallery.view", { name: FILE }) })
+      .click({ timeout: 60_000 });
   }
   // 60 s: the full photo can take that long to arrive on a loaded runner; the wait ends when the text matches.
   await expect(line, `${step} · ${phone}'s phone: holders line`).toHaveText(text, {
