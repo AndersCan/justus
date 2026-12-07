@@ -523,6 +523,9 @@ describe("album join requests", () => {
   afterEach(async () => {
     requests.forgetAccepted();
     if (requests.state() === "confirmingAcceptAll") requests.cancelAcceptAll();
+    // An open friend sheet from an earlier test renders into the next album and takes focus (autofocus).
+    friends.close();
+    await friendsActor.settled();
     await requestsActor.settled();
     for (const h of requestsActor.snapshot().context.heldDeclines) {
       vi.mocked(gateway.respond).mockResolvedValueOnce([null, { ok: true }] as never);
