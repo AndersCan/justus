@@ -1,5 +1,6 @@
 import { listRow } from "#design/components/list-row.ts";
 import { html, nothing } from "lit-html";
+import { ref } from "lit-html/directives/ref.js";
 import type { FolderSummary } from "@justus/core";
 import { watch } from "@mantaq/lit";
 import { repeat } from "lit-html/directives/repeat.js";
@@ -65,8 +66,42 @@ function pictureRow(name: string) {
   );
 }
 
+/**
+ * The name the person is editing. While the field is focused or has unsaved typing it keeps this
+ * draft, so a name arriving from the sync status cannot overwrite what they type (the device's
+ * default name, or a stored one that loads late).
+ */
+let nameDraft: string | undefined;
+let nameTyped = false;
+
+// The field was shown or hidden: it starts again from the stored name, never from an old draft.
+function resetNameDraft() {
+  nameDraft = undefined;
+  nameTyped = false;
+}
+
+function startNameDraft(event: Event) {
+  if (!(event.target instanceof HTMLInputElement)) return;
+  nameDraft ??= event.target.value;
+}
+
+function typeName(event: Event) {
+  if (!(event.target instanceof HTMLInputElement)) return;
+  nameDraft = event.target.value;
+  nameTyped = true;
+}
+
+function leaveName() {
+  if (!nameTyped) nameDraft = undefined;
+}
+
 function profileSection(view: FoldersViewModel) {
   const saving = view.state === "savingName";
+  if (nameDraft === view.userName) {
+    nameDraft = undefined;
+    nameTyped = false;
+  }
+  const shownName = nameDraft ?? view.userName;
   return html`
     <section class="ui-card p-5">
       <h2 class="ui-label mb-1">${t("settings.profile")}</h2>
@@ -85,9 +120,13 @@ function profileSection(view: FoldersViewModel) {
           class="ui-input flex-1"
           placeholder=${copy("settings.your_name")}
           aria-label=${copy("settings.your_name")}
-          value="${view.userName}"
+          .value=${shownName}
           spellcheck="false"
           autocomplete="name"
+          ${ref(resetNameDraft)}
+          @focus=${startNameDraft}
+          @input=${typeName}
+          @blur=${leaveName}
         />
         <button class="ui-btn-primary" type="submit" ?disabled=${saving}>
           ${saving ? copy("settings.saving") : copy("settings.save")}
