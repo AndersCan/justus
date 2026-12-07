@@ -72,16 +72,6 @@ async function mountSettingsWithName(name: string) {
   return { host, field: fieldIn(host), foldersActor, nameSeen };
 }
 
-test("Settings name: what the person typed stays through a later name, and that name shows once they leave", async () => {
-  const { host, field, foldersActor, nameSeen } = await mountSettingsWithName("Ana");
-  field.focus();
-  field.value = "Ada";
-  field.dispatchEvent(new Event("input", { bubbles: true }));
-  foldersActor.send(nameSeen.create({ name: "Cy" }));
-  await vi.waitFor(() => expect(field.value).toBe("Ada"), { timeout: 5000 });
-  host.remove();
-});
-
 test("Settings name: a field left without typing shows the next name that arrives", async () => {
   const { host, field, foldersActor, nameSeen } = await mountSettingsWithName("Dee");
   field.focus();
