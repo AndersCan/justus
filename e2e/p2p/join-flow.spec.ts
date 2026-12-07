@@ -1265,7 +1265,11 @@ test("A saved friend and a stranger with the friend's name ask by link: only the
 
   await c.goto("/settings");
   const nameInput = c.getByRole("textbox", { name: copyText("settings.your_name"), exact: true });
-  await nameInput.fill("sam");
+  // The field first draws the name it had before the settings page loaded it; refill until it holds.
+  await expect(async () => {
+    await nameInput.fill("sam");
+    await expect(nameInput).toHaveValue("sam", { timeout: 1_000 });
+  }).toPass({ timeout: 15_000 });
   await c.getByRole("button", { name: copyText("friend_sheet.save"), exact: true }).click();
   await expect(nameInput).toHaveValue("sam");
   await askToJoin(c, link, second);

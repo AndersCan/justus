@@ -264,7 +264,11 @@ test("a link holder with an edited link who opens, asks, waits, is declined, ask
 async function nameIs(page, name) {
   await page.goto("/settings");
   const box = page.getByRole("textbox", { name: words("settings.your_name"), exact: true });
-  await box.fill(name);
+  // The field first draws the name it had before the settings page loaded it; refill until it holds.
+  await expect(async () => {
+    await box.fill(name);
+    await expect(box).toHaveValue(name, { timeout: 1_000 });
+  }).toPass({ timeout: 15_000 });
   await page.getByRole("button", { name: words("settings.save"), exact: true }).click();
   await expect(box).toHaveValue(name);
 }
