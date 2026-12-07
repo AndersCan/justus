@@ -27,16 +27,26 @@ function title(page: Page) {
   return page.getByRole("heading", { level: 1 });
 }
 
-/**
- * The edit mode module loads after the first paint, so one Alt+E can land before its listener exists:
- * press again until the banner shows.
- */
+function banner(page: Page) {
+  return page.getByText(/^Editing text:/);
+}
+
+/** The banner's message after a save: it keeps the role but its first words change. */
+function saveMessage(page: Page) {
+  return page.getByRole("status").filter({ hasText: /^(Saved|Not saved)/ });
+}
+
 async function enterEditMode(page: Page) {
-  const banner = page.getByText(/^Editing text:/);
-  await expect(async () => {
-    await page.keyboard.press("Alt+KeyE");
-    await expect(banner).toBeVisible({ timeout: 500 });
-  }).toPass();
+  await page.keyboard.press("Alt+KeyE");
+  await expect(banner(page)).toBeVisible();
+}
+
+function countPosts(page: Page): { count: () => number } {
+  let posts = 0;
+  page.on("request", (request) => {
+    if (request.method() === "POST" && request.url().includes("/__copy-edits")) posts += 1;
+  });
+  return { count: () => posts };
 }
 
 test.beforeAll(() => {
@@ -74,12 +84,50 @@ test("Alt+E edits a title and a button label in place, keeps Escape and Skip wor
   await expect(title(page)).toHaveText(EDITED_TITLE);
   expect(readEditsText()).toBe(beforeEscape);
 
-  await page.keyboard.press("Alt+KeyE");
+  await page.keyboard.press("Alt+KeyE"); // edit mode off
+  await expect(banner(page)).toHaveCount(0);
+  await title(page).click();
+  const editing = await page.evaluate(() =>
+    document.documentElement.hasAttribute("data-copy-editing"),
+  );
+  expect(editing).toBe(false);
+  await expect(title(page)).toHaveText(EDITED_TITLE);
+
   await page.reload();
   await expect(title(page)).toHaveText(EDITED_TITLE);
   await expect(byCopy(page, "welcome.skip")).toHaveText("Later");
-  await expect(page.getByText(/^Editing text:/)).toHaveCount(0);
+  await expect(banner(page)).toHaveCount(0);
 
   await byCopy(page, "welcome.skip").click();
-  await expect(page.getByText(EDITED_TITLE)).toHaveCount(0);
+  await expect(byCopy(page, TITLE_ID)).toHaveCount(0);
+});
+
+// These run after the first test, so the title already shows its saved words; they only need it to be on screen.
+test("Enter pressed twice saves once", async ({ page }) => {
+  await page.goto("/");
+  await expect(title(page)).toBeVisible();
+  await enterEditMode(page);
+  const posts = countPosts(page);
+  await title(page).click();
+  await page.keyboard.type("Once only");
+  await page.keyboard.press("Enter");
+  await page.keyboard.press("Enter");
+  await expect(saveMessage(page)).toContainText("Saved");
+  expect(posts.count()).toBe(1);
+});
+
+test("a failed save keeps the text in edit and says why", async ({ page }) => {
+  await page.goto("/");
+  await expect(title(page)).toBeVisible();
+  await enterEditMode(page);
+  await page.route("**/__copy-edits", (route) =>
+    route.fulfill({ status: 500, json: { error: "disk full" } }),
+  );
+  await title(page).click();
+  await page.keyboard.type("Will not save");
+  await page.keyboard.press("Enter");
+  await expect(saveMessage(page)).toHaveText(/^Not saved \(disk full\)/);
+  await expect(title(page)).toHaveAttribute("contenteditable", "true");
+  await page.keyboard.press("Escape");
+  await page.unroute("**/__copy-edits");
 });

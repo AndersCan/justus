@@ -37,11 +37,33 @@ function setText(change: TextChange): void {
   for (const node of rest) node.remove();
 }
 
-export function startEditMode(): void {
+/** Why a click cannot start an edit, or undefined when it can. */
+export function refusalFor(count: number): string | undefined {
+  if (count === 0) {
+    return "Not editable here: only plain sentences from the copy catalogue can be edited.";
+  }
+  if (count > 1) return `This text is shared by ${count} copy ids; edit it in the copy review.`;
+  return undefined;
+}
+
+interface SaveFailure {
+  reason: number | string;
+  body?: unknown;
+}
+
+/** What the banner says when a save fails; the text stays in edit so the person can retry. */
+export function saveFailure(options: SaveFailure): string {
+  const { reason, body } = options;
+  const named = isRecord(body) && typeof body.error === "string" ? body.error : reason;
+  return `Not saved (${named}). Fix the text and press Enter, or Escape.`;
+}
+
+/** `openNow` is true when Alt+E was pressed before this module loaded (main.ts counts those presses). */
+export function startEditMode(earlyPresses = 0): void {
   const catalogue: EditCatalogue = structuredClone(en);
   let banner: HTMLElement | undefined;
   let editing: Editing | undefined;
-  let editMode = false;
+  let saving = false;
 
   function say(message: string): void {
     if (banner !== undefined) banner.textContent = message;
@@ -58,7 +80,7 @@ export function startEditMode(): void {
   }
 
   function cancel(): void {
-    if (editing === undefined) return;
+    if (editing === undefined || saving) return; // a save in flight owns the edit until it settles
     setText({ element: editing.element, text: editing.original });
     finish();
     say("Edit cancelled: the text is unchanged.");
@@ -66,22 +88,31 @@ export function startEditMode(): void {
 
   async function save(): Promise<void> {
     if (editing === undefined) return;
-    const { element, id, original } = editing;
+    const current = editing;
+    const { element, id, original } = current;
     const text = (element.textContent ?? "").trim();
     if (text === original.trim()) {
       cancel();
       return;
     }
+    saving = true;
     const response = await fetch(ENDPOINT, {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ ids: [id], text }),
-    });
+    }).catch(() => undefined);
+    const body: unknown =
+      response !== undefined && !response.ok
+        ? await response.json().catch(() => undefined)
+        : undefined;
+    saving = false;
+    if (editing !== current) return;
+    if (response === undefined) {
+      say(saveFailure({ reason: "network error" }));
+      return;
+    }
     if (!response.ok) {
-      const body: unknown = await response.json().catch(() => undefined);
-      const reason =
-        isRecord(body) && typeof body.error === "string" ? body.error : response.status;
-      say(`Not saved (${reason}). Fix the text and press Enter, or Escape.`);
+      say(saveFailure({ reason: response.status, body }));
       return;
     }
     setText({ element, text });
@@ -115,12 +146,9 @@ export function startEditMode(): void {
       catalogue,
       spanId: span?.getAttribute("data-copy-id") ?? undefined,
     });
-    if (ids.length === 0) {
-      say("Not editable here: only plain sentences from the copy catalogue can be edited.");
-      return;
-    }
-    if (ids.length > 1) {
-      say(`This text is shared by ${ids.length} copy ids; edit it in the copy review.`);
+    const refusal = refusalFor(ids.length);
+    if (refusal !== undefined) {
+      say(refusal);
       return;
     }
     const [id] = ids;
@@ -172,16 +200,16 @@ export function startEditMode(): void {
       if (!isToggle) return;
       event.preventDefault();
       event.stopPropagation();
-      editMode = !editMode;
-      setEditMode(editMode);
+      setEditMode(banner === undefined);
     },
     true,
   );
   document.addEventListener(
     "click",
     (event) => {
-      if (editMode) onClick(event);
+      if (banner !== undefined) onClick(event);
     },
     true,
   );
+  if (earlyPresses % 2 === 1) setEditMode(true);
 }

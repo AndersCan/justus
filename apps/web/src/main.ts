@@ -44,9 +44,9 @@ import { landOnLastAlbum } from "./views/landing";
 
 import { copy, t } from "./copy/copy";
 // Dev only: `pnpm dev:copy` (VITE_COPY_EDIT=1) loads the Alt+E copy editor; builds drop this branch.
-if (import.meta.env.DEV && import.meta.env.VITE_COPY_EDIT === "1") {
-  void import("./copy/edit-mode").then(({ startEditMode }) => startEditMode());
-}
+// Alt+E pressed before the editor module loads is counted and applied when it starts.
+const copyEditOn = import.meta.env.DEV && import.meta.env.VITE_COPY_EDIT === "1";
+if (copyEditOn) void loadCopyEditor();
 // The Android/iOS shells serve the app from a path ending in index.html —
 // normalize to the gallery route so first load never lands on "Not found".
 const appStart = window.location.pathname.endsWith("/index.html");
@@ -270,4 +270,16 @@ function routeView(page: AppPage | undefined) {
   if (page.route === "help") return helpView();
   if (page.route === "welcome") return welcomeView();
   return settingsView();
+}
+
+function loadCopyEditor(): Promise<void> {
+  let earlyPresses = 0;
+  function countPress(event: KeyboardEvent): void {
+    if (event.code === "KeyE" && event.altKey && !event.repeat) earlyPresses += 1;
+  }
+  window.addEventListener("keydown", countPress, true);
+  return import("./copy/edit-mode").then(({ startEditMode }) => {
+    window.removeEventListener("keydown", countPress, true);
+    startEditMode(earlyPresses);
+  });
 }
