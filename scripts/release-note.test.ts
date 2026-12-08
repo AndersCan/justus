@@ -66,6 +66,13 @@ test("over 500 characters is cut at a line boundary", () => {
   expect(releaseNote([a, b])).toBe(`• ${a}`);
 });
 
+test("a short line after a line that does not fit is still kept", () => {
+  const long = "x".repeat(300);
+  const mid = "y".repeat(250);
+  const short = "A join link that keeps working while Justus checks it.";
+  expect(releaseNote([long, mid, short])).toBe(`• ${long}\n• ${short}`);
+});
+
 test("exactly 500 characters is kept, 501 is cut", () => {
   const first = "a".repeat(248); // "• " + 248 = 250
   const fits = "b".repeat(247); // "\n• " + 247 = 250, total 500
