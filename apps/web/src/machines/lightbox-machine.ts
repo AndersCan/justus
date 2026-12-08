@@ -67,17 +67,18 @@ export const lightboxMachine = machine("lightbox", {
           .on(photoTapped, {
             to: [showingPhotoAlone],
             handler: () => ({ state: showingPhotoAlone }),
-          })
-          /** The holders row is tapped: the sheet listing which phones hold the photo opens. */
-          .on(holdersOpened, {
-            to: [showingWhoHasThisPhoto],
-            handler: () => ({ state: showingWhoHasThisPhoto }),
           });
         m.state(showingPhotoAlone)
           /** A tap on the photo alone brings its controls back. */
           .on(photoTapped, {
             to: [showingPhoto],
             handler: () => ({ state: showingPhoto }),
+          });
+        m.state(showingPhoto)
+          /** The holders row is tapped: the sheet listing which phones hold the photo opens. */
+          .on(holdersOpened, {
+            to: [showingWhoHasThisPhoto],
+            handler: () => ({ state: showingWhoHasThisPhoto }),
           });
         m.state(showingWhoHasThisPhoto)
           /** The sheet is dismissed: back to the photo. */
