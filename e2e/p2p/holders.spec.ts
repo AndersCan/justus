@@ -101,9 +101,11 @@ async function shareAlbum(instancePages, album) {
   const link = await copyInviteLink(a);
   await askToJoin(b, link, album);
   // 60 s: the join request travels over the hub to Ada's phone.
-  // exact: the join toast says "Ben wants to join …" too, and both lines match a loose text search.
+  // Scoped to the request card: the join toast says "Ben wants to join …" too, with the same text.
   await expect(
-    a.getByText(copyText("album.wants_to_join", { folderName: album }), { exact: true }),
+    a
+      .locator("li.ui-request-card")
+      .filter({ hasText: copyText("album.wants_to_join", { folderName: album }) }),
   ).toBeVisible({ timeout: 60_000 });
   await a
     .getByRole("button", { name: copyText("album.accept_as_collaborator"), exact: true })
