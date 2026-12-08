@@ -37,14 +37,14 @@ export function userLines(section = "") {
   return found;
 }
 
-/** Joins lines as "• …", keeping whole lines while the note fits `max` characters. */
+/** Joins lines as "• …", keeping each whole line that still fits `max` characters. */
 export function releaseNote(lines, max = PLAY_LIMIT) {
   const kept = [];
   let length = 0;
   for (const line of lines) {
     const bullet = `• ${line}`;
     const next = length + (kept.length > 0 ? 1 : 0) + bullet.length;
-    if (next > max) break;
+    if (next > max) continue;
     kept.push(bullet);
     length = next;
   }
