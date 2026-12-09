@@ -38,6 +38,7 @@ const RULES: [RegExp, string][] = [
 /** Messages the web layer already wrote for people; shown as they are. */
 const ALREADY_FRIENDLY = new Set([
   copy("error.enter_a_name_to_continue_2"),
+  copy("onboarding.enter_a_name_to_continue"),
   copy("error.that_invite_doesn_t_look"),
 ]);
 
