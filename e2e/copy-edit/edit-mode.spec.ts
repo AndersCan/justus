@@ -1,6 +1,6 @@
-import { copyText } from "../copy.ts";
 import { expect, type Page, test } from "@playwright/test";
 import { readFileSync, rmSync } from "node:fs";
+import { copyText } from "../copy.ts";
 import { fileURLToPath } from "node:url";
 
 const editsFile = fileURLToPath(new URL("../../test-results/copy-edits.json", import.meta.url));
@@ -87,8 +87,8 @@ test("Alt+E edits a title and a button label in place, keeps Escape and Skip wor
   await page.keyboard.press("Alt+KeyE"); // edit mode off
   await expect(banner(page)).toHaveCount(0);
   await title(page).click();
-  await expect(page.locator("[contenteditable]")).toHaveCount(0);
-  await expect(title(page)).toHaveText(EDITED_TITLE);
+  await page.keyboard.type("Nope");
+  await expect(title(page)).toHaveText(EDITED_TITLE); // the click opened no edit
 
   await page.reload();
   await expect(title(page)).toHaveText(EDITED_TITLE);
@@ -124,7 +124,8 @@ test("a failed save keeps the text in edit and says why", async ({ page }) => {
   await page.keyboard.type("Will not save");
   await page.keyboard.press("Enter");
   await expect(saveMessage(page)).toHaveText(/^Not saved \(disk full\)/);
-  await expect(page.locator('[contenteditable="true"]')).toHaveText("Will not save");
+  await page.keyboard.type(", still editing");
+  await expect(title(page)).toHaveText("Will not save, still editing");
   await page.keyboard.press("Escape");
   await page.unroute("**/__copy-edits");
 });
