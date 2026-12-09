@@ -174,22 +174,23 @@ export function resumeAll() {
   resume([...paused]);
 }
 
+/** Sets the phone's name and returns the name it had before. */
 export async function setName(page, name) {
   await page.goto("/settings");
   const field = page.getByRole("textbox", { name: copyText("settings.your_name"), exact: true });
-  /**
-   * The field first draws the name it had before the settings page loaded it. A fill that lands
-   * between those two draws keeps the old name's letters ("DeeBen"), so refill until it holds.
-   */
-  await expect(async () => {
+  // The field stays off until the saved name has loaded, so a fill cannot land on the old name.
+  await expect(field).toBeEnabled();
+  const was = await field.inputValue();
+  // A phone named by an earlier run (--repeat-each) keeps its name; filling it again appends.
+  if (was !== name) {
     await field.fill(name);
-    await expect(field).toHaveValue(name, { timeout: 1_000 });
-  }).toPass({ timeout: 15_000 });
-  await page.getByRole("button", { name: copyText("settings.save"), exact: true }).click();
+    await page.getByRole("button", { name: copyText("settings.save"), exact: true }).click();
+  }
   await expect(field).toHaveValue(name);
   // Settings draws the saved name as avatar initials; the field alone only echoes the typing, so
   // the phone could still send its device name in a join request.
   await expect(page.locator(".ui-avatar-lg")).toHaveText(name.slice(0, 2).toUpperCase());
+  return was;
 }
 
 export async function closePhoto(page) {

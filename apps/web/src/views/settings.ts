@@ -67,6 +67,8 @@ function pictureRow(name: string) {
 
 function profileSection(view: FoldersViewModel) {
   const saving = view.state === "savingName";
+  /** Until the stored name loads the field stays off: a typed name must not be replaced by it. */
+  const nameMissing = view.userName === "";
   return html`
     <section class="ui-card p-5">
       <h2 class="ui-label mb-1">${t("settings.profile")}</h2>
@@ -85,7 +87,8 @@ function profileSection(view: FoldersViewModel) {
           class="ui-input flex-1"
           placeholder=${copy("settings.your_name")}
           aria-label=${copy("settings.your_name")}
-          value="${view.userName}"
+          ?disabled=${nameMissing}
+          .value=${view.userName}
           spellcheck="false"
           autocomplete="name"
         />
