@@ -87,10 +87,7 @@ test("Alt+E edits a title and a button label in place, keeps Escape and Skip wor
   await page.keyboard.press("Alt+KeyE"); // edit mode off
   await expect(banner(page)).toHaveCount(0);
   await title(page).click();
-  const editing = await page.evaluate(() =>
-    document.documentElement.hasAttribute("data-copy-editing"),
-  );
-  expect(editing).toBe(false);
+  await expect(page.locator("[contenteditable]")).toHaveCount(0);
   await expect(title(page)).toHaveText(EDITED_TITLE);
 
   await page.reload();
@@ -127,7 +124,7 @@ test("a failed save keeps the text in edit and says why", async ({ page }) => {
   await page.keyboard.type("Will not save");
   await page.keyboard.press("Enter");
   await expect(saveMessage(page)).toHaveText(/^Not saved \(disk full\)/);
-  await expect(title(page)).toHaveAttribute("contenteditable", "true");
+  await expect(page.locator('[contenteditable="true"]')).toHaveText("Will not save");
   await page.keyboard.press("Escape");
   await page.unroute("**/__copy-edits");
 });

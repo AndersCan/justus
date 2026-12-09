@@ -43,8 +43,11 @@ import { join } from "./machines/sharing/join-request";
 import { landOnLastAlbum } from "./views/landing";
 
 import { copy, t } from "./copy/copy";
-// Dev only: `pnpm dev:copy` (VITE_COPY_EDIT=1) loads the Alt+E copy editor; builds drop this branch.
-// Alt+E pressed before the editor module loads is counted and applied when it starts.
+import { isToggleKey } from "./copy/toggle-key";
+/**
+ * Dev only: `pnpm dev:copy` (VITE_COPY_EDIT=1) loads the Alt+E copy editor; builds drop this
+ * branch. Alt+E pressed before the editor module loads is counted and applied when it starts.
+ */
 const copyEditOn = import.meta.env.DEV && import.meta.env.VITE_COPY_EDIT === "1";
 if (copyEditOn) void loadCopyEditor();
 // The Android/iOS shells serve the app from a path ending in index.html —
@@ -275,7 +278,7 @@ function routeView(page: AppPage | undefined) {
 function loadCopyEditor(): Promise<void> {
   let earlyPresses = 0;
   function countPress(event: KeyboardEvent): void {
-    if (event.code === "KeyE" && event.altKey && !event.repeat) earlyPresses += 1;
+    if (isToggleKey(event)) earlyPresses += 1;
   }
   window.addEventListener("keydown", countPress, true);
   return import("./copy/edit-mode").then(({ startEditMode }) => {

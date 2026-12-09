@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it } from "vite-plus/test";
 import {
   answerEditsRequest,
   applyEdits,
+  changesCatalogue,
   copyEditsPlugin,
   type EditsFile,
   type EditsPlugin,
@@ -336,5 +337,13 @@ describe("load hook", () => {
       a: { text: "Skip" },
       b: { text: "x" },
     });
+  });
+});
+
+describe("changesCatalogue", () => {
+  it("is true only for a POST that saved", () => {
+    expect(changesCatalogue({ method: "POST", status: 200 })).toBe(true);
+    expect(changesCatalogue({ method: "POST", status: 400 })).toBe(false);
+    expect(changesCatalogue({ method: "GET", status: 200 })).toBe(false);
   });
 });

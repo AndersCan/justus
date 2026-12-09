@@ -186,6 +186,16 @@ export function answerEditsRequest(request: EditsRequest): EditsAnswer {
   return saveEdit(request);
 }
 
+export interface AnsweredRequest {
+  method: string | undefined;
+  status: number;
+}
+
+/** A saved edit changes the catalogue module, so the dev server drops it and a reload reads the new words. */
+export function changesCatalogue(answer: AnsweredRequest): boolean {
+  return answer.method === "POST" && answer.status === 200;
+}
+
 /** The plugin with the two hooks the tests call, typed as they are used. */
 export interface EditsPlugin extends Plugin {
   configResolved: (config: { root: string }) => void;
@@ -213,8 +223,7 @@ export function copyEditsPlugin(options: CopyEditsOptions): EditsPlugin {
         });
         request.on("end", () => {
           const answer = answerEditsRequest({ method: request.method, body, editsPath, enPath });
-          // A saved edit changes the catalogue module: drop it so a reload loads the new words.
-          if (request.method === "POST" && answer.status === 200) {
+          if (changesCatalogue({ method: request.method, status: answer.status })) {
             for (const mod of server.moduleGraph.getModulesByFile(enPath) ?? []) {
               server.moduleGraph.invalidateModule(mod);
             }
