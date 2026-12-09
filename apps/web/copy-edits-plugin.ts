@@ -186,6 +186,27 @@ export function answerEditsRequest(request: EditsRequest): EditsAnswer {
   return saveEdit(request);
 }
 
+/** The two calls of Vite's module graph that drop the catalogue module. */
+export interface CatalogueGraph<Module> {
+  getModulesByFile: (file: string) => Set<Module> | undefined;
+  invalidateModule: (module: Module) => void;
+}
+
+export interface AnsweredRequest {
+  method: string | undefined;
+  status: number;
+  enPath: string;
+}
+
+/** After a saved edit, drops the catalogue module so a reload reads the new words. */
+export function dropCatalogue<Module>(
+  graph: CatalogueGraph<Module>,
+  request: AnsweredRequest,
+): void {
+  if (request.method !== "POST" || request.status !== 200) return;
+  for (const module of graph.getModulesByFile(request.enPath) ?? []) graph.invalidateModule(module);
+}
+
 /** The plugin with the two hooks the tests call, typed as they are used. */
 export interface EditsPlugin extends Plugin {
   configResolved: (config: { root: string }) => void;
@@ -213,6 +234,11 @@ export function copyEditsPlugin(options: CopyEditsOptions): EditsPlugin {
         });
         request.on("end", () => {
           const answer = answerEditsRequest({ method: request.method, body, editsPath, enPath });
+          dropCatalogue(server.moduleGraph, {
+            method: request.method,
+            status: answer.status,
+            enPath,
+          });
           response.statusCode = answer.status;
           response.setHeader("content-type", "application/json");
           response.end(answer.body);

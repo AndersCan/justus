@@ -5,3 +5,30 @@
   text-decoration: underline dotted;
   text-underline-offset: 3px;
 }
+
+/* Dev copy editor (src/copy/edit-mode.ts): only dev builds with VITE_COPY_EDIT=1 set these. */
+html[data-copy-editing] [data-copy-hover] {
+  outline: 1px dashed rgb(var(--accent));
+  cursor: text;
+}
+[data-copy-editing] {
+  outline: 2px solid rgb(var(--accent));
+  outline-offset: 2px;
+}
+html[data-copy-editing] [data-copy-edited] {
+  text-decoration: underline dotted rgb(var(--ok));
+}
+#copy-edit-banner {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 9999;
+  padding: 0.5rem 1rem;
+  background: rgb(var(--fg));
+  color: rgb(var(--canvas));
+  font:
+    600 0.875rem/1.3 system-ui,
+    sans-serif;
+  text-align: center;
+}
