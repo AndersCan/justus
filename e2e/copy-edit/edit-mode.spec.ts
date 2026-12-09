@@ -1,4 +1,4 @@
-import { byCopy, copyText } from "../copy.ts";
+import { copyText } from "../copy.ts";
 import { expect, type Page, test } from "@playwright/test";
 import { readFileSync, rmSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -68,10 +68,10 @@ test("Alt+E edits a title and a button label in place, keeps Escape and Skip wor
     .poll(() => readEdit(TITLE_ID))
     .toEqual({ old: copyText(TITLE_ID), new: EDITED_TITLE });
 
-  await byCopy(page, "welcome.skip").click();
+  await page.getByTestId("welcome.skip").click();
   await page.keyboard.type("Later");
   await page.keyboard.press("Enter");
-  await expect(byCopy(page, "welcome.skip")).toHaveText("Later");
+  await expect(page.getByTestId("welcome.skip")).toHaveText("Later");
   await expect
     .poll(() => readEdit("welcome.skip"))
     .toEqual({ old: copyText("welcome.skip"), new: "Later" });
@@ -92,11 +92,11 @@ test("Alt+E edits a title and a button label in place, keeps Escape and Skip wor
 
   await page.reload();
   await expect(title(page)).toHaveText(EDITED_TITLE);
-  await expect(byCopy(page, "welcome.skip")).toHaveText("Later");
+  await expect(page.getByTestId("welcome.skip")).toHaveText("Later");
   await expect(banner(page)).toHaveCount(0);
 
-  await byCopy(page, "welcome.skip").click();
-  await expect(byCopy(page, TITLE_ID)).toHaveCount(0);
+  await page.getByTestId("welcome.skip").click();
+  await expect(page.getByRole("heading", { name: EDITED_TITLE })).toHaveCount(0);
 });
 
 // These run after the first test, so the title already shows its saved words; they only need it to be on screen.

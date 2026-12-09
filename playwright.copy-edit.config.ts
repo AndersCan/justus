@@ -12,6 +12,8 @@ export default defineConfig({
   use: {
     baseURL: "http://127.0.0.1:5174",
     storageState: { cookies: [], origins: [] },
+    // Text rendered by t(id) carries its copy id, so getByTestId(id) finds it.
+    testIdAttribute: "data-copy-id",
   },
   webServer: {
     command:
