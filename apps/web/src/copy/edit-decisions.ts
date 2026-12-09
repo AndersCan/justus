@@ -1,103 +1,123 @@
-import { isToggleKey, type KeyPress } from "./toggle-key";
-import { isRecord } from "../../is-copy-edits";
-
-/** What the dev copy editor (edit-mode.ts) does with each click, key and save answer. */
-export type EditChoice = { open: string } | { refuse: string };
-
-/** The id a clicked text is saved under, when exactly one owns it; else why it cannot be edited. */
-export function chooseId(ids: string[]): EditChoice {
-  const [id, ...more] = ids;
-  if (id === undefined) {
-    return {
-      refuse: "Not editable here: only plain sentences from the copy catalogue can be edited.",
-    };
-  }
-  if (more.length > 0) {
-    return { refuse: `This text is shared by ${ids.length} copy ids; edit it in the copy review.` };
-  }
-  return { open: id };
+/** Alt+E, once per press: a held key does not count, nor does Alt+E without the E key. */
+export interface KeyPress {
+  code: string;
+  altKey: boolean;
+  repeat: boolean;
 }
 
-interface SaveFailure {
-  reason: number | string;
-  body?: unknown;
+export function isToggleKey(press: KeyPress): boolean {
+  return press.code === "KeyE" && press.altKey && !press.repeat;
 }
 
-/** What the banner says when a save fails; the text stays in edit so the person can retry. */
-export function saveFailure(options: SaveFailure): string {
-  const { reason, body } = options;
-  const named = isRecord(body) && typeof body.error === "string" ? body.error : reason;
-  return `Not saved (${named}). Fix the text and press Enter, or Escape.`;
+/** Clicked text with one or more owning ids opens an edit; none refuses it. */
+export type Choice = "open" | "refuse";
+
+export function chooseIds(ids: string[]): Choice {
+  return ids.length === 0 ? "refuse" : "open";
 }
 
-export interface SaveAnswer {
-  response: { ok: boolean; status: number } | undefined;
-  body: unknown;
-}
-
-/** The failure message for a finished save, or undefined when it saved. No response is a network error. */
-export function saveError(options: SaveAnswer): string | undefined {
-  const { response, body } = options;
-  if (response === undefined) return saveFailure({ reason: "network error" });
-  if (!response.ok) return saveFailure({ reason: response.status, body });
-  return undefined;
-}
-
-export interface Typed {
+export interface Commit {
   original: string;
   typed: string;
 }
 
-/** Enter with unchanged words is a cancel, not a save. */
-export function isChanged(options: Typed): boolean {
-  return options.typed.trim() !== options.original.trim();
+export type CommitOutcome = "empty" | "unchanged" | "send";
+
+/** Trimmed text decides a commit: nothing typed keeps the edit open, the same words close it, others save. */
+export function commitOutcome(options: Commit): CommitOutcome {
+  const text = options.typed.trim();
+  if (text === "") return "empty";
+  return text === options.original.trim() ? "unchanged" : "send";
 }
 
-export type KeyAction = "type" | "ignore" | "save" | "cancel";
+export interface Answer {
+  ok: boolean;
+}
+
+/** A save counts only when the server answered ok; the body is not read. No answer is a network error. */
+export function isSaved(answer: Answer | undefined): boolean {
+  return answer?.ok === true;
+}
+
+export interface SaveMessage {
+  saved: boolean;
+  count: number;
+  text: string;
+}
+
+/** The banner line for a finished save; the text stays in edit when it failed. */
+export function saveMessage(options: SaveMessage): string {
+  const { saved, count, text } = options;
+  if (!saved) return "Couldn't save this edit. Your text is still here. Press Enter to try again.";
+  return count === 1 ? `Saved: "${text}"` : `Saved in ${count} places: "${text}"`;
+}
+
+export interface KeyPressed {
+  key: string;
+  shiftKey: boolean;
+}
 
 export interface SaveState {
   saving: boolean;
 }
 
-/** A key inside an open edit: Enter saves, Escape cancels, neither acts while a save is in flight. */
-export function keyAction(key: string, options: SaveState): KeyAction {
-  if (key !== "Enter" && key !== "Escape") return "type";
-  if (options.saving) return "ignore";
-  return key === "Enter" ? "save" : "cancel";
+export type KeyAction = "type" | "ignore" | "save" | "cancel";
+
+/** A key inside an open edit: every key waits while a save is in flight; Shift+Enter is not a newline. */
+export function keyAction(press: KeyPressed, state: SaveState): KeyAction {
+  if (state.saving) return "ignore";
+  if (press.key === "Enter") return press.shiftKey ? "ignore" : "save";
+  if (press.key === "Escape") return "cancel";
+  return "type";
 }
 
-export interface ClickState {
+export type Area = "banner" | "edit" | "elsewhere";
+
+export interface PointerState {
   active: boolean;
-  /** The click landed in the banner or in the text being edited (the caret moves). */
-  inside: boolean;
+  area: Area;
+  click: boolean;
   editing: boolean;
   saving: boolean;
 }
 
-export type ClickAction = "pass" | "hold" | "start" | "cancel";
+export type PointerAction = "pass" | "caret" | "swallow" | "start" | "cancel";
 
-/** A click in edit mode starts an edit, or ends the open one; nothing changes while a save is in flight. */
-export function clickAction(state: ClickState): ClickAction {
-  if (!state.active || state.inside) return "pass";
-  if (!state.editing) return "start";
-  return state.saving ? "hold" : "cancel";
+/**
+ * What a pointer or submit event does in edit mode. The banner passes; the open text only
+ * keeps the caret (stopPropagation); anything else is swallowed, and a click also starts or
+ * cancels an edit, or waits while a save is in flight.
+ */
+export function pointerAction(state: PointerState): PointerAction {
+  if (!state.active || state.area === "banner") return "pass";
+  if (state.area === "edit") return "caret";
+  if (!state.click || state.saving) return "swallow";
+  return state.editing ? "cancel" : "start";
 }
 
-export type ToggleAction = "ignore" | "hold" | "show" | "hide";
+export type ToggleAction = "ignore" | "show" | "hide";
 
 export interface ToggleState {
   active: boolean;
   saving: boolean;
 }
 
-/** Alt+E turns edit mode on or off; while a save is in flight it is held. */
+/** Alt+E turns edit mode on or off. While a save is in flight it is ignored, so the key falls to the open edit. */
 export function toggleAction(press: KeyPress, state: ToggleState): ToggleAction {
-  if (!isToggleKey(press)) return "ignore";
-  if (state.saving) return "hold";
+  if (!isToggleKey(press) || state.saving) return "ignore";
   return state.active ? "hide" : "show";
 }
 
-/** Alt+E presses made before this module loaded (main.ts counts them): an odd count starts it on. */
-export function startsOn(earlyPresses: number): boolean {
-  return earlyPresses % 2 === 1;
-}
+/** The banner's fixed line while edit mode is on. */
+export const BANNER_TEXT = "Editing text. Click any text to change it. Alt+E to stop.";
+
+/** The banner's messages, and how long each stays. */
+export const MESSAGES = {
+  refused:
+    "This text has a blank in it or isn't in the catalogue. Edit it in the copy-review session.",
+  empty: "Text can't be empty. Type something, or press Escape to keep the old text.",
+  unchanged: "No change.",
+  cancelled: "Cancelled. Nothing changed.",
+} as const;
+export const MESSAGE_MS = 2000;
+export const REFUSAL_MS = 3000;

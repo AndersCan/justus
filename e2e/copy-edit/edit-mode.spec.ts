@@ -5,7 +5,6 @@ import { fileURLToPath } from "node:url";
 
 const editsFile = fileURLToPath(new URL("../../test-results/copy-edits.json", import.meta.url));
 const TITLE_ID = "intro_cards.no_server_in_the_middle";
-const EDITED_TITLE = "Your photos stay between friends";
 
 function readEditsText(): string {
   try {
@@ -23,17 +22,24 @@ function readEdit(id: string): unknown {
   }
 }
 
+/** Words no earlier run saved, so a repeated run still makes a real change. */
+function fresh(words: string): string {
+  return `${words} ${test.info().repeatEachIndex}${test.info().retry}`;
+}
+
 function title(page: Page) {
   return page.getByRole("heading", { level: 1 });
 }
 
 function banner(page: Page) {
-  return page.getByText(/^Editing text:/);
+  return page.getByRole("status").filter({ hasText: /^Editing text\./ });
 }
 
-/** The banner's message after a save: it keeps the role but its first words change. */
-function saveMessage(page: Page) {
-  return page.getByRole("status").filter({ hasText: /^(Saved|Not saved)/ });
+/** Opens Welcome once the editor module has started, so Alt+E is heard. */
+async function openWelcome(page: Page) {
+  await page.goto("/");
+  await page.waitForFunction(() => document.documentElement.hasAttribute("data-copy-editor"));
+  await expect(title(page)).toBeVisible();
 }
 
 async function enterEditMode(page: Page) {
@@ -56,66 +62,67 @@ test.beforeAll(() => {
 test("Alt+E edits a title and a button label in place, keeps Escape and Skip working, and survives reload", async ({
   page,
 }) => {
-  await page.goto("/");
-  await expect(title(page)).toHaveText(copyText(TITLE_ID));
+  const editedTitle = fresh("Your photos stay between friends");
+  const later = fresh("Later");
+  await openWelcome(page);
 
   await enterEditMode(page);
   await title(page).click();
-  await page.keyboard.type(EDITED_TITLE);
+  await page.keyboard.type(editedTitle);
   await page.keyboard.press("Enter");
-  await expect(title(page)).toHaveText(EDITED_TITLE);
+  await expect(title(page)).toHaveText(editedTitle);
+  await expect(banner(page)).toContainText(`Saved: "${editedTitle}"`);
   await expect
     .poll(() => readEdit(TITLE_ID))
-    .toEqual({ old: copyText(TITLE_ID), new: EDITED_TITLE });
+    .toEqual({ old: copyText(TITLE_ID), new: editedTitle });
 
   await page.getByTestId("welcome.skip").click();
-  await page.keyboard.type("Later");
+  await page.keyboard.type(later);
   await page.keyboard.press("Enter");
-  await expect(page.getByTestId("welcome.skip")).toHaveText("Later");
+  await expect(page.getByTestId("welcome.skip")).toHaveText(later);
   await expect
     .poll(() => readEdit("welcome.skip"))
-    .toEqual({ old: copyText("welcome.skip"), new: "Later" });
-  await expect(title(page)).toHaveText(EDITED_TITLE); // still on the same card
+    .toEqual({ old: copyText("welcome.skip"), new: later });
+  await expect(title(page)).toHaveText(editedTitle); // still on the same card
 
   const beforeEscape = readEditsText();
   await title(page).click();
   await page.keyboard.type("Nope");
   await page.keyboard.press("Escape");
-  await expect(title(page)).toHaveText(EDITED_TITLE);
+  await expect(title(page)).toHaveText(editedTitle);
+  await expect(banner(page)).toContainText("Cancelled. Nothing changed.");
   expect(readEditsText()).toBe(beforeEscape);
 
   await page.keyboard.press("Alt+KeyE"); // edit mode off
   await expect(banner(page)).toHaveCount(0);
   await title(page).click();
   await page.keyboard.type("Nope");
-  await expect(title(page)).toHaveText(EDITED_TITLE); // the click opened no edit
+  await expect(title(page)).toHaveText(editedTitle); // the click opened no edit
 
   await page.reload();
-  await expect(title(page)).toHaveText(EDITED_TITLE);
-  await expect(page.getByTestId("welcome.skip")).toHaveText("Later");
+  await expect(title(page)).toHaveText(editedTitle);
+  await expect(page.getByTestId("welcome.skip")).toHaveText(later);
   await expect(banner(page)).toHaveCount(0);
 
   await page.getByTestId("welcome.skip").click();
-  await expect(page.getByRole("heading", { name: EDITED_TITLE })).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: editedTitle })).toHaveCount(0);
 });
 
-// These run after the first test, so the title already shows its saved words; they only need it to be on screen.
 test("Enter pressed twice saves once", async ({ page }) => {
-  await page.goto("/");
-  await expect(title(page)).toBeVisible();
+  const once = fresh("Once only");
+  await openWelcome(page);
   await enterEditMode(page);
   const posts = countPosts(page);
   await title(page).click();
-  await page.keyboard.type("Once only");
+  await page.keyboard.type(once);
   await page.keyboard.press("Enter");
   await page.keyboard.press("Enter");
-  await expect(saveMessage(page)).toContainText("Saved");
+  await expect(banner(page)).toContainText(`Saved: "${once}"`);
   expect(posts.count()).toBe(1);
 });
 
 test("a failed save keeps the text in edit and says why", async ({ page }) => {
-  await page.goto("/");
-  await expect(title(page)).toBeVisible();
+  await openWelcome(page);
   await enterEditMode(page);
   await page.route("**/__copy-edits", (route) =>
     route.fulfill({ status: 500, json: { error: "disk full" } }),
@@ -123,9 +130,41 @@ test("a failed save keeps the text in edit and says why", async ({ page }) => {
   await title(page).click();
   await page.keyboard.type("Will not save");
   await page.keyboard.press("Enter");
-  await expect(saveMessage(page)).toHaveText(/^Not saved \(disk full\)/);
+  await expect(banner(page)).toContainText(
+    "Couldn't save this edit. Your text is still here. Press Enter to try again.",
+  );
   await page.keyboard.type(", still editing");
   await expect(title(page)).toHaveText("Will not save, still editing");
   await page.keyboard.press("Escape");
   await page.unroute("**/__copy-edits");
+});
+
+test("a second click inside the Skip label being edited does not skip the card", async ({
+  page,
+}) => {
+  await openWelcome(page);
+  const before = await title(page).textContent();
+  await enterEditMode(page);
+  const skip = page.getByTestId("welcome.skip");
+  await skip.click(); // opens the edit
+  await expect(skip).toHaveAttribute("contenteditable", "true");
+  await skip.click(); // move the caret inside the words
+  await expect(skip).toHaveAttribute("contenteditable", "true");
+  await expect(title(page)).toHaveText(before ?? ""); // still on the same card
+  await page.keyboard.press("Escape");
+});
+
+test('typing a space in the Skip label ("Later on") being edited does not skip the card', async ({
+  page,
+}) => {
+  await openWelcome(page);
+  const before = await title(page).textContent();
+  await enterEditMode(page);
+  const skip = page.getByTestId("welcome.skip");
+  await skip.click();
+  await page.keyboard.type("Later on");
+  await expect(title(page)).toHaveText(before ?? "");
+  await expect(banner(page)).not.toContainText("Cancelled");
+  await expect(skip).toHaveText("Later on");
+  await page.keyboard.press("Escape");
 });

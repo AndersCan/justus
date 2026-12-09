@@ -43,10 +43,9 @@ import { join } from "./machines/sharing/join-request";
 import { landOnLastAlbum } from "./views/landing";
 
 import { copy, t } from "./copy/copy";
-import { isToggleKey } from "./copy/toggle-key";
 /**
  * Dev only: `pnpm dev:copy` (VITE_COPY_EDIT=1) loads the Alt+E copy editor; builds drop this
- * branch. Alt+E pressed before the editor module loads is counted and applied when it starts.
+ * branch.
  */
 const copyEditOn = import.meta.env.DEV && import.meta.env.VITE_COPY_EDIT === "1";
 if (copyEditOn) void loadCopyEditor();
@@ -276,13 +275,12 @@ function routeView(page: AppPage | undefined) {
 }
 
 function loadCopyEditor(): Promise<void> {
-  let earlyPresses = 0;
-  function countPress(event: KeyboardEvent): void {
-    if (isToggleKey(event)) earlyPresses += 1;
-  }
-  window.addEventListener("keydown", countPress, true);
   return import("./copy/edit-mode").then(({ startEditMode }) => {
-    window.removeEventListener("keydown", countPress, true);
-    startEditMode({ earlyPresses, fetch: window.fetch.bind(window) });
+    startEditMode({
+      fetch: window.fetch.bind(window),
+      later: (timer) => {
+        setTimeout(timer.run, timer.ms);
+      },
+    });
   });
 }

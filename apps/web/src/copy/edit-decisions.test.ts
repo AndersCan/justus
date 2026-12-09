@@ -1,121 +1,150 @@
 import {
-  chooseId,
-  clickAction,
-  isChanged,
+  chooseIds,
+  commitOutcome,
+  isSaved,
+  isToggleKey,
   keyAction,
-  saveError,
-  saveFailure,
-  startsOn,
+  pointerAction,
+  saveMessage,
   toggleAction,
 } from "./edit-decisions";
 import { describe, expect, it } from "vite-plus/test";
 
-describe("chooseId", () => {
-  it("refuses text that no catalogue id owns", () => {
-    expect(chooseId([])).toEqual({
-      refuse: "Not editable here: only plain sentences from the copy catalogue can be edited.",
-    });
+const altE = { code: "KeyE", altKey: true, repeat: false };
+
+describe("isToggleKey", () => {
+  it("accepts Alt+E pressed once", () => {
+    expect(isToggleKey(altE)).toBe(true);
   });
 
-  it("refuses text shared by several ids and names the count", () => {
-    expect(chooseId(["a.one", "b.two"])).toEqual({
-      refuse: "This text is shared by 2 copy ids; edit it in the copy review.",
-    });
+  it("refuses the E key without Alt", () => {
+    expect(isToggleKey({ ...altE, altKey: false })).toBe(false);
   });
 
-  it("opens the one id that owns the text", () => {
-    expect(chooseId(["welcome.skip"])).toEqual({ open: "welcome.skip" });
-  });
-});
-
-describe("saveFailure", () => {
-  it("names the server's error when it sent one", () => {
-    expect(saveFailure({ reason: 500, body: { error: "disk full" } })).toBe(
-      "Not saved (disk full). Fix the text and press Enter, or Escape.",
-    );
+  it("refuses another key with Alt", () => {
+    expect(isToggleKey({ ...altE, code: "KeyQ" })).toBe(false);
   });
 
-  it("falls back to the status when the body has no error", () => {
-    expect(saveFailure({ reason: 500, body: "<html>" })).toBe(
-      "Not saved (500). Fix the text and press Enter, or Escape.",
-    );
+  it("refuses a held key, so auto-repeat does not toggle twice", () => {
+    expect(isToggleKey({ ...altE, repeat: true })).toBe(false);
   });
 });
 
-describe("saveError", () => {
-  it("is undefined for a saved edit", () => {
-    expect(saveError({ response: { ok: true, status: 200 }, body: {} })).toBeUndefined();
+describe("chooseIds", () => {
+  it("refuses text no catalogue id owns", () => {
+    expect(chooseIds([])).toBe("refuse");
   });
 
-  it("names the server's error for a refused save", () => {
-    expect(saveError({ response: { ok: false, status: 400 }, body: { error: "unknown id" } })).toBe(
-      "Not saved (unknown id). Fix the text and press Enter, or Escape.",
-    );
-  });
-
-  it("says network error when no response came", () => {
-    expect(saveError({ response: undefined, body: undefined })).toBe(
-      "Not saved (network error). Fix the text and press Enter, or Escape.",
-    );
+  it("opens text owned by one id or shared by several", () => {
+    expect([chooseIds(["a.one"]), chooseIds(["a.one", "b.two"])]).toEqual(["open", "open"]);
   });
 });
 
-describe("isChanged", () => {
-  it("is false for the same words with spaces around them", () => {
-    expect(isChanged({ original: "Skip", typed: " Skip\n" })).toBe(false);
+describe("commitOutcome", () => {
+  it("keeps the edit open when nothing but spaces is typed", () => {
+    expect(commitOutcome({ original: "Skip", typed: "  " })).toBe("empty");
   });
 
-  it("is true for new words", () => {
-    expect(isChanged({ original: "Skip", typed: "Later" })).toBe(true);
+  it("closes without saving when the trimmed words are the same", () => {
+    expect(commitOutcome({ original: "Skip", typed: " Skip\n" })).toBe("unchanged");
+  });
+
+  it("sends new words", () => {
+    expect(commitOutcome({ original: "Skip", typed: "Later" })).toBe("send");
+  });
+});
+
+describe("isSaved", () => {
+  it("is true only for an ok answer", () => {
+    expect([isSaved({ ok: true }), isSaved({ ok: false }), isSaved(undefined)]).toEqual([
+      true,
+      false,
+      false,
+    ]);
+  });
+});
+
+describe("saveMessage", () => {
+  it("names the saved words", () => {
+    expect(saveMessage({ saved: true, count: 1, text: "Later" })).toBe('Saved: "Later"');
+  });
+
+  it("counts the places when the words sit under several ids", () => {
+    expect(saveMessage({ saved: true, count: 3, text: "Later" })).toBe(
+      'Saved in 3 places: "Later"',
+    );
+  });
+
+  it("says the text is kept when the save failed", () => {
+    expect(saveMessage({ saved: false, count: 1, text: "Later" })).toBe(
+      "Couldn't save this edit. Your text is still here. Press Enter to try again.",
+    );
   });
 });
 
 describe("keyAction", () => {
+  const idle = { saving: false };
+
   it("lets other keys type", () => {
-    expect(keyAction("a", { saving: false })).toBe("type");
-    expect(keyAction("a", { saving: true })).toBe("type");
+    expect(keyAction({ key: "a", shiftKey: false }, idle)).toBe("type");
   });
 
   it("saves on Enter and cancels on Escape", () => {
-    expect(keyAction("Enter", { saving: false })).toBe("save");
-    expect(keyAction("Escape", { saving: false })).toBe("cancel");
+    expect(keyAction({ key: "Enter", shiftKey: false }, idle)).toBe("save");
+    expect(keyAction({ key: "Escape", shiftKey: false }, idle)).toBe("cancel");
   });
 
-  it("ignores Enter and Escape while a save is in flight, so a second Enter does not save twice", () => {
-    expect(keyAction("Enter", { saving: true })).toBe("ignore");
-    expect(keyAction("Escape", { saving: true })).toBe("ignore");
+  it("ignores Shift+Enter, so no newline goes in", () => {
+    expect(keyAction({ key: "Enter", shiftKey: true }, idle)).toBe("ignore");
+  });
+
+  it("ignores every key while a save is in flight", () => {
+    const keys = ["a", "Enter", "Escape"].map((key) =>
+      keyAction({ key, shiftKey: false }, { saving: true }),
+    );
+    expect(keys).toEqual(["ignore", "ignore", "ignore"]);
   });
 });
 
-describe("clickAction", () => {
-  const idle = { active: true, inside: false, editing: false, saving: false };
+describe("pointerAction", () => {
+  const idle = {
+    active: true,
+    area: "elsewhere",
+    click: true,
+    editing: false,
+    saving: false,
+  } as const;
 
-  it("passes every click through when edit mode is off", () => {
-    expect(clickAction({ ...idle, active: false })).toBe("pass");
-    expect(clickAction({ ...idle, active: false, editing: true })).toBe("pass");
+  it("passes everything while edit mode is off", () => {
+    expect(pointerAction({ ...idle, active: false })).toBe("pass");
   });
 
-  it("passes a click inside the banner or the open text, so the caret moves", () => {
-    expect(clickAction({ ...idle, inside: true })).toBe("pass");
-    expect(clickAction({ ...idle, inside: true, editing: true })).toBe("pass");
+  it("passes the banner", () => {
+    expect(pointerAction({ ...idle, area: "banner" })).toBe("pass");
   });
 
-  it("starts an edit when none is open", () => {
-    expect(clickAction(idle)).toBe("start");
+  it("only moves the caret inside the open edit or on what holds it", () => {
+    expect(pointerAction({ ...idle, area: "edit", editing: true })).toBe("caret");
+  });
+
+  it("swallows presses that are not clicks", () => {
+    expect(pointerAction({ ...idle, click: false })).toBe("swallow");
+  });
+
+  it("starts an edit on a click with none open", () => {
+    expect(pointerAction(idle)).toBe("start");
   });
 
   it("cancels the open edit on a click elsewhere", () => {
-    expect(clickAction({ ...idle, editing: true })).toBe("cancel");
+    expect(pointerAction({ ...idle, editing: true })).toBe("cancel");
   });
 
-  it("holds a click elsewhere while a save is in flight", () => {
-    expect(clickAction({ ...idle, editing: true, saving: true })).toBe("hold");
+  it("swallows a click elsewhere while a save is in flight", () => {
+    expect(pointerAction({ ...idle, editing: true, saving: true })).toBe("swallow");
   });
 });
 
 describe("toggleAction", () => {
-  const altE = { code: "KeyE", altKey: true, repeat: false };
-
   it("ignores keys other than Alt+E", () => {
     expect(toggleAction({ ...altE, altKey: false }, { active: false, saving: false })).toBe(
       "ignore",
@@ -127,13 +156,7 @@ describe("toggleAction", () => {
     expect(toggleAction(altE, { active: true, saving: false })).toBe("hide");
   });
 
-  it("holds while a save is in flight", () => {
-    expect(toggleAction(altE, { active: true, saving: true })).toBe("hold");
-  });
-});
-
-describe("startsOn", () => {
-  it("starts on after an odd number of early presses", () => {
-    expect([0, 1, 2, 3].map(startsOn)).toEqual([false, true, false, true]);
+  it("ignores Alt+E while a save is in flight", () => {
+    expect(toggleAction(altE, { active: true, saving: true })).toBe("ignore");
   });
 });
