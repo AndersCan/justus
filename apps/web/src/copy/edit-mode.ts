@@ -28,6 +28,8 @@ import { isEditsFile } from "../../is-copy-edits";
  * decisions live in edit-decisions.ts; this file applies them to the page.
  */
 const ENDPOINT = "/__copy-edits";
+/** Elements a press on starts or keeps an edit of the text they hold. */
+const HOLDERS = "button, a, label, summary, [role='button']";
 const POINTER_EVENTS = ["click", "pointerdown", "mousedown", "auxclick", "submit"] as const;
 
 interface Editing {
@@ -208,11 +210,12 @@ export function startEditMode(options: EditModeOptions): () => void {
     window.getSelection()?.addRange(range);
   }
 
-  /** The text a press on `target` edits: its `t()` span (around it, or the one it holds), else itself. */
+  /** The text a press on `target` edits: its `t()` span (around it, or the one a button holds), else itself. */
   function editTarget(target: HTMLElement): Editing {
-    const span =
-      target.closest<HTMLElement>("[data-copy-id]") ??
-      target.querySelector<HTMLElement>("[data-copy-id]");
+    const held = target.matches(HOLDERS)
+      ? target.querySelector<HTMLElement>("[data-copy-id]")
+      : undefined;
+    const span = target.closest<HTMLElement>("[data-copy-id]") ?? held ?? undefined;
     const element = span ?? target;
     const original = element.textContent ?? "";
     const spanId = span?.getAttribute("data-copy-id") ?? undefined;
@@ -285,6 +288,7 @@ export function startEditMode(options: EditModeOptions): () => void {
         target: event.target instanceof Node ? event.target : undefined,
         banner,
         edit: editing?.element,
+        holder: editing?.element.closest<HTMLElement>(HOLDERS) ?? undefined,
       }),
       click: event.type === "click",
       editing: editing !== undefined,

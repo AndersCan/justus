@@ -180,27 +180,38 @@ describe("areaOf", () => {
   const edit = { ...node(), name: "edit" };
 
   it("is elsewhere for a target that is not a page node", () => {
-    expect(areaOf({ target: undefined, banner, edit })).toBe("elsewhere");
+    expect(areaOf({ target: undefined, banner, edit, holder: undefined })).toBe("elsewhere");
   });
 
   it("finds the banner", () => {
-    expect(areaOf({ target: { ...node(), name: "x" }, banner: node(["x"]), edit })).toBe("banner");
+    expect(
+      areaOf({ target: { ...node(), name: "x" }, banner: node(["x"]), edit, holder: undefined }),
+    ).toBe("banner");
   });
 
-  it("tells inside the open edit from an element holding it", () => {
+  it("tells inside the open edit from the button holding it", () => {
     const words = { ...node(), name: "words" };
-    const button = { ...node(["edit"]), name: "button" };
+    const button = { ...node(["button", "edit"]), name: "button" };
     expect([
-      areaOf({ target: words, banner, edit: node(["words"]) }),
-      areaOf({ target: button, banner, edit }),
+      areaOf({ target: words, banner, edit: node(["words"]), holder: undefined }),
+      areaOf({ target: button, banner, edit, holder: button }),
     ]).toEqual(["edit", "holder"]);
+  });
+
+  it("is elsewhere for a node around the button holding the edit", () => {
+    const row = { ...node(["button", "edit"]), name: "row" };
+    const button = { ...node(["button", "edit"]), name: "button" };
+    expect([
+      areaOf({ target: row, banner, edit, holder: button }),
+      areaOf({ target: row, banner, edit, holder: undefined }),
+    ]).toEqual(["elsewhere", "elsewhere"]);
   });
 
   it("is elsewhere for other nodes, and with no edit open", () => {
     const other = { ...node(), name: "other" };
     expect([
-      areaOf({ target: other, banner, edit }),
-      areaOf({ target: other, banner, edit: undefined }),
+      areaOf({ target: other, banner, edit, holder: undefined }),
+      areaOf({ target: other, banner, edit: undefined, holder: undefined }),
     ]).toEqual(["elsewhere", "elsewhere"]);
   });
 });

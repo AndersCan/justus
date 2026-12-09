@@ -84,16 +84,19 @@ export interface Landing<T extends Contains<T>> {
   banner: T;
   /** The open edit, if any. */
   edit: T | undefined;
+  /** The button or link holding the open edit, if any. */
+  holder: T | undefined;
 }
 
-/** Where an event landed: the banner, inside the open edit, on an element holding it, or elsewhere. */
+/** Where an event landed: the banner, inside the open edit, on the button or link holding it, or elsewhere. */
 export function areaOf<T extends Contains<T>>(options: Landing<T>): Area {
-  const { target, banner, edit } = options;
+  const { target, banner, edit, holder } = options;
   if (target === undefined) return "elsewhere";
   if (banner.contains(target)) return "banner";
   if (edit === undefined) return "elsewhere";
   if (edit.contains(target)) return "edit";
-  return target.contains(edit) ? "holder" : "elsewhere";
+  if (holder === undefined) return "elsewhere";
+  return holder.contains(target) ? "holder" : "elsewhere";
 }
 
 export interface PointerState {

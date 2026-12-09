@@ -201,3 +201,45 @@ test("after reload, saved text carries data-copy-edited in edit mode", async ({ 
   await enterEditMode(page);
   await expect(title(page)).toHaveAttribute("data-copy-edited", "");
 });
+
+/** The middle of the empty space between Skip and Next. */
+async function gapBesideSkip(page: Page): Promise<{ x: number; y: number }> {
+  const skip = page.getByRole("button").filter({ has: page.getByTestId("welcome.skip") });
+  const skipBox = await skip.boundingBox();
+  const nextBox = await page.getByRole("button", { name: "Next" }).boundingBox();
+  if (!skipBox || !nextBox) throw new Error("Skip and Next must be on screen");
+  return { x: (skipBox.x + skipBox.width + nextBox.x) / 2, y: skipBox.y + skipBox.height / 2 };
+}
+
+test("hovering or clicking the empty space beside Skip outlines and opens nothing", async ({
+  page,
+}) => {
+  await openWelcome(page);
+  await enterEditMode(page);
+  const gap = await gapBesideSkip(page);
+  const tag = await page.evaluate(({ x, y }) => document.elementFromPoint(x, y)?.tagName, gap);
+  expect(tag).toBe("DIV");
+  const skip = page.getByTestId("welcome.skip");
+  const next = page.getByRole("button", { name: "Next" });
+  await page.mouse.move(gap.x, gap.y);
+  await expect(skip).not.toHaveAttribute("data-copy-hover");
+  await expect(next).not.toHaveAttribute("data-copy-hover");
+  await page.mouse.click(gap.x, gap.y);
+  await expect(skip).not.toHaveAttribute("contenteditable");
+  await expect(next).not.toHaveAttribute("contenteditable");
+});
+
+test("a click on the empty space beside the button being edited cancels the edit", async ({
+  page,
+}) => {
+  await openWelcome(page);
+  await enterEditMode(page);
+  const skip = page.getByTestId("welcome.skip");
+  const before = await skip.textContent();
+  await skip.click();
+  await page.keyboard.type("Later on");
+  const gap = await gapBesideSkip(page);
+  await page.mouse.click(gap.x, gap.y);
+  await expect(banner(page)).toContainText("Cancelled");
+  await expect(skip).toHaveText(before ?? "");
+});
