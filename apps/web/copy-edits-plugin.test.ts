@@ -2,8 +2,8 @@ import { afterEach, describe, expect, it } from "vite-plus/test";
 import {
   answerEditsRequest,
   applyEdits,
-  changesCatalogue,
   copyEditsPlugin,
+  dropCatalogue,
   type EditsFile,
   type EditsPlugin,
   readEdits,
@@ -340,10 +340,29 @@ describe("load hook", () => {
   });
 });
 
-describe("changesCatalogue", () => {
-  it("is true only for a POST that saved", () => {
-    expect(changesCatalogue({ method: "POST", status: 200 })).toBe(true);
-    expect(changesCatalogue({ method: "POST", status: 400 })).toBe(false);
-    expect(changesCatalogue({ method: "GET", status: 200 })).toBe(false);
+describe("dropCatalogue", () => {
+  /** A module graph that records the modules it drops. */
+  function graph() {
+    const dropped: string[] = [];
+    return {
+      dropped,
+      getModulesByFile: (file: string) => new Set([`${file}?import`]),
+      invalidateModule: (module: string) => {
+        dropped.push(module);
+      },
+    };
+  }
+
+  it("drops the catalogue module after a saved edit", () => {
+    const modules = graph();
+    dropCatalogue(modules, { method: "POST", status: 200, enPath: "/en.json" });
+    expect(modules.dropped).toEqual(["/en.json?import"]);
+  });
+
+  it("keeps it after a refused save or a read", () => {
+    const modules = graph();
+    dropCatalogue(modules, { method: "POST", status: 400, enPath: "/en.json" });
+    dropCatalogue(modules, { method: "GET", status: 200, enPath: "/en.json" });
+    expect(modules.dropped).toEqual([]);
   });
 });

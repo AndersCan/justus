@@ -151,7 +151,17 @@ function stop(event: Event): void {
   event.stopPropagation();
 }
 
-export function startEditMode(earlyPresses = 0): void {
+export interface EditModeOptions {
+  /** Alt+E presses made before this module loaded. */
+  earlyPresses: number;
+  /** Sends a save to the dev server; main.ts passes the window's fetch. */
+  fetch: typeof fetch;
+}
+
+/** Starts listening for Alt+E; the returned function removes every listener. */
+export function startEditMode(options: EditModeOptions): () => void {
+  const listening = new AbortController();
+  const { signal } = listening;
   const catalogue: EditCatalogue = structuredClone(en);
   const banner = document.createElement("div");
   banner.id = "copy-edit-banner";
@@ -159,13 +169,13 @@ export function startEditMode(earlyPresses = 0): void {
   let editing: Editing | undefined;
   let saving = false;
 
-  function finish(edit: Editing, options: Message): void {
+  function finish(edit: Editing, done: Message): void {
     edit.element.removeAttribute("contenteditable");
     edit.element.removeAttribute("data-copy-editing");
     edit.element.removeEventListener("keydown", onKey);
     edit.element.blur();
     editing = undefined;
-    banner.textContent = options.message;
+    banner.textContent = done.message;
   }
 
   function cancel(edit: Editing): void {
@@ -178,11 +188,13 @@ export function startEditMode(earlyPresses = 0): void {
     const text = (element.textContent ?? "").trim();
     if (!isChanged({ original, typed: text })) return cancel(edit);
     saving = true;
-    const response = await fetch(ENDPOINT, {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ ids: [id], text }),
-    }).catch(() => undefined);
+    const response = await options
+      .fetch(ENDPOINT, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ ids: [id], text }),
+      })
+      .catch(() => undefined);
     const body: unknown = await response?.json().catch(() => undefined);
     saving = false;
     const error = saveError({ response, body });
@@ -289,8 +301,12 @@ export function startEditMode(earlyPresses = 0): void {
   window.addEventListener(
     "keydown",
     (event) => onToggleAction[toggleAction(event, { active: banner.isConnected, saving })](event),
-    true,
+    { capture: true, signal },
   );
-  document.addEventListener("click", onClick, true);
-  if (startsOn(earlyPresses)) setEditMode(true);
+  document.addEventListener("click", onClick, { capture: true, signal });
+  if (startsOn(options.earlyPresses)) setEditMode(true);
+  return () => {
+    setEditMode(false);
+    listening.abort();
+  };
 }

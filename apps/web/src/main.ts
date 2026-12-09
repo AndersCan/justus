@@ -283,6 +283,6 @@ function loadCopyEditor(): Promise<void> {
   window.addEventListener("keydown", countPress, true);
   return import("./copy/edit-mode").then(({ startEditMode }) => {
     window.removeEventListener("keydown", countPress, true);
-    startEditMode(earlyPresses);
+    startEditMode({ earlyPresses, fetch: window.fetch.bind(window) });
   });
 }
