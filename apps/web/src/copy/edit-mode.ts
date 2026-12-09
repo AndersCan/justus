@@ -230,7 +230,7 @@ export function startEditMode(options: EditModeOptions): () => void {
     const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
     for (let node = walker.nextNode(); node; node = walker.nextNode()) {
       const parent = node.parentElement;
-      if (!parent || banner.contains(parent)) continue;
+      if (!parent) continue;
       const { element, ids } = editTarget(parent);
       if (isEdited(ids, { edited })) element.setAttribute("data-copy-edited", "");
     }
