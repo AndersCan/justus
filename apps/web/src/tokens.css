@@ -7,7 +7,7 @@
 }
 
 /* Dev copy editor (src/copy/edit-mode.ts): only dev builds with VITE_COPY_EDIT=1 set these. */
-html[data-copy-editing] :where(h1, h2, h3, p, span, button, label, li, a):hover {
+html[data-copy-editing] [data-copy-hover] {
   outline: 1px dashed rgb(var(--accent));
   cursor: text;
 }

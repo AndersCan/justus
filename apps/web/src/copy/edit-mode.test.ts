@@ -9,6 +9,8 @@ interface Answer {
   /** 0 fails the request, as a network error does. */
   status: number;
   body?: string;
+  /** Ids the edits file already holds, answered to the editor's first read. */
+  edited?: string[];
 }
 
 interface Saves {
@@ -17,11 +19,20 @@ interface Saves {
   fetch: typeof fetch;
 }
 
+/** The edits file the dev server answers a read with. */
+function editsFile(ids: string[]): string {
+  const edits = Object.fromEntries(ids.map((id) => [id, { old: "old words", new: "new words" }]));
+  return JSON.stringify({ version: 1, edits });
+}
+
 /** A dev server that answers every save the same way. */
 function server(answer: Answer): Saves {
   const posts: unknown[] = [];
   function fetchFake(_url: RequestInfo | URL, init?: RequestInit): Promise<Response> {
-    posts.push(JSON.parse(String(init?.body)));
+    if (init?.method !== "POST") {
+      return Promise.resolve(new Response(editsFile(answer.edited ?? []), { status: 200 }));
+    }
+    posts.push(JSON.parse(String(init.body)));
     if (answer.status === 0) return Promise.reject(new TypeError("Failed to fetch"));
     return Promise.resolve(new Response(answer.body ?? "{}", { status: answer.status }));
   }
@@ -109,6 +120,10 @@ function message(): string | undefined {
 
 function banner(): HTMLElement | undefined {
   return document.getElementById("copy-edit-banner") ?? undefined;
+}
+
+function hovered(): Element[] {
+  return Array.from(document.querySelectorAll("[data-copy-hover]"));
 }
 
 function editable(): Element[] {
@@ -455,5 +470,113 @@ describe("startEditMode", () => {
     stopEditMode();
     pressAltE();
     expect(banner()).toBeUndefined();
+  });
+
+  it("a press on the button holding the open label keeps the edit and the focus", () => {
+    const page = welcome(server({ status: 200 }));
+    pressAltE();
+    click(page.skip);
+    const button = find("button");
+    expect({
+      pressed: fire(button, { type: "mousedown" }),
+      editable: editable(),
+      message: message(),
+    }).toEqual({ pressed: false, editable: [page.skip], message: "" });
+  });
+
+  it("a click on a button's padding edits its label, not the whole button", () => {
+    const page = welcome(server({ status: 200 }));
+    pressAltE();
+    click(find("button"));
+    expect(editable()).toEqual([page.skip]);
+  });
+
+  it("marks text the edits file already holds once edit mode is on", async () => {
+    const page = welcome(server({ status: 200, edited: ["intro_cards.no_server_in_the_middle"] }));
+    await settle();
+    expect(page.title.hasAttribute("data-copy-edited")).toBe(false);
+    pressAltE();
+    const marked = Array.from(document.querySelectorAll("[data-copy-edited]"));
+    expect(marked).toEqual([page.title]);
+  });
+
+  it("marks saved text when the edits file answers after edit mode is on", async () => {
+    const page = welcome(server({ status: 200, edited: ["welcome.skip"] }));
+    pressAltE();
+    await settle();
+    expect(Array.from(document.querySelectorAll("[data-copy-edited]"))).toEqual([page.skip]);
+  });
+
+  it("marks nothing when the edits file cannot be read", async () => {
+    welcome({ posts: [], fetch: () => Promise.resolve(new Response("not json")) });
+    pressAltE();
+    await settle();
+    expect(document.querySelectorAll("[data-copy-edited]")).toHaveLength(0);
+  });
+
+  it("outlines only text a click would edit, and only in edit mode", () => {
+    const page = welcome(server({ status: 200 }));
+    fire(page.title, { type: "mouseover" });
+    const off = hovered();
+    pressAltE();
+    fire(page.title, { type: "mouseover" });
+    const onTitle = hovered();
+    fire(page.other, { type: "mouseover" });
+    expect({ off, onTitle, onOther: hovered() }).toEqual({
+      off: [],
+      onTitle: [page.title],
+      onOther: [],
+    });
+  });
+
+  it("keeps the edit when the window, not the text, loses focus", () => {
+    const page = welcome(server({ status: 200 }));
+    pressAltE();
+    click(page.title);
+    page.title.textContent = "Typed words";
+    const hasFocus = document.hasFocus.bind(document);
+    document.hasFocus = () => false;
+    page.title.dispatchEvent(new FocusEvent("blur"));
+    document.hasFocus = hasFocus;
+    expect(editable()).toEqual([page.title]);
+  });
+
+  it("swallows pointerdown, auxclick and submit outside the banner", () => {
+    welcome(server({ status: 200 }));
+    document.body.insertAdjacentHTML("beforeend", "<form><p>Not a catalogue sentence</p></form>");
+    pressAltE();
+    const reached: string[] = [];
+    for (const type of ["pointerdown", "auxclick", "submit"]) {
+      document.body.addEventListener(type, () => reached.push(type));
+    }
+    const inForm = find("form p");
+    inForm.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true, cancelable: true }));
+    inForm.dispatchEvent(new MouseEvent("auxclick", { bubbles: true, cancelable: true }));
+    find("form").dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+    expect(reached).toEqual([]);
+  });
+
+  it("words saved in several places stay owned by every id on the next edit", async () => {
+    const saves = server({ status: 200 });
+    welcome(saves);
+    document.body.insertAdjacentHTML(
+      "beforeend",
+      `<p id="a">${copy("albums.checking_the_link")}</p>`,
+    );
+    pressAltE();
+    const shared = find("#a");
+    click(shared);
+    shared.textContent = "Onward";
+    press(shared, { key: "Enter" });
+    await settle();
+    click(shared);
+    shared.textContent = "Onward again";
+    press(shared, { key: "Enter" });
+    await settle();
+    const ids = ["join_request.checking_the_link", "albums.checking_the_link"];
+    expect(saves.posts).toEqual([
+      { ids, text: "Onward" },
+      { ids, text: "Onward again" },
+    ]);
   });
 });

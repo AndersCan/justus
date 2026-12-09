@@ -63,7 +63,7 @@ export interface SaveState {
 
 export type KeyAction = "type" | "ignore" | "save" | "cancel";
 
-/** A key inside an open edit: every key waits while a save is in flight; Shift+Enter is not a newline. */
+/** A key inside an open edit: every key is ignored while a save is in flight; Shift+Enter is not a newline. */
 export function keyAction(press: KeyPressed, state: SaveState): KeyAction {
   if (state.saving) return "ignore";
   if (press.key === "Enter") return press.shiftKey ? "ignore" : "save";
@@ -71,7 +71,7 @@ export function keyAction(press: KeyPressed, state: SaveState): KeyAction {
   return "type";
 }
 
-export type Area = "banner" | "edit" | "elsewhere";
+export type Area = "banner" | "edit" | "holder" | "elsewhere";
 
 /** A page node, as far as `areaOf` needs one. */
 export interface Contains<T> {
@@ -86,13 +86,14 @@ export interface Landing<T extends Contains<T>> {
   edit: T | undefined;
 }
 
-/** Where an event landed: the banner, the open edit (inside it, or an element holding it), or elsewhere. */
+/** Where an event landed: the banner, inside the open edit, on an element holding it, or elsewhere. */
 export function areaOf<T extends Contains<T>>(options: Landing<T>): Area {
   const { target, banner, edit } = options;
   if (target === undefined) return "elsewhere";
   if (banner.contains(target)) return "banner";
-  const inEdit = edit !== undefined && (edit.contains(target) || target.contains(edit));
-  return inEdit ? "edit" : "elsewhere";
+  if (edit === undefined) return "elsewhere";
+  if (edit.contains(target)) return "edit";
+  return target.contains(edit) ? "holder" : "elsewhere";
 }
 
 export interface PointerState {
@@ -107,13 +108,15 @@ export type PointerAction = "pass" | "caret" | "swallow" | "start" | "cancel";
 
 /**
  * What a pointer or submit event does in edit mode. The banner passes; the open text only
- * keeps the caret (stopPropagation); anything else is swallowed, and a click also starts or
- * cancels an edit, or waits while a save is in flight.
+ * keeps the caret (stopPropagation); anything else is swallowed. A click elsewhere also starts
+ * or cancels an edit, unless a save is in flight; a press on an element holding the open edit
+ * (its button) changes nothing, so focus stays in the text.
  */
 export function pointerAction(state: PointerState): PointerAction {
   if (!state.active || state.area === "banner") return "pass";
   if (state.area === "edit") return "caret";
-  if (!state.click || state.saving) return "swallow";
+  const startsOrCancels = state.click && !state.saving && state.area !== "holder";
+  if (!startsOrCancels) return "swallow";
   return state.editing ? "cancel" : "start";
 }
 
@@ -143,3 +146,13 @@ export const MESSAGES = {
 } as const;
 export const MESSAGE_MS = 2000;
 export const REFUSAL_MS = 3000;
+
+export interface EditedState {
+  /** Ids the edits file already holds. */
+  edited: ReadonlySet<string>;
+}
+
+/** Whether text owned by `ids` was saved before, so edit mode marks it. */
+export function isEdited(ids: readonly string[], state: EditedState): boolean {
+  return ids.some((id) => state.edited.has(id));
+}

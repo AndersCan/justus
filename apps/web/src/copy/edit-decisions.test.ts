@@ -124,7 +124,7 @@ describe("pointerAction", () => {
     expect(pointerAction({ ...idle, area: "banner" })).toBe("pass");
   });
 
-  it("only moves the caret inside the open edit or on what holds it", () => {
+  it("only moves the caret inside the open edit", () => {
     expect(pointerAction({ ...idle, area: "edit", editing: true })).toBe("caret");
   });
 
@@ -138,6 +138,10 @@ describe("pointerAction", () => {
 
   it("cancels the open edit on a click elsewhere", () => {
     expect(pointerAction({ ...idle, editing: true })).toBe("cancel");
+  });
+
+  it("swallows a press on the element holding the open edit, without cancelling it", () => {
+    expect(pointerAction({ ...idle, area: "holder", editing: true })).toBe("swallow");
   });
 
   it("swallows a click elsewhere while a save is in flight", () => {
@@ -183,13 +187,13 @@ describe("areaOf", () => {
     expect(areaOf({ target: { ...node(), name: "x" }, banner: node(["x"]), edit })).toBe("banner");
   });
 
-  it("finds the open edit from inside it, and from an element holding it", () => {
+  it("tells inside the open edit from an element holding it", () => {
     const words = { ...node(), name: "words" };
     const button = { ...node(["edit"]), name: "button" };
     expect([
       areaOf({ target: words, banner, edit: node(["words"]) }),
       areaOf({ target: button, banner, edit }),
-    ]).toEqual(["edit", "edit"]);
+    ]).toEqual(["edit", "holder"]);
   });
 
   it("is elsewhere for other nodes, and with no edit open", () => {

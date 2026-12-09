@@ -3,6 +3,7 @@ import {
   BANNER_TEXT,
   chooseIds,
   commitOutcome,
+  isEdited,
   isSaved,
   type KeyAction,
   keyAction,
@@ -17,6 +18,7 @@ import {
 } from "./edit-decisions";
 import { editableIds, type EditCatalogue } from "./edit-lookup";
 import en from "./en.json";
+import { isEditsFile } from "../../is-copy-edits";
 
 /**
  * Dev-only copy editor (`pnpm dev:copy`). Alt+E turns it on; a click on a
@@ -92,6 +94,7 @@ export function startEditMode(options: EditModeOptions): () => void {
   banner.append(BANNER_TEXT, " ", slot);
   let editing: Editing | undefined;
   let saving = false;
+  const edited = new Set<string>();
 
   function say(message: Message): void {
     slot.textContent = message.text;
@@ -145,7 +148,10 @@ export function startEditMode(options: EditModeOptions): () => void {
       return;
     }
     setText({ element, text });
-    for (const id of ids) catalogue[id] = { text };
+    for (const id of ids) {
+      catalogue[id] = { text };
+      edited.add(id);
+    }
     element.setAttribute("data-copy-edited", "");
     finish(edit, message);
   }
@@ -180,8 +186,10 @@ export function startEditMode(options: EditModeOptions): () => void {
     if (editing) onKeyAction[keyAction(event, { saving })]({ event, edit: editing });
   }
 
+  /** Leaving the text cancels it, but not while saving or while another window has focus. */
   function onBlur(): void {
-    if (editing && !saving) cancel(editing);
+    const stays = saving || !document.hasFocus();
+    if (editing && !stays) cancel(editing);
   }
 
   function open(edit: Editing): void {
@@ -200,16 +208,60 @@ export function startEditMode(options: EditModeOptions): () => void {
     window.getSelection()?.addRange(range);
   }
 
-  function start(target: HTMLElement): void {
-    const span = target.closest<HTMLElement>("[data-copy-id]");
+  /** The text a press on `target` edits: its `t()` span (around it, or the one it holds), else itself. */
+  function editTarget(target: HTMLElement): Editing {
+    const span =
+      target.closest<HTMLElement>("[data-copy-id]") ??
+      target.querySelector<HTMLElement>("[data-copy-id]");
     const element = span ?? target;
     const original = element.textContent ?? "";
-    const ids = editableIds(original, {
-      catalogue,
-      spanId: span?.getAttribute("data-copy-id") ?? undefined,
-    });
-    if (chooseIds(ids) === "refuse") say({ text: MESSAGES.refused, ms: REFUSAL_MS });
-    else open({ element, ids, original });
+    const spanId = span?.getAttribute("data-copy-id") ?? undefined;
+    return { element, ids: editableIds(original, { catalogue, spanId }), original };
+  }
+
+  function start(target: HTMLElement): void {
+    const edit = editTarget(target);
+    if (chooseIds(edit.ids) === "refuse") say({ text: MESSAGES.refused, ms: REFUSAL_MS });
+    else open(edit);
+  }
+
+  /** Marks text saved before (in the edits file, or this session) with `data-copy-edited`. */
+  function markEdited(): void {
+    const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+      const parent = node.parentElement;
+      if (!parent || banner.contains(parent)) continue;
+      const { element, ids } = editTarget(parent);
+      if (isEdited(ids, { edited })) element.setAttribute("data-copy-edited", "");
+    }
+  }
+
+  function remember(body: unknown): void {
+    if (!isEditsFile(body)) return;
+    for (const id of Object.keys(body.edits)) edited.add(id);
+    if (banner.isConnected) markEdited();
+  }
+
+  /** Reads the ids saved before; with no answer there is nothing to mark. */
+  function loadEdited(): Promise<void> {
+    return Promise.resolve()
+      .then(() => options.fetch(ENDPOINT))
+      .then((response) => response.json())
+      .then(remember)
+      .catch(() => undefined);
+  }
+
+  let hovered: HTMLElement | undefined;
+
+  /** Outlines the text under the pointer only when a click would edit it. */
+  function onHover(event: MouseEvent): void {
+    hovered?.removeAttribute("data-copy-hover");
+    hovered = undefined;
+    if (!banner.isConnected || !(event.target instanceof HTMLElement)) return;
+    const { element, ids } = editTarget(event.target);
+    if (chooseIds(ids) === "refuse") return;
+    hovered = element;
+    element.setAttribute("data-copy-hover", "");
   }
 
   const onPointerAction: Record<PointerAction, (event: Event) => void> = {
@@ -247,6 +299,7 @@ export function startEditMode(options: EditModeOptions): () => void {
     slot.textContent = "";
     if (active) document.body.append(banner);
     else banner.remove();
+    if (active) markEdited();
   }
 
   const onToggleAction: Record<ToggleAction, (event: KeyboardEvent) => void> = {
@@ -269,6 +322,8 @@ export function startEditMode(options: EditModeOptions): () => void {
   for (const type of POINTER_EVENTS) {
     document.addEventListener(type, onPointer, { capture: true, signal });
   }
+  document.addEventListener("mouseover", onHover, { capture: true, signal });
+  void loadEdited();
   document.documentElement.setAttribute("data-copy-editor", "");
   return () => {
     setEditMode(false);

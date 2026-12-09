@@ -168,3 +168,36 @@ test('typing a space in the Skip label ("Later on") being edited does not skip t
   await expect(skip).toHaveText("Later on");
   await page.keyboard.press("Escape");
 });
+
+test("a click on the Skip button's padding while editing keeps the typed words", async ({
+  page,
+}) => {
+  await openWelcome(page);
+  const before = await title(page).textContent();
+  await enterEditMode(page);
+  const skip = page.getByTestId("welcome.skip");
+  await skip.click();
+  await page.keyboard.type("Later on");
+  const button = page.getByRole("button").filter({ has: skip });
+  await button.click({ position: { x: 2, y: 4 } });
+  await expect(title(page)).toHaveText(before ?? "");
+  await expect(banner(page)).not.toContainText("Cancelled");
+  await expect(skip).toHaveText("Later on");
+  await page.keyboard.press("Escape");
+});
+
+test("after reload, saved text carries data-copy-edited in edit mode", async ({ page }) => {
+  const probe = fresh("Reload probe");
+  await openWelcome(page);
+  await enterEditMode(page);
+  await title(page).click();
+  await page.keyboard.type(probe);
+  await page.keyboard.press("Enter");
+  await expect(banner(page)).toContainText("Saved");
+  await expect(title(page)).toHaveAttribute("data-copy-edited", "");
+  await page.reload();
+  await page.waitForFunction(() => document.documentElement.hasAttribute("data-copy-editor"));
+  await expect(title(page)).toHaveText(probe);
+  await enterEditMode(page);
+  await expect(title(page)).toHaveAttribute("data-copy-edited", "");
+});
