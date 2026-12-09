@@ -206,7 +206,7 @@ test("after reload, saved text carries data-copy-edited in edit mode", async ({ 
 async function gapBesideSkip(page: Page): Promise<{ x: number; y: number }> {
   const skip = page.getByRole("button").filter({ has: page.getByTestId("welcome.skip") });
   const skipBox = await skip.boundingBox();
-  const nextBox = await page.getByRole("button", { name: "Next" }).boundingBox();
+  const nextBox = await page.getByRole("button", { name: copyText("welcome.next") }).boundingBox();
   if (!skipBox || !nextBox) throw new Error("Skip and Next must be on screen");
   return { x: (skipBox.x + skipBox.width + nextBox.x) / 2, y: skipBox.y + skipBox.height / 2 };
 }
@@ -220,7 +220,7 @@ test("hovering or clicking the empty space beside Skip outlines and opens nothin
   const tag = await page.evaluate(({ x, y }) => document.elementFromPoint(x, y)?.tagName, gap);
   expect(tag).toBe("DIV");
   const skip = page.getByTestId("welcome.skip");
-  const next = page.getByRole("button", { name: "Next" });
+  const next = page.getByRole("button", { name: copyText("welcome.next") });
   await page.mouse.move(gap.x, gap.y);
   await expect(skip).not.toHaveAttribute("data-copy-hover");
   await expect(next).not.toHaveAttribute("data-copy-hover");
