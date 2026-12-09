@@ -77,3 +77,18 @@ test("join is drawn within 15.5 screens", async () => {
   if (machine === undefined) throw new Error(`${joinFile}: no machine`);
   expect(screensOf(drawnSvg(machine)), `${machine.id}: screens`).toBeLessThanOrEqual(barScreens);
 }, 120_000);
+
+test("join's Context lists error and asks, and no page", async () => {
+  const { machines } = await inspectFile(join(root, joinFile), { fuzz: false });
+  const [machine] = machines;
+  if (machine === undefined) throw new Error(`${joinFile}: no machine`);
+  const host = document.createElement("div");
+  document.body.replaceChildren(host);
+  mountViewer(host, { schemaVersion: VIZ_SCHEMA_VERSION, machines: [machine] });
+  const context = host.querySelector<HTMLElement>('[data-tab-panel="context"]');
+  if (context === null) throw new Error(`${machine.id}: no Context tab`);
+  const names = [...context.querySelectorAll<HTMLElement>("[data-context-key]")].map(
+    (row) => row.dataset.contextKey,
+  );
+  expect(names).toEqual(["error", "asks"]);
+}, 120_000);
