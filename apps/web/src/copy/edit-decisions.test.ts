@@ -1,4 +1,5 @@
 import {
+  areaOf,
   chooseIds,
   commitOutcome,
   isSaved,
@@ -158,5 +159,44 @@ describe("toggleAction", () => {
 
   it("ignores Alt+E while a save is in flight", () => {
     expect(toggleAction(altE, { active: true, saving: true })).toBe("ignore");
+  });
+});
+
+interface FakeNode {
+  name: string;
+  contains(other: FakeNode): boolean;
+}
+
+describe("areaOf", () => {
+  /** A node that holds the nodes named in `inside`. */
+  function node(inside: string[] = []): FakeNode {
+    return { name: "", contains: (other) => inside.includes(other.name) };
+  }
+  const banner = { ...node(), name: "banner" };
+  const edit = { ...node(), name: "edit" };
+
+  it("is elsewhere for a target that is not a page node", () => {
+    expect(areaOf({ target: undefined, banner, edit })).toBe("elsewhere");
+  });
+
+  it("finds the banner", () => {
+    expect(areaOf({ target: { ...node(), name: "x" }, banner: node(["x"]), edit })).toBe("banner");
+  });
+
+  it("finds the open edit from inside it, and from an element holding it", () => {
+    const words = { ...node(), name: "words" };
+    const button = { ...node(["edit"]), name: "button" };
+    expect([
+      areaOf({ target: words, banner, edit: node(["words"]) }),
+      areaOf({ target: button, banner, edit }),
+    ]).toEqual(["edit", "edit"]);
+  });
+
+  it("is elsewhere for other nodes, and with no edit open", () => {
+    const other = { ...node(), name: "other" };
+    expect([
+      areaOf({ target: other, banner, edit }),
+      areaOf({ target: other, banner, edit: undefined }),
+    ]).toEqual(["elsewhere", "elsewhere"]);
   });
 });

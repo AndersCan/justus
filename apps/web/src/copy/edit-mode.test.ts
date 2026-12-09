@@ -422,10 +422,17 @@ describe("startEditMode", () => {
     };
     pressAltE();
     page.title.dispatchEvent(new FocusEvent("blur"));
+    const blurred = message();
     answer(new Response("{}", { status: 200 }));
     await settle();
-    expect({ during, after: page.title.textContent, open: banner() !== undefined }).toEqual({
+    expect({
+      during,
+      blurred,
+      after: page.title.textContent,
+      open: banner() !== undefined,
+    }).toEqual({
       during: { typed: false, escaped: false, editable: [], clicked: false },
+      blurred: "",
       after: "Later",
       open: true,
     });

@@ -1,5 +1,5 @@
 import {
-  type Area,
+  areaOf,
   BANNER_TEXT,
   chooseIds,
   commitOutcome,
@@ -226,19 +226,14 @@ export function startEditMode(options: EditModeOptions): () => void {
     },
   };
 
-  /** Where an event landed: the banner, the open edit (inside it, or an element holding it), or elsewhere. */
-  function areaOf(target: Event["target"]): Area {
-    if (!(target instanceof Node)) return "elsewhere";
-    if (banner.contains(target)) return "banner";
-    const element = editing?.element;
-    const inEdit = element !== undefined && (element.contains(target) || target.contains(element));
-    return inEdit ? "edit" : "elsewhere";
-  }
-
   function onPointer(event: Event): void {
     const state = {
       active: banner.isConnected,
-      area: areaOf(event.target),
+      area: areaOf({
+        target: event.target instanceof Node ? event.target : undefined,
+        banner,
+        edit: editing?.element,
+      }),
       click: event.type === "click",
       editing: editing !== undefined,
       saving,

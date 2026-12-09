@@ -73,6 +73,28 @@ export function keyAction(press: KeyPressed, state: SaveState): KeyAction {
 
 export type Area = "banner" | "edit" | "elsewhere";
 
+/** A page node, as far as `areaOf` needs one. */
+export interface Contains<T> {
+  contains(other: T): boolean;
+}
+
+export interface Landing<T extends Contains<T>> {
+  /** The event's target, when it is a page node. */
+  target: T | undefined;
+  banner: T;
+  /** The open edit, if any. */
+  edit: T | undefined;
+}
+
+/** Where an event landed: the banner, the open edit (inside it, or an element holding it), or elsewhere. */
+export function areaOf<T extends Contains<T>>(options: Landing<T>): Area {
+  const { target, banner, edit } = options;
+  if (target === undefined) return "elsewhere";
+  if (banner.contains(target)) return "banner";
+  const inEdit = edit !== undefined && (edit.contains(target) || target.contains(edit));
+  return inEdit ? "edit" : "elsewhere";
+}
+
 export interface PointerState {
   active: boolean;
   area: Area;
