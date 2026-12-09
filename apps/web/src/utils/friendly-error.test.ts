@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vite-plus/test";
+import { copy } from "../copy/copy";
 import { friendlyError } from "./friendly-error";
 
 describe("friendlyError", () => {
@@ -51,5 +52,12 @@ describe("friendlyError", () => {
 
   it("falls back to a generic sentence", () => {
     expect(friendlyError("ECONNRESET 0xdeadbeef")).toBe("Something went wrong. Try again.");
+  });
+});
+
+describe("blank name on Welcome", () => {
+  it("shows the approved name prompt, not a generic failure", () => {
+    const raw = copy("onboarding.enter_a_name_to_continue");
+    expect(friendlyError(raw)).toBe("Type a name to continue.");
   });
 });

@@ -5,9 +5,15 @@ import { INTRO_CARDS } from "./intro-cards";
 describe("intro cards", () => {
   test("titles", () => {
     expect(INTRO_CARDS.map((c) => c.title)).toEqual([
-      "Photos go straight to your friends",
+      "Only your friends get your photos",
       "You decide who joins",
     ]);
+  });
+
+  test("first card body is exactly the approved line", () => {
+    expect(INTRO_CARDS[0]?.body).toBe(
+      "Photos go from your phone to theirs. Nobody else gets a copy, not even us. No account needed.",
+    );
   });
 
   test("first card body is the catalogue line intro_cards.your_photos_go_straight_from", () => {
