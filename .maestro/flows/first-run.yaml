@@ -9,7 +9,7 @@ appId: no.cankode.justus
 - extendedWaitUntil:
     visible: "Skip"
     timeout: 90000
-- assertVisible: "Photos go straight to your friends"
+- assertVisible: "Only your friends get your photos"
 - tapOn:
     text: "Skip"
     retryTapIfNoChange: false
@@ -19,7 +19,7 @@ appId: no.cankode.justus
     text: "Back"
     waitToSettleTimeoutMs: 500
 - extendedWaitUntil:
-    visible: "Photos go straight to your friends"
+    visible: "Only your friends get your photos"
     timeout: 10000
 - tapOn:
     text: "Skip"

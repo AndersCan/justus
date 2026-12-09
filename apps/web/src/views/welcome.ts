@@ -145,6 +145,7 @@ let touchStartX = 0;
 function cardsStep(card: number) {
   const c = INTRO_CARDS[card];
   const last = card === INTRO_CARD_COUNT - 1;
+  const nextLabel = last ? t("welcome.continue") : t("welcome.next");
   return html`
     <div
       class="ui-card mx-auto max-w-md p-8 text-center"
@@ -190,7 +191,7 @@ function cardsStep(card: number) {
             : null
         }
         <button class="ui-btn-primary" type="button" @click=${() => onboarding.next()}>
-          ${last ? copy("welcome.continue") : copy("welcome.next")}
+          ${nextLabel}
         </button>
       </div>
     </div>
@@ -207,6 +208,7 @@ function avatar(name: string, size: "lg" | "sm" = "lg") {
 }
 
 function profileStep(vm: ReturnType<typeof onboardingViewModel>) {
+  const saveLabel = vm.saving ? t("welcome.saving") : t("welcome.continue");
   return html`
     <form
       class="ui-card mx-auto max-w-md space-y-4 p-6"
@@ -226,6 +228,7 @@ function profileStep(vm: ReturnType<typeof onboardingViewModel>) {
         <span data-avatar>${avatar(vm.draftName)}</span>
         <input
           class="ui-input flex-1"
+          data-copy-id="welcome.your_name"
           placeholder=${copy("welcome.your_name")}
           aria-label=${copy("welcome.your_name")}
           maxlength="40"
@@ -243,7 +246,7 @@ function profileStep(vm: ReturnType<typeof onboardingViewModel>) {
           ${t("welcome.back")}
         </button>
         <button class="ui-btn-primary" type="submit" ?disabled=${vm.saving}>
-          ${vm.saving ? copy("welcome.saving") : copy("welcome.continue")}
+          ${saveLabel}
         </button>
       </div>
     </form>
@@ -283,6 +286,11 @@ function albumNameTyped(event: Event) {
   if (scope) applyPrimaryButtons(scope);
 }
 
+function createAlbumLabel(creating: boolean) {
+  if (creating) return t("welcome.creating");
+  return t("welcome.create_an_album");
+}
+
 export function chooseStep() {
   return html`
     <div class="mx-auto max-w-md space-y-4" data-invite-scope>
@@ -291,6 +299,7 @@ export function chooseStep() {
       ${watch(foldersActor, (s) => {
         const vm = foldersViewModel(s);
         const busy = !vm.settled;
+        const albumLabel = createAlbumLabel(vm.state === "creatingAlbum");
         return html`
           ${errorBanner(
             vm.state === "couldNotLoadAlbums" || vm.fatal ? vm.error : null,
@@ -312,6 +321,7 @@ export function chooseStep() {
             <input
               class="ui-input"
               data-album-name
+              data-copy-id="welcome.album_name"
               placeholder=${copy("welcome.album_name")}
               aria-label=${copy("welcome.album_name")}
               maxlength="60"
@@ -326,7 +336,7 @@ export function chooseStep() {
               type="submit"
               ?disabled=${busy}
             >
-              ${vm.state === "creatingAlbum" ? copy("welcome.creating") : copy("welcome.create_an_album")}
+              ${albumLabel}
             </wa-button>
             ${vm.state === "couldNotCreateAlbum" && vm.error ? html`<p class="text-xs text-danger-fg" role="alert">${friendlyError(vm.error)}</p>` : null}
           </form>

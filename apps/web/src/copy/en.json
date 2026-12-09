@@ -7,15 +7,15 @@
     "screen": ""
   },
   "onboarding.couldn_t_turn_on_app": {
-    "text": "Couldn't turn on App lock. Try again.",
-    "status": "draft",
+    "text": "Couldn't turn on App lock. Try again in Settings.",
+    "status": "approved",
     "where": "Welcome › text",
     "who": "New people, once",
     "screen": ""
   },
   "onboarding.enter_a_name_to_continue": {
-    "text": "Enter a name to continue",
-    "status": "draft",
+    "text": "Type a name to continue.",
+    "status": "approved",
     "where": "Welcome › text",
     "who": "New people, once",
     "screen": ""
@@ -3346,22 +3346,22 @@
     "screen": ""
   },
   "intro_cards.no_server_in_the_middle": {
-    "text": "Photos go straight to your friends",
-    "status": "draft",
+    "text": "Only your friends get your photos",
+    "status": "approved",
     "where": "Welcome › Intro cards › text",
     "who": "New people, once, at first launch",
     "screen": ""
   },
   "intro_cards.your_photos_go_straight_from": {
-    "text": "Your photos go straight from your phone to the phones of the people you share with. No server in the middle keeps a copy. No account needed.",
-    "status": "draft",
+    "text": "Photos go from your phone to theirs. Nobody else gets a copy, not even us. No account needed.",
+    "status": "approved",
     "where": "Welcome › Intro cards › text",
     "who": "New people, once, at first launch",
     "screen": ""
   },
   "intro_cards.you_decide_who_joins": {
     "text": "You decide who joins",
-    "status": "draft",
+    "status": "approved",
     "where": "Welcome › Intro cards › text",
     "who": "New people, once, at first launch",
     "screen": ""
