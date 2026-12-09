@@ -70,7 +70,8 @@ export function prBody(applied, options) {
       lines.push(`- ${id}: ${reason}`);
     }
   }
-  return `${lines.join("\n")}\n`;
+  const text = lines.join("\n");
+  return `${text}\n`;
 }
 
 /** The PR title for `count` approved strings. */

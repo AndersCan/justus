@@ -1,5 +1,6 @@
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { describe, expect, test } from "vite-plus/test";
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
 import { tmpdir } from "node:os";
@@ -17,6 +18,7 @@ interface GitOptions {
 
 interface RepoOptions {
   edits?: unknown;
+  withScript?: boolean;
 }
 
 interface Captured {
@@ -43,6 +45,21 @@ function git(options: GitOptions): string {
   return result.stdout;
 }
 
+const SCRIPTS = fileURLToPath(new URL("./", import.meta.url));
+const WEB = fileURLToPath(new URL("../apps/web/", import.meta.url));
+
+/** Copies the copy:pr entry point and its modules into a repo, at the same relative paths. */
+function copyScripts(repo: string): void {
+  mkdirSync(join(repo, "scripts"), { recursive: true });
+  mkdirSync(join(repo, "apps/web"), { recursive: true });
+  for (const name of ["copy-pr.mjs", "copy-pr-main.mjs", "copy-pr-lib.mjs"]) {
+    copyFileSync(join(SCRIPTS, name), join(repo, "scripts", name));
+  }
+  for (const name of ["copy-edits-plugin.ts", "is-copy-edits.ts"]) {
+    copyFileSync(join(WEB, name), join(repo, "apps/web", name));
+  }
+}
+
 /** A repo whose origin has en.json on main, plus an optional saved edits file. */
 function makeRepo(options: RepoOptions = {}): string {
   const base = mkdtempSync(join(tmpdir(), "copy-pr-e2e-"));
@@ -56,6 +73,7 @@ function makeRepo(options: RepoOptions = {}): string {
   if (options.edits !== undefined) {
     writeFileSync(join(repo, ".copy-edits.json"), JSON.stringify(options.edits));
   }
+  if (options.withScript === true) copyScripts(repo);
   git({ args: ["add", "-A"], cwd: repo });
   git({ args: ["commit", "-q", "-m", "init"], cwd: repo });
   git({ args: ["remote", "add", "origin", origin], cwd: repo });
@@ -83,13 +101,39 @@ describe("main on a real repo", () => {
     main({ argv: ["--dry-run"], repoRoot: repo, io });
     const body = prBody([{ id: "first", old: "Old one", new: "New one" }], { skipped: [] });
     const report = "Approving 1 strings:\n  first\n    Old one\n    -> New one";
-    expect(captured.errors).toEqual([]);
-    expect(captured.exit).toEqual([]);
-    expect(captured.printed).toEqual([
-      `${report}\n\nPR title: Approve reviewed copy (1 string)\n\n${body}\nDry run: nothing changed.`,
-    ]);
+    expect(captured).toEqual({
+      printed: [
+        `${report}\n\nPR title: Approve reviewed copy (1 string)\n\n${body}\nDry run: nothing changed.`,
+      ],
+      errors: [],
+      exit: [],
+    });
     expect(git({ args: ["status", "--porcelain"], cwd: repo })).toBe("");
-    expect(readFileSync(join(repo, ".copy-edits.json"), "utf8")).toContain("New one");
+    expect(JSON.parse(readFileSync(join(repo, ".copy-edits.json"), "utf8"))).toEqual({
+      version: 1,
+      edits: { first: { old: "Old one", new: "New one" } },
+    });
+  });
+
+  test("the copy:pr entry point, run as package.json runs it, prints the approval", () => {
+    const repo = makeRepo({
+      withScript: true,
+      edits: { version: 1, edits: { first: { old: "Old one", new: "New one" } } },
+    });
+    const result = spawnSync("node", ["scripts/copy-pr.mjs", "--dry-run"], {
+      cwd: repo,
+      encoding: "utf8",
+      env: { ...process.env, ...GIT_IDENTITY },
+    });
+    const body = prBody([{ id: "first", old: "Old one", new: "New one" }], { skipped: [] });
+    const report = "Approving 1 strings:\n  first\n    Old one\n    -> New one";
+    const text = `${report}\n\nPR title: Approve reviewed copy (1 string)\n\n${body}\nDry run: nothing changed.`;
+    expect({ status: result.status, stderr: result.stderr, stdout: result.stdout }).toEqual({
+      status: 0,
+      stderr: "",
+      stdout: `${text}\n`,
+    });
+    expect(git({ args: ["status", "--porcelain"], cwd: repo })).toBe("");
   });
 
   test("with no saved edits it says so and exits cleanly", () => {

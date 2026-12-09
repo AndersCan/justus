@@ -186,8 +186,11 @@ function pad(value) {
 
 function stamp() {
   const date = new Date();
-  const day = `${date.getFullYear()}${pad(date.getMonth() + 1)}${pad(date.getDate())}`;
-  const time = `${pad(date.getHours())}${pad(date.getMinutes())}`;
+  const month = pad(date.getMonth() + 1);
+  const year = date.getFullYear();
+  const day = `${year}${month}${pad(date.getDate())}`;
+  const hours = pad(date.getHours());
+  const time = `${hours}${pad(date.getMinutes())}`;
   return `${day}-${time}`;
 }
 

@@ -1,10 +1,14 @@
 import { describe, expect, test } from "vite-plus/test";
+import { mkdtempSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { readEdits } from "../apps/web/copy-edits-plugin.ts";
+import { tmpdir } from "node:os";
 // @ts-expect-error plain script without type declarations
 import { applyEdits, catalogueText, prBody, prTitle } from "./copy-pr-lib.mjs";
 import {
   keepSkipped,
   loadEdits,
+  main,
   openPr,
   parseCatalogue,
   run,
@@ -307,5 +311,97 @@ describe("openPr", () => {
       { command: "git", args: ["worktree", "remove", "--force", options.worktree], cwd: "/r" },
       { command: "git", args: ["branch", "-D", "copy-edits-test"], cwd: "/r" },
     ]);
+  });
+});
+
+describe("main with fake io", () => {
+  const CATALOGUE_JSON = JSON.stringify({
+    first: { text: "Old one", status: "draft", where: "w" },
+  });
+
+  function saveEdits(text: string): string {
+    const dir = mkdtempSync(join(tmpdir(), "copy-pr-main-"));
+    writeFileSync(join(dir, ".copy-edits.json"), text);
+    return dir;
+  }
+
+  interface GitShowOptions {
+    ghStatus: number;
+    catalogue: string;
+  }
+
+  function gitShowSpawn(calls: SpawnCall[], options: GitShowOptions) {
+    return (command: string, spawnOptions: SpawnArgs) => {
+      calls.push({ command, args: spawnOptions.args, cwd: spawnOptions.cwd });
+      if (command === "gh") {
+        return { status: options.ghStatus, stdout: "", stderr: "not logged in" };
+      }
+      if (spawnOptions.args[0] === "show") {
+        return { status: 0, stdout: options.catalogue, stderr: "" };
+      }
+      return { status: 0, stdout: "", stderr: "" };
+    };
+  }
+
+  const EDITS = JSON.stringify({
+    version: 1,
+    edits: { first: { old: "Old one", new: "New one" } },
+  });
+
+  function capture(spawn: unknown) {
+    const printed: string[] = [];
+    const errors: string[] = [];
+    const exit: number[] = [];
+    const io = {
+      ...unsafeIo,
+      spawn,
+      print: (text: string) => printed.push(text),
+      printError: (text: string) => errors.push(text),
+      setExitCode: (code: number) => exit.push(code),
+    };
+    return { io, printed, errors, exit };
+  }
+
+  test("not logged in to gh: refuses before any git call and exits 1", () => {
+    const calls: SpawnCall[] = [];
+    const { io, printed, errors, exit } = capture(
+      gitShowSpawn(calls, { ghStatus: 1, catalogue: CATALOGUE_JSON }),
+    );
+    main({ argv: [], repoRoot: saveEdits(EDITS), io });
+    expect(calls).toEqual([{ command: "gh", args: ["auth", "status"], cwd: undefined }]);
+    expect(printed).toEqual([]);
+    expect(errors).toEqual(["gh is not logged in. Run gh auth login."]);
+    expect(exit).toEqual([1]);
+  });
+
+  test("dry-run does not ask gh and prints the approval", () => {
+    const calls: SpawnCall[] = [];
+    const { io, printed, errors, exit } = capture(
+      gitShowSpawn(calls, { ghStatus: 1, catalogue: CATALOGUE_JSON }),
+    );
+    main({ argv: ["--dry-run"], repoRoot: saveEdits(EDITS), io });
+    expect(calls.map((call) => call.command)).toEqual(["git", "git"]);
+    expect(calls.map((call) => call.args[0])).toEqual(["fetch", "show"]);
+    expect(errors).toEqual([]);
+    expect(exit).toEqual([]);
+    const body = prBody([{ id: "first", old: "Old one", new: "New one" }], { skipped: [] });
+    expect(printed).toEqual([
+      `Approving 1 strings:\n  first\n    Old one\n    -> New one\n\nPR title: Approve reviewed copy (1 string)\n\n${body}\nDry run: nothing changed.`,
+    ]);
+  });
+
+  test("nothing applies: exits 1, opens no branch, and names the reason", () => {
+    const calls: SpawnCall[] = [];
+    const moved = JSON.stringify({ first: { text: "Moved", status: "draft", where: "w" } });
+    const { io, printed, errors, exit } = capture(
+      gitShowSpawn(calls, { ghStatus: 0, catalogue: moved }),
+    );
+    main({ argv: [], repoRoot: saveEdits(EDITS), io });
+    expect(printed).toEqual([]);
+    expect(errors).toEqual([
+      'No edit applies to origin/main; nothing to approve.\nfirst: changed on main since you edited it (now: "Moved")',
+    ]);
+    expect(exit).toEqual([1]);
+    expect(calls.some((call) => call.args.includes("push"))).toBe(false);
   });
 });
