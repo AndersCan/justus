@@ -214,7 +214,9 @@ test("A sees B's request on the album page, the line opens the card, Accept lets
   await expect(a.locator("[data-request-line]")).toHaveCount(0);
   await askToJoin(b, link, LINE_ALBUM);
   const line = a.locator("[data-request-line]");
-  await expect(line).toContainText("wants to join", { timeout: 60_000 });
+  await expect(line).toContainText(copyText("gallery.name_wants_to_join", { name: "" }).trim(), {
+    timeout: 60_000,
+  });
   await line.getByRole("link", { name: /wants to join$/ }).click();
   await expect(a).toHaveURL(/\/sharing\/[^/]+$/);
   await expect(
@@ -519,12 +521,12 @@ test("A makes B a Viewer: B loses Add photos, B's photo stays on both phones; A 
   // A deletes the photo B kept: B's phone still says only its own copy, also after a reload.
   await a.getByRole("link", { name: copyText("album.see_photos_in_this_album") }).click();
   await a.getByRole("button", { name: copyText("gallery.view", { name: PHOTO }) }).click();
-  await a.getByRole("button", { name: copyText("album.more_options") }).click();
-  await a.getByRole("menuitem", { name: copyText("album.delete_2") }).click();
+  await a.getByRole("button", { name: copyText("lightbox.more_options") }).click();
+  await a.getByRole("menuitem", { name: copyText("lightbox.delete_2") }).click();
   const deleteDialog = a.locator("wa-dialog[open]", {
-    hasText: copyText("album.delete", { name: PHOTO }),
+    hasText: copyText("lightbox.delete", { name: PHOTO }),
   });
-  await deleteDialog.getByRole("button", { name: copyText("album.delete_2") }).click();
+  await deleteDialog.getByRole("button", { name: copyText("lightbox.delete_2") }).click();
   await expect(
     a.getByRole("button", { name: copyText("gallery.view", { name: PHOTO }) }),
   ).toHaveCount(0, {
@@ -714,7 +716,9 @@ test("A saves B as a friend from the Members list and the name stays after a rel
     .first();
   await expect(bTap).toBeVisible({ timeout: 60_000 });
   await bTap.click();
-  await expect(b.getByText("Check it's", { exact: false })).toBeVisible();
+  await expect(
+    b.getByText(copyText("friend_sheet.check_its_name", { name: "" }).trim(), { exact: false }),
+  ).toBeVisible();
   await expect(b.locator("[data-friend-words]")).toHaveText(sameWords);
 
   await a.reload();
@@ -1106,7 +1110,9 @@ test("A adds friend B to a new album without a link; B joins and sees the photo"
   expect(waitingBefore).toBeGreaterThanOrEqual(1);
 
   await b.goto("/sharing");
-  const invites = b.getByRole("listitem").filter({ hasText: "invited you" });
+  const invites = b
+    .getByRole("listitem")
+    .filter({ hasText: copyText("albums.invited_you", { owner: "" }).trim() });
   const invite = invites.filter({ hasText: lisbon });
   await expect(invite).toBeVisible({ timeout: 60_000 });
   await invite.getByRole("button", { name: copyText("albums.join_2") }).click();
@@ -1131,7 +1137,9 @@ test("A adds friend B to a new album without a link; B joins and sees the photo"
   if (waitingBefore === 1) await expect(waitingPill).toHaveCount(0);
   else await expect(waitingPill).toHaveText(String(waitingBefore - 1));
 
-  await expect(a.getByText("wants to join")).toHaveCount(0);
+  await expect(
+    a.getByText(copyText("gallery.name_wants_to_join", { name: "" }).trim()),
+  ).toHaveCount(0);
   const lisbonMembers = a.locator("section", {
     has: a.getByRole("heading", { name: copyText("album.members") }),
   });
@@ -1281,7 +1289,9 @@ test("A saved friend and a stranger with the friend's name ask by link: only the
   await expect(stranger).toContainText(
     copyText("ask_toast.wants_to_join", { name: "sam", folderName: second }),
   );
-  await expect(row.filter({ hasNotText: "Not your friend" })).toContainText("Friend");
+  await expect(
+    row.filter({ hasNotText: copyText("album.not_your_friend", { clash: "" }).trim() }),
+  ).toContainText("Friend");
   await expect(row).toHaveCount(2);
   await expect(a.getByText("typed a friend's name.", { exact: false })).toBeVisible();
   await expect(a.getByRole("button", { name: /^Accept all/ })).toHaveCount(0);
@@ -1379,7 +1389,11 @@ test("A takes back the invite sent to friend B: the row goes on A and the invite
   await b.goto("/sharing");
   await expect
     .poll(
-      async () => b.locator("li", { hasText: "invited you" }).filter({ hasText: porto }).count(),
+      async () =>
+        b
+          .locator("li", { hasText: copyText("albums.invited_you", { owner: "" }).trim() })
+          .filter({ hasText: porto })
+          .count(),
       {
         timeout: 60_000,
       },

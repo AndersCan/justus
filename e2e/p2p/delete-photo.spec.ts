@@ -222,10 +222,10 @@ test("a member deletes only their own photo, the Admin's delete closes Ben's ope
   await expect(b.locator('[data-copy-id="lightbox.who_deletes_adder_admin"]')).toBeVisible();
   await expect(anaLine).toContainText(/On .+'s and your phone/, { timeout: 60_000 });
   expect(await lightboxImage.boundingBox()).toEqual(before);
-  await a.getByRole("button", { name: copyText("add_friend_sheet.close") }).click();
+  await a.getByRole("button", { name: copyText("lightbox.close") }).click();
 
-  await expect(b.getByRole("button", { name: copyText("add_friend_sheet.close") })).toBeVisible();
-  await expect(b.getByRole("button", { name: copyText("album.more_options") })).toHaveCount(0, {
+  await expect(b.getByRole("button", { name: copyText("lightbox.close") })).toBeVisible();
+  await expect(b.getByRole("button", { name: copyText("lightbox.more_options") })).toHaveCount(0, {
     timeout: 20_000,
   });
 
@@ -237,15 +237,17 @@ test("a member deletes only their own photo, the Admin's delete closes Ben's ope
 
   // The Admin deletes Ana's photo: Ben's open view closes by itself.
   await a.getByRole("button", { name: copyText("gallery.view", { name: ANA }) }).click();
-  await a.getByRole("button", { name: copyText("album.more_options") }).click();
-  await a.getByRole("menuitem", { name: copyText("album.delete_2") }).click();
-  const dialog = a.locator("wa-dialog[open]", { hasText: copyText("album.delete", { name: ANA }) });
-  await expect(a.getByText(copyText("album.delete", { name: ANA }))).toBeVisible();
+  await a.getByRole("button", { name: copyText("lightbox.more_options") }).click();
+  await a.getByRole("menuitem", { name: copyText("lightbox.delete_2") }).click();
+  const dialog = a.locator("wa-dialog[open]", {
+    hasText: copyText("lightbox.delete", { name: ANA }),
+  });
+  await expect(a.getByText(copyText("lightbox.delete", { name: ANA }))).toBeVisible();
   await expect(dialog).toContainText(
     /.+'s phones? stops? showing it and drops? (its|their) cop(y|ies) once (it's|they're) connected\. Copies saved outside Justus can.t be taken back\./,
   );
-  await dialog.getByRole("button", { name: copyText("album.delete_2") }).click();
-  await expect(a.getByRole("button", { name: copyText("add_friend_sheet.close") })).toHaveCount(0, {
+  await dialog.getByRole("button", { name: copyText("lightbox.delete_2") }).click();
+  await expect(a.getByRole("button", { name: copyText("lightbox.close") })).toHaveCount(0, {
     timeout: 20_000,
   });
   await expect(
@@ -256,7 +258,7 @@ test("a member deletes only their own photo, the Admin's delete closes Ben's ope
   ).toHaveText(
     toastRe({ deleted: copyText("lightbox.deleted", { name: ANA }), sentences: HOLDERS_SENTENCES }),
   );
-  await expect(b.getByRole("button", { name: copyText("add_friend_sheet.close") })).toHaveCount(0, {
+  await expect(b.getByRole("button", { name: copyText("lightbox.close") })).toHaveCount(0, {
     timeout: 60_000,
   });
   await expect(
@@ -294,15 +296,15 @@ test("a member deletes only their own photo, the Admin's delete closes Ben's ope
   await b.keyboard.press("Escape");
 
   // Ben deletes his own photo through the menu; it leaves both phones.
-  await b.getByRole("button", { name: copyText("album.more_options") }).click();
-  await b.getByRole("menuitem", { name: copyText("album.delete_2") }).click();
+  await b.getByRole("button", { name: copyText("lightbox.more_options") }).click();
+  await b.getByRole("menuitem", { name: copyText("lightbox.delete_2") }).click();
   const benDialog = b.locator("wa-dialog[open]", {
-    hasText: copyText("album.delete", { name: BEN }),
+    hasText: copyText("lightbox.delete", { name: BEN }),
   });
   await expect(benDialog).toContainText(
     /.+'s phones? stops? showing it and drops? (its|their) cop(y|ies) once (it's|they're) connected\./,
   );
-  await benDialog.getByRole("button", { name: copyText("album.delete_2") }).click();
+  await benDialog.getByRole("button", { name: copyText("lightbox.delete_2") }).click();
   await expect(
     b.locator(".justus-toast", { hasText: copyText("lightbox.deleted", { name: BEN }) }),
   ).toHaveText(
@@ -329,11 +331,11 @@ test("a member deletes only their own photo, the Admin's delete closes Ben's ope
 
   // The Admin deletes another member's photo; it leaves both phones.
   await a.getByRole("button", { name: copyText("gallery.view", { name: BEN2 }) }).click();
-  await a.getByRole("button", { name: copyText("album.more_options") }).click();
-  await a.getByRole("menuitem", { name: copyText("album.delete_2") }).click();
+  await a.getByRole("button", { name: copyText("lightbox.more_options") }).click();
+  await a.getByRole("menuitem", { name: copyText("lightbox.delete_2") }).click();
   await a
-    .locator("wa-dialog[open]", { hasText: copyText("album.delete", { name: BEN2 }) })
-    .getByRole("button", { name: copyText("album.delete_2") })
+    .locator("wa-dialog[open]", { hasText: copyText("lightbox.delete", { name: BEN2 }) })
+    .getByRole("button", { name: copyText("lightbox.delete_2") })
     .click();
   await expect(
     a.getByRole("button", { name: copyText("gallery.view", { name: BEN2 }) }),

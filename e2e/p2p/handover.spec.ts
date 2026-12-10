@@ -222,12 +222,12 @@ test("Ada hands the album to Ben and leaves; Ben is the Admin, accepts Cy, and C
     // Ben, the Admin, deletes one of Ada's photos; it leaves Cy's phone too.
     await b.goto(benAlbumPath);
     await b.getByRole("button", { name: copyText("gallery.view", { name: PHOTOS[0] }) }).click();
-    await b.getByRole("button", { name: copyText("album.more_options") }).click();
-    await b.getByRole("menuitem", { name: copyText("album.delete_2") }).click();
+    await b.getByRole("button", { name: copyText("lightbox.more_options") }).click();
+    await b.getByRole("menuitem", { name: copyText("lightbox.delete_2") }).click();
     const dialog = b.locator("wa-dialog[open]", {
-      hasText: copyText("album.delete", { name: PHOTOS[0] }),
+      hasText: copyText("lightbox.delete", { name: PHOTOS[0] }),
     });
-    await dialog.getByRole("button", { name: copyText("album.delete_2") }).click();
+    await dialog.getByRole("button", { name: copyText("lightbox.delete_2") }).click();
     for (const page of [b, c]) {
       await expect(
         page.getByRole("button", { name: copyText("gallery.view", { name: PHOTOS[0] }) }),
