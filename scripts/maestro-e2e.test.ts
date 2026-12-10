@@ -1,8 +1,15 @@
 import { spawnSync } from "node:child_process";
-import { chmodSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { expect, test } from "vite-plus/test";
+import { describe, expect, test } from "vite-plus/test";
 
 const script = join(import.meta.dirname, "maestro-e2e.sh");
 
@@ -98,10 +105,12 @@ test("the release variant builds the release APK and sets the screen PIN", () =>
   ]);
 });
 
-// Runs the script's share-in inbox check against a stub app storage with the given batches.
-function shareInCheck(batches: string[][]) {
+// Runs the script's share-in inbox check against a stub app storage with the given batches. When
+// `readable` is false the app data dir does not exist, so run-as and the cd into it fail.
+function shareInCheck(batches: string[][], readable = true) {
   const dir = mkdtempSync(join(tmpdir(), "maestro-share-in-"));
   const inbox = join(dir, "app/cache/bare-cache/shared-in");
+  if (readable) mkdirSync(inbox, { recursive: true });
   batches.forEach((files, i) => {
     mkdirSync(join(inbox, `b${i}`), { recursive: true });
     for (const f of files) writeFileSync(join(inbox, `b${i}`, f), "");
@@ -131,4 +140,37 @@ test("a batch left in the inbox fails the share-in check", () => {
 
 test("two batches left in the inbox fail the share-in check", () => {
   expect(shareInCheck([["batch.json"], ["batch.json"]])).not.toContain("share-in: ok");
+});
+
+describe("#1171 the share-in check fails when app storage cannot be read", () => {
+  test("app storage that run-as cannot reach fails the check instead of passing it", () => {
+    const out = shareInCheck([], false);
+    expect(out).toContain("could not read the inbox");
+    expect(out).not.toContain("share-in: ok");
+  });
+});
+
+describe("#1142 the suite does not uninstall a real phone", () => {
+  test("a real phone without JUSTUS_WIPE_DEVICE is refused before any uninstall", () => {
+    const dir = mkdtempSync(join(tmpdir(), "maestro-real-phone-"));
+    const sdk = join(dir, "sdk");
+    const calls = join(dir, "calls");
+    mkdirSync(join(sdk, "platform-tools"), { recursive: true });
+    mkdirSync(join(sdk, "emulator"));
+    const adb = join(sdk, "platform-tools/adb");
+    writeFileSync(adb, `#!/bin/sh\necho "$*" >> "${calls}"\nexit 0\n`);
+    chmodSync(adb, 0o755);
+    const emulator = join(sdk, "emulator/emulator");
+    writeFileSync(emulator, "#!/bin/sh\nexit 0\n");
+    chmodSync(emulator, 0o755);
+    const r = spawnSync("bash", [script, "R58PHONE"], {
+      encoding: "utf8",
+      timeout: 30_000,
+      env: { ...process.env, ANDROID_HOME: sdk, JUSTUS_WIPE_DEVICE: "" },
+    });
+    expect(r.status).toBe(1);
+    expect(r.stderr).toContain("JUSTUS_WIPE_DEVICE=1");
+    const adbCalls = existsSync(calls) ? readFileSync(calls, "utf8") : "";
+    expect(adbCalls).not.toContain("uninstall");
+  });
 });

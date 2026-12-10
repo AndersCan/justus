@@ -38,6 +38,15 @@ echo "════════════════════════�
 echo "Repo root : $REPO_ROOT"
 echo "AVD       : ${1:-$DEFAULT_AVD}"
 
+# The suite uninstalls Justus before it installs the APK, and that deletes the user's albums (app
+# storage). Refuse a real phone up front, before the build, unless the user opts in. Without a
+# serial the suite only picks emulator-* devices, so only an explicit serial needs the check.
+if [[ -n "${1:-}" && "$1" != emulator-* && "${JUSTUS_WIPE_DEVICE:-}" != "1" ]]; then
+  echo "ERROR: $1 is not an emulator. This suite uninstalls Justus there, which deletes its albums." >&2
+  echo "       To run it on this device anyway, set JUSTUS_WIPE_DEVICE=1." >&2
+  exit 1
+fi
+
 # ----------------------------------------------------------------------------
 # 1. Android SDK / ANDROID_HOME
 #    The Gradle preBuild steps and `adb`/`emulator` all need the SDK, so make
@@ -289,17 +298,28 @@ echo
 echo "▶ Share-in check: the shared photos left the inbox..."
 share_started=$SECONDS
 share_left=""
+share_read=""
 for _ in $(seq 1 15); do
-  batches="$(run_as 'ls -d cache/bare-cache/shared-in/*/ 2>/dev/null || true' | tr -d '\r')"
-  if [[ -z "$batches" ]]; then
-    share_left=1
-    echo "share-in: ok $(( (SECONDS - share_started) * 1000 )) ms"
-    break
+  # The marker prints only when run-as (or the cd into the app data) worked: a failed read must
+  # not look like an empty inbox.
+  listing="$(run_as 'ls -d cache/bare-cache/shared-in/*/ 2>/dev/null; echo read-ok' 2>/dev/null | tr -d '\r')"
+  if [[ "$listing" == *read-ok* ]]; then
+    share_read=1
+    batches="${listing%read-ok*}"
+    if [[ -z "$batches" ]]; then
+      share_left=1
+      echo "share-in: ok $(( (SECONDS - share_started) * 1000 )) ms"
+      break
+    fi
   fi
   sleep 2
 done
 if [[ -z "$share_left" ]]; then
-  echo "✗ Share-in check FAILED: the shared photos are still in cache/bare-cache/shared-in after the add"
+  if [[ -z "$share_read" ]]; then
+    echo "✗ Share-in check FAILED: could not read the inbox (run-as or cd into the app data failed)"
+  else
+    echo "✗ Share-in check FAILED: the shared photos are still in cache/bare-cache/shared-in after the add"
+  fi
   mkdir -p "$OUT_DIR"
   "$ADB" -s "$SERIAL" logcat -d -s JUSTUS_ANDROID chromium >"$OUT_DIR/logcat-JUSTUS_ANDROID.txt" 2>/dev/null || true
   run_as 'ls -laR cache/bare-cache/shared-in 2>&1 || true' >"$OUT_DIR/worklet-logs.txt" 2>/dev/null || true
