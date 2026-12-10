@@ -7,8 +7,8 @@
     "screen": ""
   },
   "onboarding.couldn_t_turn_on_app": {
-    "text": "Couldn't turn on App lock. Try again in Settings.",
-    "status": "approved",
+    "text": "Couldn't turn on App lock. You can turn it on later in Settings.",
+    "status": "draft",
     "where": "Welcome › text",
     "who": "New people, once",
     "screen": ""
