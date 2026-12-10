@@ -55,7 +55,7 @@ which changes every launch.
 
 ## Manual real-device suite
 
-Run these by hand on a real phone (USB serial, `pnpm test:native <serial>` for the flows). They
+Run these by hand on a real phone (USB serial, `pnpm test:native <serial>` for the flows; the script refuses a real phone unless `JUSTUS_WIPE_DEVICE=1` is set, because it uninstalls Justus there). They
 cover only what the native shell shows: the worklet inside the APK, the Android picker and share
 intent, an update keeping data, and the iOS share sheet. Run `first-run.yaml` once on the release
 (R8) build too.
