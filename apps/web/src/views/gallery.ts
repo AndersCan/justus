@@ -602,7 +602,7 @@ export function whoIsIn(status: SyncStatus, friends: Readonly<Record<string, str
 
 function emptyState(title: string, body: string, actions: unknown) {
   return html`
-    <div class="mt-4 rounded-3xl bg-surface px-6 py-10 text-center ring-1 ring-line">
+    <div class="ui-card mt-4 px-6 py-10 text-center">
       ${emptyIllustration()}
       <h2 class="text-xl font-semibold text-fg">${title}</h2>
       <p class="mx-auto mt-2 max-w-sm text-sm text-fg">${body}</p>
@@ -717,11 +717,16 @@ function askToAdd(page: PhotosPage, album: FolderSummary) {
 /** The album's add row: the picker and the camera, then Copy/Send while the Admin is alone.
  * Or, when this device can't add here, why not. */
 export function albumAddRow(page: PhotosPage, album: FolderSummary) {
-  if (album.notice?.kind === "removed") {
-    return html`<p class="text-sm text-muted" role="status">
-      ${t("gallery.you_re_no_longer_in", { name: album.name })}
-    </p>`;
-  }
+  // The status region is the same element in every state, so the removed line is announced as it arrives.
+  const removed = album.notice?.kind === "removed";
+  // Visually hidden while empty, so it takes no room in the spaced column.
+  return html`<div class=${removed ? "text-sm text-muted" : "sr-only"} role="status">
+      ${removed ? t("gallery.you_re_no_longer_in", { name: album.name }) : nothing}
+    </div>${removed ? nothing : albumAddBody(page, album)}`;
+}
+
+/** The add row for an album that is still joined: kept out of albumAddRow so its status region stays put. */
+function albumAddBody(page: PhotosPage, album: FolderSummary) {
   const plan = planAdd(album.id, page.folders, page.status);
   if (plan.kind === "unknown") {
     return html`<p class="text-sm text-muted">${t("gallery.getting_your_access")}</p>`;
