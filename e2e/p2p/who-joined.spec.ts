@@ -1,10 +1,5 @@
 /**
- * Three real bare instances: Ben's phone is off while Ada lets Cy into the album, and when it
- * is back Ben's album page says Cy joined, in place of his own "You're now in" line, until he
- * taps Dismiss, and has Cy's photos. Kept in its own file, after viewer-holders: join-flow's first-run test needs the
- * third phone untouched.
- *
- *   pnpm test:e2e-p2p -g "Ben gets Cy's photos"
+ * Three real bare instances: Ben's phone is off while Ada lets Cy into the album; when it is back, Ben's album page says Cy joined in place of his own "You're now in" line until he taps Dismiss, and has Cy's photos. Kept in its own file so join-flow's first-run test finds the third phone untouched.
  */
 // @ts-nocheck: the hub fixtures are untyped .mjs
 import { copyText } from "../copy.js";
