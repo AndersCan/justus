@@ -32,7 +32,7 @@ function present<Value>(value: Value): NonNullable<Value> {
 }
 
 /** Ada hands to Ben; Cy joins too. Cy's copy of Ada's drive can be held back with `lag.behind`. */
-async function benAdminsWithCyBehind() {
+async function benAdminsWithCyBehind(options: { benBlocksAda?: boolean } = {}) {
   const hub = createFakeHub();
   function phone(deviceName: string) {
     const events: P2pEvent[] = [];
@@ -61,6 +61,16 @@ async function benAdminsWithCyBehind() {
       drive.version = () => (lag.behind && drive.key === adaKeyBox.hex ? 0 : version());
     }
     return result;
+  };
+  // Ben's copy of Ada's drive is not opened (its open fails) while `benAda.blocked`, so Ben's
+  // member drives lack it although `/earlier.json` still lists it.
+  const benAda = { blocked: options.benBlocksAda === true };
+  const benOpen = ben.deps.drives.open.bind(ben.deps.drives);
+  ben.deps.drives.open = async (
+    ...args: Parameters<typeof benOpen>
+  ): ReturnType<typeof benOpen> => {
+    if (benAda.blocked && args[0] === adaKeyBox.hex) return [new Error("not opened yet"), null];
+    return benOpen(...args);
   };
   const phones = [ada, ben, cyPhone];
   await Promise.all(phones.map((each) => each.store.ready()));
@@ -91,7 +101,7 @@ async function benAdminsWithCyBehind() {
   async function close(): Promise<void> {
     await Promise.all(phones.map((each) => each.store.close()));
   }
-  return { ben, cyLogged, lag, handToCy, close };
+  return { ben, benAda, cyLogged, lag, handToCy, close };
 }
 
 describe("a handover to a phone whose copy of an earlier Admin's drive is behind", () => {
@@ -112,7 +122,10 @@ describe("a handover to a phone whose copy of an earlier Admin's drive is behind
     const send = network.sendAnswer.bind(network);
     network.sendAnswer = (...sending: Parameters<typeof send>) => {
       const [conn, answer] = sending;
-      return send(conn, "earlier" in answer ? { ...answer, earlier: undefined } : answer);
+      if (!("earlier" in answer)) return send(conn, answer);
+      const withoutEarlier = { ...answer };
+      delete withoutEarlier.earlier;
+      return send(conn, withoutEarlier);
     };
     await world.handToCy();
     await until({ check: () => world.cyLogged("handover.ready"), timeoutMs: 30_000 });
@@ -132,6 +145,20 @@ describe("a handover to a phone whose copy of an earlier Admin's drive is behind
     await world.handToCy();
     await until({ check: () => world.cyLogged("handover.waiting"), timeoutMs: 30_000 });
     expect(world.cyLogged("handover.ready")).toBe(false);
+    await world.close();
+  }, 120_000);
+});
+
+describe("a handover whose sender has not opened an earlier drive the list names", () => {
+  it("waits for that drive to reach its version, then says ready", async () => {
+    const world = await benAdminsWithCyBehind({ benBlocksAda: true });
+    world.benAda.blocked = false;
+    await world.handToCy();
+    await until({ check: () => world.cyLogged("handover.waiting"), timeoutMs: 30_000 });
+    expect(world.cyLogged("handover.ready")).toBe(false);
+
+    world.lag.behind = false;
+    await until({ check: () => world.cyLogged("handover.ready"), timeoutMs: 30_000 });
     await world.close();
   }, 120_000);
 });

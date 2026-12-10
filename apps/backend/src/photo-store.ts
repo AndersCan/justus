@@ -6181,8 +6181,11 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     handoverSent.set(rt.record.id, JSON.stringify(admin));
     const earlier: Record<string, number> = {};
     for (const entry of parseEarlier(await readText(rt.folderDrive, DRIVE_PATH_EARLIER))) {
+      if (entry.keptVersion !== undefined) continue;
+      // Open it here if this phone has not yet: a listed drive with no version would let the receiver say ready on a behind copy.
+      await loadMemberDrive(rt, entry.key, entry.name);
       const held = rt.memberDrives.get(entry.key);
-      if (entry.keptVersion === undefined && held) earlier[entry.key] = held.version();
+      if (held) earlier[entry.key] = held.version();
     }
     const sent = await tellIdentity(invitePorts, {
       identity: handover.to.identity,
@@ -6244,9 +6247,13 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
         const past =
           rt.memberDrives.get(e.key) ?? (await openDriveWithTopic(e.key, { server: false }));
         const wanted = message.earlier?.[e.key];
+        // The sender sent versions but none for this drive: it has no version to match, so wait.
         if (
-          wanted !== undefined &&
-          !(await driveReaches(past, { arrived: () => Promise.resolve(past.version() >= wanted) }))
+          message.earlier !== undefined &&
+          (wanted === undefined ||
+            !(await driveReaches(past, {
+              arrived: () => Promise.resolve(past.version() >= wanted),
+            })))
         ) {
           return log("handover.waiting", { folder: short(rt.record.id), from: short(sender) });
         }
