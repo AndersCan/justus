@@ -1,0 +1,100 @@
+import { acceptAsCollaborator, acceptAsViewer, declineRequest } from "./answer-request.ts";
+import { describe, expect, it } from "vite-plus/test";
+import {
+  DRIVE_IDENTITY,
+  fakePorts,
+  foundRequest,
+  IDENTITY,
+  KEY,
+  LEARNED,
+} from "../../test/members/fake-ports.ts";
+import { err, ErrorCode, ok } from "@ekrooh/bare/core";
+import { DRIVE_PATH_MEMBERS } from "../membership/join.ts";
+import { PhotoError } from "../photo-error.ts";
+
+describe("declineRequest edges", () => {
+  it("tells the web app without remembering an ask when no invite request matches", async () => {
+    const { world, ports } = await fakePorts();
+    declineRequest(ports, {
+      requesterKey: KEY,
+      askedBy: IDENTITY,
+      found: [],
+    });
+    expect(world.calls).toEqual([
+      "recordAnswer:" + IDENTITY + ":declined",
+      'changed:{"cause":"request"}',
+      "deliverAnswers:" + IDENTITY,
+    ]);
+  });
+});
+
+describe("acceptAsCollaborator edges", () => {
+  it("takes nothing back and reports the write failure when there is no identity", async () => {
+    const { world, ports } = await fakePorts();
+    world.seat = { color: 4 };
+    world.failPutOn = DRIVE_PATH_MEMBERS;
+    const result = await acceptAsCollaborator(ports, {
+      requesterKey: KEY,
+      identity: undefined,
+      learned: undefined,
+      registry: { version: 1, members: {} },
+      found: [foundRequest({ requesterKey: KEY, identity: IDENTITY, viaInvite: false })],
+    });
+    expect(result).toEqual(err(ErrorCode.HOST_ERROR, "Cannot enroll the member: disk full"));
+    expect(world.calls).toEqual(["seatFor:none"]);
+  });
+
+  it("forgets the learned identity without asking the drive for its own", async () => {
+    const { world, ports } = await fakePorts();
+    world.memberDrive = ports.folderDrive;
+    world.driveIdentity = DRIVE_IDENTITY;
+    const result = await acceptAsCollaborator(ports, {
+      requesterKey: KEY,
+      identity: undefined,
+      learned: LEARNED,
+      registry: { version: 1, members: {} },
+      found: [],
+    });
+    expect(result).toEqual(ok({ ok: true }));
+    expect(world.calls).toEqual([
+      "seatFor:none",
+      "loadMemberDrive:" + KEY + ":New member",
+      "forgetFormer:" + LEARNED,
+      'changed:{"cause":"enroll","memberKey":"' + KEY + '"}',
+    ]);
+  });
+});
+
+describe("acceptAsViewer edges", () => {
+  it("takes the recorded answer back and reports the write failure in words", async () => {
+    const { world, ports } = await fakePorts();
+    world.failPutOn = "/viewers.json";
+    const result = await acceptAsViewer(ports, {
+      requesterKey: KEY,
+      identity: IDENTITY,
+      learned: undefined,
+      registry: { version: 1, members: {} },
+      found: [foundRequest({ requesterKey: KEY, identity: IDENTITY, viaInvite: true })],
+    });
+    expect(result).toEqual(err(ErrorCode.HOST_ERROR, "Cannot add the Viewer: disk full"));
+    expect(world.calls.at(-1)).toEqual("undoAnswer:" + IDENTITY);
+  });
+
+  it("refuses with the invite message before the answer is recorded", async () => {
+    const { world, ports } = await fakePorts();
+    const result = await acceptAsViewer(ports, {
+      requesterKey: KEY,
+      identity: undefined,
+      learned: LEARNED,
+      registry: { version: 1, members: {} },
+      found: [],
+    });
+    expect(result).toEqual(
+      err(
+        PhotoError.VIEWER_NEEDS_INVITE,
+        "Only someone who asked through an invite link can join as a Viewer",
+      ),
+    );
+    expect(world.calls).toEqual([]);
+  });
+});

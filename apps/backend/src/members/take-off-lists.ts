@@ -1,0 +1,134 @@
+/**
+ * Taking one person out of an album on the Admin's phone: off the lists, noted
+ * as removed and former, and the album moved to a new key without them.
+ * Whether they may be removed is decided by `remove-member.ts`. Ports only (ADR 0002).
+ */
+import { type EitherResult, PhotoError } from "../photo-error.ts";
+import { err, ErrorCode, ok } from "@ekrooh/bare/core";
+import { addRemovedPerson } from "../albums/removed-people.ts";
+import type { Drive } from "../ports/drive-store.ts";
+import type { MemberChange } from "./answer-request.ts";
+import type { P2pLog } from "../p2p-log.ts";
+import { removeAlbumMember } from "../albums/albums.ts";
+import { removeViewer } from "../membership/viewers.ts";
+import type { ViewersFile } from "../membership/records.ts";
+
+/** What the album knew about a person as they leave: their name and the photos they hold. */
+export type Leaving = { name: string; ids: ReadonlySet<string> };
+
+export interface NoteRemovalOptions {
+  /** Their name on the list that held them. */
+  name: string;
+  /** When they were removed, in ms since epoch. */
+  at: number;
+}
+
+export interface NoteFormerOptions {
+  /** Their identity; undefined when unknown. */
+  identity: string | undefined;
+}
+
+/** What removing one person needs from the album; photo-store fills it per album. */
+export interface RemovePorts {
+  /** The album's own drive: both lists and the removed note are on it. */
+  folderDrive: Drive;
+  log: P2pLog;
+  /** Keeps the Viewers list just written, so the next read sees it. */
+  keepViewers(viewers: ViewersFile["viewers"]): void;
+  /** Marks the album's key move as owed for `key`, saved before anything is written, so a failed move is retried. */
+  markMoveOwed(key: string): void;
+  /** Takes back {@link markMoveOwed}. */
+  clearMoveOwed(key: string): void;
+  /** Their name and held photos, read before they leave; undefined when they hold none. */
+  leaving(key: string): Promise<Leaving | undefined>;
+  /** The identity behind drive key `key`, from who is connected or their drive; undefined when unknown. */
+  identityOf(key: string): Promise<string | undefined>;
+  /** Saves on the album's record that `identity` was removed. */
+  noteRemoval(identity: string, options: NoteRemovalOptions): void;
+  /** Adds the leaver to the album's former list; undefined `leaving` does nothing. */
+  noteFormer(leaving: Leaving | undefined, options: NoteFormerOptions): Promise<void>;
+  /** For the rest of this session a request from `key` is not listed. */
+  denyForSession(key: string): void;
+  /** Moves the album to a new key without `key`; resolves to why it failed, or undefined. */
+  moveAfterRemove(key: string): Promise<string | undefined>;
+  /** Reads the lists again and re-arms the watchers on the members' drives. */
+  refreshMembers(): Promise<void>;
+  changed(change: MemberChange): void;
+}
+
+export interface TakeOffOptions {
+  /** Lowercase hex drive key of the person. */
+  memberKey: string;
+  /** Listed in the Collaborators list. */
+  isMember: boolean;
+  /** Listed in the Viewers list (`viewers`). */
+  isViewer: boolean;
+  /** A key move was already owed for them. */
+  owed: boolean;
+  /** Their name on whichever list holds them; undefined when neither does. */
+  removedName: string | undefined;
+  /** The Viewers list as just read. */
+  viewers: ViewersFile["viewers"];
+}
+
+/** Throws a Collaborator write failure; the album's registry write is not recoverable here. */
+function unsafeThrowWriteFailure(message: string): never {
+  throw new Error(message);
+}
+
+/**
+ * Takes one person off the album's lists, notes them as removed and former,
+ * and moves the album to a new key without them. The first failing step
+ * returns its error; a failed list write clears the owed key move, while a
+ * failed removed note leaves it owed. A Collaborator missing from the registry
+ * is NOT_FOUND; a Collaborator write that fails throws.
+ */
+export async function takeOffLists(
+  ports: RemovePorts,
+  options: TakeOffOptions,
+): Promise<EitherResult<{ ok: boolean }>> {
+  const { memberKey, isMember, isViewer, owed, removedName, viewers } = options;
+  const listed = isMember || isViewer;
+  if (listed) ports.markMoveOwed(memberKey);
+  const leaving = await ports.leaving(memberKey);
+  if (isMember) {
+    const [memberError] = await removeAlbumMember(ports.folderDrive, {
+      memberKey,
+      log: ports.log,
+    });
+    if (memberError) {
+      ports.clearMoveOwed(memberKey);
+      if (memberError.kind === "no-such-member") return err(PhotoError.NOT_FOUND, "No such member");
+      unsafeThrowWriteFailure(memberError.message);
+    }
+  } else if (isViewer) {
+    const [viewerError, written] = await removeViewer(ports.folderDrive, {
+      viewers: { version: 1, viewers },
+      viewerKey: memberKey,
+    });
+    if (viewerError) {
+      ports.clearMoveOwed(memberKey);
+      return err(ErrorCode.HOST_ERROR, `Cannot remove: ${viewerError.message}`);
+    }
+    ports.keepViewers(written.viewers);
+  }
+  const needsNote = listed || owed;
+  if (needsNote) {
+    const [noteError] = await addRemovedPerson(ports.folderDrive, {
+      key: memberKey,
+      log: ports.log,
+    });
+    if (noteError) return err(ErrorCode.HOST_ERROR, `Cannot remove: ${noteError.reason}`);
+    const identity = await ports.identityOf(memberKey);
+    if (identity !== undefined && removedName !== undefined) {
+      ports.noteRemoval(identity, { name: removedName, at: Date.now() });
+    }
+    await ports.noteFormer(leaving, { identity });
+  }
+  ports.denyForSession(memberKey);
+  const moved = await ports.moveAfterRemove(memberKey);
+  if (moved) return err(ErrorCode.HOST_ERROR, `Cannot remove: ${moved}`);
+  await ports.refreshMembers();
+  ports.changed({ cause: "enroll", memberKey });
+  return ok({ ok: true });
+}
