@@ -1,8 +1,3 @@
-import { describe, expect, test } from "vite-plus/test";
-import { EventEmitter } from "node:events";
-import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import {
   applyEdits,
   copyEditsPlugin,
@@ -10,6 +5,11 @@ import {
   type EditsPlugin,
   recordEdit,
 } from "./copy-edits-plugin.ts";
+import { describe, expect, test } from "vite-plus/test";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { EventEmitter } from "node:events";
+import { join } from "node:path";
+import { tmpdir } from "node:os";
 
 const catalogue = { k: { text: "x" } };
 const empty: EditsFile = { version: 1, edits: {} };
@@ -26,8 +26,32 @@ describe("length limit", () => {
   });
 });
 
-/** Drives the plugin's `/__copy-edits` middleware with a request whose body arrives in `chunks`. */
-async function postBody(chunks: Buffer[]): Promise<{ status: number; saved: string }> {
+/** The request the middleware reads: a POST whose body arrives as `data` events. */
+type FakeRequest = EventEmitter & { method: string };
+
+/** The response the middleware writes to; `end` is where the test learns the status. */
+interface FakeResponse {
+  statusCode: number;
+  setHeader: () => void;
+  end: () => void;
+}
+
+/** Vite calls the middleware with (request, response); typed as a tuple so the fake takes one parameter. */
+type MiddlewareHandler = (...args: [FakeRequest, FakeResponse]) => void;
+
+/** The part of Vite's server the plugin touches: its middleware registry and module graph. */
+interface FakeServer {
+  middlewares: { use: (...args: [string, MiddlewareHandler]) => void };
+  moduleGraph: { getModulesByFile: () => undefined; invalidateModule: () => void };
+}
+
+/** Narrows the plugin's `configureServer` hook, which Vite types as a function or an object. */
+function isServerHook(hook: unknown): hook is (server: FakeServer) => void {
+  return typeof hook === "function";
+}
+
+/** Posts `chunks` as the body and returns the status and the edits file left on disk. */
+async function postBody(chunks: Buffer[]): Promise<{ status: number; edits: unknown }> {
   const root = mkdtempSync(join(tmpdir(), "copy-edits-fix-"));
   try {
     const webRoot = join(root, "apps", "web");
@@ -39,30 +63,30 @@ async function postBody(chunks: Buffer[]): Promise<{ status: number; saved: stri
 
     const plugin: EditsPlugin = copyEditsPlugin({ editsFile: undefined });
     plugin.configResolved({ root: webRoot });
-    let handler: ((request: unknown, response: unknown) => void) | undefined;
-    const server = {
+    let handler: MiddlewareHandler | undefined;
+    const server: FakeServer = {
       middlewares: {
-        use: (_path: string, fn: (request: unknown, response: unknown) => void) => {
-          handler = fn;
+        use: (...args) => {
+          handler = args[1];
         },
       },
       moduleGraph: { getModulesByFile: () => undefined, invalidateModule: () => undefined },
     };
-    (plugin.configureServer as unknown as (server: unknown) => void)(server);
+    if (!isServerHook(plugin.configureServer)) throw new Error("no configureServer hook");
+    plugin.configureServer(server);
 
-    const request = new EventEmitter() as EventEmitter & { method: string };
-    request.method = "POST";
-    const answer = await new Promise<{ status: number }>((done) => {
-      const response = {
-        statusCode: 0,
+    const request: FakeRequest = Object.assign(new EventEmitter(), { method: "POST" });
+    const status = await new Promise<number>((done) => {
+      const response: FakeResponse = {
+        statusCode: 200,
         setHeader: () => undefined,
-        end: () => done({ status: response.statusCode }),
+        end: () => done(response.statusCode),
       };
       handler?.(request, response);
       for (const chunk of chunks) request.emit("data", chunk);
       request.emit("end");
     });
-    return { status: answer.status, saved: readFileSync(editsPath, "utf8") };
+    return { status, edits: JSON.parse(readFileSync(editsPath, "utf8")).edits };
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
@@ -74,8 +98,7 @@ describe("POST body decoding", () => {
     const bytes = Buffer.from(JSON.stringify({ ids: ["k"], text: "Café" }), "utf8");
     const splitAt = bytes.indexOf(0xc3) + 1;
     const result = await postBody([bytes.subarray(0, splitAt), bytes.subarray(splitAt)]);
-    expect(result.status).toBe(200);
-    expect(JSON.parse(result.saved).edits.k.new).toBe("Café");
+    expect(result).toEqual({ status: 200, edits: { k: { old: "Cafe", new: "Café" } } });
   });
 });
 
