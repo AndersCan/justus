@@ -110,7 +110,7 @@ check:play-listing`). Edit it
    generated, not committed: `fastlane screenshots` (emulator attached) runs
    `ListingScreenshots` and writes `images/phoneScreenshots/1_album.png`,
    `2_invite.png`, `3_photo.png` and `4_help.png` (gitignored; 1080×1920 RGB, dark status-bar icons, gesture bar hidden; the lane rejects other sizes or alpha). Every release takes and
-   uploads them. Every release that uploads to Play also publishes them to the `store-screenshots` GitHub release, and the website rebuilds from it.
+   uploads them. No workflow publishes them to the `store-screenshots` GitHub release any more; `pnpm site:build` still downloads the copies already there, so upload new ones by hand (`gh release upload store-screenshots <png files> --clobber`) when the listing changes.
 
 ### A6. First upload (manual, required once)
 
@@ -169,10 +169,10 @@ a build. The first bundle must go through the Play Console UI.
 ## Part B: every release
 
 1. **Gate locally.** `vp check`, `vp run -r test`, and `pnpm test:native`
-   (Maestro on the arm64 AVD). The release workflow repeats all three (Maestro
-   on an x86_64 emulator) before uploading, but on the debug APK: release
-   builds differ (no WebView debugging, 15 s handoff deadline instead of 90 s),
-   so step 3 still matters.
+   (Maestro on the arm64 AVD). The release workflow repeats only the check and
+   unit tests before uploading; it runs no Maestro, so the local device run is
+   the only one. Release builds also differ from the debug APK (no WebView
+   debugging, 15 s handoff deadline instead of 90 s), so step 3 still matters.
 2. **Build and upload:** run `pnpm bumpy version` (folds the bump files into
    `apps/android/CHANGELOG.md` and sets the version), merge that, then push tag `vX.Y.Z`, or run the workflow with
    `version_name`. CI runs `fastlane internal`, which:

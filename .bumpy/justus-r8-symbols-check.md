@@ -2,4 +2,4 @@
 "@justus/android": patch
 ---
 
-[user]: Crash reports from new releases keep readable class and method names.
+The Android build lane fails when the release bundle lacks arm64-v8a native debug symbols or a non-empty R8 `mapping.txt`.
