@@ -507,13 +507,12 @@ test("a photo the Admin deletes while Ben's phone is off leaves his phone when i
       }),
       "Ben off · Ada's toast is in the status line",
     ).toHaveCount(1);
-    // 30 s: the delete goes out when the toast's Undo window closes; leaving the page before then takes it back.
-    await expect
-      .poll(stillToDropOnAda, {
-        message: "Ben off · the delete goes out after the Undo window",
-        timeout: 30_000,
-      })
-      .toEqual([goneId]);
+    // 20 s: the delete goes out when the toast's Undo window closes; leaving the page sooner takes it back.
+    await expect(
+      a.locator("[data-toast-host][role=status] .justus-toast", {
+        hasText: words("lightbox.will_see_it_when_connected", { list: "Ben" }),
+      }),
+    ).toHaveCount(0, { timeout: 20_000 });
     // Back to Away trip: the still-to-drop line is on its page.
     await a.goto(albumA);
     // 20 s: the album list reloads after the page loads.
