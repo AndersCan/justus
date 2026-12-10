@@ -5,6 +5,8 @@ import { inspectFile } from "@mantaq/inspect";
 import { join } from "node:path";
 import { mountViewer } from "@mantaq/viz/viewer";
 import { readFileSync } from "node:fs";
+import { joinRequestMachine } from "../apps/web/src/machines/sharing/join-request-machine.ts";
+import { contextKeyDiff, frame, screensCovered } from "./join-screens-lib.ts";
 
 const root = join(import.meta.dirname, "..");
 const manifest: Record<string, string[]> = JSON.parse(
@@ -12,7 +14,6 @@ const manifest: Record<string, string[]> = JSON.parse(
 );
 const machineFiles = [...new Set(Object.values(manifest).flat())];
 const joinFile = "apps/web/src/machines/sharing/join-request-machine.ts";
-const frame = { width: 632, height: 464 };
 const barScreens = 15.5;
 /** The viewer sizes rem and em at 16px; happy-dom does not run that CSS. */
 const pixelsPerRem = 16;
@@ -28,21 +29,6 @@ function positiveAttr(options: PositiveAttr): number {
   const number = Number(raw);
   if (!(number > 0)) throw new Error(`svg ${options.name} is not a positive number: ${raw}`);
   return number;
-}
-
-/** Screens the drawing covers: its `clamp(floor, 100%, cap)` width against the frame, at its aspect ratio. */
-function screensOf(svg: SVGSVGElement): number {
-  const style = svg.getAttribute("style") ?? "";
-  /** The px value of a `--name: <n>rem|em` custom property in the drawing's style. */
-  function lengthIn(name: string): number {
-    const match = new RegExp(`--${name}:\\s*([\\d.]+)(rem|em)`).exec(style);
-    if (match === null) throw new Error(`no --${name} in the drawing's style`);
-    return Number(match[1]) * pixelsPerRem;
-  }
-  const width = Math.max(lengthIn("graph-floor"), Math.min(frame.width, lengthIn("graph-cap")));
-  const height =
-    (width * positiveAttr({ svg, name: "height" })) / positiveAttr({ svg, name: "width" });
-  return Math.round(((width * height) / (frame.width * frame.height)) * 100) / 100;
 }
 
 /** Mounts one machine in a frame-sized host and returns the graph `<svg>` the viewer draws. */
@@ -75,7 +61,14 @@ test("join is drawn within 15.5 screens", async () => {
   expect(machines).toHaveLength(1);
   const [machine] = machines;
   if (machine === undefined) throw new Error(`${joinFile}: no machine`);
-  expect(screensOf(drawnSvg(machine)), `${machine.id}: screens`).toBeLessThanOrEqual(barScreens);
+  const svg = drawnSvg(machine);
+  const screens = screensCovered({
+    style: svg.getAttribute("style") ?? "",
+    svgWidth: positiveAttr({ svg, name: "width" }),
+    svgHeight: positiveAttr({ svg, name: "height" }),
+    pixelsPerRem,
+  });
+  expect(screens, `${machine.id}: screens ${screens.toFixed(2)}`).toBeLessThanOrEqual(barScreens);
 }, 120_000);
 
 test("join's Context lists error and asks, and no page", async () => {
@@ -88,7 +81,9 @@ test("join's Context lists error and asks, and no page", async () => {
   const context = host.querySelector<HTMLElement>('[data-tab-panel="context"]');
   if (context === null) throw new Error(`${machine.id}: no Context tab`);
   const names = [...context.querySelectorAll<HTMLElement>("[data-context-key]")].map(
-    (row) => row.dataset.contextKey,
+    (row) => row.dataset.contextKey ?? "",
   );
   expect(names).toEqual(["error", "asks"]);
+  const runtime = joinRequestMachine.create().snapshot().context;
+  expect(contextKeyDiff(runtime, names)).toEqual({ missing: [], extra: [] });
 }, 120_000);
