@@ -23,9 +23,6 @@
  *   pnpm test:e2e-p2p e2e/p2p/handover.spec.ts
  */
 // @ts-nocheck: the hub fixtures are untyped .mjs
-import { copyText } from "../copy.js";
-import { expect, test } from "../hub/fixtures.mjs";
-import { pngOf, runColour } from "../add-photos.js";
 import {
   askToJoin,
   closePhoto,
@@ -35,9 +32,13 @@ import {
   pausePhone,
   restartPhone,
   resumeAll,
+  setName,
   skipIntro,
   words,
 } from "./steps";
+import { expect, test } from "../hub/fixtures.mjs";
+import { pngOf, runColour } from "../add-photos.js";
+import { copyText } from "../copy.js";
 
 const NAMES = ["Ada", "Ben", "Cy", "Dee"];
 const PHOTOS = ["handover-ada.png", "handover-ada-2.png"];
@@ -52,20 +53,6 @@ async function expectLoaded(page, name) {
     .toBeGreaterThan(0);
 }
 const before = [];
-
-async function setName(page, name) {
-  await page.goto("/settings");
-  const field = page.getByRole("textbox", { name: copyText("settings.your_name"), exact: true });
-  // The saved name loads after the page: filled before it arrives, the field reads "CyCy".
-  await expect(field).not.toHaveValue("");
-  const was = await field.inputValue();
-  // A phone named by an earlier run (--repeat-each) keeps its name; filling it again appends.
-  if (was === name) return was;
-  await field.fill(name);
-  await page.getByRole("button", { name: copyText("settings.save"), exact: true }).click();
-  await expect(field).toHaveValue(name);
-  return was;
-}
 
 async function leaveAlbum(page, album, instance) {
   // A run that failed before Cy got in has nothing to leave. Ask the backend: a page that has not loaded shows no albums either.

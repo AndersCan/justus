@@ -3,25 +3,11 @@
  * Cy's ask names the link as its row does; he ends it there.
  */
 // @ts-nocheck: the hub fixtures are untyped .mjs
-import { copyText } from "../copy.js";
-import { askToJoin, copyInviteLink, createAlbum, skipIntro, words } from "./steps";
+import { askToJoin, copyInviteLink, createAlbum, setName, skipIntro, words } from "./steps";
 import { expect, test } from "../hub/fixtures.mjs";
+import { copyText } from "../copy.js";
 
 const NAMES = ["Ada", "Ben", "Cy"];
-
-async function setName(page, name) {
-  await page.goto("/settings");
-  const field = page.getByRole("textbox", { name: copyText("settings.your_name"), exact: true });
-  // The saved name loads after the page: filled before it arrives, the field reads "CyCy".
-  await expect(field).not.toHaveValue("");
-  const was = await field.inputValue();
-  // A phone named by an earlier run (--repeat-each) keeps its name; filling it again appends.
-  if (was === name) return was;
-  await field.fill(name);
-  await page.getByRole("button", { name: copyText("settings.save"), exact: true }).click();
-  await expect(field).toHaveValue(name);
-  return was;
-}
 
 async function openInvite(page, album) {
   await page.goto("/sharing");

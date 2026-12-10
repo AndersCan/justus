@@ -6,30 +6,23 @@
  *   pnpm test:e2e-p2p e2e/p2p/photo-wait.spec.ts
  */
 // @ts-nocheck: the hub fixtures are untyped .mjs
-import { copyText } from "../copy.js";
-import { expect, test } from "../hub/fixtures.mjs";
-import { pngOf, runColour } from "../add-photos.js";
 import {
   askToJoin,
   copyInviteLink,
   createAlbum,
   pausePhone,
   resumeAll,
+  setName,
   skipIntro,
   words,
 } from "./steps";
+import { expect, test } from "../hub/fixtures.mjs";
+import { pngOf, runColour } from "../add-photos.js";
+import { copyText } from "../copy.js";
 
 const ALBUM = "Wait trip";
 
 test.afterEach(() => resumeAll());
-
-async function setName(page, name) {
-  await page.goto("/settings");
-  const field = page.getByRole("textbox", { name: copyText("settings.your_name"), exact: true });
-  await field.fill(name);
-  await page.getByRole("button", { name: copyText("settings.save"), exact: true }).click();
-  await expect(field).toHaveValue(name);
-}
 
 test("Ada's waiting line appears while Ben's phone is paused and goes without a tap from Ben", async ({
   instancePages,
