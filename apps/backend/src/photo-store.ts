@@ -69,6 +69,7 @@ import { STATE_VERSION, stateVersionOf } from "./versions";
 import {
   putAwayEntry,
   type PutAwayAsks,
+  fitPutAwayAsks,
   readAddAsk,
   readPutAwayAsks,
   removeAddAsk,
@@ -6089,8 +6090,8 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     const isWaiting = viewerAddAsks.get(key) === askedAt;
     if (!isWaiting) return err(PhotoError.ASK_GONE, "That ask is no longer waiting");
     if (rt.record.putAwayAsks?.[key] === askedAt) return ok({ ok: true });
-    // A new ask always has a newer `askedAt`, so entries for old asks never match and need no pruning.
-    const next: PutAwayAsks = { ...rt.record.putAwayAsks, [key]: askedAt };
+    // The file holds only the asks that fit its read cap; the oldest are dropped. Same set as the file, so memory matches it.
+    const next: PutAwayAsks = fitPutAwayAsks({ ...rt.record.putAwayAsks, [key]: askedAt });
     const [failed] = await writePutAwayAsks(rt.selfDrive, next);
     if (failed) return err(ErrorCode.HOST_ERROR, `Cannot put the ask away: ${failed.reason}`);
     for (const target of [rt.record, state.folders.find((f) => f.id === folderId)]) {
