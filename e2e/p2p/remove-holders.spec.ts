@@ -158,7 +158,14 @@ test("Ada reads her Remove sheet, removes Ben, and his photo leaves her album an
     .getByRole("button", { name: copyText("album.remove_2"), exact: true })
     .click();
   // 60 s: the removal is recorded on Ada's phone.
-  await expect(a.getByText(`is no longer in ${ALBUM}`), "remove · Ada").toBeVisible({
+  // Ben's phone may or may not be connected at this moment; either line says he is out.
+  const removedLine = { name: "Ben", album: ALBUM };
+  await expect(
+    a
+      .getByText(copyText("album.no_longer_in_phone_on", removedLine))
+      .or(a.getByText(copyText("album.no_longer_in_phone_off", removedLine))),
+    "remove · Ada",
+  ).toBeVisible({
     timeout: 60_000,
   });
   await a.getByRole("link", { name: copyText("album.see_photos_in_this_album") }).click();
