@@ -657,11 +657,12 @@ export const joinRequestMachine = machine("joinRequest", {
           /** Off: the link is refused before any question. Anything else: today's question. */
           .on(linkChecked, {
             to: [linkTurnedOffByAdmin, decidingToAsk],
-            handler: (e, { actor }) => {
+            handler: (e, { actor, context }) => {
               const invite = actor.snapshot().payload as JoinScreen;
-              return e.payload.turnedOff
-                ? { state: linkTurnedOffByAdmin.create(invite) }
-                : { state: decidingToAsk.create(invite) };
+              if (e.payload.turnedOff) return { state: linkTurnedOffByAdmin.create(invite) };
+              // An unreadable link opened during the check set an error the check screen never shows.
+              setError(context, "");
+              return { state: decidingToAsk.create(invite) };
             },
           });
         m.state(checkingPastedLink)
@@ -987,6 +988,7 @@ export const joinRequestMachine = machine("joinRequest", {
   },
 });
 
+/** The stored ask keeps the link end, so a later Ask again from the declined screen sends it too. */
 function askOf(invite: JoinInvite, askedAt: number): AskSummary {
   return {
     code: invite.code,
@@ -995,6 +997,7 @@ function askOf(invite: JoinInvite, askedAt: number): AskSummary {
     ownerName: "",
     askedAt,
     status: "waiting",
+    ...(invite.expiresAt === undefined ? {} : { linkEnd: invite.expiresAt }),
   };
 }
 
