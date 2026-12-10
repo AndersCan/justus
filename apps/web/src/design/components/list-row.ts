@@ -31,7 +31,7 @@ const tones: Record<ListRowTone, string> = { neutral: "text-muted", warning: "fo
 
 function target(props: ListRowProps, look: { classes: string; content: TemplateResult }): TemplateResult {
   const label = props.label ?? nothing
-  if (props.href !== undefined) return html`<a href=${props.href} class="${look.classes} ${focus}" aria-label=${label}>${look.content}</a>`
+  if (props.href !== undefined && props.href !== "") return html`<a href=${props.href} class="${look.classes} ${focus}" aria-label=${label}>${look.content}</a>`
   if (props.onClick === undefined) return html`<div class=${look.classes}>${look.content}</div>`
   return html`<button
     type="button"
@@ -43,10 +43,11 @@ function target(props: ListRowProps, look: { classes: string; content: TemplateR
 }
 
 export function listRow(props: ListRowProps): TemplateResult {
-  const text = html`<span class="block truncate text-lg font-medium">${props.title}</span><span class="mt-0.5 block text-xs ${tones[props.tone ?? "neutral"]}">${props.subtitle}</span>`
+  const text = html`<span class="block truncate text-lg font-medium">${props.title}</span><span class="mt-0.5 block break-words text-xs ${tones[props.tone ?? "neutral"]}">${props.subtitle}</span>`
   const chevron = props.chevron === true ? html`<span class="shrink-0 text-muted" aria-hidden="true">›</span>` : nothing
   if (props.trailing === undefined) return target(props, { classes: row, content: html`<span class="min-w-0 flex-1">${text}</span>${chevron}` })
-  return html`<div class=${row}>${target(props, { classes: "min-w-0 flex-1 text-left", content: text })}${props.trailing}${chevron}</div>`
+  // The text keeps at least 10rem; past that the trailing controls wrap below it, at the row's end.
+  return html`<div class="${row} flex-wrap">${target(props, { classes: "min-w-40 flex-1 text-left", content: text })}<span class="ml-auto">${props.trailing}</span>${chevron}</div>`
 }
 
 export const variants = { tone: Object.keys(tones) as ListRowTone[] }
@@ -59,4 +60,6 @@ export const examples: Example[] = [
   { label: "chevron", render: () => listRow({ ...sample, chevron: true }) },
   { label: "link · trailing · chevron", render: () => listRow({ ...sample, trailing: open, chevron: true }) },
   { label: "long title · trailing", render: () => listRow({ ...sample, title: "Grandma's eightieth birthday weekend in Lofoten", trailing: open }) },
+  { label: "onClick", render: () => listRow({ title: sample.title, subtitle: sample.subtitle, onClick: () => {} }) },
+  { label: "no target", render: () => listRow({ title: sample.title, subtitle: sample.subtitle }) },
 ]
