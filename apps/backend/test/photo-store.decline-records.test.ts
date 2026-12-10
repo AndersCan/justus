@@ -1,16 +1,15 @@
 /**
  * The saved No a joiner gets (`declines`, `declinedAsks`) and the "asked again"
  * mark (`declinedEarlier`) must follow the ask they belong to: a rolled-back
- * Accept gives the No back, a re-ask marks only through the link it was declined
- * on, and a re-filed ask that was never answered does not read as declined.
+ * Accept gives the No back, and a re-ask marks only through the link it was declined
+ * on.
  */
 import { describe, it, expect } from "vite-plus/test";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { createPhotoStore } from "../src/photo-store.ts";
 import type { Drive } from "../src/ports/drive-store.ts";
-import type { PeerEvent, PeerNetwork } from "../src/ports/peer-network.ts";
-import { createFakeHub, createFakePeerNetwork, type FakeHub } from "./fakes/fake-world.ts";
+import { createFakeHub, type FakeHub } from "./fakes/fake-world.ts";
 import { fakeStoreDeps, peerPhone, type FakeStoreDeps } from "./fakes/fake-store-deps.ts";
 import { makeTmpDir } from "./tmp-dirs.ts";
 
@@ -125,6 +124,39 @@ describe("a rolled-back Accept gives back the earlier No", () => {
     expect(saved.answers ?? {}).toEqual({});
     expect(saved.declines).toEqual(declines);
     await s.close();
+  });
+
+  it("#1103: a Viewer whose seat cannot be written gets the earlier No back", async () => {
+    const scene = await scenario();
+    await scene.joiner.store.ask({ code: scene.invite.code, owner: scene.owner });
+    await connect(scene);
+    const first = (await scene.admin.store.requests()).requests;
+    await scene.admin.store.respond(scene.folderId, first[0].requesterKey, false);
+    const dir = scene.admin.deps.storageDir;
+    const { declines, declinedAsks } = savedFolder(dir);
+    expect(declines).toBeDefined();
+    expect(declinedAsks).toBeDefined();
+
+    await bumpAsk(scene);
+    const again = (await scene.admin.store.requests()).requests;
+    const albumDrive = await albumDriveOf(scene);
+    const put = albumDrive.put.bind(albumDrive);
+    albumDrive.put = (path: string, data: Buffer) =>
+      path === "/viewers.json" ? Promise.reject(new Error("disk full")) : put(path, data);
+    const failed = await scene.admin.store.respond(
+      scene.folderId,
+      again[0].requesterKey,
+      true,
+      "reader",
+    );
+    albumDrive.put = put;
+    expect(failed[0]?.message).toContain("disk full");
+
+    const saved = savedFolder(dir);
+    expect(saved.answers ?? {}).toEqual({});
+    expect(saved.declines).toEqual(declines);
+    expect(saved.declinedAsks).toEqual(declinedAsks);
+    await scene.close();
   });
 });
 
