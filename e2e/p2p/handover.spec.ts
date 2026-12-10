@@ -567,7 +567,9 @@ async function expectRowPhotos(page, album, step, phone, name, text) {
   await page
     .getByRole("link", { name: copyText("albums.invite_members_of", { name: album }) })
     .click();
-  const row = page.locator("li[data-member-key]").filter({ hasText: name });
+  const row = page
+    .locator("li[data-member-key]")
+    .filter({ has: page.getByText(new RegExp(`^${name}\\b`)) });
   await expect(
     row.locator("[data-member-photos]"),
     `${step} · ${phone}'s phone: ${name}'s row`,
@@ -786,7 +788,10 @@ async function handTo(page, instance, album, name) {
     .getByRole("link", { name: copyText("albums.invite_members_of", { name: album }) })
     .click();
   const { pathname } = new URL(page.url());
-  const row = page.locator("li[data-member-key]").filter({ hasText: name });
+  // Name at the start of the row text (a "(you)" suffix is allowed); a bare substring also hits other rows.
+  const row = page
+    .locator("li[data-member-key]")
+    .filter({ has: page.getByText(new RegExp(`^${name}\\b`)) });
   await expect(row.getByText(words("member.role_collaborator"))).toBeVisible({ timeout: 60_000 });
   await row
     .getByRole("button", { name: words("album.hand_over_to", { album, name }), exact: true })
