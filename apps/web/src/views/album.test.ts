@@ -757,7 +757,7 @@ describe("album join requests", () => {
     expect(rowA.textContent).not.toContain("Not your friend");
     expect(rowB.textContent).toContain("typed a friend's name.");
     expect(rowB.textContent).not.toContain("Then it's");
-    expect(rowA.textContent).toContain("Then it's Dad");
+    expect(rowA.textContent).toContain("Check the words match on Dad's phone.");
     expect(host.textContent).not.toContain("Not sure who it is?");
     expect(button(host, "Accept all 1, can only look")).toBeUndefined();
     expect(
