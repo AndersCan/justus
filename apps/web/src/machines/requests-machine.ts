@@ -154,6 +154,8 @@ type RequestsContext = {
   members: { folderId: string; keys: string[] } | null;
   /** The accepted person has been on that list since Accept; only then can leaving it take the card away. */
   acceptedListed: boolean;
+  /** Member lists of that album, in a row since Accept, that did not name the accepted person. */
+  unlistedLists: number;
   /** The Nos this phone sent in the last 7 days, as the last load returned them; the album page names them. */
   declined: DeclinedAsk[];
   /** A reload was asked for while one was under way or an answer was being sent: another load follows. */
@@ -170,6 +172,7 @@ const initialContext: RequestsContext = {
   accepted: null,
   members: null,
   acceptedListed: false,
+  unlistedLists: 0,
   declined: [],
   reloadAsked: false,
 };
@@ -351,7 +354,12 @@ export const requestsMachine = machine("requests", {
               handler: (_e, opts) => {
                 const ctx = opts.context.get();
                 if (ctx.accepted === null) return {};
-                opts.context.set({ ...ctx, accepted: null, acceptedListed: false });
+                opts.context.set({
+                  ...ctx,
+                  accepted: null,
+                  acceptedListed: false,
+                  unlistedLists: 0,
+                });
                 return {};
               },
             })
@@ -397,11 +405,20 @@ export const requestsMachine = machine("requests", {
                 const members = { folderId, keys: keys.map((key) => key.toLowerCase()) };
                 const card = ctx.accepted?.folderId === folderId ? ctx.accepted : null;
                 const acceptedListed = card ? listedIn(members, card) : ctx.acceptedListed;
-                const gone = ctx.acceptedListed && !acceptedListed ? card : null;
+                // A person never seen on the list is taken to have left after two lists in a row
+                // without them; one list may still be ahead of their join.
+                const unlistedLists = card
+                  ? acceptedListed
+                    ? 0
+                    : ctx.unlistedLists + 1
+                  : ctx.unlistedLists;
+                const left = ctx.acceptedListed && !acceptedListed;
+                const gone = card && (left || unlistedLists >= 2) ? card : null;
                 opts.context.set({
                   ...ctx,
                   members,
                   acceptedListed,
+                  unlistedLists: gone ? 0 : unlistedLists,
                   accepted: gone ? null : ctx.accepted,
                 });
                 if (!gone) return {};
@@ -659,6 +676,7 @@ export const requestsMachine = machine("requests", {
                 // A status that already lists them can arrive before the answer does.
                 acceptedListed:
                   pending?.approve && request ? listedIn(ctx.members, request) : ctx.acceptedListed,
+                unlistedLists: pending?.approve && request ? 0 : ctx.unlistedLists,
                 reloadAsked: false,
               });
               const following = ctx.reloadAsked ? loadingRequests : showingRequests;
