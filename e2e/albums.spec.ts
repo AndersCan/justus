@@ -65,9 +65,12 @@ test("a new album made in Sharing opens its invite page; All shows every photo; 
   await expect(page).toHaveURL(/\/albums\/[^/]+$/, { timeout: 20_000 });
   await expect(page.getByRole("heading", { name: "Trip 2026" })).toBeVisible({ timeout: 20_000 });
   await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
-  await page
-    .getByRole("button", { name: /^(Send invite link|Copy invite link|Make a new link)$/ })
-    .click();
+  const inviteButtons = [
+    copyText("invite.send_invite_link"),
+    copyText("invite.copy_invite_link"),
+    copyText("invite.make_a_new_link"),
+  ].join("|");
+  await page.getByRole("button", { name: new RegExp(`^(${inviteButtons})$`) }).click();
   await expect(page.locator('[data-copy-id="invite.copied_works_until"]')).toBeVisible();
   expect(await page.evaluate(() => navigator.clipboard.readText())).toMatch(
     /^https:\/\/anderscan\.github\.io\/justus\/join\/#i=/,

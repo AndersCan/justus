@@ -48,7 +48,13 @@ test("Back from the invite page shows Sharing after Ben adds photos", async ({
 
   await a.goto("/albums");
   // Start an album while Photos has no albums, New album once it has one (repeat runs share the instance)
-  await a.getByRole("button", { name: /^(Start an album|New album)$/ }).click();
+  await a
+    .getByRole("button", {
+      name: new RegExp(
+        `^(${[copyText("gallery.start_an_album"), copyText("albums.new_album")].join("|")})$`,
+      ),
+    })
+    .click();
   const sheet = a.getByRole("dialog", { name: copyText("gallery.start_an_album") });
   await sheet.getByLabel(copyText("albums.album_name")).fill(album);
   await sheet.getByRole("button", { name: copyText("albums.create_album") }).click();

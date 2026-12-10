@@ -96,7 +96,13 @@ async function copyInviteLink(a) {
     .first()
     .click();
   await a.evaluate(() => navigator.clipboard.writeText(""));
-  await a.getByRole("button", { name: /^(Copy invite link|Copy link|Make a new link)$/ }).click();
+  await a
+    .getByRole("button", {
+      name: new RegExp(
+        `^(${[copyText("invite.copy_invite_link"), copyText("invite.copy_link"), copyText("invite.make_a_new_link")].join("|")})$`,
+      ),
+    })
+    .click();
   await expect
     .poll(() => a.evaluate(() => navigator.clipboard.readText()))
     .toMatch(/^https:\/\/anderscan\.github\.io\/justus\/join\/#i=/);
@@ -628,7 +634,13 @@ test("Back trip: A removes B while C waits on the same link; C is told the link 
   );
 
   await a.evaluate(() => navigator.clipboard.writeText(""));
-  await a.getByRole("button", { name: /^(Copy invite link|Copy link|Make a new link)$/ }).click();
+  await a
+    .getByRole("button", {
+      name: new RegExp(
+        `^(${[copyText("invite.copy_invite_link"), copyText("invite.copy_link"), copyText("invite.make_a_new_link")].join("|")})$`,
+      ),
+    })
+    .click();
   await expect
     .poll(() => a.evaluate(() => navigator.clipboard.readText()))
     .toMatch(/^https:\/\/anderscan\.github\.io\/justus\/join\/#i=/);
@@ -887,9 +899,15 @@ test("B asks by link, A turns off the links: B is told the link no longer works 
   ).toHaveCount(0);
 
   await a.evaluate(() => navigator.clipboard.writeText(""));
-  await a.getByRole("button", { name: /^(Send invite link|Copy invite link)$/ }).click({
-    timeout: 20_000,
-  });
+  await a
+    .getByRole("button", {
+      name: new RegExp(
+        `^(${[copyText("invite.send_invite_link"), copyText("invite.copy_invite_link")].join("|")})$`,
+      ),
+    })
+    .click({
+      timeout: 20_000,
+    });
   await expect
     .poll(() => a.evaluate(() => navigator.clipboard.readText()))
     .toMatch(/^https:\/\/anderscan\.github\.io\/justus\/join\/#i=/);
