@@ -62,8 +62,19 @@ intent, an update keeping data, and the iOS share sheet. Run `first-run.yaml` on
 
 - `flows/first-run.yaml`: boot, native photo picker. Run on the release build.
 - `flows/share-in.yaml`: Android share intent into an album.
-- `walk/update-opens.yaml`: an update keeps the data. Install the previous release first with
-  `adb install -r`, then this build over it, then run the flow. Not wired into the script.
+- `walk/update-opens.yaml`: an update keeps the data. Not wired into the script. The flow never
+  creates its data, so set it up on the previous release first:
+  1. Install the previous release: `adb -s <serial> install <previous.apk>`. Finish onboarding
+     and create an album named `Walk` (Start sharing → Album name).
+  2. Put the photo on the phone and make the media store list it:
+     `adb -s <serial> push e2e/fixtures/share-in/share-a.jpg /sdcard/Download/justus-share-a.jpg`, then
+     `adb -s <serial> shell content call --uri content://media/external/file --method scan_volume --arg external_primary`.
+  3. In `Walk`, tap `Add photos to Walk` and pick `justus-share-a.jpg` in the system picker. The
+     tile `View justus-share-a.jpg` shows.
+  4. Install this build over it: `adb -s <serial> install -r <this-build.apk>`.
+  5. Run the flow, with the copy words from `apps/web/src/copy/en.json` (`app.sharing`,
+     `album.see_photos_in_this_album`, and `gallery.view` with the photo's file name):
+     `maestro --device <serial> test -e SHARING=Sharing -e ALBUM=Walk -e "SEE_PHOTOS=See photos in this album" -e "TILE=View justus-share-a.jpg" .maestro/walk/update-opens.yaml`
 - `ios/ipad-share.yaml`: iOS share sheet on an iPad Simulator, not a real device
   (`node scripts/maestro-ios.mjs --ipad`). `node scripts/maestro-ios.mjs` runs iOS first-run, also
   on a Simulator.
