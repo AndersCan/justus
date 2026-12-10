@@ -5544,17 +5544,11 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     trail: ReturnType<typeof answerTrail>,
   ) {
     const persisted = state.folders.find((f) => f.id === rt.record.id);
-    // A No or hold filed while the Accept was in flight is newer than the trail: keep it.
     for (const record of persisted ? [rt.record, persisted] : [rt.record]) {
-      if (trail.decline && !record.declines?.[identity]) {
-        record.declines = { ...record.declines, [identity]: trail.decline };
-      }
-      if (trail.declinedAsk !== undefined && record.declinedAsks?.[identity] === undefined) {
+      if (trail.decline) record.declines = { ...record.declines, [identity]: trail.decline };
+      if (trail.declinedAsk !== undefined)
         record.declinedAsks = { ...record.declinedAsks, [identity]: trail.declinedAsk };
-      }
-      if (trail.held && !record.heldAsks?.[identity]) {
-        record.heldAsks = { ...record.heldAsks, [identity]: trail.held };
-      }
+      if (trail.held) record.heldAsks = { ...record.heldAsks, [identity]: trail.held };
     }
     saveState();
   }
