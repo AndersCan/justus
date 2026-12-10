@@ -12,6 +12,7 @@ import {
   mkdirSync,
   readdirSync,
   readFileSync,
+  rmSync,
   statSync,
   writeFileSync,
 } from "node:fs";
@@ -30,6 +31,7 @@ const app = path.join(derived, "Build/Products/Debug-iphonesimulator/Justus.app"
 const out = path.join(root, ".maestro/out");
 const bundleId = "no.cankode.justus";
 const inviteDeviceName = "Justus invite walk";
+const inviteUdidFile = path.join(out, "invite-simulator.udid");
 const driverId = "dev.mobile.maestro-driver-iosUITests.xctrunner";
 const startedAt = Date.now();
 
@@ -46,11 +48,6 @@ function capture(command, args) {
   return spawnSync(command, args, { cwd: root, encoding: "utf8" });
 }
 
-function allSimulators() {
-  const list = JSON.parse(capture("xcrun", ["simctl", "list", "devices", "-j"]).stdout);
-  return Object.values(list.devices).flat();
-}
-
 function removeSimulator(udid) {
   run("xcrun", ["simctl", "shutdown", udid]);
   run("xcrun", ["simctl", "delete", udid]);
@@ -58,11 +55,15 @@ function removeSimulator(udid) {
 
 /**
  * --invite erases its Simulator, so it gets a fresh one this script owns: the chosen device may
- * hold another app's data. A stale one from an earlier run goes first; the exit handler removes it.
+ * hold another app's data. Ownership is the UDID recorded in inviteUdidFile, not the name: a
+ * user's own Simulator may share it. A UDID left by an earlier killed run goes first; the exit
+ * handler removes this run's.
  */
 function createInviteSimulator(picked) {
-  for (const stale of allSimulators()) {
-    if (stale.name === inviteDeviceName) removeSimulator(stale.udid);
+  if (existsSync(inviteUdidFile)) {
+    const stale = readFileSync(inviteUdidFile, "utf8").trim();
+    if (stale) removeSimulator(stale);
+    rmSync(inviteUdidFile, { force: true });
   }
   const created = capture("xcrun", [
     "simctl",
@@ -73,7 +74,12 @@ function createInviteSimulator(picked) {
   ]);
   if (created.status !== 0) fail(`could not create the invite Simulator: ${created.stderr}`);
   const udid = created.stdout.trim();
-  process.on("exit", () => removeSimulator(udid));
+  mkdirSync(out, { recursive: true });
+  writeFileSync(inviteUdidFile, udid);
+  process.on("exit", () => {
+    removeSimulator(udid);
+    rmSync(inviteUdidFile, { force: true });
+  });
   return { udid, name: inviteDeviceName };
 }
 
