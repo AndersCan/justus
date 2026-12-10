@@ -4,6 +4,7 @@
 // .maestro/ios/invite-page.yaml (Safari, the invite page, then the app). Builds the Debug app, boots the
 // first available Simulator, installs, and runs Maestro.
 // Manual run only (no CI job). --invite is the only check of the iOS Open in Justus handoff.
+import { chooseSimulator, flowFor, pageFile } from "./maestro-ios-lib.mjs";
 import { spawn, spawnSync } from "node:child_process";
 import {
   cpSync,
@@ -23,15 +24,12 @@ import { fileURLToPath } from "node:url";
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const ipad = process.argv.includes("--ipad");
 const invite = process.argv.includes("--invite");
-const flow = ipad
-  ? ".maestro/ios/ipad-share.yaml"
-  : invite
-    ? ".maestro/ios/invite-page.yaml"
-    : ".maestro/flows/first-run.yaml";
+const flow = flowFor({ ipad, invite });
 const derived = path.join(root, "apps/ios/build/dd");
 const app = path.join(derived, "Build/Products/Debug-iphonesimulator/Justus.app");
 const out = path.join(root, ".maestro/out");
 const bundleId = "no.cankode.justus";
+const inviteDeviceName = "Justus invite walk";
 const driverId = "dev.mobile.maestro-driver-iosUITests.xctrunner";
 const startedAt = Date.now();
 
@@ -52,31 +50,44 @@ if (capture("which", ["maestro"]).status !== 0) {
   fail("maestro not on PATH: install Maestro 2.12.1");
 }
 
-// The newest iOS runtime's first available iPhone (or iPad with --ipad), an already booted one
-// first. iPhone SE models have Touch ID, not Face ID.
-function pickSimulator() {
-  const list = JSON.parse(
-    capture("xcrun", ["simctl", "list", "devices", "available", "-j"]).stdout,
-  );
-  const runtimes = Object.keys(list.devices)
-    .filter((name) => name.includes("SimRuntime.iOS-"))
-    .sort((a, b) => b.localeCompare(a, undefined, { numeric: true }));
-  for (const runtime of runtimes) {
-    const matches = list.devices[runtime].filter((device) =>
-      ipad
-        ? device.name.startsWith("iPad")
-        : device.name.startsWith("iPhone") && !device.name.includes("SE"),
-    );
-    const booted = matches.find((device) => device.state === "Booted");
-    const chosen = booted ?? matches[0];
-    if (chosen) return chosen;
-  }
-  return null;
+function allSimulators() {
+  const list = JSON.parse(capture("xcrun", ["simctl", "list", "devices", "-j"]).stdout);
+  return Object.values(list.devices).flat();
 }
 
-const device = pickSimulator();
-if (!device) fail(`no ${ipad ? "iPad" : "iPhone"} Simulator: install an iOS runtime`);
-const { udid, name } = device;
+function removeSimulator(udid) {
+  run("xcrun", ["simctl", "shutdown", udid]);
+  run("xcrun", ["simctl", "delete", udid]);
+}
+
+/**
+ * --invite erases its Simulator, so it gets a fresh one this script owns: the chosen device may
+ * hold another app's data. A stale one from an earlier run goes first; the exit handler removes it.
+ */
+function createInviteSimulator(picked) {
+  for (const stale of allSimulators()) {
+    if (stale.name === inviteDeviceName) removeSimulator(stale.udid);
+  }
+  const created = capture("xcrun", [
+    "simctl",
+    "create",
+    inviteDeviceName,
+    picked.deviceTypeIdentifier,
+    picked.runtime,
+  ]);
+  if (created.status !== 0) fail(`could not create the invite Simulator: ${created.stderr}`);
+  const udid = created.stdout.trim();
+  process.on("exit", () => removeSimulator(udid));
+  return { udid, name: inviteDeviceName };
+}
+
+const picked = chooseSimulator(
+  JSON.parse(capture("xcrun", ["simctl", "list", "devices", "available", "-j"]).stdout),
+  { ipad },
+);
+if (!picked) fail(`no ${ipad ? "iPad" : "iPhone"} Simulator: install an iOS runtime`);
+// iPhone SE models have Touch ID, not Face ID.
+const { udid, name } = invite ? createInviteSimulator(picked) : picked;
 console.log(`Simulator: ${name} (${udid})`);
 
 {
@@ -112,9 +123,7 @@ if (!existsSync(app)) fail(`Justus.app not found at ${app}`);
 
 if (invite) {
   // Safari's first-run tip covers the page and Maestro cannot see it: hide all tips in Safari's
-  // defaults on an erased Simulator, before Safari's first launch, then boot again so it reads them.
-  run("xcrun", ["simctl", "shutdown", udid]);
-  run("xcrun", ["simctl", "erase", udid]);
+  // defaults on the fresh Simulator, before Safari's first launch, then boot again so it reads them.
   run("xcrun", ["simctl", "boot", udid]);
   run("xcrun", ["simctl", "bootstatus", udid, "-b"]);
   const hide = ["spawn", udid, "defaults", "write", "com.apple.mobilesafari"];
@@ -127,7 +136,7 @@ if (invite) {
 run("xcrun", ["simctl", "boot", udid]); // fails harmlessly when already booted
 if (run("xcrun", ["simctl", "bootstatus", udid, "-b"]).status !== 0) fail("Simulator did not boot");
 if (invite) {
-  // Safari's first launch on an erased Simulator can outlast the 10 s the Simulator waits when
+  // Safari's first launch on a fresh Simulator can outlast the 10 s the Simulator waits when
   // opening a URL: start it once and quit it so the walk's openLink meets a warm Safari.
   run("xcrun", ["simctl", "launch", udid, "com.apple.mobilesafari"]);
   spawnSync("sleep", ["20"]);
@@ -153,15 +162,15 @@ if (invite) {
   const types = { ".html": "text/html", ".js": "text/javascript" };
   pages = createServer((request, response) => {
     const pathname = new URL(request.url ?? "/", "http://127.0.0.1").pathname;
-    const relative = pathname.startsWith("/justus/") ? pathname.slice("/justus/".length) : "";
-    const file = path.join(publicDir, relative.endsWith("/") ? `${relative}index.html` : relative);
-    const inside = relative !== "" && file.startsWith(`${publicDir}${path.sep}`);
-    const found = inside && existsSync(file) && statSync(file).isFile();
+    function isFile(file) {
+      return existsSync(file) && statSync(file).isFile();
+    }
+    const file = pageFile(publicDir, { pathname, isFile });
     response.writeHead(
-      found ? 200 : 404,
-      found ? { "content-type": types[path.extname(file)] ?? "text/plain" } : {},
+      file ? 200 : 404,
+      file ? { "content-type": types[path.extname(file)] ?? "text/plain" } : {},
     );
-    response.end(found ? readFileSync(file) : "not found");
+    response.end(file ? readFileSync(file) : "not found");
   });
   await new Promise((resolve) => pages.listen(0, "127.0.0.1", resolve));
   console.log(`Invite page on port ${pages.address().port}`);

@@ -34,7 +34,12 @@ appId: no.cankode.justus
     waitToSettleTimeoutMs: 500
 - inputText: "M"
 - pressKey: Enter
-# The Simulator has Face ID enrolled, so the lock card shows; the walk declines it.
+# The Simulator has Face ID enrolled, so the lock card shows; the walk declines it. It can appear a
+# moment after the welcome, so wait a few seconds for it, as first-run.yaml does on Android.
+- extendedWaitUntil:
+    visible: "Lock Justus?"
+    timeout: 5000
+    optional: true
 - runFlow:
     when:
       visible: "Lock Justus?"
