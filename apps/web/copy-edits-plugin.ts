@@ -93,7 +93,8 @@ export function readEditsFile(path: string): Either<string, EditsFile> {
 
 function textProblem(text: string): string | undefined {
   if (text === "") return "Text is empty";
-  if (text.length > MAX_LENGTH) return `Text is longer than ${MAX_LENGTH} characters`;
+  // Spread counts code points, so an emoji is one character, not two UTF-16 units.
+  if (Array.from(text).length > MAX_LENGTH) return `Text is longer than ${MAX_LENGTH} characters`;
   if (/[{}]/.test(text)) return "Text has a brace; placeholders cannot be edited";
   return undefined;
 }
@@ -108,19 +109,23 @@ export function recordEdit(file: EditsFile, options: RecordEditOptions): Either<
   for (const id of ids) {
     const entry = Object.hasOwn(catalogue, id) ? catalogue[id] : undefined;
     if (entry === undefined) return left(`Unknown copy id: ${id}`);
-    const old = edits[id]?.old ?? entry.text;
+    // `old` tracks en.json now, so a saved edit made before an en.json change cannot mask it.
+    const old = entry.text;
     if (text === old) delete edits[id];
     else edits[id] = { old, new: text };
   }
   return right({ version: EDITS_VERSION, edits });
 }
 
-/** The catalogue with each saved text put in place of the one in en.json. */
+/**
+ * The catalogue with each saved text put in place of the one in en.json. An edit whose `old`
+ * no longer equals en.json was made before en.json changed, so en.json's text wins.
+ */
 export function applyEdits(catalogue: Catalogue, file: EditsFile): Catalogue {
   const next: Catalogue = { ...catalogue };
   for (const [id, edit] of Object.entries(file.edits)) {
     const entry = Object.hasOwn(next, id) ? next[id] : undefined;
-    if (entry !== undefined) next[id] = { ...entry, text: edit.new };
+    if (entry !== undefined && entry.text === edit.old) next[id] = { ...entry, text: edit.new };
   }
   return next;
 }
@@ -228,11 +233,14 @@ export function copyEditsPlugin(options: CopyEditsOptions): EditsPlugin {
     },
     configureServer(server) {
       server.middlewares.use("/__copy-edits", (request, response) => {
-        let body = "";
+        // Chunks are joined before decoding: a character split across chunks would become U+FFFD.
+        const chunks: Buffer[] = [];
         request.on("data", (chunk: Buffer) => {
-          body += chunk.toString();
+          chunks.push(chunk);
         });
         request.on("end", () => {
+          const joined = Buffer.concat(chunks);
+          const body = joined.toString("utf8");
           const answer = answerEditsRequest({ method: request.method, body, editsPath, enPath });
           dropCatalogue(server.moduleGraph, {
             method: request.method,
