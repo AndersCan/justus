@@ -55,7 +55,7 @@ describe("Start sharing screen", () => {
     const paste = host.querySelector("button[aria-label='Paste from clipboard']")!;
     const name = host.querySelector<HTMLInputElement>("[data-album-name]")!;
     expect(create.getAttribute("variant")).toBe("neutral");
-    expect(create.getAttribute("appearance")).toBe("filled");
+    expect(create.getAttribute("appearance")).toBe("outlined");
     expect(paste.className).toContain("ui-btn-primary");
     expect(next.className).toContain("ui-btn-ghost");
     name.value = "Summer";
@@ -72,7 +72,7 @@ describe("Start sharing screen", () => {
     await vi.waitFor(() => expect(next.className).toContain("ui-btn-primary"));
     expect(next.className).not.toContain("ui-btn-ghost");
     expect(create.getAttribute("variant")).toBe("neutral");
-    expect(create.getAttribute("appearance")).toBe("filled");
+    expect(create.getAttribute("appearance")).toBe("outlined");
   });
 
   test("an invite beats a typed album name; a blank name leaves Paste primary", () => {
@@ -95,7 +95,7 @@ describe("Start sharing screen", () => {
     expect(next.classList.contains("ui-btn-primary")).toBe(true);
     expect(paste.classList.contains("ui-btn-ghost")).toBe(true);
     expect(create.getAttribute("variant")).toBe("neutral");
-    expect(create.getAttribute("appearance")).toBe("filled");
+    expect(create.getAttribute("appearance")).toBe("outlined");
   });
 
   test("a failed albums load shows a banner with Retry and no red line under Create", async () => {
