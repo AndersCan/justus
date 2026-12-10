@@ -37,6 +37,18 @@ import { pumpStream, type PumpWriter } from "./pump";
 import type { Files, Paths } from "./ports/files";
 import type { PeerEvent, PeerNetwork } from "./ports/peer-network";
 import { guessMime } from "./mime";
+import { type EitherResult, PhotoError } from "./photo-error.ts";
+import type {
+  LoadMemberDriveOptions,
+  RecordAnswerOptions,
+  SeatForOptions,
+} from "./members/answer-request.ts";
+import type { NoteFormerOptions, NoteRemovalOptions } from "./members/take-off-lists.ts";
+import {
+  removeMember as removeFromAlbum,
+  type RemoveMemberPorts,
+} from "./members/remove-member.ts";
+import { type RespondPorts, respond as respondToRequest } from "./members/respond.ts";
 import { spoolNameFor } from "./spool-name";
 import type { LoopbackServer } from "@ekrooh/bare/runtime";
 import { CoreError, ErrorCode, err, ok } from "@ekrooh/bare/core";
@@ -63,7 +75,7 @@ import {
   PASS_ON_DELETE_MS,
 } from "./albums/lifecycle";
 import { parseToDrop, type ToDrop, withoutDropped } from "./albums/to-drop";
-import { addRemovedPerson, readRemovedPeople } from "./albums/removed-people";
+import { readRemovedPeople } from "./albums/removed-people";
 import { PEER_PROTOCOL } from "./versions";
 import { STATE_VERSION, stateVersionOf } from "./versions";
 import {
@@ -78,7 +90,7 @@ import {
 import { checkCode } from "./membership/check-code";
 import { inviteTopic } from "./membership/invite";
 import { ADMIN_COLOR, fillColors, parseColor, pickColor, takenColors } from "./membership/colors";
-import { makeMemberViewer, makeViewerMember, removeViewer, seatViewer } from "./membership/viewers";
+import { makeMemberViewer, makeViewerMember, removeViewer } from "./membership/viewers";
 import {
   DRIVE_PATH_MEMBERS,
   DRIVE_PATH_VIEWERS,
@@ -89,7 +101,6 @@ import {
   declinesShown,
   pendingJoinRequests,
   linkTurnsAway,
-  acceptJoinRequest,
   readJoinRequests,
   writeJoinRequest,
   type FoundJoinRequest,
@@ -171,7 +182,6 @@ import {
   newInviteAsk,
   offerAlbumTo,
   offerToTake,
-  replyTo,
   tellIdentity,
   withdrawInvite,
   type InvitePorts,
@@ -255,40 +265,8 @@ import type {
   SyncStatus,
 } from "@justus/core";
 
-/** Canonical app-scoped error codes (preserved verbatim on the wire). */
-export const PhotoError = {
-  NOT_A_MEMBER: "justus.photos/not-a-member",
-  NOT_CREATOR: "justus.photos/not-creator",
-  ALREADY_ENROLLED: "justus.photos/already-enrolled",
-  NOT_FOUND: "justus.photos/not-found",
-  ASK_GONE: "justus.photos/ask-gone",
-  INVALID_KEY: "justus.photos/invalid-key",
-  FOLDER_NOT_FOUND: "justus.photos/folder-not-found",
-  NAME_REQUIRED: "justus.photos/name-required",
-  NO_ACTIVE_FOLDER: "justus.photos/no-active-folder",
-  NOT_PENDING: "justus.photos/not-pending",
-  FORBIDDEN: "justus.photos/import-path-forbidden",
-  UNSUPPORTED_FORMAT: "justus.photos/unsupported-format",
-  UPDATE_REQUIRED: "justus.photos/update-required",
-  FRIEND_UNREACHABLE: "justus.photos/friend-unreachable",
-  FRIEND_REFUSED: "justus.photos/friend-refused",
-  OFFER_GONE: "justus.photos/offer-gone",
-  OFFER_PENDING: "justus.photos/offer-pending",
-  INVALID_ROLE: "justus.photos/invalid-role",
-  VIEWER_NEEDS_INVITE: "justus.photos/viewer-needs-invite",
-  ALBUM_ARCHIVED: "justus.photos/album-archived",
-  ALBUM_NOT_CHANGED: "justus.photos/album-not-changed",
-  ADMIN_CANNOT_LEAVE: "justus.photos/admin-cannot-leave",
-  INVALID_LINK_TIME: "justus.photos/invalid-link-time",
-  LINK_NOT_FOUND: "justus.photos/link-not-found",
-  REQUEST_CANCELLED: "justus.photos/request-cancelled",
-  HANDOVER_REFUSED: "justus.photos/handover-refused",
-  HANDOVER_MOVE_OPEN: "justus.photos/handover-move-open",
-  HANDOVER_PHONE_UNPROVEN: "justus.photos/handover-phone-unproven",
-} as const;
-
-/** Success/failure tuple matching the framework's `Either<E, A>` union. */
-type EitherResult<T> = [CoreError, null] | [null, T];
+/** Kept here too, so callers that import it from the store keep working. */
+export { PhotoError };
 
 /** The `others` field of an invite, left out when there is none. */
 function withOthers(others: OfferOthers | undefined): { others?: OfferOthers } {
@@ -2470,6 +2448,123 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     if (wasViewer) roleChangePush(rt, "reader", "member", adminName);
     else deps.onChanged({ cause: "enroll", folderId: rt.record.id, memberKey: selfKey });
     return true;
+  }
+
+  // --- Answering requests and removing people: ports for src/members/. ---
+
+  /** What answering a request in `rt` needs from this store. */
+  function respondPorts(rt: FolderRuntime): RespondPorts {
+    return {
+      folderDrive: rt.folderDrive,
+      viewers: () => rt.viewers,
+      keepViewers: (viewers) => {
+        rt.viewers = viewers;
+      },
+      recordAnswer: (identity, options: RecordAnswerOptions) => {
+        const trail = answerTrail(rt, identity);
+        setAnswer(rt, identity, options.answer);
+        return () => {
+          setAnswer(rt, identity, undefined);
+          restoreAnswerTrail(rt, identity, trail);
+        };
+      },
+      rememberDeclinedAsk: (asked) => rememberDeclinedAsk(rt, asked),
+      denyForSession: (key) => {
+        deniedRequesters.add(key);
+      },
+      seatFor: (identity, options: SeatForOptions) => {
+        const moving = identity === undefined ? undefined : rt.record.moving?.[identity];
+        return {
+          color: pickColor(
+            takenColors(options.registry, rt.viewers, movingColors(rt, identity)),
+            moving?.color,
+          ),
+          addedAt: moving?.addedAt,
+        };
+      },
+      loadMemberDrive: async (key, options: LoadMemberDriveOptions) => {
+        await loadMemberDrive(rt, key, options.name);
+        return rt.memberDrives.get(key);
+      },
+      identityOfDrive,
+      forgetFormer: (identity) => forgetFormer(rt, identity),
+      changed: (change) => deps.onChanged({ ...change, folderId: rt.record.id }),
+      deliverAnswers: (identity) => {
+        void deliverAnswers(identity).catch(answerErr("deliver"));
+      },
+      readRequests: () => readRequestsFromPeers(rt),
+      readRegistry: () => readRegistryIn(rt.folderDrive),
+      requester: (key) => ({
+        identity: requesterIdentity.get(key),
+        viaInvite: inviteRequesters.has(key),
+      }),
+    };
+  }
+
+  interface MoveOwedOptions {
+    key: string;
+    /** True marks the move owed; false takes the mark back. */
+    owed: boolean;
+  }
+
+  /** Sets or clears `options.key`'s owed key move on the runtime's record and the persisted one. */
+  function setMoveOwed(rt: FolderRuntime, options: MoveOwedOptions) {
+    const { key, owed } = options;
+    const persisted = state.folders.find((f) => f.id === rt.record.id);
+    for (const target of persisted ? [rt.record, persisted] : [rt.record]) {
+      const others = (target.moveOwed ?? []).filter((k) => k !== key);
+      if (owed) target.moveOwed = [key, ...others];
+      else if (others.length > 0) target.moveOwed = others;
+      else delete target.moveOwed;
+    }
+    saveState();
+  }
+
+  /** What removing a person from `rt` needs from this store. */
+  function removePorts(rt: FolderRuntime): RemoveMemberPorts {
+    return {
+      folderDrive: rt.folderDrive,
+      log,
+      keepViewers: (viewers) => {
+        rt.viewers = viewers;
+      },
+      markMoveOwed: (key) => setMoveOwed(rt, { key, owed: true }),
+      clearMoveOwed: (key) => setMoveOwed(rt, { key, owed: false }),
+      leaving: (key) => formerSnapshot(rt, key),
+      identityOf: async (key) => {
+        const gone = rt.memberDrives.get(key) ?? viewerDeviceDrives.get(key)?.drive;
+        return presence.identities.get(key) ?? (gone ? await identityOfDrive(gone) : undefined);
+      },
+      noteRemoval: (identity, removal: NoteRemovalOptions) =>
+        patchRecord(rt, {
+          removals: { ...rt.record.removals, [identity]: { name: removal.name, at: removal.at } },
+        }),
+      noteFormer: (leaving, options: NoteFormerOptions) =>
+        noteFormer(
+          rt,
+          leaving && { ...leaving, album: deps.drives.discoveryKeyOf(rt.record.shareKey) },
+          options.identity,
+        ),
+      denyForSession: (key) => {
+        deniedRequesters.add(key);
+      },
+      moveAfterRemove: (key) => moveAfterRemove(rt, { removedKey: key }),
+      refreshMembers: async () => {
+        await refreshMembersFor(rt);
+        armFolderWatchers(rt);
+      },
+      changed: (change) => deps.onChanged({ ...change, folderId: rt.record.id }),
+      refreshViewers: async () => {
+        await refreshViewers(rt);
+        return rt.viewers;
+      },
+      readRegistry: () => readRegistryIn(rt.folderDrive),
+      isSelf: (key) => key === selfKeyOf(rt) || key === ownDrive.key,
+      stillMoving: (key) =>
+        Object.values(rt.record.moving ?? {}).some((m) => m.key === key) ||
+        Object.values(rt.record.movingUnknown ?? {}).some((m) => m.key === key),
+      moveOwed: (key) => (rt.record.moveOwed ?? []).includes(key),
+    };
   }
 
   // --- Members machine: one person already in an album, on the Admin's phone. ---
@@ -7680,125 +7775,16 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       answering.add(tapped);
       return oneChangePerAlbum(folderId, async () => {
         await readyPromise;
-        if (role !== "reader" && role !== "member")
-          return err(PhotoError.INVALID_ROLE, "Role must be reader or member");
         const rt = runtimes.get(folderId);
         if (!rt) return err(PhotoError.FOLDER_NOT_FOUND, `No album ${folderId}`);
-        if (rt.record.role !== "creator")
-          return err(PhotoError.NOT_CREATOR, "Only the creator can respond to requests");
-        if (rt.record.handover?.written)
-          return err(PhotoError.HANDOVER_REFUSED, "The album has been handed over");
-        if (!isHexKey(requesterKey))
-          return err(PhotoError.INVALID_KEY, "Requester key must be a 64-char hex key");
-        requesterKey = requesterKey.toLowerCase();
-        // A request this phone saw that is no longer filed was cancelled by the joiner.
-        const seen = requesterIdentity.has(requesterKey);
-        const found = await readRequestsFromPeers(rt);
-        const registry = await readRegistryIn(rt.folderDrive);
-        const filed = found.some((f) => f.request.requesterKey === requesterKey);
-        if (seen && !filed && !registry.members[requesterKey] && !rt.viewers[requesterKey])
-          return err(PhotoError.REQUEST_CANCELLED, "The request was cancelled");
-        const identity = requesterIdentity.get(requesterKey);
-        const askedBy =
-          identity && rt.record.invite && inviteRequesters.has(requesterKey) ? identity : undefined;
-        const reply = replyTo(
-          { askedBy, enrolled: Boolean(registry.members[requesterKey]) },
-          { approve },
-        );
-        if (reply.kind === "decline-ask") {
-          // The joiner is told; a newer ask from them is a new request.
-          const asked = found.find((f) => f.request.requesterKey === requesterKey && f.viaInvite);
-          setAnswer(rt, reply.identity, "declined");
-          if (asked) rememberDeclinedAsk(rt, asked);
-          deps.onChanged({ cause: "request", folderId });
-          void deliverAnswers(reply.identity).catch(answerErr("deliver"));
-          return ok({ ok: true });
-        }
-        if (reply.kind === "decline") {
-          // Denials have no state to write — the request just stays on the
-          // requester's own drive until it is superseded. Remember it for the
-          // session so a re-filed request doesn't resurface as pending (#85).
-          deniedRequesters.add(requesterKey);
-          deps.onChanged({ cause: "request", folderId });
-          return ok({ ok: true });
-        }
-        if (reply.kind === "already-enrolled" || rt.viewers[requesterKey]) {
-          return err(PhotoError.ALREADY_ENROLLED, "Member already enrolled");
-        }
-        // The requester's own reported name comes from its `/requests.json`;
-        // acceptJoinRequest falls back to a neutral label.
-        if (role === "reader") {
-          if (reply.kind !== "accept" || !reply.identity) {
-            return err(
-              PhotoError.VIEWER_NEEDS_INVITE,
-              "Only someone who asked through an invite link can join as a Viewer",
-            );
-          }
-          // Same order as a Collaborator: the answer is recorded first and taken
-          // back if the seat cannot be written. A Viewer's drive is read only for its
-          // /device.json (who is connected); their photos never are.
-          const asker = reply.identity;
-          const askerTrail = answerTrail(rt, asker);
-          setAnswer(rt, asker, "accepted");
-          const [seatErr, seated] = await seatViewer(rt.folderDrive, {
-            viewers: { version: 1, viewers: rt.viewers },
-            registry,
-            requesterKey,
-            requests: found.map((f) => f.request),
-            color: pickColor(
-              takenColors(registry, rt.viewers, movingColors(rt, asker)),
-              rt.record.moving?.[asker]?.color,
-            ),
-            addedAt: rt.record.moving?.[asker]?.addedAt,
-          });
-          if (seatErr) {
-            setAnswer(rt, asker, undefined);
-            restoreAnswerTrail(rt, asker, askerTrail);
-            if (seatErr.kind === "already-enrolled")
-              return err(PhotoError.ALREADY_ENROLLED, seatErr.message);
-            return err(ErrorCode.HOST_ERROR, `Cannot add the Viewer: ${seatErr.message}`);
-          }
-          rt.viewers = seated.viewers.viewers;
-          await forgetFormer(rt, asker);
-          deps.onChanged({ cause: "enroll", folderId, memberKey: requesterKey });
-          void deliverAnswers(asker).catch(answerErr("deliver"));
-          return ok({ ok: true });
-        }
-        // The answer is recorded before the key can leave: if the registry write
-        // fails the answer is taken back, so no one holds a key without a seat.
-        const seated = reply.kind === "accept" ? reply.identity : undefined;
-        const seatedTrail = seated ? answerTrail(rt, seated) : undefined;
-        if (seated) setAnswer(rt, seated, "accepted");
-        const [acceptErr, accepted] = await acceptJoinRequest(rt.folderDrive, {
-          registry,
+        return respondToRequest(respondPorts(rt), {
           requesterKey,
-          requests: found.map((f) => f.request),
-          color: pickColor(
-            takenColors(registry, rt.viewers, movingColors(rt, reply.identity)),
-            reply.identity ? rt.record.moving?.[reply.identity]?.color : undefined,
-          ),
-          addedAt: reply.identity ? rt.record.moving?.[reply.identity]?.addedAt : undefined,
+          approve,
+          role,
+          isAdmin: rt.record.role === "creator",
+          handedOver: Boolean(rt.record.handover?.written),
+          hasInvite: Boolean(rt.record.invite),
         });
-        if (acceptErr) {
-          if (seated) {
-            setAnswer(rt, seated, undefined);
-            if (seatedTrail) restoreAnswerTrail(rt, seated, seatedTrail);
-          }
-          if (acceptErr.kind === "already-enrolled")
-            return err(PhotoError.ALREADY_ENROLLED, acceptErr.message);
-          return err(ErrorCode.HOST_ERROR, `Cannot enroll the member: ${acceptErr.message}`);
-        }
-        await loadMemberDrive(rt, requesterKey, accepted.member.name);
-        const joined = rt.memberDrives.get(requesterKey);
-        await forgetFormer(
-          rt,
-          seated ??
-            requesterIdentity.get(requesterKey) ??
-            (joined ? await identityOfDrive(joined) : undefined),
-        );
-        deps.onChanged({ cause: "enroll", folderId, memberKey: requesterKey });
-        if (seated) void deliverAnswers(seated).catch(answerErr("deliver"));
-        return ok({ ok: true });
       }).finally(() => answering.delete(tapped));
     },
 
@@ -8196,101 +8182,11 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
         await readyPromise;
         const rt = runtimes.get(folderId);
         if (!rt) return err(PhotoError.FOLDER_NOT_FOUND, `No album ${folderId}`);
-        if (rt.record.role !== "creator")
-          return err(PhotoError.NOT_CREATOR, "Only the Admin can remove a member");
-        if (rt.record.handover?.written)
-          return err(PhotoError.HANDOVER_REFUSED, "The album has been handed over");
-        if (!isHexKey(memberKey))
-          return err(PhotoError.INVALID_KEY, "Member key must be a 64-char hex key");
-        memberKey = memberKey.toLowerCase();
-        if (memberKey === selfKeyOf(rt) || memberKey === ownDrive.key)
-          return err(PhotoError.INVALID_KEY, "You cannot remove yourself");
-        await refreshViewers(rt);
-        const registry = await readRegistryIn(rt.folderDrive);
-        const stillMoving = Object.entries(rt.record.moving ?? {}).find(
-          ([, m]) => m.key === memberKey,
-        );
-        const stillUnknown = Object.values(rt.record.movingUnknown ?? {}).some(
-          (m) => m.key === memberKey,
-        );
-        const isMember = Boolean(registry.members[memberKey]);
-        const isViewer = Boolean(rt.viewers[memberKey]);
-        const owed = (rt.record.moveOwed ?? []).includes(memberKey);
-        const removedName = registry.members[memberKey]?.name ?? rt.viewers[memberKey]?.name;
-        if (!isMember && !isViewer && !stillMoving && !stillUnknown && !owed)
-          return err(PhotoError.NOT_FOUND, "No such member");
-        // Mark the move as owed before the removal, so a failed move can be retried.
-        if (isMember || isViewer) {
-          const persisted = state.folders.find((f) => f.id === rt.record.id);
-          for (const target of persisted ? [rt.record, persisted] : [rt.record]) {
-            target.moveOwed = [
-              memberKey,
-              ...(target.moveOwed ?? []).filter((k) => k !== memberKey),
-            ];
-          }
-          saveState();
-        }
-        const clearOwed = () => {
-          const persisted = state.folders.find((f) => f.id === rt.record.id);
-          for (const target of persisted ? [rt.record, persisted] : [rt.record]) {
-            target.moveOwed = target.moveOwed?.filter((k) => k !== memberKey);
-            if (!target.moveOwed?.length) delete target.moveOwed;
-          }
-          saveState();
-        };
-        const leaving = await formerSnapshot(rt, memberKey);
-        // Today's removal first, on the old drive: the removed phone sees itself removed.
-        if (isMember) {
-          const [removeErr] = await removeAlbumMember(rt.folderDrive, { memberKey, log });
-          if (removeErr?.kind === "no-such-member") {
-            clearOwed();
-            return err(PhotoError.NOT_FOUND, "No such member");
-          }
-          if (removeErr) {
-            clearOwed();
-            throw new Error(removeErr.message);
-          }
-        } else if (isViewer) {
-          const { [memberKey]: _gone, ...left } = rt.viewers;
-          try {
-            await rt.folderDrive.put(
-              DRIVE_PATH_VIEWERS,
-              Buffer.from(JSON.stringify({ version: 1, viewers: left })),
-            );
-          } catch (e) {
-            clearOwed();
-            return err(ErrorCode.HOST_ERROR, `Cannot remove: ${errText(e)}`);
-          }
-          rt.viewers = left;
-        }
-        if (isMember || isViewer || owed) {
-          const [noteErr] = await addRemovedPerson(rt.folderDrive, { key: memberKey, log });
-          if (noteErr) return err(ErrorCode.HOST_ERROR, `Cannot remove: ${noteErr.reason}`);
-          const gone = rt.memberDrives.get(memberKey) ?? viewerDeviceDrives.get(memberKey)?.drive;
-          const identity =
-            presence.identities.get(memberKey) ?? (gone ? await identityOfDrive(gone) : undefined);
-          if (identity !== undefined && removedName !== undefined) {
-            patchRecord(rt, {
-              removals: {
-                ...rt.record.removals,
-                [identity]: { name: removedName, at: Date.now() },
-              },
-            });
-          }
-          await noteFormer(
-            rt,
-            leaving && { ...leaving, album: deps.drives.discoveryKeyOf(rt.record.shareKey) },
-            identity,
-          );
-        }
-        // Stop loading their drive; a re-filed request must not resurface at once.
-        deniedRequesters.add(memberKey);
-        const moved = await moveAfterRemove(rt, { removedKey: memberKey });
-        if (moved) return err(ErrorCode.HOST_ERROR, `Cannot remove: ${moved}`);
-        await refreshMembersFor(rt);
-        armFolderWatchers(rt);
-        deps.onChanged({ cause: "enroll", folderId, memberKey });
-        return ok({ ok: true });
+        return removeFromAlbum(removePorts(rt), {
+          memberKey,
+          isAdmin: rt.record.role === "creator",
+          handedOver: Boolean(rt.record.handover?.written),
+        });
       });
     },
 
