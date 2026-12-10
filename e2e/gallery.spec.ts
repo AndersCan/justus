@@ -4,6 +4,13 @@ import { resolve } from "node:path";
 import { openAlbum, pickPhotos } from "./add-photos.js";
 import { copyText } from "./copy.js";
 
+// Fixed words from catalogue entries with a placeholder, read by id so the specs follow the copy.
+const worksUntil = (
+  copyText("invite.works_until", { end: "\u0000" }).split("\u0000")[0] ?? ""
+).trim();
+const nobodySees =
+  copyText("invite.send_the_link_to_people", { name: "\u0000" }).split(". ").at(-1) ?? "";
+
 /** A real, decodable 64x64 JPEG — dropped into the dev inbox to test the
  * inbox → photos.add → push → live-gallery path. */
 const TINY_JPEG =
@@ -195,9 +202,11 @@ test("an album page offers the invite at once and keeps the QR behind a tap", as
       ),
     }),
   ).toBeVisible();
-  await expect(page.getByText(/Nobody sees a photo until you accept/)).toBeVisible();
+  await expect(page.getByText(nobodySees)).toBeVisible();
   await expect(page.getByText(copyText("invite.link_works_for"))).toBeVisible();
-  await expect(page.getByRole("combobox", { name: /Link works for/ })).toHaveValue("1d");
+  await expect(page.getByRole("combobox", { name: copyText("invite.link_works_for") })).toHaveValue(
+    "1d",
+  );
   await expect(
     page.getByRole("button", { name: copyText("invite.with_them_now_show_a") }),
   ).toHaveCount(0);
@@ -211,7 +220,7 @@ test("an album page offers the invite at once and keeps the QR behind a tap", as
       ),
     })
     .click();
-  await expect(page.getByText(/Works until/).first()).toBeVisible();
+  await expect(page.getByText(worksUntil).first()).toBeVisible();
   await page.getByRole("button", { name: copyText("invite.with_them_now_show_a") }).click();
   await expect(
     page.getByRole("img", { name: copyText("invite.qr_code_for_the_invite") }),
@@ -238,7 +247,7 @@ test("the owner can turn off the links they sent", async ({ page }) => {
       ),
     })
     .click();
-  await expect(page.getByText(/Works until/).first()).toBeVisible();
+  await expect(page.getByText(worksUntil).first()).toBeVisible();
   await page.getByRole("button", { name: copyText("invite.turn_off_links_you_sent_2") }).click();
   await expect(
     page.getByRole("heading", { name: copyText("invite.turn_off_links_you_sent") }),
@@ -261,7 +270,7 @@ test("the owner can turn off the links they sent", async ({ page }) => {
       ),
     })
     .click({ timeout: 20_000 });
-  await expect(page.getByText(/Works until/).first()).toBeVisible();
+  await expect(page.getByText(worksUntil).first()).toBeVisible();
   await expect(line).toHaveCount(0);
   await expect(turnOffButton).toBeVisible();
 });
@@ -275,7 +284,7 @@ test("keeping the links leaves the invite panel as it was", async ({ page }) => 
       ),
     })
     .click();
-  await expect(page.getByText(/Works until/).first()).toBeVisible();
+  await expect(page.getByText(worksUntil).first()).toBeVisible();
   await page.getByRole("button", { name: copyText("invite.turn_off_links_you_sent_2") }).click();
   await expect(
     page.getByRole("heading", { name: copyText("invite.turn_off_links_you_sent") }),
@@ -284,7 +293,7 @@ test("keeping the links leaves the invite panel as it was", async ({ page }) => 
   await expect(
     page.getByRole("heading", { name: copyText("invite.turn_off_links_you_sent") }),
   ).toHaveCount(0);
-  await expect(page.getByText(/Works until/).first()).toBeVisible();
+  await expect(page.getByText(worksUntil).first()).toBeVisible();
 });
 
 test("a photo's Delete sits in its More menu and asks first", async ({ page }) => {
