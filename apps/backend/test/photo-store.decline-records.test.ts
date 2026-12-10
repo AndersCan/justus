@@ -4,13 +4,13 @@
  * Accept gives the No back, and a re-ask marks only through the link it was declined
  * on.
  */
+import { createFakeHub, type FakeHub } from "./fakes/fake-world.ts";
 import { describe, it, expect } from "vite-plus/test";
+import { type FakeStoreDeps, fakeStoreDeps, peerPhone } from "./fakes/fake-store-deps.ts";
 import { readFileSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
 import { createPhotoStore } from "../src/photo-store.ts";
 import type { Drive } from "../src/ports/drive-store.ts";
-import { createFakeHub, type FakeHub } from "./fakes/fake-world.ts";
-import { fakeStoreDeps, peerPhone, type FakeStoreDeps } from "./fakes/fake-store-deps.ts";
+import { join } from "node:path";
 import { makeTmpDir } from "./tmp-dirs.ts";
 
 function buildStore(name: string, hub: FakeHub, deps: Partial<FakeStoreDeps> = {}) {
@@ -150,12 +150,14 @@ describe("a rolled-back Accept gives back the earlier No", () => {
       "reader",
     );
     albumDrive.put = put;
-    expect(failed[0]?.message).toContain("disk full");
+    expect(failed[0]?.message).toBe("Cannot add the Viewer: disk full");
 
     const saved = savedFolder(dir);
-    expect(saved.answers ?? {}).toEqual({});
-    expect(saved.declines).toEqual(declines);
-    expect(saved.declinedAsks).toEqual(declinedAsks);
+    expect({
+      answers: saved.answers ?? {},
+      declines: saved.declines,
+      declinedAsks: saved.declinedAsks,
+    }).toEqual({ answers: {}, declines, declinedAsks });
     await scene.close();
   });
 });
