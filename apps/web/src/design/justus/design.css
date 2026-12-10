@@ -136,6 +136,7 @@ a{color:inherit;text-decoration:inherit}
 .-ml-1\.5{margin-left:-6px;}
 .-mr-1\.5{margin-right:-6px;}
 .ml-2{margin-left:8px;}
+.ml-auto{margin-left:auto;}
 .mt-0\.5{margin-top:2px;}
 .block{display:block;}
 .inline-block{display:inline-block;}
@@ -161,6 +162,7 @@ a{color:inherit;text-decoration:inherit}
 .min-h-tab{min-height:36px;}
 .min-h-touch{min-height:44px;}
 .min-w-0{min-width:0;}
+.min-w-40{min-width:10rem;}
 .w-0\.5{width:0.125rem;}
 .w-1{width:0.25rem;}
 .w-12{width:3rem;}
@@ -180,6 +182,7 @@ a{color:inherit;text-decoration:inherit}
 .shrink-0{flex-shrink:0;}
 .flex-row-reverse{flex-direction:row-reverse;}
 .flex-col{flex-direction:column;}
+.flex-wrap{flex-wrap:wrap;}
 .-translate-y-1\/2{--un-translate-y:-50%;transform:translateX(var(--un-translate-x)) translateY(var(--un-translate-y)) translateZ(var(--un-translate-z)) rotate(var(--un-rotate)) rotateX(var(--un-rotate-x)) rotateY(var(--un-rotate-y)) rotateZ(var(--un-rotate-z)) skewX(var(--un-skew-x)) skewY(var(--un-skew-y)) scaleX(var(--un-scale-x)) scaleY(var(--un-scale-y)) scaleZ(var(--un-scale-z));}
 .translate-y-2{--un-translate-y:8px;transform:translateX(var(--un-translate-x)) translateY(var(--un-translate-y)) translateZ(var(--un-translate-z)) rotate(var(--un-rotate)) rotateX(var(--un-rotate-x)) rotateY(var(--un-rotate-y)) rotateZ(var(--un-rotate-z)) skewX(var(--un-skew-x)) skewY(var(--un-skew-y)) scaleX(var(--un-scale-x)) scaleY(var(--un-scale-y)) scaleZ(var(--un-scale-z));}
 .translate-y-full{--un-translate-y:100%;transform:translateX(var(--un-translate-x)) translateY(var(--un-translate-y)) translateZ(var(--un-translate-z)) rotate(var(--un-rotate)) rotateX(var(--un-rotate-x)) rotateY(var(--un-rotate-y)) rotateZ(var(--un-rotate-z)) skewX(var(--un-skew-x)) skewY(var(--un-skew-y)) scaleX(var(--un-scale-x)) scaleY(var(--un-scale-y)) scaleZ(var(--un-scale-z));}
@@ -205,6 +208,7 @@ a{color:inherit;text-decoration:inherit}
 .overflow-hidden{overflow:hidden;}
 .truncate{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
 .whitespace-nowrap{white-space:nowrap;}
+.break-words{overflow-wrap:break-word;}
 .border{border-width:1px;}
 .border-2{border-width:2px;}
 .border-l-4{border-left-width:4px;}
