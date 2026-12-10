@@ -1,0 +1,89 @@
+// @ts-expect-error plain .mjs script
+import { chooseSimulator, flowFor, pageFile } from "./maestro-ios-lib.mjs";
+import { describe, expect, test } from "vite-plus/test";
+import { join } from "node:path";
+
+interface DeviceOptions {
+  state?: string;
+}
+
+function device(name: string, options: DeviceOptions = {}) {
+  return { name, state: options.state ?? "Shutdown", udid: name };
+}
+
+const newest = "com.apple.CoreSimulator.SimRuntime.iOS-26-0";
+const list = {
+  devices: {
+    "com.apple.CoreSimulator.SimRuntime.iOS-18-0": [device("iPhone 16")],
+    [newest]: [
+      device("iPhone SE (3rd generation)"),
+      device("iPhone 17"),
+      device("iPhone 17 Pro", { state: "Booted" }),
+      device("iPad Pro 13-inch"),
+    ],
+  },
+};
+
+describe("flowFor", () => {
+  test("picks the invite page, the iPad share or the iPhone first run", () => {
+    expect(flowFor({ ipad: false, invite: true })).toBe(".maestro/ios/invite-page.yaml");
+    expect(flowFor({ ipad: true, invite: false })).toBe(".maestro/ios/ipad-share.yaml");
+    expect(flowFor({ ipad: false, invite: false })).toBe(".maestro/flows/first-run.yaml");
+  });
+});
+
+describe("chooseSimulator", () => {
+  test("uses the newest runtime and prefers a booted iPhone", () => {
+    expect(chooseSimulator(list, { ipad: false })?.name).toBe("iPhone 17 Pro");
+  });
+
+  test("takes the first iPhone of the newest runtime when none is booted", () => {
+    const shut = {
+      devices: { [newest]: [device("iPhone SE (3rd generation)"), device("iPhone 17")] },
+    };
+    expect(chooseSimulator(shut, { ipad: false })).toEqual({
+      name: "iPhone 17",
+      state: "Shutdown",
+      udid: "iPhone 17",
+      runtime: newest,
+    });
+  });
+
+  test("picks an iPad only for ipad", () => {
+    expect(chooseSimulator(list, { ipad: true })?.name).toBe("iPad Pro 13-inch");
+  });
+
+  test("returns undefined when no runtime has the device", () => {
+    const none = { devices: { [newest]: [device("iPad Pro 13-inch")] } };
+    expect(chooseSimulator(none, { ipad: false })).toBeUndefined();
+  });
+});
+
+describe("pageFile", () => {
+  const publicDir = join("/site", "public");
+  const files = new Set([join(publicDir, "app.js"), join(publicDir, "join", "index.html")]);
+  function isFile(file: string) {
+    return files.has(file);
+  }
+
+  test("serves a file, and index.html for a directory", () => {
+    expect(pageFile(publicDir, { pathname: "/justus/app.js", isFile })).toBe(
+      join(publicDir, "app.js"),
+    );
+    expect(pageFile(publicDir, { pathname: "/justus/join/", isFile })).toBe(
+      join(publicDir, "join", "index.html"),
+    );
+  });
+
+  test("answers nothing for a missing file, the bare prefix, or a path outside /justus/", () => {
+    expect(pageFile(publicDir, { pathname: "/justus/missing.js", isFile })).toBeUndefined();
+    expect(pageFile(publicDir, { pathname: "/justus/", isFile })).toBeUndefined();
+    expect(pageFile(publicDir, { pathname: "/app.js", isFile })).toBeUndefined();
+  });
+
+  test("refuses a path that climbs out of the public directory", () => {
+    expect(
+      pageFile(publicDir, { pathname: "/justus/../secret.txt", isFile: () => true }),
+    ).toBeUndefined();
+  });
+});
