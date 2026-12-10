@@ -182,7 +182,9 @@ a build. The first bundle must go through the Play Console UI.
    - builds the signed bundle, refuses an unsigned one, and uploads it to the
      **internal** track with a release note made of the `[user]:` lines of that
      version's section in `apps/android/CHANGELOG.md` (`node scripts/release-note.mjs <version>`
-     prints it; none → "Bug fixes and improvements."). The run summary shows it;
+     prints it; none → "Bug fixes and improvements."). The run summary shows it. The note
+     must fit Play's 500 characters: `node scripts/check-copy-release.mjs note <version>`
+     fails, naming the line, when a `[user]:` line is too long or would be left out;
    - does not upload the listing or screenshots; run `fastlane listing` for that.
 3. **Smoke-test** the internal build on a real arm64 phone (install from the
    Play internal-testing link).
