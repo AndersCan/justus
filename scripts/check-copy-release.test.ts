@@ -82,6 +82,14 @@ test("note scope refuses a [user] line Play cannot show", () => {
   expect(releaseProblems({ ...base, noteLines: ["ok"] })).toEqual([]);
 });
 
+test("note scope refuses a [user] line the note leaves out to stay within 500 characters", () => {
+  const [x, y, z] = ["x".repeat(300), "y".repeat(250), "z".repeat(190)];
+  const base = { catalogue: {}, manifest: {}, scope: "note" };
+  expect(releaseProblems({ ...base, noteLines: [x, y, z] })).toEqual([
+    `Release note line left out by the 500-character Play limit: ${y.slice(0, 40)}…`,
+  ]);
+});
+
 test("note scope keeps a [user] line that makes exactly 500 characters", () => {
   const exact = "x".repeat(498);
   expect(
