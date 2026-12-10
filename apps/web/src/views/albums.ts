@@ -528,7 +528,7 @@ export function applyPrimaryButtons(scope: ParentNode) {
     create?.removeAttribute("appearance");
   } else {
     create?.setAttribute("variant", "neutral");
-    create?.setAttribute("appearance", "filled");
+    create?.setAttribute("appearance", "outlined");
   }
 }
 
