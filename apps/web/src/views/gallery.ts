@@ -769,7 +769,9 @@ function soloInviteStatus(page: PhotosPage, album: FolderSummary) {
   return invitable && alone ? status : undefined;
 }
 
+/** Empty only once the photos have loaded: while they load, the list is empty too but says nothing yet. */
 function isEmptyAlbum(page: PhotosPage, album: FolderSummary) {
+  if (page.state === "loadingPhotos" || page.state === "photosNotLoaded") return false;
   return photosInScope(page.photos, { kind: "album", id: album.id }).length === 0;
 }
 
