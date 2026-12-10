@@ -10,6 +10,11 @@ export type MediaSource = {
 
 type FileSystem = Pick<Files, "statSync" | "createReadStream">;
 
+/** The route as it may appear in logs. The last segment is the spool name, which encodes the album key, so it stays out of the uploaded logs. */
+function loggable(route: string): string {
+  return `${route.slice(0, route.lastIndexOf("/") + 1)}…`;
+}
+
 export type LazyMedia = {
   /** Serve `route` from `source`. Nothing is fetched until the route is loaded. */
   serve(route: string, source: MediaSource): void;
@@ -42,7 +47,7 @@ export function createLazyMedia(server: LoopbackServer, fs: FileSystem): LazyMed
       registered.add(route);
       server.registerRoute("GET", route, (_req, res) => {
         void (async () => {
-          console.info(`[justus] media request ${route}`);
+          console.info(`[justus] media request ${loggable(route)}`);
           const current = sources.get(route);
           if (!current) {
             res.writeHead(404, { "Content-Type": "text/plain" });
@@ -56,7 +61,7 @@ export function createLazyMedia(server: LoopbackServer, fs: FileSystem): LazyMed
             size = fs.statSync(file).size;
           } catch (e) {
             const message = e instanceof Error ? e.message : String(e);
-            console.error(`[justus] could not fetch ${route}: ${message}`);
+            console.error(`[justus] could not fetch ${loggable(route)}: ${message}`);
             res.writeHead(502, { "Content-Type": "text/plain" });
             res.end("Photo unavailable");
             return;
@@ -75,7 +80,7 @@ export function createLazyMedia(server: LoopbackServer, fs: FileSystem): LazyMed
           stream.on("error", (e) => {
             // The client went away (the grid cancels loads as it scrolls): expected.
             if ((e as { code?: string }).code === "PREMATURE_CLOSE") return;
-            console.error(`[justus] read of ${route} failed: ${e.message}`);
+            console.error(`[justus] read of ${loggable(route)} failed: ${e.message}`);
           });
           stream.pipe(res);
         })();
