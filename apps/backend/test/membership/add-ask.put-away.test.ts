@@ -20,7 +20,7 @@ function fakeDrive(files: Map<string, Buffer>, options: FakeDriveOptions = {}): 
   const drive = {
     key: "",
     discoveryKey: "",
-    async readSmall(path: string, maxBytes: number, readOpts?: unknown) {
+    readSmall(path: string, maxBytes: number, readOpts?: unknown) {
       options.readOpts?.push(readOpts);
       if (options.readError !== undefined) throw new Error(options.readError);
       const bytes = files.get(path);
