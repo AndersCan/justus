@@ -5367,7 +5367,9 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       const before = state.asks.find((a) => a.code === code);
       const filed = {
         ...ask,
-        ...(before?.status === "declined" ? { declinedEarlier: true } : {}),
+        ...(before?.status === "declined" && before.linkEnd === end
+          ? { declinedEarlier: true }
+          : {}),
         ...(names ? { names } : {}),
         ...(replaces ? { replaces } : {}),
         ...(end === undefined ? {} : { linkEnd: end }),
@@ -5509,6 +5511,31 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     );
     for (const c of conns.values()) {
       if (c.identityKey === identity) forgetSent(c.sent, codes);
+    }
+    saveState();
+  }
+
+  /** What an Accept clears for `identity`, kept so a rolled-back Accept can put it back. */
+  function answerTrail(rt: FolderRuntime, identity: string) {
+    return {
+      decline: rt.record.declines?.[identity],
+      declinedAsk: rt.record.declinedAsks?.[identity],
+      held: rt.record.heldAsks?.[identity],
+    };
+  }
+
+  /** Puts back what {@link answerTrail} took, once the Accept it belonged to failed. */
+  function restoreAnswerTrail(
+    rt: FolderRuntime,
+    identity: string,
+    trail: ReturnType<typeof answerTrail>,
+  ) {
+    const persisted = state.folders.find((f) => f.id === rt.record.id);
+    for (const record of persisted ? [rt.record, persisted] : [rt.record]) {
+      if (trail.decline) record.declines = { ...record.declines, [identity]: trail.decline };
+      if (trail.declinedAsk !== undefined)
+        record.declinedAsks = { ...record.declinedAsks, [identity]: trail.declinedAsk };
+      if (trail.held) record.heldAsks = { ...record.heldAsks, [identity]: trail.held };
     }
     saveState();
   }
@@ -7691,6 +7718,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
           // back if the seat cannot be written. A Viewer's drive is read only for its
           // /device.json (who is connected); their photos never are.
           const asker = reply.identity;
+          const askerTrail = answerTrail(rt, asker);
           setAnswer(rt, asker, "accepted");
           const [seatErr, seated] = await seatViewer(rt.folderDrive, {
             viewers: { version: 1, viewers: rt.viewers },
@@ -7705,6 +7733,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
           });
           if (seatErr) {
             setAnswer(rt, asker, undefined);
+            restoreAnswerTrail(rt, asker, askerTrail);
             if (seatErr.kind === "already-enrolled")
               return err(PhotoError.ALREADY_ENROLLED, seatErr.message);
             return err(ErrorCode.HOST_ERROR, `Cannot add the Viewer: ${seatErr.message}`);
@@ -7718,6 +7747,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
         // The answer is recorded before the key can leave: if the registry write
         // fails the answer is taken back, so no one holds a key without a seat.
         const seated = reply.kind === "accept" ? reply.identity : undefined;
+        const seatedTrail = seated ? answerTrail(rt, seated) : undefined;
         if (seated) setAnswer(rt, seated, "accepted");
         const [acceptErr, accepted] = await acceptJoinRequest(rt.folderDrive, {
           registry,
@@ -7730,7 +7760,10 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
           addedAt: reply.identity ? rt.record.moving?.[reply.identity]?.addedAt : undefined,
         });
         if (acceptErr) {
-          if (seated) setAnswer(rt, seated, undefined);
+          if (seated) {
+            setAnswer(rt, seated, undefined);
+            if (seatedTrail) restoreAnswerTrail(rt, seated, seatedTrail);
+          }
           if (acceptErr.kind === "already-enrolled")
             return err(PhotoError.ALREADY_ENROLLED, acceptErr.message);
           return err(ErrorCode.HOST_ERROR, `Cannot enroll the member: ${acceptErr.message}`);
