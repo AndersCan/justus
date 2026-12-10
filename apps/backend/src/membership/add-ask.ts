@@ -100,10 +100,31 @@ export function parsePutAwayAsks(text: string | undefined): PutAwayAsks {
   return out;
 }
 
-/** Admin: writes the put-away asks to the Admin's own album drive. */
+/** The bytes of the put-away file holding `asks`, as written. */
+function putAwayFileBytes(asks: PutAwayAsks): Buffer {
+  return Buffer.from(JSON.stringify({ version: 1, asks }));
+}
+
+/**
+ * The asks kept in the file: the oldest by `askedAt` are dropped until the file is
+ * under MAX_PUT_AWAY_BYTES, so a reader never sees the file as too big to read.
+ * Each kept ask is unchanged; the file keeps its shape.
+ */
+export function fitPutAwayAsks(asks: PutAwayAsks): PutAwayAsks {
+  let kept = Object.entries(asks).sort(([, a], [, b]) => a - b);
+  while (
+    kept.length > 0 &&
+    putAwayFileBytes(Object.fromEntries(kept)).byteLength >= MAX_PUT_AWAY_BYTES
+  ) {
+    kept = kept.slice(1);
+  }
+  return Object.fromEntries(kept);
+}
+
+/** Admin: writes the put-away asks to the Admin's own album drive, dropping the oldest that do not fit. */
 export async function writePutAwayAsks(drive: Drive, asks: PutAwayAsks): Promise<AskResult> {
   try {
-    await drive.put(DRIVE_PATH_PUT_AWAY_ASKS, Buffer.from(JSON.stringify({ version: 1, asks })));
+    await drive.put(DRIVE_PATH_PUT_AWAY_ASKS, putAwayFileBytes(fitPutAwayAsks(asks)));
     return [null, undefined];
   } catch (thrown: unknown) {
     return [{ reason: thrown instanceof Error ? thrown.message : String(thrown) }, null];
@@ -115,7 +136,10 @@ export type PutAwayRead = { ok: true; asks: PutAwayAsks } | { ok: false; reason:
 /** Viewer's view of the Admin's put-away asks. A missing file is none; a read that throws is an error, never none. */
 export async function readPutAwayAsks(drive: Drive): Promise<PutAwayRead> {
   try {
-    const text = await drive.readSmall(DRIVE_PATH_PUT_AWAY_ASKS, MAX_PUT_AWAY_BYTES);
+    // A peer that is not connected must resolve as an error, not hang the read.
+    const text = await drive.readSmall(DRIVE_PATH_PUT_AWAY_ASKS, MAX_PUT_AWAY_BYTES, {
+      timeoutMs: 2_000,
+    });
     return { ok: true, asks: parsePutAwayAsks(text) };
   } catch (thrown: unknown) {
     return { ok: false, reason: thrown instanceof Error ? thrown.message : String(thrown) };
