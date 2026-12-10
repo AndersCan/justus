@@ -126,6 +126,41 @@ describe("a rolled-back Accept gives back the earlier No", () => {
     await s.close();
   });
 
+  it("a No filed while a failed Accept is writing stays after the rollback", async () => {
+    const scene = await scenario();
+    await scene.joiner.store.ask({ code: scene.invite.code, owner: scene.owner });
+    await connect(scene);
+    const first = (await scene.admin.store.requests()).requests;
+    await scene.admin.store.respond(scene.folderId, first[0].requesterKey, false);
+    const dir = scene.admin.deps.storageDir;
+    const earlier = savedFolder(dir).declines;
+    const [identity] = Object.keys(earlier);
+
+    await bumpAsk(scene);
+    const again = (await scene.admin.store.requests()).requests;
+    const albumDrive = await albumDriveOf(scene);
+    const put = albumDrive.put.bind(albumDrive);
+    // The album answers one change at a time, so this No waits until the failed Accept has rolled back.
+    let newerNo: Promise<unknown> | undefined;
+    albumDrive.put = (path: string, data: Buffer) => {
+      if (path !== "/members.json") return put(path, data);
+      newerNo = scene.admin.store.respond(scene.folderId, again[0].requesterKey, false);
+      return Promise.reject(new Error("disk full"));
+    };
+    const failed = await scene.admin.store.respond(scene.folderId, again[0].requesterKey, true);
+    albumDrive.put = put;
+    expect(failed[0]?.message).toBe("Cannot enroll the member: disk full");
+    await newerNo;
+
+    const saved = savedFolder(dir);
+    expect({ answers: saved.answers, identities: Object.keys(saved.declines) }).toEqual({
+      answers: { [identity]: "declined" },
+      identities: [identity],
+    });
+    expect(saved.declines[identity].at).toBeGreaterThan(earlier[identity].at);
+    await scene.close();
+  });
+
   it("#1103: a Viewer whose seat cannot be written gets the earlier No back", async () => {
     const scene = await scenario();
     await scene.joiner.store.ask({ code: scene.invite.code, owner: scene.owner });
