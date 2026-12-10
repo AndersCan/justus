@@ -1,7 +1,13 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { CHANGELOG, PLAY_LIMIT, changelogSection, userLines } from "./release-note.mjs";
+import {
+  CHANGELOG,
+  PLAY_LIMIT,
+  changelogSection,
+  releaseNote,
+  userLines,
+} from "./release-note.mjs";
 
 export const CATALOGUE = "apps/web/src/copy/en.json";
 export const SHOTS_MANIFEST = "apps/android/fastlane/store-screenshots.json";
@@ -42,10 +48,16 @@ export function noteInput(changelog, version) {
 export function releaseProblems({ catalogue, manifest, scope, noteLines = [] }) {
   const problems = [];
   if (scope === "note") {
-    // A line longer than Play's limit can never be shown, so the note would drop it.
+    // A line longer than Play's limit can never be shown; one that fits alone can still be
+    // left out when the lines before it fill the note. Either way the note would drop it.
+    const kept = new Set(releaseNote(noteLines).split("\n"));
     for (const line of noteLines) {
       if (`• ${line}`.length > PLAY_LIMIT) {
         problems.push(`Release note line over ${PLAY_LIMIT} characters: ${line.slice(0, 40)}…`);
+      } else if (!kept.has(`• ${line}`)) {
+        problems.push(
+          `Release note line left out by the ${PLAY_LIMIT}-character Play limit: ${line.slice(0, 40)}…`,
+        );
       }
     }
   }
