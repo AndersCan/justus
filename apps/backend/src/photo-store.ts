@@ -4295,10 +4295,20 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
   }
 
   async function readOwnHolding(rt: FolderRuntime, drive: Drive) {
+    const prev = rt.held.get(drive.key);
     rt.held.set(drive.key, { kind: "silent" });
     const [markerErr] = await ensureHoldingMarker(drive);
     if (markerErr) log("error", { where: "holding.marker", err: markerErr.message });
     const report = await readHeld(drive, { timeoutMs: 2_000, log });
+    // Same fields as refreshHeld's `holders.read`, so own and other phones' reads line up in the log.
+    log("holders.read", {
+      folder: short(rt.record.id),
+      who: short(drive.key),
+      kind: report.kind,
+      ids: report.kind === "reports" ? report.ids.size : undefined,
+      previews: report.kind === "reports" ? report.previews.size : undefined,
+      prev: prev?.kind ?? "none",
+    });
     if (report.kind === "reports") rt.ownHeldRead = drive.key;
     const current = rt.held.get(drive.key);
     const ids = new Set<string>();
@@ -4346,7 +4356,11 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       }
       log("holding.marked", { folder: short(rt.record.id), photo: short(id), wrote });
       if (!wrote) return;
-      if (rt.unheld.has(id)) return await forgetHeld(rt, [id]);
+      if (rt.unheld.has(id)) {
+        // The hold was written and is dropped again: say so, or the log reads as if it stayed.
+        log("holding.skip", { folder: short(rt.record.id), why: "unheld" });
+        return await forgetHeld(rt, [id]);
+      }
       const now = rt.held.get(drive.key);
       const ids = new Set(now?.kind === "reports" ? now.ids : []);
       ids.add(id);
