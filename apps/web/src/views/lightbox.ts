@@ -111,8 +111,8 @@ function peopleIn(
   return buildPeople(status, [], friendsActor.snapshot().context.friends, clock).people;
 }
 
-// Only one delete is in flight; an earlier listener that never heard back (the photo was already gone) must not toast again.
-let stopListening = () => {};
+// One failure listener per photo: a later delete's window must not cancel an earlier delete's "couldn't delete" toast.
+const failureListeners = new Map<string, () => void>();
 
 export async function deleteFromLightbox(photo: Photo) {
   if (gallery.state() === "removingPhoto") return;
@@ -144,18 +144,21 @@ export async function deleteFromLightbox(photo: Photo) {
       // A toast may report its close more than once; the delete goes out once.
       if (sent) return;
       sent = true;
-      stopListening();
+      const key = photoKey(photo);
+      failureListeners.get(key)?.();
       const off = galleryActor.on("output", {
         fn: (e) => {
           if (photoDeleted.is(e) && samePhoto(e.payload, photo)) {
             off();
+            failureListeners.delete(key);
           } else if (photoNotDeleted.is(e) && samePhoto(e.payload, photo)) {
             off();
+            failureListeners.delete(key);
             toast(copy("lightbox.couldn_t_delete_try_again", { name: photo.name }));
           }
         },
       });
-      stopListening = off;
+      failureListeners.set(key, off);
       removeWhenFree(photo);
     },
   });

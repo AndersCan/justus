@@ -69,7 +69,7 @@ export function galleryViewModel(s: Snapshot<GalleryContext>, status: SyncStatus
     // A failed delete is told by the full view; the reason stays in context.
     error: state === "couldNotRemovePhoto" ? null : (fatal?.message ?? s.context.error),
     fatal: fatal !== null,
-    // A held delete is hidden here, so a reload during its Undo window keeps it out.
+    // A held delete is hidden here. LIMITATION(#1224): it lives in memory only, so a reload during its Undo window drops it: the photo returns and nothing is sent.
     photos: shownPhotos(s.context),
     role: status?.folder?.role ?? null,
   };
