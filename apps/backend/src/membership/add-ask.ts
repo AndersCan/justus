@@ -105,26 +105,19 @@ function putAwayFileBytes(asks: PutAwayAsks): Buffer {
   return Buffer.from(JSON.stringify({ version: 1, asks }));
 }
 
-/**
- * The asks kept in the file: the oldest by `askedAt` are dropped until the file is
- * under MAX_PUT_AWAY_BYTES, so a reader never sees the file as too big to read.
- * Each kept ask is unchanged; the file keeps its shape.
- */
-export function fitPutAwayAsks(asks: PutAwayAsks): PutAwayAsks {
-  let kept = Object.entries(asks).sort(([, a], [, b]) => a - b);
-  while (
-    kept.length > 0 &&
-    putAwayFileBytes(Object.fromEntries(kept)).byteLength >= MAX_PUT_AWAY_BYTES
-  ) {
-    kept = kept.slice(1);
-  }
-  return Object.fromEntries(kept);
+/** Whether `asks` fit in the put-away file under the read cap, so a reader never sees the file as too big to read. */
+export function putAwayFits(asks: PutAwayAsks): boolean {
+  return putAwayFileBytes(asks).byteLength < MAX_PUT_AWAY_BYTES;
 }
 
-/** Admin: writes the put-away asks to the Admin's own album drive, dropping the oldest that do not fit. */
+/**
+ * Admin: writes the put-away asks to the Admin's own album drive. Refuses, and writes nothing,
+ * when they would not fit under the read cap: no put-away ask is ever dropped.
+ */
 export async function writePutAwayAsks(drive: Drive, asks: PutAwayAsks): Promise<AskResult> {
+  if (!putAwayFits(asks)) return [{ reason: "the list of put-away asks is full" }, null];
   try {
-    await drive.put(DRIVE_PATH_PUT_AWAY_ASKS, putAwayFileBytes(fitPutAwayAsks(asks)));
+    await drive.put(DRIVE_PATH_PUT_AWAY_ASKS, putAwayFileBytes(asks));
     return [null, undefined];
   } catch (thrown: unknown) {
     return [{ reason: thrown instanceof Error ? thrown.message : String(thrown) }, null];
