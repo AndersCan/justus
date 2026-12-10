@@ -78,4 +78,22 @@ describe("the is-in card when the person was never listed", () => {
     expect(card()).toBeNull();
     expect(left).toEqual([{ folderId: "f1", requesterKey: "k1" }]);
   });
+
+  test("a new Accept starts the count again for the new card", async () => {
+    const { actor, card } = await accepted("k1");
+    actor.send(membersSeen({ folderId: "f1", keys: ["k0"] }));
+    actor.send(respond("f1", "k2", true));
+    await actor.settled();
+    actor.send(membersSeen({ folderId: "f1", keys: ["k0"] }));
+    expect(card()).toBe("k2");
+  });
+
+  test("a No to someone else does not start the count again", async () => {
+    const { actor, card } = await accepted("k1");
+    actor.send(membersSeen({ folderId: "f1", keys: ["k0"] }));
+    actor.send(respond("f1", "k2", false));
+    await actor.settled();
+    actor.send(membersSeen({ folderId: "f1", keys: ["k0"] }));
+    expect(card()).toBeNull();
+  });
 });
