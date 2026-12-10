@@ -41,6 +41,12 @@ async function reloadHeld() {
   expect(gallery.state()).toBe("loadingPhotos");
   return () => land();
 }
+/** Ends the Undo window of the last delete toast: the album is told, unless Undo ran. */
+const closeToast = async () => {
+  vi.mocked(toast).mock.lastCall?.[1]?.onClose?.();
+  // The album's answer must land before the next test loads the list.
+  await vi.waitFor(() => expect(gallery.state()).not.toBe("removingPhoto"));
+};
 const queueAdd = () => {
   hoisted.gateway.add.mockResolvedValue([null, { photo: photo("c") }]);
   galleryActor.send({
@@ -60,6 +66,7 @@ describe("a delete confirmed during a reload, next to queued photos", () => {
     queueAdd();
     hoisted.gateway.remove.mockResolvedValue([new Error("nope"), null]);
     await deleteFromLightbox(b);
+    await closeToast();
     land();
     await vi.waitFor(() => expect(gallery.state()).toBe("couldNotRemovePhoto"));
     await new Promise((r) => setTimeout(r, 50));
@@ -72,11 +79,12 @@ describe("a delete confirmed during a reload, next to queued photos", () => {
     queueAdd();
     hoisted.gateway.remove.mockResolvedValue([null, undefined]);
     await deleteFromLightbox(b);
+    await closeToast();
     land();
     await vi.waitFor(() => expect(hoisted.gateway.remove).toHaveBeenCalled());
     await vi.waitFor(() => expect(gallery.state()).toBe("showingPhotos"));
     await new Promise((r) => setTimeout(r, 50));
-    expect(toast).toHaveBeenCalledWith("Deleted “b”.");
+    expect(toast).toHaveBeenCalledWith("Deleted “b”.", expect.anything());
   });
 });
 
@@ -87,13 +95,14 @@ describe("a delete confirmed during a reload, with a push meanwhile", () => {
     const land = await reloadHeld();
     hoisted.gateway.remove.mockResolvedValue([null, undefined]);
     await deleteFromLightbox(b);
+    await closeToast();
     gallery.load();
     hoisted.gateway.list.mockResolvedValue([null, { photos: [a] }]);
     land();
     await vi.waitFor(() => expect(hoisted.gateway.remove).toHaveBeenCalled());
     await vi.waitFor(() => expect(gallery.state()).toBe("showingPhotos"));
     await new Promise((r) => setTimeout(r, 50));
-    expect(toast).toHaveBeenCalledWith("Deleted “b”.");
+    expect(toast).toHaveBeenCalledWith("Deleted “b”.", expect.anything());
   });
 });
 
@@ -108,6 +117,7 @@ describe("a delete confirmed during a reload, next to an upload", () => {
     } as never);
     hoisted.gateway.remove.mockResolvedValue([new Error("nope"), null]);
     await deleteFromLightbox(b);
+    await closeToast();
     const before = hoisted.gateway.list.mock.calls.length;
     land();
     await vi.waitFor(() => expect(hoisted.gateway.remove).toHaveBeenCalled());
@@ -123,13 +133,15 @@ describe("a second delete confirmed while one waits", () => {
     const land = await reloadHeld();
     hoisted.gateway.remove.mockResolvedValue([null, undefined]);
     await deleteFromLightbox(b);
+    await closeToast();
     await deleteFromLightbox(a);
+    await closeToast();
     land();
     await vi.waitFor(() => expect(hoisted.gateway.remove).toHaveBeenCalled());
     await vi.waitFor(() => expect(gallery.state()).toBe("showingPhotos"));
     expect(hoisted.gateway.remove).toHaveBeenCalledTimes(1);
     expect(hoisted.gateway.remove.mock.calls[0][0]).toBe("b");
-    await vi.waitFor(() => expect(toast).toHaveBeenCalledWith("Deleted “b”."));
+    await vi.waitFor(() => expect(toast).toHaveBeenCalledWith("Deleted “b”.", expect.anything()));
   });
 });
 
@@ -152,6 +164,7 @@ describe("a delete confirmed during a reload that fails", () => {
     gallery.load();
     expect(gallery.state()).toBe("loadingPhotos");
     await deleteFromLightbox(b);
+    await closeToast();
     fail();
     await vi.waitFor(() => expect(gallery.state()).toBe("couldNotRemovePhoto"));
     await new Promise((r) => setTimeout(r, 50));

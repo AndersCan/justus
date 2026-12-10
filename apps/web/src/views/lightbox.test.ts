@@ -6,7 +6,7 @@ import { openLightbox, closeLightbox, step, deleteFromLightbox, lightboxView } f
 import { confirmAction } from "./confirm";
 import { toast } from "./toast";
 import { lightboxActor, lightboxEvents } from "../machines/lightbox-machine";
-import { galleryActor, gallery, photoKey } from "../machines/gallery-machine";
+import { galleryActor, gallery, galleryViewModel, photoKey } from "../machines/gallery-machine";
 import { syncActor } from "../machines/sync-machine";
 import { membersChanged, presenceClockActor } from "../machines/presence-clock-machine";
 import { friendsActor } from "../machines/friends-machine";
@@ -32,7 +32,16 @@ function photo(id: string): Photo {
 }
 
 const setPhotos = (photos: Photo[]) =>
-  vi.spyOn(galleryActor, "snapshot").mockReturnValue({ context: { photos } } as never);
+  vi.spyOn(galleryActor, "snapshot").mockReturnValue({
+    context: { photos, heldRemoves: [] },
+  } as never);
+
+/** Ends the Undo window of the last delete toast: the album is told, unless Undo ran. */
+const closeToast = async () => {
+  vi.mocked(toast).mock.lastCall?.[1]?.onClose?.();
+  // The album's answer must land before the next test loads the list.
+  await vi.waitFor(() => expect(gallery.state()).not.toBe("removingPhoto"));
+};
 
 describe("lightbox navigation", () => {
   afterEach(() => {
@@ -141,7 +150,10 @@ describe("Delete", () => {
       { ...b, mine: false },
     ]) {
       await deleteFromLightbox(p);
-      await vi.waitFor(() => expect(galleryActor.snapshot().context.photos).not.toContain(p));
+      await closeToast();
+      await vi.waitFor(() =>
+        expect(galleryActor.snapshot().context.photos.map((x) => x.id)).not.toContain(p.id),
+      );
       await reload([a, b]);
     }
     expect(confirmAction).toHaveBeenCalledTimes(2);
@@ -177,6 +189,7 @@ describe("Delete", () => {
       left: [],
     };
     await deleteFromLightbox({ ...a, holders });
+    await closeToast();
     expect(confirmAction).toHaveBeenCalledWith(
       expect.objectContaining({
         detail:
@@ -185,18 +198,53 @@ describe("Delete", () => {
     );
   });
 
-  it("keeps the photo open until the album answers, then closes it", async () => {
+  it("closes at once; the album is told only when the Undo window closes", async () => {
     await reload([a, b]);
     openLightbox(b, [a, b]);
-    let done!: (r: [null, undefined]) => void;
-    hoisted.gateway.remove.mockReturnValue(new Promise((r) => (done = r)));
+    hoisted.gateway.remove.mockResolvedValue([null, undefined]);
     await deleteFromLightbox(b);
-    await vi.waitFor(() => expect(hoisted.gateway.remove).toHaveBeenCalled());
-    expect(lightboxActor.snapshot().context.photo?.id).toBe("b");
-    done([null, undefined]);
+    await vi.waitFor(() => expect(lightboxActor.snapshot().context.photo).toBeUndefined());
+    expect(hoisted.gateway.remove).not.toHaveBeenCalled();
+    await closeToast();
+    await vi.waitFor(() => expect(hoisted.gateway.remove).toHaveBeenCalledWith("b", undefined));
     await vi.waitFor(() => expect(lightboxActor.snapshot().context.photo).toBeUndefined());
     expect(toast).toHaveBeenCalledTimes(1);
-    expect(toast).toHaveBeenCalledWith("Deleted “b”.");
+    expect(toast).toHaveBeenCalledWith("Deleted “b”.", expect.anything());
+  });
+
+  it("Undo brings the photo back and the album is never asked to delete it", async () => {
+    await reload([a, b]);
+    hoisted.gateway.remove.mockResolvedValue([null, undefined]);
+    await deleteFromLightbox(b);
+    expect(galleryViewModel(galleryActor.snapshot(), null).photos.map((p) => p.id)).toEqual(["a"]);
+    vi.mocked(toast).mock.lastCall?.[1]?.action?.run();
+    expect(galleryViewModel(galleryActor.snapshot(), null).photos.map((p) => p.id)).toEqual([
+      "a",
+      "b",
+    ]);
+    await closeToast();
+    await new Promise((r) => setTimeout(r, 20));
+    expect(hoisted.gateway.remove).not.toHaveBeenCalled();
+    expect(galleryActor.snapshot().context.photos.map((p) => p.id)).toEqual(["a", "b"]);
+  });
+
+  it("a window that closes during another delete waits for it, then sends its own", async () => {
+    await reload([a, b]);
+    let finishA!: (r: [null, undefined]) => void;
+    hoisted.gateway.remove
+      .mockReturnValueOnce(new Promise((r) => (finishA = r)))
+      .mockResolvedValue([null, undefined]);
+    await deleteFromLightbox(a);
+    const closeA = vi.mocked(toast).mock.lastCall?.[1]?.onClose;
+    await deleteFromLightbox(b);
+    const closeB = vi.mocked(toast).mock.lastCall?.[1]?.onClose;
+    closeA?.();
+    await vi.waitFor(() => expect(hoisted.gateway.remove).toHaveBeenCalledWith("a", undefined));
+    closeB?.();
+    finishA([null, undefined]);
+    await vi.waitFor(() => expect(hoisted.gateway.remove).toHaveBeenCalledWith("b", undefined));
+    await vi.waitFor(() => expect(gallery.state()).not.toBe("removingPhoto"));
+    expect(galleryViewModel(galleryActor.snapshot(), null).photos).toEqual([]);
   });
 
   const entry = (name: string, extra: object = {}) => ({
@@ -233,9 +281,11 @@ describe("Delete", () => {
         entry("Cara", { connected: false, lastSeenAt: Date.now() - 60_000 }),
       ]),
     });
+    await closeToast();
     await vi.waitFor(() => expect(toast).toHaveBeenCalledTimes(1));
     expect(toast).toHaveBeenCalledWith(
       "Deleted “b”. Ben and Cara have the full photo. Cara will see it's gone when connected.",
+      expect.anything(),
     );
   });
 
@@ -250,8 +300,9 @@ describe("Delete", () => {
       folderId: "f1",
       holders: holdersOf([entry("Cara", { connected: false, lastSeenAt: Date.now() - ago })]),
     });
+    await closeToast();
     await vi.waitFor(() => expect(toast).toHaveBeenCalledTimes(1));
-    expect(toast).toHaveBeenCalledWith(text);
+    expect(toast).toHaveBeenCalledWith(text, expect.anything());
   });
 
   it("uses the saved friend name for a member", async () => {
@@ -265,8 +316,9 @@ describe("Delete", () => {
       folderId: "f1",
       holders: holdersOf([entry("Ben", { identity: "id-ben" })]),
     });
+    await closeToast();
     await vi.waitFor(() => expect(toast).toHaveBeenCalledTimes(1));
-    expect(toast).toHaveBeenCalledWith("Deleted “b”. Benny has the full photo.");
+    expect(toast).toHaveBeenCalledWith("Deleted “b”. Benny has the full photo.", expect.anything());
     vi.mocked(friendsActor.snapshot).mockRestore();
   });
 
@@ -280,6 +332,7 @@ describe("Delete", () => {
       seeAlbum(open);
       hoisted.gateway.remove.mockResolvedValue([null, undefined]);
       await deleteFromLightbox({ ...b, folderId: "f2", holders });
+      await closeToast();
       await vi.waitFor(() => expect(toast).toHaveBeenCalledTimes(toasts.length + 1));
       toasts.push(vi.mocked(toast).mock.calls[toasts.length][0] as string);
       vi.mocked(syncActor.snapshot).mockRestore();
@@ -301,9 +354,11 @@ describe("Delete", () => {
     });
     hoisted.gateway.remove.mockResolvedValue([null, undefined]);
     await deleteFromLightbox(before);
+    await closeToast();
     await vi.waitFor(() => expect(toast).toHaveBeenCalledTimes(1));
     expect(toast).toHaveBeenCalledWith(
       "Deleted “b”. Cara has the full photo. Cara will see it's gone when connected.",
+      expect.anything(),
     );
   });
 
@@ -314,24 +369,30 @@ describe("Delete", () => {
       null,
     ]);
     await deleteFromLightbox(b);
+    await closeToast();
     await vi.waitFor(() => expect(galleryActor.snapshot().context.photos).toEqual([a]));
-    expect(toast).not.toHaveBeenCalled();
+    // Only the Undo toast: the album had nothing to say about a photo already gone.
+    expect(toast).toHaveBeenCalledTimes(1);
   });
 
-  it("a failed delete keeps the photo open and says so", async () => {
+  it("a failed delete shows the photo again and says so", async () => {
     await reload([a, b]);
-    openLightbox(b, [a, b]);
     hoisted.gateway.remove.mockResolvedValue([new Error("nope"), null]);
     await deleteFromLightbox(b);
-    await vi.waitFor(() => expect(toast).toHaveBeenCalledTimes(1));
-    expect(toast).toHaveBeenCalledWith("Couldn't delete “b”. Try again.");
-    expect(lightboxActor.snapshot().context.photo?.id).toBe("b");
+    await closeToast();
+    await vi.waitFor(() => expect(toast).toHaveBeenCalledTimes(2));
+    expect(toast).toHaveBeenLastCalledWith("Couldn't delete “b”. Try again.");
+    expect(galleryViewModel(galleryActor.snapshot(), null).photos.map((p) => p.id)).toEqual([
+      "a",
+      "b",
+    ]);
   });
 
   it("Keep does nothing", async () => {
     await reload([a, b]);
     vi.mocked(confirmAction).mockResolvedValue(false);
     await deleteFromLightbox(b);
+    await closeToast();
     expect(hoisted.gateway.remove).not.toHaveBeenCalled();
   });
 });
@@ -356,7 +417,7 @@ describe("the photo card", () => {
   it("draws its More options as the round icon button", async () => {
     const p = { ...photo("a"), folderId: "f", mine: true };
     vi.spyOn(galleryActor, "snapshot").mockReturnValue({
-      context: { photos: [p] },
+      context: { photos: [p], heldRemoves: [] },
       path: [],
     } as never);
     hoisted.gateway.folders.mockResolvedValue([
