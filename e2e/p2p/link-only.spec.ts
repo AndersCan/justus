@@ -418,7 +418,14 @@ test("a removed person never gets the new key or a later photo, even after a Col
       () => {
         const dir = join(cInst.storageDir, "cache", "photos", cNew.id);
         return readdirSync(dir).some((name) => {
-          const bytes = readFileSync(join(dir, name));
+          let bytes;
+          try {
+            bytes = readFileSync(join(dir, name));
+          } catch (e) {
+            // A cache file can be renamed or dropped between the listing and the read: ask again.
+            if (e.code === "ENOENT") return false;
+            throw e;
+          }
           return adaLater.some((p) => p.bytes.equals(bytes));
         });
       },
