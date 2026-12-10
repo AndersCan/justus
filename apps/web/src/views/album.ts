@@ -31,7 +31,7 @@ import { onPageChange, open } from "../machines/router-machine";
 import { inviteLink } from "../machines/sharing/invite-link";
 import { sync, syncActor, syncViewModel } from "../machines/sync-machine";
 import { friendlyError } from "../utils/friendly-error";
-import { nameList, requestRowOf, requestsHint, type Person } from "../utils/people";
+import { nameKey, nameList, requestRowOf, requestsHint, type Person } from "../utils/people";
 import {
   leaverHolders,
   memberKeeps,
@@ -505,7 +505,9 @@ interface DropLineOptions {
 function dropLine(options: DropLineOptions): string {
   const { later, who, added } = options;
   if (who.length === 0) return "";
-  const list = nameList(who.map((p) => `${oneLine(p.name)}'s`));
+  // Two phones with one name would read "Sam's and Sam's": a count tells them apart, as the holders line does.
+  const distinct = new Set(who.map((p) => nameKey(p.name))).size === who.length;
+  const list = distinct ? nameList(who.map((p) => `${oneLine(p.name)}'s`)) : String(who.length);
   return later
     ? copy("album.remove_others_drop_later", { list, n: who.length, k: added })
     : copy("album.remove_others_drop_now", { list, n: who.length, k: added });

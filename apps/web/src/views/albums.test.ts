@@ -1483,7 +1483,7 @@ describe("primary button follows the invite box", () => {
     const next = scope.querySelector("[data-join-continue]")!;
     await vi.waitFor(() => expect(next.className).toContain("ui-btn-primary"));
     expect(scope.querySelector("[data-create-album]")!.getAttribute("variant")).toBe("neutral");
-    expect(scope.querySelector("[data-create-album]")!.getAttribute("appearance")).toBe("filled");
+    expect(scope.querySelector("[data-create-album]")!.getAttribute("appearance")).toBe("outlined");
   });
 
   test("clearing the box after Ask to join makes Paste primary again", () => {
@@ -1496,7 +1496,7 @@ describe("primary button follows the invite box", () => {
     expect(scope.querySelector("[data-join-continue]")!.className).toContain("ui-btn-ghost");
     expect(scope.querySelector("[data-paste]")!.className).toContain("ui-btn-primary");
     expect(scope.querySelector("[data-create-album]")!.getAttribute("variant")).toBe("neutral");
-    expect(scope.querySelector("[data-create-album]")!.getAttribute("appearance")).toBe("filled");
+    expect(scope.querySelector("[data-create-album]")!.getAttribute("appearance")).toBe("outlined");
   });
 
   test("the box the app clears after a request makes Paste primary again", async () => {

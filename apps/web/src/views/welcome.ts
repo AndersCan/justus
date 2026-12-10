@@ -320,7 +320,7 @@ export function chooseStep() {
             />
             <wa-button
               variant="neutral"
-              appearance="filled"
+              appearance="outlined"
               data-create-album
               class="w-full"
               type="submit"
