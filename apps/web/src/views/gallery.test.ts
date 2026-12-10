@@ -352,7 +352,10 @@ describe("albumHeader when people left", () => {
 
   test("the Admin reads a line for each person who left, with one Dismiss", () => {
     const host = draw({ ...base, whoLeft: ["Ben", "Cara"] }, true);
-    const lines = [...host.querySelectorAll("[role=status]")].map((e) => e.textContent?.trim());
+    // The add row's status region is empty unless a line is showing; only the text counts.
+    const lines = [...host.querySelectorAll("[role=status]")]
+      .map((e) => e.textContent?.trim())
+      .filter(Boolean);
     expect(lines).toEqual(["Ben left this album. Cara left this album."]);
     expect(host.querySelectorAll("[aria-label='Dismiss notice about Trip']")).toHaveLength(1);
   });
@@ -814,7 +817,10 @@ describe("albumHeader when people joined", () => {
 
   test("a member reads one line naming each person who joined, with one Dismiss", () => {
     const host = draw({ ...base, whoJoined: ["Cy", "Di"] }, true);
-    const lines = [...host.querySelectorAll("[role=status]")].map((e) => e.textContent?.trim());
+    // The add row's status region is empty unless a line is showing; only the text counts.
+    const lines = [...host.querySelectorAll("[role=status]")]
+      .map((e) => e.textContent?.trim())
+      .filter(Boolean);
     expect(lines).toEqual(["Cy joined this album. Di joined this album."]);
     expect(host.querySelectorAll(sel)).toHaveLength(1);
   });
@@ -822,7 +828,10 @@ describe("albumHeader when people joined", () => {
   test("a member reads who handed the album to whom, with its own Dismiss that clears only that line", () => {
     const send = vi.spyOn(foldersActor, "send").mockImplementation(() => {});
     const host = draw({ ...base, adminChanged: { fromName: "Ada", toName: "Ben" } }, true);
-    const lines = [...host.querySelectorAll("[role=status]")].map((e) => e.textContent?.trim());
+    // The add row's status region is empty unless a line is showing; only the text counts.
+    const lines = [...host.querySelectorAll("[role=status]")]
+      .map((e) => e.textContent?.trim())
+      .filter(Boolean);
     expect(lines).toEqual([
       "Ada handed “Trip” to Ben. Ben is the Admin now and accepts new people.",
     ]);
