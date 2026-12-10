@@ -25,15 +25,25 @@ test("--invite picks the invite flow, --ipad wins over it, and the default is fi
   expect(flowFor({ ipad: false, invite: false })).toBe(".maestro/flows/first-run.yaml");
 });
 
-test("the invite flow names the PAGE variable and the Ask to join screen", () => {
+test("the invite flow opens the PAGE invite link and waits for the Ask to join screen", () => {
   const flow = readFileSync(
     join(import.meta.dirname, "../../.maestro/ios/invite-page.yaml"),
     "utf8",
   );
+  // Each top-level step starts with "- " at column 0; nested keys are indented.
+  const steps = flow.split(/^- /m).slice(1);
+  const openLink = steps.find((step) => step.startsWith("openLink:"));
+  const askToJoin = steps.find(
+    (step) =>
+      step.startsWith("extendedWaitUntil:") &&
+      /^ {4}visible: "Ask to join this album\?"$/m.test(step),
+  );
   expect({
-    page: flow.includes("${PAGE}/justus/join/"),
-    askToJoin: flow.includes('visible: "Ask to join this album?"'),
-  }).toEqual({ page: true, askToJoin: true });
+    openLinkUsesPage: openLink
+      ?.match(/^openLink: "(.*)"$/m)?.[1]
+      .startsWith("${PAGE}/justus/join/"),
+    askToJoinStep: askToJoin !== undefined,
+  }).toEqual({ openLinkUsesPage: true, askToJoinStep: true });
 });
 
 test("a file under /justus/ is served with its content type", () => {
