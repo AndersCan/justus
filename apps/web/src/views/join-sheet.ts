@@ -220,6 +220,11 @@ export function renderJoinSheet(
               : t("invite.keep_justus_open_until", { owner })
           }
         </p>
+        ${
+          update
+            ? null
+            : html`<p class="mt-1 text-sm text-muted">${t("invite.close_keeps_request")}</p>`
+        }
         ${lines.checkCode}
         <div class="mt-4 flex justify-end gap-2">
           <button
