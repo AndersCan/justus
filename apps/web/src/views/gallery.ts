@@ -316,14 +316,14 @@ function pageView(body: (page: PhotosPage) => unknown) {
 }
 
 /** Empty-state illustration for the empty state. */
-function emptyIllustration() {
+function emptyIllustration(className = "") {
   return html`<svg
     width="120"
     height="120"
     viewBox="0 0 120 120"
     fill="none"
     aria-hidden="true"
-    class="mx-auto mb-4"
+    class="mx-auto mb-4 ${className}"
   >
     <rect
       class="fill-surface stroke-line"
@@ -601,10 +601,15 @@ export function whoIsIn(status: SyncStatus, friends: Readonly<Record<string, str
   </p>`;
 }
 
-function emptyState(title: string, body: string, actions: unknown) {
+/**
+ * `lead` (the solo Admin's next step) sits above the illustration, so the invite stays in the first
+ * screen on a phone; there the illustration yields to it, and wider screens keep it.
+ */
+function emptyState(title: string, body: string, actions: unknown, lead: unknown = null) {
   return html`
     <div class="ui-card mt-4 px-6 py-10 text-center">
-      ${emptyIllustration()}
+      ${lead}
+      ${emptyIllustration(lead === null ? "" : "hidden sm:block")}
       <h2 class="text-xl font-semibold text-fg">${title}</h2>
       <p class="mx-auto mt-2 max-w-sm text-sm text-fg">${body}</p>
       <div class="mt-5 flex flex-wrap justify-center gap-2">${actions}</div>
@@ -875,12 +880,13 @@ export function scopeEmptyState(page: PhotosPage, scope: PhotoScope, album: Fold
     return emptyState(
       copy("gallery.no_photos_in_this_album"),
       canAdd ? copy("gallery.add_the_first_one_with") : copy("gallery.photos_show_up_here_when"),
+      nothing,
       solo
-        ? html`<div class="w-full">
+        ? html`<div class="mb-5 w-full">
             <p class="text-sm text-muted">${t("gallery.alone_next_step")}</p>
             <div class="mt-2">${inviteRow(solo.folder, solo.name)}</div>
           </div>`
-        : nothing,
+        : null,
     );
   }
   if (page.folders.length === 0) {
