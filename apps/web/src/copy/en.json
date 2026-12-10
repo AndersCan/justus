@@ -1442,7 +1442,7 @@
     "screen": ""
   },
   "album.same_words_on_phone": {
-    "text": "Call {name}, or ask in person: same words on {name}'s phone? Then it's {name}. If not, decline.",
+    "text": "Check the words match on {name}'s phone. If not, decline.",
     "status": "draft",
     "where": "Album › Join requests › text",
     "who": "Admins answering requests",
@@ -3886,6 +3886,13 @@
   },
   "invite.keep_justus_open_until": {
     "text": "Keep Justus open until {owner} lets you in.",
+    "status": "draft",
+    "where": "Invite & join › text",
+    "who": "People joining by a link",
+    "screen": ""
+  },
+  "invite.close_keeps_request": {
+    "text": "Close keeps your request. Cancel request removes it.",
     "status": "draft",
     "where": "Invite & join › text",
     "who": "People joining by a link",
