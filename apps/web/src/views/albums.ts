@@ -604,6 +604,7 @@ function joinForm(settled: boolean, busy: boolean) {
           </button>
         </div>
       </form>
+      <p class="mt-2 text-xs text-muted">${t("albums.invite_link_hint")}</p>
       <div role="status" data-copy-steps>
         ${steps}
       </div>

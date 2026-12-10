@@ -637,6 +637,7 @@ function invitePanelBody(
           )}
         </select>
       </label>
+      <p class="-mt-3 mb-4 text-xs text-muted">${t("invite.link_works_for_hint")}</p>
       ${
         hasLive
           ? html`<button
