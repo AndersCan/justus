@@ -43,10 +43,16 @@ describe("removed-album status line (#1105)", () => {
     const root = host();
     render(albumAddRow({ status: null, folders: [album] } as never, album as never), root);
     const before = root.querySelector("[role=status]");
-    expect(before).not.toBeNull();
-    expect(before!.textContent!.trim()).toBe("");
+    if (!before) throw new Error("no status region drawn");
+    expect({ class: before.className, text: (before.textContent ?? "").trim() }).toEqual({
+      class: "sr-only",
+      text: "",
+    });
     render(albumAddRow({ status: null, folders: [removed] } as never, removed as never), root);
     expect(root.querySelector("[role=status]")).toBe(before);
-    expect(before!.textContent).toContain("no longer in Trip");
+    expect({ class: before.className, text: (before.textContent ?? "").trim() }).toEqual({
+      class: "text-sm text-muted",
+      text: "You're no longer in Trip. You can still see the photos you have.",
+    });
   });
 });
