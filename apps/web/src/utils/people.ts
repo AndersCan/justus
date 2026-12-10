@@ -197,6 +197,8 @@ export function buildPeople(
         role: you ? ownRole(status?.folder) : otherRole(m),
         you,
         connected: you || presenceOf(m, clock) === "connected",
+        // LIMITATION(#1108): a phone that vanishes without closing its connection still reads as
+        // open for 17-18 s, until the connection times out, so the Delete sheet can say "now" then.
         connectionOpen: you || m.connected,
         presence: you ? "" : presenceWords(m, clock),
         showPresence: !you && presenceOf(m, clock) !== "connected",

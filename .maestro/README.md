@@ -64,9 +64,10 @@ intent, an update keeping data, and the iOS share sheet. Run `first-run.yaml` on
 - `flows/share-in.yaml`: Android share intent into an album.
 - `walk/update-opens.yaml`: an update keeps the data. Install the previous release first with
   `adb install -r`, then this build over it, then run the flow. Not wired into the script.
-- `ios/ipad-share.yaml`: iOS share sheet on an iPad (`node scripts/maestro-ios.mjs --ipad`).
-  `node scripts/maestro-ios.mjs` runs iOS first-run.
-- `ios/invite-page.yaml`: iPhone, invite link in Safari, tap Open in Justus, accept iOS's Open
+- `ios/ipad-share.yaml`: iOS share sheet on an iPad Simulator, not a real device
+  (`node scripts/maestro-ios.mjs --ipad`). `node scripts/maestro-ios.mjs` runs iOS first-run, also
+  on a Simulator.
+- `ios/invite-page.yaml`: iPhone Simulator, invite link in Safari, tap Open in Justus, accept iOS's Open
   prompt, finish the welcome, and reach `Ask to join this album?`. Only iOS check of the
   handoff; the browser spec covers the page alone. Run `node scripts/maestro-ios.mjs --invite`.
 - App-switcher cover (`MainActivity.kt:267`, FLAG_SECURE): with app lock on, open an album, then
