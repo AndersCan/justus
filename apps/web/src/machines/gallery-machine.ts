@@ -70,9 +70,14 @@ export function galleryViewModel(s: Snapshot<GalleryContext>, status: SyncStatus
     error: state === "couldNotRemovePhoto" ? null : (fatal?.message ?? s.context.error),
     fatal: fatal !== null,
     // A held delete is hidden here, so a reload during its Undo window keeps it out.
-    photos: s.context.photos.filter((p) => !s.context.heldRemoves.some((h) => samePhoto(h, p))),
+    photos: shownPhotos(s.context),
     role: status?.folder?.role ?? null,
   };
+}
+
+/** The photos the screens draw: a delete held in its Undo window is already gone from them. */
+export function shownPhotos(c: Pick<GalleryContext, "photos" | "heldRemoves">): Photo[] {
+  return c.photos.filter((p) => !c.heldRemoves.some((h) => samePhoto(h, p)));
 }
 
 /** Photo ids are only unique within an album; the list spans all of them. */

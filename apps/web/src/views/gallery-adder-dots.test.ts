@@ -77,7 +77,9 @@ describe("scopePhotos dots", () => {
   ] as never;
   const drawScope = (adders: string[], withMembers: boolean) => {
     const list = adders.map((k, i) => photo(`p${i}`, k));
-    vi.spyOn(galleryActor, "snapshot").mockReturnValue({ context: { photos: list } } as never);
+    vi.spyOn(galleryActor, "snapshot").mockReturnValue({
+      context: { photos: list, heldRemoves: [] },
+    } as never);
     const host = draw(
       scopePhotos(galleryActor, {
         scope: { kind: "album", id: "f1" },

@@ -151,7 +151,9 @@ describe("new photo marks", () => {
 
 describe("looks", () => {
   it("the album page counts looks and Photos > All does not", () => {
-    vi.spyOn(galleryActor, "snapshot").mockReturnValue({ context: { photos } } as never);
+    vi.spyOn(galleryActor, "snapshot").mockReturnValue({
+      context: { photos, heldRemoves: [] },
+    } as never);
     const drawScope = (scope: never) =>
       draw(
         scopePhotos(galleryActor, {
