@@ -1,17 +1,16 @@
 /**
  * The saved No a joiner gets (`declines`, `declinedAsks`) and the "asked again"
  * mark (`declinedEarlier`) must follow the ask they belong to: a rolled-back
- * Accept gives the No back, a re-ask marks only through the link it was declined
- * on, and a re-filed ask that was never answered does not read as declined.
+ * Accept gives the No back, and a re-ask marks only through the link it was declined
+ * on.
  */
+import { createFakeHub, type FakeHub } from "./fakes/fake-world.ts";
 import { describe, it, expect } from "vite-plus/test";
+import { type FakeStoreDeps, fakeStoreDeps, peerPhone } from "./fakes/fake-store-deps.ts";
 import { readFileSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
 import { createPhotoStore } from "../src/photo-store.ts";
 import type { Drive } from "../src/ports/drive-store.ts";
-import type { PeerEvent, PeerNetwork } from "../src/ports/peer-network.ts";
-import { createFakeHub, createFakePeerNetwork, type FakeHub } from "./fakes/fake-world.ts";
-import { fakeStoreDeps, peerPhone, type FakeStoreDeps } from "./fakes/fake-store-deps.ts";
+import { join } from "node:path";
 import { makeTmpDir } from "./tmp-dirs.ts";
 
 function buildStore(name: string, hub: FakeHub, deps: Partial<FakeStoreDeps> = {}) {
@@ -125,6 +124,76 @@ describe("a rolled-back Accept gives back the earlier No", () => {
     expect(saved.answers ?? {}).toEqual({});
     expect(saved.declines).toEqual(declines);
     await s.close();
+  });
+
+  it("a No filed while a failed Accept is writing stays after the rollback", async () => {
+    const scene = await scenario();
+    await scene.joiner.store.ask({ code: scene.invite.code, owner: scene.owner });
+    await connect(scene);
+    const first = (await scene.admin.store.requests()).requests;
+    await scene.admin.store.respond(scene.folderId, first[0].requesterKey, false);
+    const dir = scene.admin.deps.storageDir;
+    const earlier = savedFolder(dir).declines;
+    const [identity] = Object.keys(earlier);
+
+    await bumpAsk(scene);
+    const again = (await scene.admin.store.requests()).requests;
+    const albumDrive = await albumDriveOf(scene);
+    const put = albumDrive.put.bind(albumDrive);
+    // The album answers one change at a time, so this No waits until the failed Accept has rolled back.
+    let newerNo: Promise<unknown> | undefined;
+    albumDrive.put = (path: string, data: Buffer) => {
+      if (path !== "/members.json") return put(path, data);
+      newerNo = scene.admin.store.respond(scene.folderId, again[0].requesterKey, false);
+      return Promise.reject(new Error("disk full"));
+    };
+    const failed = await scene.admin.store.respond(scene.folderId, again[0].requesterKey, true);
+    albumDrive.put = put;
+    expect(failed[0]?.message).toBe("Cannot enroll the member: disk full");
+    await newerNo;
+
+    const saved = savedFolder(dir);
+    expect({ answers: saved.answers, identities: Object.keys(saved.declines) }).toEqual({
+      answers: { [identity]: "declined" },
+      identities: [identity],
+    });
+    expect(saved.declines[identity].at).toBeGreaterThan(earlier[identity].at);
+    await scene.close();
+  });
+
+  it("#1103: a Viewer whose seat cannot be written gets the earlier No back", async () => {
+    const scene = await scenario();
+    await scene.joiner.store.ask({ code: scene.invite.code, owner: scene.owner });
+    await connect(scene);
+    const first = (await scene.admin.store.requests()).requests;
+    await scene.admin.store.respond(scene.folderId, first[0].requesterKey, false);
+    const dir = scene.admin.deps.storageDir;
+    const { declines, declinedAsks } = savedFolder(dir);
+    expect(declines).toBeDefined();
+    expect(declinedAsks).toBeDefined();
+
+    await bumpAsk(scene);
+    const again = (await scene.admin.store.requests()).requests;
+    const albumDrive = await albumDriveOf(scene);
+    const put = albumDrive.put.bind(albumDrive);
+    albumDrive.put = (path: string, data: Buffer) =>
+      path === "/viewers.json" ? Promise.reject(new Error("disk full")) : put(path, data);
+    const failed = await scene.admin.store.respond(
+      scene.folderId,
+      again[0].requesterKey,
+      true,
+      "reader",
+    );
+    albumDrive.put = put;
+    expect(failed[0]?.message).toBe("Cannot add the Viewer: disk full");
+
+    const saved = savedFolder(dir);
+    expect({
+      answers: saved.answers ?? {},
+      declines: saved.declines,
+      declinedAsks: saved.declinedAsks,
+    }).toEqual({ answers: {}, declines, declinedAsks });
+    await scene.close();
   });
 });
 
