@@ -163,6 +163,7 @@ Every word a person reads in `apps/web` lives in `apps/web/src/copy/en.json`
 span carrying `data-copy-id`) or `copy("id", params)` (a string, for toasts,
 aria-labels, titles). New text is added as `status: "draft"`; only the owner
 sets `approved`. Dev builds underline draft text (`data-copy-draft`).
+`pnpm dev:copy` turns on edit mode: Alt+E, click a sentence, type, Enter saves to `.copy-edits.json`. `pnpm copy:pr` opens one approval PR from those edits (the owner's PR counts as the approval).
 Placeholders: `{name}`, and `{n?one:other}` for plurals. `copy/catalogue.test.ts`
 fails on a literal English sentence in views, machines or utils, an unknown id,
 an unused id, or params that do not match the text.
