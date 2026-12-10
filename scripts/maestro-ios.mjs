@@ -11,6 +11,7 @@ import {
   existsSync,
   mkdirSync,
   readdirSync,
+  readFileSync,
   statSync,
   writeFileSync,
 } from "node:fs";
@@ -143,12 +144,25 @@ if (!ipad) {
   if (!String(state.stdout).trim().endsWith("1")) fail(`Face ID enrolment did not take on ${udid}`);
 }
 
+function unsafeIsFile(file) {
+  return existsSync(file) && statSync(file).isFile();
+}
+
+function unsafeRead(file) {
+  return readFileSync(file);
+}
+
 /* --invite: serve docs/site/public under /justus/ on a local port, as GitHub Pages does. */
 let pages;
 if (invite) {
   const publicDir = path.join(root, "docs/site/public");
   pages = createServer((request, response) => {
-    const reply = pageReply({ publicDir, url: request.url });
+    const reply = pageReply({
+      publicDir,
+      url: request.url,
+      isFile: unsafeIsFile,
+      read: unsafeRead,
+    });
     response.writeHead(reply.status, reply.headers);
     response.end(reply.body);
   });
