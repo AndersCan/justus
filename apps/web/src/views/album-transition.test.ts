@@ -286,8 +286,8 @@ describe("Members from a scrolled album page", () => {
       applied += 1;
     }
     const scrolls = recordScroll(() => {
-      albumSwap(members, page, apply);
       albumSwap(grid, members, apply);
+      albumSwap(members, grid, apply);
     });
     expect(applied).toBe(2);
     expect(scrolls).toEqual([]);
