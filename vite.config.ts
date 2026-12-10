@@ -1,4 +1,5 @@
 import { defineConfig } from "vite-plus";
+import { mantaqViz } from "@mantaq/inspect/vite";
 
 export default defineConfig({
   staged: {
@@ -76,4 +77,5 @@ export default defineConfig({
   test: {
     exclude: ["**/node_modules/**", "**/.git/**", "**/e2e/**", "**/.claude/**"],
   },
+  plugins: [mantaqViz({ machines: "src/**/*.machine.ts" })],
 });

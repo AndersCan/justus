@@ -54,14 +54,14 @@ test("B archives and restores A's album without A noticing; A deletes it and it 
     return page.getByRole("link", { name: copyText("albums.invite_members_of", { name: ALBUM }) });
   }
   await expect(rowOf(b)).toHaveCount(0);
-  await expect(b.getByText("Archived (1)")).toBeVisible();
+  await expect(b.getByText(copyText("albums.archived_2", { count: 1, note: "" }))).toBeVisible();
   const aMembers = a.locator("section", {
     has: a.getByRole("heading", { name: copyText("album.members") }),
   });
   await openAlbumPage(a, ALBUM);
   await expect(aMembers.locator("li")).toHaveCount(2);
 
-  await b.getByText("Archived (1)").click();
+  await b.getByText(copyText("albums.archived_2", { count: 1, note: "" })).click();
   await b.getByRole("button", { name: copyText("albums.restore", { name: ALBUM }) }).click();
   await expect(rowOf(b)).toBeVisible();
 

@@ -189,7 +189,11 @@ test("an album page offers the invite at once and keeps the QR behind a tap", as
     timeout: 20_000,
   });
   await expect(
-    page.getByRole("button", { name: /^(Send invite link|Copy invite link|Make a new link)$/ }),
+    page.getByRole("button", {
+      name: new RegExp(
+        `^(${[copyText("invite.send_invite_link"), copyText("invite.copy_invite_link"), copyText("invite.make_a_new_link")].join("|")})$`,
+      ),
+    }),
   ).toBeVisible();
   await expect(page.getByText(/Nobody sees a photo until you accept/)).toBeVisible();
   await expect(page.getByText(copyText("invite.link_works_for"))).toBeVisible();
@@ -201,7 +205,11 @@ test("an album page offers the invite at once and keeps the QR behind a tap", as
     page.getByRole("img", { name: copyText("invite.qr_code_for_the_invite") }),
   ).toHaveCount(0);
   await page
-    .getByRole("button", { name: /^(Send invite link|Copy invite link|Make a new link)$/ })
+    .getByRole("button", {
+      name: new RegExp(
+        `^(${[copyText("invite.send_invite_link"), copyText("invite.copy_invite_link"), copyText("invite.make_a_new_link")].join("|")})$`,
+      ),
+    })
     .click();
   await expect(page.getByText(/Works until/).first()).toBeVisible();
   await page.getByRole("button", { name: copyText("invite.with_them_now_show_a") }).click();
@@ -224,7 +232,11 @@ async function openInvitePanel(page: Page) {
 test("the owner can turn off the links they sent", async ({ page }) => {
   await openInvitePanel(page);
   await page
-    .getByRole("button", { name: /^(Send invite link|Copy invite link|Make a new link)$/ })
+    .getByRole("button", {
+      name: new RegExp(
+        `^(${[copyText("invite.send_invite_link"), copyText("invite.copy_invite_link"), copyText("invite.make_a_new_link")].join("|")})$`,
+      ),
+    })
     .click();
   await expect(page.getByText(/Works until/).first()).toBeVisible();
   await page.getByRole("button", { name: copyText("invite.turn_off_links_you_sent_2") }).click();
@@ -243,7 +255,11 @@ test("the owner can turn off the links they sent", async ({ page }) => {
   await expect(turnOffButton).toHaveCount(0);
   await expect(page.getByText(copyText("invite.link_works_for"))).toBeVisible();
   await page
-    .getByRole("button", { name: /^(Send invite link|Copy invite link|Make a new link)$/ })
+    .getByRole("button", {
+      name: new RegExp(
+        `^(${[copyText("invite.send_invite_link"), copyText("invite.copy_invite_link"), copyText("invite.make_a_new_link")].join("|")})$`,
+      ),
+    })
     .click({ timeout: 20_000 });
   await expect(page.getByText(/Works until/).first()).toBeVisible();
   await expect(line).toHaveCount(0);
@@ -253,7 +269,11 @@ test("the owner can turn off the links they sent", async ({ page }) => {
 test("keeping the links leaves the invite panel as it was", async ({ page }) => {
   await openInvitePanel(page);
   await page
-    .getByRole("button", { name: /^(Send invite link|Copy invite link|Make a new link)$/ })
+    .getByRole("button", {
+      name: new RegExp(
+        `^(${[copyText("invite.send_invite_link"), copyText("invite.copy_invite_link"), copyText("invite.make_a_new_link")].join("|")})$`,
+      ),
+    })
     .click();
   await expect(page.getByText(/Works until/).first()).toBeVisible();
   await page.getByRole("button", { name: copyText("invite.turn_off_links_you_sent_2") }).click();

@@ -6,6 +6,8 @@ type Catalogue = Record<string, { text: string }>;
 
 const ROOT = new URL("..", import.meta.url).pathname;
 const STRING = /(["'`])((?:\\.|(?!\1).)*)\1/g;
+/** The alternation group of a regex literal, `/^(a|b)$/` or `/(a|b)/`. */
+const REGEX_ALTERNATION = /\/\^?\(([^()/]*\|[^()/]*)\)\$?\//g;
 
 interface Wording {
   id: string;
@@ -17,38 +19,59 @@ function escapeRegExp(text: string): string {
 }
 
 /**
- * A catalogue text as a whole-string pattern. A `{name}` placeholder matches one or two
- * words, a `{count?:s}` suffix matches any word ending, so long test titles do not match.
+ * A catalogue text as a whole-string pattern. A `{name}` placeholder matches nothing, one or
+ * two words, a `{count?:s}` suffix matches any word ending, so long test titles do not match.
  * Undefined for `store.` texts and for texts with no words of their own (`{name}`).
  */
 function wordingPattern(wording: Wording): RegExp | undefined {
   if (wording.id.startsWith("store.")) return undefined;
   let source = "";
   let words = "";
-  for (const token of wording.text.matchAll(/\{([^}]*)\}|[^{]+/g)) {
+  const tokens = [...wording.text.matchAll(/\{([^}]*)\}|[^{]+/g)];
+  for (const [index, token] of tokens.entries()) {
     if (token[1] === undefined) {
       source += escapeRegExp(token[0]);
       words += token[0];
+    } else if (token[1].includes("?")) {
+      source += "\\S*";
     } else {
-      source += token[1].includes("?") ? "\\S*" : "\\S+(?: \\S+)?";
+      // A trailing placeholder may be filled with "" (`{note}`), so it may match nothing;
+      // mid-text it always has words, which keeps "Connecting to …" from matching "Connecting to {name}…".
+      source += index === tokens.length - 1 ? "(?:\\S+(?: \\S+)?)?" : "\\S+(?: \\S+)?";
     }
   }
   if (!/\p{L}/u.test(words)) return undefined;
   return new RegExp(`^${source}$`, "u");
 }
 
+/** Patterns per catalogue, built once: the guard scans every e2e file against the same catalogue. */
+const compiled = new WeakMap<Catalogue, [string, RegExp][]>();
+function compiledWording(catalogue: Catalogue): [string, RegExp][] {
+  let patterns = compiled.get(catalogue);
+  if (patterns === undefined) {
+    patterns = [];
+    for (const [id, entry] of Object.entries(catalogue)) {
+      const pattern = wordingPattern({ id, text: entry.text });
+      if (pattern !== undefined) patterns.push([id, pattern]);
+    }
+    compiled.set(catalogue, patterns);
+  }
+  return patterns;
+}
+
 /** Lines in `source` whose quoted strings equal a catalogue text, filled or not (not `store.`). */
 function wordingMatches(source: string, catalogue: Catalogue): string[] {
-  const patterns: [string, RegExp][] = [];
-  for (const [id, entry] of Object.entries(catalogue)) {
-    const pattern = wordingPattern({ id, text: entry.text });
-    if (pattern !== undefined) patterns.push([id, pattern]);
-  }
+  const patterns = compiledWording(catalogue);
   const messages: string[] = [];
   const lines = source.split("\n");
   for (const [index, line] of lines.entries()) {
-    for (const match of line.matchAll(STRING)) {
-      const hit = patterns.find(([, pattern]) => pattern.test(match[2]));
+    const candidates = [...line.matchAll(STRING)].map((match) => match[2]);
+    // A regex literal such as /^(Send invite link|Copy invite link)$/ names each alternative as wording.
+    for (const match of line.matchAll(REGEX_ALTERNATION)) {
+      candidates.push(...match[1].split("|"));
+    }
+    for (const candidate of candidates) {
+      const hit = patterns.find(([, pattern]) => pattern.test(candidate));
       const lineNumber = index + 1;
       if (hit !== undefined) messages.push(`${lineNumber}: matches en.json "${hit[0]}"`);
     }
@@ -110,10 +133,24 @@ test("e2e files do not match catalogue wording by text", () => {
     }
   }
   expect(failures).toEqual([]);
-});
+  // Scans every e2e file against every catalogue text, which takes longer than the default 5 s.
+}, 30_000);
 
 test("copyText fills a catalogue text and refuses an unknown id", async () => {
   const { copyText } = await import("../e2e/copy.ts");
   expect(copyText("share_to_album.add_photos_to", { count: 2 })).toBe("Add 2 photos to");
   expect(() => copyText("no.such.id")).toThrow("Unknown copy id: no.such.id");
+});
+
+test("a quoted literal equal to a catalogue text with an empty placeholder is flagged", () => {
+  expect(wordingMatches('await b.getByText("Archived (1)");', catalogue)).toEqual([
+    '1: matches en.json "albums.archived_2"',
+  ]);
+});
+
+test("catalogue wording in a regex literal alternation is flagged", () => {
+  const cat = { s: { text: "Send invite link" }, c: { text: "Copy invite link" } };
+  expect(
+    wordingMatches("getByRole('button', { name: /^(Send invite link|Copy invite link)$/ });", cat),
+  ).toEqual(['1: matches en.json "s"', '1: matches en.json "c"']);
 });
