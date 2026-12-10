@@ -38,6 +38,7 @@ const NOT_COPY = [
   /^h-full/,
   /^animate-/,
   /^hidden group/,
+  /^hidden sm:block$/,
   /^<|^\n\s+@keyframes/,
   /^Files$/,
   /^\[welcome\] lock status/,
