@@ -594,7 +594,7 @@ describe("albumAddRow invite buttons while the Admin is alone", () => {
 });
 
 describe("scopeEmptyState for a solo Admin's empty album", () => {
-  test("the next step and the invite sit under the empty text", () => {
+  test("the next step and the invite sit above the empty text", () => {
     const host = document.createElement("div");
     const a = {
       id: "f1",
@@ -609,9 +609,16 @@ describe("scopeEmptyState for a solo Admin's empty album", () => {
       host,
     );
     expect(host.querySelector("h2")?.textContent).toBe("No photos in this album yet.");
-    expect(host.querySelector("p")?.textContent).toBe(copy("gallery.add_the_first_one_with"));
     expect([...host.querySelectorAll("p")].map((p) => p.textContent)).toContain(
-      copy("gallery.alone_next_step"),
+      copy("gallery.add_the_first_one_with"),
+    );
+    // The next step comes first, so the invite stays in the first screen on a phone.
+    const nextStep = [...host.querySelectorAll("p")].find(
+      (p) => p.textContent === copy("gallery.alone_next_step"),
+    );
+    const heading = host.querySelector("h2");
+    expect(nextStep && heading?.compareDocumentPosition(nextStep)).toBe(
+      Node.DOCUMENT_POSITION_PRECEDING,
     );
     expect(host.querySelector("[data-invite-hint]")).not.toBeNull();
   });
