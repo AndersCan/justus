@@ -129,21 +129,53 @@ export async function deleteFromLightbox(photo: Photo) {
   const now = Date.now(); // who was off when the person confirmed
   const holders = (galleryActor.snapshot().context.photos.find((p) => samePhoto(p, photo)) ?? photo)
     .holders;
-  // The view stays open until the album answers: success drops the photo and closes it.
-  stopListening();
-  const off = galleryActor.on("output", {
-    fn: (e) => {
-      if (photoDeleted.is(e) && samePhoto(e.payload, photo)) {
-        off();
-        toast(deletedMessage(photo.name, holders, friendsActor.snapshot().context.friends, now));
-      } else if (photoNotDeleted.is(e) && samePhoto(e.payload, photo)) {
-        off();
-        toast(copy("lightbox.couldn_t_delete_try_again", { name: photo.name }));
-      }
+  // The photo leaves the album's list now; the album is told only when the Undo window closes.
+  gallery.holdRemove(photo.id, photo.folderId);
+  let sent = false;
+  closeLightbox();
+  toast(deletedMessage(photo.name, holders, friendsActor.snapshot().context.friends, now), {
+    action: {
+      label: copy("albums.undo"),
+      run: () => gallery.undoRemove(photo.id, photo.folderId),
+    },
+    // Undo takes the hold out first, so a window closed after Undo sends nothing.
+    onClose: () => {
+      if (!galleryActor.snapshot().context.heldRemoves.some((h) => samePhoto(h, photo))) return;
+      // A toast may report its close more than once; the delete goes out once.
+      if (sent) return;
+      sent = true;
+      stopListening();
+      const off = galleryActor.on("output", {
+        fn: (e) => {
+          if (photoDeleted.is(e) && samePhoto(e.payload, photo)) {
+            off();
+          } else if (photoNotDeleted.is(e) && samePhoto(e.payload, photo)) {
+            off();
+            toast(copy("lightbox.couldn_t_delete_try_again", { name: photo.name }));
+          }
+        },
+      });
+      stopListening = off;
+      removeWhenFree(photo);
     },
   });
-  stopListening = off;
-  gallery.remove(photo.id, photo.folderId);
+}
+
+/** The album takes one delete at a time: a window that closes while another delete runs waits for it, so its photo is not left hidden. */
+function removeWhenFree(photo: Photo) {
+  const busy = () =>
+    gallery.state() === "removingPhoto" || galleryActor.snapshot().context.pendingRemove !== null;
+  if (!busy()) {
+    gallery.remove(photo.id, photo.folderId);
+    return;
+  }
+  const off = galleryActor.on("change", {
+    fn: () => {
+      if (busy()) return;
+      off();
+      gallery.remove(photo.id, photo.folderId);
+    },
+  });
 }
 
 function lightboxBody(

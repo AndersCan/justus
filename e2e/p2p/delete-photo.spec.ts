@@ -62,7 +62,9 @@ function toastRe(options: ToastOptions): RegExp {
   const patterns: string[] = [];
   for (const sentence of options.sentences) patterns.push(sentencePattern(sentence));
   const alternatives = patterns.join("|");
-  return new RegExp(`^\\s*${line} (?:${alternatives})\\s*$`);
+  // The toast carries Undo until the delete goes out.
+  const undo = escapeRegExp(copyText("albums.undo"));
+  return new RegExp(`^\\s*${line} (?:${alternatives})\\s*${undo}\\s*$`);
 }
 
 const HOLDERS_SENTENCES = [1, 2].map((n) => copyText("full_photo.names_have", { list: LIST, n }));
@@ -505,6 +507,12 @@ test("a photo the Admin deletes while Ben's phone is off leaves his phone when i
       }),
       "Ben off · Ada's toast is in the status line",
     ).toHaveCount(1);
+    // 20 s: the delete goes out when the toast's Undo window closes; leaving the page sooner takes it back.
+    await expect(
+      a.locator("[data-toast-host][role=status] .justus-toast", {
+        hasText: words("lightbox.will_see_it_when_connected", { list: "Ben" }),
+      }),
+    ).toHaveCount(0, { timeout: 20_000 });
     // Back to Away trip: the still-to-drop line is on its page.
     await a.goto(albumA);
     // 20 s: the album list reloads after the page loads.

@@ -73,7 +73,9 @@ describe("a photo page holds the photo looked at", () => {
   it("lets the grid ask for the hold before it moves tiles", async () => {
     const view = { scope: { kind: "all" } as const, sort: "added" as const };
     let photos = [photo("a")];
-    vi.spyOn(galleryActor, "snapshot").mockImplementation(() => ({ context: { photos } }) as never);
+    vi.spyOn(galleryActor, "snapshot").mockImplementation(
+      () => ({ context: { photos, heldRemoves: [] } }) as never,
+    );
     const listeners: (() => void)[] = [];
     vi.spyOn(galleryActor, "on").mockImplementation((_name, options) => {
       listeners.push(() => (options as { fn: (s: unknown) => void }).fn(galleryActor.snapshot()));

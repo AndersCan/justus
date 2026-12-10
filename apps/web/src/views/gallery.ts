@@ -10,6 +10,7 @@ import {
   gallery,
   galleryActor,
   galleryViewModel,
+  shownPhotos,
   photoKey,
   sourceName,
   type GalleryActor,
@@ -507,7 +508,7 @@ export function scopePhotos(
   },
 ) {
   return watch(actor, (s) => {
-    const photos = photosInScope(s.context.photos, view.scope);
+    const photos = photosInScope(shownPhotos(s.context), view.scope);
     const members = view.members !== undefined && showsAdderDots(photos) ? view.members : undefined;
     const keys = sortPhotos(photos, view.sort).map(photoKey);
     const settle = photoSettle(view.scope, view);

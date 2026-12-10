@@ -69,9 +69,15 @@ export function galleryViewModel(s: Snapshot<GalleryContext>, status: SyncStatus
     // A failed delete is told by the full view; the reason stays in context.
     error: state === "couldNotRemovePhoto" ? null : (fatal?.message ?? s.context.error),
     fatal: fatal !== null,
-    photos: s.context.photos,
+    // A held delete is hidden here, so a reload during its Undo window keeps it out.
+    photos: shownPhotos(s.context),
     role: status?.folder?.role ?? null,
   };
+}
+
+/** The photos the screens draw: a delete held in its Undo window is already gone from them. */
+export function shownPhotos(c: Pick<GalleryContext, "photos" | "heldRemoves">): Photo[] {
+  return c.photos.filter((p) => !c.heldRemoves.some((h) => samePhoto(h, p)));
 }
 
 /** Photo ids are only unique within an album; the list spans all of them. */
@@ -123,6 +129,10 @@ const retryFailed = event("RETRY_FAILED")();
 const dismissBatch = event("DISMISS_BATCH")();
 /** The person removes a photo from the album. */
 const remove = event("REMOVE")<{ id: string; folderId?: string }>();
+/** The person deletes a photo; it leaves the list while an Undo window is open. */
+const holdRemove = event("HOLD_REMOVE")<{ id: string; folderId?: string }>();
+/** The person takes back a delete held in the Undo window; the photo shows again. */
+const undoRemove = event("UNDO_REMOVE")<{ id: string; folderId?: string }>();
 /** The photo was removed. */
 const removed = event("REMOVED")<{ id: string; folderId?: string; alreadyGone: boolean }>();
 /** A photo was deleted by this phone (not one that was already gone); the viewer says so. */
@@ -136,9 +146,13 @@ const retry = event("RETRY")();
 /** The backend pushed a photos change; `at` is when (ms since epoch). */
 const synced = event("SYNCED")<{ at: number }>();
 
+type HeldRemove = { id: string; folderId?: string };
+
 type GalleryContext = {
   pendingAdd: { sources: AddSource[]; folderId?: string } | null;
-  pendingRemove: { id: string; folderId?: string } | null;
+  pendingRemove: HeldRemove | null;
+  /** Photos deleted in an Undo window: hidden from the list, not yet sent to the album. */
+  heldRemoves: HeldRemove[];
   /** A `photos.changed` push arrived mid-batch or mid-load: reload once the
    * batch or the in-flight list ends, so nothing is missed. */
   reloadAfterAdd: boolean;
@@ -150,10 +164,15 @@ type GalleryContext = {
 };
 type GalleryPort = Pick<typeof gateway, "list" | "upload" | "add" | "remove">;
 
+/** The held list without this photo: its delete is sent, failed, or taken back. */
+const withoutHold = (held: HeldRemove[], photo: HeldRemove | null): HeldRemove[] =>
+  photo ? held.filter((h) => !samePhoto(h, photo)) : held;
+
 /** Back to idle: the pending work is cleared, the photos, the add summary and the error stay. */
 const idleContext = (c: GalleryContext, change: Partial<GalleryContext> = {}): GalleryContext => ({
   pendingAdd: null,
   pendingRemove: null,
+  heldRemoves: c.heldRemoves,
   reloadAfterAdd: false,
   photos: c.photos,
   batch: c.batch,
@@ -182,7 +201,17 @@ export const galleryMachine = machine("gallery", {
   create: (options: { gateway?: GalleryPort }) => {
     const port = options.gateway ?? gateway;
     return Actor({
-      inputs: [load, addMany, remove, retry, retryFailed, dismissBatch, synced],
+      inputs: [
+        load,
+        addMany,
+        remove,
+        holdRemove,
+        undoRemove,
+        retry,
+        retryFailed,
+        dismissBatch,
+        synced,
+      ],
       internal: [loaded, loadFailed, itemAdded, itemFailed, batchDone, removed, removeFailed],
       outputs: [photoDeleted, photoNotDeleted],
       states: [
@@ -195,13 +224,35 @@ export const galleryMachine = machine("gallery", {
         couldNotRemovePhoto,
       ],
       initial: photosNotLoaded,
-      context: idleContext({ photos: [], batch: null, error: null } as unknown as GalleryContext),
+      context: idleContext({
+        photos: [],
+        batch: null,
+        error: null,
+        heldRemoves: [],
+      } as unknown as GalleryContext),
       setup: (m) => {
         m.any()
           /** A photos push arrived: the time is kept for the "last synced" hint, in any state. */
           .on(synced, {
             handler: (e, opts) => {
               opts.context.set({ ...opts.context.get(), lastSyncAt: e.payload.at });
+              return {};
+            },
+          })
+          /** A delete starts its Undo window: the photo is hidden in any state, and the album is not told yet. */
+          .on(holdRemove, {
+            handler: (e, opts) => {
+              const c = opts.context.get();
+              if (c.heldRemoves.some((h) => samePhoto(h, e.payload))) return {};
+              opts.context.set({ ...c, heldRemoves: [...c.heldRemoves, { ...e.payload }] });
+              return {};
+            },
+          })
+          /** Undo puts the photo back in the list; nothing was sent to the album. */
+          .on(undoRemove, {
+            handler: (e, opts) => {
+              const c = opts.context.get();
+              opts.context.set({ ...c, heldRemoves: withoutHold(c.heldRemoves, e.payload) });
               return {};
             },
           });
@@ -303,7 +354,12 @@ export const galleryMachine = machine("gallery", {
               }
               // The delete never ran: the person is told, as for any failed delete.
               if (c.pendingRemove) {
-                opts.context.set(idleContext(c, { error: e.payload.message }));
+                opts.context.set(
+                  idleContext(c, {
+                    error: e.payload.message,
+                    heldRemoves: withoutHold(c.heldRemoves, c.pendingRemove),
+                  }),
+                );
                 return {
                   state: couldNotRemovePhoto,
                   emit: [photoNotDeleted.create({ ...c.pendingRemove })],
@@ -567,6 +623,7 @@ export const galleryMachine = machine("gallery", {
                 idleContext(c, {
                   error: null,
                   photos: c.photos.filter((p) => !samePhoto(p, e.payload)),
+                  heldRemoves: withoutHold(c.heldRemoves, e.payload),
                 }),
               );
               return {
@@ -583,7 +640,13 @@ export const galleryMachine = machine("gallery", {
             handler: (e, opts) => {
               const c = opts.context.get();
               const pending = c.pendingRemove;
-              opts.context.set(idleContext(c, { error: e.payload.message }));
+              // A failed delete shows the photo again.
+              opts.context.set(
+                idleContext(c, {
+                  error: e.payload.message,
+                  heldRemoves: withoutHold(c.heldRemoves, pending),
+                }),
+              );
               return {
                 state: c.reloadAfterAdd ? loadingPhotos : couldNotRemovePhoto,
                 emit: pending ? [photoNotDeleted.create({ ...pending })] : [],
@@ -610,6 +673,10 @@ export const gallery = {
   retryFailed: () => galleryActor.send(retryFailed.create()),
   dismissBatch: () => galleryActor.send(dismissBatch.create()),
   remove: (id: string, folderId?: string) => galleryActor.send(remove.create({ id, folderId })),
+  holdRemove: (id: string, folderId?: string) =>
+    galleryActor.send(holdRemove.create({ id, folderId })),
+  undoRemove: (id: string, folderId?: string) =>
+    galleryActor.send(undoRemove.create({ id, folderId })),
   retry: () => galleryActor.send(retry.create()),
   /** The backend pushed a photos change at `at`. */
   synced: (at: number) => galleryActor.send(synced.create({ at })),
