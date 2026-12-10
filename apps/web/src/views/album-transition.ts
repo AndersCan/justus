@@ -5,6 +5,9 @@ const NAME = "data-vt";
 /** Where the Albums grid was scrolled when an album opened. */
 let gridY = 0;
 
+/** Where the album page was scrolled when its Members page opened, and which album it was. */
+let albumY = { id: "", y: 0 };
+
 function cardOf(id: string): HTMLElement | undefined {
   return [...document.querySelectorAll<HTMLElement>("[data-album-card]")].find(
     (el) => el.dataset.albumCard === id,
@@ -29,9 +32,17 @@ export function albumSwap(
   const opening = from?.route === "photoAlbums" && to?.route === "photoAlbum";
   const closing = from?.route === "photoAlbum" && to?.route === "photoAlbums";
   if (!opening && !closing) {
+    // Read before the swap: the album's scroll is gone once Members has replaced it.
+    if (from?.route === "photoAlbum" && to?.route === "album") {
+      albumY = { id: from.params.id ?? "", y: window.scrollY };
+    }
     apply();
     // Members opens at its top: its header carries More options, and the album's scroll would hide it.
     if (from?.route === "photoAlbum" && to?.route === "album") window.scrollTo(0, 0);
+    // Back from that album's Members: the album opens where it was left.
+    if (from?.route === "album" && to?.route === "photoAlbum" && to.params.id === albumY.id) {
+      window.scrollTo(0, albumY.y);
+    }
     return;
   }
   if (opening) gridY = window.scrollY;
