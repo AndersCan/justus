@@ -14,6 +14,7 @@ const manifest: Record<string, string[]> = JSON.parse(
 );
 const machineFiles = [...new Set(Object.values(manifest).flat())];
 const joinFile = "apps/web/src/machines/sharing/join-request-machine.ts";
+/** A guide at the default 16px root font only: the drawing is rem-sized, so a larger font draws it wider (#1152). */
 const barScreens = 15.5;
 /** The viewer sizes rem and em at 16px; happy-dom does not run that CSS. */
 const pixelsPerRem = 16;
