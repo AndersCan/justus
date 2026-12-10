@@ -11,7 +11,6 @@ import {
   existsSync,
   mkdirSync,
   readdirSync,
-  readFileSync,
   statSync,
   writeFileSync,
 } from "node:fs";
@@ -19,15 +18,12 @@ import { createServer } from "node:http";
 import { homedir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { flowFor, pageReply } from "./maestro/ios-invite.ts";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const ipad = process.argv.includes("--ipad");
 const invite = process.argv.includes("--invite");
-const flow = ipad
-  ? ".maestro/ios/ipad-share.yaml"
-  : invite
-    ? ".maestro/ios/invite-page.yaml"
-    : ".maestro/flows/first-run.yaml";
+const flow = flowFor({ ipad, invite });
 const derived = path.join(root, "apps/ios/build/dd");
 const app = path.join(derived, "Build/Products/Debug-iphonesimulator/Justus.app");
 const out = path.join(root, ".maestro/out");
@@ -151,18 +147,10 @@ if (!ipad) {
 let pages;
 if (invite) {
   const publicDir = path.join(root, "docs/site/public");
-  const types = { ".html": "text/html", ".js": "text/javascript" };
   pages = createServer((request, response) => {
-    const pathname = new URL(request.url ?? "/", "http://127.0.0.1").pathname;
-    const relative = pathname.startsWith("/justus/") ? pathname.slice("/justus/".length) : "";
-    const file = path.join(publicDir, relative.endsWith("/") ? `${relative}index.html` : relative);
-    const inside = relative !== "" && file.startsWith(`${publicDir}${path.sep}`);
-    const found = inside && existsSync(file) && statSync(file).isFile();
-    response.writeHead(
-      found ? 200 : 404,
-      found ? { "content-type": types[path.extname(file)] ?? "text/plain" } : {},
-    );
-    response.end(found ? readFileSync(file) : "not found");
+    const reply = pageReply({ publicDir, url: request.url });
+    response.writeHead(reply.status, reply.headers);
+    response.end(reply.body);
   });
   await new Promise((resolve) => pages.listen(0, "127.0.0.1", resolve));
   console.log(`Invite page on port ${pages.address().port}`);
