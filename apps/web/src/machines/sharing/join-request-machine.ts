@@ -590,7 +590,7 @@ export const joinRequestMachine = machine("joinRequest", {
             handler: (_e, { actor }) =>
               choose({ kind: "link", invite: actor.snapshot().payload as JoinInvite }),
           });
-        for (const from of [noInviteOpen, showingLinkProblem, showingHowToCopy]) {
+        for (const from of [noInviteOpen, showingLinkProblem, showingHowToCopy, alreadyInAlbum]) {
           m.state(from)
             /** Paste with nothing copied shows how to copy the link, as help under the box. */
             .on(pasteFoundNothing, {
