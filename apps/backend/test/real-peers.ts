@@ -38,6 +38,7 @@ export async function realNet(): Promise<Net> {
   const testnet = await createTestnet(5);
   const dirs: string[] = [];
   const live = new Set<Peer>();
+  const networks: Array<{ close(): Promise<void> }> = [];
 
   async function peer(
     name: string,
@@ -54,22 +55,24 @@ export async function realNet(): Promise<Net> {
     const changes: PhotoChanged[] = [];
     const events: P2pEvent[] = [];
     const drives = createHyperDriveStore(join(dir, "corestore"));
+    const network = legacyNetwork(
+      createHyperPeerNetwork({
+        bootstrap: testnet.bootstrap,
+        replicate: (conn) => drives.replicate(conn),
+        log: createP2pLog((e: P2pEvent) => events.push(e)),
+        // A legacy phone never opens the version channel.
+        openVersion: opts.legacy ? () => {} : undefined,
+      }),
+      opts.legacy,
+    );
+    networks.push(network);
     const deps = fakeStoreDeps({
       storageDir: dir,
       cacheDir: join(dir, "cache"),
       deviceName: name,
       onChanged: (c) => changes.push(c),
       drives,
-      network: legacyNetwork(
-        createHyperPeerNetwork({
-          bootstrap: testnet.bootstrap,
-          replicate: (conn) => drives.replicate(conn),
-          log: createP2pLog((e: P2pEvent) => events.push(e)),
-          // A legacy phone never opens the version channel.
-          openVersion: opts.legacy ? () => {} : undefined,
-        }),
-        opts.legacy,
-      ),
+      network,
       peerProtocol: opts.peerProtocol,
       isFriend: (identity: string) => opts.friends?.includes(identity) ?? false,
       offerReachMs: opts.offerReachMs,
@@ -101,6 +104,9 @@ export async function realNet(): Promise<Net> {
     bootstrap: testnet.bootstrap,
     peer,
     async destroy() {
+      /* Every network goes down before any store closes, so no peer can
+       * replicate into a store that is already closing. */
+      for (const network of networks) await network.close().catch(() => {});
       for (const p of Array.from(live)) await p.stop();
       await testnet.destroy();
       for (const d of dirs) rmSync(d, { recursive: true, force: true });
@@ -116,6 +122,7 @@ export async function realDriveWorlds(): Promise<{
   const testnet = await createTestnet(3);
   const dirs: string[] = [];
   const worlds: DriveWorld[] = [];
+  const allNodes: Array<{ swarm?: { destroy(): Promise<void> }; store: HyperDriveStore }> = [];
 
   function world(): DriveWorld {
     const topic = randomBytes(32);
@@ -130,6 +137,7 @@ export async function realDriveWorlds(): Promise<{
           store: createHyperDriveStore(join(dir, "corestore")),
         };
         nodes.push(me);
+        allNodes.push(me);
         await me.store.ready();
         return {
           get store() {
@@ -188,6 +196,12 @@ export async function realDriveWorlds(): Promise<{
       return w;
     },
     async destroy() {
+      /* Every swarm in every world goes down before any store closes, so no
+       * connection can replicate into a store that is already closing. */
+      for (const node of allNodes) {
+        await node.swarm?.destroy();
+        node.swarm = undefined;
+      }
       for (const w of worlds) await w.close();
       await testnet.destroy();
       for (const d of dirs) rmSync(d, { recursive: true, force: true });
