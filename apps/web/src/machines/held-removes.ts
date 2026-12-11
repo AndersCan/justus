@@ -1,11 +1,11 @@
 import {
+  type GalleryActor,
   galleryViewModel,
   holdRemove,
   photoKey,
   photoNotDeleted,
   remove,
   samePhoto,
-  type GalleryActor,
 } from "./gallery-machine";
 
 /** This tab's held deletes, kept like the dev peer in `utils/peer.ts`. */
@@ -24,9 +24,9 @@ export interface KeepHeldOptions {
 }
 
 function isHeld(value: unknown): value is HeldRemove {
-  if (typeof value !== "object" || value === null) return false;
-  const { id, folderId } = value as Record<string, unknown>;
-  return typeof id === "string" && (folderId === undefined || typeof folderId === "string");
+  if (typeof value !== "object" || value === null || !("id" in value)) return false;
+  const folderId = "folderId" in value ? value.folderId : undefined;
+  return typeof value.id === "string" && (folderId === undefined || typeof folderId === "string");
 }
 
 /** The held deletes a previous load of this tab left; none when the store is empty, unreadable or not a list. */
@@ -39,7 +39,13 @@ function readHeld(store: HeldStore): HeldRemove[] {
   }
 }
 
-function writeHeld(store: HeldStore, held: HeldRemove[]): void {
+/** The list `writeHeld` keeps. */
+interface WriteHeldOptions {
+  held: HeldRemove[];
+}
+
+function writeHeld(store: HeldStore, options: WriteHeldOptions): void {
+  const { held } = options;
   try {
     if (held.length === 0) store.removeItem(KEY);
     else store.setItem(KEY, JSON.stringify(held));
@@ -58,7 +64,7 @@ export function keepHeldRemoves(actor: GalleryActor, options: KeepHeldOptions): 
   const left = readHeld(store);
   const sent = new Set<string>();
   for (const held of left) actor.send(holdRemove.create(held));
-  writeHeld(store, actor.snapshot().context.heldRemoves);
+  writeHeld(store, { held: actor.snapshot().context.heldRemoves });
 
   /** The next delete the reload cut off, sent when the album is shown and no other delete runs. */
   function sendNext(): void {
@@ -75,7 +81,7 @@ export function keepHeldRemoves(actor: GalleryActor, options: KeepHeldOptions): 
 
   actor.on("change", {
     fn: () => {
-      writeHeld(store, actor.snapshot().context.heldRemoves);
+      writeHeld(store, { held: actor.snapshot().context.heldRemoves });
       sendNext();
     },
   });
