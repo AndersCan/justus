@@ -3912,6 +3912,13 @@
     "who": "People joining by a link",
     "screen": ""
   },
+  "invite.request_has_no_time_limit": {
+    "text": "Your request has no time limit. {owner} can answer when you are both online.",
+    "status": "draft",
+    "where": "Invite & join › text",
+    "who": "People joining by a link",
+    "screen": ""
+  },
   "invite.didn_t_accept_your_request": {
     "text": "{owner} didn't accept your request.",
     "status": "draft",
