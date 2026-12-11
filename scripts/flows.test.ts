@@ -29,6 +29,11 @@ test("every manifest path exists", () => {
   expect(listed.filter((file) => !existsSync(join(root, file)))).toEqual([]);
 });
 
+test("no manifest path is listed twice", () => {
+  const twice = listed.filter((file, i) => listed.indexOf(file) !== i);
+  expect(twice).toEqual([]);
+});
+
 test("every manifest file is shown on its feature page", () => {
   const missing = Object.entries(manifest).flatMap(([feature, files]) => {
     const page = readFileSync(join(root, "docs/site/src/content/docs", `${feature}.mdx`), "utf8");
