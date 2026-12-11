@@ -36,8 +36,16 @@ describe("waiting dialog copy hints", () => {
     expect(text).toContain("Close keeps your request. Cancel request removes it.");
   });
 
-  test("the close line is not shown while the update is still needed", () => {
+  test("the waiting dialog says the request has no time limit", () => {
+    const text = draw("waitingForAdminToAccept").textContent ?? "";
+    expect(text).toContain(copy("invite.request_has_no_time_limit", { owner: invite.ownerName }));
+  });
+
+  test("the close and time limit lines are not shown while the update is still needed", () => {
     const text = draw("waitingForYouToUpdate").textContent ?? "";
     expect(text).not.toContain(copy("invite.close_keeps_request"));
+    expect(text).not.toContain(
+      copy("invite.request_has_no_time_limit", { owner: invite.ownerName }),
+    );
   });
 });

@@ -223,7 +223,10 @@ export function renderJoinSheet(
         ${
           update
             ? null
-            : html`<p class="mt-1 text-sm text-muted">${t("invite.close_keeps_request")}</p>`
+            : html`<p class="mt-1 text-sm text-muted">${t("invite.close_keeps_request")}</p>
+                <p class="mt-1 text-sm text-muted">
+                  ${t("invite.request_has_no_time_limit", { owner })}
+                </p>`
         }
         ${lines.checkCode}
         <div class="mt-4 flex justify-end gap-2">
