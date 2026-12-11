@@ -33,7 +33,6 @@ catalog:
   "@awesome.me/webawesome": ^3.14.0
   oxc-parser: 0.131.0
   pngjs: 7.0.0
-  "@stryker-mutator/core": 9.6.1
 
 catalogMode: prefer
 overrides:

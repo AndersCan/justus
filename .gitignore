@@ -84,7 +84,3 @@ store-listing/out/
 apps/android/store-captures/
 # Alt+E copy edits (dev only)
 .copy-edits*
-
-# Stryker mutation runs
-.stryker/
-.stryker-tmp/
