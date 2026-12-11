@@ -3430,7 +3430,7 @@
     "screen": "album"
   },
   "invite.copied_works_until": {
-    "text": "Copied. Works until {end}; you accept each person who asks. Paste it in a message and send it.",
+    "text": "Copied. Works until {end}. Paste it in a chat with the people you want in.",
     "status": "draft",
     "where": "Invite & join › text",
     "who": "Admins sending invites; people joining by a link",
