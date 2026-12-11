@@ -69,7 +69,7 @@ export function galleryViewModel(s: Snapshot<GalleryContext>, status: SyncStatus
     // A failed delete is told by the full view; the reason stays in context.
     error: state === "couldNotRemovePhoto" ? null : (fatal?.message ?? s.context.error),
     fatal: fatal !== null,
-    // A held delete is hidden here. LIMITATION(#1224): it lives in memory only, so a reload during its Undo window drops it: the photo returns and nothing is sent.
+    // A held delete is hidden here; held-removes.ts keeps it across a reload.
     photos: shownPhotos(s.context),
     role: status?.folder?.role ?? null,
   };
@@ -128,9 +128,9 @@ const retryFailed = event("RETRY_FAILED")();
 /** The person closes the add summary. */
 const dismissBatch = event("DISMISS_BATCH")();
 /** The person removes a photo from the album. */
-const remove = event("REMOVE")<{ id: string; folderId?: string }>();
+export const remove = event("REMOVE")<{ id: string; folderId?: string }>();
 /** The person deletes a photo; it leaves the list while an Undo window is open. */
-const holdRemove = event("HOLD_REMOVE")<{ id: string; folderId?: string }>();
+export const holdRemove = event("HOLD_REMOVE")<{ id: string; folderId?: string }>();
 /** The person takes back a delete held in the Undo window; the photo shows again. */
 const undoRemove = event("UNDO_REMOVE")<{ id: string; folderId?: string }>();
 /** The photo was removed. */
