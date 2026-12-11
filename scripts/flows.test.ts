@@ -42,6 +42,18 @@ test("every manifest file is shown on its feature page", () => {
   expect(missing).toEqual([]);
 });
 
+test("no page shows a machine twice", () => {
+  const dir = join(root, "docs/site/src/content/docs");
+  const twice = readdirSync(dir)
+    .filter((f) => f.endsWith(".mdx"))
+    .flatMap((file) => {
+      const srcs = [...readFileSync(join(dir, file), "utf8").matchAll(/<Machine src="([^"]+)"/g)];
+      const shown = srcs.map(([, src]) => src);
+      return shown.filter((src, i) => shown.indexOf(src) !== i).map((src) => `${file}: ${src}`);
+    });
+  expect(twice).toEqual([]);
+});
+
 test("every state a page names exists, and journey pages name some", async () => {
   const statesOf = new Map<string, Set<string>>();
   for (const file of listed) {
