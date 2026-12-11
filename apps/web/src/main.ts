@@ -6,7 +6,9 @@ import "uno.css";
 import { transport } from "./gateway";
 import { handleMessage } from "./handle-message";
 import { folders } from "./machines/folders-machine";
-import { gallery } from "./machines/gallery-machine";
+import { gallery, galleryActor, samePhoto } from "./machines/gallery-machine";
+import { keepHeldRemoves } from "./machines/held-removes";
+import { toast } from "./views/toast";
 import { lightboxActor } from "./machines/lightbox-machine";
 import { onboardingActor, onboardingViewModel, showsAppNav } from "./machines/onboarding-machine";
 import { requests } from "./machines/requests-machine";
@@ -83,6 +85,14 @@ sharedPhotos.pageShown(currentPage()?.route === "welcome");
 onPageChange((page) => sharedPhotos.pageShown(page?.route === "welcome"));
 listenForSharedPhotos((batches) => sharedPhotos.listed(batches));
 landOnLastAlbum({ appStart });
+// A delete held in its Undo window when the page reloaded is sent on this load.
+keepHeldRemoves(galleryActor, {
+  store: sessionStorage,
+  onNotDeleted: (held) => {
+    const name = galleryActor.snapshot().context.photos.find((p) => samePhoto(p, held))?.name;
+    toast(copy("lightbox.couldn_t_delete_try_again", { name: name ?? held.id }));
+  },
+});
 gallery.load();
 sync.refresh();
 folders.refresh();
