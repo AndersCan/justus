@@ -280,6 +280,26 @@ describe("Delete", () => {
     expect(hoisted.gateway.remove).toHaveBeenCalledTimes(1);
   });
 
+  it("two toasts for one photo that both close before its outcome make one failure toast", async () => {
+    await reload([a, b]);
+    let failA!: (r: [Error, undefined]) => void;
+    hoisted.gateway.remove.mockReturnValueOnce(new Promise((r) => (failA = r)));
+    await deleteFromLightbox(a);
+    const closeFirst = vi.mocked(toast).mock.lastCall?.[1]?.onClose;
+    await deleteFromLightbox(a);
+    const closeSecond = vi.mocked(toast).mock.lastCall?.[1]?.onClose;
+    closeFirst?.();
+    await vi.waitFor(() => expect(hoisted.gateway.remove).toHaveBeenCalledWith("a", undefined));
+    closeSecond?.();
+    failA([new Error("nope"), undefined]);
+    await vi.waitFor(() => expect(toast).toHaveBeenCalledWith("Couldn't delete “a”. Try again."));
+    await vi.waitFor(() => expect(gallery.state()).not.toBe("removingPhoto"));
+    const failures = vi
+      .mocked(toast)
+      .mock.calls.filter(([msg]) => msg === "Couldn't delete “a”. Try again.");
+    expect(failures).toHaveLength(1);
+  });
+
   it("a later delete's window does not cancel an earlier delete's failure toast", async () => {
     await reload([a, b]);
     let failA!: (r: [Error, null]) => void;
