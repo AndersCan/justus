@@ -1,10 +1,13 @@
 /**
- * The Admin removes one person from an album: who may, and whom, then the
- * writes in `take-off-lists.ts`. Ports only (ADR 0002).
+ * The Admin removes one person from an album: who may, then the person's
+ * `admissionMachine` takes them out with the writes in `take-off-lists.ts`.
+ * Ports only (ADR 0002).
  */
+import { type AdmissionError, admissionMachine, type AdmissionStart } from "./admission-machine.ts";
 import { type EitherResult, PhotoError } from "../photo-error.ts";
 import { isHexKey, type RegistryFile, type ViewersFile } from "../membership/records.ts";
 import { type RemovePorts, takeOffLists } from "./take-off-lists.ts";
+import { Either } from "@mantaq/utils";
 import { err } from "@ekrooh/bare/core";
 
 /** What removing needs beyond the writes; photo-store fills it per album. */
@@ -30,7 +33,29 @@ export interface RemoveMemberOptions {
   handedOver: boolean;
 }
 
-/** Checks who may remove and whom, then takes the person off the album's lists. Returns a failure before any write; a failed album write throws. */
+interface StartOptions {
+  onCollaborators: boolean;
+  onViewers: boolean;
+  moving: boolean;
+}
+
+function startOf(options: StartOptions): AdmissionStart {
+  if (options.onCollaborators) return { kind: "inAlbum", role: "member" };
+  if (options.onViewers || options.moving) return { kind: "inAlbum", role: "reader" };
+  return { kind: "notAsked" };
+}
+
+function toEither(result: EitherResult<{ ok: boolean }>): Either<AdmissionError, void> {
+  const [error] = result;
+  return error ? Either.left({ reason: error.message }) : Either.right();
+}
+
+/**
+ * Removes one person after the Admin's checks pass: returns the failure before any write,
+ * otherwise the result of `takeOffLists`. A failed album write rejects with the same error.
+ * Only the Admin may remove, a handed-over album refuses, and the key must be a valid key
+ * that is not this phone's own.
+ */
 export async function removeMember(
   ports: RemoveMemberPorts,
   options: RemoveMemberOptions,
@@ -44,15 +69,32 @@ export async function removeMember(
   if (ports.isSelf(key)) return err(PhotoError.INVALID_KEY, "You cannot remove yourself");
   const viewers = await ports.refreshViewers();
   const registry = await ports.readRegistry();
-  const listed = key in registry.members || key in viewers;
+  const onCollaborators = key in registry.members;
+  const onViewers = key in viewers;
   const moving = ports.stillMoving(key) || ports.moveOwed(key);
-  if (!listed && !moving) return err(PhotoError.NOT_FOUND, "No such member");
-  return takeOffLists(ports, {
-    memberKey: key,
-    isMember: key in registry.members,
-    isViewer: key in viewers,
-    owed: ports.moveOwed(key),
-    removedName: registry.members[key]?.name ?? viewers[key]?.name,
-    viewers,
+  const start = startOf({ onCollaborators, onViewers, moving });
+  let written: Promise<EitherResult<{ ok: boolean }>> | undefined;
+  const actor = admissionMachine.create({
+    start,
+    port: {
+      letIn: () => Promise.resolve(Either.left({ reason: "letIn is not used when removing" })),
+      turnDown: () =>
+        Promise.resolve(Either.left({ reason: "turnDown is not used when removing" })),
+      takeOut: () => {
+        written = takeOffLists(ports, {
+          memberKey: key,
+          isMember: onCollaborators,
+          isViewer: onViewers,
+          owed: ports.moveOwed(key),
+          removedName: registry.members[key]?.name ?? viewers[key]?.name,
+          viewers,
+        });
+        return written.then(toEither);
+      },
+    },
   });
+  actor.send({ type: "adminRemoved" });
+  await actor.settled();
+  if (written === undefined) return err(PhotoError.NOT_FOUND, "No such member");
+  return written;
 }

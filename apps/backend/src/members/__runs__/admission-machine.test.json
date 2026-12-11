@@ -1,0 +1,106 @@
+{
+  "admission": [
+    {
+      "name": "Ben's seat cannot be saved, and his request still waits",
+      "end": "asking",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "requestRead",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "adminAccepted",
+          "payload": {
+            "role": "member"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "seatFailed",
+          "payload": {
+            "reason": "The list could not be saved"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Nils lets Ben in after Ben asks",
+      "end": "inAlbum",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "requestRead",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "adminAccepted",
+          "payload": {
+            "role": "member"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "seatSaved",
+          "payload": {}
+        }
+      ]
+    },
+    {
+      "name": "Nils lets Ben in, then removes him",
+      "end": "removedFromAlbum",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "requestRead",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "adminAccepted",
+          "payload": {
+            "role": "reader"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "seatSaved",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "adminRemoved",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "removalSaved",
+          "payload": {}
+        }
+      ]
+    },
+    {
+      "name": "Nils says no to Ben",
+      "end": "notAsked",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "requestRead",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "adminDeclined",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "declineSaved",
+          "payload": {}
+        }
+      ]
+    }
+  ]
+}

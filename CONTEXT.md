@@ -84,6 +84,10 @@ _Avoid_: own drive, profile drive
 A mantaq state machine that owns a slice of app state. All state in Justus is modeled with actors; views read actor state reactively through `@mantaq/lit`.
 _Avoid_: reducer, store, controller
 
+**Admission**:
+One person's way into and out of an album on the Admin's phone, as an actor (`apps/backend/src/members/admission-machine.ts`): not asked, asking, let in, in the album, removed. Answering a request and removing someone go through it, so an Accept with no waiting request, an Accept after removal and a Remove before someone is in change nothing.
+_Avoid_: membership (that machine is a person already in the album), enrollment
+
 **Encryption**:
 Photos are encrypted in transit (Hyperswarm's Noise connections). At rest they are not encrypted by Justus: the corestore, which holds the seed every drive key is derived from, lives in the app's storage dir (Android `filesDir/bare`, iOS `Documents/bare`) and the photo spool in its cache dir; both are plain files, protected only by the OS (Android and iOS encrypt app storage; desktops only with FileVault/LUKS). The storage dir is kept out of OS backups and device transfer, so keys never leave the phone and a new phone starts fresh. Access is keyed by the share key: anyone holding it can read every photo, approved or not, and removing someone moves the album to new keys; each phone that stays copies its own photos to its new drive when it follows, including ones it added while the move was under way, and the removed phone keeps others' photos only as they were when it heard.
 _Avoid_: e2e encrypted (misleading), end-to-end encrypted

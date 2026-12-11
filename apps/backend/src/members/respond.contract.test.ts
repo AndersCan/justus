@@ -10,9 +10,10 @@ import {
 } from "../../test/members/fake-ports.ts";
 import { err, ok } from "@ekrooh/bare/core";
 import type { RegistryFile, ViewersFile } from "../membership/records.ts";
+import type { RespondOptions, RespondPorts } from "./respond.ts";
+import { DRIVE_PATH_REMOVED } from "../albums/removed-people.ts";
 import { PhotoError } from "../photo-error.ts";
 import { respond } from "./respond.ts";
-import type { RespondOptions } from "./respond.ts";
 
 /** An Admin's Yes or No from a Collaborator-to-be on an album with a live invite link. */
 const base: RespondOptions = {
@@ -34,6 +35,19 @@ function enrolledMember(key: string): RegistryFile {
 function viewerAt(key: string): ViewersFile["viewers"] {
   const viewers: ViewersFile["viewers"] = JSON.parse(`{"${key}":{}}`);
   return viewers;
+}
+
+interface NoteRemovedOptions {
+  /** The drive key the note lists as removed. */
+  key: string;
+}
+
+/** Writes the removed-people note on the album drive, listing `options.key` as removed. */
+async function noteRemoved(ports: RespondPorts, options: NoteRemovedOptions): Promise<void> {
+  await ports.folderDrive.put(
+    DRIVE_PATH_REMOVED,
+    Buffer.from(JSON.stringify({ version: 1, keys: [options.key] })),
+  );
 }
 
 describe("respond", () => {
@@ -126,6 +140,9 @@ describe("respond", () => {
   describe("requester key and reads", () => {
     it("answers an uppercase requester key as its lowercase form", async () => {
       const { world, ports } = await fakePorts();
+      world.found = [
+        foundRequest({ requesterKey: KEY, identity: DRIVE_IDENTITY, viaInvite: false }),
+      ];
       const result = await respond(ports, {
         ...base,
         requesterKey: KEY.toUpperCase(),
@@ -185,7 +202,9 @@ describe("respond", () => {
   describe("No", () => {
     it("answers a No to a plain request with denyForSession, then changed with cause request", async () => {
       const { world, ports } = await fakePorts();
-      world.found = [];
+      world.found = [
+        foundRequest({ requesterKey: KEY, identity: DRIVE_IDENTITY, viaInvite: false }),
+      ];
       const result = await respond(ports, { ...base, approve: false });
       expect(result).toEqual(ok({ ok: true }));
       expect(world.calls).toEqual([
@@ -407,6 +426,69 @@ describe("respond", () => {
         ),
       );
       expect(world.calls).toEqual(["readRequests", "readRegistry"]);
+    });
+  });
+
+  describe("start in the admission machine", () => {
+    it("answers a Yes for a key both listed and in the removed note as ALREADY_ENROLLED, since listed comes first", async () => {
+      const { world, ports } = await fakePorts();
+      world.registry = enrolledMember(KEY);
+      await noteRemoved(ports, { key: KEY });
+      const result = await respond(ports, base);
+      expect(result).toEqual(err(PhotoError.ALREADY_ENROLLED, "Member already enrolled"));
+      expect(world.calls).toEqual(["readRequests", "readRegistry"]);
+    });
+
+    it("answers a Yes for a removed key that also has a filed request as NOT_PENDING removed, since removed comes before filed", async () => {
+      const { world, ports } = await fakePorts();
+      world.found = [
+        foundRequest({ requesterKey: KEY, identity: DRIVE_IDENTITY, viaInvite: false }),
+      ];
+      await noteRemoved(ports, { key: KEY });
+      const result = await respond(ports, base);
+      expect(result).toEqual(err(PhotoError.NOT_PENDING, "They were removed from this album"));
+      expect(world.calls).toEqual(["readRequests", "readRegistry"]);
+    });
+
+    it("answers a Yes to a request this phone saw and no drive still files as REQUEST_CANCELLED, writing nothing", async () => {
+      const { world, ports } = await fakePorts();
+      world.requesters = { [KEY]: { identity: IDENTITY, viaInvite: false } };
+      const result = await respond(ports, base);
+      expect(result).toEqual(err(PhotoError.REQUEST_CANCELLED, "The request was cancelled"));
+      expect(world.calls).toEqual(["readRequests", "readRegistry"]);
+    });
+
+    it("answers a No to a request this phone saw and no drive still files as REQUEST_CANCELLED, writing nothing", async () => {
+      const { world, ports } = await fakePorts();
+      world.requesters = { [KEY]: { identity: IDENTITY, viaInvite: false } };
+      const result = await respond(ports, { ...base, approve: false });
+      expect(result).toEqual(err(PhotoError.REQUEST_CANCELLED, "The request was cancelled"));
+      expect(world.calls).toEqual(["readRequests", "readRegistry"]);
+    });
+
+    it("answers a Yes for a key in the removed note and not listed as NOT_PENDING removed, writing nothing", async () => {
+      const { world, ports } = await fakePorts();
+      await noteRemoved(ports, { key: KEY });
+      const result = await respond(ports, base);
+      expect(result).toEqual(err(PhotoError.NOT_PENDING, "They were removed from this album"));
+      expect(world.calls).toEqual(["readRequests", "readRegistry"]);
+    });
+
+    it("answers a No for a key already listed as ALREADY_ENROLLED, writing nothing", async () => {
+      const { world, ports } = await fakePorts();
+      world.registry = enrolledMember(KEY);
+      const result = await respond(ports, { ...base, approve: false });
+      expect(result).toEqual(err(PhotoError.ALREADY_ENROLLED, "Member already enrolled"));
+      expect(world.calls).toEqual(["readRequests", "readRegistry"]);
+    });
+
+    it("rejects with the same error when a write throws", async () => {
+      const { world, ports } = await fakePorts();
+      world.found = [
+        foundRequest({ requesterKey: KEY, identity: DRIVE_IDENTITY, viaInvite: false }),
+      ];
+      ports.loadMemberDrive = () => Promise.reject(new Error("boom"));
+      await expect(respond(ports, base)).rejects.toThrow("boom");
     });
   });
 });

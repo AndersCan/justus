@@ -1,16 +1,23 @@
 /**
- * The Admin answers one join request: who may answer, which answer the
- * request allows, then the writes in `answer-request.ts`. Ports only (ADR 0002).
+ * The Admin answers one join request: who may answer, then the person's
+ * `admissionMachine` decides whether the answer applies, and its writes are
+ * the ones in `answer-request.ts`. Ports only (ADR 0002).
  */
 import { acceptAsCollaborator, acceptAsViewer, declineRequest } from "./answer-request.ts";
+import type { AdmissionError, AdmissionStart } from "./admission-machine.ts";
 import { err, ok } from "@ekrooh/bare/core";
+import { admissionMachine } from "./admission-machine.ts";
 import type { AnswerPorts } from "./answer-request.ts";
+import { Either } from "@mantaq/utils";
 import type { EitherResult } from "../photo-error.ts";
 import type { FoundJoinRequest } from "../membership/join.ts";
 import { isHexKey } from "../membership/records.ts";
+import type { P2pLog } from "../p2p-log.ts";
 import { PhotoError } from "../photo-error.ts";
+import { readRemovedPeople } from "../albums/removed-people.ts";
 import type { RegistryFile } from "../membership/records.ts";
 import { replyTo } from "../membership/invites.ts";
+import type { Role } from "../membership/membership-machine.ts";
 
 /** What answering needs beyond the writes; photo-store fills it per album. */
 export interface RespondPorts extends AnswerPorts {
@@ -20,6 +27,7 @@ export interface RespondPorts extends AnswerPorts {
   readRegistry(): Promise<RegistryFile>;
   /** What this phone learned this session about `requesterKey` (lowercase): the identity behind it (set once this phone saw the request), and whether it asked through an invite link. */
   requester(requesterKey: string): { identity: string | undefined; viaInvite: boolean };
+  log: P2pLog;
 }
 
 export interface RespondOptions {
@@ -36,10 +44,48 @@ export interface RespondOptions {
   hasInvite: boolean;
 }
 
+type WriteResult = EitherResult<{ ok: boolean }>;
+
+interface StartFacts {
+  /** The role the key is listed under, when it is on a list. */
+  listed: Role | undefined;
+  removed: boolean;
+  /** A request from them is filed, or the Admin named a key this phone has seen no request for. */
+  waiting: boolean;
+}
+
+/** A list beats a removal, which beats a waiting request; a request this phone saw and no drive still files is gone. */
+function startOf(facts: StartFacts): AdmissionStart {
+  if (facts.listed !== undefined) return { kind: "inAlbum", role: facts.listed };
+  if (facts.removed) return { kind: "removed" };
+  if (facts.waiting) return { kind: "asking" };
+  return { kind: "notAsked" };
+}
+
+/** The answer when the machine wrote nothing: the start says why. */
+function refusalFor(start: AdmissionStart): WriteResult {
+  switch (start.kind) {
+    case "inAlbum":
+      return err(PhotoError.ALREADY_ENROLLED, "Member already enrolled");
+    case "removed":
+      return err(PhotoError.NOT_PENDING, "They were removed from this album");
+    case "notAsked":
+    case "asking":
+      return err(PhotoError.REQUEST_CANCELLED, "The request was cancelled");
+  }
+}
+
+/** The machine sees a refused write as a left carrying its message. */
+function toEither(result: WriteResult): Either<AdmissionError, void> {
+  const [error] = result;
+  if (error) return Either.left({ reason: error.message });
+  return Either.right();
+}
+
 /**
- * Answers one join request as the Admin. A failed check returns before any port is called;
- * a No is recorded (declineRequest), a Yes seats a Viewer for role "reader" or a Collaborator for "member".
- * The key is lowercased before use. Cancelled requests and already-enrolled requesters come back as errors.
+ * Answers one join request as the Admin: the checks run first, then the requester's `admissionMachine`
+ * start decides whether the answer applies. A write that ran returns its own result, and a throwing write
+ * rejects; an answer the start forbids returns the matching refusal without writing.
  */
 export async function respond(
   ports: RespondPorts,
@@ -58,37 +104,59 @@ export async function respond(
     return err(PhotoError.INVALID_KEY, "Requester key must be a 64-char hex key");
   }
   const key = options.requesterKey.toLowerCase();
+  const role: Role = options.role;
   const found = await ports.readRequests();
   const registry = await ports.readRegistry();
+  const removedKeys = await readRemovedPeople(ports.folderDrive, { log: ports.log });
   const who = ports.requester(key);
   const filed = found.some((request) => request.request.requesterKey === key);
-  const enrolled = key in registry.members;
-  const seatedAsViewer = key in ports.viewers();
-  const onList = enrolled || seatedAsViewer;
-  const unfiled = who.identity !== undefined && !filed;
-  if (unfiled && !onList) {
-    return err(PhotoError.REQUEST_CANCELLED, "The request was cancelled");
-  }
+  let listed: Role | undefined;
+  if (key in registry.members) listed = "member";
+  else if (key in ports.viewers()) listed = "reader";
+  const waiting = filed || who.identity === undefined;
+  const start = startOf({ listed, removed: removedKeys.includes(key), waiting });
   const askedBy = options.hasInvite && who.viaInvite ? who.identity : undefined;
-  const reply = replyTo({ askedBy, enrolled }, { approve: options.approve });
-  if (reply.kind === "decline-ask") {
-    declineRequest(ports, { requesterKey: key, askedBy: reply.identity, found });
-    return ok({ ok: true });
+  const reply = replyTo({ askedBy, enrolled: false }, { approve: options.approve });
+  const askIdentity = reply.kind === "accept" ? reply.identity : undefined;
+  const declinedAsk = reply.kind === "decline-ask" ? reply.identity : undefined;
+
+  const pending: { write?: Promise<WriteResult> } = {};
+  const actor = admissionMachine.create({
+    start,
+    port: {
+      letIn: (seatRole) => {
+        const answer = {
+          requesterKey: key,
+          identity: askIdentity,
+          learned: who.identity,
+          registry,
+          found,
+        };
+        const write =
+          seatRole === "reader"
+            ? acceptAsViewer(ports, answer)
+            : acceptAsCollaborator(ports, answer);
+        pending.write = write;
+        return write.then(toEither);
+      },
+      turnDown: () => {
+        const write = new Promise<WriteResult>((resolve) => {
+          declineRequest(ports, { requesterKey: key, askedBy: declinedAsk, found });
+          resolve(ok({ ok: true }));
+        });
+        pending.write = write;
+        return write.then(toEither);
+      },
+      takeOut: () => Promise.resolve(Either.right()),
+    },
+  });
+  if (options.approve) {
+    actor.send({ type: "adminAccepted", payload: { role } });
+  } else {
+    actor.send({ type: "adminDeclined" });
   }
-  if (reply.kind === "decline") {
-    declineRequest(ports, { requesterKey: key, askedBy: undefined, found });
-    return ok({ ok: true });
-  }
-  if (reply.kind === "already-enrolled" || seatedAsViewer) {
-    return err(PhotoError.ALREADY_ENROLLED, "Member already enrolled");
-  }
-  const answer = {
-    requesterKey: key,
-    identity: reply.identity,
-    learned: who.identity,
-    registry,
-    found,
-  };
-  if (options.role === "reader") return acceptAsViewer(ports, answer);
-  return acceptAsCollaborator(ports, answer);
+  await actor.settled();
+  const written = pending.write;
+  if (written !== undefined) return written;
+  return refusalFor(start);
 }
