@@ -1,7 +1,13 @@
 import { describe, expect, it } from "vite-plus/test";
+import {
+  DRIVE_IDENTITY,
+  fakePorts,
+  foundRequest,
+  IDENTITY,
+  KEY,
+} from "../../test/members/fake-ports.ts";
 import { err, ok } from "@ekrooh/bare/core";
-import { fakePorts, foundRequest, IDENTITY, KEY } from "../../test/members/fake-ports.ts";
-import type { RegistryFile, ViewersFile } from "../membership/records.ts";
+import { DRIVE_PATH_REMOVED } from "../albums/removed-people.ts";
 import { PhotoError } from "../photo-error.ts";
 import { respond } from "./respond.ts";
 import type { RespondOptions } from "./respond.ts";
@@ -15,66 +21,45 @@ const base: RespondOptions = {
   hasInvite: true,
 };
 
-/** A Viewers list that already has `key` on it. */
-function viewerAt(key: string): ViewersFile["viewers"] {
-  const viewers: ViewersFile["viewers"] = JSON.parse(`{"${key}":{}}`);
-  return viewers;
-}
-
-/** A Collaborators list that already has `key` on it. */
-function enrolledMember(key: string): RegistryFile {
-  const registry: RegistryFile = JSON.parse(`{"version":1,"members":{"${key}":{}}}`);
-  return registry;
-}
-
 describe("respond", () => {
-  it("refuses an empty role as INVALID_ROLE before calling any port", async () => {
+  it("seats a Collaborator for a Yes to a plain request, returning ok", async () => {
     const { world, ports } = await fakePorts();
-    const result = await respond(ports, { ...base, role: "" });
-    expect(result).toEqual(err(PhotoError.INVALID_ROLE, "Role must be reader or member"));
-    expect(world.calls).toEqual([]);
-  });
-
-  it("answers a No to a viewer who is already seated as ok without an enrolment error", async () => {
-    const { world, ports } = await fakePorts();
-    world.viewers = viewerAt(KEY);
-    world.requesters[KEY] = { identity: IDENTITY, viaInvite: true };
-    world.found = [foundRequest({ requesterKey: KEY, identity: IDENTITY, viaInvite: true })];
-    const result = await respond(ports, { ...base, approve: false });
-    expect(result).toEqual(ok({ ok: true }));
+    world.found = [foundRequest({ requesterKey: KEY, identity: DRIVE_IDENTITY, viaInvite: false })];
+    expect(await respond(ports, base)).toEqual(ok({ ok: true }));
     expect(world.calls).toEqual([
       "readRequests",
       "readRegistry",
-      `recordAnswer:${IDENTITY}:declined`,
-      `rememberDeclinedAsk:${IDENTITY}`,
-      'changed:{"cause":"request"}',
-      `deliverAnswers:${IDENTITY}`,
+      "seatFor:none",
+      `loadMemberDrive:${KEY}:Nils`,
+      "forgetFormer:none",
+      `changed:{"cause":"enroll","memberKey":"${KEY}"}`,
     ]);
   });
 
-  it("answers a Yes for a viewer seated in the Viewers list as ALREADY_ENROLLED", async () => {
-    const { world, ports } = await fakePorts();
-    world.viewers = viewerAt(KEY);
-    world.found = [];
-    const result = await respond(ports, base);
-    expect(result).toEqual(err(PhotoError.ALREADY_ENROLLED, "Member already enrolled"));
-    expect(world.calls).toEqual(["readRequests", "readRegistry"]);
+  it("matches a removed key written in capitals in the note, so a Yes is refused as removed", async () => {
+    const { ports } = await fakePorts();
+    await ports.folderDrive.put(
+      DRIVE_PATH_REMOVED,
+      Buffer.from(JSON.stringify({ version: 1, keys: [KEY.toUpperCase()] })),
+    );
+    expect(await respond(ports, base)).toEqual(
+      err(PhotoError.NOT_PENDING, "They were removed from this album"),
+    );
   });
 
-  it("answers a Yes for an enrolled Collaborator as ALREADY_ENROLLED even with the reader role", async () => {
+  it("refuses a malformed key before any write, even when a request is filed", async () => {
     const { world, ports } = await fakePorts();
-    world.registry = enrolledMember(KEY);
-    world.found = [];
-    const result = await respond(ports, { ...base, role: "reader" });
-    expect(result).toEqual(err(PhotoError.ALREADY_ENROLLED, "Member already enrolled"));
-    expect(world.calls).toEqual(["readRequests", "readRegistry"]);
+    world.found = [foundRequest({ requesterKey: KEY, identity: IDENTITY, viaInvite: true })];
+    expect(await respond(ports, { ...base, requesterKey: "not-a-key" })).toEqual(
+      err(PhotoError.INVALID_KEY, "Requester key must be a 64-char hex key"),
+    );
+    expect(world.calls).toEqual([]);
   });
 
-  it("answers a No with no identity known and no request as a plain decline, not a cancellation", async () => {
+  it("answers a No to a plain request as a session deny, with no identity recorded", async () => {
     const { world, ports } = await fakePorts();
-    world.found = [];
-    const result = await respond(ports, { ...base, approve: false });
-    expect(result).toEqual(ok({ ok: true }));
+    world.found = [foundRequest({ requesterKey: KEY, identity: DRIVE_IDENTITY, viaInvite: false })];
+    expect(await respond(ports, { ...base, approve: false })).toEqual(ok({ ok: true }));
     expect(world.calls).toEqual([
       "readRequests",
       "readRegistry",

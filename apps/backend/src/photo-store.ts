@@ -2456,6 +2456,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
   function respondPorts(rt: FolderRuntime): RespondPorts {
     return {
       folderDrive: rt.folderDrive,
+      log,
       viewers: () => rt.viewers,
       keepViewers: (viewers) => {
         rt.viewers = viewers;
