@@ -33,7 +33,6 @@
     "@astrojs/starlight": "catalog:",
     "@mantaq/inspect": "catalog:",
     "@playwright/test": "catalog:",
-    "@stryker-mutator/core": "catalog:",
     "@varlock/bumpy": "catalog:",
     "astro": "catalog:",
     "playwright": "catalog:",
