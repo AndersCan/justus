@@ -109,6 +109,29 @@ describe("a delete held when the page reloads (#1224)", () => {
     expect(store.items.size).toBe(0);
   });
 
+  test("only well-formed stored entries are sent", async () => {
+    const store = memoryStore();
+    const entries = [null, 7, { id: 5 }, { id: "p1", folderId: 3 }, { id: "p2", folderId: "f1" }];
+    store.setItem("justus:held-removes", JSON.stringify(entries));
+    const page = pageLoad(store);
+    await loaded(page);
+    await vi.waitFor(() => expect(page.port.remove).toHaveBeenCalledTimes(1));
+    expect(page.port.remove).toHaveBeenCalledWith("p2", "f1");
+  });
+
+  test("a delete taken back after the reload, before the album shows, is not sent", async () => {
+    const store = memoryStore();
+    const before = pageLoad(store);
+    await loaded(before);
+    before.send("HOLD_REMOVE", { id: "p1", folderId: "f1" });
+
+    const after = pageLoad(store);
+    after.send("UNDO_REMOVE", { id: "p1", folderId: "f1" });
+    await loaded(after);
+    await new Promise((r) => setTimeout(r, 10));
+    expect(after.port.remove).not.toHaveBeenCalled();
+  });
+
   test("a stored list that does not parse is ignored", async () => {
     const store = memoryStore();
     store.setItem("justus:held-removes", "{not json");

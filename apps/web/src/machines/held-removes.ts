@@ -23,10 +23,11 @@ export interface KeepHeldOptions {
   onNotDeleted: (held: HeldRemove) => void;
 }
 
+/** A stored entry is a held delete: a string id and, when present, a string folder id. */
 function isHeld(value: unknown): value is HeldRemove {
-  if (typeof value !== "object" || value === null || !("id" in value)) return false;
-  const folderId = "folderId" in value ? value.folderId : undefined;
-  return typeof value.id === "string" && (folderId === undefined || typeof folderId === "string");
+  // Object() reads a non-object (null, a number) as an empty entry, which has no id.
+  const entry: Partial<Record<"id" | "folderId", unknown>> = Object(value);
+  return typeof entry.id === "string" && ["string", "undefined"].includes(typeof entry.folderId);
 }
 
 /** The held deletes a previous load of this tab left; none when the store is empty, unreadable or not a list. */
