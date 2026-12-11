@@ -12,6 +12,7 @@
     "apps/web/src/machines/requests-machine.ts",
     "apps/backend/src/members/admission-machine.ts",
     "apps/backend/src/membership/membership-machine.ts",
+    "apps/backend/src/members/admission-machine.ts",
     "apps/web/src/machines/sync-machine.ts"
   ],
   "share-photos": [
