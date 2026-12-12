@@ -13,7 +13,6 @@ import Corestore from "corestore";
 import Hypercore from "hypercore";
 import crypto from "hypercore-crypto";
 import Hyperdrive from "hyperdrive";
-import bareCrypto from "bare-crypto";
 import { type XwingKeyPair, xwingKeyPair, xwingOpen, xwingSeal } from "./x-wing";
 
 type Entry = { raw: any; drive: Drive; refs: number; closeReads(): Promise<void> };
@@ -588,7 +587,7 @@ export function createHyperDriveStore(dir: string, log: P2pLog = () => {}): Hype
         const sealed = xwingSeal(Buffer.from(publicKey, "hex"), {
           plain: options.plain,
           associatedData: options.associatedData,
-          random: (length) => new Uint8Array(bareCrypto.randomBytes(length)),
+          random: (length) => new Uint8Array(crypto.randomBytes(length)),
         });
         if (Either.isLeft(sealed)) return [sealed[0], null];
         return [null, toHex(sealed[1])];
