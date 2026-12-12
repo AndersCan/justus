@@ -11,6 +11,8 @@ import {
 
 export const CATALOGUE = "apps/web/src/copy/en.json";
 export const SHOTS_MANIFEST = "apps/android/fastlane/store-screenshots.json";
+/** Folder supply uploads every image from; its *Screenshots folders hold the screenshots. */
+export const IMAGES_DIR = "apps/android/fastlane/metadata/android/en-US/images";
 
 /** Ids of catalogue entries whose status is not "approved", filtered by id prefix. */
 export function draftIds(catalogue, prefix = "") {
@@ -26,6 +28,47 @@ export const STORE_SHOTS = ["01_share", "02_direct", "03_you_decide", "04_app_lo
 /** Expected store screenshots whose manifest entry is missing or not approved: true. */
 export function draftShots(manifest) {
   return STORE_SHOTS.filter((name) => manifest[name]?.approved !== true).sort();
+}
+
+/**
+ * Screenshot files supply uploads that the manifest cannot approve: the manifest only names the
+ * STORE_SHOTS phone images, so every other file ("sevenInchScreenshots/01_album.png") is unapproved.
+ */
+export function unmanifestedShots(files) {
+  const other = [];
+  for (const file of files) {
+    const isPhoneShot =
+      file.startsWith("phoneScreenshots/") && STORE_SHOTS.includes(path.basename(file, ".png"));
+    if (!isPhoneShot) other.push(file);
+  }
+  other.sort((a, b) => a.localeCompare(b));
+  return other;
+}
+
+/** The entries of a directory; none when it does not exist. */
+export function unsafeListDir(dir) {
+  return fs.existsSync(dir) ? fs.readdirSync(dir, { withFileTypes: true }) : [];
+}
+
+/**
+ * @typedef {object} ScreenshotFilesOptions
+ * @property {(dir: string) => fs.Dirent[]} listDir reads one directory's entries
+ */
+
+/**
+ * Relative paths "folder/file.png" of the PNGs in the *Screenshots folders of an images dir.
+ * @param {string} imagesDir
+ * @param {ScreenshotFilesOptions} options
+ */
+export function screenshotFiles(imagesDir, options = { listDir: unsafeListDir }) {
+  const files = [];
+  for (const folder of options.listDir(imagesDir)) {
+    if (!folder.isDirectory() || !folder.name.endsWith("Screenshots")) continue;
+    for (const file of options.listDir(path.join(imagesDir, folder.name))) {
+      if (file.name.endsWith(".png")) files.push(`${folder.name}/${file.name}`);
+    }
+  }
+  return files;
 }
 
 /** The [user] lines of a version's changelog section, or a problem when the version has no section. */
@@ -45,7 +88,8 @@ export function noteInput(changelog, version) {
  * What a release refuses. scope "app" is the text inside the app (everything but
  * `store.*`); "store" is the Play listing text and screenshots.
  */
-export function releaseProblems({ catalogue, manifest, scope, noteLines = [] }) {
+export function releaseProblems(options) {
+  const { catalogue, manifest, scope, noteLines = [], shotFiles = [] } = options;
   const problems = [];
   if (scope === "note") {
     // A line longer than Play's limit can never be shown; one that fits alone can still be
@@ -68,7 +112,7 @@ export function releaseProblems({ catalogue, manifest, scope, noteLines = [] }) 
   if (scope === "store") {
     const ids = draftIds(catalogue, "store.");
     if (ids.length > 0) problems.push(`Draft store listing text: ${ids.join(", ")}`);
-    const shots = draftShots(manifest);
+    const shots = [...draftShots(manifest), ...unmanifestedShots(shotFiles)];
     if (shots.length > 0) problems.push(`Store screenshots not approved: ${shots.join(", ")}`);
   }
   return problems;
@@ -99,6 +143,7 @@ function main() {
     manifest: scope === "note" ? {} : read(SHOTS_MANIFEST),
     scope,
     noteLines,
+    shotFiles: scope === "store" ? screenshotFiles(path.join(root, IMAGES_DIR)) : [],
   });
   if (note.problem) problems.unshift(note.problem);
   if (problems.length > 0) {
