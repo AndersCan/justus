@@ -5,9 +5,10 @@ default_platform(:android)
 AAB = "app/build/outputs/bundle/release/app-release.aab"
 MAPPING = "app/build/outputs/mapping/release/mapping.txt"
 TRACKS = %w[internal alpha beta production].freeze
-# Same names as Screengrab.screenshot(...) in ListingScreenshots.kt.
-SCREENSHOTS = %w[1_album 2_invite 3_photo 4_help].freeze
+# The image ids in store-listing.json, in store order; design's `npm run store -- render` draws them.
+SCREENSHOTS = %w[01_share 02_direct 03_you_decide 04_app_lock 05_help].freeze
 SHOTS_DIR = File.expand_path("metadata/android/en-US/images/phoneScreenshots", __dir__)
+RENDERED_DIR = File.expand_path("../../../store-listing/out/play", __dir__)
 CHANGELOGS_DIR = File.expand_path("metadata/android/en-US/changelogs", __dir__)
 RELEASE_NOTE_SCRIPT = File.expand_path("../../../scripts/release-note.mjs", __dir__)
 
@@ -77,33 +78,14 @@ platform :android do
     )
   end
 
-  desc "Take the Play listing screenshots on the attached emulator. Options: serial"
-  lane :screenshots do |options|
-    gradle(tasks: [":app:assembleDebug", ":app:assembleDebugAndroidTest"], project_dir: ".")
-    screengrab(
-      app_package_name: "no.cankode.justus",
-      tests_package_name: "no.cankode.justus.test",
-      app_apk_path: "app/build/outputs/apk/debug/app-debug.apk",
-      tests_apk_path: "app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk",
-      use_tests_in_classes: ["io.justus.app.ListingScreenshots"],
-      test_instrumentation_runner: "androidx.test.runner.AndroidJUnitRunner",
-      locales: ["en-US"],
-      output_directory: "fastlane/metadata/android",
-      clear_previous_screenshots: true,
-      use_timestamp_suffix: false,
-      reinstall_app: true,
-      exit_on_test_failure: true,
-      skip_open_summary: true,
-      specific_device: options[:serial]
-    )
-    problem = screenshot_problem(SHOTS_DIR)
-    UI.user_error!(problem) if problem
-  end
-
-  desc "Upload the store listing (text, icon, screenshots) from fastlane/metadata (no build)"
+  desc "Upload the store listing (text, icon, screenshots) from fastlane/metadata; screenshots from store-listing/out/play (no build)"
   lane :listing do
     # Draft listing text and unapproved screenshots never reach Play.
     sh("node", File.expand_path("../../../scripts/check-copy-release.mjs", __dir__), "store")
+    # The screenshots are design's render (pnpm store:render), copied where supply reads them.
+    FileUtils.rm_rf(SHOTS_DIR)
+    FileUtils.mkdir_p(SHOTS_DIR)
+    FileUtils.cp(Dir.glob(File.join(RENDERED_DIR, "*.png")), SHOTS_DIR)
     problem = screenshot_problem(SHOTS_DIR)
     UI.important("Skipping screenshots: #{problem}. Play keeps its current screenshots.") if problem
     # supply looks up a release even when changelogs are skipped, and a blank

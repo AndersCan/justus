@@ -4865,8 +4865,8 @@
     "screen": ""
   },
   "store.short_description": {
-    "text": "Nobody sees your photos unless you accept them. No account, no cloud.",
-    "status": "draft",
+    "text": "Private photo albums for family. Photos go straight to the people you invite.",
+    "status": "approved",
     "where": "Play Store listing › Short description",
     "who": "Everyone who finds Justus on Google Play",
     "screen": ""

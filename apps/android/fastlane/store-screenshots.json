@@ -1,6 +1,17 @@
 {
-  "1_album": { "approved": false },
-  "2_invite": { "approved": false },
-  "3_photo": { "approved": false },
-  "4_help": { "approved": false }
+  "01_share": {
+    "approved": true
+  },
+  "02_direct": {
+    "approved": true
+  },
+  "03_you_decide": {
+    "approved": true
+  },
+  "04_app_lock": {
+    "approved": true
+  },
+  "05_help": {
+    "approved": true
+  }
 }

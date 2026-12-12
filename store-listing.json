@@ -12,37 +12,56 @@
     "icon": "apps/ios/app/Assets.xcassets/AppIcon.appiconset/AppIcon-1024.png",
     "captures": "store-listing/captures/ios"
   },
-  "connector": { "photo": "assets/sample-photos/happy-dog.jpg" },
   "images": [
     {
-      "id": "01_private",
-      "layout": "device-angled",
-      "capture": "album",
-      "headline": "Private photo sharing"
+      "id": "01_share",
+      "layout": "panorama",
+      "headline": "Share the little things",
+      "subline": "Put family and close friends in one album. Grandma gets the birthday photos too."
     },
     {
-      "id": "02_you_choose",
-      "layout": "device-below",
-      "capture": "invite",
-      "headline": "You choose who joins"
+      "id": "02_direct",
+      "layout": "panorama",
+      "headline": "Straight from you to them",
+      "subline": "Direct from your phone to theirs. No server in the middle that can look at your photos."
     },
     {
-      "id": "03_phone_to_phone",
-      "layout": "device-above",
-      "capture": "photo",
-      "headline": "Photos, phone to phone"
+      "id": "03_you_decide",
+      "layout": "panorama",
+      "headline": "You decide who gets in",
+      "subline": "They ask to join with your link or QR code. Nobody sees a photo until you say yes."
     },
     {
       "id": "04_app_lock",
       "layout": "device-below",
       "capture": "settings",
-      "headline": "Lock Justus on your phone"
+      "headline": "Only you can open Justus",
+      "subline": "Lock the app with your fingerprint, face or PIN. Your family's photos stay yours."
     },
     {
       "id": "05_help",
       "layout": "headline-below",
       "capture": "help",
-      "headline": "How it works, right in the app"
+      "headline": "Help in plain words",
+      "subline": "Not sure how it works? The help inside the app explains it in everyday words."
     }
-  ]
+  ],
+  "panorama": {
+    "album": "Summer 2026",
+    "photos": [
+      "assets/store-photos/grandma.jpg",
+      "assets/store-photos/baby.jpg",
+      "assets/store-photos/beach-kids.jpg",
+      "assets/store-photos/cat.jpg",
+      "assets/store-photos/lake-family.jpg",
+      "assets/store-photos/friends-trip.jpg"
+    ],
+    "travelling": ["assets/sample-photos/vacation.jpg", "assets/sample-photos/happy-dog.jpg"],
+    "arrived": "assets/sample-photos/swing.jpg",
+    "request": {
+      "title": "Ben asks to join",
+      "accept": "Accept",
+      "decline": "Decline"
+    }
+  }
 }
