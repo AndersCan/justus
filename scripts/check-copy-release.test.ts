@@ -4,6 +4,10 @@ import {
   draftShots,
   noteInput,
   releaseProblems,
+  screenshotFiles,
+  unmanifestedShots,
+  unsafeListDir,
+  IMAGES_DIR,
   // @ts-expect-error check-copy-release.mjs is a plain script without type declarations
 } from "./check-copy-release.mjs";
 import { spawnSync } from "node:child_process";
@@ -58,7 +62,64 @@ test("CLI exits 2 for a bad scope, 1 while drafts remain, 0 when approved", () =
   expect(run().status).toBe(2);
   expect(run("nope").status).toBe(2);
   expect(run("app").status).toBe(1);
-  expect(run("store").status).toBe(0);
+  // The large-screen PNGs are checked in but no manifest entry approves them, so the gate fails.
+  expect(run("store").status).toBe(1);
+});
+
+test("unmanifestedShots flags every screenshot the manifest cannot approve", () => {
+  const files = [
+    "phoneScreenshots/01_share.png",
+    "phoneScreenshots/99_extra.png",
+    "sevenInchScreenshots/01_share.png",
+  ];
+  expect(unmanifestedShots(files)).toEqual([
+    "phoneScreenshots/99_extra.png",
+    "sevenInchScreenshots/01_share.png",
+  ]);
+});
+
+test("screenshotFiles reads PNGs from *Screenshots folders only", () => {
+  const dirs: Record<string, { name: string; isDirectory: () => boolean }[]> = {
+    "/images": [
+      { name: "icon.png", isDirectory: () => false },
+      { name: "sevenInchScreenshots", isDirectory: () => true },
+      { name: "featureGraphic", isDirectory: () => true },
+      { name: "notes.Screenshots", isDirectory: () => false },
+    ],
+    "/images/notes.Screenshots": [{ name: "02_x.png", isDirectory: () => false }],
+    "/images/sevenInchScreenshots": [
+      { name: "01_album.png", isDirectory: () => false },
+      { name: "notes.txt", isDirectory: () => false },
+    ],
+  };
+  function listDir(dir: string) {
+    return dirs[dir] ?? [];
+  }
+  expect(screenshotFiles("/images", { listDir })).toEqual(["sevenInchScreenshots/01_album.png"]);
+});
+
+test("unsafeListDir reads the checked-in images, and none for a missing folder", () => {
+  const folders: string[] = [];
+  for (const folder of unsafeListDir(IMAGES_DIR)) {
+    if (folder.name.endsWith("Screenshots")) folders.push(folder.name);
+  }
+  expect(folders.sort()).toEqual([
+    "chromebookScreenshots",
+    "sevenInchScreenshots",
+    "tenInchScreenshots",
+  ]);
+  expect(unsafeListDir("no/such/folder")).toEqual([]);
+});
+
+test("store scope names screenshots in other folders without a manifest entry", () => {
+  expect(
+    releaseProblems({
+      catalogue: {},
+      manifest: allShots,
+      scope: "store",
+      shotFiles: ["phoneScreenshots/01_share.png", "tenInchScreenshots/01_album.png"],
+    }),
+  ).toEqual(["Store screenshots not approved: tenInchScreenshots/01_album.png"]);
 });
 
 test("app scope names draft app ids and ignores store ids", () => {
