@@ -4,8 +4,6 @@ name: store-captures
 # Manual only: it is not part of the release or of pull request checks.
 on:
   workflow_dispatch:
-  push:
-    branches: [applock-capture]
 
 permissions:
   contents: read
