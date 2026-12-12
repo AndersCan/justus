@@ -104,7 +104,8 @@ describe("a rolled-back Accept gives back the earlier No", () => {
     const first = (await s.admin.store.requests()).requests;
     await s.admin.store.respond(s.folderId, first[0].requesterKey, false);
     const dir = s.admin.deps.storageDir;
-    const declines = savedFolder(dir).declines;
+    const { answers, declines } = savedFolder(dir);
+    expect(answers).toBeDefined();
     expect(declines).toBeDefined();
 
     await bumpAsk(s);
@@ -121,8 +122,7 @@ describe("a rolled-back Accept gives back the earlier No", () => {
     expect(failed[0]?.message).toContain("disk full");
 
     const saved = savedFolder(dir);
-    expect(saved.answers ?? {}).toEqual({});
-    expect(saved.declines).toEqual(declines);
+    expect({ answers: saved.answers, declines: saved.declines }).toEqual({ answers, declines });
     await s.close();
   });
 
@@ -168,7 +168,8 @@ describe("a rolled-back Accept gives back the earlier No", () => {
     const first = (await scene.admin.store.requests()).requests;
     await scene.admin.store.respond(scene.folderId, first[0].requesterKey, false);
     const dir = scene.admin.deps.storageDir;
-    const { declines, declinedAsks } = savedFolder(dir);
+    const { answers, declines, declinedAsks } = savedFolder(dir);
+    expect(answers).toBeDefined();
     expect(declines).toBeDefined();
     expect(declinedAsks).toBeDefined();
 
@@ -192,7 +193,7 @@ describe("a rolled-back Accept gives back the earlier No", () => {
       answers: saved.answers ?? {},
       declines: saved.declines,
       declinedAsks: saved.declinedAsks,
-    }).toEqual({ answers: {}, declines, declinedAsks });
+    }).toEqual({ answers, declines, declinedAsks });
     await scene.close();
   });
 });

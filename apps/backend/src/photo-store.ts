@@ -5627,6 +5627,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
   /** What an Accept clears for `identity`, kept so a rolled-back Accept can put it back. */
   function answerTrail(rt: FolderRuntime, identity: string) {
     return {
+      answer: rt.record.answers?.[identity],
       decline: rt.record.declines?.[identity],
       declinedAsk: rt.record.declinedAsks?.[identity],
       held: rt.record.heldAsks?.[identity],
@@ -5641,6 +5642,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
   ) {
     const persisted = state.folders.find((f) => f.id === rt.record.id);
     for (const record of persisted ? [rt.record, persisted] : [rt.record]) {
+      if (trail.answer) record.answers = { ...record.answers, [identity]: trail.answer };
       if (trail.decline) record.declines = { ...record.declines, [identity]: trail.decline };
       if (trail.declinedAsk !== undefined)
         record.declinedAsks = { ...record.declinedAsks, [identity]: trail.declinedAsk };
