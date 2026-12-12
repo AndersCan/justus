@@ -1,0 +1,212 @@
+{
+  "albumKey": [
+    {
+      "name": "Ben asks before Hytta has a key, and nobody is let in yet",
+      "end": "noKeyYet",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "personLetIn",
+          "payload": {
+            "identity": "Ben"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Nils lets Ben in twice, and Ben is listed once",
+      "end": "keyed",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "albumMade",
+          "payload": {
+            "keyId": "k1"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "personLetIn",
+          "payload": {
+            "identity": "Ben"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "personLetIn",
+          "payload": {
+            "identity": "Ben"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Nils lets Ben in, and Ben's entry is sealed to the current key",
+      "end": "keyed",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "albumMade",
+          "payload": {
+            "keyId": "k1"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "personLetIn",
+          "payload": {
+            "identity": "Ben"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Nils lets Ben in, then removes him: the album gets k2 and Ben's entry goes",
+      "end": "keyed",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "albumMade",
+          "payload": {
+            "keyId": "k1"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "personLetIn",
+          "payload": {
+            "identity": "Ben"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "personRemoved",
+          "payload": {
+            "identity": "Ben",
+            "keyId": "k2"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Nils makes Hytta, and it has a key before anyone is let in",
+      "end": "keyed",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "albumMade",
+          "payload": {
+            "keyId": "k1"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Nils removes Ben and then Ana, and the older keys are kept oldest first",
+      "end": "keyed",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "albumMade",
+          "payload": {
+            "keyId": "k1"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "personLetIn",
+          "payload": {
+            "identity": "Ben"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "personLetIn",
+          "payload": {
+            "identity": "Ana"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "personRemoved",
+          "payload": {
+            "identity": "Ben",
+            "keyId": "k2"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "personRemoved",
+          "payload": {
+            "identity": "Ana",
+            "keyId": "k3"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Removing Ben again, with the same key, changes nothing",
+      "end": "keyed",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "albumMade",
+          "payload": {
+            "keyId": "k1"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "personLetIn",
+          "payload": {
+            "identity": "Ben"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "personRemoved",
+          "payload": {
+            "identity": "Ben",
+            "keyId": "k2"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "personRemoved",
+          "payload": {
+            "identity": "Ben",
+            "keyId": "k2"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Removing Ben with the album's current key changes nothing",
+      "end": "keyed",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "albumMade",
+          "payload": {
+            "keyId": "k1"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "personLetIn",
+          "payload": {
+            "identity": "Ben"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "personRemoved",
+          "payload": {
+            "identity": "Ben",
+            "keyId": "k1"
+          }
+        }
+      ]
+    }
+  ]
+}
