@@ -107,10 +107,12 @@ check:play-listing`). Edit it
    (`images/icon.png`) and 1024×500 feature graphic (`images/featureGraphic.png`)
    are rendered from their `.svg` sources by
    `node apps/android/scripts/render-store-art.mjs`. Phone screenshots are
-   generated, not committed: `fastlane screenshots` (emulator attached) runs
-   `ListingScreenshots` and writes `images/phoneScreenshots/1_album.png`,
-   `2_invite.png`, `3_photo.png` and `4_help.png` (gitignored; 1080×1920 RGB, dark status-bar icons, gesture bar hidden; the lane rejects other sizes or alpha). Every release takes and
-   uploads them. No workflow publishes them to the `store-screenshots` GitHub release any more; `pnpm site:build` still downloads the copies already there, so upload new ones by hand (`gh release upload store-screenshots <png files> --clobber`) when the listing changes.
+   generated, not committed: `pnpm store:render` (design checked out at `../design`)
+   draws the five images in `store-listing.json` into `store-listing/out/play/`: the
+   first three are one drawn scene with no captures, the last two frame captures from
+   `store-listing/captures/android/`. `fastlane listing` copies them into
+   `images/phoneScreenshots/` (gitignored; the lane rejects anything but the five
+   names at 1080×1920 RGB) and uploads them. No workflow publishes them to the `store-screenshots` GitHub release any more; `pnpm site:build` still downloads the copies already there, so upload new ones by hand (`gh release upload store-screenshots <png files> --clobber`) when the listing changes.
 
 ### A6. First upload (manual, required once)
 

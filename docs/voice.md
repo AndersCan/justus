@@ -13,4 +13,5 @@ Sessions append rules from the owner's rewrites (see the `copy-review` skill).
 
 ## From the owner's rewrites
 
-(none yet)
+- Store listing (2026-12-12): never "love" ("the people you love" was rejected). Say what it means for the person, concretely: "Direct from your phone to theirs. No server in the middle that can look at your photos." beat "No server keeps a copy."
+- Store images: the first three are a drawn scene that says what Justus is for, not screenshots; screenshots alone give no context.

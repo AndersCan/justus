@@ -17,7 +17,11 @@ const catalogue = {
   "store.title": entry("approved"),
   "store.short_description": entry("draft"),
 };
-const manifest = { "1_album": { approved: true }, "2_invite": { approved: false }, "3_photo": {} };
+const manifest = {
+  "01_share": { approved: true },
+  "02_direct": { approved: false },
+  "03_you_decide": {},
+};
 const allShots = Object.fromEntries(
   (STORE_SHOTS as string[]).map((name) => [name, { approved: true }]),
 );
@@ -28,12 +32,12 @@ test("draftIds lists non-approved ids, optionally by prefix", () => {
 });
 
 test("draftShots lists screenshots without approved: true", () => {
-  expect(draftShots(manifest)).toEqual(["2_invite", "3_photo", "4_help"]);
+  expect(draftShots(manifest)).toEqual(["02_direct", "03_you_decide", "04_app_lock", "05_help"]);
 });
 
 test("a screenshot missing from the manifest, or an empty manifest, is unapproved", () => {
   expect(draftShots({})).toEqual(STORE_SHOTS);
-  expect(draftShots({ ...allShots, "4_help": undefined })).toEqual(["4_help"]);
+  expect(draftShots({ ...allShots, "05_help": undefined })).toEqual(["05_help"]);
 });
 
 test("STORE_SHOTS matches SCREENSHOTS in the Fastfile and the manifest keys", () => {
@@ -42,6 +46,11 @@ test("STORE_SHOTS matches SCREENSHOTS in the Fastfile and the manifest keys", ()
   expect(match?.[1]?.split(/\s+/)).toEqual(STORE_SHOTS);
   const file = JSON.parse(fs.readFileSync("apps/android/fastlane/store-screenshots.json", "utf8"));
   expect(Object.keys(file)).toEqual(STORE_SHOTS);
+});
+
+test("store-listing.json images are the STORE_SHOTS ids, in order", () => {
+  const listing = JSON.parse(fs.readFileSync("store-listing.json", "utf8"));
+  expect(listing.images.map((image: { id: string }) => image.id)).toEqual(STORE_SHOTS);
 });
 
 test("CLI exits 2 for a bad scope and 1 while drafts remain", () => {
@@ -60,7 +69,7 @@ test("app scope names draft app ids and ignores store ids", () => {
 test("store scope names draft listing text and screenshots", () => {
   expect(releaseProblems({ catalogue, manifest, scope: "store" })).toEqual([
     "Draft store listing text: store.short_description",
-    "Store screenshots not approved: 2_invite, 3_photo, 4_help",
+    "Store screenshots not approved: 02_direct, 03_you_decide, 04_app_lock, 05_help",
   ]);
 });
 
