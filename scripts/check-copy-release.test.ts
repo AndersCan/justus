@@ -48,11 +48,12 @@ test("STORE_SHOTS matches SCREENSHOTS in the Fastfile and the manifest keys", ()
   expect(Object.keys(file)).toEqual(STORE_SHOTS);
 });
 
-test("CLI exits 2 for a bad scope and 1 while drafts remain", () => {
+test("CLI exits 2 for a bad scope, 1 while drafts remain, 0 when approved", () => {
   const run = (...args: string[]) => spawnSync("node", ["scripts/check-copy-release.mjs", ...args]);
   expect(run().status).toBe(2);
   expect(run("nope").status).toBe(2);
-  expect(run("store").status).toBe(1);
+  expect(run("app").status).toBe(1);
+  expect(run("store").status).toBe(0);
 });
 
 test("app scope names draft app ids and ignores store ids", () => {
