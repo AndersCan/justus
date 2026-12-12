@@ -99,6 +99,15 @@ export type DriveStore = {
   sealFor(boxPublicKey: string, message: Uint8Array): OpenResult<string>;
   /** Opens a message sealed to this phone. An error value when it is malformed, sealed to another phone, or the store is closed. Never throws. */
   openSealed(sealed: string): Promise<OpenResult<Uint8Array>>;
+  /** This phone's post-quantum public key for album keys (X-Wing, 1216 bytes as 2432 hex). Derived from the identity key pair: the same after a restart. An error value when the store is closed or the identity drive has no secret key. */
+  xwingPublicKey(): Promise<OpenResult<string>>;
+  /** Seals `plain` so only the phone whose `xwingPublicKey()` is `publicKey` can open it, and only with the same `associatedData`. Hex out. An error value for a key that is not 2432 hex. Never throws. */
+  xwingSealFor(
+    publicKey: string,
+    options: { plain: Uint8Array; associatedData: Uint8Array },
+  ): OpenResult<string>;
+  /** Opens bytes sealed to this phone with `associatedData`. An error value when malformed, sealed to another phone or with other data, or the store is closed. Never throws. */
+  xwingOpen(sealed: string, options: { associatedData: Uint8Array }): Promise<OpenResult<Uint8Array>>;
   /** True when `signature` is `publicKey`'s signature over `message` and `publicKey` is the signer of the drive whose key is `identityKey`. False, never a throw, for malformed hex. */
   verifyIdentity(proof: IdentityProof): boolean;
   /**
