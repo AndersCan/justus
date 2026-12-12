@@ -8,24 +8,24 @@ hero:
 ---
 
 import { Image } from "astro:assets";
-import album from "../../assets/store-screenshots/1_album.png";
-import invite from "../../assets/store-screenshots/2_invite.png";
-import photo from "../../assets/store-screenshots/3_photo.png";
-import help from "../../assets/store-screenshots/4_help.png";
+import share from "../../assets/store-screenshots/01_share.png";
+import direct from "../../assets/store-screenshots/02_direct.png";
+import youDecide from "../../assets/store-screenshots/03_you_decide.png";
+import appLock from "../../assets/store-screenshots/04_app_lock.png";
+import help from "../../assets/store-screenshots/05_help.png";
 
 <p style={{ textAlign: "center" }}>
   <a href="flows/">How it works</a> · <a href="privacy/">Privacy policy</a>
 </p>
 
 <div style={{ display: "flex", flexWrap: "wrap", gap: "1.5rem", justifyContent: "center" }}>
-  <Image src={album} width={270} alt="Only people you accept see your photos" />
-  <Image
-    src={invite}
-    width={270}
-    alt="You choose who joins. Nobody sees a photo until you accept"
-  />
-  <Image src={photo} width={270} alt="Every photo at full size" />
-  <Image src={help} width={270} alt="No server in the middle. Photos go phone to phone" />
+  <div style={{ display: "flex", flexWrap: "wrap", maxWidth: "100%" }}>
+    <Image src={share} width={270} alt="Share the little things" />
+    <Image src={direct} width={270} alt="Straight from you to them" />
+    <Image src={youDecide} width={270} alt="You decide who gets in" />
+  </div>
+  <Image src={appLock} width={270} alt="Only you can open Justus" />
+  <Image src={help} width={270} alt="Help in plain words" />
 </div>
 
 ## How it stays private
