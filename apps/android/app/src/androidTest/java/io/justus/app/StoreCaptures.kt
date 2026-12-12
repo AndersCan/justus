@@ -34,6 +34,8 @@ class StoreCaptures {
   private val device = UiDevice.getInstance(instrumentation)
   private val target = instrumentation.targetContext
   private val photos = listOf("happy-dog.jpg", "swing.jpg", "vacation.jpg")
+  // phone, seven, ten or chromebook: the script sets the display size to match.
+  private val profile = InstrumentationRegistry.getArguments().getString("profile", "phone")
 
   // System UI demo mode: full battery, no notifications, fixed clock. Shell commands, so no app permission.
   private fun demo(vararg args: String) {
@@ -131,6 +133,11 @@ class StoreCaptures {
     Thread.sleep(500)
   }
 
+  private fun lockSwitchOnScreen(): Boolean {
+    val bounds = device.findObject(By.text(Pattern.compile("Require unlock to open Justus.*")))?.visibleBounds ?: return false
+    return !bounds.isEmpty && bounds.top >= 0 && bounds.bottom <= device.displayHeight
+  }
+
   @Test
   fun captures() {
     val intent = target.packageManager.getLaunchIntentForPackage(target.packageName)!!
@@ -214,10 +221,12 @@ class StoreCaptures {
     // The drag ends with a stationary segment so the page does not fling past the App lock card.
     val x = device.displayWidth / 2
     val from = device.displayHeight * 3 / 4
-    // 1090 px puts the gap above the Appearance card under the status bar, so the App lock card sits in the part the store frame shows.
-    val drag = 1090
-    device.swipe(arrayOf(Point(x, from), Point(x, from - drag / 2), Point(x, from - drag), Point(x, from - drag)), 120)
-    Thread.sleep(500)
+    if (profile == "phone") {
+      // 1090 px puts the gap above the Appearance card under the status bar, so the App lock card sits in the part the store frame shows.
+      val drag = 1090
+      device.swipe(arrayOf(Point(x, from), Point(x, from - drag / 2), Point(x, from - drag), Point(x, from - drag)), 120)
+      Thread.sleep(500)
+    }
     var lockShown = false
     for (attempt in 1..10) {
       lockShown = device.hasObject(By.text(Pattern.compile("Require unlock to open Justus.*")))
@@ -225,9 +234,20 @@ class StoreCaptures {
       Thread.sleep(1000)
     }
     if (!lockShown) fail("App lock switch not visible before the settings capture", "Require unlock")
-    // The store frame shows only the top ~80% of the capture: the switch must end above that.
-    val switchBottom = device.findObject(By.text(Pattern.compile("Require unlock to open Justus.*")))?.visibleBounds?.bottom ?: Int.MAX_VALUE
-    if (switchBottom > device.displayHeight * 4 / 5) fail("App lock switch is below the store frame (bottom $switchBottom)", "Require unlock")
+    if (profile == "phone") {
+      // The store frame shows only the top ~80% of the capture: the switch must end above that.
+      val switchBottom = device.findObject(By.text(Pattern.compile("Require unlock to open Justus.*")))?.visibleBounds?.bottom ?: Int.MAX_VALUE
+      if (switchBottom > device.displayHeight * 4 / 5) fail("App lock switch is below the store frame (bottom $switchBottom)", "Require unlock")
+    } else {
+      // Large screens: the card sits lower on the page, so scroll a quarter screen at a time until the whole switch is on the display.
+      var swipes = 0
+      while (!lockSwitchOnScreen() && swipes < 6) {
+        device.swipe(x, from, x, from - device.displayHeight / 4, 60)
+        Thread.sleep(500)
+        swipes++
+      }
+      if (!lockSwitchOnScreen()) fail("App lock switch not on screen", "Require unlock")
+    }
     // Without a screen lock the card reads "Set a screen lock in your phone's Settings" and the switch is off limits.
     if (device.hasObject(By.text(Pattern.compile("Set a screen lock.*")))) fail("App lock is unavailable", "Set a screen lock")
     // Turn App lock on, as the image says only you can open Justus: the switch opens the system PIN prompt.
@@ -260,6 +280,8 @@ class StoreCaptures {
   private fun capture(name: String) {
     val dir = File(target.getExternalFilesDir(null), "store-captures").apply { mkdirs() }
     Screengrab.screenshot(name, UiAutomatorScreenshotStrategy(), ScreenshotCallback { shotName, bitmap ->
+      // Play needs RGB, not RGBA: an opaque bitmap encodes without an alpha channel.
+      bitmap.setHasAlpha(false)
       File(dir, "$shotName.png").outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
     })
   }
