@@ -8,6 +8,7 @@ import android.annotation.TargetApi
 import android.provider.MediaStore
 import android.util.Log
 import android.view.WindowInsets
+import android.view.WindowManager
 import android.view.WindowInsetsController
 import androidx.test.runner.lifecycle.ActivityLifecycleMonitorRegistry
 import androidx.test.runner.lifecycle.Stage
@@ -237,7 +238,12 @@ class StoreCaptures {
     find("App lock is on", 30)
     // The toast covers the page for a few seconds: wait for it to go. (The web view does not expose the switch state.)
     if (!device.wait(Until.gone(By.text("App lock is on")), 20000)) fail("toast did not go", "App lock is on")
-    Thread.sleep(500)
+    // With App lock on the app window is FLAG_SECURE, so a screenshot is black: drop the flag from the test only.
+    instrumentation.runOnMainSync {
+      ActivityLifecycleMonitorRegistry.getInstance().getActivitiesInStage(Stage.RESUMED).firstOrNull()
+        ?.window?.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+    }
+    Thread.sleep(1000)
     capture("settings")
     device.executeShellCommand("locksettings clear --old 1234")
 
