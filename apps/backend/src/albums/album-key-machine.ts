@@ -40,6 +40,11 @@ export const albumKeyMachine = machine("albumKey", {
               context.set({ current: e.payload.keyId, earlier: [], sealedTo: [] });
               return { state: keyed };
             },
+          })
+          /** Someone asks before the key exists: nobody is let in, so nothing changes. */
+          .on(personLetIn, {
+            to: [noKeyYet],
+            handler: () => ({}),
           });
         m.state(keyed)
           /** A person is let in: their entry is sealed to the current key, once. */

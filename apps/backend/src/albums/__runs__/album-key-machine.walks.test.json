@@ -3,7 +3,15 @@
     {
       "name": "Ben asks before Hytta has a key, and nobody is let in yet",
       "end": "noKeyYet",
-      "steps": []
+      "steps": [
+        {
+          "kind": "event",
+          "event": "personLetIn",
+          "payload": {
+            "identity": "Ben"
+          }
+        }
+      ]
     },
     {
       "name": "Nils lets Ben in twice, and Ben is listed once",
