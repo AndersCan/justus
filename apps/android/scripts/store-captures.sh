@@ -33,4 +33,8 @@ if [ -n "$dir" ]; then
     n=$((n + 1))
     mv "store-captures/$name.png" "store-captures/$dir/$(printf '%02d' "$n")_$name.png"
   done
+  # The listing lane and the checker read the set from the metadata images folder, not from store-captures/.
+  images="fastlane/metadata/android/en-US/images"
+  rm -rf "$images/$dir"
+  cp -R "store-captures/$dir" "$images/$dir"
 fi
