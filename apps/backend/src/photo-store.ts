@@ -141,6 +141,7 @@ import {
   parseOthers,
   CLOCK_SLACK_MS,
   DRIVE_FIELD_BOX,
+  DRIVE_FIELD_XWING,
   boxKeyOf,
   sealedAskBytes,
   parseSealedAsk,
@@ -1671,10 +1672,25 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     return network.peerKey() || undefined;
   }
 
+  /** This phone's X-Wing key for `/device.json`, or nothing when it cannot be read. */
+  async function xwingField(): Promise<{ [DRIVE_FIELD_XWING]?: string }> {
+    const [keyErr, key] = await deps.drives.xwingPublicKey();
+    if (keyErr) {
+      log("error", { where: "xwing.key", err: keyErr.message });
+      return {};
+    }
+    return { [DRIVE_FIELD_XWING]: key };
+  }
+
   /** The record this phone writes into a drive. With `driveKey`, it carries this
    * phone's identity signature for that drive. Without, it is unsigned. */
   async function deviceJson(name: string, driveKey?: string): Promise<Buffer> {
-    const base = { name, swarmKey: ownSwarmKey(), identityKey: ownDrive.key };
+    const base = {
+      name,
+      swarmKey: ownSwarmKey(),
+      identityKey: ownDrive.key,
+      ...(await xwingField()),
+    };
     if (driveKey === undefined) {
       const [boxErr, boxKey] = await deps.drives.boxPublicKey();
       if (boxErr) {

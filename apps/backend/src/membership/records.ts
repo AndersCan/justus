@@ -261,6 +261,22 @@ export function boxKeyOf(deviceText: string | null): string | undefined {
   return undefined;
 }
 
+/** The field of an identity drive's `/device.json` that names its X-Wing key. */
+export const DRIVE_FIELD_XWING = "xwingKey";
+
+/** The X-Wing public key a `/device.json` publishes (2432 hex, lowercased), or undefined. */
+export function xwingKeyOf(deviceText: string | undefined): string | undefined {
+  if (deviceText === undefined) return undefined;
+  try {
+    // Reflect.get throws on a non-object, which the catch turns into undefined.
+    const key: unknown = Reflect.get(JSON.parse(deviceText), DRIVE_FIELD_XWING);
+    if (typeof key === "string" && /^[0-9a-f]{2432}$/i.test(key)) return key.toLowerCase();
+  } catch {
+    // not JSON
+  }
+  return undefined;
+}
+
 /** What an ask seals for the Admin: the ask drive's key, bound to who asks and through which code. */
 export type SealedAsk = {
   v: 1;
