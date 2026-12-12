@@ -20,7 +20,14 @@ import type { PeerEvent, PeerNetwork } from "../../src/ports/peer-network.ts";
 import type { DriveNode, DriveWorld } from "../contracts/drive-store.contract.ts";
 import type { PeerNode, PeerWorld } from "../contracts/peer-network.contract.ts";
 import { PEER_PROTOCOL } from "../../src/versions.ts";
+import { Either } from "@mantaq/utils";
 import { createHash, randomBytes } from "node:crypto";
+import {
+  type XwingKeyPair,
+  xwingKeyPair,
+  xwingOpen,
+  xwingSeal,
+} from "../../src/adapters/x-wing.ts";
 import { Readable } from "node:stream";
 
 export type FakeWorldOptions = {
@@ -72,6 +79,23 @@ export type FakeHub = {
   /** sealed id to the box key it was sealed for and its message. */
   sealed: Map<string, { pub: string; message: Uint8Array }>;
 };
+
+/** The X-Wing pair for a fake node, from a seed derived from its id. Same id, same pair. */
+function xwingPairOf(nodeId: string): OpenResult<XwingKeyPair> {
+  const seed = createHash("sha256").update(`xwing:${nodeId}`).digest();
+  const result = xwingKeyPair(new Uint8Array(seed));
+  if (Either.isLeft(result)) return [result[0], null];
+  return [null, result[1]];
+}
+
+interface FakeXwingSealForOptions {
+  plain: Uint8Array;
+  associatedData: Uint8Array;
+}
+
+interface FakeXwingOpenOptions {
+  associatedData: Uint8Array;
+}
 
 function sha256Hex(input: string): string {
   return createHash("sha256").update(input).digest("hex");
@@ -493,6 +517,36 @@ export function createFakeDriveStore(options: { hub: FakeHub; node: FakeNode }):
         return [new Error("not sealed to this phone"), null];
       }
       return [null, new Uint8Array(entry.message)];
+    },
+    xwingPublicKey(): Promise<OpenResult<string>> {
+      if (closed) return Promise.resolve([new Error("store is closed"), null]);
+      const [err, pair] = xwingPairOf(node.id);
+      return Promise.resolve(
+        err ? [err, null] : [null, Buffer.from(pair.publicKey).toString("hex")],
+      );
+    },
+    xwingSealFor(publicKey: string, sealOptions: FakeXwingSealForOptions): OpenResult<string> {
+      if (!/^[0-9a-f]{2432}$/i.test(publicKey)) {
+        return [new Error("x-wing key is not 2432 hex"), null];
+      }
+      const sealed = xwingSeal(Buffer.from(publicKey, "hex"), {
+        plain: sealOptions.plain,
+        associatedData: sealOptions.associatedData,
+        random: (length) => new Uint8Array(randomBytes(length)),
+      });
+      if (Either.isLeft(sealed)) return [sealed[0], null];
+      return [null, Buffer.from(sealed[1]).toString("hex")];
+    },
+    xwingOpen(sealed: string, openOptions: FakeXwingOpenOptions): Promise<OpenResult<Uint8Array>> {
+      if (closed) return Promise.resolve([new Error("store is closed"), null]);
+      const [err, pair] = xwingPairOf(node.id);
+      if (err) return Promise.resolve([err, null]);
+      const opened = xwingOpen(pair.secretKey, {
+        sealed: Buffer.from(sealed, "hex"),
+        associatedData: openOptions.associatedData,
+      });
+      if (Either.isLeft(opened)) return Promise.resolve([opened[0], null]);
+      return Promise.resolve([null, opened[1]]);
     },
     verifyIdentity(proof: IdentityProof): boolean {
       if (!/^[0-9a-f]{64}$/i.test(proof.identityKey)) return false;

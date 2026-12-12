@@ -13,7 +13,8 @@ import Corestore from "corestore";
 import Hypercore from "hypercore";
 import crypto from "hypercore-crypto";
 import Hyperdrive from "hyperdrive";
-import { xwingKeyPair, xwingOpen, xwingSeal, type XwingKeyPair } from "./x-wing";
+import bareCrypto from "bare-crypto";
+import { type XwingKeyPair, xwingKeyPair, xwingOpen, xwingSeal } from "./x-wing";
 
 type Entry = { raw: any; drive: Drive; refs: number; closeReads(): Promise<void> };
 
@@ -27,6 +28,17 @@ function errText(e: unknown): string {
 }
 
 const HEX64 = /^[0-9a-f]{64}$/i;
+/** An X-Wing public key: 1216 bytes as 2432 hex. */
+const HEX_XWING_PUBLIC_KEY = /^[0-9a-f]{2432}$/i;
+
+interface XwingSealForOptions {
+  plain: Uint8Array;
+  associatedData: Uint8Array;
+}
+
+interface XwingOpenOptions {
+  associatedData: Uint8Array;
+}
 
 function toHex(bytes: Uint8Array): string {
   return Buffer.from(bytes).toString("hex");
@@ -41,9 +53,8 @@ function settled<T>(work: Promise<T>): Promise<OpenResult<T>> {
 }
 
 function toOpenResult<T>(result: Either<Error, T>): OpenResult<T> {
-  const err = Either.getLeft(result);
-  if (err) return [err, null];
-  return [null, Either.getRight(result) as T];
+  if (Either.isLeft(result)) return [result[0], null];
+  return [null, result[1]];
 }
 
 /** True when `proof` is a signature by the signer of the drive `proof.identityKey`. Never throws. */
@@ -563,6 +574,41 @@ export function createHyperDriveStore(dir: string, log: P2pLog = () => {}): Hype
         return [null, new Uint8Array(opened)];
       } catch (e: unknown) {
         return [e instanceof Error ? e : new Error(String(e)), null];
+      }
+    },
+    async xwingPublicKey(): Promise<OpenResult<string>> {
+      const [err, pair] = await xwingPair(() => this.openOwn());
+      return err ? [err, null] : [null, toHex(pair.publicKey)];
+    },
+    xwingSealFor(publicKey: string, options: XwingSealForOptions): OpenResult<string> {
+      if (!HEX_XWING_PUBLIC_KEY.test(publicKey)) {
+        return [new Error("x-wing key is not 2432 hex"), null];
+      }
+      try {
+        const sealed = xwingSeal(Buffer.from(publicKey, "hex"), {
+          plain: options.plain,
+          associatedData: options.associatedData,
+          random: (length) => new Uint8Array(bareCrypto.randomBytes(length)),
+        });
+        if (Either.isLeft(sealed)) return [sealed[0], null];
+        return [null, toHex(sealed[1])];
+      } catch (thrown: unknown) {
+        return [thrown instanceof Error ? thrown : new Error(String(thrown)), null];
+      }
+    },
+    async xwingOpen(sealed: string, options: XwingOpenOptions): Promise<OpenResult<Uint8Array>> {
+      if (!/^(?:[0-9a-f]{2})+$/i.test(sealed)) return [new Error("sealed text is not hex"), null];
+      const [err, pair] = await xwingPair(() => this.openOwn());
+      if (err) return [err, null];
+      try {
+        return toOpenResult(
+          xwingOpen(pair.secretKey, {
+            sealed: Buffer.from(sealed, "hex"),
+            associatedData: options.associatedData,
+          }),
+        );
+      } catch (thrown: unknown) {
+        return [thrown instanceof Error ? thrown : new Error(String(thrown)), null];
       }
     },
     verifyIdentity: (proof) => verifyIdentityProof(proof),

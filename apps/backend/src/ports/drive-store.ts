@@ -107,7 +107,10 @@ export type DriveStore = {
     options: { plain: Uint8Array; associatedData: Uint8Array },
   ): OpenResult<string>;
   /** Opens bytes sealed to this phone with `associatedData`. An error value when malformed, sealed to another phone or with other data, or the store is closed. Never throws. */
-  xwingOpen(sealed: string, options: { associatedData: Uint8Array }): Promise<OpenResult<Uint8Array>>;
+  xwingOpen(
+    sealed: string,
+    options: { associatedData: Uint8Array },
+  ): Promise<OpenResult<Uint8Array>>;
   /** True when `signature` is `publicKey`'s signature over `message` and `publicKey` is the signer of the drive whose key is `identityKey`. False, never a throw, for malformed hex. */
   verifyIdentity(proof: IdentityProof): boolean;
   /**

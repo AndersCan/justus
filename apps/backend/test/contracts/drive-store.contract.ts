@@ -1338,6 +1338,64 @@ export const cases: DriveCase[] = [
       }
     },
   },
+  {
+    name: "D41 an X-Wing message sealed to a's key opens on a with the same associated data, also after a restart, and on no other node",
+    async run(world, t) {
+      const a = await world.node();
+      const b = await world.node();
+      const c = await world.node();
+      const [pubErr, aPub] = await a.store.xwingPublicKey();
+      t.noErr([pubErr], "a x-wing key");
+      if (!aPub) throw new Error("no x-wing key");
+      const [sealErr, sealed] = b.store.xwingSealFor(aPub, {
+        plain: bytes("album key"),
+        associatedData: bytes("album-1"),
+      });
+      t.noErr([sealErr], "seal");
+      if (!sealed) throw new Error("not sealed");
+      const [openErr, opened] = await a.store.xwingOpen(sealed, {
+        associatedData: bytes("album-1"),
+      });
+      t.noErr([openErr], "a opens");
+      t.eq(Buffer.from(opened ?? []).toString(), "album key", "a reads the message");
+      const [wrongAdErr, wrongAd] = await a.store.xwingOpen(sealed, {
+        associatedData: bytes("album-2"),
+      });
+      t.ok(wrongAdErr !== null && wrongAd === null, "other associated data is refused");
+      const [bErr, bOpened] = await b.store.xwingOpen(sealed, { associatedData: bytes("album-1") });
+      t.ok(bErr !== null && bOpened === null, "b cannot open");
+      const [cErr, cOpened] = await c.store.xwingOpen(sealed, { associatedData: bytes("album-1") });
+      t.ok(cErr !== null && cOpened === null, "c cannot open");
+      const store = await a.restart();
+      const [, again] = await store.xwingPublicKey();
+      t.eq(again, aPub, "same x-wing key after restart");
+      const [err2, reopened] = await store.xwingOpen(sealed, { associatedData: bytes("album-1") });
+      t.noErr([err2], "opens after restart");
+      t.eq(Buffer.from(reopened ?? []).toString(), "album key", "same message after restart");
+    },
+  },
+  {
+    name: "D42 the X-Wing key is 2432 hex and differs per node; xwingSealFor refuses a malformed key; xwingOpen refuses garbage without throwing",
+    async run(world, t) {
+      const a = await world.node();
+      const b = await world.node();
+      const [, aPub] = await a.store.xwingPublicKey();
+      const [, bPub] = await b.store.xwingPublicKey();
+      t.ok(/^[0-9a-f]{2432}$/.test(aPub ?? ""), "2432 hex");
+      t.ok(aPub !== bPub, "differs per node");
+      for (const bad of ["zz", "", "a".repeat(2431), "ab".repeat(1300)]) {
+        const [err, out] = a.store.xwingSealFor(bad, {
+          plain: bytes("x"),
+          associatedData: bytes("ad"),
+        });
+        t.ok(err !== null && out === null, `xwingSealFor refuses ${bad.length} chars`);
+      }
+      for (const garbage of ["zz", "", "ab".repeat(100), "00".repeat(53)]) {
+        const [err, out] = await a.store.xwingOpen(garbage, { associatedData: bytes("ad") });
+        t.ok(err !== null && out === null, `xwingOpen refuses ${garbage.length} chars`);
+      }
+    },
+  },
 ];
 
 // The fake replicates in one step, so a failing list can only be made on the real adapter.
