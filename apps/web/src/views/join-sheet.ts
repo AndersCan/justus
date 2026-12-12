@@ -180,6 +180,14 @@ export function renderJoinSheet(
   }
   if (state === "waitingForAdminToAccept" || state === "waitingForYouToUpdate") {
     const update = state === "waitingForYouToUpdate";
+    const timeLimitLine = update
+      ? nothing
+      : html`<p class="mt-1 text-sm text-muted">
+          ${t("invite.request_has_no_time_limit", { owner })}
+        </p>`;
+    const closeLine = update
+      ? nothing
+      : html`<p class="mt-1 text-sm text-muted">${t("invite.close_keeps_request")}</p>`;
     const unnamed = invite.album === "";
     const title = update
       ? copy("invite.update_justus_to_join", {
@@ -220,15 +228,9 @@ export function renderJoinSheet(
               : t("invite.keep_justus_open_until", { owner })
           }
         </p>
-        ${
-          update
-            ? null
-            : html`<p class="mt-1 text-sm text-muted">${t("invite.close_keeps_request")}</p>
-                <p class="mt-1 text-sm text-muted">
-                  ${t("invite.request_has_no_time_limit", { owner })}
-                </p>`
-        }
+        ${timeLimitLine}
         ${lines.checkCode}
+        ${closeLine}
         <div class="mt-4 flex justify-end gap-2">
           <button
             class=${warn ? "ui-btn-primary" : "ui-btn-ghost"}
