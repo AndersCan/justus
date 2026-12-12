@@ -89,8 +89,12 @@ export type IdentityProof = IdentitySignature & { identityKey: string; message: 
 
 export type DriveStore = {
   ready(): Promise<void>;
-  /** Keyless (identity) drive, or the drive of a namespace such as `folder/<id>` or `member/<shareKey>`. */
-  openOwn(namespace?: string): Promise<Drive>;
+  /**
+   * Keyless (identity) drive, or the drive of a namespace such as `folder/<id>` or `member/<shareKey>`.
+   * `albumKey` (32 bytes) encrypts every block of the drive; a second open of the same drive with a different
+   * album key (or with none) throws.
+   */
+  openOwn(namespace?: string, opts?: { albumKey?: Uint8Array }): Promise<Drive>;
   /** Signs `message` with the identity drive's key pair (the drive `openOwn()` returns). An error value when the store is closed or the drive has no secret key. */
   signAsIdentity(message: Uint8Array): Promise<OpenResult<IdentitySignature>>;
   /** This phone's public key for messages sealed to it (x25519, 64 hex). Derived from the identity key pair: the same after a restart. An error value when the store is closed or the identity drive has no secret key. */
@@ -104,14 +108,20 @@ export type DriveStore = {
   /**
    * Opens a drive by key; an error value when it is not ready within `timeoutMs`.
    * An unserved remote key opens empty (hyperdrive 13.3.3) rather than giving an error.
+   * `albumKey` (32 bytes) is the drive's encryption key: its blocks are stored and replicated as ciphertext,
+   * and only a phone opened with the key reads them. An error value when the drive is already open with another key.
    */
-  open(key: string, opts: { timeoutMs: number }): Promise<OpenResult<Drive>>;
+  open(key: string, opts: { timeoutMs: number; albumKey?: Uint8Array }): Promise<OpenResult<Drive>>;
   /**
    * A read-only copy of the drive with this key as it was at `version`. Its `put`, `del` and
    * `clear` throw. Waits up to `timeoutMs` for the copy to reach that version; an error value when
    * it does not. Release it like any other drive; releasing it never closes the live drive.
    */
-  openAt(key: string, version: number, opts: { timeoutMs: number }): Promise<OpenResult<Drive>>;
+  openAt(
+    key: string,
+    version: number,
+    opts: { timeoutMs: number; albumKey?: Uint8Array },
+  ): Promise<OpenResult<Drive>>;
   /** The topic a drive with this key is served on. Known before the drive opens, so a caller can join it first. */
   discoveryKeyOf(key: string): string;
   /** Deletes this device's copy of the drive with this key and closes every handle to it. Other devices' copies are untouched; opening the key again starts empty and fills from peers. */
