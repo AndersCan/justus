@@ -1,14 +1,36 @@
 #!/usr/bin/env bash
 # Take the raw store captures (StoreCaptures.kt) on the emulator and pull them to apps/android/store-captures.
-# Usage: bash scripts/store-captures.sh <adb serial>   (run from apps/android)
+# Usage: bash scripts/store-captures.sh <adb serial> [phone|seven|ten|chromebook]   (run from apps/android)
+# Large-screen profiles override the display size and density, and file their captures in a folder per form factor.
 set -euo pipefail
 serial="$1"
+profile="${2:-phone}"
 adb="adb -s $serial"
+case "$profile" in
+  phone) size=""; density=""; dir="" ;;
+  seven) size=1080x1920; density=288; dir=sevenInchScreenshots ;;
+  ten) size=1920x1080; density=240; dir=tenInchScreenshots ;;
+  chromebook) size=1920x1080; density=200; dir=chromebookScreenshots ;;
+  *) echo "usage: store-captures.sh <serial> [phone|seven|ten|chromebook]" >&2; exit 2 ;;
+esac
 ./gradlew :app:assembleDebug :app:assembleDebugAndroidTest
 $adb install -r -g app/build/outputs/apk/debug/app-debug.apk
 $adb install -r -g app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
-$adb shell am instrument -w -e class io.justus.app.StoreCaptures \
+if [ -n "$size" ]; then
+  trap '$adb shell wm size reset || true; $adb shell wm density reset || true' EXIT
+  $adb shell wm size "$size"
+  $adb shell wm density "$density"
+fi
+$adb shell am instrument -w -e class io.justus.app.StoreCaptures -e profile "$profile" \
   no.cankode.justus.test/androidx.test.runner.AndroidJUnitRunner | tee /tmp/store-captures.log
 grep -q "^OK" /tmp/store-captures.log || { $adb logcat -d -s StoreCaptures TestRunner AndroidRuntime; exit 1; }
 rm -rf store-captures
 $adb pull /sdcard/Android/data/no.cankode.justus/files/store-captures store-captures
+if [ -n "$dir" ]; then
+  mkdir -p "store-captures/$dir"
+  n=0
+  for name in album invite settings photo help; do
+    n=$((n + 1))
+    mv "store-captures/$name.png" "store-captures/$dir/$(printf '%02d' "$n")_$name.png"
+  done
+fi
