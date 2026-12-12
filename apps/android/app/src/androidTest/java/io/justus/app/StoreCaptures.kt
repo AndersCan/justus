@@ -156,7 +156,7 @@ class StoreCaptures {
     }
     thumbs.take(3).forEach { it.click(); Thread.sleep(500) }
     val add = device.wait(Until.findObject(By.res(Pattern.compile(".*:id/button_add"))), 5000)
-      ?: device.wait(Until.findObject(By.text(Pattern.compile("Add( .*)?"))), 5000)
+      ?: device.wait(Until.findObject(By.text(Pattern.compile("(Add|Done)( .*)?"))), 5000)
       ?: fail("picker add button", "button_add")
     add.click()
 
