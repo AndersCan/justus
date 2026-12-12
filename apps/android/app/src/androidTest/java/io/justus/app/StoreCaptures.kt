@@ -8,6 +8,7 @@ import android.annotation.TargetApi
 import android.provider.MediaStore
 import android.util.Log
 import android.view.WindowInsets
+import android.view.WindowManager
 import android.view.WindowInsetsController
 import androidx.test.runner.lifecycle.ActivityLifecycleMonitorRegistry
 import androidx.test.runner.lifecycle.Stage
@@ -156,7 +157,7 @@ class StoreCaptures {
     }
     thumbs.take(3).forEach { it.click(); Thread.sleep(500) }
     val add = device.wait(Until.findObject(By.res(Pattern.compile(".*:id/button_add"))), 5000)
-      ?: device.wait(Until.findObject(By.text(Pattern.compile("Add( .*)?"))), 5000)
+      ?: device.wait(Until.findObject(By.text(Pattern.compile("(Add|Done)( .*)?"))), 5000)
       ?: fail("picker add button", "button_add")
     add.click()
 
@@ -229,6 +230,20 @@ class StoreCaptures {
     if (switchBottom > device.displayHeight * 4 / 5) fail("App lock switch is below the store frame (bottom $switchBottom)", "Require unlock")
     // Without a screen lock the card reads "Set a screen lock in your phone's Settings" and the switch is off limits.
     if (device.hasObject(By.text(Pattern.compile("Set a screen lock.*")))) fail("App lock is unavailable", "Set a screen lock")
+    // Turn App lock on, as the image says only you can open Justus: the switch opens the system PIN prompt.
+    find("Require unlock to open Justus", 10).click()
+    Thread.sleep(2000)
+    device.executeShellCommand("input text 1234")
+    device.executeShellCommand("input keyevent 66")
+    find("App lock is on", 30)
+    // The toast covers the page for a few seconds: wait for it to go. (The web view does not expose the switch state.)
+    if (!device.wait(Until.gone(By.text("App lock is on")), 20000)) fail("toast did not go", "App lock is on")
+    // With App lock on the app window is FLAG_SECURE, so a screenshot is black: drop the flag from the test only.
+    instrumentation.runOnMainSync {
+      ActivityLifecycleMonitorRegistry.getInstance().getActivitiesInStage(Stage.RESUMED).firstOrNull()
+        ?.window?.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+    }
+    Thread.sleep(1000)
     capture("settings")
     device.executeShellCommand("locksettings clear --old 1234")
 
