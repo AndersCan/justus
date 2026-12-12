@@ -1,3 +1,4 @@
+import { Either } from "@mantaq/utils";
 import { short, type P2pLog } from "../p2p-log";
 import type {
   Drive,
@@ -12,6 +13,7 @@ import Corestore from "corestore";
 import Hypercore from "hypercore";
 import crypto from "hypercore-crypto";
 import Hyperdrive from "hyperdrive";
+import { xwingKeyPair, xwingOpen, xwingSeal, type XwingKeyPair } from "./x-wing";
 
 type Entry = { raw: any; drive: Drive; refs: number; closeReads(): Promise<void> };
 
@@ -28,6 +30,20 @@ const HEX64 = /^[0-9a-f]{64}$/i;
 
 function toHex(bytes: Uint8Array): string {
   return Buffer.from(bytes).toString("hex");
+}
+
+/** A promise as a value: the error it rejects with, or the result. */
+function settled<T>(work: Promise<T>): Promise<OpenResult<T>> {
+  return work.then(
+    (value): OpenResult<T> => [null, value],
+    (e: unknown): OpenResult<T> => [e instanceof Error ? e : new Error(String(e)), null],
+  );
+}
+
+function toOpenResult<T>(result: Either<Error, T>): OpenResult<T> {
+  const err = Either.getLeft(result);
+  if (err) return [err, null];
+  return [null, Either.getRight(result) as T];
 }
 
 /** True when `proof` is a signature by the signer of the drive `proof.identityKey`. Never throws. */
@@ -460,24 +476,37 @@ export function createHyperDriveStore(dir: string, log: P2pLog = () => {}): Hype
     return { raw, drive, refs: 0, closeReads };
   }
 
+  /** The identity drive's secret signing key as a value. Every key pair this store derives starts from it. */
+  async function identitySecretKey(openOwn: () => Promise<Drive>): Promise<OpenResult<Buffer>> {
+    const [openErr, drive] = await settled(openOwn());
+    if (openErr) return [openErr, null];
+    const [readErr, secret] = await settled(secretOf(drive));
+    await release(drive).catch(() => {});
+    if (readErr) return [readErr, null];
+    return secret ? [null, secret] : [new Error("identity drive has no secret key"), null];
+  }
+
+  async function secretOf(drive: Drive): Promise<Buffer | undefined> {
+    const raw = (await byKey.get(drive.key))?.raw;
+    await raw.ready();
+    return raw.core.keyPair?.secretKey;
+  }
+
   /** The x25519 pair for sealed messages, derived from the identity key pair. */
   async function boxPair(
     openOwn: () => Promise<Drive>,
   ): Promise<OpenResult<{ publicKey: Uint8Array; secretKey: Uint8Array }>> {
-    let drive: Drive | undefined;
-    try {
-      drive = await openOwn();
-      const raw = (await byKey.get(drive.key))?.raw;
-      await raw.ready();
-      const kp = raw.core.keyPair;
-      if (!kp?.secretKey) return [new Error("identity drive has no secret key"), null];
-      const seed = crypto.hash([Buffer.from("justus-box/v1"), kp.secretKey]);
-      return [null, crypto.encryptionKeyPair(seed)];
-    } catch (e: unknown) {
-      return [e instanceof Error ? e : new Error(String(e)), null];
-    } finally {
-      if (drive) await release(drive).catch(() => {});
-    }
+    const [err, secret] = await identitySecretKey(openOwn);
+    if (err) return [err, null];
+    return [null, crypto.encryptionKeyPair(crypto.hash([Buffer.from("justus-box/v1"), secret]))];
+  }
+
+  /** The X-Wing pair for album keys: its 32-byte seed is derived from the identity key pair. */
+  async function xwingPair(openOwn: () => Promise<Drive>): Promise<OpenResult<XwingKeyPair>> {
+    const [err, secret] = await identitySecretKey(openOwn);
+    if (err) return [err, null];
+    const seed = crypto.hash([Buffer.from("justus-xwing/v1"), secret]);
+    return toOpenResult(xwingKeyPair(seed));
   }
 
   return {
