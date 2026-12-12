@@ -28,10 +28,12 @@ rm -rf store-captures
 $adb pull /sdcard/Android/data/no.cankode.justus/files/store-captures store-captures
 if [ -n "$dir" ]; then
   mkdir -p "store-captures/$dir"
-  n=0
-  for name in album invite settings photo help; do
-    n=$((n + 1))
-    mv "store-captures/$name.png" "store-captures/$dir/$(printf '%02d' "$n")_$name.png"
+  # Numbers follow the ids in store-listing.json: invite is 03_you_decide, settings is 04_app_lock, help is 05_help.
+  # album and photo have no listing id, so they take the free slots 01 and 02.
+  for pair in album:01 photo:02 invite:03 settings:04 help:05; do
+    name=${pair%%:*}
+    n=${pair##*:}
+    mv "store-captures/$name.png" "store-captures/$dir/${n}_$name.png"
   done
   # The listing lane and the checker read the set from the metadata images folder, not from store-captures/.
   images="fastlane/metadata/android/en-US/images"
