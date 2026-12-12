@@ -12,6 +12,7 @@ import {
   problemLine,
   readLargeScreens,
   readListing,
+  runCheck,
   unsafeListDir,
   unsafeReadFile,
   // @ts-expect-error check-play-listing.mjs is a plain script without type declarations
@@ -202,35 +203,52 @@ test("imageProblems rejects a non-RGB colour type without alpha", () => {
 });
 
 test("readLargeScreens lists each large-screen folder of each locale, with its PNG files", () => {
-  const dirent = (name: string, kind: "dir" | "file") => ({
-    name,
-    isDirectory: () => kind === "dir",
-    isFile: () => kind === "file",
-  });
+  interface DirentOptions {
+    kind: "dir" | "file";
+  }
+  function dirent(name: string, options: DirentOptions) {
+    return {
+      name,
+      isDirectory: () => options.kind === "dir",
+      isFile: () => options.kind === "file",
+    };
+  }
   const seven = path.join("meta", "en-US", "images", "sevenInchScreenshots");
   const tree: Record<string, object[]> = {
-    meta: [dirent("en-US", "dir"), dirent("notes.txt", "file")],
-    [seven]: [dirent("b.png", "file"), dirent("a.png", "file"), dirent("sub", "dir")],
+    meta: [dirent("en-US", { kind: "dir" }), dirent("notes.txt", { kind: "file" })],
+    [seven]: [
+      dirent("b.png", { kind: "file" }),
+      dirent("a.png", { kind: "file" }),
+      dirent("sub", { kind: "dir" }),
+    ],
   };
   const screens = readLargeScreens("meta", {
     listDir: (dir: string) => tree[dir] ?? [],
     readFile: (file: string) => Buffer.from(file),
   });
-  expect(screens.map((screen: { folder: string }) => screen.folder)).toEqual([
-    "sevenInchScreenshots",
-    "tenInchScreenshots",
-    "chromebookScreenshots",
+  expect(screens).toEqual([
+    {
+      locale: "en-US",
+      folder: "sevenInchScreenshots",
+      dir: seven,
+      files: [
+        { name: "a.png", buffer: Buffer.from(path.join(seven, "a.png")) },
+        { name: "b.png", buffer: Buffer.from(path.join(seven, "b.png")) },
+      ],
+    },
+    {
+      locale: "en-US",
+      folder: "tenInchScreenshots",
+      dir: path.join("meta", "en-US", "images", "tenInchScreenshots"),
+      files: [],
+    },
+    {
+      locale: "en-US",
+      folder: "chromebookScreenshots",
+      dir: path.join("meta", "en-US", "images", "chromebookScreenshots"),
+      files: [],
+    },
   ]);
-  expect(screens[0]).toEqual({
-    locale: "en-US",
-    folder: "sevenInchScreenshots",
-    dir: seven,
-    files: [
-      { name: "a.png", buffer: Buffer.from(path.join(seven, "a.png")) },
-      { name: "b.png", buffer: Buffer.from(path.join(seven, "b.png")) },
-    ],
-  });
-  expect(screens[1].files).toEqual([]);
 });
 
 test("listingReport passes a valid listing and names the counts", () => {
@@ -289,7 +307,7 @@ test("listingReport gives both hints when text and images both fail", () => {
 });
 
 test("unsafeListDir gives no entries for a missing folder", () => {
-  expect(unsafeListDir(path.join(os.tmpdir(), "listing-no-such-folder-here"))).toEqual([]);
+  expect(unsafeListDir(path.join("no-such-listing-folder", "images"))).toEqual([]);
 });
 
 test("unsafeReadFile returns the file's bytes", () => {
@@ -300,7 +318,84 @@ test("unsafeReadFile returns the file's bytes", () => {
 test("the committed listing passes the check", () => {
   const script = fileURLToPath(new URL("./check-play-listing.mjs", import.meta.url));
   const stdout = execFileSync(process.execPath, [script], { encoding: "utf8" });
-  expect(stdout).toContain(
-    "Play listing images: sevenInchScreenshots 5, tenInchScreenshots 5, chromebookScreenshots 5 valid.",
+  expect(stdout).toBe(
+    "Play listing text: 3 file(s) within Play's limits.\nPlay listing images: sevenInchScreenshots 5, tenInchScreenshots 5, chromebookScreenshots 5 valid.\n",
   );
+});
+
+const ROOT = "/repo";
+const LOCALE_DIR = path.join(ROOT, "apps", "android", "fastlane", "metadata", "android", "en-US");
+const TITLE = { path: path.join(LOCALE_DIR, "title.txt"), text: "Justus" };
+
+/** runCheck with fake I/O: one title file, the given screen sets, and captured lines. */
+function runFake(screens: { folder: string; files: { name: string; buffer: Buffer }[] }[]) {
+  const out: string[] = [];
+  const err: string[] = [];
+  const code = runCheck(ROOT, {
+    out: (line: string) => out.push(line),
+    err: (line: string) => err.push(line),
+    exists: () => true,
+    listing: () => [TITLE],
+    screens: () =>
+      screens.map((screen) => ({
+        locale: "en-US",
+        dir: path.join(LOCALE_DIR, "images", screen.folder),
+        ...screen,
+      })),
+  });
+  return { code, out, err };
+}
+
+test("runCheck prints the counts and returns 0 for a valid large-screen set", () => {
+  const seven = { folder: "sevenInchScreenshots", files: shots(4) };
+  expect(runFake([seven])).toEqual({
+    code: 0,
+    out: [
+      "Play listing text: 1 file(s) within Play's limits.",
+      "Play listing images: sevenInchScreenshots 4 valid.",
+    ],
+    err: [],
+  });
+});
+
+test("runCheck names a bad large-screen image on stderr and returns 1", () => {
+  const chromebook = {
+    folder: "chromebookScreenshots",
+    files: shots(4, { width: 1000, height: 1000 }),
+  };
+  const where = "apps/android/fastlane/metadata/android/en-US/images/chromebookScreenshots";
+  const shotErrors = ["01", "02", "03", "04"].flatMap((n) => [
+    `${where}/${n}_shot.png is 1000x1000; Play needs exactly 9:16 or 16:9`,
+    `${where}/${n}_shot.png is 1000x1000; each side must be 1080-7680 px`,
+  ]);
+  expect(runFake([chromebook])).toEqual({
+    code: 1,
+    out: [],
+    err: [...shotErrors, "Retake the large-screen sets with the store-captures workflow."],
+  });
+});
+
+test("runCheck fails with the no-listing message when the metadata folder is missing", () => {
+  const err: string[] = [];
+  expect(
+    runCheck(ROOT, { out: () => {}, err: (line: string) => err.push(line), exists: () => false }),
+  ).toBe(1);
+  expect(err).toEqual([
+    "check-play-listing: no listing at apps/android/fastlane/metadata/android; update METADATA_DIR if it moved",
+  ]);
+});
+
+test("runCheck fails when the listing has no text files", () => {
+  const err: string[] = [];
+  const code = runCheck(ROOT, {
+    out: () => {},
+    err: (line: string) => err.push(line),
+    exists: () => true,
+    listing: () => [],
+    screens: () => [],
+  });
+  expect({ code, err }).toEqual({
+    code: 1,
+    err: ["check-play-listing: no listing text under apps/android/fastlane/metadata/android"],
+  });
 });

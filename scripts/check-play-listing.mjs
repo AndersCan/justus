@@ -168,7 +168,7 @@ function namesOf(entries, options) {
   for (const entry of entries) {
     if (entry[options.kind]()) names.push(entry.name);
   }
-  return names.sort((a, b) => (a < b ? -1 : 1));
+  return names.sort();
 }
 
 /**
@@ -235,29 +235,51 @@ export function listingReport(options) {
   return { errors, lines: [textLine, imageLine] };
 }
 
-function main() {
-  const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+/**
+ * @typedef {object} RunCheckIo
+ * @property {(line: string) => void} [out] stdout lines
+ * @property {(line: string) => void} [err] stderr lines
+ * @property {(dir: string) => boolean} [exists] directory test
+ * @property {(dir: string) => {path: string, text: string}[]} [listing] text files
+ * @property {(dir: string) => object[]} [screens] image sets
+ */
+
+/**
+ * Runs the check at root and returns the exit code (0 when the listing passes).
+ * @param {string} root repository root
+ * @param {RunCheckIo} [io] I/O handlers; the real filesystem by default
+ */
+export function runCheck(root, io = {}) {
+  const out = io.out ?? console.log;
+  const err = io.err ?? console.error;
+  const exists = io.exists ?? fs.existsSync;
+  const listing = io.listing ?? readListing;
+  const screens = io.screens ?? readLargeScreens;
   const dir = path.join(root, METADATA_DIR);
-  if (!fs.existsSync(dir)) {
-    console.error(
-      `check-play-listing: no listing at ${METADATA_DIR}; update METADATA_DIR if it moved`,
-    );
-    process.exit(1);
+  if (!exists(dir)) {
+    err(`check-play-listing: no listing at ${METADATA_DIR}; update METADATA_DIR if it moved`);
+    return 1;
   }
-  const files = readListing(dir).map((file) => ({
+  const files = listing(dir).map((file) => ({
     ...file,
     path: path.relative(root, file.path),
   }));
   if (files.length === 0) {
-    console.error(`check-play-listing: no listing text under ${METADATA_DIR}`);
-    process.exit(1);
+    err(`check-play-listing: no listing text under ${METADATA_DIR}`);
+    return 1;
   }
-  const report = listingReport({ files, screens: readLargeScreens(dir), root });
+  const report = listingReport({ files, screens: screens(dir), root });
   if (report.errors.length > 0) {
-    for (const line of report.errors) console.error(line);
-    process.exit(1);
+    for (const line of report.errors) err(line);
+    return 1;
   }
-  for (const line of report.lines) console.log(line);
+  for (const line of report.lines) out(line);
+  return 0;
+}
+
+function main() {
+  const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+  process.exitCode = runCheck(root);
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) main();
