@@ -16,6 +16,7 @@
     "@mantaq/core": "catalog:",
     "@mantaq/sugar": "catalog:",
     "@mantaq/utils": "catalog:",
+    "@noble/post-quantum": "catalog:",
     "bare-crypto": "^1.15.3",
     "bare-encoding": "^1.0.3",
     "bare-fs": "^4.8.0",
@@ -27,7 +28,8 @@
     "hypercore-crypto": "3.7.0",
     "hyperdrive": "13.3.3",
     "hyperswarm": "4.17.0",
-    "protomux": "3.11.0"
+    "protomux": "3.11.0",
+    "sodium-native": "catalog:"
   },
   "devDependencies": {
     "@mantaq/inspect": "catalog:",
