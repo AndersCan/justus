@@ -53,11 +53,12 @@ test("store-listing.json images are the STORE_SHOTS ids, in order", () => {
   expect(listing.images.map((image: { id: string }) => image.id)).toEqual(STORE_SHOTS);
 });
 
-test("CLI exits 2 for a bad scope and 1 while drafts remain", () => {
+test("CLI exits 2 for a bad scope, 1 while drafts remain, 0 when approved", () => {
   const run = (...args: string[]) => spawnSync("node", ["scripts/check-copy-release.mjs", ...args]);
   expect(run().status).toBe(2);
   expect(run("nope").status).toBe(2);
-  expect(run("store").status).toBe(1);
+  expect(run("app").status).toBe(1);
+  expect(run("store").status).toBe(0);
 });
 
 test("app scope names draft app ids and ignores store ids", () => {
