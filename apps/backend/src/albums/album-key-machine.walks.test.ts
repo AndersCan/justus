@@ -66,20 +66,35 @@ test("Nils lets Ben in, then removes him: the album gets k2 and Ben's entry goes
   });
 });
 
-test("Nils removes Ben and then Ana, and the older keys are kept oldest first", async () => {
+test("Removing Ben with the album's current key changes nothing", async () => {
+  const actor = make.create();
+  await send(actor, madeK1, letIn("Ben"), removed("Ben", { keyId: "k1" }));
+  expect(actor.snapshot().context).toEqual({ current: "k1", earlier: [], sealedTo: ["Ben"] });
+});
+
+test("Removing Ben again, with the same key, changes nothing", async () => {
   const actor = make.create();
   await send(
     actor,
     madeK1,
     letIn("Ben"),
-    letIn("Ana"),
     removed("Ben", { keyId: "k2" }),
-    removed("Ana", { keyId: "k3" }),
+    removed("Ben", { keyId: "k2" }),
   );
-  expect(actor.snapshot().context).toEqual({
-    current: "k3",
-    earlier: ["k1", "k2"],
-    sealedTo: [],
+  expect({ state: actor.state.name, context: actor.snapshot().context }).toEqual({
+    state: "keyed",
+    context: { current: "k2", earlier: ["k1"], sealedTo: [] },
+  });
+});
+
+test("Nils removes Ben and then Ana, and the older keys are kept oldest first", async () => {
+  const actor = make.create();
+  await send(actor, madeK1, letIn("Ben"), letIn("Ana"), removed("Ben", { keyId: "k2" }));
+  const afterBen = actor.snapshot().context;
+  await send(actor, removed("Ana", { keyId: "k3" }));
+  expect({ afterBen, afterAna: actor.snapshot().context }).toEqual({
+    afterBen: { current: "k2", earlier: ["k1"], sealedTo: ["Ana"] },
+    afterAna: { current: "k3", earlier: ["k1", "k2"], sealedTo: [] },
   });
 });
 

@@ -135,6 +135,70 @@
           }
         }
       ]
+    },
+    {
+      "name": "Removing Ben again, with the same key, changes nothing",
+      "end": "keyed",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "albumMade",
+          "payload": {
+            "keyId": "k1"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "personLetIn",
+          "payload": {
+            "identity": "Ben"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "personRemoved",
+          "payload": {
+            "identity": "Ben",
+            "keyId": "k2"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "personRemoved",
+          "payload": {
+            "identity": "Ben",
+            "keyId": "k2"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Removing Ben with the album's current key changes nothing",
+      "end": "keyed",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "albumMade",
+          "payload": {
+            "keyId": "k1"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "personLetIn",
+          "payload": {
+            "identity": "Ben"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "personRemoved",
+          "payload": {
+            "identity": "Ben",
+            "keyId": "k1"
+          }
+        }
+      ]
     }
   ]
 }

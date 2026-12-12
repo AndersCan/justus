@@ -57,6 +57,10 @@ export const albumKeyMachine = machine("albumKey", {
             to: [keyed],
             handler: (e, { context }) => {
               const kept = context.get();
+              // A repeated delivery: the person is already gone, or the album already has this key.
+              if (e.payload.keyId === kept.current || !kept.sealedTo.includes(e.payload.identity)) {
+                return {};
+              }
               context.set({
                 current: e.payload.keyId,
                 earlier: [...kept.earlier, kept.current],
