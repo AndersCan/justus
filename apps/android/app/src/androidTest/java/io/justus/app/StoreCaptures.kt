@@ -229,6 +229,16 @@ class StoreCaptures {
     if (switchBottom > device.displayHeight * 4 / 5) fail("App lock switch is below the store frame (bottom $switchBottom)", "Require unlock")
     // Without a screen lock the card reads "Set a screen lock in your phone's Settings" and the switch is off limits.
     if (device.hasObject(By.text(Pattern.compile("Set a screen lock.*")))) fail("App lock is unavailable", "Set a screen lock")
+    // Turn App lock on, as the image says only you can open Justus: the switch opens the system PIN prompt.
+    find("Require unlock to open Justus", 10).click()
+    Thread.sleep(2000)
+    device.executeShellCommand("input text 1234")
+    device.executeShellCommand("input keyevent 66")
+    find("App lock is on", 30)
+    // The toast covers the page for a few seconds: wait for it to go, and for the switch to read On.
+    if (!device.wait(Until.gone(By.text("App lock is on")), 20000)) fail("toast did not go", "App lock is on")
+    if (!device.wait(Until.hasObject(By.text("On")), 10000)) fail("App lock switch does not read On", "On")
+    Thread.sleep(500)
     capture("settings")
     device.executeShellCommand("locksettings clear --old 1234")
 
