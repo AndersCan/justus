@@ -1,85 +1,109 @@
 /**
- * Sealing album keys to a phone's X-Wing key: ML-KEM-768 + X25519 (`ml_kem768_x25519`).
- *
- * Pure: no I/O. The seed and the randomness come in as arguments, and this is the only module that
- * imports the KEM, so the swap to sodium-native's KEM (sodium-native#260) touches this file alone.
- *
- * Sealed bytes: `0x01 ‖ kemCiphertext(1120) ‖ nonce(24) ‖ xchacha20poly1305(sharedSecret, nonce, plain, ad)`.
- * `ad` is bound to the seal: opening with other `ad` fails the same way as tampered bytes do.
+ * Seals album keys to a phone's X-Wing key (ML-KEM-768 + X25519) and opens them with its seed.
+ * Pure: the seed and the randomness are passed in. Errors come back as left values.
  */
+import { Either } from "@mantaq/utils";
 import { ml_kem768_x25519 } from "@noble/post-quantum/hybrid.js";
-import sodium from "sodium-native";
+import * as sodium from "sodium-native";
 
 export const XWING_VERSION = 0x01;
 export const XWING_PUBLIC_KEY_BYTES = 1216;
 export const XWING_SEED_BYTES = 32;
 const CIPHER_TEXT_BYTES = 1120;
-const NONCE_BYTES = 24;
-const TAG_BYTES = 16;
+const NONCE_BYTES = sodium.crypto_secretbox_NONCEBYTES;
+const TAG_BYTES = sodium.crypto_secretbox_MACBYTES;
+const BOX_KEY_BYTES = sodium.crypto_secretbox_KEYBYTES;
 const ENCAPSULATE_RANDOM_BYTES = 64;
 
-/** Fills `length` random bytes. Passed in, so no module reaches for `globalThis.crypto`. */
+/** Fills `length` random bytes. Passed in so no module reaches for a global random source. */
 export type Random = (length: number) => Uint8Array;
 
-export type XWingKeyPair = { publicKey: Uint8Array; secretKey: Uint8Array };
+export type XwingKeyPair = { publicKey: Uint8Array; secretKey: Uint8Array };
 
-/** The key pair for a 32-byte seed. The same seed always gives the same key pair. */
-export function xwingKeyPair(seed: Uint8Array): XWingKeyPair {
-  if (seed.length !== XWING_SEED_BYTES) throw new Error("x-wing seed is not 32 bytes");
-  return ml_kem768_x25519.keygen(seed);
+export interface XwingSealOptions {
+  plain: Uint8Array;
+  associatedData: Uint8Array;
+  random: Random;
 }
 
-/** Seals `plain` to `publicKey`, binding `ad`. Throws on a public key of the wrong length. */
-export function xwingSeal(
-  publicKey: Uint8Array,
-  plain: Uint8Array,
-  ad: Uint8Array,
-  random: Random,
-): Uint8Array {
-  if (publicKey.length !== XWING_PUBLIC_KEY_BYTES) throw new Error("x-wing public key is not 1216 bytes");
-  const { cipherText, sharedSecret } = ml_kem768_x25519.encapsulate(
-    publicKey,
-    random(ENCAPSULATE_RANDOM_BYTES),
-  );
-  const nonce = random(NONCE_BYTES);
-  const box = Buffer.alloc(plain.length + TAG_BYTES);
-  sodium.crypto_aead_xchacha20poly1305_ietf_encrypt(
-    box,
-    Buffer.from(plain),
-    Buffer.from(ad),
-    null,
-    Buffer.from(nonce),
-    Buffer.from(sharedSecret),
-  );
-  return Buffer.concat([Buffer.from([XWING_VERSION]), Buffer.from(cipherText), Buffer.from(nonce), box]);
+export interface XwingOpenOptions {
+  sealed: Uint8Array;
+  associatedData: Uint8Array;
+}
+
+/** The key pair for a 32-byte seed. The same seed always gives the same key pair. */
+export function xwingKeyPair(seed: Uint8Array): Either<Error, XwingKeyPair> {
+  if (seed.length !== XWING_SEED_BYTES) {
+    return Either.left(new Error("x-wing seed is not 32 bytes"));
+  }
+  return Either.right(ml_kem768_x25519.keygen(seed));
 }
 
 /**
- * Opens bytes sealed to `secretKey` with the same `ad`. Throws for an unknown version, bytes too
- * short to hold a seal, and bytes not sealed to this key with this `ad` (wrong recipient, wrong
- * `ad`, or tampered).
+ * Sealed bytes: version ‖ kemCiphertext ‖ nonce ‖ secretbox. The box key hashes the shared secret
+ * with `associatedData`, so opening with other associated data fails like tampered bytes do.
  */
-export function xwingOpen(secretKey: Uint8Array, sealed: Uint8Array, ad: Uint8Array): Uint8Array {
-  if (sealed.length === 0) throw new Error("sealed bytes are empty");
-  if (sealed[0] !== XWING_VERSION) throw new Error(`unknown x-wing version ${sealed[0]}`);
+export function xwingSeal(
+  publicKey: Uint8Array,
+  options: XwingSealOptions,
+): Either<Error, Uint8Array> {
+  if (publicKey.length !== XWING_PUBLIC_KEY_BYTES) {
+    return Either.left(new Error("x-wing public key is not 1216 bytes"));
+  }
+  const { cipherText, sharedSecret } = ml_kem768_x25519.encapsulate(
+    publicKey,
+    options.random(ENCAPSULATE_RANDOM_BYTES),
+  );
+  const nonce = options.random(NONCE_BYTES);
+  const box = Buffer.alloc(options.plain.length + TAG_BYTES);
+  sodium.crypto_secretbox_easy(
+    box,
+    Buffer.from(options.plain),
+    Buffer.from(nonce),
+    boxKey(sharedSecret, options.associatedData),
+  );
+  return Either.right(
+    Buffer.concat([Buffer.from([XWING_VERSION]), Buffer.from(cipherText), Buffer.from(nonce), box]),
+  );
+}
+
+/** Opens bytes sealed to `secretKey` with the same associated data. Wrong key, data or tampering all fail. */
+export function xwingOpen(
+  secretKey: Uint8Array,
+  options: XwingOpenOptions,
+): Either<Error, Uint8Array> {
+  const { sealed, associatedData } = options;
+  if (sealed.length === 0) return Either.left(new Error("sealed bytes are empty"));
+  if (sealed[0] !== XWING_VERSION) {
+    return Either.left(new Error(`unknown x-wing version ${sealed[0]}`));
+  }
   const headLength = 1 + CIPHER_TEXT_BYTES + NONCE_BYTES;
-  if (sealed.length < headLength + TAG_BYTES) throw new Error("sealed bytes are too short");
+  if (sealed.length < headLength + TAG_BYTES) {
+    return Either.left(new Error("sealed bytes are too short"));
+  }
+  if (secretKey.length !== ml_kem768_x25519.lengths.secretKey) {
+    return Either.left(new Error("x-wing secret key has the wrong length"));
+  }
   const cipherText = sealed.subarray(1, 1 + CIPHER_TEXT_BYTES);
   const nonce = sealed.subarray(1 + CIPHER_TEXT_BYTES, headLength);
   const box = sealed.subarray(headLength);
   const sharedSecret = ml_kem768_x25519.decapsulate(cipherText, secretKey);
   const plain = Buffer.alloc(box.length - TAG_BYTES);
-  try {
-    sodium.crypto_aead_xchacha20poly1305_ietf_decrypt(
-      plain,
-      null,
-      Buffer.from(box),
-      Buffer.from(ad),
-      Buffer.from(nonce),
-      Buffer.from(sharedSecret),
-    );
-  } catch {
-    throw new Error("not sealed to this key with this data, or tampered");
-  }
-  return new Uint8Array(plain);
+  const opened = sodium.crypto_secretbox_open_easy(
+    plain,
+    Buffer.from(box),
+    Buffer.from(nonce),
+    boxKey(sharedSecret, associatedData),
+  );
+  if (!opened) return Either.left(new Error("not sealed to this key with this data, or tampered"));
+  return Either.right(new Uint8Array(plain));
+}
+
+function boxKey(sharedSecret: Uint8Array, associatedData: Uint8Array): Buffer {
+  const key = Buffer.alloc(BOX_KEY_BYTES);
+  sodium.crypto_generichash(
+    key,
+    Buffer.concat([Buffer.from(sharedSecret), Buffer.from(associatedData)]),
+  );
+  return key;
 }

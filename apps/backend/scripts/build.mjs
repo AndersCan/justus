@@ -16,6 +16,7 @@ export const workletExternal = [
   "bare-fs",
   "bare-path",
   "bare-pipe",
+  "sodium-native",
 ];
 
 export const workletEntry = "src/main.core.ts";

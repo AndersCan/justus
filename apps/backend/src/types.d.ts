@@ -39,3 +39,22 @@ declare module "hyperdht/testnet" {
   const createTestnet: any;
   export default createTestnet;
 }
+
+declare module "sodium-native" {
+  export const crypto_secretbox_NONCEBYTES: number;
+  export const crypto_secretbox_MACBYTES: number;
+  export const crypto_secretbox_KEYBYTES: number;
+  export function crypto_secretbox_easy(
+    c: Uint8Array,
+    m: Uint8Array,
+    n: Uint8Array,
+    k: Uint8Array,
+  ): void;
+  export function crypto_secretbox_open_easy(
+    m: Uint8Array,
+    c: Uint8Array,
+    n: Uint8Array,
+    k: Uint8Array,
+  ): boolean;
+  export function crypto_generichash(out: Uint8Array, input: Uint8Array): void;
+}
