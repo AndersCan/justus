@@ -8,6 +8,7 @@ TRACKS = %w[internal alpha beta production].freeze
 # The image ids in store-listing.json, in store order; design's `npm run store -- render` draws them.
 SCREENSHOTS = %w[01_share 02_direct 03_you_decide 04_app_lock 05_help].freeze
 SHOTS_DIR = File.expand_path("metadata/android/en-US/images/phoneScreenshots", __dir__)
+CHROMEBOOK_DIR = File.expand_path("metadata/android/en-US/images/chromebookScreenshots", __dir__)
 RENDERED_DIR = File.expand_path("../../../store-listing/out/play", __dir__)
 CHANGELOGS_DIR = File.expand_path("metadata/android/en-US/changelogs", __dir__)
 RELEASE_NOTE_SCRIPT = File.expand_path("../../../scripts/release-note.mjs", __dir__)
@@ -82,6 +83,7 @@ platform :android do
   lane :listing do
     # Draft listing text and unapproved screenshots never reach Play.
     sh("node", File.expand_path("../../../scripts/check-copy-release.mjs", __dir__), "store")
+    sh("node", File.expand_path("../../../scripts/check-play-listing.mjs", __dir__))
     # The screenshots are design's render (pnpm store:render), copied where supply reads them.
     FileUtils.rm_rf(SHOTS_DIR)
     FileUtils.mkdir_p(SHOTS_DIR)
@@ -99,6 +101,8 @@ platform :android do
       skip_upload_changelogs: true,
       skip_upload_screenshots: !problem.nil?
     )
+    # supply has no Chromebook type (fastlane supply/lib/supply.rb:21), so those PNGs are added by hand.
+    UI.important("Chromebook screenshots are not uploaded by supply: add #{CHROMEBOOK_DIR}/*.png in Play Console > Store listing > Chromebook")
   end
 
   desc "Promote the latest build. Options: from (internal), to (production), rollout (0.1)"
