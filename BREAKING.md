@@ -8,7 +8,11 @@ already in a release tag, raise `PEER_PROTOCOL` and start a new first section
 `## Unreleased · peer protocol N+1`. `node scripts/check-peer-protocol.mjs`
 checks this.
 
-## Unreleased · peer protocol 5
+## Unreleased · peer protocol 6
+
+- **Phones publish a post-quantum key for album keys** (`/device.json` on each identity drive gains `xwingKey`: 2432 hex). Who: testers on a protocol-5 build from before this change: their phone does not publish the key, so an updated Admin cannot seal an album key to it. Do: update Justus.
+
+## Protocol 5 (v0.5.0)
 
 - **An Admin can put a Viewer's ask to add photos away for now** (new drive file `/put-away-asks.json` on the Admin's album drive; a put-away ask is `askPutAway` on the Admin's member row and the Viewer's summary, not `askedToAdd`). Who: testers on a protocol-5 build from before this change: their Viewer phone keeps "Asked Ada …" after a Not now, and their Admin phone has no Not now. Do: update both phones.
 - **A friend can decline an invite, and the Admin's album remembers it** (new peer messages `offerDeclined` and `offerDeclinedSeen`; new saved fields `declinedOffers` in `justus.json` and `declinedFriends` on album records). Who: testers on a protocol-5 build from before this change: their Admin phone never shows that a friend declined (it drops the message), and their phone has no Decline. A friend's phone keeps a declined invite until the Admin's phone answers: if that answer is lost on a dropped connection, the Admin's next deliberate invite to that friend is declined once more without showing. Do: update Justus.

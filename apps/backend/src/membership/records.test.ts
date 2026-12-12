@@ -11,6 +11,7 @@ import {
   parseFolderName,
   parseJoinRequests,
   boxKeyOf,
+  xwingKeyOf,
   parseSealedAsk,
   sealedAskBytes,
   parseRegistry,
@@ -670,6 +671,22 @@ describe("sealing records", () => {
     expect(of(5)).toBeUndefined();
     expect(boxKeyOf("nope")).toBeUndefined();
     expect(boxKeyOf(null)).toBeUndefined();
+  });
+
+  test("xwingKeyOf reads a 2432-hex key, lowercased, and nothing else", () => {
+    function xwingKeyText(xwingKey: unknown) {
+      return JSON.stringify({ xwingKey });
+    }
+    const keyHex = "a".repeat(2432);
+    expect(xwingKeyOf(xwingKeyText(keyHex))).toBe(keyHex);
+    expect(xwingKeyOf(xwingKeyText("A".repeat(2432)))).toBe(keyHex);
+    expect(xwingKeyOf(JSON.stringify({ boxKey: hex("a") }))).toBeUndefined();
+    expect(xwingKeyOf(xwingKeyText(hex("a")))).toBeUndefined();
+    expect(xwingKeyOf(xwingKeyText("a".repeat(2431)))).toBeUndefined();
+    expect(xwingKeyOf(xwingKeyText(5))).toBeUndefined();
+    expect(xwingKeyOf("nope")).toBeUndefined();
+    expect(xwingKeyOf("null")).toBeUndefined();
+    expect(xwingKeyOf(undefined)).toBeUndefined();
   });
 
   test("parseSealedAsk round-trips sealedAskBytes", () => {
