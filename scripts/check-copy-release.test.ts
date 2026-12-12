@@ -48,6 +48,11 @@ test("STORE_SHOTS matches SCREENSHOTS in the Fastfile and the manifest keys", ()
   expect(Object.keys(file)).toEqual(STORE_SHOTS);
 });
 
+test("store-listing.json images are the STORE_SHOTS ids, in order", () => {
+  const listing = JSON.parse(fs.readFileSync("store-listing.json", "utf8"));
+  expect(listing.images.map((image: { id: string }) => image.id)).toEqual(STORE_SHOTS);
+});
+
 test("CLI exits 2 for a bad scope and 1 while drafts remain", () => {
   const run = (...args: string[]) => spawnSync("node", ["scripts/check-copy-release.mjs", ...args]);
   expect(run().status).toBe(2);
