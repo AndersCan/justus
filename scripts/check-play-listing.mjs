@@ -10,6 +10,19 @@ export const LIMITS = {
   "full_description.txt": 4000,
 };
 export const RELEASE_NOTE_LIMIT = 500;
+// Large-screen sets shown to tablet and Chromebook shoppers, under each locale's images/.
+export const LARGE_SCREEN_FOLDERS = [
+  "sevenInchScreenshots",
+  "tenInchScreenshots",
+  "chromebookScreenshots",
+];
+const PNG_SIGNATURE = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
+const MIN_SHOTS = 4;
+const MAX_SHOTS = 8;
+const MIN_SIDE = 1080;
+const MAX_SIDE = 7680;
+const RGB_COLOUR_TYPE = 2;
+const ALPHA_COLOUR_TYPES = [4, 6];
 
 /** Characters as Play counts them: code points, ignoring one final line ending. */
 export function playLength(text) {
@@ -70,30 +83,203 @@ export function readListing(metadataDir) {
   return files;
 }
 
-function main() {
-  const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-  const dir = path.join(root, METADATA_DIR);
-  if (!fs.existsSync(dir)) {
-    console.error(
-      `check-play-listing: no listing at ${METADATA_DIR}; update METADATA_DIR if it moved`,
-    );
-    process.exit(1);
+/** Width, height and colour type from a PNG's IHDR chunk, or undefined if it is not a PNG. */
+export function pngHeader(buffer) {
+  if (buffer.length < 26) return undefined;
+  const signatureOk = PNG_SIGNATURE.every((byte, i) => buffer[i] === byte);
+  if (!signatureOk) return undefined;
+  if (buffer.toString("ascii", 12, 16) !== "IHDR") return undefined;
+  return {
+    width: buffer.readUInt32BE(16),
+    height: buffer.readUInt32BE(20),
+    colorType: buffer[25],
+  };
+}
+
+/**
+ * @typedef {object} ImageProblemsOptions
+ * @property {{name: string, buffer: Buffer}[]} files the folder's files, sorted by name
+ */
+
+/**
+ * Problems with one large-screen folder.
+ * @param {string} folder label used in messages
+ * @param {ImageProblemsOptions} options
+ */
+export function imageProblems(folder, options) {
+  const { files } = options;
+  if (files.length === 0) return [`${folder}: no screenshots; Play needs at least ${MIN_SHOTS}`];
+  if (files.length < MIN_SHOTS || files.length > MAX_SHOTS) {
+    return [`${folder}: ${files.length} screenshots; Play needs ${MIN_SHOTS} to ${MAX_SHOTS}`];
   }
-  const files = readListing(dir).map((file) => ({
+  const problems = [];
+  for (const { name, buffer } of files) {
+    const where = `${folder}/${name}`;
+    const header = pngHeader(buffer);
+    if (header === undefined) {
+      problems.push(`${where} is not a PNG`);
+      continue;
+    }
+    const { width, height, colorType } = header;
+    const size = `${width}x${height}`;
+    const exactRatio = width * 16 === height * 9 || width * 9 === height * 16;
+    if (!exactRatio) problems.push(`${where} is ${size}; Play needs exactly 9:16 or 16:9`);
+    const sideInRange = Math.min(width, height) >= MIN_SIDE && Math.max(width, height) <= MAX_SIDE;
+    if (!sideInRange) {
+      problems.push(`${where} is ${size}; each side must be ${MIN_SIDE}-${MAX_SIDE} px`);
+    }
+    if (ALPHA_COLOUR_TYPES.includes(colorType)) {
+      problems.push(`${where} has alpha (colour type ${colorType}); Play needs RGB`);
+    } else if (colorType !== RGB_COLOUR_TYPE) {
+      problems.push(
+        `${where} is colour type ${colorType}; Play needs RGB (type ${RGB_COLOUR_TYPE})`,
+      );
+    }
+  }
+  return problems;
+}
+
+/** Real filesystem read: the entries of a directory, or none if it is missing. */
+export function unsafeListDir(dir) {
+  try {
+    return fs.readdirSync(dir, { withFileTypes: true });
+  } catch {
+    return [];
+  }
+}
+
+/** Real filesystem read: a file's bytes. */
+export function unsafeReadFile(file) {
+  return fs.readFileSync(file);
+}
+
+/**
+ * @typedef {object} NamesOfOptions
+ * @property {"isDirectory" | "isFile"} kind the Dirent test an entry must pass
+ */
+
+/**
+ * Names of the entries that pass the kind test, sorted.
+ * @param {object[]} entries
+ * @param {NamesOfOptions} options
+ */
+function namesOf(entries, options) {
+  const names = [];
+  for (const entry of entries) {
+    if (entry[options.kind]()) names.push(entry.name);
+  }
+  return names.sort();
+}
+
+/**
+ * @typedef {object} ReadLargeScreensOptions
+ * @property {(dir: string) => object[]} [listDir] directory entries as Dirent-like objects; defaults to unsafeListDir
+ * @property {(file: string) => Buffer} [readFile] defaults to unsafeReadFile
+ */
+
+/**
+ * Every large-screen folder of every locale: [{locale, folder, dir, files: [{name, buffer}]}].
+ * A folder that is missing has no files.
+ * @param {string} metadataDir
+ * @param {ReadLargeScreensOptions} [options]
+ */
+export function readLargeScreens(metadataDir, options = {}) {
+  const listDir = options.listDir ?? unsafeListDir;
+  const readFile = options.readFile ?? unsafeReadFile;
+  const screens = [];
+  for (const locale of namesOf(listDir(metadataDir), { kind: "isDirectory" })) {
+    for (const folder of LARGE_SCREEN_FOLDERS) {
+      const dir = path.join(metadataDir, locale, "images", folder);
+      const files = [];
+      for (const name of namesOf(listDir(dir), { kind: "isFile" })) {
+        files.push({ name, buffer: readFile(path.join(dir, name)) });
+      }
+      screens.push({ locale, folder, dir, files });
+    }
+  }
+  return screens;
+}
+
+/**
+ * @typedef {object} ListingReportOptions
+ * @property {{path: string, text: string}[]} files listing text files
+ * @property {ReturnType<typeof readLargeScreens>} screens large-screen folders
+ * @property {string} root repository root; screen folders are shown relative to it
+ */
+
+/**
+ * What the check says: errors (empty when the listing passes) and the summary lines.
+ * @param {ListingReportOptions} options
+ */
+export function listingReport(options) {
+  const { files, screens, root } = options;
+  const textErrors = listingProblems(files).map(problemLine);
+  const imageErrors = [];
+  for (const screen of screens) {
+    imageErrors.push(...imageProblems(path.relative(root, screen.dir), { files: screen.files }));
+  }
+  const errors = [...textErrors];
+  if (textErrors.length > 0) errors.push("Shorten the text, or check the limit in Play Console.");
+  errors.push(...imageErrors);
+  if (imageErrors.length > 0) {
+    errors.push("Retake the large-screen sets with the store-captures workflow.");
+  }
+  const firstLocale = screens[0]?.locale;
+  const counts = [];
+  for (const screen of screens) {
+    if (screen.locale === firstLocale) counts.push(`${screen.folder} ${screen.files.length}`);
+  }
+  const textLine = `Play listing text: ${files.length} file(s) within Play's limits.`;
+  const countList = counts.join(", ");
+  const imageLine = `Play listing images: ${countList} valid.`;
+  return { errors, lines: [textLine, imageLine] };
+}
+
+/**
+ * @typedef {object} RunCheckIo
+ * @property {(line: string) => void} [out] stdout lines
+ * @property {(line: string) => void} [err] stderr lines
+ * @property {(dir: string) => boolean} [exists] directory test
+ * @property {(dir: string) => {path: string, text: string}[]} [listing] text files
+ * @property {(dir: string) => object[]} [screens] image sets
+ */
+
+/**
+ * Runs the check at root and returns the exit code (0 when the listing passes).
+ * @param {string} root repository root
+ * @param {RunCheckIo} [io] I/O handlers; the real filesystem by default
+ */
+export function runCheck(root, io = {}) {
+  const out = io.out ?? console.log;
+  const err = io.err ?? console.error;
+  const exists = io.exists ?? fs.existsSync;
+  const listing = io.listing ?? readListing;
+  const screens = io.screens ?? readLargeScreens;
+  const dir = path.join(root, METADATA_DIR);
+  if (!exists(dir)) {
+    err(`check-play-listing: no listing at ${METADATA_DIR}; update METADATA_DIR if it moved`);
+    return 1;
+  }
+  const files = listing(dir).map((file) => ({
     ...file,
     path: path.relative(root, file.path),
   }));
   if (files.length === 0) {
-    console.error(`check-play-listing: no listing text under ${METADATA_DIR}`);
-    process.exit(1);
+    err(`check-play-listing: no listing text under ${METADATA_DIR}`);
+    return 1;
   }
-  const problems = listingProblems(files);
-  if (problems.length > 0) {
-    for (const problem of problems) console.error(problemLine(problem));
-    console.error("Shorten the text, or check the limit in Play Console.");
-    process.exit(1);
+  const report = listingReport({ files, screens: screens(dir), root });
+  if (report.errors.length > 0) {
+    for (const line of report.errors) err(line);
+    return 1;
   }
-  console.log(`Play listing text: ${files.length} file(s) within Play's limits.`);
+  for (const line of report.lines) out(line);
+  return 0;
+}
+
+function main() {
+  const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+  process.exitCode = runCheck(root);
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) main();
