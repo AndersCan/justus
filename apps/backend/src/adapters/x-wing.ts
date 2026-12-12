@@ -10,9 +10,10 @@ export const XWING_VERSION = 0x01;
 export const XWING_PUBLIC_KEY_BYTES = 1216;
 export const XWING_SEED_BYTES = 32;
 const CIPHER_TEXT_BYTES = 1120;
-const NONCE_BYTES = sodium.crypto_secretbox_NONCEBYTES;
-const TAG_BYTES = sodium.crypto_secretbox_MACBYTES;
-const BOX_KEY_BYTES = sodium.crypto_secretbox_KEYBYTES;
+// libsodium secretbox sizes, written out: the Bare build of sodium-native does not export these constants.
+const NONCE_BYTES = 24;
+const TAG_BYTES = 16;
+const BOX_KEY_BYTES = 32;
 const ENCAPSULATE_RANDOM_BYTES = 64;
 
 /** Fills `length` random bytes. Passed in so no module reaches for a global random source. */
