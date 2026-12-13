@@ -132,14 +132,20 @@ export async function deleteFromLightbox(photo: Photo) {
   // The photo leaves the album's list now; the album is told only when the Undo window closes.
   gallery.holdRemove(photo.id, photo.folderId);
   let sent = false;
+  // A later delete of the same photo holds it again, so this toast's own Undo must still stop it.
+  let undone = false;
   closeLightbox();
   toast(deletedMessage(photo.name, holders, friendsActor.snapshot().context.friends, now), {
     action: {
       label: copy("albums.undo"),
-      run: () => gallery.undoRemove(photo.id, photo.folderId),
+      run: () => {
+        undone = true;
+        gallery.undoRemove(photo.id, photo.folderId);
+      },
     },
     // Undo takes the hold out first, so a window closed after Undo sends nothing.
     onClose: () => {
+      if (undone) return;
       if (!galleryActor.snapshot().context.heldRemoves.some((h) => samePhoto(h, photo))) return;
       // A toast may report its close more than once; the delete goes out once.
       if (sent) return;

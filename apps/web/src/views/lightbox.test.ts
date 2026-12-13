@@ -228,6 +228,17 @@ describe("Delete", () => {
     expect(galleryActor.snapshot().context.photos.map((p) => p.id)).toEqual(["a", "b"]);
   });
 
+  it("an undone toast that closes late does not send the photo's next delete", async () => {
+    await reload([a, b]);
+    await deleteFromLightbox(b);
+    const first = vi.mocked(toast).mock.lastCall?.[1];
+    first?.action?.run();
+    await deleteFromLightbox(b);
+    first?.onClose?.();
+    await new Promise((r) => setTimeout(r, 20));
+    expect(hoisted.gateway.remove).not.toHaveBeenCalled();
+  });
+
   it("a window that closes during another delete waits for it, then sends its own", async () => {
     await reload([a, b]);
     let finishA!: (r: [null, undefined]) => void;
