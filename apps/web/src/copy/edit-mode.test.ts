@@ -300,10 +300,11 @@ describe("startEditMode", () => {
     try {
       pressAltE();
       click(page.skip);
-      expect({ kept: press(page.skip, { key: " " }), typed }).toEqual({
-        kept: false,
-        typed: [" "],
-      });
+      expect({
+        kept: press(page.skip, { key: " " }),
+        typed,
+        letter: press(page.skip, { key: "a" }),
+      }).toEqual({ kept: false, typed: [" "], letter: true });
     } finally {
       document.execCommand = real;
     }
