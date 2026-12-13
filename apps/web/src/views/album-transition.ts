@@ -38,7 +38,7 @@ export function albumSwap(
     }
     apply();
     // Members opens at its top: its header carries More options, and the album's scroll would hide it.
-    if (from?.route === "photoAlbum" && to?.route === "album") window.scrollTo(0, 0);
+    if (from?.route !== "album" && to?.route === "album") window.scrollTo(0, 0);
     // Back from that album's Members: the album opens where it was left.
     if (from?.route === "album" && to?.route === "photoAlbum" && to.params.id === albumY.id) {
       window.scrollTo(0, albumY.y);
