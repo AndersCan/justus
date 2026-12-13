@@ -2,6 +2,7 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { inspectFile } from "@mantaq/inspect";
+import { machinesShownTwice } from "./flows/machine-pages.ts";
 import { expect, test } from "vite-plus/test";
 
 const root = join(fileURLToPath(new URL(".", import.meta.url)), "..");
@@ -43,14 +44,7 @@ test("every manifest file is shown on its feature page", () => {
 });
 
 test("no page shows a machine twice", () => {
-  const dir = join(root, "docs/site/src/content/docs");
-  const twice = readdirSync(dir)
-    .filter((f) => f.endsWith(".mdx"))
-    .flatMap((file) => {
-      const srcs = [...readFileSync(join(dir, file), "utf8").matchAll(/<Machine src="([^"]+)"/g)];
-      const shown = srcs.map(([, src]) => src);
-      return shown.filter((src, i) => shown.indexOf(src) !== i).map((src) => `${file}: ${src}`);
-    });
+  const twice = machinesShownTwice(join(root, "docs/site/src/content/docs"));
   expect(twice).toEqual([]);
 });
 
