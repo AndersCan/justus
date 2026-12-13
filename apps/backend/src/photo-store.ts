@@ -79,8 +79,10 @@ import { readRemovedPeople } from "./albums/removed-people";
 import { PEER_PROTOCOL } from "./versions";
 import { STATE_VERSION, stateVersionOf } from "./versions";
 import {
+  keepsPutAwayEntry,
   putAwayEntry,
   type PutAwayAsks,
+  pruneWaitingPutAway,
   readAddAsk,
   readPutAwayAsks,
   removeAddAsk,
@@ -5643,6 +5645,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
   /** What an Accept clears for `identity`, kept so a rolled-back Accept can put it back. */
   function answerTrail(rt: FolderRuntime, identity: string) {
     return {
+      answer: rt.record.answers?.[identity],
       decline: rt.record.declines?.[identity],
       declinedAsk: rt.record.declinedAsks?.[identity],
       held: rt.record.heldAsks?.[identity],
@@ -5657,6 +5660,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
   ) {
     const persisted = state.folders.find((f) => f.id === rt.record.id);
     for (const record of persisted ? [rt.record, persisted] : [rt.record]) {
+      if (trail.answer) record.answers = { ...record.answers, [identity]: trail.answer };
       if (trail.decline) record.declines = { ...record.declines, [identity]: trail.decline };
       if (trail.declinedAsk !== undefined)
         record.declinedAsks = { ...record.declinedAsks, [identity]: trail.declinedAsk };
@@ -6242,8 +6246,16 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     const isWaiting = viewerAddAsks.get(key) === askedAt;
     if (!isWaiting) return err(PhotoError.ASK_GONE, "That ask is no longer waiting");
     if (rt.record.putAwayAsks?.[key] === askedAt) return ok({ ok: true });
-    // Refused, not dropped, when the file would be too big to read; then memory keeps the set it had.
-    const next: PutAwayAsks = { ...rt.record.putAwayAsks, [key]: askedAt };
+    /* Asks no longer waiting are dropped first, so the file does not fill with them. Refused, not dropped, when still too big to read. */
+    const stillWaiting = pruneWaitingPutAway(rt.record.putAwayAsks ?? {}, {
+      keep: (waitingKey, waitingAt) =>
+        keepsPutAwayEntry(waitingKey, {
+          askedAt: waitingAt,
+          asks: viewerAddAsks,
+          isOpen: (openKey) => viewerDeviceDrives.has(openKey),
+        }),
+    });
+    const next: PutAwayAsks = { ...stillWaiting, [key]: askedAt };
     const [failed] = await writePutAwayAsks(rt.selfDrive, next);
     if (failed) return err(ErrorCode.HOST_ERROR, `Cannot put the ask away: ${failed.reason}`);
     for (const target of [rt.record, state.folders.find((f) => f.id === folderId)]) {
