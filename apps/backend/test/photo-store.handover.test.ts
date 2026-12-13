@@ -25,6 +25,23 @@ async function until(check: () => boolean | Promise<boolean>, ms = 12_000) {
   expect(await check()).toBe(true);
 }
 
+interface UntilTracedOptions {
+  ms: number;
+  /** Printed before the failure, so a flake shows each phone's state, not just "expected false". */
+  trace: () => unknown | Promise<unknown>;
+}
+
+async function untilTraced(check: () => boolean | Promise<boolean>, options: UntilTracedOptions) {
+  const deadline = Date.now() + options.ms;
+  while (!(await check()) && Date.now() < deadline) await sleep(25);
+  const ok = await check();
+  if (!ok) {
+    const trace = JSON.stringify(await options.trace(), undefined, 2);
+    console.error("untilTraced timed out, trace:", trace);
+  }
+  expect(ok).toBe(true);
+}
+
 type Debug = {
   identityDrive: string;
   folders: Array<{
@@ -675,7 +692,15 @@ describe("other phones follow the new Admin", () => {
     expect(photos.every((p: { member?: { name: string } }) => p.member?.name === "Ada")).toBe(true);
     const ada1 = photos.find((p: { name: string }) => p.name === "ada1.jpg")!;
     expect((await s.ben.store.remove(ada1.id, benId))[0]).toBeNull();
-    await until(async () => (await names(s.cy.store)) === "ada2.jpg", 30_000);
+    await untilTraced(async () => (await names(s.cy.store)) === "ada2.jpg", {
+      ms: 30_000,
+      trace: async () => ({
+        cyNames: await names(s.cy.store),
+        benNames: await names(s.ben.store),
+        cy: debugOf(s.cy),
+        ben: debugOf(s.ben),
+      }),
+    });
     expect(await names(s.ben.store)).toBe("ada2.jpg");
     await s.cy.store.close();
     await s.ben.store.close();
