@@ -81,6 +81,7 @@ import { STATE_VERSION, stateVersionOf } from "./versions";
 import {
   putAwayEntry,
   type PutAwayAsks,
+  pruneWaitingPutAway,
   readAddAsk,
   readPutAwayAsks,
   removeAddAsk,
@@ -6228,8 +6229,11 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     const isWaiting = viewerAddAsks.get(key) === askedAt;
     if (!isWaiting) return err(PhotoError.ASK_GONE, "That ask is no longer waiting");
     if (rt.record.putAwayAsks?.[key] === askedAt) return ok({ ok: true });
-    // Refused, not dropped, when the file would be too big to read; then memory keeps the set it had.
-    const next: PutAwayAsks = { ...rt.record.putAwayAsks, [key]: askedAt };
+    /* Asks no longer waiting are dropped first, so the file does not fill with them. Refused, not dropped, when still too big to read. */
+    const stillWaiting = pruneWaitingPutAway(rt.record.putAwayAsks ?? {}, {
+      isWaiting: (waitingKey, waitingAt) => viewerAddAsks.get(waitingKey) === waitingAt,
+    });
+    const next: PutAwayAsks = { ...stillWaiting, [key]: askedAt };
     const [failed] = await writePutAwayAsks(rt.selfDrive, next);
     if (failed) return err(ErrorCode.HOST_ERROR, `Cannot put the ask away: ${failed.reason}`);
     for (const target of [rt.record, state.folders.find((f) => f.id === folderId)]) {

@@ -100,6 +100,22 @@ export function parsePutAwayAsks(text: string | undefined): PutAwayAsks {
   return out;
 }
 
+export interface PruneWaitingPutAwayOptions {
+  isWaiting: (key: string, askedAt: number) => boolean;
+}
+
+/** The put-away asks that are still waiting: an entry whose ask is no longer waiting is dropped, so stale entries never fill the file. */
+export function pruneWaitingPutAway(
+  asks: PutAwayAsks,
+  options: PruneWaitingPutAwayOptions,
+): PutAwayAsks {
+  const kept: PutAwayAsks = {};
+  for (const [key, askedAt] of Object.entries(asks)) {
+    if (options.isWaiting(key, askedAt)) kept[key] = askedAt;
+  }
+  return kept;
+}
+
 /** The bytes of the put-away file holding `asks`, as written. */
 function putAwayFileBytes(asks: PutAwayAsks): Buffer {
   return Buffer.from(JSON.stringify({ version: 1, asks }));
