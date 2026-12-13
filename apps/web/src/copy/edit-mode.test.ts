@@ -292,11 +292,12 @@ describe("startEditMode", () => {
   it("a Space typed into a button's label is typed by the editor, not left to the button", () => {
     const page = welcome(server({ status: 200 }));
     const typed: string[] = [];
-    const real = document.execCommand.bind(document);
-    document.execCommand = (...args: ExecArgs) => {
+    const stub = (...args: ExecArgs) => {
       typed.push(args[2]);
       return true;
     };
+    // happy-dom has no execCommand, so the stub is defined on the document and removed after.
+    Object.defineProperty(document, "execCommand", { value: stub, configurable: true });
     try {
       pressAltE();
       click(page.skip);
@@ -306,7 +307,7 @@ describe("startEditMode", () => {
         letter: press(page.skip, { key: "a" }),
       }).toEqual({ kept: false, typed: [" "], letter: true });
     } finally {
-      document.execCommand = real;
+      Reflect.deleteProperty(document, "execCommand");
     }
   });
 
