@@ -759,7 +759,7 @@ function albumAddBody(page: PhotosPage, album: FolderSummary) {
   </div>`;
   const progress = addProgress(page.batch, album);
   const solo = soloInviteStatus(page, album);
-  // An empty album shows the solo invite under its empty state instead (scopeEmptyState).
+  // An empty album shows the solo invite above its empty state instead (scopeEmptyState).
   if (solo === undefined || isEmptyAlbum(page, album)) return html`${row}${progress}`;
   return html`${row}${progress}
     <p class="mt-2 text-sm text-muted">${t("gallery.alone_next_step")}</p>
