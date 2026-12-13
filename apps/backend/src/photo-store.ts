@@ -79,6 +79,7 @@ import { readRemovedPeople } from "./albums/removed-people";
 import { PEER_PROTOCOL } from "./versions";
 import { STATE_VERSION, stateVersionOf } from "./versions";
 import {
+  keepsPutAwayEntry,
   putAwayEntry,
   type PutAwayAsks,
   pruneWaitingPutAway,
@@ -6231,7 +6232,12 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     if (rt.record.putAwayAsks?.[key] === askedAt) return ok({ ok: true });
     /* Asks no longer waiting are dropped first, so the file does not fill with them. Refused, not dropped, when still too big to read. */
     const stillWaiting = pruneWaitingPutAway(rt.record.putAwayAsks ?? {}, {
-      isWaiting: (waitingKey, waitingAt) => viewerAddAsks.get(waitingKey) === waitingAt,
+      keep: (waitingKey, waitingAt) =>
+        keepsPutAwayEntry(waitingKey, {
+          askedAt: waitingAt,
+          asks: viewerAddAsks,
+          isOpen: (openKey) => viewerDeviceDrives.has(openKey),
+        }),
     });
     const next: PutAwayAsks = { ...stillWaiting, [key]: askedAt };
     const [failed] = await writePutAwayAsks(rt.selfDrive, next);

@@ -101,17 +101,34 @@ export function parsePutAwayAsks(text: string | undefined): PutAwayAsks {
 }
 
 export interface PruneWaitingPutAwayOptions {
-  isWaiting: (key: string, askedAt: number) => boolean;
+  keep: (key: string, askedAt: number) => boolean;
 }
 
-/** The put-away asks that are still waiting: an entry whose ask is no longer waiting is dropped, so stale entries never fill the file. */
+/**
+ * Whether a put-away entry is still needed. It is, while its ask is the one in `asks`. It is also kept while
+ * the Viewer's drive has not been read (not open, and no ask known), since its ask may still be waiting.
+ * Otherwise the ask is gone or was replaced, and the entry is dropped.
+ */
+export interface KeepsPutAwayEntryOptions {
+  askedAt: number;
+  asks: ReadonlyMap<string, number>;
+  isOpen: (key: string) => boolean;
+}
+
+export function keepsPutAwayEntry(key: string, options: KeepsPutAwayEntryOptions): boolean {
+  const known = options.asks.get(key);
+  if (known === options.askedAt) return true;
+  return known === undefined && !options.isOpen(key);
+}
+
+/** The put-away asks still needed: an entry that is no longer needed is dropped, so stale entries never fill the file. */
 export function pruneWaitingPutAway(
   asks: PutAwayAsks,
   options: PruneWaitingPutAwayOptions,
 ): PutAwayAsks {
   const kept: PutAwayAsks = {};
   for (const [key, askedAt] of Object.entries(asks)) {
-    if (options.isWaiting(key, askedAt)) kept[key] = askedAt;
+    if (options.keep(key, askedAt)) kept[key] = askedAt;
   }
   return kept;
 }
