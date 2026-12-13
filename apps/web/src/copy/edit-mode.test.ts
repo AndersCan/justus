@@ -287,6 +287,28 @@ describe("startEditMode", () => {
     });
   });
 
+  type ExecArgs = [command: string, showUI: boolean, value: string];
+
+  it("a Space typed into a button's label is typed by the editor, not left to the button", () => {
+    const page = welcome(server({ status: 200 }));
+    const typed: string[] = [];
+    const real = document.execCommand;
+    document.execCommand = (...args: ExecArgs) => {
+      typed.push(args[2]);
+      return true;
+    };
+    try {
+      pressAltE();
+      click(page.skip);
+      expect({ kept: press(page.skip, { key: " " }), typed }).toEqual({
+        kept: false,
+        typed: [" "],
+      });
+    } finally {
+      document.execCommand = real;
+    }
+  });
+
   it("Shift+Enter neither saves nor adds a line", async () => {
     const saves = server({ status: 200 });
     const page = welcome(saves);
