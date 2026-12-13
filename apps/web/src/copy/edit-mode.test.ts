@@ -287,6 +287,30 @@ describe("startEditMode", () => {
     });
   });
 
+  type ExecArgs = [command: string, showUI: boolean, value: string];
+
+  it("a Space typed into a button's label is typed by the editor, not left to the button", () => {
+    const page = welcome(server({ status: 200 }));
+    const typed: string[] = [];
+    function stub(...args: ExecArgs): boolean {
+      typed.push(args[2]);
+      return true;
+    }
+    // happy-dom has no execCommand, so the stub is defined on the document and removed after.
+    Object.defineProperty(document, "execCommand", { value: stub, configurable: true });
+    try {
+      pressAltE();
+      click(page.skip);
+      expect({
+        kept: press(page.skip, { key: " " }),
+        typed,
+        letter: press(page.skip, { key: "a" }),
+      }).toEqual({ kept: false, typed: [" "], letter: true });
+    } finally {
+      Reflect.deleteProperty(document, "execCommand");
+    }
+  });
+
   it("Shift+Enter neither saves nor adds a line", async () => {
     const saves = server({ status: 200 });
     const page = welcome(saves);

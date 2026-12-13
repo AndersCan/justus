@@ -185,7 +185,15 @@ export function startEditMode(options: EditModeOptions): () => void {
 
   function onKey(event: KeyboardEvent): void {
     event.stopPropagation();
-    if (editing) onKeyAction[keyAction(event, { saving })]({ event, edit: editing });
+    if (!editing) return;
+    // A button takes Space for its own activation and drops the typed space; type it here instead.
+    const spaceInButton = event.key === " " && editing.element.closest(HOLDERS) !== null;
+    if (spaceInButton && !saving) {
+      event.preventDefault();
+      document.execCommand("insertText", false, " ");
+      return;
+    }
+    onKeyAction[keyAction(event, { saving })]({ event, edit: editing });
   }
 
   /** Leaving the text cancels it, but not while saving or while another window has focus. */

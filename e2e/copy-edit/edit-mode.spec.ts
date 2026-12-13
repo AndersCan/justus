@@ -243,3 +243,19 @@ test("a click on the empty space beside the button being edited cancels the edit
   await expect(banner(page)).toContainText("Cancelled");
   await expect(skip).toHaveText(before ?? "");
 });
+
+test("spaces typed into a button label being edited are kept", async ({ page }) => {
+  const words = fresh("Go on");
+  await openWelcome(page);
+  await enterEditMode(page);
+  // Next is the card's last button; its label is copy() text, so no test id.
+  const next = page.getByRole("button").last();
+  await next.click();
+  await page.keyboard.press("ControlOrMeta+KeyA");
+  await page.keyboard.type(words);
+  await page.keyboard.press("Enter");
+  await expect(next).toHaveText(words);
+  await expect
+    .poll(() => readEdit("welcome.next"))
+    .toEqual({ old: copyText("welcome.next"), new: words });
+});
