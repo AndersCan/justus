@@ -292,7 +292,7 @@ describe("startEditMode", () => {
   it("a Space typed into a button's label is typed by the editor, not left to the button", () => {
     const page = welcome(server({ status: 200 }));
     const typed: string[] = [];
-    const real = document.execCommand;
+    const real = document.execCommand.bind(document);
     document.execCommand = (...args: ExecArgs) => {
       typed.push(args[2]);
       return true;
