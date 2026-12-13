@@ -292,10 +292,10 @@ describe("startEditMode", () => {
   it("a Space typed into a button's label is typed by the editor, not left to the button", () => {
     const page = welcome(server({ status: 200 }));
     const typed: string[] = [];
-    const stub = (...args: ExecArgs) => {
+    function stub(...args: ExecArgs): boolean {
       typed.push(args[2]);
       return true;
-    };
+    }
     // happy-dom has no execCommand, so the stub is defined on the document and removed after.
     Object.defineProperty(document, "execCommand", { value: stub, configurable: true });
     try {
