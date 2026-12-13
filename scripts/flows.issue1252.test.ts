@@ -42,3 +42,10 @@ test("a machine shown once on each of two pages is not reported", () => {
   });
   expect(machinesShownTwice(docs, io)).toEqual([]);
 });
+
+test("a machine tag with an attribute before src counts as shown", () => {
+  const io = docsWith({
+    [`${docs}/probe.mdx`]: `<Machine\n  label="x"\n  src="${src}"\n/>\n<Machine\n  label="x"\n  src="${src}"\n/>\n`,
+  });
+  expect(machinesShownTwice(docs, io)).toEqual([`probe.mdx: ${src}`]);
+});

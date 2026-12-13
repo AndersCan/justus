@@ -47,7 +47,7 @@ export function machinesShownTwice(dir: string, io: PageIo = {}): string[] {
   const problems: string[] = [];
   for (const file of pageFiles(dir, { listDir })) {
     const shown: string[] = [];
-    for (const match of readText(file).matchAll(/<Machine\s+src="([^"]+)"/g)) {
+    for (const match of readText(file).matchAll(/<Machine\b[^>]*?\ssrc="([^"]+)"/g)) {
       shown.push(match[1]);
     }
     for (let i = 0; i < shown.length; i++) {
