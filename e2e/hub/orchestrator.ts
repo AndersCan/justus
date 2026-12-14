@@ -1,7 +1,7 @@
 /**
  * Pure orchestrator planning for the justus multi-instance e2e hub (issue #18):
  * each browser tab is its own bare instance. It turns the plan from plan.ts into
- * DHT and worklet spawn specs that scripts/e2e-hub.mjs executes, and performs no
+ * DHT and worklet spawn specs that scripts/e2e-hub.ts executes, and performs no
  * process or network work, so it is unit-testable.
  */
 

@@ -4,13 +4,12 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterAll, describe, expect, test } from "vite-plus/test";
-// @ts-expect-error plain .mjs script
-import { commentBody, MARKER } from "./site-previews.mjs";
+import { commentBody, MARKER } from "./site-previews.ts";
 
 const repo = "AndersCan/justus";
 
 describe("assemble and comment with a stubbed gh", () => {
-  const script = fileURLToPath(new URL("./site-previews.mjs", import.meta.url));
+  const script = fileURLToPath(new URL("./site-previews.ts", import.meta.url));
   const stub = `#!/usr/bin/env node
 const { appendFileSync, mkdirSync, writeFileSync } = require("node:fs");
 const args = process.argv.slice(2);
@@ -127,7 +126,10 @@ else if (args[0] === "run") {
   });
 
   test("comment creates, updates and leaves matching comments alone", () => {
-    const body = commentBody({ number: 7, sha: "ccccccc3", latest: true }, "https://x.io/");
+    const body = commentBody(
+      { number: 7, sha: "ccccccc3", latest: true },
+      { siteUrl: "https://x.io/" },
+    );
     function writePreviews(dir: string) {
       writeFileSync(
         join(dir, "p.json"),

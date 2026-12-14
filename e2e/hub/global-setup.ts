@@ -1,7 +1,7 @@
 /**
  * Playwright globalSetup for the justus multi-instance e2e hub (issue #18).
  *
- * Boots the hub (`scripts/e2e-hub.mjs` live mode) which spawns one local DHT +
+ * Boots the hub (`scripts/e2e-hub.ts` live mode) which spawns one local DHT +
  * N Bare worklet instances, then waits for `.dev-e2e-hub/registry.json` to
  * become ready. Records the spawned hub parent pid so `globalTeardown` can kill
  * it (and, via the hub's own SIGTERM handler, its DHT + worklet children).
@@ -18,7 +18,7 @@ import { HUB_PID_FILE, registryPath, waitForRegistry } from "./registry-reader.t
 
 const here = dirname(fileURLToPath(import.meta.url));
 const repoRoot = resolve(here, "..", "..");
-const HUB_SCRIPT = resolve(repoRoot, "scripts", "e2e-hub.mjs");
+const HUB_SCRIPT = resolve(repoRoot, "scripts", "e2e-hub.ts");
 
 type Settled<T> = { ok: true; value: T } | { ok: false; error: unknown };
 

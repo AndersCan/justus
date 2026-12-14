@@ -5,7 +5,7 @@ import { fileURLToPath } from "node:url";
 import { afterAll, expect, test } from "vite-plus/test";
 
 const root = join(fileURLToPath(new URL(".", import.meta.url)), "..");
-const script = join(root, "scripts/flows-dev.mjs");
+const script = join(root, "scripts/flows-dev.ts");
 let child: ChildProcess | undefined;
 
 afterAll(() => {

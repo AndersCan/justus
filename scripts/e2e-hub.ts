@@ -15,8 +15,8 @@
  *            node, and (for the actual e2e run) Playwright browsers + peers.
  *
  * Usage:
- *   node scripts/e2e-hub.mjs --plan --count 3
- *   node scripts/e2e-hub.mjs --count 3        # then run `playwright test`
+ *   node scripts/e2e-hub.ts --plan --count 3
+ *   node scripts/e2e-hub.ts --count 3        # then run `playwright test`
  *
  * A worklet stopped with SIGKILL starts again on the same storage (a test restarting a phone).
  *
@@ -24,12 +24,18 @@
  * then the DHT) so no orphaned process survives.
  */
 
-import { spawn, execSync } from "node:child_process";
+import { spawn, execSync, type ChildProcess, type ChildProcessByStdio } from "node:child_process";
 import { createRequire } from "node:module";
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { resolve, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
-import { buildOrchestratorPlan, parseArgs } from "../e2e/hub/orchestrator.ts";
+import type { Readable } from "node:stream";
+import {
+  buildOrchestratorPlan,
+  parseArgs,
+  type OrchestratorPlan,
+  type WorkletSpec,
+} from "../e2e/hub/orchestrator.ts";
 import { ensurePortFree, isPortInUse, portHeldBy } from "../apps/backend/scripts/port-utils.ts";
 
 const require = createRequire(import.meta.url);
@@ -39,7 +45,7 @@ const repoRoot = resolve(here, "..");
 const WORKLET_BUNDLE_PATTERN = /\/apps\/backend\/dist\/main\.core\.gen\.js/;
 const DHT_SCRIPT_PATTERN = /\/apps\/backend\/scripts\/local-dht\.mjs/;
 
-function log(message) {
+function log(message: string): void {
   console.log(`[justus:e2e-hub] ${message}`);
 }
 
@@ -60,7 +66,12 @@ Options:
 `);
 }
 
-async function waitForPort(port, timeoutMs) {
+interface WaitForPortOptions {
+  timeoutMs: number;
+}
+
+async function waitForPort(port: number, options: WaitForPortOptions): Promise<boolean> {
+  const { timeoutMs } = options;
   const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) {
     if (await isPortInUse(port)) return true;
@@ -69,16 +80,24 @@ async function waitForPort(port, timeoutMs) {
   return false;
 }
 
+interface WaitForDhtReadyOptions {
+  timeoutMs: number;
+}
+
 /** Resolves true once local-dht.ts prints that it is bound, false on exit or
  * timeout. The DHT is UDP-only, so a TCP port probe never sees it, and a UDP
  * probe that binds the port would race the DHT for it (#200). */
-function waitForDhtReady(child, timeoutMs) {
+function waitForDhtReady(
+  child: ChildProcessByStdio<ChildProcess["stdin"], Readable, ChildProcess["stderr"]>,
+  options: WaitForDhtReadyOptions,
+): Promise<boolean> {
+  const { timeoutMs } = options;
   return new Promise((resolveReady) => {
     let buffered = "";
-    const done = (ok) => {
+    function done(ok: boolean) {
       clearTimeout(timer);
       resolveReady(ok);
-    };
+    }
     const timer = setTimeout(() => done(false), timeoutMs);
     child.stdout.on("data", (chunk) => {
       process.stdout.write(chunk);
@@ -116,7 +135,7 @@ async function main() {
   }
 
   // ---- live mode ----
-  const bareExecutable = require("bare-runtime")();
+  const bareExecutable: string = require("bare-runtime")();
 
   // Fresh storage each run; clean the registry file location.
   rmSync(opts.storageRoot, { recursive: true, force: true });
@@ -134,22 +153,23 @@ async function main() {
   buildStack();
 
   // Spawn the DHT first.
-  const children = new Map();
+  const children = new Map<string, ChildProcess>();
   // A worklet stopped with SIGKILL (a test restarting a phone) starts again on the same storage, with the
   // spool wiped as a closed app does. Any other exit stays down, so a crash is never hidden.
-  function spawnWorklet(w) {
-    const child = spawn(bareExecutable, w.args, { stdio: "inherit" });
-    children.set(w.id, child);
-    log(`launched ${w.id} (pid=${child.pid ?? "unknown"}) on ${w.url}`);
+  function spawnWorklet(worklet: WorkletSpec): void {
+    const child = spawn(bareExecutable, worklet.args, { stdio: "inherit" });
+    children.set(worklet.id, child);
+    const pid = child.pid ?? "unknown";
+    log(`launched ${worklet.id} (pid=${pid}) on ${worklet.url}`);
     child.on("exit", (code, signal) => {
       if (shuttingDown) return;
       if (signal !== "SIGKILL") {
-        log(`${w.id} exited (code=${code}, signal=${signal})`);
+        log(`${worklet.id} exited (code=${code}, signal=${signal})`);
         return;
       }
-      log(`${w.id} was stopped; starting it again on the same storage`);
-      rmSync(resolve(w.storageDir, "cache", "photos"), { recursive: true, force: true });
-      spawnWorklet(w);
+      log(`${worklet.id} was stopped; starting it again on the same storage`);
+      rmSync(resolve(worklet.storageDir, "cache", "photos"), { recursive: true, force: true });
+      spawnWorklet(worklet);
     });
   }
   const dht = spawn(plan.plan.dht.command, plan.plan.dht.args, {
@@ -157,7 +177,7 @@ async function main() {
   });
   children.set("dht", dht);
   log(`launched DHT (pid=${dht.pid ?? "unknown"}) on ${plan.plan.dht.bootstrap}`);
-  if (!(await waitForDhtReady(dht, 15_000))) {
+  if (!(await waitForDhtReady(dht, { timeoutMs: 15_000 }))) {
     log(`ERROR: DHT did not bind port ${opts.dhtPort} within 15s.`);
     await shutdown(children, plan);
     process.exit(1);
@@ -166,7 +186,7 @@ async function main() {
   // Spawn each worklet, waiting for its port and confirming it is ours.
   for (const w of plan.plan.worklets) {
     spawnWorklet(w);
-    if (!(await waitForPort(w.port, 30_000))) {
+    if (!(await waitForPort(w.port, { timeoutMs: 30_000 }))) {
       log(`ERROR: ${w.id} did not bind port ${w.port} within 30s.`);
       await shutdown(children, plan);
       process.exit(1);
@@ -193,7 +213,10 @@ async function main() {
 
 let shuttingDown = false;
 
-async function shutdown(children, plan) {
+async function shutdown(
+  children: Map<string, ChildProcess>,
+  plan: OrchestratorPlan,
+): Promise<void> {
   shuttingDown = true;
   log("shutting down...");
   // cleanup.order is reverse-boot: instances first, then the DHT.

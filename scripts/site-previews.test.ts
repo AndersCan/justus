@@ -1,6 +1,5 @@
 import { expect, test } from "vite-plus/test";
-// @ts-expect-error plain .mjs script
-import { commentAction, commentBody, expiredBody, pickSources } from "./site-previews.mjs";
+import { commentAction, commentBody, expiredBody, main, pickSources } from "./site-previews.ts";
 
 const repo = "AndersCan/justus";
 let n = 0;
@@ -63,13 +62,21 @@ test("21 pull requests give 20 previews and skip the lowest number", () => {
 
 test("commentBody uses a 7-character sha and the pr folder", () => {
   expect(
-    commentBody({ number: 12, sha: "1a2b3c4d5e6f" }, "https://anderscan.github.io/justus/"),
+    commentBody(
+      { number: 12, sha: "1a2b3c4d5e6f" },
+      { siteUrl: "https://anderscan.github.io/justus/" },
+    ),
   ).toBe(
     "<!-- site-preview -->\nSite preview of 1a2b3c4: https://anderscan.github.io/justus/pr/12/flows/",
   );
   expect(
-    commentBody({ number: 12, sha: "1a2b3c4d5e6f" }, "https://anderscan.github.io/justus"),
-  ).toContain("justus/pr/12/");
+    commentBody(
+      { number: 12, sha: "1a2b3c4d5e6f" },
+      { siteUrl: "https://anderscan.github.io/justus" },
+    ),
+  ).toBe(
+    "<!-- site-preview -->\nSite preview of 1a2b3c4: https://anderscan.github.io/justus/pr/12/flows/",
+  );
 });
 
 test("expiredBody names the sha", () => {
@@ -110,7 +117,13 @@ test("a preview of an older commit is marked not latest", () => {
 });
 
 test("commentBody flags a preview that is not the newest commit", () => {
-  expect(commentBody({ number: 3, sha: "1a2b3c4d5e6f", latest: false }, "https://x.io/")).toBe(
+  expect(
+    commentBody({ number: 3, sha: "1a2b3c4d5e6f", latest: false }, { siteUrl: "https://x.io/" }),
+  ).toBe(
     "<!-- site-preview -->\nSite preview of 1a2b3c4 (the newest commit is still building or failed): https://x.io/pr/3/flows/",
   );
+});
+
+test("main rejects a comment call without a site url", () => {
+  expect(() => main(["comment", "only-one.json"])).toThrow("usage: site-previews.ts");
 });
