@@ -9,9 +9,9 @@
  */
 
 import { existsSync, readFileSync, rmSync } from "node:fs";
-import { HUB_PID_FILE, DEFAULT_REGISTRY_FILE } from "./registry-reader.mjs";
+import { DEFAULT_REGISTRY_FILE, HUB_PID_FILE } from "./registry-reader.ts";
 
-export default async function globalTeardown() {
+export default function globalTeardown(): void {
   if (existsSync(HUB_PID_FILE)) {
     const pid = Number(readFileSync(HUB_PID_FILE, "utf8").trim());
     if (Number.isInteger(pid)) {

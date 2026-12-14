@@ -1,9 +1,9 @@
 /**
  * Three real bare instances: Ben opens one of Ada's two photos and adds one, Cy sees it. Ada's Remove sheet says what his phone keeps, that his photo leaves her album now and that Cy's phone drops it now; she removes him and Cy's copy goes.
  */
-// @ts-nocheck: the hub fixtures are untyped .mjs
+// @ts-nocheck: this spec is not yet type-checked against the typed hub fixtures
 import { copyText } from "../copy.js";
-import { expect, test } from "../hub/fixtures.mjs";
+import { expect, test } from "../hub/fixtures.ts";
 import { pngOf, runColour } from "../add-photos.js";
 import { spokenSheet } from "../spoken";
 import {

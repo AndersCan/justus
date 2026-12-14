@@ -4,9 +4,9 @@
  *
  *   pnpm test:e2e-p2p -g "taken month"
  */
-// @ts-nocheck: the hub fixtures are untyped .mjs
+// @ts-nocheck: this spec is not yet type-checked against the typed hub fixtures
 import { copyText } from "../copy.js";
-import { expect, test } from "../hub/fixtures.mjs";
+import { expect, test } from "../hub/fixtures.ts";
 import { askToJoin, copyInviteLink, createAlbum, skipIntro } from "./steps";
 
 const BASE_JPEG = Buffer.from(

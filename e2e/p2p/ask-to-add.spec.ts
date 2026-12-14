@@ -3,7 +3,7 @@
  * Once it runs again she lets him with one tap and his photo reaches her. She stops him adding,
  * he asks again, her card returns. Run: pnpm test:e2e-p2p -g "ask to add"
  */
-// @ts-nocheck: the hub fixtures are untyped .mjs
+// @ts-nocheck: this spec is not yet type-checked against the typed hub fixtures
 import { copyText } from "../copy.js";
 import {
   askToJoin,
@@ -15,7 +15,7 @@ import {
   skipIntro,
   words,
 } from "./steps";
-import { expect, test } from "../hub/fixtures.mjs";
+import { expect, test } from "../hub/fixtures.ts";
 import { pngOf, runColour } from "../add-photos.js";
 
 const ADA_FILE = "ask-to-add-ada.png";

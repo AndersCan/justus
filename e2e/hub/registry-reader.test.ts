@@ -13,7 +13,7 @@ import {
   resolveInstanceById,
   waitForRegistry,
   registryPath,
-} from "./registry-reader.mjs";
+} from "./registry-reader.ts";
 
 const SAMPLE = {
   dht: { port: 49737, bootstrap: "http://127.0.0.1:49737" },
@@ -79,23 +79,23 @@ describe("loadRegistry", () => {
 
 describe("resolveInstance", () => {
   it("resolves by 0-based index", () => {
-    expect(resolveInstance(SAMPLE, 0).id).toBe("tab-1");
-    expect(resolveInstance(SAMPLE, 1).url).toBe("http://127.0.0.1:9001");
+    expect(resolveInstance(SAMPLE, { index: 0 })).toEqual(SAMPLE.instances[0]);
+    expect(resolveInstance(SAMPLE, { index: 1 })).toEqual(SAMPLE.instances[1]);
   });
 
   it("throws on out-of-range index", () => {
-    expect(() => resolveInstance(SAMPLE, -1)).toThrow(RangeError);
-    expect(() => resolveInstance(SAMPLE, 2)).toThrow(RangeError);
+    expect(() => resolveInstance(SAMPLE, { index: -1 })).toThrow(RangeError);
+    expect(() => resolveInstance(SAMPLE, { index: 2 })).toThrow(RangeError);
   });
 });
 
 describe("resolveInstanceById", () => {
   it("resolves by stable id", () => {
-    expect(resolveInstanceById(SAMPLE, "tab-2").port).toBe(9001);
+    expect(resolveInstanceById(SAMPLE, { id: "tab-2" }).port).toBe(9001);
   });
 
   it("throws on unknown id", () => {
-    expect(() => resolveInstanceById(SAMPLE, "nope")).toThrow(/no instance with id nope/);
+    expect(() => resolveInstanceById(SAMPLE, { id: "nope" })).toThrow(/no instance with id nope/);
   });
 });
 
@@ -106,7 +106,7 @@ describe("waitForRegistry", () => {
     writeFileSync(file, "{incomplete");
     const timer = setTimeout(() => writeFileSync(file, JSON.stringify(SAMPLE)), 200);
 
-    const reg = await waitForRegistry(file, 5000);
+    const reg = await waitForRegistry(file, { timeoutMs: 5000 });
     clearTimeout(timer);
     expect(reg.instances).toHaveLength(2);
     rmSync(dir, { recursive: true, force: true });
@@ -115,7 +115,7 @@ describe("waitForRegistry", () => {
   it("rejects when the registry never appears", async () => {
     const { dir, file } = tmpRegistry();
     rmSync(dir, { recursive: true, force: true });
-    await expect(waitForRegistry(file, 500)).rejects.toThrow(/did not become ready/);
+    await expect(waitForRegistry(file, { timeoutMs: 500 })).rejects.toThrow(/did not become ready/);
   }, 8000);
 });
 

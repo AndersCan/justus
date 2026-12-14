@@ -8,7 +8,7 @@
  * read that file through this module.
  *
  * Kept free of any Playwright import so the resolution logic is unit-testable
- * under plain vitest (see registry-reader.test.mjs) — no browsers, no DHT, no
+ * under plain vitest (see registry-reader.test.ts) — no browsers, no DHT, no
  * peers required to exercise it.
  */
 
@@ -25,9 +25,33 @@ export const DEFAULT_REGISTRY_FILE = resolve(REPO_ROOT, ".dev-e2e-hub", "registr
 /** Where `globalSetup` records the spawned hub parent pid for `globalTeardown`. */
 export const HUB_PID_FILE = resolve(REPO_ROOT, ".dev-e2e-hub", "hub.pid");
 
+export interface HubInstance {
+  id: string;
+  port: number;
+  url: string;
+  storageDir: string;
+}
+
+export interface Registry {
+  dht: { port: number; bootstrap: string };
+  instances: HubInstance[];
+}
+
 /** Resolve the registry path: explicit env override, else the default. */
-export function registryPath() {
+export function registryPath(): string {
   return process.env.JUSTUS_HUB_REGISTRY || DEFAULT_REGISTRY_FILE;
+}
+
+interface ResolveInstanceByIdOptions {
+  id: string;
+}
+
+interface WaitForRegistryOptions {
+  timeoutMs?: number;
+}
+
+function errorText(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
 }
 
 /**
@@ -36,7 +60,7 @@ export function registryPath() {
  * @returns {{ dht: { port:number, bootstrap:string }, instances: Array<{id:string,port:number,url:string,storageDir:string}> }}
  * @throws if the file is missing, unreadable, invalid JSON, or malformed.
  */
-export function loadRegistry(path = registryPath()) {
+export function loadRegistry(path: string = registryPath()): Registry {
   if (!existsSync(path)) {
     throw new Error(
       `justus e2e hub registry not found at ${path}. Did the hub boot? ` +
@@ -47,46 +71,70 @@ export function loadRegistry(path = registryPath()) {
   try {
     raw = readFileSync(path, "utf8");
   } catch (e) {
-    throw new Error(`justus e2e hub registry unreadable at ${path}: ${e.message}`);
+    throw new Error(`justus e2e hub registry unreadable at ${path}: ${errorText(e)}`, { cause: e });
   }
-  let data;
+  let data: unknown;
   try {
     data = JSON.parse(raw);
   } catch (e) {
-    throw new Error(`justus e2e hub registry at ${path} is not valid JSON: ${e.message}`);
+    throw new Error(`justus e2e hub registry at ${path} is not valid JSON: ${errorText(e)}`, {
+      cause: e,
+    });
   }
-  validateRegistry(data, path);
+  validateRegistry(data, { path });
   return data;
 }
 
-function validateRegistry(data, path) {
-  if (typeof data !== "object" || data === null) {
+interface ValidateRegistryOptions {
+  path: string;
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null;
+}
+
+function validateRegistry(
+  data: unknown,
+  options: ValidateRegistryOptions,
+): asserts data is Registry {
+  const { path } = options;
+  if (!isRecord(data)) {
     throw new TypeError(`registry ${path} must be a JSON object`);
   }
-  if (!data.dht || typeof data.dht.bootstrap !== "string" || typeof data.dht.port !== "number") {
+  const { dht, instances } = data;
+  const dhtValid =
+    isRecord(dht) && typeof dht.bootstrap === "string" && typeof dht.port === "number";
+  if (!dhtValid) {
     throw new TypeError(`registry ${path} missing dht.bootstrap (string) / dht.port (number)`);
   }
-  if (!Array.isArray(data.instances) || data.instances.length === 0) {
+  if (!Array.isArray(instances) || instances.length === 0) {
     throw new TypeError(`registry ${path} must have a non-empty instances array`);
   }
-  for (const inst of data.instances) {
-    if (
-      typeof inst.id !== "string" ||
-      typeof inst.url !== "string" ||
-      typeof inst.port !== "number" ||
-      typeof inst.storageDir !== "string"
-    ) {
+  const entries: unknown[] = instances;
+  for (const inst of entries) {
+    const instanceValid =
+      isRecord(inst) &&
+      typeof inst.id === "string" &&
+      typeof inst.url === "string" &&
+      typeof inst.port === "number" &&
+      typeof inst.storageDir === "string";
+    if (!instanceValid) {
       throw new TypeError(`registry ${path} instance missing id/url/port/storageDir`);
     }
   }
 }
 
+interface ResolveInstanceOptions {
+  index: number;
+}
+
 /**
  * Resolve an instance by 0-based index.
  * @param {{ instances: Array<*> }} registry
- * @param {number} index
+ * @param {ResolveInstanceOptions} options
  */
-export function resolveInstance(registry, index) {
+export function resolveInstance(registry: Registry, options: ResolveInstanceOptions): HubInstance {
+  const { index } = options;
   if (!Number.isInteger(index) || index < 0 || index >= registry.instances.length) {
     throw new RangeError(
       `instance index ${index} out of range (have ${registry.instances.length} instances)`,
@@ -96,7 +144,11 @@ export function resolveInstance(registry, index) {
 }
 
 /** Resolve an instance by its stable id (e.g. `tab-1`). */
-export function resolveInstanceById(registry, id) {
+export function resolveInstanceById(
+  registry: Registry,
+  options: ResolveInstanceByIdOptions,
+): HubInstance {
+  const { id } = options;
   const inst = registry.instances.find((i) => i.id === id);
   if (!inst) {
     throw new Error(`no instance with id ${id} in registry`);
@@ -107,11 +159,15 @@ export function resolveInstanceById(registry, id) {
 /**
  * Poll until the registry file exists AND parses/validates (so a half-written
  * file never fools the caller). Used by `globalSetup` to confirm the hub booted.
- * @param {string} [path]
- * @param {number} [timeoutMs]
- * @returns {Promise<object>}
+ * @param [path]
+ * @param [timeoutMs]
+ * @returns The validated registry.
  */
-export async function waitForRegistry(path = registryPath(), timeoutMs = 90_000) {
+export async function waitForRegistry(
+  path: string = registryPath(),
+  options: WaitForRegistryOptions = {},
+): Promise<Registry> {
+  const { timeoutMs = 90_000 } = options;
   const deadline = Date.now() + timeoutMs;
   let lastErr;
   while (Date.now() < deadline) {
@@ -125,8 +181,8 @@ export async function waitForRegistry(path = registryPath(), timeoutMs = 90_000)
     }
     await new Promise((r) => setTimeout(r, 250));
   }
+  const reason = lastErr instanceof Error ? lastErr.message : "file never appeared";
   throw new Error(
-    `justus e2e hub registry did not become ready at ${path} within ${timeoutMs}ms: ` +
-      `${lastErr?.message ?? "file never appeared"}`,
+    `justus e2e hub registry did not become ready at ${path} within ${timeoutMs}ms: ` + reason,
   );
 }

@@ -8,9 +8,9 @@
  * Anna must not open /sharing before she taps Back: lit's cache would hide a
  * stale page (#234).
  */
-// @ts-nocheck: the hub fixtures are untyped .mjs
+// @ts-nocheck: this spec is not yet type-checked against the typed hub fixtures
 import { copyText } from "../copy.js";
-import { expect, test } from "../hub/fixtures.mjs";
+import { expect, test } from "../hub/fixtures.ts";
 import { pngOf, runColour } from "../add-photos.js";
 import { copyInviteLink, pattern, skipIntro } from "./steps";
 

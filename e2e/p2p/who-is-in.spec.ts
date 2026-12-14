@@ -5,9 +5,9 @@
  *
  *   pnpm test:e2e-p2p e2e/p2p/who-is-in.spec.ts
  */
-// @ts-nocheck: the hub fixtures are untyped .mjs
+// @ts-nocheck: this spec is not yet type-checked against the typed hub fixtures
 import { copyText } from "../copy.js";
-import { expect, test } from "../hub/fixtures.mjs";
+import { expect, test } from "../hub/fixtures.ts";
 import {
   askToJoin,
   copyInviteLink,

@@ -6,8 +6,8 @@
  *
  *   pnpm test:e2e-p2p stale-clipboard
  */
-// @ts-nocheck: the hub fixtures are untyped .mjs
-import { expect, test } from "../hub/fixtures.mjs";
+// @ts-nocheck: this spec is not yet type-checked against the typed hub fixtures
+import { expect, test } from "../hub/fixtures.ts";
 import { copyInviteLink, createAlbum, skipIntro } from "./steps";
 
 test("copyInviteLink waits for this album's link, not the one already on the clipboard", async ({

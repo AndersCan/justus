@@ -10,7 +10,7 @@
  * spec is excluded from the single-instance run.
  */
 
-import { expect, test, resolveInstance } from "../hub/fixtures.mjs";
+import { expect, resolveInstance, test } from "../hub/fixtures.ts";
 
 test("every instance serves its own distinct bare app shell", async ({
   instancePages,
@@ -26,8 +26,8 @@ test("every instance serves its own distinct bare app shell", async ({
   }
 
   // Sanity: the two instances are genuinely different origins (distinct ports).
-  const a = resolveInstance(hubRegistry, 0);
-  const b = resolveInstance(hubRegistry, 1);
+  const a = resolveInstance(hubRegistry, { index: 0 });
+  const b = resolveInstance(hubRegistry, { index: 1 });
   expect(a.url).not.toEqual(b.url);
   expect(a.port).not.toEqual(b.port);
 });

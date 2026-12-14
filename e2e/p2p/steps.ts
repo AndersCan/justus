@@ -1,6 +1,6 @@
-// @ts-nocheck: the hub fixtures are untyped .mjs
+// @ts-nocheck: this spec is not yet type-checked against the typed hub fixtures
 import { copyText } from "../copy.js";
-import { expect } from "../hub/fixtures.mjs";
+import { expect } from "../hub/fixtures.ts";
 import { pngOf, runColour } from "../add-photos.js";
 import { listenerPids, portHeldBy } from "../../apps/backend/scripts/port-utils.ts";
 import { readFileSync } from "node:fs";

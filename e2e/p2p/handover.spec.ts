@@ -22,7 +22,7 @@
  *
  *   pnpm test:e2e-p2p e2e/p2p/handover.spec.ts
  */
-// @ts-nocheck: the hub fixtures are untyped .mjs
+// @ts-nocheck: this spec is not yet type-checked against the typed hub fixtures
 import {
   askToJoin,
   closePhoto,
@@ -36,7 +36,7 @@ import {
   skipIntro,
   words,
 } from "./steps";
-import { expect, test } from "../hub/fixtures.mjs";
+import { expect, test } from "../hub/fixtures.ts";
 import { pngOf, runColour } from "../add-photos.js";
 import { copyText } from "../copy.js";
 

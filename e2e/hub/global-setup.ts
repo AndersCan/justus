@@ -14,13 +14,22 @@ import { spawn } from "node:child_process";
 import { writeFileSync } from "node:fs";
 import { resolve, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
-import { registryPath, waitForRegistry, HUB_PID_FILE } from "./registry-reader.mjs";
+import { HUB_PID_FILE, registryPath, waitForRegistry } from "./registry-reader.ts";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const repoRoot = resolve(here, "..", "..");
 const HUB_SCRIPT = resolve(repoRoot, "scripts", "e2e-hub.mjs");
 
-export default async function globalSetup() {
+type Settled<T> = { ok: true; value: T } | { ok: false; error: unknown };
+
+function settle<T>(promise: Promise<T>): Promise<Settled<T>> {
+  return promise.then(
+    (value): Settled<T> => ({ ok: true, value }),
+    (error: unknown): Settled<T> => ({ ok: false, error }),
+  );
+}
+
+export default async function globalSetup(): Promise<void> {
   // four phones: an Admin, two who ask, and one handed the album twice
   const count = Number(process.env.JUSTUS_HUB_COUNT || 4);
   // Ports are overridable so concurrent runs (other checkouts, CI shards) don't collide.
@@ -33,15 +42,14 @@ export default async function globalSetup() {
   });
 
   const path = registryPath();
-  try {
-    await waitForRegistry(path, 120_000);
-  } catch (e) {
+  const outcome = await settle(waitForRegistry(path, { timeoutMs: 120_000 }));
+  if (!outcome.ok) {
     try {
       child.kill("SIGTERM");
     } catch {
       // already gone
     }
-    throw e;
+    throw outcome.error;
   }
 
   if (child.pid != null) {
