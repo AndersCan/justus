@@ -91,7 +91,7 @@ describe("buildOrchestratorPlan", () => {
   it("builds a DHT spawn spec from the local-dht script", () => {
     const plan = buildOrchestratorPlan({ dhtPort: 51000 });
     expect(plan.plan.dht.command).toBe("node");
-    expect(plan.plan.dht.args[0]).toMatch(/apps\/backend\/scripts\/local-dht\.mjs$/);
+    expect(plan.plan.dht.args[0]).toMatch(/apps\/backend\/scripts\/local-dht\.ts$/);
     expect(plan.plan.dht.args[1]).toBe("51000");
     expect(plan.plan.dht.runtime).toBe("node");
   });

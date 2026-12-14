@@ -48,9 +48,9 @@ Backend dev details:
   chosen file to the worklet's own `POST /photos` upload route (Vite-proxied
   in dev), imported within ~2s — or drop a photo into
   `apps/backend/.dev/inbox/` directly. Browser dev has no native picker host.
-- `node apps/backend/scripts/dev-invoke.mjs photos.status` probes the worklet
+- `node apps/backend/scripts/dev-invoke.ts photos.status` probes the worklet
   over the protocol.
-- `node apps/backend/scripts/local-dht.mjs 49737` starts a local DHT bootstrap;
+- `node apps/backend/scripts/local-dht.ts 49737` starts a local DHT bootstrap;
   pass `bootstrap:127.0.0.1:49737` to worklet instances for deterministic
   local P2P.
 
@@ -75,7 +75,7 @@ sudo apt-get update && sudo apt-get install -y libatomic1
 ```
 
 The e2e server fails fast with this hint if the worklet can't boot for a missing
-system library (`scripts/e2e-server.mjs`). Any CI image that runs `pnpm test:e2e`
+system library (`scripts/e2e-server.ts`). Any CI image that runs `pnpm test:e2e`
 must include `libatomic1` (or use a base image that already provides it).
 
 ## Status and roadmap

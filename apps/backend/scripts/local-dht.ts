@@ -1,13 +1,8 @@
 import createTestnet from "hyperdht/testnet.js";
 
-/** Local DHT for deterministic dev/test (no public bootstrap).
- * Usage: node scripts/local-dht.mjs [port=49737]
- *
- * A 3-node testnet with its first node on `port`, as the real-swarm tests use
- * (`apps/backend/test/real-peers.ts`). A lone `HyperDHT.bootstrapper` is not
- * enough: it stores no announces, so two local peers never find each other
- * (#200). Prints "local DHT bootstrap bound to host:port" once ready;
- * scripts/e2e-hub.mjs waits for that line. */
+/**
+ * Local DHT for deterministic dev/test, with no public bootstrap. Usage: node apps/backend/scripts/local-dht.ts [port=49737]. A 3-node testnet whose first node is on port; a lone bootstrapper stores no announces, so peers never find each other (#200). Real-swarm tests: apps/backend/test/real-peers.ts.
+ */
 
 const port = Number(process.argv[2]) || 49737;
 // 5, not 3: a joiner's holepuncher NAT-samples 3+ routing-table nodes, and a

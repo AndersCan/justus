@@ -1,6 +1,6 @@
 /**
  * Multi-device flows over a real swarm, run in Node (`p2p-flows.e2e.test.ts`) and
- * Bare (`scripts/test-bare.mjs`) so "works in Node, breaks in Bare" cannot drift.
+ * Bare (`scripts/test-bare.ts`) so "works in Node, breaks in Bare" cannot drift.
  * Portable: no vitest or `node:*` imports, so esbuild can bundle it for Bare. A
  * runtime supplies a {@link Net} and a {@link Check}.
  */

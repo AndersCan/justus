@@ -1,17 +1,14 @@
 /**
- * The harness DHT (`scripts/local-dht.mjs`) behind the two-process e2e hub.
- *
- * A joiner's holepunch only works when the album creator's NAT analysis is
- * stable, which needs 3+ routing-table nodes to sample. A peer's table never
- * holds the bootstrap node, so a 3-node net left an idle creator with 2 nodes:
- * its server aborted every holepunch and the joiner's stream timed out (#200).
+ * The harness DHT (`scripts/local-dht.ts`) behind the two-process e2e hub.
+ * A joiner's holepunch needs 3+ routing-table nodes on the album creator, so a
+ * 3-node net left it with 2 nodes: its server aborted every holepunch (#200).
  */
 import { afterEach, expect, it } from "vite-plus/test";
 import { spawn, type ChildProcess } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import Hyperswarm from "hyperswarm";
 
-const script = fileURLToPath(new URL("../scripts/local-dht.mjs", import.meta.url));
+const script = fileURLToPath(new URL("../scripts/local-dht.ts", import.meta.url));
 const PORT = 49837;
 
 let dht: ChildProcess | undefined;

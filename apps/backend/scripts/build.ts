@@ -22,10 +22,27 @@ export const workletExternal = [
 export const workletEntry = "src/main.core.ts";
 export const workletOutfile = "dist/main.core.gen.js";
 
-export function workletBuildOptions(entry = workletEntry, outfile = workletOutfile) {
+interface WorkletBuildOptions {
+  entryPoints: string[];
+  outfile: string;
+  bundle: true;
+  external: string[];
+  platform: "node";
+  format: "esm";
+  logLevel: "info";
+}
+
+interface WorkletBuildOptionsOptions {
+  outfile?: string;
+}
+
+export function workletBuildOptions(
+  entry: string = workletEntry,
+  options: WorkletBuildOptionsOptions = {},
+): WorkletBuildOptions {
   return {
     entryPoints: [entry],
-    outfile,
+    outfile: options.outfile ?? workletOutfile,
     bundle: true,
     external: workletExternal,
     platform: "node",
@@ -34,7 +51,7 @@ export function workletBuildOptions(entry = workletEntry, outfile = workletOutfi
   };
 }
 
-// Importers (dev.mjs, test-bare.mjs) only want the options, not a build.
+// Importers (dev.ts, test-bare.ts) only want the options, not a build.
 if (import.meta.url === pathToFileURL(process.argv[1]).href) {
   await build(workletBuildOptions());
 }

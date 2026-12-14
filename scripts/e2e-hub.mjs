@@ -30,7 +30,7 @@ import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { resolve, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { buildOrchestratorPlan, parseArgs } from "../e2e/hub/orchestrator.ts";
-import { isPortInUse, portHeldBy, ensurePortFree } from "../apps/backend/scripts/port-utils.mjs";
+import { ensurePortFree, isPortInUse, portHeldBy } from "../apps/backend/scripts/port-utils.ts";
 
 const require = createRequire(import.meta.url);
 const here = dirname(fileURLToPath(import.meta.url));
@@ -69,7 +69,7 @@ async function waitForPort(port, timeoutMs) {
   return false;
 }
 
-/** Resolves true once local-dht.mjs prints that it is bound, false on exit or
+/** Resolves true once local-dht.ts prints that it is bound, false on exit or
  * timeout. The DHT is UDP-only, so a TCP port probe never sees it, and a UDP
  * probe that binds the port would race the DHT for it (#200). */
 function waitForDhtReady(child, timeoutMs) {

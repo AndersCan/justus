@@ -1,14 +1,15 @@
 import { context } from "esbuild";
 import { spawn } from "node:child_process";
+import type { ChildProcess } from "node:child_process";
 import { createRequire } from "node:module";
 import { mkdirSync, rmSync } from "node:fs";
 import { resolve, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { workletBuildOptions } from "./build.mjs";
-import { ensurePortFree } from "./port-utils.mjs";
+import { workletBuildOptions } from "./build.ts";
+import { ensurePortFree } from "./port-utils.ts";
 
 const require = createRequire(import.meta.url);
-const bareExecutable = require("bare-runtime")();
+const bareExecutable: string = require("bare-runtime")();
 
 const root = resolve(fileURLToPath(new URL("..", import.meta.url)));
 const devDir = join(root, ".dev");
@@ -24,7 +25,15 @@ const DHT_PORT = Number(process.env.JUSTUS_DHT_PORT) || 49737;
 // original single-peer paths.
 const PEERS = Math.max(1, Number(process.env.JUSTUS_PEERS) || 1);
 
-const peers = Array.from({ length: PEERS }, (_, i) => {
+interface Peer {
+  index: number;
+  port: number;
+  storage: string;
+  cache: string;
+  inbox: string;
+}
+
+const peers: Peer[] = Array.from({ length: PEERS }, (_, i): Peer => {
   const base = i === 0 ? devDir : join(devDir, `peer-${i}`);
   return {
     index: i,
@@ -44,17 +53,17 @@ const outFile = join(devDir, "main.core.gen.js");
  * not told about, so allow the Vite dev server (pinned in apps/web). */
 const DEV_ARGS = ["mode=dev", "origin=http://localhost:5173", "origin=http://127.0.0.1:5173"];
 
-let bareProcesses = [];
-let dhtProcess = null;
-let restartTimer = null;
+let bareProcesses: ChildProcess[] = [];
+let dhtProcess: ChildProcess | undefined;
+let restartTimer: NodeJS.Timeout | undefined;
 let shuttingDown = false;
-let restartChain = Promise.resolve();
+let restartChain: Promise<void> = Promise.resolve();
 
-function log(message) {
+function log(message: string): void {
   console.log(`[justus:backend] ${message}`);
 }
 
-function stopProcess(child) {
+function stopProcess(child: ChildProcess): Promise<void> {
   return new Promise((resolveStop) => {
     let finished = false;
     const finish = () => {
@@ -72,21 +81,21 @@ function stopProcess(child) {
   });
 }
 
-async function stopBare() {
+async function stopBare(): Promise<void> {
   const running = bareProcesses;
   bareProcesses = [];
   await Promise.all(running.map(stopProcess));
 }
 
-function startDht() {
+function startDht(): void {
   if (PEERS < 2 || dhtProcess) return;
-  dhtProcess = spawn(process.execPath, [join(root, "scripts", "local-dht.mjs"), String(DHT_PORT)], {
+  dhtProcess = spawn(process.execPath, [join(root, "scripts", "local-dht.ts"), String(DHT_PORT)], {
     stdio: "inherit",
   });
   log(`Started local DHT on 127.0.0.1:${DHT_PORT} for ${PEERS} peers.`);
 }
 
-async function startBare() {
+async function startBare(): Promise<void> {
   await stopBare();
   if (shuttingDown) return;
   startDht();
@@ -119,7 +128,7 @@ async function startBare() {
   }
 }
 
-function scheduleRestart() {
+function scheduleRestart(): void {
   if (restartTimer) clearTimeout(restartTimer);
   restartTimer = setTimeout(() => {
     restartChain = restartChain
@@ -130,7 +139,7 @@ function scheduleRestart() {
   }, 50);
 }
 
-async function main() {
+async function main(): Promise<void> {
   rmSync(outFile, { force: true });
   for (const peer of peers) {
     await ensurePortFree({
@@ -140,7 +149,7 @@ async function main() {
     });
   }
   const buildContext = await context({
-    ...workletBuildOptions(undefined, outFile),
+    ...workletBuildOptions(undefined, { outfile: outFile }),
     plugins: [
       {
         name: "restart-bare-on-build",

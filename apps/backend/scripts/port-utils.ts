@@ -1,8 +1,14 @@
 import { exec } from "node:child_process";
 import net from "node:net";
 
+interface EnsurePortFreeOptions {
+  port: number;
+  bundlePattern: RegExp;
+  log: (message: string) => void;
+}
+
 /** True if something is listening on 127.0.0.1:port. */
-export function isPortInUse(port) {
+export function isPortInUse(port: number): Promise<boolean> {
   return new Promise((resolveProbe) => {
     const server = net.createServer();
     server.once("error", () => resolveProbe(true));
@@ -13,7 +19,7 @@ export function isPortInUse(port) {
 }
 
 /** PIDs of processes listening on `port` (via lsof; [] when unavailable). */
-export function listenerPids(port) {
+export function listenerPids(port: number): Promise<string[]> {
   return new Promise((resolvePids) => {
     exec(`lsof -nP -iTCP:${port} -sTCP:LISTEN -t`, (err, stdout) => {
       if (err) return resolvePids([]);
@@ -22,14 +28,14 @@ export function listenerPids(port) {
   });
 }
 
-function commandOf(pid) {
+function commandOf(pid: string): Promise<string> {
   return new Promise((resolveCmd) => {
     exec(`ps -o command= -p ${pid}`, (err, stdout) => resolveCmd(err ? "" : stdout.trim()));
   });
 }
 
 /** True if the process listening on `port` has a command matching `pattern`. */
-export async function portHeldBy(port, pattern) {
+export async function portHeldBy(port: number, pattern: RegExp): Promise<boolean> {
   for (const pid of await listenerPids(port)) {
     if (pattern.test(await commandOf(pid))) return true;
   }
@@ -41,9 +47,10 @@ export async function portHeldBy(port, pattern) {
  * own stale worklet (identified by its bundle path) is killed — another dev /
  * e2e loop holding the port fails loudly instead of being silently murdered.
  */
-export async function ensurePortFree({ port, bundlePattern, log }) {
+export async function ensurePortFree(options: EnsurePortFreeOptions): Promise<void> {
+  const { port, bundlePattern, log } = options;
   if (!(await isPortInUse(port))) return;
-  const stale = [];
+  const stale: number[] = [];
   for (const pid of await listenerPids(port)) {
     const cmd = await commandOf(pid);
     if (bundlePattern.test(cmd)) stale.push(Number(pid));
@@ -57,7 +64,7 @@ export async function ensurePortFree({ port, bundlePattern, log }) {
         // already gone
       }
     }
-    await new Promise((r) => setTimeout(r, 600));
+    await new Promise<void>((r) => setTimeout(r, 600));
     if (!(await isPortInUse(port))) return;
     log(`ERROR: port ${port} is still in use after killing the stale worklet.`);
     process.exit(1);

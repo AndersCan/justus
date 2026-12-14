@@ -60,10 +60,12 @@ const TWICE_ALBUM = "Twice trip";
 const LINE_ALBUM = "Line trip";
 const LINE_PHOTO = "hub-line.png";
 
-// The local DHT needs 5 nodes (apps/backend/scripts/local-dht.mjs): on 3, an idle
-// album creator cannot NAT-sample enough nodes, aborts the joiner's holepunch,
-// and the joiner times out. On failure the fixture attaches each instance's
-// /__state and /__logs.
+/**
+ * The local DHT needs 5 nodes (apps/backend/scripts/local-dht.ts): on 3, an idle
+ * album creator cannot NAT-sample enough nodes, aborts the joiner's holepunch,
+ * and the joiner times out. On failure the fixture attaches each instance's
+ * /__state and /__logs.
+ */
 async function skipIntro(pages) {
   for (const page of pages) {
     await page.addInitScript(() => localStorage.setItem("justus:welcome-seen", "1"));

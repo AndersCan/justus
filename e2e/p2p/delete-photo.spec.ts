@@ -70,10 +70,12 @@ function toastRe(options: ToastOptions): RegExp {
 const HOLDERS_SENTENCES = [1, 2].map((n) => copyText("full_photo.names_have", { list: LIST, n }));
 const PREVIEW_SENTENCE = copyText("full_photo.names_preview", { list: LIST });
 
-// The local DHT needs 5 nodes (apps/backend/scripts/local-dht.mjs): on 3, an idle
-// album creator cannot NAT-sample enough nodes, aborts the joiner's holepunch,
-// and the joiner times out. On failure the fixture attaches each instance's
-// /__state and /__logs.
+/**
+ * The local DHT needs 5 nodes (apps/backend/scripts/local-dht.ts): on 3, an idle
+ * album creator cannot NAT-sample enough nodes, aborts the joiner's holepunch,
+ * and the joiner times out. On failure the fixture attaches each instance's
+ * /__state and /__logs.
+ */
 // Photo ids in one album's photo cache on an instance (spool names are base64url "driveKey:id:ext").
 async function stateOf(page, instance) {
   const res = await page.context().request.get(new URL("/__state", instance.url).href);
