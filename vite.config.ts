@@ -1,5 +1,6 @@
 import { defineConfig } from "vite-plus";
 import { mantaqViz } from "@mantaq/inspect/vite";
+import { fileURLToPath } from "node:url";
 
 export default defineConfig({
   staged: {
@@ -76,6 +77,7 @@ export default defineConfig({
   // root project out of vitest discovery so the e2e suite stays Playwright-only.
   test: {
     exclude: ["**/node_modules/**", "**/.git/**", "**/e2e/**", "**/.claude/**"],
+    globalSetup: [fileURLToPath(new URL("./scripts/config/isolate-test-home.ts", import.meta.url))],
   },
   plugins: [mantaqViz({ machines: "src/**/*.machine.ts" })],
 });

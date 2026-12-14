@@ -43,5 +43,6 @@ export default defineConfig({
   test: {
     environment: "node",
     include: ["src/**/*.test.ts", "*.test.ts"],
+    globalSetup: ["../../scripts/config/isolate-test-home.ts"],
   },
 });
