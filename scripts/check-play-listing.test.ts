@@ -8,8 +8,7 @@ import {
   problemLine,
   readLargeScreens,
   runCheck,
-  // @ts-expect-error check-play-listing.mjs is a plain script without type declarations
-} from "./check-play-listing.mjs";
+} from "./check-play-listing.ts";
 import { expect, test } from "vite-plus/test";
 
 test.each([
@@ -186,7 +185,7 @@ test("readLargeScreens lists each large-screen folder of each locale, with its P
     };
   }
   const seven = path.join("meta", "en-US", "images", "sevenInchScreenshots");
-  const tree: Record<string, object[]> = {
+  const tree: Record<string, ReturnType<typeof dirent>[]> = {
     meta: [dirent("en-US", { kind: "dir" }), dirent("notes.txt", { kind: "file" })],
     [seven]: [
       dirent("b.png", { kind: "file" }),

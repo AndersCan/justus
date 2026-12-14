@@ -83,7 +83,7 @@ platform :android do
   lane :listing do
     # Draft listing text and unapproved screenshots never reach Play.
     sh("node", File.expand_path("../../../scripts/check-copy-release.ts", __dir__), "store")
-    sh("node", File.expand_path("../../../scripts/check-play-listing.mjs", __dir__))
+    sh("node", File.expand_path("../../../scripts/check-play-listing.ts", __dir__))
     # The screenshots are design's render (pnpm store:render), copied where supply reads them.
     FileUtils.rm_rf(SHOTS_DIR)
     FileUtils.mkdir_p(SHOTS_DIR)

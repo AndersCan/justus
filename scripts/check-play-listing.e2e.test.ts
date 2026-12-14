@@ -3,8 +3,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-// @ts-expect-error check-play-listing.mjs is a plain script without type declarations
-import { readListing, unsafeListDir, unsafeReadFile } from "./check-play-listing.mjs";
+import { readListing, unsafeListDir, unsafeReadFile } from "./check-play-listing.ts";
 import { expect, test } from "vite-plus/test";
 
 interface WriteOptions {
@@ -37,12 +36,12 @@ test("unsafeListDir gives no entries for a missing folder", () => {
 });
 
 test("unsafeReadFile returns the file's bytes", () => {
-  const script = fileURLToPath(new URL("./check-play-listing.mjs", import.meta.url));
+  const script = fileURLToPath(new URL("./check-play-listing.ts", import.meta.url));
   expect(unsafeReadFile(script).toString("utf8", 0, 6)).toBe("import");
 });
 
 test("the committed listing passes the check", () => {
-  const script = fileURLToPath(new URL("./check-play-listing.mjs", import.meta.url));
+  const script = fileURLToPath(new URL("./check-play-listing.ts", import.meta.url));
   const stdout = execFileSync(process.execPath, [script], { encoding: "utf8" });
   expect(stdout).toBe(
     "Play listing text: 3 file(s) within Play's limits.\nPlay listing images: sevenInchScreenshots 5, tenInchScreenshots 5, chromebookScreenshots 5 valid.\n",
