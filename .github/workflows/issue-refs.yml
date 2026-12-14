@@ -20,6 +20,6 @@ jobs:
         with:
           node-version: "22.18"
       - name: Workaround/limitation markers name only open issues
-        run: node scripts/check-issue-refs.mjs
+        run: node scripts/check-issue-refs.ts
         env:
           GH_TOKEN: ${{ github.token }}

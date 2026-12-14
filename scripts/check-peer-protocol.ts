@@ -6,14 +6,19 @@ import { fileURLToPath } from "node:url";
 const VERSIONS_FILE = "apps/backend/src/versions.ts";
 
 /** PEER_PROTOCOL in versions.ts; a missing file (before the number existed) counts as 1. */
-export function protocolOf(versionsTs) {
+export function protocolOf(versionsTs: string | undefined): number {
   if (versionsTs === undefined) return 1;
   const match = /export const PEER_PROTOCOL = (\d+);/.exec(versionsTs);
   return match ? Number(match[1]) : 1;
 }
 
+interface Section {
+  protocol: number;
+  body: string;
+}
+
 /** The first `## ` section of BREAKING.md: its protocol and body (trailing space trimmed). */
-export function firstSection(breakingMd) {
+export function firstSection(breakingMd: string): Section | undefined {
   const start = breakingMd.search(/^## /m);
   if (start === -1) return undefined;
   const rest = breakingMd.slice(start);
@@ -29,9 +34,9 @@ export function firstSection(breakingMd) {
 }
 
 /** The newest `vX.Y.Z` tag by number; other tags are ignored. */
-export function latestRelease(tags) {
-  let best;
-  let bestParts = [];
+export function latestRelease(tags: string[]): string | undefined {
+  let best: string | undefined;
+  let bestParts: number[] = [];
   for (const tag of tags) {
     if (!/^v\d+\.\d+\.\d+$/.test(tag)) continue;
     const numbers = tag.slice(1);
@@ -57,7 +62,14 @@ export function latestRelease(tags) {
  * `protocol`: PEER_PROTOCOL now. `top`: first BREAKING.md section now.
  * `released`: { tag, protocol, top } at the latest release tag, `top` being its first section.
  */
-export function problems({ protocol, top, released }) {
+interface ProblemsInput {
+  protocol: number;
+  top: Section | undefined;
+  released: { tag: string; protocol: number; top: Section | undefined };
+}
+
+export function problems(options: ProblemsInput): string[] {
+  const { protocol, top, released } = options;
   if (top === undefined) {
     return [`BREAKING.md must start with a section "## Unreleased · peer protocol ${protocol}".`];
   }
@@ -74,7 +86,13 @@ export function problems({ protocol, top, released }) {
   return [];
 }
 
-function git({ root, args }) {
+interface GitOptions {
+  root: string;
+  args: string[];
+}
+
+function git(options: GitOptions): string {
+  const { root, args } = options;
   return execFileSync("git", args, {
     cwd: root,
     encoding: "utf8",
@@ -82,7 +100,14 @@ function git({ root, args }) {
   });
 }
 
-function gitShow({ root, tag, file }) {
+interface GitShowOptions {
+  root: string;
+  tag: string;
+  file: string;
+}
+
+function gitShow(options: GitShowOptions): string | undefined {
+  const { root, tag, file } = options;
   try {
     return git({ root, args: ["show", `${tag}:${file}`] });
   } catch {
@@ -90,7 +115,7 @@ function gitShow({ root, tag, file }) {
   }
 }
 
-function main() {
+function main(): void {
   const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
   const tag = latestRelease(git({ root, args: ["tag", "-l", "v*"] }).split("\n"));
   if (tag === undefined) {

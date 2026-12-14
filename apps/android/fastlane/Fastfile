@@ -11,7 +11,7 @@ SHOTS_DIR = File.expand_path("metadata/android/en-US/images/phoneScreenshots", _
 CHROMEBOOK_DIR = File.expand_path("metadata/android/en-US/images/chromebookScreenshots", __dir__)
 RENDERED_DIR = File.expand_path("../../../store-listing/out/play", __dir__)
 CHANGELOGS_DIR = File.expand_path("metadata/android/en-US/changelogs", __dir__)
-RELEASE_NOTE_SCRIPT = File.expand_path("../../../scripts/release-note.mjs", __dir__)
+RELEASE_NOTE_SCRIPT = File.expand_path("../../../scripts/release-note.ts", __dir__)
 
 # nil when dir holds exactly the expected PNGs at sizes Play accepts, else the reason.
 def screenshot_problem(dir)
@@ -82,7 +82,7 @@ platform :android do
   desc "Upload the store listing (text, icon, screenshots) from fastlane/metadata; screenshots from store-listing/out/play (no build)"
   lane :listing do
     # Draft listing text and unapproved screenshots never reach Play.
-    sh("node", File.expand_path("../../../scripts/check-copy-release.mjs", __dir__), "store")
+    sh("node", File.expand_path("../../../scripts/check-copy-release.ts", __dir__), "store")
     sh("node", File.expand_path("../../../scripts/check-play-listing.mjs", __dir__))
     # The screenshots are design's render (pnpm store:render), copied where supply reads them.
     FileUtils.rm_rf(SHOTS_DIR)

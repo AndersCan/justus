@@ -1,3 +1,4 @@
+import { CHANGELOG } from "./release-note.ts";
 import {
   STORE_SHOTS,
   draftIds,
@@ -6,8 +7,7 @@ import {
   releaseProblems,
   screenshotFiles,
   unmanifestedShots,
-  // @ts-expect-error check-copy-release.mjs is a plain script without type declarations
-} from "./check-copy-release.mjs";
+} from "./check-copy-release.ts";
 import { expect, test } from "vite-plus/test";
 
 const entry = (status: string) => ({ text: "x", status, where: "w", who: "w", screen: "" });
@@ -28,7 +28,7 @@ const allShots = Object.fromEntries(
 
 test("draftIds lists non-approved ids, optionally by prefix", () => {
   expect(draftIds(catalogue)).toEqual(["album.b", "store.short_description"]);
-  expect(draftIds(catalogue, "store.")).toEqual(["store.short_description"]);
+  expect(draftIds(catalogue, { prefix: "store." })).toEqual(["store.short_description"]);
 });
 
 test("draftShots lists screenshots without approved: true", () => {
@@ -37,7 +37,7 @@ test("draftShots lists screenshots without approved: true", () => {
 
 test("a screenshot missing from the manifest, or an empty manifest, is unapproved", () => {
   expect(draftShots({})).toEqual(STORE_SHOTS);
-  expect(draftShots({ ...allShots, "05_help": undefined })).toEqual(["05_help"]);
+  expect(draftShots({ ...allShots, "05_help": {} })).toEqual(["05_help"]);
 });
 
 test("unmanifestedShots flags every screenshot the manifest cannot approve", () => {
@@ -130,13 +130,20 @@ test("note scope keeps a [user] line that makes exactly 500 characters", () => {
 });
 
 test("noteInput fails when the version has no changelog section, passes when it has one", () => {
-  expect(noteInput("", "0.3.0").problem).toContain('No "## 0.3.0" section');
-  expect(noteInput("## 0.2.0\n- [user]: Old.\n", "v0.3.0").problem).toContain('"## 0.3.0"');
-  expect(noteInput("## 0.3.0\n- *(patch)* Tidy.\n", "0.3.0")).toEqual({
+  expect(noteInput("", { version: "0.3.0" })).toEqual({
+    noteLines: [],
+    problem: `No "## 0.3.0" section in ${CHANGELOG}; run bumpy version first.`,
+  });
+  expect(noteInput("## 0.2.0\n- [user]: Old.\n", { version: "v0.3.0" })).toEqual({
+    noteLines: [],
+    problem: `No "## 0.3.0" section in ${CHANGELOG}; run bumpy version first.`,
+  });
+  expect(noteInput("## 0.3.0\n- *(patch)* Tidy.\n", { version: "0.3.0" })).toEqual({
     noteLines: [],
     problem: undefined,
   });
   expect(
-    noteInput("## 0.3.0\n- [user]: New.\n## 0.2.0\n- [user]: Old.\n", "0.3.0").noteLines,
+    noteInput("## 0.3.0\n- [user]: New.\n## 0.2.0\n- [user]: Old.\n", { version: "0.3.0" })
+      .noteLines,
   ).toEqual(["New."]);
 });

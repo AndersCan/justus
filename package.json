@@ -7,7 +7,7 @@
     "ready": "vp check && vp run -r test && vp run -r build",
     "dev": "pnpm --parallel --filter './apps/*' run dev",
     "start:mac": "node apps/desktop/scripts/build.mjs && open apps/desktop/dist/Justus.app",
-    "check:issue-refs": "node scripts/check-issue-refs.mjs",
+    "check:issue-refs": "node scripts/check-issue-refs.ts",
     "check:play-listing": "node scripts/check-play-listing.mjs",
     "check:unit-test-io": "node scripts/check-unit-test-io.mjs",
     "test": "vp test run scripts",
