@@ -48,7 +48,7 @@ jobs:
         run: node scripts/check-peer-protocol.mjs
 
       - name: Unit tests do no real file or process I/O
-        run: node scripts/check-unit-test-io.mjs
+        run: node scripts/check-unit-test-io.ts
 
       # scripts/join-page.test.ts renders with Chromium.
       - name: Install Playwright Chromium

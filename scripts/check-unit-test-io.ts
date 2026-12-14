@@ -56,7 +56,7 @@ const FS_IMPORT = /\bimport\s+([^;]*?)\s+from\s+["'](?:node:)?(fs(?:\/promises)?
 const FS_REQUIRE = /\{([^}]*)\}\s*=\s*require\(\s*["'](?:node:)?(fs(?:\/promises)?)["']\s*\)/g;
 
 /** Unit tests: *.test.{ts,mts,js,mjs,tsx}, outside e2e files, e2e folders and node_modules. */
-export function isUnitTestFile(file) {
+export function isUnitTestFile(file: string): boolean {
   const isTestName = /\.test\.(?:ts|mts|js|mjs|tsx)$/.test(file);
   const inNodeModules = file.includes("node_modules/");
   const isE2eName = /\.e2e\.test\./.test(file);
@@ -64,46 +64,45 @@ export function isUnitTestFile(file) {
   return isTestName && !inNodeModules && !isE2eName && !inE2eFolder;
 }
 
-/**
- * @typedef {object} LineAtOptions
- * @property {number} offset character offset into the text
- */
+interface LineAtOptions {
+  offset: number;
+}
 
 /**
- * @param {string} text
- * @param {LineAtOptions} options
- * @returns {number} 1-based line number of the offset
+ * @returns 1-based line number of the offset
  */
-function lineAt(text, options) {
+function lineAt(text: string, options: LineAtOptions): number {
   return text.slice(0, options.offset).split("\n").length;
 }
 
-function isCommentLine(line) {
+function isCommentLine(line: string): boolean {
   const trimmed = line.trim();
   const lineComment = trimmed.startsWith("//");
   const blockComment = trimmed.startsWith("*") || trimmed.startsWith("/*");
   return lineComment || blockComment;
 }
 
-function importedName(spec) {
+function importedName(spec: string): string {
   const trimmed = spec.trim().replace(/^type\s+/, "");
   return trimmed.split(/\s+as\s+/)[0];
 }
 
-/**
- * @typedef {object} SpecFindingsOptions
- * @property {RegExpExecArray} match the whole fs import match
- * @property {RegExpExecArray} braces the named-import braces inside the match
- */
+interface Finding {
+  line: number;
+  what: string;
+}
+
+interface SpecFindingsOptions {
+  match: RegExpExecArray;
+  braces: string[];
+}
 
 /**
- * @param {string} text
- * @param {SpecFindingsOptions} options
- * @returns {object[]} findings for banned names in the braces
+ * @returns findings for banned names in the braces
  */
-function specFindings(text, options) {
+function specFindings(text: string, options: SpecFindingsOptions): Finding[] {
   const { match, braces } = options;
-  const found = [];
+  const found: Finding[] = [];
   const namesStart = match.index + match[0].indexOf(braces[0]) + 1;
   for (const spec of braces[1].matchAll(/[^,]+/g)) {
     const imported = importedName(spec[0]);
@@ -117,19 +116,16 @@ function specFindings(text, options) {
   return found;
 }
 
-/**
- * @typedef {object} ImportFindingsOptions
- * @property {RegExpExecArray} match one fs import statement
- */
+interface ImportFindingsOptions {
+  match: RegExpExecArray;
+}
 
 /**
- * @param {string} text
- * @param {ImportFindingsOptions} options
- * @returns {object[]} findings for one import statement
+ * @returns findings for one import statement
  */
-function importFindings(text, options) {
+function importFindings(text: string, options: ImportFindingsOptions): Finding[] {
   const { match } = options;
-  const found = [];
+  const found: Finding[] = [];
   const clause = match[1].replace(/^type\s+/, "");
   const braces = /\{([\s\S]*?)\}/.exec(clause);
   const rest = braces ? clause.replace(braces[0], "").replace(/,/g, "").trim() : clause.trim();
@@ -143,24 +139,24 @@ function importFindings(text, options) {
   return found;
 }
 
-function fsImportFindings(text) {
-  const found = [];
+function fsImportFindings(text: string): Finding[] {
+  const found: Finding[] = [];
   for (const match of text.matchAll(FS_IMPORT)) {
     found.push(...importFindings(text, { match }));
   }
   return found;
 }
 
-function requireFsFindings(text) {
-  const found = [];
+function requireFsFindings(text: string): Finding[] {
+  const found: Finding[] = [];
   for (const match of text.matchAll(FS_REQUIRE)) {
     found.push(...specFindings(text, { match, braces: [match[0], match[1]] }));
   }
   return found;
 }
 
-function linePatternFindings(text) {
-  const found = [];
+function linePatternFindings(text: string): Finding[] {
+  const found: Finding[] = [];
   const lines = text.split("\n");
   for (let index = 0; index < lines.length; index++) {
     if (isCommentLine(lines[index])) continue;
@@ -171,11 +167,11 @@ function linePatternFindings(text) {
   return found;
 }
 
-function uniqueHits(text) {
+function uniqueHits(text: string): Finding[] {
   const all = [...linePatternFindings(text), ...fsImportFindings(text), ...requireFsFindings(text)];
   all.sort((a, b) => a.line - b.line);
-  const seen = new Set();
-  const unique = [];
+  const seen = new Set<string>();
+  const unique: Finding[] = [];
   for (const hit of all) {
     const key = `${hit.line} ${hit.what}`;
     if (seen.has(key)) continue;
@@ -186,8 +182,17 @@ function uniqueHits(text) {
 }
 
 /** Findings in unit test files only, as { path, line, what }, in file order then line order. */
-export function unitTestIoFindings(files) {
-  const findings = [];
+interface SourceFile {
+  path: string;
+  text: string;
+}
+
+interface UnitTestFinding extends Finding {
+  path: string;
+}
+
+export function unitTestIoFindings(files: SourceFile[]): UnitTestFinding[] {
+  const findings: UnitTestFinding[] = [];
   for (const file of files) {
     if (!isUnitTestFile(file.path) || SELF.test(file.path)) continue;
     for (const hit of uniqueHits(file.text)) {
@@ -197,11 +202,18 @@ export function unitTestIoFindings(files) {
   return findings;
 }
 
-function repoRoot() {
+function repoRoot(): string {
   return path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 }
 
-export const unsafeIo = {
+interface Io {
+  listFiles(): string[];
+  readFile(file: string): string;
+  print(line: string): void;
+  exit?(code: number): void;
+}
+
+export const unsafeIo: Io = {
   listFiles() {
     return execFileSync("git", ["ls-files"], { cwd: repoRoot(), encoding: "utf8" }).split("\n");
   },
@@ -216,43 +228,40 @@ export const unsafeIo = {
   },
 };
 
-/**
- * @typedef {object} RunsAsScriptOptions
- * @property {string} moduleUrl file URL of the module being checked
- */
+interface RunsAsScriptOptions {
+  moduleUrl: string;
+}
 
 /**
  * True when the script at argvPath is the module named by options.moduleUrl, i.e. it was run directly.
- * @param {string | undefined} argvPath
- * @param {RunsAsScriptOptions} options
- * @returns {boolean}
  */
-export function runsAsScript(argvPath, options) {
+export function runsAsScript(argvPath: string | undefined, options: RunsAsScriptOptions): boolean {
   return argvPath === fileURLToPath(options.moduleUrl);
 }
 
-const silentIo = {
+const silentIo: Io = {
   listFiles: () => [],
+  readFile: () => "",
+  print: () => {},
 };
 
-/**
- * @typedef {object} EntryIoOptions
- * @property {string | undefined} argvPath the script path the process was started with
- * @property {string} moduleUrl file URL of the module being checked
- */
+interface EntryIoOptions {
+  argvPath: string | undefined;
+  moduleUrl: string;
+}
 
 /**
  * The io for a run: the real one when run directly, otherwise one that lists no files.
- * @param {EntryIoOptions} options
- * @returns {object}
  */
-export function entryIo(options) {
+export function entryIo(options: EntryIoOptions): Io {
   return runsAsScript(options.argvPath, options) ? unsafeIo : silentIo;
 }
 
 /** Prints each finding as `path:line what`, sets the exit code through io.exit, and returns it. */
-export function main(io = entryIo({ argvPath: process.argv[1], moduleUrl: import.meta.url })) {
-  const files = [];
+export function main(
+  io: Io = entryIo({ argvPath: process.argv[1], moduleUrl: import.meta.url }),
+): number {
+  const files: SourceFile[] = [];
   for (const file of io.listFiles()) {
     if (isUnitTestFile(file)) files.push({ path: file, text: io.readFile(file) });
   }
