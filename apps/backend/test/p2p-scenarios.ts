@@ -1,12 +1,8 @@
 /**
- * Every multi-device flow over a real swarm (#200), written once and run in
- * two runtimes: Node under vitest (`p2p-flows.integration.test.ts`) and the
- * Bare runtime with the real bare-* deps (`scripts/test-bare.mjs`). Sharing the
- * scenarios is what stops "works in Node, breaks in Bare" from drifting.
- *
- * Portable on purpose: no vitest, no `node:*` imports, so esbuild can bundle
- * it for Bare. A runtime supplies a {@link Net} (how peers are built) and a
- * {@link Check} (how assertions fail).
+ * Multi-device flows over a real swarm, run in Node (`p2p-flows.e2e.test.ts`) and
+ * Bare (`scripts/test-bare.mjs`) so "works in Node, breaks in Bare" cannot drift.
+ * Portable: no vitest or `node:*` imports, so esbuild can bundle it for Bare. A
+ * runtime supplies a {@link Net} and a {@link Check}.
  */
 import type { PhotoStore, PhotoStoreDeps } from "../src/photo-store.ts";
 import type { P2pEvent } from "../src/p2p-log.ts";
