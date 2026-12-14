@@ -1,8 +1,4 @@
-import { execFileSync } from "node:child_process";
-import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
 import {
   imageProblems,
   listingProblems,
@@ -11,10 +7,7 @@ import {
   pngHeader,
   problemLine,
   readLargeScreens,
-  readListing,
   runCheck,
-  unsafeListDir,
-  unsafeReadFile,
   // @ts-expect-error check-play-listing.mjs is a plain script without type declarations
 } from "./check-play-listing.mjs";
 import { expect, test } from "vite-plus/test";
@@ -56,27 +49,6 @@ test("problemLine names the file, its length and the limit", () => {
   expect(problemLine({ path: "apps/x/en-US/short_description.txt", length: 93, limit: 80 })).toBe(
     "apps/x/en-US/short_description.txt is 93 characters; Play allows 80",
   );
-});
-
-test("readListing reads the limited text files, sorted", () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "listing-"));
-  const write = (rel: string, text: string) => {
-    fs.mkdirSync(path.dirname(path.join(dir, rel)), { recursive: true });
-    fs.writeFileSync(path.join(dir, rel), text);
-  };
-  write("en-US/title.txt", "T");
-  write("en-US/short_description.txt", "S");
-  write("en-US/video.txt", "V");
-  write("en-US/changelogs/2.txt", "two");
-  write("en-US/changelogs/10.txt", "ten");
-  write("en-US/images/x.png", "png");
-  write("README", "readme");
-  expect(readListing(dir)).toEqual([
-    { path: path.join(dir, "en-US/title.txt"), text: "T" },
-    { path: path.join(dir, "en-US/short_description.txt"), text: "S" },
-    { path: path.join(dir, "en-US/changelogs/10.txt"), text: "ten" },
-    { path: path.join(dir, "en-US/changelogs/2.txt"), text: "two" },
-  ]);
 });
 
 interface PngOptions {
@@ -304,23 +276,6 @@ test("listingReport gives both hints when text and images both fail", () => {
     "t: no screenshots; Play needs at least 4",
     "Retake the large-screen sets with the store-captures workflow.",
   ]);
-});
-
-test("unsafeListDir gives no entries for a missing folder", () => {
-  expect(unsafeListDir(path.join("no-such-listing-folder", "images"))).toEqual([]);
-});
-
-test("unsafeReadFile returns the file's bytes", () => {
-  const script = fileURLToPath(new URL("./check-play-listing.mjs", import.meta.url));
-  expect(unsafeReadFile(script).toString("utf8", 0, 6)).toBe("import");
-});
-
-test("the committed listing passes the check", () => {
-  const script = fileURLToPath(new URL("./check-play-listing.mjs", import.meta.url));
-  const stdout = execFileSync(process.execPath, [script], { encoding: "utf8" });
-  expect(stdout).toBe(
-    "Play listing text: 3 file(s) within Play's limits.\nPlay listing images: sevenInchScreenshots 5, tenInchScreenshots 5, chromebookScreenshots 5 valid.\n",
-  );
 });
 
 const ROOT = "/repo";

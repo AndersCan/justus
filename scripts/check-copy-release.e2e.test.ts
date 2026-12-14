@@ -1,0 +1,75 @@
+import { spawnSync } from "node:child_process";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { expect, test } from "vite-plus/test";
+// @ts-expect-error check-copy-release.mjs is a plain script without type declarations
+import { IMAGES_DIR, STORE_SHOTS, unsafeListDir } from "./check-copy-release.mjs";
+
+const ownerLine =
+  "Only the owner approves text: set status to approved in en.json, or approved in store-screenshots.json.\n";
+
+function run(...args: string[]) {
+  return spawnSync("node", ["scripts/check-copy-release.mjs", ...args], { encoding: "utf8" });
+}
+
+test("STORE_SHOTS matches SCREENSHOTS in the Fastfile and the manifest keys", () => {
+  const fastfile = fs.readFileSync("apps/android/fastlane/Fastfile", "utf8");
+  const match = /^SCREENSHOTS = %w\[([^\]]+)\]/m.exec(fastfile);
+  expect(match?.[1]?.split(/\s+/)).toEqual(STORE_SHOTS);
+  const file = JSON.parse(fs.readFileSync("apps/android/fastlane/store-screenshots.json", "utf8"));
+  expect(Object.keys(file)).toEqual(STORE_SHOTS);
+});
+
+test("store-listing.json images are the STORE_SHOTS ids, in order", () => {
+  const listing = JSON.parse(fs.readFileSync("store-listing.json", "utf8"));
+  expect(listing.images.map((image: { id: string }) => image.id)).toEqual(STORE_SHOTS);
+});
+
+test("CLI exits 2 for a bad scope, 1 while drafts remain, 0 when approved", () => {
+  // The large-screen PNGs are checked in but no manifest entry approves them, so the gate fails.
+  expect([run().status, run("nope").status, run("app").status, run("store").status]).toEqual([
+    2, 2, 1, 1,
+  ]);
+});
+
+test("unsafeListDir reads the checked-in images, and none for a missing folder", () => {
+  const folders: string[] = [];
+  for (const folder of unsafeListDir(IMAGES_DIR)) {
+    if (folder.name.endsWith("Screenshots")) folders.push(folder.name);
+  }
+  expect(folders.sort()).toEqual([
+    "chromebookScreenshots",
+    "sevenInchScreenshots",
+    "tenInchScreenshots",
+  ]);
+  expect(unsafeListDir("no/such/folder")).toEqual([]);
+});
+
+test("the note gate reads the changelog file, fails on a missing section or a bad version", () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "changelog-"));
+  const file = `${dir}/CHANGELOG.md`;
+  const longNote = "x".repeat(600);
+  fs.writeFileSync(file, `## 0.3.0\n- [user]: ${longNote}\n`);
+  const longRun = run("note", "0.3.0", file);
+  const missingRun = run("note", "0.4.0", file);
+  expect({ long: longRun.stderr, missing: missingRun.stderr }).toEqual({
+    long: "Release note line over 500 characters: " + "x".repeat(40) + "…\n" + ownerLine,
+    missing:
+      'No "## 0.4.0" section in apps/android/CHANGELOG.md; run bumpy version first.\n' + ownerLine,
+  });
+  const noFileStatus = run("note", "0.4.0", `${dir}/none.md`).status;
+  const noVersionStatus = run("note").status;
+  const badVersionStatus = run("note", "oops").status;
+  fs.writeFileSync(file, "## 0.3.0\n- [user]: Fine.\n");
+  const approvedStatus = run("note", "0.3.0", file).status;
+  fs.rmSync(dir, { recursive: true });
+  expect({
+    long: longRun.status,
+    missing: missingRun.status,
+    noFile: noFileStatus,
+    noVersion: noVersionStatus,
+    badVersion: badVersionStatus,
+    approved: approvedStatus,
+  }).toEqual({ long: 1, missing: 1, noFile: 1, noVersion: 2, badVersion: 2, approved: 0 });
+});
