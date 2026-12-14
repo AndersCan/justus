@@ -4,8 +4,7 @@ import {
   parseArgs,
   selectEntries,
   unreachableReason,
-  // @ts-expect-error plain script without type declarations
-} from "./copy-shots-lib.mjs";
+} from "./copy-shots-lib.ts";
 import { describe, expect, test } from "vite-plus/test";
 
 const cat = {
@@ -43,10 +42,12 @@ describe("copy:shots", () => {
 
   test("names why an entry has no shot", () => {
     const scenarios = { help: {} };
-    expect(unreachableReason({ screen: "" }, scenarios, false)).toMatch(/no screen/);
-    expect(unreachableReason({ screen: "zzz" }, scenarios, true)).toMatch(/unknown/);
-    expect(unreachableReason({ screen: "help" }, scenarios, false)).toMatch(/does not show/);
-    expect(unreachableReason({ screen: "help" }, scenarios, true)).toBeUndefined();
+    expect(unreachableReason({ screen: "" }, { scenarios, shown: false })).toMatch(/no screen/);
+    expect(unreachableReason({ screen: "zzz" }, { scenarios, shown: true })).toMatch(/unknown/);
+    expect(unreachableReason({ screen: "help" }, { scenarios, shown: false })).toMatch(
+      /does not show/,
+    );
+    expect(unreachableReason({ screen: "help" }, { scenarios, shown: true })).toBeUndefined();
   });
 
   test("assigns the first scenario that showed an entry", () => {

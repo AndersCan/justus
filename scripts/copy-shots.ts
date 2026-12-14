@@ -1,8 +1,10 @@
 import { spawn } from "node:child_process";
+import type { ChildProcess } from "node:child_process";
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { chromium } from "@playwright/test";
+import type { Browser, Page } from "@playwright/test";
 import {
   CORAL,
   assignScreens,
@@ -10,7 +12,8 @@ import {
   parseArgs,
   selectEntries,
   unreachableReason,
-} from "./copy-shots-lib.mjs";
+} from "./copy-shots-lib.ts";
+import type { Catalogue, IndexRow } from "./copy-shots-lib.ts";
 
 /**
  * Captures a 2x screenshot per catalogue entry, outlining its data-copy-id element, into test-results/copy-shots/<id>.png with index.json. Boots the stack from scripts/e2e-server.ts. Unreachable entries are listed with the reason; --assign rewrites each entry's screen from the scenarios that render. Run with pnpm copy:shots [--status draft] [--id <id>] [--assign].
@@ -23,20 +26,30 @@ const BASE = "http://127.0.0.1:8090";
 // No sample album: a phone with an album skips the intro, so the welcome screens live here.
 const EMPTY_BASE = "http://127.0.0.1:8091";
 
+interface Scenario {
+  fresh?: boolean;
+  at?: RegExp;
+  open: (page: Page) => Promise<unknown>;
+}
+
 /**
  * Each scenario opens a page and returns once it has settled. `fresh` skips the welcome-seen flag
  * and runs on the empty worklet. `at` is the route the page must end on, so a scenario that gets
  * redirected fails instead of saving the wrong screen.
  */
-const scenarios = {
+const scenarios: Record<string, Scenario> = {
   welcome: { fresh: true, at: /\/welcome$/, open: (page) => page.goto("/welcome") },
-  "welcome-card-2": { fresh: true, at: /\/welcome$/, open: (page) => welcomeStep(page, 1) },
-  "welcome-name": { fresh: true, at: /\/welcome$/, open: (page) => welcomeStep(page, 2) },
+  "welcome-card-2": {
+    fresh: true,
+    at: /\/welcome$/,
+    open: (page) => welcomeStep(page, { taps: 1 }),
+  },
+  "welcome-name": { fresh: true, at: /\/welcome$/, open: (page) => welcomeStep(page, { taps: 2 }) },
   "welcome-start": {
     fresh: true,
     at: /\/welcome$/,
     open: async (page) => {
-      await welcomeStep(page, 2);
+      await welcomeStep(page, { taps: 2 });
       await page.getByLabel("Your name").fill("Sam");
       await page.locator("button.ui-btn-primary[type=submit]").click();
       await page.locator('[data-copy-id="welcome.start_sharing"]').waitFor({ timeout: 10_000 });
@@ -44,7 +57,7 @@ const scenarios = {
   },
   "start-album": {
     open: async (page) => {
-      await settle(page, "/albums");
+      await settle(page, { path: "/albums" });
       await page
         .getByRole("button", { name: /new album/i })
         .first()
@@ -52,28 +65,28 @@ const scenarios = {
       await page.locator('[data-copy-id^="start_album."]').first().waitFor({ timeout: 10_000 });
     },
   },
-  gallery: { open: (page) => settle(page, "/", "figure img") },
+  gallery: { open: (page) => settle(page, { path: "/", ready: "figure img" }) },
   lightbox: {
     open: async (page) => {
-      await settle(page, "/", "figure img");
+      await settle(page, { path: "/", ready: "figure img" });
       await page.locator("figure img").first().click();
       await page.locator('[data-copy-id^="lightbox."]').first().waitFor({ timeout: 10_000 });
     },
   },
-  albums: { open: (page) => settle(page, "/albums") },
+  albums: { open: (page) => settle(page, { path: "/albums" }) },
   "album-photos": {
     open: async (page) => {
-      await settle(page, "/sharing", 'a[href^="/sharing/"]');
-      const id = (await page.locator('a[href^="/sharing/"]').first().getAttribute("href")).slice(
-        "/sharing/".length,
-      );
+      await settle(page, { path: "/sharing", ready: 'a[href^="/sharing/"]' });
+      const href = await page.locator('a[href^="/sharing/"]').first().getAttribute("href");
+      if (href === null) throw new Error("album-photos: no album link");
+      const id = href.slice("/sharing/".length);
       await page.goto(`/albums/${id}`);
     },
   },
-  sharing: { open: (page) => settle(page, "/sharing", 'a[href^="/sharing/"]') },
+  sharing: { open: (page) => settle(page, { path: "/sharing", ready: 'a[href^="/sharing/"]' }) },
   album: {
     open: async (page) => {
-      await settle(page, "/sharing", 'a[href^="/sharing/"]');
+      await settle(page, { path: "/sharing", ready: 'a[href^="/sharing/"]' });
       await page.locator('a[href^="/sharing/"]').first().click();
       await page.waitForURL(/\/sharing\/.+/);
     },
@@ -84,10 +97,14 @@ const scenarios = {
   help: { open: (page) => page.goto("/help") },
 };
 
+interface WelcomeStepOptions {
+  taps: number;
+}
+
 /** Opens the welcome flow and taps Next `taps` times. */
-async function welcomeStep(page, taps) {
+async function welcomeStep(page: Page, options: WelcomeStepOptions) {
   await page.goto("/welcome");
-  for (let i = 0; i < taps; i++) {
+  for (let i = 0; i < options.taps; i++) {
     const next = page.locator("button.ui-btn-primary[type=button]");
     if ((await next.count()) === 0) throw new Error(`welcome: no primary button at tap ${i + 1}`);
     await next.click({ force: true });
@@ -95,17 +112,27 @@ async function welcomeStep(page, taps) {
   }
 }
 
-async function settle(page, path, ready) {
-  await page.goto(path);
-  if (ready) await page.locator(ready).first().waitFor({ timeout: 20_000 });
+interface SettleOptions {
+  path: string;
+  ready?: string;
 }
 
-const idsOnPage = (page) =>
-  page.evaluate(() => [
-    ...new Set([...document.querySelectorAll("[data-copy-id]")].map((n) => n.dataset.copyId)),
-  ]);
+async function settle(page: Page, options: SettleOptions) {
+  await page.goto(options.path);
+  if (options.ready) await page.locator(options.ready).first().waitFor({ timeout: 20_000 });
+}
 
-async function startServer() {
+function idsOnPage(page: Page) {
+  return page.evaluate(() => [
+    ...new Set(
+      [...document.querySelectorAll<HTMLElement>("[data-copy-id]")].map(
+        (n) => n.dataset.copyId ?? "",
+      ),
+    ),
+  ]);
+}
+
+async function startServer(): Promise<ChildProcess> {
   const server = spawn("node", [join(root, "scripts/e2e-server.ts")], {
     cwd: root,
     stdio: ["ignore", "inherit", "inherit"],
@@ -120,12 +147,18 @@ async function startServer() {
     if (up) return server;
     await new Promise((r) => setTimeout(r, 500));
   }
-  process.kill(-server.pid);
+  if (server.pid !== undefined) process.kill(-server.pid);
   throw new Error("the e2e server did not come up");
 }
 
+interface ScenarioRun<T> {
+  name: string;
+  work: (page: Page) => Promise<T>;
+}
+
 /** One scenario at a time: the backend serves one page socket. */
-async function inScenario(browser, name, work) {
+async function inScenario<T>(browser: Browser, options: ScenarioRun<T>): Promise<T> {
+  const { name, work } = options;
   const { fresh, open, at } = scenarios[name];
   const context = await browser.newContext({
     baseURL: fresh ? EMPTY_BASE : BASE,
@@ -146,19 +179,23 @@ async function inScenario(browser, name, work) {
   }
 }
 
-async function shoot(page, entry) {
+interface ShotEntry {
+  id: string;
+}
+
+async function shoot(page: Page, entry: ShotEntry) {
   const target = page.locator(`[data-copy-id="${entry.id}"]`).first();
   if ((await target.count()) === 0) return { reason: "the element is not on the screen" };
   await target.scrollIntoViewIfNeeded().catch(() => {});
   if (!(await target.isVisible())) return { reason: "the element is on the screen but hidden" };
   const png = join(outDir, `${entry.id}.png`);
-  await target.evaluate((el, color) => {
+  await target.evaluate((el: HTMLElement, color: string) => {
     el.dataset.copyPrev = el.style.outline;
     el.style.outline = `2px solid ${color}`;
     el.style.outlineOffset = "2px";
   }, CORAL);
   await page.screenshot({ path: png });
-  await target.evaluate((el) => {
+  await target.evaluate((el: HTMLElement) => {
     el.style.outline = el.dataset.copyPrev ?? "";
   });
   return { png };
@@ -170,7 +207,7 @@ async function main() {
     console.error(`copy:shots: ${args.error}`);
     process.exit(2);
   }
-  const catalogue = JSON.parse(readFileSync(enPath, "utf8"));
+  const catalogue: Catalogue = JSON.parse(readFileSync(enPath, "utf8"));
   const entries = selectEntries(catalogue, args);
   if (entries.length === 0) {
     console.error("copy:shots: no catalogue entry matches");
@@ -181,9 +218,9 @@ async function main() {
   const browser = await chromium.launch();
   try {
     if (args.assign) {
-      const seen = {};
+      const seen: Record<string, Set<string>> = {};
       for (const name of Object.keys(scenarios)) {
-        seen[name] = new Set(await inScenario(browser, name, idsOnPage));
+        seen[name] = new Set(await inScenario(browser, { name, work: idsOnPage }));
       }
       writeFileSync(enPath, `${JSON.stringify(assignScreens(catalogue, seen), null, 2)}\n`);
       console.log("copy:shots: screens assigned in en.json");
@@ -192,29 +229,34 @@ async function main() {
 
     rmSync(outDir, { recursive: true, force: true });
     mkdirSync(outDir, { recursive: true });
-    const rows = new Map();
+    const rows = new Map<string, IndexRow>();
     const byScreen = Map.groupBy(
       entries.filter((e) => e.screen in scenarios),
       (e) => e.screen,
     );
     for (const [name, group] of byScreen) {
-      await inScenario(browser, name, async (page) => {
-        const shown = new Set(await idsOnPage(page));
-        for (const entry of group) {
-          const reason = unreachableReason(entry, scenarios, shown.has(entry.id));
-          rows.set(entry.id, indexRow(entry, reason ? { reason } : await shoot(page, entry)));
-        }
+      await inScenario(browser, {
+        name,
+        work: async (page) => {
+          const shown = new Set(await idsOnPage(page));
+          for (const entry of group) {
+            const reason = unreachableReason(entry, { scenarios, shown: shown.has(entry.id) });
+            rows.set(entry.id, indexRow(entry, reason ? { reason } : await shoot(page, entry)));
+          }
+        },
       });
     }
     const index = entries.map(
-      (e) => rows.get(e.id) ?? indexRow(e, { reason: unreachableReason(e, scenarios, false) }),
+      (e) =>
+        rows.get(e.id) ??
+        indexRow(e, { reason: unreachableReason(e, { scenarios, shown: false }) }),
     );
     writeFileSync(join(outDir, "index.json"), `${JSON.stringify(index, null, 2)}\n`);
     const shot = index.filter((r) => r.png !== "not reachable").length;
     console.log(`copy:shots: ${shot} shots, ${index.length - shot} not reachable → ${outDir}`);
   } finally {
     await browser.close();
-    process.kill(-server.pid);
+    if (server.pid !== undefined) process.kill(-server.pid);
   }
 }
 
