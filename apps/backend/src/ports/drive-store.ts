@@ -95,6 +95,8 @@ export type DriveStore = {
    * album key (or with none) throws.
    */
   openOwn(namespace?: string, options?: { albumKey?: Uint8Array }): Promise<Drive>;
+  /** The key of this phone's own drive in `namespace`, the same `openOwn(namespace)` gives, without opening the drive or writing to it. */
+  keyOf(namespace: string): Promise<string>;
   /** Signs `message` with the identity drive's key pair (the drive `openOwn()` returns). An error value when the store is closed or the drive has no secret key. */
   signAsIdentity(message: Uint8Array): Promise<OpenResult<IdentitySignature>>;
   /** This phone's public key for messages sealed to it (x25519, 64 hex). Derived from the identity key pair: the same after a restart. An error value when the store is closed or the identity drive has no secret key. */

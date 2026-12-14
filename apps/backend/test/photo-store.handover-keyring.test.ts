@@ -236,22 +236,36 @@ async function letInFirstAsk(options: LetInOptions): Promise<string> {
 }
 
 /**
- * Waits until the asker has joined, restarts the phone and waits until the restarted
- * phone lists the album (and, for an encrypted album, has saved its keys).
+ * An encrypted ask joins in the same session: waits (no restart) until the member's saved
+ * folder record for the album has its keys.
  */
-async function acceptedAndRestarted(options: AcceptedOptions): Promise<Member> {
-  /**
-   * An encrypted ask is accepted with its keyring before the phone restarts to read the keys;
-   * a plain one leaves the ask list once it has joined.
-   */
+async function joinedWithKeys(options: AcceptedOptions): Promise<Member> {
+  let folderId = "";
+  await until(
+    async () => {
+      const folder = (await options.member.store.folders()).folders.find(
+        (f) => f.shareKey === options.shareKey,
+      );
+      folderId = folder?.id ?? "";
+      return (
+        folderId !== "" && savedFolder(options.member.deps, { folderId })?.albumKeys !== undefined
+      );
+    },
+    { ms: 10_000 },
+  );
+  expect(folderId).not.toBe("");
+  return { store: options.member.store, deps: options.member.deps };
+}
+
+/**
+ * Waits until the asker has joined, restarts the phone and waits until the restarted
+ * phone lists the album.
+ */
+async function joinedAndRestarted(options: AcceptedOptions): Promise<Member> {
   const joined = await until(() =>
-    options.encrypted
-      ? savedAsks(options.member.deps).some(
-          (a) => a.status === "accepted" && a.keyring !== undefined,
-        )
-      : readState(options.member.deps).folders.some(
-          (f) => f.shareKey === options.shareKey && !f.pending,
-        ),
+    readState(options.member.deps).folders.some(
+      (f) => f.shareKey === options.shareKey && !f.pending,
+    ),
   );
   expect(joined).toBe(true);
 
@@ -272,6 +286,11 @@ async function acceptedAndRestarted(options: AcceptedOptions): Promise<Member> {
   );
   expect(folderId).not.toBe("");
   return { store, deps };
+}
+
+/** Waits until the asker has joined and returns the phone that can read the album. */
+function acceptedAndRestarted(options: AcceptedOptions): Promise<Member> {
+  return options.encrypted ? joinedWithKeys(options) : joinedAndRestarted(options);
 }
 
 async function closeAll(...stores: Store[]): Promise<void> {

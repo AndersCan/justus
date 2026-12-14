@@ -66,7 +66,7 @@ interface OlaAcceptedOptions {
   ola: Store;
 }
 
-interface RestartedPhone {
+interface JoinedPhone {
   ola: Store;
   olaDeps: PhoneDeps;
 }
@@ -188,32 +188,21 @@ async function olaAsks(options: OlaAskOptions): Promise<void> {
   expect(asked[0]).toBeNull();
 }
 
-/**
- * Waits until Ola's ask is saved as accepted with a keyring key, then restarts her
- * phone and waits until the restarted phone has saved the album keys.
- */
-async function olaAcceptedAndRestarted(options: OlaAcceptedOptions): Promise<RestartedPhone> {
-  const accepted = await until(
-    () =>
-      savedAsks(options.olaDeps).some(
-        (ask) => ask.status === "accepted" && ask.keyring !== undefined,
-      ),
-    { ms: 8_000 },
-  );
-  expect(accepted).toBe(true);
-
-  await options.ola.close();
-  const olaDeps = restarted(options.olaDeps);
-  const ola = createPhotoStore(olaDeps);
-  await ola.ready();
-
-  await until(
+/** Waits (≤10 s) until Ola's saved folder record for the album has `albumKeys`; no restart. */
+async function olaJoined(options: OlaAcceptedOptions): Promise<JoinedPhone> {
+  const joined = await until(
     async () =>
-      (await olaRecord({ ola, olaDeps, shareKey: options.session.shareKey }))?.albumKeys !==
-      undefined,
-    { ms: 8_000 },
+      (
+        await olaRecord({
+          ola: options.ola,
+          olaDeps: options.olaDeps,
+          shareKey: options.session.shareKey,
+        })
+      )?.albumKeys !== undefined,
+    { ms: 10_000 },
   );
-  return { ola, olaDeps };
+  expect(joined).toBe(true);
+  return { ola: options.ola, olaDeps: options.olaDeps };
 }
 
 /** Ola's saved record for the album, found through her folder list. */
@@ -247,9 +236,10 @@ describe("keyed album let in through the keyring", () => {
       });
       expect(entryWritten).toBe(true);
 
+      await olaJoined({ session, olaDeps, ola });
       const drive = await keyringDrive(session);
-      const savedKeyring = savedAsks(olaDeps).find((ask) => ask.keyring !== undefined)?.keyring;
-      expect(savedKeyring).toBe(drive.key);
+      const record = await olaRecord({ ola, olaDeps, shareKey: session.shareKey });
+      expect(record?.keyring).toBe(drive.key);
     } finally {
       await closeAll(session.anna, ola);
     }
@@ -260,25 +250,19 @@ describe("keyed album let in through the keyring", () => {
     const olaDeps = phoneDeps(session.hub, { deviceName: "Ola" });
     const ola = createPhotoStore(olaDeps);
     await ola.ready();
-    let restartedOla: Store | undefined;
     try {
       await olaAsks({ session, olaDeps, ola });
       await letInFirstAsk(session);
 
-      const phone = await olaAcceptedAndRestarted({ session, olaDeps, ola });
-      restartedOla = phone.ola;
-      const record = await olaRecord({
-        ola: phone.ola,
-        olaDeps: phone.olaDeps,
-        shareKey: session.shareKey,
-      });
+      await olaJoined({ session, olaDeps, ola });
+      const record = await olaRecord({ ola, olaDeps, shareKey: session.shareKey });
       const drive = await keyringDrive(session);
       expect({ albumKeys: record?.albumKeys, keyring: record?.keyring }).toEqual({
         albumKeys: [KEY_1],
         keyring: drive.key,
       });
     } finally {
-      await closeAll(session.anna, restartedOla ?? ola);
+      await closeAll(session.anna, ola);
     }
   }, 30_000);
 
@@ -287,37 +271,62 @@ describe("keyed album let in through the keyring", () => {
     const olaDeps = phoneDeps(session.hub, { deviceName: "Ola" });
     const ola = createPhotoStore(olaDeps);
     await ola.ready();
-    let restartedOla: Store | undefined;
     try {
       await olaAsks({ session, olaDeps, ola });
       await letInFirstAsk(session);
-      const phone = await olaAcceptedAndRestarted({ session, olaDeps, ola });
-      restartedOla = phone.ola;
+      await olaJoined({ session, olaDeps, ola });
 
       const keyring = await keyringDrive(session);
-      const xwingKey = (await phone.olaDeps.drives.xwingPublicKey())[1];
+      const xwingKey = (await olaDeps.drives.xwingPublicKey())[1];
       const written = await writeKeyEntry(
         { keyring, drives: session.annaDeps.drives },
-        { identity: identityOf(phone.ola), xwingKey, keys: [KEY_2, KEY_1] },
+        { identity: identityOf(ola), xwingKey, keys: [KEY_2, KEY_1] },
       );
       expect(written[0]).toBeNull();
 
       const followed = await until(
         async () =>
           JSON.stringify(
-            (
-              await olaRecord({
-                ola: phone.ola,
-                olaDeps: phone.olaDeps,
-                shareKey: session.shareKey,
-              })
-            )?.albumKeys,
+            (await olaRecord({ ola, olaDeps, shareKey: session.shareKey }))?.albumKeys,
           ) === JSON.stringify([KEY_2, KEY_1]),
         { ms: 5_000 },
       );
       expect(followed).toBe(true);
     } finally {
-      await closeAll(session.anna, restartedOla ?? ola);
+      await closeAll(session.anna, ola);
+    }
+  }, 30_000);
+
+  it("Ola's ask drive holds nothing until she has the album key", async () => {
+    const session = await anAlbum([KEY_1]);
+    const olaDeps = phoneDeps(session.hub, { deviceName: "Ola" });
+    const ola = createPhotoStore(olaDeps);
+    await ola.ready();
+    try {
+      await olaAsks({ session, olaDeps, ola });
+
+      const askKey = await olaDeps.drives.keyOf(`ask/${session.code}`);
+      const [openError, askDrive] = await session.annaDeps.drives.open(askKey, {
+        timeoutMs: 2_000,
+      });
+      expect(openError).toBeNull();
+      const entries: string[] = [];
+      for await (const entry of required(askDrive, { what: "Ola's ask drive" }).list("/")) {
+        entries.push(entry.path);
+      }
+      expect(entries).toEqual([]);
+      expect(required(askDrive, { what: "Ola's ask drive" }).stats().length).toBe(0);
+      await session.annaDeps.drives.release(required(askDrive, { what: "Ola's ask drive" }));
+
+      await letInFirstAsk(session);
+      await olaJoined({ session, olaDeps, ola });
+
+      const own = await olaDeps.drives.openOwn(`ask/${session.code}`, {
+        albumKey: Buffer.from(KEY_1.key, "hex"),
+      });
+      expect(await own.readSmall("/device.json", 64 * 1024)).toBeDefined();
+    } finally {
+      await closeAll(session.anna, ola);
     }
   }, 30_000);
 

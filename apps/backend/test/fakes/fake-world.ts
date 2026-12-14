@@ -498,6 +498,17 @@ export function createFakeDriveStore(deps: FakeDriveStoreDeps): DriveStore {
     if (closed) throw new Error("store is closed");
   }
 
+  /** This node's own drive in `namespace`: its key, created with its replica on first use, without opening it. */
+  function ownDriveKey(namespace: string): { key: string; replica: Replica | undefined } {
+    let key = node.ownKeys.get(namespace);
+    if (!key) {
+      key = sha256Hex(`key:${node.id}:${namespace}`);
+      node.ownKeys.set(namespace, key);
+      node.replicas.set(key, emptyReplica({ key, writable: true }));
+    }
+    return { key, replica: node.replicas.get(key) };
+  }
+
   /** An error when the drive is open with a different album key (as the adapter reports it). */
   interface KeyMismatchOptions {
     key: string;
@@ -539,17 +550,15 @@ export function createFakeDriveStore(deps: FakeDriveStoreDeps): DriveStore {
       assertOpen();
     },
     discoveryKeyOf: (key) => sha256Hex(`disc:${key}`),
+    keyOf(namespace: string): Promise<string> {
+      if (closed) return Promise.reject(new Error("store is closed"));
+      return Promise.resolve(ownDriveKey(namespace).key);
+    },
     openOwn(namespace = "", options?: FakeOpenOwnOptions): Promise<Drive> {
       if (closed) return Promise.reject(new Error("store is closed"));
       const keyError = albumKeyError(options?.albumKey);
       if (keyError) return Promise.reject(keyError);
-      let key = node.ownKeys.get(namespace);
-      if (!key) {
-        key = sha256Hex(`key:${node.id}:${namespace}`);
-        node.ownKeys.set(namespace, key);
-        node.replicas.set(key, emptyReplica({ key, writable: true }));
-      }
-      const replica = node.replicas.get(key);
+      const { key, replica } = ownDriveKey(namespace);
       if (!replica) return Promise.reject(new Error("own drive missing"));
       const albumKey = options?.albumKey && Buffer.from(options.albumKey).toString("hex");
       const mismatch = keyMismatch({ key, albumKey });

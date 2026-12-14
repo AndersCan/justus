@@ -1169,8 +1169,12 @@ export const scenarios: Scenario[] = [
         (l) => l.length === 1,
         "the friend gets the photo",
       );
-      const after = await friend.store.folders();
-      t.eq(after.offers, [], "the invite is gone");
+      // The invite is dropped just after the join finishes, so it may still show for a moment.
+      const after = await eventually(
+        () => friend.store.folders(),
+        (f) => f.offers.length === 0,
+        "the invite is gone",
+      );
       t.eq(after.asks, [], "no ask is left");
     },
   },
