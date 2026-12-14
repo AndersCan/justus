@@ -34,8 +34,34 @@ export type ViewersFile = {
   >;
 };
 
-/** An old drive of the album that stays a read source after a move. */
-export type EarlierEntry = { key: string; name: string; keptVersion?: number };
+/** An album key: `id` names the key (16 lowercase hex chars), `key` is the 32-byte key (64 lowercase hex chars). */
+export type AlbumKey = { id: string; key: string };
+
+/** At most this many album keys are kept on an album record. */
+export const MAX_ALBUM_KEYS = 10;
+
+/** The album keys of a record, newest first. Non-arrays list none; entries with a bad id or key are dropped,
+ * repeats (by id) keep the first, and at most {@link MAX_ALBUM_KEYS} are kept. */
+export function parseAlbumKeys(raw: unknown): AlbumKey[] {
+  if (!Array.isArray(raw)) return [];
+  const out: AlbumKey[] = [];
+  const seen = new Set<string>();
+  for (const entry of raw) {
+    if (!isTextJSON(entry)) continue;
+    if (typeof entry.id !== "string" || !/^[0-9a-f]{16}$/i.test(entry.id)) continue;
+    if (typeof entry.key !== "string" || !/^[0-9a-f]{64}$/i.test(entry.key)) continue;
+    const id = entry.id.toLowerCase();
+    if (seen.has(id)) continue;
+    seen.add(id);
+    out.push({ id, key: entry.key.toLowerCase() });
+    if (out.length === MAX_ALBUM_KEYS) break;
+  }
+  return out;
+}
+
+/** An old drive of the album that stays a read source after a move. `keyId` is the album key id its drive
+ * was opened with; missing means the drive is unencrypted. */
+export type EarlierEntry = { key: string; name: string; keptVersion?: number; keyId?: string };
 
 /** `/earlier.json` on an album's drive: the drives the album moved away from. */
 export type EarlierFile = { version: 1; earlier: EarlierEntry[] };
@@ -185,10 +211,15 @@ export function parseEarlier(text: string | null, onUnsupported?: () => void): E
         raw.keptVersion >= 0
           ? raw.keptVersion
           : undefined;
+      const keyId =
+        typeof raw.keyId === "string" && /^[0-9a-f]{16}$/i.test(raw.keyId)
+          ? raw.keyId.toLowerCase()
+          : undefined;
       out.push({
         key,
         name: peerName(raw.name, "Unknown device"),
         ...(keptVersion === undefined ? {} : { keptVersion }),
+        ...(keyId === undefined ? {} : { keyId }),
       });
     }
     return out;

@@ -149,7 +149,9 @@ import {
   parseSealedAsk,
   validLinkEnd,
   isLinkOffWhy,
+  type AlbumKey,
   type EarlierEntry,
+  parseAlbumKeys,
   type LinkTime,
   type RegistryFile,
   type ViewersFile,
@@ -386,6 +388,29 @@ const MAX_KEPT_DRIVES = 200;
 /** A link lasts at most 7 days; the slack covers clocks that differ. */
 const MAX_LINK_MS = 7 * 24 * 60 * 60_000 + CLOCK_SLACK_MS;
 
+/** Which album key a drive is opened with (see `albumKeyOf`). */
+interface AlbumKeyPick {
+  keyId?: string;
+  earlier?: boolean;
+}
+
+/** Options for opening a drive with a key (see `openDriveWithTopic`). */
+interface OpenWithTopicOptions {
+  server?: boolean;
+  albumKey?: Uint8Array;
+}
+
+/** Options for opening this device's own drive (see `openSelfDrive`). */
+interface SelfDriveOptions {
+  albumKey?: Uint8Array;
+}
+
+interface MemberDriveTarget {
+  key: string;
+  name?: string;
+  albumKey: Uint8Array | undefined;
+}
+
 /**
  * One folder this device holds. `id` is a stable local id (across sessions);
  * `shareKey` is the creator drive's key (hex), `driveKey` is the drive THIS
@@ -395,6 +420,8 @@ type FolderRecord = {
   id: string;
   name: string;
   role: Role;
+  /** The album's keys, newest first (at most 10). Missing for a plain album. */
+  albumKeys?: AlbumKey[];
   /** True while this device's writer enrollment awaits the creator's approval
    * (a requested join). The device can still read by share key regardless. */
   pending?: boolean;
@@ -940,6 +967,8 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
   /** Self drives opened by namespace; Hyperdrive takes its core exclusively,
    * so a second open of the same namespace would wait on the first. */
   const selfDrives = new Map<string, Promise<Drive>>();
+  /** The album key (hex, or undefined) each cached self drive was opened with. */
+  const selfDriveKeys = new Map<string, string | undefined>();
   /** Albums whose Admin drive this phone kept with only the delete note, until their gone record is written. */
   const keptDeleteNotes = new Set<string>();
   /** Which identity drive each request in a peer's outbox came from, and which
@@ -1189,6 +1218,8 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       if (keys.length > 0) out.unreadDrives = keys;
     }
     if (typeof f.rotatedAt === "number") out.rotatedAt = f.rotatedAt;
+    const albumKeys = parseAlbumKeys(f.albumKeys);
+    if (albumKeys.length > 0) out.albumKeys = albumKeys;
     if (Array.isArray(f.earlier)) {
       const earlier: EarlierEntry[] = [];
       for (const e of f.earlier as unknown[]) {
@@ -1200,6 +1231,9 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
             Number.isInteger(e.keptVersion) &&
             e.keptVersion >= 0
               ? { keptVersion: e.keptVersion }
+              : {}),
+            ...(typeof e.keyId === "string" && /^[0-9a-f]{16}$/i.test(e.keyId)
+              ? { keyId: e.keyId.toLowerCase() }
               : {}),
           });
         }
@@ -1529,13 +1563,13 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
         if (rt.memberDrives.has(key) && !rt.keptAt.has(key)) continue;
         const open = viewerDeviceDrives.get(key);
         if (open) sources.push({ memberKey: key, drive: open.drive });
-        else openViewerDevice(key);
+        else openViewerDevice(rt, key);
       }
       for (const entry of Object.values(rt.record.movingUnknown ?? {})) {
         if (entry.role !== "reader" || rt.memberDrives.has(entry.key)) continue;
         const open = viewerDeviceDrives.get(entry.key);
         if (open) sources.push({ memberKey: entry.key, drive: open.drive });
-        else openViewerDevice(entry.key);
+        else openViewerDevice(rt, entry.key);
       }
       learned =
         (await learnDevices(presence, {
@@ -1879,12 +1913,51 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     });
   }
 
+  /** The key a drive of this album opens with: the newest for its current drives; for an earlier drive, the
+   * key its entry names, and none when it names none (it was never encrypted). Undefined for a plain album
+   * or a key this phone does not hold. */
+  function albumKeyOf(record: FolderRecord, pick: AlbumKeyPick = {}): Uint8Array | undefined {
+    if (pick.earlier) {
+      if (!pick.keyId) return undefined;
+      const held = (record.albumKeys ?? []).find((k) => k.id === pick.keyId);
+      if (!held) {
+        log("albumKey.missing", { folder: short(record.id), keyId: pick.keyId });
+        return undefined;
+      }
+      return Buffer.from(held.key, "hex");
+    }
+    const newest = record.albumKeys?.[0];
+    return newest ? Buffer.from(newest.key, "hex") : undefined;
+  }
+
+  /** True when the phone can open an earlier drive: it is unencrypted (no keyId) or the phone holds its album key. */
+  function holdsEarlierKey(record: FolderRecord, keyId: string | undefined): boolean {
+    return keyId === undefined || (record.albumKeys ?? []).some((k) => k.id === keyId);
+  }
+
+  /** False when the drive is an earlier drive whose album key this phone does not hold. */
+  function holdsDriveKey(record: FolderRecord, driveKey: string): boolean {
+    const entry = record.earlier?.find((e) => e.key === driveKey);
+    return holdsEarlierKey(record, entry?.keyId);
+  }
+
+  /** The album key a member drive opens with: the one its earlier entry names when it is an earlier drive, else the newest. */
+  function driveAlbumKey(record: FolderRecord, driveKey: string): Uint8Array | undefined {
+    const entry = record.earlier?.find((e) => e.key === driveKey);
+    if (entry) return albumKeyOf(record, { keyId: entry.keyId, earlier: true });
+    return albumKeyOf(record);
+  }
+
   /** Opens a drive by key, joining its swarm topic first so peers serve its
    * blocks (a remote `drive.ready()` otherwise waits forever). */
-  async function openDriveWithTopic(keyHex: string, opts?: { server?: boolean }): Promise<Drive> {
+  async function openDriveWithTopic(
+    keyHex: string,
+    options: OpenWithTopicOptions = {},
+  ): Promise<Drive> {
     const [openErr, drive] = await openWithTopic(joinPorts, {
       key: keyHex,
-      server: opts?.server !== false,
+      server: options.server !== false,
+      albumKey: options.albumKey,
     });
     if (openErr) throw openErr;
     return drive;
@@ -1979,32 +2052,61 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
    * album, on its own namespace, so the same share key always reopens the
    * same drive and a photo added here never shows up in another album. It is
    * served on its own topic so the Admin and members can open it by key. */
-  function openSelfDrive(shareKey: string, selfNs?: string): Promise<Drive> {
-    return openSelfDriveIn(selfNs ?? `member/${shareKey}`);
+  function openSelfDrive(
+    shareKey: string,
+    options: SelfDriveOptions & { selfNs?: string } = {},
+  ): Promise<Drive> {
+    return openSelfDriveIn(options.selfNs ?? `member/${shareKey}`, { albumKey: options.albumKey });
   }
 
-  function openSelfDriveIn(ns: string): Promise<Drive> {
+  function openSelfDriveIn(ns: string, options: SelfDriveOptions = {}): Promise<Drive> {
+    const albumKeyHex = options.albumKey
+      ? Buffer.from(options.albumKey).toString("hex")
+      : undefined;
     let opening = selfDrives.get(ns);
+    if (opening && selfDriveKeys.get(ns) !== albumKeyHex) {
+      return Promise.reject(new Error("own drive is open with another album key"));
+    }
     if (!opening) {
       opening = (async () => {
-        const drive = await deps.drives.openOwn(ns);
+        const drive = await deps.drives.openOwn(ns, { albumKey: options.albumKey });
         // Presence reads the swarm key from here, and it changes every boot.
         await drive.put(DRIVE_PATH_DEVICE, await deviceJson(state.name, drive.key));
         joinTopic(topicOf(drive));
         rediscover(topicOf(drive), drive);
         return drive;
       })();
-      opening.catch(() => selfDrives.delete(ns));
+      opening.catch(() => {
+        selfDrives.delete(ns);
+        selfDriveKeys.delete(ns);
+      });
       selfDrives.set(ns, opening);
+      selfDriveKeys.set(ns, albumKeyHex);
     }
     return opening;
   }
 
   async function loadMemberDrive(rt: FolderRuntime, keyHex: string, name?: string) {
+    if (!holdsDriveKey(rt.record, keyHex)) return;
+    await openMemberDrive(rt, { key: keyHex, name, albumKey: driveAlbumKey(rt.record, keyHex) });
+  }
+
+  /** Opens an earlier drive of the album with the key its entry names. */
+  async function loadEarlierDrive(rt: FolderRuntime, entry: EarlierEntry) {
+    if (!holdsEarlierKey(rt.record, entry.keyId)) return;
+    await openMemberDrive(rt, {
+      key: entry.key,
+      name: entry.name,
+      albumKey: albumKeyOf(rt.record, { keyId: entry.keyId, earlier: true }),
+    });
+  }
+
+  async function openMemberDrive(rt: FolderRuntime, target: MemberDriveTarget) {
+    const { key: keyHex, name, albumKey } = target;
     if (rt.memberDrives.has(keyHex)) return;
     if (keyHex === selfKeyOf(rt)) return;
     try {
-      const drive = await openDriveWithTopic(keyHex, { server: false });
+      const drive = await openDriveWithTopic(keyHex, { server: false, albumKey });
       if (rt.memberDrives.has(keyHex)) {
         await deps.drives.release(drive);
         return;
@@ -2021,8 +2123,12 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
   /** Opens a Viewer's drive as it was at `version`, so what they added after
    * they became a Viewer is never read. A copy never changes: no watcher. */
   async function openKeptDrive(rt: FolderRuntime, keyHex: string, version: number, name: string) {
+    if (!holdsDriveKey(rt.record, keyHex)) return;
     network.join(deps.drives.discoveryKeyOf(keyHex), { server: false });
-    const [openErr, drive] = await deps.drives.openAt(keyHex, version, { timeoutMs: 10_000 });
+    const [openErr, drive] = await deps.drives.openAt(keyHex, version, {
+      timeoutMs: 10_000,
+      albumKey: driveAlbumKey(rt.record, keyHex),
+    });
     if (openErr) {
       log("error", {
         where: "openKeptDrive",
@@ -2837,6 +2943,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     leaveTopic(hex(topicOf(self)));
     leaveTopic(hex(topicOf(album)));
     selfDrives.delete(selfNs);
+    selfDriveKeys.delete(selfNs);
     try {
       await deps.drives.release(self);
     } catch (e) {
@@ -2871,6 +2978,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       keys.add(rt.selfDrive.key);
       leaveTopic(hex(topicOf(rt.selfDrive)));
       selfDrives.delete(rt.record.selfNs ?? `member/${rt.record.shareKey}`);
+      selfDriveKeys.delete(rt.record.selfNs ?? `member/${rt.record.shareKey}`);
       const [error] = await rt.folderDrive
         .keepOnly(DRIVE_PATH_DELETED)
         .catch((e): [Error, null] => [e instanceof Error ? e : new Error(errText(e)), null]);
@@ -2886,6 +2994,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
         leaveTopic(hex(topicOf(drive)));
       }
       selfDrives.delete(rt.record.selfNs ?? `member/${rt.record.shareKey}`);
+      selfDriveKeys.delete(rt.record.selfNs ?? `member/${rt.record.shareKey}`);
     } else if (
       rt.record.role === "creator" &&
       keep === "deleteNote" &&
@@ -4774,9 +4883,12 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
 
   /** Opens a Viewer's drive to read its `/device.json` only. Not awaited by
    * presence; a failed open is forgotten so the next refresh retries. */
-  function openViewerDevice(keyHex: string) {
+  function openViewerDevice(rt: FolderRuntime, keyHex: string) {
     if (viewerDevices.has(keyHex) || closed) return;
-    const opening = openDriveWithTopic(keyHex, { server: false }).then((drive) => {
+    const opening = openDriveWithTopic(keyHex, {
+      server: false,
+      albumKey: driveAlbumKey(rt.record, keyHex),
+    }).then((drive) => {
       if (closed) {
         void deps.drives.release(drive).catch(() => {});
         return;
@@ -5059,7 +5171,10 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       const handedOn = isCreator && (record.adminChain?.length ?? 0) > 1;
       let handedDrive: Drive | undefined;
       if (handedOn) {
-        handedDrive = await openSelfDrive(record.shareKey, record.selfNs);
+        handedDrive = await openSelfDrive(record.shareKey, {
+          selfNs: record.selfNs,
+          albumKey: albumKeyOf(record),
+        });
         if (handedDrive.key !== record.adminChain?.at(-1)) {
           log("error", { where: "admin.mismatch", folder: short(record.id) });
           isCreator = false;
@@ -5080,6 +5195,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
         } else {
           const [openErr, opened] = await deps.drives.open(record.shareKey, {
             timeoutMs: deps.driveOpenTimeoutMs ?? 45_000,
+            albumKey: albumKeyOf(record),
           });
           if (openErr) throw openErr;
           fd = opened;
@@ -5093,9 +5209,15 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       } else {
         fd = await openDriveWithTopic(record.adminChain?.at(-1) ?? record.shareKey, {
           server: false,
+          albumKey: albumKeyOf(record),
         });
       }
-      const selfDrive = isCreator ? fd : await openSelfDrive(record.shareKey, record.selfNs);
+      const selfDrive = isCreator
+        ? fd
+        : await openSelfDrive(record.shareKey, {
+            selfNs: record.selfNs,
+            albumKey: albumKeyOf(record),
+          });
       const selfKey = selfDrive.key;
       // Started before the slower reads below: a follow cut short by a restart finishes here.
       if (!isCreator && record.unreadDrives) {
@@ -5238,7 +5360,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       }
       if (gone.kind === "waitingForAdminToSeeYouLeft") {
         try {
-          const self = await openSelfDrive(gone.shareKey, gone.selfNs);
+          const self = await openSelfDrive(gone.shareKey, { selfNs: gone.selfNs });
           const album = await openDriveWithTopic(gone.shareKey, { server: false });
           const actor = albumLifecycleMachine.create({
             port: {
@@ -6193,7 +6315,9 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     const isViewer = !registry.members[key] && Boolean(rt.viewers[key]);
     if (!registry.members[key] && !isViewer)
       return err(PhotoError.HANDOVER_REFUSED, "Only someone who can add photos can take over");
-    const drive = rt.memberDrives.get(key) ?? (await openDriveWithTopic(key, { server: false }));
+    const drive =
+      rt.memberDrives.get(key) ??
+      (await openDriveWithTopic(key, { server: false, albumKey: driveAlbumKey(rt.record, key) }));
     await Promise.race([drive.update().catch(() => undefined), sleep(2_000)]);
     const device = verifiedDeviceIdentity(
       (await readText(drive, DRIVE_PATH_DEVICE, { timeout: 5_000 })) ?? "",
@@ -6306,7 +6430,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     for (const entry of parseEarlier(await readText(rt.folderDrive, DRIVE_PATH_EARLIER))) {
       if (entry.keptVersion !== undefined) continue;
       // Open it here if this phone has not yet: a listed drive with no version would let the receiver say ready on a behind copy.
-      await loadMemberDrive(rt, entry.key, entry.name);
+      await loadEarlierDrive(rt, entry);
       const held = rt.memberDrives.get(entry.key);
       if (held) earlier[entry.key] = held.version();
     }
@@ -6367,8 +6491,13 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       for (const e of parseEarlier(await readText(rt.folderDrive, DRIVE_PATH_EARLIER))) {
         if (e.keptVersion !== undefined) continue;
         if (successorOf(rt, listed.members, e) && !pastAdmins.includes(e.key)) continue;
+        if (!holdsEarlierKey(rt.record, e.keyId)) continue;
         const past =
-          rt.memberDrives.get(e.key) ?? (await openDriveWithTopic(e.key, { server: false }));
+          rt.memberDrives.get(e.key) ??
+          (await openDriveWithTopic(e.key, {
+            server: false,
+            albumKey: albumKeyOf(rt.record, { keyId: e.keyId, earlier: true }),
+          }));
         const wanted = message.earlier?.[e.key];
         // The sender sent versions but none for this drive: it has no version to match, so wait.
         if (
@@ -6499,7 +6628,13 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
             const known = rt.memberDrives.get(key);
             if (known) return [null, known];
             try {
-              return [null, await openDriveWithTopic(key, { server: false })];
+              return [
+                null,
+                await openDriveWithTopic(key, {
+                  server: false,
+                  albumKey: driveAlbumKey(rt.record, key),
+                }),
+              ];
             } catch (e) {
               return [e instanceof Error ? e : new Error(errText(e)), null];
             }
@@ -6574,7 +6709,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     const kept = parseEarlier(await readText(rt.selfDrive, DRIVE_PATH_EARLIER));
     const left = kept.find((e) => e.key === earlier.key);
     // Her drive is read before the swap, so no gallery pass runs without her photos.
-    if (left) await loadMemberDrive(rt, left.key, left.name);
+    if (left) await loadEarlierDrive(rt, left);
     rt.folderDrive = rt.selfDrive;
     patchRecord(rt, {
       earlier: kept.length > 0 ? kept : undefined,
@@ -7235,8 +7370,14 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
         // Runtime was dropped (e.g. after a restart re-setup): rebuild it from
         // the persisted record so the device's own view stays consistent.
         try {
-          const fd = await openDriveWithTopic(key, { server: false });
-          const selfDrive = await openSelfDrive(key, existing.selfNs);
+          const fd = await openDriveWithTopic(key, {
+            server: false,
+            albumKey: albumKeyOf(existing),
+          });
+          const selfDrive = await openSelfDrive(key, {
+            selfNs: existing.selfNs,
+            albumKey: albumKeyOf(existing),
+          });
           const selfKey = selfDrive.key;
           const enrolled = isEnrolled(await readRegistryIn(fd), selfKey);
           const role: Role = enrolled ? "member" : "reader";
@@ -7328,7 +7469,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
 
     // The drive this device will add photos to in this album, and the key the
     // Admin enrolls (#195).
-    const selfDrive = await openSelfDrive(key, via?.selfNs);
+    const selfDrive = await openSelfDrive(key, { selfNs: via?.selfNs });
     // A note from an earlier membership must not drop this one.
     await clearLeftNote(selfDrive, { log });
     for (const waiting of state.gone.filter(
@@ -8183,7 +8324,9 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       const registry = await readRegistryIn(rt.folderDrive);
       if (!registry.members[key] && !rt.viewers[key])
         return err(PhotoError.NOT_FOUND, "No such Collaborator");
-      const drive = rt.memberDrives.get(key) ?? (await openDriveWithTopic(key, { server: false }));
+      const drive =
+        rt.memberDrives.get(key) ??
+        (await openDriveWithTopic(key, { server: false, albumKey: driveAlbumKey(rt.record, key) }));
       // Pick up what the person has added that has reached this phone.
       await Promise.race([
         drive.update().catch(() => undefined),

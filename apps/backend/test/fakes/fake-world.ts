@@ -78,6 +78,8 @@ export type FakeHub = {
   signers: Map<string, { identityKey: string; secret: string }>;
   /** sealed id to the box key it was sealed for and its message. */
   sealed: Map<string, { pub: string; message: Uint8Array }>;
+  /** drive key to the album key (hex, or undefined for plain) its owner last opened it with. */
+  writerAlbumKeys: Map<string, string | undefined>;
 };
 
 /** The X-Wing pair for a fake node, from a seed derived from its id. Same id, same pair. */
@@ -108,7 +110,14 @@ function fakeSignature(secret: string, message: Uint8Array): string {
 }
 
 export function createFakeHub(options: FakeWorldOptions = {}): FakeHub {
-  return { nodes: new Set(), networks: new Set(), options, signers: new Map(), sealed: new Map() };
+  return {
+    nodes: new Set(),
+    networks: new Set(),
+    options,
+    signers: new Map(),
+    sealed: new Map(),
+    writerAlbumKeys: new Map(),
+  };
 }
 
 export function addFakeNode(hub: FakeHub): FakeNode {
@@ -124,6 +133,16 @@ export function addFakeNode(hub: FakeHub): FakeNode {
 
 export function connectedNodes(hub: FakeHub): FakeNode[] {
   return [...hub.nodes].filter((node) => node.connected);
+}
+
+interface OwnsDriveOptions {
+  node: FakeNode;
+  key: string;
+}
+
+/** True when the drive `key` is one of this node's own drives (the writer's phone). */
+function ownsDrive(options: OwnsDriveOptions): boolean {
+  return [...options.node.ownKeys.values()].includes(options.key);
 }
 
 function emptyReplica(options: { key: string; writable: boolean }): Replica {
@@ -535,6 +554,7 @@ export function createFakeDriveStore(deps: FakeDriveStoreDeps): DriveStore {
       const albumKey = options?.albumKey && Buffer.from(options.albumKey).toString("hex");
       const mismatch = keyMismatch({ key, albumKey });
       if (mismatch) return Promise.reject(mismatch);
+      hub.writerAlbumKeys.set(key, albumKey);
       return Promise.resolve(acquire({ replica, albumKey }));
     },
     async signAsIdentity(message): Promise<OpenResult<IdentitySignature>> {
@@ -629,6 +649,11 @@ export function createFakeDriveStore(deps: FakeDriveStoreDeps): DriveStore {
       }
       const mismatch = keyMismatch({ key, albumKey });
       if (mismatch) return [mismatch, null];
+      if (ownsDrive({ node, key })) {
+        hub.writerAlbumKeys.set(key, albumKey);
+      } else if (hub.writerAlbumKeys.has(key) && hub.writerAlbumKeys.get(key) !== albumKey) {
+        return [new Error("drive is encrypted with another album key"), null];
+      }
       return [null, acquire({ replica, albumKey })];
     },
     async openAt(key, version, options: FakeOpenOptions): Promise<OpenResult<Drive>> {
