@@ -2,9 +2,9 @@
  * Three phones: Ada makes two links and hands her album to Ben. His rows name her, and his card for
  * Cy's ask names the link as its row does; he ends it there.
  */
-// @ts-nocheck: the hub fixtures are untyped .mjs
+// @ts-nocheck: this spec is not yet type-checked against the typed hub fixtures
 import { askToJoin, copyInviteLink, createAlbum, setName, skipIntro, words } from "./steps";
-import { expect, test } from "../hub/fixtures.mjs";
+import { expect, test } from "../hub/fixtures.ts";
 import { copyText } from "../copy.js";
 
 const NAMES = ["Ada", "Ben", "Cy"];

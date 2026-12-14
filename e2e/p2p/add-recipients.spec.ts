@@ -3,9 +3,9 @@
  * say only her phone has them; after Ben joins one, that row says its photos go to 1 phone.
  * Run: pnpm test:e2e-p2p e2e/p2p/add-recipients.spec.ts
  */
-// @ts-nocheck: the hub fixtures are untyped .mjs
+// @ts-nocheck: this spec is not yet type-checked against the typed hub fixtures
 import { askToJoin, copyInviteLink, createAlbum, skipIntro, words } from "./steps";
-import { expect, test } from "../hub/fixtures.mjs";
+import { expect, test } from "../hub/fixtures.ts";
 import { pngOf, runColour } from "../add-photos.js";
 
 /** Ada picks a photo on Photos and gets the album sheet; returns the sheet and a row by album name. */

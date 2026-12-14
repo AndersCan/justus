@@ -5,10 +5,10 @@
  *
  *   pnpm test:e2e-p2p -g "who added"
  */
-// @ts-nocheck: the hub fixtures are untyped .mjs
+// @ts-nocheck: this spec is not yet type-checked against the typed hub fixtures
 import { copyText } from "../copy.js";
 import { pngOf, runColour } from "../add-photos.js";
-import { expect, test } from "../hub/fixtures.mjs";
+import { expect, test } from "../hub/fixtures.ts";
 import { askToJoin, copyInviteLink, createAlbum, setName, skipIntro, words } from "./steps";
 
 const ADA_FILE = "who-added-ada.png";

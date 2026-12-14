@@ -26,8 +26,8 @@ export default defineConfig({
   // printed). Stop the run at the first failure; there are no retries, so a failure is final.
   maxFailures: process.env.CI ? 1 : 0,
   reporter: "list",
-  globalSetup: resolve(here, "e2e/hub/global-setup.mjs"),
-  globalTeardown: resolve(here, "e2e/hub/global-teardown.mjs"),
+  globalSetup: resolve(here, "e2e/hub/global-setup.ts"),
+  globalTeardown: resolve(here, "e2e/hub/global-teardown.ts"),
   use: {
     trace: "retain-on-failure",
     // A stuck click or page load fails in seconds and names its step, instead of waiting

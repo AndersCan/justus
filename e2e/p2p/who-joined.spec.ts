@@ -1,9 +1,9 @@
 /**
  * Three real bare instances: Ben's phone is off while Ada lets Cy into the album; when it is back, Ben's album page says Cy joined in place of his own "You're now in" line until he taps Dismiss, and has Cy's photos. Kept in its own file so join-flow's first-run test finds the third phone untouched.
  */
-// @ts-nocheck: the hub fixtures are untyped .mjs
+// @ts-nocheck: this spec is not yet type-checked against the typed hub fixtures
 import { copyText } from "../copy.js";
-import { expect, test } from "../hub/fixtures.mjs";
+import { expect, test } from "../hub/fixtures.ts";
 import { pngOf, runColour } from "../add-photos.js";
 import {
   askToJoin,

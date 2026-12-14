@@ -1,3 +1,15 @@
+interface PhoneLog {
+  bound: Record<string, number>;
+  sent: Record<string, number>;
+  streams: Record<string, number>;
+}
+
+interface AddressReportOptions {
+  phones: Array<{ name: string; log: PhoneLog }>;
+  here: Set<string>;
+  since: number;
+}
+
 /**
  * Splits the addresses the test phones used into what the test network allows and what it does not.
  * @param {{ phones: Array<{ name: string, log: { bound: Record<string, number>, sent: Record<string, number>, streams: Record<string, number> } }>, here: Set<string>, since: number }} input
@@ -6,7 +18,8 @@
  *   `since`: only entries last used at or after it count (phones restarted by earlier specs leave old ports in other phones' logs).
  * @returns {string[]} one sentence per address outside the test network
  */
-export function addressReport({ phones, here, since }) {
+export function addressReport(options: AddressReportOptions): string[] {
+  const { phones, here, since } = options;
   const outside = [];
   for (const { name, log } of phones) {
     if (Object.keys(log.bound).length === 0) {
@@ -32,16 +45,23 @@ export function addressReport({ phones, here, since }) {
   return outside;
 }
 
-function hostOf(addr) {
+function hostOf(addr: string): string {
   return addr.slice(0, addr.lastIndexOf(":"));
 }
 
-function portOf(addr) {
+function portOf(addr: string): string {
   return addr.slice(addr.lastIndexOf(":") + 1);
 }
 
+interface BoundByOptions {
+  bound: Record<string, number>;
+  addr: string;
+  here: Set<string>;
+}
+
 /** True when `addr` is a port another phone bound, on this machine. */
-function boundBy({ bound, addr, here }) {
+function boundBy(options: BoundByOptions): boolean {
+  const { bound, addr, here } = options;
   const host = hostOf(addr);
   if (!here.has(host) && !host.startsWith("127.")) return false;
   return Object.keys(bound).some((b) => portOf(b) === portOf(addr));

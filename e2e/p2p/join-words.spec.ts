@@ -4,8 +4,8 @@
  *
  *   pnpm test:e2e-p2p -g "reads Ada's name while waiting"
  */
-// @ts-nocheck: the hub fixtures are untyped .mjs
-import { expect, test } from "../hub/fixtures.mjs";
+// @ts-nocheck: this spec is not yet type-checked against the typed hub fixtures
+import { expect, test } from "../hub/fixtures.ts";
 import {
   askToJoin,
   copyInviteLink,

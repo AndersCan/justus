@@ -3,9 +3,9 @@
  * order, and Ben's album says they are new. The second test: Ben's photo holds still as 60 land.
  *   pnpm test:e2e-p2p e2e/p2p/batch-order.spec.ts
  */
-// @ts-nocheck: the hub fixtures are untyped .mjs
+// @ts-nocheck: this spec is not yet type-checked against the typed hub fixtures
 import { copyText } from "../copy.js";
-import { expect, test } from "../hub/fixtures.mjs";
+import { expect, test } from "../hub/fixtures.ts";
 import { pngOf, runColour } from "../add-photos.js";
 import { askToJoin, copyInviteLink, createAlbum, setName, skipIntro, words } from "./steps";
 

@@ -12,9 +12,17 @@
  */
 
 import { test as base, expect } from "@playwright/test";
-import { loadRegistry, resolveInstance } from "./registry-reader.mjs";
+import type { BrowserContext, Page } from "@playwright/test";
+import { loadRegistry, resolveInstance } from "./registry-reader.ts";
+import type { HubInstance, Registry } from "./registry-reader.ts";
 
-export const test = base.extend({
+interface HubFixtures {
+  hubRegistry: Registry;
+  instances: HubInstance[];
+  instancePages: Page[];
+}
+
+export const test = base.extend<HubFixtures>({
   /** Parsed + validated hub registry (dht + instances). Loaded per test. */
   // eslint-disable-next-line no-empty-pattern — Playwright passes the (unused) fixture context first.
   hubRegistry: async ({}, use) => {
@@ -32,10 +40,8 @@ export const test = base.extend({
    * across tests. Use for cross-instance / p2p sync assertions.
    */
   instancePages: async ({ browser, hubRegistry }, use, testInfo) => {
-    /** @type {import('@playwright/test').BrowserContext[]} */
-    const contexts = [];
-    /** @type {import('@playwright/test').Page[]} */
-    const pages = [];
+    const contexts: BrowserContext[] = [];
+    const pages: Page[] = [];
     try {
       for (const inst of hubRegistry.instances) {
         const ctx = await browser.newContext({ baseURL: inst.url });

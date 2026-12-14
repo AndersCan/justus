@@ -7,8 +7,8 @@
  *
  *   pnpm test:e2e-p2p -g "new from"
  */
-// @ts-nocheck: the hub fixtures are untyped .mjs
-import { expect, test } from "../hub/fixtures.mjs";
+// @ts-nocheck: this spec is not yet type-checked against the typed hub fixtures
+import { expect, test } from "../hub/fixtures.ts";
 import { pngOf, runColour } from "../add-photos.js";
 import { askToJoin, copyInviteLink, createAlbum, setName, skipIntro, words } from "./steps";
 

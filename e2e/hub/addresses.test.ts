@@ -1,9 +1,14 @@
-import { addressReport } from "./addresses.mjs";
+import { addressReport } from "./addresses.ts";
 import { describe, it, expect } from "vite-plus/test";
 
 const here = new Set(["127.0.0.1", "10.1.0.5"]);
 
-function report(ada, ben = { "0.0.0.0:6001": 150 }) {
+interface PhoneSource {
+  sent?: Record<string, number>;
+  streams?: Record<string, number>;
+}
+
+function report(ada: PhoneSource, ben: Record<string, number> = { "0.0.0.0:6001": 150 }) {
   return addressReport({
     since: 100,
     here,

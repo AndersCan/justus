@@ -1,18 +1,12 @@
 /**
- * Three phones, one story: Ada adds a photo and Ben joins and gets it. Cy asks to join and reaches Ada's phone, but is not let in.
- * Proves that Ada's photo reached Ben's phone and not Cy's, that every address a phone's peer network used is a phone of this
- * test network, and that no phone's page asked for anything outside its own phone.
- *
- *   pnpm test:e2e-p2p -g "no server"
- *
- * A new network dependency fails here: change `addresses.mjs` only with the owner's yes and the privacy page.
+ * Three phones: Ada's photo reaches Ben, not Cy, who asks to join, reaches Ada's phone, and is refused. Every peer address must be a test phone; no page reaches beyond its own. Run `pnpm test:e2e-p2p -g "no server"`. A new network dependency fails here: change `addresses.ts` only with the owner's yes and the privacy page.
  */
-// @ts-nocheck: the hub fixtures are untyped .mjs
+// @ts-nocheck: this spec is not yet type-checked against the typed hub fixtures
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { networkInterfaces } from "node:os";
 import { join } from "node:path";
-import { expect, test } from "../hub/fixtures.mjs";
-import { addressReport } from "../hub/addresses.mjs";
+import { expect, test } from "../hub/fixtures.ts";
+import { addressReport } from "../hub/addresses.ts";
 import { noisePng } from "../add-photos.js";
 import {
   askToJoin,

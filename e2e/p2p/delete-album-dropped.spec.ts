@@ -2,8 +2,8 @@
  * Two real bare instances: Ben's phone is off when Ada deletes the album, and her record lists him until his phone drops it.
  * A second test checks the Delete sheet right after Ben's connection closes.
  */
-// @ts-nocheck: the hub fixtures are untyped .mjs
-import { expect, test } from "../hub/fixtures.mjs";
+// @ts-nocheck: this spec is not yet type-checked against the typed hub fixtures
+import { expect, test } from "../hub/fixtures.ts";
 import {
   askToJoin,
   copyInviteLink,
