@@ -137,14 +137,80 @@ function unsafeRunGh(args: string[]): string {
   return execFileSync("gh", args, { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
 }
 
-function ghJson(args: string[]) {
-  return JSON.parse(unsafeRunGh(args));
+const READ_TRIES = 3;
+
+type GhRead = { ok: true; stdout: string } | { ok: false; error: unknown };
+
+interface ReadGhOptions {
+  args: string[];
+  tries: number;
+}
+
+interface SettleReadOptions extends ReadGhOptions {
+  result: GhRead;
+}
+
+/** Reads only: a retried POST could double up, so writes do not go through here. */
+function unsafeGhJson(args: string[]) {
+  return parseRead(unsafeReadGh({ args, tries: 1 }));
+}
+
+function parseRead(result: GhRead) {
+  return result.ok ? JSON.parse(result.stdout) : unsafeThrow(result.error);
+}
+
+function unsafeThrow(error: unknown): never {
+  throw error;
+}
+
+function unsafeReadGh(options: ReadGhOptions): GhRead {
+  return settleRead({ ...options, result: unsafeTryGh(options.args) });
+}
+
+function unsafeTryGh(args: string[]): GhRead {
+  try {
+    return { ok: true, stdout: unsafeRunGh(args) };
+  } catch (error: unknown) {
+    return { ok: false, error };
+  }
+}
+
+function settleRead(options: SettleReadOptions): GhRead {
+  return options.result.ok || !isTransient({ error: options.result.error, tries: options.tries })
+    ? options.result
+    : retryRead(options);
+}
+
+interface IsTransientOptions {
+  error: unknown;
+  tries: number;
+}
+
+function isTransient(options: IsTransientOptions): boolean {
+  return options.tries < READ_TRIES && /HTTP 5\d\d/.test(String(options.error));
+}
+
+function retryRead(options: ReadGhOptions): GhRead {
+  return pausedThen({
+    ms: 1000 * options.tries,
+    next: () => unsafeReadGh({ args: options.args, tries: options.tries + 1 }),
+  });
+}
+
+interface PausedThenOptions {
+  ms: number;
+  next: () => GhRead;
+}
+
+function pausedThen(options: PausedThenOptions): GhRead {
+  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, options.ms);
+  return options.next();
 }
 
 function repoName() {
   return (
     process.env.GITHUB_REPOSITORY ??
-    ghJson(["repo", "view", "--json", "nameWithOwner"]).nameWithOwner
+    unsafeGhJson(["repo", "view", "--json", "nameWithOwner"]).nameWithOwner
   );
 }
 
@@ -155,7 +221,7 @@ function summary(line: string) {
 
 function assemble(dir: string) {
   const repo = repoName();
-  const prs: PullRequest[] = ghJson([
+  const prs: PullRequest[] = unsafeGhJson([
     "pr",
     "list",
     "--repo",
@@ -171,14 +237,16 @@ function assemble(dir: string) {
     return `repos/${repo}/actions/workflows/site-pages.yml/runs?${query}`;
   }
   const runs: WorkflowRun[] = [
-    ...ghJson(["api", runsUrl("branch=main&status=success&per_page=10")]).workflow_runs,
+    ...unsafeGhJson(["api", runsUrl("branch=main&status=success&per_page=10")]).workflow_runs,
   ];
   for (const pr of prs) {
     if (pr.isCrossRepository) continue;
     const branch = encodeURIComponent(pr.headRefName);
     runs.push(
-      ...ghJson(["api", runsUrl(`branch=${branch}&event=pull_request&status=success&per_page=5`)])
-        .workflow_runs,
+      ...unsafeGhJson([
+        "api",
+        runsUrl(`branch=${branch}&event=pull_request&status=success&per_page=5`),
+      ]).workflow_runs,
     );
   }
   const picked = pickSources({ repo, prs, runs });
@@ -248,7 +316,7 @@ function comment(file: string, options: CommentOptions) {
     ...expired.map((p) => ({ number: p.number, body: expiredBody(p.sha), expired: true })),
   ];
   for (const want of wanted) {
-    const comments: { id: number; body: string }[] = ghJson([
+    const comments: { id: number; body: string }[] = unsafeGhJson([
       "api",
       "--paginate",
       "--slurp",

@@ -11,7 +11,7 @@ const repo = "AndersCan/justus";
 describe("assemble and comment with a stubbed gh", () => {
   const script = fileURLToPath(new URL("./site-previews.ts", import.meta.url));
   const stub = `#!/usr/bin/env node
-const { appendFileSync, mkdirSync, writeFileSync } = require("node:fs");
+const { appendFileSync, mkdirSync, readFileSync, writeFileSync } = require("node:fs");
 const args = process.argv.slice(2);
 appendFileSync(process.env.STUB_LOG, JSON.stringify(args) + "\\n");
 const cfg = JSON.parse(process.env.STUB_CFG);
@@ -26,7 +26,18 @@ else if (args[0] === "run") {
 } else if (line.includes("/runs?")) {
   const q = line.slice(line.indexOf("?") + 1);
   console.log(JSON.stringify({ workflow_runs: cfg.runs.filter((r) => q.includes("branch=" + r.head_branch + "&")) }));
-} else if (line.includes("/comments")) console.log(JSON.stringify([cfg.comments ?? []]));
+} else if (line.includes("/comments")) {
+  const reads = readFileSync(process.env.STUB_LOG, "utf8").split("\\n").filter((l) => l.includes("/comments") && !l.includes("POST")).length;
+  if (cfg.http503 && reads <= cfg.http503) {
+    console.error("gh: No server is currently available to service your request. (HTTP 503)");
+    process.exit(1);
+  }
+  if (cfg.http404) {
+    console.error("gh: Not Found (HTTP 404)");
+    process.exit(1);
+  }
+  console.log(JSON.stringify([cfg.comments ?? []]));
+}
 `;
   const dirs: string[] = [];
   afterAll(() => {
@@ -124,6 +135,43 @@ else if (args[0] === "run") {
       expired: [],
     });
   });
+
+  function writePreviews(dir: string) {
+    writeFileSync(
+      join(dir, "p.json"),
+      JSON.stringify({ previews: [{ number: 7, sha: "ccccccc3", latest: true }], expired: [] }),
+    );
+  }
+  function isRead(call: string[]) {
+    return call.some((arg) => arg.includes("/comments")) && !call.includes("POST");
+  }
+
+  test("a read answered with HTTP 503 is tried again", () => {
+    const stubbed = setup({ comments: [], http503: 1 });
+    writePreviews(stubbed.dir);
+    const out = stubbed.exec("comment", "p.json", "https://x.io/");
+    expect({ status: out.status, stdout: out.stdout }).toEqual({
+      status: 0,
+      stdout: "#7: create\n",
+    });
+    expect(stubbed.calls().filter(isRead).length).toBe(2);
+  });
+
+  test("a read answered with another error is not tried again", () => {
+    const stubbed = setup({ comments: [], http404: true });
+    writePreviews(stubbed.dir);
+    const out = stubbed.exec("comment", "p.json", "https://x.io/");
+    expect(out.status).not.toBe(0);
+    expect(stubbed.calls().filter(isRead).length).toBe(1);
+  });
+
+  test("a read that keeps answering HTTP 503 gives up after three tries", () => {
+    const stubbed = setup({ comments: [], http503: 99 });
+    writePreviews(stubbed.dir);
+    const out = stubbed.exec("comment", "p.json", "https://x.io/");
+    expect(out.status).not.toBe(0);
+    expect(stubbed.calls().filter(isRead).length).toBe(3);
+  }, 20000);
 
   test("comment creates, updates and leaves matching comments alone", () => {
     const body = commentBody(
