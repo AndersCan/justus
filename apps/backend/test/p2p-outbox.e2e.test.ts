@@ -5,7 +5,7 @@
  * in any version of the file.
  */
 import { afterEach, describe, expect, it } from "vite-plus/test";
-import { rmSync } from "node:fs";
+import * as nodeFs from "node:fs";
 import { join } from "node:path";
 import createTestnet from "hyperdht/testnet";
 import Corestore from "corestore";
@@ -30,6 +30,7 @@ function device(name: string, bootstrap: string[]) {
   const deps = fakeStoreDeps({
     storageDir,
     cacheDir: join(storageDir, "cache"),
+    fs: nodeFs,
     deviceName: name,
     drives,
     network: createHyperPeerNetwork({
@@ -42,7 +43,7 @@ function device(name: string, bootstrap: string[]) {
   const store = createPhotoStore(deps);
   cleanups.push(async () => {
     await store.close();
-    rmSync(deps.storageDir, { recursive: true, force: true });
+    nodeFs.rmSync(deps.storageDir, { recursive: true, force: true });
   });
   const identity = () => (store.debugState() as { identityDrive: string }).identityDrive;
   return { store, identity };
@@ -84,7 +85,7 @@ describe("a Collaborator's outbox", () => {
     cleanups.push(async () => {
       await swarm.destroy();
       await store.close();
-      rmSync(dir, { recursive: true, force: true });
+      nodeFs.rmSync(dir, { recursive: true, force: true });
     });
     swarm.on("connection", (conn: never) => store.replicate(conn));
     const outbox = new Hyperdrive(store, Buffer.from(ben.identity(), "hex"));

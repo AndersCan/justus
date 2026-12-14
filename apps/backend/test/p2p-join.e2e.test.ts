@@ -10,7 +10,7 @@
  *    identity drive, not under the connection's per-boot noise key.
  */
 import { afterEach, describe, expect, it } from "vite-plus/test";
-import { rmSync } from "node:fs";
+import * as nodeFs from "node:fs";
 import { join } from "node:path";
 import createTestnet from "hyperdht/testnet";
 import { createPhotoStore, type PhotoStore } from "../src/photo-store.ts";
@@ -31,6 +31,7 @@ function device(name: string, bootstrap: string[]) {
   const deps = fakeStoreDeps({
     storageDir,
     cacheDir: join(storageDir, "cache"),
+    fs: nodeFs,
     deviceName: name,
     onChanged: (c) => changes.push(c.cause),
     drives,
@@ -40,7 +41,7 @@ function device(name: string, bootstrap: string[]) {
   const store = createPhotoStore(deps);
   cleanups.push(async () => {
     await store.close();
-    rmSync(deps.storageDir, { recursive: true, force: true });
+    nodeFs.rmSync(deps.storageDir, { recursive: true, force: true });
   });
   return { store, changes };
 }

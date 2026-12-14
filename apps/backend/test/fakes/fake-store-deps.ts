@@ -3,12 +3,13 @@
  * Devices share drives only when they share a `hub`.
  */
 import * as nodeCrypto from "node:crypto";
-import * as nodeFs from "node:fs";
 import * as nodePath from "node:path";
-import { join } from "node:path";
+import { join, posix } from "node:path";
 import { Writable } from "node:stream";
 import type { PeerEvent, PeerNetwork } from "../../src/ports/peer-network.ts";
 import type { PhotoStore, PhotoStoreDeps } from "../../src/photo-store.ts";
+import type { Files } from "../../src/ports/files.ts";
+import { createFakeFiles } from "./fake-files.ts";
 import {
   addFakeNode,
   createFakeDriveStore,
@@ -18,7 +19,6 @@ import {
   type FakeHub,
   type FakeNode,
 } from "./fake-world.ts";
-import { makeTmpDir } from "../tmp-dirs.ts";
 
 /** In-memory LoopbackServer. Routes are recorded so tests can assert mounts. */
 export class FakeLoopbackServer {
@@ -88,6 +88,8 @@ export class FakeLoopbackServer {
 
 export type FakeStoreDeps = PhotoStoreDeps & { hub: FakeHub; node: FakeNode };
 
+let storageCount = 0;
+
 /** A photo store's deps on the checked fakes; its `cacheDir` exists. Devices share drives only when they share `hub`. */
 export function fakeStoreDeps(
   overrides: Partial<PhotoStoreDeps> & { hub?: FakeHub; node?: FakeNode } = {},
@@ -98,7 +100,10 @@ export function fakeStoreDeps(
     node = addFakeNode(hub);
     setFakeNodeConnected({ hub, node, connected: true });
   }
-  const storageDir = overrides.storageDir ?? makeTmpDir("justus-fake-");
+  const files: Files = overrides.fs ?? createFakeFiles();
+  storageCount += 1;
+  const storageDir = overrides.storageDir ?? join(posix.sep, `justus-fake-${storageCount}`);
+  files.mkdirSync(storageDir, { recursive: true });
   const deps = {
     storageDir,
     cacheDir: join(storageDir, "cache"),
@@ -106,7 +111,7 @@ export function fakeStoreDeps(
     deviceName: "Tester",
     onChanged: () => {},
     seedOnEmpty: false,
-    fs: nodeFs as unknown as typeof import("bare-fs"),
+    fs: files,
     path: nodePath as unknown as typeof import("bare-path"),
     crypto: nodeCrypto as unknown as typeof import("bare-crypto"),
     drives: createFakeDriveStore({ hub, node }),
