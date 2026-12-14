@@ -1,0 +1,212 @@
+/**
+ * The album keyring: one plain drive per keyed album, with an entry per person
+ * holding that album's keys sealed to the person's X-Wing key. Every function
+ * returns error values instead of throwing, and no error text carries key
+ * material.
+ */
+import type { Drive, DriveStore, OpenResult } from "../ports/drive-store";
+import { type AlbumKey, isHexKey, parseAlbumKeys } from "../membership/records";
+import { errText } from "../p2p-log.ts";
+
+const KEYS_DIR = "/keys/";
+const SEAL_LABEL = "justus-albumkey/v1";
+const MAX_ENTRY_BYTES = 64 * 1024;
+
+interface EntryDataOptions {
+  identity: string;
+}
+
+interface WriteKeyEntryPorts {
+  keyring: Drive;
+  drives: Pick<DriveStore, "xwingSealFor">;
+}
+
+interface WriteKeyEntryOptions {
+  identity: string;
+  xwingKey: string;
+  keys: readonly AlbumKey[];
+}
+
+interface ReadKeyEntryPorts {
+  keyring: Drive;
+  drives: Pick<DriveStore, "xwingOpen">;
+}
+
+interface ReadKeyEntryOptions {
+  identity: string;
+  timeoutMs: number;
+}
+
+interface IdentityOptions {
+  identity: string;
+}
+
+/** Associated data binding an entry to its keyring drive and person: label, drive key, identity. */
+function entryData(keyringKey: string, options: EntryDataOptions): Uint8Array {
+  return Buffer.concat([
+    Buffer.from(SEAL_LABEL, "utf8"),
+    Buffer.from(keyringKey, "hex"),
+    Buffer.from(options.identity, "hex"),
+  ]);
+}
+
+interface SettledOptions {
+  fail: (error: unknown) => Error;
+}
+
+/** Runs `run`; a synchronous throw or a rejection becomes the error value `options.fail(error)`. */
+function settled<T>(run: () => T | Promise<T>, options: SettledOptions): Promise<OpenResult<T>> {
+  return Promise.resolve()
+    .then(run)
+    .then(
+      (value): OpenResult<T> => [null, value],
+      (error: unknown): OpenResult<T> => [options.fail(error), null],
+    );
+}
+
+function entryPath(identity: string): string {
+  const lowerIdentity = identity.toLowerCase();
+  return `${KEYS_DIR}${lowerIdentity}`;
+}
+
+/** The namespace of an album's keyring drive. */
+export function keyringNamespace(albumId: string): string {
+  return `keyring/${albumId}`;
+}
+
+/**
+ * Seals the album keys to `options.xwingKey` and writes them as the entry of
+ * `options.identity`. Keeps at most ten valid keys. Writes nothing when an
+ * input is bad or the seal fails.
+ */
+export async function writeKeyEntry(
+  ports: WriteKeyEntryPorts,
+  options: WriteKeyEntryOptions,
+): Promise<OpenResult<void>> {
+  if (!isHexKey(options.identity)) {
+    return [new Error("keyring entry: identity is not a drive key"), null];
+  }
+  const keys = parseAlbumKeys(options.keys);
+  if (keys.length === 0) {
+    return [new Error("keyring entry: no album keys"), null];
+  }
+  const plain = Buffer.from(JSON.stringify({ v: 1, keys }), "utf8");
+  const sealed = await settled(
+    () =>
+      ports.drives.xwingSealFor(options.xwingKey, {
+        plain,
+        associatedData: entryData(ports.keyring.key, { identity: options.identity.toLowerCase() }),
+      }),
+    { fail: () => new Error("keyring entry: cannot seal to this phone") },
+  );
+  if (sealed[0] !== null || sealed[1][0] !== null) {
+    return [new Error("keyring entry: cannot seal to this phone"), null];
+  }
+  const sealedHex = sealed[1][1];
+  const written = await settled(
+    () => ports.keyring.put(entryPath(options.identity), Buffer.from(sealedHex, "utf8")),
+    { fail: (error) => new Error(`keyring entry: write failed: ${errText(error)}`) },
+  );
+  if (written[0] !== null) {
+    return [written[0], null];
+  }
+  return [null, undefined];
+}
+
+/**
+ * The key list of `identity`'s entry, or `undefined` when the person has no
+ * entry yet. The stored text is untrusted: it is parsed only after it opens
+ * with this phone's X-Wing key.
+ */
+export async function readKeyEntry(
+  ports: ReadKeyEntryPorts,
+  options: ReadKeyEntryOptions,
+): Promise<OpenResult<AlbumKey[] | undefined>> {
+  if (!isHexKey(options.identity)) {
+    return [new Error("keyring entry: identity is not a drive key"), null];
+  }
+  const read = await settled(
+    () =>
+      ports.keyring.readSmall(entryPath(options.identity), MAX_ENTRY_BYTES, {
+        timeoutMs: options.timeoutMs,
+      }),
+    { fail: () => new Error("keyring entry: read failed") },
+  );
+  if (read[0] !== null) {
+    return [read[0], null];
+  }
+  const text = read[1];
+  if (text === undefined) {
+    return [null, undefined];
+  }
+  const isHexText = /^[0-9a-f]+$/i.test(text) && text.length % 2 === 0;
+  if (!isHexText) {
+    return [new Error("keyring entry does not open"), null];
+  }
+  const opened = await settled(
+    () =>
+      ports.drives.xwingOpen(text, {
+        associatedData: entryData(ports.keyring.key, { identity: options.identity.toLowerCase() }),
+      }),
+    { fail: () => new Error("keyring entry does not open") },
+  );
+  if (opened[0] !== null || opened[1][0] !== null) {
+    return [new Error("keyring entry does not open"), null];
+  }
+  const list = keyListOf(opened[1][1]);
+  if (list === undefined) {
+    return [new Error("keyring entry is not a key list"), null];
+  }
+  const keys = parseAlbumKeys(list.keys);
+  if (keys.length === 0) {
+    return [new Error("keyring entry holds no album keys"), null];
+  }
+  return [null, keys];
+}
+
+/** The `keys` field of a decrypted entry, or `undefined` when it is not a version 1 list. */
+function keyListOf(opened: Uint8Array): { keys: unknown } | undefined {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(Buffer.from(opened).toString("utf8"));
+  } catch {
+    return undefined;
+  }
+  if (typeof parsed !== "object" || parsed === null) {
+    return undefined;
+  }
+  if (!("v" in parsed) || parsed.v !== 1) {
+    return undefined;
+  }
+  if (!("keys" in parsed)) {
+    return undefined;
+  }
+  return { keys: parsed.keys };
+}
+
+/** True when `options.identity` has an entry on the keyring drive. False for a bad identity or a failed read. */
+export function hasKeyEntry(keyring: Drive, options: IdentityOptions): Promise<boolean> {
+  if (!isHexKey(options.identity)) {
+    return Promise.resolve(false);
+  }
+  return settled(() => keyring.readSmall(entryPath(options.identity), MAX_ENTRY_BYTES), {
+    fail: () => new Error("keyring entry: read failed"),
+  }).then((read) => read[0] === null && read[1] !== undefined);
+}
+
+/** Deletes the entry of `options.identity` from the keyring drive. */
+export async function deleteKeyEntry(
+  keyring: Drive,
+  options: IdentityOptions,
+): Promise<OpenResult<void>> {
+  if (!isHexKey(options.identity)) {
+    return [new Error("keyring entry: identity is not a drive key"), null];
+  }
+  const deleted = await settled(() => keyring.del(entryPath(options.identity)), {
+    fail: (error) => new Error(`keyring entry: delete failed: ${errText(error)}`),
+  });
+  if (deleted[0] !== null) {
+    return [deleted[0], null];
+  }
+  return [null, undefined];
+}

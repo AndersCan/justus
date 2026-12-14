@@ -12,6 +12,7 @@ import {
   askLinkState,
   parseAnswer,
   parseDeviceSwarmKey,
+  xwingKeyOf,
   type Answer,
   type HandoverProof,
   type LinkTime,
@@ -102,6 +103,10 @@ export type OwingAlbum = {
   movedFrom?: readonly string[];
   /** Per invite code, the proofs that handed it on to this phone's identity (a new Admin only). */
   handoverChains?: Readonly<Record<string, readonly HandoverProof[]>>;
+  /** The album's keys: present only on an encrypted album. */
+  albumKeys?: readonly unknown[];
+  /** Encrypted album: its keyring drive key, and the identities whose keyring entry is written. */
+  keySeal?: { keyring: string; sealedTo: readonly string[] };
 };
 
 /** `opens`: the ask's entry in the asker's outbox is sealed so this phone can open it. */
@@ -146,8 +151,10 @@ export function handedOverOwed(
 
 /** Every answer owed to `identity`: per creator album with an invite and an
  * answer for it, one message per code (current code first, then retired codes
- * in order). Then, for each code in `asked` that this album turned off and no
- * saved answer settles, a "linkOff". Albums in the order given. */
+ * in order). An encrypted album's accepted is owed only once its keyring holds
+ * `identity`'s entry, and then carries the keyring key. Then, for each code in
+ * `asked` that this album turned off and no saved answer settles, a "linkOff".
+ * Albums in the order given. */
 export function answersOwed(
   albums: Iterable<OwingAlbum>,
   identity: string,
@@ -158,9 +165,12 @@ export function answersOwed(
     if (album.role !== "creator" || !album.invite) continue;
     const answer = album.answers?.[identity];
     const askedAt = album.declinedAsks?.[identity];
+    const encrypted = (album.albumKeys?.length ?? 0) > 0;
     if (answer) {
       for (const code of [album.invite.code, ...(album.retiredInvites ?? [])]) {
         if (answer === "accepted") {
+          const seal = album.keySeal;
+          if (encrypted && !seal?.sealedTo.includes(identity)) continue;
           owed.push({
             code,
             answer,
@@ -171,6 +181,7 @@ export function answersOwed(
             album.adminChain[0] === album.shareKey
               ? { adminDrive: album.adminChain[album.adminChain.length - 1] }
               : {}),
+            ...(encrypted && seal ? { keyring: seal.keyring } : {}),
           });
         } else owed.push(askedAt === undefined ? { code, answer } : { code, answer, askedAt });
       }
@@ -194,6 +205,96 @@ export function answersOwed(
     }
   }
   return owed;
+}
+
+/** What keysSealedFor needs: the asker's device file and the album's keyring. */
+export type KeySealPorts = {
+  /** `identity`'s `/device.json` text, or undefined when it cannot be read now. */
+  deviceText(identity: string): Promise<string | undefined>;
+  /** True when the album's keyring already holds an entry for `identity`. */
+  hasEntry(albumId: string, identity: string): Promise<boolean>;
+  /** Writes `identity`'s keyring entry: the album's keys sealed to `xwingKey`. */
+  writeEntry(
+    albumId: string,
+    options: { identity: string; xwingKey: string },
+  ): Promise<OpenResult<void>>;
+};
+
+/** An album as keysSealedFor reads it (structural; photo-store passes FolderRecord). */
+export type SealingAlbum = {
+  id: string;
+  role?: string;
+  albumKeys?: readonly unknown[];
+  answers?: Readonly<Record<string, "accepted" | "declined">>;
+};
+
+/** Options for keysSealedFor: the albums to check, the identity to seal to, and the logger. */
+export type KeySealOptions = { albums: Iterable<SealingAlbum>; identity: string; log: AnswerLog };
+
+/** A promise's result: its value, or the error it rejected with. */
+type Outcome<T> = { ok: true; value: T } | { ok: false; err: unknown };
+
+function outcomeOf<T>(run: Promise<T>): Promise<Outcome<T>> {
+  return run.then(
+    (value): Outcome<T> => ({ ok: true, value }),
+    (err: unknown): Outcome<T> => ({ ok: false, err }),
+  );
+}
+
+/** One album's inputs for sealAlbum. */
+interface SealAlbumOptions {
+  album: SealingAlbum;
+  identity: string;
+  deviceText: () => Promise<string | undefined>;
+  log: AnswerLog;
+}
+
+/** Seals one album's keys to `identity` unless its keyring already holds an entry. True when sealed. */
+async function sealAlbum(ports: KeySealPorts, options: SealAlbumOptions): Promise<boolean> {
+  const { album, identity, deviceText, log } = options;
+  const folder = short(album.id);
+  if (await ports.hasEntry(album.id, identity)) return true;
+  const xwingKey = xwingKeyOf(await deviceText());
+  if (xwingKey === undefined) {
+    log("albumKey.noXwingKey", { folder, identity: short(identity) });
+    return false;
+  }
+  const [writeError] = await ports.writeEntry(album.id, { identity, xwingKey });
+  if (writeError) {
+    log("albumKey.sealFailed", { folder, err: errText(writeError) });
+    return false;
+  }
+  return true;
+}
+
+/** The albums whose keyring now holds `identity`'s entry: each encrypted album this phone
+ * created where `identity` is accepted. Writes the entry when it is missing. */
+export async function keysSealedFor(
+  ports: KeySealPorts,
+  options: KeySealOptions,
+): Promise<Set<string>> {
+  const { identity, log } = options;
+  // The device file is read at most once, and only when some album needs it.
+  let device: Promise<string | undefined> | undefined;
+  function deviceText(): Promise<string | undefined> {
+    device ??= ports.deviceText(identity);
+    return device;
+  }
+  const eligible = [...options.albums].filter(
+    (album) =>
+      album.role === "creator" &&
+      (album.albumKeys?.length ?? 0) > 0 &&
+      album.answers?.[identity] === "accepted",
+  );
+  const sealedIds = await Promise.all(
+    eligible.map(async (album): Promise<string | undefined> => {
+      const outcome = await outcomeOf(sealAlbum(ports, { album, identity, deviceText, log }));
+      if (outcome.ok) return outcome.value ? album.id : undefined;
+      log("error", { where: "albumKey.seal", folder: short(album.id), err: errText(outcome.err) });
+      return undefined;
+    }),
+  );
+  return new Set(sealedIds.filter((id): id is string => id !== undefined));
 }
 
 /** Same rule as join.ts answerClosesRequest; duplicated because use-case modules don't import siblings. */
@@ -316,7 +417,14 @@ export type AnswerArrival =
   | { kind: "declined"; code: string }
   | { kind: "linkOff"; code: string; why?: LinkOffWhy }
   | { kind: "received"; code: string; albumName: string; ownerName: string }
-  | { kind: "accepted"; code: string; shareKey: string; movedFrom: string[]; adminDrive?: string }
+  | {
+      kind: "accepted";
+      code: string;
+      shareKey: string;
+      movedFrom: string[];
+      adminDrive?: string;
+      keyring?: string;
+    }
   | { kind: "handedOver"; code: string; owner: string };
 
 /** What an answer arriving on `conn` settles. Only the ask's owner, proven, settles it. */
@@ -375,5 +483,6 @@ export async function arrivingAnswer(
     shareKey: answer.shareKey,
     movedFrom: answer.movedFrom ?? [],
     ...(answer.adminDrive ? { adminDrive: answer.adminDrive } : {}),
+    ...(answer.keyring ? { keyring: answer.keyring } : {}),
   };
 }

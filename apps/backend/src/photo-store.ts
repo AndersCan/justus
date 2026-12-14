@@ -201,6 +201,7 @@ import {
   deliverOwed,
   forgetSent,
   proveIdentity,
+  keysSealedFor,
 } from "./membership/answers";
 import {
   albumNameUpdate,
@@ -209,6 +210,7 @@ import {
   removeAlbumMember,
   rotateAlbum,
 } from "./albums/albums";
+import { hasKeyEntry, keyringNamespace, readKeyEntry, writeKeyEntry } from "./albums/keyring";
 import { clearOldAlbumOffIdentity } from "./rotate-album";
 import {
   createPresence,
@@ -348,6 +350,8 @@ type AskRecord = Omit<AskSummary, "status" | "albumName" | "ownerName"> & {
   shareKey?: string;
   /** Where the lists are when the Admin who accepted had been handed the album: `shareKey` is the first Admin's. */
   adminDrive?: string;
+  /** The keyring drive the Admin named when accepting an encrypted album: this phone reads its album keys there before it joins. */
+  keyring?: string;
   /** Joining this ask's album replaces the album with this local id: the
    * Admin moved it to new keys and this phone is following. */
   replaces?: string;
@@ -422,6 +426,8 @@ type FolderRecord = {
   role: Role;
   /** The album's keys, newest first (at most 10). Missing for a plain album. */
   albumKeys?: AlbumKey[];
+  /** Not creator: the Admin's keyring drive this phone reads its album keys from. Missing for a plain album. */
+  keyring?: string;
   /** True while this device's writer enrollment awaits the creator's approval
    * (a requested join). The device can still read by share key regardless. */
   pending?: boolean;
@@ -930,6 +936,10 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
    * core exclusively, so a second open of the same key waits for the first to
    * close. Watched so a request that replicates in refreshes the inbox. */
   const peerOutboxes = new Map<string, Promise<Drive>>();
+  /** This phone's keyring drive per encrypted album it is Admin of, by album id. */
+  const adminKeyrings = new Map<string, Promise<Drive>>();
+  /** Keyring drives this phone reads its album keys from, by drive key. */
+  const memberKeyrings = new Map<string, Promise<Drive>>();
   /** Timers of answer deliveries waiting to retry. */
   const retryTimers = new Set<ReturnType<typeof setTimeout>>();
   const log = createP2pLog(deps.log);
@@ -977,6 +987,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
   const inviteRequesters = new Set<string>();
   const askInflight = new Map<string, Promise<unknown>>();
   const completing = new Set<string>();
+  const completeAgain = new Set<string>();
   /** Resolved peer-outbox drives (the map above holds promises). */
   const peerOutboxDrives = new Map<string, Drive>();
   /** Viewers' drives, opened only to read `/device.json` (who is connected),
@@ -1220,6 +1231,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     if (typeof f.rotatedAt === "number") out.rotatedAt = f.rotatedAt;
     const albumKeys = parseAlbumKeys(f.albumKeys);
     if (albumKeys.length > 0) out.albumKeys = albumKeys;
+    if (typeof f.keyring === "string" && isHexKey(f.keyring)) out.keyring = f.keyring.toLowerCase();
     if (Array.isArray(f.earlier)) {
       const earlier: EarlierEntry[] = [];
       for (const e of f.earlier as unknown[]) {
@@ -1484,6 +1496,9 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
         ...(typeof a.replaces === "string" ? { replaces: a.replaces } : {}),
         ...(typeof a.adminDrive === "string" && isHexKey(a.adminDrive)
           ? { adminDrive: a.adminDrive }
+          : {}),
+        ...(typeof a.keyring === "string" && isHexKey(a.keyring)
+          ? { keyring: a.keyring.toLowerCase() }
           : {}),
         ...(linkEnd === undefined ? {} : { linkEnd }),
         ...(typeof a.sealedFor === "string" && isHexKey(a.sealedFor)
@@ -5286,6 +5301,10 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
         former: [],
       };
       runtimes.set(record.id, rt);
+      if (isCreator && record.albumKeys?.length) {
+        void adminKeyring(record.id).catch(answerErr("keyring"));
+      }
+      if (!isCreator && record.keyring) void refreshAlbumKeys(rt).catch(answerErr("keyring"));
       // Let in while this phone was off.
       if (role !== "reader") await forgetAddAsk(rt);
       if (!isCreator) {
@@ -5929,17 +5948,67 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     if (closed || !setupDone) return;
     const asked = await askedThrough(identity);
     const deleted = new Set(state.gone.flatMap((g) => g.inviteCodes ?? []));
+    const unhandedRuntimes = [...runtimes.values()].filter((rt) => !rt.record.handover?.written);
+    const sealed =
+      (await withTimeout(
+        keysSealedFor(
+          {
+            deviceText: async (who) => {
+              const drive = await withTimeout(openPeerOutbox(who), 5_000);
+              if (!drive) return undefined;
+              await withTimeout(drive.update(), 2_000);
+              return (await readText(drive, DRIVE_PATH_DEVICE, { timeout: 5_000 })) ?? undefined;
+            },
+            hasEntry: async (albumId, who) =>
+              hasKeyEntry(await adminKeyring(albumId), { identity: who }),
+            writeEntry: async (albumId, entry) =>
+              writeKeyEntry(
+                { keyring: await adminKeyring(albumId), drives: deps.drives },
+                { ...entry, keys: runtimes.get(albumId)?.record.albumKeys ?? [] },
+              ),
+          },
+          {
+            albums: unhandedRuntimes.map((rt) => rt.record),
+            identity,
+            log,
+          },
+        ),
+        15_000,
+      )) ?? new Set<string>();
+    /**
+     * The keyring key of each album whose keys were sealed to `identity`. An encrypted
+     * album without one gets no keyring, so its accepted stays owed.
+     */
+    const keyringKeys = new Map<string, string>();
+    const keyringEntries =
+      (await withTimeout(
+        Promise.all(
+          [...sealed].map(async (id) => {
+            const keyring = await adminKeyring(id).catch(() => undefined);
+            return keyring ? ([id, keyring.key] as const) : undefined;
+          }),
+        ),
+        15_000,
+      )) ?? [];
+    for (const entry of keyringEntries) {
+      if (entry) keyringKeys.set(entry[0], entry[1]);
+    }
     const owed = () => {
-      const albums = [...runtimes.values()]
-        .filter((rt) => !rt.record.handover?.written)
-        .map((rt) =>
-          rt.record.pastKeys?.length
-            ? {
-                ...rt.record,
-                movedFrom: rt.record.pastKeys.map((k) => deps.drives.discoveryKeyOf(k)),
-              }
-            : rt.record,
-        );
+      const live = [...runtimes.values()].filter((rt) => !rt.record.handover?.written);
+      const albums = live.map((rt) => {
+        const moved = rt.record.pastKeys?.length
+          ? {
+              ...rt.record,
+              movedFrom: rt.record.pastKeys.map((k) => deps.drives.discoveryKeyOf(k)),
+            }
+          : rt.record;
+        const key = keyringKeys.get(rt.record.id);
+        if (!rt.record.albumKeys?.length || !key) return moved;
+        return {
+          ...moved,
+          keySeal: { keyring: key, sealedTo: sealed.has(rt.record.id) ? [identity] : [] },
+        };
+      });
       return handedOverFirst(albums, asked, [
         ...answersOwed(albums, identity, asked),
         ...receivedOwed(albums, identity, asked, state.name ?? ""),
@@ -6055,21 +6124,110 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     ask.status = "accepted";
     ask.shareKey = arrival.shareKey;
     if (arrival.adminDrive) ask.adminDrive = arrival.adminDrive;
+    if (arrival.keyring) ask.keyring = arrival.keyring;
     saveState();
     await completeAccepted(ask);
+  }
+
+  /** This phone's keyring drive for an encrypted album it is Admin of. Opened once, then served to its members. */
+  function adminKeyring(albumId: string): Promise<Drive> {
+    let opening = adminKeyrings.get(albumId);
+    if (!opening) {
+      opening = deps.drives.openOwn(keyringNamespace(albumId)).then((drive) => {
+        joinTopic(topicOf(drive), { server: true });
+        rediscover(topicOf(drive), drive);
+        return drive;
+      });
+      // Unreachable this time: let a later call try again.
+      opening.catch(() => adminKeyrings.delete(albumId));
+      adminKeyrings.set(albumId, opening);
+    }
+    return opening;
+  }
+
+  /** The Admin's keyring drive this phone reads its album keys from. Opened once, then followed for changes. */
+  function followKeyring(key: string): Promise<Drive> {
+    let opening = memberKeyrings.get(key);
+    if (!opening) {
+      opening = openDriveWithTopic(key, { server: true }).then((drive) => {
+        drive.onChange(() => void onKeyringChanged(key).catch(answerErr("keyring")));
+        return drive;
+      });
+      // Unreachable this time: let a later call try again.
+      opening.catch(() => memberKeyrings.delete(key));
+      memberKeyrings.set(key, opening);
+    }
+    return opening;
+  }
+
+  /** The album keys this phone's entry in a keyring holds, or undefined when they cannot be read yet. Never logs the keys. */
+  async function ownAlbumKeys(
+    key: string,
+    where: Record<string, string | undefined>,
+  ): Promise<AlbumKey[] | undefined> {
+    function unreadable(reason: string): undefined {
+      log("albumKey.unreadable", { ...where, keyring: short(key), reason });
+      return undefined;
+    }
+    const drive = await followKeyring(key).catch(() => undefined);
+    if (!drive) return unreadable("unreachable");
+    await withTimeout(drive.update(), 2_000);
+    const [readErr, keys] = await readKeyEntry(
+      { keyring: drive, drives: deps.drives },
+      { identity: ownDrive.key, timeoutMs: 5_000 },
+    );
+    if (readErr) return unreadable("unopened");
+    if (keys === undefined) return unreadable("missing");
+    return keys;
+  }
+
+  /** Adds the keys read from the keyring to a member's album, newest first. */
+  async function refreshAlbumKeys(runtime: FolderRuntime): Promise<void> {
+    if (runtime.record.role === "creator" || !runtime.record.keyring) return;
+    const keys = await ownAlbumKeys(runtime.record.keyring, { folder: short(runtime.record.id) });
+    if (!keys) return;
+    const merged = parseAlbumKeys([...keys, ...(runtime.record.albumKeys ?? [])]);
+    if (JSON.stringify(merged) === JSON.stringify(runtime.record.albumKeys ?? [])) return;
+    runtime.record.albumKeys = merged;
+    const saved = state.folders.find((f) => f.id === runtime.record.id);
+    if (saved && saved !== runtime.record) saved.albumKeys = merged;
+    saveState();
+    log("albumKey.arrived", { folder: short(runtime.record.id), keys: merged.length });
+  }
+
+  /** A keyring changed: accepted asks waiting on it join, and albums that read it take its keys. */
+  async function onKeyringChanged(key: string): Promise<void> {
+    for (const ask of state.asks) {
+      if (ask.status === "accepted" && ask.keyring === key) {
+        void completeAccepted(ask).catch(answerErr("complete"));
+      }
+    }
+    const affected = [...runtimes.values()].filter((runtime) => runtime.record.keyring === key);
+    const refreshes = affected.map((runtime) => refreshAlbumKeys(runtime));
+    await Promise.all(refreshes);
   }
 
   /** Joins the album an accepted ask opened. A failure leaves the ask accepted:
    * the next boot, or the Admin's next connection, tries again. */
   async function completeAccepted(ask: AskRecord): Promise<void> {
-    if (!ask.shareKey || !setupDone || completing.has(ask.code)) return;
+    if (!ask.shareKey || !setupDone) return;
+    if (completing.has(ask.code)) {
+      completeAgain.add(ask.code);
+      return;
+    }
     completing.add(ask.code);
     try {
+      const albumKeys = ask.keyring
+        ? await ownAlbumKeys(ask.keyring, { code: short(ask.code) })
+        : undefined;
+      // An encrypted album joins only with its key: until it is read the ask waits; a change to the keyring, the Admin's next connection or the next start tries again.
+      if (ask.keyring && !albumKeys) return;
       const joined = await joinAlbum(ask.shareKey, ask.names?.album, {
         invite: { code: ask.code, owner: ask.owner },
         selfNs: `ask/${ask.code}`,
         replaces: ask.replaces,
         adminDrive: ask.adminDrive,
+        ...(ask.keyring && albumKeys ? { keyring: ask.keyring, albumKeys } : {}),
       });
       if (joined[0]) {
         log("error", { where: "ask.join", code: short(ask.code), err: joined[0].message });
@@ -6086,6 +6244,9 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       deps.onChanged({ cause: "ask", code: ask.code, answer: "accepted", folderId: album?.id });
     } finally {
       completing.delete(ask.code);
+      if (completeAgain.delete(ask.code) && !closed) {
+        void completeAccepted(ask).catch(answerErr("complete"));
+      }
     }
   }
 
@@ -7339,18 +7500,22 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     for (const identity of connectedIdentities()) sendWaitingTo(identity);
   }
 
+  interface JoinVia {
+    invite: { code: string; owner: string };
+    selfNs: string;
+    replaces?: string;
+    adminDrive?: string;
+    keyring?: string;
+    albumKeys?: AlbumKey[];
+  }
+
   /** Joins the album with `key`. `via` is set when the Admin accepted an ask: the
    * join then files no request (the Admin already enrolled the ask's drive) and
    * keeps the ask's drive. */
   async function joinAlbum(
     key: string,
     nameHint?: string,
-    via?: {
-      invite: { code: string; owner: string };
-      selfNs: string;
-      replaces?: string;
-      adminDrive?: string;
-    },
+    via?: JoinVia,
   ): Promise<EitherResult<SyncStatus>> {
     if (!isHexKey(key)) return err(PhotoError.INVALID_KEY, "Share key must be a 64-char hex key");
     if (
@@ -7431,7 +7596,9 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
 
     // Join the folder topic first so a peer serves the drive's blocks
     // (a remote `drive.ready()` otherwise waits forever).
-    const [openErr, album] = await openAlbum(joinPorts, { shareKey: key });
+    // An encrypted album's key, read from the Admin's keyring (none for a plain album).
+    const albumKey = via?.albumKeys?.[0] ? Buffer.from(via.albumKeys[0].key, "hex") : undefined;
+    const [openErr, album] = await openAlbum(joinPorts, { shareKey: key, albumKey });
     if (openErr) return err(PhotoError.INVALID_KEY, `Cannot open album: ${openErr.message}`);
     let { folderDrive: drive, registry, folderName } = album;
     // An album handed on since the link was made: its lists are on the Admin's drive now.
@@ -7439,7 +7606,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       {
         open: async (hopKey) => {
           try {
-            return [null, await openDriveWithTopic(hopKey, { server: false })];
+            return [null, await openDriveWithTopic(hopKey, { server: false, albumKey })];
           } catch (e) {
             return [e instanceof Error ? e : new Error(errText(e)), null];
           }
@@ -7453,7 +7620,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     // Ada's drive may never show `/admin.json` (her phone is off): the Admin who accepted
     // this ask, proven by its identity, says where the lists are.
     const said = via?.adminDrive
-      ? await openDriveWithTopic(via.adminDrive, { server: false }).catch(() => undefined)
+      ? await openDriveWithTopic(via.adminDrive, { server: false, albumKey }).catch(() => undefined)
       : undefined;
     const adminChain = said
       ? [key, said.key]
@@ -7469,7 +7636,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
 
     // The drive this device will add photos to in this album, and the key the
     // Admin enrolls (#195).
-    const selfDrive = await openSelfDrive(key, { selfNs: via?.selfNs });
+    const selfDrive = await openSelfDrive(key, { selfNs: via?.selfNs, albumKey });
     // A note from an earlier membership must not drop this one.
     await clearLeftNote(selfDrive, { log });
     for (const waiting of state.gone.filter(
@@ -7517,6 +7684,8 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
             : { joinedUpTo: old.record.joinedUpTo }
           : { joinedUpTo: 0 }),
         ...(via ? { invite: via.invite, selfNs: via.selfNs } : {}),
+        ...(via?.albumKeys?.length ? { albumKeys: via.albumKeys } : {}),
+        ...(via?.keyring ? { keyring: via.keyring } : {}),
         ...(adminChain ? { adminChain } : {}),
         ...(old
           ? {

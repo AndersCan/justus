@@ -1,0 +1,346 @@
+/**
+ * An Admin accepting an ask into a keyed album writes the asker's entry into the
+ * album's keyring drive and sends the keyring key with `accepted`. The asker
+ * saves that key, joins with the album keys, and follows later entry changes.
+ * A plain album is let in with no keys at all.
+ */
+import { randomBytes } from "node:crypto";
+import { join } from "node:path";
+import { describe, expect, it } from "vite-plus/test";
+import { createPhotoStore } from "../src/photo-store.ts";
+import { hasKeyEntry, keyringNamespace, writeKeyEntry } from "../src/albums/keyring.ts";
+import { addFakeNode, createFakeHub, setFakeNodeConnected } from "./fakes/fake-world.ts";
+import { fakeStoreDeps, restarted } from "./fakes/fake-store-deps.ts";
+
+interface KeyEntry {
+  id: string;
+  key: string;
+}
+
+interface SavedFolder {
+  id: string;
+  albumKeys?: unknown;
+  keyring?: unknown;
+}
+
+interface SavedAsk {
+  status?: string;
+  keyring?: unknown;
+}
+
+interface UntilOptions {
+  ms?: number;
+}
+
+interface RequiredOptions {
+  what: string;
+}
+
+interface PhoneDepsOptions {
+  deviceName: string;
+}
+
+interface SavedFolderOptions {
+  folderId: string;
+}
+
+interface SaveKeysOptions extends SavedFolderOptions {
+  albumKeys: KeyEntry[];
+}
+
+interface OlaRecordOptions {
+  ola: Store;
+  olaDeps: PhoneDeps;
+  shareKey: string;
+}
+
+interface OlaAskOptions {
+  session: AlbumSession;
+  olaDeps: PhoneDeps;
+  ola: Store;
+}
+
+interface OlaAcceptedOptions {
+  session: AlbumSession;
+  olaDeps: PhoneDeps;
+  ola: Store;
+}
+
+interface RestartedPhone {
+  ola: Store;
+  olaDeps: PhoneDeps;
+}
+
+type Hub = ReturnType<typeof createFakeHub>;
+type PhoneDeps = ReturnType<typeof phoneDeps>;
+type Store = ReturnType<typeof createPhotoStore>;
+
+interface AlbumSession {
+  hub: Hub;
+  annaDeps: PhoneDeps;
+  anna: Store;
+  folderId: string;
+  shareKey: string;
+  code: string;
+}
+
+const KEY_1: KeyEntry = { id: "0123456789abcdef", key: randomBytes(32).toString("hex") };
+const KEY_2: KeyEntry = { id: "fedcba9876543210", key: randomBytes(32).toString("hex") };
+
+function sleep(ms: number): Promise<void> {
+  return new Promise<void>((resolve) => setTimeout(resolve, ms));
+}
+
+/** Polls `check` until it holds or the deadline passes; resolves to whether it held. */
+async function until(
+  check: () => Promise<boolean> | boolean,
+  options: UntilOptions = {},
+): Promise<boolean> {
+  const deadline = Date.now() + (options.ms ?? 5_000);
+  let ok = await check();
+  while (!ok && Date.now() < deadline) {
+    await sleep(20);
+    ok = await check();
+  }
+  return ok;
+}
+
+function required<T>(value: T | undefined, options: RequiredOptions): T {
+  if (value === undefined) throw new Error(`missing ${options.what}`);
+  return value;
+}
+
+function phoneDeps(hub: Hub, options: PhoneDepsOptions) {
+  const node = addFakeNode(hub);
+  setFakeNodeConnected({ hub, node, connected: true });
+  return fakeStoreDeps({ hub, node, deviceName: options.deviceName });
+}
+
+function stateFilePath(deps: PhoneDeps): string {
+  return join(deps.storageDir, "justus.json");
+}
+
+function readState(deps: PhoneDeps): { folders: SavedFolder[]; asks?: SavedAsk[] } {
+  return JSON.parse(deps.fs.readFileSync(stateFilePath(deps), "utf8"));
+}
+
+function savedFolder(deps: PhoneDeps, options: SavedFolderOptions): SavedFolder | undefined {
+  return readState(deps).folders.find((folder) => folder.id === options.folderId);
+}
+
+function savedAsks(deps: PhoneDeps): SavedAsk[] {
+  return readState(deps).asks ?? [];
+}
+
+/** Writes `albumKeys` into a folder's saved record while the phone is stopped. */
+function saveAlbumKeys(deps: PhoneDeps, options: SaveKeysOptions) {
+  const parsed = readState(deps);
+  const folder = required(
+    parsed.folders.find((f) => f.id === options.folderId),
+    { what: "saved folder record" },
+  );
+  folder.albumKeys = options.albumKeys;
+  deps.fs.writeFileSync(stateFilePath(deps), JSON.stringify(parsed));
+}
+
+function identityOf(store: Store): string {
+  return (store.debugState() as { identityDrive: string }).identityDrive;
+}
+
+/** Anna creates "Trip"; if `albumKeys` is given, it is saved and she restarts. */
+async function anAlbum(albumKeys?: KeyEntry[]): Promise<AlbumSession> {
+  const hub = createFakeHub();
+  const first = phoneDeps(hub, { deviceName: "Anna" });
+  const anna0 = createPhotoStore(first);
+  await anna0.ready();
+  const created = await anna0.createFolder("Trip");
+  if (created[0]) throw created[0];
+  const folder = required(created[1], { what: "created folder" }).folder;
+  const listed = required((await anna0.folders()).folders[0], { what: "Anna's folder" });
+  const code = listed.invite.code;
+  await anna0.close();
+
+  if (albumKeys) saveAlbumKeys(first, { folderId: folder.id, albumKeys });
+
+  const annaDeps = restarted(first);
+  const anna = createPhotoStore(annaDeps);
+  await anna.ready();
+  return { hub, annaDeps, anna, folderId: folder.id, shareKey: folder.shareKey, code };
+}
+
+/** Anna answers the first pending ask for the album and lets it in as a Member. */
+async function letInFirstAsk(session: AlbumSession): Promise<void> {
+  let requesterKey = "";
+  await until(async () => {
+    requesterKey = (await session.anna.requests()).requests[0]?.requesterKey ?? "";
+    return requesterKey !== "";
+  });
+  const responded = await session.anna.respond(session.folderId, requesterKey, true, "member");
+  expect(responded[0]).toBeNull();
+}
+
+/** Ola, a fresh phone, asks with Anna's invite code. */
+async function olaAsks(options: OlaAskOptions): Promise<void> {
+  const asked = await options.ola.ask({
+    code: options.session.code,
+    owner: identityOf(options.session.anna),
+  });
+  expect(asked[0]).toBeNull();
+}
+
+/**
+ * Waits until Ola's ask is saved as accepted with a keyring key, then restarts her
+ * phone and waits until the restarted phone has saved the album keys.
+ */
+async function olaAcceptedAndRestarted(options: OlaAcceptedOptions): Promise<RestartedPhone> {
+  const accepted = await until(
+    () =>
+      savedAsks(options.olaDeps).some(
+        (ask) => ask.status === "accepted" && ask.keyring !== undefined,
+      ),
+    { ms: 8_000 },
+  );
+  expect(accepted).toBe(true);
+
+  await options.ola.close();
+  const olaDeps = restarted(options.olaDeps);
+  const ola = createPhotoStore(olaDeps);
+  await ola.ready();
+
+  await until(
+    async () =>
+      (await olaRecord({ ola, olaDeps, shareKey: options.session.shareKey }))?.albumKeys !==
+      undefined,
+    { ms: 8_000 },
+  );
+  return { ola, olaDeps };
+}
+
+/** Ola's saved record for the album, found through her folder list. */
+async function olaRecord(options: OlaRecordOptions): Promise<SavedFolder | undefined> {
+  const folder = (await options.ola.folders()).folders.find((f) => f.shareKey === options.shareKey);
+  if (!folder) return undefined;
+  return savedFolder(options.olaDeps, { folderId: folder.id });
+}
+
+function keyringDrive(session: AlbumSession) {
+  return session.annaDeps.drives.openOwn(keyringNamespace(session.folderId));
+}
+
+async function closeAll(...stores: Store[]): Promise<void> {
+  await Promise.all(stores.map((store) => store.close()));
+}
+
+describe("keyed album let in through the keyring", () => {
+  it("Anna's keyring drive holds Ola's entry and Ola's ask saves the keyring key", async () => {
+    const session = await anAlbum([KEY_1]);
+    const olaDeps = phoneDeps(session.hub, { deviceName: "Ola" });
+    const ola = createPhotoStore(olaDeps);
+    await ola.ready();
+    try {
+      await olaAsks({ session, olaDeps, ola });
+      await letInFirstAsk(session);
+
+      const olaIdentity = identityOf(ola);
+      const entryWritten = await until(async () => {
+        return hasKeyEntry(await keyringDrive(session), { identity: olaIdentity });
+      });
+      expect(entryWritten).toBe(true);
+
+      const drive = await keyringDrive(session);
+      const savedKeyring = savedAsks(olaDeps).find((ask) => ask.keyring !== undefined)?.keyring;
+      expect(savedKeyring).toBe(drive.key);
+    } finally {
+      await closeAll(session.anna, ola);
+    }
+  }, 30_000);
+
+  it("Ola joins the keyed album with Anna's keys and the keyring", async () => {
+    const session = await anAlbum([KEY_1]);
+    const olaDeps = phoneDeps(session.hub, { deviceName: "Ola" });
+    const ola = createPhotoStore(olaDeps);
+    await ola.ready();
+    let restartedOla: Store | undefined;
+    try {
+      await olaAsks({ session, olaDeps, ola });
+      await letInFirstAsk(session);
+
+      const phone = await olaAcceptedAndRestarted({ session, olaDeps, ola });
+      restartedOla = phone.ola;
+      const record = await olaRecord({
+        ola: phone.ola,
+        olaDeps: phone.olaDeps,
+        shareKey: session.shareKey,
+      });
+      const drive = await keyringDrive(session);
+      expect({ albumKeys: record?.albumKeys, keyring: record?.keyring }).toEqual({
+        albumKeys: [KEY_1],
+        keyring: drive.key,
+      });
+    } finally {
+      await closeAll(session.anna, restartedOla ?? ola);
+    }
+  }, 30_000);
+
+  it("Ola's record follows a new entry from Anna, newest keys first", async () => {
+    const session = await anAlbum([KEY_1]);
+    const olaDeps = phoneDeps(session.hub, { deviceName: "Ola" });
+    const ola = createPhotoStore(olaDeps);
+    await ola.ready();
+    let restartedOla: Store | undefined;
+    try {
+      await olaAsks({ session, olaDeps, ola });
+      await letInFirstAsk(session);
+      const phone = await olaAcceptedAndRestarted({ session, olaDeps, ola });
+      restartedOla = phone.ola;
+
+      const keyring = await keyringDrive(session);
+      const xwingKey = (await phone.olaDeps.drives.xwingPublicKey())[1];
+      const written = await writeKeyEntry(
+        { keyring, drives: session.annaDeps.drives },
+        { identity: identityOf(phone.ola), xwingKey, keys: [KEY_2, KEY_1] },
+      );
+      expect(written[0]).toBeNull();
+
+      const followed = await until(
+        async () =>
+          JSON.stringify(
+            (
+              await olaRecord({
+                ola: phone.ola,
+                olaDeps: phone.olaDeps,
+                shareKey: session.shareKey,
+              })
+            )?.albumKeys,
+          ) === JSON.stringify([KEY_2, KEY_1]),
+        { ms: 5_000 },
+      );
+      expect(followed).toBe(true);
+    } finally {
+      await closeAll(session.anna, restartedOla ?? ola);
+    }
+  }, 30_000);
+
+  it("a plain album is let in with no keys and no keyring", async () => {
+    const session = await anAlbum();
+    const olaDeps = phoneDeps(session.hub, { deviceName: "Ola" });
+    const ola = createPhotoStore(olaDeps);
+    await ola.ready();
+    try {
+      await olaAsks({ session, olaDeps, ola });
+      await letInFirstAsk(session);
+      const joined = await until(
+        async () => (await olaRecord({ ola, olaDeps, shareKey: session.shareKey })) !== undefined,
+        { ms: 8_000 },
+      );
+      expect(joined).toBe(true);
+
+      const record = await olaRecord({ ola, olaDeps, shareKey: session.shareKey });
+      expect(record?.albumKeys).toBeUndefined();
+      expect(record?.keyring).toBeUndefined();
+      expect(savedAsks(olaDeps).every((ask) => ask.keyring === undefined)).toBe(true);
+    } finally {
+      await closeAll(session.anna, ola);
+    }
+  }, 30_000);
+});
