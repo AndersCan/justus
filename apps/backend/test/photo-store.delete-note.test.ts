@@ -4,7 +4,6 @@
  * Two or three phones on the checked fakes share one hub.
  */
 import { describe, it, expect } from "vite-plus/test";
-import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { createPhotoStore, type PhotoStoreDeps } from "../src/photo-store.ts";
 import { spoolNameFor } from "../src/spool-name.ts";
@@ -167,8 +166,8 @@ describe("noticing photos someone else deleted", () => {
     const s = await album();
     const display = join(s.annaDeps.cacheDir, "p-display.jpg");
     const thumb = join(s.annaDeps.cacheDir, "p-thumb.jpg");
-    writeFileSync(display, new Uint8Array([10, 11, 12]));
-    writeFileSync(thumb, new Uint8Array([20, 21]));
+    s.annaDeps.fs.writeFileSync(display, new Uint8Array([10, 11, 12]));
+    s.annaDeps.fs.writeFileSync(thumb, new Uint8Array([20, 21]));
     await s.anna.add(display, "p.jpg", s.folderId, { thumb });
     await until(async () => (await s.nils.list()).some((p) => p.name === "p.jpg"));
     const photo = (await s.nils.list()).find((p) => p.name === "p.jpg")!;
@@ -194,8 +193,8 @@ describe("noticing photos someone else deleted", () => {
     const s = await album();
     const display = join(s.annaDeps.cacheDir, "c-display.jpg");
     const thumb = join(s.annaDeps.cacheDir, "c-thumb.jpg");
-    writeFileSync(display, new Uint8Array([10, 11, 12]));
-    writeFileSync(thumb, new Uint8Array([20, 21]));
+    s.annaDeps.fs.writeFileSync(display, new Uint8Array([10, 11, 12]));
+    s.annaDeps.fs.writeFileSync(thumb, new Uint8Array([20, 21]));
     await s.anna.add(display, "c.jpg", s.folderId, { thumb });
     await until(async () => (await s.nils.list()).some((p) => p.name === "c.jpg"));
     const photo = (await s.nils.list()).find((p) => p.name === "c.jpg")!;
@@ -204,7 +203,7 @@ describe("noticing photos someone else deleted", () => {
       const seen = (await s.anna.list()).find((p) => p.name === "c.jpg")!;
       return seen.holders!.previews.some((m: { key: string }) => m.key === s.nilsKey);
     });
-    rmSync(
+    s.nilsDeps.fs.rmSync(
       join(
         s.nilsDeps.cacheDir,
         "photos",
@@ -233,8 +232,8 @@ describe("noticing photos someone else deleted", () => {
   async function previewedThenCleared(s: Awaited<ReturnType<typeof album>>, name: string) {
     const display = join(s.annaDeps.cacheDir, `${name}-display.jpg`);
     const thumb = join(s.annaDeps.cacheDir, `${name}-thumb.jpg`);
-    writeFileSync(display, new Uint8Array([10, 11, 12]));
-    writeFileSync(thumb, new Uint8Array([20, 21]));
+    s.annaDeps.fs.writeFileSync(display, new Uint8Array([10, 11, 12]));
+    s.annaDeps.fs.writeFileSync(thumb, new Uint8Array([20, 21]));
     await s.anna.add(display, name, s.folderId, { thumb });
     await until(async () => (await s.nils.list()).some((p) => p.name === name));
     const photo = (await s.nils.list()).find((p) => p.name === name)!;
@@ -251,7 +250,7 @@ describe("noticing photos someone else deleted", () => {
     const s = await album();
     const { photo } = await previewedThenCleared(s, "r.jpg");
     await s.nils.close();
-    rmSync(
+    s.nilsDeps.fs.rmSync(
       join(
         s.nilsDeps.cacheDir,
         "photos",
@@ -283,7 +282,7 @@ describe("noticing photos someone else deleted", () => {
     await until(
       async () => (await s.nils.list()).find((p) => p.name === "whole.jpg")!.holders!.here,
     );
-    rmSync(
+    s.nilsDeps.fs.rmSync(
       join(
         s.nilsDeps.cacheDir,
         "photos",
@@ -303,18 +302,21 @@ describe("noticing photos someone else deleted", () => {
     await s.anna.addBytes("a.jpg", new Uint8Array([1, 2]));
     const display = join(s.annaDeps.cacheDir, "bk-display.jpg");
     const thumb = join(s.annaDeps.cacheDir, "bk-thumb.jpg");
-    writeFileSync(display, new Uint8Array([10, 11, 12]));
-    writeFileSync(thumb, new Uint8Array([20, 21]));
+    s.annaDeps.fs.writeFileSync(display, new Uint8Array([10, 11, 12]));
+    s.annaDeps.fs.writeFileSync(thumb, new Uint8Array([20, 21]));
     await s.anna.add(display, "bk.jpg", s.folderId, { thumb });
     await s.anna.addBytes("z.jpg", new Uint8Array([3, 4]));
     await until(async () => (await s.nils.list()).length === 3);
     const all = await s.nils.list();
     await s.nils.close();
     const dir = join(s.nilsDeps.cacheDir, "photos", s.nilsFolderId);
-    mkdirSync(dir, { recursive: true });
+    s.nilsDeps.fs.mkdirSync(dir, { recursive: true });
     for (const p of all) {
       const rendition = p.name === "bk.jpg" ? "thumb.jpg" : ".jpg";
-      writeFileSync(join(dir, spoolNameFor(p.member.key, p.id, rendition)), new Uint8Array([1]));
+      s.nilsDeps.fs.writeFileSync(
+        join(dir, spoolNameFor(p.member.key, p.id, rendition)),
+        new Uint8Array([1]),
+      );
     }
     const reopened = createPhotoStore(restarted(s.nilsDeps));
     await reopened.ready();
@@ -324,7 +326,7 @@ describe("noticing photos someone else deleted", () => {
       return seen.holders!.previews.length === 1;
     });
     await sleep(300);
-    rmSync(
+    s.nilsDeps.fs.rmSync(
       join(
         dir,
         spoolNameFor(

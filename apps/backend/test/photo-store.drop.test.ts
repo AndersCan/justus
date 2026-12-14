@@ -3,8 +3,8 @@
  * Anna (Admin) and Nils (Collaborator) on the checked fakes share one hub.
  */
 import { describe, it, expect } from "vite-plus/test";
-import { readdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import type { Files } from "../src/ports/files.ts";
 import { createPhotoStore } from "../src/photo-store.ts";
 import { parseSpoolName } from "../src/spool-name.ts";
 import { createFakeHub, addFakeNode, setFakeNodeConnected } from "./fakes/fake-world.ts";
@@ -76,17 +76,19 @@ async function album(opts: { failNils?: boolean } = {}) {
 type Store = ReturnType<typeof createPhotoStore>;
 
 /** Adds a photo with a thumbnail, as the app does. */
-async function addWithThumb(
-  store: Store,
-  deps: { cacheDir: string },
-  folderId: string,
-  name: string,
-  seed: number,
-) {
+interface AddWithThumbOptions {
+  deps: { cacheDir: string; fs: Files };
+  folderId: string;
+  name: string;
+  seed: number;
+}
+
+async function addWithThumb(store: Store, options: AddWithThumbOptions) {
+  const { deps, folderId, name, seed } = options;
   const display = join(deps.cacheDir, `${name}-display.jpg`);
   const thumb = join(deps.cacheDir, `${name}-thumb.jpg`);
-  writeFileSync(display, new Uint8Array([seed, seed + 1, seed + 2]));
-  writeFileSync(thumb, new Uint8Array([seed + 10, seed + 11]));
+  deps.fs.writeFileSync(display, new Uint8Array([seed, seed + 1, seed + 2]));
+  deps.fs.writeFileSync(thumb, new Uint8Array([seed + 10, seed + 11]));
   await store.add(display, name, folderId, { thumb });
 }
 
@@ -102,9 +104,21 @@ async function load(deps: { server: unknown }, store: Store, name: string) {
   return photo;
 }
 
-function spoolIds(cacheDir: string, folderId: string): string[] {
+interface SpoolDeps {
+  cacheDir: string;
+  fs: Files;
+}
+
+interface SpoolIdsOptions {
+  folderId: string;
+}
+
+function spoolIds(deps: SpoolDeps, options: SpoolIdsOptions): string[] {
   try {
-    return readdirSync(join(cacheDir, "photos", folderId)).map((n) => parseSpoolName(n)?.id ?? n);
+    const names = deps.fs.readdirSync(join(deps.cacheDir, "photos", options.folderId));
+    const ids: string[] = [];
+    for (const name of names) ids.push(parseSpoolName(name)?.id ?? name);
+    return ids.sort((a, b) => a.localeCompare(b));
   } catch {
     return [];
   }
@@ -113,15 +127,27 @@ function spoolIds(cacheDir: string, folderId: string): string[] {
 describe("dropping photos others deleted", () => {
   it("Nils's cached copy goes when Anna deletes her photo, and his other photo stays", async () => {
     const s = await album();
-    await addWithThumb(s.anna, s.annaDeps, s.folderId, "gone.jpg", 1);
-    await addWithThumb(s.anna, s.annaDeps, s.folderId, "stays.jpg", 40);
+    await addWithThumb(s.anna, {
+      deps: s.annaDeps,
+      folderId: s.folderId,
+      name: "gone.jpg",
+      seed: 1,
+    });
+    await addWithThumb(s.anna, {
+      deps: s.annaDeps,
+      folderId: s.folderId,
+      name: "stays.jpg",
+      seed: 40,
+    });
     await until(async () => (await s.nils.list()).length === 2);
     const gone = await load(s.nilsDeps, s.nils, "gone.jpg");
     const stays = await load(s.nilsDeps, s.nils, "stays.jpg");
-    expect(spoolIds(s.nilsDeps.cacheDir, s.nilsFolderId)).toContain(gone.id);
+    expect(spoolIds(s.nilsDeps, { folderId: s.nilsFolderId })).toEqual(
+      [gone.id, gone.id, stays.id, stays.id].sort((a, b) => a.localeCompare(b)),
+    );
     await s.anna.remove(gone.id);
-    await until(() => !spoolIds(s.nilsDeps.cacheDir, s.nilsFolderId).includes(gone.id));
-    expect(spoolIds(s.nilsDeps.cacheDir, s.nilsFolderId)).toContain(stays.id);
+    await until(() => !spoolIds(s.nilsDeps, { folderId: s.nilsFolderId }).includes(gone.id));
+    expect(spoolIds(s.nilsDeps, { folderId: s.nilsFolderId })).toEqual([stays.id, stays.id]);
     const server = s.nilsDeps.server as FakeLoopbackServer;
     for (const url of [gone.url, gone.thumbUrl!])
       expect((await server.getForTest(new URL(url).pathname)).status).toBe(404);
@@ -132,7 +158,12 @@ describe("dropping photos others deleted", () => {
 
   it("a phone whose cache was wiped still takes a photo the Collaborator deleted himself out of its record", async () => {
     const s = await album();
-    await addWithThumb(s.nils, s.nilsDeps, s.nilsFolderId, "nils.jpg", 5);
+    await addWithThumb(s.nils, {
+      deps: s.nilsDeps,
+      folderId: s.nilsFolderId,
+      name: "nils.jpg",
+      seed: 5,
+    });
     await until(async () => (await s.anna.list()).some((p) => p.name === "nils.jpg"));
     const photo = await load(s.annaDeps, s.anna, "nils.jpg");
     const own = await s.annaDeps.drives.openOwn(`folder/${s.folderId}`);
@@ -142,7 +173,10 @@ describe("dropping photos others deleted", () => {
     };
     await until(held);
     expect(await held()).toBe(true);
-    rmSync(join(s.annaDeps.cacheDir, "photos", s.folderId), { recursive: true, force: true });
+    s.annaDeps.fs.rmSync(join(s.annaDeps.cacheDir, "photos", s.folderId), {
+      recursive: true,
+      force: true,
+    });
     setFakeNodeConnected({ hub: s.hub, node: s.annaDeps.node, connected: false });
     await s.nils.remove(photo.id, s.nilsFolderId);
     setFakeNodeConnected({ hub: s.hub, node: s.annaDeps.node, connected: true });
@@ -154,7 +188,12 @@ describe("dropping photos others deleted", () => {
 
   it("a phone ignores a Collaborator's deleted photos when his holding record is a version it does not know", async () => {
     const s = await album();
-    await addWithThumb(s.nils, s.nilsDeps, s.nilsFolderId, "nils.jpg", 5);
+    await addWithThumb(s.nils, {
+      deps: s.nilsDeps,
+      folderId: s.nilsFolderId,
+      name: "nils.jpg",
+      seed: 5,
+    });
     await until(async () => (await s.anna.list()).some((p) => p.name === "nils.jpg"));
     const photo = await load(s.annaDeps, s.anna, "nils.jpg");
     const own = await s.annaDeps.drives.openOwn(`folder/${s.folderId}`);
@@ -167,7 +206,10 @@ describe("dropping photos others deleted", () => {
     await s.nils.remove(photo.id, s.nilsFolderId);
     const nilsOwn = await s.nilsDeps.drives.openOwn(`member/${s.shareKey}`);
     await nilsOwn.put("/holding.json", Buffer.from(JSON.stringify({ version: 2 })));
-    rmSync(join(s.annaDeps.cacheDir, "photos", s.folderId), { recursive: true, force: true });
+    s.annaDeps.fs.rmSync(join(s.annaDeps.cacheDir, "photos", s.folderId), {
+      recursive: true,
+      force: true,
+    });
     const again = restarted(s.annaDeps);
     const reopened = createPhotoStore(again);
     await reopened.ready();
@@ -209,7 +251,7 @@ describe("dropping photos others deleted", () => {
     await joinAsMember(anna, folderId, nils, shareKey);
     const nilsFolderId = (await nils.folders()).folders.find((f) => f.shareKey === shareKey)!.id;
     await nils.setActive(nilsFolderId);
-    await addWithThumb(nils, nilsDeps, nilsFolderId, "nils.jpg", 5);
+    await addWithThumb(nils, { deps: nilsDeps, folderId: nilsFolderId, name: "nils.jpg", seed: 5 });
     const photo = await load(nilsDeps, nils, "nils.jpg");
     await nils.remove(photo.id, nilsFolderId);
     expect((await nils.list(nilsFolderId)).some((p) => p.id === photo.id)).toBe(false);
@@ -228,12 +270,17 @@ describe("dropping photos others deleted", () => {
     await joinAsMember(s.anna, s.folderId, cara, s.shareKey);
     const caraFolderId = (await cara.folders()).folders.find((f) => f.shareKey === s.shareKey)!.id;
     await cara.setActive(caraFolderId);
-    await addWithThumb(s.nils, s.nilsDeps, s.nilsFolderId, "his.jpg", 80);
+    await addWithThumb(s.nils, {
+      deps: s.nilsDeps,
+      folderId: s.nilsFolderId,
+      name: "his.jpg",
+      seed: 80,
+    });
     await until(async () => (await cara.list()).some((p) => p.name === "his.jpg"));
     const his = await load(caraDeps, cara, "his.jpg");
     await until(async () => (await s.anna.list()).some((p) => p.name === "his.jpg"));
     await s.anna.remove(his.id);
-    await until(() => !spoolIds(caraDeps.cacheDir, caraFolderId).includes(his.id));
+    await until(() => !spoolIds(caraDeps, { folderId: caraFolderId }).includes(his.id));
     await s.anna.close();
     await s.nils.close();
     await cara.close();
@@ -241,8 +288,18 @@ describe("dropping photos others deleted", () => {
 
   it("the Admin's delete of Nils's photo leaves Nils's own drive, bytes and listing", async () => {
     const s = await album();
-    await addWithThumb(s.nils, s.nilsDeps, s.nilsFolderId, "mine.jpg", 5);
-    await addWithThumb(s.nils, s.nilsDeps, s.nilsFolderId, "kept.jpg", 60);
+    await addWithThumb(s.nils, {
+      deps: s.nilsDeps,
+      folderId: s.nilsFolderId,
+      name: "mine.jpg",
+      seed: 5,
+    });
+    await addWithThumb(s.nils, {
+      deps: s.nilsDeps,
+      folderId: s.nilsFolderId,
+      name: "kept.jpg",
+      seed: 60,
+    });
     const mine = (await find(s.nils, "mine.jpg"))!;
     const nilsKey = mine.member.key;
     const [, drive] = await s.nilsDeps.drives.open(nilsKey, { timeoutMs: 1_000 });
@@ -263,7 +320,12 @@ describe("dropping photos others deleted", () => {
 
   it("deleting your own photo clears its bytes from your phone", async () => {
     const s = await album();
-    await addWithThumb(s.anna, s.annaDeps, s.folderId, "mine.jpg", 5);
+    await addWithThumb(s.anna, {
+      deps: s.annaDeps,
+      folderId: s.folderId,
+      name: "mine.jpg",
+      seed: 5,
+    });
     const mine = (await find(s.anna, "mine.jpg"))!;
     const annaKey = mine.member.key;
     const [, drive] = await s.annaDeps.drives.open(annaKey, { timeoutMs: 1_000 });
@@ -279,11 +341,23 @@ describe("dropping photos others deleted", () => {
 
   it("the Admin's delete of Nils's photo removes the entry, thumb and spool from Nils's own drive", async () => {
     const s = await album();
-    await addWithThumb(s.nils, s.nilsDeps, s.nilsFolderId, "mine.jpg", 5);
-    await addWithThumb(s.nils, s.nilsDeps, s.nilsFolderId, "kept.jpg", 60);
+    await addWithThumb(s.nils, {
+      deps: s.nilsDeps,
+      folderId: s.nilsFolderId,
+      name: "mine.jpg",
+      seed: 5,
+    });
+    await addWithThumb(s.nils, {
+      deps: s.nilsDeps,
+      folderId: s.nilsFolderId,
+      name: "kept.jpg",
+      seed: 60,
+    });
     const mine = await load(s.nilsDeps, s.nils, "mine.jpg");
-    await load(s.nilsDeps, s.nils, "kept.jpg");
-    expect(spoolIds(s.nilsDeps.cacheDir, s.nilsFolderId)).toContain(mine.id);
+    const kept = await load(s.nilsDeps, s.nils, "kept.jpg");
+    expect(spoolIds(s.nilsDeps, { folderId: s.nilsFolderId })).toEqual(
+      [mine.id, mine.id, kept.id, kept.id].sort((a, b) => a.localeCompare(b)),
+    );
     const nilsKey = mine.member.key;
     const [, drive] = await s.nilsDeps.drives.open(nilsKey, { timeoutMs: 1_000 });
     await until(async () => (await s.anna.list()).some((p) => p.name === "mine.jpg"));
@@ -294,7 +368,7 @@ describe("dropping photos others deleted", () => {
       return out;
     };
     await until(async () => !(await paths()).some((p) => p.includes(mine.id)));
-    expect(spoolIds(s.nilsDeps.cacheDir, s.nilsFolderId)).not.toContain(mine.id);
+    expect(spoolIds(s.nilsDeps, { folderId: s.nilsFolderId })).toEqual([kept.id, kept.id]);
     expect((await paths()).filter((p) => p.startsWith("/photos/")).length).toBe(1);
     await s.anna.close();
     await s.nils.close();
@@ -304,7 +378,12 @@ describe("dropping photos others deleted", () => {
 describe("thumbnail bytes leave the phone", () => {
   it("the Admin's delete of Nils's photo clears the thumbnail bytes from Nils's drive", async () => {
     const s = await album();
-    await addWithThumb(s.nils, s.nilsDeps, s.nilsFolderId, "mine.jpg", 5);
+    await addWithThumb(s.nils, {
+      deps: s.nilsDeps,
+      folderId: s.nilsFolderId,
+      name: "mine.jpg",
+      seed: 5,
+    });
     const mine = (await find(s.nils, "mine.jpg"))!;
     const nilsKey = mine.member.key;
     const [, drive] = await s.nilsDeps.drives.open(nilsKey, { timeoutMs: 1_000 });
@@ -329,7 +408,12 @@ describe("thumbnail bytes leave the phone", () => {
 
   it("deleting your own photo clears its thumbnail bytes", async () => {
     const s = await album();
-    await addWithThumb(s.anna, s.annaDeps, s.folderId, "mine.jpg", 5);
+    await addWithThumb(s.anna, {
+      deps: s.annaDeps,
+      folderId: s.folderId,
+      name: "mine.jpg",
+      seed: 5,
+    });
     const mine = (await find(s.anna, "mine.jpg"))!;
     const annaKey = mine.member.key;
     const [, drive] = await s.annaDeps.drives.open(annaKey, { timeoutMs: 1_000 });
@@ -347,7 +431,12 @@ describe("thumbnail bytes leave the phone", () => {
 
   it("a phone whose cache was wiped keeps a deleted photo in its record while it cannot clear its bytes", async () => {
     const s = await album({ failNils: true });
-    await addWithThumb(s.anna, s.annaDeps, s.folderId, "gone.jpg", 1);
+    await addWithThumb(s.anna, {
+      deps: s.annaDeps,
+      folderId: s.folderId,
+      name: "gone.jpg",
+      seed: 1,
+    });
     await until(async () => (await s.nils.list()).length === 1);
     const gone = await load(s.nilsDeps, s.nils, "gone.jpg");
     const shareKey = (await s.nils.folders()).folders.find(
@@ -355,7 +444,10 @@ describe("thumbnail bytes leave the phone", () => {
     )!.shareKey;
     const own = await s.nilsDeps.drives.openOwn(`member/${shareKey}`);
     await until(async () => (await own.readSmall(`/held/${gone.id}`, 10)) !== undefined);
-    rmSync(join(s.nilsDeps.cacheDir, "photos", s.nilsFolderId), { recursive: true, force: true });
+    s.nilsDeps.fs.rmSync(join(s.nilsDeps.cacheDir, "photos", s.nilsFolderId), {
+      recursive: true,
+      force: true,
+    });
     setFakeNodeConnected({ hub: s.hub, node: s.nilsDeps.node, connected: false });
     s.gate!.fail = true;
     await s.anna.remove(gone.id);
@@ -372,7 +464,12 @@ describe("thumbnail bytes leave the phone", () => {
 
   it("a phone whose cache was wiped still takes a photo the Admin deleted out of its record", async () => {
     const s = await album();
-    await addWithThumb(s.anna, s.annaDeps, s.folderId, "gone.jpg", 1);
+    await addWithThumb(s.anna, {
+      deps: s.annaDeps,
+      folderId: s.folderId,
+      name: "gone.jpg",
+      seed: 1,
+    });
     await until(async () => (await s.nils.list()).length === 1);
     const gone = await load(s.nilsDeps, s.nils, "gone.jpg");
     const shareKey = (await s.nils.folders()).folders.find(
@@ -380,7 +477,10 @@ describe("thumbnail bytes leave the phone", () => {
     )!.shareKey;
     const own = await s.nilsDeps.drives.openOwn(`member/${shareKey}`);
     await until(async () => (await own.readSmall(`/held/${gone.id}`, 10)) !== undefined);
-    rmSync(join(s.nilsDeps.cacheDir, "photos", s.nilsFolderId), { recursive: true, force: true });
+    s.nilsDeps.fs.rmSync(join(s.nilsDeps.cacheDir, "photos", s.nilsFolderId), {
+      recursive: true,
+      force: true,
+    });
     setFakeNodeConnected({ hub: s.hub, node: s.nilsDeps.node, connected: false });
     await s.anna.remove(gone.id);
     setFakeNodeConnected({ hub: s.hub, node: s.nilsDeps.node, connected: true });

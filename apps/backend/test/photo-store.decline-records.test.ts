@@ -7,7 +7,8 @@
 import { createFakeHub, type FakeHub } from "./fakes/fake-world.ts";
 import { describe, it, expect } from "vite-plus/test";
 import { type FakeStoreDeps, fakeStoreDeps, peerPhone } from "./fakes/fake-store-deps.ts";
-import { readFileSync, writeFileSync } from "node:fs";
+import { writeFileSync } from "node:fs";
+import type { Files } from "../src/ports/files.ts";
 import { createPhotoStore } from "../src/photo-store.ts";
 import type { Drive } from "../src/ports/drive-store.ts";
 import { join } from "node:path";
@@ -93,8 +94,15 @@ async function bumpAsk(s: Scenario) {
   await s.outbox.put("/requests.json", Buffer.from(JSON.stringify(file)));
 }
 
-const savedFolder = (dir: string) =>
-  JSON.parse(readFileSync(join(dir, "justus.json"), "utf8")).folders[0];
+interface SavedFolderDeps {
+  fs: Files;
+  storageDir: string;
+}
+
+function savedFolder(deps: SavedFolderDeps) {
+  return JSON.parse(String(deps.fs.readFileSync(join(deps.storageDir, "justus.json"), "utf8")))
+    .folders[0];
+}
 
 describe("a rolled-back Accept gives back the earlier No", () => {
   it("#1103: a failed Accept after a No keeps the No in declines", async () => {
@@ -103,8 +111,7 @@ describe("a rolled-back Accept gives back the earlier No", () => {
     await connect(s);
     const first = (await s.admin.store.requests()).requests;
     await s.admin.store.respond(s.folderId, first[0].requesterKey, false);
-    const dir = s.admin.deps.storageDir;
-    const { answers, declines } = savedFolder(dir);
+    const { answers, declines } = savedFolder(s.admin.deps);
     expect(answers).toBeDefined();
     expect(declines).toBeDefined();
 
@@ -121,7 +128,7 @@ describe("a rolled-back Accept gives back the earlier No", () => {
     albumDrive.put = put;
     expect(failed[0]?.message).toContain("disk full");
 
-    const saved = savedFolder(dir);
+    const saved = savedFolder(s.admin.deps);
     expect({ answers: saved.answers, declines: saved.declines }).toEqual({ answers, declines });
     await s.close();
   });
@@ -132,8 +139,7 @@ describe("a rolled-back Accept gives back the earlier No", () => {
     await connect(scene);
     const first = (await scene.admin.store.requests()).requests;
     await scene.admin.store.respond(scene.folderId, first[0].requesterKey, false);
-    const dir = scene.admin.deps.storageDir;
-    const earlier = savedFolder(dir).declines;
+    const earlier = savedFolder(scene.admin.deps).declines;
     const [identity] = Object.keys(earlier);
 
     await bumpAsk(scene);
@@ -152,7 +158,7 @@ describe("a rolled-back Accept gives back the earlier No", () => {
     expect(failed[0]?.message).toBe("Cannot enroll the member: disk full");
     await newerNo;
 
-    const saved = savedFolder(dir);
+    const saved = savedFolder(scene.admin.deps);
     expect({ answers: saved.answers, identities: Object.keys(saved.declines) }).toEqual({
       answers: { [identity]: "declined" },
       identities: [identity],
@@ -167,8 +173,7 @@ describe("a rolled-back Accept gives back the earlier No", () => {
     await connect(scene);
     const first = (await scene.admin.store.requests()).requests;
     await scene.admin.store.respond(scene.folderId, first[0].requesterKey, false);
-    const dir = scene.admin.deps.storageDir;
-    const { answers, declines, declinedAsks } = savedFolder(dir);
+    const { answers, declines, declinedAsks } = savedFolder(scene.admin.deps);
     expect(answers).toBeDefined();
     expect(declines).toBeDefined();
     expect(declinedAsks).toBeDefined();
@@ -188,7 +193,7 @@ describe("a rolled-back Accept gives back the earlier No", () => {
     albumDrive.put = put;
     expect(failed[0]?.message).toBe("Cannot add the Viewer: disk full");
 
-    const saved = savedFolder(dir);
+    const saved = savedFolder(scene.admin.deps);
     expect({
       answers: saved.answers ?? {},
       declines: saved.declines,
