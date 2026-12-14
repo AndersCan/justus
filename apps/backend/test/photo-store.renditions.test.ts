@@ -4,7 +4,6 @@
  * shown: listing an album downloads nothing.
  */
 import { describe, it, expect } from "vite-plus/test";
-import { writeFileSync, existsSync } from "node:fs";
 import { join } from "node:path";
 import { createPhotoStore, PhotoError } from "../src/photo-store.ts";
 import { FakeLoopbackServer, fakeStoreDeps } from "./fakes/fake-store-deps.ts";
@@ -26,15 +25,22 @@ async function activeCreator(store: ReturnType<typeof createPhotoStore>) {
 }
 
 /** Stage files the way a native host does: original + its two copies. */
-function stage(dir: string, tag: string, original = [1, 2, 3, tag.length]) {
+interface StageOptions {
+  tag: string;
+  original?: number[];
+}
+
+function stage(deps: ReturnType<typeof fakeStoreDeps>, options: StageOptions) {
+  const { tag } = options;
+  const original = options.original ?? [1, 2, 3, tag.length];
   const files = {
-    original: join(dir, `${tag}-original.heic`),
-    display: join(dir, `${tag}-display.jpg`),
-    thumb: join(dir, `${tag}-thumb.jpg`),
+    original: join(deps.cacheDir, `${tag}-original.heic`),
+    display: join(deps.cacheDir, `${tag}-display.jpg`),
+    thumb: join(deps.cacheDir, `${tag}-thumb.jpg`),
   };
-  writeFileSync(files.original, new Uint8Array(original));
-  writeFileSync(files.display, new Uint8Array([10, 11, 12, 13, 14, 15]));
-  writeFileSync(files.thumb, new Uint8Array([20, 21]));
+  deps.fs.writeFileSync(files.original, new Uint8Array(original));
+  deps.fs.writeFileSync(files.display, new Uint8Array([10, 11, 12, 13, 14, 15]));
+  deps.fs.writeFileSync(files.thumb, new Uint8Array([20, 21]));
   return files;
 }
 
@@ -42,10 +48,10 @@ describe("shared copies", () => {
   it("stores the display copy and thumbnail, never the original", async () => {
     const { store, deps, server } = buildStore();
     await activeCreator(store);
-    const f = stage(deps.cacheDir, "a");
-    const [error, photo] = await store.add(f.display, "IMG_0001.HEIC", undefined, {
-      thumb: f.thumb,
-      original: f.original,
+    const staged = stage(deps, { tag: "a" });
+    const [error, photo] = await store.add(staged.display, "IMG_0001.HEIC", undefined, {
+      thumb: staged.thumb,
+      original: staged.original,
       takenAt: "2026-07-01T12:30:00+02:00",
     });
     expect(error).toBeNull();
@@ -62,17 +68,21 @@ describe("shared copies", () => {
     expect([...thumb.body]).toEqual([20, 21]);
 
     // The host's staging files are spent once the album holds the photo.
-    expect(existsSync(f.original) || existsSync(f.display) || existsSync(f.thumb)).toBe(false);
+    expect(
+      deps.fs.existsSync(staged.original) ||
+        deps.fs.existsSync(staged.display) ||
+        deps.fs.existsSync(staged.thumb),
+    ).toBe(false);
     await store.close();
   });
 
   it("lists the thumbnail for every photo", async () => {
     const { store, deps } = buildStore();
     await activeCreator(store);
-    const f = stage(deps.cacheDir, "b");
-    const [, added] = await store.add(f.display, "b.jpg", undefined, {
-      thumb: f.thumb,
-      original: f.original,
+    const staged = stage(deps, { tag: "b" });
+    const [, added] = await store.add(staged.display, "b.jpg", undefined, {
+      thumb: staged.thumb,
+      original: staged.original,
     });
     const [listed] = await store.list();
     expect(listed!.thumbUrl).toBe(added!.thumbUrl);
@@ -83,13 +93,13 @@ describe("shared copies", () => {
   it("dedupes on the original, though each encode of it differs", async () => {
     const { store, deps } = buildStore();
     await activeCreator(store);
-    const first = stage(deps.cacheDir, "c", [7, 7, 7]);
+    const first = stage(deps, { tag: "c", original: [7, 7, 7] });
     const [, a] = await store.add(first.display, "c.heic", undefined, {
       thumb: first.thumb,
       original: first.original,
     });
-    const again = stage(deps.cacheDir, "d", [7, 7, 7]);
-    writeFileSync(again.display, new Uint8Array([99]));
+    const again = stage(deps, { tag: "d", original: [7, 7, 7] });
+    deps.fs.writeFileSync(again.display, new Uint8Array([99]));
     const [, b] = await store.add(again.display, "c.heic", undefined, {
       thumb: again.thumb,
       original: again.original,
@@ -103,11 +113,11 @@ describe("shared copies", () => {
     const { store, deps } = buildStore();
     await activeCreator(store);
     const sha256 = "ab".repeat(32);
-    const one = stage(deps.cacheDir, "e");
+    const one = stage(deps, { tag: "e" });
     const [, a] = await store.add(one.display, "e.jpg", undefined, { thumb: one.thumb, sha256 });
     expect(a!.sha256).toBeUndefined(); // only listed photos surface it
-    const two = stage(deps.cacheDir, "f");
-    writeFileSync(two.display, new Uint8Array([42]));
+    const two = stage(deps, { tag: "f" });
+    deps.fs.writeFileSync(two.display, new Uint8Array([42]));
     const [, b] = await store.add(two.display, "e.jpg", undefined, { thumb: two.thumb, sha256 });
     expect(b!.id).toBe(a!.id);
     await store.close();
@@ -118,21 +128,21 @@ describe("shared copies", () => {
     await activeCreator(store);
     const display = join(deps.cacheDir, "x.heic");
     const thumb = join(deps.cacheDir, "x-thumb.jpg");
-    writeFileSync(display, new Uint8Array([1]));
-    writeFileSync(thumb, new Uint8Array([2]));
+    deps.fs.writeFileSync(display, new Uint8Array([1]));
+    deps.fs.writeFileSync(thumb, new Uint8Array([2]));
     const [error] = await store.add(display, "x.heic", undefined, { thumb });
     expect(error?.code).toBe(PhotoError.UNSUPPORTED_FORMAT);
     // A failed add keeps the staged files, so Retry can use them.
-    expect(existsSync(display)).toBe(true);
+    expect(deps.fs.existsSync(display)).toBe(true);
     await store.close();
   });
 
   it("contains the thumbnail and original paths like the display copy", async () => {
     const { store, deps } = buildStore();
     await activeCreator(store);
-    const f = stage(deps.cacheDir, "g");
-    const [error] = await store.add(f.display, "g.jpg", undefined, {
-      thumb: f.thumb,
+    const staged = stage(deps, { tag: "g" });
+    const [error] = await store.add(staged.display, "g.jpg", undefined, {
+      thumb: staged.thumb,
       original: "/etc/passwd",
     });
     expect(error?.code).toBe(PhotoError.FORBIDDEN);
@@ -142,10 +152,10 @@ describe("shared copies", () => {
   it("removes the thumbnail with the photo", async () => {
     const { store, deps, server } = buildStore();
     await activeCreator(store);
-    const f = stage(deps.cacheDir, "h");
-    const [, photo] = await store.add(f.display, "h.jpg", undefined, {
-      thumb: f.thumb,
-      original: f.original,
+    const staged = stage(deps, { tag: "h" });
+    const [, photo] = await store.add(staged.display, "h.jpg", undefined, {
+      thumb: staged.thumb,
+      original: staged.original,
     });
     const [error] = await store.remove(photo!.id);
     expect(error).toBeNull();
@@ -168,12 +178,11 @@ describe("loading on demand", () => {
     const photos = await store.list();
     expect(photos).toHaveLength(2);
     await store.status();
-    expect(existsSync(spoolDir)).toBe(false);
+    expect(deps.fs.existsSync(spoolDir)).toBe(false);
 
     const loaded = await server.getForTest(new URL(photos[0]!.url).pathname);
     expect(loaded.status).toBe(200);
-    const { readdirSync } = await import("node:fs");
-    expect(readdirSync(spoolDir)).toHaveLength(1);
+    expect(deps.fs.readdirSync(spoolDir)).toHaveLength(1);
     await store.close();
   });
 });

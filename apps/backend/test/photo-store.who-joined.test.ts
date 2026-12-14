@@ -3,7 +3,6 @@
  * checked fakes share one hub.
  */
 import { describe, it, expect } from "vite-plus/test";
-import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { createPhotoStore } from "../src/photo-store.ts";
 import { createFakeHub, addFakeNode, setFakeNodeConnected } from "./fakes/fake-world.ts";
@@ -58,7 +57,9 @@ async function trip() {
 }
 
 function savedRecord(phoneOf: Phone, folderId: string): { joinedUpTo?: number } {
-  const saved = JSON.parse(readFileSync(join(phoneOf.deps.storageDir, "justus.json"), "utf8"));
+  const saved = JSON.parse(
+    phoneOf.deps.fs.readFileSync(join(phoneOf.deps.storageDir, "justus.json"), "utf8"),
+  );
   return saved.folders.find((f: { id: string }) => f.id === folderId);
 }
 
@@ -180,12 +181,12 @@ describe("who joined after me", () => {
     await waitFor(s.nils, ["Ben"]);
     await s.nils.store.close();
     const file = join(s.nils.deps.storageDir, "justus.json");
-    const saved = JSON.parse(readFileSync(file, "utf8"));
+    const saved = JSON.parse(s.nils.deps.fs.readFileSync(file, "utf8"));
     for (const f of saved.folders) {
       f.joinedUpTo = -1;
       delete f.whoJoined;
     }
-    writeFileSync(file, JSON.stringify(saved));
+    s.nils.deps.fs.writeFileSync(file, JSON.stringify(saved));
     const again = createPhotoStore(restarted(s.nils.deps));
     await again.ready();
     await sleep(300);
@@ -215,12 +216,12 @@ describe("who joined after me", () => {
     await s.nils.store.close();
     for (const p of [s.anna, s.vera, s.ben]) await p.store.close();
     const file = join(s.nils.deps.storageDir, "justus.json");
-    const saved = JSON.parse(readFileSync(file, "utf8"));
+    const saved = JSON.parse(s.nils.deps.fs.readFileSync(file, "utf8"));
     for (const f of saved.folders) {
       f.joinedUpTo = 0;
       delete f.whoJoined;
     }
-    writeFileSync(file, JSON.stringify(saved));
+    s.nils.deps.fs.writeFileSync(file, JSON.stringify(saved));
     const again = createPhotoStore(restarted(s.nils.deps));
     await again.ready();
     await until(async () => (await again.folders()).folders[0]?.whoJoined !== undefined);
