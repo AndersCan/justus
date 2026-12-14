@@ -39,9 +39,29 @@ export interface RecordEditOptions {
   catalogue: Catalogue;
 }
 
+/** The file calls the plugin makes. Tests pass an in-memory fake; production uses `unsafeEditsFiles`. */
+export interface EditsFiles {
+  exists: (path: string) => boolean;
+  readFile: (path: string) => string;
+  writeFile: (file: { path: string; text: string }) => void;
+  rename: (move: { source: string; target: string }) => void;
+}
+
+export const unsafeEditsFiles: EditsFiles = {
+  exists: (path) => existsSync(path),
+  readFile: (path) => readFileSync(path, "utf8"),
+  writeFile: (file) => {
+    writeFileSync(file.path, file.text);
+  },
+  rename: (move) => {
+    renameSync(move.source, move.target);
+  },
+};
+
 export interface CopyEditsOptions {
   /** Repo-relative (or absolute) path of the saved-edits file. Undefined means the default. */
   editsFile: string | undefined;
+  files?: EditsFiles;
 }
 
 export interface EditsRequest {
@@ -83,9 +103,12 @@ export function readEdits(raw: string | undefined): Either<string, EditsFile> {
 }
 
 /** Reads the saved-edits file at `path`; a missing file is an empty one. */
-export function readEditsFile(path: string): Either<string, EditsFile> {
+export function readEditsFile(
+  path: string,
+  files: EditsFiles = unsafeEditsFiles,
+): Either<string, EditsFile> {
   try {
-    return readEdits(existsSync(path) ? readFileSync(path, "utf8") : undefined);
+    return readEdits(files.exists(path) ? files.readFile(path) : undefined);
   } catch (error: unknown) {
     return left(`Could not read ${path}: ${String(error)}`);
   }
@@ -130,10 +153,13 @@ export function applyEdits(catalogue: Catalogue, file: EditsFile): Catalogue {
   return next;
 }
 
-function readCatalogue(enPath: string): Either<string, Catalogue> {
+function readCatalogue(
+  enPath: string,
+  files: EditsFiles = unsafeEditsFiles,
+): Either<string, Catalogue> {
   let raw: string;
   try {
-    raw = readFileSync(enPath, "utf8");
+    raw = files.readFile(enPath);
   } catch (error: unknown) {
     return left(`Could not read ${enPath}: ${String(error)}`);
   }
@@ -152,16 +178,16 @@ function json(options: JsonOptions): EditsAnswer {
   return { status: options.status, body: JSON.stringify(options.value) };
 }
 
-function saveEdit(request: EditsRequest): EditsAnswer {
+function saveEdit(request: EditsRequest, files: EditsFiles): EditsAnswer {
   const parsed = parseJson(request.body);
   if ("left" in parsed) return json({ status: 400, value: { error: parsed.left } });
   const editRequestJson = parsed.right;
   if (!isEditRequest(editRequestJson)) {
     return json({ status: 400, value: { error: "Bad request: expected { ids, text }" } });
   }
-  const loaded = readEditsFile(request.editsPath);
+  const loaded = readEditsFile(request.editsPath, files);
   if ("left" in loaded) return json({ status: 400, value: { error: loaded.left } });
-  const catalogue = readCatalogue(request.enPath);
+  const catalogue = readCatalogue(request.enPath, files);
   if ("left" in catalogue) return json({ status: 400, value: { error: catalogue.left } });
   const next = recordEdit(loaded.right, {
     ids: editRequestJson.ids,
@@ -171,8 +197,8 @@ function saveEdit(request: EditsRequest): EditsAnswer {
   if ("left" in next) return json({ status: 400, value: { error: next.left } });
   try {
     const temporaryPath = `${request.editsPath}.tmp`;
-    writeFileSync(temporaryPath, `${JSON.stringify(next.right, undefined, 2)}\n`);
-    renameSync(temporaryPath, request.editsPath);
+    files.writeFile({ path: temporaryPath, text: `${JSON.stringify(next.right, undefined, 2)}\n` });
+    files.rename({ source: temporaryPath, target: request.editsPath });
   } catch (error: unknown) {
     return json({ status: 500, value: { error: String(error) } });
   }
@@ -180,15 +206,18 @@ function saveEdit(request: EditsRequest): EditsAnswer {
 }
 
 /** Answers one request to `/__copy-edits`: GET reads the saved edits, POST saves one edit. */
-export function answerEditsRequest(request: EditsRequest): EditsAnswer {
+export function answerEditsRequest(
+  request: EditsRequest,
+  files: EditsFiles = unsafeEditsFiles,
+): EditsAnswer {
   if (request.method === "GET") {
-    const loaded = readEditsFile(request.editsPath);
+    const loaded = readEditsFile(request.editsPath, files);
     return "left" in loaded
       ? json({ status: 500, value: { error: loaded.left } })
       : json({ status: 200, value: loaded.right });
   }
   if (request.method !== "POST") return { status: 405, body: "" };
-  return saveEdit(request);
+  return saveEdit(request, files);
 }
 
 /** The two calls of Vite's module graph that drop the catalogue module. */
@@ -219,6 +248,7 @@ export interface EditsPlugin extends Plugin {
 }
 
 export function copyEditsPlugin(options: CopyEditsOptions): EditsPlugin {
+  const files = options.files ?? unsafeEditsFiles;
   let editsPath = "";
   let enPath = "";
   return {
@@ -241,7 +271,10 @@ export function copyEditsPlugin(options: CopyEditsOptions): EditsPlugin {
         request.on("end", () => {
           const joined = Buffer.concat(chunks);
           const body = joined.toString("utf8");
-          const answer = answerEditsRequest({ method: request.method, body, editsPath, enPath });
+          const answer = answerEditsRequest(
+            { method: request.method, body, editsPath, enPath },
+            files,
+          );
           dropCatalogue(server.moduleGraph, {
             method: request.method,
             status: answer.status,
@@ -259,8 +292,8 @@ export function copyEditsPlugin(options: CopyEditsOptions): EditsPlugin {
      */
     load(id: string) {
       if (!id.endsWith(EN_PATH_SUFFIX)) return undefined;
-      const catalogue = readCatalogue(enPath);
-      const edits = readEditsFile(editsPath);
+      const catalogue = readCatalogue(enPath, files);
+      const edits = readEditsFile(editsPath, files);
       if ("left" in catalogue || "left" in edits) return undefined;
       return { code: JSON.stringify(applyEdits(catalogue.right, edits.right)) };
     },
