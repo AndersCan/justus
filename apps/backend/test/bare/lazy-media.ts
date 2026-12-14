@@ -1,5 +1,5 @@
 /**
- * Bare twin of `../lazy-media.contract.test.ts`: the real loopback server
+ * Bare twin of `../lazy-media.contract.e2e.test.ts`: the real loopback server
  * (bare-http1) and bare-fs read streams, which is where a client abort surfaces
  * as a read-stream error. Nothing here may import `node:*` or vitest.
  */
