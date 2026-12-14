@@ -3,7 +3,6 @@
  * nobody opens a photo, and the preview still lands in the receiving phone's record.
  */
 import { describe, it, expect } from "vite-plus/test";
-import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { createPhotoStore } from "../src/photo-store.ts";
 import { createFakeHub, addFakeNode, setFakeNodeConnected } from "./fakes/fake-world.ts";
@@ -69,13 +68,13 @@ async function album() {
       (m: { admin: boolean; connected: boolean }) => m.admin && m.connected,
     ),
   );
-  const addThumbed = async (name: string) => {
+  async function addThumbed(name: string) {
     const display = join(anna.deps.cacheDir, `${name}-display.jpg`);
     const thumb = join(anna.deps.cacheDir, `${name}-thumb.jpg`);
-    writeFileSync(display, new Uint8Array([10, 11, 12, name.charCodeAt(0)]));
-    writeFileSync(thumb, new Uint8Array([20, 21]));
+    anna.deps.fs.writeFileSync(display, new Uint8Array([10, 11, 12, name.charCodeAt(0)]));
+    anna.deps.fs.writeFileSync(thumb, new Uint8Array([20, 21]));
     expect((await anna.store.add(display, name, folderId, { thumb }))[0]).toBeNull();
-  };
+  }
   const nilsPhoto = async (name: string) =>
     (await nils.store.list(nilsFolderId)).find((p) => p.name === name);
   const annaPhoto = async (name: string) =>

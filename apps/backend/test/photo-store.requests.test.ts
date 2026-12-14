@@ -12,7 +12,6 @@
  * own drive and can read its `/requests.json` outbox.
  */
 import { describe, it, expect } from "vite-plus/test";
-import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { createPhotoStore } from "../src/photo-store.ts";
 import { createFakeHub, type FakeHub } from "./fakes/fake-world.ts";
@@ -138,7 +137,9 @@ describe("#351 a request the joiner cancelled cannot be answered", () => {
     await s.admin.store.setActive(s.folderId);
     const members = (await s.admin.store.status()).members as Array<{ key: string }>;
     expect(members.map((m) => m.key)).not.toContain(s.requesterKey);
-    const saved = JSON.parse(readFileSync(join(s.admin.deps.storageDir, "justus.json"), "utf8"));
+    const saved = JSON.parse(
+      s.admin.deps.fs.readFileSync(join(s.admin.deps.storageDir, "justus.json"), "utf8"),
+    );
     expect(saved.folders[0].answers ?? {}).toEqual({});
     expect((await s.joiner.store.folders()).folders).toEqual([]);
     await s.admin.store.close();
