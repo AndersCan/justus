@@ -1,5 +1,4 @@
 /** A handed Admin who removes someone clears his pre-Remove drive, at the Remove and, when cut short, at the next start. */
-import fs from "node:fs";
 import path from "node:path";
 import { describe, it, expect } from "vite-plus/test";
 import { createPhotoStore } from "../src/photo-store.ts";
@@ -83,7 +82,9 @@ describe("a handed Admin who removes someone", () => {
     // Closed before the Remove's clear can finish.
     for (const p of [s.ada, s.cy, s.ben]) await p.store.close();
     const rdeps = restarted(s.ben.deps);
-    const saved = JSON.parse(fs.readFileSync(path.join(rdeps.storageDir, "justus.json"), "utf8"));
+    const saved = JSON.parse(
+      rdeps.fs.readFileSync(path.join(rdeps.storageDir, "justus.json"), "utf8"),
+    );
     expect(saved.folders[0].pastKeys).toContain(s.benOld);
     const back = createPhotoStore(rdeps);
     await back.ready();

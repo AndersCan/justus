@@ -3,7 +3,6 @@
  * is full): it does not answer "ready", so Ada's phone never writes the handover.
  */
 import { describe, it, expect } from "vite-plus/test";
-import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { createPhotoStore } from "../src/photo-store.ts";
 import type { P2pEvent } from "../src/p2p-log.ts";
@@ -58,8 +57,8 @@ describe("a photo Ben's phone cannot fetch", () => {
     });
     const display = join(adaDeps.cacheDir, "one-display.jpg");
     const thumb = join(adaDeps.cacheDir, "one-thumb.jpg");
-    writeFileSync(display, new Uint8Array([1, 2, 3]));
-    writeFileSync(thumb, new Uint8Array([4, 5]));
+    adaDeps.fs.writeFileSync(display, new Uint8Array([1, 2, 3]));
+    adaDeps.fs.writeFileSync(thumb, new Uint8Array([4, 5]));
     expect((await ada.add(display, "one.jpg", folderId, { thumb }))[0]).toBeNull();
 
     failPhotos = true;

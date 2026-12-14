@@ -5,7 +5,6 @@
  * checked fakes share one hub.
  */
 import { describe, it, expect } from "vite-plus/test";
-import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { createPhotoStore, PhotoError } from "../src/photo-store.ts";
 import type { PeerNetwork } from "../src/ports/peer-network.ts";
@@ -139,9 +138,9 @@ describe("handing an album to a Collaborator", () => {
     const adaIdentity = identityOf(s.ada);
     await s.ada.store.close();
     const file = join(s.ada.deps.storageDir, "justus.json");
-    const saved = JSON.parse(readFileSync(file, "utf8"));
+    const saved = JSON.parse(s.ada.deps.fs.readFileSync(file, "utf8"));
     saved.folders[0].removals = { [identityOf(s.cy)]: { name: "Cy", at: 1_700_000_000_000 } };
-    writeFileSync(file, JSON.stringify(saved));
+    s.ada.deps.fs.writeFileSync(file, JSON.stringify(saved));
     const ada = createPhotoStore(restarted(s.ada.deps));
     await ada.ready();
     expect((await ada.handOver(s.folderId, s.benKey))[0]).toBeNull();
@@ -353,12 +352,12 @@ describe("refusing a handover", () => {
     const s = await scene();
     await s.ada.store.close();
     const file = join(s.ada.deps.storageDir, "justus.json");
-    const saved = JSON.parse(readFileSync(file, "utf8"));
+    const saved = JSON.parse(s.ada.deps.fs.readFileSync(file, "utf8"));
     saved.folders[0][field] =
       field === "moveOwed"
         ? [s.cyKey]
         : { [s.cyKey]: { role: "member", name: "Cy", key: s.cyKey, color: 1 } };
-    writeFileSync(file, JSON.stringify(saved));
+    s.ada.deps.fs.writeFileSync(file, JSON.stringify(saved));
     const reopened = createPhotoStore(restarted(s.ada.deps));
     await reopened.ready();
     const [error] = await reopened.handOver(s.folderId, s.benKey);
@@ -502,9 +501,9 @@ describe("other phones follow the new Admin", () => {
     const s = await scene();
     await s.cy.store.close();
     const file = join(s.cy.deps.storageDir, "justus.json");
-    const saved = JSON.parse(readFileSync(file, "utf8"));
+    const saved = JSON.parse(s.cy.deps.fs.readFileSync(file, "utf8"));
     saved.folders[0].invite = { code: "ab".repeat(32), owner: identityOf(s.ada) };
-    writeFileSync(file, JSON.stringify(saved));
+    s.cy.deps.fs.writeFileSync(file, JSON.stringify(saved));
     const cy = createPhotoStore(restarted(s.cy.deps));
     await cy.ready();
     expect((await s.ada.store.handOver(s.folderId, s.benKey))[0]).toBeNull();
