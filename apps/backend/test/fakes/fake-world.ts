@@ -235,6 +235,12 @@ type Entry = {
   close(): void;
 };
 
+/** An album key must be exactly 32 bytes; the message never carries the key itself. */
+function albumKeyError(albumKey: Uint8Array | undefined): Error | undefined {
+  if (albumKey && albumKey.length !== 32) return new Error("album key must be 32 bytes");
+  return undefined;
+}
+
 function sessionClosed(): Error {
   return new Error("SESSION_CLOSED: drive is closed");
 }
@@ -445,21 +451,59 @@ function makeCopy(options: {
   };
 }
 
-export function createFakeDriveStore(options: { hub: FakeHub; node: FakeNode }): DriveStore {
-  const { hub, node } = options;
+interface FakeDriveStoreDeps {
+  hub: FakeHub;
+  node: FakeNode;
+}
+
+/** Options for `openOwn`: the album key the own drive must be opened with. */
+interface FakeOpenOwnOptions {
+  albumKey?: Uint8Array;
+}
+
+/** Options for `open` and `openAt`: how long to wait for the drive, and its album key. */
+interface FakeOpenOptions {
+  timeoutMs: number;
+  albumKey?: Uint8Array;
+}
+
+export function createFakeDriveStore(deps: FakeDriveStoreDeps): DriveStore {
+  const { hub, node } = deps;
   const entries = new Map<string, Entry>();
   const copies = new Map<Drive, Drive>();
+  /** The album key each open drive was opened with (hex), or undefined for a plain drive. */
+  const albumKeys = new Map<string, string | undefined>();
   let closed = false;
 
   function assertOpen(): void {
     if (closed) throw new Error("store is closed");
   }
 
-  function acquire(replica: Replica): Drive {
+  /** An error when the drive is open with a different album key (as the adapter reports it). */
+  interface KeyMismatchOptions {
+    key: string;
+    albumKey: string | undefined;
+  }
+
+  function keyMismatch(options: KeyMismatchOptions): Error | undefined {
+    const { key, albumKey } = options;
+    if (!entries.has(key) || albumKeys.get(key) === albumKey) return undefined;
+    const short = key.slice(0, 8);
+    return new Error(`drive ${short} is open with another album key`);
+  }
+
+  interface AcquireOptions {
+    replica: Replica;
+    albumKey?: string;
+  }
+
+  function acquire(options: AcquireOptions): Drive {
+    const { replica, albumKey } = options;
     let entry = entries.get(replica.key);
     if (!entry) {
       entry = makeEntry({ hub, node, replica });
       entries.set(replica.key, entry);
+      albumKeys.set(replica.key, albumKey);
     }
     entry.refs++;
     return entry.drive;
@@ -468,6 +512,7 @@ export function createFakeDriveStore(options: { hub: FakeHub; node: FakeNode }):
   function closeEntry(options: { entry: Entry; key: string }): void {
     options.entry.close();
     entries.delete(options.key);
+    albumKeys.delete(options.key);
   }
 
   return {
@@ -475,8 +520,10 @@ export function createFakeDriveStore(options: { hub: FakeHub; node: FakeNode }):
       assertOpen();
     },
     discoveryKeyOf: (key) => sha256Hex(`disc:${key}`),
-    async openOwn(namespace = "") {
-      assertOpen();
+    openOwn(namespace = "", options?: FakeOpenOwnOptions): Promise<Drive> {
+      if (closed) return Promise.reject(new Error("store is closed"));
+      const keyError = albumKeyError(options?.albumKey);
+      if (keyError) return Promise.reject(keyError);
       let key = node.ownKeys.get(namespace);
       if (!key) {
         key = sha256Hex(`key:${node.id}:${namespace}`);
@@ -484,8 +531,11 @@ export function createFakeDriveStore(options: { hub: FakeHub; node: FakeNode }):
         node.replicas.set(key, emptyReplica({ key, writable: true }));
       }
       const replica = node.replicas.get(key);
-      if (!replica) throw new Error("own drive missing");
-      return acquire(replica);
+      if (!replica) return Promise.reject(new Error("own drive missing"));
+      const albumKey = options?.albumKey && Buffer.from(options.albumKey).toString("hex");
+      const mismatch = keyMismatch({ key, albumKey });
+      if (mismatch) return Promise.reject(mismatch);
+      return Promise.resolve(acquire({ replica, albumKey }));
     },
     async signAsIdentity(message): Promise<OpenResult<IdentitySignature>> {
       if (closed) return [new Error("store is closed"), null];
@@ -556,11 +606,14 @@ export function createFakeDriveStore(options: { hub: FakeHub; node: FakeNode }):
       if (!entry || entry.identityKey !== proof.identityKey.toLowerCase()) return false;
       return fakeSignature(entry.secret, proof.message) === proof.signature.toLowerCase();
     },
-    async open(key, opts): Promise<OpenResult<Drive>> {
+    async open(key, options: FakeOpenOptions): Promise<OpenResult<Drive>> {
       assertOpen();
+      const keyError = albumKeyError(options.albumKey);
+      if (keyError) return [keyError, null];
+      const albumKey = options.albumKey && Buffer.from(options.albumKey).toString("hex");
       let timer: ReturnType<typeof setTimeout> | undefined;
       const timedOut = new Promise<"timeout" | "ready">((resolve) => {
-        timer = setTimeout(() => resolve("timeout"), opts.timeoutMs);
+        timer = setTimeout(() => resolve("timeout"), options.timeoutMs);
       });
       const outcome = await Promise.race([
         waitReady({ hub, key }).then((): "timeout" | "ready" => "ready"),
@@ -574,13 +627,15 @@ export function createFakeDriveStore(options: { hub: FakeHub; node: FakeNode }):
         node.replicas.set(key, replica);
         replicateKey({ hub, key });
       }
-      return [null, acquire(replica)];
+      const mismatch = keyMismatch({ key, albumKey });
+      if (mismatch) return [mismatch, null];
+      return [null, acquire({ replica, albumKey })];
     },
-    async openAt(key, version, opts): Promise<OpenResult<Drive>> {
-      const [err, live] = await this.open(key, opts);
+    async openAt(key, version, options: FakeOpenOptions): Promise<OpenResult<Drive>> {
+      const [err, live] = await this.open(key, options);
       if (err || !live) return [err ?? new Error("open returned no drive"), null];
       const replica = node.replicas.get(key);
-      const deadline = Date.now() + opts.timeoutMs;
+      const deadline = Date.now() + options.timeoutMs;
       while (!replica || replica.length < version) {
         if (Date.now() >= deadline) {
           await this.release(live);
