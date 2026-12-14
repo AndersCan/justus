@@ -1,5 +1,4 @@
-// @ts-expect-error plain .mjs script
-import { chooseSimulator, flowFor, pageFile } from "./maestro-ios-lib.mjs";
+import { chooseSimulator, flowFor, listeningPort, pageFile } from "./maestro-ios-lib.ts";
 import { describe, expect, test } from "vite-plus/test";
 import { join } from "node:path";
 
@@ -85,5 +84,22 @@ describe("pageFile", () => {
     expect(
       pageFile(publicDir, { pathname: "/justus/../secret.txt", isFile: () => true }),
     ).toBeUndefined();
+  });
+});
+
+describe("listeningPort", () => {
+  test("returns the port of a TCP address", () => {
+    const server = {
+      address: () => ({ address: "127.0.0.1", family: "IPv4", port: 4321 }),
+    };
+    expect(listeningPort(server)).toBe(4321);
+  });
+
+  test("returns undefined when there is no address", () => {
+    expect(listeningPort({ address: () => null })).toBeUndefined();
+  });
+
+  test("returns undefined for a pipe path", () => {
+    expect(listeningPort({ address: () => "/tmp/invite.sock" })).toBeUndefined();
   });
 });

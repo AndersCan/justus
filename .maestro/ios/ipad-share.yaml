@@ -1,7 +1,7 @@
 appId: no.cankode.justus
 ---
 # iPad only (outside config.yaml's flows/*.yaml glob, so Android never runs it): Send invite link must
-# open the share menu as a popover without crashing the app. scripts/maestro-ios.mjs --ipad runs it.
+# open the share menu as a popover without crashing the app. scripts/maestro-ios.ts --ipad runs it.
 - launchApp:
     clearState: true
 - extendedWaitUntil:
@@ -47,7 +47,7 @@ appId: no.cankode.justus
     waitToSettleTimeoutMs: 500
 # The popover floats over a still-visible page and Maestro cannot read its text on iPadOS 26 (the
 # screenshot shows Copy, but "Copy" is not in the hierarchy), so the proof is: the menu opens, the
-# app is still there afterwards, and scripts/maestro-ios.mjs finds no crash report.
+# app is still there afterwards, and scripts/maestro-ios.ts finds no crash report.
 - extendedWaitUntil:
     visible:
       id: "ActivityListView"
