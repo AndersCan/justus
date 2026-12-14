@@ -9,7 +9,6 @@
  * required.
  */
 import { describe, it, expect } from "vite-plus/test";
-import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { createPhotoStore } from "../src/photo-store.ts";
 import { fakeStoreDeps } from "./fakes/fake-store-deps.ts";
@@ -33,7 +32,7 @@ describe("#99 store.add(path, name) must preserve the host display name", () => 
     // The host stages the picked photo under a generated temp name (Android
     // media-<ts>.<ext>, iOS media-<uuid>.<ext>) and passes the real name.
     const stagedPath = join(deps.cacheDir, "media-1700000000000.jpg");
-    writeFileSync(stagedPath, new Uint8Array([1, 2, 3, 4]));
+    deps.fs.writeFileSync(stagedPath, new Uint8Array([1, 2, 3, 4]));
     const add = await store.add(stagedPath, "IMG_2024_001.jpg");
     expect(add[0]).toBeNull();
 
@@ -53,7 +52,7 @@ describe("#99 store.add(path, name) must preserve the host display name", () => 
     await store.setActive(folderId);
 
     const stagedPath = join(deps.cacheDir, "capture-1700000000000.jpg");
-    writeFileSync(stagedPath, new Uint8Array([9, 9, 9]));
+    deps.fs.writeFileSync(stagedPath, new Uint8Array([9, 9, 9]));
     const add = await store.add(stagedPath);
     expect(add[0]).toBeNull();
 

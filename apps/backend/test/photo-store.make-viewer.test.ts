@@ -4,7 +4,6 @@
  * the checked fakes share one hub.
  */
 import { describe, it, expect } from "vite-plus/test";
-import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { createPhotoStore, type PhotoStoreDeps } from "../src/photo-store.ts";
 import { createFakeHub, addFakeNode, setFakeNodeConnected } from "./fakes/fake-world.ts";
@@ -167,10 +166,12 @@ describe("making a Collaborator a Viewer", () => {
     await s.admin.makeViewer(s.folderId, s.key);
     await sleep(1_000);
     await s.nils.close();
-    const saved = readdirSync(s.nilsDeps.storageDir)
-      .filter((f) => f.endsWith(".json"))
-      .map((f) => readFileSync(join(s.nilsDeps.storageDir, f), "utf8"))
-      .join("\n");
+    const savedFiles: string[] = [];
+    for (const name of s.nilsDeps.fs.readdirSync(s.nilsDeps.storageDir)) {
+      if (!name.endsWith(".json")) continue;
+      savedFiles.push(s.nilsDeps.fs.readFileSync(join(s.nilsDeps.storageDir, name), "utf8"));
+    }
+    const saved = savedFiles.join("\n");
     expect(saved).toContain('"role":"reader"');
     const reopened = createPhotoStore(restarted(s.nilsDeps));
     await reopened.ready();

@@ -10,7 +10,6 @@ import {
   type FakeHub,
 } from "./fakes/fake-world.ts";
 import { describe, it, expect } from "vite-plus/test";
-import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { createPhotoStore } from "../src/photo-store.ts";
 import type { DriveStore } from "../src/ports/drive-store.ts";
@@ -34,13 +33,13 @@ async function friendPhone(options: { waitingAsk?: boolean; asks?: unknown[] } =
   await first.setName("Ben");
   await first.close();
   const file = join(deps.storageDir, "justus.json");
-  const saved = JSON.parse(readFileSync(file, "utf8"));
+  const saved = JSON.parse(deps.fs.readFileSync(file, "utf8"));
   saved.offers = [savedOffer(CODE), savedOffer(OTHER_CODE)];
   if (options.waitingAsk) {
     saved.asks = [{ code: CODE, owner: ADMIN, status: "waiting", askedAt: 1 }];
   }
   if (options.asks) saved.asks = options.asks;
-  writeFileSync(file, JSON.stringify(saved));
+  deps.fs.writeFileSync(file, JSON.stringify(saved));
   const changes: unknown[] = [];
   const store = createPhotoStore({
     ...restarted(deps),
@@ -64,13 +63,13 @@ describe("declining a friend's invite", () => {
     const { deps, store, file } = await friendPhone();
     await store.declineOffer(CODE, ADMIN);
     await store.close();
-    expect(JSON.parse(readFileSync(file, "utf8")).declinedOffers).toEqual([
+    expect(JSON.parse(deps.fs.readFileSync(file, "utf8")).declinedOffers).toEqual([
       { code: CODE, owner: ADMIN },
     ]);
-    writeFileSync(
+    deps.fs.writeFileSync(
       file,
       JSON.stringify({
-        ...JSON.parse(readFileSync(file, "utf8")),
+        ...JSON.parse(deps.fs.readFileSync(file, "utf8")),
         declinedOffers: [
           { code: CODE, owner: ADMIN },
           { code: "nope", owner: ADMIN },
@@ -84,7 +83,7 @@ describe("declining a friend's invite", () => {
     await reopened.ready();
     await reopened.declineOffer(OTHER_CODE, ADMIN);
     await reopened.close();
-    expect(JSON.parse(readFileSync(file, "utf8")).declinedOffers).toEqual([
+    expect(JSON.parse(deps.fs.readFileSync(file, "utf8")).declinedOffers).toEqual([
       { code: CODE, owner: ADMIN },
       { code: OTHER_CODE, owner: ADMIN },
     ]);
@@ -126,20 +125,20 @@ describe("declining a friend's invite", () => {
 
   it("leaves a request whose link is off as it was", async () => {
     const ask = { code: CODE, owner: ADMIN, status: "linkOff", askedAt: 1 };
-    const { store, file } = await friendPhone({ asks: [ask] });
+    const { deps, store, file } = await friendPhone({ asks: [ask] });
     await store.declineOffer(CODE, ADMIN);
     await store.close();
-    const [kept] = JSON.parse(readFileSync(file, "utf8")).asks;
+    const [kept] = JSON.parse(deps.fs.readFileSync(file, "utf8")).asks;
     expect(kept.status).toBe("linkOff");
     expect(kept.closed).toBeUndefined();
   });
 
   it("cancels a Join that timed out, so the Admin gets no request", async () => {
-    const { store, file } = await friendPhone({ waitingAsk: true });
-    expect(JSON.parse(readFileSync(file, "utf8")).asks).toHaveLength(1);
+    const { deps, store, file } = await friendPhone({ waitingAsk: true });
+    expect(JSON.parse(deps.fs.readFileSync(file, "utf8")).asks).toHaveLength(1);
     await store.declineOffer(CODE, ADMIN);
     await store.close();
-    expect(JSON.parse(readFileSync(file, "utf8")).asks).toEqual([]);
+    expect(JSON.parse(deps.fs.readFileSync(file, "utf8")).asks).toEqual([]);
   });
 });
 
@@ -150,7 +149,7 @@ type Saved = {
 };
 
 function savedState(deps: FakeStoreDeps): Saved {
-  return JSON.parse(readFileSync(join(deps.storageDir, "justus.json"), "utf8"));
+  return JSON.parse(deps.fs.readFileSync(join(deps.storageDir, "justus.json"), "utf8"));
 }
 
 function phoneOn(hub: FakeHub, deviceName: string) {
@@ -215,7 +214,7 @@ async function reopenWith(phone: Phone, edit: (saved: Saved) => void): Promise<u
   await phone.store.close();
   const saved = savedState(phone.deps);
   edit(saved);
-  writeFileSync(join(phone.deps.storageDir, "justus.json"), JSON.stringify(saved));
+  phone.deps.fs.writeFileSync(join(phone.deps.storageDir, "justus.json"), JSON.stringify(saved));
   const changes: unknown[] = [];
   phone.store = createPhotoStore({
     ...restarted(phone.deps),
@@ -468,9 +467,9 @@ describe("the Admin's declined list", () => {
     const folderId = (await createAlbum(store, "Trip")).id;
     await store.close();
     const file = join(deps.storageDir, "justus.json");
-    const saved = JSON.parse(readFileSync(file, "utf8"));
+    const saved = JSON.parse(deps.fs.readFileSync(file, "utf8"));
     saved.folders[0].declinedFriends = [FRIEND, OTHER_FRIEND, "not-a-key"];
-    writeFileSync(file, JSON.stringify(saved));
+    deps.fs.writeFileSync(file, JSON.stringify(saved));
     const changes: unknown[] = [];
     const reopened = createPhotoStore({
       ...restarted(deps),
