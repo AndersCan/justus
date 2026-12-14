@@ -1,22 +1,25 @@
-import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
-import { afterEach, beforeEach, describe, expect, test } from "vite-plus/test";
+import { beforeEach, describe, expect, test } from "vite-plus/test";
 import { FriendError } from "@justus/core";
+import { createFakeFiles, type FakeFiles } from "../test/fakes/fake-files";
+import type { Paths } from "./ports/files";
 import { createFriendsStore } from "./friends-store";
 
 const A = "a".repeat(64);
 const B = "b".repeat(64);
 
+const paths: Paths = path;
+
+let files: FakeFiles;
 let dir = "";
 beforeEach(() => {
-  dir = fs.mkdtempSync(path.join(os.tmpdir(), "friends-"));
-});
-afterEach(() => {
-  fs.rmSync(dir, { recursive: true, force: true });
+  files = createFakeFiles();
+  dir = files.mkdtempSync(path.join("/", "friends-"));
 });
 
-const open = () => createFriendsStore({ dir, files: fs as never, paths: path as never });
+function open() {
+  return createFriendsStore({ dir, files, paths });
+}
 
 describe("friends store", () => {
   test("add then list", async () => {
@@ -46,11 +49,11 @@ describe("friends store", () => {
     const store = open();
     await store.add(A, "Sam");
     const file = path.join(dir, "friends.json");
-    const before = fs.readFileSync(file, "utf8");
+    const before = files.readFileSync(file, "utf8");
     expect((await store.rename(A, "   "))[0]?.code).toBe(FriendError.NAME_REQUIRED);
     expect((await store.rename("nope", "Ben"))[0]?.code).toBe(FriendError.INVALID_KEY);
     expect((await store.rename(B, "Ben"))[0]?.code).toBe(FriendError.NOT_FOUND);
-    expect(fs.readFileSync(file, "utf8")).toBe(before);
+    expect(files.readFileSync(file, "utf8")).toBe(before);
     expect(store.list()).toEqual([null, [{ identity: A, name: "Sam" }]]);
   });
 
@@ -58,13 +61,15 @@ describe("friends store", () => {
     const store = createFriendsStore({
       dir,
       files: {
-        ...fs,
-        renameSync: (from: string, to: string) => {
-          if (to.endsWith("friends.json") && fs.existsSync(to)) throw new Error("disk full");
-          fs.renameSync(from, to);
+        ...files,
+        renameSync: (from, to) => {
+          if (String(to).endsWith("friends.json") && files.existsSync(to)) {
+            throw new Error("disk full");
+          }
+          files.renameSync(from, to);
         },
-      } as never,
-      paths: path as never,
+      },
+      paths,
     });
     await store.add(A, "Sam");
     expect((await store.rename(A, "Ben"))[0]?.code).toBe(FriendError.WRITE_FAILED);
@@ -83,7 +88,7 @@ describe("friends store", () => {
   test("removing someone not saved is a no-op", async () => {
     const store = open();
     expect(await store.remove(A)).toEqual([null, { removed: false }]);
-    expect(fs.existsSync(path.join(dir, "friends.json"))).toBe(false);
+    expect(files.existsSync(path.join(dir, "friends.json"))).toBe(false);
   });
 
   test("remove accepts an uppercase identity", async () => {
@@ -102,13 +107,13 @@ describe("friends store", () => {
     const store = createFriendsStore({
       dir,
       files: {
-        ...fs,
-        renameSync: (from: string, to: string) => {
-          if (fs.existsSync(to)) throw new Error("disk full");
-          fs.renameSync(from, to);
+        ...files,
+        renameSync: (from, to) => {
+          if (files.existsSync(to)) throw new Error("disk full");
+          files.renameSync(from, to);
         },
-      } as never,
-      paths: path as never,
+      },
+      paths,
     });
     await store.add(A, "Sam");
     const [e] = await store.remove(A);
@@ -152,7 +157,7 @@ describe("friends store", () => {
   });
 
   test("corrupt file lists empty and add writes a valid file", async () => {
-    fs.writeFileSync(path.join(dir, "friends.json"), "{not json");
+    files.writeFileSync(path.join(dir, "friends.json"), "{not json");
     const store = open();
     expect(store.list()).toEqual([null, []]);
     await store.add(A, "Sam");
@@ -160,7 +165,7 @@ describe("friends store", () => {
   });
 
   test("entries with a bad identity or name are dropped", () => {
-    fs.writeFileSync(
+    files.writeFileSync(
       path.join(dir, "friends.json"),
       JSON.stringify({
         version: 1,
@@ -174,14 +179,14 @@ describe("friends store", () => {
     const store = createFriendsStore({
       dir,
       files: {
-        ...fs,
+        ...files,
         existsSync: () => false,
         writeFileSync: () => {
           throw new Error("disk full");
         },
         mkdirSync: () => undefined,
-      } as never,
-      paths: path as never,
+      },
+      paths,
     });
     const [e] = await store.add(A, "Sam");
     expect(e?.code).toBe(FriendError.WRITE_FAILED);

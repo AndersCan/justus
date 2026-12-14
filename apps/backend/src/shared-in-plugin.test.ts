@@ -1,29 +1,29 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vite-plus/test";
-import fs from "node:fs";
-import os from "node:os";
+import { readFileSync } from "node:fs";
 import nodePath from "node:path";
 import { Writable } from "node:stream";
 import type { LoopbackRouteHandler, LoopbackServer } from "@ekrooh/bare/runtime";
+import { createFakeFiles, type FakeFiles } from "../test/fakes/fake-files";
 import { createLazyMedia } from "./lazy-media";
 import { createSharedInPlugin } from "./shared-in-plugin";
-import type { Files, Paths } from "./ports/files";
+import type { Paths } from "./ports/files";
 
-const files = fs as unknown as Files;
 const paths = nodePath as unknown as Paths;
 const fixture = JSON.parse(
-  fs.readFileSync(
+  readFileSync(
     nodePath.join(import.meta.dirname, "../../../packages/core/fixtures/shared-in-batch.v1.json"),
     "utf8",
   ),
 );
 
+let files: FakeFiles;
 let dir: string;
 beforeEach(() => {
-  dir = fs.mkdtempSync(nodePath.join(os.tmpdir(), "shared-in-plugin-"));
+  files = createFakeFiles();
+  dir = files.mkdtempSync(nodePath.join("/", "shared-in-plugin-"));
   vi.spyOn(console, "error").mockImplementation(() => {});
 });
 afterEach(() => {
-  fs.rmSync(dir, { recursive: true, force: true });
   vi.restoreAllMocks();
 });
 
@@ -75,12 +75,12 @@ async function get(handler: LoopbackRouteHandler) {
 describe("justus.sharedIn plugin", () => {
   test("lists the fixture batch and serves each original's bytes with its type", async () => {
     const d = nodePath.join(dir, fixture.id);
-    fs.mkdirSync(d);
-    fs.writeFileSync(nodePath.join(d, "batch.json"), JSON.stringify(fixture));
-    fs.writeFileSync(nodePath.join(d, "0.jpeg"), "jpeg-bytes");
-    fs.writeFileSync(nodePath.join(d, "copy-0-display.jpg"), "display");
-    fs.writeFileSync(nodePath.join(d, "copy-0-thumb.jpg"), "thumb");
-    fs.writeFileSync(nodePath.join(d, "1.png"), "png-bytes");
+    files.mkdirSync(d);
+    files.writeFileSync(nodePath.join(d, "batch.json"), JSON.stringify(fixture));
+    files.writeFileSync(nodePath.join(d, "0.jpeg"), "jpeg-bytes");
+    files.writeFileSync(nodePath.join(d, "copy-0-display.jpg"), "display");
+    files.writeFileSync(nodePath.join(d, "copy-0-thumb.jpg"), "thumb");
+    files.writeFileSync(nodePath.join(d, "1.png"), "png-bytes");
     const { routes, server } = fakeServer();
     const plugin = createSharedInPlugin({
       dir,
@@ -112,12 +112,12 @@ describe("justus.sharedIn plugin", () => {
 
   test("listing again keeps the routes working (serve is idempotent)", async () => {
     const d = nodePath.join(dir, fixture.id);
-    fs.mkdirSync(d);
-    fs.writeFileSync(
+    files.mkdirSync(d);
+    files.writeFileSync(
       nodePath.join(d, "batch.json"),
       JSON.stringify({ ...fixture, items: [{ file: "1.png" }] }),
     );
-    fs.writeFileSync(nodePath.join(d, "1.png"), "png-bytes");
+    files.writeFileSync(nodePath.join(d, "1.png"), "png-bytes");
     const { routes, server } = fakeServer();
     const plugin = createSharedInPlugin({
       dir,
@@ -142,8 +142,8 @@ describe("justus.sharedIn plugin", () => {
   });
 
   test("an unreadable inbox is a HOST_ERROR", async () => {
-    fs.rmSync(dir, { recursive: true });
-    fs.writeFileSync(dir, "x");
+    files.rmSync(dir, { recursive: true });
+    files.writeFileSync(dir, "x");
     const { server } = fakeServer();
     const plugin = createSharedInPlugin({
       dir,
@@ -153,15 +153,15 @@ describe("justus.sharedIn plugin", () => {
     });
     const [e] = (await invokeList(plugin)) as [{ code: string }, null];
     expect(e.code).toBe("HOST_ERROR");
-    fs.rmSync(dir);
+    files.rmSync(dir);
   });
 
   test("removing a listed batch empties the inbox; removing again removes nothing", async () => {
     const d = nodePath.join(dir, fixture.id);
-    fs.mkdirSync(d);
-    fs.writeFileSync(nodePath.join(d, "batch.json"), JSON.stringify(fixture));
-    fs.writeFileSync(nodePath.join(d, "0.jpeg"), "jpeg-bytes");
-    fs.writeFileSync(nodePath.join(d, "1.png"), "png-bytes");
+    files.mkdirSync(d);
+    files.writeFileSync(nodePath.join(d, "batch.json"), JSON.stringify(fixture));
+    files.writeFileSync(nodePath.join(d, "0.jpeg"), "jpeg-bytes");
+    files.writeFileSync(nodePath.join(d, "1.png"), "png-bytes");
     const { server } = fakeServer();
     const plugin = createSharedInPlugin({
       dir,

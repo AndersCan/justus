@@ -1,15 +1,15 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vite-plus/test";
-import fs from "node:fs";
-import os from "node:os";
+import { readFileSync } from "node:fs";
 import nodePath from "node:path";
 import { MAX_PICK } from "@justus/core";
 import { listSharedIn, removeSharedIn, cleanSharedName } from "./inbox";
 import type { Files, Paths } from "../ports/files";
+import { createFakeFiles, type FakeFiles } from "../../test/fakes/fake-files";
 
-const files = fs as unknown as Files;
+let files: FakeFiles;
 const paths = nodePath as unknown as Paths;
 const fixture = JSON.parse(
-  fs.readFileSync(
+  readFileSync(
     nodePath.join(
       import.meta.dirname,
       "../../../../packages/core/fixtures/shared-in-batch.v1.json",
@@ -21,25 +21,25 @@ const ID = fixture.id as string;
 
 let dir: string;
 beforeEach(() => {
-  dir = fs.mkdtempSync(nodePath.join(os.tmpdir(), "shared-in-"));
+  files = createFakeFiles();
+  dir = files.mkdtempSync(nodePath.join("/", "shared-in-"));
   vi.spyOn(console, "error").mockImplementation(() => {});
 });
 afterEach(() => {
-  fs.rmSync(dir, { recursive: true, force: true });
   vi.restoreAllMocks();
 });
 
 /** Writes a batch dir `name` with a manifest and the named files. */
 function batch(name: string, manifest: unknown, fileNames: string[] = []) {
   const d = nodePath.join(dir, name);
-  fs.mkdirSync(d, { recursive: true });
+  files.mkdirSync(d, { recursive: true });
   if (manifest !== undefined) {
-    fs.writeFileSync(
+    files.writeFileSync(
       nodePath.join(d, "batch.json"),
       typeof manifest === "string" ? manifest : JSON.stringify(manifest),
     );
   }
-  for (const f of fileNames) fs.writeFileSync(nodePath.join(d, f), f);
+  for (const fileName of fileNames) files.writeFileSync(nodePath.join(d, fileName), fileName);
   return d;
 }
 
@@ -83,16 +83,16 @@ describe("listSharedIn", () => {
   });
 
   test("a missing inbox is empty", () => {
-    fs.rmSync(dir, { recursive: true });
+    files.rmSync(dir, { recursive: true });
     expect(list()).toEqual([]);
   });
 
   test("an unreadable inbox is an error", () => {
-    fs.rmSync(dir, { recursive: true });
-    fs.writeFileSync(dir, "not a dir");
+    files.rmSync(dir, { recursive: true });
+    files.writeFileSync(dir, "not a dir");
     const [e] = listSharedIn({ dir, files, paths });
     expect(e?.code).toBe("HOST_ERROR");
-    fs.rmSync(dir);
+    files.rmSync(dir);
   });
 
   test("dot-prefixed (unfinished) batches are skipped without a log", () => {
@@ -152,15 +152,15 @@ describe("listSharedIn", () => {
   );
 
   test("a file outside the batch dir is not reachable through `..`", () => {
-    fs.writeFileSync(nodePath.join(dir, "secret.jpg"), "s");
+    files.writeFileSync(nodePath.join(dir, "secret.jpg"), "s");
     batch(ID, manifest({ items: [{ file: "../secret.jpg" }] }));
     expect(list()).toEqual([]);
   });
 
   test("a symlinked original is dropped", () => {
     const d = batch(ID, manifest({ items: [{ file: "0.jpg" }, { file: "1.png" }] }), ["1.png"]);
-    fs.writeFileSync(nodePath.join(dir, "outside.jpg"), "x");
-    fs.symlinkSync(nodePath.join(dir, "outside.jpg"), nodePath.join(d, "0.jpg"));
+    files.writeFileSync(nodePath.join(dir, "outside.jpg"), "x");
+    files.symlinkSync(nodePath.join(dir, "outside.jpg"), nodePath.join(d, "0.jpg"));
     const [only] = list();
     expect(only?.batch.photos.map((p) => p.name)).toEqual(["1.png"]);
     expect(only?.batch.photos[0]?.url).toBe(`/shared-in/${ID}/1`);
@@ -168,7 +168,7 @@ describe("listSharedIn", () => {
 
   test("a missing original is dropped and a directory is not a file", () => {
     const d = batch(ID, manifest({ items: [{ file: "0.jpg" }, { file: "1.png" }] }));
-    fs.mkdirSync(nodePath.join(d, "1.png"));
+    files.mkdirSync(nodePath.join(d, "1.png"));
     expect(list()).toEqual([]);
   });
 
@@ -178,7 +178,7 @@ describe("listSharedIn", () => {
       manifest({ items: [{ file: "0.jpeg", display: "d.jpg", thumb: "t.jpg" }] }),
       ["0.jpeg", "t.jpg"],
     );
-    fs.symlinkSync(nodePath.join(dir, "0.jpeg"), nodePath.join(d, "d.jpg"));
+    files.symlinkSync(nodePath.join(dir, "0.jpeg"), nodePath.join(d, "d.jpg"));
     const [only] = list();
     expect(only?.batch.photos).toEqual([
       expect.objectContaining({ path: nodePath.join(d, "0.jpeg") }),
@@ -315,8 +315,8 @@ describe("removeSharedIn", () => {
     const d = batch(ID, fixture, fixtureFiles);
     const other = batch("other", { ...fixture, id: "other" });
     expect(remove([ID])).toEqual([null, 1]);
-    expect(fs.existsSync(d)).toBe(false);
-    expect(fs.existsSync(other)).toBe(true);
+    expect(files.existsSync(d)).toBe(false);
+    expect(files.existsSync(other)).toBe(true);
     expect(console.error).toHaveBeenCalledWith("[justus] shared-in.removed batches=1");
   });
 
@@ -330,17 +330,17 @@ describe("removeSharedIn", () => {
     const d = batch(ID, fixture);
     const other = batch("other", { ...fixture, id: "other" });
     expect(remove(["gone", ID, "../x", "other"])).toEqual([null, 2]);
-    expect(fs.existsSync(d)).toBe(false);
-    expect(fs.existsSync(other)).toBe(false);
+    expect(files.existsSync(d)).toBe(false);
+    expect(files.existsSync(other)).toBe(false);
   });
 
   test("a bad id is skipped and never reaches a path", () => {
     const outside = nodePath.join(nodePath.dirname(dir), `outside-${nodePath.basename(dir)}`);
-    fs.mkdirSync(outside);
+    files.mkdirSync(outside);
     expect(remove(["../" + nodePath.basename(outside), ".tmp-a", ""])).toEqual([null, 0]);
-    expect(fs.existsSync(outside)).toBe(true);
+    expect(files.existsSync(outside)).toBe(true);
     expect(console.error).toHaveBeenCalledWith("[justus] shared-in.skip id=invalid reason=bad-id");
-    fs.rmSync(outside, { recursive: true });
+    files.rmSync(outside, { recursive: true });
   });
 
   test.each([undefined, "abc", [1], [null]])("ids %j is refused", (ids) => {
@@ -351,12 +351,12 @@ describe("removeSharedIn", () => {
 
   test("a failing delete is a HOST_ERROR", () => {
     batch(ID, fixture);
-    const failing = {
-      ...fs,
+    const failing: Files = {
+      ...files,
       rmSync: () => {
         throw Object.assign(new Error("denied"), { code: "EACCES" });
       },
-    } as unknown as Files;
+    };
     const [e] = removeSharedIn({ dir, files: failing, paths }, [ID]);
     expect(e?.code).toBe("HOST_ERROR");
     expect(e?.message).toBe("Cannot remove the shared photos: Error: denied");

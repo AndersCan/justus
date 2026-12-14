@@ -9,6 +9,10 @@ import { Readable, Writable } from "node:stream";
 import type { Files } from "../../src/ports/files.ts";
 
 export type FakeFiles = Files & {
+  createWriteStream(
+    filePath: string,
+    options: WriteStreamOptions,
+  ): ReturnType<Files["createWriteStream"]>;
   symlinkSync(target: string, link: string): void;
   mkdtempSync(prefix: string): string;
 };
@@ -41,6 +45,10 @@ interface RmOptions {
 
 interface ReadFileOptions {
   encoding?: string;
+}
+
+interface WriteStreamOptions {
+  highWaterMark?: number;
 }
 
 interface ReadRangeOptions {
@@ -408,13 +416,14 @@ export function createFakeFiles(): FakeFiles {
       return stream;
     },
 
-    createWriteStream(filePath: string) {
+    createWriteStream(filePath: string, options: WriteStreamOptions = {}) {
       let file: Node | undefined;
       let closed = false;
       const openError = errorFrom(() => {
         file = createEmptyFile(filePath);
       });
       const stream = new Writable({
+        highWaterMark: options.highWaterMark,
         write(chunk: Buffer, _encoding, done) {
           setImmediate(() => {
             if (file?.kind === "file" && !closed) {

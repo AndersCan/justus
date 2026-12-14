@@ -1,4 +1,4 @@
-import fs from "node:fs";
+import { existsSync } from "node:fs";
 import path from "node:path";
 import { createFakeFiles } from "./fakes/fake-files.ts";
 import { cases } from "./contracts/files.contract.ts";
@@ -77,7 +77,7 @@ describe("fake files", () => {
     const fake = createFakeFiles();
     const dir = fake.mkdtempSync("/nodisk-");
     fake.writeFileSync(path.join(dir, "probe.txt"), "probe");
-    expect(fs.existsSync(dir)).toBe(false);
-    expect(fs.existsSync(path.join(dir, "probe.txt"))).toBe(false);
+    expect(existsSync(dir)).toBe(false);
+    expect(existsSync(path.join(dir, "probe.txt"))).toBe(false);
   });
 });
