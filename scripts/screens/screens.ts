@@ -17,7 +17,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 
 /**
  * `pnpm screens [--out <folder>] [--theme light|dark|both]` boots the real stack
- * (scripts/e2e-server.mjs), walks every screen in `screenWalk` on a phone-sized page and saves one
+ * (scripts/e2e-server.ts), walks every screen in `screenWalk` on a phone-sized page and saves one
  * PNG per screen, named in walk order, for a reviewer that reads only the images.
  */
 
@@ -229,7 +229,7 @@ function storageFor(screen: Screen) {
 async function startServer(logPath: string): Promise<Either<string, ChildProcess>> {
   mkdirSync(dirname(logPath), { recursive: true });
   const log = openSync(logPath, "w");
-  const server = spawn(process.execPath, [join(root, "scripts/e2e-server.mjs")], {
+  const server = spawn(process.execPath, [join(root, "scripts/e2e-server.ts")], {
     cwd: root,
     stdio: ["ignore", log, log],
     detached: true,

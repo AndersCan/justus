@@ -13,10 +13,12 @@ import { askToJoin, copyInviteLink, createAlbum, skipIntro, words } from "./step
 const ALBUM = "Hytta";
 const PHOTO = "lifecycle.png";
 
-// The local DHT needs 5 nodes (apps/backend/scripts/local-dht.mjs): on 3, an idle
-// album creator cannot NAT-sample enough nodes, aborts the joiner's holepunch,
-// and the joiner times out. On failure the fixture attaches each instance's
-// /__state and /__logs.
+/**
+ * The local DHT needs 5 nodes (apps/backend/scripts/local-dht.ts): on 3, an idle
+ * album creator cannot NAT-sample enough nodes, aborts the joiner's holepunch,
+ * and the joiner times out. On failure the fixture attaches each instance's
+ * /__state and /__logs.
+ */
 async function openAlbumPage(page, name) {
   await page.goto("/sharing");
   await page

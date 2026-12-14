@@ -14,7 +14,7 @@ export default defineConfig({
   ],
   server: {
     // The dev worklet admits exactly this page origin (`origin=` in
-    // apps/backend/scripts/dev.mjs), so the port must not drift.
+    // apps/backend/scripts/dev.ts), so the port must not drift.
     port: 5173,
     strictPort: true,
     proxy: {

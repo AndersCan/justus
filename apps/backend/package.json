@@ -5,10 +5,10 @@
   "description": "Justus Bare worklet backend — photo store, p2p sync, justus.photos plugin.",
   "type": "module",
   "scripts": {
-    "dev": "node scripts/dev.mjs",
-    "build": "node scripts/build.mjs",
+    "dev": "node scripts/dev.ts",
+    "build": "node scripts/build.ts",
     "test": "vp test run",
-    "test:bare": "node scripts/test-bare.mjs"
+    "test:bare": "node scripts/test-bare.ts"
   },
   "dependencies": {
     "@ekrooh/bare": "^0.7.0",

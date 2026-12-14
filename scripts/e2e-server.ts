@@ -3,20 +3,15 @@ import { mkdirSync, rmSync } from "node:fs";
 import { createRequire } from "node:module";
 import { resolve, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { ensurePortFree, isPortInUse, portHeldBy } from "../apps/backend/scripts/port-utils.mjs";
+import { ensurePortFree, isPortInUse, portHeldBy } from "../apps/backend/scripts/port-utils.ts";
 
 /**
- * Boots the REAL Justus stack for Playwright, exactly like on-device:
- * the Bare worklet serves the built web app from its loopback server
- * (same-origin, auth off in dev) and answers the protocol on the same origin.
- * Fresh storage each run → the gallery seeds 3 real photos.
- *
- * Usage: node scripts/e2e-server.mjs   (keeps running; SIGTERM cleans up)
+ * Boots the real Justus stack for Playwright: the Bare worklet serves the built web app on the same origin (auth off in dev) and answers the protocol there, with fresh storage so the gallery seeds 3 photos. Usage: node scripts/e2e-server.ts (SIGTERM cleans up).
  */
 
 const root = resolve(fileURLToPath(new URL("..", import.meta.url)));
 const require = createRequire(join(root, "apps/backend/package.json"));
-const bareExecutable = require("bare-runtime")();
+const bareExecutable: string = require("bare-runtime")();
 const e2eDir = join(root, ".dev-e2e");
 const storageDir = join(e2eDir, "storage");
 const cacheDir = join(e2eDir, "cache");
@@ -30,16 +25,27 @@ const PORT = 8090;
 const EMPTY_PORT = 8091;
 const emptyDir = join(e2eDir, "empty");
 
-function log(message) {
+function log(message: string): void {
   console.log(`[justus:e2e] ${message}`);
 }
 
-function build(what, command, cwd) {
+interface BuildOptions {
+  command: string;
+  cwd: string;
+}
+
+function build(what: string, options: BuildOptions): void {
+  const { command, cwd } = options;
   log(`building ${what}...`);
   execSync(command, { cwd, stdio: "inherit" });
 }
 
-async function waitForPort(port, timeoutMs) {
+interface WaitForPortOptions {
+  timeoutMs: number;
+}
+
+async function waitForPort(port: number, options: WaitForPortOptions): Promise<boolean> {
+  const { timeoutMs } = options;
   const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) {
     if (await isPortInUse(port)) return true;
@@ -48,7 +54,7 @@ async function waitForPort(port, timeoutMs) {
   return false;
 }
 
-async function main() {
+async function main(): Promise<void> {
   rmSync(e2eDir, { recursive: true, force: true });
   mkdirSync(e2eDir, { recursive: true });
   mkdirSync(storageDir, { recursive: true });
@@ -70,10 +76,10 @@ async function main() {
   mkdirSync(join(emptyDir, "cache"), { recursive: true });
   mkdirSync(join(emptyDir, "inbox"), { recursive: true });
 
-  build("web app", "pnpm --filter @justus/web run build", root);
-  build("backend worklet", "pnpm --filter @justus/backend run build", root);
+  build("web app", { command: "pnpm --filter @justus/web run build", cwd: root });
+  build("backend worklet", { command: "pnpm --filter @justus/backend run build", cwd: root });
 
-  const stderrLog = [];
+  const stderrLog: string[] = [];
   const bare = spawn(
     bareExecutable,
     [
@@ -125,13 +131,13 @@ async function main() {
     process.exit(code ?? 0);
   });
 
-  if (!(await waitForPort(EMPTY_PORT, 30_000))) {
+  if (!(await waitForPort(EMPTY_PORT, { timeoutMs: 30_000 }))) {
     log(`ERROR: empty worklet did not bind port ${EMPTY_PORT} within 30s.`);
     bare.kill("SIGKILL");
     empty.kill("SIGKILL");
     process.exit(1);
   }
-  if (!(await waitForPort(PORT, 30_000))) {
+  if (!(await waitForPort(PORT, { timeoutMs: 30_000 }))) {
     log(`ERROR: worklet did not bind port ${PORT} within 30s.`);
     try {
       bare.kill("SIGKILL");

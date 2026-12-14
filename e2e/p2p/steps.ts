@@ -2,7 +2,7 @@
 import { copyText } from "../copy.js";
 import { expect } from "../hub/fixtures.mjs";
 import { pngOf, runColour } from "../add-photos.js";
-import { listenerPids, portHeldBy } from "../../apps/backend/scripts/port-utils.mjs";
+import { listenerPids, portHeldBy } from "../../apps/backend/scripts/port-utils.ts";
 import { readFileSync } from "node:fs";
 
 export async function skipIntro(pages) {

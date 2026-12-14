@@ -1,7 +1,7 @@
 import { defineConfig } from "@playwright/test";
 
 /**
- * E2e against the REAL stack: `scripts/e2e-server.mjs` boots the Bare worklet
+ * E2e against the REAL stack: `scripts/e2e-server.ts` boots the Bare worklet
  * (fresh storage → 3 seeded photos) serving the built web app same-origin on
  * 127.0.0.1:8090 — the same flow a device runs.
  */
@@ -28,7 +28,7 @@ export default defineConfig({
     storageState: "e2e/welcome-seen.json",
   },
   webServer: {
-    command: "node scripts/e2e-server.mjs",
+    command: "node scripts/e2e-server.ts",
     url: "http://127.0.0.1:8090/index.html",
     reuseExistingServer: false,
     timeout: 90_000,

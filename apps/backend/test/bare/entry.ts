@@ -1,6 +1,6 @@
 /**
  * Bare entry: runs every shared p2p scenario with the real bare-* deps.
- * Started by `scripts/test-bare.mjs` as `bare <bundle> dir=<scratch> [only=<substr>]`.
+ * Started by `scripts/test-bare.ts` as `bare <bundle> dir=<scratch> [only=<substr>]`.
  * Exits non-zero if any scenario fails.
  */
 import { bareNet, barePeerWorlds, bareWiredWorlds, bareWorld } from "./net.ts";

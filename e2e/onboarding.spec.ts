@@ -10,7 +10,7 @@ const EMPTY_CACHE = resolve(".dev-e2e/empty/cache");
 
 // A fresh install: no welcome-seen flag, so "/" lands on the intro. A phone that already has an
 // album skips the intro, so this file runs on the worklet with no sample album (playwright.config.ts,
-// "first-run" project; scripts/e2e-server.mjs). The test that creates an album stays last.
+// "first-run" project; scripts/e2e-server.ts). The test that creates an album stays last.
 test.use({ storageState: { cookies: [], origins: [] } });
 
 /**

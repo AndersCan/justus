@@ -13,14 +13,7 @@ import {
 } from "./copy-shots-lib.mjs";
 
 /**
- * `pnpm copy:shots [--status draft] [--id <id>] [--assign]`
- *
- * Boots the real stack (scripts/e2e-server.mjs, 3 seeded photos), opens each
- * catalogue entry's `screen` scenario, outlines the `data-copy-id` element in a
- * 2px coral box and saves a 2x screenshot to test-results/copy-shots/<id>.png,
- * plus index.json. Entries no scenario can show are listed as "not reachable"
- * with the reason. `--assign` rewrites every entry's `screen` from what the
- * scenarios actually show.
+ * Captures a 2x screenshot per catalogue entry, outlining its data-copy-id element, into test-results/copy-shots/<id>.png with index.json. Boots the stack from scripts/e2e-server.ts. Unreachable entries are listed with the reason; --assign rewrites each entry's screen from the scenarios that render. Run with pnpm copy:shots [--status draft] [--id <id>] [--assign].
  */
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
@@ -113,7 +106,7 @@ const idsOnPage = (page) =>
   ]);
 
 async function startServer() {
-  const server = spawn("node", [join(root, "scripts/e2e-server.mjs")], {
+  const server = spawn("node", [join(root, "scripts/e2e-server.ts")], {
     cwd: root,
     stdio: ["ignore", "inherit", "inherit"],
     detached: true,

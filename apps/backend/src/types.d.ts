@@ -40,6 +40,18 @@ declare module "hyperdht/testnet" {
   export default createTestnet;
 }
 
+declare module "hyperdht/testnet.js" {
+  interface TestnetNode {
+    address(): { host: string; port: number };
+  }
+  interface Testnet {
+    nodes: TestnetNode[];
+    destroy(): Promise<void>;
+  }
+  function createTestnet(size: number, options: { host: string; port: number }): Promise<Testnet>;
+  export = createTestnet;
+}
+
 declare module "sodium-native" {
   export const crypto_secretbox_NONCEBYTES: number;
   export const crypto_secretbox_MACBYTES: number;

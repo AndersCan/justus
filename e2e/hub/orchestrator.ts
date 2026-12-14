@@ -141,7 +141,7 @@ export function buildOrchestratorPlan(options: Partial<HubOptions> = {}): Orches
     dht: { port: resolved.dhtPort },
   });
 
-  const localDht = resolve(REPO_ROOT, "apps/backend/scripts/local-dht.mjs");
+  const localDht = resolve(REPO_ROOT, "apps/backend/scripts/local-dht.ts");
   const workletBundle = resolve(REPO_ROOT, "apps/backend/dist/main.core.gen.js");
   const webDist = resolve(REPO_ROOT, "apps/web/dist");
   const bootstrap = registry.dht.bootstrap;
@@ -165,10 +165,12 @@ export function buildOrchestratorPlan(options: Partial<HubOptions> = {}): Orches
     url: inst.url,
     storageDir: inst.storageDir,
     bootstrap,
-    // Mirrors apps/backend/scripts/e2e-server.mjs: the Bare worklet takes
-    // key=value args (`mode=dev` selects ekrooh's dev backend; config.ts reads
-    // `webassets=`/`storage=`/`cache=`/`inbox=`/`port=`/`bootstrap=`). Each instance gets its own storage so
-    // every browser tab is backed by a distinct bare instance.
+    /**
+     * Mirrors apps/backend/scripts/e2e-server.ts: the Bare worklet takes
+     * key=value args (`mode=dev` selects ekrooh's dev backend; config.ts reads
+     * `webassets=`/`storage=`/`cache=`/`inbox=`/`port=`/`bootstrap=`). Each instance gets its own storage so
+     * every browser tab is backed by a distinct bare instance.
+     */
     args: [
       workletBundle,
       "mode=dev",

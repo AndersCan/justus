@@ -134,7 +134,7 @@ jobs:
       # --with-deps installs the apt libraries Chromium needs.
       - name: Install Playwright Chromium
         run: pnpm exec playwright install --with-deps chromium
-      # scripts/e2e-server.mjs builds web + backend, then boots the worklet
+      # scripts/e2e-server.ts builds web + backend, then boots the worklet
       # serving the built app same-origin on :8090, as on device.
       - name: Run Playwright tests
         run: pnpm test:e2e
