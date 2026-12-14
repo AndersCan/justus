@@ -6,7 +6,7 @@
 import { describe, it, expect } from "vite-plus/test";
 import { ErrorCode } from "@ekrooh/bare/core";
 import { createPhotoStore, PhotoError } from "../src/photo-store.ts";
-import { readdirSync, readFileSync } from "node:fs";
+import type { Files } from "../src/ports/files.ts";
 import { join } from "node:path";
 import { createFakeHub, addFakeNode, setFakeNodeConnected } from "./fakes/fake-world.ts";
 import {
@@ -36,11 +36,20 @@ const memberOf = async (p: Phone, key: string) =>
   ((await p.store.status()).members as Member[]).find((m) => m.key === key);
 const trip = async (p: Phone) => (await p.store.folders()).folders.find((f) => f.name === "Trip");
 
-const savedState = (deps: { storageDir: string }) =>
-  readdirSync(deps.storageDir)
-    .filter((f) => f.endsWith(".json"))
-    .map((f) => readFileSync(join(deps.storageDir, f), "utf8"))
-    .join("\n");
+interface SavedStateOptions {
+  storageDir: string;
+  fs: Files;
+}
+
+function savedState(options: SavedStateOptions) {
+  const texts: string[] = [];
+  for (const file of options.fs.readdirSync(options.storageDir)) {
+    if (file.endsWith(".json")) {
+      texts.push(options.fs.readFileSync(join(options.storageDir, file), "utf8"));
+    }
+  }
+  return texts.join("\n");
+}
 
 /** Ada's "Trip", with Ben a Viewer who has asked to add photos. */
 async function scene() {

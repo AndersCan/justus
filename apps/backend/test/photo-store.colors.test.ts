@@ -1,6 +1,5 @@
 /** The Admin's phone gives each person one colour seat and every phone reports the same one. */
 import { describe, it, expect } from "vite-plus/test";
-import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { createPhotoStore } from "../src/photo-store.ts";
 import type { Drive } from "../src/ports/drive-store.ts";
@@ -273,10 +272,12 @@ async function follow(s: Awaited<ReturnType<typeof album>>, who: P) {
   return again;
 }
 
-const savedRecord = (s: Awaited<ReturnType<typeof album>>) =>
-  JSON.parse(readFileSync(join(s.admin.deps.storageDir, "justus.json"), "utf8")).folders.find(
-    (f: { id: string }) => f.id === s.folderId,
+function savedRecord(scene: Awaited<ReturnType<typeof album>>) {
+  const saved = JSON.parse(
+    scene.admin.deps.fs.readFileSync(join(scene.admin.deps.storageDir, "justus.json"), "utf8"),
   );
+  return saved.folders.find((f: { id: string }) => f.id === scene.folderId);
+}
 
 describe("colour seats through a Remove", () => {
   it("lists the people who stay with their seats before and after they follow", async () => {
@@ -383,10 +384,10 @@ describe("colour seats through a Remove", () => {
     await s.admin.store.removeMember(s.folderId, s.keys.ben);
     await s.admin.store.close();
     const path = join(s.admin.deps.storageDir, "justus.json");
-    const saved = JSON.parse(readFileSync(path, "utf8"));
+    const saved = JSON.parse(s.admin.deps.fs.readFileSync(path, "utf8"));
     const folder = saved.folders.find((f: { id: string }) => f.id === s.folderId);
     folder.moving[nilsId].color = 1.5;
-    writeFileSync(path, JSON.stringify(saved));
+    s.admin.deps.fs.writeFileSync(path, JSON.stringify(saved));
     const admin2 = createPhotoStore(restarted(s.admin.deps));
     await admin2.ready();
     const nilsNow = (await admin2.status()).members.find(
@@ -420,10 +421,12 @@ describe("colour seats of someone not known at the Remove", () => {
     const benKey = await joinAsMember(admin.store, folderId, ben.store, shareKey);
     await until(async () => (await admin.store.status()).members.length === 3);
     await admin.store.removeMember(folderId, benKey);
-    const record = () =>
-      JSON.parse(readFileSync(join(admin.deps.storageDir, "justus.json"), "utf8")).folders.find(
-        (f: { id: string }) => f.id === folderId,
+    function record() {
+      const saved = JSON.parse(
+        admin.deps.fs.readFileSync(join(admin.deps.storageDir, "justus.json"), "utf8"),
       );
+      return saved.folders.find((f: { id: string }) => f.id === folderId);
+    }
     expect(record().movingUnknown[nilsKey].color).toBe(1);
     expect(
       ((await admin.store.status()).members as { key: string; color?: number }[]).find(

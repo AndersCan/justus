@@ -3,7 +3,6 @@
  * was away hears it when the Admin's phone is gone. Over the checked fake drives.
  */
 import { describe, expect, it } from "vite-plus/test";
-import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { createPhotoStore, type PhotoStore } from "../../src/photo-store.ts";
 import { PASS_ON_DELETE_MS } from "../../src/albums/lifecycle.ts";
@@ -81,13 +80,17 @@ async function album() {
 const hasAlbum = async (p: Phone, shareKey: string) =>
   (await p.store.folders()).folders.some((f) => f.shareKey === shareKey);
 const noticeOf = async (p: Phone) => (await p.store.folders()).deleted.map(({ id: _, ...n }) => n);
-const goneOf = (p: Phone) =>
-  (JSON.parse(readFileSync(join(p.deps.storageDir, "justus.json"), "utf8")).gone ?? []) as {
-    kind: string;
-    passOn?: true;
-    dismissed?: true;
-    at: number;
-  }[];
+function goneOf(target: Phone) {
+  const saved: {
+    gone?: {
+      kind: string;
+      passOn?: true;
+      dismissed?: true;
+      at: number;
+    }[];
+  } = JSON.parse(target.deps.fs.readFileSync(join(target.deps.storageDir, "justus.json"), "utf8"));
+  return saved.gone ?? [];
+}
 
 /** Maya is away, Anna deletes, Nils hears. */
 async function nilsHeard() {
@@ -158,9 +161,9 @@ describe("a member passes a delete on", () => {
     await away(s.anna);
     await s.nils.store.close();
     const file = join(s.nils.deps.storageDir, "justus.json");
-    const saved = JSON.parse(readFileSync(file, "utf8"));
+    const saved = JSON.parse(s.nils.deps.fs.readFileSync(file, "utf8"));
     saved.gone[0].at = Date.now() - PASS_ON_DELETE_MS - 1;
-    writeFileSync(file, JSON.stringify(saved));
+    s.nils.deps.fs.writeFileSync(file, JSON.stringify(saved));
     await back(s.nils);
     expect(s.nils.deps.node.replicas.has(s.shareKey)).toBe(false);
     expect(goneOf(s.nils)).toMatchObject([{ kind: "deletedByAdmin" }]);
@@ -175,9 +178,9 @@ describe("a member passes a delete on", () => {
     await away(s.anna);
     await s.nils.store.close();
     const file = join(s.nils.deps.storageDir, "justus.json");
-    const saved = JSON.parse(readFileSync(file, "utf8"));
+    const saved = JSON.parse(s.nils.deps.fs.readFileSync(file, "utf8"));
     saved.gone[0].at = Date.now() - PASS_ON_DELETE_MS - 1;
-    writeFileSync(file, JSON.stringify(saved));
+    s.nils.deps.fs.writeFileSync(file, JSON.stringify(saved));
     await back(s.nils);
     expect(goneOf(s.nils)).toEqual([]);
     expect(s.nils.deps.node.replicas.has(s.shareKey)).toBe(false);

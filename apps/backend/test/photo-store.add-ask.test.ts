@@ -1,6 +1,5 @@
 /** A Viewer's ask to add photos reaches the Admin's phone over the Viewer's own drive. */
 import { describe, it, expect } from "vite-plus/test";
-import { readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { createPhotoStore } from "../src/photo-store.ts";
 import { DRIVE_PATH_ADD_ASK, removeAddAsk } from "../src/membership/add-ask.ts";
@@ -168,14 +167,18 @@ describe("a Viewer asks to add photos", () => {
       onDrive: (await drive.readSmall(DRIVE_PATH_ADD_ASK, 4096)) !== undefined,
     };
   }
-  const savedFiles = (deps: ReturnType<typeof phone>["deps"]) =>
-    readdirSync(deps.storageDir)
-      .filter((f) => f.endsWith(".json"))
-      .map((f) => join(deps.storageDir, f));
-  const savedState = (deps: ReturnType<typeof phone>["deps"]) =>
-    savedFiles(deps)
-      .map((f) => readFileSync(f, "utf8"))
-      .join("\n");
+  function savedFiles(deps: ReturnType<typeof phone>["deps"]) {
+    const files: string[] = [];
+    for (const file of deps.fs.readdirSync(deps.storageDir)) {
+      if (file.endsWith(".json")) files.push(join(deps.storageDir, file));
+    }
+    return files;
+  }
+  function savedState(deps: ReturnType<typeof phone>["deps"]) {
+    const texts: string[] = [];
+    for (const file of savedFiles(deps)) texts.push(deps.fs.readFileSync(file, "utf8"));
+    return texts.join("\n");
+  }
 
   /** Ben is a Viewer of Ada's album and has asked; her phone has read the ask. */
   async function benHasAsked() {
@@ -284,8 +287,11 @@ describe("a Viewer asks to add photos", () => {
 
     // As an app from before the ask was ever cleared left it.
     for (const file of savedFiles(ben.deps)) {
-      const text = readFileSync(file, "utf8");
-      writeFileSync(file, text.replaceAll('"role":"creator"', '"role":"creator","askedToAdd":5'));
+      const text = ben.deps.fs.readFileSync(file, "utf8");
+      ben.deps.fs.writeFileSync(
+        file,
+        text.replaceAll('"role":"creator"', '"role":"creator","askedToAdd":5'),
+      );
     }
     const later = restarted(deps);
     expect(savedState(later)).toContain('"askedToAdd":5');
