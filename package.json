@@ -9,6 +9,7 @@
     "start:mac": "node apps/desktop/scripts/build.mjs && open apps/desktop/dist/Justus.app",
     "check:issue-refs": "node scripts/check-issue-refs.mjs",
     "check:play-listing": "node scripts/check-play-listing.mjs",
+    "check:unit-test-io": "node scripts/check-unit-test-io.mjs",
     "test": "vp test run scripts",
     "test:e2e": "playwright test",
     "test:bare": "pnpm --filter @justus/backend run test:bare",

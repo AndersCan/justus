@@ -47,6 +47,9 @@ jobs:
       - name: Peer protocol matches what releases shipped
         run: node scripts/check-peer-protocol.mjs
 
+      - name: Unit tests do no real file or process I/O
+        run: node scripts/check-unit-test-io.mjs
+
       # scripts/join-page.test.ts renders with Chromium.
       - name: Install Playwright Chromium
         run: pnpm exec playwright install --with-deps chromium
