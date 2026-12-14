@@ -10,18 +10,18 @@
  * `join()` of an un-enrolled folder writes, then re-opens it (a "restart") and
  * asserts the flag survives.
  */
-import { makeTmpDir } from "./tmp-dirs.ts";
 import { describe, it, expect } from "vite-plus/test";
-import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { createPhotoStore } from "../src/photo-store.ts";
+import { createFakeFiles } from "./fakes/fake-files.ts";
 import { fakeStoreDeps } from "./fakes/fake-store-deps.ts";
 
 describe("#94 a pending (awaiting-approval) join must survive a restart", () => {
   it("restores the pending flag from persisted state", async () => {
-    const storageDir = makeTmpDir("justus-94-");
+    const files = createFakeFiles();
+    const storageDir = files.mkdtempSync("/justus-94-");
     const cacheDir = join(storageDir, "cache");
-    mkdirSync(cacheDir, { recursive: true });
+    files.mkdirSync(cacheDir, { recursive: true });
 
     // The justus.json a `join()` of an un-enrolled folder persists: one reader
     // folder carrying `pending: true`, plus the device identity.
@@ -41,10 +41,12 @@ describe("#94 a pending (awaiting-approval) join must survive a restart", () => 
         },
       ],
     };
-    writeFileSync(join(storageDir, "justus.json"), JSON.stringify(state), "utf8");
+    files.writeFileSync(join(storageDir, "justus.json"), JSON.stringify(state), "utf8");
 
     // Session 2: simulate a restart against the same storageDir.
-    const store = createPhotoStore(fakeStoreDeps({ storageDir, cacheDir, seedOnEmpty: false }));
+    const store = createPhotoStore(
+      fakeStoreDeps({ storageDir, cacheDir, seedOnEmpty: false, fs: files }),
+    );
     await store.ready();
 
     const after = await store.folders();

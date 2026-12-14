@@ -8,49 +8,43 @@
  * dir accumulates orphan `*.tmp` files. Before the fix the failure path left
  * the tmp behind.
  */
-import { makeTmpDir } from "./tmp-dirs.ts";
 import { describe, it, expect } from "vite-plus/test";
-import { mkdirSync, readdirSync, existsSync } from "node:fs";
-import * as nodeFs from "node:fs";
 import { join } from "node:path";
 import { createPhotoStore } from "../src/photo-store.ts";
+import { createFakeFiles, type FakeFiles } from "./fakes/fake-files.ts";
+import type { Files } from "../src/ports/files.ts";
 import { FakeLoopbackServer, fakeStoreDeps } from "./fakes/fake-store-deps.ts";
 
 /** An `fs` whose `createWriteStream` opens the file but fails the first write,
- * modelling a disk-full / write-error mid-spool. The tmp file is created on
- * disk (so a leak is observable) but the pump then rejects. */
-function failingWriteFs(): typeof import("bare-fs") {
+ * modelling a disk-full / write-error mid-spool. The tmp file is created in
+ * the fake (so a leak is observable) but the pump then rejects. */
+function failingWriteFs(files: FakeFiles): Files {
   return {
-    ...(nodeFs as any),
-    createWriteStream(p: string) {
-      const ws = (nodeFs as any).createWriteStream(p);
-      const orig = ws.write.bind(ws);
-      let fired = false;
-      ws.write = (chunk: Uint8Array, ...args: any[]) => {
-        if (!fired) {
-          fired = true;
-          // Defer so the write actually lands on disk before the error fires.
-          setImmediate(() => ws.emit("error", new Error("simulated write failure")));
-        }
-        return orig(chunk, ...args);
+    ...files,
+    createWriteStream(...args: Parameters<Files["createWriteStream"]>) {
+      const fileStream = files.createWriteStream(...args);
+      fileStream._write = () => {
+        // Defer so the error lands after the pump has started the write.
+        setImmediate(() => fileStream.emit("error", new Error("simulated write failure")));
       };
-      return ws;
+      return fileStream;
     },
-  } as unknown as typeof import("bare-fs");
+  };
 }
 
 describe("#90/#92 a failed spool must not leak a .tmp staging file", () => {
   it("removes the staging tmp when the spool write fails", async () => {
-    const dir = makeTmpDir("justus-spoolleak-");
+    const files = createFakeFiles();
+    const dir = files.mkdtempSync("/justus-spoolleak-");
     const cacheDir = join(dir, "cache");
-    mkdirSync(cacheDir, { recursive: true });
+    files.mkdirSync(cacheDir, { recursive: true });
 
     const server = new FakeLoopbackServer();
     const base = fakeStoreDeps({
       storageDir: dir,
       cacheDir,
       server,
-      fs: failingWriteFs(),
+      fs: failingWriteFs(files),
       seedOnEmpty: false,
     });
 
@@ -78,8 +72,8 @@ describe("#90/#92 a failed spool must not leak a .tmp staging file", () => {
     // and tolerates a loaded runner where timers can lag.
     let leftovers: string[] = [];
     for (let i = 0; i < 100; i++) {
-      leftovers = existsSync(spoolDir)
-        ? readdirSync(spoolDir).filter((f) => f.endsWith(".tmp"))
+      leftovers = files.existsSync(spoolDir)
+        ? files.readdirSync(spoolDir).filter((f) => f.endsWith(".tmp"))
         : [];
       if (leftovers.length === 0) break;
       await new Promise((r) => setTimeout(r, 20));

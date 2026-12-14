@@ -7,12 +7,11 @@
 import { createFakeHub, type FakeHub } from "./fakes/fake-world.ts";
 import { describe, it, expect } from "vite-plus/test";
 import { type FakeStoreDeps, fakeStoreDeps, peerPhone } from "./fakes/fake-store-deps.ts";
-import { writeFileSync } from "node:fs";
 import type { Files } from "../src/ports/files.ts";
 import { createPhotoStore } from "../src/photo-store.ts";
 import type { Drive } from "../src/ports/drive-store.ts";
 import { join } from "node:path";
-import { makeTmpDir } from "./tmp-dirs.ts";
+import { createFakeFiles } from "./fakes/fake-files.ts";
 
 function buildStore(name: string, hub: FakeHub, deps: Partial<FakeStoreDeps> = {}) {
   const full = fakeStoreDeps({ hub, deviceName: name, ...deps });
@@ -210,8 +209,9 @@ describe("the asked-again mark follows the link", () => {
 
   /** A joiner whose saved state holds a declined ask through LINK_END. */
   async function declinedJoiner() {
-    const storageDir = makeTmpDir("justus-decline-records-");
-    writeFileSync(
+    const files = createFakeFiles();
+    const storageDir = files.mkdtempSync("/justus-decline-records-");
+    files.writeFileSync(
       join(storageDir, "justus.json"),
       JSON.stringify({
         version: 2,
@@ -233,8 +233,8 @@ describe("the asked-again mark follows the link", () => {
         gone: [],
       }),
     );
-    const s = await scenario(undefined, { storageDir });
-    return s;
+    const scene = await scenario(undefined, { storageDir, fs: files });
+    return scene;
   }
 
   it("#1106: a re-ask through the link that was declined is marked", async () => {

@@ -115,7 +115,7 @@ export function fakeStoreDeps(
     hub,
     node,
   } as FakeStoreDeps;
-  nodeFs.mkdirSync(deps.cacheDir, { recursive: true });
+  deps.fs.mkdirSync(deps.cacheDir, { recursive: true });
   return deps;
 }
 

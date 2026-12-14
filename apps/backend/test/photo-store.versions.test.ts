@@ -4,9 +4,8 @@
  * neither is asked or answered. Real-swarm delivery is `p2p-scenarios.ts` V1.
  */
 import { describe, it, expect } from "vite-plus/test";
-import { writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { makeTmpDir } from "./tmp-dirs.ts";
+import { createFakeFiles } from "./fakes/fake-files.ts";
 import { createPhotoStore } from "../src/photo-store.ts";
 import type { PeerEvent, PeerNetwork } from "../src/ports/peer-network.ts";
 import { PEER_PROTOCOL } from "../src/versions.ts";
@@ -125,8 +124,9 @@ describe("peer versions", () => {
     const hub = createFakeHub();
     const peer = build("Nils", hub);
     await peer.store.ready();
-    const storageDir = makeTmpDir("justus-versions-");
-    writeFileSync(
+    const files = createFakeFiles();
+    const storageDir = files.mkdtempSync("/justus-versions-");
+    files.writeFileSync(
       join(storageDir, "justus.json"),
       JSON.stringify({
         version: 2,
@@ -145,13 +145,13 @@ describe("peer versions", () => {
         gone: [],
       }),
     );
-    const me = build("Me", hub, { storageDir });
-    await me.store.ready();
+    const mine = build("Me", hub, { storageDir, fs: files });
+    await mine.store.ready();
     const phone = peerPhone(hub, { identityKey: peer.identity(), protocol: PEER_PROTOCOL + 1 });
-    phone.meet(me.topic());
-    await until(async () => (await me.store.status()).updateNeeded);
+    phone.meet(mine.topic());
+    await until(async () => (await mine.store.status()).updateNeeded);
     await until(() => phone.network.connectionCount() === 0);
-    return { me, peer };
+    return { me: mine, peer };
   }
 
   it("only a waiting ask is marked, a declined one is not", async () => {
