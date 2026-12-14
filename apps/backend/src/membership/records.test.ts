@@ -33,6 +33,9 @@ import {
   parseHandoverPackage,
   parseDeclines,
   parseRemovals,
+  parseAlbumKeys,
+  parseEarlier,
+  MAX_ALBUM_KEYS,
   type HandoverProof,
 } from "./records";
 
@@ -1078,5 +1081,74 @@ describe("handover messages", () => {
       parseAnswer({ code: KEY_A, answer: "handedOver", chain: [{ ...proof, to: "x" }] }),
     ).toBeUndefined();
     expect(parseAnswer({ code: "x", answer: "handedOver", chain: [proof] })).toBeUndefined();
+  });
+});
+
+describe("parseAlbumKeys", () => {
+  const key = (n: number) => ({ id: n.toString(16).padStart(16, "0"), key: "AB".repeat(32) });
+
+  test("lists nothing for a non-array", () => {
+    expect(parseAlbumKeys(undefined)).toEqual([]);
+    expect(parseAlbumKeys({ id: "0".repeat(16), key: "a".repeat(64) })).toEqual([]);
+  });
+
+  test("keeps valid entries lowercased and drops bad ones", () => {
+    expect(
+      parseAlbumKeys([
+        key(1),
+        { id: "short", key: "a".repeat(64) },
+        { id: "f".repeat(16), key: "b".repeat(63) },
+        { id: "E".repeat(16), key: "c".repeat(64) },
+        7,
+      ]),
+    ).toEqual([
+      { id: "0000000000000001", key: "ab".repeat(32) },
+      { id: "e".repeat(16), key: "c".repeat(64) },
+    ]);
+  });
+
+  test("drops repeats by id, keeping the first", () => {
+    const first = { id: "a".repeat(16), key: "1".repeat(64) };
+    const again = { id: "a".repeat(16), key: "2".repeat(64) };
+    expect(parseAlbumKeys([first, again])).toEqual([{ ...first }]);
+  });
+
+  test("keeps at most MAX_ALBUM_KEYS, newest first", () => {
+    const many = Array.from({ length: MAX_ALBUM_KEYS + 3 }, (_, i) => key(i + 1));
+    const kept = parseAlbumKeys(many);
+    expect(kept).toHaveLength(MAX_ALBUM_KEYS);
+    expect(kept[0]?.id).toBe(many[0]?.id);
+    expect(kept[MAX_ALBUM_KEYS - 1]?.id).toBe(many[MAX_ALBUM_KEYS - 1]?.id);
+  });
+});
+
+describe("parseEarlier key ids", () => {
+  const earlier = (entry: Record<string, unknown>) =>
+    JSON.stringify({ version: 1, earlier: [{ key: "a".repeat(64), ...entry }] });
+
+  test("keeps a valid 16-hex keyId lowercased", () => {
+    const [entry] = parseEarlier(earlier({ keyId: "0123456789ABCDEF" }));
+    expect(entry?.keyId).toBe("0123456789abcdef");
+  });
+
+  test("omits a non-string keyId", () => {
+    const [entry] = parseEarlier(earlier({ keyId: 1234567890123456 }));
+    expect(entry).toBeDefined();
+    expect("keyId" in (entry ?? {})).toBe(false);
+  });
+
+  test("omits a 15-char or non-hex 16-char keyId", () => {
+    const short = parseEarlier(earlier({ keyId: "0123456789ABCDE" }))[0];
+    const nonHex = parseEarlier(earlier({ keyId: "0123456789ABCDEG" }))[0];
+    expect(short).toBeDefined();
+    expect(nonHex).toBeDefined();
+    expect("keyId" in (short ?? {})).toBe(false);
+    expect("keyId" in (nonHex ?? {})).toBe(false);
+  });
+
+  test("has no keyId property when the entry lacks one", () => {
+    const [entry] = parseEarlier(earlier({}));
+    expect(entry).toBeDefined();
+    expect("keyId" in (entry ?? {})).toBe(false);
   });
 });

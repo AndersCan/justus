@@ -44,6 +44,20 @@ describe("parseEarlier", () => {
       { key: B, name: "Unknown device" },
     ]);
   });
+  it("keeps a 16-hex keyId lowercased and drops a bad one", () => {
+    const id = "ABCDEF0123456789";
+    expect(
+      parseEarlier(
+        file([
+          { key: A, name: "x", keyId: id },
+          { key: B, name: "y", keyId: "short" },
+        ]),
+      ),
+    ).toEqual([
+      { key: A, name: "x", keyId: "abcdef0123456789" },
+      { key: B, name: "y" },
+    ]);
+  });
   it("rejects bad keys, bad keptVersion and repeats", () => {
     expect(
       parseEarlier(

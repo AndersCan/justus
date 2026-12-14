@@ -103,19 +103,26 @@ export async function readViewers(drive: Drive, options: { log: JoinLog }): Prom
   return parseViewers(await readRecord(drive, { path: DRIVE_PATH_VIEWERS, log: options.log }));
 }
 
+/** The drive {@link openWithTopic} opens. `albumKey` is the album key the drive is opened with, when it has one. */
+export interface OpenWithTopicTarget {
+  key: string;
+  server: boolean;
+  albumKey?: Uint8Array;
+}
+
 /** Opens a drive by key, joining its swarm topic first so peers serve its
  * blocks (a remote `drive.ready()` otherwise waits forever). */
 export async function openWithTopic(
   ports: JoinPorts,
-  options: { key: string; server: boolean },
+  options: OpenWithTopicTarget,
 ): Promise<OpenResult<Drive>> {
   const { drives, network, log, openTimeoutMs } = ports;
-  const { key, server } = options;
+  const { key, server, albumKey } = options;
   const topic = drives.discoveryKeyOf(key);
   const startedAt = Date.now();
   log("drive.open.start", { drive: short(key), topic: short(topic) });
   network.join(topic, { server });
-  const [openErr, drive] = await drives.open(key, { timeoutMs: openTimeoutMs });
+  const [openErr, drive] = await drives.open(key, { timeoutMs: openTimeoutMs, albumKey });
   if (openErr) {
     log("drive.open.timeout", {
       drive: short(key),
