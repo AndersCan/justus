@@ -4,7 +4,8 @@
 // .maestro/ios/invite-page.yaml (Safari, the invite page, then the app). Builds the Debug app, boots the
 // first available Simulator, installs, and runs Maestro.
 // Manual run only (no CI job). --invite is the only check of the iOS Open in Justus handoff.
-import { chooseSimulator, flowFor, pageFile } from "./maestro-ios-lib.mjs";
+import { chooseSimulator, flowFor, listeningPort, pageFile } from "./maestro-ios-lib.ts";
+import type { SimulatorDevice } from "./maestro-ios-lib.ts";
 import {
   cpSync,
   createWriteStream,
@@ -18,6 +19,7 @@ import {
 } from "node:fs";
 import { spawn, spawnSync } from "node:child_process";
 import { createServer } from "node:http";
+import type { Server } from "node:http";
 import { fileURLToPath } from "node:url";
 import { homedir } from "node:os";
 import path from "node:path";
@@ -35,22 +37,35 @@ const inviteUdidFile = path.join(out, "invite-simulator.udid");
 const driverId = "dev.mobile.maestro-driver-iosUITests.xctrunner";
 const startedAt = Date.now();
 
-function fail(message) {
+interface SimctlDevice extends SimulatorDevice {
+  deviceTypeIdentifier: string;
+}
+
+interface WalkResult {
+  status: number;
+  text: string;
+}
+
+function fail(message: string): never {
   console.error(`✗ ${message}`);
   process.exit(1);
 }
 
-function run(command, args, options = {}) {
-  return spawnSync(command, args, { cwd: root, stdio: "inherit", ...options });
+interface CommandOptions {
+  args: string[];
 }
 
-function capture(command, args) {
-  return spawnSync(command, args, { cwd: root, encoding: "utf8" });
+function run(command: string, options: CommandOptions) {
+  return spawnSync(command, options.args, { cwd: root, stdio: "inherit" });
 }
 
-function removeSimulator(udid) {
-  run("xcrun", ["simctl", "shutdown", udid]);
-  run("xcrun", ["simctl", "delete", udid]);
+function capture(command: string, options: CommandOptions) {
+  return spawnSync(command, options.args, { cwd: root, encoding: "utf8" });
+}
+
+function removeSimulator(udid: string) {
+  run("xcrun", { args: ["simctl", "shutdown", udid] });
+  run("xcrun", { args: ["simctl", "delete", udid] });
 }
 
 /**
@@ -59,19 +74,15 @@ function removeSimulator(udid) {
  * user's own Simulator may share it. A UDID left by an earlier killed run goes first; the exit
  * handler removes this run's.
  */
-function createInviteSimulator(picked) {
+function createInviteSimulator(picked: SimctlDevice & { runtime: string }) {
   if (existsSync(inviteUdidFile)) {
     const stale = readFileSync(inviteUdidFile, "utf8").trim();
     if (stale) removeSimulator(stale);
     rmSync(inviteUdidFile, { force: true });
   }
-  const created = capture("xcrun", [
-    "simctl",
-    "create",
-    inviteDeviceName,
-    picked.deviceTypeIdentifier,
-    picked.runtime,
-  ]);
+  const created = capture("xcrun", {
+    args: ["simctl", "create", inviteDeviceName, picked.deviceTypeIdentifier, picked.runtime],
+  });
   if (created.status !== 0) fail(`could not create the invite Simulator: ${created.stderr}`);
   const udid = created.stdout.trim();
   mkdirSync(out, { recursive: true });
@@ -83,53 +94,62 @@ function createInviteSimulator(picked) {
   return { udid, name: inviteDeviceName };
 }
 
-function unsafeIsFile(file) {
+function unsafeIsFile(file: string) {
   return existsSync(file) && statSync(file).isFile();
 }
 
-function unsafeReadFile(file) {
+function unsafeReadFile(file: string) {
   return readFileSync(file);
 }
 
+function portOf(server: Server): number {
+  return listeningPort(server) ?? fail("the invite page is not listening");
+}
+
 async function main() {
-  if (capture("which", ["maestro"]).status !== 0) {
+  if (capture("which", { args: ["maestro"] }).status !== 0) {
     fail("maestro not on PATH: install Maestro 2.12.1");
   }
 
   const device = ipad ? "iPad" : "iPhone";
-  const picked = chooseSimulator(
-    JSON.parse(capture("xcrun", ["simctl", "list", "devices", "available", "-j"]).stdout),
-    { ipad },
+  const list: { devices: Record<string, SimctlDevice[]> } = JSON.parse(
+    capture("xcrun", { args: ["simctl", "list", "devices", "available", "-j"] }).stdout,
   );
+  const picked = chooseSimulator(list, { ipad });
   if (!picked) fail(`no ${device} Simulator: install an iOS runtime`);
   // iPhone SE models have Touch ID, not Face ID.
   const { udid, name } = invite ? createInviteSimulator(picked) : picked;
   console.log(`Simulator: ${name} (${udid})`);
 
   {
-    if (run("node", ["apps/ios/scripts/build-ios.ts"]).status !== 0) fail("build-ios.ts failed");
+    if (run("node", { args: ["apps/ios/scripts/build-ios.ts"] }).status !== 0) {
+      fail("build-ios.ts failed");
+    }
     let resolved = false;
     for (let attempt = 1; attempt <= 4 && !resolved; attempt++) {
       const project = ["-project", "apps/ios/justus.xcodeproj", "-scheme", "justus"];
       resolved =
-        run("xcodebuild", ["-resolvePackageDependencies", ...project, "-derivedDataPath", derived])
-          .status === 0;
+        run("xcodebuild", {
+          args: ["-resolvePackageDependencies", ...project, "-derivedDataPath", derived],
+        }).status === 0;
       // Backoff between package download attempts.
       if (!resolved) spawnSync("sleep", [String(attempt * 15)]);
     }
     if (!resolved) fail("Swift package resolution failed");
-    const build = run("xcodebuild", [
-      "build",
-      "-project",
-      "apps/ios/justus.xcodeproj",
-      "-scheme",
-      "justus",
-      "-destination",
-      `id=${udid}`,
-      "-derivedDataPath",
-      derived,
-      "CODE_SIGNING_ALLOWED=NO",
-    ]);
+    const build = run("xcodebuild", {
+      args: [
+        "build",
+        "-project",
+        "apps/ios/justus.xcodeproj",
+        "-scheme",
+        "justus",
+        "-destination",
+        `id=${udid}`,
+        "-derivedDataPath",
+        derived,
+        "CODE_SIGNING_ALLOWED=NO",
+      ],
+    });
     if (build.status !== 0) fail("xcodebuild failed");
     // The build leaves its daemons resident; on the 7 GB runner they starve the Simulator and Maestro's first launch hangs.
     for (const daemon of ["XCBBuildService", "SWBBuildService", "swift-build"])
@@ -139,49 +159,53 @@ async function main() {
 
   if (invite) {
     // Safari's first-run tip covers the page and Maestro cannot see it: hide every tip before Safari's first launch.
-    run("xcrun", ["simctl", "boot", udid]);
-    run("xcrun", ["simctl", "bootstatus", udid, "-b"]);
+    run("xcrun", { args: ["simctl", "boot", udid] });
+    run("xcrun", { args: ["simctl", "bootstatus", udid, "-b"] });
     const hide = ["spawn", udid, "defaults", "write", "com.apple.mobilesafari"];
     if (
-      run("xcrun", ["simctl", ...hide, "com.apple.TipKit.HideAllTips", "-bool", "true"]).status !==
-      0
+      run("xcrun", { args: ["simctl", ...hide, "com.apple.TipKit.HideAllTips", "-bool", "true"] })
+        .status !== 0
     ) {
       fail("could not hide Safari's tips");
     }
     // Boot again so Safari reads the tips it was just told to hide.
-    run("xcrun", ["simctl", "shutdown", udid]);
+    run("xcrun", { args: ["simctl", "shutdown", udid] });
   }
-  run("xcrun", ["simctl", "boot", udid]); // fails harmlessly when already booted
-  if (run("xcrun", ["simctl", "bootstatus", udid, "-b"]).status !== 0) {
+  run("xcrun", { args: ["simctl", "boot", udid] }); // fails harmlessly when already booted
+  if (run("xcrun", { args: ["simctl", "bootstatus", udid, "-b"] }).status !== 0) {
     fail("Simulator did not boot");
   }
   if (invite) {
     // Safari's first launch can outlast the Simulator's 10 s openLink wait: warm it up and quit it.
-    run("xcrun", ["simctl", "launch", udid, "com.apple.mobilesafari"]);
+    run("xcrun", { args: ["simctl", "launch", udid, "com.apple.mobilesafari"] });
     spawnSync("sleep", ["20"]);
-    run("xcrun", ["simctl", "terminate", udid, "com.apple.mobilesafari"]);
+    run("xcrun", { args: ["simctl", "terminate", udid, "com.apple.mobilesafari"] });
   }
-  run("xcrun", ["simctl", "uninstall", udid, bundleId]);
-  if (run("xcrun", ["simctl", "install", udid, app]).status !== 0) fail("install failed");
+  run("xcrun", { args: ["simctl", "uninstall", udid, bundleId] });
+  if (run("xcrun", { args: ["simctl", "install", udid, app] }).status !== 0) fail("install failed");
 
   // iPhone: enrol a Face ID so the first-run card offers App lock (the walk declines it).
   if (!ipad) {
     const enrolment = "com.apple.BiometricKit.enrollmentChanged";
-    const notify = (args) => run("xcrun", ["simctl", "spawn", udid, "notifyutil", ...args]);
+    function notify(args: string[]) {
+      return run("xcrun", { args: ["simctl", "spawn", udid, "notifyutil", ...args] });
+    }
     notify(["-s", enrolment, "1"]);
     notify(["-p", enrolment]);
-    const state = capture("xcrun", ["simctl", "spawn", udid, "notifyutil", "-g", enrolment]);
+    const state = capture("xcrun", {
+      args: ["simctl", "spawn", udid, "notifyutil", "-g", enrolment],
+    });
     if (!String(state.stdout).trim().endsWith("1")) {
       fail(`Face ID enrolment did not take on ${udid}`);
     }
   }
 
   // --invite: serve docs/site/public under /justus/ on a local port, as GitHub Pages does.
-  let pages;
+  let pages: Server | undefined;
   if (invite) {
     const publicDir = path.join(root, "docs/site/public");
-    const types = { ".html": "text/html", ".js": "text/javascript" };
-    pages = createServer((request, response) => {
+    const types: Record<string, string> = { ".html": "text/html", ".js": "text/javascript" };
+    const server = createServer((request, response) => {
       const pathname = new URL(request.url ?? "/", "http://127.0.0.1").pathname;
       const file = pageFile(publicDir, { pathname, isFile: unsafeIsFile });
       response.writeHead(
@@ -190,18 +214,19 @@ async function main() {
       );
       response.end(file ? unsafeReadFile(file) : "not found");
     });
-    await new Promise((resolve) => pages.listen(0, "127.0.0.1", resolve));
-    console.log(`Invite page on port ${pages.address().port}`);
+    pages = server;
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", () => resolve()));
+    console.log(`Invite page on port ${portOf(server)}`);
   }
 
   // Maestro leaves the xcodebuild that hosts its iOS driver running when it gives up on
   // "driver not ready in time"; that kills the next try's driver, so stop it first.
   function stopIosDriver() {
-    run("pkill", ["-f", `xcodebuild.*${udid}`]);
-    run("xcrun", ["simctl", "terminate", udid, driverId]);
+    run("pkill", { args: ["-f", `xcodebuild.*${udid}`] });
+    run("xcrun", { args: ["simctl", "terminate", udid, driverId] });
     // pkill does not wait: poll until the old xcodebuild is gone before the next driver starts.
     for (let waited = 0; waited < 30; waited++) {
-      if (capture("pgrep", ["-f", `xcodebuild.*${udid}`]).status !== 0) {
+      if (capture("pgrep", { args: ["-f", `xcodebuild.*${udid}`] }).status !== 0) {
         console.log("Old iOS driver gone");
         return;
       }
@@ -212,11 +237,11 @@ async function main() {
 
   // Stream Maestro's output to the job log and the attempt file as it arrives, so a hung step
   // or a cancelled job still shows where it stopped.
-  function maestroWalk(log) {
-    return new Promise((resolve) => {
+  function maestroWalk(log: string) {
+    return new Promise<WalkResult>((resolve) => {
       const file = createWriteStream(log);
       let text = "";
-      const pageArgs = pages ? ["-e", `PAGE=http://127.0.0.1:${pages.address().port}`] : [];
+      const pageArgs = pages ? ["-e", `PAGE=http://127.0.0.1:${portOf(pages)}`] : [];
       const child = spawn(
         "maestro",
         ["--device", udid, "test", ...pageArgs, "--test-output-dir", out, flow],
@@ -225,11 +250,11 @@ async function main() {
           env: { ...process.env, MAESTRO_DRIVER_STARTUP_TIMEOUT: "180000" },
         },
       );
-      const tee = (chunk) => {
+      function tee(chunk: string | Buffer) {
         process.stdout.write(chunk);
         file.write(chunk);
         text += chunk.toString();
-      };
+      }
       // Maestro can hang after a driver call fails: a cold walk takes about 9 minutes, so this limits total time, not stalls.
       const hung = setTimeout(
         () => {
@@ -290,26 +315,30 @@ async function main() {
   }
 
   if (status !== 0) {
-    const logs = capture("xcrun", [
-      "simctl",
-      "spawn",
-      udid,
-      "log",
-      "show",
-      "--last",
-      "30m",
-      "--style",
-      "compact",
-      "--predicate",
-      'process == "Justus"',
-    ]);
+    const logs = capture("xcrun", {
+      args: [
+        "simctl",
+        "spawn",
+        udid,
+        "log",
+        "show",
+        "--last",
+        "30m",
+        "--style",
+        "compact",
+        "--predicate",
+        'process == "Justus"',
+      ],
+    });
     writeFileSync(path.join(out, "app-log.txt"), logs.stdout ?? "");
     // The web view's console (the "[welcome] lock status" lines) lands in the app's own justus-log-*.jsonl,
     // not in the system log.
-    const container = capture("xcrun", ["simctl", "get_app_container", udid, bundleId, "data"]);
+    const container = capture("xcrun", {
+      args: ["simctl", "get_app_container", udid, bundleId, "data"],
+    });
     const dataDir = (container.stdout ?? "").trim();
     if (container.status === 0 && dataDir !== "") {
-      const found = capture("find", [dataDir, "-name", "justus-log-*.jsonl"]);
+      const found = capture("find", { args: [dataDir, "-name", "justus-log-*.jsonl"] });
       const files = (found.stdout ?? "").split("\n").filter((file) => file !== "");
       mkdirSync(path.join(out, "web-log"), { recursive: true });
       for (const file of files) cpSync(file, path.join(out, "web-log", path.basename(file)));

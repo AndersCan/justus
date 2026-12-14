@@ -76,11 +76,11 @@ intent, an update keeping data, and the iOS share sheet. Run `first-run.yaml` on
      `album.see_photos_in_this_album`, and `gallery.view` with the photo's file name):
      `maestro --device <serial> test -e SHARING=Sharing -e ALBUM=Walk -e "SEE_PHOTOS=See photos in this album" -e "TILE=View justus-share-a.jpg" .maestro/walk/update-opens.yaml`
 - `ios/ipad-share.yaml`: iOS share sheet on an iPad Simulator, not a real device
-  (`node scripts/maestro-ios.mjs --ipad`). `node scripts/maestro-ios.mjs` runs iOS first-run, also
+  (`node scripts/maestro-ios.ts --ipad`). `node scripts/maestro-ios.ts` runs iOS first-run, also
   on a Simulator.
 - `ios/invite-page.yaml`: iPhone Simulator, invite link in Safari, tap Open in Justus, accept iOS's Open
   prompt, finish the welcome, and reach `Ask to join this album?`. Only iOS check of the
-  handoff; the browser spec covers the page alone. Run `node scripts/maestro-ios.mjs --invite`.
+  handoff; the browser spec covers the page alone. Run `node scripts/maestro-ios.ts --invite`.
 - App-switcher cover (`MainActivity.kt:267`, FLAG_SECURE): with app lock on, open an album, then
   open the app switcher. The album preview must be blank.
 

@@ -2,7 +2,7 @@ appId: no.cankode.justus
 ---
 # iPhone only (outside config.yaml's flows/*.yaml glob, so Android never runs it): a friend with a
 # fresh install taps an invite link in Safari, taps Open in Justus on the page, accepts iOS's
-# prompt, finishes the welcome and lands on Ask to join. scripts/maestro-ios.mjs --invite runs it
+# prompt, finishes the welcome and lands on Ask to join. scripts/maestro-ios.ts --invite runs it
 # and serves the invite page as ${PAGE}.
 - launchApp:
     clearState: true
