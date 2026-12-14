@@ -4,7 +4,7 @@ import { fileURLToPath } from "node:url";
 
 export const METADATA_DIR = "apps/android/fastlane/metadata/android";
 // Play Console limits, in characters.
-export const LIMITS = {
+export const LIMITS: Record<string, number> = {
   "title.txt": 30,
   "short_description.txt": 80,
   "full_description.txt": 4000,
@@ -24,12 +24,42 @@ const MAX_SIDE = 7680;
 const RGB_COLOUR_TYPE = 2;
 const ALPHA_COLOUR_TYPES = [4, 6];
 
+interface ListingFile {
+  path: string;
+  text: string;
+}
+
+interface ListingProblem {
+  path: string;
+  length: number;
+  limit: number;
+}
+
+interface ImageFile {
+  name: string;
+  buffer: Buffer;
+}
+
+interface LargeScreen {
+  locale: string;
+  folder: string;
+  dir: string;
+  files: ImageFile[];
+}
+
+// The fields of fs.Dirent that the check reads.
+interface DirentLike {
+  name: string;
+  isDirectory(): boolean;
+  isFile(): boolean;
+}
+
 /** Characters as Play counts them: code points, ignoring one final line ending. */
-export function playLength(text) {
+export function playLength(text: string): number {
   return [...text.replace(/\r?\n$/, "")].length;
 }
 
-function limitFor(file) {
+function limitFor(file: string): number | undefined {
   const name = path.basename(file);
   if (Object.hasOwn(LIMITS, name)) return LIMITS[name];
   if (path.basename(path.dirname(file)) === "changelogs" && name.endsWith(".txt")) {
@@ -39,8 +69,8 @@ function limitFor(file) {
 }
 
 /** One problem per file over its limit, in the order given. */
-export function listingProblems(files) {
-  const problems = [];
+export function listingProblems(files: ListingFile[]): ListingProblem[] {
+  const problems: ListingProblem[] = [];
   for (const file of files) {
     const limit = limitFor(file.path);
     if (limit === undefined) continue;
@@ -51,13 +81,14 @@ export function listingProblems(files) {
 }
 
 /** The message a person sees for one problem. */
-export function problemLine({ path: file, length, limit }) {
+export function problemLine(problem: ListingProblem): string {
+  const { path: file, length, limit } = problem;
   return `${file} is ${length} characters; Play allows ${limit}`;
 }
 
 /** Reads the listing text files under metadataDir, sorted by path. */
-export function readListing(metadataDir) {
-  const files = [];
+export function readListing(metadataDir: string): ListingFile[] {
+  const files: ListingFile[] = [];
   const locales = fs
     .readdirSync(metadataDir, { withFileTypes: true })
     .filter((entry) => entry.isDirectory())
@@ -83,8 +114,14 @@ export function readListing(metadataDir) {
   return files;
 }
 
+interface PngHeader {
+  width: number;
+  height: number;
+  colorType: number;
+}
+
 /** Width, height and colour type from a PNG's IHDR chunk, or undefined if it is not a PNG. */
-export function pngHeader(buffer) {
+export function pngHeader(buffer: Buffer): PngHeader | undefined {
   if (buffer.length < 26) return undefined;
   const signatureOk = PNG_SIGNATURE.every((byte, i) => buffer[i] === byte);
   if (!signatureOk) return undefined;
@@ -96,17 +133,16 @@ export function pngHeader(buffer) {
   };
 }
 
-/**
- * @typedef {object} ImageProblemsOptions
- * @property {{name: string, buffer: Buffer}[]} files the folder's files, sorted by name
- */
+interface ImageProblemsOptions {
+  files: ImageFile[]; // the folder's files, sorted by name
+}
 
 /**
  * Problems with one large-screen folder.
  * @param {string} folder label used in messages
  * @param {ImageProblemsOptions} options
  */
-export function imageProblems(folder, options) {
+export function imageProblems(folder: string, options: ImageProblemsOptions): string[] {
   const { files } = options;
   if (files.length === 0) return [`${folder}: no screenshots; Play needs at least ${MIN_SHOTS}`];
   if (files.length < MIN_SHOTS || files.length > MAX_SHOTS) {
@@ -140,7 +176,7 @@ export function imageProblems(folder, options) {
 }
 
 /** Real filesystem read: the entries of a directory, or none if it is missing. */
-export function unsafeListDir(dir) {
+export function unsafeListDir(dir: string): DirentLike[] {
   try {
     return fs.readdirSync(dir, { withFileTypes: true });
   } catch {
@@ -149,21 +185,20 @@ export function unsafeListDir(dir) {
 }
 
 /** Real filesystem read: a file's bytes. */
-export function unsafeReadFile(file) {
+export function unsafeReadFile(file: string): Buffer {
   return fs.readFileSync(file);
 }
 
-/**
- * @typedef {object} NamesOfOptions
- * @property {"isDirectory" | "isFile"} kind the Dirent test an entry must pass
- */
+interface NamesOfOptions {
+  kind: "isDirectory" | "isFile"; // the Dirent test an entry must pass
+}
 
 /**
  * Names of the entries that pass the kind test, sorted.
  * @param {object[]} entries
  * @param {NamesOfOptions} options
  */
-function namesOf(entries, options) {
+function namesOf(entries: DirentLike[], options: NamesOfOptions): string[] {
   const names = [];
   for (const entry of entries) {
     if (entry[options.kind]()) names.push(entry.name);
@@ -171,11 +206,10 @@ function namesOf(entries, options) {
   return names.sort();
 }
 
-/**
- * @typedef {object} ReadLargeScreensOptions
- * @property {(dir: string) => object[]} [listDir] directory entries as Dirent-like objects; defaults to unsafeListDir
- * @property {(file: string) => Buffer} [readFile] defaults to unsafeReadFile
- */
+interface ReadLargeScreensOptions {
+  listDir?: (dir: string) => DirentLike[]; // defaults to unsafeListDir
+  readFile?: (file: string) => Buffer; // defaults to unsafeReadFile
+}
 
 /**
  * Every large-screen folder of every locale: [{locale, folder, dir, files: [{name, buffer}]}].
@@ -183,7 +217,10 @@ function namesOf(entries, options) {
  * @param {string} metadataDir
  * @param {ReadLargeScreensOptions} [options]
  */
-export function readLargeScreens(metadataDir, options = {}) {
+export function readLargeScreens(
+  metadataDir: string,
+  options: ReadLargeScreensOptions = {},
+): LargeScreen[] {
   const listDir = options.listDir ?? unsafeListDir;
   const readFile = options.readFile ?? unsafeReadFile;
   const screens = [];
@@ -200,18 +237,17 @@ export function readLargeScreens(metadataDir, options = {}) {
   return screens;
 }
 
-/**
- * @typedef {object} ListingReportOptions
- * @property {{path: string, text: string}[]} files listing text files
- * @property {ReturnType<typeof readLargeScreens>} screens large-screen folders
- * @property {string} root repository root; screen folders are shown relative to it
- */
+interface ListingReportOptions {
+  files: ListingFile[];
+  screens: LargeScreen[];
+  root: string; // repository root; screen folders are shown relative to it
+}
 
 /**
  * What the check says: errors (empty when the listing passes) and the summary lines.
  * @param {ListingReportOptions} options
  */
-export function listingReport(options) {
+export function listingReport(options: ListingReportOptions) {
   const { files, screens, root } = options;
   const textErrors = listingProblems(files).map(problemLine);
   const imageErrors = [];
@@ -235,21 +271,20 @@ export function listingReport(options) {
   return { errors, lines: [textLine, imageLine] };
 }
 
-/**
- * @typedef {object} RunCheckIo
- * @property {(line: string) => void} [out] stdout lines
- * @property {(line: string) => void} [err] stderr lines
- * @property {(dir: string) => boolean} [exists] directory test
- * @property {(dir: string) => {path: string, text: string}[]} [listing] text files
- * @property {(dir: string) => object[]} [screens] image sets
- */
+interface RunCheckIo {
+  out?: (line: string) => void; // stdout lines
+  err?: (line: string) => void; // stderr lines
+  exists?: (dir: string) => boolean; // directory test
+  listing?: (dir: string) => ListingFile[]; // text files
+  screens?: (dir: string) => LargeScreen[]; // image sets
+}
 
 /**
  * Runs the check at root and returns the exit code (0 when the listing passes).
  * @param {string} root repository root
  * @param {RunCheckIo} [io] I/O handlers; the real filesystem by default
  */
-export function runCheck(root, io = {}) {
+export function runCheck(root: string, io: RunCheckIo = {}): number {
   const out = io.out ?? console.log;
   const err = io.err ?? console.error;
   const exists = io.exists ?? fs.existsSync;

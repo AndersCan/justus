@@ -25,7 +25,9 @@ for (const { name, width, height, alpha } of assets) {
         img.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
         await img.decode();
         const canvas = Object.assign(document.createElement("canvas"), { width, height });
-        canvas.getContext("2d").drawImage(img, 0, 0, width, height);
+        const context = canvas.getContext("2d");
+        if (!context) throw new TypeError("no 2d canvas context");
+        context.drawImage(img, 0, 0, width, height);
         return canvas.toDataURL("image/png");
       },
       { svg, width, height },

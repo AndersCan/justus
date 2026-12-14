@@ -97,9 +97,11 @@ if (!existsSync(path.join(webDist, "index.html"))) {
 }
 cpSync(webDist, path.join(resources, "WebAssets"), { recursive: true });
 
-// App icon, rendered from assets/brand by scripts/render-app-icons.mjs. macOS
-// reads it from the bundle (CFBundleIconFile); on Linux the host sets it as the
-// GTK window icon.
+/**
+ * App icon, rendered from assets/brand by scripts/render-app-icons.ts. macOS
+ * reads it from the bundle (CFBundleIconFile); on Linux the host sets it as the
+ * GTK window icon.
+ */
 const iconFile = isMac ? "Justus.icns" : "justus.png";
 copyFileSync(path.join(appDir, "assets", iconFile), path.join(resources, iconFile));
 

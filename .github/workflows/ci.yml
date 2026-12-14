@@ -42,7 +42,7 @@ jobs:
         run: pnpm exec vp check
 
       - name: Play listing text fits Play's limits
-        run: node scripts/check-play-listing.mjs
+        run: node scripts/check-play-listing.ts
 
       - name: Peer protocol matches what releases shipped
         run: node scripts/check-peer-protocol.ts
