@@ -15,12 +15,46 @@ import crypto from "hypercore-crypto";
 import Hyperdrive from "hyperdrive";
 import { type XwingKeyPair, xwingKeyPair, xwingOpen, xwingSeal } from "./x-wing";
 
-type Entry = { raw: any; drive: Drive; refs: number; closeReads(): Promise<void> };
+/** `albumKey` is the hex encryption key the drive was opened with, or undefined for a plain drive. */
+type Entry = {
+  raw: any;
+  drive: Drive;
+  refs: number;
+  albumKey: string | undefined;
+  closeReads(): Promise<void>;
+};
 
 export type HyperDriveStore = DriveStore & {
   /** Replicates every core over a connection. Not on the port: only the composition root hands it to the network. */
   replicate(conn: unknown): unknown;
 };
+
+interface AcquireOptions {
+  albumKey: string | undefined;
+  make: () => Promise<Entry>;
+}
+
+interface OpenOptions {
+  timeoutMs: number;
+  albumKey?: Uint8Array;
+}
+
+interface OpenAtOptions extends OpenOptions {
+  version: number;
+}
+
+interface OpenRemoteOptions {
+  timeoutMs: number;
+  albumKey: Uint8Array | undefined;
+}
+
+interface TrackOptions {
+  albumKey: string | undefined;
+}
+
+interface OpenOwnOptions {
+  albumKey?: Uint8Array;
+}
 
 function errText(e: unknown): string {
   return e instanceof Error ? e.message : String(e);
@@ -41,6 +75,12 @@ interface XwingOpenOptions {
 
 function toHex(bytes: Uint8Array): string {
   return Buffer.from(bytes).toString("hex");
+}
+
+/** An album key must be exactly 32 bytes; the message never carries the key itself. */
+function albumKeyError(albumKey: Uint8Array | undefined): Error | undefined {
+  if (albumKey && albumKey.length !== 32) return new Error("album key must be 32 bytes");
+  return undefined;
 }
 
 /** A promise as a value: the error it rejects with, or the result. */
@@ -395,16 +435,20 @@ export function createHyperDriveStore(dir: string, log: P2pLog = () => {}): Hype
     });
   }
 
-  async function acquire(key: string, make: () => Promise<Entry>): Promise<Drive> {
+  async function acquire(key: string, options: AcquireOptions): Promise<OpenResult<Drive>> {
     let pending = byKey.get(key);
     if (!pending) {
-      pending = make();
+      pending = options.make();
       byKey.set(key, pending);
       pending.catch(() => byKey.delete(key));
     }
-    const entry = await pending;
+    const [err, entry] = await settled(pending);
+    if (err) return [err, null];
+    if (entry.albumKey !== options.albumKey) {
+      return [new Error(`drive ${short(key)} is open with another album key`), null];
+    }
     entry.refs++;
-    return entry.drive;
+    return [null, entry.drive];
   }
 
   /** Hyperdrive.getDriveKey opens an exclusive session, which waits forever on a drive that is already open; a plain session reads the same key. */
@@ -421,12 +465,13 @@ export function createHyperDriveStore(dir: string, log: P2pLog = () => {}): Hype
   /** Copies at a version: the checkout to close and the live drive whose ref it holds. */
   const copies = new Map<Drive, { raw: any; live: Drive }>();
 
-  async function open(key: string, timeoutMs: number): Promise<OpenResult<Drive>> {
-    try {
-      return [null, await acquire(key, () => openRemote(key, timeoutMs))];
-    } catch (e: unknown) {
-      return [e instanceof Error ? e : new Error(String(e)), null];
-    }
+  function open(key: string, options: OpenOptions): Promise<OpenResult<Drive>> {
+    const keyError = albumKeyError(options.albumKey);
+    if (keyError) return Promise.resolve([keyError, null]);
+    return acquire(key, {
+      albumKey: options.albumKey && toHex(options.albumKey),
+      make: () => openRemote(key, { timeoutMs: options.timeoutMs, albumKey: options.albumKey }),
+    });
   }
 
   async function release(drive: Drive): Promise<void> {
@@ -449,13 +494,10 @@ export function createHyperDriveStore(dir: string, log: P2pLog = () => {}): Hype
     return new Promise((resolve) => setTimeout(resolve, ms));
   }
 
-  async function openAt(
-    key: string,
-    version: number,
-    timeoutMs: number,
-  ): Promise<OpenResult<Drive>> {
-    const deadline = Date.now() + timeoutMs;
-    const [err, live] = await open(key, timeoutMs);
+  async function openAt(key: string, options: OpenAtOptions): Promise<OpenResult<Drive>> {
+    const { version } = options;
+    const deadline = Date.now() + options.timeoutMs;
+    const [err, live] = await open(key, options);
     if (err || !live) return [err ?? new Error("open returned no drive"), null];
     const raw = (await byKey.get(key))?.raw;
     if (!raw) return [new Error(`drive ${short(key)} was closed while opening a copy`), null];
@@ -481,9 +523,9 @@ export function createHyperDriveStore(dir: string, log: P2pLog = () => {}): Hype
     return [null, copy];
   }
 
-  function track(raw: any): Entry {
+  function track(raw: any, options: TrackOptions): Entry {
     const { drive, closeReads } = wrap(raw);
-    return { raw, drive, refs: 0, closeReads };
+    return { raw, drive, refs: 0, albumKey: options.albumKey, closeReads };
   }
 
   /** The identity drive's secret signing key as a value. Every key pair this store derives starts from it. */
@@ -523,16 +565,25 @@ export function createHyperDriveStore(dir: string, log: P2pLog = () => {}): Hype
     replicate: (conn) => corestore.replicate(conn as never),
     ready: () => corestore.ready(),
     discoveryKeyOf: (key) => toHex(Hypercore.discoveryKey(Buffer.from(key, "hex"))),
-    async openOwn(namespace) {
+    async openOwn(namespace, options?: OpenOwnOptions) {
+      const keyError = albumKeyError(options?.albumKey);
+      if (keyError) throw keyError;
       await corestore.ready();
       const store = namespace ? corestore.namespace(namespace) : corestore;
       const key = await driveKey(store);
-      return acquire(key, async () => {
-        /** Closing a Hyperdrive closes the store it was built on: give it a session of its own, never the root. */
-        const raw = new Hyperdrive(namespace ? store : store.session());
+      const albumKey = options?.albumKey && toHex(options.albumKey);
+      const [err, drive] = await acquire(key, { albumKey, make: () => makeOwn() });
+      if (err) throw err;
+      return drive;
+
+      /** Closing a Hyperdrive closes the store it was built on: give it a session of its own, never the root. */
+      async function makeOwn(): Promise<Entry> {
+        const raw = new Hyperdrive(namespace ? store : store.session(), {
+          encryptionKey: options?.albumKey,
+        });
         await raw.ready();
-        return track(raw);
-      });
+        return track(raw, { albumKey });
+      }
     },
     async signAsIdentity(message): Promise<OpenResult<IdentitySignature>> {
       let drive: Drive | undefined;
@@ -611,8 +662,8 @@ export function createHyperDriveStore(dir: string, log: P2pLog = () => {}): Hype
       }
     },
     verifyIdentity: (proof) => verifyIdentityProof(proof),
-    open: (key, { timeoutMs }) => open(key, timeoutMs),
-    openAt: (key, version, { timeoutMs }) => openAt(key, version, timeoutMs),
+    open: (key, options) => open(key, options),
+    openAt: (key, version, options) => openAt(key, { ...options, version }),
     release,
     async purge(key) {
       const pending = byKey.get(key);
@@ -640,31 +691,36 @@ export function createHyperDriveStore(dir: string, log: P2pLog = () => {}): Hype
     },
   };
 
-  async function openRemote(key: string, timeoutMs: number): Promise<Entry> {
-    const raw = new Hyperdrive(corestore.session(), Buffer.from(key, "hex"));
+  async function openRemote(key: string, options: OpenRemoteOptions): Promise<Entry> {
+    const raw = new Hyperdrive(corestore.session(), Buffer.from(key, "hex"), {
+      encryptionKey: options.albumKey,
+    });
     const startedAt = Date.now();
     log("drive.open.start", { drive: short(key), topic: short(raw.discoveryKey) });
     let timer: ReturnType<typeof setTimeout> | undefined;
-    try {
-      await Promise.race([
-        raw.ready(),
-        new Promise((_, reject) => {
-          timer = setTimeout(() => reject(new Error("timeout opening remote drive")), timeoutMs);
-        }),
-      ]);
-    } catch (e: unknown) {
-      log("drive.open.timeout", { drive: short(key), ms: Date.now() - startedAt, err: errText(e) });
+    const timeout = new Promise((_, reject) => {
+      timer = setTimeout(
+        () => reject(new Error("timeout opening remote drive")),
+        options.timeoutMs,
+      );
+    });
+    const [err] = await settled(Promise.race([raw.ready(), timeout]));
+    clearTimeout(timer);
+    if (err) {
+      log("drive.open.timeout", {
+        drive: short(key),
+        ms: Date.now() - startedAt,
+        err: errText(err),
+      });
       /** A Hyperdrive holds its core exclusively: an abandoned one would make every later open of this key wait forever. */
       await raw.close().catch(() => {});
-      throw e;
-    } finally {
-      clearTimeout(timer);
+      throw err;
     }
     log("drive.open.ready", {
       drive: short(key),
       ms: Date.now() - startedAt,
       peers: raw.core?.peers?.length,
     });
-    return track(raw);
+    return track(raw, { albumKey: options.albumKey && toHex(options.albumKey) });
   }
 }

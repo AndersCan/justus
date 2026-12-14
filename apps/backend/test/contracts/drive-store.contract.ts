@@ -125,6 +125,49 @@ async function listedHere(drive: Drive): Promise<number> {
 
 export const cases: DriveCase[] = [
   {
+    name: "E1 an album key opens the drive for a peer that has it; a different key is an error on the same store",
+    async run(world, t) {
+      const { a, b } = await pair(world, t);
+      const albumKey = new Uint8Array(32).fill(7);
+      const otherKey = new Uint8Array(32).fill(9);
+      const keyed = await a.store.openOwn("album/keyed", { albumKey });
+      await keyed.put("/a", bytes("photo"));
+      const [wrong] = await a.store.open(keyed.key, { timeoutMs: 1_000 });
+      t.ok(wrong !== null, "open without the key is an error");
+      const [mismatch] = await a.store.open(keyed.key, { timeoutMs: 1_000, albumKey: otherKey });
+      t.ok(mismatch !== null, "open with another key is an error");
+      const [openErr, remote] = await b.store.open(keyed.key, { timeoutMs: 10_000, albumKey });
+      t.noErr([openErr], "open with the key");
+      if (!remote) throw new Error("open returned no drive");
+      await eventually(
+        () => remote.readSmall("/a", 10, { timeoutMs: 500 }),
+        (v) => v === "photo",
+        "peer with the key reads the photo",
+      );
+    },
+  },
+  {
+    name: "E3 a keyless drive cannot be reopened with a key, and a key must be 32 bytes",
+    async run(world, t) {
+      const { a } = await pair(world, t);
+      const albumKey = new Uint8Array(32).fill(7);
+      const plain = await a.store.openOwn("album/plain");
+      const [keyedErr] = await a.store.open(plain.key, { timeoutMs: 1_000, albumKey });
+      t.ok(keyedErr !== null, "open a keyless drive with a key is an error");
+      const rejected = await a.store.openOwn("album/plain", { albumKey }).then(
+        () => false,
+        () => true,
+      );
+      t.ok(rejected, "openOwn a keyless drive with a key rejects");
+      const keyed = await a.store.openOwn("album/short", { albumKey });
+      const [shortErr] = await a.store.open(keyed.key, {
+        timeoutMs: 1_000,
+        albumKey: new Uint8Array(16),
+      });
+      t.ok(shortErr !== null, "open with a 16-byte key is an error");
+    },
+  },
+  {
     name: "after fetchIndex, a list that waits for nobody gives photos added while this device was cut off",
     async run(world, t) {
       const { b, own, remote } = await missedBatch(world, t);
