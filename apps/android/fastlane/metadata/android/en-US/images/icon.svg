@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 1024 1024">
   <!-- Play store icon source (assets/brand/justus-icon.svg, full bleed: Play
-       applies its own corner mask). Render: node apps/android/scripts/render-store-art.ts -->
+       applies its own corner mask). Render: node apps/android/scripts/render-store-art.mjs -->
   <rect width="1024" height="1024" fill="#4B3FD6"/>
   <path d="M625.8,341.3 V637.2 Q625.8,819.2 443.7,819.2 Q352.7,819.2 307.2,750.9" fill="none" stroke="#FFFFFF" stroke-width="102.4" stroke-linecap="round" stroke-linejoin="round"/>
   <circle cx="625.8" cy="182.0" r="68.3" fill="#FF8A5B"/>
