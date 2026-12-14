@@ -16,13 +16,13 @@ function repo() {
     });
   }
   function run() {
-    return spawnSync("node", ["scripts/check-peer-protocol.mjs"], { cwd: dir, encoding: "utf8" });
+    return spawnSync("node", ["scripts/check-peer-protocol.ts"], { cwd: dir, encoding: "utf8" });
   }
   fs.mkdirSync(path.join(dir, "scripts"));
   fs.mkdirSync(path.join(dir, "apps/backend/src"), { recursive: true });
   fs.copyFileSync(
-    "scripts/check-peer-protocol.mjs",
-    path.join(dir, "scripts/check-peer-protocol.mjs"),
+    "scripts/check-peer-protocol.ts",
+    path.join(dir, "scripts/check-peer-protocol.ts"),
   );
   fs.writeFileSync(
     path.join(dir, "apps/backend/src/versions.ts"),

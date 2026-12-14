@@ -5,7 +5,7 @@ app's backend API adds an entry here in the same PR, and raises the version it
 breaks (`apps/backend/src/versions.ts`). A change to a file on a drive needs a
 peer protocol no release has shipped: when the first section's protocol is
 already in a release tag, raise `PEER_PROTOCOL` and start a new first section
-`## Unreleased · peer protocol N+1`. `node scripts/check-peer-protocol.mjs`
+`## Unreleased · peer protocol N+1`. `node scripts/check-peer-protocol.ts`
 checks this.
 
 ## Unreleased · peer protocol 6

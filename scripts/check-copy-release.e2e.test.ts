@@ -3,14 +3,13 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { expect, test } from "vite-plus/test";
-// @ts-expect-error check-copy-release.mjs is a plain script without type declarations
-import { IMAGES_DIR, STORE_SHOTS, unsafeListDir } from "./check-copy-release.mjs";
+import { IMAGES_DIR, STORE_SHOTS, unsafeListDir } from "./check-copy-release.ts";
 
 const ownerLine =
   "Only the owner approves text: set status to approved in en.json, or approved in store-screenshots.json.\n";
 
 function run(...args: string[]) {
-  return spawnSync("node", ["scripts/check-copy-release.mjs", ...args], { encoding: "utf8" });
+  return spawnSync("node", ["scripts/check-copy-release.ts", ...args], { encoding: "utf8" });
 }
 
 test("STORE_SHOTS matches SCREENSHOTS in the Fastfile and the manifest keys", () => {
@@ -24,6 +23,13 @@ test("STORE_SHOTS matches SCREENSHOTS in the Fastfile and the manifest keys", ()
 test("store-listing.json images are the STORE_SHOTS ids, in order", () => {
   const listing = JSON.parse(fs.readFileSync("store-listing.json", "utf8"));
   expect(listing.images.map((image: { id: string }) => image.id)).toEqual(STORE_SHOTS);
+});
+
+test("the app and store gates never print the release-note section error", () => {
+  for (const scope of ["app", "store"]) {
+    const lines = run(scope).stderr.split("\n");
+    expect(lines.filter((line) => line.includes("section"))).toEqual([]);
+  }
 });
 
 test("CLI exits 2 for a bad scope, 1 while drafts remain, 0 when approved", () => {

@@ -73,7 +73,7 @@ jobs:
         run: pnpm exec vp check && pnpm exec vp run -r test
       - name: Gate on release note
         working-directory: .
-        run: node scripts/check-copy-release.mjs note "$VERSION_NAME"
+        run: node scripts/check-copy-release.ts note "$VERSION_NAME"
       - name: Write upload keystore and Play key
         env:
           UPLOAD_KEYSTORE_BASE64: ${{ secrets.JUSTUS_UPLOAD_KEYSTORE_BASE64 }}

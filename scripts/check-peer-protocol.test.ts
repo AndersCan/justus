@@ -1,5 +1,4 @@
-// @ts-expect-error check-peer-protocol.mjs is a plain script without type declarations
-import { firstSection, latestRelease, problems, protocolOf } from "./check-peer-protocol.mjs";
+import { firstSection, latestRelease, problems, protocolOf } from "./check-peer-protocol.ts";
 import { expect, test } from "vite-plus/test";
 
 const md = (heading: string, body: string) =>

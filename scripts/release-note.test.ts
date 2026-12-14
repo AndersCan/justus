@@ -1,5 +1,4 @@
-// @ts-expect-error release-note.mjs is a plain script without type declarations
-import { changelogSection, releaseNote, userLines } from "./release-note.mjs";
+import { changelogSection, releaseNote, userLines } from "./release-note.ts";
 import { expect, test } from "vite-plus/test";
 
 const changelog = `# Changelog
@@ -22,7 +21,7 @@ const changelog = `# Changelog
 `;
 
 test("reads only the [user] lines of the asked version, prefix stripped", () => {
-  expect(userLines(changelogSection(changelog, "0.3.0"))).toEqual([
+  expect(userLines(changelogSection(changelog, { version: "0.3.0" }))).toEqual([
     "Photos you add offline send when you are back online.",
     "Album grid tiles stay in place.",
     "Invite links open the right album.",
@@ -30,29 +29,35 @@ test("reads only the [user] lines of the asked version, prefix stripped", () => 
 });
 
 test("a section with no [user] lines gets the fallback note", () => {
-  const section = changelogSection("## 1.0.0\n- *(patch)* Tidy CI.\n", "1.0.0");
+  const section = changelogSection("## 1.0.0\n- *(patch)* Tidy CI.\n", { version: "1.0.0" });
   expect(releaseNote(userLines(section))).toBe("Bug fixes and improvements.");
 });
 
 test("an unknown version or an empty changelog has no section", () => {
-  expect(changelogSection(changelog, "9.9.9")).toBeUndefined();
-  expect(changelogSection("", "0.3.0")).toBeUndefined();
+  expect(changelogSection(changelog, { version: "9.9.9" })).toBeUndefined();
+  expect(changelogSection("", { version: "0.3.0" })).toBeUndefined();
 });
 
 test("an older section's [user] line does not leak into the asked version", () => {
-  expect(userLines(changelogSection(changelog, "0.3.0"))).not.toContain(
+  expect(userLines(changelogSection(changelog, { version: "0.3.0" }))).toEqual([
+    "Photos you add offline send when you are back online.",
+    "Album grid tiles stay in place.",
+    "Invite links open the right album.",
+  ]);
+  expect(userLines(changelogSection(changelog, { version: "0.2.6" }))).toEqual([
     "Old line that must not leak.",
-  );
-  expect(userLines(changelogSection(changelog, "0.2.6"))).toEqual(["Old line that must not leak."]);
+  ]);
 });
 
 test("a tag name with a leading v finds the same section", () => {
-  expect(changelogSection(changelog, "v0.2.6")).toBe(changelogSection(changelog, "0.2.6"));
-  expect(changelogSection(changelog, "v0.2.6")).not.toBe("");
+  expect(changelogSection(changelog, { version: "v0.2.6" })).toBe(
+    changelogSection(changelog, { version: "0.2.6" }),
+  );
+  expect(changelogSection(changelog, { version: "v0.2.6" })).not.toBe("");
 });
 
 test("a version is not matched by prefix", () => {
-  expect(changelogSection("## 0.3.10\n- [user]: x", "0.3.1")).toBeUndefined();
+  expect(changelogSection("## 0.3.10\n- [user]: x", { version: "0.3.1" })).toBeUndefined();
 });
 
 test("lines are bullets, one per line", () => {
@@ -86,7 +91,7 @@ test("a first line over 500 characters leaves the fallback note", () => {
 test("reads [user] lines after vp fmt turns *(patch)* into _(patch)_", () => {
   const formatted =
     "## 0.4.0\n\n- _(minor)_ [user]: A deleted photo leaves your phone.\n- _(patch)_ Tidy CI.\n";
-  expect(userLines(changelogSection(formatted, "0.4.0"))).toEqual([
+  expect(userLines(changelogSection(formatted, { version: "0.4.0" }))).toEqual([
     "A deleted photo leaves your phone.",
   ]);
 });

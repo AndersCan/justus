@@ -1,21 +1,29 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import {
-  CHANGELOG,
-  PLAY_LIMIT,
-  changelogSection,
-  releaseNote,
-  userLines,
-} from "./release-note.mjs";
+import { CHANGELOG, changelogSection, PLAY_LIMIT, releaseNote, userLines } from "./release-note.ts";
 
 export const CATALOGUE = "apps/web/src/copy/en.json";
 export const SHOTS_MANIFEST = "apps/android/fastlane/store-screenshots.json";
 /** Folder supply uploads every image from; its *Screenshots folders hold the screenshots. */
 export const IMAGES_DIR = "apps/android/fastlane/metadata/android/en-US/images";
 
+interface Catalogue {
+  [id: string]: { status: string };
+}
+
+interface Manifest {
+  [name: string]: { approved?: boolean };
+}
+
 /** Ids of catalogue entries whose status is not "approved", filtered by id prefix. */
-export function draftIds(catalogue, prefix = "") {
+interface DraftIdsOptions {
+  /** keep only ids starting with this prefix */
+  prefix?: string;
+}
+
+export function draftIds(catalogue: Catalogue, options: DraftIdsOptions = {}): string[] {
+  const prefix = options.prefix ?? "";
   return Object.entries(catalogue)
     .filter(([id, entry]) => id.startsWith(prefix) && entry.status !== "approved")
     .map(([id]) => id)
@@ -26,7 +34,7 @@ export function draftIds(catalogue, prefix = "") {
 export const STORE_SHOTS = ["01_share", "02_direct", "03_you_decide", "04_app_lock", "05_help"];
 
 /** Expected store screenshots whose manifest entry is missing or not approved: true. */
-export function draftShots(manifest) {
+export function draftShots(manifest: Manifest): string[] {
   return STORE_SHOTS.filter((name) => manifest[name]?.approved !== true).sort();
 }
 
@@ -34,8 +42,8 @@ export function draftShots(manifest) {
  * Screenshot files supply uploads that the manifest cannot approve: the manifest only names the
  * STORE_SHOTS phone images, so every other file ("sevenInchScreenshots/01_album.png") is unapproved.
  */
-export function unmanifestedShots(files) {
-  const other = [];
+export function unmanifestedShots(files: string[]): string[] {
+  const other: string[] = [];
   for (const file of files) {
     const isPhoneShot =
       file.startsWith("phoneScreenshots/") && STORE_SHOTS.includes(path.basename(file, ".png"));
@@ -46,22 +54,23 @@ export function unmanifestedShots(files) {
 }
 
 /** The entries of a directory; none when it does not exist. */
-export function unsafeListDir(dir) {
+export function unsafeListDir(dir: string): fs.Dirent[] {
   return fs.existsSync(dir) ? fs.readdirSync(dir, { withFileTypes: true }) : [];
 }
 
-/**
- * @typedef {object} ScreenshotFilesOptions
- * @property {(dir: string) => fs.Dirent[]} listDir reads one directory's entries
- */
+type ListedEntry = Pick<fs.Dirent, "name" | "isDirectory">;
 
-/**
- * Relative paths "folder/file.png" of the PNGs in the *Screenshots folders of an images dir.
- * @param {string} imagesDir
- * @param {ScreenshotFilesOptions} options
- */
-export function screenshotFiles(imagesDir, options = { listDir: unsafeListDir }) {
-  const files = [];
+interface ScreenshotFilesOptions {
+  /** reads one directory's entries */
+  listDir: (dir: string) => ListedEntry[];
+}
+
+/** Relative paths "folder/file.png" of the PNGs in the *Screenshots folders of an images dir. */
+export function screenshotFiles(
+  imagesDir: string,
+  options: ScreenshotFilesOptions = { listDir: unsafeListDir },
+): string[] {
+  const files: string[] = [];
   for (const folder of options.listDir(imagesDir)) {
     if (!folder.isDirectory() || !folder.name.endsWith("Screenshots")) continue;
     for (const file of options.listDir(path.join(imagesDir, folder.name))) {
@@ -71,9 +80,19 @@ export function screenshotFiles(imagesDir, options = { listDir: unsafeListDir })
   return files;
 }
 
+interface NoteInput {
+  noteLines: string[];
+  problem: string | undefined;
+}
+
+interface NoteInputOptions {
+  version: string;
+}
+
 /** The [user] lines of a version's changelog section, or a problem when the version has no section. */
-export function noteInput(changelog, version) {
-  const section = changelogSection(changelog, version);
+export function noteInput(changelog: string, options: NoteInputOptions): NoteInput {
+  const version = options.version;
+  const section = changelogSection(changelog, { version });
   if (section === undefined) {
     const heading = version.replace(/^v/, "");
     return {
@@ -88,9 +107,17 @@ export function noteInput(changelog, version) {
  * What a release refuses. scope "app" is the text inside the app (everything but
  * `store.*`); "store" is the Play listing text and screenshots.
  */
-export function releaseProblems(options) {
+interface ReleaseOptions {
+  catalogue: Catalogue;
+  manifest: Manifest;
+  scope: string;
+  noteLines?: string[];
+  shotFiles?: string[];
+}
+
+export function releaseProblems(options: ReleaseOptions): string[] {
   const { catalogue, manifest, scope, noteLines = [], shotFiles = [] } = options;
-  const problems = [];
+  const problems: string[] = [];
   if (scope === "note") {
     // A line longer than Play's limit can never be shown; one that fits alone can still be
     // left out when the lines before it fill the note. Either way the note would drop it.
@@ -110,7 +137,7 @@ export function releaseProblems(options) {
     if (ids.length > 0) problems.push(`Draft app text: ${ids.join(", ")}`);
   }
   if (scope === "store") {
-    const ids = draftIds(catalogue, "store.");
+    const ids = draftIds(catalogue, { prefix: "store." });
     if (ids.length > 0) problems.push(`Draft store listing text: ${ids.join(", ")}`);
     const shots = [...draftShots(manifest), ...unmanifestedShots(shotFiles)];
     if (shots.length > 0) problems.push(`Store screenshots not approved: ${shots.join(", ")}`);
@@ -118,24 +145,26 @@ export function releaseProblems(options) {
   return problems;
 }
 
-function main() {
+function main(): void {
   const scope = process.argv[2];
   if (scope !== "app" && scope !== "store" && scope !== "note") {
-    console.error("usage: check-copy-release.mjs app|store|note <version>");
+    console.error("usage: check-copy-release.ts app|store|note <version>");
     process.exit(2);
   }
   const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-  const read = (file) => JSON.parse(fs.readFileSync(path.join(root, file), "utf8"));
+  function read(file: string) {
+    return JSON.parse(fs.readFileSync(path.join(root, file), "utf8"));
+  }
   const version = process.argv[3] ?? "";
   if (scope === "note" && !/^v?\d+\.\d+\.\d+/.test(version)) {
-    console.error("usage: check-copy-release.mjs note <version>");
+    console.error("usage: check-copy-release.ts note <version>");
     process.exit(2);
   }
   // Optional 4th argument: a changelog path, for tests.
   const changelog = process.argv[4] ?? path.join(root, CHANGELOG);
   const note =
     scope === "note"
-      ? noteInput(fs.existsSync(changelog) ? fs.readFileSync(changelog, "utf8") : "", version)
+      ? noteInput(fs.existsSync(changelog) ? fs.readFileSync(changelog, "utf8") : "", { version })
       : { noteLines: [], problem: undefined };
   const noteLines = note.noteLines;
   const problems = releaseProblems({
