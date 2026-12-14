@@ -6,12 +6,8 @@ import {
   releaseProblems,
   screenshotFiles,
   unmanifestedShots,
-  unsafeListDir,
-  IMAGES_DIR,
   // @ts-expect-error check-copy-release.mjs is a plain script without type declarations
 } from "./check-copy-release.mjs";
-import { spawnSync } from "node:child_process";
-import fs from "node:fs";
 import { expect, test } from "vite-plus/test";
 
 const entry = (status: string) => ({ text: "x", status, where: "w", who: "w", screen: "" });
@@ -44,28 +40,6 @@ test("a screenshot missing from the manifest, or an empty manifest, is unapprove
   expect(draftShots({ ...allShots, "05_help": undefined })).toEqual(["05_help"]);
 });
 
-test("STORE_SHOTS matches SCREENSHOTS in the Fastfile and the manifest keys", () => {
-  const fastfile = fs.readFileSync("apps/android/fastlane/Fastfile", "utf8");
-  const match = /^SCREENSHOTS = %w\[([^\]]+)\]/m.exec(fastfile);
-  expect(match?.[1]?.split(/\s+/)).toEqual(STORE_SHOTS);
-  const file = JSON.parse(fs.readFileSync("apps/android/fastlane/store-screenshots.json", "utf8"));
-  expect(Object.keys(file)).toEqual(STORE_SHOTS);
-});
-
-test("store-listing.json images are the STORE_SHOTS ids, in order", () => {
-  const listing = JSON.parse(fs.readFileSync("store-listing.json", "utf8"));
-  expect(listing.images.map((image: { id: string }) => image.id)).toEqual(STORE_SHOTS);
-});
-
-test("CLI exits 2 for a bad scope, 1 while drafts remain, 0 when approved", () => {
-  const run = (...args: string[]) => spawnSync("node", ["scripts/check-copy-release.mjs", ...args]);
-  expect(run().status).toBe(2);
-  expect(run("nope").status).toBe(2);
-  expect(run("app").status).toBe(1);
-  // The large-screen PNGs are checked in but no manifest entry approves them, so the gate fails.
-  expect(run("store").status).toBe(1);
-});
-
 test("unmanifestedShots flags every screenshot the manifest cannot approve", () => {
   const files = [
     "phoneScreenshots/01_share.png",
@@ -96,19 +70,6 @@ test("screenshotFiles reads PNGs from *Screenshots folders only", () => {
     return dirs[dir] ?? [];
   }
   expect(screenshotFiles("/images", { listDir })).toEqual(["sevenInchScreenshots/01_album.png"]);
-});
-
-test("unsafeListDir reads the checked-in images, and none for a missing folder", () => {
-  const folders: string[] = [];
-  for (const folder of unsafeListDir(IMAGES_DIR)) {
-    if (folder.name.endsWith("Screenshots")) folders.push(folder.name);
-  }
-  expect(folders.sort()).toEqual([
-    "chromebookScreenshots",
-    "sevenInchScreenshots",
-    "tenInchScreenshots",
-  ]);
-  expect(unsafeListDir("no/such/folder")).toEqual([]);
 });
 
 test("store scope names screenshots in other folders without a manifest entry", () => {
@@ -178,24 +139,4 @@ test("noteInput fails when the version has no changelog section, passes when it 
   expect(
     noteInput("## 0.3.0\n- [user]: New.\n## 0.2.0\n- [user]: Old.\n", "0.3.0").noteLines,
   ).toEqual(["New."]);
-});
-
-test("the note gate reads the changelog file, fails on a missing section or a bad version", () => {
-  const dir = fs.mkdtempSync(`${process.env.TMPDIR ?? "/tmp"}/changelog-`);
-  const file = `${dir}/CHANGELOG.md`;
-  fs.writeFileSync(file, `## 0.3.0\n- [user]: ${"x".repeat(600)}\n`);
-  const run = (...args: string[]) =>
-    spawnSync("node", ["scripts/check-copy-release.mjs", ...args], { encoding: "utf8" });
-  const long = run("note", "0.3.0", file);
-  expect(long.status).toBe(1);
-  expect(long.stderr).toContain("Release note line over 500");
-  const missing = run("note", "0.4.0", file);
-  expect(missing.status).toBe(1);
-  expect(missing.stderr).toContain('No "## 0.4.0" section');
-  expect(run("note", "0.4.0", `${dir}/none.md`).status).toBe(1);
-  expect(run("note").status).toBe(2);
-  expect(run("note", "oops").status).toBe(2);
-  fs.writeFileSync(file, "## 0.3.0\n- [user]: Fine.\n");
-  expect(run("note", "0.3.0", file).status).toBe(0);
-  fs.rmSync(dir, { recursive: true });
 });

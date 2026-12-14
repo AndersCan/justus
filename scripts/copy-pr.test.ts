@@ -1,8 +1,5 @@
 import { describe, expect, test } from "vite-plus/test";
-import { mkdtempSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
 import { readEdits } from "../apps/web/copy-edits-plugin.ts";
-import { tmpdir } from "node:os";
 // @ts-expect-error plain script without type declarations
 import { applyEdits, catalogueText, prBody, prTitle } from "./copy-pr-lib.mjs";
 import {
@@ -319,12 +316,6 @@ describe("main with fake io", () => {
     first: { text: "Old one", status: "draft", where: "w" },
   });
 
-  function saveEdits(text: string): string {
-    const dir = mkdtempSync(join(tmpdir(), "copy-pr-main-"));
-    writeFileSync(join(dir, ".copy-edits.json"), text);
-    return dir;
-  }
-
   interface GitShowOptions {
     ghStatus: number;
     catalogue: string;
@@ -355,6 +346,8 @@ describe("main with fake io", () => {
     const io = {
       ...unsafeIo,
       spawn,
+      exists: () => true,
+      readFile: () => EDITS,
       print: (text: string) => printed.push(text),
       printError: (text: string) => errors.push(text),
       setExitCode: (code: number) => exit.push(code),
@@ -367,7 +360,7 @@ describe("main with fake io", () => {
     const { io, printed, errors, exit } = capture(
       gitShowSpawn(calls, { ghStatus: 1, catalogue: CATALOGUE_JSON }),
     );
-    main({ argv: [], repoRoot: saveEdits(EDITS), io });
+    main({ argv: [], repoRoot: "/repo", io });
     expect(calls).toEqual([{ command: "gh", args: ["auth", "status"], cwd: undefined }]);
     expect(printed).toEqual([]);
     expect(errors).toEqual(["gh is not logged in. Run gh auth login."]);
@@ -379,7 +372,7 @@ describe("main with fake io", () => {
     const { io, printed, errors, exit } = capture(
       gitShowSpawn(calls, { ghStatus: 1, catalogue: CATALOGUE_JSON }),
     );
-    main({ argv: ["--dry-run"], repoRoot: saveEdits(EDITS), io });
+    main({ argv: ["--dry-run"], repoRoot: "/repo", io });
     expect(calls.map((call) => call.command)).toEqual(["git", "git"]);
     expect(calls.map((call) => call.args[0])).toEqual(["fetch", "show"]);
     expect(errors).toEqual([]);
@@ -396,7 +389,7 @@ describe("main with fake io", () => {
     const { io, printed, errors, exit } = capture(
       gitShowSpawn(calls, { ghStatus: 0, catalogue: moved }),
     );
-    main({ argv: [], repoRoot: saveEdits(EDITS), io });
+    main({ argv: [], repoRoot: "/repo", io });
     expect(printed).toEqual([]);
     expect(errors).toEqual([
       'No edit applies to origin/main; nothing to approve.\nfirst: changed on main since you edited it (now: "Moved")',

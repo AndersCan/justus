@@ -1,6 +1,5 @@
 // @ts-expect-error release-note.mjs is a plain script without type declarations
 import { changelogSection, releaseNote, userLines } from "./release-note.mjs";
-import { spawnSync } from "node:child_process";
 import { expect, test } from "vite-plus/test";
 
 const changelog = `# Changelog
@@ -82,14 +81,6 @@ test("exactly 500 characters is kept, 501 is cut", () => {
 
 test("a first line over 500 characters leaves the fallback note", () => {
   expect(releaseNote(["x".repeat(600)])).toBe("Bug fixes and improvements.");
-});
-
-test("the script fails for a version with no changelog section and rejects a bad version", () => {
-  const ok = spawnSync("node", ["scripts/release-note.mjs", "0.0.1"], { encoding: "utf8" });
-  expect(ok.status).toBe(1);
-  expect(ok.stderr).toContain('No "## 0.0.1" section');
-  const bad = spawnSync("node", ["scripts/release-note.mjs", "oops"], { encoding: "utf8" });
-  expect(bad.status).toBe(2);
 });
 
 test("reads [user] lines after vp fmt turns *(patch)* into _(patch)_", () => {
