@@ -9,7 +9,7 @@ import { fileURLToPath } from "node:url";
  * set of pages, one per instance, so p2p sync between distinct bare instances
  * can be asserted.
  *
- * The hub harness (`scripts/e2e-hub.mjs`) requires the bare build + Playwright
+ * The hub harness (`scripts/e2e-hub.ts`) requires the bare build + Playwright
  * browsers + peers, so this config is run on demand via `npm run test:e2e-p2p`,
  * not by the fast `vp` checks.
  */

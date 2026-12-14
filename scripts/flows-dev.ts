@@ -12,11 +12,11 @@ process.env.VITE_TRANSPORT_MODE = "mock";
 process.env.MANTAQ_SEED = "1";
 
 const targets = process.argv.slice(2);
-const files = [];
+const files: string[] = [];
 for (const target of targets.length === 0 ? Object.keys(manifest) : targets) {
   const listed = Object.hasOwn(manifest, target) ? manifest[target] : undefined;
   const path = resolve(root, target);
-  if (listed) files.push(...listed.map((file) => join(root, file)));
+  if (listed) files.push(...listed.map((file: string) => join(root, file)));
   else if (target.endsWith(".ts") && existsSync(path)) files.push(path);
   else {
     console.error(

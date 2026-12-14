@@ -2,7 +2,7 @@
  * Playwright-free reader for the justus multi-instance e2e hub registry
  * (issue #18 — "each browser tab is its own bare instance").
  *
- * `scripts/e2e-hub.mjs` (live mode) writes `.dev-e2e-hub/registry.json` after
+ * `scripts/e2e-hub.ts` (live mode) writes `.dev-e2e-hub/registry.json` after
  * it boots the DHT + N worklets. Both the Playwright `globalSetup` (to confirm
  * the hub is up) and the test fixtures (to map each tab → its own instance URL)
  * read that file through this module.
@@ -20,7 +20,7 @@ const here = dirname(fileURLToPath(import.meta.url));
 // e2e/hub -> repo root
 export const REPO_ROOT = resolve(here, "..", "..");
 
-/** Default registry location, matching `scripts/e2e-hub.mjs` DEFAULTS. */
+/** Default registry location, matching `scripts/e2e-hub.ts` DEFAULTS. */
 export const DEFAULT_REGISTRY_FILE = resolve(REPO_ROOT, ".dev-e2e-hub", "registry.json");
 /** Where `globalSetup` records the spawned hub parent pid for `globalTeardown`. */
 export const HUB_PID_FILE = resolve(REPO_ROOT, ".dev-e2e-hub", "hub.pid");
@@ -64,7 +64,7 @@ export function loadRegistry(path: string = registryPath()): Registry {
   if (!existsSync(path)) {
     throw new Error(
       `justus e2e hub registry not found at ${path}. Did the hub boot? ` +
-        `Run \`node scripts/e2e-hub.mjs\` (or \`npm run test:e2e-p2p\`).`,
+        `Run \`node scripts/e2e-hub.ts\` (or \`npm run test:e2e-p2p\`).`,
     );
   }
   let raw;

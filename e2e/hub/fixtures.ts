@@ -1,7 +1,7 @@
 /**
  * Playwright fixtures for the justus multi-instance e2e hub (issue #18).
  *
- * Reads the registry `scripts/e2e-hub.mjs` wrote and hands each test a view of
+ * Reads the registry `scripts/e2e-hub.ts` wrote and hands each test a view of
  * the running hub: the parsed registry, the per-instance descriptors, and a set
  * of one browser page per instance (so a test can drive two tabs that are
  * genuinely distinct bare instances and assert p2p sync between them).
