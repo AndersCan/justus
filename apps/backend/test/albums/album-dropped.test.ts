@@ -3,7 +3,6 @@
  * once their phone says it did. Over the checked fake drives.
  */
 import { describe, expect, it } from "vite-plus/test";
-import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { createPhotoStore, type PhotoStore } from "../../src/photo-store.ts";
 import type { Drive } from "../../src/ports/drive-store.ts";
@@ -57,7 +56,10 @@ type Saved = {
   gone: { kind: string; toDrop?: Listed; dismissed?: true }[];
 };
 const stateFile = (p: Phone) => join(p.deps.storageDir, "justus.json");
-const savedOf = (p: Phone) => JSON.parse(readFileSync(stateFile(p), "utf8")) as Saved;
+function savedOf(target: Phone): Saved {
+  const saved: Saved = JSON.parse(target.deps.fs.readFileSync(stateFile(target), "utf8"));
+  return saved;
+}
 const deletedOf = (p: Phone) => savedOf(p).gone.find((g) => g.kind === "deletedForEveryone");
 const waiting = (p: Phone) =>
   savedOf(p).gone.filter((g) => g.kind === "waitingForAdminToHearYouDeleted");
@@ -197,13 +199,13 @@ describe("who still has to drop a deleted album", () => {
     await until(() => waiting(s.maya).length === 1);
     // Maya's phone now tells about some other album it deleted.
     await away(s.maya);
-    const saved = JSON.parse(readFileSync(stateFile(s.maya), "utf8")) as {
+    const saved: {
       gone: { kind: string; shareKey: string }[];
-    };
+    } = JSON.parse(s.maya.deps.fs.readFileSync(stateFile(s.maya), "utf8"));
     for (const g of saved.gone) {
       if (g.kind === "waitingForAdminToHearYouDeleted") g.shareKey = "ab".repeat(32);
     }
-    writeFileSync(stateFile(s.maya), JSON.stringify(saved));
+    s.maya.deps.fs.writeFileSync(stateFile(s.maya), JSON.stringify(saved));
     await back(s.anna);
     await back(s.maya);
     await until(() => waiting(s.maya).length === 0);
@@ -457,7 +459,7 @@ describe("who still has to drop a deleted album", () => {
     // A list saved before entries needed an identity: this one can never come off.
     const saved = savedOf(scene.anna);
     saved.folders[0].toDrop = { ...saved.folders[0].toDrop, ["cd".repeat(32)]: { name: "Old" } };
-    writeFileSync(stateFile(scene.anna), JSON.stringify(saved));
+    scene.anna.deps.fs.writeFileSync(stateFile(scene.anna), JSON.stringify(saved));
     await back(scene.anna);
     await until(() => deletedOf(scene.anna) !== undefined);
     expect((await scene.anna.store.folders()).deleted).toEqual([

@@ -3,7 +3,6 @@
  * store shows, what it removes, and what a restart finishes.
  */
 import { describe, expect, it, vi } from "vite-plus/test";
-import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { createPhotoStore, type PhotoStore } from "../../src/photo-store.ts";
 import {
@@ -143,9 +142,9 @@ describe("delete for everyone", () => {
   it("resumes after a crash that left the album marked as deleting", async () => {
     const { admin, album } = await albumWithPhoto("Hytta");
     const file = join(admin.deps.storageDir, "justus.json");
-    const saved = JSON.parse(readFileSync(file, "utf8"));
+    const saved = JSON.parse(admin.deps.fs.readFileSync(file, "utf8"));
     saved.folders[0].lifecycle = "deleting";
-    writeFileSync(file, JSON.stringify(saved));
+    admin.deps.fs.writeFileSync(file, JSON.stringify(saved));
     const again = createPhotoStore(restarted(admin.deps));
     await again.ready();
     const view = await again.folders();
@@ -247,7 +246,9 @@ describe("delete clears what it should", () => {
     const member = device("Maya", admin.deps.hub);
     await member.store.ready();
     const memberKey = await joinAsMember(admin.store, album.id, member.store, album.shareKey);
-    const saved = JSON.parse(readFileSync(join(admin.deps.storageDir, "justus.json"), "utf8"));
+    const saved = JSON.parse(
+      admin.deps.fs.readFileSync(join(admin.deps.storageDir, "justus.json"), "utf8"),
+    );
     const code: string = saved.folders[0].invite.code;
     const leave = vi.spyOn(admin.deps.network, "leave");
     const purge = vi.spyOn(admin.deps.drives, "purge");
