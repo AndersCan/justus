@@ -6,7 +6,7 @@
  * Portable on purpose: no test-runner or Node built-in imports, so esbuild can bundle
  * it for Bare. A runtime supplies a {@link PeerWorld} and a `Check`.
  */
-import { parseAnswer } from "../../src/membership/records.ts";
+import { type Answer, parseAnswer } from "../../src/membership/records.ts";
 import type { PeerEvent, PeerNetwork } from "../../src/ports/peer-network.ts";
 import { PEER_PROTOCOL } from "../../src/versions.ts";
 import { eventually, type Check } from "../p2p-scenarios.ts";
@@ -54,6 +54,30 @@ function liveConn(n: PeerNode, peerKey: string): number | undefined {
 function answersFrom(n: PeerNode, peerKey: string): unknown[] {
   const conns = new Set(connected(n).flatMap((e) => (e.peerKey === peerKey ? [e.conn] : [])));
   return n.events.flatMap((e) => (e.type === "answer" && conns.has(e.conn) ? [e.value] : []));
+}
+
+/** One message to send, and the nodes it goes between. */
+interface SendUntilReceivedOptions {
+  from: PeerNode;
+  to: PeerNode;
+  message: Answer;
+}
+
+/** Resends `message` on the live connection until `to` has an answer from `from`. */
+function sendUntilReceived(options: SendUntilReceivedOptions) {
+  const { from, to, message } = options;
+  // A dial dropped as a duplicate loses what it carried, so keep sending until it lands.
+  return eventually(
+    async () => {
+      const conn = liveConn(from, to.network.peerKey());
+      if (conn !== undefined) from.network.sendAnswer(conn, message);
+      await sleep(200);
+      return answersFrom(to, from.network.peerKey());
+    },
+    (got) => got.length > 0,
+    "answer received",
+    10_000,
+  );
 }
 
 /** Connections with both a `version` and an `identified` event; a doomed duplicate dial has fewer. */
@@ -253,27 +277,14 @@ export const cases: PeerCase[] = [
         "live connection both ways",
         10_000,
       );
-      const accepted = { code: "ab".repeat(32), answer: "accepted", shareKey: "cd".repeat(32) };
-      const declined = { code: "ab".repeat(32), answer: "declined" };
-      // A dial dropped as a duplicate loses what it carried, so keep sending until it lands.
-      const sendUntilReceived = (
-        from: PeerNode,
-        to: PeerNode,
-        message: typeof accepted | typeof declined,
-      ) =>
-        eventually(
-          async () => {
-            const conn = liveConn(from, to.network.peerKey());
-            if (conn !== undefined) from.network.sendAnswer(conn, message);
-            await sleep(200);
-            return answersFrom(to, from.network.peerKey());
-          },
-          (got) => got.length > 0,
-          "answer received",
-          10_000,
-        );
-      const atB = await sendUntilReceived(a, b, accepted);
-      const atA = await sendUntilReceived(b, a, declined);
+      const accepted: Answer = {
+        code: "ab".repeat(32),
+        answer: "accepted",
+        shareKey: "cd".repeat(32),
+      };
+      const declined: Answer = { code: "ab".repeat(32), answer: "declined" };
+      const atB = await sendUntilReceived({ from: a, to: b, message: accepted });
+      const atA = await sendUntilReceived({ from: b, to: a, message: declined });
       t.eq(parseAnswer(atB[0]), accepted, "b read a's accepted answer");
       t.eq(parseAnswer(atA[0]), declined, "a read b's declined answer");
     },
