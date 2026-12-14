@@ -1,15 +1,9 @@
 /**
- * Backend -> web contract, proven with REAL backend output (two devices on a
- * real swarm, driven through the real `justus.photos` plugin).
- *
- * Every invoke result and `photos.changed` push the scenario produces must pass
- * the `@justus/core` validators, and its (canonicalised) shape must be covered
- * by the checked-in fixture `packages/core/fixtures/backend-payloads.json`,
- * which the web tests replay through the machines. A backend shape change
- * therefore fails here until the fixture is regenerated and the web consumers
- * are exercised against the new shape:
- *
- *   JUSTUS_UPDATE_FIXTURES=1 vp test run apps/backend/test/contract.integration.test.ts
+ * Backend-to-web contract, checked against real backend output from a real swarm.
+ * Every invoke result and `photos.changed` push must pass the `@justus/core`
+ * validators and match the fixture `packages/core/fixtures/backend-payloads.json`,
+ * which web tests replay. Regenerate it with
+ * `JUSTUS_UPDATE_FIXTURES=1 vp test run apps/backend/test/contract.e2e.test.ts`.
  */
 import { afterEach, describe, expect, it } from "vite-plus/test";
 import { readFileSync, writeFileSync } from "node:fs";

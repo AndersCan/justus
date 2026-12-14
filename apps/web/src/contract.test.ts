@@ -1,6 +1,6 @@
 /**
  * Web side of the backend -> web contract. The fixture is REAL backend output,
- * captured by `apps/backend/test/contract.integration.test.ts` (which fails when
+ * captured by `apps/backend/test/contract.e2e.test.ts` (which fails when
  * the backend's shape outgrows it). Here the web consumers run on it: the
  * guard, the push router and the machines that read each result.
  */
