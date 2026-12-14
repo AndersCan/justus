@@ -10,6 +10,7 @@ export default defineConfig({
   test: {
     environment: "node",
     include: ["src/**/*.test.ts", "test/**/*.test.ts"],
+    globalSetup: ["../../scripts/config/isolate-test-home.ts"],
     // Inlined so the per-file vi.mock stubs for bare-* apply to the worklet runtime.
     server: { deps: { inline: ["@ekrooh/bare"] } },
   },
