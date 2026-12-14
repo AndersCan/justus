@@ -565,6 +565,10 @@ export function createHyperDriveStore(dir: string, log: P2pLog = () => {}): Hype
     replicate: (conn) => corestore.replicate(conn as never),
     ready: () => corestore.ready(),
     discoveryKeyOf: (key) => toHex(Hypercore.discoveryKey(Buffer.from(key, "hex"))),
+    async keyOf(namespace: string): Promise<string> {
+      await corestore.ready();
+      return driveKey(namespace ? corestore.namespace(namespace) : corestore);
+    },
     async openOwn(namespace, options?: OpenOwnOptions) {
       const keyError = albumKeyError(options?.albumKey);
       if (keyError) throw keyError;

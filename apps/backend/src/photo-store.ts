@@ -5446,7 +5446,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     for (const ask of state.asks) {
       if (ask.status === "waiting") {
         try {
-          await openSelfDriveIn(`ask/${ask.code}`);
+          await serveAskTopic(ask.code);
           await watchInvite(ask);
           void sendAsk(ask);
         } catch (e) {
@@ -5625,6 +5625,12 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     }
   }
 
+  /** Joins the ask drive's topic without opening the drive: it stays empty until the album key comes. */
+  async function serveAskTopic(code: string): Promise<void> {
+    const askKey = await deps.drives.keyOf(`ask/${code}`);
+    network.join(deps.drives.discoveryKeyOf(askKey), { server: true });
+  }
+
   /** The joiner serves the same topic until its owner connects. */
   async function watchInvite(ask: AskRecord) {
     const topic = inviteTopic(ask.code, crypto);
@@ -5645,7 +5651,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     linkEnd?: number,
   ): Promise<EitherResult<{ ask: AskSummary }>> {
     try {
-      await openSelfDriveIn(`ask/${code}`);
+      await serveAskTopic(code);
       const ask = newInviteAsk({ code, owner, now: Date.now() });
       const end = validLinkEnd(linkEnd);
       const before = state.asks.find((a) => a.code === code);
@@ -5686,7 +5692,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
   async function sendAsk({ code, owner, linkEnd }: AskRecord): Promise<void> {
     try {
       const waiting = () => state.asks.find((a) => a.code === code && a.status === "waiting");
-      const drive = await openSelfDriveIn(`ask/${code}`);
+      const askKey = await deps.drives.keyOf(`ask/${code}`);
       const deadline = Date.now() + 5_000;
       const text = await withTimeout(
         openPeerOutbox(owner).then(async (outbox) => {
@@ -5729,7 +5735,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       const [sealErr, sealedKey] = deps.drives.sealFor(
         boxKey,
         sealedAskBytes({
-          key: drive.key,
+          key: askKey,
           identity: ownDrive.key,
           invite: code,
           ...(linkEnd !== undefined && { linkEnd }),
@@ -7621,6 +7627,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
           // The Admin's drive may have replicated in while we joined, before the
           // watcher existed: catch up on its name now.
           void refreshAlbumName(rt).catch(nameErr(rt));
+          refreshPresence();
         } catch (e) {
           log("error", { where: "join.reopen", folder: short(existing.id), err: errText(e) });
           return ok(await computeStatus());
@@ -7794,6 +7801,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       void upgradePendingRole(rt).catch((e) =>
         log("error", { where: "upgradePendingRole", folder: short(folderId), err: errText(e) }),
       );
+      refreshPresence();
       deps.onChanged({ cause: "request", folderId });
       return ok(await computeStatus());
     }
@@ -7807,6 +7815,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     // The Admin's drive may have replicated in while we joined, before the
     // watcher existed: catch up on its name now.
     void refreshAlbumName(rt).catch(nameErr(rt));
+    refreshPresence();
     deps.onChanged({ cause: "enroll", folderId });
     return ok(await computeStatus());
   }

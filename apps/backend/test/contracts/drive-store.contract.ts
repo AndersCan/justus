@@ -168,6 +168,19 @@ export const cases: DriveCase[] = [
     },
   },
   {
+    name: "E4 keyOf gives the key openOwn gives, without opening or writing the drive, so a later keyed open succeeds",
+    async run(world, t) {
+      const { a } = await pair(world, t);
+      const albumKey = new Uint8Array(32).fill(5);
+      const key = await a.store.keyOf("album/later");
+      const opened = await a.store.openOwn("album/later", { albumKey });
+      t.ok(key === opened.key, "keyOf equals the key of a later openOwn");
+      await a.store.release(opened);
+      const [err] = await a.store.open(key, { timeoutMs: 1_000, albumKey });
+      t.ok(err === null, "the drive opens with the album key after keyOf");
+    },
+  },
+  {
     name: "after fetchIndex, a list that waits for nobody gives photos added while this device was cut off",
     async run(world, t) {
       const { b, own, remote } = await missedBatch(world, t);
