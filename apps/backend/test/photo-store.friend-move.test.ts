@@ -3,7 +3,6 @@
  * keeps the invite open through the code the friend's card carries.
  */
 import { describe, it, expect } from "vite-plus/test";
-import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { createPhotoStore } from "../src/photo-store.ts";
 import { createFakeHub, addFakeNode, setFakeNodeConnected } from "./fakes/fake-world.ts";
@@ -60,8 +59,14 @@ async function scene() {
     async () => (await kim.store.folders()).offers.length === 1 && invited().length === 1,
   );
   const card = async () => (await kim.store.folders()).offers[0]!;
-  const saved = () => JSON.parse(readFileSync(join(admin.deps.storageDir, "justus.json"), "utf8"));
-  const record = () => saved().folders.find((f: { id: string }) => f.id === folderId);
+  function saved() {
+    return JSON.parse(
+      admin.deps.fs.readFileSync(join(admin.deps.storageDir, "justus.json"), "utf8"),
+    );
+  }
+  function record() {
+    return saved().folders.find((f: { id: string }) => f.id === folderId);
+  }
   const trip = async (p: Phone) => (await p.store.folders()).folders.find((f) => f.name === "Trip");
   const adminShareKey = async () => (await trip(admin))!.shareKey;
   const close = async () => {

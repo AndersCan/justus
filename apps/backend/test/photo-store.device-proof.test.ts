@@ -4,7 +4,6 @@
  * a copied claim.
  */
 import { describe, it, expect } from "vite-plus/test";
-import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { createPhotoStore } from "../src/photo-store.ts";
 import { identityMessage } from "../src/membership/records.ts";
@@ -146,9 +145,9 @@ describe("signed device records", () => {
     await anna.store.close();
 
     const stateFile = join(anna.deps.storageDir, "justus.json");
-    const saved = JSON.parse(readFileSync(stateFile, "utf8"));
+    const saved = JSON.parse(anna.deps.fs.readFileSync(stateFile, "utf8"));
     saved.folders[0].answers = { [ben.identity()]: "accepted" };
-    writeFileSync(stateFile, JSON.stringify(saved));
+    anna.deps.fs.writeFileSync(stateFile, JSON.stringify(saved));
 
     const forged = await mallory.deps.drives.openOwn(`member/${folder.shareKey}`);
     await forged.put(
@@ -171,7 +170,7 @@ describe("signed device records", () => {
       await new Promise((resolve) => setTimeout(resolve, 20));
     }
     expect(keys, "Mallory was dropped after leaving").not.toContain(malloryKey);
-    const after = JSON.parse(readFileSync(stateFile, "utf8"));
+    const after = JSON.parse(anna.deps.fs.readFileSync(stateFile, "utf8"));
     expect(after.folders[0].answers).toEqual({ [ben.identity()]: "accepted" });
     await Promise.all([again.close(), ben.store.close(), mallory.store.close()]);
   });

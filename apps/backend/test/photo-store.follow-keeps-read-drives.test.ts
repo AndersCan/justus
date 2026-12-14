@@ -1,6 +1,5 @@
 /** A phone that follows a Remove clears only the old drives the new album stops reading. */
 import { describe, it, expect } from "vite-plus/test";
-import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { createPhotoStore } from "../src/photo-store.ts";
 import { createFakeHub, addFakeNode, setFakeNodeConnected } from "./fakes/fake-world.ts";
@@ -74,10 +73,12 @@ describe("following a second Remove", () => {
       await until(async () => (await who.store.folders()).folders.length === 1);
       ids[name] = (await who.store.folders()).folders[0]!.id;
     }
-    const record = () =>
-      JSON.parse(readFileSync(join(admin.deps.storageDir, "justus.json"), "utf8")).folders.find(
-        (f: { id: string }) => f.id === folderId,
+    function record() {
+      const saved = JSON.parse(
+        admin.deps.fs.readFileSync(join(admin.deps.storageDir, "justus.json"), "utf8"),
       );
+      return saved.folders.find((f: { id: string }) => f.id === folderId);
+    }
     const shareOn = async (p: Phone, id: string) =>
       (await p.store.folders()).folders.find((f) => f.id === id)?.shareKey;
     copyNothing(people.nils);
@@ -96,7 +97,7 @@ describe("following a second Remove", () => {
     // neither is hers to clear.
     await vera.store.close();
     const file = join(vera.deps.storageDir, "justus.json");
-    const saved = JSON.parse(readFileSync(file, "utf8"));
+    const saved = JSON.parse(vera.deps.fs.readFileSync(file, "utf8"));
     const mine = saved.folders[0];
     expect(mine.formerSelf).toHaveLength(1);
     mine.earlier = [
@@ -104,7 +105,7 @@ describe("following a second Remove", () => {
       { key: mine.formerSelf[0], name: "Vera" },
       { key: keys.ben, name: "Ben", keptVersion: 0 },
     ];
-    writeFileSync(file, JSON.stringify(saved));
+    vera.deps.fs.writeFileSync(file, JSON.stringify(saved));
     const logs: Log[] = [];
     vera = { ...vera, logs, deps: restarted(vera.deps) };
     vera.deps.log = (e: Log) => logs.push(e);

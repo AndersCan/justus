@@ -1,6 +1,5 @@
 /** The saved list of who left is read back name by name; a bad entry is dropped. */
 import { describe, it, expect } from "vite-plus/test";
-import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { createPhotoStore } from "../src/photo-store.ts";
 import { createFakeHub, addFakeNode, setFakeNodeConnected } from "./fakes/fake-world.ts";
@@ -18,10 +17,10 @@ describe("loading who left", () => {
     await store.createFolder("Day");
     await store.close();
     const file = join(deps.storageDir, "justus.json");
-    const saved = JSON.parse(readFileSync(file, "utf8"));
+    const saved = JSON.parse(deps.fs.readFileSync(file, "utf8"));
     saved.folders[0].whoLeft = ["Ben", 7, null, "", "Cara"];
     saved.folders[1].whoLeft = [7, ""];
-    writeFileSync(file, JSON.stringify(saved));
+    deps.fs.writeFileSync(file, JSON.stringify(saved));
     const again = createPhotoStore(restarted(deps));
     await again.ready();
     const folders = (await again.folders()).folders;

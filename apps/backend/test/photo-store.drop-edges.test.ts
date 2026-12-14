@@ -3,11 +3,11 @@
  * and a delete that lands while a pass is running.
  */
 import { describe, it, expect } from "vite-plus/test";
-import { readdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { createPhotoStore } from "../src/photo-store.ts";
 import { parseSpoolName } from "../src/spool-name.ts";
 import type { Drive } from "../src/ports/drive-store.ts";
+import type { Files } from "../src/ports/files.ts";
 import { createFakeHub, addFakeNode, setFakeNodeConnected } from "./fakes/fake-world.ts";
 import {
   FakeLoopbackServer,
@@ -83,17 +83,19 @@ async function album(opts: { gateNils?: boolean } = {}) {
   return { hub, anna, nils, annaDeps, nilsDeps, folderId, nilsFolderId, shareKey, gate, nilsKey };
 }
 
-async function addWithThumb(
-  store: Store,
-  deps: { cacheDir: string },
-  folderId: string,
-  name: string,
-  seed: number,
-) {
+interface AddWithThumbOptions {
+  deps: { cacheDir: string; fs: Files };
+  folderId: string;
+  name: string;
+  seed: number;
+}
+
+async function addWithThumb(store: Store, options: AddWithThumbOptions) {
+  const { deps, folderId, name, seed } = options;
   const display = join(deps.cacheDir, `${name}-display.jpg`);
   const thumb = join(deps.cacheDir, `${name}-thumb.jpg`);
-  writeFileSync(display, new Uint8Array([seed, seed + 1, seed + 2]));
-  writeFileSync(thumb, new Uint8Array([seed + 10, seed + 11]));
+  deps.fs.writeFileSync(display, new Uint8Array([seed, seed + 1, seed + 2]));
+  deps.fs.writeFileSync(thumb, new Uint8Array([seed + 10, seed + 11]));
   await store.add(display, name, folderId, { thumb });
 }
 
@@ -105,20 +107,38 @@ async function load(deps: { server: unknown }, store: Store, name: string) {
   return photo;
 }
 
-function spool(cacheDir: string, folderId: string) {
+interface SpoolDeps {
+  cacheDir: string;
+  fs: Files;
+}
+
+interface SpoolOptions {
+  folderId: string;
+}
+
+function spool(deps: SpoolDeps, options: SpoolOptions) {
   try {
-    return readdirSync(join(cacheDir, "photos", folderId)).map((n) => parseSpoolName(n));
+    return deps.fs
+      .readdirSync(join(deps.cacheDir, "photos", options.folderId))
+      .map((n) => parseSpoolName(n));
   } catch {
     return [];
   }
 }
-const spoolIds = (cacheDir: string, folderId: string) =>
-  spool(cacheDir, folderId).map((p) => p?.id);
+
+function spoolIds(deps: SpoolDeps, options: SpoolOptions) {
+  return spool(deps, options).map((p) => p?.id);
+}
 
 describe("drop pass edges", () => {
   it("drops the stored bytes at start-up with no sync after it", async () => {
     const s = await album();
-    await addWithThumb(s.anna, s.annaDeps, s.folderId, "gone.jpg", 1);
+    await addWithThumb(s.anna, {
+      deps: s.annaDeps,
+      folderId: s.folderId,
+      name: "gone.jpg",
+      seed: 1,
+    });
     await until(async () => (await s.nils.list()).length === 1);
     const gone = await load(s.nilsDeps, s.nils, "gone.jpg");
     const annaKey = gone.member.key;
@@ -146,18 +166,29 @@ describe("drop pass edges", () => {
 
   it("keeps the thumbnail and full copy of a photo the album still has", async () => {
     const s = await album();
-    await addWithThumb(s.anna, s.annaDeps, s.folderId, "gone.jpg", 1);
-    await addWithThumb(s.anna, s.annaDeps, s.folderId, "stays.jpg", 40);
+    await addWithThumb(s.anna, {
+      deps: s.annaDeps,
+      folderId: s.folderId,
+      name: "gone.jpg",
+      seed: 1,
+    });
+    await addWithThumb(s.anna, {
+      deps: s.annaDeps,
+      folderId: s.folderId,
+      name: "stays.jpg",
+      seed: 40,
+    });
     await until(async () => (await s.nils.list()).length === 2);
     const gone = await load(s.nilsDeps, s.nils, "gone.jpg");
     const stays = await load(s.nilsDeps, s.nils, "stays.jpg");
     await s.anna.remove(gone.id);
-    await until(() => !spoolIds(s.nilsDeps.cacheDir, s.nilsFolderId).includes(gone.id));
+    await until(() => !spoolIds(s.nilsDeps, { folderId: s.nilsFolderId }).includes(gone.id));
     await sleep(500);
-    const exts = spool(s.nilsDeps.cacheDir, s.nilsFolderId)
-      .filter((p) => p?.id === stays.id)
-      .map((p) => p!.ext)
-      .sort();
+    const exts: string[] = [];
+    for (const entry of spool(s.nilsDeps, { folderId: s.nilsFolderId })) {
+      if (entry && entry.id === stays.id) exts.push(entry.ext);
+    }
+    exts.sort();
     expect(exts).toEqual([".jpg", "thumb.jpg"]);
     await s.anna.close();
     await s.nils.close();
@@ -165,8 +196,18 @@ describe("drop pass edges", () => {
 
   it("a delete that lands while a pass runs is dropped by one more pass", async () => {
     const s = await album({ gateNils: true });
-    await addWithThumb(s.anna, s.annaDeps, s.folderId, "first.jpg", 1);
-    await addWithThumb(s.anna, s.annaDeps, s.folderId, "second.jpg", 40);
+    await addWithThumb(s.anna, {
+      deps: s.annaDeps,
+      folderId: s.folderId,
+      name: "first.jpg",
+      seed: 1,
+    });
+    await addWithThumb(s.anna, {
+      deps: s.annaDeps,
+      folderId: s.folderId,
+      name: "second.jpg",
+      seed: 40,
+    });
     await until(async () => (await s.nils.list()).length === 2);
     const first = await load(s.nilsDeps, s.nils, "first.jpg");
     const second = await load(s.nilsDeps, s.nils, "second.jpg");
@@ -178,7 +219,7 @@ describe("drop pass edges", () => {
     await sleep(800); // Nils's change handler (400 ms debounce) asks for a pass while one runs
     s.gate!.release();
     await until(() => {
-      const ids = spoolIds(s.nilsDeps.cacheDir, s.nilsFolderId);
+      const ids = spoolIds(s.nilsDeps, { folderId: s.nilsFolderId });
       return !ids.includes(first.id) && !ids.includes(second.id);
     }, 3_000);
     await s.anna.close();
