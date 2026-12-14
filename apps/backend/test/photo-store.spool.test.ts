@@ -7,21 +7,21 @@
  * a name nothing else referenced: its add-URL never matched its list-URL and the
  * real spool file was orphaned.
  */
-import { makeTmpDir } from "./tmp-dirs.ts";
 import { describe, it, expect } from "vite-plus/test";
-import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { createPhotoStore } from "../src/photo-store.ts";
+import { createFakeFiles } from "./fakes/fake-files.ts";
 import { FakeLoopbackServer, fakeStoreDeps } from "./fakes/fake-store-deps.ts";
 
 describe("#81/#83/#87 add and list must serve one photo from one spool name", () => {
   it("matches the add-URL to the list-URL and mounts it once", async () => {
     const server = new FakeLoopbackServer();
-    const dir = makeTmpDir("justus-spool-");
+    const files = createFakeFiles();
+    const dir = files.mkdtempSync("/justus-spool-");
     const cacheDir = join(dir, "cache");
-    mkdirSync(cacheDir, { recursive: true });
+    files.mkdirSync(cacheDir, { recursive: true });
     const store = createPhotoStore(
-      fakeStoreDeps({ storageDir: dir, cacheDir, server, seedOnEmpty: false }),
+      fakeStoreDeps({ storageDir: dir, cacheDir, server, seedOnEmpty: false, fs: files }),
     );
     await store.ready();
 
@@ -53,11 +53,12 @@ describe("#81/#83/#87 add and list must serve one photo from one spool name", ()
 
   it("treats a dot-terminated filename (no extension) as having no ext", async () => {
     const server = new FakeLoopbackServer();
-    const dir = makeTmpDir("justus-spool-dot-");
+    const files = createFakeFiles();
+    const dir = files.mkdtempSync("/justus-spool-dot-");
     const cacheDir = join(dir, "cache");
-    mkdirSync(cacheDir, { recursive: true });
+    files.mkdirSync(cacheDir, { recursive: true });
     const store = createPhotoStore(
-      fakeStoreDeps({ storageDir: dir, cacheDir, server, seedOnEmpty: false }),
+      fakeStoreDeps({ storageDir: dir, cacheDir, server, seedOnEmpty: false, fs: files }),
     );
     await store.ready();
     const created = await store.createFolder("Holidays");

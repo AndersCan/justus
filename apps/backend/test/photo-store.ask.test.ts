@@ -4,7 +4,6 @@
  * registry react. Real-swarm delivery is covered in `p2p-scenarios.ts`.
  */
 import { describe, it, expect } from "vite-plus/test";
-import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import * as nodeCrypto from "node:crypto";
 import { inviteTopic } from "../src/membership/invite.ts";
@@ -27,7 +26,7 @@ import {
   type FakeStoreDeps,
 } from "./fakes/fake-store-deps.ts";
 import type { FakeHub } from "./fakes/fake-world.ts";
-import { makeTmpDir } from "./tmp-dirs.ts";
+import { createFakeFiles } from "./fakes/fake-files.ts";
 
 function buildStore(name: string, hub: FakeHub, deps: Partial<FakeStoreDeps> = {}) {
   const full = fakeStoreDeps({ hub, deviceName: name, ...deps });
@@ -116,7 +115,8 @@ describe("ask after a No", () => {
 
   /** A joiner whose saved state already holds a declined ask (and optionally the invite). */
   async function declinedJoiner(withOffer: boolean, held: Record<string, unknown> = {}) {
-    const storageDir = makeTmpDir("justus-declined-");
+    const files = createFakeFiles();
+    const storageDir = files.mkdtempSync("/justus-declined-");
     const declined = {
       code: CODE,
       owner: OWNER,
@@ -127,7 +127,7 @@ describe("ask after a No", () => {
       ...held,
     };
     const offers = withOffer ? [{ code: CODE, owner: OWNER, albumName: "Trip" }] : [];
-    writeFileSync(
+    files.writeFileSync(
       join(storageDir, "justus.json"),
       JSON.stringify({
         version: 2,
@@ -139,9 +139,11 @@ describe("ask after a No", () => {
         gone: [],
       }),
     );
-    const s = await scenario(undefined, { storageDir });
-    const saved = () => JSON.parse(readFileSync(join(storageDir, "justus.json"), "utf8"));
-    return { s, saved };
+    const scene = await scenario(undefined, { storageDir, fs: files });
+    function saved() {
+      return JSON.parse(files.readFileSync(join(storageDir, "justus.json"), "utf8"));
+    }
+    return { s: scene, saved };
   }
 
   it("asking again after a No files a new ask", async () => {
@@ -296,20 +298,21 @@ describe("ask", () => {
 
   it("the Admin's phone gives a waiting ask its names", async () => {
     const hub = createFakeHub();
-    const storageDir = makeTmpDir("justus-heard-");
-    const s = await scenario(undefined, { storageDir }, hub);
-    const asked = await s.joiner.store.ask({ code: s.invite.code, owner: s.owner });
+    const files = createFakeFiles();
+    const storageDir = files.mkdtempSync("/justus-heard-");
+    const scene = await scenario(undefined, { storageDir, fs: files }, hub);
+    const asked = await scene.joiner.store.ask({ code: scene.invite.code, owner: scene.owner });
     expect(asked[0]).toBeNull();
-    await until(async () => (await s.admin.store.requests()).requests.length > 0);
+    await until(async () => (await scene.admin.store.requests()).requests.length > 0);
     await until(async () => {
-      const [ask] = (await s.joiner.store.folders()).asks;
+      const [ask] = (await scene.joiner.store.folders()).asks;
       return ask?.albumName === "Trip";
     });
-    const [ask] = (await s.joiner.store.folders()).asks;
+    const [ask] = (await scene.joiner.store.folders()).asks;
     expect(ask).toMatchObject({ albumName: "Trip" });
-    const saved = JSON.parse(readFileSync(join(storageDir, "justus.json"), "utf8"));
+    const saved = JSON.parse(files.readFileSync(join(storageDir, "justus.json"), "utf8"));
     expect(saved.asks[0].names).toEqual({ album: "Trip", owner: "Admin" });
-    await s.close();
+    await scene.close();
   });
 
   it("the Admin's request and the asker's ask show the same check code", async () => {
@@ -1425,10 +1428,11 @@ describe("a request through a turned-off link", () => {
   });
 
   it("a gone record with bad codes keeps only hex ones", async () => {
-    const storageDir = makeTmpDir("justus-gone-codes-");
+    const files = createFakeFiles();
+    const storageDir = files.mkdtempSync("/justus-gone-codes-");
     const code = "ab".repeat(32);
     const other = "ba".repeat(32);
-    writeFileSync(
+    files.writeFileSync(
       join(storageDir, "justus.json"),
       JSON.stringify({
         version: 2,
@@ -1457,7 +1461,7 @@ describe("a request through a turned-off link", () => {
         ],
       }),
     );
-    const { store } = buildStore("Admin", createFakeHub(), { storageDir });
+    const { store } = buildStore("Admin", createFakeHub(), { storageDir, fs: files });
     await store.ready();
     const gone = (store.debugState() as { gone: { id: string; inviteCodes?: string[] }[] }).gone;
     expect(gone.find((g) => g.id === "f1")?.inviteCodes).toEqual([code]);
@@ -2462,10 +2466,11 @@ describe("a joiner checks a link against the owner's published list", () => {
 
 describe("names the Admin's phone sent: wiring", () => {
   it("an ask from a friend's offer keeps the offer's names, in the result and the saved file", async () => {
-    const storageDir = makeTmpDir("justus-offer-names-");
+    const files = createFakeFiles();
+    const storageDir = files.mkdtempSync("/justus-offer-names-");
     const code = "c".repeat(64);
     const owner = "d".repeat(64);
-    writeFileSync(
+    files.writeFileSync(
       join(storageDir, "justus.json"),
       JSON.stringify({
         version: 2,
@@ -2477,39 +2482,47 @@ describe("names the Admin's phone sent: wiring", () => {
         gone: [],
       }),
     );
-    const s = await scenario(undefined, { storageDir });
-    const taken = await s.joiner.store.joinOffer(code, owner);
+    const scene = await scenario(undefined, { storageDir, fs: files });
+    const taken = await scene.joiner.store.joinOffer(code, owner);
     expect(taken[1]!.ask).toMatchObject({ albumName: "Trip", ownerName: "Anna" });
-    const saved = JSON.parse(readFileSync(join(storageDir, "justus.json"), "utf8"));
+    const saved = JSON.parse(files.readFileSync(join(storageDir, "justus.json"), "utf8"));
     expect(saved.asks[0].names).toEqual({ album: "Trip", owner: "Anna" });
-    await s.close();
+    await scene.close();
   });
 
   it("heard names come back after a restart and the screen is told when they arrive", async () => {
-    const storageDir = makeTmpDir("justus-heard-restart-");
+    const files = createFakeFiles();
+    const storageDir = files.mkdtempSync("/justus-heard-restart-");
     const changes: { cause: string; code?: string }[] = [];
-    const s = await scenario(undefined, {
+    const joinerDeps: Partial<FakeStoreDeps> = {
       storageDir,
-      onChanged: (c: { cause: string; code?: string }) => void changes.push(c),
-    } as Partial<FakeStoreDeps>);
-    await s.joiner.store.ask({ code: s.invite.code, owner: s.owner });
+      fs: files,
+      onChanged: (change) => void changes.push(change),
+    };
+    const scene = await scenario(undefined, joinerDeps);
+    await scene.joiner.store.ask({ code: scene.invite.code, owner: scene.owner });
     const before = changes.length;
-    await until(async () => (await s.joiner.store.folders()).asks[0]?.albumName === "Trip", 4_000);
+    await until(
+      async () => (await scene.joiner.store.folders()).asks[0]?.albumName === "Trip",
+      4_000,
+    );
+    const arrived = changes.slice(before);
     expect(
-      changes.slice(before).some((c) => c.cause === "ask" && c.code === s.invite.code),
+      arrived.some((c) => c.cause === "ask" && c.code === scene.invite.code),
       "the joiner's screen hears the names arrive",
     ).toBe(true);
-    await s.joiner.store.close();
-    const again = createPhotoStore(restarted({ ...s.joiner.deps, onChanged: () => {} }));
+    await scene.joiner.store.close();
+    const again = createPhotoStore(restarted({ ...scene.joiner.deps, onChanged: () => {} }));
     await again.ready();
     const [ask] = (await again.folders()).asks;
     expect(ask).toMatchObject({ albumName: "Trip", ownerName: "Admin" });
     await again.close();
-    await s.admin.store.close();
+    await scene.admin.store.close();
   });
 
   it("a dead row of another Admin with the same album name stays when a new ask hears", async () => {
-    const storageDir = makeTmpDir("justus-other-owner-");
+    const files = createFakeFiles();
+    const storageDir = files.mkdtempSync("/justus-other-owner-");
     const deadOther = {
       code: "c".repeat(64),
       owner: "d".repeat(64),
@@ -2517,7 +2530,7 @@ describe("names the Admin's phone sent: wiring", () => {
       askedAt: 1,
       status: "linkOff",
     };
-    writeFileSync(
+    files.writeFileSync(
       join(storageDir, "justus.json"),
       JSON.stringify({
         version: 2,
@@ -2529,22 +2542,25 @@ describe("names the Admin's phone sent: wiring", () => {
         gone: [],
       }),
     );
-    const s = await scenario(undefined, { storageDir });
-    await s.joiner.store.ask({ code: s.invite.code, owner: s.owner });
+    const scene = await scenario(undefined, { storageDir, fs: files });
+    await scene.joiner.store.ask({ code: scene.invite.code, owner: scene.owner });
     await until(
       async () =>
-        (await s.joiner.store.folders()).asks.some(
-          (a) => a.code === s.invite.code && a.albumName === "Trip",
+        (await scene.joiner.store.folders()).asks.some(
+          (a) => a.code === scene.invite.code && a.albumName === "Trip",
         ),
       4_000,
     );
-    const asks = (await s.joiner.store.folders()).asks;
-    expect(
-      asks.map((a) => [a.owner === s.owner ? "this" : "other", a.status, a.albumName]).sort(),
-    ).toEqual([
+    const asks = (await scene.joiner.store.folders()).asks;
+    const rows = asks.map((a) => [
+      a.owner === scene.owner ? "this" : "other",
+      a.status,
+      a.albumName,
+    ]);
+    expect(rows.sort()).toEqual([
       ["other", "linkOff", "Trip"],
       ["this", "waiting", "Trip"],
     ]);
-    await s.close();
+    await scene.close();
   });
 });
