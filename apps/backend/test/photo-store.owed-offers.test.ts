@@ -4,7 +4,6 @@
  * filters garbage. Real-swarm delivery is in `p2p-scenarios.ts`.
  */
 import { describe, it, expect } from "vite-plus/test";
-import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { OFFER_HOLD_MS } from "../src/membership/offers.ts";
 import { createPhotoStore } from "../src/photo-store.ts";
@@ -60,14 +59,14 @@ describe("waiting friend invites", () => {
     const { deps, store } = await waiting();
     await store.close();
     const file = join(deps.storageDir, "justus.json");
-    const saved = JSON.parse(readFileSync(file, "utf8"));
+    const saved = JSON.parse(deps.fs.readFileSync(file, "utf8"));
     saved.folders[0].offerOwed = {
       [FRIEND]: Date.now(),
       [OLD_FRIEND]: Date.now() - OFFER_HOLD_MS - 1000,
       [NEW_FRIEND]: "soon",
       "not-a-key": Date.now(),
     };
-    writeFileSync(file, JSON.stringify(saved));
+    deps.fs.writeFileSync(file, JSON.stringify(saved));
     const reopened = createPhotoStore(restarted(deps));
     await reopened.ready();
     expect((await reopened.folders()).folders[0].waitingFor).toEqual([FRIEND]);
@@ -99,9 +98,9 @@ describe("the role of a waiting friend invite", () => {
     const { deps, store } = await waiting("reader");
     await store.close();
     const file = join(deps.storageDir, "justus.json");
-    const saved = JSON.parse(readFileSync(file, "utf8"));
+    const saved = JSON.parse(deps.fs.readFileSync(file, "utf8"));
     saved.folders[0].offerOwed = { [FRIEND]: Date.now() - OFFER_HOLD_MS - 1000 };
-    writeFileSync(file, JSON.stringify(saved));
+    deps.fs.writeFileSync(file, JSON.stringify(saved));
     const reopened = createPhotoStore(restarted(deps));
     await reopened.ready();
     expect((reopened.debugState() as Owed).folders[0].invitedRoles).toEqual({});

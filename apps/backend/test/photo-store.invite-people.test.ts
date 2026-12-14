@@ -3,7 +3,6 @@
  * real-swarm path is in `p2p-scenarios.ts`.
  */
 import { describe, it, expect } from "vite-plus/test";
-import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { createPhotoStore } from "../src/photo-store.ts";
 import type { Drive, DriveStore } from "../src/ports/drive-store.ts";
@@ -211,9 +210,9 @@ describe("who is in the album, on a friend's invite", { timeout: 40_000 }, () =>
     await until(async () => (await s.offers()).length === 1);
     await s.kim.store.close();
     const file = join(s.kim.deps.storageDir, "justus.json");
-    const saved = JSON.parse(readFileSync(file, "utf8"));
+    const saved = JSON.parse(s.kim.deps.fs.readFileSync(file, "utf8"));
     saved.offers[0].others = { count: "two", people: [] };
-    writeFileSync(file, JSON.stringify(saved));
+    s.kim.deps.fs.writeFileSync(file, JSON.stringify(saved));
     s.kim.store = createPhotoStore(restarted(s.kim.deps));
     await s.kim.store.ready();
     expect(await s.offers()).toHaveLength(1);
@@ -261,10 +260,10 @@ describe("who is in the album, on a friend's invite", { timeout: 40_000 }, () =>
     await owedInvite(s);
     await s.admin.store.close();
     const file = join(s.admin.deps.storageDir, "justus.json");
-    const saved = JSON.parse(readFileSync(file, "utf8"));
+    const saved = JSON.parse(s.admin.deps.fs.readFileSync(file, "utf8"));
     // The saved handover names an Admin drive that is not this phone's.
     saved.folders[0].adminChain = [s.adminKey, "e".repeat(64)];
-    writeFileSync(file, JSON.stringify(saved));
+    s.admin.deps.fs.writeFileSync(file, JSON.stringify(saved));
     s.admin.store = createPhotoStore(restarted(s.admin.deps));
     await s.admin.store.ready();
     expect((await s.admin.store.folders()).folders[0]!.role).toBe("reader");
@@ -276,10 +275,13 @@ describe("who is in the album, on a friend's invite", { timeout: 40_000 }, () =>
 
   it("sends the new invite when links are turned off while the lists are read", async () => {
     const s = await scene();
-    const code = () => {
+    function code() {
       const file = join(s.admin.deps.storageDir, "justus.json");
-      return JSON.parse(readFileSync(file, "utf8")).folders[0].invite.code as string;
-    };
+      const saved: { folders: { invite: { code: string } }[] } = JSON.parse(
+        s.admin.deps.fs.readFileSync(file, "utf8"),
+      );
+      return saved.folders[0].invite.code;
+    }
     const before = code();
     s.admin.reads.close();
     const offered = s.admin.store.offerAlbum(s.folderId, identityOf(s.kim));

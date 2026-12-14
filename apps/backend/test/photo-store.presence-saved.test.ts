@@ -1,5 +1,4 @@
 import { describe, it, expect } from "vite-plus/test";
-import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { createPhotoStore } from "../src/photo-store.ts";
 import { createFakeHub, type FakeHub } from "./fakes/fake-world.ts";
@@ -47,7 +46,9 @@ describe("last seen from a close before the member was known", () => {
     )!.key;
     let saved: Record<string, number> = {};
     try {
-      saved = JSON.parse(readFileSync(join(member.deps.storageDir, "presence.json"), "utf8"));
+      saved = JSON.parse(
+        member.deps.fs.readFileSync(join(member.deps.storageDir, "presence.json"), "utf8"),
+      );
     } catch {}
     expect(saved[mayaKey]).toBeGreaterThan(0);
 

@@ -3,7 +3,6 @@
  * person stops counting as a holder. Phones share one hub on the checked fakes.
  */
 import { describe, it, expect } from "vite-plus/test";
-import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { createPhotoStore } from "../src/photo-store.ts";
 import { createFakeHub, addFakeNode, setFakeNodeConnected } from "./fakes/fake-world.ts";
@@ -26,12 +25,15 @@ type Phone = ReturnType<typeof phone>;
 
 const identityOf = (s: Phone) => (s.store.debugState() as { identityDrive: string }).identityDrive;
 
-const goneOf = (p: Phone) =>
-  (JSON.parse(readFileSync(join(p.deps.storageDir, "justus.json"), "utf8")).gone ?? []) as {
-    kind: string;
-    at: number;
-  }[];
-const waiting = (p: Phone) => goneOf(p).filter((g) => g.kind === "waitingForAdminToHearYouDeleted");
+function goneOf(phoneState: Phone): { kind: string; at: number }[] {
+  const saved: { gone?: { kind: string; at: number }[] } = JSON.parse(
+    phoneState.deps.fs.readFileSync(join(phoneState.deps.storageDir, "justus.json"), "utf8"),
+  );
+  return saved.gone ?? [];
+}
+function waiting(phoneState: Phone) {
+  return goneOf(phoneState).filter((g) => g.kind === "waitingForAdminToHearYouDeleted");
+}
 
 async function restart(p: Phone) {
   await p.store.close();
@@ -157,9 +159,9 @@ describe("a removed phone that deletes the album", () => {
     await until(() => waiting(s.cleo).length === 1);
     await s.cleo.store.close();
     const path = join(s.cleo.deps.storageDir, "justus.json");
-    const saved = JSON.parse(readFileSync(path, "utf8"));
+    const saved = JSON.parse(s.cleo.deps.fs.readFileSync(path, "utf8"));
     for (const g of saved.gone) g.at = Date.now() - 91 * 24 * 60 * 60 * 1000;
-    writeFileSync(path, JSON.stringify(saved));
+    s.cleo.deps.fs.writeFileSync(path, JSON.stringify(saved));
     s.cleo.deps = restarted(s.cleo.deps);
     s.cleo.store = createPhotoStore(s.cleo.deps);
     await s.cleo.store.ready();

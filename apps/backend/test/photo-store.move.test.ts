@@ -4,7 +4,6 @@
  * one hub.
  */
 import { describe, it, expect } from "vite-plus/test";
-import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { createPhotoStore, PhotoError } from "../src/photo-store.ts";
 import { ErrorCode } from "@ekrooh/bare/core";
@@ -57,8 +56,14 @@ async function album() {
     const m = (await admin.store.status()).members;
     return m.length === 4 && m.every((x: { identity?: string }) => x.identity !== undefined);
   });
-  const saved = () => JSON.parse(readFileSync(join(admin.deps.storageDir, "justus.json"), "utf8"));
-  const record = () => saved().folders.find((f: { id: string }) => f.id === folderId);
+  function saved() {
+    return JSON.parse(
+      admin.deps.fs.readFileSync(join(admin.deps.storageDir, "justus.json"), "utf8"),
+    );
+  }
+  function record() {
+    return saved().folders.find((f: { id: string }) => f.id === folderId);
+  }
   const close = async () => {
     for (const p of [admin, nils, ben, vera]) await p.store.close();
   };
@@ -234,8 +239,14 @@ async function albumWithUnknown(who: "nils" | "vera") {
     const m = (await admin.store.status()).members as { identity?: string }[];
     return m.length === 4 && m.filter((x) => x.identity !== undefined).length >= 3;
   });
-  const saved = () => JSON.parse(readFileSync(join(admin.deps.storageDir, "justus.json"), "utf8"));
-  const record = () => saved().folders.find((f: { id: string }) => f.id === folderId);
+  function saved() {
+    return JSON.parse(
+      admin.deps.fs.readFileSync(join(admin.deps.storageDir, "justus.json"), "utf8"),
+    );
+  }
+  function record() {
+    return saved().folders.find((f: { id: string }) => f.id === folderId);
+  }
   const unblock = () => {
     blocked = false;
   };
@@ -314,8 +325,11 @@ describe("someone not known at the Remove", () => {
     s.unblock();
     await s.reconnect(s.nils);
     const id = identityOf(s.nils);
-    const saved = () =>
-      JSON.parse(readFileSync(join(s.admin.deps.storageDir, "justus.json"), "utf8"));
+    function saved() {
+      return JSON.parse(
+        s.admin.deps.fs.readFileSync(join(s.admin.deps.storageDir, "justus.json"), "utf8"),
+      );
+    }
     await until(() => saved().folders[0].moving?.[id] !== undefined, 6_000);
     expect(saved().folders[0].moving[id].key).toBe(s.keys.nils);
     expect(saved().folders[0].movingUnknown).toBeUndefined();
@@ -667,12 +681,12 @@ describe("an answer that names a kept album", () => {
     await until(async () => (await s.admin.store.requests()).requests.length > 0, 10_000);
     const again = (await s.admin.store.requests()).requests[0]!.requesterKey;
     expect((await s.admin.store.respond(s.folderId, again, true))[0]).toBeNull();
-    const savedAsks = () =>
-      (
-        JSON.parse(readFileSync(join(carl.deps.storageDir, "justus.json"), "utf8")) as {
-          asks: { status: string; replaces?: string }[];
-        }
-      ).asks;
+    function savedAsks(): { status: string; replaces?: string }[] {
+      const saved: { asks: { status: string; replaces?: string }[] } = JSON.parse(
+        carl.deps.fs.readFileSync(join(carl.deps.storageDir, "justus.json"), "utf8"),
+      );
+      return saved.asks;
+    }
     await until(() => savedAsks().some((a) => a.status === "accepted"), 15_000);
     expect(savedAsks().map((a) => a.replaces)).toEqual([kept.id]);
     expect(await carlFolders()).toHaveLength(1);
@@ -842,11 +856,11 @@ describe("someone who asked with the link the Remove replaced", () => {
     const retired = s.record().retiredInvites[0] as string;
     await s.admin.store.close();
     const file = join(s.admin.deps.storageDir, "justus.json");
-    const saved = JSON.parse(readFileSync(file, "utf8"));
+    const saved = JSON.parse(s.admin.deps.fs.readFileSync(file, "utf8"));
     saved.folders.find((f: { id: string }) => f.id === s.folderId).heldAsks = {
       [identityOf(kim)]: retired,
     };
-    writeFileSync(file, JSON.stringify(saved));
+    s.admin.deps.fs.writeFileSync(file, JSON.stringify(saved));
     const admin = createPhotoStore(restarted(s.admin.deps));
     await admin.ready();
     await until(async () => (await admin.requests()).requests.length === 1, 10_000);
@@ -856,7 +870,7 @@ describe("someone who asked with the link the Remove replaced", () => {
     setFakeNodeConnected({ hub: s.hub, node: kim.node, connected: true });
     await until(async () => (await kim.store.folders()).asks?.[0]?.status === "linkOff", 10_000);
     expect((await kim.store.folders()).asks?.[0]).toMatchObject({ status: "linkOff" });
-    const after = JSON.parse(readFileSync(file, "utf8"));
+    const after = JSON.parse(s.admin.deps.fs.readFileSync(file, "utf8"));
     expect(after.folders.find((f: { id: string }) => f.id === s.folderId).heldAsks).toBeUndefined();
     await admin.close();
     await kim.store.close();
@@ -941,10 +955,11 @@ describe("the other phones follow the move by themselves", () => {
       await until(async () => (await who.store.folders()).folders[0]?.shareKey === shareKey);
       ids[name] = (await who.store.folders()).folders[0]!.id;
     }
-    const record = () =>
-      JSON.parse(readFileSync(join(admin.deps.storageDir, "justus.json"), "utf8")).folders.find(
-        (f: { id: string }) => f.id === folderId,
-      );
+    function record() {
+      return JSON.parse(
+        admin.deps.fs.readFileSync(join(admin.deps.storageDir, "justus.json"), "utf8"),
+      ).folders.find((f: { id: string }) => f.id === folderId);
+    }
     const close = async () => {
       for (const p of [admin, ...Object.values(people)]) await p.store.close();
     };
@@ -1024,11 +1039,12 @@ describe("the other phones follow the move by themselves", () => {
     await s.close();
   }, 40_000);
 
-  const savedOf = (p: ReturnType<typeof phone>) =>
-    JSON.parse(readFileSync(join(p.deps.storageDir, "justus.json"), "utf8")) as {
-      folders: { id: string; shareKey: string }[];
-      asks: unknown[];
-    };
+  function savedOf(device: ReturnType<typeof phone>) {
+    const saved: { folders: { id: string; shareKey: string }[]; asks: unknown[] } = JSON.parse(
+      device.deps.fs.readFileSync(join(device.deps.storageDir, "justus.json"), "utf8"),
+    );
+    return saved;
+  }
 
   /** The phone's new drive (the ask drive) only gets the photos `keep` lets through. */
   function limitCopies(p: ReturnType<typeof phone>, keep: (path: string) => boolean) {
@@ -1326,7 +1342,9 @@ describe("the other phones follow the move by themselves", () => {
     const onChanged = deps.onChanged.bind(deps);
     deps.onChanged = ((change: { cause?: string }) => {
       if (change.cause === "ask") {
-        const saved = JSON.parse(readFileSync(file, "utf8")) as { asks: { names?: unknown }[] };
+        const saved: { asks: { names?: unknown }[] } = JSON.parse(
+          s.nils.deps.fs.readFileSync(file, "utf8"),
+        );
         for (const ask of saved.asks) names.push(ask.names);
       }
       return onChanged(change);
@@ -1560,9 +1578,9 @@ describe("the removed phone sees the album turn read-only", () => {
     await s.ben.store.close();
     expect((await s.admin.store.removeMember(s.folderId, s.keys.ben))[0]).toBeNull();
     const file = join(s.ben.deps.storageDir, "justus.json");
-    const saved = JSON.parse(readFileSync(file, "utf8"));
+    const saved = JSON.parse(s.ben.deps.fs.readFileSync(file, "utf8"));
     for (const f of saved.folders) f.pending = true;
-    writeFileSync(file, JSON.stringify(saved));
+    s.ben.deps.fs.writeFileSync(file, JSON.stringify(saved));
     const again = createPhotoStore(restarted(s.ben.deps));
     await again.ready();
     await until(async () => (await again.folders()).folders[0]?.notice?.kind === "removed", 15_000);
@@ -1625,7 +1643,9 @@ describe("away when removed", () => {
   it("the kept versions survive a restart", async () => {
     const { s, nilsId } = await benHearsWhileNilsIsAway();
     await s.nils.store.addBytes("late.jpg", new Uint8Array([9]), nilsId);
-    const saved = JSON.parse(readFileSync(join(s.ben.deps.storageDir, "justus.json"), "utf8"));
+    const saved = JSON.parse(
+      s.ben.deps.fs.readFileSync(join(s.ben.deps.storageDir, "justus.json"), "utf8"),
+    );
     expect(Object.keys(saved.folders[0].keptUntil).length).toBeGreaterThan(0);
     await s.ben.store.close();
     setFakeNodeConnected({ hub: s.hub, node: s.ben.node, connected: true });
