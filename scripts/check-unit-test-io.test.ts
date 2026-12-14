@@ -1,12 +1,5 @@
 import { expect, test } from "vite-plus/test";
-import {
-  entryIo,
-  main,
-  runsAsScript,
-  unitTestIoFindings,
-  unsafeIo,
-  // @ts-expect-error plain .mjs script
-} from "./check-unit-test-io.mjs";
+import { entryIo, main, runsAsScript, unitTestIoFindings, unsafeIo } from "./check-unit-test-io.ts";
 
 /**
  * Module specifiers and call names are assembled at runtime so that this file
@@ -305,7 +298,7 @@ test("skips non-test files", () => {
 test("skips the check's own files and flags the same text elsewhere", () => {
   const text = `const root = ${"tmpdir"}();`;
   expect(findings("scripts/check-unit-test-io.test.ts", { text })).toEqual([]);
-  expect(findings("scripts/check-unit-test-io.mjs", { text })).toEqual([]);
+  expect(findings("scripts/check-unit-test-io.ts", { text })).toEqual([]);
   expect(findings("scripts/other.test.ts", { text })).toEqual([
     { path: "scripts/other.test.ts", line: 1, what: "calls tmpdir()" },
   ]);
@@ -360,15 +353,18 @@ test("orders findings by line when a later pattern matches an earlier line", () 
 });
 
 test("runsAsScript is true only when argv path is the module file", () => {
-  const moduleUrl = "file:///repo/scripts/check-unit-test-io.mjs";
-  expect(runsAsScript("/repo/scripts/check-unit-test-io.mjs", { moduleUrl })).toBe(true);
+  const moduleUrl = "file:///repo/scripts/check-unit-test-io.ts";
+  expect(runsAsScript("/repo/scripts/check-unit-test-io.ts", { moduleUrl })).toBe(true);
   expect(runsAsScript("/repo/scripts/other.mjs", { moduleUrl })).toBe(false);
   expect(runsAsScript(undefined, { moduleUrl })).toBe(false);
 });
 
 test("entryIo gives the real io only when argv names the module", () => {
-  const moduleUrl = "file:///repo/scripts/check-unit-test-io.mjs";
-  expect(entryIo({ argvPath: "/repo/scripts/check-unit-test-io.mjs", moduleUrl })).toBe(unsafeIo);
+  const moduleUrl = "file:///repo/scripts/check-unit-test-io.ts";
+  expect(entryIo({ argvPath: "/repo/scripts/check-unit-test-io.ts", moduleUrl })).toBe(unsafeIo);
   expect(entryIo({ argvPath: "/repo/scripts/other.mjs", moduleUrl }).listFiles()).toEqual([]);
+  expect(entryIo({ argvPath: "/repo/scripts/other.mjs", moduleUrl }).readFile("scripts/x.ts")).toBe(
+    "",
+  );
   expect(entryIo({ argvPath: undefined, moduleUrl }).listFiles()).toEqual([]);
 });
