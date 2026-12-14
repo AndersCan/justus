@@ -162,8 +162,8 @@ photos) carries the color; chrome stays quiet.
   `#FF8A5B` appears only as the dot in the just·us wordmark (`views/wordmark.ts`,
   sources in `assets/brand/`), one per screen. Coral is never text. The main
   create button uses `--action` (deep coral `#BD4A22`, white text).
-  App icons for iOS and desktop: `node scripts/render-app-icons.ts`; Android
-  and Play art: `apps/android/scripts/render-store-art.ts`.
+  App icons for iOS and desktop: `node scripts/render-app-icons.mjs`; Android
+  and Play art: `apps/android/scripts/render-store-art.mjs`.
 - **Tokens** are CSS variables in `apps/web/src/design/justus/design.css`,
   exposed as Uno colors in `uno.config.ts`: `canvas`, `surface`, `subtle`, `line`, `fg`,
   `muted`, `accent`, `accent-strong`, `accent-soft` (selected items, chips),

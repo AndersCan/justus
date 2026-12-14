@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1024" height="500" viewBox="0 0 1024 500">
-  <!-- Play feature graphic source. Render: node apps/android/scripts/render-store-art.ts -->
+  <!-- Play feature graphic source. Render: node apps/android/scripts/render-store-art.mjs -->
   <rect width="1024" height="500" fill="#4B3FD6"/>
 
   <!-- The just·us wordmark (assets/brand/justus-wordmark.svg), in white. -->

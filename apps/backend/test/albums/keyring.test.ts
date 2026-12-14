@@ -5,9 +5,10 @@ import {
   hasKeyEntry,
   keyringNamespace,
   readKeyEntry,
+  writeFolderKeyring,
   writeKeyEntry,
 } from "../../src/albums/keyring.ts";
-import type { AlbumKey } from "../../src/membership/records.ts";
+import { type AlbumKey, parseFolderKeyring } from "../../src/membership/records.ts";
 import type { Drive, DriveStore, OpenResult } from "../../src/ports/drive-store.ts";
 import {
   addFakeNode,
@@ -388,5 +389,64 @@ describe("album keyring", () => {
 
   it("keyringNamespace prefixes the album id", () => {
     expect(keyringNamespace("abc")).toBe("keyring/abc");
+  });
+
+  it("writeFolderKeyring names the Admin's keyring in /folder.json, which members parse", async () => {
+    const hub = createFakeHub();
+    const admin = phone(hub);
+    const folder = await admin.drives.openOwn("folder/album1");
+    const keyring = await admin.drives.openOwn(keyringNamespace("album1"));
+
+    const written = await writeFolderKeyring(folder, {
+      name: "Summer",
+      keyring: Promise.resolve(keyring),
+    });
+    expect(outcomeOf(written)).toEqual({ error: undefined, value: undefined });
+
+    const text = await folder.readSmall("/folder.json", 4096);
+    expect(text).toBeDefined();
+    expect(JSON.parse(text ?? "")).toEqual({ version: 1, name: "Summer", keyring: keyring.key });
+    expect(parseFolderKeyring(text)).toBe(keyring.key);
+  });
+
+  it("writeFolderKeyring keeps other /folder.json fields and skips the write when the keyring is already named", async () => {
+    const hub = createFakeHub();
+    const admin = phone(hub);
+    const folder = await admin.drives.openOwn("folder/album3");
+    const keyring = await admin.drives.openOwn(keyringNamespace("album3"));
+    await folder.put(
+      "/folder.json",
+      Buffer.from(JSON.stringify({ version: 1, name: "Old", extra: 7 })),
+    );
+
+    expect(
+      outcomeOf(
+        await writeFolderKeyring(folder, { name: "Summer", keyring: Promise.resolve(keyring) }),
+      ).error,
+    ).toBeUndefined();
+    expect(JSON.parse((await folder.readSmall("/folder.json", 4096)) ?? "")).toEqual({
+      version: 1,
+      name: "Old",
+      extra: 7,
+      keyring: keyring.key,
+    });
+
+    const version = folder.version();
+    await writeFolderKeyring(folder, { name: "Summer", keyring: Promise.resolve(keyring) });
+    expect(folder.version()).toBe(version);
+  });
+
+  it("writeFolderKeyring leaves /folder.json alone when the keyring cannot be opened", async () => {
+    const hub = createFakeHub();
+    const admin = phone(hub);
+    const folder = await admin.drives.openOwn("folder/album2");
+    const before = await folder.readSmall("/folder.json", 4096);
+
+    const written = await writeFolderKeyring(folder, {
+      name: "Summer",
+      keyring: Promise.reject(new Error("unreachable")),
+    });
+    expect(outcomeOf(written).error).toBe("folder keyring: write failed: unreachable");
+    expect(await folder.readSmall("/folder.json", 4096)).toEqual(before);
   });
 });

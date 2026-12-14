@@ -158,6 +158,7 @@ import {
   type RemovedFile,
   type Decline,
   type Removal,
+  parseFolderKeyring,
   parseFolderName,
 } from "./membership/records";
 import {
@@ -210,7 +211,13 @@ import {
   removeAlbumMember,
   rotateAlbum,
 } from "./albums/albums";
-import { hasKeyEntry, keyringNamespace, readKeyEntry, writeKeyEntry } from "./albums/keyring";
+import {
+  hasKeyEntry,
+  keyringNamespace,
+  readKeyEntry,
+  writeFolderKeyring,
+  writeKeyEntry,
+} from "./albums/keyring";
 import { clearOldAlbumOffIdentity } from "./rotate-album";
 import {
   createPresence,
@@ -2000,12 +2007,15 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       current: rt.record.name,
       log,
     });
-    if (name === undefined) return;
-    rt.record.name = name;
-    const persisted = state.folders.find((f) => f.id === rt.record.id);
-    if (persisted) persisted.name = name;
-    saveState();
-    deps.onChanged({ cause: "add", folderId: rt.record.id });
+    if (name !== undefined) {
+      rt.record.name = name;
+      const persisted = state.folders.find((f) => f.id === rt.record.id);
+      if (persisted) persisted.name = name;
+      saveState();
+      deps.onChanged({ cause: "add", folderId: rt.record.id });
+    }
+    // Re-checked on every refresh: an Admin may have written its keyring after this phone followed the hop.
+    if (rt.record.albumKeys?.length) await followFolderKeyring(rt, rt.folderDrive);
   }
 
   /** The albums shown on this phone: every saved album but the archived ones. */
@@ -5243,6 +5253,12 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
         serveInvite(record.invite.code);
         serveRetiredInvites(record);
       }
+      // An Admin after a hop writes its keyring again on start-up, in case the handover write did not land.
+      const isEncryptedAdminAfterHop =
+        isCreator && !!record.albumKeys?.length && (record.adminChain?.length ?? 0) > 1;
+      if (isEncryptedAdminAfterHop) {
+        void publishOwnKeyring(record, fd).catch(answerErr("folderKeyring"));
+      }
       // People who have not followed a move, and people removed while away, still read the album's old drives; so do the Admins before this one.
       const pastAdmins: Drive[] = [];
       const pastOf = handedDrive
@@ -6182,12 +6198,36 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
   }
 
   /** Adds the keys read from the keyring to a member's album, newest first. */
+  /** An encrypted album's Admin names its own keyring in /folder.json, so members read their keys there. */
+  async function publishOwnKeyring(record: FolderRecord, folderDrive: Drive): Promise<void> {
+    const written = await writeFolderKeyring(folderDrive, {
+      name: record.name,
+      keyring: adminKeyring(record.id),
+    });
+    if (written[0]) {
+      log("error", { where: "folderKeyring", folder: short(record.id), err: written[0].message });
+    }
+  }
+
+  /** Takes the keyring that the album's /folder.json names, when it is one this phone does not follow yet, and merges its keys. */
+  async function followFolderKeyring(rt: FolderRuntime, drive: Drive): Promise<void> {
+    const keyring = parseFolderKeyring(
+      (await readText(drive, DRIVE_PATH_FOLDER, { timeout: 2_000 })) ?? undefined,
+    );
+    if (keyring === undefined || keyring === rt.record.keyring) return;
+    patchRecord(rt, { keyring });
+    void refreshAlbumKeys(rt).catch(answerErr("keyring"));
+  }
+
   async function refreshAlbumKeys(runtime: FolderRuntime): Promise<void> {
     if (runtime.record.role === "creator" || !runtime.record.keyring) return;
     const keys = await ownAlbumKeys(runtime.record.keyring, { folder: short(runtime.record.id) });
     if (!keys) return;
-    const merged = parseAlbumKeys([...keys, ...(runtime.record.albumKeys ?? [])]);
-    if (JSON.stringify(merged) === JSON.stringify(runtime.record.albumKeys ?? [])) return;
+    // Keys this phone already holds win over an incoming key with the same id.
+    const held = runtime.record.albumKeys ?? [];
+    const heldIds = new Set(held.map((k) => k.id));
+    const merged = parseAlbumKeys([...keys.filter((k) => !heldIds.has(k.id)), ...held]);
+    if (JSON.stringify(merged) === JSON.stringify(held)) return;
     runtime.record.albumKeys = merged;
     const saved = state.folders.find((f) => f.id === runtime.record.id);
     if (saved && saved !== runtime.record) saved.albumKeys = merged;
@@ -6843,6 +6883,8 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       adminChain: [...(rt.record.adminChain ?? [rt.record.shareKey]), key],
       ...(rt.record.invite ? { invite: { ...rt.record.invite, owner: hop.next.identity } } : {}),
     });
+    // The new Admin's keyring: an Admin that predates keyrings writes none, so the album keeps its keyring.
+    await followFolderKeyring(rt, hop.drive);
     log("admin.followed", { folder: short(rt.record.id), to: short(key) });
     await refreshMembersFor(rt);
     await becomeViewerIfListed(rt);
@@ -6893,7 +6935,10 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       handedBy: { identity: taking.from, name: taking.fromName },
       notice: { kind: "madeAdmin", fromName: taking.fromName },
       takingOver: undefined,
+      keyring: undefined,
     });
+    // An encrypted album gets this phone's own keyring: members read its key from /folder.json.
+    if (rt.record.albumKeys?.length) await publishOwnKeyring(rt.record, rt.folderDrive);
     joinTopic(topicOf(rt.folderDrive), { server: true });
     serveInvite(admin.invite.code);
     serveRetiredInvites(rt.record);

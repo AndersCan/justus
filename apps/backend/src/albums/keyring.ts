@@ -5,12 +5,14 @@
  * material.
  */
 import type { Drive, DriveStore, OpenResult } from "../ports/drive-store";
-import { type AlbumKey, isHexKey, parseAlbumKeys } from "../membership/records";
+import { type AlbumKey, isHexKey, parseAlbumKeys, parseFolderKeyring } from "../membership/records";
 import { errText } from "../p2p-log.ts";
 
 const KEYS_DIR = "/keys/";
+const FOLDER_PATH = "/folder.json";
 const SEAL_LABEL = "justus-albumkey/v1";
 const MAX_ENTRY_BYTES = 64 * 1024;
+const MAX_FOLDER_BYTES = 16 * 1024;
 
 interface EntryDataOptions {
   identity: string;
@@ -209,4 +211,50 @@ export async function deleteKeyEntry(
     return [deleted[0], null];
   }
   return [null, undefined];
+}
+
+interface WriteFolderKeyringOptions {
+  name: string;
+  keyring: Promise<Drive>;
+}
+
+/** Writes the album's `/folder.json` naming the Admin's keyring drive, so members read their keys there. */
+export async function writeFolderKeyring(
+  folder: Drive,
+  options: WriteFolderKeyringOptions,
+): Promise<OpenResult<void>> {
+  const written = await settled(
+    async () => {
+      const keyring = await options.keyring;
+      const current = await folder.readSmall(FOLDER_PATH, MAX_FOLDER_BYTES);
+      if (parseFolderKeyring(current) === keyring.key) return;
+      // Other fields of /folder.json (written by earlier Admins or the app) are kept.
+      const fields = parseObject(current);
+      await folder.put(
+        FOLDER_PATH,
+        Buffer.from(
+          JSON.stringify({ name: options.name, ...fields, version: 1, keyring: keyring.key }),
+          "utf8",
+        ),
+      );
+    },
+    { fail: (error) => new Error(`folder keyring: write failed: ${errText(error)}`) },
+  );
+  return written[0] !== null ? [written[0], null] : [null, undefined];
+}
+
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+/** The fields of a JSON object text, or `{}` when the text is missing, malformed or not an object. */
+function parseObject(text: string | undefined): Record<string, unknown> {
+  if (text === undefined) return {};
+  try {
+    const parsed: unknown = JSON.parse(text);
+    if (isPlainObject(parsed)) return parsed;
+  } catch {
+    // malformed: rewritten below
+  }
+  return {};
 }
