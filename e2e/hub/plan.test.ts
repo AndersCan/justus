@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vite-plus/test";
-import { planHub, bootOrder, buildCleanupPlan } from "./plan.mjs";
-import { buildRegistry } from "./registry.mjs";
+import { bootOrder, buildCleanupPlan, planHub } from "./plan.ts";
+import { buildRegistry } from "./registry.ts";
 
 describe("planHub", () => {
   it("boots one DHT plus N worklets, DHT first, in collision-free ports", () => {

@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vite-plus/test";
-import { allocateInstancePorts } from "./ports.mjs";
-import { buildRegistry } from "./registry.mjs";
+import { allocateInstancePorts } from "./ports.ts";
+import { buildRegistry } from "./registry.ts";
 
 describe("allocateInstancePorts", () => {
   it("returns count consecutive ports starting at basePort", () => {

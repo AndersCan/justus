@@ -1,28 +1,65 @@
 /**
- * Pure orchestrator planning for the justus multi-instance e2e hub
- * (issue #18 — "each browser tab is its own bare instance").
- *
- * Consumes `planHub` (boot order + cleanup plan from plan.mjs) and turns it
- * into concrete spawn specs the CLI (`scripts/e2e-hub.mjs`) executes: one DHT
- * process plus N worklet instances, each with its own bundle args (storage /
- * cache / inbox / port / bootstrap). It resolves repo-relative paths and
- * shapes the spawn arguments but performs NO process or network work — so it
- * is unit-testable without a DHT, browsers, or peers (see orchestrator.test.mjs).
- *
- * The CLI is responsible for the live work: probing ports, spawning the DHT +
- * worklets from these specs, waiting for readiness, writing the registry file,
- * and applying `cleanup` on SIGTERM/SIGINT. None of that lives here.
+ * Pure orchestrator planning for the justus multi-instance e2e hub (issue #18):
+ * each browser tab is its own bare instance. It turns the plan from plan.ts into
+ * DHT and worklet spawn specs that scripts/e2e-hub.mjs executes, and performs no
+ * process or network work, so it is unit-testable.
  */
 
 import { fileURLToPath } from "node:url";
 import { dirname, resolve } from "node:path";
-import { planHub, buildCleanupPlan } from "./plan.mjs";
+import { buildCleanupPlan, planHub } from "./plan.ts";
+import type { BootStep, CleanupPlan } from "./plan.ts";
+import type { Registry } from "./registry.ts";
 
 const here = dirname(fileURLToPath(import.meta.url));
 // e2e/hub -> repo root
 export const REPO_ROOT = resolve(here, "..", "..");
 
-export const DEFAULTS = {
+export interface OrchestratorDefaults {
+  count: number;
+  basePort: number;
+  dhtPort: number;
+  storageRoot: string;
+  registryFile: string;
+  plan?: boolean;
+  help?: boolean;
+}
+
+export interface HubOptions extends OrchestratorDefaults {
+  peerProtocols: Record<number, number>;
+}
+
+export interface DhtSpec {
+  id: string;
+  type: "dht";
+  runtime: "node";
+  command: string;
+  args: string[];
+  port: number;
+  bootstrap: string;
+}
+
+export interface WorkletSpec {
+  id: string;
+  type: "worklet";
+  runtime: "bare";
+  bundle: string;
+  port: number;
+  url: string;
+  storageDir: string;
+  bootstrap: string;
+  args: string[];
+}
+
+export interface OrchestratorPlan {
+  registry: Registry;
+  boot: BootStep[];
+  plan: { dht: DhtSpec; worklets: WorkletSpec[] };
+  cleanup: CleanupPlan;
+  registryFile: string;
+}
+
+export const DEFAULTS: OrchestratorDefaults = {
   count: 2,
   basePort: 9000,
   dhtPort: 49737,
@@ -31,9 +68,9 @@ export const DEFAULTS = {
 };
 
 /** Parse CLI argv into normalized options (with validation). */
-export function parseArgs(argv) {
+export function parseArgs(argv: string[]): HubOptions {
   const opts = { ...DEFAULTS, peerProtocols: {} };
-  const protocolFlags = [];
+  const protocolFlags: string[] = [];
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     switch (a) {
@@ -85,7 +122,7 @@ export function parseArgs(argv) {
         `--peer-protocol needs <index>=<n> with index < count and n a whole number >= 1, got "${v}"`,
       );
     }
-    opts.peerProtocols[index] = n;
+    Object.assign(opts.peerProtocols, { [index]: n });
   }
   return opts;
 }
@@ -93,24 +130,15 @@ export function parseArgs(argv) {
 /**
  * Build the full orchestrator plan: the registry, the boot order, the concrete
  * spawn specs for the DHT + each worklet, and the SIGTERM cleanup plan.
- *
- * @param {object} [opts]
- * @returns {{
- *   registry: object,
- *   boot: Array<object>,
- *   plan: { dht: object, worklets: Array<object> },
- *   cleanup: { order: string[], ports: number[], storageDirs: string[] },
- *   registryFile: string,
- * }}
  */
-export function buildOrchestratorPlan(opts = {}) {
-  const o = { ...DEFAULTS, ...opts };
+export function buildOrchestratorPlan(options: Partial<HubOptions> = {}): OrchestratorPlan {
+  const resolved = { ...DEFAULTS, ...options };
 
   const { registry, boot } = planHub({
-    basePort: o.basePort,
-    count: o.count,
-    storageRoot: o.storageRoot,
-    dht: { port: o.dhtPort },
+    basePort: resolved.basePort,
+    count: resolved.count,
+    storageRoot: resolved.storageRoot,
+    dht: { port: resolved.dhtPort },
   });
 
   const localDht = resolve(REPO_ROOT, "apps/backend/scripts/local-dht.mjs");
@@ -118,17 +146,17 @@ export function buildOrchestratorPlan(opts = {}) {
   const webDist = resolve(REPO_ROOT, "apps/web/dist");
   const bootstrap = registry.dht.bootstrap;
 
-  const dht = {
+  const dht: DhtSpec = {
     id: "dht",
     type: "dht",
     runtime: "node",
     command: "node",
-    args: [localDht, String(o.dhtPort)],
-    port: o.dhtPort,
+    args: [localDht, String(resolved.dhtPort)],
+    port: resolved.dhtPort,
     bootstrap,
   };
 
-  const worklets = registry.instances.map((inst, index) => ({
+  const worklets: WorkletSpec[] = registry.instances.map((inst, index) => ({
     id: inst.id,
     type: "worklet",
     runtime: "bare",
@@ -152,8 +180,8 @@ export function buildOrchestratorPlan(opts = {}) {
       `inbox=${resolve(inst.storageDir, "inbox")}`,
       `port=${inst.port}`,
       // Hyperswarm wants host:port, not the registry's http:// URL (which never connects).
-      `bootstrap=127.0.0.1:${o.dhtPort}`,
-      ...(o.peerProtocols?.[index] ? [`protocol=${o.peerProtocols[index]}`] : []),
+      `bootstrap=127.0.0.1:${resolved.dhtPort}`,
+      ...(resolved.peerProtocols?.[index] ? [`protocol=${resolved.peerProtocols[index]}`] : []),
     ],
   }));
 
@@ -162,6 +190,6 @@ export function buildOrchestratorPlan(opts = {}) {
     boot,
     plan: { dht, worklets },
     cleanup: buildCleanupPlan({ boot }),
-    registryFile: o.registryFile,
+    registryFile: resolved.registryFile,
   };
 }
