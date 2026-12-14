@@ -5,6 +5,7 @@ import {
   verifiedDeviceIdentity,
   parseDeviceName,
   parseAnswer,
+  parseFolderKeyring,
   parseFriendMessage,
   isFriendMessageShape,
   parseDeviceSwarmKey,
@@ -1150,5 +1151,49 @@ describe("parseEarlier key ids", () => {
     const [entry] = parseEarlier(earlier({}));
     expect(entry).toBeDefined();
     expect("keyId" in (entry ?? {})).toBe(false);
+  });
+});
+
+describe("keyring fields", () => {
+  const base = { code: "c".repeat(64), answer: "accepted", shareKey: "e".repeat(64) };
+
+  test("parseAnswer lowercases a 64-hex keyring", () => {
+    expect(parseAnswer({ ...base, keyring: "AB".repeat(32) })).toEqual({
+      ...base,
+      keyring: "ab".repeat(32),
+    });
+  });
+
+  test.each([
+    ["63 hex", "a".repeat(63)],
+    ["65 hex", "a".repeat(65)],
+    ["number 5", 5],
+    ["null", null],
+    ["non-hex 64 chars", "g".repeat(64)],
+  ])("parseAnswer drops keyring for %s", (_name, keyring) => {
+    expect(parseAnswer({ ...base, keyring })).toEqual(base);
+  });
+
+  test("parseFolderKeyring lowercases a 64-hex keyring", () => {
+    expect(
+      parseFolderKeyring(JSON.stringify({ version: 1, name: "Trip", keyring: "AB".repeat(32) })),
+    ).toBe("ab".repeat(32));
+  });
+
+  test.each([
+    ["undefined text", undefined],
+    ["not json", "not json"],
+    ["json null", "null"],
+    ["json array", "[]"],
+    [
+      "version 2 with good keyring",
+      JSON.stringify({ version: 2, name: "Trip", keyring: "ab".repeat(32) }),
+    ],
+    ["version missing", JSON.stringify({ name: "Trip", keyring: "ab".repeat(32) })],
+    ["no keyring", JSON.stringify({ version: 1, name: "Trip" })],
+    ["keyring number 5", JSON.stringify({ version: 1, name: "Trip", keyring: 5 })],
+    ["keyring 63 hex", JSON.stringify({ version: 1, name: "Trip", keyring: "a".repeat(63) })],
+  ])("parseFolderKeyring returns undefined for %s", (_name, text) => {
+    expect(parseFolderKeyring(text)).toBeUndefined();
   });
 });

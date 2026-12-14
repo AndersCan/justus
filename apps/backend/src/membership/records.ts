@@ -253,6 +253,23 @@ export function parseFolderName(text: string | null): string {
   return "";
 }
 
+/** The keyring drive key in a version-1 `/folder.json`, lowercased, or undefined when missing or not 64 hex. */
+export function parseFolderKeyring(text: string | undefined): string | undefined {
+  if (text === undefined) return undefined;
+  try {
+    const parsed: unknown = JSON.parse(text);
+    if (!isTextJSON(parsed)) return undefined;
+    const version: unknown = parsed.version;
+    const keyring: unknown = parsed.keyring;
+    if (typeof keyring !== "string") return undefined;
+    if (version !== 1 || !isHexKey(keyring)) return undefined;
+    return keyring.toLowerCase();
+  } catch {
+    // malformed
+  }
+  return undefined;
+}
+
 /** The display name in a `/device.json`, or "Unknown device". */
 export function parseDeviceName(text: string | null): string {
   const fallback = "Unknown device";
@@ -501,6 +518,8 @@ export type Answer =
       movedFrom?: string[];
       /** The drive holding the lists when the album was handed on and `shareKey` is the first Admin's. */
       adminDrive?: string;
+      /** The album's keyring drive (64 hex) when the album is encrypted: the asker reads its album keys there. */
+      keyring?: string;
     }
   | { code: string; answer: "declined"; askedAt?: number }
   /** The Admin handed the album on: `chain` signs the asker's code over to the new Admin's identity. */
@@ -588,7 +607,12 @@ export function parseAnswer(value: unknown): Answer | undefined {
       typeof adminDrive === "string" && isHexKey(adminDrive) && adminDrive !== shareKey
         ? { adminDrive }
         : {};
-    return { code, answer, shareKey, ...(moved ? { movedFrom } : {}), ...handed };
+    const keyringText: unknown = value.keyring;
+    const keyringField =
+      typeof keyringText === "string" && isHexKey(keyringText)
+        ? { keyring: keyringText.toLowerCase() }
+        : {};
+    return { code, answer, shareKey, ...(moved ? { movedFrom } : {}), ...handed, ...keyringField };
   }
   return undefined;
 }

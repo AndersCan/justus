@@ -987,3 +987,115 @@ describe("answers: a new Admin owes handedOver first", () => {
     expect(plain).toMatchObject({ ownerName: "Ben" });
   });
 });
+
+describe("answers: encrypted albums", () => {
+  const KEY = { id: "0123456789abcdef", key: hex("9") };
+  const RING = hex("8");
+  const OWNER = hex("a");
+  const B = hex("b");
+  type Ask = { code: string; owner: string; status: string; askedAt: number };
+  function asks(...list: Ask[]) {
+    return () => list;
+  }
+  function proven(identity: string | undefined) {
+    return {
+      provenIdentity: () => Promise.resolve(identity),
+      verify: () => true,
+    };
+  }
+  const waiting: Ask = { code: CODE, owner: OWNER, status: "waiting", askedAt: 2 };
+  const asked = [{ code: RETIRED, requestedAt: 5 }];
+
+  it("owed: a plain album ignores keyring and carries no keyring field", () => {
+    const result = answersOwed(
+      [album({ retiredInvites: [RETIRED], keySeal: { keyring: RING, sealedTo: [B] } })],
+      B,
+    );
+    expect(result).toStrictEqual([
+      { code: CODE, answer: "accepted", shareKey: SHARE },
+      { code: RETIRED, answer: "accepted", shareKey: SHARE },
+    ]);
+  });
+
+  it("owed: an encrypted album sealed to the identity carries the keyring on every accepted", () => {
+    const result = answersOwed(
+      [
+        album({
+          albumKeys: [KEY],
+          retiredInvites: [RETIRED],
+          keySeal: { keyring: RING, sealedTo: [OWNER, B] },
+        }),
+      ],
+      B,
+    );
+    expect(result).toEqual([
+      { code: CODE, answer: "accepted", shareKey: SHARE, keyring: RING },
+      { code: RETIRED, answer: "accepted", shareKey: SHARE, keyring: RING },
+    ]);
+  });
+
+  it("owed: an encrypted album with no keyring owes no accepted", () => {
+    expect(answersOwed([album({ albumKeys: [KEY], retiredInvites: [RETIRED] })], B)).toEqual([]);
+  });
+
+  it("owed: an encrypted album sealed to someone else owes no accepted", () => {
+    expect(
+      answersOwed(
+        [
+          album({
+            albumKeys: [KEY],
+            retiredInvites: [RETIRED],
+            keySeal: { keyring: RING, sealedTo: [OWNER] },
+          }),
+        ],
+        B,
+      ),
+    ).toEqual([]);
+  });
+
+  it("owed: an unsealed encrypted album owes no linkOff for an asked retired code", () => {
+    expect(
+      answersOwed(
+        [
+          album({
+            albumKeys: [KEY],
+            retiredInvites: [RETIRED],
+            keySeal: { keyring: RING, sealedTo: [OWNER] },
+          }),
+        ],
+        B,
+        asked,
+      ),
+    ).toEqual([]);
+  });
+
+  it("arriving answer: a valid keyring is kept, an invalid one is dropped", async () => {
+    const kept = await arrivingAnswer(proven(OWNER), {
+      conn: 1,
+      value: { code: CODE, answer: "accepted", shareKey: SHARE, keyring: hex("f") },
+      refused: false,
+      asks: asks(waiting),
+    });
+    expect(kept).toEqual({
+      kind: "accepted",
+      code: CODE,
+      shareKey: SHARE,
+      movedFrom: [],
+      keyring: hex("f"),
+    });
+    const bads = ["f".repeat(63), 5];
+    const dropped = await Promise.all(
+      bads.map((bad) =>
+        arrivingAnswer(proven(OWNER), {
+          conn: 1,
+          value: { code: CODE, answer: "accepted", shareKey: SHARE, keyring: bad },
+          refused: false,
+          asks: asks(waiting),
+        }),
+      ),
+    );
+    for (const result of dropped) {
+      expect(result).toEqual({ kind: "accepted", code: CODE, shareKey: SHARE, movedFrom: [] });
+    }
+  });
+});

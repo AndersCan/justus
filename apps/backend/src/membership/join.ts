@@ -144,14 +144,21 @@ export async function openWithTopic(
   return [null, drive];
 }
 
+/** What {@link openAlbum} opens: the album's share key and, for an encrypted album, its album key. */
+export interface OpenAlbumOptions {
+  shareKey: string;
+  albumKey?: Uint8Array;
+}
+
 /** Opens the album to join: its share drive, the registry and the folder name. */
 export async function openAlbum(
   ports: JoinPorts,
-  options: { shareKey: string },
+  options: OpenAlbumOptions,
 ): Promise<JoinResult<{ folderDrive: Drive; registry: RegistryFile; folderName: string }>> {
   const [openErr, folderDrive] = await openWithTopic(ports, {
     key: options.shareKey,
     server: false,
+    albumKey: options.albumKey,
   });
   if (openErr) return [{ kind: "cannot-open", message: errText(openErr) }, null];
   const registry = await readRegistry(folderDrive, { log: ports.log });
