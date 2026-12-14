@@ -20,6 +20,7 @@ import createTestnet from "hyperdht/testnet";
 import Hyperswarm from "hyperswarm";
 import { randomBytes } from "node:crypto";
 import { mkdtempSync, rmSync } from "node:fs";
+import * as nodeFs from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -69,6 +70,7 @@ export async function realNet(): Promise<Net> {
     const deps = fakeStoreDeps({
       storageDir: dir,
       cacheDir: join(dir, "cache"),
+      fs: nodeFs,
       deviceName: name,
       onChanged: (c) => changes.push(c),
       drives,

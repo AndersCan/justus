@@ -5,7 +5,7 @@
  * names the connection's own noise key.
  */
 import { afterEach, describe, expect, it } from "vite-plus/test";
-import { rmSync } from "node:fs";
+import * as nodeFs from "node:fs";
 import { join } from "node:path";
 import createTestnet from "hyperdht/testnet";
 import { greetPeer } from "../src/adapters/peer-identity.ts";
@@ -32,6 +32,7 @@ function device(
   const deps = fakeStoreDeps({
     storageDir,
     cacheDir: join(storageDir, "cache"),
+    fs: nodeFs,
     deviceName: name,
     drives,
     network: createHyperPeerNetwork({
@@ -56,7 +57,7 @@ function device(
   const store = createPhotoStore(deps);
   cleanups.push(async () => {
     await store.close();
-    rmSync(deps.storageDir, { recursive: true, force: true });
+    nodeFs.rmSync(deps.storageDir, { recursive: true, force: true });
   });
   const identity = () => (store.debugState() as { identityDrive: string }).identityDrive;
   return { store, identity };

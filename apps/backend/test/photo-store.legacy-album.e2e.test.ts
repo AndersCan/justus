@@ -9,6 +9,7 @@
  */
 import { makeTmpDir } from "./tmp-dirs.ts";
 import { describe, it, expect } from "vite-plus/test";
+import * as nodeFs from "node:fs";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import Corestore from "corestore";
@@ -33,6 +34,7 @@ function realDeps(storageDir: string) {
     storageDir,
     cacheDir,
     drives,
+    fs: nodeFs,
   });
 }
 
