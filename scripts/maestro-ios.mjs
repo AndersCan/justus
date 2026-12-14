@@ -107,7 +107,7 @@ async function main() {
   console.log(`Simulator: ${name} (${udid})`);
 
   {
-    if (run("node", ["apps/ios/scripts/build-ios.mjs"]).status !== 0) fail("build-ios.mjs failed");
+    if (run("node", ["apps/ios/scripts/build-ios.ts"]).status !== 0) fail("build-ios.ts failed");
     let resolved = false;
     for (let attempt = 1; attempt <= 4 && !resolved; attempt++) {
       const project = ["-project", "apps/ios/justus.xcodeproj", "-scheme", "justus"];

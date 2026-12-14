@@ -238,9 +238,9 @@ jobs:
         run: zig build test
         working-directory: apps/desktop
       - name: Build Justus.app
-        run: node apps/desktop/scripts/build.mjs
+        run: node apps/desktop/scripts/build.ts
       - name: Two instances launch, the webview redeems each nonce, no orphans
-        run: node apps/desktop/scripts/smoke.mjs
+        run: node apps/desktop/scripts/smoke.ts
 
   desktop-linux:
     name: desktop (Linux tarball smoke)
@@ -271,9 +271,9 @@ jobs:
         run: xvfb-run -a zig build test
         working-directory: apps/desktop
       - name: Build the Linux tarball
-        run: node apps/desktop/scripts/build.mjs
+        run: node apps/desktop/scripts/build.ts
       - name: Two instances launch, the webview redeems each nonce, no orphans
-        run: xvfb-run -a node apps/desktop/scripts/smoke.mjs
+        run: xvfb-run -a node apps/desktop/scripts/smoke.ts
       - uses: actions/upload-artifact@v4
         with:
           name: justus-linux-tarball

@@ -73,7 +73,7 @@ final class BareRuntime {
         forResource: "WebAssets", withExtension: nil
       )
     else {
-      fatalError("Missing WebAssets in app bundle — run `node apps/ios/scripts/build-ios.mjs` first.")
+      fatalError("Missing WebAssets in app bundle — run `node apps/ios/scripts/build-ios.ts` first.")
     }
 
     let configuration = Worklet.Configuration(

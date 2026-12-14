@@ -11,7 +11,7 @@
  * Needs `zig` (>= 0.17) on PATH; on Linux also libgtk-3-dev and
  * libwebkit2gtk-4.1-dev. The result needs no Node at run time.
  *
- * Usage: node apps/desktop/scripts/build.mjs [--skip-web]
+ * Usage: node apps/desktop/scripts/build.ts [--skip-web]
  */
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -34,11 +34,11 @@ const root = path.dirname(path.dirname(appDir));
 const backendDir = path.join(root, "apps/backend");
 
 const minMacos = "12.0";
-const hosts = {
+const hosts: Record<string, Record<string, string>> = {
   darwin: { arm64: "darwin-arm64", x64: "darwin-x64" },
   linux: { arm64: "linux-arm64", x64: "linux-x64" },
 };
-const host = hosts[process.platform]?.[process.arch];
+const host: string | undefined = hosts[process.platform]?.[process.arch];
 if (!host) {
   console.error("The desktop app builds on macOS and Linux only.");
   process.exit(1);
@@ -51,24 +51,33 @@ const outDir = isMac
 const resources = path.join(outDir, isMac ? "Contents/Resources" : "resources");
 const hostDir = path.join(outDir, isMac ? "Contents/MacOS" : "bin");
 
-const run = (cmd, args, cwd = root) => execFileSync(cmd, args, { cwd, stdio: "inherit" });
+interface RunOptions {
+  args: string[];
+  cwd?: string;
+}
+
+function run(cmd: string, options: RunOptions) {
+  return execFileSync(cmd, options.args, { cwd: options.cwd ?? root, stdio: "inherit" });
+}
 
 console.log("Building the backend entry...");
-run("pnpm", ["--filter", "@justus/backend", "run", "build"]);
+run("pnpm", { args: ["--filter", "@justus/backend", "run", "build"] });
 
 rmSync(outDir, { recursive: true, force: true });
 mkdirSync(resources, { recursive: true });
 mkdirSync(hostDir, { recursive: true });
 
 console.log(`Packing desktop.bundle for ${host} (addons offloaded)...`);
-run("node_modules/.bin/bare-pack", [
-  "--host",
-  host,
-  "--offload-addons",
-  "--out",
-  path.join(resources, "desktop.bundle"),
-  path.join(backendDir, "dist/main.core.gen.js"),
-]);
+run("node_modules/.bin/bare-pack", {
+  args: [
+    "--host",
+    host,
+    "--offload-addons",
+    "--out",
+    path.join(resources, "desktop.bundle"),
+    path.join(backendDir, "dist/main.core.gen.js"),
+  ],
+});
 
 console.log("Copying the sidecar bare runtime...");
 const bareSrc = createRequire(import.meta.url)("bare-runtime")();
@@ -79,7 +88,7 @@ chmodSync(bareDst, 0o755);
 
 if (!process.argv.includes("--skip-web")) {
   console.log("Building web assets...");
-  run("pnpm", ["--filter", "@justus/web", "run", "build"]);
+  run("pnpm", { args: ["--filter", "@justus/web", "run", "build"] });
 }
 const webDist = path.join(root, "apps/web/dist");
 if (!existsSync(path.join(webDist, "index.html"))) {
@@ -95,7 +104,8 @@ const iconFile = isMac ? "Justus.icns" : "justus.png";
 copyFileSync(path.join(appDir, "assets", iconFile), path.join(resources, iconFile));
 
 console.log("Building the Zig host...");
-const zigArch = { arm64: "aarch64", x64: "x86_64" }[process.arch];
+const zigArchs: Record<string, string> = { arm64: "aarch64", x64: "x86_64" };
+const zigArch: string | undefined = zigArchs[process.arch];
 const zigArgs = ["build", "-Doptimize=ReleaseSafe"];
 if (isMac) {
   // An explicit target pins the deployment target to LSMinimumSystemVersion.
@@ -104,7 +114,7 @@ if (isMac) {
 }
 // Linux builds natively against the system GTK/WebKit; build on the oldest
 // distro to support (CI: ubuntu-22.04) so the glibc floor stays low.
-run("zig", zigArgs, appDir);
+run("zig", { args: zigArgs, cwd: appDir });
 copyFileSync(path.join(appDir, "zig-out/bin/justus"), path.join(hostDir, "justus"));
 chmodSync(path.join(hostDir, "justus"), 0o755);
 
@@ -129,12 +139,12 @@ if (isMac) {
 `,
   );
   console.log("Ad-hoc signing...");
-  run("codesign", ["--force", "--deep", "--sign", "-", outDir]);
+  run("codesign", { args: ["--force", "--deep", "--sign", "-", outDir] });
 } else {
   console.log("Creating the tarball...");
   const name = path.basename(outDir);
   const tarball = `${name}.tar.gz`;
-  run("tar", ["-czf", tarball, name], path.dirname(outDir));
+  run("tar", { args: ["-czf", tarball, name], cwd: path.dirname(outDir) });
   const digest = createHash("sha256")
     .update(readFileSync(path.join(path.dirname(outDir), tarball)))
     .digest("hex");

@@ -5,10 +5,10 @@
  * build, install, launch.
  *
  * Usage:
- *   node apps/ios/scripts/run-ios.mjs [--udid <UDID>]
- *   node apps/ios/scripts/run-ios.mjs --udid <UDID>
+ *   node apps/ios/scripts/run-ios.ts [--udid <UDID>]
+ *   node apps/ios/scripts/run-ios.ts --udid <UDID>
  *
- * Requires `node apps/ios/scripts/build-ios.mjs` to have produced apps/ios/justus.xcodeproj +
+ * Requires `node apps/ios/scripts/build-ios.ts` to have produced apps/ios/justus.xcodeproj +
  * Resources (the run script builds the app target, not the asset pipeline).
  * Simulator builds need no code-signing team.
  */
@@ -16,6 +16,16 @@ import { execFileSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+
+interface SimDevice {
+  udid: string;
+  name: string;
+  state: string;
+}
+
+interface SimDeviceList {
+  devices: Record<string, SimDevice[]>;
+}
 
 const scriptDir = path.dirname(fileURLToPath(import.meta.url));
 const root = path.resolve(scriptDir, "../../..");
@@ -30,14 +40,15 @@ const udidArg = process.argv.indexOf("--udid");
 const udid = udidArg !== -1 ? process.argv[udidArg + 1] : undefined;
 
 if (!existsSync(project)) {
-  console.error("Missing justus.xcodeproj. Run `node apps/ios/scripts/build-ios.mjs` first.");
+  console.error("Missing justus.xcodeproj. Run `node apps/ios/scripts/build-ios.ts` first.");
   process.exit(1);
 }
 
-const simctl = (args) =>
+function simctl(args: string[]): void {
   execFileSync("xcrun", ["simctl", ...args], { stdio: "inherit", encoding: "utf8" });
+}
 
-const devices = JSON.parse(
+const devices: SimDeviceList = JSON.parse(
   execFileSync("xcrun", ["simctl", "list", "devices", "available", "--json"], {
     encoding: "utf8",
   }),
@@ -46,7 +57,7 @@ const all = Object.values(devices.devices).flat();
 const target = udid
   ? { udid, name: all.find((d) => d.udid === udid)?.name ?? udid }
   : (() => {
-      const state = JSON.parse(
+      const state: SimDeviceList = JSON.parse(
         execFileSync("xcrun", ["simctl", "list", "devices", "--json"], { encoding: "utf8" }),
       );
       const any = Object.values(state.devices).flat();
@@ -92,8 +103,8 @@ simctl(["install", target.udid, app]);
 console.log(`Launching ${bundleId}...`);
 simctl(["launch", target.udid, bundleId]);
 
-function isBooted(id) {
-  const booted = JSON.parse(
+function isBooted(id: string): boolean {
+  const booted: SimDeviceList = JSON.parse(
     execFileSync("xcrun", ["simctl", "list", "devices", "--json"], { encoding: "utf8" }),
   );
   return Object.values(booted.devices)
