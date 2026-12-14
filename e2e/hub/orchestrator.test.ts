@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vite-plus/test";
-import { parseArgs, buildOrchestratorPlan, DEFAULTS, REPO_ROOT } from "./orchestrator.mjs";
+import { buildOrchestratorPlan, DEFAULTS, parseArgs, REPO_ROOT } from "./orchestrator.ts";
 
 describe("parseArgs", () => {
   it("applies defaults", () => {

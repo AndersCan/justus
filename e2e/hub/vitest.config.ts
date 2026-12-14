@@ -14,7 +14,7 @@ export default defineConfig({
   root: here,
   test: {
     environment: "node",
-    include: ["*.test.mjs"],
+    include: ["*.test.ts", "*.test.mjs"],
     // vitest's default exclude drops `**/e2e/**`; re-declare without it so the
     // hub suite is discoverable from this scoped config.
     exclude: ["**/node_modules/**", "**/.git/**"],
