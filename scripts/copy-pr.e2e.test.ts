@@ -4,10 +4,9 @@ import { fileURLToPath } from "node:url";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
 import { tmpdir } from "node:os";
-// @ts-expect-error plain script without type declarations
-import { prBody } from "./copy-pr-lib.mjs";
-// @ts-expect-error plain script without type declarations
-import { main, unsafeIo } from "./copy-pr-main.mjs";
+import { prBody } from "./copy-pr-lib.ts";
+import { main, unsafeIo } from "./copy-pr-main.ts";
+import type { Io } from "./copy-pr-main.ts";
 
 /** Real git in temporary repos: the approval is read from origin/main, nothing is pushed. */
 
@@ -52,7 +51,7 @@ const WEB = fileURLToPath(new URL("../apps/web/", import.meta.url));
 function copyScripts(repo: string): void {
   mkdirSync(join(repo, "scripts"), { recursive: true });
   mkdirSync(join(repo, "apps/web"), { recursive: true });
-  for (const name of ["copy-pr.mjs", "copy-pr-main.mjs", "copy-pr-lib.mjs"]) {
+  for (const name of ["copy-pr.ts", "copy-pr-main.ts", "copy-pr-lib.ts"]) {
     copyFileSync(join(SCRIPTS, name), join(repo, "scripts", name));
   }
   for (const name of ["copy-edits-plugin.ts", "is-copy-edits.ts"]) {
@@ -81,7 +80,7 @@ function makeRepo(options: RepoOptions = {}): string {
   return repo;
 }
 
-function capture(): { captured: Captured; io: object } {
+function capture(): { captured: Captured; io: Io } {
   const captured: Captured = { printed: [], errors: [], exit: [] };
   const io = {
     ...unsafeIo,
@@ -120,7 +119,7 @@ describe("main on a real repo", () => {
       withScript: true,
       edits: { version: 1, edits: { first: { old: "Old one", new: "New one" } } },
     });
-    const result = spawnSync("node", ["scripts/copy-pr.mjs", "--dry-run"], {
+    const result = spawnSync("node", ["scripts/copy-pr.ts", "--dry-run"], {
       cwd: repo,
       encoding: "utf8",
       env: { ...process.env, ...GIT_IDENTITY },

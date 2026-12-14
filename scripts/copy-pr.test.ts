@@ -1,7 +1,6 @@
 import { describe, expect, test } from "vite-plus/test";
 import { readEdits } from "../apps/web/copy-edits-plugin.ts";
-// @ts-expect-error plain script without type declarations
-import { applyEdits, catalogueText, prBody, prTitle } from "./copy-pr-lib.mjs";
+import { applyEdits, catalogueText, prBody, prTitle } from "./copy-pr-lib.ts";
 import {
   keepSkipped,
   loadEdits,
@@ -11,8 +10,8 @@ import {
   run,
   unsafeIo,
   writeText,
-  // @ts-expect-error plain script without type declarations
-} from "./copy-pr-main.mjs";
+} from "./copy-pr-main.ts";
+import type { Io } from "./copy-pr-main.ts";
 
 interface SpawnCall {
   command: string;
@@ -339,7 +338,7 @@ describe("main with fake io", () => {
     edits: { first: { old: "Old one", new: "New one" } },
   });
 
-  function capture(spawn: unknown) {
+  function capture(spawn: Io["spawn"]) {
     const printed: string[] = [];
     const errors: string[] = [];
     const exit: number[] = [];
