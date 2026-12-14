@@ -51,7 +51,7 @@ jobs:
         run: pnpm install --frozen-lockfile
 
       - name: Build the iOS inputs and project
-        run: node apps/ios/scripts/build-ios.mjs
+        run: node apps/ios/scripts/build-ios.ts
 
       - name: Resolve Swift packages (retry on download errors)
         run: |

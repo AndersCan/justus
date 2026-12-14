@@ -12,8 +12,8 @@
  * glob framework dependencies).
  *
  * Usage:
- *   node apps/ios/scripts/build-ios.mjs
- *   DEVELOPMENT_TEAM=XXXXXXXXXX JUSTUS_BUNDLE_ID=com.you.justus node apps/ios/scripts/build-ios.mjs
+ *   node apps/ios/scripts/build-ios.ts
+ *   DEVELOPMENT_TEAM=XXXXXXXXXX JUSTUS_BUNDLE_ID=com.you.justus node apps/ios/scripts/build-ios.ts
  *
  * Requires:
  *   - the Bare Kit native addons for the p2p stack — `apps/backend`'s
@@ -38,7 +38,7 @@ const webAssetsDir = path.join(resourcesDir, "WebAssets");
 // BareHost (and the BareKit runtime it bundles as a SwiftPM binary target) is
 // fetched from the ekrooh git tag matching the installed @ekrooh/bare, so the
 // native host and the JS framework stay in lockstep.
-const ekroohVersion = JSON.parse(
+const ekroohVersion: string = JSON.parse(
   readFileSync(path.join(root, "node_modules/@ekrooh/bare/package.json"), "utf8"),
 ).version;
 
@@ -47,28 +47,38 @@ const ekroohVersion = JSON.parse(
 const developmentTeam = process.env.DEVELOPMENT_TEAM;
 const bundleId = process.env.JUSTUS_BUNDLE_ID ?? "no.cankode.justus";
 
-const run = (cmd, args, cwd = root) => execFileSync(cmd, args, { cwd, stdio: "inherit" });
+interface RunOptions {
+  args: string[];
+}
+
+function run(cmd: string, options: RunOptions): void {
+  execFileSync(cmd, options.args, { cwd: root, stdio: "inherit" });
+}
 
 console.log("Building the worklet bundle (apps/backend)...");
-run("pnpm", ["--filter", "@justus/backend", "run", "build"]);
+run("pnpm", { args: ["--filter", "@justus/backend", "run", "build"] });
 
 console.log("Linking native addons for iOS...");
 rmSync(addonsDir, { recursive: true, force: true });
 mkdirSync(addonsDir, { recursive: true });
-run("node_modules/.bin/bare-link", ["--preset", "ios", "--out", "apps/ios/addons", "apps/backend"]);
+run("node_modules/.bin/bare-link", {
+  args: ["--preset", "ios", "--out", "apps/ios/addons", "apps/backend"],
+});
 
 console.log("Packing main.core.bundle for iOS...");
 mkdirSync(resourcesDir, { recursive: true });
-run("node_modules/.bin/bare-pack", [
-  "--preset",
-  "ios",
-  "--out",
-  "apps/ios/Resources/main.core.bundle",
-  "apps/backend/dist/main.core.gen.js",
-]);
+run("node_modules/.bin/bare-pack", {
+  args: [
+    "--preset",
+    "ios",
+    "--out",
+    "apps/ios/Resources/main.core.bundle",
+    "apps/backend/dist/main.core.gen.js",
+  ],
+});
 
 console.log("Building web assets (apps/web)...");
-run("pnpm", ["--filter", "@justus/web", "run", "build"]);
+run("pnpm", { args: ["--filter", "@justus/web", "run", "build"] });
 
 console.log("Copying web assets into Resources/WebAssets...");
 rmSync(webAssetsDir, { recursive: true, force: true });
@@ -83,16 +93,16 @@ for (const entry of readdirSync(webBuildOut)) {
 console.log("Generating apps/ios/project.yml + justus.xcodeproj...");
 writeFileSync(path.join(iosDir, "project.yml"), generateProjectYml());
 
-run("xcodegen", ["generate"], iosDir);
+execFileSync("xcodegen", ["generate"], { cwd: iosDir, stdio: "inherit" });
 
 console.log(
-  "Done. Run on a simulator with `node apps/ios/scripts/run-ios.mjs` (boots, builds, installs, launches).",
+  "Done. Run on a simulator with `node apps/ios/scripts/run-ios.ts` (boots, builds, installs, launches).",
 );
 
 // `app/Logic` is Foundation-only and is compiled into the JustusTests bundle too.
 /** Everything the xcodeproj needs, freshly resolved so addon version bumps in
  * apps/backend's dependency graph cannot silently break the app build. */
-function generateProjectYml() {
+function generateProjectYml(): string {
   const addons = readdirSync(addonsDir)
     .filter((f) => f.endsWith(".xcframework"))
     .sort()
@@ -128,7 +138,7 @@ targets:
     dependencies:
       - package: BareHost
       # Native addons produced by \`bare-link --preset ios\` (gitignored; see
-      # apps/ios/scripts/build-ios.mjs). Keep in sync with that output; the
+      # apps/ios/scripts/build-ios.ts). Keep in sync with that output; the
       # script rewrites this file so the list always matches.
 ${addonsBlock}
     settings:

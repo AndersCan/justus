@@ -84,22 +84,22 @@ layer, Host, Actor). Use those terms exactly.
 | `pnpm test:native`                                | Maestro flows on a real Android phone over USB (manual, not in CI; see `.maestro/README.md`)      |
 | `cd apps/android && ./gradlew :app:assembleDebug` | Android APK (see `apps/android/README.md`)                                                        |
 | `cd apps/android && ./gradlew :app:bundleRelease` | Signed Play bundle; release runbook in `docs/release-android.md`                                  |
-| `node apps/desktop/scripts/build.mjs`             | Desktop app (needs zig 0.17; Linux: GTK3 + WebKitGTK 4.1 dev libs)                                |
+| `node apps/desktop/scripts/build.ts`              | Desktop app (needs zig 0.17; Linux: GTK3 + WebKitGTK 4.1 dev libs)                                |
 
 Both `store:*` commands run design's `npm run store`. They need design cloned at `../design` (or `DESIGN=<path>`), with `npm ci` and `npm run setup:browser` run there once.
 
 ## Repo map
 
-| Path              | Contents                                                                         |
-| ----------------- | -------------------------------------------------------------------------------- |
-| `apps/web`        | Web layer: lit-html + mantaq + UnoCSS. `views/`, `machines/`                     |
-| `apps/backend`    | Bare worklet: corestore + hyperdrive + hyperswarm, `justus.photos` plugin        |
-| `apps/android`    | Android host (WebView + worklet + media pick/capture)                            |
-| `apps/ios`        | iOS host (xcodegen; depends on ekrooh `BareHost`)                                |
-| `apps/desktop`    | macOS/Linux host (Zig + system webview + sidecar bare); `build.mjs`, `smoke.mjs` |
-| `packages/core`   | `@justus/core`: shared events + types                                            |
-| `e2e`, `.maestro` | Playwright (web/hub/p2p) and Maestro (device) specs                              |
-| `docs/design`     | Live specs only. Decisions go in `docs/adr/` (create lazily)                     |
+| Path              | Contents                                                                       |
+| ----------------- | ------------------------------------------------------------------------------ |
+| `apps/web`        | Web layer: lit-html + mantaq + UnoCSS. `views/`, `machines/`                   |
+| `apps/backend`    | Bare worklet: corestore + hyperdrive + hyperswarm, `justus.photos` plugin      |
+| `apps/android`    | Android host (WebView + worklet + media pick/capture)                          |
+| `apps/ios`        | iOS host (xcodegen; depends on ekrooh `BareHost`)                              |
+| `apps/desktop`    | macOS/Linux host (Zig + system webview + sidecar bare); `build.ts`, `smoke.ts` |
+| `packages/core`   | `@justus/core`: shared events + types                                          |
+| `e2e`, `.maestro` | Playwright (web/hub/p2p) and Maestro (device) specs                            |
+| `docs/design`     | Live specs only. Decisions go in `docs/adr/` (create lazily)                   |
 
 ## Gotchas that cost time before
 

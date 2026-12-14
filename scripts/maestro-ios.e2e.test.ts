@@ -10,7 +10,7 @@ const runtime = "com.apple.CoreSimulator.SimRuntime.iOS-26-0";
 
 /**
  * Runs --invite with stub xcrun, maestro, node and pkill binaries. The stub node fails the build
- * step, so the real build-ios.mjs (which rewrites tracked iOS inputs) and the Xcode daemon
+ * step, so the real build-ios.ts (which rewrites tracked iOS inputs) and the Xcode daemon
  * cleanup never run. The script then fails; its exit handler still runs, so calls.log holds every
  * Simulator call it made and every stubbed call.
  */
@@ -81,9 +81,11 @@ test("--invite removes only the Simulator it created, not a same-named user Simu
 }, 60_000); // the script goes on to its build step before failing; that can outlast the 5 s default
 
 describe("#1190 --invite does not run the real iOS build", () => {
-  test("the build step goes to a stub and never reaches the real build-ios.mjs", () => {
+  test("the build step goes to a stub and never reaches the real build-ios.ts", () => {
     const log = runInvite();
-    expect(log).toContain("node apps/ios/scripts/build-ios.mjs");
+    expect(log.split("\n").filter((line) => line.startsWith("node "))).toEqual([
+      "node apps/ios/scripts/build-ios.ts",
+    ]);
     expect(log).not.toContain("pkill");
   }, 60_000);
 });

@@ -5,7 +5,7 @@
   "description": "Justus desktop host (macOS, Linux): Zig host + system webview + sidecar bare.",
   "type": "module",
   "scripts": {
-    "build": "node scripts/build.mjs",
-    "smoke": "node scripts/smoke.mjs"
+    "build": "node scripts/build.ts",
+    "smoke": "node scripts/smoke.ts"
   }
 }
