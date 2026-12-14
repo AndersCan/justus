@@ -2,14 +2,13 @@ import {
   applyEdits,
   copyEditsPlugin,
   type EditsFile,
+  type EditsFiles,
   type EditsPlugin,
   recordEdit,
 } from "./copy-edits-plugin.ts";
 import { describe, expect, test } from "vite-plus/test";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { EventEmitter } from "node:events";
 import { join } from "node:path";
-import { tmpdir } from "node:os";
 
 const catalogue = { k: { text: "x" } };
 const empty: EditsFile = { version: 1, edits: {} };
@@ -50,46 +49,68 @@ function isServerHook(hook: unknown): hook is (server: FakeServer) => void {
   return typeof hook === "function";
 }
 
-/** Posts `chunks` as the body and returns the status and the edits file left on disk. */
+/** An in-memory stand-in for the file calls: `texts` holds files by path. */
+function memoryFiles(initial: Map<string, string>): EditsFiles & { texts: Map<string, string> } {
+  const texts = initial;
+  return {
+    texts,
+    exists: (path) => texts.has(path),
+    readFile: (path) => {
+      const text = texts.get(path);
+      if (text === undefined) throw new Error(`not a readable file: ${path}`);
+      return text;
+    },
+    writeFile: (file) => {
+      texts.set(file.path, file.text);
+    },
+    rename: (move) => {
+      const text = texts.get(move.source);
+      if (text === undefined) throw new Error(`not a readable file: ${move.source}`);
+      texts.delete(move.source);
+      texts.set(move.target, text);
+    },
+  };
+}
+
+/** Posts `chunks` as the body and returns the status and the edits file left in memory. */
 async function postBody(chunks: Buffer[]): Promise<{ status: number; edits: unknown }> {
-  const root = mkdtempSync(join(tmpdir(), "copy-edits-fix-"));
-  try {
-    const webRoot = join(root, "apps", "web");
-    mkdirSync(join(webRoot, "src", "copy"), { recursive: true });
-    const enPath = join(webRoot, "src", "copy", "en.json");
-    writeFileSync(enPath, JSON.stringify({ k: { text: "Cafe" } }));
-    const editsPath = join(root, ".copy-edits.json");
-    writeFileSync(editsPath, JSON.stringify(empty));
+  const webRoot = "/repo/apps/web";
+  const enPath = join(webRoot, "src", "copy", "en.json");
+  const editsPath = join("/repo", ".copy-edits.json");
+  const files = memoryFiles(
+    new Map([
+      [enPath, JSON.stringify({ k: { text: "Cafe" } })],
+      [editsPath, JSON.stringify(empty)],
+    ]),
+  );
 
-    const plugin: EditsPlugin = copyEditsPlugin({ editsFile: undefined });
-    plugin.configResolved({ root: webRoot });
-    let handler: MiddlewareHandler | undefined;
-    const server: FakeServer = {
-      middlewares: {
-        use: (...args) => {
-          handler = args[1];
-        },
+  const plugin: EditsPlugin = copyEditsPlugin({ editsFile: undefined, files });
+  plugin.configResolved({ root: webRoot });
+  let handler: MiddlewareHandler | undefined;
+  const server: FakeServer = {
+    middlewares: {
+      use: (...args) => {
+        handler = args[1];
       },
-      moduleGraph: { getModulesByFile: () => undefined, invalidateModule: () => undefined },
-    };
-    if (!isServerHook(plugin.configureServer)) throw new Error("no configureServer hook");
-    plugin.configureServer(server);
+    },
+    moduleGraph: { getModulesByFile: () => undefined, invalidateModule: () => undefined },
+  };
+  if (!isServerHook(plugin.configureServer)) throw new Error("no configureServer hook");
+  plugin.configureServer(server);
 
-    const request: FakeRequest = Object.assign(new EventEmitter(), { method: "POST" });
-    const status = await new Promise<number>((done) => {
-      const response: FakeResponse = {
-        statusCode: 200,
-        setHeader: () => undefined,
-        end: () => done(response.statusCode),
-      };
-      handler?.(request, response);
-      for (const chunk of chunks) request.emit("data", chunk);
-      request.emit("end");
-    });
-    return { status, edits: JSON.parse(readFileSync(editsPath, "utf8")).edits };
-  } finally {
-    rmSync(root, { recursive: true, force: true });
-  }
+  const request: FakeRequest = Object.assign(new EventEmitter(), { method: "POST" });
+  const status = await new Promise<number>((done) => {
+    const response: FakeResponse = {
+      statusCode: 200,
+      setHeader: () => undefined,
+      end: () => done(response.statusCode),
+    };
+    handler?.(request, response);
+    for (const chunk of chunks) request.emit("data", chunk);
+    request.emit("end");
+  });
+  const saved = files.texts.get(editsPath);
+  return { status, edits: JSON.parse(saved ?? "null")?.edits };
 }
 
 describe("POST body decoding", () => {

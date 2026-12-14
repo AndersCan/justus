@@ -1,17 +1,16 @@
-import { afterEach, describe, expect, it } from "vite-plus/test";
+import { describe, expect, it } from "vite-plus/test";
 import {
   answerEditsRequest,
   applyEdits,
   copyEditsPlugin,
   dropCatalogue,
   type EditsFile,
+  type EditsFiles,
   type EditsPlugin,
   readEdits,
   recordEdit,
 } from "./copy-edits-plugin.ts";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { tmpdir } from "node:os";
 
 const catalogue = {
   a: { text: "Skip" },
@@ -114,6 +113,42 @@ describe("applyEdits", () => {
 
 const catalogueJson = JSON.stringify({ a: { text: "Skip" }, b: { text: "Hi {name}" } });
 
+/**
+ * An in-memory stand-in for the file calls. `texts` holds files by path; `dirs` holds
+ * directories, which cannot be read or written as files.
+ */
+interface MemoryFiles extends EditsFiles {
+  texts: Map<string, string>;
+  dirs: Set<string>;
+}
+
+function notAFile(path: string): never {
+  throw new Error(`not a readable file: ${path}`);
+}
+
+function memoryFiles(): MemoryFiles {
+  const texts = new Map<string, string>();
+  const dirs = new Set<string>();
+  return {
+    texts,
+    dirs,
+    exists: (path) => texts.has(path) || dirs.has(path),
+    readFile: (path) => {
+      if (dirs.has(path)) return notAFile(path);
+      return texts.get(path) ?? notAFile(path);
+    },
+    writeFile: (file) => {
+      if (dirs.has(file.path)) notAFile(file.path);
+      texts.set(file.path, file.text);
+    },
+    rename: (move) => {
+      const text = texts.get(move.source) ?? notAFile(move.source);
+      texts.delete(move.source);
+      texts.set(move.target, text);
+    },
+  };
+}
+
 /** A repo laid out like justus: `<repo>/apps/web` is the Vite root, en.json sits under src/copy. */
 interface Repo {
   root: string;
@@ -121,30 +156,33 @@ interface Repo {
   enPath: string;
 }
 
-const dirs: string[] = [];
-
-function makeRepo(enJson: string = catalogueJson): Repo {
-  const repo = mkdtempSync(join(tmpdir(), "copy-edits-"));
-  dirs.push(repo);
-  const webRoot = join(repo, "apps", "web");
-  mkdirSync(join(webRoot, "src", "copy"), { recursive: true });
-  const enPath = join(webRoot, "src", "copy", "en.json");
-  writeFileSync(enPath, enJson);
-  return { root: webRoot, editsPath: join(repo, ".copy-edits.json"), enPath };
+/** A repo and the in-memory files that stand for its disk. */
+interface Fixture {
+  repo: Repo;
+  files: MemoryFiles;
 }
 
-afterEach(() => {
-  for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true });
-});
+function makeRepo(enJson: string = catalogueJson): Fixture {
+  const files = memoryFiles();
+  const root = "/repo";
+  const webRoot = join(root, "apps", "web");
+  const enPath = join(webRoot, "src", "copy", "en.json");
+  files.texts.set(enPath, enJson);
+  return {
+    repo: { root: webRoot, editsPath: join(root, ".copy-edits.json"), enPath },
+    files,
+  };
+}
 
 /** The plugin's hooks, which Vite calls with a config object. */
 interface PluginOptions {
   repo: Repo;
+  files: MemoryFiles;
   editsFile?: string;
 }
 
 function pluginFor(options: PluginOptions): EditsPlugin {
-  const plugin = copyEditsPlugin({ editsFile: options.editsFile });
+  const plugin = copyEditsPlugin({ editsFile: options.editsFile, files: options.files });
   plugin.configResolved({ root: options.repo.root });
   return plugin;
 }
@@ -158,38 +196,38 @@ describe("plugin metadata", () => {
 
 describe("answerEditsRequest", () => {
   it("GET answers an empty file when nothing is saved", () => {
-    const repo = makeRepo();
-    expect(answerEditsRequest({ method: "GET", body: "", ...repo })).toEqual({
+    const { repo, files } = makeRepo();
+    expect(answerEditsRequest({ method: "GET", body: "", ...repo }, files)).toEqual({
       status: 200,
       body: JSON.stringify({ version: 1, edits: {} }),
     });
   });
 
   it("GET answers 500 with the reason when the saved file is unreadable", () => {
-    const repo = makeRepo();
-    writeFileSync(repo.editsPath, JSON.stringify({ version: 9, edits: {} }));
-    expect(answerEditsRequest({ method: "GET", body: "", ...repo })).toEqual({
+    const { repo, files } = makeRepo();
+    files.texts.set(repo.editsPath, JSON.stringify({ version: 9, edits: {} }));
+    expect(answerEditsRequest({ method: "GET", body: "", ...repo }, files)).toEqual({
       status: 500,
       body: JSON.stringify({ error: "Unknown .copy-edits.json version 9: update justus" }),
     });
   });
 
   it("refuses other methods with 405", () => {
-    const repo = makeRepo();
-    expect(answerEditsRequest({ method: "PUT", body: "", ...repo })).toEqual({
+    const { repo, files } = makeRepo();
+    expect(answerEditsRequest({ method: "PUT", body: "", ...repo }, files)).toEqual({
       status: 405,
       body: "",
     });
   });
 
   it("POST refuses a body that is not JSON, or not { ids, text }", () => {
-    const repo = makeRepo();
-    expect(answerEditsRequest({ method: "POST", body: "{", ...repo })).toEqual({
+    const { repo, files } = makeRepo();
+    expect(answerEditsRequest({ method: "POST", body: "{", ...repo }, files)).toEqual({
       status: 400,
       body: JSON.stringify({ error: "The file is not valid JSON" }),
     });
     expect(
-      answerEditsRequest({ method: "POST", body: JSON.stringify({ ids: "a" }), ...repo }),
+      answerEditsRequest({ method: "POST", body: JSON.stringify({ ids: "a" }), ...repo }, files),
     ).toEqual({
       status: 400,
       body: JSON.stringify({ error: "Bad request: expected { ids, text }" }),
@@ -197,26 +235,32 @@ describe("answerEditsRequest", () => {
   });
 
   it("POST refuses an unknown id and leaves no file behind", () => {
-    const repo = makeRepo();
-    const answer = answerEditsRequest({
-      method: "POST",
-      body: JSON.stringify({ ids: ["zzz"], text: "Later" }),
-      ...repo,
-    });
+    const { repo, files } = makeRepo();
+    const answer = answerEditsRequest(
+      {
+        method: "POST",
+        body: JSON.stringify({ ids: ["zzz"], text: "Later" }),
+        ...repo,
+      },
+      files,
+    );
     expect(answer).toEqual({
       status: 400,
       body: JSON.stringify({ error: "Unknown copy id: zzz" }),
     });
-    expect(existsSync(repo.editsPath)).toBe(false);
+    expect(files.exists(repo.editsPath)).toBe(false);
   });
 
   it("POST refuses when en.json is not a catalogue", () => {
-    const repo = makeRepo("[1]");
-    const answer = answerEditsRequest({
-      method: "POST",
-      body: JSON.stringify({ ids: ["a"], text: "Later" }),
-      ...repo,
-    });
+    const { repo, files } = makeRepo("[1]");
+    const answer = answerEditsRequest(
+      {
+        method: "POST",
+        body: JSON.stringify({ ids: ["a"], text: "Later" }),
+        ...repo,
+      },
+      files,
+    );
     expect(answer).toEqual({
       status: 400,
       body: JSON.stringify({ error: "en.json is not a copy catalogue" }),
@@ -224,19 +268,22 @@ describe("answerEditsRequest", () => {
   });
 
   it("POST saves the edit as 2-space JSON with a newline, and GET reads it back", () => {
-    const repo = makeRepo();
-    const saved = answerEditsRequest({
-      method: "POST",
-      body: JSON.stringify({ ids: ["a"], text: "  Later " }),
-      ...repo,
-    });
+    const { repo, files } = makeRepo();
+    const saved = answerEditsRequest(
+      {
+        method: "POST",
+        body: JSON.stringify({ ids: ["a"], text: "  Later " }),
+        ...repo,
+      },
+      files,
+    );
     expect(saved).toEqual({ status: 200, body: "{}" });
-    const text = readFileSync(repo.editsPath, "utf8");
+    const text = files.texts.get(repo.editsPath);
     expect(text).toBe(
       `${JSON.stringify({ version: 1, edits: { a: { old: "Skip", new: "Later" } } }, undefined, 2)}\n`,
     );
-    expect(existsSync(`${repo.editsPath}.tmp`)).toBe(false);
-    const read = answerEditsRequest({ method: "GET", body: "", ...repo });
+    expect(files.exists(`${repo.editsPath}.tmp`)).toBe(false);
+    const read = answerEditsRequest({ method: "GET", body: "", ...repo }, files);
     expect(read.status).toBe(200);
     expect(readEdits(read.body)).toEqual({
       right: { version: 1, edits: { a: { old: "Skip", new: "Later" } } },
@@ -244,12 +291,15 @@ describe("answerEditsRequest", () => {
   });
 
   it("POST refuses an en.json that is not JSON", () => {
-    const repo = makeRepo("{");
-    const answer = answerEditsRequest({
-      method: "POST",
-      body: JSON.stringify({ ids: ["a"], text: "Later" }),
-      ...repo,
-    });
+    const { repo, files } = makeRepo("{");
+    const answer = answerEditsRequest(
+      {
+        method: "POST",
+        body: JSON.stringify({ ids: ["a"], text: "Later" }),
+        ...repo,
+      },
+      files,
+    );
     expect(answer).toEqual({
       status: 400,
       body: JSON.stringify({ error: "The file is not valid JSON" }),
@@ -257,54 +307,63 @@ describe("answerEditsRequest", () => {
   });
 
   it("POST answers 400 when the saved file cannot be read", () => {
-    const repo = makeRepo();
-    mkdirSync(repo.editsPath);
-    const answer = answerEditsRequest({
-      method: "POST",
-      body: JSON.stringify({ ids: ["a"], text: "Later" }),
-      ...repo,
-    });
+    const { repo, files } = makeRepo();
+    files.dirs.add(repo.editsPath);
+    const answer = answerEditsRequest(
+      {
+        method: "POST",
+        body: JSON.stringify({ ids: ["a"], text: "Later" }),
+        ...repo,
+      },
+      files,
+    );
     expect(answer.status).toBe(400);
     expect(JSON.parse(answer.body)).toEqual({ error: expect.stringContaining("Could not read") });
   });
 
   it("POST answers 400 when en.json cannot be read", () => {
-    const repo = makeRepo();
-    rmSync(repo.enPath);
-    const answer = answerEditsRequest({
-      method: "POST",
-      body: JSON.stringify({ ids: ["a"], text: "Later" }),
-      ...repo,
-    });
+    const { repo, files } = makeRepo();
+    files.texts.delete(repo.enPath);
+    const answer = answerEditsRequest(
+      {
+        method: "POST",
+        body: JSON.stringify({ ids: ["a"], text: "Later" }),
+        ...repo,
+      },
+      files,
+    );
     expect(answer.status).toBe(400);
     expect(JSON.parse(answer.body)).toEqual({ error: expect.stringContaining("Could not read") });
   });
 
   it("POST answers 500 when the file cannot be written", () => {
-    const repo = makeRepo();
-    mkdirSync(`${repo.editsPath}.tmp`);
-    const answer = answerEditsRequest({
-      method: "POST",
-      body: JSON.stringify({ ids: ["a"], text: "Later" }),
-      ...repo,
-    });
+    const { repo, files } = makeRepo();
+    files.dirs.add(`${repo.editsPath}.tmp`);
+    const answer = answerEditsRequest(
+      {
+        method: "POST",
+        body: JSON.stringify({ ids: ["a"], text: "Later" }),
+        ...repo,
+      },
+      files,
+    );
     expect(answer.status).toBe(500);
   });
 });
 
 describe("load hook", () => {
   it("leaves other modules alone", () => {
-    const repo = makeRepo();
-    expect(pluginFor({ repo }).load("/src/main.ts")).toBeUndefined();
+    const { repo, files } = makeRepo();
+    expect(pluginFor({ repo, files }).load("/src/main.ts")).toBeUndefined();
   });
 
   it("serves en.json with saved text in place of the catalogue text", () => {
-    const repo = makeRepo();
-    writeFileSync(
+    const { repo, files } = makeRepo();
+    files.texts.set(
       repo.editsPath,
       JSON.stringify({ version: 1, edits: { a: { old: "Skip", new: "Later" } } }),
     );
-    const loaded = pluginFor({ repo }).load(repo.enPath);
+    const loaded = pluginFor({ repo, files }).load(repo.enPath);
     expect(JSON.parse(loaded?.code ?? "null")).toEqual({
       a: { text: "Later" },
       b: { text: "Hi {name}" },
@@ -312,27 +371,31 @@ describe("load hook", () => {
   });
 
   it("serves nothing when the catalogue is not JSON", () => {
-    const repo = makeRepo("{");
-    expect(pluginFor({ repo }).load(repo.enPath)).toBeUndefined();
+    const { repo, files } = makeRepo("{");
+    expect(pluginFor({ repo, files }).load(repo.enPath)).toBeUndefined();
   });
 
   it("serves nothing when the edits file or the catalogue is unreadable", () => {
-    const badEdits = makeRepo();
-    writeFileSync(badEdits.editsPath, "{");
-    expect(pluginFor({ repo: badEdits }).load(badEdits.enPath)).toBeUndefined();
+    const bad = makeRepo();
+    bad.files.texts.set(bad.repo.editsPath, "{");
+    expect(pluginFor({ repo: bad.repo, files: bad.files }).load(bad.repo.enPath)).toBeUndefined();
 
     const badCatalogue = makeRepo("[1]");
-    expect(pluginFor({ repo: badCatalogue }).load(badCatalogue.enPath)).toBeUndefined();
+    expect(
+      pluginFor({ repo: badCatalogue.repo, files: badCatalogue.files }).load(
+        badCatalogue.repo.enPath,
+      ),
+    ).toBeUndefined();
   });
 
   it("reads the edits file from the override path when one is given", () => {
-    const repo = makeRepo();
+    const { repo, files } = makeRepo();
     const override = join(repo.root, "override.json");
-    writeFileSync(
+    files.texts.set(
       override,
       JSON.stringify({ version: 1, edits: { b: { old: "Hi {name}", new: "x" } } }),
     );
-    const loaded = pluginFor({ repo, editsFile: override }).load(repo.enPath);
+    const loaded = pluginFor({ repo, files, editsFile: override }).load(repo.enPath);
     expect(JSON.parse(loaded?.code ?? "null")).toEqual({
       a: { text: "Skip" },
       b: { text: "x" },
