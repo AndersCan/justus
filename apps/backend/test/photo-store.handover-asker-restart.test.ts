@@ -1,6 +1,5 @@
 /** Repro: an accepted ask's `adminDrive` must survive a restart before the join finishes. */
 import { describe, it, expect } from "vite-plus/test";
-import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { createPhotoStore } from "../src/photo-store.ts";
 import { createFakeHub, addFakeNode, setFakeNodeConnected } from "./fakes/fake-world.ts";
@@ -67,10 +66,10 @@ describe("an accepted asker restarts before the join finishes", () => {
       (await ben.store.respond((await trip(ben))!.id, request!.requesterKey, true))[0],
     ).toBeNull();
     const file = join(cy.deps.storageDir, "justus.json");
-    const savedAsk = () => {
-      const saved = JSON.parse(readFileSync(file, "utf8"));
+    function savedAsk() {
+      const saved = JSON.parse(cy.deps.fs.readFileSync(file, "utf8"));
       return ((saved.asks ?? saved.state?.asks) as Array<Record<string, unknown>>)[0];
-    };
+    }
     await until(() => savedAsk()?.status === "accepted");
     expect(savedAsk()!.adminDrive).toBe(benKey);
     await cy.store.close();

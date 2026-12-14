@@ -4,7 +4,6 @@
  * the request opens on the new Admin's phone. Phones share one fake hub.
  */
 import { describe, it, expect } from "vite-plus/test";
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { createHash } from "node:crypto";
 import { createPhotoStore } from "../src/photo-store.ts";
@@ -30,7 +29,7 @@ function phone(hub: ReturnType<typeof createFakeHub>, deviceName: string) {
   const node = addFakeNode(hub);
   setFakeNodeConnected({ hub, node, connected: true });
   const deps = fakeStoreDeps({ hub, node, deviceName, server: new FakeLoopbackServer() });
-  mkdirSync(deps.cacheDir, { recursive: true });
+  deps.fs.mkdirSync(deps.cacheDir, { recursive: true });
   return { deps, node, store: createPhotoStore(deps) };
 }
 type Phone = ReturnType<typeof phone>;
@@ -184,11 +183,11 @@ describe("a request made with the old Admin's link", () => {
     // As a build without `sealedFor` saved it: drop the field, restart Cy's phone.
     await s.cy.store.close();
     const file = join(s.cy.deps.storageDir, "justus.json");
-    const saved = JSON.parse(readFileSync(file, "utf8"));
+    const saved = JSON.parse(s.cy.deps.fs.readFileSync(file, "utf8"));
     const asks = (saved.asks ?? saved.state?.asks) as Array<Record<string, unknown>>;
     expect(asks[0]!.sealedFor).toBe(identityOf(s.ada));
     for (const a of asks) delete a.sealedFor;
-    writeFileSync(file, JSON.stringify(saved));
+    s.cy.deps.fs.writeFileSync(file, JSON.stringify(saved));
     const cy = { ...s.cy, store: createPhotoStore(restarted(s.cy.deps)) };
     await cy.store.ready();
     s.cy.store = cy.store;

@@ -3,7 +3,6 @@
  * before anyone opens one.
  */
 import { describe, it, expect } from "vite-plus/test";
-import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { createPhotoStore } from "../src/photo-store.ts";
 import type { P2pEvent } from "../src/p2p-log.ts";
@@ -49,8 +48,8 @@ async function threePhones(options: { benHeldPutFails?: boolean } = {}) {
   for (const n of [1, 2, 3]) {
     const display = join(ada.deps.cacheDir, `p${n}.jpg`);
     const thumb = join(ada.deps.cacheDir, `t${n}.jpg`);
-    writeFileSync(display, new Uint8Array([n, 2, 3]));
-    writeFileSync(thumb, new Uint8Array([n, 5]));
+    ada.deps.fs.writeFileSync(display, new Uint8Array([n, 2, 3]));
+    ada.deps.fs.writeFileSync(thumb, new Uint8Array([n, 5]));
     expect((await ada.store.add(display, `p${n}.jpg`, folderId, { thumb }))[0]).toBeNull();
   }
   const benKey = await joinAsMember(ada.store, folderId, ben.store, shareKey);

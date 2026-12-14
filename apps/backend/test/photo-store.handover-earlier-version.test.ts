@@ -9,7 +9,6 @@ import { FakeLoopbackServer, fakeStoreDeps, joinAsMember } from "./fakes/fake-st
 import { createPhotoStore } from "../src/photo-store.ts";
 import { join } from "node:path";
 import type { P2pEvent } from "../src/p2p-log.ts";
-import { writeFileSync } from "node:fs";
 
 function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
@@ -78,8 +77,8 @@ async function benAdminsWithCyBehind(options: { benBlocksAda?: boolean } = {}) {
   const { id: folderId, shareKey } = present(created[1]).folder;
   const display = join(ada.deps.cacheDir, "p.jpg");
   const thumb = join(ada.deps.cacheDir, "t.jpg");
-  writeFileSync(display, new Uint8Array([1, 2, 3]));
-  writeFileSync(thumb, new Uint8Array([4, 5]));
+  ada.deps.fs.writeFileSync(display, new Uint8Array([1, 2, 3]));
+  ada.deps.fs.writeFileSync(thumb, new Uint8Array([4, 5]));
   expect((await ada.store.add(display, "p.jpg", folderId, { thumb }))[0]).toBeNull();
   const benKey = await joinAsMember(ada.store, folderId, ben.store, shareKey);
   const cyKey = await joinAsMember(ada.store, folderId, cyPhone.store, shareKey);

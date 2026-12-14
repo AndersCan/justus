@@ -4,7 +4,6 @@
  * checked fakes.
  */
 import { describe, it, expect, vi } from "vite-plus/test";
-import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Drive } from "../src/ports/drive-store.ts";
 import { createPhotoStore } from "../src/photo-store.ts";
@@ -176,8 +175,8 @@ type Album = Awaited<ReturnType<typeof album>>;
 async function addThumbed(s: Album, name: string) {
   const display = join(s.anna.deps.cacheDir, `${name}-display.jpg`);
   const thumb = join(s.anna.deps.cacheDir, `${name}-thumb.jpg`);
-  writeFileSync(display, new Uint8Array([10, 11, 12]));
-  writeFileSync(thumb, new Uint8Array([20, 21]));
+  s.anna.deps.fs.writeFileSync(display, new Uint8Array([10, 11, 12]));
+  s.anna.deps.fs.writeFileSync(thumb, new Uint8Array([20, 21]));
   const count = (await s.nils.store.list(s.nilsFolderId)).length;
   await s.anna.store.add(display, name, s.folderId, { thumb });
   await until(async () => (await s.nils.store.list(s.nilsFolderId)).length === count + 1);
@@ -253,10 +252,19 @@ describe("a phone with a full copy and a preview of different photos", () => {
     const moon = (await s.nils.store.list(s.nilsFolderId)).find((p) => p.name === "moon.jpg")!;
     await s.nils.store.close();
     const dir = join(s.nils.deps.cacheDir, "photos", s.nilsFolderId);
-    mkdirSync(dir, { recursive: true });
-    writeFileSync(join(dir, spoolNameFor(sun.member.key, sun.id, ".jpg")), new Uint8Array([1]));
-    writeFileSync(join(dir, spoolNameFor(moon.member.key, moon.id, ".jpg")), new Uint8Array([1]));
-    writeFileSync(join(dir, spoolNameFor(k.member.key, k.id, "thumb.jpg")), new Uint8Array([2]));
+    s.nils.deps.fs.mkdirSync(dir, { recursive: true });
+    s.nils.deps.fs.writeFileSync(
+      join(dir, spoolNameFor(sun.member.key, sun.id, ".jpg")),
+      new Uint8Array([1]),
+    );
+    s.nils.deps.fs.writeFileSync(
+      join(dir, spoolNameFor(moon.member.key, moon.id, ".jpg")),
+      new Uint8Array([1]),
+    );
+    s.nils.deps.fs.writeFileSync(
+      join(dir, spoolNameFor(k.member.key, k.id, "thumb.jpg")),
+      new Uint8Array([2]),
+    );
     const reopened = createPhotoStore(restarted(s.nils.deps));
     await reopened.ready();
     await reopened.list(s.nilsFolderId);
@@ -279,8 +287,11 @@ describe("a phone with a full copy and a preview of different photos", () => {
     const k = await addThumbed(s, "k.jpg");
     await s.nils.store.close();
     const dir = join(s.nils.deps.cacheDir, "photos", s.nilsFolderId);
-    mkdirSync(dir, { recursive: true });
-    writeFileSync(join(dir, spoolNameFor(k.member.key, k.id, "thumb.jpg")), new Uint8Array([2]));
+    s.nils.deps.fs.mkdirSync(dir, { recursive: true });
+    s.nils.deps.fs.writeFileSync(
+      join(dir, spoolNameFor(k.member.key, k.id, "thumb.jpg")),
+      new Uint8Array([2]),
+    );
     const pushes: { cause: string }[] = [];
     const reopened = createPhotoStore({
       ...restarted(s.nils.deps),
@@ -368,8 +379,8 @@ describe("who has each photo", () => {
     const s = await album();
     const display = join(s.anna.deps.cacheDir, "t-display.jpg");
     const thumb = join(s.anna.deps.cacheDir, "t-thumb.jpg");
-    writeFileSync(display, new Uint8Array([10, 11, 12]));
-    writeFileSync(thumb, new Uint8Array([20, 21]));
+    s.anna.deps.fs.writeFileSync(display, new Uint8Array([10, 11, 12]));
+    s.anna.deps.fs.writeFileSync(thumb, new Uint8Array([20, 21]));
     await s.anna.store.add(display, "t.jpg", s.folderId, { thumb });
     await until(async () => (await s.nils.store.list(s.nilsFolderId)).length === 2);
     const photo = (await s.nils.store.list(s.nilsFolderId)).find((p) => p.name === "t.jpg")!;
@@ -398,14 +409,16 @@ describe("who has each photo", () => {
     const s = await album();
     const display = join(s.anna.deps.cacheDir, "o-display.jpg");
     const thumb = join(s.anna.deps.cacheDir, "o-thumb.jpg");
-    writeFileSync(display, new Uint8Array([10, 11, 12]));
-    writeFileSync(thumb, new Uint8Array([20, 21]));
+    s.anna.deps.fs.writeFileSync(display, new Uint8Array([10, 11, 12]));
+    s.anna.deps.fs.writeFileSync(thumb, new Uint8Array([20, 21]));
     await s.anna.store.add(display, "o.jpg", s.folderId, { thumb });
     await until(async () => (await s.nils.store.list(s.nilsFolderId)).length === 2);
     const photo = (await s.nils.store.list(s.nilsFolderId)).find((p) => p.name === "o.jpg")!;
     await s.nils.store.close();
-    mkdirSync(join(s.nils.deps.cacheDir, "photos", s.nilsFolderId), { recursive: true });
-    writeFileSync(
+    s.nils.deps.fs.mkdirSync(join(s.nils.deps.cacheDir, "photos", s.nilsFolderId), {
+      recursive: true,
+    });
+    s.nils.deps.fs.writeFileSync(
       join(
         s.nils.deps.cacheDir,
         "photos",
@@ -437,8 +450,10 @@ describe("who has each photo", () => {
       s.nilsFolderId,
       spoolNameFor(photo.member.key, photo.id, ".jpg"),
     );
-    mkdirSync(join(s.nils.deps.cacheDir, "photos", s.nilsFolderId), { recursive: true });
-    writeFileSync(spool, new Uint8Array([1, 2, 3, 4, 5]));
+    s.nils.deps.fs.mkdirSync(join(s.nils.deps.cacheDir, "photos", s.nilsFolderId), {
+      recursive: true,
+    });
+    s.nils.deps.fs.writeFileSync(spool, new Uint8Array([1, 2, 3, 4, 5]));
     const reopened = createPhotoStore(restarted(s.nils.deps));
     await reopened.ready();
     await reopened.list(s.nilsFolderId);
@@ -568,8 +583,8 @@ describe("who has each photo", () => {
     const s = await album();
     const photo = await s.annaPhoto();
     await s.anna.store.close();
-    mkdirSync(join(s.anna.deps.cacheDir, "photos", s.folderId), { recursive: true });
-    writeFileSync(
+    s.anna.deps.fs.mkdirSync(join(s.anna.deps.cacheDir, "photos", s.folderId), { recursive: true });
+    s.anna.deps.fs.writeFileSync(
       join(
         s.anna.deps.cacheDir,
         "photos",
@@ -671,7 +686,7 @@ describe("who has each photo", () => {
     const adminKey = (await s.nilsPhoto())!.holders!.others[0]!.key;
     await s.close();
     const at = Date.now() - 4 * 24 * 60 * 60 * 1000;
-    writeFileSync(
+    s.nils.deps.fs.writeFileSync(
       join(s.nils.deps.storageDir, "presence.json"),
       JSON.stringify({ [adminKey]: at }),
     );
@@ -691,7 +706,7 @@ describe("who has each photo", () => {
     const adminKey = (await s.nilsPhoto())!.holders!.others[0]!.key;
     await s.nils.store.close();
     const at = Date.now() - 4 * 24 * 60 * 60 * 1000;
-    writeFileSync(
+    s.nils.deps.fs.writeFileSync(
       join(s.nils.deps.storageDir, "presence.json"),
       JSON.stringify({ [adminKey]: at }),
     );
@@ -1496,7 +1511,7 @@ describe("the phone that deletes a photo hears who dropped it", () => {
     await nilsOpens(s, "sunset.jpg");
     await s.anna.store.close();
     const at = Date.now() - 4 * 24 * 60 * 60 * 1000;
-    writeFileSync(
+    s.anna.deps.fs.writeFileSync(
       join(s.anna.deps.storageDir, "presence.json"),
       JSON.stringify({ [s.nilsKey]: at }),
     );

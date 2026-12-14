@@ -3,7 +3,6 @@
  * the Viewer is let add photos.
  */
 import { describe, it, expect } from "vite-plus/test";
-import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { createPhotoStore, PhotoError } from "../src/photo-store.ts";
 import { createFakeHub, addFakeNode, setFakeNodeConnected } from "./fakes/fake-world.ts";
@@ -49,9 +48,9 @@ describe("a refused handover to a Viewer", () => {
 
     await ada.store.close();
     const file = join(ada.deps.storageDir, "justus.json");
-    const saved = JSON.parse(readFileSync(file, "utf8"));
+    const saved = JSON.parse(ada.deps.fs.readFileSync(file, "utf8"));
     saved.folders[0].moveOwed = [cyKey];
-    writeFileSync(file, JSON.stringify(saved));
+    ada.deps.fs.writeFileSync(file, JSON.stringify(saved));
     const reopened = createPhotoStore(restarted(ada.deps));
     await reopened.ready();
     const before = (await reopened.status()).members.find(
