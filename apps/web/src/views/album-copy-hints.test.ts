@@ -5,6 +5,7 @@ import type { SyncStatus } from "@justus/core";
 import { copy } from "../copy/copy";
 import { people } from "../machines/people-machine";
 import { requests } from "../machines/requests-machine";
+import { friends, friendsActor } from "../machines/friends-machine";
 import { statusSeen, syncActor } from "../machines/sync-machine";
 import { gateway } from "../gateway";
 import { albumView, requestIdentity } from "./album";
@@ -97,5 +98,44 @@ describe("album join request copy hints", () => {
     expect(host.querySelector("p")?.textContent).toMatch(/Ben\s+wants to join Trip/);
     const name = host.querySelector(".font-semibold");
     expect(name?.nextSibling?.textContent ?? "").toMatch(/^\s+$/);
+  });
+
+  test("with words and no name clash the card asks the Admin to ask for the words, after the check sentence", async () => {
+    const host = await show([ask("a", "maple river stone")]);
+    const row = host.querySelector<HTMLElement>('li[data-motion-key^="request:"]');
+    const hint = row?.querySelector('[data-copy-id="album.ask_for_the_words"]');
+    expect({ hint: hint?.textContent, paragraph: hint?.closest("p")?.textContent }).toEqual({
+      hint: "Unsure this is Ben? Ask them for the three words.",
+      paragraph: `${copy("album.same_words_on_phone", { name: "Ben" })} ${copy("album.ask_for_the_words", { name: "Ben" })}`,
+    });
+    expect(copy("album.ask_for_the_words", { name: "Ben" })).toBe(
+      "Unsure this is Ben? Ask them for the three words.",
+    );
+  });
+
+  test("a name clash shows the friends warning and no ask for the words", async () => {
+    friends.open({ identity: "id-ben", ownName: "Ben" });
+    friends.add();
+    friends.type("Dad");
+    friends.save();
+    await friendsActor.settled();
+    const host = await show([
+      { ...ask("b", "lamp ocean tiger"), requesterName: "Dad", requesterIdentity: "id-x" },
+    ]);
+    await vi.waitFor(() =>
+      expect(
+        host.querySelector('[data-copy-id="people.someone_not_in_your_friends"]'),
+      ).not.toBeNull(),
+    );
+    const row = host.querySelector<HTMLElement>('li[data-motion-key^="request:"]');
+    expect(row?.querySelector('[data-copy-id="album.ask_for_the_words"]')).toBeNull();
+  });
+
+  test("a request without three words shows no ask for the words", async () => {
+    // An empty check code is how a request without three words arrives (checkSentence drops falsy codes).
+    const host = await show([{ ...ask("c", "x"), checkCode: "" }]);
+    const row = host.querySelector<HTMLElement>('li[data-motion-key^="request:"]');
+    expect(row?.querySelector('[data-copy-id="album.ask_for_the_words"]')).toBeNull();
+    expect(row?.querySelector('[data-copy-id="album.same_words_on_phone"]')).toBeNull();
   });
 });

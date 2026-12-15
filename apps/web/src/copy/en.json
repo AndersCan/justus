@@ -1448,6 +1448,13 @@
     "who": "Admins answering requests",
     "screen": ""
   },
+  "album.ask_for_the_words": {
+    "text": "Unsure this is {name}? Ask them for the three words.",
+    "status": "draft",
+    "where": "Album › Join requests › text",
+    "who": "Admins answering requests",
+    "screen": ""
+  },
   "album.accept_as_viewer": {
     "text": "Accept, can only look",
     "status": "draft",
