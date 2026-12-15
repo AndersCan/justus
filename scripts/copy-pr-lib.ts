@@ -66,8 +66,9 @@ export function applyEdits(
   return { next, applied, skipped };
 }
 
-/** Invisible and no-break characters that en.json stores as \uXXXX escapes. */
-const ESCAPED_IN_CATALOGUE = /[ ​-‍‑﻿]/g;
+/** Characters that draw nothing or do not break (format characters, non-space blanks, line separators, the no-break hyphen): en.json stores them as \uXXXX escapes. */
+const ESCAPED_IN_CATALOGUE =
+  /[\p{Cf}\u00A0\u1680\u2000-\u200A\u202F\u205F\u3000\u2011\u2028\u2029]/gu;
 
 /** The en.json text for `next`: 2-space JSON with a trailing newline. */
 export function catalogueText(next: Record<string, CopyEntry>): string {
