@@ -1,9 +1,11 @@
+import { randomBytes } from "node:crypto";
 import { describe, expect, it } from "vite-plus/test";
 import type { Drive, DriveStore } from "../../src/ports/drive-store.ts";
 import {
   addFakeNode,
   createFakeDriveStore,
   createFakeHub,
+  type FakeHub,
   setFakeNodeConnected,
 } from "../fakes/fake-world.ts";
 import {
@@ -14,7 +16,7 @@ import {
   moveAlbum,
 } from "../../src/albums/move.ts";
 import { ensureHoldingMarker, markHeld } from "../../src/photos/holders.ts";
-import { parseEarlier } from "../../src/membership/records.ts";
+import { type AlbumKey, parseEarlier } from "../../src/membership/records.ts";
 
 const M = "b".repeat(64);
 const N = "c".repeat(64);
@@ -23,11 +25,21 @@ const GONE = "e".repeat(64);
 const device = Buffer.from(JSON.stringify({ name: "Anna" }));
 const json = (value: unknown) => Buffer.from(JSON.stringify(value));
 
-function phone() {
+/** A connected phone on a fresh hub, with the hub itself for checks on what each drive was opened with. */
+function phoneWithHub(): { hub: FakeHub; drives: DriveStore } {
   const hub = createFakeHub();
   const node = addFakeNode(hub);
   setFakeNodeConnected({ hub, node, connected: true });
-  return createFakeDriveStore({ hub, node });
+  return { hub, drives: createFakeDriveStore({ hub, node }) };
+}
+
+function phone(): DriveStore {
+  return phoneWithHub().drives;
+}
+
+/** A fresh album key: 32 random bytes as `key`, 8 random bytes as the 16-hex `id`. */
+function freshKey(): AlbumKey {
+  return { id: randomBytes(8).toString("hex"), key: randomBytes(32).toString("hex") };
 }
 
 async function oldAlbum(drives: DriveStore) {
@@ -432,5 +444,138 @@ describe("clearMovedPhotos", () => {
       { kind: "clear-failed", message: "disk gone" },
       null,
     ]);
+  });
+});
+
+describe("moveAlbum under a new album key", () => {
+  type MoveResult = Awaited<ReturnType<typeof run>>;
+  interface KeyIdPair {
+    key: string;
+    keyId?: string;
+  }
+
+  function movedOrThrow(result: MoveResult): NonNullable<MoveResult[1]> {
+    const [err, moved] = result;
+    if (err) throw new Error(`move failed: ${err.kind}`);
+    if (!moved) throw new Error("no move");
+    return moved;
+  }
+
+  async function adminDrive(drives: DriveStore) {
+    const ada = await drives.openOwn("ada");
+    await ada.put("/photos/one.jpg", Buffer.from("one"), { metadata: { sha256: "x1" } });
+    await ada.put("/thumbs/one.jpg", Buffer.from("t1"));
+    return ada;
+  }
+
+  it("opens the new drive with the new key and names it and the keyring in /folder.json", async () => {
+    const { hub, drives } = phoneWithHub();
+    const old = await oldAlbum(drives);
+    const oldKey = freshKey();
+    const newKey = freshKey();
+    const keyring = "9".repeat(64);
+    const moved = movedOrThrow(await run(drives, old, { albumKey: oldKey, newKey, keyring }));
+    expect(hub.writerAlbumKeys.get(moved.shareKey)).toBe(newKey.key);
+    const drive = await drives.openOwn("folder/f1/m1", {
+      albumKey: Buffer.from(newKey.key, "hex"),
+    });
+    expect(await read(drive, "/folder.json")).toEqual({
+      version: 1,
+      name: "Trip",
+      keyId: newKey.id,
+      keyring,
+    });
+  });
+
+  it("remaining people's entries name the old key; an earlier entry that was not copied keeps its own", async () => {
+    const { drives } = phoneWithHub();
+    const old = await oldAlbum(drives);
+    const oldKey = freshKey();
+    const newKey = freshKey();
+    const moved = movedOrThrow(
+      await run(drives, old, {
+        albumKey: oldKey,
+        newKey,
+        record: {
+          id: "f1",
+          name: "Trip",
+          earlier: [{ key: "f".repeat(64), name: "Old", keyId: "1111111111111111" }],
+        },
+      }),
+    );
+    const mapped: KeyIdPair[] = moved.earlier.map((entry: KeyIdPair) => ({
+      key: entry.key,
+      keyId: entry.keyId,
+    }));
+    const actual = mapped.sort((first: KeyIdPair, second: KeyIdPair) =>
+      first.key.localeCompare(second.key),
+    );
+    const expected: KeyIdPair[] = [
+      { key: M, keyId: oldKey.id },
+      { key: N, keyId: oldKey.id },
+      { key: V, keyId: oldKey.id },
+      { key: "f".repeat(64), keyId: "1111111111111111" },
+    ];
+    expected.sort((first: KeyIdPair, second: KeyIdPair) => first.key.localeCompare(second.key));
+    expect(actual).toEqual(expected);
+  });
+
+  it("an earlier Admin's copy opens with the new key and its entry names it", async () => {
+    const { hub, drives } = phoneWithHub();
+    const old = await oldAlbum(drives);
+    const ada = await adminDrive(drives);
+    const oldKey = freshKey();
+    const newKey = freshKey();
+    const moved = movedOrThrow(
+      await run(drives, old, {
+        albumKey: oldKey,
+        newKey,
+        record: { id: "f1", name: "Trip", earlier: [{ key: ada.key, name: "Ada" }] },
+        earlierAdmins: [{ drive: ada }],
+      }),
+    );
+    const copyKey = moved.earlierAdmins?.[0];
+    if (copyKey === undefined) throw new Error("no admin copy");
+    expect(hub.writerAlbumKeys.get(copyKey)).toBe(newKey.key);
+    const entry = moved.earlier.find(
+      (earlierEntry: { key: string }) => earlierEntry.key === copyKey,
+    );
+    expect(entry?.keyId).toBe(newKey.id);
+  });
+
+  it("refuses an encrypted album without a fresh key and opens nothing", async () => {
+    const oldKey = freshKey();
+    const newKey = freshKey();
+    const cases = [
+      undefined,
+      { id: oldKey.id, key: newKey.key },
+      { id: newKey.id, key: oldKey.key },
+    ];
+    await Promise.all(
+      cases.map(async (candidate) => {
+        const { hub, drives } = phoneWithHub();
+        const old = await oldAlbum(drives);
+        const result = await run(drives, old, { albumKey: oldKey, newKey: candidate });
+        expect(result[0]?.kind).toBe("rotate-failed");
+        expect(result[1] ?? undefined).toBeUndefined();
+        expect(hub.writerAlbumKeys.has(await drives.keyOf("folder/f1/m1"))).toBe(false);
+      }),
+    );
+  });
+
+  it("a plain album moving to a key opens the new drive with it and its entries name no key", async () => {
+    const { hub, drives } = phoneWithHub();
+    const old = await oldAlbum(drives);
+    const newKey = freshKey();
+    const moved = movedOrThrow(
+      await run(drives, old, {
+        newKey,
+        record: { id: "f1", name: "Trip", earlier: [{ key: "f".repeat(64), name: "Old" }] },
+      }),
+    );
+    expect(hub.writerAlbumKeys.get(moved.shareKey)).toBe(newKey.key);
+    expect(moved.earlier.map((entry: KeyIdPair) => entry.keyId)).toEqual(
+      moved.earlier.map(() => undefined),
+    );
   });
 });

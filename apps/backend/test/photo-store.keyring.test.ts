@@ -9,7 +9,12 @@ import { join } from "node:path";
 import { describe, expect, it } from "vite-plus/test";
 import { createPhotoStore } from "../src/photo-store.ts";
 import { hasKeyEntry, keyringNamespace, writeKeyEntry } from "../src/albums/keyring.ts";
-import { addFakeNode, createFakeHub, setFakeNodeConnected } from "./fakes/fake-world.ts";
+import {
+  addFakeNode,
+  albumKeyFor,
+  createFakeHub,
+  setFakeNodeConnected,
+} from "./fakes/fake-world.ts";
 import { fakeStoreDeps, restarted } from "./fakes/fake-store-deps.ts";
 
 interface KeyEntry {
@@ -19,6 +24,7 @@ interface KeyEntry {
 
 interface SavedFolder {
   id: string;
+  driveKey: string;
   albumKeys?: unknown;
   keyring?: unknown;
 }
@@ -143,6 +149,38 @@ function saveAlbumKeys(deps: PhoneDeps, options: SaveKeysOptions) {
   deps.fs.writeFileSync(stateFilePath(deps), JSON.stringify(parsed));
 }
 
+/** The arguments of `rewriteFolderKeyId`. */
+interface RewriteFolderKeyIdOptions {
+  hub: Hub;
+  folderId: string;
+  key: KeyEntry;
+}
+
+/**
+ * Makes the album's /folder.json name the key its saved keys start with, so the saved
+ * keys and the drive agree, as on a real phone. Runs while Anna's store still holds the
+ * drive open: the owner's writer rewrites `keyId` in place, keeping the other fields.
+ */
+async function rewriteFolderKeyId(
+  deps: PhoneDeps,
+  options: RewriteFolderKeyIdOptions,
+): Promise<void> {
+  const folder = savedFolder(deps, { folderId: options.folderId });
+  if (!folder) throw new Error("missing saved folder record");
+  const opened = await deps.drives.open(folder.driveKey, {
+    timeoutMs: 10_000,
+    albumKey: albumKeyFor(options.hub, folder.driveKey),
+  });
+  if (opened[0]) throw opened[0];
+  const text = await opened[1].readSmall("/folder.json", 64 * 1024);
+  if (text === undefined) throw new Error("folder.json not found");
+  const fields: Record<string, unknown> = JSON.parse(text);
+  await opened[1].put(
+    "/folder.json",
+    Buffer.from(JSON.stringify({ ...fields, keyId: options.key.id }), "utf8"),
+  );
+}
+
 /** Removes `albumKeys` from a folder's saved record while the phone is stopped. */
 function removeAlbumKeys(deps: PhoneDeps, options: { folderId: string }) {
   const parsed = readState(deps);
@@ -176,6 +214,11 @@ async function anAlbum(
   const folder = required(created[1], { what: "created folder" }).folder;
   const listed = required((await anna0.folders()).folders[0], { what: "Anna's folder" });
   const code = listed.invite.code;
+  if (albumKeys) {
+    const [firstKey] = albumKeys;
+    if (!firstKey) throw new Error("albumKeys is empty");
+    await rewriteFolderKeyId(first, { hub, folderId: folder.id, key: firstKey });
+  }
   await anna0.close();
 
   if (albumKeys) saveAlbumKeys(first, { folderId: folder.id, albumKeys });
@@ -285,7 +328,7 @@ describe("keyed album let in through the keyring", () => {
     }
   }, 30_000);
 
-  it("Ola's record follows a new entry from Anna, newest keys first", async () => {
+  it("Ola's record adds a later key from Anna's entry after the key its drives use", async () => {
     const session = await anAlbum([KEY_1]);
     const olaDeps = phoneDeps(session.hub, { deviceName: "Ola" });
     const ola = createPhotoStore(olaDeps);
@@ -307,7 +350,7 @@ describe("keyed album let in through the keyring", () => {
         async () =>
           JSON.stringify(
             (await olaRecord({ ola, olaDeps, shareKey: session.shareKey }))?.albumKeys,
-          ) === JSON.stringify([KEY_2, KEY_1]),
+          ) === JSON.stringify([KEY_1, KEY_2]),
         { ms: 5_000 },
       );
       expect(followed).toBe(true);

@@ -1,5 +1,5 @@
 /**
- * Three real bare instances: Ben opens one of Ada's two photos and adds one, Cy sees it. Ada's Remove sheet says what his phone keeps, that his photo leaves her album now and that Cy's phone drops it now; she removes him and Cy's copy goes.
+ * Three real bare instances: Ben opens one of Ada's two photos and adds one, Cy sees it. Ada's Remove sheet says what his phone keeps, that his photo leaves her album now and that Cy's phone drops it now; she removes him and Cy's copy goes. After the removal Ada and Cy each add a photo, which both see and Ben never does.
  */
 import { copyText } from "../copy.js";
 import { expect, test } from "../hub/fixtures.ts";
@@ -27,11 +27,13 @@ const ALBUM = "Holiday trip";
 const ADA_1 = "remove-ada-1.png";
 const ADA_2 = "remove-ada-2.png";
 const BEN_FILE = "remove-ben.png";
+const ADA_AFTER = "remove-ada-after.png";
+const CY_AFTER = "remove-cy-after.png";
 
 test("Ada reads her Remove sheet, removes Ben, and his photo leaves her album and Cy's; Ben's own photo says why only his phone has it", async ({
   instancePages,
 }) => {
-  test.setTimeout(420_000);
+  test.setTimeout(540_000);
   const [a, b, c] = instancePages;
   await skipIntro([a, b, c]);
   await setName(a, { name: "Ada" });
@@ -216,6 +218,39 @@ test("Ada reads her Remove sheet, removes Ben, and his photo leaves her album an
     id: "photo_holders.removed_other_photo",
     params: { who: "Ada", album: ALBUM },
   });
+
+  // The removal gives the album a new key: Ben's phone must not see what comes after it.
+  await a.setInputFiles("input[type=file]", {
+    name: ADA_AFTER,
+    mimeType: "image/png",
+    buffer: pngOf(...runColour(85)),
+  });
+  // 90 s: Cy's phone follows the album to its new drives and new key first.
+  await expect(
+    c.getByRole("button", { name: copyText("gallery.view", { name: ADA_AFTER }) }).locator("img"),
+    "after remove · Cy: Ada's new photo",
+  ).toBeAttached({ timeout: 90_000 });
+  await c.setInputFiles("input[type=file]", {
+    name: CY_AFTER,
+    mimeType: "image/png",
+    buffer: pngOf(...runColour(86)),
+  });
+  await expect(
+    a.getByRole("button", { name: copyText("gallery.view", { name: CY_AFTER }) }),
+    "after remove · Ada: Cy's new photo",
+  ).toBeVisible({ timeout: 60_000 });
+  await expect(
+    b.getByRole("button", { name: copyText("gallery.view", { name: ADA_AFTER }) }),
+    "after remove · Ben: not Ada's new photo",
+  ).toHaveCount(0);
+  await expect(
+    b.getByRole("button", { name: copyText("gallery.view", { name: CY_AFTER }) }),
+    "after remove · Ben: not Cy's new photo",
+  ).toHaveCount(0);
+  await expect(
+    c.getByRole("button", { name: copyText("gallery.view", { name: ADA_1 }) }),
+    "after remove · Cy: Ada's earlier photo",
+  ).toBeVisible();
 });
 
 const IN_OUT = "Inside out";

@@ -136,9 +136,8 @@ interface AlbumKeyInOptions {
 }
 
 /**
- * The album key a phone saved for the folder that uses `driveKey` (newest first), or
- * undefined for a plain album. `saved` is the phone's `justus.json` text; `driveKey` is
- * any key its record of that album names (its share key, its own drive, an old share key).
+ * The album key a phone saved for the folder using `driveKey`; undefined for a plain album.
+ * An older drive opens with the key its record names (`earlier` or `pastKeyIds`).
  */
 export function albumKeyIn(saved: string, options: AlbumKeyInOptions): Uint8Array | undefined {
   const { driveKey } = options;
@@ -149,8 +148,9 @@ export function albumKeyIn(saved: string, options: AlbumKeyInOptions): Uint8Arra
       pastKeys?: string[];
       earlierAdmins?: string[];
       adminChain?: string[];
-      earlier?: { key: string }[];
-      albumKeys?: { key: string }[];
+      earlier?: { key: string; keyId?: string }[];
+      albumKeys?: { id: string; key: string }[];
+      pastKeyIds?: Record<string, string>;
     }[];
   };
   const parsed: Saved = JSON.parse(saved);
@@ -164,8 +164,54 @@ export function albumKeyIn(saved: string, options: AlbumKeyInOptions): Uint8Arra
       ...(f.earlier ?? []).map((e) => e.key),
     ].includes(driveKey),
   );
-  const hex = folder?.albumKeys?.[0]?.key;
+  function keyWithId(id: string | undefined) {
+    return id === undefined ? undefined : folder?.albumKeys?.find((k) => k.id === id)?.key;
+  }
+  const earlier = folder?.earlier?.find((e) => e.key === driveKey);
+  const hex = earlier
+    ? keyWithId(earlier.keyId)
+    : folder?.pastKeyIds?.[driveKey] !== undefined
+      ? keyWithId(folder.pastKeyIds[driveKey])
+      : folder?.albumKeys?.[0]?.key;
   return hex ? new Uint8Array(Buffer.from(hex, "hex")) : undefined;
+}
+
+/** Which drive's album keys `albumKeysIn` reads. */
+export interface AlbumKeysInOptions {
+  /** The drive whose folder's album keys are wanted. */
+  driveKey: string;
+}
+
+/**
+ * Every album key the phone saved for the folder using `options.driveKey`, newest first, as hex.
+ * When no folder names that drive, every folder's keys: the drive may hold any of them.
+ */
+export function albumKeysIn(saved: string, options: AlbumKeysInOptions): string[] {
+  const { driveKey } = options;
+  const parsed: {
+    folders?: {
+      shareKey?: string;
+      driveKey?: string;
+      pastKeys?: string[];
+      earlierAdmins?: string[];
+      adminChain?: string[];
+      earlier?: { key: string }[];
+      albumKeys?: { key: string }[];
+    }[];
+  } = JSON.parse(saved);
+  const folder = parsed.folders?.find((f) =>
+    [
+      f.shareKey,
+      f.driveKey,
+      ...(f.pastKeys ?? []),
+      ...(f.earlierAdmins ?? []),
+      ...(f.adminChain ?? []),
+      ...(f.earlier ?? []).map((e) => e.key),
+    ].includes(driveKey),
+  );
+  // A drive no record names (an old source the record does not list) may hold any of the saved keys.
+  const pool = folder ? [folder] : (parsed.folders ?? []);
+  return pool.flatMap((f) => (f.albumKeys ?? []).map((k) => k.key));
 }
 
 export type Scenario = {

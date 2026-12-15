@@ -1,7 +1,8 @@
 /**
- * An encrypted album keeps its one album key for life: a Remove moves it to a
- * new drive opened with the same key, and its `/earlier.json` entries name that
- * key's id; a deleted album's gone record keeps the keys so it reopens after a restart.
+ * A Remove moves an encrypted album to new drives under a new album key; the
+ * old key stays saved so the photos copied from the old drive still open, and
+ * the new `/earlier.json` names the old key's id. A deleted album's gone record
+ * keeps its keys so it reopens after a restart.
  */
 import { join } from "node:path";
 import { describe, expect, it } from "vite-plus/test";
@@ -45,6 +46,11 @@ interface LogEvent {
 
 interface EarlierFile {
   earlier: { key: string; keyId?: string }[];
+}
+
+interface FolderFile {
+  keyId?: string;
+  keyring?: string;
 }
 
 interface UntilOptions {
@@ -135,26 +141,39 @@ async function openOwnKey(options: OpenOwnKeyOptions) {
   return drive;
 }
 
-describe("an encrypted album keeps its key", () => {
-  it("a Remove moves an encrypted album to a drive opened with the same key", async () => {
+describe("an encrypted album's keys", () => {
+  it("a Remove moves an encrypted album to new drives under a new key", async () => {
     const album = await encryptedAlbum();
     const folderId = album.folderId;
     const oldShareKey = await currentShareKey(album.anna, { folderId });
+    const [oldKey] = savedAlbumKeys(album.annaDeps, { folderId });
+    if (!oldKey) throw new Error("album key missing");
     const [removeError] = await album.anna.removeMember(folderId, album.benKey);
     expect(removeError).toBeNull();
 
     const newShareKey = await currentShareKey(album.anna, { folderId });
     expect(newShareKey).not.toBe(oldShareKey);
-    const [albumKey] = savedAlbumKeys(album.annaDeps, { folderId });
-    if (!albumKey) throw new Error("album key missing");
-    expect(album.hub.writerAlbumKeys.get(newShareKey)).toBe(albumKey.key);
+    const keys = savedAlbumKeys(album.annaDeps, { folderId });
+    expect(keys).toHaveLength(2);
+    const [newKey, savedOldKey] = keys;
+    if (!newKey) throw new Error("new album key missing");
+    expect(savedOldKey).toEqual(oldKey);
+    expect(newKey.id).not.toBe(oldKey.id);
+    expect(newKey.key).not.toBe(oldKey.key);
+    expect(album.hub.writerAlbumKeys.get(newShareKey)).toBe(newKey.key);
 
     const drive = await openOwnKey({ hub: album.hub, deps: album.annaDeps, driveKey: newShareKey });
     const text = await drive.readSmall("/earlier.json", 64 * 1024);
     if (text === undefined) throw new Error("earlier.json not found");
     const file: EarlierFile = JSON.parse(text);
     expect(file.earlier.length).toBeGreaterThan(0);
-    for (const entry of file.earlier) expect(entry.keyId).toBe(albumKey.id);
+    for (const entry of file.earlier) expect(entry.keyId).toBe(oldKey.id);
+
+    const folderText = await drive.readSmall("/folder.json", 64 * 1024);
+    if (folderText === undefined) throw new Error("folder.json not found");
+    const folder: FolderFile = JSON.parse(folderText);
+    expect(folder.keyId).toBe(newKey.id);
+    expect(folder.keyring).toMatch(/^[0-9a-f]{64}$/);
 
     const cyPhoneSeesPhoto = await until(async () =>
       (await album.cyPhone.list()).some((photo) => photo.name === "from-anna.jpg"),
