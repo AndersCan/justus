@@ -6,7 +6,12 @@ import { describe, expect, it } from "vite-plus/test";
 import { join } from "node:path";
 import { createPhotoStore, type PhotoStore } from "../../src/photo-store.ts";
 import type { Drive } from "../../src/ports/drive-store.ts";
-import { addFakeNode, createFakeHub, setFakeNodeConnected } from "../fakes/fake-world.ts";
+import {
+  addFakeNode,
+  albumKeyFor,
+  createFakeHub,
+  setFakeNodeConnected,
+} from "../fakes/fake-world.ts";
 import { fakeStoreDeps, restarted, type FakeStoreDeps } from "../fakes/fake-store-deps.ts";
 
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
@@ -66,6 +71,13 @@ const waiting = (p: Phone) =>
 const hasAlbum = async (p: Phone, shareKey: string) =>
   (await p.store.folders()).folders.some((f) => f.shareKey === shareKey);
 
+/** The Admin\'s own drive of an album, opened with the album key the way the app does. */
+async function ownAlbumDrive(p: Phone, id: string): Promise<Drive> {
+  const ns = `folder/${id}`;
+  const key = await p.deps.drives.keyOf(ns);
+  return p.deps.drives.openOwn(ns, { albumKey: albumKeyFor(p.deps.hub, key) });
+}
+
 /** Anna's album "Hytta" with a photo; Nils and Maya asked to join and are Members who list it. */
 async function album() {
   const hub = createFakeHub();
@@ -121,7 +133,7 @@ describe("who still has to drop a deleted album", () => {
     const s = await album();
     await away(s.maya);
     // A delete that fails keeps no list: the next try takes a new one.
-    const drive = await s.anna.deps.drives.openOwn(`folder/${s.id}`);
+    const drive = await ownAlbumDrive(s.anna, s.id);
     const put = drive.put.bind(drive);
     drive.put = async (path: string, bytes: Uint8Array) => {
       if (path === "/deleted.json") throw new Error("no room");
@@ -161,7 +173,7 @@ describe("who still has to drop a deleted album", () => {
   it("takes nobody off for a drop of another album while still deleting", async () => {
     const s = await album();
     // Held before the note is written: the list is saved and nobody has heard yet.
-    const drive = await s.anna.deps.drives.openOwn(`folder/${s.id}`);
+    const drive = await ownAlbumDrive(s.anna, s.id);
     const put = drive.put.bind(drive);
     let writeNote = () => {};
     const held = new Promise<void>((r) => (writeNote = r));
@@ -255,7 +267,7 @@ describe("who still has to drop a deleted album", () => {
     const s = await album();
     await away(s.maya);
     // Held before the list is saved, and never goes on.
-    const drive = await s.anna.deps.drives.openOwn(`folder/${s.id}`);
+    const drive = await ownAlbumDrive(s.anna, s.id);
     const readSmall = drive.readSmall.bind(drive);
     let held = false;
     drive.readSmall = (...args: Parameters<Drive["readSmall"]>) => {
@@ -280,7 +292,7 @@ describe("who still has to drop a deleted album", () => {
     const s = await album();
     expect((await s.anna.store.makeViewer(s.id, s.mayaKey))[0]).toBeNull();
     await away(s.maya);
-    const drive = await s.anna.deps.drives.openOwn(`folder/${s.id}`);
+    const drive = await ownAlbumDrive(s.anna, s.id);
     const readSmall = drive.readSmall.bind(drive);
     let held = false;
     drive.readSmall = (...args: Parameters<Drive["readSmall"]>) => {

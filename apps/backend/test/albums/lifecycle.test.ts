@@ -17,8 +17,8 @@ import {
 } from "../../src/albums/lifecycle.ts";
 import { inviteTopic } from "../../src/membership/invite.ts";
 import type { Drive } from "../../src/ports/drive-store.ts";
-import { createFakeHub } from "../fakes/fake-world.ts";
-import { fakeStoreDeps, joinAsMember, restarted } from "../fakes/fake-store-deps.ts";
+import { albumKeyFor, createFakeHub } from "../fakes/fake-world.ts";
+import { fakeStoreDeps, joinThroughAsk, restarted } from "../fakes/fake-store-deps.ts";
 type SyncMember = Awaited<ReturnType<PhotoStore["status"]>>["members"][number];
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -30,7 +30,10 @@ function device(name: string, hub = createFakeHub()) {
 
 /** Opens a drive on the store's own drives, which hands back the object the store uses. */
 async function driveOf(deps: ReturnType<typeof device>["deps"], key: string): Promise<Drive> {
-  const [error, drive] = await deps.drives.open(key, { timeoutMs: 1_000 });
+  const [error, drive] = await deps.drives.open(key, {
+    timeoutMs: 1_000,
+    albumKey: albumKeyFor(deps.hub, key),
+  });
   if (error) throw error;
   return drive;
 }
@@ -44,12 +47,32 @@ async function albumWithPhoto(name: string) {
   return { admin, album };
 }
 
+/**
+ * Stops the Admin's phone, removes `albumKeys` from the album's saved record and
+ * restarts it, so the album is plain (an old, share-key album).
+ */
+async function plainAlbumAdmin(admin: ReturnType<typeof device>, folderId: string) {
+  await admin.store.close();
+  const file = join(admin.deps.storageDir, "justus.json");
+  const parsed: { folders: { id: string; albumKeys?: unknown }[] } = JSON.parse(
+    admin.deps.fs.readFileSync(file, "utf8"),
+  );
+  const folder = parsed.folders.find((f) => f.id === folderId);
+  if (!folder) throw new Error("missing saved folder record");
+  delete folder.albumKeys;
+  admin.deps.fs.writeFileSync(file, JSON.stringify(parsed));
+  const deps = restarted(admin.deps);
+  const store = createPhotoStore(deps);
+  await store.ready();
+  return { deps, store };
+}
+
 describe("archive", () => {
   it("keeps the album out of folders and the timeline, on this phone only", async () => {
     const { admin, album } = await albumWithPhoto("Hytta");
     const member = device("Maya", admin.deps.hub);
     await member.store.ready();
-    await joinAsMember(admin.store, album.id, member.store, album.shareKey);
+    await joinThroughAsk(admin.store, album.id, member.store, album.shareKey);
     const mine = (await member.store.folders()).folders.find((f) => f.shareKey === album.shareKey)!;
 
     expect((await member.store.archiveAlbum(mine.id))[0]).toBeNull();
@@ -158,7 +181,7 @@ describe("delete for everyone", () => {
     const { admin, album } = await albumWithPhoto("Hytta");
     const member = device("Maya", admin.deps.hub);
     await member.store.ready();
-    await joinAsMember(admin.store, album.id, member.store, album.shareKey);
+    await joinThroughAsk(admin.store, album.id, member.store, album.shareKey);
     const mine = (await member.store.folders()).folders.find((f) => f.shareKey === album.shareKey)!;
     expect((await member.store.deleteAlbum(mine.id))[0]?.code).toBe("justus.photos/not-creator");
     await admin.store.archiveAlbum(album.id);
@@ -218,7 +241,10 @@ describe("delete clears what it should", () => {
     expect(parseDeleteNote((await drive.readSmall("/deleted.json", 1 << 20)) ?? null)).toEqual({
       adminName: "Nils",
     });
-    const [error, old] = await kim.deps.drives.openAt(album.shareKey, before, { timeoutMs: 1_000 });
+    const [error, old] = await kim.deps.drives.openAt(album.shareKey, before, {
+      timeoutMs: 1_000,
+      albumKey: albumKeyFor(kim.deps.hub, album.shareKey),
+    });
     expect(error ? [] : await listed(old)).toEqual([]);
   });
 
@@ -233,7 +259,10 @@ describe("delete clears what it should", () => {
     const kim = device("Kim", admin.deps.hub);
     const drive = await driveOf(kim.deps, album.shareKey);
     expect(await listed(drive)).toEqual(["/deleted.json"]);
-    const [error, old] = await kim.deps.drives.openAt(album.shareKey, before, { timeoutMs: 1_000 });
+    const [error, old] = await kim.deps.drives.openAt(album.shareKey, before, {
+      timeoutMs: 1_000,
+      albumKey: albumKeyFor(kim.deps.hub, album.shareKey),
+    });
     expect(error ? [] : await listed(old)).toEqual([]);
     const version = (await driveOf(admin.deps, album.shareKey)).version();
     const third = createPhotoStore(restarted(admin.deps));
@@ -245,7 +274,7 @@ describe("delete clears what it should", () => {
     const { admin, album } = await albumWithPhoto("Hytta");
     const member = device("Maya", admin.deps.hub);
     await member.store.ready();
-    const memberKey = await joinAsMember(admin.store, album.id, member.store, album.shareKey);
+    const memberKey = await joinThroughAsk(admin.store, album.id, member.store, album.shareKey);
     const saved = JSON.parse(
       admin.deps.fs.readFileSync(join(admin.deps.storageDir, "justus.json"), "utf8"),
     );
@@ -424,7 +453,7 @@ describe("leave", () => {
   ) {
     const member = device("Maya", admin.deps.hub);
     await member.store.ready();
-    await joinAsMember(admin.store, album.id, member.store, album.shareKey);
+    await joinThroughAsk(admin.store, album.id, member.store, album.shareKey);
     const mine = (await member.store.folders()).folders.find((f) => f.shareKey === album.shareKey)!;
     // A left note only counts when it is newer than the join: never leave in the millisecond of the approval.
     await sleep(5);
@@ -432,7 +461,9 @@ describe("leave", () => {
   }
 
   it("a reader nobody lists tells nobody and keeps nothing", async () => {
-    const { admin, album } = await albumWithPhoto("Hytta");
+    const { admin: keyed, album } = await albumWithPhoto("Hytta");
+    // A share-key join only reaches a plain album, so the album is made plain first.
+    const admin = await plainAlbumAdmin(keyed, album.id);
     const viewer = device("Vera", admin.deps.hub);
     await viewer.store.ready();
     await viewer.store.join(album.shareKey);
@@ -535,7 +566,7 @@ describe("leave", () => {
     const { member, mine } = await memberOf(album, admin);
     await droppedByAdmin(admin, member, mine);
     const del = vi.spyOn(await driveOf(member.deps, mine.driveKey), "del");
-    await joinAsMember(admin.store, album.id, member.store, album.shareKey);
+    await joinThroughAsk(admin.store, album.id, member.store, album.shareKey);
     expect(del.mock.calls.some((c) => c[0] === "/left.json")).toBe(true);
     await sleep(500);
     expect((await admin.store.status()).members.filter((m: SyncMember) => !m.admin)).toHaveLength(

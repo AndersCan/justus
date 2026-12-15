@@ -8,7 +8,7 @@ import { afterEach, describe, expect, it } from "vite-plus/test";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Drive } from "../src/ports/drive-store.ts";
-import { eventually, realNet, type Net } from "./real-peers.ts";
+import { albumKeyOn, eventually, realNet, type Net } from "./real-peers.ts";
 import { albumIn, type Peer } from "./p2p-scenarios.ts";
 
 const nets: Net[] = [];
@@ -46,8 +46,13 @@ async function letIn(owner: Peer, who: Peer, folderId: string, code: string) {
   return key;
 }
 
-async function open(peer: Peer, key: string): Promise<Drive> {
-  return ok(peer.drives.open(key, { timeoutMs: 10_000 }));
+interface OpenOptions {
+  key: string;
+  albumKey: Uint8Array | undefined;
+}
+
+function open(peer: Peer, options: OpenOptions): Promise<Drive> {
+  return ok(peer.drives.open(options.key, { timeoutMs: 10_000, albumKey: options.albumKey }));
 }
 
 /** The photo and preview paths the writer's own drive lists, by file name stem order. */
@@ -111,16 +116,16 @@ describe("old drives after a Remove", () => {
     await ok(cy.store.setActive(cyAlbum.id));
     await addPhoto(cy, cyAlbum.id, "cy.jpg", 100);
     const cyOld = cyAlbum.driveKey;
-    const oldOnAda = await open(ada, shareKey);
+    const oldOnAda = await open(ada, { key: shareKey, albumKey: albumKeyOn(ada, shareKey) });
     const [one, two] = await pathsOn(oldOnAda, 2);
-    const cyOnAda = await open(ada, cyOld);
+    const cyOnAda = await open(ada, { key: cyOld, albumKey: albumKeyOn(ada, shareKey) });
     const [cyPaths] = await pathsOn(cyOnAda, 1);
     expect(await ask(cyOnAda, cyPaths!.photo)).toBe("here");
     expect(await ask(cyOnAda, cyPaths!.thumb)).toBe("here");
-    const oldOnBen = await open(ben, shareKey);
+    const oldOnBen = await open(ben, { key: shareKey, albumKey: albumKeyOn(ben, shareKey) });
     expect(await ask(oldOnBen, one!.photo)).toBe("here");
     expect(await ask(oldOnBen, one!.thumb)).toBe("here");
-    const oldOnCy = await open(cy, shareKey);
+    const oldOnCy = await open(cy, { key: shareKey, albumKey: albumKeyOn(cy, shareKey) });
     expect(await ask(oldOnCy, two!.photo)).toBe("here");
     expect(await ask(oldOnCy, two!.thumb)).toBe("here");
 
@@ -149,9 +154,15 @@ describe("old drives after a Remove", () => {
     );
 
     await addPhoto(cy, side.folder.id, "control.jpg", 70);
-    const sideOnCy = await open(cy, side.folder.shareKey);
+    const sideOnCy = await open(cy, {
+      key: side.folder.shareKey,
+      albumKey: albumKeyOn(cy, side.folder.shareKey),
+    });
     const [control] = await pathsOn(sideOnCy, 1);
-    const sideOnBen = await open(ben, side.folder.shareKey);
+    const sideOnBen = await open(ben, {
+      key: side.folder.shareKey,
+      albumKey: albumKeyOn(ben, side.folder.shareKey),
+    });
     await eventually(
       () => ask(sideOnBen, control!.photo),
       (r) => r === "here",
@@ -159,7 +170,7 @@ describe("old drives after a Remove", () => {
       15_000,
     );
 
-    const cyOnBen = await open(ben, cyOld);
+    const cyOnBen = await open(ben, { key: cyOld, albumKey: albumKeyOn(ben, shareKey) });
     expect(await ask(cyOnBen, cyPaths!.photo)).toBe("timedOut");
     expect(await ask(cyOnBen, cyPaths!.thumb)).toBe("timedOut");
     expect(await ask(oldOnBen, two!.photo)).toBe("timedOut");
@@ -167,7 +178,7 @@ describe("old drives after a Remove", () => {
     expect(await ask(oldOnBen, one!.photo)).toBe("here");
     expect(await ask(oldOnBen, one!.thumb)).toBe("here");
 
-    const onCy = await open(cy, moved.shareKey);
+    const onCy = await open(cy, { key: moved.shareKey, albumKey: albumKeyOn(cy, moved.shareKey) });
     const kept = await pathsOn(onCy, 2);
     expect(kept.map((k) => k.photo)).toEqual([one!.photo, two!.photo]);
     for (const peer of [ada, cy]) {
@@ -199,10 +210,13 @@ describe("old drives after a Remove", () => {
       30_000,
     );
 
-    const [, two] = await pathsOn(await open(ada, shareKey), 2);
-    const oldOnBen = await open(ben, shareKey);
+    const [, two] = await pathsOn(
+      await open(ada, { key: shareKey, albumKey: albumKeyOn(ada, shareKey) }),
+      2,
+    );
+    const oldOnBen = await open(ben, { key: shareKey, albumKey: albumKeyOn(ben, shareKey) });
     await pathsOn(oldOnBen, 2);
-    const oldOnCy = await open(cy, shareKey);
+    const oldOnCy = await open(cy, { key: shareKey, albumKey: albumKeyOn(cy, shareKey) });
     expect(await ask(oldOnCy, two!.photo)).toBe("here");
 
     await cy.stop();
@@ -226,9 +240,15 @@ describe("old drives after a Remove", () => {
     );
 
     await addPhoto(cyBack, side.folder.id, "control.jpg", 70);
-    const sideOnCy = await open(cyBack, side.folder.shareKey);
+    const sideOnCy = await open(cyBack, {
+      key: side.folder.shareKey,
+      albumKey: albumKeyOn(cyBack, side.folder.shareKey),
+    });
     const [control] = await pathsOn(sideOnCy, 1);
-    const sideOnBen = await open(ben, side.folder.shareKey);
+    const sideOnBen = await open(ben, {
+      key: side.folder.shareKey,
+      albumKey: albumKeyOn(ben, side.folder.shareKey),
+    });
     await eventually(
       () => ask(sideOnBen, control!.photo),
       (r) => r === "here",
@@ -258,7 +278,7 @@ describe("old drives after a Remove", () => {
     );
 
     // The restart that cut the clear short, as the drive would have been left: the bytes are back.
-    const old = await open(ada, shareKey);
+    const old = await open(ada, { key: shareKey, albumKey: albumKeyOn(ada, shareKey) });
     const [one] = await pathsOn(old, 1);
     for await (const e of old.list(one!.photo)) {
       await old.put(e.path, new Uint8Array([10, 11, 12]), { metadata: e.metadata });
@@ -272,7 +292,7 @@ describe("old drives after a Remove", () => {
       "Ada to clear the old drive at start",
       30_000,
     );
-    const after = await open(back, shareKey);
+    const after = await open(back, { key: shareKey, albumKey: albumKeyOn(back, shareKey) });
     expect(await ask(after, one!.photo)).toBe("timedOut");
     expect(await ask(after, "/photos/late.jpg")).toBe("here");
   }, 90_000);
@@ -311,12 +331,23 @@ describe("old drives after a Remove", () => {
     await addPhoto(ben, benAlbum.id, "b1.jpg", 100);
 
     const oldB0 = benAlbum.driveKey;
-    const [one, two] = await pathsOn(await open(ada, shareKey), 2);
-    const [b1] = await pathsOn(await open(ada, oldB0), 1);
-    const adaOnCy = await open(cy, shareKey);
+    const [one, two] = await pathsOn(
+      await open(ada, { key: shareKey, albumKey: albumKeyOn(ada, shareKey) }),
+      2,
+    );
+    const [b1] = await pathsOn(
+      await open(ada, { key: oldB0, albumKey: albumKeyOn(ada, shareKey) }),
+      1,
+    );
+    const adaOnCy = await open(cy, { key: shareKey, albumKey: albumKeyOn(cy, shareKey) });
     expect(await ask(adaOnCy, one!.photo)).toBe("here");
-    await pathsOn(await open(cy, oldB0), 1);
-    expect(await ask(await open(dee, shareKey), two!.photo)).toBe("here");
+    await pathsOn(await open(cy, { key: oldB0, albumKey: albumKeyOn(cy, shareKey) }), 1);
+    expect(
+      await ask(
+        await open(dee, { key: shareKey, albumKey: albumKeyOn(dee, shareKey) }),
+        two!.photo,
+      ),
+    ).toBe("here");
 
     await ok(ada.store.handOver(folderId, benKey));
     await eventually(
@@ -352,10 +383,16 @@ describe("old drives after a Remove", () => {
     );
 
     await addPhoto(cy, side.folder.id, "control.jpg", 70);
-    const sideOnCy = await open(cy, side.folder.shareKey);
+    const sideOnCy = await open(cy, {
+      key: side.folder.shareKey,
+      albumKey: albumKeyOn(cy, side.folder.shareKey),
+    });
     const [control] = await pathsOn(sideOnCy, 1);
     for (const peer of [ben, dee]) {
-      const sideOnPeer = await open(peer, side.folder.shareKey);
+      const sideOnPeer = await open(peer, {
+        key: side.folder.shareKey,
+        albumKey: albumKeyOn(peer, side.folder.shareKey),
+      });
       await eventually(
         () => ask(sideOnPeer, control!.photo),
         (r) => r === "here",
@@ -364,9 +401,9 @@ describe("old drives after a Remove", () => {
       );
     }
 
-    const adaOld = await open(cy, shareKey);
+    const adaOld = await open(cy, { key: shareKey, albumKey: albumKeyOn(cy, shareKey) });
     expect(await ask(adaOld, two!.photo)).toBe("timedOut");
-    const benOld = await open(cy, oldB0);
+    const benOld = await open(cy, { key: oldB0, albumKey: albumKeyOn(cy, shareKey) });
     expect(await ask(benOld, b1!.photo)).toBe("timedOut");
     expect(await ask(adaOld, one!.photo)).toBe("here");
 
@@ -424,12 +461,23 @@ describe("old drives after a Remove", () => {
     await addPhoto(ben, benAlbum.id, "b1.jpg", 100);
 
     const oldB0 = benAlbum.driveKey;
-    const [one, two] = await pathsOn(await open(ada, shareKey), 2);
-    const [b1] = await pathsOn(await open(ada, oldB0), 1);
-    const adaOnCy = await open(cy, shareKey);
+    const [one, two] = await pathsOn(
+      await open(ada, { key: shareKey, albumKey: albumKeyOn(ada, shareKey) }),
+      2,
+    );
+    const [b1] = await pathsOn(
+      await open(ada, { key: oldB0, albumKey: albumKeyOn(ada, shareKey) }),
+      1,
+    );
+    const adaOnCy = await open(cy, { key: shareKey, albumKey: albumKeyOn(cy, shareKey) });
     expect(await ask(adaOnCy, one!.photo)).toBe("here");
-    await pathsOn(await open(cy, oldB0), 1);
-    expect(await ask(await open(dee, shareKey), two!.photo)).toBe("here");
+    await pathsOn(await open(cy, { key: oldB0, albumKey: albumKeyOn(cy, shareKey) }), 1);
+    expect(
+      await ask(
+        await open(dee, { key: shareKey, albumKey: albumKeyOn(dee, shareKey) }),
+        two!.photo,
+      ),
+    ).toBe("here");
 
     await ok(ada.store.handOver(folderId, benKey));
     await eventually(
@@ -470,10 +518,16 @@ describe("old drives after a Remove", () => {
     await new Promise((r) => setTimeout(r, 30_000));
     expect(cleared(dee, shareKey)).toBe(true);
     await addPhoto(cy, side.folder.id, "control.jpg", 70);
-    const sideOnCy = await open(cy, side.folder.shareKey);
+    const sideOnCy = await open(cy, {
+      key: side.folder.shareKey,
+      albumKey: albumKeyOn(cy, side.folder.shareKey),
+    });
     const [control] = await pathsOn(sideOnCy, 1);
     for (const peer of [ben, dee]) {
-      const sideOnPeer = await open(peer, side.folder.shareKey);
+      const sideOnPeer = await open(peer, {
+        key: side.folder.shareKey,
+        albumKey: albumKeyOn(peer, side.folder.shareKey),
+      });
       await eventually(
         () => ask(sideOnPeer, control!.photo),
         (r) => r === "here",
@@ -482,9 +536,9 @@ describe("old drives after a Remove", () => {
       );
     }
 
-    const adaOld = await open(cy, shareKey);
+    const adaOld = await open(cy, { key: shareKey, albumKey: albumKeyOn(cy, shareKey) });
     expect(await ask(adaOld, two!.photo)).toBe("timedOut");
-    const benOld = await open(cy, oldB0);
+    const benOld = await open(cy, { key: oldB0, albumKey: albumKeyOn(cy, shareKey) });
     expect(await ask(benOld, b1!.photo)).toBe("timedOut");
     expect(await ask(adaOld, one!.photo)).toBe("here");
 
@@ -543,12 +597,23 @@ describe("old drives after a Remove", () => {
     await addPhoto(ben, benAlbum.id, "b1.jpg", 100);
 
     const oldB0 = benAlbum.driveKey;
-    const [one, two] = await pathsOn(await open(ada, shareKey), 2);
-    const [b1] = await pathsOn(await open(ada, oldB0), 1);
-    const adaOnCy = await open(cy, shareKey);
+    const [one, two] = await pathsOn(
+      await open(ada, { key: shareKey, albumKey: albumKeyOn(ada, shareKey) }),
+      2,
+    );
+    const [b1] = await pathsOn(
+      await open(ada, { key: oldB0, albumKey: albumKeyOn(ada, shareKey) }),
+      1,
+    );
+    const adaOnCy = await open(cy, { key: shareKey, albumKey: albumKeyOn(cy, shareKey) });
     expect(await ask(adaOnCy, one!.photo)).toBe("here");
-    await pathsOn(await open(cy, oldB0), 1);
-    expect(await ask(await open(dee, shareKey), two!.photo)).toBe("here");
+    await pathsOn(await open(cy, { key: oldB0, albumKey: albumKeyOn(cy, shareKey) }), 1);
+    expect(
+      await ask(
+        await open(dee, { key: shareKey, albumKey: albumKeyOn(dee, shareKey) }),
+        two!.photo,
+      ),
+    ).toBe("here");
 
     await ok(ada.store.handOver(folderId, benKey));
     await eventually(
@@ -616,10 +681,16 @@ describe("old drives after a Remove", () => {
     await new Promise((r) => setTimeout(r, 30_000));
     expect(cleared(dee, shareKey)).toBe(true);
     await addPhoto(cy, side.folder.id, "control.jpg", 70);
-    const sideOnCy = await open(cy, side.folder.shareKey);
+    const sideOnCy = await open(cy, {
+      key: side.folder.shareKey,
+      albumKey: albumKeyOn(cy, side.folder.shareKey),
+    });
     const [control] = await pathsOn(sideOnCy, 1);
     for (const peer of [ben, dee]) {
-      const sideOnPeer = await open(peer, side.folder.shareKey);
+      const sideOnPeer = await open(peer, {
+        key: side.folder.shareKey,
+        albumKey: albumKeyOn(peer, side.folder.shareKey),
+      });
       await eventually(
         () => ask(sideOnPeer, control!.photo),
         (r) => r === "here",
@@ -628,9 +699,9 @@ describe("old drives after a Remove", () => {
       );
     }
 
-    const adaOld = await open(cy, shareKey);
+    const adaOld = await open(cy, { key: shareKey, albumKey: albumKeyOn(cy, shareKey) });
     expect(await ask(adaOld, two!.photo)).toBe("timedOut");
-    const benOld = await open(cy, oldB0);
+    const benOld = await open(cy, { key: oldB0, albumKey: albumKeyOn(cy, shareKey) });
     expect(await ask(benOld, b1!.photo)).toBe("timedOut");
     expect(await ask(adaOld, one!.photo)).toBe("here");
 
@@ -689,12 +760,23 @@ describe("old drives after a Remove", () => {
     await addPhoto(ben, benAlbum.id, "b1.jpg", 100);
 
     const oldB0 = benAlbum.driveKey;
-    const [one, two] = await pathsOn(await open(ada, shareKey), 2);
-    const [b1] = await pathsOn(await open(ada, oldB0), 1);
-    const adaOnCy = await open(cy, shareKey);
+    const [one, two] = await pathsOn(
+      await open(ada, { key: shareKey, albumKey: albumKeyOn(ada, shareKey) }),
+      2,
+    );
+    const [b1] = await pathsOn(
+      await open(ada, { key: oldB0, albumKey: albumKeyOn(ada, shareKey) }),
+      1,
+    );
+    const adaOnCy = await open(cy, { key: shareKey, albumKey: albumKeyOn(cy, shareKey) });
     expect(await ask(adaOnCy, one!.photo)).toBe("here");
-    await pathsOn(await open(cy, oldB0), 1);
-    expect(await ask(await open(dee, shareKey), two!.photo)).toBe("here");
+    await pathsOn(await open(cy, { key: oldB0, albumKey: albumKeyOn(cy, shareKey) }), 1);
+    expect(
+      await ask(
+        await open(dee, { key: shareKey, albumKey: albumKeyOn(dee, shareKey) }),
+        two!.photo,
+      ),
+    ).toBe("here");
 
     await ok(ada.store.handOver(folderId, benKey));
     await eventually(
@@ -750,10 +832,16 @@ describe("old drives after a Remove", () => {
     await new Promise((r) => setTimeout(r, 30_000));
     expect(cleared(dee, shareKey)).toBe(true);
     await addPhoto(cy, side.folder.id, "control.jpg", 70);
-    const sideOnCy = await open(cy, side.folder.shareKey);
+    const sideOnCy = await open(cy, {
+      key: side.folder.shareKey,
+      albumKey: albumKeyOn(cy, side.folder.shareKey),
+    });
     const [control] = await pathsOn(sideOnCy, 1);
     for (const peer of [ben, dee]) {
-      const sideOnPeer = await open(peer, side.folder.shareKey);
+      const sideOnPeer = await open(peer, {
+        key: side.folder.shareKey,
+        albumKey: albumKeyOn(peer, side.folder.shareKey),
+      });
       await eventually(
         () => ask(sideOnPeer, control!.photo),
         (r) => r === "here",
@@ -762,9 +850,9 @@ describe("old drives after a Remove", () => {
       );
     }
 
-    const adaOld = await open(cy, shareKey);
+    const adaOld = await open(cy, { key: shareKey, albumKey: albumKeyOn(cy, shareKey) });
     expect(await ask(adaOld, two!.photo)).toBe("timedOut");
-    const benOld = await open(cy, oldB0);
+    const benOld = await open(cy, { key: oldB0, albumKey: albumKeyOn(cy, shareKey) });
     expect(await ask(benOld, b1!.photo)).toBe("timedOut");
     expect(await ask(adaOld, one!.photo)).toBe("here");
 
