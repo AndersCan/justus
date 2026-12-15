@@ -32,6 +32,10 @@ const SCENARIO_TIMEOUT_MS = 60_000;
 let failed = 0;
 for (const s of scenarios) {
   if (only && !s.name.includes(only)) continue;
+  if (s.limitation) {
+    console.log(`skip ${s.name} (${s.limitation})`);
+    continue;
+  }
   const started = Date.now();
   const net = await bareNet(`${root}/${scenarios.indexOf(s)}`);
   let timer: ReturnType<typeof setTimeout> | undefined;

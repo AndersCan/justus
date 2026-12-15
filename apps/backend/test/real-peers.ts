@@ -15,7 +15,7 @@ import type { PeerNode, PeerWorld } from "./contracts/peer-network.contract.ts";
 import type { WiredNode, WiredWorld } from "./contracts/wired.contract.ts";
 import { fakeStoreDeps } from "./fakes/fake-store-deps.ts";
 import { trackTmpPath } from "./tmp-dirs.ts";
-import { eventually, type Net, type Peer, type PhotoChanged } from "./p2p-scenarios.ts";
+import { albumKeyIn, eventually, type Net, type Peer, type PhotoChanged } from "./p2p-scenarios.ts";
 import createTestnet from "hyperdht/testnet";
 import Hyperswarm from "hyperswarm";
 import { randomBytes } from "node:crypto";
@@ -25,6 +25,17 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 export { eventually, type Net } from "./p2p-scenarios.ts";
+
+/**
+ * The album key the phone saved for the folder that uses `driveKey` (newest first),
+ * or undefined for a plain album. `driveKey`: any key the peer's saved record of
+ * that album names (its share key, its own drive, an old share key).
+ */
+export function albumKeyOn(peer: { storageDir: string }, driveKey: string): Uint8Array | undefined {
+  return albumKeyIn(nodeFs.readFileSync(join(peer.storageDir, "justus.json"), "utf8"), {
+    driveKey,
+  });
+}
 
 /**
  * A phone from before the version channel has no refusal logic, so it never
@@ -91,6 +102,7 @@ export async function realNet(): Promise<Net> {
       drives,
       changes,
       events,
+      albumKeyOf: (driveKey) => albumKeyOn({ storageDir: dir }, driveKey),
       async stop() {
         if (stopped) return;
         stopped = true;
