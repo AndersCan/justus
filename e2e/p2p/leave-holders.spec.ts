@@ -4,12 +4,11 @@
  *
  *   pnpm test:e2e-p2p e2e/p2p/leave-holders.spec.ts
  */
-// @ts-nocheck: this spec is not yet type-checked against the typed hub fixtures
 import { copyText } from "../copy.js";
 import { expect, test } from "../hub/fixtures.ts";
 import { pngOf, runColour } from "../add-photos.js";
-import { spokenSheet } from "../spoken";
-import { askToJoin, copyInviteLink, createAlbum, setName, skipIntro, words } from "./steps";
+import { spokenSheet } from "../spoken.ts";
+import { askToJoin, copyInviteLink, createAlbum, setName, skipIntro, words } from "./steps.ts";
 
 const ALBUM = "Leave trip";
 const ADA_FILE = "leave-ada.png";

@@ -2,7 +2,6 @@
  * Two real bare instances: Ben, let in to look, asks to add photos. Ada taps Not now, so Ben reads
  * that his ask is put away and asks again, and Ada's one card is back. Run: pnpm test:e2e-p2p -g "not now"
  */
-// @ts-nocheck: this spec is not yet type-checked against the typed hub fixtures
 import { copyText } from "../copy.js";
 import {
   askToJoin,
@@ -12,13 +11,13 @@ import {
   setName,
   skipIntro,
   words,
-} from "./steps";
+} from "./steps.ts";
 import { expect, test } from "../hub/fixtures.ts";
 
 const ADA_FILE = "ask-not-now-ada.png";
 
 /** The text of a copy id filled with either name: join-flow's friend test may leave Ben's phone saved as "Sam" on Ada's phone. */
-function benOrSam(id) {
+function benOrSam(id: string) {
   const ben = words(id, { name: "Ben" });
   const sam = words(id, { name: "Sam" });
   return new RegExp(`(${ben}|${sam})`);

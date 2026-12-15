@@ -5,11 +5,10 @@
  *
  *   pnpm test:e2e-p2p -g "return"
  */
-// @ts-nocheck: this spec is not yet type-checked against the typed hub fixtures
 import { copyText } from "../copy.js";
 import { expect, test } from "../hub/fixtures.ts";
 import { pngOf, runColour } from "../add-photos.js";
-import { askToJoin, copyInviteLink, createAlbum, skipIntro } from "./steps";
+import { askToJoin, copyInviteLink, createAlbum, skipIntro } from "./steps.ts";
 
 const ALBUM = "Return trip";
 const FIRST = "return-first.png";

@@ -4,7 +4,6 @@
  *
  *   pnpm test:e2e-p2p e2e/p2p/remove-told.spec.ts
  */
-// @ts-nocheck: this spec is not yet type-checked against the typed hub fixtures
 import { copyText } from "../copy.js";
 import { expect, test } from "../hub/fixtures.ts";
 import {
@@ -16,14 +15,14 @@ import {
   setName,
   skipIntro,
   words,
-} from "./steps";
+} from "./steps.ts";
 
 const ALBUM = "Told Lake";
 
 test.afterEach(() => resumeAll());
 
 /** The Members row line for a friend whose phone is off. */
-function phoneOff(when) {
+function phoneOff(when: string) {
   return words("people.phone_off_last_seen", { when: words("people.last_seen", { when }) });
 }
 
