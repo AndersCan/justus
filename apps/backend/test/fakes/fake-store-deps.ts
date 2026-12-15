@@ -134,6 +134,17 @@ export function restarted(deps: FakeStoreDeps): FakeStoreDeps {
   });
 }
 
+/**
+ * The same phone, restarted on a drive store that cannot make album keys: an album from before
+ * album keys cannot move to its first key at start, so it stays plain. For tests of what a plain
+ * album still does.
+ */
+export function keepsAlbumsPlain(deps: FakeStoreDeps): FakeStoreDeps {
+  const keyless: FakeStoreDeps["drives"] = Object.create(deps.drives);
+  keyless.newAlbumKey = () => [new Error("this phone makes no album keys"), null];
+  return { ...deps, drives: keyless };
+}
+
 /** Another phone's network, started with `identityKey`; `meet(topic)` joins it client-only, so it connects to whoever serves `topic`. */
 export function peerPhone(
   hub: FakeHub,

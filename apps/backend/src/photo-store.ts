@@ -427,6 +427,9 @@ interface MemberDriveTarget {
   albumKey: Uint8Array | undefined;
 }
 
+/** `pastKeyIds` value for a drive made before the album had keys: it opens with no album key. */
+const PLAIN_KEY_ID = "plain";
+
 /**
  * One folder this device holds. `id` is a stable local id (across sessions);
  * `shareKey` is the creator drive's key (hex), `driveKey` is the drive THIS
@@ -488,7 +491,7 @@ type FolderRecord = {
   earlier?: EarlierEntry[];
   /** Creator: the keys the album had before each move, newest first (at most 10). */
   pastKeys?: string[];
-  /** The album key id each older drive of this album was opened with, by drive key: the Admin's past share drives, and a follower's drives from before the move. A drive named nowhere opens with the newest key. */
+  /** The album key id each older drive of this album was opened with, by drive key: the Admin's past share drives, and a follower's drives from before the move. A drive named nowhere opens with the newest key. A drive made before the album had keys is named with `PLAIN_KEY_ID`. */
   pastKeyIds?: Record<string, string>;
   /** Creator: how many times the album moved because someone was removed. */
   moves?: number;
@@ -1287,9 +1290,10 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       const pastKeyIds: Record<string, string> = {};
       for (const [driveKey, keyId] of Object.entries(f.pastKeyIds)) {
         const validDrive = isHexKey(driveKey);
-        const validKeyId = typeof keyId === "string" && /^[0-9a-f]{16}$/i.test(keyId);
+        const validKeyId =
+          typeof keyId === "string" && (keyId === PLAIN_KEY_ID || /^[0-9a-f]{16}$/i.test(keyId));
         if (!validDrive || !validKeyId) continue;
-        pastKeyIds[driveKey] = keyId.toLowerCase();
+        pastKeyIds[driveKey] = keyId === PLAIN_KEY_ID ? keyId : keyId.toLowerCase();
       }
       if (Object.keys(pastKeyIds).length > 0) out.pastKeyIds = pastKeyIds;
     }
@@ -2019,6 +2023,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     const entry = record.earlier?.find((e) => e.key === driveKey);
     if (entry) return albumKeyOf(record, { keyId: entry.keyId, earlier: true });
     const pastKeyId = record.pastKeyIds?.[driveKey];
+    if (pastKeyId === PLAIN_KEY_ID) return undefined;
     if (pastKeyId) return albumKeyOf(record, { keyId: pastKeyId, earlier: true });
     return albumKeyOf(record);
   }
@@ -7228,35 +7233,32 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
   /** Move offers a phone has said it saw, by `identity:code`. */
   const moveSeen = new Set<string>();
 
+  /** What `moveAfterRemove` is told: the person removed, if anyone was. */
+  type MoveAfterRemoveOptions = { removedKey?: string };
+
   /** Accept, Decline and Remove for one album run one at a time, so a move never works from a member list an Accept is changing (or the reverse). Nothing run inside may await store.respond or store.removeMember: that would wait on itself. */
   const oneChangePerAlbum = oneAtATime();
   /** Accept or Decline tapped and waiting for its turn, as folderId:requesterKey. */
   const answering = new Set<string>();
 
-  /** Admin: after someone was removed, moves the album to new drives and
-   * records who still has to follow. Returns an error text, or undefined. The
-   * record changes only once every write succeeded. */
+  /** Admin: after someone was removed, or for an album from before album keys (nobody removed),
+   * moves the album to new drives and records who still has to follow. Returns an error text, or
+   * undefined. The record changes only once every write succeeded. */
   async function moveAfterRemove(
     rt: FolderRuntime,
-    options: { removedKey: string },
+    options: MoveAfterRemoveOptions,
   ): Promise<string | undefined> {
     const { removedKey } = options;
     const record = rt.record;
-    // An encrypted album moves under a fresh key, so the removed phone cannot read what is added from now on.
+    // Every move makes a fresh key, so the removed phone cannot read what is added from now on.
     const currentKey = record.albumKeys?.[0];
-    let nextKey: AlbumKey | undefined;
-    let keyring: Drive | undefined;
-    if (currentKey) {
-      const [keyErr, made] = deps.drives.newAlbumKey();
-      if (keyErr) return `album key: ${keyErr.message}`;
-      nextKey = made;
-      keyring = await adminKeyring(record.id).catch(() => undefined);
-      if (!keyring) return "the album's keyring cannot be opened";
-    }
-    const nextKeys = nextKey
-      ? parseAlbumKeys([nextKey, ...(record.albumKeys ?? [])])
-      : record.albumKeys;
-    const removedIdentity = presence.identities.get(removedKey);
+    const [keyErr, made] = deps.drives.newAlbumKey();
+    if (keyErr) return `album key: ${keyErr.message}`;
+    const nextKey = made;
+    const keyring = await adminKeyring(record.id).catch(() => undefined);
+    if (!keyring) return "the album's keyring cannot be opened";
+    const nextKeys = parseAlbumKeys([nextKey, ...(record.albumKeys ?? [])]);
+    const removedIdentity = removedKey ? presence.identities.get(removedKey) : undefined;
     const registry = await readRegistryIn(rt.folderDrive);
     await resolveSwarmKeys().catch(() => false);
     const people = new Map<string, MovingEntry>();
@@ -7356,50 +7358,77 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     for (const [identity, answer] of Object.entries(record.answers ?? {})) {
       if (answer === "declined") answers[identity] = answer;
     }
-    if (nextKey && keyring) {
-      const newKey = nextKey;
-      const stayingIds = Object.keys(moving).filter((identity) => identity !== removedIdentity);
-      const staying = new Map(
-        await Promise.all(
-          stayingIds.map(async (identity) => [identity, await peerXwingKey(identity)] as const),
-        ),
-      );
-      const [rotateErr, rotated] = await rotateKeyring(
-        { keyring, drives: deps.drives },
-        {
-          keys: nextKeys ?? [],
-          staying,
-          removed: new Set(removedIdentity ? [removedIdentity] : []),
-        },
-      );
-      if (rotateErr) {
-        log("error", { where: "move.keyring", folder: short(record.id), err: rotateErr.message });
-        await deps.drives.release(fresh).catch(() => {});
-        return rotateErr.message;
-      }
-      log("albumKey.rotated", {
-        folder: short(record.id),
-        resealed: rotated.resealed.length,
-        deleted: rotated.deleted.length,
-        kept: rotated.kept.length,
-      });
-      noteKeyEntries(record, {
-        sealed: Object.fromEntries(rotated.resealed.map((identity) => [identity, newKey.id])),
-        dropped: [...rotated.deleted, ...rotated.kept],
-      });
+    const newKey = nextKey;
+    const stayingIds = Object.keys(moving).filter((identity) => identity !== removedIdentity);
+    const staying = new Map(
+      await Promise.all(
+        stayingIds.map(async (identity) => [identity, await peerXwingKey(identity)] as const),
+      ),
+    );
+    const [rotateErr, rotated] = await rotateKeyring(
+      { keyring, drives: deps.drives },
+      {
+        keys: nextKeys,
+        staying,
+        removed: new Set(removedIdentity ? [removedIdentity] : []),
+      },
+    );
+    if (rotateErr) {
+      log("error", { where: "move.keyring", folder: short(record.id), err: rotateErr.message });
+      await deps.drives.release(fresh).catch(() => {});
+      return rotateErr.message;
     }
+    /** A staying person with no entry yet (an album from before keys had none to rotate) gets a first one; a failed seal waits for that person's accepted answer. */
+    const resealedIds = new Set(rotated.resealed.map((identity) => identity.toLowerCase()));
+    const firstSeals: Array<[string, string]> = [];
+    for (const [identity, xwingKey] of staying) {
+      if (xwingKey && !resealedIds.has(identity.toLowerCase())) {
+        firstSeals.push([identity, xwingKey]);
+      }
+    }
+    const firstSealed = await Promise.all(
+      firstSeals.map(async ([identity, xwingKey]) => {
+        const [sealErr] = await writeKeyEntry(
+          { keyring, drives: deps.drives },
+          { identity, xwingKey, keys: nextKeys },
+        );
+        return sealErr ? undefined : identity;
+      }),
+    );
+    const sealedIds = [
+      ...rotated.resealed,
+      ...firstSealed.filter((identity): identity is string => identity !== undefined),
+    ];
+    log("albumKey.rotated", {
+      folder: short(record.id),
+      resealed: rotated.resealed.length,
+      deleted: rotated.deleted.length,
+      kept: rotated.kept.length,
+      sealed: sealedIds.length,
+    });
+    noteKeyEntries(record, {
+      sealed: Object.fromEntries(sealedIds.map((identity) => [identity, newKey.id])),
+      dropped: [...rotated.deleted, ...rotated.kept],
+    });
     const pastKeys = [
       ...new Set([rt.folderDrive.key, record.shareKey, ...(record.pastKeys ?? [])]),
     ].slice(0, MAX_PAST_KEYS);
+    /** Each drive still in the album is named by the key it opens with: a drive from before keys is plain. */
+    const pastKeyIds: Record<string, string> = Object.fromEntries(
+      pastKeys.map((key) => [key, record.pastKeyIds?.[key] ?? currentKey?.id ?? PLAIN_KEY_ID]),
+    );
+    for (const [position, past] of copiedAdmins.entries()) {
+      if (moved.earlierAdmins[position] !== past.key) continue;
+      const entry = record.earlier?.find((e) => e.key === past.key);
+      // An earlier entry without a key id is a drive from before keys.
+      const before = entry ? (entry.keyId ?? PLAIN_KEY_ID) : (currentKey?.id ?? PLAIN_KEY_ID);
+      pastKeyIds[past.key] = record.pastKeyIds?.[past.key] ?? before;
+    }
     const patch: Partial<FolderRecord> = {
       shareKey: moved.shareKey,
       driveKey: moved.driveKey,
       pastKeys,
-      pastKeyIds: currentKey
-        ? Object.fromEntries(
-            pastKeys.map((key) => [key, record.pastKeyIds?.[key] ?? currentKey.id]),
-          )
-        : record.pastKeyIds,
+      pastKeyIds,
       albumKeys: nextKeys,
       moves: moved.moves,
       invite: moved.invite,
@@ -7454,6 +7483,42 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     }
     for (const identity of dropped) void deliverAnswers(identity).catch(answerErr("deliver"));
     return undefined;
+  }
+
+  /** Admin: true for an album from before album keys that this phone can move to its first key now. Not while a Remove's move is owed (that move makes the key), while it is handed over, leaving or being deleted, nor for an album that still lives on the identity drive: the saved-state move takes it off that drive first, and it moves to keys at the start after. */
+  function needsFirstKey(record: FolderRecord): boolean {
+    return (
+      record.role === "creator" &&
+      !record.albumKeys?.length &&
+      !record.handover?.written &&
+      record.lifecycle !== "leaving" &&
+      record.lifecycle !== "deleting" &&
+      !record.moveOwed?.length &&
+      record.shareKey !== ownDrive.key
+    );
+  }
+
+  /** Admin, at start: each album from before album keys moves once to encrypted drives, by the move a Remove makes; members follow it as they follow a Remove. A failure leaves the album as it was, and the next start tries again. */
+  async function moveOldAlbums(): Promise<void> {
+    const waiting = [...runtimes.values()].filter((runtime) => needsFirstKey(runtime.record));
+    await Promise.all(waiting.map((runtime) => moveToFirstKey(runtime)));
+  }
+
+  /** Moves one album from before album keys to its first key, unless it no longer needs to; logs a failure. */
+  async function moveToFirstKey(runtime: FolderRuntime): Promise<void> {
+    if (closed) return;
+    // The same lock as Accept, Decline and Remove, so the move never works from a member list one of them is changing.
+    const failed = await oneChangePerAlbum(runtime.record.id, async () => {
+      if (closed || !needsFirstKey(runtime.record)) return undefined;
+      const moveErr = await moveAfterRemove(runtime, {});
+      if (moveErr) return moveErr;
+      await refreshMembersFor(runtime);
+      armFolderWatchers(runtime);
+      deps.onChanged({ cause: "enroll", folderId: runtime.record.id });
+      log("albumKey.moved", { folder: short(runtime.record.id) });
+      return undefined;
+    }).catch((thrown: unknown) => errText(thrown));
+    if (failed) log("albumKey.moveFailed", { folder: short(runtime.record.id), err: failed });
   }
 
   /** Seats held by people still moving, except the one who is arriving now. */
@@ -7850,6 +7915,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     resumeDeleted();
     refreshPresence();
     for (const identity of connectedIdentities()) sendWaitingTo(identity);
+    void moveOldAlbums().catch(answerErr("albumKeyMove"));
   }
 
   interface JoinVia {
@@ -8029,8 +8095,8 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       }
       catchUp = { from: old.selfDrive, removedIds, own };
     }
-    // The old album's drives keep the key they were made with; the new record's newest key is the move's.
-    const oldKeyId = old?.record.albumKeys?.[0]?.id;
+    /** The old album's drives keep the key they were made with; the new record's newest key is the move's. An album from before album keys has none, so its drives are marked `PLAIN_KEY_ID` and open with no key. */
+    const oldKeyId = old ? (old.record.albumKeys?.[0]?.id ?? PLAIN_KEY_ID) : undefined;
     // Drives this follow just left come first, so the 20-entry cap never drops them in favour of older entries.
     const fresh: Record<string, string> = {};
     if (old && oldKeyId) {
@@ -8047,6 +8113,10 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     }
     for (const [driveKey, keyId] of Object.entries(old?.record.pastKeyIds ?? {})) {
       fresh[driveKey] ??= keyId;
+    }
+    // Earlier drives from before album keys come last, so they never take a keyed drive's place under the cap.
+    for (const entry of old?.record.earlier ?? []) {
+      if (!entry.keyId) fresh[entry.key] ??= PLAIN_KEY_ID;
     }
     const pastKeyIds = Object.fromEntries(Object.entries(fresh).slice(0, 20));
 

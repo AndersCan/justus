@@ -15,7 +15,7 @@ import { describe, it, expect } from "vite-plus/test";
 import { join } from "node:path";
 import { createPhotoStore } from "../src/photo-store.ts";
 import { createFakeHub, type FakeHub } from "./fakes/fake-world.ts";
-import { fakeStoreDeps, peerPhone, restarted } from "./fakes/fake-store-deps.ts";
+import { fakeStoreDeps, keepsAlbumsPlain, peerPhone, restarted } from "./fakes/fake-store-deps.ts";
 
 /** Build a store on the checked fakes; `identity` is the key of its outbox drive. */
 function buildStore(name: string, hub: FakeHub) {
@@ -36,14 +36,14 @@ async function until(done: () => boolean | Promise<boolean>, ms = 2_000): Promis
   }
 }
 
-/** Closes the store, removes `albumKeys` from its saved albums and restarts it, leaving a plain album. */
+/** Closes the store, removes `albumKeys` from its saved albums and restarts it; the restarted phone cannot make album keys, so the album stays plain. */
 async function makePlain(s: ReturnType<typeof buildStore>) {
   await s.store.close();
   const file = join(s.deps.storageDir, "justus.json");
   const saved = JSON.parse(s.deps.fs.readFileSync(file, "utf8"));
   for (const folder of saved.folders) delete folder.albumKeys;
   s.deps.fs.writeFileSync(file, JSON.stringify(saved));
-  s.deps = restarted(s.deps);
+  s.deps = keepsAlbumsPlain(restarted(s.deps));
   s.store = createPhotoStore(s.deps);
   await s.store.ready();
 }

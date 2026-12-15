@@ -18,7 +18,12 @@ import {
 import { inviteTopic } from "../../src/membership/invite.ts";
 import type { Drive } from "../../src/ports/drive-store.ts";
 import { albumKeyFor, createFakeHub } from "../fakes/fake-world.ts";
-import { fakeStoreDeps, joinThroughAsk, restarted } from "../fakes/fake-store-deps.ts";
+import {
+  fakeStoreDeps,
+  joinThroughAsk,
+  keepsAlbumsPlain,
+  restarted,
+} from "../fakes/fake-store-deps.ts";
 type SyncMember = Awaited<ReturnType<PhotoStore["status"]>>["members"][number];
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -49,7 +54,7 @@ async function albumWithPhoto(name: string) {
 
 /**
  * Stops the Admin's phone, removes `albumKeys` from the album's saved record and
- * restarts it, so the album is plain (an old, share-key album).
+ * restarts it on a phone that cannot make album keys, so the album stays plain (an old, share-key album).
  */
 async function plainAlbumAdmin(admin: ReturnType<typeof device>, folderId: string) {
   await admin.store.close();
@@ -61,7 +66,7 @@ async function plainAlbumAdmin(admin: ReturnType<typeof device>, folderId: strin
   if (!folder) throw new Error("missing saved folder record");
   delete folder.albumKeys;
   admin.deps.fs.writeFileSync(file, JSON.stringify(parsed));
-  const deps = restarted(admin.deps);
+  const deps = keepsAlbumsPlain(restarted(admin.deps));
   const store = createPhotoStore(deps);
   await store.ready();
   return { deps, store };
