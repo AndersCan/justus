@@ -22,7 +22,6 @@
  *
  *   pnpm test:e2e-p2p e2e/p2p/handover.spec.ts
  */
-// @ts-nocheck: this spec is not yet type-checked against the typed hub fixtures
 import {
   askToJoin,
   closePhoto,
@@ -35,7 +34,9 @@ import {
   setName,
   skipIntro,
   words,
-} from "./steps";
+} from "./steps.ts";
+import type { Page } from "@playwright/test";
+import type { HubInstance } from "../hub/registry-reader.ts";
 import { expect, test } from "../hub/fixtures.ts";
 import { pngOf, runColour } from "../add-photos.js";
 import { copyText } from "../copy.js";
@@ -43,24 +44,60 @@ import { copyText } from "../copy.js";
 const NAMES = ["Ada", "Ben", "Cy", "Dee"];
 const PHOTOS = ["handover-ada.png", "handover-ada-2.png"];
 
-async function expectLoaded(page, name) {
+/** The shape of the hub's `/__state` JSON that this spec reads: the album folders on a phone. */
+interface StateBody {
+  folders: { id: string }[];
+}
+
+/** Narrows the parsed `/__state` JSON; throws nothing, so callers decide what a bad shape means. */
+function isStateBody(value: unknown): value is StateBody {
+  if (typeof value !== "object" || value === null) return false;
+  if (!("folders" in value)) return false;
+  const { folders } = value;
+  return (
+    Array.isArray(folders) &&
+    folders.every(
+      (folder: unknown) =>
+        typeof folder === "object" &&
+        folder !== null &&
+        "id" in folder &&
+        typeof folder.id === "string",
+    )
+  );
+}
+
+interface ExpectLoadedOptions {
+  name: string;
+}
+
+async function expectLoaded(page: Page, options: ExpectLoadedOptions) {
   const img = page
-    .getByRole("button", { name: copyText("gallery.view", { name: name }) })
+    .getByRole("button", { name: copyText("gallery.view", { name: options.name }) })
     .locator("img");
   await expect(img).toBeAttached({ timeout: 60_000 });
   await expect
-    .poll(() => img.evaluate((i) => i.naturalWidth), { timeout: 60_000 })
+    .poll(
+      () => img.evaluate((image) => (image instanceof HTMLImageElement ? image.naturalWidth : 0)),
+      { timeout: 60_000 },
+    )
     .toBeGreaterThan(0);
 }
-const before = [];
+const before: string[] = [];
 
-async function leaveAlbum(page, album, instance) {
+interface LeaveAlbumOptions {
+  album: string;
+  instance: HubInstance;
+}
+
+async function leaveAlbum(page: Page, options: LeaveAlbumOptions) {
   // A run that failed before Cy got in has nothing to leave. Ask the backend: a page that has not loaded shows no albums either.
-  const res = await page.context().request.get(new URL("/__state", instance.url).href);
-  if ((await res.json()).folders.length === 0) return;
+  const response = await page.context().request.get(new URL("/__state", options.instance.url).href);
+  const state: unknown = await response.json();
+  if (!isStateBody(state)) throw new Error("/__state has no folders list");
+  if (state.folders.length === 0) return;
   await page.goto("/sharing");
   await page
-    .getByRole("link", { name: copyText("albums.invite_members_of", { name: album }) })
+    .getByRole("link", { name: copyText("albums.invite_members_of", { name: options.album }) })
     .click();
   const more = page.getByRole("button", { name: copyText("album.more_options") });
   await expect(more).toBeEnabled({ timeout: 30_000 });
@@ -153,7 +190,9 @@ test("Ada hands the album to Ben and leaves; Ben is the Admin, accepts Cy, and C
       .poll(
         async () => {
           const res = await a.context().request.get(new URL("/__state", instances[0].url).href);
-          return (await res.json()).folders.some((f) => f.id === id);
+          const state: unknown = await res.json();
+          if (!isStateBody(state)) throw new Error("/__state has no folders list");
+          return state.folders.some((folder) => folder.id === id);
         },
         { message: "the album leaves Ada's phone", timeout: 90_000, intervals: [200] },
       )
@@ -213,11 +252,11 @@ test("Ada hands the album to Ben and leaves; Ben is the Admin, accepts Cy, and C
     // phone with hers off.
     await restartPhone(b, instances[1]);
     await b.goto(benAlbumPath);
-    for (const name of PHOTOS) await expectLoaded(b, name);
+    for (const name of PHOTOS) await expectLoaded(b, { name });
 
     // Cy sees and opens Ada's photos while Ada's phone is off.
     await c.goto(cyAlbumPath);
-    for (const name of PHOTOS) await expectLoaded(c, name);
+    for (const name of PHOTOS) await expectLoaded(c, { name });
 
     // Ben, the Admin, deletes one of Ada's photos; it leaves Cy's phone too.
     await b.goto(benAlbumPath);
@@ -242,7 +281,7 @@ test("Ada hands the album to Ben and leaves; Ben is the Admin, accepts Cy, and C
     // Instances keep their state across specs; later specs find rows by name. A name never set cannot be saved empty.
     resumeAll();
     // join-flow's first-run phone is this one: it must start without an album.
-    await leaveAlbum(c, album, instances[2]);
+    await leaveAlbum(c, { album, instance: instances[2] });
     for (const [i, page] of instancePages.slice(0, 3).entries()) {
       if (before[i]) await setName(page, before[i]);
     }
@@ -300,8 +339,12 @@ for (const cyOff of [false, true]) {
       await expect
         .poll(
           async () => {
-            const res = await a.context().request.get(new URL("/__state", instances[0].url).href);
-            return (await res.json()).folders.some((f) => f.id === id);
+            const response = await a
+              .context()
+              .request.get(new URL("/__state", instances[0].url).href);
+            const state: unknown = await response.json();
+            if (!isStateBody(state)) throw new Error("/__state has no folders list");
+            return state.folders.some((folder) => folder.id === id);
           },
           { message: "the album leaves Ada's phone", timeout: 90_000, intervals: [200] },
         )
@@ -325,7 +368,7 @@ for (const cyOff of [false, true]) {
       await expect(line).toHaveCount(0);
     } finally {
       resumeAll();
-      await leaveAlbum(c, album, instances[2]);
+      await leaveAlbum(c, { album, instance: instances[2] });
       for (const [i, page] of instancePages.slice(0, 3).entries()) {
         if (beforeNames[i]) await setName(page, beforeNames[i]);
       }
@@ -377,7 +420,9 @@ test("Ada hands the album to Ben, a Viewer, from his Members row; Ben's phone is
       .poll(
         async () => {
           const res = await a.context().request.get(new URL("/__state", instances[0].url).href);
-          return (await res.json()).folders.some((f) => f.id === id);
+          const state: unknown = await res.json();
+          if (!isStateBody(state)) throw new Error("/__state has no folders list");
+          return state.folders.some((folder) => folder.id === id);
         },
         { message: "the album leaves Ada's phone", timeout: 90_000, intervals: [200] },
       )
@@ -396,43 +441,68 @@ test("Ada hands the album to Ben, a Viewer, from his Members row; Ben's phone is
   }
 });
 
+interface HoldersLineOptions {
+  step: string;
+  phone: string;
+  file: string;
+  text: string;
+}
+
 /** Opens the photo, expects its holders line to read exactly `text`, and closes it. */
-async function expectHoldersLine(page, step, phone, file, text) {
-  await page.getByRole("button", { name: copyText("gallery.view", { name: file }) }).click();
+async function expectHoldersLine(page: Page, options: HoldersLineOptions) {
+  await page
+    .getByRole("button", { name: copyText("gallery.view", { name: options.file }) })
+    .click();
   // 60 s: the full photo can take that long to arrive on a loaded runner; the wait ends when the text matches.
   await expect(
     page.locator(".justus-holders-text"),
-    `${step} · ${phone}'s phone: ${file}`,
-  ).toHaveText(text, { timeout: 60_000 });
+    `${options.step} · ${options.phone}'s phone: ${options.file}`,
+  ).toHaveText(options.text, { timeout: 60_000 });
   await closePhoto(page);
 }
 
-async function addPhoto(page, file, colour) {
+interface AddPhotoOptions {
+  file: string;
+  colour: number;
+}
+
+async function addPhoto(page: Page, options: AddPhotoOptions) {
   await page.setInputFiles("input[type=file]", {
-    name: file,
+    name: options.file,
     mimeType: "image/png",
-    buffer: pngOf(...runColour(colour)),
+    buffer: pngOf(...runColour(options.colour)),
   });
   await expect(
-    page.getByRole("button", { name: copyText("gallery.view", { name: file }) }).locator("img"),
+    page
+      .getByRole("button", { name: copyText("gallery.view", { name: options.file }) })
+      .locator("img"),
   ).toBeAttached({
     timeout: 20_000,
   });
 }
 
-async function expectMembers(page, album, step, phone, rows, inFull) {
+interface ExpectMembersOptions {
+  album: string;
+  step: string;
+  phone: string;
+  rows: number;
+  inFull: number;
+}
+
+async function expectMembers(page: Page, options: ExpectMembersOptions) {
   await page.goto("/sharing");
   await page
-    .getByRole("link", { name: copyText("albums.invite_members_of", { name: album }) })
+    .getByRole("link", { name: copyText("albums.invite_members_of", { name: options.album }) })
     .click();
   const list = page.locator("li[data-member-key]");
   // 60 s: the people list follows the handover over the hub.
-  await expect(list, `${step} · ${phone}'s phone: Members rows`).toHaveCount(rows, {
-    timeout: 60_000,
-  });
+  await expect(list, `${options.step} · ${options.phone}'s phone: Members rows`).toHaveCount(
+    options.rows,
+    { timeout: 60_000 },
+  );
   for (const row of await list.all()) {
-    await expect(row, `${step} · ${phone}'s phone: Members row`).toContainText(
-      words("members.n_in_full", { n: inFull }),
+    await expect(row, `${options.step} · ${options.phone}'s phone: Members row`).toContainText(
+      words("members.n_in_full", { n: options.inFull }),
       { timeout: 60_000 },
     );
   }
@@ -449,7 +519,9 @@ test("after Ada hands the album to Ben, every holders line and Members row on al
   const BEN = "handover-holders-ben.png";
   const BEN2 = "handover-holders-ben-2.png";
   const beforeNames = [];
-  const line = (names) => words("holders.on_and_your_phone", { names });
+  function line(names: string) {
+    return words("holders.on_and_your_phone", { names });
+  }
   try {
     await skipIntro([a, b, c]);
     for (const [i, page] of instancePages.slice(0, 3).entries())
@@ -474,11 +546,11 @@ test("after Ada hands the album to Ben, every holders line and Members row on al
     await expect(c).toHaveURL(/\/albums\/[^/]+$/, { timeout: 60_000 });
     const cyPath = new URL(c.url()).pathname;
 
-    await addPhoto(b, BEN, 95);
+    await addPhoto(b, { file: BEN, colour: 95 });
     await a.goto(adaPath);
-    await expectLoaded(a, BEN);
-    await expectLoaded(c, ADA);
-    await expectLoaded(c, BEN);
+    await expectLoaded(a, { name: BEN });
+    await expectLoaded(c, { name: ADA });
+    await expectLoaded(c, { name: BEN });
 
     await a.goto(adaPath);
     await b.goto(benPath);
@@ -486,9 +558,9 @@ test("after Ada hands the album to Ben, every holders line and Members row on al
     for (const file of [ADA, BEN]) {
       // Opening a photo gives that phone the full copy, so every line waits on the other phones' opens.
       await Promise.all([
-        expectHoldersLine(c, "before", "Cy", file, line("Ada's, Ben's")),
-        expectHoldersLine(b, "before", "Ben", file, line("Ada's, Cy's")),
-        expectHoldersLine(a, "before", "Ada", file, line("Ben's, Cy's")),
+        expectHoldersLine(c, { step: "before", phone: "Cy", file, text: line("Ada's, Ben's") }),
+        expectHoldersLine(b, { step: "before", phone: "Ben", file, text: line("Ada's, Cy's") }),
+        expectHoldersLine(a, { step: "before", phone: "Ada", file, text: line("Ben's, Cy's") }),
       ]);
     }
 
@@ -511,7 +583,9 @@ test("after Ada hands the album to Ben, every holders line and Members row on al
       .poll(
         async () => {
           const res = await a.context().request.get(new URL("/__state", instances[0].url).href);
-          return (await res.json()).folders.some((f) => f.id === id);
+          const state: unknown = await res.json();
+          if (!isStateBody(state)) throw new Error("/__state has no folders list");
+          return state.folders.some((f) => f.id === id);
         },
         { message: "the album leaves Ada's phone", timeout: 90_000, intervals: [200] },
       )
@@ -521,59 +595,67 @@ test("after Ada hands the album to Ben, every holders line and Members row on al
     for (const [page, phone] of [
       [b, "Ben"],
       [c, "Cy"],
-    ]) {
-      await expectMembers(page, album, "after, Ada on", phone, 2, 2);
+    ] as const) {
+      await expectMembers(page, { album, step: "after, Ada on", phone, rows: 2, inFull: 2 });
     }
     await b.goto(benPath);
     await c.goto(cyPath);
     for (const file of [ADA, BEN]) {
       await Promise.all([
-        expectHoldersLine(c, "after, Ada on", "Cy", file, line("Ben's")),
-        expectHoldersLine(b, "after, Ada on", "Ben", file, line("Cy's")),
+        expectHoldersLine(c, { step: "after, Ada on", phone: "Cy", file, text: line("Ben's") }),
+        expectHoldersLine(b, { step: "after, Ada on", phone: "Ben", file, text: line("Cy's") }),
       ]);
     }
 
     // Ada's phone off: Ben adds a photo and all three lines still read the same.
     await pausePhone(instances[0]);
     await b.goto(benPath);
-    await addPhoto(b, BEN2, 96);
-    await expectLoaded(c, BEN2);
+    await addPhoto(b, { file: BEN2, colour: 96 });
+    await expectLoaded(c, { name: BEN2 });
     await b.goto(benPath);
     await c.goto(cyPath);
     for (const file of [ADA, BEN, BEN2]) {
       await Promise.all([
-        expectHoldersLine(c, "after, Ada off", "Cy", file, line("Ben's")),
-        expectHoldersLine(b, "after, Ada off", "Ben", file, line("Cy's")),
+        expectHoldersLine(c, { step: "after, Ada off", phone: "Cy", file, text: line("Ben's") }),
+        expectHoldersLine(b, { step: "after, Ada off", phone: "Ben", file, text: line("Cy's") }),
       ]);
     }
     // Each phone has opened every photo by now, so the rows say all three are in full.
     for (const [page, phone] of [
       [b, "Ben"],
       [c, "Cy"],
-    ]) {
-      await expectMembers(page, album, "after, Ada off", phone, 2, 3);
+    ] as const) {
+      await expectMembers(page, { album, step: "after, Ada off", phone, rows: 2, inFull: 3 });
     }
   } finally {
     resumeAll();
-    await leaveAlbum(c, album, instances[2]);
+    await leaveAlbum(c, { album, instance: instances[2] });
     for (const [i, page] of instancePages.slice(0, 3).entries()) {
       if (beforeNames[i]) await setName(page, beforeNames[i]);
     }
   }
 });
 
-async function expectRowPhotos(page, album, step, phone, name, text) {
+interface ExpectRowPhotosOptions {
+  album: string;
+  step: string;
+  phone: string;
+  name: string;
+  text: string;
+}
+
+async function expectRowPhotos(page: Page, options: ExpectRowPhotosOptions) {
   await page.goto("/sharing");
   await page
-    .getByRole("link", { name: copyText("albums.invite_members_of", { name: album }) })
+    .getByRole("link", { name: copyText("albums.invite_members_of", { name: options.album }) })
     .click();
   const row = page
     .locator("li[data-member-key]")
-    .filter({ has: page.getByText(new RegExp(`^${name}\\b`)) });
+    .filter({ has: page.getByText(new RegExp(`^${options.name}\\b`)) });
   await expect(
     row.locator("[data-member-photos]"),
-    `${step} · ${phone}'s phone: ${name}'s row`,
-  ).toHaveText(text, { timeout: 60_000 });
+    `${options.step} · ${options.phone}'s phone: ${options.name}'s row`,
+  ).toHaveText(options.text, { timeout: 60_000 });
 }
 
 test("after Ada hands her three photos to Ben, his row says he has them in full on Ben's and Cy's phones before anyone opens one", async ({
@@ -592,8 +674,8 @@ test("after Ada hands her three photos to Ben, his row says he has them in full 
       beforeNames[i] = await setName(page, NAMES[i]);
 
     await createAlbum(a, album, FILES[0], 130);
-    await addPhoto(a, FILES[1], 131);
-    await addPhoto(a, FILES[2], 132);
+    await addPhoto(a, { file: FILES[1], colour: 131 });
+    await addPhoto(a, { file: FILES[2], colour: 132 });
     const link = await copyInviteLink(a);
     const wants = words("album.wants_to_join", { folderName: album });
 
@@ -612,7 +694,7 @@ test("after Ada hands her three photos to Ben, his row says he has them in full 
 
     // Previews only: never click View before the rows are read, opening a photo records it and hides the bug.
     for (const page of [b, c]) {
-      for (const file of FILES) await expectLoaded(page, file);
+      for (const file of FILES) await expectLoaded(page, { name: file });
     }
 
     await a.goto("/sharing");
@@ -633,28 +715,41 @@ test("after Ada hands her three photos to Ben, his row says he has them in full 
       .poll(
         async () => {
           const res = await a.context().request.get(new URL("/__state", instances[0].url).href);
-          return (await res.json()).folders.some((f) => f.id === id);
+          const state: unknown = await res.json();
+          if (!isStateBody(state)) throw new Error("/__state has no folders list");
+          return state.folders.some((f) => f.id === id);
         },
         { message: "the album leaves Ada's phone", timeout: 90_000, intervals: [200] },
       )
       .toBe(false);
 
     const full = words("members.n_in_full", { n: 3 });
-    await expectRowPhotos(b, album, "after, nobody opened", "Ben", "Ben", full);
-    await expectRowPhotos(c, album, "after, nobody opened", "Cy", "Ben", full);
+    await expectRowPhotos(b, {
+      album,
+      step: "after, nobody opened",
+      phone: "Ben",
+      name: "Ben",
+      text: full,
+    });
+    await expectRowPhotos(c, {
+      album,
+      step: "after, nobody opened",
+      phone: "Cy",
+      name: "Ben",
+      text: full,
+    });
 
     await pausePhone(instances[0]);
     await c.goto(cyPath);
-    await expectHoldersLine(
-      c,
-      "Ada off",
-      "Cy",
-      FILES[0],
-      words("holders.on_and_your_phone", { names: "Ben's" }),
-    );
+    await expectHoldersLine(c, {
+      step: "Ada off",
+      phone: "Cy",
+      file: FILES[0],
+      text: words("holders.on_and_your_phone", { names: "Ben's" }),
+    });
   } finally {
     resumeAll();
-    await leaveAlbum(c, album, instances[2]);
+    await leaveAlbum(c, { album, instance: instances[2] });
     for (const [i, page] of instancePages.slice(0, 3).entries()) {
       if (beforeNames[i]) await setName(page, beforeNames[i]);
     }
@@ -724,7 +819,9 @@ test("Ada's links sent before she hands the album on: an old link after a handov
       .poll(
         async () => {
           const res = await a.context().request.get(new URL("/__state", instances[0].url).href);
-          return (await res.json()).folders.some((f) => f.id === id);
+          const state: unknown = await res.json();
+          if (!isStateBody(state)) throw new Error("/__state has no folders list");
+          return state.folders.some((folder) => folder.id === id);
         },
         { message: "the album leaves Ada's phone", timeout: 90_000, intervals: [200] },
       )
@@ -767,22 +864,37 @@ test("Ada's links sent before she hands the album on: an old link after a handov
 
     // Cy gets in and reads Ada's photo while her phone is off.
     await expect(c).toHaveURL(/\/albums\/[^/]+$/, { timeout: 60_000 });
-    await expectLoaded(c, "old-link-ada.png");
+    await expectLoaded(c, { name: "old-link-ada.png" });
   } finally {
     resumeAll();
-    await leaveAlbum(c, album, instances[2]);
+    await leaveAlbum(c, { album, instance: instances[2] });
     for (const [i, page] of instancePages.slice(0, 3).entries()) {
       if (beforeNames[i]) await setName(page, beforeNames[i]);
     }
   }
 });
 
-async function roleIn(page, instance, path) {
-  const res = await page.context().request.get(new URL("/__state", instance.url).href);
-  return (await res.json()).folders.find((f) => f.id === path?.split("/").pop())?.role;
+interface RoleInOptions {
+  instance: HubInstance;
+  path: string | undefined;
 }
 
-async function handTo(page, instance, album, name) {
+async function roleIn(page: Page, options: RoleInOptions) {
+  const response = await page.context().request.get(new URL("/__state", options.instance.url).href);
+  const body: unknown = await response.json();
+  if (!isStateBody(body)) throw new Error(`no folder list at ${options.instance.url}/__state`);
+  const folder = body.folders.find((f) => f.id === options.path?.split("/").pop());
+  return folder && "role" in folder && typeof folder.role === "string" ? folder.role : undefined;
+}
+
+interface HandToOptions {
+  instance: HubInstance;
+  album: string;
+  name: string;
+}
+
+async function handTo(page: Page, options: HandToOptions) {
+  const { instance, album, name } = options;
   await page.goto("/sharing");
   await page
     .getByRole("link", { name: copyText("albums.invite_members_of", { name: album }) })
@@ -798,7 +910,7 @@ async function handTo(page, instance, album, name) {
     .click();
   await page.getByRole("button", { name: words("album.hand_over_confirm"), exact: true }).click();
   await expect
-    .poll(() => roleIn(page, instance, pathname), {
+    .poll(() => roleIn(page, { instance, path: pathname }), {
       message: `the album leaves ${instance.url}`,
       timeout: 90_000,
       intervals: [200],
@@ -806,7 +918,12 @@ async function handTo(page, instance, album, name) {
     .toBeUndefined();
 }
 
-async function expectFullPhoto(page, file) {
+interface ExpectFullPhotoOptions {
+  file: string;
+}
+
+async function expectFullPhoto(page: Page, options: ExpectFullPhotoOptions) {
+  const { file } = options;
   await page.getByRole("button", { name: copyText("gallery.view", { name: file }) }).click();
   // 90 s: the full photo comes from a phone that is on; it never arrives if no phone holds it.
   await expect(page.locator(".justus-holders-text")).toHaveText(/^On (.+ and )?your phone/, {
@@ -822,8 +939,8 @@ test("Summer handed on twice, Ada to Ben then Ben to Cy: with both their phones 
   test.setTimeout(360_000);
   const [a, b, c, d] = instancePages;
   const album = `Twice ${Date.now().toString(36)}`;
-  const beforeNames = [];
-  const paths = {};
+  const beforeNames: string[] = [];
+  const paths: Record<string, string> = {};
   try {
     await skipIntro([a, b, c, d]);
     for (const [i, page] of instancePages.entries()) beforeNames[i] = await setName(page, NAMES[i]);
@@ -831,11 +948,12 @@ test("Summer handed on twice, Ada to Ben then Ben to Cy: with both their phones 
     await createAlbum(a, album, "twice-ada.png", 97);
     paths.Ada = new URL(a.url()).pathname;
     const link = await copyInviteLink(a);
-    for (const [page, name] of [
+    const joiners: [Page, string][] = [
       [b, "Ben"],
       [c, "Cy"],
       [d, "Dee"],
-    ]) {
+    ];
+    for (const [page, name] of joiners) {
       await askToJoin(page, link, album);
       // 60 s: the join request travels over the hub to Ada's phone.
       await a
@@ -849,78 +967,91 @@ test("Summer handed on twice, Ada to Ben then Ben to Cy: with both their phones 
 
     // Cy and Dee only see previews here: opening a photo would fetch the full copy and hide the bug.
     await b.goto(paths.Ben);
-    await addPhoto(b, "twice-ben.png", 98);
-    for (const [page, name] of [
+    await addPhoto(b, { file: "twice-ben.png", colour: 98 });
+    const viewers: [Page, string][] = [
       [c, "Cy"],
       [d, "Dee"],
-    ]) {
+    ];
+    for (const [page, name] of viewers) {
       await page.goto(paths[name]);
-      await expectLoaded(page, "twice-ada.png");
-      await expectLoaded(page, "twice-ben.png");
+      await expectLoaded(page, { name: "twice-ada.png" });
+      await expectLoaded(page, { name: "twice-ben.png" });
     }
 
-    await handTo(a, instances[0], album, "Ben");
+    await handTo(a, { instance: instances[0], album, name: "Ben" });
     await pausePhone(instances[0]);
-    await handTo(b, instances[1], album, "Cy");
+    await handTo(b, { instance: instances[1], album, name: "Cy" });
     await pausePhone(instances[1]);
 
-    for (const [page, name] of [
+    const fullViewers: [Page, string][] = [
       [d, "Dee"],
       [c, "Cy"],
-    ]) {
+    ];
+    for (const [page, name] of fullViewers) {
       await page.goto(paths[name]);
-      await expectFullPhoto(page, "twice-ada.png");
-      await expectFullPhoto(page, "twice-ben.png");
+      await expectFullPhoto(page, { file: "twice-ada.png" });
+      await expectFullPhoto(page, { file: "twice-ben.png" });
     }
 
     await d.goto(paths.Dee);
-    await addPhoto(d, "twice-dee.png", 99);
+    await addPhoto(d, { file: "twice-dee.png", colour: 99 });
     await c.goto(paths.Cy);
-    await expectLoaded(c, "twice-dee.png");
-    await addPhoto(c, "twice-cy.png", 100);
+    await expectLoaded(c, { name: "twice-dee.png" });
+    await addPhoto(c, { file: "twice-cy.png", colour: 100 });
     await d.goto(paths.Dee);
-    await expectLoaded(d, "twice-cy.png");
+    await expectLoaded(d, { name: "twice-cy.png" });
   } finally {
     resumeAll();
     // Each step has its own try/catch: a cleanup failure must not hide the body's error.
-    const attempt = async (what, step) => {
-      try {
-        await step();
-      } catch (e) {
-        console.log(`twice cleanup, ${what}: ${String(e).split("\n")[0]}`);
-      }
-    };
-    for (const [page, instance, who] of [
+    interface AttemptOptions {
+      step: () => Promise<unknown>;
+    }
+    async function attempt(what: string, options: AttemptOptions) {
+      await options.step().catch((error: unknown) => {
+        console.log(`twice cleanup, ${what}: ${String(error).split("\n")[0]}`);
+      });
+    }
+    const leavers: [Page, HubInstance, string][] = [
       [b, instances[1], "Ben"],
       [c, instances[2], "Cy"],
       [d, instances[3], "Dee"],
-    ]) {
-      await attempt(`${who} leaves`, async () => {
-        if ((await roleIn(page, instance, paths[who])) === "member")
-          await leaveAlbum(page, album, instance);
+    ];
+    for (const [page, instance, who] of leavers) {
+      await attempt(`${who} leaves`, {
+        step: async () => {
+          if ((await roleIn(page, { instance, path: paths[who] })) === "member") {
+            await leaveAlbum(page, { album, instance });
+          }
+        },
       });
     }
-    for (const [page, instance, who] of [
+    const deleters: [Page, HubInstance, string][] = [
       [a, instances[0], "Ada"],
       [b, instances[1], "Ben"],
       [c, instances[2], "Cy"],
-    ]) {
-      await attempt(`${who} deletes`, async () => {
-        if ((await roleIn(page, instance, paths[who])) !== "creator") return;
-        await page.goto("/sharing");
-        await page
-          .getByRole("link", { name: copyText("albums.invite_members_of", { name: album }) })
-          .click();
-        await page.getByRole("button", { name: copyText("album.more_options") }).click();
-        await page.getByRole("menuitem", { name: words("album.delete_album") }).click();
-        await page.getByRole("button", { name: words("album.delete_album"), exact: true }).click();
-        await expect
-          .poll(() => roleIn(page, instance, paths[who]), { timeout: 30_000 })
-          .toBeUndefined();
+    ];
+    for (const [page, instance, who] of deleters) {
+      await attempt(`${who} deletes`, {
+        step: async () => {
+          if ((await roleIn(page, { instance, path: paths[who] })) !== "creator") return;
+          await page.goto("/sharing");
+          await page
+            .getByRole("link", { name: copyText("albums.invite_members_of", { name: album }) })
+            .click();
+          await page.getByRole("button", { name: copyText("album.more_options") }).click();
+          await page.getByRole("menuitem", { name: words("album.delete_album") }).click();
+          await page
+            .getByRole("button", { name: words("album.delete_album"), exact: true })
+            .click();
+          await expect
+            .poll(() => roleIn(page, { instance, path: paths[who] }), { timeout: 30_000 })
+            .toBeUndefined();
+        },
       });
     }
     for (const [i, page] of instancePages.entries()) {
-      if (beforeNames[i]) await attempt(`name ${i}`, () => setName(page, beforeNames[i]));
+      const name = beforeNames[i];
+      if (name) await attempt(`name ${i}`, { step: () => setName(page, name) });
     }
   }
 });
