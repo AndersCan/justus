@@ -48,15 +48,35 @@ function setup(config: object) {
     GITHUB_STEP_SUMMARY: "",
     STUB_CFG: JSON.stringify(config),
   };
-  const result = spawnSync("node", [script, "assemble", "out"], { cwd: dir, env, encoding: "utf8" });
+  const result = spawnSync("node", [script, "assemble", "out"], {
+    cwd: dir,
+    env,
+    encoding: "utf8",
+  });
   const file = join(dir, "site-previews.json");
   const written = existsSync(file) ? JSON.parse(readFileSync(file, "utf8")) : undefined;
   return { result, written };
 }
 
-const mainRun = { id: 10, event: "push", head_branch: "main", head_sha: "aaaaaaa1", created_at: "2026-11-08T00:00:10Z", head_repository: { full_name: repo } };
-const previewRun = { id: 30, event: "pull_request", head_branch: "feat", head_sha: "ccc3333cccc", created_at: "2026-11-08T00:00:30Z", head_repository: { full_name: repo } };
-const pullRequests = [{ number: 7, headRefName: "feat", headRefOid: "ccc3333cccc", isCrossRepository: false }];
+const mainRun = {
+  id: 10,
+  event: "push",
+  head_branch: "main",
+  head_sha: "aaaaaaa1",
+  created_at: "2026-11-08T00:00:10Z",
+  head_repository: { full_name: repo },
+};
+const previewRun = {
+  id: 30,
+  event: "pull_request",
+  head_branch: "feat",
+  head_sha: "ccc3333cccc",
+  created_at: "2026-11-08T00:00:30Z",
+  head_repository: { full_name: repo },
+};
+const pullRequests = [
+  { number: 7, headRefName: "feat", headRefOid: "ccc3333cccc", isCrossRepository: false },
+];
 
 test("a network error while downloading a preview is not recorded as expired", () => {
   const { written } = setup({
@@ -72,7 +92,7 @@ test("a preview whose artifact is missing is recorded as expired", () => {
   const { written } = setup({
     prs: pullRequests,
     runs: [mainRun, previewRun],
-    failures: { 30: { stderr: "" } },
+    failures: { 30: { stderr: "no artifact matches any of the names or patterns provided\n" } },
   });
   expect(written.expired).toEqual([{ number: 7, sha: "ccc3333cccc" }]);
 });
