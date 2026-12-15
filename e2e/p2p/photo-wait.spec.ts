@@ -5,7 +5,6 @@
  *
  *   pnpm test:e2e-p2p e2e/p2p/photo-wait.spec.ts
  */
-// @ts-nocheck: this spec is not yet type-checked against the typed hub fixtures
 import {
   askToJoin,
   copyInviteLink,
@@ -15,7 +14,7 @@ import {
   setName,
   skipIntro,
   words,
-} from "./steps";
+} from "./steps.ts";
 import { expect, test } from "../hub/fixtures.ts";
 import { pngOf, runColour } from "../add-photos.js";
 import { copyText } from "../copy.js";

@@ -5,8 +5,8 @@
  *
  *   pnpm test:e2e-p2p e2e/p2p/who-is-in.spec.ts
  */
-// @ts-nocheck: this spec is not yet type-checked against the typed hub fixtures
 import { copyText } from "../copy.js";
+import type { Page } from "@playwright/test";
 import { expect, test } from "../hub/fixtures.ts";
 import {
   askToJoin,
@@ -17,7 +17,19 @@ import {
   setName,
   skipIntro,
   words,
-} from "./steps";
+} from "./steps.ts";
+
+declare global {
+  interface Window {
+    __sent?: string;
+  }
+}
+
+/** The first link in the text the phone's share sheet was given, if one was shared yet. */
+async function sharedInviteLink(page: Page): Promise<string | undefined> {
+  const sent = await page.evaluate(() => window.__sent);
+  return sent?.match(/https:\/\/\S+/)?.[0];
+}
 
 test.afterEach(() => resumeAll());
 
@@ -151,8 +163,10 @@ test("Ada reads what comes next once she sends the link, and the album page says
   await skipIntro([a, b]);
   // The phone's share list: keeps what Ada sends.
   await a.addInitScript(() => {
-    navigator.share = async ({ text }) => {
-      (window as any).__sent = text;
+    navigator.share = (data) => {
+      if (!data) throw new Error("share called without data");
+      window.__sent = data.text;
+      return Promise.resolve();
     };
   });
   await removeAllFriends(a);
@@ -166,8 +180,9 @@ test("Ada reads what comes next once she sends the link, and the album page says
   await expect(next, "before the send").toHaveText(words("gallery.alone_next_step"));
   await expect(a.locator("[data-who-is-in]"), "alone").toHaveCount(0);
   await a.getByRole("button", { name: words("invite.send_invite_link"), exact: true }).click();
-  await expect.poll(() => a.evaluate(() => (window as any).__sent)).toContain("#i=");
-  const link = (await a.evaluate(() => (window as any).__sent)).match(/https:\/\/\S+/)[0];
+  await expect.poll(() => a.evaluate(() => window.__sent)).toContain("#i=");
+  const link = await sharedInviteLink(a);
+  if (!link) throw new Error("no invite link in the shared text");
   await expect(next, "after the send").toBeVisible();
   await a.reload();
   await expect(next, "after a reload").toBeVisible({ timeout: 20_000 });

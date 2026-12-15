@@ -1,5 +1,4 @@
 /** Ben joins two of Ada's albums and she saves him as a friend; removing him with "Also remove" ticked empties both Members lists of him. */
-// @ts-nocheck: this spec is not yet type-checked against the typed hub fixtures
 import { copyText } from "../copy.js";
 import type { Page } from "@playwright/test";
 import { expect, test } from "../hub/fixtures.ts";
@@ -12,7 +11,7 @@ import {
   setName,
   skipIntro,
   words,
-} from "./steps";
+} from "./steps.ts";
 
 const SUMMER = "Friend Summer";
 const WINTER = "Friend Winter";

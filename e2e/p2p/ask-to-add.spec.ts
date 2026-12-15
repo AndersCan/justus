@@ -3,7 +3,6 @@
  * Once it runs again she lets him with one tap and his photo reaches her. She stops him adding,
  * he asks again, her card returns. Run: pnpm test:e2e-p2p -g "ask to add"
  */
-// @ts-nocheck: this spec is not yet type-checked against the typed hub fixtures
 import { copyText } from "../copy.js";
 import {
   askToJoin,
@@ -14,7 +13,7 @@ import {
   setName,
   skipIntro,
   words,
-} from "./steps";
+} from "./steps.ts";
 import { expect, test } from "../hub/fixtures.ts";
 import { pngOf, runColour } from "../add-photos.js";
 
@@ -22,7 +21,7 @@ const ADA_FILE = "ask-to-add-ada.png";
 const BEN_FILE = "ask-to-add-ben.png";
 
 /** The text of a copy id filled with either name: join-flow's friend test may leave Ben's phone saved as "Sam" on Ada's phone. */
-function benOrSam(id) {
+function benOrSam(id: string) {
   const ben = words(id, { name: "Ben" });
   const sam = words(id, { name: "Sam" });
   return new RegExp(`(${ben}|${sam})`);
