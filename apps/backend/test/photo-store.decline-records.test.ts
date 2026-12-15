@@ -4,7 +4,7 @@
  * Accept gives the No back, and a re-ask marks only through the link it was declined
  * on.
  */
-import { createFakeHub, type FakeHub } from "./fakes/fake-world.ts";
+import { albumKeyFor, createFakeHub, type FakeHub } from "./fakes/fake-world.ts";
 import { describe, it, expect } from "vite-plus/test";
 import { type FakeStoreDeps, fakeStoreDeps, peerPhone } from "./fakes/fake-store-deps.ts";
 import type { Files } from "../src/ports/files.ts";
@@ -59,15 +59,19 @@ async function scenario(
 }
 type Scenario = Awaited<ReturnType<typeof scenario>>;
 
-async function openDrive(on: { deps: FakeStoreDeps }, key: string): Promise<Drive> {
-  const [err, drive] = await on.deps.drives.open(key, { timeoutMs: 1_000 });
+async function openDrive(
+  on: { deps: FakeStoreDeps },
+  key: string,
+  albumKey?: Uint8Array,
+): Promise<Drive> {
+  const [err, drive] = await on.deps.drives.open(key, { timeoutMs: 1_000, albumKey });
   if (err || !drive) throw err ?? new Error("drive did not open");
   return drive;
 }
 
 async function albumDriveOf(s: Scenario): Promise<Drive> {
   const folder = (await s.admin.store.folders()).folders.find((f) => f.id === s.folderId)!;
-  return openDrive(s.admin, folder.driveKey);
+  return openDrive(s.admin, folder.driveKey, albumKeyFor(s.hub, folder.driveKey));
 }
 
 async function connect(s: Scenario) {

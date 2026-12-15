@@ -3,11 +3,16 @@ import { describe, it, expect } from "vite-plus/test";
 import { join } from "node:path";
 import { createPhotoStore } from "../src/photo-store.ts";
 import type { Drive } from "../src/ports/drive-store.ts";
-import { createFakeHub, addFakeNode, setFakeNodeConnected } from "./fakes/fake-world.ts";
+import {
+  albumKeyFor,
+  createFakeHub,
+  addFakeNode,
+  setFakeNodeConnected,
+} from "./fakes/fake-world.ts";
 import {
   FakeLoopbackServer,
   fakeStoreDeps,
-  joinAsMember,
+  joinThroughAsk,
   restarted,
 } from "./fakes/fake-store-deps.ts";
 
@@ -25,6 +30,10 @@ function phone(hub: ReturnType<typeof createFakeHub>, deviceName: string) {
 }
 
 type P = ReturnType<typeof phone>;
+/** The share key the Admin shows now; a Remove changes it. */
+const shareKeyNow = async (store: P["store"], folderId: string) =>
+  (await store.folders()).folders.find((f) => f.id === folderId)!.shareKey;
+
 /** Seat by person: "admin" or the joiner's drive key. */
 const seats = async (p: P) =>
   Object.fromEntries(
@@ -50,7 +59,7 @@ async function album() {
     ["ben", ben],
     ["vera", vera],
   ] as const) {
-    keys[name] = await joinAsMember(admin.store, folderId, p.store, shareKey);
+    keys[name] = await joinThroughAsk(admin.store, folderId, p.store, shareKey);
   }
   // Names reach the Admin's phone with each person's device record.
   await until(async () => {
@@ -92,7 +101,7 @@ describe("colour seats", () => {
     expect((await seats(s.admin))[s.keys.ben]).toBe(2);
     const dee = phone(s.hub, "Dee");
     await dee.store.ready();
-    const deeKey = await joinAsMember(s.admin.store, s.folderId, dee.store, s.shareKey);
+    const deeKey = await joinThroughAsk(s.admin.store, s.folderId, dee.store, s.shareKey);
     expect((await seats(s.admin))[deeKey]).toBe(4);
     await dee.store.close();
     await s.close();
@@ -103,7 +112,7 @@ describe("colour seats", () => {
     expect((await s.admin.store.makeViewer(s.folderId, s.keys.ben))[0]).toBeNull();
     const dee = phone(s.hub, "Dee");
     await dee.store.ready();
-    const deeKey = await joinAsMember(s.admin.store, s.folderId, dee.store, s.shareKey);
+    const deeKey = await joinThroughAsk(s.admin.store, s.folderId, dee.store, s.shareKey);
     expect((await seats(s.admin))[deeKey]).toBe(4);
     await dee.store.close();
     await s.close();
@@ -118,7 +127,7 @@ describe("colour seats", () => {
     );
     const dee = phone(s.hub, "Dee");
     await dee.store.ready();
-    const deeKey = await joinAsMember(s.admin.store, s.folderId, dee.store, s.shareKey);
+    const deeKey = await joinThroughAsk(s.admin.store, s.folderId, dee.store, s.shareKey);
     expect(await seats(s.admin)).toEqual({
       admin: 0,
       [s.keys.nils]: 1,
@@ -133,7 +142,10 @@ describe("colour seats", () => {
     const s = await album();
     expect((await s.admin.store.makeViewer(s.folderId, s.keys.ben))[0]).toBeNull();
     const folder = (await s.admin.store.folders()).folders.find((f) => f.id === s.folderId)!;
-    let [, drive] = await s.admin.deps.drives.open(folder.driveKey, { timeoutMs: 1_000 });
+    let [, drive] = await s.admin.deps.drives.open(folder.driveKey, {
+      timeoutMs: 1_000,
+      albumKey: albumKeyFor(s.hub, folder.driveKey),
+    });
     const read = async (path: string) =>
       JSON.parse(Buffer.from((await drive!.readSmall(path, 1 << 20))!).toString());
     const viewers = await read("/viewers.json");
@@ -146,7 +158,10 @@ describe("colour seats", () => {
     deps2.onChanged = (e: unknown) => void pushed.push(e);
     const again = createPhotoStore(deps2);
     await again.ready();
-    [, drive] = await deps2.drives.open(folder.driveKey, { timeoutMs: 1_000 });
+    [, drive] = await deps2.drives.open(folder.driveKey, {
+      timeoutMs: 1_000,
+      albumKey: albumKeyFor(s.hub, folder.driveKey),
+    });
     await until(async () => (await read("/viewers.json")).viewers[s.keys.ben].color === 2);
     expect((await read("/viewers.json")).viewers[s.keys.ben].color).toBe(2);
     await sleep(300);
@@ -193,7 +208,10 @@ describe("colour seats", () => {
   it("fills seats once for an album from before seats, and writes nothing the second time", async () => {
     const s = await album();
     const folder = (await s.admin.store.folders()).folders.find((f) => f.id === s.folderId)!;
-    const [, drive] = await s.admin.deps.drives.open(folder.driveKey, { timeoutMs: 1_000 });
+    const [, drive] = await s.admin.deps.drives.open(folder.driveKey, {
+      timeoutMs: 1_000,
+      albumKey: albumKeyFor(s.hub, folder.driveKey),
+    });
     const read = async (d: Drive) =>
       JSON.parse(Buffer.from((await d.readSmall("/members.json", 1 << 20))!).toString());
     const members = await read(drive!);
@@ -213,7 +231,10 @@ describe("colour seats", () => {
     const deps2 = restarted(s.admin.deps);
     const again = createPhotoStore(deps2);
     await again.ready();
-    const [, drive2] = await deps2.drives.open(folder.driveKey, { timeoutMs: 1_000 });
+    const [, drive2] = await deps2.drives.open(folder.driveKey, {
+      timeoutMs: 1_000,
+      albumKey: albumKeyFor(s.hub, folder.driveKey),
+    });
     await until(async () => (await read(drive2!)).members[s.keys.vera].color === 3);
     const filled = await read(drive2!);
     expect(
@@ -238,12 +259,13 @@ describe("colour seats", () => {
       return drive;
     };
     const realOpen = deps3.drives.open.bind(deps3.drives);
-    deps3.drives.open = async (key: string, opts: { timeoutMs: number }) => {
-      const [openErr, drive] = await realOpen(key, opts);
+    deps3.drives.open = async (...args: Parameters<typeof realOpen>) => {
+      const [openErr, drive] = await realOpen(...args);
       return openErr ? [openErr, null] : [null, watch(drive)];
     };
     const realOwn = deps3.drives.openOwn.bind(deps3.drives);
-    deps3.drives.openOwn = async (namespace?: string) => watch(await realOwn(namespace));
+    deps3.drives.openOwn = async (...args: Parameters<typeof realOwn>) =>
+      watch(await realOwn(...args));
     const third = createPhotoStore(deps3);
     await third.ready();
     await sleep(300);
@@ -258,18 +280,25 @@ describe("colour seats", () => {
 
 const identityOf = (p: P) => (p.store.debugState() as { identityDrive: string }).identityDrive;
 
-/** Their phone asks through the new invite code, then restarts, as after a Remove. */
-async function follow(s: Awaited<ReturnType<typeof album>>, who: P) {
+/**
+ * After a Remove the Admin offers the moved album to each person, and their phone
+ * follows on its own (asks with the new invite code and joins once accepted). Wait
+ * for that phone to hold the album under the Admin's new share key as a member.
+ */
+async function follow(
+  s: Awaited<ReturnType<typeof album>>,
+  who: P,
+  role: "member" | "reader" = "member",
+) {
   const folder = (await s.admin.store.folders()).folders.find((f) => f.id === s.folderId)!;
-  const asked = await who.store.ask({
-    code: folder.invite!.code,
-    owner: identityOf(s.admin),
-  });
-  expect(asked[0]).toBeNull();
-  await who.store.close();
-  const again = createPhotoStore(restarted(who.deps));
-  await again.ready();
-  return again;
+  async function held() {
+    return (await who.store.folders()).folders.some(
+      (f) => f.shareKey === folder.shareKey && f.role === role,
+    );
+  }
+  await until(held, 10_000);
+  expect(await held()).toBe(true);
+  return who.store;
 }
 
 function savedRecord(scene: Awaited<ReturnType<typeof album>>) {
@@ -315,7 +344,12 @@ describe("colour seats through a Remove", () => {
     expect(savedRecord(s).moving[nilsId].color).toBe(1);
     const dee = phone(s.hub, "Dee");
     await dee.store.ready();
-    const deeKey = await joinAsMember(s.admin.store, s.folderId, dee.store, s.shareKey);
+    const deeKey = await joinThroughAsk(
+      s.admin.store,
+      s.folderId,
+      dee.store,
+      await shareKeyNow(s.admin.store, s.folderId),
+    );
     expect((await seats(s.admin))[deeKey]).toBe(2);
     await dee.store.close();
     await s.close();
@@ -368,7 +402,7 @@ describe("colour seats through a Remove", () => {
     expect((await s.admin.store.makeViewer(s.folderId, s.keys.vera))[0]).toBeNull();
     await s.admin.store.removeMember(s.folderId, s.keys.ben);
     expect(savedRecord(s).moving[veraId]).toMatchObject({ role: "reader", color: 3 });
-    const again = await follow(s, s.vera);
+    const again = await follow(s, s.vera, "reader");
     await until(() => !savedRecord(s).moving?.[veraId]);
     const veraNow = (await s.admin.store.status()).members.find(
       (m: { name: string }) => m.name === "Vera",
@@ -417,8 +451,8 @@ describe("colour seats of someone not known at the Remove", () => {
     const created = await admin.store.createFolder("Trip");
     const folderId = created[1]!.folder.id;
     const shareKey = created[1]!.folder.shareKey;
-    const nilsKey = await joinAsMember(admin.store, folderId, nils.store, shareKey);
-    const benKey = await joinAsMember(admin.store, folderId, ben.store, shareKey);
+    const nilsKey = await joinThroughAsk(admin.store, folderId, nils.store, shareKey);
+    const benKey = await joinThroughAsk(admin.store, folderId, ben.store, shareKey);
     await until(async () => (await admin.store.status()).members.length === 3);
     await admin.store.removeMember(folderId, benKey);
     function record() {
@@ -447,20 +481,26 @@ describe("colour seats of someone not known at the Remove", () => {
     // A newcomer is kept away from the waiting person's seat.
     const dee = phone(hub, "Dee");
     await dee.store.ready();
-    const deeKey = await joinAsMember(admin2, folderId, dee.store, shareKey);
+    const deeKey = await joinThroughAsk(
+      admin2,
+      folderId,
+      dee.store,
+      await shareKeyNow(admin2, folderId),
+    );
     expect(
       ((await admin2.status()).members as { key: string; color?: number }[]).find(
         (m) => m.key === deeKey,
       )?.color,
     ).toBe(2);
     await dee.store.close();
-    blocked = false;
+    // Away: Nils's phone is closed and off the network, so it cannot follow the move before the check.
+    await nils.store.close();
     setFakeNodeConnected({ hub, node: nils.node, connected: false });
-    await sleep(50);
-    setFakeNodeConnected({ hub, node: nils.node, connected: true });
+    blocked = false;
     await until(() => record().moving?.[target] !== undefined, 6_000);
     expect(record().moving[target].color).toBe(1);
-    for (const p of [nils, ben]) await p.store.close();
+    setFakeNodeConnected({ hub, node: nils.node, connected: true });
+    await ben.store.close();
     await admin2.close();
   }, 20_000);
 });
