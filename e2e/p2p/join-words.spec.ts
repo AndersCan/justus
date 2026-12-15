@@ -4,7 +4,6 @@
  *
  *   pnpm test:e2e-p2p -g "reads Ada's name while waiting"
  */
-// @ts-nocheck: this spec is not yet type-checked against the typed hub fixtures
 import { expect, test } from "../hub/fixtures.ts";
 import {
   askToJoin,
@@ -15,7 +14,7 @@ import {
   setName,
   skipIntro,
   words,
-} from "./steps";
+} from "./steps.ts";
 
 test("B reads Ada's name while waiting, and Ada reads how to check B's three words", async ({
   instancePages,

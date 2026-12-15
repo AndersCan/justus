@@ -4,10 +4,9 @@
  *
  *   pnpm test:e2e-p2p -g "Ada archives Summer"
  */
-// @ts-nocheck: this spec is not yet type-checked against the typed hub fixtures
 import { copyText } from "../copy.js";
 import { expect, test } from "../hub/fixtures.ts";
-import { askToJoin, copyInviteLink, createAlbum, skipIntro, words } from "./steps";
+import { askToJoin, copyInviteLink, createAlbum, skipIntro, words } from "./steps.ts";
 
 const ALBUM = "Summer";
 
