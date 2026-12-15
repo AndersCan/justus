@@ -2,8 +2,9 @@
  * Two real bare instances: Ben's phone is off when Ada deletes the album, and her record lists him until his phone drops it.
  * A second test checks the Delete sheet right after Ben's connection closes.
  */
-// @ts-nocheck: this spec is not yet type-checked against the typed hub fixtures
+import type { Page } from "@playwright/test";
 import { expect, test } from "../hub/fixtures.ts";
+import type { HubInstance } from "../hub/registry-reader.ts";
 import {
   askToJoin,
   copyInviteLink,
@@ -14,20 +15,58 @@ import {
   setName,
   skipIntro,
   words,
-} from "./steps";
+} from "./steps.ts";
 
 const ALBUM = "Drop Lake";
 
 test.afterEach(() => resumeAll());
 
-async function stateOf(page, instance) {
-  const res = await page.context().request.get(new URL("/__state", instance.url).href);
-  return res.json();
+interface HubFolder {
+  id: string;
+  shareKey: string;
+  selfDrive: { key: string };
+}
+
+interface HubGone {
+  shareKey: string;
+  kind: string;
+  toDrop?: string[];
+}
+
+interface HubState {
+  swarmKey?: string;
+  folders: HubFolder[];
+  gone: HubGone[];
+  connections: { noiseKey?: string }[];
+}
+
+function isHubState(value: unknown): value is HubState {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    "swarmKey" in value &&
+    (value.swarmKey === null || typeof value.swarmKey === "string") &&
+    "folders" in value &&
+    Array.isArray(value.folders) &&
+    "gone" in value &&
+    Array.isArray(value.gone) &&
+    "connections" in value &&
+    Array.isArray(value.connections)
+  );
+}
+
+async function stateOf(page: Page, instance: HubInstance): Promise<HubState> {
+  const response = await page.context().request.get(new URL("/__state", instance.url).href);
+  const body: unknown = await response.json();
+  if (!isHubState(body)) {
+    throw new Error(`${instance.id} /__state has no swarm, folders, gone or connections`);
+  }
+  return body;
 }
 
 interface BenJoins {
-  a: unknown;
-  b: unknown;
+  a: Page;
+  b: Page;
   album: string;
   file: string;
   colour: number;
@@ -70,7 +109,7 @@ async function benJoins(options: BenJoins) {
 }
 
 // Opens Ada's Delete sheet, reads its text, then keeps the album.
-async function deleteSheetText(a) {
+async function deleteSheetText(a: Page) {
   await a.getByRole("button", { name: words("album.more_options") }).click();
   await a.getByRole("menuitem", { name: words("album.delete_album") }).click();
   const text = await a.locator('wa-dialog[open] [id^="confirm-detail"]').innerText();
@@ -101,10 +140,12 @@ test.fixme("Ben's phone is off when Ada deletes the album: her record lists Ben,
 }) => {
   test.setTimeout(600_000);
   const [a, b] = instancePages;
+  if (!a || !b) throw new Error("two instance pages are needed");
   const { benPresence } = await benJoins({ a, b, album: ALBUM, file: "drop-lake.png", colour: 93 });
 
   const benFolderId = new URL(b.url()).pathname.split("/").filter(Boolean)[1];
   const benFolder = (await stateOf(b, instances[1])).folders.find((f) => f.id === benFolderId);
+  if (!benFolder) throw new Error("Ben's folder is not in his state");
   const benKey = benFolder.selfDrive.key;
   const shareKey = benFolder.shareKey;
   const goneOnAda = async () =>
@@ -129,7 +170,9 @@ test.fixme("Ben's phone is off when Ada deletes the album: her record lists Ben,
         timeout: 60_000,
       })
       .toEqual([benKey]);
-    expect((await goneOnAda()).kind).toBe("deletedForEveryone");
+    const goneBefore = await goneOnAda();
+    if (!goneBefore) throw new Error("Ada's record has no entry for the album");
+    expect(goneBefore.kind).toBe("deletedForEveryone");
     await expect(stillToDrop, "Ben off · Ada's Albums: Ben's phone still has it").toBeVisible();
   } finally {
     resumeBen();
@@ -154,7 +197,9 @@ test.fixme("Ben's phone is off when Ada deletes the album: her record lists Ben,
       timeout: 120_000,
     })
     .toBeUndefined();
-  expect((await goneOnAda()).kind).toBe("deletedForEveryone");
+  const goneAfter = await goneOnAda();
+  if (!goneAfter) throw new Error("Ada's record has no entry for the album");
+  expect(goneAfter.kind).toBe("deletedForEveryone");
 });
 
 test("Ben's phone just closed: Ada's Delete sheet says he loses the album the next time his phone connects", async ({
@@ -163,6 +208,7 @@ test("Ben's phone just closed: Ada's Delete sheet says he loses the album the ne
 }) => {
   test.setTimeout(300_000);
   const [a, b] = instancePages;
+  if (!a || !b) throw new Error("two instance pages are needed");
   await benJoins({ a, b, album: "Shut Pond", file: "shut-pond.png", colour: 95 });
   const benSwarm = (await stateOf(b, instances[1])).swarmKey;
   expect(await deleteSheetText(a)).toEqual(

@@ -3,20 +3,34 @@
  * order, and Ben's album says they are new. The second test: Ben's photo holds still as 60 land.
  *   pnpm test:e2e-p2p e2e/p2p/batch-order.spec.ts
  */
-// @ts-nocheck: this spec is not yet type-checked against the typed hub fixtures
+import type { Page } from "@playwright/test";
 import { copyText } from "../copy.js";
 import { expect, test } from "../hub/fixtures.ts";
 import { pngOf, runColour } from "../add-photos.js";
-import { askToJoin, copyInviteLink, createAlbum, setName, skipIntro, words } from "./steps";
+import { askToJoin, copyInviteLink, createAlbum, setName, skipIntro, words } from "./steps.ts";
+
+declare global {
+  interface Window {
+    __drift: number[];
+    __stop: boolean;
+    __observer: MutationObserver;
+  }
+}
 
 const ALBUM = "Batch order trip";
 const PICKED = [1, 2, 3, 4, 5, 6].map((n) => `order-${n}.png`);
+
+function twoPages(pages: Page[]): [Page, Page] {
+  const [a, b] = pages;
+  if (!a || !b) throw new Error("two instance pages are needed");
+  return [a, b];
+}
 
 test("a batch lands in the order picked on both phones, Ada is told, Ben's album says who added them", async ({
   instancePages,
 }) => {
   test.setTimeout(240_000);
-  const [a, b] = instancePages;
+  const [a, b] = twoPages(instancePages);
   await skipIntro([a, b]);
   await setName(a, "Ada");
   await setName(b, "Ben");
@@ -59,10 +73,11 @@ test("a batch lands in the order picked on both phones, Ada is told, Ben's album
   const expected = [...PICKED, "order-first.png"].map((name) =>
     copyText("gallery.view", { name: name }),
   );
-  for (const [who, page] of [
+  const phones: [string, Page][] = [
     ["Ada", a],
     ["Ben", b],
-  ]) {
+  ];
+  for (const [who, page] of phones) {
     await expect
       .poll(
         () =>
@@ -98,7 +113,7 @@ function pngs(options: PngBatch) {
 }
 
 interface Sampling {
-  page: unknown;
+  page: Page;
   label?: string;
 }
 
@@ -112,6 +127,7 @@ function startSampling(options: Sampling) {
       return box.top >= 0 && box.bottom <= window.innerHeight;
     });
     const held = name ? tiles.find((tile) => tile.getAttribute("aria-label") === name) : whole;
+    if (!held) throw new Error("no photo tile to sample");
     const key = held.getAttribute("data-photo-tile");
     function top() {
       return [...document.querySelectorAll("[data-photo-tile]")]
@@ -119,10 +135,12 @@ function startSampling(options: Sampling) {
         ?.getBoundingClientRect().top;
     }
     const start = top();
+    if (start === undefined) throw new Error("the sampled tile left the page");
+    const origin: number = start;
     window.__drift = [];
     window.__stop = false;
     function sample() {
-      window.__drift.push((top() ?? start) - start);
+      window.__drift.push((top() ?? origin) - origin);
     }
     window.__observer = new MutationObserver(() => queueMicrotask(sample));
     window.__observer.observe(document.body, {
@@ -139,7 +157,7 @@ function startSampling(options: Sampling) {
   }, label);
 }
 
-function stopSampling(page) {
+function stopSampling(page: Page) {
   return page.evaluate(() => {
     window.__stop = true;
     // An observer left running would feed this tile's drift into the next sampling.
@@ -152,7 +170,7 @@ test("Ben's album holds still while Ada adds 60 photos, scrolled down and with a
   instancePages,
 }) => {
   test.setTimeout(360_000);
-  const [a, b] = instancePages;
+  const [a, b] = twoPages(instancePages);
   await skipIntro([a, b]);
   await setName(a, "Ada");
   await setName(b, "Ben");
@@ -177,15 +195,21 @@ test("Ben's album holds still while Ada adds 60 photos, scrolled down and with a
   await b.addStyleTag({ content: "*, html, body { overflow-anchor: none !important; }" });
 
   function askTop() {
-    return b.evaluate(
-      () => document.querySelector("[data-ask-to-add]").getBoundingClientRect().top + scrollY,
-    );
+    return b.evaluate(() => {
+      const ask = document.querySelector("[data-ask-to-add]");
+      if (!ask) throw new Error("no ask-to-add button");
+      return ask.getBoundingClientRect().top + scrollY;
+    });
   }
   await expect(b.locator("[data-ask-to-add]")).toBeVisible({ timeout: 30_000 });
   // The status block is sticky per album: it may already show from the first 8 photos.
   const askAtStart = await askTop();
 
-  await b.evaluate(() => scrollTo(0, document.scrollingElement.scrollHeight));
+  await b.evaluate(() => {
+    const scroller = document.scrollingElement;
+    if (!scroller) throw new Error("no scrolling element");
+    scrollTo(0, scroller.scrollHeight);
+  });
   await b.waitForTimeout(300);
   await startSampling({ page: b });
   await a.setInputFiles("input[type=file]", pngs({ prefix: "held", count: 60, colour: 130 }));
@@ -203,15 +227,17 @@ test("Ben's album holds still while Ada adds 60 photos, scrolled down and with a
   await b.waitForTimeout(300);
   await b
     .getByRole("button", { name: copyText("gallery.view", { name: "held-1.png" }) })
-    .evaluate((tile) => tile.click());
+    .evaluate((tile) => {
+      if (!("click" in tile)) throw new Error("the photo tile cannot be clicked");
+      tile.click();
+    });
   await expect(b.locator("[data-lightbox]")).toBeVisible();
   await startSampling({ page: b, label: copyText("gallery.view", { name: "held-1.png" }) });
-  const before = await b.evaluate(
-    () =>
-      document
-        .querySelector('[data-photo-tile][aria-label="View held-1.png"]')
-        .getBoundingClientRect().top,
-  );
+  const before = await b.evaluate(() => {
+    const tile = document.querySelector('[data-photo-tile][aria-label="View held-1.png"]');
+    if (!tile) throw new Error("no held-1.png tile");
+    return tile.getBoundingClientRect().top;
+  });
   await a.setInputFiles("input[type=file]", pngs({ prefix: "open", count: 60, colour: 190 }));
   await expect(b.locator("[data-photo-tile]")).toHaveCount(128, { timeout: 120_000 });
   await expect(b.locator("[data-photo-wait]")).toHaveCount(0, { timeout: 120_000 });
@@ -223,12 +249,11 @@ test("Ben's album holds still while Ada adds 60 photos, scrolled down and with a
   await b.keyboard.press("Escape");
   await expect(b.locator("[data-lightbox]")).toHaveCount(0);
   await b.waitForTimeout(600);
-  const after = await b.evaluate(() => ({
-    top: document
-      .querySelector('[data-photo-tile][aria-label="View held-1.png"]')
-      .getBoundingClientRect().top,
-    scrollY: window.scrollY,
-  }));
+  const after = await b.evaluate(() => {
+    const tile = document.querySelector('[data-photo-tile][aria-label="View held-1.png"]');
+    if (!tile) throw new Error("no held-1.png tile");
+    return { top: tile.getBoundingClientRect().top, scrollY: window.scrollY };
+  });
   expect(Math.abs(after.top - before)).toBeLessThanOrEqual(2);
   expect(after.scrollY).toBeGreaterThan(0);
 });
