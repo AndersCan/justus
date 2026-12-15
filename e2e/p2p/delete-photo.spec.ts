@@ -16,12 +16,12 @@
  *
  *   pnpm test:e2e-p2p e2e/p2p/delete-photo.spec.ts -g "while Ada's phone is off"
  */
-// @ts-nocheck: this spec is not yet type-checked against the typed hub fixtures
 import { copyText } from "../copy.js";
 import type { Page } from "@playwright/test";
 import { expect, test } from "../hub/fixtures.ts";
 import { pngOf, runColour } from "../add-photos.js";
-import { spokenSheet } from "../spoken";
+import { spokenSheet } from "../spoken.ts";
+import type { HubInstance } from "../hub/registry-reader.ts";
 import {
   askToJoin,
   copyInviteLink,
@@ -31,7 +31,7 @@ import {
   setName,
   skipIntro,
   words,
-} from "./steps";
+} from "./steps.ts";
 import { readdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
 
@@ -77,43 +77,83 @@ const PREVIEW_SENTENCE = copyText("full_photo.names_preview", { list: LIST });
  * /__state and /__logs.
  */
 // Photo ids in one album's photo cache on an instance (spool names are base64url "driveKey:id:ext").
-async function stateOf(page, instance) {
-  const res = await page.context().request.get(new URL("/__state", instance.url).href);
-  return res.json();
+declare global {
+  interface Window {
+    __toasts?: string[];
+  }
 }
 
-function spoolIds(storageDir, folderId) {
-  let names = [];
+/** The parts of the `/__state` snapshot this spec reads. */
+interface StateFolder {
+  id: string;
+  shareKey?: string;
+  selfDrive?: { key: string };
+  stillToDrop?: Record<string, string[]>;
+}
+
+interface StateSnapshot {
+  folders: StateFolder[];
+}
+
+function isStateSnapshot(value: unknown): value is StateSnapshot {
+  const isRecord = typeof value === "object" && value !== null;
+  if (!isRecord || !("folders" in value)) return false;
+  const { folders } = value;
+  if (!Array.isArray(folders)) return false;
+  return folders.every(
+    (folder: unknown) =>
+      typeof folder === "object" &&
+      folder !== null &&
+      "id" in folder &&
+      typeof folder.id === "string",
+  );
+}
+
+async function stateOf(page: Page, instance: HubInstance): Promise<StateSnapshot> {
+  const res = await page.context().request.get(new URL("/__state", instance.url).href);
+  const body: unknown = await res.json();
+  if (!isStateSnapshot(body)) throw new Error(`/__state of ${instance.url} has no folders`);
+  return body;
+}
+
+interface SpoolIdsOptions {
+  folderId: string;
+}
+
+function spoolIds(storageDir: string, options: SpoolIdsOptions): string[] {
+  let names: string[] = [];
   try {
-    names = readdirSync(join(storageDir, "cache", "photos", folderId));
+    names = readdirSync(join(storageDir, "cache", "photos", options.folderId));
   } catch {
     return [];
   }
-  const ids = new Set();
+  const ids = new Set<string>();
   for (const name of names) {
     const token = name.split(".")[0] ?? "";
     const raw = Buffer.from(token.replace(/-/g, "+").replace(/_/g, "/"), "base64").toString("utf8");
     const parts = raw.split(":");
-    if (parts.length >= 3) ids.add(parts[1]);
+    const id = parts[1];
+    if (parts.length >= 3 && id !== undefined) ids.add(id);
   }
   return [...ids].sort((x, y) => x.localeCompare(y));
 }
 
 // Every toast a page shows, each counted once.
-async function recordToasts(page) {
+async function recordToasts(page: Page): Promise<() => Promise<string[]>> {
   await page.evaluate(() => {
-    window.__toasts = window.__toasts ?? [];
-    const seen = new Set();
+    const toasts = window.__toasts ?? [];
+    window.__toasts = toasts;
+    const seen = new Set<string | undefined>();
     new MutationObserver((records) => {
       for (const r of records) {
         for (const n of r.addedNodes) {
           if (!(n instanceof Element)) continue;
           const found = n.matches(".justus-toast") ? [n] : [...n.querySelectorAll(".justus-toast")];
           for (const t of found) {
-            const key = t.getAttribute("data-motion-key");
+            const key = t.getAttribute("data-motion-key") ?? undefined;
             if (seen.has(key)) continue;
             seen.add(key);
-            window.__toasts.push(t.textContent?.trim() ?? "");
+            toasts.push(t.textContent?.trim() ?? "");
           }
         }
       }
@@ -123,8 +163,12 @@ async function recordToasts(page) {
 }
 
 // Each row of the open who-has-this-photo sheet: its name and its badge's colour ("outline" when it has none).
-async function sheetRows(page, name) {
-  await page.getByRole("button", { name: words("gallery.view", { name }) }).click();
+interface SheetRowsOptions {
+  name: string;
+}
+
+async function sheetRows(page: Page, options: SheetRowsOptions) {
+  await page.getByRole("button", { name: words("gallery.view", { name: options.name }) }).click();
   await page.locator("[data-holders-row]").click();
   const sheet = page.getByRole("dialog", { name: words("photo_holders.who_has_this_photo") });
   const rows = await sheet
@@ -153,7 +197,9 @@ async function expectBenLine(a: Page, text: string | RegExp) {
   await expect(line).toContainText(text, { timeout: 60_000 });
   expect(
     await line.evaluate(
-      (el) => el.offsetHeight < 1.5 * parseFloat(getComputedStyle(el).lineHeight),
+      (el) =>
+        el instanceof HTMLElement &&
+        el.offsetHeight < 1.5 * parseFloat(getComputedStyle(el).lineHeight),
     ),
   ).toBe(true);
   await a
@@ -192,10 +238,11 @@ test("a member deletes only their own photo, the Admin's delete closes Ben's ope
     timeout: 60_000,
   });
 
-  for (const [file, colour] of [
+  const benUploads: [string, number][] = [
     [BEN, 43],
     [BEN2, 47],
-  ]) {
+  ];
+  for (const [file, colour] of benUploads) {
     await b.setInputFiles("input[type=file]", {
       name: file,
       mimeType: "image/png",
@@ -236,7 +283,7 @@ test("a member deletes only their own photo, the Admin's delete closes Ben's ope
   const aToasts = await recordToasts(a);
   const bToasts = await recordToasts(b);
   const benFolder = new URL(b.url()).pathname.split("/").filter(Boolean)[1];
-  const benIdsBefore = spoolIds(instances[1].storageDir, benFolder);
+  const benIdsBefore = spoolIds(instances[1].storageDir, { folderId: benFolder });
   expect(benIdsBefore.length).toBeGreaterThan(0);
 
   // The Admin deletes Ana's photo: Ben's open view closes by itself.
@@ -277,7 +324,9 @@ test("a member deletes only their own photo, the Admin's delete closes Ben's ope
     .toHaveLength(1);
   // Ben's photo cache has one photo fewer: the note's "removed from your phone" holds.
   await expect
-    .poll(() => spoolIds(instances[1].storageDir, benFolder).length, { timeout: 60_000 })
+    .poll(() => spoolIds(instances[1].storageDir, { folderId: benFolder }).length, {
+      timeout: 60_000,
+    })
     .toBe(benIdsBefore.length - 1);
 
   // Ana's phone shows Ben's photo as a preview only once its thumbnail has loaded.
@@ -375,8 +424,12 @@ test("a photo the Admin deletes while Ben's phone is off leaves his phone when i
   const AWAY_ALBUM = "Away trip";
   const KEEP = "away-keep.png";
   const GONE = "away-gone.png";
-  const view = (name) => a.getByRole("button", { name: words("gallery.view", { name }) });
-  const viewB = (name) => b.getByRole("button", { name: words("gallery.view", { name }) });
+  function view(name: string) {
+    return a.getByRole("button", { name: words("gallery.view", { name }) });
+  }
+  function viewB(name: string) {
+    return b.getByRole("button", { name: words("gallery.view", { name }) });
+  }
   const stillLine = a.locator('[data-copy-id="gallery.still_to_drop"]');
   const stillWords = words("gallery.still_to_drop", { list: "Ben's", n: 1, photos: 1 });
 
@@ -398,7 +451,7 @@ test("a photo the Admin deletes while Ben's phone is off leaves his phone when i
   const benFolder = new URL(b.url()).pathname.split("/").filter(Boolean)[1];
 
   // Ben opens each photo so his phone holds the full copy.
-  async function benOpens(name) {
+  async function benOpens(name: string) {
     await viewB(name).click();
     // 60 s: the full photo can take that long to arrive on a loaded runner.
     await expect(b.locator(".justus-holders-text"), `Ben opens ${name}`).toHaveText(
@@ -409,7 +462,7 @@ test("a photo the Admin deletes while Ben's phone is off leaves his phone when i
     await expect(b.locator(".justus-holders-text")).toHaveCount(0);
   }
   await benOpens(KEEP);
-  const keepIds = spoolIds(instances[1].storageDir, benFolder);
+  const keepIds = spoolIds(instances[1].storageDir, { folderId: benFolder });
   expect(keepIds, "Ben's phone holds the kept photo").toHaveLength(1);
 
   await a.setInputFiles("input[type=file]", {
@@ -421,7 +474,7 @@ test("a photo the Admin deletes while Ben's phone is off leaves his phone when i
   await expect(viewB(GONE)).toBeVisible({ timeout: 60_000 });
   await benOpens(GONE);
   expect(
-    spoolIds(instances[1].storageDir, benFolder),
+    spoolIds(instances[1].storageDir, { folderId: benFolder }),
     "Ben's phone holds both photos",
   ).toHaveLength(2);
 
@@ -443,14 +496,26 @@ test("a photo the Admin deletes while Ben's phone is off leaves his phone when i
   await expect(stillLine, "Ben on · Ada's album page: no line").toHaveCount(0);
 
   const benState = await stateOf(b, instances[1]);
-  const benKey = benState.folders.find((f) => f.id === benFolder).selfDrive.key;
-  const adaFolder = (await stateOf(a, instances[0])).folders.find(
-    (f) => f.shareKey === benState.folders.find((x) => x.id === benFolder).shareKey,
-  ).id;
-  const stillToDropOnAda = async () =>
-    (await stateOf(a, instances[0])).folders.find((f) => f.id === adaFolder).stillToDrop[benKey] ??
-    [];
-  const goneId = spoolIds(instances[1].storageDir, benFolder).find((id) => !keepIds.includes(id));
+  const benFolderState = benState.folders.find((f) => f.id === benFolder);
+  if (!benFolderState) throw new Error("no Ben folder in his state");
+  const benSelfDrive = benFolderState.selfDrive;
+  if (!benSelfDrive) throw new Error("no self-drive key in Ben's folder");
+  const benKey = benSelfDrive.key;
+  const benShareKey = benFolderState.shareKey;
+  const adaFolderState = (await stateOf(a, instances[0])).folders.find(
+    (f) => f.shareKey === benShareKey,
+  );
+  if (!adaFolderState) throw new Error("no shared folder in Ada's state");
+  const adaFolder = adaFolderState.id;
+  async function stillToDropOnAda() {
+    const folder = (await stateOf(a, instances[0])).folders.find((f) => f.id === adaFolder);
+    if (!folder) throw new Error("no shared folder in Ada's state");
+    if (!folder.stillToDrop) throw new Error("no stillToDrop map in Ada's folder");
+    return folder.stillToDrop[benKey] ?? [];
+  }
+  const goneId = spoolIds(instances[1].storageDir, { folderId: benFolder }).find(
+    (id) => !keepIds.includes(id),
+  );
 
   let albumB = "";
   let aToasts;
@@ -462,7 +527,7 @@ test("a photo the Admin deletes while Ben's phone is off leaves his phone when i
     ).toHaveCount(0, { timeout: 120_000 });
 
     const albumA = new URL(a.url()).pathname;
-    const inAlbum = await sheetRows(a, GONE);
+    const inAlbum = await sheetRows(a, { name: GONE });
     expect(inAlbum, "Ben off · Ada's sheet in its album").toEqual([
       [copyText("photo_holders.you"), expect.stringMatching(/^background:/)],
       ["Ben", expect.stringMatching(/^background:/)],
@@ -470,7 +535,9 @@ test("a photo the Admin deletes while Ben's phone is off leaves his phone when i
     // Ada's last album is now another one, as when she browses Photos > All after opening it.
     await createAlbum(a, "Other trip", "other.png", 55);
     await a.getByRole("link", { name: words("gallery.all"), exact: true }).click();
-    expect(await sheetRows(a, GONE), "Ben off · Photos > All, other album open").toEqual(inAlbum);
+    expect(await sheetRows(a, { name: GONE }), "Ben off · Photos > All, other album open").toEqual(
+      inAlbum,
+    );
     const toastsBefore = await recordToasts(a);
 
     await view(GONE).click();
@@ -557,7 +624,7 @@ test("a photo the Admin deletes while Ben's phone is off leaves his phone when i
 
   // 60 s: Ben's phone reconnects (2-16 s) and drops the deleted photo's cached copy.
   await expect
-    .poll(() => spoolIds(instances[1].storageDir, benFolder), {
+    .poll(() => spoolIds(instances[1].storageDir, { folderId: benFolder }), {
       message: "Ben back · Ben's phone: the deleted photo's cached copy is gone",
       timeout: 60_000,
     })
@@ -587,10 +654,11 @@ test("a photo the Admin deletes while Ben's phone is off leaves his phone when i
   await expect(viewB(KEEP)).toBeVisible({ timeout: 60_000 });
 
   // Both phones read the kept photo's holders line and the other's presence dot.
-  for (const [page, name, other, names] of [
+  const phones: [Page, string, string, string][] = [
     [a, KEEP, "Ben", "Ben's"],
     [b, KEEP, "Ada", "Ada's"],
-  ]) {
+  ];
+  for (const [page, name, other, names] of phones) {
     const who = page === a ? "Ada" : "Ben";
     await page.getByRole("button", { name: words("gallery.view", { name }) }).click();
     // 60 s: the full photo can take that long to arrive.
@@ -626,8 +694,12 @@ test("a photo Ben deletes while Ada's phone is off leaves her phone when it come
   const OWN_ALBUM = "Own delete trip";
   const KEEP = "own-keep.png";
   const GONE = "own-gone.png";
-  const viewA = (name) => a.getByRole("button", { name: words("gallery.view", { name }) });
-  const viewB = (name) => b.getByRole("button", { name: words("gallery.view", { name }) });
+  function viewA(name: string) {
+    return a.getByRole("button", { name: words("gallery.view", { name }) });
+  }
+  function viewB(name: string) {
+    return b.getByRole("button", { name: words("gallery.view", { name }) });
+  }
   const stillLine = b.locator('[data-copy-id="gallery.still_to_drop"]');
   const stillWords = words("gallery.still_to_drop", { list: "Ada's", n: 1, photos: 1 });
 
