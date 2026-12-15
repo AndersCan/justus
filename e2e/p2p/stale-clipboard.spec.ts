@@ -15,11 +15,11 @@ test("copyInviteLink waits for this album's link, not the one already on the cli
   test.setTimeout(90_000);
   const [a] = instancePages;
   await skipIntro([a]);
-  await createAlbum(a, "Clip old", "clip-old.png", 61);
+  await createAlbum(a, { name: "Clip old", file: "clip-old.png", colour: 61 });
   const old = await copyInviteLink(a);
   expect(new URLSearchParams(new URL(old).hash.slice(1)).get("n")).toBe("Clip old");
 
-  await createAlbum(a, "Clip latest", "clip-new.png", 62);
+  await createAlbum(a, { name: "Clip latest", file: "clip-new.png", colour: 62 });
   // A busy CI runner: the app writes the link a moment after the tap.
   await a.evaluate(() => {
     const write = navigator.clipboard.writeText.bind(navigator.clipboard);

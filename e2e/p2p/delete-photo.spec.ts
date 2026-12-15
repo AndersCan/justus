@@ -216,9 +216,9 @@ test("a member deletes only their own photo, the Admin's delete closes Ben's ope
   test.setTimeout(200_000);
   const [a, b] = instancePages;
   await skipIntro([a, b]);
-  await createAlbum(a, ALBUM, ANA, 41);
+  await createAlbum(a, { name: ALBUM, file: ANA, colour: 41 });
   const link = await copyInviteLink(a);
-  await askToJoin(b, link, ALBUM);
+  await askToJoin(b, { link });
   await expect(a.getByText(copyText("album.wants_to_join", { folderName: ALBUM }))).toBeVisible({
     timeout: 60_000,
   });
@@ -434,11 +434,11 @@ test("a photo the Admin deletes while Ben's phone is off leaves his phone when i
   const stillWords = words("gallery.still_to_drop", { list: "Ben's", n: 1, photos: 1 });
 
   await skipIntro([a, b]);
-  await setName(a, "Ada");
-  await setName(b, "Ben");
-  await createAlbum(a, AWAY_ALBUM, KEEP, 51);
+  await setName(a, { name: "Ada" });
+  await setName(b, { name: "Ben" });
+  await createAlbum(a, { name: AWAY_ALBUM, file: KEEP, colour: 51 });
   const link = await copyInviteLink(a);
-  await askToJoin(b, link, AWAY_ALBUM);
+  await askToJoin(b, { link });
   // 60 s: the join request travels over the hub to Ada's phone.
   await expect(a.getByText(words("album.wants_to_join", { folderName: AWAY_ALBUM }))).toBeVisible({
     timeout: 60_000,
@@ -533,7 +533,7 @@ test("a photo the Admin deletes while Ben's phone is off leaves his phone when i
       ["Ben", expect.stringMatching(/^background:/)],
     ]);
     // Ada's last album is now another one, as when she browses Photos > All after opening it.
-    await createAlbum(a, "Other trip", "other.png", 55);
+    await createAlbum(a, { name: "Other trip", file: "other.png", colour: 55 });
     await a.getByRole("link", { name: words("gallery.all"), exact: true }).click();
     expect(await sheetRows(a, { name: GONE }), "Ben off · Photos > All, other album open").toEqual(
       inAlbum,
@@ -599,7 +599,7 @@ test("a photo the Admin deletes while Ben's phone is off leaves his phone when i
       })
       .toEqual([goneId]);
 
-    await restartPhone(a, instances[0]);
+    await restartPhone(a, { instance: instances[0] });
     await a.goto(albumA);
     // 60 s: Ada's phone starts again and reads Ben's record from its own copy while he is off.
     await expect(view(KEEP)).toBeVisible({ timeout: 60_000 });
@@ -704,11 +704,11 @@ test("a photo Ben deletes while Ada's phone is off leaves her phone when it come
   const stillWords = words("gallery.still_to_drop", { list: "Ada's", n: 1, photos: 1 });
 
   await skipIntro([a, b]);
-  await setName(a, "Ada");
-  await setName(b, "Ben");
-  await createAlbum(a, OWN_ALBUM, KEEP, 61);
+  await setName(a, { name: "Ada" });
+  await setName(b, { name: "Ben" });
+  await createAlbum(a, { name: OWN_ALBUM, file: KEEP, colour: 61 });
   const link = await copyInviteLink(a);
-  await askToJoin(b, link, OWN_ALBUM);
+  await askToJoin(b, { link });
   // 60 s: the join request travels over the hub to Ada's phone.
   await expect(a.getByText(words("album.wants_to_join", { folderName: OWN_ALBUM }))).toBeVisible({
     timeout: 60_000,
@@ -808,7 +808,7 @@ test("a photo Ben deletes while Ada's phone is off leaves her phone when it come
     );
 
     const albumB = new URL(b.url()).pathname;
-    await restartPhone(b, instances[1]);
+    await restartPhone(b, { instance: instances[1] });
     await b.goto(albumB);
     // 60 s: Ben's phone starts again.
     await expect(viewB(KEEP)).toBeVisible({ timeout: 60_000 });

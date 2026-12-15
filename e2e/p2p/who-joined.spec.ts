@@ -31,7 +31,7 @@ async function letIn(a: Page, options: LetInOptions) {
   const { joiner, button } = options;
   const album = options.album ?? ALBUM;
   const link = await copyInviteLink(a);
-  await askToJoin(joiner, link, album);
+  await askToJoin(joiner, { link });
   // 60 s: the join request travels over the hub to Ada's phone.
   await expect(a.getByText(copyText("album.wants_to_join", { folderName: album }))).toBeVisible({
     timeout: 60_000,
@@ -49,10 +49,10 @@ test("Ben gets Cy's photos and reads that Cy joined Summer in place of his own l
   test.setTimeout(330_000);
   const [a, b, c] = instancePages;
   await skipIntro([a, b, c]);
-  await setName(a, "Ada");
-  await setName(b, "Ben");
-  await setName(c, "Cy");
-  await createAlbum(a, ALBUM, FILE, 83);
+  await setName(a, { name: "Ada" });
+  await setName(b, { name: "Ben" });
+  await setName(c, { name: "Cy" });
+  await createAlbum(a, { name: ALBUM, file: FILE, colour: 83 });
   await letIn(a, { joiner: b, button: copyText("album.accept_as_collaborator") });
   const nowIn = b.getByText(words("notices.now_in_album", { albumName: ALBUM }));
   await expect(nowIn).toBeVisible({ timeout: 60_000 });
@@ -132,10 +132,10 @@ test("Dee reads that Cy joined Summer on Photos > All, and Dismiss there clears 
   test.setTimeout(240_000);
   const [a, d, c] = instancePages;
   await skipIntro([a, d, c]);
-  await setName(a, "Ada");
-  await setName(d, "Dee");
-  await setName(c, "Cy");
-  await createAlbum(a, ALL_ALBUM, "joined-all-ada.png", 91);
+  await setName(a, { name: "Ada" });
+  await setName(d, { name: "Dee" });
+  await setName(c, { name: "Cy" });
+  await createAlbum(a, { name: ALL_ALBUM, file: "joined-all-ada.png", colour: 91 });
   await letIn(a, { joiner: d, button: copyText("album.accept_as_viewer"), album: ALL_ALBUM });
   const albumPage = new URL(d.url()).pathname;
   function onAll(page: Page) {

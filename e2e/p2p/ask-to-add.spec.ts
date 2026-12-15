@@ -37,11 +37,11 @@ test("ask to add: Ben asks while Ada's phone is stopped, Ada lets him, his photo
   const album = `Ask to add ${stamp}`;
   try {
     await skipIntro([a, b]);
-    await setName(a, "Ada");
-    await setName(b, "Ben");
-    await createAlbum(a, album, ADA_FILE, 53);
+    await setName(a, { name: "Ada" });
+    await setName(b, { name: "Ben" });
+    await createAlbum(a, { name: album, file: ADA_FILE, colour: 53 });
     const link = await copyInviteLink(a);
-    await askToJoin(b, link, album);
+    await askToJoin(b, { link });
     // 60 s: the join request travels over the hub to Ada's phone.
     await expect(a.getByText(copyText("album.wants_to_join", { folderName: album }))).toBeVisible({
       timeout: 60_000,

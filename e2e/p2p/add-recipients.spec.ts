@@ -43,8 +43,8 @@ test("Ada's album sheet says only her phone, then 1 phone once Ben joins", async
   const onlyYou = words("holders.only_on_your_phone");
   const onePhone = words("add_photos.goes_to_names", { names: "1", n: 1 });
   await skipIntro([a, b]);
-  await createAlbum(a, SOLO, "recipients-solo.png", 86);
-  await createAlbum(a, TRIP, "recipients-trip.png", 87);
+  await createAlbum(a, { name: SOLO, file: "recipients-solo.png", colour: 86 });
+  await createAlbum(a, { name: TRIP, file: "recipients-trip.png", colour: 87 });
 
   const before = await openSheet(a);
   await expect(before.row(SOLO), "before · Ada: solo row").toContainText(onlyYou);
@@ -57,7 +57,7 @@ test("Ada's album sheet says only her phone, then 1 phone once Ben joins", async
     .getByRole("link", { name: words("albums.photos_in", { name: TRIP }), exact: true })
     .click();
   const link = await copyInviteLink(a);
-  await askToJoin(b, link, TRIP);
+  await askToJoin(b, { link });
   // 60 s: the join request travels over the hub to Ada's phone.
   await expect(
     a.getByText(words("album.wants_to_join", { folderName: TRIP })),

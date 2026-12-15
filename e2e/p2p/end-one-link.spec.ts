@@ -82,9 +82,9 @@ test("an ask through an ended link is turned away while Ada's other link lets Be
   test.setTimeout(240_000);
   const [a, b] = instancePages;
   await skipIntro([a, b]);
-  await setName(a, "Ada");
-  await setName(b, "Ben");
-  await createAlbum(a, ALBUM, "end-one-link.png", 71);
+  await setName(a, { name: "Ada" });
+  await setName(b, { name: "Ben" });
+  await createAlbum(a, { name: ALBUM, file: "end-one-link.png", colour: 71 });
 
   const { linkA, linkB } = await makeTwoLinks(a);
 
@@ -143,7 +143,7 @@ test("after Ada declines Ben, her page says he can ask again with his link; endi
   test.setTimeout(240_000);
   const [a, b] = instancePages;
   await skipIntro([a, b]);
-  await createAlbum(a, "Decline line", "decline-line.png", 33);
+  await createAlbum(a, { name: "Decline line", file: "decline-line.png", colour: 33 });
   const { linkB } = await makeTwoLinks(a);
   const rows = a.locator("[data-link-row]");
   await expect(rows).toHaveCount(2, { timeout: 20_000 });
@@ -151,7 +151,7 @@ test("after Ada declines Ben, her page says he can ask again with his link; endi
   if (!endMatch) throw new Error("the first link row does not say when it works until");
   const end = endMatch[1];
 
-  await askToJoin(b, linkB, "Decline line");
+  await askToJoin(b, { link: linkB });
   await b
     .getByRole("dialog")
     .getByRole("button", { name: copyText("add_friend_sheet.close"), exact: true })

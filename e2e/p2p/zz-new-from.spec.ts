@@ -25,7 +25,7 @@ interface FilesOptions {
 async function letIn(a: Page, options: LetInOptions) {
   const { joiner, album, button } = options;
   const link = await copyInviteLink(a);
-  await askToJoin(joiner, link, album);
+  await askToJoin(joiner, { link });
   // 60 s: the join request travels over the hub to Ada's phone.
   await expect(a.getByText(words("album.wants_to_join", { folderName: album }))).toBeVisible({
     timeout: 60_000,
@@ -46,10 +46,10 @@ test("new from: Ben scrolls Photos > All, then the album reads 3 new from Ada, 2
   const adaFiles = [1, 2, 3].map((i) => `${run}-ada-${i}.png`);
   const cyFiles = [1, 2].map((i) => `${run}-cy-${i}.png`);
   await skipIntro([a, b, c]);
-  await setName(a, "Ada");
-  await setName(b, "Ben");
-  await setName(c, "Cy");
-  await createAlbum(a, album, `${run}-first.png`, 71);
+  await setName(a, { name: "Ada" });
+  await setName(b, { name: "Ben" });
+  await setName(c, { name: "Cy" });
+  await createAlbum(a, { name: album, file: `${run}-first.png`, colour: 71 });
   await letIn(a, { joiner: b, album, button: "album.accept_as_viewer" });
   await letIn(a, { joiner: c, album, button: "album.accept_as_collaborator" });
   await expect(b.locator("img").first()).toBeAttached({ timeout: 60_000 });

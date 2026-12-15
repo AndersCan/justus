@@ -57,13 +57,13 @@ test("a reinstalled Ben's request says a Ben is already in, and Members and the 
   const cName = await nameOf(c);
   try {
     await removeAllFriends(a);
-    await setName(a, "Ada");
-    await setName(b, "Ben");
-    await setName(c, "Ben");
-    await createAlbum(a, album, FILE, 62);
+    await setName(a, { name: "Ada" });
+    await setName(b, { name: "Ben" });
+    await setName(c, { name: "Ben" });
+    await createAlbum(a, { name: album, file: FILE, colour: 62 });
     const link = await copyInviteLink(a);
 
-    await askToJoin(b, link, album);
+    await askToJoin(b, { link });
     const accept = words("album.accept_as_collaborator");
     // 60 s: the join request travels over the hub to Ada's phone.
     await expect(a.getByRole("button", { name: accept, exact: true }), "Ben asks").toBeVisible({
@@ -108,7 +108,7 @@ test("a reinstalled Ben's request says a Ben is already in, and Members and the 
     ).toHaveCount(0, { timeout: 120_000 });
 
     // The new Ben asks with the same link.
-    await askToJoin(c, link, album);
+    await askToJoin(c, { link });
     const card = a.locator('[data-copy-id="album.same_name_in"]');
     // 60 s: the join request travels over the hub to Ada's phone.
     await expect(card, "new Ben asks · Ada's card says a Ben is already in").toHaveText(
@@ -156,6 +156,6 @@ test("a reinstalled Ben's request says a Ben is already in, and Members and the 
       "Ada's phone: holders line counts the two Bens",
     ).toHaveText(words("holders.on_your_phone_and", { k: 2 }), { timeout: 60_000 });
   } finally {
-    await setName(c, cName);
+    await setName(c, { name: cName });
   }
 });

@@ -105,10 +105,10 @@ test("runs with no server: Ada's photo stays on Ben's phone and every phone and 
   const outsidePages = await Promise.all(instancePages.map((p, i) => watchPage(p, instances[i])));
 
   await skipIntro([a, b, c]);
-  await setName(a, "Ada");
-  await setName(b, "Ben");
-  await setName(c, "Cy");
-  await createAlbum(a, ALBUM, "no-server-cover.png", 71);
+  await setName(a, { name: "Ada" });
+  await setName(b, { name: "Ben" });
+  await setName(c, { name: "Cy" });
+  await createAlbum(a, { name: ALBUM, file: "no-server-cover.png", colour: 71 });
   await a.setInputFiles("input[type=file]", {
     name: FILE,
     mimeType: "image/png",
@@ -135,7 +135,7 @@ test("runs with no server: Ada's photo stays on Ben's phone and every phone and 
   await closePhoto(a);
 
   const link = await copyInviteLink(a);
-  await askToJoin(b, link, ALBUM);
+  await askToJoin(b, { link });
   // 60 s: the ask travels over the hub to Ada's phone.
   await expect(
     a.getByText(words("album.wants_to_join", { folderName: ALBUM })).first(),
@@ -147,7 +147,7 @@ test("runs with no server: Ada's photo stays on Ben's phone and every phone and 
   await expect(benPhoto).toBeVisible({ timeout: 60_000 });
   await benPhoto.click();
 
-  await askToJoin(c, link, ALBUM);
+  await askToJoin(c, { link });
   await a
     .getByRole("link", { name: words("gallery.invite_members") })
     .first()

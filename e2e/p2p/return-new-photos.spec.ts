@@ -20,9 +20,9 @@ test("Ben's phone app opens on the album with Ada's 2 new photos marked New", as
   test.setTimeout(240_000);
   const [a, b] = instancePages;
   await skipIntro([a, b]);
-  await createAlbum(a, ALBUM, FIRST, 61);
+  await createAlbum(a, { name: ALBUM, file: FIRST, colour: 61 });
   const link = await copyInviteLink(a);
-  await askToJoin(b, link, ALBUM);
+  await askToJoin(b, { link });
   await expect(a.getByText(copyText("album.wants_to_join", { folderName: ALBUM }))).toBeVisible({
     timeout: 60_000,
   });

@@ -28,7 +28,7 @@ interface TileOptions {
 async function letIn(a: Page, options: LetInOptions) {
   const { joiner, album, button } = options;
   const link = await copyInviteLink(a);
-  await askToJoin(joiner, link, album);
+  await askToJoin(joiner, { link });
   // 60 s: the join request travels over the hub to Ada's phone.
   await expect(a.getByText(copyText("album.wants_to_join", { folderName: album }))).toBeVisible({
     timeout: 60_000,
@@ -50,10 +50,10 @@ test("who added: Ben's tiles carry Ada's and Cy's Members colours and say who ad
   const [a, b, c] = instancePages;
   const album = `Who added ${Date.now().toString(36)}`;
   await skipIntro([a, b, c]);
-  await setName(a, "Ada");
-  await setName(b, "Ben");
-  await setName(c, "Cy");
-  await createAlbum(a, album, ADA_FILE, 41);
+  await setName(a, { name: "Ada" });
+  await setName(b, { name: "Ben" });
+  await setName(c, { name: "Cy" });
+  await createAlbum(a, { name: album, file: ADA_FILE, colour: 41 });
   await letIn(a, { joiner: b, album, button: copyText("album.accept_as_viewer") });
   await letIn(a, { joiner: c, album, button: copyText("album.accept_as_collaborator") });
 

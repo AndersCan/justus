@@ -76,11 +76,11 @@ interface BenJoins {
 async function benJoins(options: BenJoins) {
   const { a, b, album, file, colour } = options;
   await skipIntro([a, b]);
-  await setName(a, "Ada");
-  await setName(b, "Ben");
-  await createAlbum(a, album, file, colour);
+  await setName(a, { name: "Ada" });
+  await setName(b, { name: "Ben" });
+  await createAlbum(a, { name: album, file, colour });
   const link = await copyInviteLink(a);
-  await askToJoin(b, link, album);
+  await askToJoin(b, { link });
   // 60 s: the join request travels over the hub to Ada's phone.
   await expect(
     a.getByText(words("album.wants_to_join", { folderName: album })),
@@ -177,7 +177,7 @@ test.fixme("Ben's phone is off when Ada deletes the album: her record lists Ben,
   } finally {
     resumeBen();
   }
-  await restartPhone(b, instances[1]);
+  await restartPhone(b, { instance: instances[1] });
 
   // 120 s: Ben's phone finds Ada's, reads the delete note and drops the album.
   await expect
