@@ -8,7 +8,7 @@ import { join } from "node:path";
 import { OFFER_HOLD_MS } from "../src/membership/offers.ts";
 import { createPhotoStore } from "../src/photo-store.ts";
 import { createFakeHub } from "./fakes/fake-world.ts";
-import { fakeStoreDeps, restarted } from "./fakes/fake-store-deps.ts";
+import { fakeStoreDeps, joinThroughAsk, restarted } from "./fakes/fake-store-deps.ts";
 
 const FRIEND = "a".repeat(64);
 const OLD_FRIEND = "b".repeat(64);
@@ -181,11 +181,14 @@ describe("taking back one friend's invite", () => {
     const hub = createFakeHub();
     const admin = createPhotoStore(fakeStoreDeps({ hub, deviceName: "Admin" }));
     await admin.ready();
-    const shareKey = (await admin.createFolder("Trip"))[1]!.folder.shareKey;
+    const created = (await admin.createFolder("Trip"))[1]!.folder;
     const reader = createPhotoStore(fakeStoreDeps({ hub, deviceName: "Reader" }));
     await reader.ready();
-    const joined = await reader.join(shareKey);
-    const [error] = await reader.takeBackOffer(joined[1]!.folder.id, FRIEND);
+    await joinThroughAsk(admin, created.id, reader, created.shareKey);
+    const readerId = (await reader.folders()).folders.find(
+      (f) => f.shareKey === created.shareKey,
+    )!.id;
+    const [error] = await reader.takeBackOffer(readerId, FRIEND);
     expect(error?.code).toBe("justus.photos/not-creator");
     await admin.close();
     await reader.close();

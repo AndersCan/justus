@@ -8,9 +8,15 @@
  */
 import { describe, it, expect } from "vite-plus/test";
 import { createPhotoStore } from "../src/photo-store.ts";
+import { join } from "node:path";
 import type { Drive } from "../src/ports/drive-store.ts";
 import { createFakeHub } from "./fakes/fake-world.ts";
-import { fakeStoreDeps, peerPhone } from "./fakes/fake-store-deps.ts";
+import {
+  fakeStoreDeps,
+  peerPhone,
+  restarted,
+  type FakeStoreDeps,
+} from "./fakes/fake-store-deps.ts";
 
 function buildStore(name: string, hub: ReturnType<typeof createFakeHub>) {
   const deps = fakeStoreDeps({ hub, deviceName: name });
@@ -23,19 +29,26 @@ function buildStore(name: string, hub: ReturnType<typeof createFakeHub>) {
  * and been announced on the album's topic. */
 async function scenario() {
   const hub = createFakeHub();
-  const creatorBuilt = buildStore("Creator", hub);
+  const first = buildStore("Creator", hub);
   const requesterBuilt = buildStore("Requester", hub);
+  await first.store.ready();
+  await requesterBuilt.store.ready();
+  const created = await first.store.createFolder("Trip");
+  const folderId = created[1]!.folder.id;
+  const shareKey = created[1]!.folder.shareKey;
+  const creatorIdentity = first.identity();
+  // The share-key join below only opens a plain album, so the album's key is
+  // dropped from the saved record before the Admin restarts.
+  await first.store.close();
+  makePlain(first.deps, folderId);
+  const creatorBuilt = { deps: first.deps, store: createPhotoStore(restarted(first.deps)) };
   const creator = creatorBuilt.store;
   const requester = requesterBuilt.store;
   await creator.ready();
-  await requester.ready();
-  const created = await creator.createFolder("Trip");
-  const folderId = created[1]!.folder.id;
-  const shareKey = created[1]!.folder.shareKey;
   expect((await requester.join(shareKey))[0]).toBeNull();
   const outbox = await requesterBuilt.deps.drives.openOwn();
   const phone = peerPhone(hub, { identityKey: requesterBuilt.identity() });
-  phone.meet(creatorBuilt.deps.drives.discoveryKeyOf(creatorBuilt.identity()));
+  phone.meet(creatorBuilt.deps.drives.discoveryKeyOf(creatorIdentity));
   for (let i = 0; i < 200 && !phone.events.some((e) => e.type === "identified"); i++) {
     await new Promise((r) => setTimeout(r, 10));
   }
@@ -44,6 +57,16 @@ async function scenario() {
     await requester.close();
   };
   return { creator, requester, outbox, folderId, shareKey, close };
+}
+
+/** Removes `albumKeys` from the saved record of a folder while the phone is stopped. */
+function makePlain(deps: FakeStoreDeps, folderId: string) {
+  const file = join(deps.storageDir, "justus.json");
+  const parsed = JSON.parse(deps.fs.readFileSync(file, "utf8")) as {
+    folders: { id: string; albumKeys?: unknown }[];
+  };
+  delete parsed.folders.find((f) => f.id === folderId)!.albumKeys;
+  deps.fs.writeFileSync(file, JSON.stringify(parsed));
 }
 
 async function readOutbox(drive: Drive): Promise<Record<string, unknown>> {

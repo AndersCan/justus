@@ -5,8 +5,13 @@
 import { describe, it, expect } from "vite-plus/test";
 import { join } from "node:path";
 import { createPhotoStore } from "../src/photo-store.ts";
-import { createFakeHub, addFakeNode, setFakeNodeConnected } from "./fakes/fake-world.ts";
-import { FakeLoopbackServer, fakeStoreDeps, joinAsMember } from "./fakes/fake-store-deps.ts";
+import {
+  addFakeNode,
+  albumKeyFor,
+  createFakeHub,
+  setFakeNodeConnected,
+} from "./fakes/fake-world.ts";
+import { FakeLoopbackServer, fakeStoreDeps, joinThroughAsk } from "./fakes/fake-store-deps.ts";
 
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 
@@ -25,7 +30,7 @@ function phone(hub: ReturnType<typeof createFakeHub>, deviceName: string) {
   });
   const hold: { gate?: Promise<void>; calls: number } = { calls: 0 };
   const open = deps.drives.open.bind(deps.drives);
-  deps.drives.open = async (key: string, opts: { timeoutMs: number }) => {
+  deps.drives.open = async (key: string, opts: { timeoutMs: number; albumKey?: Uint8Array }) => {
     const opened = await open(key, opts);
     const drive = opened[1];
     if (drive) {
@@ -52,7 +57,7 @@ async function album() {
   const created = await anna.store.createFolder("Trip");
   const folderId = created[1]!.folder.id;
   const shareKey = created[1]!.folder.shareKey;
-  const nilsKey = await joinAsMember(anna.store, folderId, nils.store, shareKey);
+  const nilsKey = await joinThroughAsk(anna.store, folderId, nils.store, shareKey);
   const nilsFolderId = (await nils.store.folders()).folders.find(
     (f) => f.shareKey === shareKey,
   )!.id;
@@ -126,7 +131,12 @@ describe("background previews", () => {
     await s.addThumbed("b.jpg");
     await until(async () => (await s.nilsPhoto("b.jpg")) !== undefined);
     release();
-    const own = (await s.nils.deps.drives.open(s.nilsKey, { timeoutMs: 1_000 }))[1]!;
+    const own = (
+      await s.nils.deps.drives.open(s.nilsKey, {
+        timeoutMs: 1_000,
+        albumKey: albumKeyFor(s.hub, s.nilsKey),
+      })
+    )[1]!;
     const previewed = async () => {
       const listed: string[] = [];
       for await (const entry of own.list("/previewed")) listed.push(entry.path);
@@ -150,7 +160,12 @@ describe("background previews", () => {
     await s.addThumbed("b.jpg");
     await until(async () => (await s.nilsPhoto("b.jpg")) !== undefined);
     release();
-    const own = (await s.nils.deps.drives.open(s.nilsKey, { timeoutMs: 1_000 }))[1]!;
+    const own = (
+      await s.nils.deps.drives.open(s.nilsKey, {
+        timeoutMs: 1_000,
+        albumKey: albumKeyFor(s.hub, s.nilsKey),
+      })
+    )[1]!;
     const previewed = async () => {
       const listed: string[] = [];
       for await (const entry of own.list("/previewed")) listed.push(entry.path);
@@ -173,7 +188,12 @@ describe("background previews", () => {
     await until(async () => (await s.nils.store.folders()).folders[0]?.notice?.kind === "removed");
     release();
     await sleep(400);
-    const own = (await s.nils.deps.drives.open(s.nilsKey, { timeoutMs: 1_000 }))[1]!;
+    const own = (
+      await s.nils.deps.drives.open(s.nilsKey, {
+        timeoutMs: 1_000,
+        albumKey: albumKeyFor(s.hub, s.nilsKey),
+      })
+    )[1]!;
     const listed: string[] = [];
     for await (const entry of own.list("/previewed")) listed.push(entry.path);
     expect(listed).toEqual([]);

@@ -5,8 +5,13 @@
 import { describe, it, expect } from "vite-plus/test";
 import { createPhotoStore, PhotoError } from "../src/photo-store.ts";
 import type { PeerEvent, PeerNetwork } from "../src/ports/peer-network.ts";
-import { createFakeHub, addFakeNode, setFakeNodeConnected } from "./fakes/fake-world.ts";
-import { FakeLoopbackServer, fakeStoreDeps, joinAsMember } from "./fakes/fake-store-deps.ts";
+import {
+  albumKeyFor,
+  createFakeHub,
+  addFakeNode,
+  setFakeNodeConnected,
+} from "./fakes/fake-world.ts";
+import { FakeLoopbackServer, fakeStoreDeps, joinThroughAsk } from "./fakes/fake-store-deps.ts";
 
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 async function until(check: () => boolean | Promise<boolean>, ms = 12_000) {
@@ -74,13 +79,17 @@ async function scene() {
   const created = await ada.store.createFolder("Trip");
   const folderId = created[1]!.folder.id;
   const shareKey = created[1]!.folder.shareKey;
-  const benKey = await joinAsMember(ada.store, folderId, ben.store, shareKey);
+  const benKey = await joinThroughAsk(ada.store, folderId, ben.store, shareKey);
   await until(async () => {
     const m = (await ada.store.status()).members;
     return m.length === 2 && m.every((x: { identity?: string }) => x.identity !== undefined);
   });
   const read = async (key: string, path: string) => {
-    const [openErr, drive] = await ada.deps.drives.open(key, { timeoutMs: 5_000 });
+    // Ada's phone already holds the album open, so the read must use its key.
+    const [openErr, drive] = await ada.deps.drives.open(key, {
+      timeoutMs: 5_000,
+      albumKey: albumKeyFor(hub, key),
+    });
     if (openErr) throw openErr;
     return (await drive.readSmall(path, 1 << 20, { timeoutMs: 2_000 })) ?? null;
   };

@@ -15,7 +15,7 @@ import { describe, it, expect } from "vite-plus/test";
 import { join } from "node:path";
 import { createPhotoStore } from "../src/photo-store.ts";
 import { createFakeHub, type FakeHub } from "./fakes/fake-world.ts";
-import { fakeStoreDeps, peerPhone } from "./fakes/fake-store-deps.ts";
+import { fakeStoreDeps, peerPhone, restarted } from "./fakes/fake-store-deps.ts";
 
 /** Build a store on the checked fakes; `identity` is the key of its outbox drive. */
 function buildStore(name: string, hub: FakeHub) {
@@ -34,6 +34,18 @@ async function until(done: () => boolean | Promise<boolean>, ms = 2_000): Promis
   for (let waited = 0; waited < ms && !(await done()); waited += 10) {
     await new Promise((r) => setTimeout(r, 10));
   }
+}
+
+/** Closes the store, removes `albumKeys` from its saved albums and restarts it, leaving a plain album. */
+async function makePlain(s: ReturnType<typeof buildStore>) {
+  await s.store.close();
+  const file = join(s.deps.storageDir, "justus.json");
+  const saved = JSON.parse(s.deps.fs.readFileSync(file, "utf8"));
+  for (const folder of saved.folders) delete folder.albumKeys;
+  s.deps.fs.writeFileSync(file, JSON.stringify(saved));
+  s.deps = restarted(s.deps);
+  s.store = createPhotoStore(s.deps);
+  await s.store.ready();
 }
 
 describe("#84/#85 a resolved join request must not resurface as pending", () => {
@@ -57,6 +69,8 @@ describe("#84/#85 a resolved join request must not resurface as pending", () => 
     expect(created[0]).toBeNull();
     const folderId = created[1]!.folder.id;
     const folderKey = created[1]!.folder.shareKey;
+    // Share-key requests are about plain albums, so the album is made plain before any is filed.
+    await makePlain(creator);
 
     expect((await requester.store.join(folderKey))[0]).toBeNull();
     expect((await requester2.store.join(folderKey))[0]).toBeNull();
