@@ -476,7 +476,7 @@ describe("moveAlbum under a new album key", () => {
     const keyring = "9".repeat(64);
     const moved = movedOrThrow(await run(drives, old, { albumKey: oldKey, newKey, keyring }));
     expect(hub.writerAlbumKeys.get(moved.shareKey)).toBe(newKey.key);
-    const drive = await drives.openOwn("folder/f1/m1", {
+    const drive = await drives.openOwn(`folder/f1/m1-${newKey.id}`, {
       albumKey: Buffer.from(newKey.key, "hex"),
     });
     expect(await read(drive, "/folder.json")).toEqual({
@@ -577,5 +577,44 @@ describe("moveAlbum under a new album key", () => {
     expect(moved.earlier.map((entry: KeyIdPair) => entry.keyId)).toEqual(
       moved.earlier.map(() => undefined),
     );
+  });
+
+  it("an album from before keys moves to its first key with nobody removed", async () => {
+    const { hub, drives } = phoneWithHub();
+    const old = await oldAlbum(drives);
+    const newKey = freshKey();
+    const moved = movedOrThrow(await run(drives, old, { removedKey: undefined, newKey }));
+    expect(hub.writerAlbumKeys.get(moved.shareKey)).toBe(newKey.key);
+    // Everyone who stays is listed, each a plain drive: no key id.
+    function byKey(first: KeyIdPair, second: KeyIdPair): number {
+      return first.key.localeCompare(second.key);
+    }
+    const listed: KeyIdPair[] = moved.earlier.map((entry: KeyIdPair) => ({
+      key: entry.key,
+      keyId: entry.keyId,
+    }));
+    const staying: KeyIdPair[] = [M, N, V].map((key) => ({ key, keyId: undefined }));
+    expect(listed.sort(byKey)).toEqual(staying.sort(byKey));
+    const drive = await drives.openOwn(`folder/f1/m1-${newKey.id}`, {
+      albumKey: Buffer.from(newKey.key, "hex"),
+    });
+    expect(await read(drive, "/folder.json")).toEqual({
+      version: 1,
+      name: "Trip",
+      keyId: newKey.id,
+    });
+  });
+
+  it("a move run again under another key opens a different drive", async () => {
+    const { hub, drives } = phoneWithHub();
+    const old = await oldAlbum(drives);
+    const oldKey = freshKey();
+    const firstKey = freshKey();
+    const secondKey = freshKey();
+    const first = movedOrThrow(await run(drives, old, { albumKey: oldKey, newKey: firstKey }));
+    const second = movedOrThrow(await run(drives, old, { albumKey: oldKey, newKey: secondKey }));
+    expect(second.shareKey).not.toBe(first.shareKey);
+    expect(hub.writerAlbumKeys.get(first.shareKey)).toBe(firstKey.key);
+    expect(hub.writerAlbumKeys.get(second.shareKey)).toBe(secondKey.key);
   });
 });

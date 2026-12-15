@@ -1,9 +1,8 @@
 /**
- * Moves an album to new drives when the Admin removes someone: a new own drive
- * with the Admin's photos, every remaining person's old drive kept as a source
- * in `/earlier.json`. Writes nothing to the old drive; `clearMovedPhotos` deletes this
+ * Moves an album to new drives under a new album key, after a Remove or once for an album from
+ * before album keys: a new own drive with the Admin's photos, every remaining person's old drive
+ * a source in `/earlier.json`. Writes nothing to the old drive; `clearMovedPhotos` deletes this
  * device's copy of its photo bytes once the move is saved. Ports and records only.
- * An encrypted album moves under a new album key.
  */
 import type { Drive, DriveEntry, DriveStore } from "../ports/drive-store";
 import {
@@ -46,7 +45,8 @@ export interface MoveAlbumOptions {
   oldDrive: Drive;
   /** Collaborators and Viewers who stay, the removed person already out of both. */
   remaining: { members: RegistryFile["members"]; viewers: ViewersFile["viewers"] };
-  removedKey: string;
+  /** The person removed; absent when an album from before album keys moves to its first key, since nobody was removed. */
+  removedKey?: string;
   device: (driveKey: string) => Promise<Uint8Array>;
   inviteCode: string;
   /** Drives of the Admins before this phone, whose photos move to a drive of their own. */
@@ -78,9 +78,13 @@ export async function moveAlbum(
   const pastAdmins = options.earlierAdmins ?? [];
   const moves = (record.moves ?? 0) + 1;
   const openKey = newKey ? { albumKey: Buffer.from(newKey.key, "hex") } : {};
+  // The namespace names the key: a move cut short and run again under another fresh key never writes into a drive the first key wrote.
+  const namespace = newKey
+    ? `folder/${record.id}/m${moves}-${newKey.id}`
+    : `folder/${record.id}/m${moves}`;
   let fresh: Drive | null = null;
   try {
-    const target = await drives.openOwn(`folder/${record.id}/m${moves}`, openKey);
+    const target = await drives.openOwn(namespace, openKey);
     fresh = target;
     await copyAlbumEntries(oldDrive, target);
     await copyHeld(oldDrive, target);
@@ -96,7 +100,7 @@ export async function moveAlbum(
           .filter((k) => k.startsWith(prefix))
           .map((k) => k.slice(prefix.length)),
       );
-      const copy = await drives.openOwn(`folder/${record.id}/m${moves}/a${i}`, openKey);
+      const copy = await drives.openOwn(`${namespace}/a${i}`, openKey);
       try {
         const [copyErr] = await copyEarlierAdmin(past.drive, copy, removedIds);
         if (copyErr) {
@@ -127,7 +131,10 @@ export async function moveAlbum(
       if (v.keptVersion === undefined) continue;
       sources.set(v.key, { key: v.key, name: v.name, keptVersion: v.keptVersion, ...oldKeyId });
     }
-    for (const gone of [removedKey, oldDrive.key, target.key]) sources.delete(gone);
+    const gone = [removedKey, oldDrive.key, target.key].filter(
+      (key): key is string => key !== undefined,
+    );
+    for (const goneKey of gone) sources.delete(goneKey);
     const earlier = [...sources.values()].slice(0, MAX_EARLIER);
 
     const keys = new Set(earlier.map((e) => e.key));

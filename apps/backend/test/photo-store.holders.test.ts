@@ -24,6 +24,18 @@ import {
 
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 
+interface MovedNamespaceOptions {
+  folderId: string;
+  moves: number;
+}
+
+/// The namespace of the album's own drive after its `moves`-th move: `folder/<id>/m<moves>-<keyId>`, where the key id is the newest one in the saved record (a Remove makes a fresh key).
+function movedNamespace(deps: FakeStoreDeps, options: MovedNamespaceOptions): string {
+  const saved = JSON.parse(deps.fs.readFileSync(join(deps.storageDir, "justus.json"), "utf8"));
+  const folder = saved.folders.find((f: { id: string }) => f.id === options.folderId);
+  return `folder/${options.folderId}/m${options.moves}-${folder.albumKeys[0].id}`;
+}
+
 /// Opens an own drive with the album key it was opened with, as the phone does; a plain drive has none.
 async function keyedOwn(deps: FakeStoreDeps, namespace: string) {
   const key = await deps.drives.keyOf(namespace);
@@ -951,7 +963,10 @@ describe("who has each photo", () => {
     expect(holders.others.map((m: { name: string }) => m.name)).toEqual([]);
     expect(holders.here).toBe(true);
     const moved = (await s.anna.store.folders()).folders[0].driveKey;
-    const drive = await keyedOwn(s.anna.deps, `folder/${s.folderId}/m1`);
+    const drive = await keyedOwn(
+      s.anna.deps,
+      movedNamespace(s.anna.deps, { folderId: s.folderId, moves: 1 }),
+    );
     expect(moved).toBe(drive.key);
     const text = (await drive.readSmall("/former.json", 1_000_000))!;
     expect(text).toContain("Cleo");
@@ -1170,7 +1185,10 @@ describe("who has each photo", () => {
         async () => (await s.anna.store.list(s.folderId))[0].holders!.former.length === 0,
       );
       expect((await s.anna.store.list(s.folderId))[0].holders!.former).toEqual([]);
-      const drive = await keyedOwn(s.anna.deps, `folder/${s.folderId}/m1`);
+      const drive = await keyedOwn(
+        s.anna.deps,
+        movedNamespace(s.anna.deps, { folderId: s.folderId, moves: 1 }),
+      );
       expect(await drive.readSmall("/former.json", 1_000_000)).toContain(identityOf(s.cleo));
       await s.close();
     }, 30_000);
