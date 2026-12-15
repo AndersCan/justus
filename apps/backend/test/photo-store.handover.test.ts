@@ -40,7 +40,15 @@ async function untilTraced(check: () => boolean | Promise<boolean>, options: Unt
   while (!(await check()) && Date.now() < deadline) await sleep(25);
   const ok = await check();
   if (!ok) {
-    const trace = JSON.stringify(await options.trace(), undefined, 2);
+    const trace = await Promise.resolve()
+      .then(() => options.trace())
+      .then(
+        (traced) => JSON.stringify(traced, undefined, 2),
+        (error: unknown) => {
+          const reason = error instanceof Error ? error.message : String(error);
+          return `trace failed: ${reason}`;
+        },
+      );
     console.error("untilTraced timed out, trace:", trace);
   }
   expect(ok).toBe(true);
