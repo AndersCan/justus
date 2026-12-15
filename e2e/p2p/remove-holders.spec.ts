@@ -1,11 +1,10 @@
 /**
  * Three real bare instances: Ben opens one of Ada's two photos and adds one, Cy sees it. Ada's Remove sheet says what his phone keeps, that his photo leaves her album now and that Cy's phone drops it now; she removes him and Cy's copy goes.
  */
-// @ts-nocheck: this spec is not yet type-checked against the typed hub fixtures
 import { copyText } from "../copy.js";
 import { expect, test } from "../hub/fixtures.ts";
 import { pngOf, runColour } from "../add-photos.js";
-import { spokenSheet } from "../spoken";
+import { spokenSheet } from "../spoken.ts";
 import {
   askToJoin,
   closePhoto,
@@ -15,7 +14,14 @@ import {
   setName,
   skipIntro,
   words,
-} from "./steps";
+} from "./steps.ts";
+
+/** One holders note to read on Ben's phone: the photo's file, the copy id and its values. */
+interface ReadNoteOptions {
+  file: string;
+  id: string;
+  params: Record<string, string>;
+}
 
 const ALBUM = "Holiday trip";
 const ADA_1 = "remove-ada-1.png";
@@ -184,7 +190,7 @@ test("Ada reads her Remove sheet, removes Ben, and his photo leaves her album an
   ).toHaveCount(0, { timeout: 20_000 });
 
   // 60 s: Ben's phone reads Ada's removed list over the hub.
-  async function readNote(options) {
+  async function readNote(options: ReadNoteOptions) {
     const { file, id, params } = options;
     await b.getByRole("button", { name: copyText("gallery.view", { name: file }) }).click();
     await expect(b.locator(".justus-holders-text"), `after remove · Ben: ${file} row`).toHaveText(

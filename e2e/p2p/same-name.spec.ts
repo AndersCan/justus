@@ -6,7 +6,7 @@
  *
  *   pnpm test:e2e-p2p e2e/p2p/same-name.spec.ts
  */
-// @ts-nocheck: this spec is not yet type-checked against the typed hub fixtures
+import type { Page } from "@playwright/test";
 import { expect, test } from "../hub/fixtures.ts";
 import {
   askToJoin,
@@ -19,13 +19,13 @@ import {
   setName,
   skipIntro,
   words,
-} from "./steps";
+} from "./steps.ts";
 
 const FILE = "same-name-ada.png";
 
 test.afterEach(() => resumeAll());
 
-async function nameOf(page) {
+async function nameOf(page: Page): Promise<string> {
   await page.goto("/settings");
   const field = page.getByRole("textbox", { name: words("settings.your_name"), exact: true });
   // The field is empty until the phone's status arrives; every phone has a name.
@@ -33,7 +33,7 @@ async function nameOf(page) {
   return field.inputValue();
 }
 
-function escaped(text) {
+function escaped(text: string): string {
   return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
@@ -41,7 +41,7 @@ function escaped(text) {
 const NOT_CONNECTED = `(?:${escaped(words("people.phone_off_last_seen", { when: words("people.last_seen", { when: "§" }) }).split("§")[0])}.+)`;
 
 /** A regex for `id`'s text with the not-connected words in place of the presence placeholder. */
-function withNotConnected(id, params) {
+function withNotConnected(id: string, params: Record<string, string>): RegExp {
   const [before, after] = words(id, { ...params, presence: "§" }).split("§");
   return new RegExp(`^${escaped(before)}${NOT_CONNECTED}${escaped(after)}$`);
 }

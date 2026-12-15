@@ -5,7 +5,6 @@
  *
  *   pnpm test:e2e-p2p -g "while Ben's phone sleeps"
  */
-// @ts-nocheck: this spec is not yet type-checked against the typed hub fixtures
 import { copyText } from "../copy.js";
 import { expect, test } from "../hub/fixtures.ts";
 import { pngOf, runColour } from "../add-photos.js";
@@ -18,7 +17,14 @@ import {
   setName,
   skipIntro,
   words,
-} from "./steps";
+} from "./steps.ts";
+
+declare global {
+  interface Window {
+    badSample?: string;
+    sampling?: ReturnType<typeof setInterval>;
+  }
+}
 
 const ALBUM = "Asleep batch trip";
 const FIRST = "asleep-first.png";
