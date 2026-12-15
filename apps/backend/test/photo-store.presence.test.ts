@@ -6,7 +6,7 @@
 import { describe, it, expect } from "vite-plus/test";
 import { createPhotoStore } from "../src/photo-store.ts";
 import { createFakeHub, type FakeHub } from "./fakes/fake-world.ts";
-import { fakeStoreDeps, peerPhone } from "./fakes/fake-store-deps.ts";
+import { fakeStoreDeps, joinThroughAsk, peerPhone } from "./fakes/fake-store-deps.ts";
 
 function buildStore(name: string, hub: FakeHub, changes: string[] = []) {
   const deps = fakeStoreDeps({
@@ -38,13 +38,15 @@ describe("member presence", () => {
     await member.store.ready();
 
     const folder = (await admin.store.createFolder("Trip"))[1]!.folder;
-    await member.store.join(folder.shareKey);
+    await joinThroughAsk(admin.store, folder.id, member.store, folder.shareKey);
 
-    // Before any connection the Admin is listed but not connected.
+    // Joining through an ask already opens a connection to the Admin's
+    // identity topic, so the Admin is connected from the start. The swarm
+    // connection below is then observed as a new connection after it closes.
     const before = (await member.store.status()).members;
     expect(before.find((m: { admin: boolean }) => m.admin)).toMatchObject({
       name: "Maya",
-      connected: false,
+      connected: true,
     });
     expect(before.find((m: { admin: boolean }) => !m.admin)).toMatchObject({
       name: "Nils",
@@ -109,7 +111,7 @@ describe("member presence", () => {
     await admin.store.ready();
     await member.store.ready();
     const folder = (await admin.store.createFolder("Trip"))[1]!.folder;
-    await member.store.join(folder.shareKey);
+    await joinThroughAsk(admin.store, folder.id, member.store, folder.shareKey);
 
     // The connection opens before the Admin's swarm key is read from
     // /device.json, so only the push after that read sees him connected.
@@ -132,12 +134,12 @@ describe("member presence", () => {
     await admin.store.ready();
     await member.store.ready();
     const folder = (await admin.store.createFolder("Trip"))[1]!.folder;
-    await member.store.join(folder.shareKey);
+    await joinThroughAsk(admin.store, folder.id, member.store, folder.shareKey);
     const memberKey = (await member.store.status()).members.find(
       (m: { admin: boolean }) => !m.admin,
     )!.key;
 
-    expect((await admin.store.respond(folder.id, memberKey, true))[0]).toBeNull();
+    // joinThroughAsk has already approved the member through the Admin.
     expect((await admin.store.status()).members.map((m: { key: string }) => m.key)).toContain(
       memberKey,
     );

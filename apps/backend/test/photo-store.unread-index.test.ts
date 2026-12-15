@@ -6,8 +6,13 @@
 import { describe, it, expect } from "vite-plus/test";
 import type { Drive } from "../src/ports/drive-store.ts";
 import { createPhotoStore, type PhotoStoreDeps } from "../src/photo-store.ts";
-import { createFakeHub, addFakeNode, setFakeNodeConnected } from "./fakes/fake-world.ts";
-import { FakeLoopbackServer, fakeStoreDeps, joinAsMember } from "./fakes/fake-store-deps.ts";
+import {
+  addFakeNode,
+  albumKeyFor,
+  createFakeHub,
+  setFakeNodeConnected,
+} from "./fakes/fake-world.ts";
+import { FakeLoopbackServer, fakeStoreDeps, joinThroughAsk } from "./fakes/fake-store-deps.ts";
 
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 
@@ -51,13 +56,16 @@ async function benSawOnePhoto() {
   await ben.store.ready();
   const created = await ada.store.createFolder("Trip");
   const { id: albumAtAda, shareKey } = created[1]!.folder;
-  await joinAsMember(ada.store, albumAtAda, ben.store, shareKey);
+  await joinThroughAsk(ada.store, albumAtAda, ben.store, shareKey);
   const albumAtBen = (await ben.store.folders()).folders[0].id;
   await ben.store.setActive(albumAtBen);
   await ada.store.addBytes("one.jpg", new Uint8Array([1]), albumAtAda);
   await until(async () => (await ben.store.list()).length === 1);
 
-  const [, adaDrive] = await ben.deps.drives.open(shareKey, { timeoutMs: 1_000 });
+  const [, adaDrive] = await ben.deps.drives.open(shareKey, {
+    timeoutMs: 1_000,
+    albumKey: albumKeyFor(hub, shareKey),
+  });
   if (!adaDrive) throw new Error("no copy of Ada's drive");
   const list = adaDrive.list.bind(adaDrive);
   const index = {
@@ -240,7 +248,10 @@ describe("a drive whose file index is not all on this phone", () => {
 
   it("fetches nothing on a phone the Admin removed", async () => {
     const t = await benSawOnePhoto();
-    const [, own] = await t.ben.deps.drives.open(t.adaKey, { timeoutMs: 1_000 });
+    const [, own] = await t.ben.deps.drives.open(t.adaKey, {
+      timeoutMs: 1_000,
+      albumKey: albumKeyFor(t.hub, t.adaKey),
+    });
     const benKey = (await t.ben.store.folders()).folders[0].driveKey;
     expect((await t.ada.store.removeMember(t.albumAtAda, benKey))[0]).toBeNull();
     await until(async () => (await t.ben.store.folders()).folders[0].notice?.kind === "removed");

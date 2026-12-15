@@ -2,7 +2,8 @@ import { describe, it, expect } from "vite-plus/test";
 import { join } from "node:path";
 import { createPhotoStore } from "../src/photo-store.ts";
 import { createFakeHub, type FakeHub } from "./fakes/fake-world.ts";
-import { fakeStoreDeps } from "./fakes/fake-store-deps.ts";
+import type { PeerNetwork } from "../src/ports/peer-network.ts";
+import { fakeStoreDeps, joinThroughAsk } from "./fakes/fake-store-deps.ts";
 
 function buildStore(name: string, hub: FakeHub) {
   const deps = fakeStoreDeps({ hub, deviceName: name, onChanged: () => {} });
@@ -10,6 +11,13 @@ function buildStore(name: string, hub: FakeHub) {
   const topic = () =>
     deps.drives.discoveryKeyOf((store.debugState() as { identityDrive: string }).identityDrive);
   return { store, deps, topic };
+}
+
+/** Drops one live connection of a phone's network, which stays up for the ask that follows. */
+function dropOneConnection(hub: FakeHub, network: PeerNetwork): void {
+  const state = [...hub.networks].find((n) => n.peerKey === network.peerKey());
+  const conn = state?.conns.keys().next().value;
+  if (conn !== undefined) network.drop(conn);
 }
 
 const waitFor = async (check: () => Promise<boolean>) => {
@@ -32,10 +40,10 @@ describe("last seen from a close before the member was known", () => {
     // Maya's phone meets Nils before Nils knows her: the close is an unknown peer going down.
     admin.deps.network.join(member.topic(), { server: false });
     await new Promise((r) => setTimeout(r, 100));
-    await admin.deps.network.close();
+    dropOneConnection(hub, admin.deps.network);
     await new Promise((r) => setTimeout(r, 50));
 
-    await member.store.join(folder.shareKey);
+    await joinThroughAsk(admin.store, folder.id, member.store, folder.shareKey);
     await waitFor(
       async () =>
         ((await member.store.status()).members.find((m: { admin: boolean }) => m.admin)
