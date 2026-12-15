@@ -66,10 +66,17 @@ export function applyEdits(
   return { next, applied, skipped };
 }
 
+/** Invisible and no-break characters that en.json stores as \uXXXX escapes. */
+const ESCAPED_IN_CATALOGUE = /[ ​-‍‑﻿]/g;
+
 /** The en.json text for `next`: 2-space JSON with a trailing newline. */
 export function catalogueText(next: Record<string, CopyEntry>): string {
   const json = JSON.stringify(next, undefined, 2);
-  return `${json}\n`;
+  const escaped = json.replace(ESCAPED_IN_CATALOGUE, (char) => {
+    const code = char.charCodeAt(0).toString(16).padStart(4, "0");
+    return `\\u${code}`;
+  });
+  return `${escaped}\n`;
 }
 
 /** A table cell: one line, with pipes escaped. */
