@@ -270,6 +270,23 @@ export function parseFolderKeyring(text: string | undefined): string | undefined
   return undefined;
 }
 
+/** The album key id a version-1 `/folder.json` names, lowercased, or undefined when missing or not 16 hex. */
+export function parseFolderKeyId(text: string | undefined): string | undefined {
+  if (text === undefined) return undefined;
+  try {
+    const parsed: unknown = JSON.parse(text);
+    if (!isTextJSON(parsed)) return undefined;
+    const version: unknown = parsed.version;
+    const keyId: unknown = parsed.keyId;
+    if (typeof keyId !== "string") return undefined;
+    if (version !== 1 || !/^[0-9a-f]{16}$/i.test(keyId)) return undefined;
+    return keyId.toLowerCase();
+  } catch {
+    // malformed
+  }
+  return undefined;
+}
+
 /** The display name in a `/device.json`, or "Unknown device". */
 export function parseDeviceName(text: string | null): string {
   const fallback = "Unknown device";
