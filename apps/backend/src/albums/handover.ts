@@ -70,12 +70,19 @@ function earlierWith(text: string | undefined, leaving: LeavingAdmin): string {
   const earlier = parseEarlier(text ?? null).filter((e) => e.key !== leaving.key);
   return JSON.stringify({
     version: 1,
-    earlier: [...earlier, { key: leaving.key, name: leaving.name }],
+    earlier: [
+      ...earlier,
+      {
+        key: leaving.key,
+        name: leaving.name,
+        ...(leaving.keyId === undefined ? {} : { keyId: leaving.keyId }),
+      },
+    ],
   });
 }
 
-/** The Admin's drive being left, and the name its photos are listed under. */
-export type LeavingAdmin = { key: string; name: string };
+/** The Admin's drive being left, and the name its photos are listed under. `keyId` is the album key id the drive was opened with; absent for a plain drive. */
+export type LeavingAdmin = { key: string; name: string; keyId?: string };
 
 const EARLIER_INDEX = LIST_PATHS.indexOf("/earlier.json");
 

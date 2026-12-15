@@ -9,7 +9,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { PhotoError } from "../src/photo-store.ts";
 import type { Drive } from "../src/ports/drive-store.ts";
-import { eventually, realNet, type Net } from "./real-peers.ts";
+import { albumKeyOn, eventually, realNet, type Net } from "./real-peers.ts";
 import type { Peer } from "./p2p-scenarios.ts";
 
 const nets: Net[] = [];
@@ -108,7 +108,9 @@ describe("after a handover", () => {
       expect(shown.every((p) => p.member?.name === "Ada")).toBe(true);
     }
 
-    const onCy = await ok(cy.drives.open(shareKey, { timeoutMs: 10_000 }));
+    const onCy = await ok(
+      cy.drives.open(shareKey, { timeoutMs: 10_000, albumKey: albumKeyOn(cy, shareKey) }),
+    );
     const paths = await listed(onCy, 6);
     expect(paths).toHaveLength(6);
     for (const path of paths) {
@@ -117,7 +119,9 @@ describe("after a handover", () => {
 
     await ben.stop();
     const again = await net.peer("Ben", ben.storageDir);
-    const onBen = await ok(again.drives.open(shareKey, { timeoutMs: 10_000 }));
+    const onBen = await ok(
+      again.drives.open(shareKey, { timeoutMs: 10_000, albumKey: albumKeyOn(again, shareKey) }),
+    );
     for (const path of paths) {
       expect(await onBen.download(path, { timeoutMs: 5_000 })).toBe("here");
     }
@@ -307,7 +311,9 @@ describe("after a handover", () => {
         .folders[0]!.members;
       let photos = 0;
       for (const member of members) {
-        const drive = await ok(peer.drives.open(member.key, { timeoutMs: 5_000 }));
+        const drive = await ok(
+          peer.drives.open(member.key, { timeoutMs: 5_000, albumKey: albumKeyOn(peer, newKey) }),
+        );
         for await (const e of drive.list("/photos")) {
           photos++;
           expect(await drive.download(e.path, { timeoutMs: 8_000 })).toBe("here");
@@ -375,7 +381,9 @@ describe("after a handover", () => {
     const deeNew = (await dee.store.folders()).folders[0]!.driveKey;
     await eventually(
       async () => {
-        const d = await ok(cy.drives.open(deeNew, { timeoutMs: 5_000 }));
+        const d = await ok(
+          cy.drives.open(deeNew, { timeoutMs: 5_000, albumKey: albumKeyOn(cy, newKey) }),
+        );
         await d.update();
         let n = 0;
         for await (const _ of d.list("/photos")) n++;
@@ -387,7 +395,9 @@ describe("after a handover", () => {
     );
     await eventually(
       async () => {
-        const d = await ok(ben.drives.open(deeNew, { timeoutMs: 5_000 }));
+        const d = await ok(
+          ben.drives.open(deeNew, { timeoutMs: 5_000, albumKey: albumKeyOn(ben, newKey) }),
+        );
         await d.update();
         let n = 0;
         for await (const _ of d.list("/photos")) n++;

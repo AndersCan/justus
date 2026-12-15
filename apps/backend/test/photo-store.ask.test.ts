@@ -14,6 +14,7 @@ import type { Files } from "../src/ports/files.ts";
 import type { PeerEvent, PeerNetwork } from "../src/ports/peer-network.ts";
 import {
   addFakeNode,
+  albumKeyFor,
   createFakeDriveStore,
   createFakeHub,
   createFakePeerNetwork,
@@ -21,6 +22,7 @@ import {
 } from "./fakes/fake-world.ts";
 import {
   fakeStoreDeps,
+  joinThroughAsk,
   peerPhone,
   restarted,
   type FakeStoreDeps,
@@ -76,9 +78,24 @@ async function scenario(
   };
 }
 
+/** An album with no `albumKeys`, so the share-key request flow still applies; the Admin restarts without them. */
+async function plainAlbumScenario() {
+  const s = await scenario();
+  await s.admin.store.close();
+  const file = join(s.admin.deps.storageDir, "justus.json");
+  const saved = JSON.parse(s.admin.deps.fs.readFileSync(file, "utf8"));
+  for (const folder of saved.folders) delete folder.albumKeys;
+  s.admin.deps.fs.writeFileSync(file, JSON.stringify(saved));
+  s.admin.deps = restarted(s.admin.deps);
+  s.admin.store = createPhotoStore(s.admin.deps);
+  await s.admin.store.ready();
+  return s;
+}
+
 /** The drive object the store itself holds, so a test can replace its methods. */
 async function openDrive(on: { deps: FakeStoreDeps }, key: string): Promise<Drive> {
-  const [err, drive] = await on.deps.drives.open(key, { timeoutMs: 1_000 });
+  const albumKey = albumKeyFor(on.deps.hub, key);
+  const [err, drive] = await on.deps.drives.open(key, { timeoutMs: 1_000, albumKey });
   if (err || !drive) throw err ?? new Error("drive did not open");
   return drive;
 }
@@ -471,7 +488,7 @@ describe("ask", () => {
   });
 
   it("an old-style request still behaves as before", async () => {
-    const s = await scenario();
+    const s = await plainAlbumScenario();
     await s.joiner.store.join(s.shareKey);
     await connect(s);
     const { requests } = await s.admin.store.requests();
@@ -512,7 +529,7 @@ describe("ask", () => {
   });
 
   it("a declined identity's old-style request is not hidden", async () => {
-    const s = await scenario();
+    const s = await plainAlbumScenario();
     await s.joiner.store.ask({ code: s.invite.code, owner: s.owner });
     await connect(s);
     const first = (await s.admin.store.requests()).requests;
@@ -676,7 +693,7 @@ describe("accepting as a Viewer", () => {
   });
 
   it("an old-style request cannot be a Viewer", async () => {
-    const s = await scenario();
+    const s = await plainAlbumScenario();
     await s.joiner.store.join(s.shareKey);
     await connect(s);
     const { requests } = await s.admin.store.requests();
@@ -780,9 +797,14 @@ describe("letting a Viewer add photos", () => {
 
   it("only the Admin may do it", async () => {
     const s = await viewer();
-    const joined = await s.joiner.store.join(s.shareKey);
-    const refused = await s.joiner.store.makeMember(joined[1]!.folder.id, s.key);
+    // A Viewer holds no album yet, so the non-Admin caller is a Member who joined through an ask.
+    const ben = buildStore("Ben", s.hub);
+    await ben.store.ready();
+    await joinThroughAsk(s.admin.store, s.folderId, ben.store, s.shareKey);
+    const benFolder = (await ben.store.folders()).folders.find((f) => f.shareKey === s.shareKey)!;
+    const refused = await ben.store.makeMember(benFolder.id, s.key);
     expect(refused[0]?.code).toBe(PhotoError.NOT_CREATOR);
+    await ben.store.close();
     await s.close();
   });
 
@@ -1152,7 +1174,7 @@ describe("turning off invite links", () => {
 
   it("only the creator can turn off", async () => {
     const s = await scenario();
-    await s.joiner.store.join(s.shareKey);
+    await joinThroughAsk(s.admin.store, s.folderId, s.joiner.store, s.shareKey);
     const joinedId = (await s.joiner.store.folders()).folders[0].id;
     expect((await s.joiner.store.turnOffInvite(joinedId))[0]).toMatchObject({
       code: PhotoError.NOT_CREATOR,

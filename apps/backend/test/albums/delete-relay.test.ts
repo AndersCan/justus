@@ -6,10 +6,15 @@ import { describe, expect, it } from "vite-plus/test";
 import { join } from "node:path";
 import { createPhotoStore, type PhotoStore } from "../../src/photo-store.ts";
 import { PASS_ON_DELETE_MS } from "../../src/albums/lifecycle.ts";
-import { addFakeNode, createFakeHub, setFakeNodeConnected } from "../fakes/fake-world.ts";
+import {
+  addFakeNode,
+  albumKeyFor,
+  createFakeHub,
+  setFakeNodeConnected,
+} from "../fakes/fake-world.ts";
 import {
   fakeStoreDeps,
-  joinAsMember,
+  joinThroughAsk,
   restarted,
   type FakeStoreDeps,
 } from "../fakes/fake-store-deps.ts";
@@ -71,7 +76,7 @@ async function album() {
   const { id, shareKey } = (await anna.store.createFolder("Hytta"))[1]!.folder;
   await anna.store.addBytes("a.jpg", new Uint8Array([1, 2, 3]), id);
   for (const p of [nils, maya]) {
-    await joinAsMember(anna.store, id, p.store, shareKey);
+    await joinThroughAsk(anna.store, id, p.store, shareKey);
     await until(async () => (await p.store.list({ all: true })).length === 1);
   }
   return { hub, anna, nils, maya, id, shareKey };
@@ -90,6 +95,14 @@ function goneOf(target: Phone) {
     }[];
   } = JSON.parse(target.deps.fs.readFileSync(join(target.deps.storageDir, "justus.json"), "utf8"));
   return saved.gone ?? [];
+}
+
+/**
+ * The saved records about a deleted album. A member who joined through an ask
+ * also keeps a `waitingForAdminToHearYouDeleted` record, so the notice is found by kind.
+ */
+function deletedByAdminOf(target: Phone) {
+  return goneOf(target).filter((record) => record.kind === "deletedByAdmin");
 }
 
 /** Maya is away, Anna deletes, Nils hears. */
@@ -119,14 +132,17 @@ describe("a member passes a delete on", () => {
   it("keeps only the delete note on the member who passes it on", async () => {
     const s = await nilsHeard();
     await away(s.anna);
-    const [, drive] = await s.nils.deps.drives.open(s.shareKey, { timeoutMs: 1_000 });
+    const [, drive] = await s.nils.deps.drives.open(s.shareKey, {
+      timeoutMs: 1_000,
+      albumKey: albumKeyFor(s.hub, s.shareKey),
+    });
     expect(await drive!.readSmall("/deleted.json", 10_000)).toBeDefined();
     for (const dir of ["/photos", "/thumbs"]) {
       for await (const entry of drive!.list(dir)) {
         expect(await drive!.readBytes(entry.path)).toBeUndefined();
       }
     }
-    expect(goneOf(s.nils)).toMatchObject([{ kind: "deletedByAdmin", passOn: true }]);
+    expect(deletedByAdminOf(s.nils)).toMatchObject([{ kind: "deletedByAdmin", passOn: true }]);
   }, 40_000);
 
   it("passes it on after its own restart", async () => {
@@ -144,7 +160,7 @@ describe("a member passes a delete on", () => {
     const nilsNotice = (await s.nils.store.folders()).deleted[0];
     expect((await s.nils.store.dismissAlbumNotice(nilsNotice.id))[0]).toBeNull();
     expect(await noticeOf(s.nils)).toEqual([]);
-    expect(goneOf(s.nils)).toMatchObject([{ passOn: true, dismissed: true }]);
+    expect(deletedByAdminOf(s.nils)).toMatchObject([{ passOn: true, dismissed: true }]);
     await away(s.anna);
     await restart(s.nils);
     await back(s.maya);
@@ -162,12 +178,13 @@ describe("a member passes a delete on", () => {
     await s.nils.store.close();
     const file = join(s.nils.deps.storageDir, "justus.json");
     const saved = JSON.parse(s.nils.deps.fs.readFileSync(file, "utf8"));
-    saved.gone[0].at = Date.now() - PASS_ON_DELETE_MS - 1;
+    const notice = saved.gone.find((record: { kind: string }) => record.kind === "deletedByAdmin");
+    notice.at = Date.now() - PASS_ON_DELETE_MS - 1;
     s.nils.deps.fs.writeFileSync(file, JSON.stringify(saved));
     await back(s.nils);
     expect(s.nils.deps.node.replicas.has(s.shareKey)).toBe(false);
-    expect(goneOf(s.nils)).toMatchObject([{ kind: "deletedByAdmin" }]);
-    expect(goneOf(s.nils)[0].passOn).toBeUndefined();
+    expect(deletedByAdminOf(s.nils)).toMatchObject([{ kind: "deletedByAdmin" }]);
+    expect(deletedByAdminOf(s.nils)[0].passOn).toBeUndefined();
     expect(await noticeOf(s.nils)).toEqual(HYTTA);
   }, 40_000);
 
@@ -179,10 +196,11 @@ describe("a member passes a delete on", () => {
     await s.nils.store.close();
     const file = join(s.nils.deps.storageDir, "justus.json");
     const saved = JSON.parse(s.nils.deps.fs.readFileSync(file, "utf8"));
-    saved.gone[0].at = Date.now() - PASS_ON_DELETE_MS - 1;
+    const notice = saved.gone.find((record: { kind: string }) => record.kind === "deletedByAdmin");
+    notice.at = Date.now() - PASS_ON_DELETE_MS - 1;
     s.nils.deps.fs.writeFileSync(file, JSON.stringify(saved));
     await back(s.nils);
-    expect(goneOf(s.nils)).toEqual([]);
+    expect(deletedByAdminOf(s.nils)).toEqual([]);
     expect(s.nils.deps.node.replicas.has(s.shareKey)).toBe(false);
   }, 40_000);
 
@@ -190,8 +208,8 @@ describe("a member passes a delete on", () => {
     const s = await nilsHeard();
     await away(s.anna);
     await restartWithFailingKeep(s.nils);
-    expect(goneOf(s.nils)).toMatchObject([{ kind: "deletedByAdmin" }]);
-    expect(goneOf(s.nils)[0].passOn).toBeUndefined();
+    expect(deletedByAdminOf(s.nils)).toMatchObject([{ kind: "deletedByAdmin" }]);
+    expect(deletedByAdminOf(s.nils)[0].passOn).toBeUndefined();
     expect(s.nils.deps.node.replicas.has(s.shareKey)).toBe(false);
     expect(await noticeOf(s.nils)).toEqual(HYTTA);
   }, 40_000);
@@ -203,7 +221,7 @@ describe("a member passes a delete on", () => {
     expect((await s.anna.store.deleteAlbum(s.id))[0]).toBeNull();
     await until(async () => (await s.nils.store.folders()).deleted.length === 1);
     expect(await noticeOf(s.nils)).toEqual(HYTTA);
-    expect(goneOf(s.nils)[0].passOn).toBeUndefined();
+    expect(deletedByAdminOf(s.nils)[0].passOn).toBeUndefined();
     expect(s.nils.deps.node.replicas.has(s.shareKey)).toBe(false);
   }, 40_000);
 });

@@ -7,11 +7,16 @@ import { describe, it, expect } from "vite-plus/test";
 import { join } from "node:path";
 import { createPhotoStore, type PhotoStoreDeps } from "../src/photo-store.ts";
 import { spoolNameFor } from "../src/spool-name.ts";
-import { createFakeHub, addFakeNode, setFakeNodeConnected } from "./fakes/fake-world.ts";
+import {
+  albumKeyFor,
+  createFakeHub,
+  addFakeNode,
+  setFakeNodeConnected,
+} from "./fakes/fake-world.ts";
 import {
   FakeLoopbackServer,
   fakeStoreDeps,
-  joinAsMember,
+  joinThroughAsk,
   restarted,
 } from "./fakes/fake-store-deps.ts";
 
@@ -58,7 +63,7 @@ async function album(options: { cara?: boolean } = {}) {
   const created = await anna.createFolder("Trip");
   const folderId = created[1]!.folder.id;
   const shareKey = created[1]!.folder.shareKey;
-  const nilsKey = await joinAsMember(anna, folderId, nils, shareKey);
+  const nilsKey = await joinThroughAsk(anna, folderId, nils, shareKey);
   const nilsFolderId = (await nils.folders()).folders.find((f) => f.shareKey === shareKey)!.id;
   await nils.setActive(nilsFolderId);
   await anna.setActive(folderId);
@@ -67,7 +72,7 @@ async function album(options: { cara?: boolean } = {}) {
   if (options.cara) {
     cara = createPhotoStore(phoneDeps(hub, "Cara", caraPushes));
     await cara.ready();
-    await joinAsMember(anna, folderId, cara, shareKey);
+    await joinThroughAsk(anna, folderId, cara, shareKey);
     caraFolderId = (await cara.folders()).folders.find((f) => f.shareKey === shareKey)!.id;
     await cara.setActive(caraFolderId);
   }
@@ -77,6 +82,7 @@ async function album(options: { cara?: boolean } = {}) {
     await cara?.close();
   };
   return {
+    hub,
     anna,
     nils,
     cara,
@@ -145,7 +151,7 @@ describe("noticing photos someone else deleted", () => {
     await s.close();
   });
 
-  it("the Collaborator deletes their own photo: the Admin is told, without a name while the adder's name is not known", async () => {
+  it("the Collaborator deletes their own photo: the Admin is told, with the Collaborator's name", async () => {
     const s = await album();
     await s.nils.addBytes("mine.jpg", new Uint8Array([5, 6, 7, 8]));
     await until(async () => (await s.anna.list()).some((p) => p.name === "mine.jpg"));
@@ -156,7 +162,17 @@ describe("noticing photos someone else deleted", () => {
       anna: deletedPushes(s.annaPushes).map((p) => p.deleted?.photos),
       nils: deletedPushes(s.nilsPushes),
     }).toEqual({
-      anna: [[{ name: "mine.jpg", adderName: "New member", mine: false, held: false }]],
+      anna: [
+        [
+          {
+            name: "mine.jpg",
+            adderName: "Nils",
+            deletedBy: "Nils",
+            mine: false,
+            held: false,
+          },
+        ],
+      ],
       nils: [],
     });
     await s.close();
@@ -381,7 +397,10 @@ describe("noticing photos someone else deleted", () => {
     let release = () => {};
     const gate = new Promise<void>((resolve) => (release = resolve));
     let gated = false;
-    const [, folderDrive] = await s.nilsDeps.drives.open(s.shareKey, { timeoutMs: 1000 });
+    const [, folderDrive] = await s.nilsDeps.drives.open(s.shareKey, {
+      timeoutMs: 1000,
+      albumKey: albumKeyFor(s.hub, s.shareKey),
+    });
     const list = folderDrive!.list.bind(folderDrive!);
     folderDrive!.list = (path: string) => {
       const entries = list(path);
@@ -715,7 +734,7 @@ describe("a listing that misses a drive", () => {
     const created = await anna.createFolder("Trip");
     const folderId = created[1]!.folder.id;
     const shareKey = created[1]!.folder.shareKey;
-    await joinAsMember(anna, folderId, nils, shareKey);
+    await joinThroughAsk(anna, folderId, nils, shareKey);
     const nilsFolderId = (await nils.folders()).folders.find((f) => f.shareKey === shareKey)!.id;
     await nils.setActive(nilsFolderId);
     await anna.setActive(folderId);

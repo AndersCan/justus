@@ -374,6 +374,38 @@ describe("listsDigest with `leaving`", () => {
     expect(mine).toBe(out?.digest);
     expect(mine).not.toBe(await listsDigest(from, hash, { without: SELF }));
   });
+
+  it("with a keyId, writes it on the leaving entry and the digest still matches", async () => {
+    const drives = store();
+    const SELF = "b".repeat(64);
+    const from = await drives.openOwn("from");
+    await from.put("/members.json", members(SELF, "c".repeat(64)));
+    const target = await drives.openOwn("target");
+    const leaving = { key: "a".repeat(64), name: "Ada", keyId: "0123456789abcdef" };
+    const [, out] = await takeAdminRecords(from, target, { self: SELF, leaving, hash });
+    const earlierText = await target.readSmall("/earlier.json", 1000);
+    expect(JSON.parse(earlierText ?? "")).toEqual({
+      version: 1,
+      earlier: [{ key: leaving.key, name: "Ada", keyId: "0123456789abcdef" }],
+    });
+    expect(out?.digest).toBe(await listsDigest(target, hash));
+    expect(await listsDigest(from, hash, { without: SELF, leaving })).toBe(out?.digest);
+  });
+
+  it("without a keyId, the leaving entry has no keyId field", async () => {
+    const drives = store();
+    const SELF = "b".repeat(64);
+    const from = await drives.openOwn("from");
+    await from.put("/members.json", members(SELF, "c".repeat(64)));
+    const target = await drives.openOwn("target");
+    const leaving = { key: "a".repeat(64), name: "Ada" };
+    await takeAdminRecords(from, target, { self: SELF, leaving, hash });
+    const earlierText = await target.readSmall("/earlier.json", 1000);
+    expect(JSON.parse(earlierText ?? "")).toEqual({
+      version: 1,
+      earlier: [{ key: leaving.key, name: "Ada" }],
+    });
+  });
 });
 
 describe("who may hand an album over", () => {
