@@ -9,7 +9,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { PhotoError } from "../src/photo-store.ts";
 import type { Drive } from "../src/ports/drive-store.ts";
-import { albumKeyOn, eventually, realNet, type Net } from "./real-peers.ts";
+import { albumKeyOn, eventually, type Net, openWithHeldKey, realNet } from "./real-peers.ts";
 import type { Peer } from "./p2p-scenarios.ts";
 
 const nets: Net[] = [];
@@ -309,11 +309,15 @@ describe("after a handover", () => {
     for (const peer of [cy, dee]) {
       const members = (peer.store.debugState() as { folders: { members: { key: string }[] }[] })
         .folders[0]!.members;
+      const drives = await Promise.all(
+        members.map(async (member) => {
+          const [err, drive] = await openWithHeldKey(peer, { key: member.key, timeoutMs: 5_000 });
+          if (err) throw err;
+          return drive;
+        }),
+      );
       let photos = 0;
-      for (const member of members) {
-        const drive = await ok(
-          peer.drives.open(member.key, { timeoutMs: 5_000, albumKey: albumKeyOn(peer, newKey) }),
-        );
+      for (const drive of drives) {
         for await (const e of drive.list("/photos")) {
           photos++;
           expect(await drive.download(e.path, { timeoutMs: 8_000 })).toBe("here");

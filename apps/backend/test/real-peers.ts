@@ -15,7 +15,15 @@ import type { PeerNode, PeerWorld } from "./contracts/peer-network.contract.ts";
 import type { WiredNode, WiredWorld } from "./contracts/wired.contract.ts";
 import { fakeStoreDeps } from "./fakes/fake-store-deps.ts";
 import { trackTmpPath } from "./tmp-dirs.ts";
-import { albumKeyIn, eventually, type Net, type Peer, type PhotoChanged } from "./p2p-scenarios.ts";
+import {
+  albumKeyIn,
+  albumKeysIn,
+  eventually,
+  type Net,
+  type Peer,
+  type PhotoChanged,
+} from "./p2p-scenarios.ts";
+import type { Drive } from "../src/ports/drive-store.ts";
 import createTestnet from "hyperdht/testnet";
 import Hyperswarm from "hyperswarm";
 import { randomBytes } from "node:crypto";
@@ -28,13 +36,52 @@ export { eventually, type Net } from "./p2p-scenarios.ts";
 
 /**
  * The album key the phone saved for the folder that uses `driveKey` (newest first),
- * or undefined for a plain album. `driveKey`: any key the peer's saved record of
- * that album names (its share key, its own drive, an old share key).
+ * or undefined for a plain album. An older drive opens with the key its record names.
+ * `driveKey`: any key the peer's saved record of that album names (its share key, its
+ * own drive, an old share key).
  */
 export function albumKeyOn(peer: { storageDir: string }, driveKey: string): Uint8Array | undefined {
   return albumKeyIn(nodeFs.readFileSync(join(peer.storageDir, "justus.json"), "utf8"), {
     driveKey,
   });
+}
+
+/** Options for `openWithHeldKey`. */
+export interface OpenWithHeldKeyOptions {
+  key: string;
+  timeoutMs: number;
+  /** Reads the saved record at a path; defaults to the file on disk. */
+  readSaved?: (path: string) => string;
+}
+
+function unsafeReadSaved(path: string): string {
+  return nodeFs.readFileSync(path, "utf8");
+}
+
+/**
+ * Opens `key` with a key the phone already holds for it: `albumKeyOn` first, then each
+ * album key the saved record lists for the folder, then no key. A drive that is already
+ * open with the right key answers at once, so a wrong guess costs nothing. Returns the
+ * drive, or the last error when every candidate fails.
+ */
+export async function openWithHeldKey(
+  peer: Peer,
+  options: OpenWithHeldKeyOptions,
+): Promise<[Error, undefined] | [undefined, Drive]> {
+  const { key, timeoutMs } = options;
+  const saved = (options.readSaved ?? unsafeReadSaved)(join(peer.storageDir, "justus.json"));
+  const candidates = [
+    albumKeyOn(peer, key),
+    ...albumKeysIn(saved, { driveKey: key }).map((hex) => new Uint8Array(Buffer.from(hex, "hex"))),
+    undefined,
+  ];
+  let last: Error | undefined;
+  for (const albumKey of candidates) {
+    const [err, drive] = await peer.drives.open(key, { timeoutMs, albumKey });
+    if (!err && drive) return [undefined, drive];
+    last = err ? new Error(err.message) : last;
+  }
+  return [last ?? new Error(`drive ${key} did not open`), undefined];
 }
 
 /**

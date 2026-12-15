@@ -172,6 +172,38 @@ async function rewriteFolderPlain(deps: PhoneDeps, hub: Hub, folderId: string): 
   );
 }
 
+/** The arguments of `rewriteFolderKeyId`. */
+interface RewriteFolderKeyIdOptions {
+  hub: Hub;
+  folderId: string;
+  key: KeyEntry;
+}
+
+/**
+ * Makes the album's /folder.json name the key its saved keys start with, so the saved
+ * keys and the drive agree, as on a real phone. Runs while Anna's store still holds the
+ * drive open: the owner's writer rewrites `keyId` in place, keeping the other fields.
+ */
+async function rewriteFolderKeyId(
+  deps: PhoneDeps,
+  options: RewriteFolderKeyIdOptions,
+): Promise<void> {
+  const folder = savedFolder(deps, { folderId: options.folderId });
+  if (!folder) throw new Error("missing saved folder record");
+  const opened = await deps.drives.open(folder.driveKey, {
+    timeoutMs: 10_000,
+    albumKey: albumKeyFor(options.hub, folder.driveKey),
+  });
+  if (opened[0]) throw opened[0];
+  const text = await opened[1].readSmall("/folder.json", 64 * 1024);
+  if (text === undefined) throw new Error("folder.json not found");
+  const fields: Record<string, unknown> = JSON.parse(text);
+  await opened[1].put(
+    "/folder.json",
+    Buffer.from(JSON.stringify({ ...fields, keyId: options.key.id }), "utf8"),
+  );
+}
+
 /** Drops `albumKeys` from a folder's saved record while the phone is stopped. */
 function removeAlbumKeys(deps: PhoneDeps, folderId: string): void {
   const parsed = readState(deps);
@@ -240,6 +272,11 @@ async function anAlbum(albumKeys?: KeyEntry[], plain = false): Promise<AlbumSess
   if (!invite) throw new Error("listed folder has no invite");
   const code = invite.code;
   // The drive is rewritten while Anna's store still holds it open.
+  if (albumKeys) {
+    const [firstKey] = albumKeys;
+    if (!firstKey) throw new Error("albumKeys is empty");
+    await rewriteFolderKeyId(first, { hub, folderId: folder.id, key: firstKey });
+  }
   if (plain) await rewriteFolderPlain(first, hub, folder.id);
   await anna0.close();
 

@@ -494,6 +494,14 @@ describe("old drives after a Remove", () => {
       60_000,
     );
 
+    // Dee's phone stops before it can open Ada's old drive to clear it.
+    const realOpen0 = dee.drives.open.bind(dee.drives);
+    let releaseGate: (v: [Error, null]) => void = () => {};
+    const gate = new Promise<[Error, null]>((resolve) => (releaseGate = resolve));
+    (dee.drives as { open: typeof realOpen0 }).open = (async (key, o) => {
+      if (key !== shareKey) return realOpen0(key, o);
+      return gate;
+    }) as typeof realOpen0;
     await ok(ben.store.removeMember(benAlbum.id, cyKey));
     const moved = (await ben.store.folders()).folders.find((f) => f.id === benAlbum.id)!;
     expect(moved.shareKey).not.toBe(shareKey);
@@ -504,6 +512,7 @@ describe("old drives after a Remove", () => {
       90_000,
     );
     expect(cleared0(dee, shareKey)).toBe(false);
+    releaseGate([new Error("phone stopped"), null]);
     await dee.stop();
     dee = await net.peer("Dee", dee.storageDir);
     const cleared = (peer: Peer, drive: string) =>

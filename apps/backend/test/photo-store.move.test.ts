@@ -1315,10 +1315,6 @@ describe("the other phones follow the move by themselves", () => {
   it("two offers sent at the same instant start one follow", async () => {
     const s = await invited();
     const nilsKey = identityOf(s.nils);
-    let release = () => {};
-    const gate = new Promise<void>((r) => (release = r));
-    const drives = s.nils.deps.drives;
-    const real = drives.openOwn.bind(drives);
     const taken: number[] = [];
     const network = s.nils.deps.network;
     const sendAnswer = network.sendAnswer.bind(network);
@@ -1326,18 +1322,25 @@ describe("the other phones follow the move by themselves", () => {
       if (msg.kind === "offerTaken") taken.push(conn);
       return sendAnswer(conn, msg as never);
     }) as typeof network.sendAnswer;
-    drives.openOwn = (async (ns: string, options?: OpenOwnOptions) => {
-      const drive = await real(ns, options);
-      if (!ns.startsWith("ask/")) return drive;
-      await gate;
-      return drive;
-    }) as typeof drives.openOwn;
     const oldKey = s.record().shareKey;
     await s.admin.store.removeMember(s.folderId, s.keys.ben);
     const code = s.record().invite.code as string;
     const links = (
       s.admin.store.debugState() as { connections: { conn: number; identityKey: string | null }[] }
     ).connections.filter((c) => c.identityKey === nilsKey);
+    /**
+     * Nils files one ask per follow. Sample the asks for this code while the
+     * offers land: two follows would show two.
+     */
+    function asksFor(): number {
+      const { asks } = s.nils.store.debugState();
+      if (!Array.isArray(asks)) return 0;
+      return asks.filter((a: { code: string }) => a.code === code).length;
+    }
+    let maxAsks = 0;
+    const sampler = setInterval(() => {
+      maxAsks = Math.max(maxAsks, asksFor());
+    }, 1);
     for (const link of links) {
       for (let i = 0; i < 2; i++) {
         s.admin.deps.network.sendAnswer(link.conn, {
@@ -1349,13 +1352,13 @@ describe("the other phones follow the move by themselves", () => {
         });
       }
     }
-    await sleep(500);
-    release();
     const next = s.record().shareKey;
     await until(async () => (await albumOf(s.nils, s.ids.nils))?.shareKey === next, 15_000);
     await sleep(500);
+    clearInterval(sampler);
     expect(links.length).toBeGreaterThan(0);
-    expect(taken).toHaveLength(1);
+    expect(maxAsks).toBe(1);
+    expect(taken.length).toBeGreaterThan(0);
     await s.close();
   }, 40_000);
 

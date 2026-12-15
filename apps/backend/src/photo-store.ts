@@ -158,8 +158,10 @@ import {
   type RemovedFile,
   type Decline,
   type Removal,
+  parseFolderKeyId,
   parseFolderKeyring,
   parseFolderName,
+  xwingKeyOf,
 } from "./membership/records";
 import {
   DRIVE_PATH_ADMIN,
@@ -215,6 +217,7 @@ import {
   hasKeyEntry,
   keyringNamespace,
   readKeyEntry,
+  rotateKeyring,
   writeFolderKeyring,
   writeKeyEntry,
 } from "./albums/keyring";
@@ -437,6 +440,8 @@ type FolderRecord = {
   albumKeys?: AlbumKey[];
   /** Not creator: the Admin's keyring drive this phone reads its album keys from. Missing for a plain album. */
   keyring?: string;
+  /** Creator: the newest album key id each person's keyring entry was sealed with, by identity. An entry not named here, or named with an older id, is sealed again when that person is accepted. */
+  keyEntries?: Record<string, string>;
   /** True while this device's writer enrollment awaits the creator's approval
    * (a requested join). The device can still read by share key regardless. */
   pending?: boolean;
@@ -483,6 +488,8 @@ type FolderRecord = {
   earlier?: EarlierEntry[];
   /** Creator: the keys the album had before each move, newest first (at most 10). */
   pastKeys?: string[];
+  /** The album key id each older drive of this album was opened with, by drive key: the Admin's past share drives, and a follower's drives from before the move. A drive named nowhere opens with the newest key. */
+  pastKeyIds?: Record<string, string>;
   /** Creator: how many times the album moved because someone was removed. */
   moves?: number;
   /** Creator: people who have not yet followed the album to its new key, by
@@ -1241,6 +1248,16 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     const albumKeys = parseAlbumKeys(f.albumKeys);
     if (albumKeys.length > 0) out.albumKeys = albumKeys;
     if (typeof f.keyring === "string" && isHexKey(f.keyring)) out.keyring = f.keyring.toLowerCase();
+    if (isTextJSON(f.keyEntries)) {
+      const keyEntries: Record<string, string> = {};
+      for (const [identity, keyId] of Object.entries(f.keyEntries)) {
+        const validIdentity = isHexKey(identity);
+        const validKeyId = typeof keyId === "string" && /^[0-9a-f]{16}$/i.test(keyId);
+        if (!validIdentity || !validKeyId) continue;
+        keyEntries[identity.toLowerCase()] = keyId.toLowerCase();
+      }
+      if (Object.keys(keyEntries).length > 0) out.keyEntries = keyEntries;
+    }
     if (Array.isArray(f.earlier)) {
       const earlier: EarlierEntry[] = [];
       for (const e of f.earlier as unknown[]) {
@@ -1265,6 +1282,16 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       out.pastKeys = (f.pastKeys as unknown[])
         .filter((k): k is string => typeof k === "string" && isHexKey(k))
         .slice(0, MAX_PAST_KEYS);
+    }
+    if (isTextJSON(f.pastKeyIds)) {
+      const pastKeyIds: Record<string, string> = {};
+      for (const [driveKey, keyId] of Object.entries(f.pastKeyIds)) {
+        const validDrive = isHexKey(driveKey);
+        const validKeyId = typeof keyId === "string" && /^[0-9a-f]{16}$/i.test(keyId);
+        if (!validDrive || !validKeyId) continue;
+        pastKeyIds[driveKey] = keyId.toLowerCase();
+      }
+      if (Object.keys(pastKeyIds).length > 0) out.pastKeyIds = pastKeyIds;
     }
     if (typeof f.moves === "number" && Number.isInteger(f.moves) && f.moves > 0) {
       out.moves = f.moves;
@@ -1939,6 +1966,20 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     });
   }
 
+  interface KeysStartingWithOptions {
+    first: Uint8Array | undefined;
+  }
+
+  /** The album's keys with the one its drives use first, since `albumKeys[0]` opens them. */
+  function keysStartingWith(
+    keys: readonly AlbumKey[],
+    options: KeysStartingWithOptions,
+  ): AlbumKey[] {
+    const firstHex = options.first ? Buffer.from(options.first).toString("hex") : undefined;
+    const front = keys.filter((k) => k.key.toLowerCase() === firstHex);
+    return parseAlbumKeys([...front, ...keys.filter((k) => k.key.toLowerCase() !== firstHex)]);
+  }
+
   /** The key a drive of this album opens with: the newest for its current drives; for an earlier drive, the
    * key its entry names, and none when it names none (it was never encrypted). Undefined for a plain album
    * or a key this phone does not hold. */
@@ -1973,10 +2014,12 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     return holdsEarlierKey(record, entry?.keyId);
   }
 
-  /** The album key a member drive opens with: the one its earlier entry names when it is an earlier drive, else the newest. */
+  /** The album key a member drive opens with: the one its earlier entry or past-drive record names, else the newest. */
   function driveAlbumKey(record: FolderRecord, driveKey: string): Uint8Array | undefined {
     const entry = record.earlier?.find((e) => e.key === driveKey);
     if (entry) return albumKeyOf(record, { keyId: entry.keyId, earlier: true });
+    const pastKeyId = record.pastKeyIds?.[driveKey];
+    if (pastKeyId) return albumKeyOf(record, { keyId: pastKeyId, earlier: true });
     return albumKeyOf(record);
   }
 
@@ -2555,24 +2598,76 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     }
   }
 
-  /** A Collaborator's phone just enrolled in the moved album: its own old drives lose the photo bytes its current drive holds too. */
-  async function clearFormerSelf(rt: FolderRuntime): Promise<void> {
-    for (const key of rt.record.formerSelf ?? []) {
-      if (key === selfKeyOf(rt)) continue;
-      const [openErr, old] = await deps.drives.open(key, {
-        timeoutMs: 2_000,
-        albumKey: driveAlbumKey(rt.record, key),
-      });
-      if (openErr || !old) {
-        log("error", { where: "move.clear", folder: short(rt.record.id), drive: short(key) });
-        continue;
-      }
-      try {
-        await clearOldDrive(old, { folderId: rt.record.id, why: "own", copiedTo: rt.selfDrive });
-      } finally {
-        await deps.drives.release(old).catch(() => {});
-      }
+  /** Options for `catchUpFormerSelf`. */
+  interface CatchUpFormerSelfOptions {
+    old: Drive;
+    key: string;
+  }
+
+  /** Options for `clearFormerDrive`. */
+  interface ClearFormerDriveOptions {
+    key: string;
+  }
+
+  /** The follower whose enrolment arrived after the join copies its photos here. */
+  async function catchUpFormerSelf(
+    runtime: FolderRuntime,
+    options: CatchUpFormerSelfOptions,
+  ): Promise<void> {
+    const removed = await readRemovedIn(runtime.folderDrive);
+    const prefix = `${options.key}:`;
+    const removedIds = new Set<string>();
+    for (const id of Object.keys(removed)) {
+      if (id.startsWith(prefix)) removedIds.add(id.slice(prefix.length));
     }
+    await copyOwnEntries(options.old, runtime.selfDrive, removedIds);
+  }
+
+  /** One former drive of a Collaborator's phone: the photo bytes its current drive holds are cleared. */
+  async function clearFormerDrive(
+    runtime: FolderRuntime,
+    options: ClearFormerDriveOptions,
+  ): Promise<void> {
+    const { key } = options;
+    const [openErr, old] = await deps.drives.open(key, {
+      timeoutMs: 2_000,
+      albumKey: driveAlbumKey(runtime.record, key),
+    });
+    if (openErr || !old) {
+      log("error", { where: "move.clear", folder: short(runtime.record.id), drive: short(key) });
+      return;
+    }
+    try {
+      if (key === runtime.record.formerSelf?.[0]) {
+        const caughtUp = await catchUpFormerSelf(runtime, { old, key }).then(
+          () => undefined,
+          (thrown: unknown) => thrown,
+        );
+        if (caughtUp !== undefined) {
+          log("error", {
+            where: "move.caughtup",
+            folder: short(runtime.record.id),
+            err: errText(caughtUp),
+          });
+        }
+      }
+      await clearOldDrive(old, {
+        folderId: runtime.record.id,
+        why: "own",
+        copiedTo: runtime.selfDrive,
+      });
+    } finally {
+      await deps.drives.release(old).catch(() => {});
+    }
+  }
+
+  /** A Collaborator's phone just enrolled in the moved album: its own old drives lose the photo bytes its current drive holds too. */
+  async function clearFormerSelf(runtime: FolderRuntime): Promise<void> {
+    const formerDrives = (runtime.record.formerSelf ?? []).filter(
+      (key) => key !== selfKeyOf(runtime),
+    );
+    // One drive at a time, newest first: its catch-up copy finishes before older drives are cleared.
+    for (const key of formerDrives) await clearFormerDrive(runtime, { key });
   }
 
   /** Re-derive a pending `reader` folder's role when the creator has since
@@ -6019,13 +6114,28 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
               await withTimeout(drive.update(), 2_000);
               return (await readText(drive, DRIVE_PATH_DEVICE, { timeout: 5_000 })) ?? undefined;
             },
-            hasEntry: async (albumId, who) =>
-              hasKeyEntry(await adminKeyring(albumId), { identity: who }),
-            writeEntry: async (albumId, entry) =>
-              writeKeyEntry(
+            hasEntry: async (albumId, who) => {
+              const record = runtimes.get(albumId)?.record;
+              const newest = record?.albumKeys?.[0]?.id;
+              // An entry sealed before the album's newest key is sealed again.
+              if (!newest || record?.keyEntries?.[who.toLowerCase()] !== newest) return false;
+              return hasKeyEntry(await adminKeyring(albumId), { identity: who });
+            },
+            writeEntry: async (albumId, entry) => {
+              const record = runtimes.get(albumId)?.record;
+              const keys = record?.albumKeys ?? [];
+              const written = await writeKeyEntry(
                 { keyring: await adminKeyring(albumId), drives: deps.drives },
-                { ...entry, keys: runtimes.get(albumId)?.record.albumKeys ?? [] },
-              ),
+                { ...entry, keys },
+              );
+              if (written[0] === null && record) {
+                const newest = keys[0];
+                if (newest) {
+                  noteKeyEntries(record, { sealed: { [entry.identity]: newest.id }, dropped: [] });
+                }
+              }
+              return written;
+            },
           },
           {
             albums: unhandedRuntimes.map((rt) => rt.record),
@@ -6241,7 +6351,37 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     return keys;
   }
 
-  /** Adds the keys read from the keyring to a member's album, newest first. */
+  interface KeyEntriesNote {
+    /** Entries now sealed with the key id given, by identity. */
+    sealed: Record<string, string>;
+    /** Identities whose entries are no longer known to hold the newest key. */
+    dropped: readonly string[];
+  }
+
+  /** Records which newest key each listed entry now holds (`sealed`) and forgets the entries in `dropped`, on the live and the saved record. */
+  function noteKeyEntries(record: FolderRecord, options: KeyEntriesNote): void {
+    const dropped = new Set(options.dropped.map((identity) => identity.toLowerCase()));
+    const keyEntries: Record<string, string> = {};
+    for (const [identity, keyId] of Object.entries({ ...record.keyEntries, ...options.sealed })) {
+      if (!dropped.has(identity.toLowerCase())) keyEntries[identity.toLowerCase()] = keyId;
+    }
+    const next = Object.keys(keyEntries).length > 0 ? keyEntries : undefined;
+    record.keyEntries = next;
+    const saved = state.folders.find((f) => f.id === record.id);
+    if (saved && saved !== record) saved.keyEntries = next;
+    saveState();
+  }
+
+  /** The X-Wing key in `identity`'s device file, read from this phone's copy of their outbox; undefined when it cannot be read now. */
+  async function peerXwingKey(identity: string): Promise<string | undefined> {
+    const outbox = await withTimeout(
+      openPeerOutbox(identity).catch(() => undefined),
+      5_000,
+    );
+    if (!outbox) return undefined;
+    return xwingKeyOf((await readText(outbox, DRIVE_PATH_DEVICE, { timeout: 1_000 })) ?? undefined);
+  }
+
   /** An encrypted album's Admin names its own keyring in /folder.json, so members read their keys there. */
   async function publishOwnKeyring(record: FolderRecord, folderDrive: Drive): Promise<void> {
     const written = await writeFolderKeyring(folderDrive, {
@@ -6267,10 +6407,10 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     if (runtime.record.role === "creator" || !runtime.record.keyring) return;
     const keys = await ownAlbumKeys(runtime.record.keyring, { folder: short(runtime.record.id) });
     if (!keys) return;
-    // Keys this phone already holds win over an incoming key with the same id.
+    // Held keys stay first (albumKeys[0] opens this album's drives); unknown incoming keys follow.
     const held = runtime.record.albumKeys ?? [];
     const heldIds = new Set(held.map((k) => k.id));
-    const merged = parseAlbumKeys([...keys.filter((k) => !heldIds.has(k.id)), ...held]);
+    const merged = parseAlbumKeys([...held, ...keys.filter((k) => !heldIds.has(k.id))]);
     if (JSON.stringify(merged) === JSON.stringify(held)) return;
     runtime.record.albumKeys = merged;
     const saved = state.folders.find((f) => f.id === runtime.record.id);
@@ -6291,6 +6431,57 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     await Promise.all(refreshes);
   }
 
+  /** The keys to try for an album's share drive, newest first. */
+  interface ConfirmedAlbumKeyOptions {
+    keys: readonly AlbumKey[];
+    /** Probe even a single key: the join follows a move, whose new drives must open with the move's key. */
+    mustConfirm?: boolean;
+  }
+
+  /** How long a probe waits for the share drive to report data before it gives up for now. */
+  const PROBE_WAIT_MS = 20_000;
+
+  /** The key, among `keys`, that the album's share drive was made with: the one its `/folder.json` names.
+   * A lone key is returned at once unless `mustConfirm` asks for a probe. Several keys are probed, newest
+   * first; the probe drive that confirmed a key is returned open (`probe`) for the join to release.
+   * Undefined while none can be confirmed (no data yet, or a stale list); the ask is tried again. */
+  async function confirmedAlbumKey(
+    shareKey: string,
+    options: ConfirmedAlbumKeyOptions,
+  ): Promise<{ albumKey: Uint8Array; probe?: Drive } | undefined> {
+    const [onlyKey] = options.keys;
+    const loneKey = options.keys.length === 1 ? onlyKey : undefined;
+    if (loneKey && !options.mustConfirm) {
+      return { albumKey: Buffer.from(loneKey.key, "hex") };
+    }
+    for (const candidate of options.keys) {
+      const albumKey = Buffer.from(candidate.key, "hex");
+      const drive = await openDriveWithTopic(shareKey, { server: false, albumKey }).catch(
+        () => undefined,
+      );
+      if (!drive) continue;
+      // A drive just opened has no length until a peer answers: wait for data, up to PROBE_WAIT_MS.
+      const deadline = Date.now() + PROBE_WAIT_MS;
+      while (drive.stats().length === 0 && Date.now() < deadline) {
+        await withTimeout(
+          drive.update().catch(() => undefined),
+          2_000,
+        );
+        if (drive.stats().length === 0) await sleep(200);
+      }
+      if (drive.stats().length === 0) {
+        await deps.drives.release(drive).catch(() => {});
+        return undefined;
+      }
+      const text = await readText(drive, DRIVE_PATH_FOLDER, { timeout: 5_000 });
+      if (parseFolderKeyId(text ?? undefined) === candidate.id) {
+        return { albumKey, probe: drive };
+      }
+      await deps.drives.release(drive).catch(() => {});
+    }
+    return undefined;
+  }
+
   /** Joins the album an accepted ask opened. A failure leaves the ask accepted:
    * the next boot, or the Admin's next connection, tries again. */
   async function completeAccepted(ask: AskRecord): Promise<void> {
@@ -6306,6 +6497,21 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
         : undefined;
       // An encrypted album joins only with its key: until it is read the ask waits; a change to the keyring, the Admin's next connection or the next start tries again.
       if (ask.keyring && !albumKeys) return;
+      // An album that was encrypted never follows a move to a plain one.
+      const replaced = ask.replaces ? runtimes.get(ask.replaces)?.record : undefined;
+      const replacedEncrypted = Boolean(replaced?.albumKeys?.length);
+      const movesToPlain = !ask.keyring && replacedEncrypted && replaced?.shareKey !== ask.shareKey;
+      if (movesToPlain) {
+        log("albumKey.missing", { code: short(ask.code), reason: "plain" });
+        return;
+      }
+      // A list that has not reached the move yet names only the keys the replaced album already uses: wait for the new one.
+      const replacedKey =
+        replaced && replaced.shareKey !== ask.shareKey ? replaced.albumKeys?.[0]?.id : undefined;
+      if (replacedKey !== undefined && albumKeys?.[0]?.id === replacedKey) {
+        log("albumKey.stale", { code: short(ask.code) });
+        return;
+      }
       const joined = await joinAlbum(ask.shareKey, ask.names?.album, {
         invite: { code: ask.code, owner: ask.owner },
         selfNs: `ask/${ask.code}`,
@@ -7036,6 +7242,21 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
   ): Promise<string | undefined> {
     const { removedKey } = options;
     const record = rt.record;
+    // An encrypted album moves under a fresh key, so the removed phone cannot read what is added from now on.
+    const currentKey = record.albumKeys?.[0];
+    let nextKey: AlbumKey | undefined;
+    let keyring: Drive | undefined;
+    if (currentKey) {
+      const [keyErr, made] = deps.drives.newAlbumKey();
+      if (keyErr) return `album key: ${keyErr.message}`;
+      nextKey = made;
+      keyring = await adminKeyring(record.id).catch(() => undefined);
+      if (!keyring) return "the album's keyring cannot be opened";
+    }
+    const nextKeys = nextKey
+      ? parseAlbumKeys([nextKey, ...(record.albumKeys ?? [])])
+      : record.albumKeys;
+    const removedIdentity = presence.identities.get(removedKey);
     const registry = await readRegistryIn(rt.folderDrive);
     await resolveSwarmKeys().catch(() => false);
     const people = new Map<string, MovingEntry>();
@@ -7092,7 +7313,9 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
         device: (driveKey) => deviceJson(state.name, driveKey),
         inviteCode: newInviteCode(),
         earlierAdmins: copiedAdmins.map((drive) => ({ drive })),
-        albumKey: record.albumKeys?.[0],
+        albumKey: currentKey,
+        newKey: nextKey,
+        keyring: keyring?.key,
       },
     );
     if (moveErr) {
@@ -7101,7 +7324,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     }
     const [openErr, fresh] = await deps.drives.open(moved.shareKey, {
       timeoutMs: deps.driveOpenTimeoutMs ?? 45_000,
-      albumKey: albumKeyOf(record),
+      albumKey: nextKey ? Buffer.from(nextKey.key, "hex") : undefined,
     });
     if (openErr) return openErr.message;
     const oldInvite = record.invite?.code;
@@ -7117,7 +7340,6 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
         linkTimes: record.invite?.links,
         viewers: new Set(Object.keys(rt.viewers)),
       });
-      const removedIdentity = presence.identities.get(removedKey);
       for (const w of waiting) {
         const identity = w.requesterIdentity;
         if (!w.viaInvite || !identity || identity === removedIdentity) continue;
@@ -7134,12 +7356,51 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     for (const [identity, answer] of Object.entries(record.answers ?? {})) {
       if (answer === "declined") answers[identity] = answer;
     }
+    if (nextKey && keyring) {
+      const newKey = nextKey;
+      const stayingIds = Object.keys(moving).filter((identity) => identity !== removedIdentity);
+      const staying = new Map(
+        await Promise.all(
+          stayingIds.map(async (identity) => [identity, await peerXwingKey(identity)] as const),
+        ),
+      );
+      const [rotateErr, rotated] = await rotateKeyring(
+        { keyring, drives: deps.drives },
+        {
+          keys: nextKeys ?? [],
+          staying,
+          removed: new Set(removedIdentity ? [removedIdentity] : []),
+        },
+      );
+      if (rotateErr) {
+        log("error", { where: "move.keyring", folder: short(record.id), err: rotateErr.message });
+        await deps.drives.release(fresh).catch(() => {});
+        return rotateErr.message;
+      }
+      log("albumKey.rotated", {
+        folder: short(record.id),
+        resealed: rotated.resealed.length,
+        deleted: rotated.deleted.length,
+        kept: rotated.kept.length,
+      });
+      noteKeyEntries(record, {
+        sealed: Object.fromEntries(rotated.resealed.map((identity) => [identity, newKey.id])),
+        dropped: [...rotated.deleted, ...rotated.kept],
+      });
+    }
+    const pastKeys = [
+      ...new Set([rt.folderDrive.key, record.shareKey, ...(record.pastKeys ?? [])]),
+    ].slice(0, MAX_PAST_KEYS);
     const patch: Partial<FolderRecord> = {
       shareKey: moved.shareKey,
       driveKey: moved.driveKey,
-      pastKeys: [
-        ...new Set([rt.folderDrive.key, record.shareKey, ...(record.pastKeys ?? [])]),
-      ].slice(0, MAX_PAST_KEYS),
+      pastKeys,
+      pastKeyIds: currentKey
+        ? Object.fromEntries(
+            pastKeys.map((key) => [key, record.pastKeyIds?.[key] ?? currentKey.id]),
+          )
+        : record.pastKeyIds,
+      albumKeys: nextKeys,
       moves: moved.moves,
       invite: moved.invite,
       retiredInvites: oldInvite
@@ -7466,18 +7727,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     following.add(code);
     try {
       log("move.start", { folder: short(rt.record.id), code: short(code), phase: "follow" });
-      // The album keeps its key across a move for now, so the ask drive opens with it.
-      const ask = await openSelfDriveIn(`ask/${code}`, { albumKey: albumKeyOf(rt.record) });
-      if (move.role === "member" && rt.record.role === "member") {
-        const removed = await readRemovedIn(rt.folderDrive);
-        const selfKey = selfKeyOf(rt);
-        const ids = new Set<string>();
-        for (const id of Object.keys(removed)) {
-          if (id.startsWith(`${selfKey}:`)) ids.add(id.slice(selfKey.length + 1));
-        }
-        await copyOwnEntries(rt.selfDrive, ask, ids);
-      }
-      await copyHeld(rt.selfDrive, ask);
+      // Nothing is copied yet: the join copies this phone's photos once the album's new key is here.
       const [askErr] = await fileAsk(
         code,
         sender,
@@ -7700,8 +7950,17 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     // Join the folder topic first so a peer serves the drive's blocks
     // (a remote `drive.ready()` otherwise waits forever).
     // An encrypted album's key, read from the Admin's keyring (none for a plain album).
-    const albumKey = via?.albumKeys?.[0] ? Buffer.from(via.albumKeys[0].key, "hex") : undefined;
+    // The key the share drive was made with: a list read just after a move may name a newer key first.
+    const confirmed = via?.albumKeys?.length
+      ? await confirmedAlbumKey(key, { keys: via.albumKeys, mustConfirm: Boolean(via?.replaces) })
+      : undefined;
+    const albumKey = confirmed?.albumKey;
+    if (via?.albumKeys?.length && !albumKey) {
+      return err(PhotoError.INVALID_KEY, "Cannot open album: its key cannot be confirmed yet");
+    }
     const [openErr, album] = await openAlbum(joinPorts, { shareKey: key, albumKey });
+    // The album's own open holds the drive from here on: the probe's extra reference is released.
+    if (confirmed?.probe) await deps.drives.release(confirmed.probe).catch(() => {});
     if (openErr) return err(PhotoError.INVALID_KEY, `Cannot open album: ${openErr.message}`);
     let { folderDrive: drive, registry, folderName } = album;
     // An album handed on since the link was made: its lists are on the Admin's drive now.
@@ -7756,18 +8015,41 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     // Following a move: the new album is the old one, so it keeps its local id.
     const old = via?.replaces ? runtimes.get(via.replaces) : undefined;
     const folderId = old ? old.record.id : newId(deps.crypto);
-    // Photos added after the follow's first copy still sit on the old own
-    // drive: copy them once more so the Admin can retire it.
-    let catchUp: { from: Drive; removedIds: Set<string> } | undefined;
-    if (old && old.record.role === "member" && enrolled && old.selfDrive.key !== selfDrive.key) {
-      const removed = await readRemovedIn(old.folderDrive);
-      const oldKey = selfKeyOf(old);
+    // The follow of a move copies nothing; this catch-up is its only copy, made once the album's key is held.
+    let catchUp: { from: Drive; removedIds: Set<string>; own: boolean } | undefined;
+    if (old && old.selfDrive.key !== selfDrive.key) {
+      const own = old.record.role === "member" && enrolled;
       const removedIds = new Set<string>();
-      for (const id of Object.keys(removed)) {
-        if (id.startsWith(`${oldKey}:`)) removedIds.add(id.slice(oldKey.length + 1));
+      if (own) {
+        const removed = await readRemovedIn(old.folderDrive);
+        const oldKey = selfKeyOf(old);
+        for (const id of Object.keys(removed)) {
+          if (id.startsWith(`${oldKey}:`)) removedIds.add(id.slice(oldKey.length + 1));
+        }
       }
-      catchUp = { from: old.selfDrive, removedIds };
+      catchUp = { from: old.selfDrive, removedIds, own };
     }
+    // The old album's drives keep the key they were made with; the new record's newest key is the move's.
+    const oldKeyId = old?.record.albumKeys?.[0]?.id;
+    // Drives this follow just left come first, so the 20-entry cap never drops them in favour of older entries.
+    const fresh: Record<string, string> = {};
+    if (old && oldKeyId) {
+      for (const driveKey of [old.record.shareKey, old.folderDrive.key, old.selfDrive.key]) {
+        fresh[driveKey] ??= oldKeyId;
+      }
+      for (const entry of old.record.earlier ?? []) {
+        if (entry.keyId) fresh[entry.key] ??= entry.keyId;
+      }
+      // A former drive was made with the key it was recorded under; the rest with the left album's key.
+      for (const driveKey of old.record.formerSelf ?? []) {
+        fresh[driveKey] ??= old.record.pastKeyIds?.[driveKey] ?? oldKeyId;
+      }
+    }
+    for (const [driveKey, keyId] of Object.entries(old?.record.pastKeyIds ?? {})) {
+      fresh[driveKey] ??= keyId;
+    }
+    const pastKeyIds = Object.fromEntries(Object.entries(fresh).slice(0, 20));
+
     if (old) await retireMovedAlbum(old);
     // The earlier drives it read: the new album's `/earlier.json` says which it still lists.
     const unreadDrives = (old?.record.earlier ?? []).map((e) => e.key);
@@ -7787,7 +8069,9 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
             : { joinedUpTo: old.record.joinedUpTo }
           : { joinedUpTo: 0 }),
         ...(via ? { invite: via.invite, selfNs: via.selfNs } : {}),
-        ...(via?.albumKeys?.length ? { albumKeys: via.albumKeys } : {}),
+        ...(via?.albumKeys?.length
+          ? { albumKeys: keysStartingWith(via.albumKeys, { first: albumKey }) }
+          : {}),
         ...(via?.keyring ? { keyring: via.keyring } : {}),
         ...(adminChain ? { adminChain } : {}),
         ...(old
@@ -7799,6 +8083,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
             }
           : {}),
         ...(unreadDrives.length > 0 ? { unreadDrives } : {}),
+        ...(Object.keys(pastKeyIds).length > 0 ? { pastKeyIds } : {}),
       },
       folderDrive: drive,
       selfDrive,
@@ -7822,9 +8107,13 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       void clearUnreadDrives(rt.record, drive).catch(answerErr("clearUnreadDrives"));
     }
     if (catchUp) {
-      const { from } = catchUp;
-      void copyOwnEntries(from, selfDrive, catchUp.removedIds)
-        .then(() => clearOldDrive(from, { folderId, why: "own", copiedTo: selfDrive }))
+      const { from, removedIds, own } = catchUp;
+      void copyHeld(from, selfDrive)
+        .then(async () => {
+          if (!own) return;
+          await copyOwnEntries(from, selfDrive, removedIds);
+          await clearOldDrive(from, { folderId, why: "own", copiedTo: selfDrive });
+        })
         .catch((e) =>
           log("error", { where: "move.caughtup", folder: short(folderId), err: errText(e) }),
         );

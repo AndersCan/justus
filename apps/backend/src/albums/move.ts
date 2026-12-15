@@ -3,13 +3,15 @@
  * with the Admin's photos, every remaining person's old drive kept as a source
  * in `/earlier.json`. Writes nothing to the old drive; `clearMovedPhotos` deletes this
  * device's copy of its photo bytes once the move is saved. Ports and records only.
+ * An encrypted album moves under a new album key.
  */
 import type { Drive, DriveEntry, DriveStore } from "../ports/drive-store";
 import {
-  MAX_EARLIER_ENTRIES,
-  parseRemoved,
+  type AlbumKey,
   type EarlierEntry,
   type EarlierFile,
+  MAX_EARLIER_ENTRIES,
+  parseRemoved,
   type RegistryFile,
   type ViewersFile,
 } from "../membership/records";
@@ -37,28 +39,45 @@ export type MovedAlbum = {
 /** How long a missing earlier-Admin photo is waited for before the original stays a source. */
 const EARLIER_ADMIN_COPY_MS = 5_000;
 
+/** What `moveAlbum` needs to move the album to its new drives. */
+export interface MoveAlbumOptions {
+  record: { id: string; name: string; moves?: number; earlier?: EarlierEntry[] };
+  /** The album's current own drive. Only read. */
+  oldDrive: Drive;
+  /** Collaborators and Viewers who stay, the removed person already out of both. */
+  remaining: { members: RegistryFile["members"]; viewers: ViewersFile["viewers"] };
+  removedKey: string;
+  device: (driveKey: string) => Promise<Uint8Array>;
+  inviteCode: string;
+  /** Drives of the Admins before this phone, whose photos move to a drive of their own. */
+  earlierAdmins?: { drive: Drive }[];
+  /** The key the album's drives use now; the remaining people's drives were opened with it, so their earlier entries name it. Absent for a plain album. */
+  albumKey?: AlbumKey;
+  /** The fresh key the new drives open with. Required when `albumKey` is set: an encrypted album never moves under the key it had. */
+  newKey?: AlbumKey;
+  /** The album's keyring drive key, kept in the new `/folder.json`. */
+  keyring?: string;
+}
+
 export async function moveAlbum(
   ports: Pick<AlbumPorts, "log"> & { drives: DriveStore },
-  options: {
-    record: { id: string; name: string; moves?: number; earlier?: EarlierEntry[] };
-    /** The album's current own drive. Only read. */
-    oldDrive: Drive;
-    /** Collaborators and Viewers who stay, the removed person already out of both. */
-    remaining: { members: RegistryFile["members"]; viewers: ViewersFile["viewers"] };
-    removedKey: string;
-    device: (driveKey: string) => Promise<Uint8Array>;
-    inviteCode: string;
-    /** Drives of the Admins before this phone, whose photos move to a drive of their own. */
-    earlierAdmins?: { drive: Drive }[];
-    /** The album's current key; absent for a plain album. */
-    albumKey?: { id: string; key: string };
-  },
+  options: MoveAlbumOptions,
 ): Promise<AlbumResult<MovedAlbum>> {
   const { drives, log } = ports;
-  const { record, oldDrive, remaining, removedKey, device, inviteCode, albumKey } = options;
+  const { record, oldDrive, remaining, removedKey, device, inviteCode, albumKey, newKey, keyring } =
+    options;
+  const newKeyIsFresh =
+    newKey !== undefined &&
+    albumKey !== undefined &&
+    newKey.id !== albumKey.id &&
+    newKey.key !== albumKey.key;
+  const encryptedWithoutFreshKey = albumKey !== undefined && !newKeyIsFresh;
+  if (encryptedWithoutFreshKey) {
+    return [{ kind: "rotate-failed", message: "an encrypted album moves only to a new key" }, null];
+  }
   const pastAdmins = options.earlierAdmins ?? [];
   const moves = (record.moves ?? 0) + 1;
-  const openKey = albumKey ? { albumKey: Buffer.from(albumKey.key, "hex") } : {};
+  const openKey = newKey ? { albumKey: Buffer.from(newKey.key, "hex") } : {};
   let fresh: Drive | null = null;
   try {
     const target = await drives.openOwn(`folder/${record.id}/m${moves}`, openKey);
@@ -92,20 +111,21 @@ export async function moveAlbum(
     }
 
     const sources = new Map<string, EarlierEntry>();
-    // Members and Viewers were opened with the current album key, and so was every copy.
-    const currentKeyId = albumKey ? { keyId: albumKey.id } : {};
+    // A copy was opened with the new key; the remaining members' and viewers' drives still use the old one.
+    const newKeyId = newKey ? { keyId: newKey.id } : {};
+    const oldKeyId = albumKey ? { keyId: albumKey.id } : {};
     for (const e of record.earlier ?? []) {
       const copied = copies.get(e.key);
       const keyId =
-        copied !== undefined ? currentKeyId : e.keyId === undefined ? {} : { keyId: e.keyId };
+        copied !== undefined ? newKeyId : e.keyId === undefined ? {} : { keyId: e.keyId };
       sources.set(copied ?? e.key, { key: copied ?? e.key, name: e.name, ...keyId });
     }
     for (const m of Object.values(remaining.members)) {
-      sources.set(m.key, { key: m.key, name: m.name, ...currentKeyId });
+      sources.set(m.key, { key: m.key, name: m.name, ...oldKeyId });
     }
     for (const v of Object.values(remaining.viewers)) {
       if (v.keptVersion === undefined) continue;
-      sources.set(v.key, { key: v.key, name: v.name, keptVersion: v.keptVersion, ...currentKeyId });
+      sources.set(v.key, { key: v.key, name: v.name, keptVersion: v.keptVersion, ...oldKeyId });
     }
     for (const gone of [removedKey, oldDrive.key, target.key]) sources.delete(gone);
     const earlier = [...sources.values()].slice(0, MAX_EARLIER);
@@ -122,7 +142,8 @@ export async function moveAlbum(
         JSON.stringify({
           version: 1,
           name: record.name,
-          ...(albumKey ? { keyId: albumKey.id } : {}),
+          ...(newKey ? { keyId: newKey.id } : {}),
+          ...(keyring ? { keyring } : {}),
         }),
       ),
     );
