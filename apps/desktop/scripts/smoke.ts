@@ -23,7 +23,7 @@
  * The hosts copy the handoff they receive to a file through the
  * `JUSTUS_TEST_HANDOFF_COPY` test hook; nothing else exposes the nonce.
  *
- * Usage: node scripts/smoke-desktop.mjs
+ * Usage: node scripts/smoke.ts
  */
 import { type ChildProcess, execFileSync, spawn } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, rmSync, statSync } from "node:fs";
