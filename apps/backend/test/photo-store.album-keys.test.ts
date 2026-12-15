@@ -7,7 +7,12 @@ import { join } from "node:path";
 import { describe, expect, it } from "vite-plus/test";
 import { createPhotoStore } from "../src/photo-store.ts";
 import { addFakeNode, createFakeHub, setFakeNodeConnected } from "./fakes/fake-world.ts";
-import { fakeStoreDeps, joinThroughAsk, restarted } from "./fakes/fake-store-deps.ts";
+import {
+  fakeStoreDeps,
+  joinThroughAsk,
+  keepsAlbumsPlain,
+  restarted,
+} from "./fakes/fake-store-deps.ts";
 
 interface UntilOptions {
   ms?: number;
@@ -106,7 +111,8 @@ function removeAlbumKeys(deps: PhoneDeps, options: SavedFolderOptions) {
 /**
  * Anna is Admin of a shared album, Nils a member, joined through an ask so the
  * album is keyed from creation. Both phones stop; a plain album has its keys
- * removed first, and both restart.
+ * removed first, and both restart. Anna restarts on a drive store that makes no
+ * album keys when the album is plain, so it stays plain.
  */
 async function restartedAlbum(options: RestartOptions = {}): Promise<KeyedSession> {
   const hub = createFakeHub();
@@ -133,7 +139,7 @@ async function restartedAlbum(options: RestartOptions = {}): Promise<KeyedSessio
     removeAlbumKeys(nilsDeps, { folderId: joined.id });
   }
 
-  const annaRestarted = restarted(annaDeps);
+  const annaRestarted = options.plain ? keepsAlbumsPlain(restarted(annaDeps)) : restarted(annaDeps);
   const nilsRestarted = restarted(nilsDeps);
   const annaAgain = createPhotoStore(annaRestarted);
   const nilsAgain = createPhotoStore(nilsRestarted);

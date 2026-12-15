@@ -21,11 +21,12 @@ import {
   setFakeNodeConnected,
 } from "./fakes/fake-world.ts";
 import {
+  type FakeStoreDeps,
   fakeStoreDeps,
   joinThroughAsk,
+  keepsAlbumsPlain,
   peerPhone,
   restarted,
-  type FakeStoreDeps,
 } from "./fakes/fake-store-deps.ts";
 import type { FakeHub } from "./fakes/fake-world.ts";
 import { createFakeFiles } from "./fakes/fake-files.ts";
@@ -78,7 +79,7 @@ async function scenario(
   };
 }
 
-/** An album with no `albumKeys`, so the share-key request flow still applies; the Admin restarts without them. */
+/** An album with no `albumKeys`, so the share-key request flow still applies; the Admin restarts on a phone that cannot make album keys, so the album stays plain. */
 async function plainAlbumScenario() {
   const s = await scenario();
   await s.admin.store.close();
@@ -86,7 +87,7 @@ async function plainAlbumScenario() {
   const saved = JSON.parse(s.admin.deps.fs.readFileSync(file, "utf8"));
   for (const folder of saved.folders) delete folder.albumKeys;
   s.admin.deps.fs.writeFileSync(file, JSON.stringify(saved));
-  s.admin.deps = restarted(s.admin.deps);
+  s.admin.deps = keepsAlbumsPlain(restarted(s.admin.deps));
   s.admin.store = createPhotoStore(s.admin.deps);
   await s.admin.store.ready();
   return s;

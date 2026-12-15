@@ -15,7 +15,7 @@ import {
   createFakeHub,
   setFakeNodeConnected,
 } from "./fakes/fake-world.ts";
-import { fakeStoreDeps, restarted } from "./fakes/fake-store-deps.ts";
+import { fakeStoreDeps, keepsAlbumsPlain, restarted } from "./fakes/fake-store-deps.ts";
 
 interface KeyEntry {
   id: string;
@@ -199,7 +199,8 @@ function identityOf(store: Store): string {
 /**
  * Anna creates "Trip"; if `albumKeys` is given, it is saved and she restarts.
  * A `plain` album has its created keys removed before the restart, so it is an
- * album from before keys existed.
+ * album from before keys existed; Anna restarts on a phone that makes no album keys,
+ * so the album stays plain.
  */
 async function anAlbum(
   albumKeys?: KeyEntry[],
@@ -224,7 +225,7 @@ async function anAlbum(
   if (albumKeys) saveAlbumKeys(first, { folderId: folder.id, albumKeys });
   if (options.plain) removeAlbumKeys(first, { folderId: folder.id });
 
-  const annaDeps = restarted(first);
+  const annaDeps = options.plain ? keepsAlbumsPlain(restarted(first)) : restarted(first);
   const anna = createPhotoStore(annaDeps);
   await anna.ready();
   return { hub, annaDeps, anna, folderId: folder.id, shareKey: folder.shareKey, code };

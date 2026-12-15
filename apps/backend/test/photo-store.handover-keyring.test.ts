@@ -15,7 +15,7 @@ import {
   createFakeHub,
   setFakeNodeConnected,
 } from "./fakes/fake-world.ts";
-import { fakeStoreDeps, restarted } from "./fakes/fake-store-deps.ts";
+import { fakeStoreDeps, keepsAlbumsPlain, restarted } from "./fakes/fake-store-deps.ts";
 
 interface KeyEntry {
   id: string;
@@ -254,7 +254,8 @@ async function keyringKeyOn(options: KeyringKeyOptions): Promise<string> {
 
 /**
  * Anna creates "Trip"; if `albumKeys` is given, it is saved and she restarts. A `plain`
- * album drops the key it was created with, so it behaves as an album from before keys.
+ * album drops the key it was created with, so it behaves as an album from before keys;
+ * Anna then restarts on a phone that makes no album keys, so it stays plain.
  */
 async function anAlbum(albumKeys?: KeyEntry[], plain = false): Promise<AlbumSession> {
   const hub = createFakeHub();
@@ -283,7 +284,7 @@ async function anAlbum(albumKeys?: KeyEntry[], plain = false): Promise<AlbumSess
   if (albumKeys) saveAlbumKeys(first, { folderId: folder.id, albumKeys });
   if (plain) removeAlbumKeys(first, folder.id);
 
-  const annaDeps = restarted(first);
+  const annaDeps = plain ? keepsAlbumsPlain(restarted(first)) : restarted(first);
   const anna = createPhotoStore(annaDeps);
   await anna.ready();
   return { hub, annaDeps, anna, folderId: folder.id, shareKey: folder.shareKey, code };
@@ -347,7 +348,10 @@ async function joinedAndRestarted(options: AcceptedOptions): Promise<Member> {
   expect(joined).toBe(true);
 
   await options.member.store.close();
-  const deps = restarted(options.member.deps);
+  // A plain album's member restarts on a phone that makes no album keys.
+  const deps = options.encrypted
+    ? restarted(options.member.deps)
+    : keepsAlbumsPlain(restarted(options.member.deps));
   const store = createPhotoStore(deps);
   await store.ready();
 

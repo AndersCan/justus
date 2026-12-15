@@ -13,9 +13,10 @@ import type { Drive } from "../src/ports/drive-store.ts";
 import { createFakeHub } from "./fakes/fake-world.ts";
 import {
   fakeStoreDeps,
+  type FakeStoreDeps,
+  keepsAlbumsPlain,
   peerPhone,
   restarted,
-  type FakeStoreDeps,
 } from "./fakes/fake-store-deps.ts";
 
 function buildStore(name: string, hub: ReturnType<typeof createFakeHub>) {
@@ -37,11 +38,16 @@ async function scenario() {
   const folderId = created[1]!.folder.id;
   const shareKey = created[1]!.folder.shareKey;
   const creatorIdentity = first.identity();
-  // The share-key join below only opens a plain album, so the album's key is
-  // dropped from the saved record before the Admin restarts.
+  /**
+   * The share-key join below only opens a plain album, so the album's key is dropped from the saved record before the Admin restarts.
+   * The restarted phone cannot make album keys, so the album stays plain.
+   */
   await first.store.close();
   makePlain(first.deps, folderId);
-  const creatorBuilt = { deps: first.deps, store: createPhotoStore(restarted(first.deps)) };
+  const creatorBuilt = {
+    deps: first.deps,
+    store: createPhotoStore(keepsAlbumsPlain(restarted(first.deps))),
+  };
   const creator = creatorBuilt.store;
   const requester = requesterBuilt.store;
   await creator.ready();
