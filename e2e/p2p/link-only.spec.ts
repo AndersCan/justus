@@ -329,11 +329,11 @@ test("a link holder with an edited link who opens, asks, waits, is declined, ask
   await skipIntro([a, b, c]);
   const album = `Link only ${Date.now().toString(36)}`;
   const P1 = "link-only-1.png";
-  await createAlbum(a, album, P1, 71);
+  await createAlbum(a, { name: album, file: P1, colour: 71 });
   const id = albumIdOf(a);
   const link: string = await copyInviteLink(a);
 
-  await askToJoin(c, link, album);
+  await askToJoin(c, { link });
   await expect(a.getByText(words("album.wants_to_join", { folderName: album }))).toBeVisible({
     timeout: 60_000,
   });
@@ -385,7 +385,7 @@ test("a link holder with an edited link who opens, asks, waits, is declined, ask
 
   // Asks and waits.
   const asked = Date.now();
-  await askToJoin(b, edited, album);
+  await askToJoin(b, { link: edited });
   await expect(a.getByText(words("album.wants_to_join", { folderName: album }))).toBeVisible({
     timeout: 60_000,
   });
@@ -468,12 +468,12 @@ test("a removed person never gets the new key or a later photo, even after a Col
   await nameIs(b, { name: "Ben" });
   await nameIs(c, { name: "Cleo" });
   const album = `Link removed ${Date.now().toString(36)}`;
-  await createAlbum(a, album, "link-removed-1.png", 73);
+  await createAlbum(a, { name: album, file: "link-removed-1.png", colour: 73 });
   const id = albumIdOf(a);
   const link: string = await copyInviteLink(a);
 
   for (const joiner of [b, c]) {
-    await askToJoin(joiner, link, album);
+    await askToJoin(joiner, { link });
     await expect(a.getByText(words("album.wants_to_join", { folderName: album }))).toBeVisible({
       timeout: 60_000,
     });

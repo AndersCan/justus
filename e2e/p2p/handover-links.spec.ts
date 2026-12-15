@@ -42,11 +42,11 @@ test("Ada's links after a handover: Ben reads who made each, his card names Cy's
   try {
     await skipIntro(phones);
     for (const [index, page] of phones.entries()) {
-      beforeNames[index] = await setName(page, NAMES[index]);
+      beforeNames[index] = await setName(page, { name: NAMES[index] });
     }
 
     // Ada makes a 1-day link (the default) and a 7-day link.
-    await createAlbum(a, album, "links-ada.png", 61);
+    await createAlbum(a, { name: album, file: "links-ada.png", colour: 61 });
     const oneDay = await copyInviteLink(a);
     await a.getByRole("combobox", { name: copyText("invite.link_works_for") }).selectOption("7d");
     await a.evaluate(() => navigator.clipboard.writeText(""));
@@ -55,7 +55,7 @@ test("Ada's links after a handover: Ben reads who made each, his card names Cy's
     const sevenDay = await a.evaluate(() => navigator.clipboard.readText());
 
     // Ben joins through the 7-day link as a Collaborator.
-    await askToJoin(b, sevenDay, album);
+    await askToJoin(b, { link: sevenDay });
     await expect(a.getByText(words("album.wants_to_join", { folderName: album }))).toBeVisible({
       timeout: 60_000,
     });
@@ -106,7 +106,7 @@ test("Ada's links after a handover: Ben reads who made each, his card names Cy's
     const rowName = (await rows.nth(1).innerText()).split("\n")[0].trim();
 
     // Cy asks through Ada's 1-day link: Ben's card names it as its row does.
-    await askToJoin(c, oneDay, album);
+    await askToJoin(c, { link: oneDay });
     const card = b.locator(".ui-request-card").filter({ hasText: "Cy" });
     // 60 s: Cy's phone re-points the ask from Ada to Ben.
     await expect(card).toContainText(`with the ${rowName}`, { timeout: 60_000 });
@@ -122,7 +122,7 @@ test("Ada's links after a handover: Ben reads who made each, his card names Cy's
     await expect(card).toHaveCount(0, { timeout: 20_000 });
   } finally {
     for (const [index, page] of phones.entries()) {
-      if (beforeNames[index]) await setName(page, beforeNames[index]);
+      if (beforeNames[index]) await setName(page, { name: beforeNames[index] });
     }
   }
 });

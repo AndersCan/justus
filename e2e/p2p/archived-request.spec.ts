@@ -16,7 +16,7 @@ test("Ada archives Summer, Cy asks with her link, Ada opens Cy's request from Ar
   test.setTimeout(150_000);
   const [a, c] = instancePages;
   await skipIntro([a, c]);
-  await createAlbum(a, ALBUM, "archived-request.png", 13);
+  await createAlbum(a, { name: ALBUM, file: "archived-request.png", colour: 13 });
   const link = await copyInviteLink(a);
   await a.goto("/sharing");
   await a.getByRole("link", { name: words("albums.invite_members_of", { name: ALBUM }) }).click();
@@ -33,7 +33,7 @@ test("Ada archives Summer, Cy asks with her link, Ada opens Cy's request from Ar
     await expect(a).toHaveURL(/\/sharing$/, { timeout: 5_000 });
   }).toPass({ timeout: 40_000 });
 
-  await askToJoin(c, link, ALBUM);
+  await askToJoin(c, { link });
 
   await a.locator("summary", { hasText: /Archived \(\d+\)/ }).click();
   // Earlier runs leave their own archived Summer on the shared hub: the row with a waiting request is this one.

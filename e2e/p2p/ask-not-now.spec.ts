@@ -33,11 +33,11 @@ test("not now: Ada puts Ben's ask away, he asks again, her card is back", async 
   try {
     await Promise.all([a, b].map((page) => page.setViewportSize({ width: 390, height: 844 })));
     await skipIntro([a, b]);
-    await setName(a, "Ada");
-    await setName(b, "Ben");
-    await createAlbum(a, album, ADA_FILE, 47);
+    await setName(a, { name: "Ada" });
+    await setName(b, { name: "Ben" });
+    await createAlbum(a, { name: album, file: ADA_FILE, colour: 47 });
     const link = await copyInviteLink(a);
-    await askToJoin(b, link, album);
+    await askToJoin(b, { link });
     // 60 s: the join request travels over the hub to Ada's phone.
     await expect(a.getByText(copyText("album.wants_to_join", { folderName: album }))).toBeVisible({
       timeout: 60_000,

@@ -23,13 +23,13 @@ test("B reads Ada's name while waiting, and Ada reads how to check B's three wor
   const [a, b] = instancePages;
   await skipIntro([a, b]);
   await removeAllFriends(a);
-  await setName(a, "Ada");
-  await setName(b, "Ben");
+  await setName(a, { name: "Ada" });
+  await setName(b, { name: "Ben" });
   const stamp = Date.now().toString(36);
   const album = `Words ${stamp}`;
-  await createAlbum(a, album, "join-words.png", 91);
+  await createAlbum(a, { name: album, file: "join-words.png", colour: 91 });
   const link = await copyInviteLink(a);
-  await askToJoin(b, link, album);
+  await askToJoin(b, { link });
 
   const dialog = b.getByRole("dialog", {
     name: words("invite.waiting_for_to_let_you_in", { owner: "Ada" }),

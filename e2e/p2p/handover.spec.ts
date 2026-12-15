@@ -118,10 +118,12 @@ test("Ada hands the album to Ben and leaves; Ben is the Admin, accepts Cy, and C
   const album = `Handover ${Date.now().toString(36)}`;
   try {
     await skipIntro([a, b, c]);
-    for (const [i, page] of instancePages.slice(0, 3).entries())
-      before[i] = await setName(page, NAMES[i]);
+    const firstThree = instancePages.slice(0, 3);
+    for (const [index, page] of firstThree.entries()) {
+      before[index] = await setName(page, { name: NAMES[index] });
+    }
 
-    await createAlbum(a, album, "handover-ada.png", 91);
+    await createAlbum(a, { name: album, file: "handover-ada.png", colour: 91 });
     await a.setInputFiles("input[type=file]", {
       name: "handover-ada-2.png",
       mimeType: "image/png",
@@ -138,7 +140,7 @@ test("Ada hands the album to Ben and leaves; Ben is the Admin, accepts Cy, and C
     const wants = words("album.wants_to_join", { folderName: album });
 
     // Ben joins as a Collaborator.
-    await askToJoin(b, link, album);
+    await askToJoin(b, { link });
     // 60 s: the join request travels over the hub to Ada's phone.
     await expect(a.getByText(wants)).toBeVisible({ timeout: 60_000 });
     await a
@@ -149,7 +151,7 @@ test("Ada hands the album to Ben and leaves; Ben is the Admin, accepts Cy, and C
     const benAlbumPath = new URL(b.url()).pathname;
 
     // Cy asks with the same link and waits.
-    await askToJoin(c, link, album);
+    await askToJoin(c, { link });
     const cyDialog = c.getByRole("dialog", { name: pattern("invite.waiting_for_to_let_you_in") });
     // The three words show once the stored ask has them.
     await expect(cyDialog.getByText(/^[a-z]+ [a-z]+ [a-z]+$/)).toBeVisible({ timeout: 20_000 });
@@ -250,7 +252,7 @@ test("Ada hands the album to Ben and leaves; Ben is the Admin, accepts Cy, and C
 
     // Ben's phone took a copy of each of Ada's photos first: after a restart, both open on Ben's
     // phone with hers off.
-    await restartPhone(b, instances[1]);
+    await restartPhone(b, { instance: instances[1] });
     await b.goto(benAlbumPath);
     for (const name of PHOTOS) await expectLoaded(b, { name });
 
@@ -283,7 +285,7 @@ test("Ada hands the album to Ben and leaves; Ben is the Admin, accepts Cy, and C
     // join-flow's first-run phone is this one: it must start without an album.
     await leaveAlbum(c, { album, instance: instances[2] });
     for (const [i, page] of instancePages.slice(0, 3).entries()) {
-      if (before[i]) await setName(page, before[i]);
+      if (before[i]) await setName(page, { name: before[i] });
     }
   }
 });
@@ -299,21 +301,23 @@ for (const cyOff of [false, true]) {
     const beforeNames = [];
     try {
       await skipIntro([a, b, c]);
-      for (const [i, page] of instancePages.slice(0, 3).entries())
-        beforeNames[i] = await setName(page, NAMES[i]);
+      const firstThree = instancePages.slice(0, 3);
+      for (const [index, page] of firstThree.entries()) {
+        beforeNames[index] = await setName(page, { name: NAMES[index] });
+      }
 
-      await createAlbum(a, album, "handover-viewer.png", 93);
+      await createAlbum(a, { name: album, file: "handover-viewer.png", colour: 93 });
       const link = await copyInviteLink(a);
       const wants = words("album.wants_to_join", { folderName: album });
 
-      await askToJoin(b, link, album);
+      await askToJoin(b, { link });
       await expect(a.getByText(wants)).toBeVisible({ timeout: 60_000 });
       await a
         .getByRole("button", { name: words("album.accept_as_collaborator"), exact: true })
         .click();
       await expect(b).toHaveURL(/\/albums\/[^/]+$/, { timeout: 60_000 });
 
-      await askToJoin(c, link, album);
+      await askToJoin(c, { link });
       await expect(a.getByText(wants)).toBeVisible({ timeout: 60_000 });
       await a.getByRole("button", { name: words("album.accept_as_viewer"), exact: true }).click();
       await expect(c).toHaveURL(/\/albums\/[^/]+$/, { timeout: 60_000 });
@@ -370,7 +374,7 @@ for (const cyOff of [false, true]) {
       resumeAll();
       await leaveAlbum(c, { album, instance: instances[2] });
       for (const [i, page] of instancePages.slice(0, 3).entries()) {
-        if (beforeNames[i]) await setName(page, beforeNames[i]);
+        if (beforeNames[i]) await setName(page, { name: beforeNames[i] });
       }
     }
   });
@@ -386,11 +390,13 @@ test("Ada hands the album to Ben, a Viewer, from his Members row; Ben's phone is
   const beforeNames = [];
   try {
     await skipIntro([a, b]);
-    for (const [i, page] of [a, b].entries()) beforeNames[i] = await setName(page, NAMES[i]);
+    for (const [index, page] of [a, b].entries()) {
+      beforeNames[index] = await setName(page, { name: NAMES[index] });
+    }
 
-    await createAlbum(a, album, "handover-row.png", 94);
+    await createAlbum(a, { name: album, file: "handover-row.png", colour: 94 });
     const link = await copyInviteLink(a);
-    await askToJoin(b, link, album);
+    await askToJoin(b, { link });
     await expect(a.getByText(words("album.wants_to_join", { folderName: album }))).toBeVisible({
       timeout: 60_000,
     });
@@ -436,7 +442,7 @@ test("Ada hands the album to Ben, a Viewer, from his Members row; Ben's phone is
   } finally {
     resumeAll();
     for (const [i, page] of [a, b].entries()) {
-      if (beforeNames[i]) await setName(page, beforeNames[i]);
+      if (beforeNames[i]) await setName(page, { name: beforeNames[i] });
     }
   }
 });
@@ -524,15 +530,17 @@ test("after Ada hands the album to Ben, every holders line and Members row on al
   }
   try {
     await skipIntro([a, b, c]);
-    for (const [i, page] of instancePages.slice(0, 3).entries())
-      beforeNames[i] = await setName(page, NAMES[i]);
+    const firstThree = instancePages.slice(0, 3);
+    for (const [index, page] of firstThree.entries()) {
+      beforeNames[index] = await setName(page, { name: NAMES[index] });
+    }
 
-    await createAlbum(a, album, ADA, 94);
+    await createAlbum(a, { name: album, file: ADA, colour: 94 });
     const adaPath = new URL(a.url()).pathname;
     const link = await copyInviteLink(a);
     const wants = words("album.wants_to_join", { folderName: album });
 
-    await askToJoin(b, link, album);
+    await askToJoin(b, { link });
     await expect(a.getByText(wants)).toBeVisible({ timeout: 60_000 });
     await a
       .getByRole("button", { name: words("album.accept_as_collaborator"), exact: true })
@@ -540,7 +548,7 @@ test("after Ada hands the album to Ben, every holders line and Members row on al
     await expect(b).toHaveURL(/\/albums\/[^/]+$/, { timeout: 60_000 });
     const benPath = new URL(b.url()).pathname;
 
-    await askToJoin(c, link, album);
+    await askToJoin(c, { link });
     await expect(a.getByText(wants)).toBeVisible({ timeout: 60_000 });
     await a.getByRole("button", { name: words("album.accept_as_viewer"), exact: true }).click();
     await expect(c).toHaveURL(/\/albums\/[^/]+$/, { timeout: 60_000 });
@@ -631,7 +639,7 @@ test("after Ada hands the album to Ben, every holders line and Members row on al
     resumeAll();
     await leaveAlbum(c, { album, instance: instances[2] });
     for (const [i, page] of instancePages.slice(0, 3).entries()) {
-      if (beforeNames[i]) await setName(page, beforeNames[i]);
+      if (beforeNames[i]) await setName(page, { name: beforeNames[i] });
     }
   }
 });
@@ -670,23 +678,25 @@ test("after Ada hands her three photos to Ben, his row says he has them in full 
   const beforeNames = [];
   try {
     await skipIntro([a, b, c]);
-    for (const [i, page] of instancePages.slice(0, 3).entries())
-      beforeNames[i] = await setName(page, NAMES[i]);
+    const firstThree = instancePages.slice(0, 3);
+    for (const [index, page] of firstThree.entries()) {
+      beforeNames[index] = await setName(page, { name: NAMES[index] });
+    }
 
-    await createAlbum(a, album, FILES[0], 130);
+    await createAlbum(a, { name: album, file: FILES[0], colour: 130 });
     await addPhoto(a, { file: FILES[1], colour: 131 });
     await addPhoto(a, { file: FILES[2], colour: 132 });
     const link = await copyInviteLink(a);
     const wants = words("album.wants_to_join", { folderName: album });
 
-    await askToJoin(b, link, album);
+    await askToJoin(b, { link });
     await expect(a.getByText(wants)).toBeVisible({ timeout: 60_000 });
     await a
       .getByRole("button", { name: words("album.accept_as_collaborator"), exact: true })
       .click();
     await expect(b).toHaveURL(/\/albums\/[^/]+$/, { timeout: 60_000 });
 
-    await askToJoin(c, link, album);
+    await askToJoin(c, { link });
     await expect(a.getByText(wants)).toBeVisible({ timeout: 60_000 });
     await a.getByRole("button", { name: words("album.accept_as_viewer"), exact: true }).click();
     await expect(c).toHaveURL(/\/albums\/[^/]+$/, { timeout: 60_000 });
@@ -751,7 +761,7 @@ test("after Ada hands her three photos to Ben, his row says he has them in full 
     resumeAll();
     await leaveAlbum(c, { album, instance: instances[2] });
     for (const [i, page] of instancePages.slice(0, 3).entries()) {
-      if (beforeNames[i]) await setName(page, beforeNames[i]);
+      if (beforeNames[i]) await setName(page, { name: beforeNames[i] });
     }
   }
 });
@@ -766,10 +776,12 @@ test("Ada's links sent before she hands the album on: an old link after a handov
   const beforeNames = [];
   try {
     await skipIntro([a, b, c]);
-    for (const [i, page] of instancePages.slice(0, 3).entries())
-      beforeNames[i] = await setName(page, NAMES[i]);
+    const firstThree = instancePages.slice(0, 3);
+    for (const [index, page] of firstThree.entries()) {
+      beforeNames[index] = await setName(page, { name: NAMES[index] });
+    }
 
-    await createAlbum(a, album, "old-link-ada.png", 94);
+    await createAlbum(a, { name: album, file: "old-link-ada.png", colour: 94 });
     const linkLive = await copyInviteLink(a);
     await a.getByRole("combobox", { name: copyText("invite.link_works_for") }).selectOption("7d");
     await a.evaluate(() => navigator.clipboard.writeText(""));
@@ -791,7 +803,7 @@ test("Ada's links sent before she hands the album on: an old link after a handov
     await expect(rows).toHaveCount(1, { timeout: 20_000 });
 
     // Ben joins as a Collaborator.
-    await askToJoin(b, linkLive, album);
+    await askToJoin(b, { link: linkLive });
     await expect(a.getByText(words("album.wants_to_join", { folderName: album }))).toBeVisible({
       timeout: 60_000,
     });
@@ -844,7 +856,7 @@ test("Ada's links sent before she hands the album on: an old link after a handov
     await ended.getByRole("button", { name: words("invite.close") }).click();
 
     // Cy opens the live link: Ben sees the request with the same three words.
-    await askToJoin(c, linkLive, album);
+    await askToJoin(c, { link: linkLive });
     const cyDialog = c.getByRole("dialog", { name: pattern("invite.waiting_for_to_let_you_in") });
     await expect(cyDialog.getByText(/^[a-z]+ [a-z]+ [a-z]+$/)).toBeVisible({ timeout: 20_000 });
     const cyWords = await cyDialog.innerText();
@@ -869,7 +881,7 @@ test("Ada's links sent before she hands the album on: an old link after a handov
     resumeAll();
     await leaveAlbum(c, { album, instance: instances[2] });
     for (const [i, page] of instancePages.slice(0, 3).entries()) {
-      if (beforeNames[i]) await setName(page, beforeNames[i]);
+      if (beforeNames[i]) await setName(page, { name: beforeNames[i] });
     }
   }
 });
@@ -943,9 +955,11 @@ test("Summer handed on twice, Ada to Ben then Ben to Cy: with both their phones 
   const paths: Record<string, string> = {};
   try {
     await skipIntro([a, b, c, d]);
-    for (const [i, page] of instancePages.entries()) beforeNames[i] = await setName(page, NAMES[i]);
+    for (const [index, page] of instancePages.entries()) {
+      beforeNames[index] = await setName(page, { name: NAMES[index] });
+    }
 
-    await createAlbum(a, album, "twice-ada.png", 97);
+    await createAlbum(a, { name: album, file: "twice-ada.png", colour: 97 });
     paths.Ada = new URL(a.url()).pathname;
     const link = await copyInviteLink(a);
     const joiners: [Page, string][] = [
@@ -954,7 +968,7 @@ test("Summer handed on twice, Ada to Ben then Ben to Cy: with both their phones 
       [d, "Dee"],
     ];
     for (const [page, name] of joiners) {
-      await askToJoin(page, link, album);
+      await askToJoin(page, { link });
       // 60 s: the join request travels over the hub to Ada's phone.
       await a
         .locator(".ui-request-card")
@@ -1051,7 +1065,7 @@ test("Summer handed on twice, Ada to Ben then Ben to Cy: with both their phones 
     }
     for (const [i, page] of instancePages.entries()) {
       const name = beforeNames[i];
-      if (name) await attempt(`name ${i}`, { step: () => setName(page, name) });
+      if (name) await attempt(`name ${i}`, { step: () => setName(page, { name }) });
     }
   }
 });

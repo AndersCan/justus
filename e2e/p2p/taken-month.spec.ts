@@ -44,9 +44,9 @@ test("taken month: Ben taps 4 taken in a past month on Photos and lands on it by
   const id = Date.now().toString(36);
   const album = "Taken month " + id;
   await skipIntro([a, b]);
-  await createAlbum(a, album, "taken-month-first.png", 71);
+  await createAlbum(a, { name: album, file: "taken-month-first.png", colour: 71 });
   const link = await copyInviteLink(a);
-  await askToJoin(b, link, album);
+  await askToJoin(b, { link });
   await expect(a.getByText(copyText("album.wants_to_join", { folderName: album }))).toBeVisible({
     timeout: 60_000,
   });

@@ -45,13 +45,13 @@ test("Ben's invite to Trip reads who is already in, Ada's sheet says so, and Ben
   const trip = `Trip ${run}`;
   await skipIntro([a, b, c]);
   await removeAllFriends(a);
-  await setName(a, "Ada");
-  await setName(b, ben);
-  await setName(c, cara);
+  await setName(a, { name: "Ada" });
+  await setName(b, { name: ben });
+  await setName(c, { name: cara });
 
   // Ben joins First and Ada saves him as a friend.
-  await createAlbum(a, first, `first-${run}.png`, 31);
-  await askToJoin(b, await copyInviteLink(a), first);
+  await createAlbum(a, { name: first, file: `first-${run}.png`, colour: 31 });
+  await askToJoin(b, { link: await copyInviteLink(a) });
   const accept = words("album.accept_as_collaborator");
   await expect(a.getByRole("button", { name: accept, exact: true }), "Ben asks").toBeVisible({
     timeout: 60_000,
@@ -75,8 +75,8 @@ test("Ben's invite to Trip reads who is already in, Ada's sheet says so, and Ben
   await expect(a.getByText(words("friend_sheet.saved_as_a_friend", { name: ben }))).toBeVisible();
 
   // Cara joins Trip.
-  await createAlbum(a, trip, `trip-${run}.png`, 52);
-  await askToJoin(c, await copyInviteLink(a), trip);
+  await createAlbum(a, { name: trip, file: `trip-${run}.png`, colour: 52 });
+  await askToJoin(c, { link: await copyInviteLink(a) });
   await expect(a.getByRole("button", { name: accept, exact: true }), "Cara asks").toBeVisible({
     timeout: 60_000,
   });
@@ -108,7 +108,7 @@ test("Ben's invite to Trip reads who is already in, Ada's sheet says so, and Ben
 
   // Ada invites Ben to Winter and he declines.
   const winter = `Winter ${run}`;
-  await createAlbum(a, winter, `winter-${run}.png`, 94);
+  await createAlbum(a, { name: winter, file: `winter-${run}.png`, colour: 94 });
   await a.getByRole("link", { name: new RegExp(`^${words("gallery.invite_members")}`) }).click();
   async function addBen() {
     await a.getByRole("button", { name: words("invite.add_a_friend") }).click();
@@ -171,10 +171,10 @@ test("Ada reads what comes next once she sends the link, and the album page says
   });
   await removeAllFriends(a);
   await removeAllFriends(b);
-  await setName(a, "Ada");
-  await setName(b, "Ben");
+  await setName(a, { name: "Ada" });
+  await setName(b, { name: "Ben" });
 
-  await createAlbum(a, summer, `summer-${run}.png`, 73);
+  await createAlbum(a, { name: summer, file: `summer-${run}.png`, colour: 73 });
   const albumUrl = a.url();
   const next = a.locator('[data-copy-id="gallery.alone_next_step"]');
   await expect(next, "before the send").toHaveText(words("gallery.alone_next_step"));
@@ -187,7 +187,7 @@ test("Ada reads what comes next once she sends the link, and the album page says
   await a.reload();
   await expect(next, "after a reload").toBeVisible({ timeout: 20_000 });
 
-  await askToJoin(b, link, summer);
+  await askToJoin(b, { link });
   await expect(a.locator("[data-request-line]"), "Ben asks").toContainText(
     words("gallery.name_wants_to_join", { name: "Ben" }),
     { timeout: 60_000 },

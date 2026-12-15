@@ -21,12 +21,12 @@ test("A friend's sheet lists the albums you share and adds them to another", asy
   const winter = `Winter ${run}`;
   await skipIntro([a, b]);
   await removeAllFriends(a);
-  await setName(a, "Ada");
-  await setName(b, ben);
+  await setName(a, { name: "Ada" });
+  await setName(b, { name: ben });
 
-  await createAlbum(a, winter, `winter-${run}.png`, 41);
-  await createAlbum(a, summer, `summer-${run}.png`, 42);
-  await askToJoin(b, await copyInviteLink(a), summer);
+  await createAlbum(a, { name: winter, file: `winter-${run}.png`, colour: 41 });
+  await createAlbum(a, { name: summer, file: `summer-${run}.png`, colour: 42 });
+  await askToJoin(b, { link: await copyInviteLink(a) });
   const accept = words("album.accept_as_collaborator");
   await expect(
     a.getByRole("button", { name: accept, exact: true }),

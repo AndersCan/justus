@@ -36,9 +36,9 @@ test("B archives and restores A's album without A noticing; A deletes it and it 
   test.setTimeout(150_000);
   const [a, b] = instancePages;
   await skipIntro([a, b]);
-  await createAlbum(a, ALBUM, PHOTO, 11);
+  await createAlbum(a, { name: ALBUM, file: PHOTO, colour: 11 });
   const link = await copyInviteLink(a);
-  await askToJoin(b, link, ALBUM);
+  await askToJoin(b, { link });
   await expect(a.getByText(copyText("album.wants_to_join", { folderName: ALBUM }))).toBeVisible({
     timeout: 60_000,
   });
@@ -96,9 +96,9 @@ test("B joins A's album and is told so; B leaves: B reads that he left and A rea
   const [a, b] = instancePages;
   const name = "Sommer";
   await skipIntro([a, b]);
-  await createAlbum(a, name, PHOTO, 12);
+  await createAlbum(a, { name, file: PHOTO, colour: 12 });
   const link = await copyInviteLink(a);
-  await askToJoin(b, link, name);
+  await askToJoin(b, { link });
   await expect(a.getByText(copyText("album.wants_to_join", { folderName: name }))).toBeVisible({
     timeout: 60_000,
   });

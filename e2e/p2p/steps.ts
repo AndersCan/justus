@@ -1,36 +1,48 @@
-// @ts-nocheck: this spec is not yet type-checked against the typed hub fixtures
+import type { Page } from "@playwright/test";
 import { copyText } from "../copy.js";
 import { expect } from "../hub/fixtures.ts";
+import type { HubInstance } from "../hub/registry-reader.ts";
+import type { CopyParams } from "../../apps/web/src/copy/fill.ts";
 import { pngOf, runColour } from "../add-photos.js";
 import { listenerPids, portHeldBy } from "../../apps/backend/scripts/port-utils.ts";
 import { readFileSync } from "node:fs";
 
-export async function skipIntro(pages) {
+export async function skipIntro(pages: Page[]) {
   for (const page of pages) {
     await page.addInitScript(() => localStorage.setItem("justus:welcome-seen", "1"));
   }
 }
 
-export async function createAlbum(a, name, file, colour, picture = pngOf(...runColour(colour))) {
+export interface CreateAlbumOptions {
+  name: string;
+  file: string;
+  colour: number;
+  picture?: Buffer;
+}
+
+export async function createAlbum(a: Page, options: CreateAlbumOptions) {
+  const picture = options.picture ?? pngOf(...runColour(options.colour));
   await a.goto("/sharing");
-  await a.getByLabel(copyText("albums.album_name")).fill(name);
+  await a.getByLabel(copyText("albums.album_name")).fill(options.name);
   await a.getByRole("button", { name: copyText("albums.create_album") }).click();
   await expect(a).toHaveURL(/\/sharing\/[^/]+$/, { timeout: 20_000 });
   await a.getByRole("link", { name: copyText("album.see_photos_in_this_album") }).click();
   await expect(a).toHaveURL(/\/albums\/[^/]+$/, { timeout: 20_000 });
   await a.setInputFiles("input[type=file]", {
-    name: file,
+    name: options.file,
     mimeType: "image/png",
     buffer: picture,
   });
   await expect(
-    a.getByRole("button", { name: copyText("gallery.view", { name: file }) }).locator("img"),
+    a
+      .getByRole("button", { name: copyText("gallery.view", { name: options.file }) })
+      .locator("img"),
   ).toBeAttached({
     timeout: 20_000,
   });
 }
 
-export async function copyInviteLink(a) {
+export async function copyInviteLink(a: Page): Promise<string> {
   await a.context().grantPermissions(["clipboard-read", "clipboard-write"]);
   await a
     .getByRole("link", { name: /Invite & members/ })
@@ -53,9 +65,13 @@ export async function copyInviteLink(a) {
   return link;
 }
 
-export async function askToJoin(b, link, _album) {
+export interface AskToJoinOptions {
+  link: string;
+}
+
+export async function askToJoin(b: Page, options: AskToJoinOptions) {
   await b.goto("/join");
-  await b.getByLabel(copyText("albums.invite_link")).fill(link);
+  await b.getByLabel(copyText("albums.invite_link")).fill(options.link);
   await b.getByRole("button", { name: copyText("albums.ask_to_join"), exact: true }).click();
   await expect(
     b.getByRole("dialog", { name: pattern("invite.waiting_for_to_let_you_in") }),
@@ -63,24 +79,27 @@ export async function askToJoin(b, link, _album) {
   await expect(b.locator("img")).toHaveCount(0, { timeout: 20_000 });
 }
 
-const catalogue = JSON.parse(
+const catalogue: Record<string, { text: string }> = JSON.parse(
   readFileSync(new URL("../../apps/web/src/copy/en.json", import.meta.url), "utf8"),
 );
 
 /** The catalogue text for a copy id, filled the way the app's copy() does ({name}, {n?one:other}). copy.ts does not load in Playwright (lit-html, import.meta.env). */
-export function words(id, params = {}) {
+export function words(id: string, params: CopyParams = {}): string {
   const entry = catalogue[id];
   if (entry === undefined) throw new Error(`no copy id ${id}`);
-  return entry.text.replace(/\{(\w+)(?:\?([^:}]*):([^}]*))?\}/g, (whole, key, one, other) => {
-    const value = params[key];
-    if (value === undefined) return whole;
-    if (one === undefined) return String(value);
-    return Number(value) === 1 ? one : other;
-  });
+  return entry.text.replace(
+    /\{(\w+)(?:\?([^:}]*):([^}]*))?\}/g,
+    (whole: string, key: string, one?: string, other?: string) => {
+      const value = params[key];
+      if (value === undefined) return whole;
+      if (one === undefined || other === undefined) return String(value);
+      return Number(value) === 1 ? one : other;
+    },
+  );
 }
 
 /** The text of a copy id as a pattern, anything standing for each placeholder. */
-export function pattern(id) {
+export function pattern(id: string): RegExp {
   return new RegExp(
     catalogue[id].text
       .split(/\{\w+\}/)
@@ -90,7 +109,7 @@ export function pattern(id) {
 }
 
 /** Ada may keep a friend from an earlier test (the old Ben saved as "Sam"); a saved friend hides the same-name line. */
-export async function removeAllFriends(page) {
+export async function removeAllFriends(page: Page) {
   await page.goto("/settings");
   const remove = page.getByRole("button", {
     name: new RegExp(`^${pattern("settings_friends.remove_label").source}$`),
@@ -107,10 +126,10 @@ export async function removeAllFriends(page) {
   await expect(remove, "Ada has no saved friends").toHaveCount(0);
 }
 
-const paused = new Set();
+const paused = new Set<number>();
 
 /** Pauses an instance's backend so the other phones lose it; returns a function that resumes it. `resumeAll()` resumes every paused instance. */
-export async function pausePhone(instance) {
+export async function pausePhone(instance: HubInstance): Promise<() => void> {
   const pids = (await listenerPids(instance.port)).map(Number);
   if (pids.length === 0) {
     throw new Error(`no process listens on port ${instance.port} (is lsof installed?)`);
@@ -128,7 +147,13 @@ export async function pausePhone(instance) {
 const WORKLET = /\/apps\/backend\/dist\/main\.core\.gen\.js/;
 
 /** Restarts a phone the way the app restarts: its backend stops and starts again on the same storage (the hub starts it; `beforeKill` runs first, for a change to its storage), and its page opens afresh at /index.html. */
-export async function restartPhone(page, instance, { beforeKill = () => {} } = {}) {
+export interface RestartPhoneOptions {
+  instance: HubInstance;
+  beforeKill?: () => void | Promise<void>;
+}
+
+export async function restartPhone(page: Page, options: RestartPhoneOptions) {
+  const instance = options.instance;
   const old = (await listenerPids(instance.port)).map(Number);
   if (old.some((pid) => paused.has(pid))) {
     throw new Error(`${instance.id} is paused; resume it before restarting it`);
@@ -137,7 +162,7 @@ export async function restartPhone(page, instance, { beforeKill = () => {} } = {
     throw new Error(`port ${instance.port} is not a Justus worklet`);
   }
   // The hub starts it again at once, so a change to its storage is made before the kill.
-  await beforeKill();
+  await options.beforeKill?.();
   for (const pid of old) process.kill(pid, "SIGKILL");
   // 30 s: the worklet binds again in 0.2-0.4 s; one stuck reading an absent phone never binds.
   await expect
@@ -165,7 +190,7 @@ export async function restartPhone(page, instance, { beforeKill = () => {} } = {
   await page.goto("/index.html");
 }
 
-function resume(pids) {
+function resume(pids: number[]) {
   for (const pid of pids) {
     try {
       process.kill(pid, "SIGCONT");
@@ -181,25 +206,29 @@ export function resumeAll() {
 }
 
 /** Sets the phone's name and returns the name it had before. */
-export async function setName(page, name) {
+export interface SetNameOptions {
+  name: string;
+}
+
+export async function setName(page: Page, options: SetNameOptions): Promise<string> {
   await page.goto("/settings");
   const field = page.getByRole("textbox", { name: copyText("settings.your_name"), exact: true });
   // The field stays off until the saved name has loaded, so a fill cannot land on the old name.
   await expect(field).toBeEnabled();
   const was = await field.inputValue();
   // A phone named by an earlier run (--repeat-each) keeps its name; filling it again appends.
-  if (was !== name) {
-    await field.fill(name);
+  if (was !== options.name) {
+    await field.fill(options.name);
     await page.getByRole("button", { name: copyText("settings.save"), exact: true }).click();
   }
-  await expect(field).toHaveValue(name);
+  await expect(field).toHaveValue(options.name);
   // Settings draws the saved name as avatar initials; the field alone only echoes the typing, so
   // the phone could still send its device name in a join request.
-  await expect(page.locator(".ui-avatar-lg")).toHaveText(name.slice(0, 2).toUpperCase());
+  await expect(page.locator(".ui-avatar-lg")).toHaveText(options.name.slice(0, 2).toUpperCase());
   return was;
 }
 
-export async function closePhoto(page) {
+export async function closePhoto(page: Page) {
   await page.getByRole("button", { name: copyText("lightbox.close") }).click();
   await expect(page.locator(".justus-holders-text")).toHaveCount(0);
 }

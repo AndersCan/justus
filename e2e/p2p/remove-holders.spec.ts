@@ -34,12 +34,12 @@ test("Ada reads her Remove sheet, removes Ben, and his photo leaves her album an
   test.setTimeout(420_000);
   const [a, b, c] = instancePages;
   await skipIntro([a, b, c]);
-  await setName(a, "Ada");
-  await setName(b, "Ben");
-  await setName(c, "Cy");
+  await setName(a, { name: "Ada" });
+  await setName(b, { name: "Ben" });
+  await setName(c, { name: "Cy" });
   // join-flow saves this phone as "Sam" on Ada's; a friend name wins over "Ben" on her Members row and sheet.
   await removeAllFriends(a);
-  await createAlbum(a, ALBUM, ADA_1, 81);
+  await createAlbum(a, { name: ALBUM, file: ADA_1, colour: 81 });
   await a.setInputFiles("input[type=file]", {
     name: ADA_2,
     mimeType: "image/png",
@@ -53,7 +53,7 @@ test("Ada reads her Remove sheet, removes Ben, and his photo leaves her album an
   });
 
   const link = await copyInviteLink(a);
-  await askToJoin(b, link, ALBUM);
+  await askToJoin(b, { link });
   // 60 s: the join request travels over the hub to Ada's phone.
   await expect(
     a.getByText(copyText("album.wants_to_join", { folderName: ALBUM })),
@@ -86,7 +86,7 @@ test("Ada reads her Remove sheet, removes Ben, and his photo leaves her album an
   );
   await closePhoto(b);
 
-  await askToJoin(c, link, ALBUM);
+  await askToJoin(c, { link });
   await expect(
     a.getByText(copyText("album.wants_to_join", { folderName: ALBUM })),
     "join · Ada: Cy's request",
@@ -226,13 +226,13 @@ test("Ada lets Ben in and removes him on the same page, and the page stops sayin
   test.setTimeout(240_000);
   const [a, b] = instancePages;
   await skipIntro([a, b]);
-  await setName(a, "Ada");
-  await setName(b, "Ben");
+  await setName(a, { name: "Ada" });
+  await setName(b, { name: "Ben" });
   // A friend name from an earlier spec would win over "Ben" on the card.
   await removeAllFriends(a);
-  await createAlbum(a, IN_OUT, "in-out.png", 84);
+  await createAlbum(a, { name: IN_OUT, file: "in-out.png", colour: 84 });
   const link = await copyInviteLink(a);
-  await askToJoin(b, link, IN_OUT);
+  await askToJoin(b, { link });
   // 60 s: the join request travels over the hub to Ada's phone.
   await expect(
     a.getByText(copyText("album.wants_to_join", { folderName: IN_OUT })),

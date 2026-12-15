@@ -27,10 +27,10 @@ interface JoinOptions {
 
 async function joinAlbum(options: JoinOptions) {
   const { a, b, name, file, colour } = options;
-  await createAlbum(a, name, file, colour);
+  await createAlbum(a, { name, file, colour });
   const albumId = new URL(a.url()).pathname.split("/").pop();
   const link = await copyInviteLink(a);
-  await askToJoin(b, link, name);
+  await askToJoin(b, { link });
   // 60 s: the join request travels over the hub to Ada's phone.
   const asks = a.getByText(words("album.wants_to_join", { folderName: name }));
   await expect(asks, `join ${name} · Ada: request`).toBeVisible({
@@ -54,8 +54,8 @@ test("Ada removes Ben from friends with the box ticked, and both albums lose him
   test.setTimeout(900_000);
   const [a, b] = instancePages;
   await skipIntro([a, b]);
-  await setName(a, "Ada");
-  await setName(b, "Ben");
+  await setName(a, { name: "Ada" });
+  await setName(b, { name: "Ben" });
   await removeAllFriends(a);
   const run = Date.now();
   const summerId = await joinAlbum({

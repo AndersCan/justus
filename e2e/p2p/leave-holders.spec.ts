@@ -20,12 +20,12 @@ test("Ben reads his Leave sheet, leaves, and Ada's album drops his photo", async
   test.setTimeout(300_000);
   const [a, b] = instancePages;
   await skipIntro([a, b]);
-  await setName(a, "Ada");
-  await setName(b, "Ben");
-  await createAlbum(a, ALBUM, ADA_FILE, 71);
+  await setName(a, { name: "Ada" });
+  await setName(b, { name: "Ben" });
+  await createAlbum(a, { name: ALBUM, file: ADA_FILE, colour: 71 });
 
   const link = await copyInviteLink(a);
-  await askToJoin(b, link, ALBUM);
+  await askToJoin(b, { link });
   // 60 s: the join request travels over the hub to Ada's phone.
   await expect(a.getByText(copyText("album.wants_to_join", { folderName: ALBUM }))).toBeVisible({
     timeout: 60_000,

@@ -32,11 +32,11 @@ test("a batch lands in the order picked on both phones, Ada is told, Ben's album
   test.setTimeout(240_000);
   const [a, b] = twoPages(instancePages);
   await skipIntro([a, b]);
-  await setName(a, "Ada");
-  await setName(b, "Ben");
-  await createAlbum(a, ALBUM, "order-first.png", 81);
+  await setName(a, { name: "Ada" });
+  await setName(b, { name: "Ben" });
+  await createAlbum(a, { name: ALBUM, file: "order-first.png", colour: 81 });
   const link = await copyInviteLink(a);
-  await askToJoin(b, link, ALBUM);
+  await askToJoin(b, { link });
   await expect(a.getByText(copyText("album.wants_to_join", { folderName: ALBUM }))).toBeVisible({
     timeout: 60_000,
   });
@@ -172,17 +172,17 @@ test("Ben's album holds still while Ada adds 60 photos, scrolled down and with a
   test.setTimeout(360_000);
   const [a, b] = twoPages(instancePages);
   await skipIntro([a, b]);
-  await setName(a, "Ada");
-  await setName(b, "Ben");
+  await setName(a, { name: "Ada" });
+  await setName(b, { name: "Ben" });
   await b.setViewportSize({ width: 320, height: 640 });
-  await createAlbum(a, "Holds still trip", "still-1.png", 120);
+  await createAlbum(a, { name: "Holds still trip", file: "still-1.png", colour: 120 });
   await a.setInputFiles(
     "input[type=file]",
     pngs({ prefix: "still", count: 8, colour: 121 }).slice(1),
   );
   await expect(a.locator("[data-photo-tile]")).toHaveCount(8, { timeout: 60_000 });
   const link = await copyInviteLink(a);
-  await askToJoin(b, link, "Holds still trip");
+  await askToJoin(b, { link });
   await expect(
     a.getByText(copyText("album.wants_to_join", { folderName: "Holds still trip" })),
   ).toBeVisible({
