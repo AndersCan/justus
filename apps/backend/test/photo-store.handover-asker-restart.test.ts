@@ -6,7 +6,7 @@ import { createFakeHub, addFakeNode, setFakeNodeConnected } from "./fakes/fake-w
 import {
   FakeLoopbackServer,
   fakeStoreDeps,
-  joinAsMember,
+  joinThroughAsk,
   restarted,
 } from "./fakes/fake-store-deps.ts";
 
@@ -50,7 +50,7 @@ describe("an accepted asker restarts before the join finishes", () => {
     const cy = phone(hub, "Cy");
     for (const p of [ada, ben, cy]) await p.store.ready();
     const folder = (await ada.store.createFolder("Trip"))[1]!.folder;
-    const benKey = await joinAsMember(ada.store, folder.id, ben.store, folder.shareKey);
+    const benKey = await joinThroughAsk(ada.store, folder.id, ben.store, folder.shareKey);
     await until(async () => (await ada.store.status()).members.length === 2);
     await cy.store.ask({ code: folder.invite!.code, owner: identityOf(ada) });
     await until(async () => (await ada.store.requests()).requests.length === 1);
@@ -88,7 +88,7 @@ describe("an accepted asker restarts before the join finishes", () => {
     const cy = phone(hub, "Cy");
     for (const p of [ada, ben, cy]) await p.store.ready();
     const folder = (await ada.store.createFolder("Trip"))[1]!.folder;
-    const benKey = await joinAsMember(ada.store, folder.id, ben.store, folder.shareKey);
+    const benKey = await joinThroughAsk(ada.store, folder.id, ben.store, folder.shareKey);
     await until(async () => (await ada.store.status()).members.length === 2);
     await cy.store.ask({ code: folder.invite!.code, owner: identityOf(ada) });
     await until(async () => (await ada.store.requests()).requests.length === 1);
@@ -124,14 +124,19 @@ describe("an accepted asker restarts before the join finishes", () => {
     const dee = phone(hub, "Dee");
     for (const p of [ada, ben, cy, dee]) await p.store.ready();
     const folder = (await ada.store.createFolder("Trip"))[1]!.folder;
-    const benKey = await joinAsMember(ada.store, folder.id, ben.store, folder.shareKey);
+    const benKey = await joinThroughAsk(ada.store, folder.id, ben.store, folder.shareKey);
     await until(async () => (await ada.store.status()).members.length === 2);
     await cy.store.ask({ code: folder.invite!.code, owner: identityOf(ada) });
     await until(async () => (await ada.store.requests()).requests.length === 1);
     await until(async () => (await cy.store.folders()).asks.length === 1);
     expect((await ada.store.handOver(folder.id, benKey))[0]).toBeNull();
     await until(async () => (await trip(ben))?.role === "creator");
-    const deeKey = await joinAsMember(ben.store, (await trip(ben))!.id, dee.store, folder.shareKey);
+    const deeKey = await joinThroughAsk(
+      ben.store,
+      (await trip(ben))!.id,
+      dee.store,
+      folder.shareKey,
+    );
     // Cy's join waits until Ben has handed on to Dee, so the answer names Ben but Ada's chain ends at Dee.
     let release = () => {};
     const gate = new Promise<void>((r) => (release = r));
@@ -152,9 +157,11 @@ describe("an accepted asker restarts before the join finishes", () => {
     const names = async () =>
       (await cy.store.status()).members.map((m: { name: string }) => m.name).toSorted();
     await until(async () => (await names()).includes("Dee"));
+    // Dee being listed can precede Cy's phone following the chain to Dee, so wait for the chain itself.
     const chain = () =>
       (cy.store.debugState() as { folders: Array<{ adminChain?: string[] }> }).folders[0]!
         .adminChain;
+    await until(() => chain()?.length === 3, 10_000);
     expect(chain()).toEqual([folder.shareKey, benKey, deeKey]);
     for (const p of [ada, ben, cy, dee]) await p.store.close();
   }, 40_000);

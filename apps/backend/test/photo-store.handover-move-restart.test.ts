@@ -1,11 +1,16 @@
 /** An Admin who was handed the album removes someone, then restarts: the album stays on its new keys and the Admin row still names who handed it over. */
 import { describe, it, expect } from "vite-plus/test";
 import { createPhotoStore } from "../src/photo-store.ts";
-import { createFakeHub, addFakeNode, setFakeNodeConnected } from "./fakes/fake-world.ts";
+import {
+  addFakeNode,
+  albumKeyFor,
+  createFakeHub,
+  setFakeNodeConnected,
+} from "./fakes/fake-world.ts";
 import {
   FakeLoopbackServer,
   fakeStoreDeps,
-  joinAsMember,
+  joinThroughAsk,
   restarted,
 } from "./fakes/fake-store-deps.ts";
 
@@ -33,8 +38,8 @@ describe("a handed Admin who removes someone", () => {
     for (const p of [ada, ben, cy]) await p.store.ready();
     const created = await ada.store.createFolder("Trip");
     const { id: folderId, shareKey } = created[1]!.folder;
-    const benKey = await joinAsMember(ada.store, folderId, ben.store, shareKey);
-    const cyKey = await joinAsMember(ada.store, folderId, cy.store, shareKey);
+    const benKey = await joinThroughAsk(ada.store, folderId, ben.store, shareKey);
+    const cyKey = await joinThroughAsk(ada.store, folderId, cy.store, shareKey);
     await until(async () => {
       const m = (await ada.store.status()).members;
       return m.length === 3 && m.every((x: { identity?: string }) => x.identity !== undefined);
@@ -52,7 +57,10 @@ describe("a handed Admin who removes someone", () => {
     setFakeNodeConnected({ hub, node: cy.node, connected: false });
     expect((await ben.store.removeMember(benFolder, cyKey))[0]).toBeNull();
     await sleep(1500);
-    const [, adaNow] = await ben.deps.drives.open(shareKey, { timeoutMs: 2_000 });
+    const [, adaNow] = await ben.deps.drives.open(shareKey, {
+      timeoutMs: 2_000,
+      albumKey: albumKeyFor(hub, shareKey),
+    });
     for await (const e of adaNow!.list("/photos", { wait: false })) {
       expect(await adaNow!.download(e.path, { timeoutMs: 300 }), "cleared at the Remove").not.toBe(
         "here",
@@ -68,7 +76,10 @@ describe("a handed Admin who removes someone", () => {
     expect(listed.map((p) => p.name).sort()).toEqual(["a.jpg", "b.jpg"]);
     expect(listed.find((p) => p.name === "a.jpg")?.member.name).toBe("Ada");
     // Ada's photos moved to a drive of their own: her old drive no longer holds the bytes here.
-    const [, adaOld] = await rdeps.drives.open(shareKey, { timeoutMs: 2_000 });
+    const [, adaOld] = await rdeps.drives.open(shareKey, {
+      timeoutMs: 2_000,
+      albumKey: albumKeyFor(hub, shareKey),
+    });
     for await (const e of adaOld!.list("/photos", { wait: false })) {
       expect(await adaOld!.download(e.path, { timeoutMs: 300 }), "Ada's old drive").not.toBe(
         "here",
@@ -79,7 +90,10 @@ describe("a handed Admin who removes someone", () => {
     expect(fdKey).toBe((await back.folders()).folders[0]!.shareKey);
     const admin = (await back.status()).members.find((m: { admin?: boolean }) => m.admin === true);
     expect(admin?.handedBy).toBe("Ada");
-    const [, fd] = await rdeps.drives.open(fdKey, { timeoutMs: 2_000 });
+    const [, fd] = await rdeps.drives.open(fdKey, {
+      timeoutMs: 2_000,
+      albumKey: albumKeyFor(hub, fdKey),
+    });
     const got: string[] = [];
     for await (const e of fd!.list("/photos", { wait: false })) {
       got.push(await fd!.download(e.path, { timeoutMs: 500 }));

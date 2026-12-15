@@ -9,11 +9,16 @@ import { createPhotoStore, PhotoError } from "../src/photo-store.ts";
 import { listsDigest } from "../src/albums/handover.ts";
 import { inviteTopic } from "../src/membership/invite.ts";
 import type { PeerEvent, PeerNetwork } from "../src/ports/peer-network.ts";
-import { createFakeHub, addFakeNode, setFakeNodeConnected } from "./fakes/fake-world.ts";
+import {
+  addFakeNode,
+  albumKeyFor,
+  createFakeHub,
+  setFakeNodeConnected,
+} from "./fakes/fake-world.ts";
 import {
   FakeLoopbackServer,
   fakeStoreDeps,
-  joinAsMember,
+  joinThroughAsk,
   restarted,
 } from "./fakes/fake-store-deps.ts";
 
@@ -95,8 +100,8 @@ async function scene(options: { holdDone?: boolean } = {}) {
   const created = await ada.store.createFolder("Trip");
   const folderId = created[1]!.folder.id;
   const shareKey = created[1]!.folder.shareKey;
-  const benKey = await joinAsMember(ada.store, folderId, ben.store, shareKey);
-  const cyKey = await joinAsMember(ada.store, folderId, cy.store, shareKey);
+  const benKey = await joinThroughAsk(ada.store, folderId, ben.store, shareKey);
+  const cyKey = await joinThroughAsk(ada.store, folderId, cy.store, shareKey);
   await until(async () => {
     const m = (await ada.store.status()).members;
     return m.length === 3 && m.every((x: { identity?: string }) => x.identity !== undefined);
@@ -148,7 +153,10 @@ describe("a handover from a verified phone that is not the Admin", () => {
       (e): e is Extract<PeerEvent, { type: "identified" }> =>
         e.type === "identified" && e.identityKey === benIdentity,
     )!.conn;
-    const [, drive] = await s.ben.deps.drives.open(s.shareKey, { timeoutMs: 5_000 });
+    const [, drive] = await s.ben.deps.drives.open(s.shareKey, {
+      timeoutMs: 5_000,
+      albumKey: albumKeyFor(s.hub, s.shareKey),
+    });
     const code = "cd".repeat(32);
     const proof = { from: "01".repeat(32), to: "02".repeat(32), publicKey: "03".repeat(32) };
     s.cy.deps.network.sendAnswer(conn, {
@@ -199,7 +207,10 @@ describe("a handover package sent to a Viewer", () => {
       (e): e is Extract<PeerEvent, { type: "identified" }> =>
         e.type === "identified" && e.identityKey === cyIdentity,
     )!.conn;
-    const [, drive] = await s.cy.deps.drives.open(s.shareKey, { timeoutMs: 5_000 });
+    const [, drive] = await s.cy.deps.drives.open(s.shareKey, {
+      timeoutMs: 5_000,
+      albumKey: albumKeyFor(s.hub, s.shareKey),
+    });
     const code = "cd".repeat(32);
     const proof = { from: "01".repeat(32), to: "02".repeat(32), publicKey: "03".repeat(32) };
     s.ada.deps.network.sendAnswer(conn, {

@@ -7,8 +7,8 @@ import { describe, it, expect } from "vite-plus/test";
 import { join } from "node:path";
 import { createPhotoStore } from "../src/photo-store.ts";
 import { identityMessage } from "../src/membership/records.ts";
-import { createFakeHub, type FakeHub } from "./fakes/fake-world.ts";
-import { fakeStoreDeps, joinAsMember, restarted } from "./fakes/fake-store-deps.ts";
+import { albumKeyFor, createFakeHub, type FakeHub } from "./fakes/fake-world.ts";
+import { fakeStoreDeps, joinThroughAsk, restarted } from "./fakes/fake-store-deps.ts";
 
 function device(hub: FakeHub, name: string) {
   const deps = fakeStoreDeps({ hub, deviceName: name });
@@ -20,10 +20,21 @@ function device(hub: FakeHub, name: string) {
 type Phone = ReturnType<typeof device>;
 
 async function record(phone: Phone, driveKey: string) {
-  const drive = await phone.deps.drives.open(driveKey, { timeoutMs: 500 });
+  const drive = await phone.deps.drives.open(driveKey, {
+    timeoutMs: 500,
+    albumKey: albumKeyFor(phone.deps.hub, driveKey),
+  });
   if (drive[0]) throw drive[0];
   const text = await drive[1].readSmall("/device.json", 1e6);
   return JSON.parse(text ?? "{}") as Record<string, string | undefined>;
+}
+
+/** The namespace of this phone's own drive in the album: an album joined through an ask keeps `ask/<code>`, not `member/<shareKey>`. */
+function ownNamespace(phone: Phone): string {
+  const saved = JSON.parse(
+    phone.deps.fs.readFileSync(join(phone.deps.storageDir, "justus.json"), "utf8"),
+  );
+  return (saved.folders[0] as { selfNs?: string }).selfNs ?? "";
 }
 
 function signedFor(phone: Phone, driveKey: string, rec: Record<string, string | undefined>) {
@@ -41,7 +52,7 @@ describe("signed device records", () => {
     const [admin, member] = [device(hub, "Anna"), device(hub, "Ben")];
     await Promise.all([admin.store.ready(), member.store.ready()]);
     const folder = (await admin.store.createFolder("Trip"))[1]!.folder;
-    const memberKey = await joinAsMember(admin.store, folder.id, member.store, folder.shareKey);
+    const memberKey = await joinThroughAsk(admin.store, folder.id, member.store, folder.shareKey);
 
     const adminRec = await record(admin, folder.shareKey);
     const memberRec = await record(member, memberKey);
@@ -105,11 +116,13 @@ describe("signed device records", () => {
     const [anna, ben, mallory] = [device(hub, "Anna"), device(hub, "Ben"), device(hub, "Mallory")];
     await Promise.all([anna.store.ready(), ben.store.ready(), mallory.store.ready()]);
     const folder = (await anna.store.createFolder("Trip"))[1]!.folder;
-    const benKey = await joinAsMember(anna.store, folder.id, ben.store, folder.shareKey);
-    const malloryKey = await joinAsMember(anna.store, folder.id, mallory.store, folder.shareKey);
+    const benKey = await joinThroughAsk(anna.store, folder.id, ben.store, folder.shareKey);
+    const malloryKey = await joinThroughAsk(anna.store, folder.id, mallory.store, folder.shareKey);
 
     const benRec = await record(ben, benKey);
-    const forged = await mallory.deps.drives.openOwn(`member/${folder.shareKey}`);
+    const forged = await mallory.deps.drives.openOwn(ownNamespace(mallory), {
+      albumKey: albumKeyFor(mallory.deps.hub, malloryKey),
+    });
     await forged.put(
       "/device.json",
       Buffer.from(JSON.stringify({ name: "Mallory", swarmKey: "e".repeat(64), ...benRec })),
@@ -139,8 +152,8 @@ describe("signed device records", () => {
     const [anna, ben, mallory] = [device(hub, "Anna"), device(hub, "Ben"), device(hub, "Mallory")];
     await Promise.all([anna.store.ready(), ben.store.ready(), mallory.store.ready()]);
     const folder = (await anna.store.createFolder("Trip"))[1]!.folder;
-    const benKey = await joinAsMember(anna.store, folder.id, ben.store, folder.shareKey);
-    const malloryKey = await joinAsMember(anna.store, folder.id, mallory.store, folder.shareKey);
+    const benKey = await joinThroughAsk(anna.store, folder.id, ben.store, folder.shareKey);
+    const malloryKey = await joinThroughAsk(anna.store, folder.id, mallory.store, folder.shareKey);
     const benRec = await record(ben, benKey);
     await anna.store.close();
 
@@ -149,7 +162,9 @@ describe("signed device records", () => {
     saved.folders[0].answers = { [ben.identity()]: "accepted" };
     anna.deps.fs.writeFileSync(stateFile, JSON.stringify(saved));
 
-    const forged = await mallory.deps.drives.openOwn(`member/${folder.shareKey}`);
+    const forged = await mallory.deps.drives.openOwn(ownNamespace(mallory), {
+      albumKey: albumKeyFor(mallory.deps.hub, malloryKey),
+    });
     await forged.put(
       "/device.json",
       Buffer.from(JSON.stringify({ name: "Mallory", swarmKey: "e".repeat(64), ...benRec })),
