@@ -143,12 +143,30 @@ function saveAlbumKeys(deps: PhoneDeps, options: SaveKeysOptions) {
   deps.fs.writeFileSync(stateFilePath(deps), JSON.stringify(parsed));
 }
 
+/** Removes `albumKeys` from a folder's saved record while the phone is stopped. */
+function removeAlbumKeys(deps: PhoneDeps, options: { folderId: string }) {
+  const parsed = readState(deps);
+  const folder = required(
+    parsed.folders.find((f) => f.id === options.folderId),
+    { what: "saved folder record" },
+  );
+  delete folder.albumKeys;
+  deps.fs.writeFileSync(stateFilePath(deps), JSON.stringify(parsed));
+}
+
 function identityOf(store: Store): string {
   return (store.debugState() as { identityDrive: string }).identityDrive;
 }
 
-/** Anna creates "Trip"; if `albumKeys` is given, it is saved and she restarts. */
-async function anAlbum(albumKeys?: KeyEntry[]): Promise<AlbumSession> {
+/**
+ * Anna creates "Trip"; if `albumKeys` is given, it is saved and she restarts.
+ * A `plain` album has its created keys removed before the restart, so it is an
+ * album from before keys existed.
+ */
+async function anAlbum(
+  albumKeys?: KeyEntry[],
+  options: { plain?: boolean } = {},
+): Promise<AlbumSession> {
   const hub = createFakeHub();
   const first = phoneDeps(hub, { deviceName: "Anna" });
   const anna0 = createPhotoStore(first);
@@ -161,6 +179,7 @@ async function anAlbum(albumKeys?: KeyEntry[]): Promise<AlbumSession> {
   await anna0.close();
 
   if (albumKeys) saveAlbumKeys(first, { folderId: folder.id, albumKeys });
+  if (options.plain) removeAlbumKeys(first, { folderId: folder.id });
 
   const annaDeps = restarted(first);
   const anna = createPhotoStore(annaDeps);
@@ -331,7 +350,7 @@ describe("keyed album let in through the keyring", () => {
   }, 30_000);
 
   it("a plain album is let in with no keys and no keyring", async () => {
-    const session = await anAlbum();
+    const session = await anAlbum(undefined, { plain: true });
     const olaDeps = phoneDeps(session.hub, { deviceName: "Ola" });
     const ola = createPhotoStore(olaDeps);
     await ola.ready();

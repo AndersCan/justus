@@ -8,11 +8,16 @@ import { describe, it, expect } from "vite-plus/test";
 import { join } from "node:path";
 import { createPhotoStore, PhotoError } from "../src/photo-store.ts";
 import type { PeerNetwork } from "../src/ports/peer-network.ts";
-import { createFakeHub, addFakeNode, setFakeNodeConnected } from "./fakes/fake-world.ts";
+import {
+  albumKeyFor,
+  createFakeHub,
+  addFakeNode,
+  setFakeNodeConnected,
+} from "./fakes/fake-world.ts";
 import {
   FakeLoopbackServer,
   fakeStoreDeps,
-  joinAsMember,
+  joinThroughAsk,
   restarted,
 } from "./fakes/fake-store-deps.ts";
 
@@ -98,14 +103,15 @@ async function scene(options: { holdDone?: boolean } = {}) {
   const created = await ada.store.createFolder("Trip");
   const folderId = created[1]!.folder.id;
   const shareKey = created[1]!.folder.shareKey;
-  const benKey = await joinAsMember(ada.store, folderId, ben.store, shareKey);
-  const cyKey = await joinAsMember(ada.store, folderId, cy.store, shareKey);
+  const benKey = await joinThroughAsk(ada.store, folderId, ben.store, shareKey);
+  const cyKey = await joinThroughAsk(ada.store, folderId, cy.store, shareKey);
   await until(async () => {
     const m = (await ada.store.status()).members;
     return m.length === 3 && m.every((x: { identity?: string }) => x.identity !== undefined);
   });
   const read = async (p: Phone, key: string, path: string) => {
-    const [openErr, drive] = await p.deps.drives.open(key, { timeoutMs: 5_000 });
+    const albumKey = albumKeyFor(hub, key);
+    const [openErr, drive] = await p.deps.drives.open(key, { timeoutMs: 5_000, albumKey });
     if (openErr) throw openErr;
     return (await drive.readSmall(path, 1 << 20, { timeoutMs: 2_000 })) ?? null;
   };
@@ -134,18 +140,37 @@ describe("handing an album to a Collaborator", () => {
 
   it("tells the next Admin who Ada removed, and Ben's card names Ada", async () => {
     const s = await scene({ holdDone: true });
-    const code = (await trip(s.ada)).invite!.code;
-    const adaIdentity = identityOf(s.ada);
+    const benIdentity = identityOf(s.ben);
+    // A real Remove first, so Cy's phone lets go of the album and can ask again.
+    expect((await s.ada.store.removeMember(s.folderId, s.cyKey))[0]).toBeNull();
+    await until(async () => (await trip(s.cy)).notice?.kind === "removed");
+    // A removed phone still holds the album until it leaves, and it cannot ask while it holds it.
+    expect((await s.cy.store.leaveAlbum((await trip(s.cy)).id))[0]).toBeNull();
+    // The Remove moved Ben's album drive, so the key to hand over to is his new one.
+    await until(async () => {
+      const ben = (await s.ada.store.status()).members.find(
+        (m: { name?: string }) => m.name === "Ben",
+      );
+      return ben !== undefined && ben.key !== s.benKey;
+    });
+    const benKey = (await s.ada.store.status()).members.find(
+      (m: { name?: string }) => m.name === "Ben",
+    )!.key;
     await s.ada.store.close();
     const file = join(s.ada.deps.storageDir, "justus.json");
     const saved = JSON.parse(s.ada.deps.fs.readFileSync(file, "utf8"));
+    // Pin the removal's name and time so the card's text is checked exactly.
     saved.folders[0].removals = { [identityOf(s.cy)]: { name: "Cy", at: 1_700_000_000_000 } };
     s.ada.deps.fs.writeFileSync(file, JSON.stringify(saved));
     const ada = createPhotoStore(restarted(s.ada.deps));
     await ada.ready();
-    expect((await ada.handOver(s.folderId, s.benKey))[0]).toBeNull();
+    expect((await ada.handOver(s.folderId, benKey))[0]).toBeNull();
     await until(async () => (await trip(s.ben)).role === "creator");
-    await until(async () => (await s.cy.store.ask({ code, owner: adaIdentity }))[0] === null);
+    // The Remove rotated the invite, so the rejoin asks with the code Ben now serves.
+    const benCode = (await trip(s.ben)).invite!.code;
+    await until(
+      async () => (await s.cy.store.ask({ code: benCode, owner: benIdentity }))[0] === null,
+    );
     await until(async () => (await s.ben.store.requests()).requests.length === 1, 30_000);
     const [card] = (await s.ben.store.requests()).requests;
     expect(card!.removedEarlier).toEqual({ name: "Cy", at: 1_700_000_000_000, by: "Ada" });
@@ -201,7 +226,7 @@ describe("handing an album to a Collaborator", () => {
     const ben = phone(hub, "Ben");
     for (const p of [ada, ben]) await p.store.ready();
     const { id, shareKey } = (await ada.store.createFolder("Trip"))[1]!.folder;
-    const benKey = await joinAsMember(ada.store, id, ben.store, shareKey);
+    const benKey = await joinThroughAsk(ada.store, id, ben.store, shareKey);
     await until(async () => {
       const m = (await ada.store.status()).members;
       return m.length === 2 && m.every((x: { identity?: string }) => x.identity !== undefined);
@@ -556,7 +581,7 @@ describe("other phones follow the new Admin", () => {
     const benFolderId = (await trip(s.ben)).id;
     const dee = phone(s.hub, "Dee");
     await dee.store.ready();
-    const deeKey = await joinAsMember(s.ben.store, benFolderId, dee.store, s.shareKey);
+    const deeKey = await joinThroughAsk(s.ben.store, benFolderId, dee.store, s.shareKey);
     expect(debugOf(dee).folders[0]!.adminChain).toEqual([s.shareKey, s.benKey]);
     expect((await trip(dee)).role).toBe("member");
     expect(
@@ -574,7 +599,14 @@ describe("other phones follow the new Admin", () => {
     setFakeNodeConnected({ hub: s.hub, node: s.cy.node, connected: false });
     expect((await s.ada.store.handOver(s.folderId, s.benKey))[0]).toBeNull();
     await until(async () => (await trip(s.ben)).role === "creator");
-    const benDrive = await s.ben.deps.drives.openOwn(`member/${s.shareKey}`);
+    // Ben joined through an ask, so his drive lives under the ask's namespace, saved as selfNs.
+    const benSaved = JSON.parse(
+      s.ben.deps.fs.readFileSync(join(s.ben.deps.storageDir, "justus.json"), "utf8"),
+    );
+    const benNs = benSaved.folders.find((f: { name?: string }) => f.name === "Trip").selfNs;
+    const benDrive = await s.ben.deps.drives.openOwn(benNs, {
+      albumKey: albumKeyFor(s.hub, s.benKey),
+    });
     expect(benDrive.key).toBe(s.benKey);
     await benDrive.put("/earlier.json", Buffer.from(JSON.stringify({ version: 1, earlier: [] })));
 
@@ -724,9 +756,12 @@ describe("other phones follow the new Admin", () => {
         .join();
     await until(async () => (await names(s.cy.store)) === "ada1.jpg,ada2.jpg", 30_000);
     // Ada is let back in: her new drive, under the same identity, is enrolled.
-    await joinAsMember(s.ben.store, benId, s.ada.store, s.shareKey);
+    const benCode = (await trip(s.ben)).invite!.code;
+    await joinThroughAsk(s.ben.store, benId, s.ada.store, s.shareKey);
     // Her new drive comes to hold as many photos as her old one did.
-    const again = await s.ada.deps.drives.openOwn(`member/${s.shareKey}`);
+    const again = await s.ada.deps.drives.openOwn(`ask/${benCode}`, {
+      albumKey: albumKeyFor(s.hub, s.shareKey),
+    });
     await again.put("/photos/x1.jpg", Buffer.from([9, 9, 1]));
     await again.put("/photos/x2.jpg", Buffer.from([9, 9, 2]));
     await sleep(5_000);
@@ -753,9 +788,12 @@ describe("other phones follow the new Admin", () => {
         .join();
     await until(async () => (await names(s.cy.store)) === "ada1.jpg", 30_000);
     const old = (await s.cy.store.list()).find((p: { name: string }) => p.name === "ada1.jpg");
-    await joinAsMember(s.ben.store, benId, s.ada.store, s.shareKey);
+    const benCode = (await trip(s.ben)).invite!.code;
+    await joinThroughAsk(s.ben.store, benId, s.ada.store, s.shareKey);
     // Back in, Ada adds the same photo again (same bytes) on her new drive.
-    const again = await s.ada.deps.drives.openOwn(`member/${s.shareKey}`);
+    const again = await s.ada.deps.drives.openOwn(`ask/${benCode}`, {
+      albumKey: albumKeyFor(s.hub, s.shareKey),
+    });
     await again.put("/photos/x1.jpg", Buffer.from([1, 2, 3, 61]), {
       metadata: { name: "ada1.jpg", sha256: old?.sha256, addedAt: Date.now(), mime: "image/jpeg" },
     });

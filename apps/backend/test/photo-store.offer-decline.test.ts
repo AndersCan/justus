@@ -13,7 +13,12 @@ import { describe, it, expect } from "vite-plus/test";
 import { join } from "node:path";
 import { createPhotoStore } from "../src/photo-store.ts";
 import type { DriveStore } from "../src/ports/drive-store.ts";
-import { fakeStoreDeps, restarted, type FakeStoreDeps } from "./fakes/fake-store-deps.ts";
+import {
+  fakeStoreDeps,
+  joinThroughAsk,
+  restarted,
+  type FakeStoreDeps,
+} from "./fakes/fake-store-deps.ts";
 
 const ADMIN = "a".repeat(64);
 const CODE = "c".repeat(64);
@@ -527,12 +532,14 @@ describe("the Admin's declined list", () => {
     const hub = createFakeHub();
     const owner = createPhotoStore(fakeStoreDeps({ hub, deviceName: "Ada" }));
     await owner.ready();
-    const shareKey = (await createAlbum(owner, "Trip")).shareKey;
+    const album = await createAlbum(owner, "Trip");
     const reader = createPhotoStore(fakeStoreDeps({ hub, deviceName: "Reader" }));
     await reader.ready();
-    const [joinError, joined] = await reader.join(shareKey);
-    if (joinError) throw joinError;
-    const [error] = await reader.clearDeclinedFriend(joined.folder.id, FRIEND);
+    await joinThroughAsk(owner, album.id, reader, album.shareKey);
+    const readerFolder = (await reader.folders()).folders.find(
+      (f) => f.shareKey === album.shareKey,
+    )!;
+    const [error] = await reader.clearDeclinedFriend(readerFolder.id, FRIEND);
     expect(error?.code).toBe("justus.photos/not-creator");
     await owner.close();
     await reader.close();

@@ -8,8 +8,13 @@ import { join } from "node:path";
 import { createPhotoStore } from "../src/photo-store.ts";
 import type { P2pEvent } from "../src/p2p-log.ts";
 import type { PeerEvent, PeerNetwork } from "../src/ports/peer-network.ts";
-import { createFakeHub, addFakeNode, setFakeNodeConnected } from "./fakes/fake-world.ts";
-import { FakeLoopbackServer, fakeStoreDeps, joinAsMember } from "./fakes/fake-store-deps.ts";
+import {
+  addFakeNode,
+  albumKeyFor,
+  createFakeHub,
+  setFakeNodeConnected,
+} from "./fakes/fake-world.ts";
+import { FakeLoopbackServer, fakeStoreDeps, joinThroughAsk } from "./fakes/fake-store-deps.ts";
 
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 async function until(check: () => boolean | Promise<boolean>, ms = 12_000) {
@@ -66,7 +71,7 @@ describe("a photo Ada adds while Ben's phone is answering", () => {
     const created = await ada.createFolder("Trip");
     const folderId = created[1]!.folder.id;
     const shareKey = created[1]!.folder.shareKey;
-    const benKey = await joinAsMember(ada, folderId, ben, shareKey);
+    const benKey = await joinThroughAsk(ada, folderId, ben, shareKey);
     await until(async () => {
       const m = (await ada.status()).members;
       return m.length === 2 && m.every((x: { identity?: string }) => x.identity !== undefined);
@@ -88,7 +93,10 @@ describe("a photo Ada adds while Ben's phone is answering", () => {
     expect(events.find((e) => e.event === "handover.stale")!.fields.reason).toBe("photos");
 
     await ada.close();
-    const [openErr, onBen] = await benDeps.drives.open(shareKey, { timeoutMs: 5_000 });
+    const [openErr, onBen] = await benDeps.drives.open(shareKey, {
+      timeoutMs: 5_000,
+      albumKey: albumKeyFor(hub, shareKey),
+    });
     expect(openErr).toBeNull();
     const paths: string[] = [];
     for await (const e of onBen!.list("/photos")) paths.push(e.path);

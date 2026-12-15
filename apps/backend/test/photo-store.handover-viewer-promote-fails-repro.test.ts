@@ -5,7 +5,7 @@
 import { describe, it, expect } from "vite-plus/test";
 import { createPhotoStore } from "../src/photo-store.ts";
 import { createFakeHub, addFakeNode, setFakeNodeConnected } from "./fakes/fake-world.ts";
-import { FakeLoopbackServer, fakeStoreDeps, joinAsMember } from "./fakes/fake-store-deps.ts";
+import { FakeLoopbackServer, fakeStoreDeps, joinThroughAsk } from "./fakes/fake-store-deps.ts";
 
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 
@@ -29,8 +29,8 @@ describe("a handover to a Viewer whose promotion fails", () => {
     let failMembers = false;
     const drives = ada.deps.drives;
     const real = drives.openOwn.bind(drives);
-    drives.openOwn = (async (ns: string) => {
-      const drive = await real(ns);
+    drives.openOwn = (async (ns: string, options?: Parameters<typeof real>[1]) => {
+      const drive = await real(ns, options);
       return new Proxy(drive, {
         get(target, prop, receiver) {
           if (prop !== "put") return Reflect.get(target, prop, receiver);
@@ -46,7 +46,7 @@ describe("a handover to a Viewer whose promotion fails", () => {
     const created = await ada.store.createFolder("Trip");
     const folderId = created[1]!.folder.id;
     const shareKey = created[1]!.folder.shareKey;
-    const benKey = await joinAsMember(ada.store, folderId, ben.store, shareKey);
+    const benKey = await joinThroughAsk(ada.store, folderId, ben.store, shareKey);
     await until(async () => {
       const m = (await ada.store.status()).members;
       return m.length === 2 && m.every((x: { identity?: string }) => x.identity !== undefined);

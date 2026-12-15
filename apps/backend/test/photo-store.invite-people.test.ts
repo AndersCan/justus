@@ -8,7 +8,7 @@ import { createPhotoStore } from "../src/photo-store.ts";
 import type { Drive, DriveStore } from "../src/ports/drive-store.ts";
 import type { PeerNetwork } from "../src/ports/peer-network.ts";
 import { createFakeHub, addFakeNode, setFakeNodeConnected } from "./fakes/fake-world.ts";
-import { fakeStoreDeps, joinAsMember, restarted } from "./fakes/fake-store-deps.ts";
+import { fakeStoreDeps, joinThroughAsk, restarted } from "./fakes/fake-store-deps.ts";
 
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 
@@ -55,8 +55,8 @@ function phone(hub: ReturnType<typeof createFakeHub>, deviceName: string) {
     };
   };
   const openOwn = base.drives.openOwn.bind(base.drives);
-  base.drives.openOwn = async (namespace?: string) => {
-    const drive = await openOwn(namespace);
+  base.drives.openOwn = async (...args: Parameters<DriveStore["openOwn"]>) => {
+    const drive = await openOwn(...args);
     gateReads(drive);
     return drive;
   };
@@ -86,7 +86,7 @@ async function scene() {
   for (const p of [admin, ben, vera, kim]) await p.store.ready();
   const created = await admin.store.createFolder("Trip");
   const folderId = created[1]!.folder.id;
-  await joinAsMember(admin.store, folderId, ben.store, created[1]!.folder.shareKey);
+  await joinThroughAsk(admin.store, folderId, ben.store, created[1]!.folder.shareKey);
   expect((await admin.store.offerAlbum(folderId, identityOf(vera), "reader"))[0]).toBeNull();
   await until(async () => (await vera.store.folders()).offers.length === 1);
   const card = (await vera.store.folders()).offers[0]!;
@@ -99,8 +99,8 @@ async function scene() {
   const others = {
     count: 2,
     people: [
-      // `joinAsMember` files no request, so the Admin lists Ben by its default name.
-      { name: "New member", identity: identityOf(ben) },
+      // Ben joined through an ask, so the Admin lists it by its own device name.
+      { name: "Ben", identity: identityOf(ben) },
       { name: "Vera", identity: identityOf(vera) },
     ],
   };
