@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.1.1
+
+<sub>2026-12-15</sub>
+
+- _(patch)_ [user]: The copied invite note again says you accept each person who asks.
+- _(patch)_ Open Members from the album at its top, so its header stays visible.
+- _(patch)_ The waiting screen of a join request now shows the close line after the code.
+- _(patch)_ [user]: Undo on a deleted photo now keeps it, even when you delete the same photo again right after.
+- _(patch)_ The join-request card tells the Admin to ask for the three words when unsure who is asking.
+
 ## 0.1.0
 
 <sub>2026-12-12</sub>

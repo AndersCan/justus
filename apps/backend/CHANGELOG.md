@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.1
+
+<sub>2026-12-15</sub>
+
+- _(patch)_
+  Keep put-away entries whose viewer drive is not read yet, keep the earlier answer when a failed accept rolls back, and drop put-away asks that are no longer waiting.
+
 ## 0.1.0
 
 <sub>2026-12-12</sub>
