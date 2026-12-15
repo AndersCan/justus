@@ -131,7 +131,12 @@ describe("an accepted asker restarts before the join finishes", () => {
     await until(async () => (await cy.store.folders()).asks.length === 1);
     expect((await ada.store.handOver(folder.id, benKey))[0]).toBeNull();
     await until(async () => (await trip(ben))?.role === "creator");
-    const deeKey = await joinThroughAsk(ben.store, (await trip(ben))!.id, dee.store, folder.shareKey);
+    const deeKey = await joinThroughAsk(
+      ben.store,
+      (await trip(ben))!.id,
+      dee.store,
+      folder.shareKey,
+    );
     // Cy's join waits until Ben has handed on to Dee, so the answer names Ben but Ada's chain ends at Dee.
     let release = () => {};
     const gate = new Promise<void>((r) => (release = r));
