@@ -141,6 +141,21 @@ function ghJson(args: string[]) {
   return JSON.parse(unsafeRunGh(args));
 }
 
+/**
+ * What `gh run download --name` says when the artifact is gone: an expired artifact is skipped, so no name
+ * matches; a run with no artifact listed at all has none to download.
+ */
+const MISSING_ARTIFACT = [
+  "no artifact matches any of the names or patterns provided",
+  "no valid artifacts found to download",
+];
+
+/** execFileSync's error text ends with the child's stderr, so the message is searched whole. */
+function isMissingArtifact(error: unknown) {
+  const text = String(error);
+  return MISSING_ARTIFACT.some((message) => text.includes(message));
+}
+
 function repoName() {
   return (
     process.env.GITHUB_REPOSITORY ??
@@ -225,7 +240,8 @@ function assemble(dir: string) {
       ]);
       live.push({ number: preview.number, sha: preview.sha, latest: preview.latest });
       summary(`#${preview.number}: preview of ${short(preview.sha)}`);
-    } catch {
+    } catch (error: unknown) {
+      if (!isMissingArtifact(error)) throw error;
       expired.push({ number: preview.number, sha: preview.sha });
       summary(`#${preview.number}: build of ${short(preview.sha)} expired`);
     }
