@@ -145,26 +145,6 @@ export function peerPhone(
   return { network, events, meet: (topic) => network.join(topic, { server: false }) };
 }
 
-/** Makes `joiner` a Member of the Admin's album by the share key alone (plain albums only): the
- * joiner asks with its drive for that album (a pending reader), the Admin
- * approves that key, and joining again picks up the approval. Returns the
- * joiner's member key (its drive key in that album). */
-export async function joinAsMember(
-  admin: PhotoStore,
-  folderId: string,
-  joiner: PhotoStore,
-  shareKey: string,
-): Promise<string> {
-  const asked = await joiner.join(shareKey);
-  if (asked[0]) throw asked[0];
-  const pending = (await joiner.folders()).folders.find((f) => f.shareKey === shareKey)!;
-  const approved = await admin.respond(folderId, pending.driveKey, true);
-  if (approved[0]) throw approved[0];
-  const joined = await joiner.join(shareKey);
-  if (joined[0]) throw joined[0];
-  return pending.driveKey;
-}
-
 /** Makes `joiner` a Member of the Admin's album the way the app does now: the
  * joiner asks with the Admin's invite code and identity, the Admin accepts
  * that ask as a Member (which seals the album key to the joiner), and the
@@ -201,6 +181,16 @@ export async function joinThroughAsk(
     return driveKey !== "";
   }, "the joiner to open the album as a member");
   return driveKey;
+}
+
+/** Makes `joiner` a Member of the Admin's album; the same as `joinThroughAsk`, the only way into an album now. */
+export async function joinAsMember(
+  admin: PhotoStore,
+  folderId: string,
+  joiner: PhotoStore,
+  shareKey: string,
+): Promise<string> {
+  return joinThroughAsk(admin, folderId, joiner, shareKey);
 }
 
 /** Polls every 20 ms for up to 10 s; throws naming `what` if it never holds. */

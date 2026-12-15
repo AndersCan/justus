@@ -41,18 +41,31 @@ export type AlbumError =
 /** The repo's error tuple (ADR 0002 decision 8). */
 export type AlbumResult<T> = [AlbumError, null] | [null, T];
 
+/** Options for `createAlbumDrive`: the album's id, name, key and the device-writing callback. */
+export interface CreateAlbumDriveOptions {
+  id: string;
+  name: string;
+  albumKey: { id: string; key: string };
+  device: (driveKey: string) => Promise<Uint8Array>;
+}
+
 /** Opens the new album's own drive (namespace `folder/<id>`, never the identity
- * drive) and writes who made it and its name. */
+ * drive) with the album key, and writes who made it, its name and the key's id. */
 export async function createAlbumDrive(
   drives: DriveStore,
-  options: { id: string; name: string; device: (driveKey: string) => Promise<Uint8Array> },
+  options: CreateAlbumDriveOptions,
 ): Promise<AlbumResult<Drive>> {
-  const { id, name, device } = options;
+  const { id, name, albumKey, device } = options;
   try {
     // Without a namespace, `openOwn()` is the device's own identity drive.
-    const drive = await drives.openOwn(`folder/${id}`);
+    const drive = await drives.openOwn(`folder/${id}`, {
+      albumKey: Buffer.from(albumKey.key, "hex"),
+    });
     await drive.put(DRIVE_PATH_DEVICE, await device(drive.key));
-    await drive.put(DRIVE_PATH_FOLDER, Buffer.from(JSON.stringify({ version: 1, name })));
+    await drive.put(
+      DRIVE_PATH_FOLDER,
+      Buffer.from(JSON.stringify({ version: 1, name, keyId: albumKey.id })),
+    );
     return [null, drive];
   } catch (thrown: unknown) {
     return [{ kind: "write-failed", message: errText(thrown) }, null];

@@ -126,6 +126,14 @@ function readOnlyCopy(): never {
 
 /** The most versions behind the newest that a read looks for one whose last block is here. */
 const MAX_BEHIND_WALK = 64;
+/** How long a read waits for connected peers to send a copy's newest block before it reads the version this device has. */
+const NEWEST_BLOCK_WAIT_MS = 5_000;
+
+/** A read's timeout and when the read started. */
+interface ReadBudget {
+  timeoutMs: number;
+  started: number;
+}
 
 function wrap(
   raw: any,
@@ -172,15 +180,23 @@ function wrap(
   let lastRead: any = raw;
   /**
    * What reads go through. A copy of another device's drive can know a length whose last block never
-   * arrived: with nobody connected every read at that length waits for a peer. Then it reads the newest
-   * version whose last block is here, the one this device last read; `onChange` fires when a peer returns.
+   * arrived: with nobody connected every read at that length waits for a peer, and so does it when the
+   * peers that are connected do not have the block either. Then it reads the newest version whose last
+   * block is here, the one this device last read; `onChange` fires when a peer returns.
    */
-  async function readFrom(): Promise<any> {
+  async function readFrom(waitMs = NEWEST_BLOCK_WAIT_MS): Promise<any> {
     lastRead = raw;
     if (readOnly || raw.core.writable) return raw;
     const length: number = raw.core.length;
-    if (length === 0 || (raw.core.peers?.length ?? 0) > 0) return raw;
+    if (length === 0) return raw;
     if (await raw.core.has(length - 1)) return raw;
+    if ((raw.core.peers?.length ?? 0) > 0) {
+      const arrived = await raw.core.get(length - 1, { timeout: waitMs }).then(
+        () => true,
+        () => false,
+      );
+      if (arrived) return raw;
+    }
     let version = 0;
     for (let block = length - 1; block > 1 && block > length - 1 - MAX_BEHIND_WALK; block--) {
       if (await raw.core.has(block - 1)) {
@@ -235,14 +251,23 @@ function wrap(
     liveIndex = { from, range: raw.core.download({ start: from, end: -1 }) };
   }
 
+  /** What is left of `timeoutMs` since `started`, at least 1 ms: the wait in `readFrom` counts against the file lookup. */
+  function left(budget: ReadBudget): number {
+    return Math.max(1, budget.timeoutMs - (Date.now() - budget.started));
+  }
+
   async function readSmallNow(
     path: string,
     maxBytes: number,
     opts: { timeoutMs: number } | undefined,
   ): Promise<string | undefined> {
     const readOpts = opts ? { timeout: opts.timeoutMs } : undefined;
-    const from = await readFrom();
-    const node = await from.entry(path, readOpts);
+    const started = Date.now();
+    const from = await readFrom(opts?.timeoutMs);
+    const node = await from.entry(
+      path,
+      opts && { timeout: left({ timeoutMs: opts.timeoutMs, started }) },
+    );
     const size = node?.value?.blob?.byteLength;
     if (typeof size === "number" && size > maxBytes) return undefined;
     /** A blob nobody can serve inside the timeout reads as missing, like an absent path. */
@@ -257,8 +282,9 @@ function wrap(
 
   async function downloadNow(path: string, timeoutMs: number): Promise<DownloadResult> {
     try {
-      const from = await readFrom();
-      const node = await from.entry(path, { timeout: timeoutMs });
+      const started = Date.now();
+      const from = await readFrom(timeoutMs);
+      const node = await from.entry(path, { timeout: left({ timeoutMs, started }) });
       if (!node) return "missing";
       await from.get(path, { timeout: timeoutMs });
       return "here";
@@ -633,6 +659,15 @@ export function createHyperDriveStore(dir: string, log: P2pLog = () => {}): Hype
     async xwingPublicKey(): Promise<OpenResult<string>> {
       const [err, pair] = await xwingPair(() => this.openOwn());
       return err ? [err, null] : [null, toHex(pair.publicKey)];
+    },
+    newAlbumKey(): OpenResult<{ id: string; key: string }> {
+      try {
+        const key = crypto.randomBytes(32);
+        const id = crypto.hash([Buffer.from("justus-albumkey-id/v1"), key]).subarray(0, 8);
+        return [null, { id: toHex(id), key: toHex(key) }];
+      } catch (thrown: unknown) {
+        return [thrown instanceof Error ? thrown : new Error(String(thrown)), null];
+      }
     },
     xwingSealFor(publicKey: string, options: XwingSealForOptions): OpenResult<string> {
       if (!HEX_XWING_PUBLIC_KEY.test(publicKey)) {

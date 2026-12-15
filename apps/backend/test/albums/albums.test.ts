@@ -16,6 +16,10 @@ import {
 } from "../../src/albums/albums.ts";
 import { isEnrolled, parseRegistry } from "../../src/membership/records.ts";
 
+const albumKey = { id: "0123456789abcdef", key: "ab".repeat(32) };
+// The key every album in this file is created with; a phone that joins opens the drive with it.
+const albumKeyBytes = Buffer.from(albumKey.key, "hex");
+
 type LogEntry = { event: string; fields?: Record<string, unknown> };
 
 function devices(n: number) {
@@ -50,7 +54,12 @@ async function created(
   name: string,
   device = json({ name: "Maya" }),
 ) {
-  const [err, drive] = await createAlbumDrive(drives, { id, name, device: async () => device });
+  const [err, drive] = await createAlbumDrive(drives, {
+    id,
+    name,
+    albumKey,
+    device: async () => device,
+  });
   if (err) throw new Error(err.message);
   return drive;
 }
@@ -81,10 +90,13 @@ describe("create", () => {
     expect(drive.key, "Trip: create: not the identity drive").not.toBe(identity.key);
     expect(drive.key, "Trip: create: differs from a second album").not.toBe(other.key);
 
-    const [err, remote] = await friend.drives.open(drive.key, { timeoutMs: 500 });
+    const [err, remote] = await friend.drives.open(drive.key, {
+      timeoutMs: 500,
+      albumKey: albumKeyBytes,
+    });
     expect(err, "Trip: create: friend opens it").toBeNull();
     expect(await remote!.readSmall("/folder.json", 1e6), "Trip: create: names the album").toBe(
-      '{"version":1,"name":"Trip"}',
+      '{"version":1,"name":"Trip","keyId":"0123456789abcdef"}',
     );
     expect(await remote!.readSmall("/device.json", 1e6), "Trip: create: names the device").toBe(
       device.toString(),
@@ -108,6 +120,7 @@ describe("create", () => {
     const result = await createAlbumDrive(failing, {
       id: "f1",
       name: "Trip",
+      albumKey,
       device: async () => json({}),
     });
     expect(result, "Trip: create: failure is returned").toEqual([
@@ -121,7 +134,10 @@ describe("name", () => {
   it("a joined album takes the name its Admin gives it", async () => {
     const [admin, friend, other] = devices(3);
     const drive = await created(admin.drives, "f1", "Trip");
-    const [, remote] = await friend.drives.open(drive.key, { timeoutMs: 500 });
+    const [, remote] = await friend.drives.open(drive.key, {
+      timeoutMs: 500,
+      albumKey: albumKeyBytes,
+    });
     expect(
       await albumNameUpdate(remote!, { role: "reader", current: "Joined folder", log: friend.log }),
       "Trip: name: reader takes the Admin's name",
@@ -437,7 +453,10 @@ describe("remove", () => {
   it("a removed member drops out of the album on every device", async () => {
     const [admin, friend] = devices(2);
     const drive = await albumWithMembers(admin, [M, N]);
-    const [, remote] = await friend.drives.open(drive.key, { timeoutMs: 500 });
+    const [, remote] = await friend.drives.open(drive.key, {
+      timeoutMs: 500,
+      albumKey: albumKeyBytes,
+    });
     const [err, registry] = await removeAlbumMember(drive, { memberKey: M, log: admin.log });
     expect(err, "Trip: remove: succeeds").toBeNull();
     expect(Object.keys(registry!.members), "Trip: remove: only N is left").toEqual([N]);
@@ -462,7 +481,10 @@ describe("remove", () => {
   it("only the Admin's device can remove a member", async () => {
     const [admin, friend] = devices(2);
     const drive = await albumWithMembers(admin, [M]);
-    const [, remote] = await friend.drives.open(drive.key, { timeoutMs: 500 });
+    const [, remote] = await friend.drives.open(drive.key, {
+      timeoutMs: 500,
+      albumKey: albumKeyBytes,
+    });
     await until(async () => (await remote!.readSmall("/members.json", 1e6)) !== undefined, {
       what: "friend has the registry",
     });
@@ -478,8 +500,9 @@ describe("rotate", () => {
   const N = "n".repeat(64);
   const device = json({ name: "Maya" });
 
+  // A plain album from before album keys: rotateAlbum only migrates these.
   async function oldAlbum(admin: ReturnType<typeof devices>[number]) {
-    const drive = await created(admin.drives, "f1", "Trip");
+    const drive = await admin.drives.openOwn("folder/f1");
     await drive.put("/photos/a.jpg", Buffer.from("photo-a"), { metadata: { sha256: "aa" } });
     await drive.put("/thumbs/a.jpg", Buffer.from("thumb-a"));
     await drive.put(
@@ -676,11 +699,18 @@ describe("device record", () => {
       asked.push(key);
       return json({ name: "Maya" });
     };
-    const [, drive] = await createAlbumDrive(admin.drives, { id: "f1", name: "Trip", device });
+    const [, drive] = await createAlbumDrive(admin.drives, {
+      id: "f1",
+      name: "Trip",
+      albumKey,
+      device,
+    });
+    // rotateAlbum moves plain albums only, so the album it moves is plain.
+    const plain = await admin.drives.openOwn("folder/plain");
     const [, rotated] = await rotateAlbum(
       { drives: admin.drives, log: admin.log, openTimeoutMs: 500 },
       {
-        record: { id: "f1", name: "Trip", shareKey: drive!.key },
+        record: { id: "f1", name: "Trip", shareKey: plain.key },
         ownDrive: await admin.drives.openOwn(),
         device,
         inviteCode: "c",

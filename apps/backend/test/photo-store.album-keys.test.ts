@@ -3,12 +3,11 @@
  * every drive of the album with the newest key, so a keyed album must keep
  * syncing across a restart; a plain album must too.
  */
-import { randomBytes } from "node:crypto";
 import { join } from "node:path";
 import { describe, expect, it } from "vite-plus/test";
 import { createPhotoStore } from "../src/photo-store.ts";
 import { addFakeNode, createFakeHub, setFakeNodeConnected } from "./fakes/fake-world.ts";
-import { fakeStoreDeps, joinAsMember, restarted } from "./fakes/fake-store-deps.ts";
+import { fakeStoreDeps, joinThroughAsk, restarted } from "./fakes/fake-store-deps.ts";
 
 interface UntilOptions {
   ms?: number;
@@ -22,8 +21,8 @@ interface SavedFolderOptions {
   folderId: string;
 }
 
-interface SaveKeysOptions extends SavedFolderOptions {
-  albumKeys: { id: string; key: string }[];
+interface RestartOptions {
+  plain?: boolean;
 }
 
 interface KeyedSession {
@@ -33,6 +32,7 @@ interface KeyedSession {
   nilsDeps: PhoneDeps;
   folderId: string;
   nilsFolderId: string;
+  keysBeforeRestart: unknown;
 }
 
 type Hub = ReturnType<typeof createFakeHub>;
@@ -91,20 +91,24 @@ function savedFolder(deps: PhoneDeps, options: SavedFolderOptions): SavedFolder 
   );
 }
 
-/** Writes `albumKeys` into the saved record of a folder while the phone is stopped. */
-function saveAlbumKeys(deps: PhoneDeps, options: SaveKeysOptions) {
+/** Removes `albumKeys` from a folder's saved record while the phone is stopped, leaving a plain album. */
+function removeAlbumKeys(deps: PhoneDeps, options: SavedFolderOptions) {
   const file = stateFilePath(deps);
   const parsed: { folders: SavedFolder[] } = JSON.parse(deps.fs.readFileSync(file, "utf8"));
   const folder = required(
     parsed.folders.find((f) => f.id === options.folderId),
     { what: "saved folder record" },
   );
-  folder.albumKeys = options.albumKeys;
+  delete folder.albumKeys;
   deps.fs.writeFileSync(file, JSON.stringify(parsed));
 }
 
-/** Anna is Admin of a shared album, Nils a member. Both phones stop, optionally get `albumKeys`, and restart. */
-async function restartedAlbum(albumKeys?: { id: string; key: string }[]): Promise<KeyedSession> {
+/**
+ * Anna is Admin of a shared album, Nils a member, joined through an ask so the
+ * album is keyed from creation. Both phones stop; a plain album has its keys
+ * removed first, and both restart.
+ */
+async function restartedAlbum(options: RestartOptions = {}): Promise<KeyedSession> {
   const hub = createFakeHub();
   const annaDeps = phoneDeps(hub, { deviceName: "Anna" });
   const nilsDeps = phoneDeps(hub, { deviceName: "Nils" });
@@ -115,7 +119,7 @@ async function restartedAlbum(albumKeys?: { id: string; key: string }[]): Promis
   const created = await anna.createFolder("Trip");
   if (created[0]) throw created[0];
   const folder = required(created[1], { what: "created folder" }).folder;
-  await joinAsMember(anna, folder.id, nils, folder.shareKey);
+  await joinThroughAsk(anna, folder.id, nils, folder.shareKey);
   const joined = required(
     (await nils.folders()).folders.find((f) => f.shareKey === folder.shareKey),
     { what: "joined folder" },
@@ -123,9 +127,10 @@ async function restartedAlbum(albumKeys?: { id: string; key: string }[]): Promis
   await anna.close();
   await nils.close();
 
-  if (albumKeys) {
-    saveAlbumKeys(annaDeps, { folderId: folder.id, albumKeys });
-    saveAlbumKeys(nilsDeps, { folderId: joined.id, albumKeys });
+  const keysBeforeRestart = savedFolder(annaDeps, { folderId: folder.id }).albumKeys;
+  if (options.plain) {
+    removeAlbumKeys(annaDeps, { folderId: folder.id });
+    removeAlbumKeys(nilsDeps, { folderId: joined.id });
   }
 
   const annaRestarted = restarted(annaDeps);
@@ -141,6 +146,7 @@ async function restartedAlbum(albumKeys?: { id: string; key: string }[]): Promis
     nilsDeps: nilsRestarted,
     folderId: folder.id,
     nilsFolderId: joined.id,
+    keysBeforeRestart,
   };
 }
 
@@ -171,17 +177,17 @@ async function syncBothWays(session: KeyedSession): Promise<boolean> {
 
 describe("keyed albums across a restart", () => {
   it("a keyed album keeps syncing photos both ways after a restart", async () => {
-    const albumKeys = [{ id: "0123456789abcdef", key: randomBytes(32).toString("hex") }];
-    const session = await restartedAlbum(albumKeys);
+    const session = await restartedAlbum();
+    expect(session.keysBeforeRestart).toHaveLength(1);
     expect({
       anna: savedFolder(session.annaDeps, { folderId: session.folderId }).albumKeys,
       nils: savedFolder(session.nilsDeps, { folderId: session.nilsFolderId }).albumKeys,
-    }).toEqual({ anna: albumKeys, nils: albumKeys });
+    }).toEqual({ anna: session.keysBeforeRestart, nils: session.keysBeforeRestart });
     expect(await syncBothWays(session)).toBe(true);
   }, 30_000);
 
   it("an album record without keys behaves as before", async () => {
-    const session = await restartedAlbum();
+    const session = await restartedAlbum({ plain: true });
     expect(savedFolder(session.annaDeps, { folderId: session.folderId }).albumKeys).toBeUndefined();
     expect(await syncBothWays(session)).toBe(true);
   }, 30_000);

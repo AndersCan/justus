@@ -99,12 +99,16 @@ describe("backend -> web contract, from real backend output", () => {
     await a("photos.status");
     await a("photos.folders");
 
-    await b("photos.join", { key: folder.shareKey, name: "From invite" });
-    await eventually(
-      () => b("photos.list"),
-      (l: any) => l.photos.length === 1,
-      "the Admin's photo on the joiner",
-    );
+    // The joiner asks with the Admin's invite code; the album key only comes
+    // back once the Admin accepts the ask.
+    const code = (await a("photos.folders")).folders.find((f: any) => f.id === folder.id).invite
+      .code;
+    await b("photos.ask", {
+      code,
+      owner: (admin.store.debugState() as { identityDrive: string }).identityDrive,
+      albumName: "Contract",
+      ownerName: "Phone",
+    });
     await b("photos.status");
     await b("photos.folders");
     const { requests } = await eventually(
@@ -121,6 +125,11 @@ describe("backend -> web contract, from real backend output", () => {
       () => b("photos.folders"),
       (r: any) => r.folders[0]?.role === "member" && !r.folders[0]?.pending,
       "the joiner's upgrade to member",
+    );
+    await eventually(
+      () => b("photos.list"),
+      (l: any) => l.photos.length === 1,
+      "the Admin's photo on the joiner",
     );
     await a("photos.status");
     await a("photos.remove", { id: photo.id, folderId: folder.id });
@@ -301,6 +310,9 @@ describe("backend -> web contract, from real backend output", () => {
     );
     await c("photos.dismissAlbumNotice", { folderId: deleted[0].id });
 
+    // The share-key join is the old protocol: a phone that taps it still gets a
+    // result the web reads, even though the album key only comes from the ask.
+    await w("photos.join", { key: folder.shareKey, name: "From invite" });
     // Every result the web reads was exercised, except the legacy direct enroll.
     const untested = Object.keys(photoResultSchemas).filter((n) => !captured[n]);
     expect(untested).toEqual(["photos.enroll"]);

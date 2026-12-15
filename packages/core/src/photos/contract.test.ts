@@ -307,7 +307,12 @@ describe("dropped push", () => {
 describe("invite link maker", () => {
   const link = (madeBy: unknown) => ({ madeAt: 0, endsAt: 1, madeBy });
   const requests = (madeBy: unknown) => ({
-    requests: [{ ...fixture.results["photos.requests"][0]!.requests[0]!, link: link(madeBy) }],
+    requests: [
+      {
+        ...fixture.results["photos.requests"].find((r) => r.requests.length > 0)!.requests[0]!,
+        link: link(madeBy),
+      },
+    ],
     declined: [],
   });
   const created = (madeBy: unknown) => {
