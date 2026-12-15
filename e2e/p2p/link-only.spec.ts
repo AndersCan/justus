@@ -6,71 +6,207 @@
  *
  *   pnpm test:e2e-p2p e2e/p2p/link-only.spec.ts
  */
-// @ts-nocheck: this spec is not yet type-checked against the typed hub fixtures
 import { copyText } from "../copy.js";
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
+import type { Page } from "@playwright/test";
 import { expect, test } from "../hub/fixtures.ts";
+import type { HubInstance } from "../hub/registry-reader.ts";
 import { pngOf, runColour } from "../add-photos.js";
-import { askToJoin, copyInviteLink, createAlbum, skipIntro } from "./steps";
+import { askToJoin, copyInviteLink, createAlbum, skipIntro } from "./steps.ts";
 
-const catalogue = JSON.parse(
+declare global {
+  interface Window {
+    __photoSeen?: boolean;
+  }
+}
+
+interface Folder {
+  id: string;
+  shareKey: string;
+  role?: string;
+  pending?: boolean;
+  selfDrive: { key: string };
+}
+interface Msg {
+  at: number;
+  text: string;
+  conn: unknown;
+}
+interface Ask {
+  status: string;
+}
+interface Conn {
+  identityKey?: string;
+}
+/** A connection as /__state sends it: `identityKey` is null until the peer has identified itself. */
+interface RawConn {
+  identityKey?: unknown;
+}
+/** What a phone's /__state reports; `raw` is the whole object, scanned for secrets as is. */
+interface HubState {
+  raw: Record<string, unknown>;
+  answersIn?: Msg[];
+  folders: Folder[];
+  asks: Ask[];
+  connections: Conn[];
+  identityDrive?: string;
+}
+/** A value that must not show up: its hex form in text, or its bytes on disk. */
+interface Secret {
+  label: string;
+  hex?: string;
+  bytes?: Buffer;
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null;
+}
+function isFolder(value: unknown): value is Folder {
+  return (
+    isRecord(value) &&
+    typeof value.id === "string" &&
+    typeof value.shareKey === "string" &&
+    (value.role === undefined || typeof value.role === "string") &&
+    (value.pending === undefined || typeof value.pending === "boolean") &&
+    isRecord(value.selfDrive) &&
+    typeof value.selfDrive.key === "string"
+  );
+}
+function isMsg(value: unknown): value is Msg {
+  return isRecord(value) && typeof value.at === "number" && typeof value.text === "string";
+}
+function isAsk(value: unknown): value is Ask {
+  return isRecord(value) && typeof value.status === "string";
+}
+function isConn(value: unknown): value is RawConn {
+  return isRecord(value);
+}
+
+interface ListOfOptions<T> {
+  what: string;
+  guard: (x: unknown) => x is T;
+}
+/** The entries of a list in /__state; a missing list is empty. */
+function listOf<T>(value: unknown, options: ListOfOptions<T>): T[] {
+  if (value === undefined) return [];
+  if (!Array.isArray(value)) throw new Error(`/__state ${options.what} is not a list`);
+  const out: T[] = [];
+  for (const x of value) {
+    if (!options.guard(x)) throw new Error(`/__state ${options.what} has a malformed entry`);
+    out.push(x);
+  }
+  return out;
+}
+
+function parseState(value: unknown): HubState {
+  if (!isRecord(value)) throw new Error("/__state is not an object");
+  const { answersIn, folders, asks, connections, identityDrive } = value;
+  return {
+    raw: value,
+    answersIn:
+      answersIn === undefined ? undefined : listOf(answersIn, { what: "answersIn", guard: isMsg }),
+    folders: listOf(folders, { what: "folders", guard: isFolder }),
+    asks: listOf(asks, { what: "asks", guard: isAsk }),
+    connections: listOf(connections, { what: "connections", guard: isConn }).map((c) => ({
+      identityKey: typeof c.identityKey === "string" ? c.identityKey : undefined,
+    })),
+    identityDrive: typeof identityDrive === "string" ? identityDrive : undefined,
+  };
+}
+
+function parseCatalogue(text: string): Record<string, { text: string }> {
+  const raw: unknown = JSON.parse(text);
+  if (!isRecord(raw)) throw new Error("apps/web/src/copy/en.json is not an object");
+  const out: Record<string, { text: string }> = {};
+  for (const id of Object.keys(raw)) {
+    const entry = raw[id];
+    if (!isRecord(entry) || typeof entry.text !== "string") {
+      throw new Error(`apps/web/src/copy/en.json: ${id} has no text`);
+    }
+    out[id] = { text: entry.text };
+  }
+  return out;
+}
+
+const catalogue = parseCatalogue(
   readFileSync(new URL("../../apps/web/src/copy/en.json", import.meta.url), "utf8"),
 );
-const words = (id, params = {}) =>
-  catalogue[id].text.replace(/\{(\w+)\}/g, (whole, k) => String(params[k] ?? whole));
+function words(id: string, params: Record<string, string | number> = {}) {
+  return catalogue[id].text.replace(/\{(\w+)\}/g, (whole, k: string) => String(params[k] ?? whole));
+}
 // The text of an id as a pattern, a name or number standing for each placeholder.
-const pattern = (id) =>
-  new RegExp(
+function pattern(id: string) {
+  return new RegExp(
     catalogue[id].text
       .split(/\{\w+\}/)
       .map((part) => part.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"))
       .join(".+"),
   );
-
-async function stateOf(page, inst) {
-  const res = await page.context().request.get(new URL("/__state", inst.url).href);
-  return res.json();
 }
 
-function filesUnder(dir) {
-  const out = [];
+function isEnoent(error: unknown): boolean {
+  return error instanceof Error && "code" in error && error.code === "ENOENT";
+}
+
+/** The album id, the last segment of the page's URL. */
+function albumIdOf(page: Page): string {
+  const id = new URL(page.url()).pathname.split("/").pop();
+  if (!id) throw new Error("no album id in the URL");
+  return id;
+}
+
+async function stateOf(page: Page, inst: HubInstance): Promise<HubState> {
+  const res = await page.context().request.get(new URL("/__state", inst.url).href);
+  const body: unknown = await res.json();
+  return parseState(body);
+}
+
+function filesUnder(dir: string): string[] {
+  const out: string[] = [];
   for (const name of readdirSync(dir)) {
     const path = join(dir, name);
     try {
       if (statSync(path).isDirectory()) out.push(...filesUnder(path));
       else out.push(path);
     } catch (e) {
-      if (e.code !== "ENOENT") throw e;
+      if (!isEnoent(e)) throw e;
     }
   }
   return out;
 }
 
+interface LeaksOnOptions {
+  inst: HubInstance;
+  secrets: Secret[];
+}
 /** Where on the stranger's phone each secret shows up: store, network (answers received), disk. */
-async function leaksOn(page, inst, secrets) {
+async function leaksOn(page: Page, options: LeaksOnOptions): Promise<string[]> {
+  const { inst, secrets } = options;
   const state = await stateOf(page, inst);
-  if (!Array.isArray(state.answersIn)) {
+  const answersIn = state.answersIn;
+  if (!answersIn) {
     throw new Error("answersIn missing: /__state has no recorder");
   }
-  const { answersIn, ...store } = state;
+  const store: Record<string, unknown> = { ...state.raw };
+  delete store.answersIn;
   const storeText = JSON.stringify(store).toLowerCase();
-  const found = [];
+  const found: string[] = [];
   for (const s of secrets) {
     if (s.hex && storeText.includes(s.hex)) found.push(`store: ${s.label}`);
     for (const m of answersIn) {
       if (s.hex && m.text.toLowerCase().includes(s.hex)) {
-        found.push(`network: ${s.label} (conn ${m.conn}, at ${m.at})`);
+        found.push(`network: ${s.label} (conn ${String(m.conn)}, at ${m.at})`);
       }
     }
   }
   let sawFile = false;
   for (const file of filesUnder(inst.storageDir)) {
-    let bytes;
+    let bytes: Buffer;
     try {
       bytes = readFileSync(file);
     } catch (e) {
-      if (e.code === "ENOENT") continue;
+      if (isEnoent(e)) continue;
       throw e;
     }
     sawFile = true;
@@ -89,40 +225,68 @@ async function leaksOn(page, inst, secrets) {
   return found;
 }
 
+interface StaysCleanOptions extends LeaksOnOptions {
+  step: string;
+  ms?: number;
+}
 /** A negative check has no event to wait for: hold for `ms`, failing at the first leak. */
-async function staysClean(page, inst, secrets, step, ms = 5_000) {
-  const end = Date.now() + ms;
+async function staysClean(page: Page, options: StaysCleanOptions) {
+  const end = Date.now() + (options.ms ?? 5_000);
   do {
-    expect(await leaksOn(page, inst, secrets), step).toEqual([]);
+    expect(await leaksOn(page, options), options.step).toEqual([]);
     await page.waitForTimeout(500);
   } while (Date.now() < end);
 }
 
-async function folderOf(page, inst, id) {
+interface FolderOfOptions {
+  inst: HubInstance;
+  id: string;
+}
+async function folderOf(page: Page, options: FolderOfOptions): Promise<Folder> {
+  const { inst, id } = options;
   const folder = (await stateOf(page, inst)).folders.find((f) => f.id === id);
   expect(folder, `folder ${id} in /__state`).toBeTruthy();
+  if (!folder) throw new Error(`folder ${id} is not in /__state`);
   return folder;
 }
 
-async function answerSince(page, inst, word, t0) {
-  return (await stateOf(page, inst)).answersIn.some((m) => m.at >= t0 && m.text.includes(word));
+interface AnswerSinceOptions {
+  inst: HubInstance;
+  word: string;
+  since: number;
+}
+async function answerSince(page: Page, options: AnswerSinceOptions) {
+  const { inst, word, since } = options;
+  const answersIn = (await stateOf(page, inst)).answersIn;
+  if (!answersIn) throw new Error("answersIn missing: /__state has no recorder");
+  return answersIn.some((m) => m.at >= since && m.text.includes(word));
 }
 
 /** Flags in `window.__photoSeen` any node or attribute on `page` that shows one of `names`: a photo file or a name only the link carries. */
-async function watchNames(page, names) {
-  const watch = (list) => {
-    const hit = (text) => list.some((n) => text.includes(n));
+interface WatchNamesOptions {
+  names: string[];
+}
+async function watchNames(page: Page, options: WatchNamesOptions) {
+  const { names } = options;
+  function watch(list: string[]) {
+    function hit(text: string) {
+      return list.some((n) => text.includes(n));
+    }
     // The warning block names the link's album next to the real one on purpose.
-    const inWarning = (node) =>
-      (node.nodeType === 1 ? node : node.parentElement)?.closest("[data-link-named-other]") !==
-      null;
-    const scan = (node) => {
+    function inWarning(node: Node) {
+      return (
+        (node instanceof Element ? node : node.parentElement)?.closest(
+          "[data-link-named-other]",
+        ) !== null
+      );
+    }
+    function scan(node: Node): void {
       if (inWarning(node)) return;
-      if (node.nodeType === 3 && hit(node.data)) window.__photoSeen = true;
-      if (node.nodeType !== 1) return;
+      if (node instanceof Text && hit(node.data)) window.__photoSeen = true;
+      if (!(node instanceof Element)) return;
       for (const attr of node.attributes) if (hit(attr.value)) window.__photoSeen = true;
       node.childNodes.forEach(scan);
-    };
+    }
     window.__photoSeen = false;
     new MutationObserver((records) => {
       for (const r of records) {
@@ -132,17 +296,25 @@ async function watchNames(page, names) {
       }
     }).observe(document, { subtree: true, childList: true, attributes: true, characterData: true });
     scan(document.documentElement);
-  };
+  }
   await page.addInitScript(watch, names);
   await page.evaluate(watch, names);
 }
 
-const photoSeen = (page) => page.evaluate(() => window.__photoSeen === true);
+function photoSeen(page: Page) {
+  return page.evaluate(() => window.__photoSeen === true);
+}
 
-const keyOf = (hex) => ({ label: "album key", hex });
+function keyOf(hex: string): Secret {
+  return { label: "album key", hex };
+}
 
+interface PhotosOfOptions {
+  id: string;
+}
 /** The photo files Ada's phone keeps for album `id`: what a phone holding the photo has on disk. */
-function photosOf(inst, id) {
+function photosOf(inst: HubInstance, options: PhotosOfOptions): { name: string; bytes: Buffer }[] {
+  const { id } = options;
   const dir = join(inst.storageDir, "cache", "photos", id);
   return readdirSync(dir).map((name) => ({ name, bytes: readFileSync(join(dir, name)) }));
 }
@@ -158,8 +330,8 @@ test("a link holder with an edited link who opens, asks, waits, is declined, ask
   const album = `Link only ${Date.now().toString(36)}`;
   const P1 = "link-only-1.png";
   await createAlbum(a, album, P1, 71);
-  const id = new URL(a.url()).pathname.split("/").pop();
-  const link = await copyInviteLink(a);
+  const id = albumIdOf(a);
+  const link: string = await copyInviteLink(a);
 
   await askToJoin(c, link, album);
   await expect(a.getByText(words("album.wants_to_join", { folderName: album }))).toBeVisible({
@@ -173,16 +345,17 @@ test("a link holder with an edited link who opens, asks, waits, is declined, ask
   ).toBeVisible({
     timeout: 60_000,
   });
-  const shareKey = (await folderOf(a, aInst, id)).shareKey;
+  const shareKey = (await folderOf(a, { inst: aInst, id })).shareKey;
   const cFolder = (await stateOf(c, cInst)).folders.find((f) => f.shareKey === shareKey);
   expect(cFolder, "C holds the album").toBeTruthy();
+  if (!cFolder) throw new Error("C holds no folder for the album");
   const cKey = cFolder.selfDrive.key;
   expect(shareKey).toMatch(/^[0-9a-f]{64}$/);
   expect(cKey).toMatch(/^[0-9a-f]{64}$/);
-  const secrets = [
+  const secrets: Secret[] = [
     { label: "album key", hex: shareKey },
     { label: "other member's key", hex: cKey },
-    ...photosOf(aInst, id).map((p) => ({ label: "photo bytes", bytes: p.bytes })),
+    ...photosOf(aInst, { id }).map((p) => ({ label: "photo bytes", bytes: p.bytes })),
   ];
   expect(secrets.length, "Ada keeps the photo").toBeGreaterThan(2);
   const t0 = Date.now();
@@ -192,10 +365,11 @@ test("a link holder with an edited link who opens, asks, waits, is declined, ask
   const hintOwner = `Mallory ${tag}`;
   const adaName = hash.get("a");
   expect(adaName, "the link carries Ada's name").toBeTruthy();
+  if (!adaName) throw new Error("the link carries no owner name");
   hash.set("n", hintAlbum);
   hash.set("a", hintOwner);
   const edited = `${link.split("#")[0]}#${hash.toString()}`;
-  await watchNames(b, [P1, hintAlbum, hintOwner]);
+  await watchNames(b, { names: [P1, hintAlbum, hintOwner] });
 
   // Opens the tapped link and does not ask.
   await b.goto("/");
@@ -205,7 +379,7 @@ test("a link holder with an edited link who opens, asks, waits, is declined, ask
   );
   const sheet = b.getByRole("dialog", { name: words("invite.ask_to_join_unnamed") });
   await expect(sheet).toBeVisible({ timeout: 60_000 });
-  await staysClean(b, bInst, secrets, "opened the link");
+  await staysClean(b, { inst: bInst, secrets, step: "opened the link" });
   expect(await photoSeen(b), "photo name on screen: opened the link").toBe(false);
   await sheet.getByRole("button", { name: words("invite.not_now"), exact: true }).click();
 
@@ -225,9 +399,13 @@ test("a link holder with an edited link who opens, asks, waits, is declined, ask
   await expect(
     waiting.getByRole("button", { name: words("invite.cancel_request"), exact: true }),
   ).toHaveClass(/ui-btn-primary/);
-  await expect.poll(() => answerSince(b, bInst, "received", asked), { timeout: 30_000 }).toBe(true);
+  await expect
+    .poll(() => answerSince(b, { inst: bInst, word: "received", since: asked }), {
+      timeout: 30_000,
+    })
+    .toBe(true);
   expect((await stateOf(b, bInst)).asks.some((x) => x.status === "waiting")).toBe(true);
-  await staysClean(b, bInst, secrets, "waiting");
+  await staysClean(b, { inst: bInst, secrets, step: "waiting" });
   expect(await photoSeen(b), "photo name on screen: waiting").toBe(false);
 
   // Declined.
@@ -235,8 +413,10 @@ test("a link holder with an edited link who opens, asks, waits, is declined, ask
   await expect(b.getByText(pattern("invite.didn_t_accept_your_request"))).toBeVisible({
     timeout: 60_000,
   });
-  await expect.poll(() => answerSince(b, bInst, "declined", t0), { timeout: 30_000 }).toBe(true);
-  await staysClean(b, bInst, secrets, "declined");
+  await expect
+    .poll(() => answerSince(b, { inst: bInst, word: "declined", since: t0 }), { timeout: 30_000 })
+    .toBe(true);
+  await staysClean(b, { inst: bInst, secrets, step: "declined" });
   expect(await photoSeen(b), "photo name on screen: declined").toBe(false);
 
   // Asks again.
@@ -244,7 +424,7 @@ test("a link holder with an edited link who opens, asks, waits, is declined, ask
   await expect(a.getByText(words("album.wants_to_join", { folderName: album }))).toBeVisible({
     timeout: 60_000,
   });
-  await staysClean(b, bInst, secrets, "asks again");
+  await staysClean(b, { inst: bInst, secrets, step: "asks again" });
   expect(await photoSeen(b), "photo name on screen: asks again").toBe(false);
 
   // Cancels.
@@ -256,12 +436,16 @@ test("a link holder with an edited link who opens, asks, waits, is declined, ask
     .click();
   await b.getByRole("button", { name: words("invite.cancel_request"), exact: true }).click();
   await expect(b.getByRole("button", { name: new RegExp(album) })).toHaveCount(0);
-  await staysClean(b, bInst, secrets, "cancelled");
+  await staysClean(b, { inst: bInst, secrets, step: "cancelled" });
   expect(await photoSeen(b), "photo name on screen: cancelled").toBe(false);
   await expect(b.locator("img")).toHaveCount(0);
 });
 
-async function nameIs(page, name) {
+interface NameIsOptions {
+  name: string;
+}
+async function nameIs(page: Page, options: NameIsOptions) {
+  const { name } = options;
   await page.goto("/settings");
   const box = page.getByRole("textbox", { name: words("settings.your_name"), exact: true });
   // The field first draws the name it had before the settings page loaded it; refill until it holds.
@@ -281,12 +465,12 @@ test("a removed person never gets the new key or a later photo, even after a Col
   const [a, b, c] = instancePages;
   const [aInst, bInst, cInst] = instances;
   await skipIntro([a, b, c]);
-  await nameIs(b, "Ben");
-  await nameIs(c, "Cleo");
+  await nameIs(b, { name: "Ben" });
+  await nameIs(c, { name: "Cleo" });
   const album = `Link removed ${Date.now().toString(36)}`;
   await createAlbum(a, album, "link-removed-1.png", 73);
-  const id = new URL(a.url()).pathname.split("/").pop();
-  const link = await copyInviteLink(a);
+  const id = albumIdOf(a);
+  const link: string = await copyInviteLink(a);
 
   for (const joiner of [b, c]) {
     await askToJoin(joiner, link, album);
@@ -301,20 +485,19 @@ test("a removed person never gets the new key or a later photo, even after a Col
     ).toBeVisible({ timeout: 60_000 });
   }
   const cIdentity = (await stateOf(c, cInst)).identityDrive;
-  const oldKey = (await folderOf(a, aInst, id)).shareKey;
+  const oldKey = (await folderOf(a, { inst: aInst, id })).shareKey;
   // The scanner must find a key the stranger really holds, in the store and on disk.
-  const held = await leaksOn(b, bInst, [keyOf(oldKey)]);
+  const held = await leaksOn(b, { inst: bInst, secrets: [keyOf(oldKey)] });
   expect(held.some((h) => h.startsWith("store:"))).toBe(true);
   expect(held.some((h) => h.startsWith("disk:"))).toBe(true);
   // ...and a photo it really holds.
-  const p1 = photosOf(aInst, id);
+  const firstPhotos = photosOf(aInst, { id });
   await expect
-    .poll(async () =>
-      leaksOn(
-        b,
-        bInst,
-        p1.map((p) => ({ label: "photo", bytes: p.bytes })),
-      ),
+    .poll(() =>
+      leaksOn(b, {
+        inst: bInst,
+        secrets: firstPhotos.map((p) => ({ label: "photo", bytes: p.bytes })),
+      }),
     )
     .toContainEqual(expect.stringMatching(/^disk: .*: photo$/));
 
@@ -332,8 +515,11 @@ test("a removed person never gets the new key or a later photo, even after a Col
     mimeType: "image/png",
     buffer: pngOf(...runColour(71)),
   });
-  const p0Tile = (page) =>
-    page.getByRole("button", { name: words("gallery.view", { name: "link-removed-0.png" }) });
+  function p0Tile(page: Page) {
+    return page.getByRole("button", {
+      name: words("gallery.view", { name: "link-removed-0.png" }),
+    });
+  }
   await expect(p0Tile(b)).toBeVisible({ timeout: 60_000 });
   // Ada opens P0 so her phone holds its display copy (not only a preview).
   await a
@@ -343,8 +529,12 @@ test("a removed person never gets the new key or a later photo, even after a Col
     timeout: 30_000,
   });
   await a.keyboard.press("Escape");
-  const isThumb = (name) => Buffer.from(name, "base64url").toString().includes(":thumb");
-  const p0All = () => photosOf(aInst, id).filter((p) => !p1.some((q) => q.bytes.equals(p.bytes)));
+  function isThumb(name: string) {
+    return Buffer.from(name, "base64url").toString().includes(":thumb");
+  }
+  function p0All() {
+    return photosOf(aInst, { id }).filter((p) => !firstPhotos.some((q) => q.bytes.equals(p.bytes)));
+  }
   await expect
     .poll(() => p0All().some((p) => !isThumb(p.name)), { message: "Ada keeps the older photo" })
     .toBe(true);
@@ -377,7 +567,7 @@ test("a removed person never gets the new key or a later photo, even after a Col
   });
 
   await expect(p0Tile(b)).toHaveCount(0, { timeout: 30_000 });
-  const newKey = (await folderOf(a, aInst, id)).shareKey;
+  const newKey = (await folderOf(a, { inst: aInst, id })).shareKey;
   expect(newKey).not.toBe(oldKey);
   await a.goto(`/albums/${id}`);
   await a.setInputFiles("input[type=file]", {
@@ -393,8 +583,11 @@ test("a removed person never gets the new key or a later photo, even after a Col
     timeout: 20_000,
   });
   // The move re-files P1 under the new key, same bytes: only P2's bytes are new.
-  const later = () =>
-    photosOf(aInst, id).filter((p) => ![...p1, ...p0].some((q) => q.bytes.equals(p.bytes)));
+  function later() {
+    return photosOf(aInst, { id }).filter(
+      (p) => ![...firstPhotos, ...p0].some((q) => q.bytes.equals(p.bytes)),
+    );
+  }
   await expect
     .poll(() => later().length, { message: "Ada keeps the later photo" })
     .toBeGreaterThan(0);
@@ -407,6 +600,7 @@ test("a removed person never gets the new key or a later photo, even after a Col
     );
   await expect.poll(followed, { timeout: 90_000, message: "Cleo follows the move" }).toBeTruthy();
   const cNew = await followed();
+  if (!cNew) throw new Error("Cleo has not followed the move");
   await c.goto(`/albums/${cNew.id}`);
   await c
     .getByRole("button", { name: words("gallery.view", { name: "link-removed-2.png" }) })
@@ -418,12 +612,12 @@ test("a removed person never gets the new key or a later photo, even after a Col
       () => {
         const dir = join(cInst.storageDir, "cache", "photos", cNew.id);
         return readdirSync(dir).some((name) => {
-          let bytes;
+          let bytes: Buffer;
           try {
             bytes = readFileSync(join(dir, name));
           } catch (e) {
             // A cache file can be renamed or dropped between the listing and the read: ask again.
-            if (e.code === "ENOENT") return false;
+            if (isEnoent(e)) return false;
             throw e;
           }
           return adaLater.some((p) => p.bytes.equals(bytes));
@@ -434,7 +628,7 @@ test("a removed person never gets the new key or a later photo, even after a Col
     .toBe(true);
   await c.keyboard.press("Escape");
 
-  const secrets = [
+  const secrets: Secret[] = [
     { label: "new album key", hex: newKey },
     { label: "Cleo's new drive key", hex: cNew.selfDrive.key },
     ...adaLater.map((p) => ({ label: "later photo bytes", bytes: p.bytes })),
@@ -450,14 +644,15 @@ test("a removed person never gets the new key or a later photo, even after a Col
       { timeout: 60_000, message: "Ben and Cleo connected (the route a later photo would take)" },
     )
     .toBeGreaterThan(0);
-  await watchNames(b, ["link-removed-2.png"]);
-  await staysClean(b, bInst, secrets, "removed, Cleo on the new key");
+  await watchNames(b, { names: ["link-removed-2.png"] });
+  await staysClean(b, { inst: bInst, secrets, step: "removed, Cleo on the new key" });
   expect(await photoSeen(b), "later photo name on screen: removed").toBe(false);
 
   // Reloads: the same checks hold, and the photo he had before is still his.
   await b.reload();
-  const bId = (await stateOf(b, bInst)).folders.find((f) => f.shareKey === oldKey).id;
-  await b.goto(`/albums/${bId}`);
+  const bFolder = (await stateOf(b, bInst)).folders.find((f) => f.shareKey === oldKey);
+  if (!bFolder) throw new Error("Ben holds no folder for the old key");
+  await b.goto(`/albums/${bFolder.id}`);
   await expect(
     b.getByRole("button", { name: words("gallery.view", { name: "link-removed-1.png" }) }),
   ).toBeVisible({
@@ -467,7 +662,7 @@ test("a removed person never gets the new key or a later photo, even after a Col
     b.getByRole("button", { name: words("gallery.view", { name: "link-removed-2.png" }) }),
   ).toHaveCount(0);
   await expect(p0Tile(b)).toHaveCount(0);
-  await staysClean(b, bInst, secrets, "after reload");
+  await staysClean(b, { inst: bInst, secrets, step: "after reload" });
   expect(await photoSeen(b), "later photo name on screen: after reload").toBe(false);
 
   // Uses the old link again.
@@ -479,6 +674,6 @@ test("a removed person never gets the new key or a later photo, even after a Col
     words("join_request.owner_replaced_this_link").replace("{owner} ", ""),
     { timeout: 30_000 },
   );
-  await staysClean(b, bInst, secrets, "old link");
+  await staysClean(b, { inst: bInst, secrets, step: "old link" });
   expect(await photoSeen(b), "later photo name on screen: old link").toBe(false);
 });
