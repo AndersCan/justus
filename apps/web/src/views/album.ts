@@ -872,12 +872,17 @@ export function requestIdentity(r: PeopleVm["requests"][number], joining: Templa
     ${r.declinedEarlier ? html`<p class="mt-1 text-xs font-semibold text-warn-fg">${t("album.declined_earlier")}</p>` : null}`;
 }
 
-/** Under the three words: what to check, or for a name clash, why to be careful. Nothing without words. */
+/**
+ * Under the three words: what to check, or for a name clash, why to be careful.
+ * Without a clash it also says to ask for the words if the requester is not in the room.
+ * Nothing without words.
+ */
 function checkSentence(r: PeopleVm["requests"][number]) {
   if (!r.checkCode) return null;
-  return html`<p class="mt-1 text-xs text-muted">
-    ${r.clash ? t("people.someone_not_in_your_friends") : t("album.same_words_on_phone", { name: r.name })}
-  </p>`;
+  const sentence = r.clash
+    ? t("people.someone_not_in_your_friends")
+    : html`${t("album.same_words_on_phone", { name: r.name })} ${t("album.ask_for_the_words", { name: r.name })}`;
+  return html`<p class="mt-1 text-xs text-muted">${sentence}</p>`;
 }
 
 function requestRow(r: PeopleVm["requests"][number], busy = false, failure: string | null = null) {
