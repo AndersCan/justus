@@ -5,6 +5,7 @@ import {
   verifiedDeviceIdentity,
   parseDeviceName,
   parseAnswer,
+  parseFolderKeyId,
   parseFolderKeyring,
   parseFriendMessage,
   isFriendMessageShape,
@@ -1195,5 +1196,22 @@ describe("keyring fields", () => {
     ["keyring 63 hex", JSON.stringify({ version: 1, name: "Trip", keyring: "a".repeat(63) })],
   ])("parseFolderKeyring returns undefined for %s", (_name, text) => {
     expect(parseFolderKeyring(text)).toBeUndefined();
+  });
+
+  test("parseFolderKeyId lowercases a 16-hex keyId", () => {
+    expect(
+      parseFolderKeyId(JSON.stringify({ version: 1, name: "Trip", keyId: "AB".repeat(8) })),
+    ).toBe("ab".repeat(8));
+  });
+
+  test.each([
+    ["undefined text", undefined],
+    ["not json", "not json"],
+    ["json null", "null"],
+    ["version 2 with good keyId", JSON.stringify({ version: 2, keyId: "ab".repeat(8) })],
+    ["keyId number", JSON.stringify({ version: 1, keyId: 5 })],
+    ["keyId 15 hex", JSON.stringify({ version: 1, keyId: "a".repeat(15) })],
+  ])("parseFolderKeyId returns undefined for %s", (_name, text) => {
+    expect(parseFolderKeyId(text)).toBeUndefined();
   });
 });

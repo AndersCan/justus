@@ -213,6 +213,120 @@ export async function deleteKeyEntry(
   return [null, undefined];
 }
 
+interface RotateKeyringPorts {
+  keyring: Drive;
+  drives: Pick<DriveStore, "xwingSealFor">;
+}
+
+interface RotateKeyringOptions {
+  /** The album's keys after the change, newest first. */
+  keys: readonly AlbumKey[];
+  /** The people who stay, by identity, with their X-Wing key when this phone knows it. */
+  staying: ReadonlyMap<string, string | undefined>;
+  /** Identities whose entries are deleted: the person removed. */
+  removed: ReadonlySet<string>;
+}
+
+/** What a rotation did, by identity, in the order the entries were listed. */
+export interface RotatedKeyring {
+  /** Entries of people who stay, sealed again with the new keys. */
+  resealed: string[];
+  /** Entries of removed people, deleted. */
+  deleted: string[];
+  /** Entries left with the keys they had. */
+  kept: string[];
+}
+
+interface RotateEntryOptions {
+  path: string;
+  staying: ReadonlyMap<string, string | undefined>;
+  removed: ReadonlySet<string>;
+  keys: readonly AlbumKey[];
+}
+
+/** What one entry became: sealed again, deleted, left as it was, or left after its delete failed. */
+interface EntryOutcome {
+  identity: string;
+  action: "resealed" | "deleted" | "kept" | "failed";
+}
+
+/** Deletes a removed person's entry, seals a staying person's entry again, or leaves the entry alone. */
+async function rotateEntry(
+  ports: RotateKeyringPorts,
+  options: RotateEntryOptions,
+): Promise<EntryOutcome> {
+  const identity = options.path.slice(KEYS_DIR.length);
+  if (!isHexKey(identity)) {
+    return { identity, action: "kept" };
+  }
+  const lower = identity.toLowerCase();
+  if (options.removed.has(lower)) {
+    const deleted = await deleteKeyEntry(ports.keyring, { identity });
+    return { identity, action: deleted[0] === null ? "deleted" : "failed" };
+  }
+  const xwingKey = options.staying.get(lower);
+  if (xwingKey !== undefined) {
+    const written = await writeKeyEntry(ports, { identity, xwingKey, keys: options.keys });
+    if (written[0] === null) {
+      return { identity, action: "resealed" };
+    }
+  }
+  return { identity, action: "kept" };
+}
+
+/**
+ * After someone is removed: the entry of each person known to stay whose X-Wing key is known is
+ * sealed again with `keys`, the removed person's entry is deleted, and every other entry keeps the
+ * keys it had (it is sealed afresh when that person is next accepted).
+ * Errors when a removed entry cannot be deleted; no error carries key material.
+ */
+export async function rotateKeyring(
+  ports: RotateKeyringPorts,
+  options: RotateKeyringOptions,
+): Promise<OpenResult<RotatedKeyring>> {
+  if (parseAlbumKeys(options.keys).length === 0) {
+    return [new Error("keyring rotation: no album keys"), null];
+  }
+  const staying = new Map<string, string | undefined>();
+  for (const [identity, xwingKey] of options.staying) {
+    staying.set(identity.toLowerCase(), xwingKey);
+  }
+  const removed = new Set<string>();
+  for (const identity of options.removed) {
+    removed.add(identity.toLowerCase());
+  }
+  const paths: string[] = [];
+  const listed = await settled(
+    async () => {
+      for await (const entry of ports.keyring.list(KEYS_DIR, { wait: false })) {
+        paths.push(entry.path);
+      }
+    },
+    { fail: () => new Error("keyring rotation: cannot list entries") },
+  );
+  if (listed[0] !== null) {
+    return [listed[0], null];
+  }
+  // Each entry is its own file, so the entries are handled together; the results keep the listing order.
+  const outcomes = await Promise.all(
+    paths.map((path) => rotateEntry(ports, { path, staying, removed, keys: options.keys })),
+  );
+  const failed = outcomes.filter((o) => o.action === "failed").length;
+  if (failed > 0) {
+    return [new Error(`keyring rotation: ${failed} entries could not be deleted`), null];
+  }
+  const byAction: Record<EntryOutcome["action"], string[]> = {
+    resealed: [],
+    deleted: [],
+    kept: [],
+    failed: [],
+  };
+  for (const outcome of outcomes) {
+    byAction[outcome.action].push(outcome.identity);
+  }
+  return [null, { resealed: byAction.resealed, deleted: byAction.deleted, kept: byAction.kept }];
+}
+
 interface WriteFolderKeyringOptions {
   name: string;
   keyring: Promise<Drive>;
