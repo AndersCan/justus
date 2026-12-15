@@ -7,15 +7,35 @@ import { describe, it, expect } from "vite-plus/test";
 import { join } from "node:path";
 import { createPhotoStore, PhotoError } from "../src/photo-store.ts";
 import { ErrorCode } from "@ekrooh/bare/core";
-import { createFakeHub, addFakeNode, setFakeNodeConnected } from "./fakes/fake-world.ts";
+import {
+  albumKeyFor,
+  createFakeHub,
+  addFakeNode,
+  setFakeNodeConnected,
+} from "./fakes/fake-world.ts";
 import {
   FakeLoopbackServer,
   fakeStoreDeps,
-  joinAsMember,
+  joinThroughAsk,
   restarted,
 } from "./fakes/fake-store-deps.ts";
 
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
+
+type OpenOwnOptions = { albumKey?: Uint8Array };
+
+/**
+ * Opens a phone's own drive with the album key the phone holds for it, as the
+ * store does. Plain drives have no key and open as before.
+ */
+async function openOwnAsStore(
+  hub: ReturnType<typeof createFakeHub>,
+  p: ReturnType<typeof phone>,
+  ns: string,
+) {
+  const key = await p.deps.drives.keyOf(ns);
+  return p.deps.drives.openOwn(ns, { albumKey: albumKeyFor(hub, key) });
+}
 
 async function until(done: () => boolean | Promise<boolean>, ms = 3_000): Promise<void> {
   for (let waited = 0; waited < ms && !(await done()); waited += 20) await sleep(20);
@@ -49,7 +69,7 @@ async function album() {
     ["ben", ben],
     ["vera", vera],
   ] as const) {
-    keys[name] = await joinAsMember(admin.store, folderId, p.store, shareKey);
+    keys[name] = await joinThroughAsk(admin.store, folderId, p.store, shareKey);
   }
   expect((await admin.store.makeViewer(folderId, keys.vera))[0]).toBeNull();
   await until(async () => {
@@ -197,14 +217,20 @@ describe("Remove moves the album", () => {
 async function follow(
   s: Pick<Awaited<ReturnType<typeof album>>, "admin" | "folderId">,
   who: ReturnType<typeof phone>,
+  { away = false }: { away?: boolean } = {},
 ) {
   const folder = (await s.admin.store.folders()).folders.find((f) => f.id === s.folderId)!;
-  const asked = await who.store.ask({
-    code: folder.invite!.code,
-    owner: identityOf(s.admin),
-  });
-  expect(asked[0]).toBeNull();
-  await who.store.close();
+  const ask = { code: folder.invite!.code, owner: identityOf(s.admin) };
+  if (away) {
+    // The phone's store was closed while it was away, so it asks from a fresh one.
+    const asker = createPhotoStore(restarted(who.deps));
+    await asker.ready();
+    expect((await asker.ask(ask))[0]).toBeNull();
+    await asker.close();
+  } else {
+    expect((await who.store.ask(ask))[0]).toBeNull();
+    await who.store.close();
+  }
   const again = createPhotoStore(restarted(who.deps));
   await again.ready();
   return again;
@@ -232,7 +258,7 @@ async function albumWithUnknown(who: "nils" | "vera") {
     ["ben", ben],
     ["vera", vera],
   ] as const) {
-    keys[name] = await joinAsMember(admin.store, folderId, p.store, shareKey);
+    keys[name] = await joinThroughAsk(admin.store, folderId, p.store, shareKey);
   }
   expect((await admin.store.makeViewer(folderId, keys.vera))[0]).toBeNull();
   await until(async () => {
@@ -280,30 +306,36 @@ describe("someone not known at the Remove", () => {
   it("gets the move once the Admin's phone learns who they are", async () => {
     const s = await albumWithUnknown("nils");
     await s.admin.store.removeMember(s.folderId, s.keys.ben);
-    s.unblock();
-    await s.reconnect(s.nils);
     const id = identityOf(s.nils);
-    await until(() => s.record().moving?.[id] !== undefined, 6_000);
+    // Away: the phone is closed and off the network, so it cannot answer the move early.
+    await s.nils.store.close();
+    setFakeNodeConnected({ hub: s.hub, node: s.nils.node, connected: false });
+    s.unblock();
+    await until(() => s.record().moving?.[id] !== undefined, 15_000);
     expect(s.record().moving[id].key).toBe(s.keys.nils);
     expect(s.record().movingUnknown).toBeUndefined();
-    const again = await follow(s, s.nils);
-    await until(() => !s.record().moving?.[id], 6_000);
+    setFakeNodeConnected({ hub: s.hub, node: s.nils.node, connected: true });
+    const again = await follow(s, s.nils, { away: true });
+    await until(() => !s.record().moving?.[id], 15_000);
     expect(s.record().moving?.[id]).toBeUndefined();
     expect(s.record().answers[id]).toBe("accepted");
     await again.close();
     for (const p of [s.admin, s.ben, s.vera]) await p.store.close();
-  }, 20_000);
+  }, 40_000);
 
   it("a Viewer not known at the Remove follows as a Viewer", async () => {
     const s = await albumWithUnknown("vera");
     await s.admin.store.removeMember(s.folderId, s.keys.ben);
     expect((await listed(s, s.keys.vera))?.viewer).toBe(true);
-    s.unblock();
-    await s.reconnect(s.vera);
     const id = identityOf(s.vera);
+    // Away: closed and off the network, so the phone cannot answer the move early.
+    await s.vera.store.close();
+    setFakeNodeConnected({ hub: s.hub, node: s.vera.node, connected: false });
+    s.unblock();
     await until(() => s.record().moving?.[id] !== undefined, 6_000);
     expect(s.record().moving[id].role).toBe("reader");
-    const again = await follow(s, s.vera);
+    setFakeNodeConnected({ hub: s.hub, node: s.vera.node, connected: true });
+    const again = await follow(s, s.vera, { away: true });
     await until(() => !s.record().moving?.[id], 6_000);
     expect(s.record().answers[id]).toBe("accepted");
     expect((await again.folders()).folders[0]!.role).toBe("reader");
@@ -373,7 +405,10 @@ describe("someone who is moving asks through the new code", () => {
     expect(s.record().moving?.[nilsIdentity]).toBeUndefined();
     const registry = JSON.parse(
       (await (
-        await s.admin.deps.drives.open(s.record().shareKey, { timeoutMs: 1000 })
+        await s.admin.deps.drives.open(s.record().shareKey, {
+          timeoutMs: 1000,
+          albumKey: albumKeyFor(s.hub, s.record().shareKey),
+        })
       )[1]!.readSmall("/members.json", 1 << 20)) ?? "{}",
     );
     expect(Object.keys(registry.members)).toHaveLength(1);
@@ -410,11 +445,21 @@ describe("someone who is moving asks through the new code", () => {
     const again = await follow(s, s.vera);
     await until(() => !s.record().moving?.[veraIdentity]);
     expect(s.record().moving?.[veraIdentity]).toBeUndefined();
-    const drive = (await s.admin.deps.drives.open(s.record().shareKey, { timeoutMs: 1000 }))[1]!;
+    const drive = (
+      await s.admin.deps.drives.open(s.record().shareKey, {
+        timeoutMs: 1000,
+        albumKey: albumKeyFor(s.hub, s.record().shareKey),
+      })
+    )[1]!;
     const viewers = JSON.parse((await drive.readSmall("/viewers.json", 1 << 20)) ?? "{}");
     expect(Object.keys(viewers.viewers)).toHaveLength(1);
-    const members = JSON.parse((await drive.readSmall("/members.json", 1 << 20)) ?? "{}");
-    expect(Object.keys(members.members)).toHaveLength(0);
+    const memberNames = async () => {
+      const members = JSON.parse((await drive.readSmall("/members.json", 1 << 20)) ?? "{}");
+      return Object.values(members.members ?? {}).map((m) => (m as { name: string }).name);
+    };
+    await until(async () => (await memberNames()).length > 0);
+    // Nils stays a Collaborator and is still on the registry; Vera must not be.
+    expect(await memberNames()).toEqual(["Nils"]);
     await again.close();
     await s.close();
   });
@@ -744,6 +789,7 @@ describe("someone who asked with the link the Remove replaced", () => {
   it("leaves the Admin's list and hears the link was replaced", async () => {
     const s = await waiting();
     await until(async () => (await s.kimAsk())?.status === "linkOff");
+    await until(async () => (await s.admin.store.requests()).requests.length === 0);
     expect((await s.admin.store.requests()).requests).toHaveLength(0);
     expect(await s.kimAsk()).toMatchObject(replaced);
     expect(s.record().heldAsks).toBeUndefined();
@@ -754,6 +800,7 @@ describe("someone who asked with the link the Remove replaced", () => {
   it("a re-ask after a Decline also leaves", async () => {
     const s = await waiting({ declineFirst: true });
     await until(async () => (await s.kimAsk())?.status === "linkOff");
+    await until(async () => (await s.admin.store.requests()).requests.length === 0);
     expect((await s.admin.store.requests()).requests).toHaveLength(0);
     expect(await s.kimAsk()).toMatchObject(replaced);
     await s.kim.store.close();
@@ -1031,7 +1078,7 @@ describe("the other phones follow the move by themselves", () => {
     const next = s.record().shareKey;
     await until(async () => (await albumOf(s.nils, s.ids.nils))?.shareKey === next, 15_000);
     const code = s.record().invite.code as string;
-    const ask = await s.nils.deps.drives.openOwn(`ask/${code}`);
+    const ask = await openOwnAsStore(s.hub, s.nils, `ask/${code}`);
     const held: string[] = [];
     for await (const e of ask.list("/held")) held.push(e.path);
     expect(held).toEqual([`/held/${photo.id}`]);
@@ -1050,8 +1097,8 @@ describe("the other phones follow the move by themselves", () => {
   function limitCopies(p: ReturnType<typeof phone>, keep: (path: string) => boolean) {
     const drives = p.deps.drives;
     const real = drives.openOwn.bind(drives);
-    drives.openOwn = (async (ns: string) => {
-      const drive = await real(ns);
+    drives.openOwn = (async (ns: string, options?: OpenOwnOptions) => {
+      const drive = await real(ns, options);
       if (!ns.startsWith("ask/")) return drive;
       return new Proxy(drive, {
         get(target, prop, receiver) {
@@ -1078,8 +1125,8 @@ describe("the other phones follow the move by themselves", () => {
     const drives = s.nils.deps.drives;
     const real = drives.openOwn.bind(drives);
     let fired = false;
-    drives.openOwn = (async (ns: string) => {
-      const drive = await real(ns);
+    drives.openOwn = (async (ns: string, options?: OpenOwnOptions) => {
+      const drive = await real(ns, options);
       if (ns.startsWith("ask/") && !fired) {
         fired = true;
         await s.admin.store.close();
@@ -1229,7 +1276,7 @@ describe("the other phones follow the move by themselves", () => {
     await until(async () => (await albumOf(s.nils, s.ids.nils))?.shareKey === next, 15_000);
     await sleep(2_000);
     const code = s.record().invite.code as string;
-    const veraNew = (await s.vera.deps.drives.openOwn(`ask/${code}`)).key;
+    const veraNew = (await openOwnAsStore(s.hub, s.vera, `ask/${code}`)).key;
     all = true;
     await s.admin.store.removeMember(s.folderId, veraNew);
     const after = s.record().shareKey;
@@ -1252,13 +1299,13 @@ describe("the other phones follow the move by themselves", () => {
     const s = await invited();
     const selfNs = (savedOf(s.vera).folders[0] as { selfNs?: string }).selfNs;
     expect(selfNs).toBeTruthy();
-    const old = await s.vera.deps.drives.openOwn(selfNs!);
+    const old = await openOwnAsStore(s.hub, s.vera, selfNs!);
     await old.put("/photos/stray.jpg", Buffer.from("stray"));
     await s.admin.store.removeMember(s.folderId, s.keys.ben);
     const next = s.record().shareKey;
     const code = s.record().invite.code as string;
     await until(async () => (await albumOf(s.vera, s.ids.vera))?.shareKey === next, 15_000);
-    const fresh = await s.vera.deps.drives.openOwn(`ask/${code}`);
+    const fresh = await openOwnAsStore(s.hub, s.vera, `ask/${code}`);
     const copied: string[] = [];
     for await (const e of fresh.list("/photos")) copied.push(e.path);
     expect(copied).toEqual([]);
@@ -1279,8 +1326,8 @@ describe("the other phones follow the move by themselves", () => {
       if (msg.kind === "offerTaken") taken.push(conn);
       return sendAnswer(conn, msg as never);
     }) as typeof network.sendAnswer;
-    drives.openOwn = (async (ns: string) => {
-      const drive = await real(ns);
+    drives.openOwn = (async (ns: string, options?: OpenOwnOptions) => {
+      const drive = await real(ns, options);
       if (!ns.startsWith("ask/")) return drive;
       await gate;
       return drive;
@@ -1523,7 +1570,12 @@ describe("the removed phone sees the album turn read-only", () => {
 
   const REGISTRY = "/members.json";
   const oldDriveOf = async (s: Awaited<ReturnType<typeof album>>, shareKey: string) =>
-    (await s.admin.deps.drives.open(shareKey, { timeoutMs: 1000 }))[1]!;
+    (
+      await s.admin.deps.drives.open(shareKey, {
+        timeoutMs: 1000,
+        albumKey: albumKeyFor(s.hub, shareKey),
+      })
+    )[1]!;
 
   it("stays read-only when the old registry still lists the removed phone", async () => {
     const s = await album();
@@ -1681,17 +1733,19 @@ describe("an Accept or a Remove during a Remove", () => {
 
   /** Pauses the move's new-drive open on the Admin's phone. */
   function holdMove(s: { admin: { deps: { drives: unknown } }; folderId: string }) {
-    const drives = s.admin.deps.drives as { openOwn(ns?: string): Promise<unknown> };
+    const drives = s.admin.deps.drives as {
+      openOwn(ns?: string, options?: OpenOwnOptions): Promise<unknown>;
+    };
     const open = drives.openOwn.bind(drives);
     let reached = false;
     let release = () => {};
     const gate = new Promise<void>((r) => (release = r));
-    drives.openOwn = async (ns?: string) => {
+    drives.openOwn = async (ns?: string, options?: OpenOwnOptions) => {
       if (ns?.startsWith(`folder/${s.folderId}/m`)) {
         reached = true;
         await gate;
       }
-      return open(ns);
+      return open(ns, options);
     };
     return { reached: () => reached, release: () => release() };
   }

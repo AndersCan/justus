@@ -5,7 +5,7 @@
 import { describe, it, expect } from "vite-plus/test";
 import { createPhotoStore } from "../src/photo-store.ts";
 import { createFakeHub, addFakeNode, setFakeNodeConnected } from "./fakes/fake-world.ts";
-import { fakeStoreDeps, joinAsMember } from "./fakes/fake-store-deps.ts";
+import { fakeStoreDeps, joinThroughAsk } from "./fakes/fake-store-deps.ts";
 
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 
@@ -26,7 +26,7 @@ function phoneDeps(hub: ReturnType<typeof createFakeHub>, deviceName: string) {
 function holdLeftNotes(deps: ReturnType<typeof phoneDeps>, hold: { on: boolean }) {
   const pending: (() => void)[] = [];
   const open = deps.drives.open.bind(deps.drives);
-  deps.drives.open = async (key: string, opts: { timeoutMs: number }) => {
+  deps.drives.open = async (key: string, opts: { timeoutMs: number; albumKey?: Uint8Array }) => {
     const [err, drive] = await open(key, opts);
     if (err || !drive) return [err, drive] as never;
     const readSmall = drive.readSmall.bind(drive);
@@ -58,8 +58,8 @@ function gateRegistryWrites(deps: ReturnType<typeof phoneDeps>) {
     open: () => open(),
   };
   const openOwn = deps.drives.openOwn.bind(deps.drives);
-  deps.drives.openOwn = async (namespace?: string) => {
-    const drive = await openOwn(namespace);
+  deps.drives.openOwn = async (namespace?: string, options?: { albumKey?: Uint8Array }) => {
+    const drive = await openOwn(namespace, options);
     const put = drive.put.bind(drive);
     drive.put = async (path: string, data: Buffer) => {
       writes.push(path);
@@ -92,7 +92,7 @@ async function album() {
   const created = await admin.createFolder("Trip");
   const folderId = created[1]!.folder.id;
   const shareKey = created[1]!.folder.shareKey;
-  const key = await joinAsMember(admin, folderId, ben, shareKey);
+  const key = await joinThroughAsk(admin, folderId, ben, shareKey);
   expect((await admin.makeViewer(folderId, key))[0]).toBeNull();
   const benFolderId = (await ben.folders()).folders.find((f) => f.shareKey === shareKey)!.id;
   await admin.setActive(folderId);
@@ -172,7 +172,7 @@ describe("members machine", () => {
     await until(async () => (await lists(s)).length === 0);
     await sleep(50);
     // Ben rejoins afterwards: the stale note must not drop him.
-    const rejoinedKey = await joinAsMember(
+    const rejoinedKey = await joinThroughAsk(
       s.admin,
       s.folderId,
       s.ben,

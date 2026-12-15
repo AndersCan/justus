@@ -5,11 +5,17 @@
  */
 
 import { describe, it, expect } from "vite-plus/test";
+import { join } from "node:path";
 import type { Drive } from "../src/ports/drive-store.ts";
 import { createPhotoStore } from "../src/photo-store.ts";
 import { short } from "../src/p2p-log.ts";
-import { createFakeHub, addFakeNode, setFakeNodeConnected } from "./fakes/fake-world.ts";
-import { FakeLoopbackServer, fakeStoreDeps, joinAsMember } from "./fakes/fake-store-deps.ts";
+import {
+  addFakeNode,
+  albumKeyFor,
+  createFakeHub,
+  setFakeNodeConnected,
+} from "./fakes/fake-world.ts";
+import { FakeLoopbackServer, fakeStoreDeps, joinThroughAsk } from "./fakes/fake-store-deps.ts";
 
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 
@@ -32,8 +38,8 @@ function watched(
 ) {
   {
     const openOwn = deps.drives.openOwn.bind(deps.drives);
-    deps.drives.openOwn = async (namespace?: string) => {
-      const drive = await openOwn(namespace);
+    deps.drives.openOwn = async (namespace?: string, options?: Parameters<typeof openOwn>[1]) => {
+      const drive = await openOwn(namespace, options);
       const del = drive.del.bind(drive);
       drive.del = async (path: string, ...rest: unknown[]) => {
         if (quiet.delFails && path.startsWith("/held/")) throw new Error("disk full");
@@ -110,8 +116,8 @@ function phone(
   if (options.oldApp) {
     // A phone from before holding records: its writes to them are lost.
     const openOwn = deps.drives.openOwn.bind(deps.drives);
-    deps.drives.openOwn = async (namespace?: string) => {
-      const drive = await openOwn(namespace);
+    deps.drives.openOwn = async (namespace?: string, options?: Parameters<typeof openOwn>[1]) => {
+      const drive = await openOwn(namespace, options);
       const put = drive.put.bind(drive);
       drive.put = async (path: string, body: Uint8Array, opts?: Parameters<Drive["put"]>[2]) => {
         if (path.startsWith("/holding.json") || path.startsWith("/held/")) return;
@@ -132,7 +138,7 @@ async function album(options: { viewer?: boolean; oldApp?: boolean } = {}) {
   const created = await anna.store.createFolder("Trip");
   const folderId = created[1]!.folder.id;
   const shareKey = created[1]!.folder.shareKey;
-  const nilsKey = await joinAsMember(anna.store, folderId, nils.store, shareKey);
+  const nilsKey = await joinThroughAsk(anna.store, folderId, nils.store, shareKey);
   if (options.viewer) expect((await anna.store.makeViewer(folderId, nilsKey))[0]).toBeNull();
   const nilsFolderId = (await nils.store.folders()).folders.find(
     (f) => f.shareKey === shareKey,
@@ -167,10 +173,16 @@ async function album(options: { viewer?: boolean; oldApp?: boolean } = {}) {
 describe("holder reads and dropped holds are logged", () => {
   it("Nils's read of his own holder report is logged as holders.read with the same fields as other reads", async () => {
     const s = await album();
-    const shareKey = (await s.nils.store.folders()).folders.find(
-      (f) => f.id === s.nilsFolderId,
-    )!.shareKey;
-    const drive = await s.nils.deps.drives.openOwn(`member/${shareKey}`);
+    // Nils joined through an ask, so his own album drive lives under the namespace
+    // the saved record names (`selfNs`), not under `member/<shareKey>`.
+    const saved = JSON.parse(
+      s.nils.deps.fs.readFileSync(join(s.nils.deps.storageDir, "justus.json"), "utf8"),
+    ) as { folders: { id: string; selfNs?: string }[] };
+    const selfNs = saved.folders.find((f) => f.id === s.nilsFolderId)!.selfNs!;
+    expect(selfNs).toBeTruthy();
+    const drive = await s.nils.deps.drives.openOwn(selfNs, {
+      albumKey: albumKeyFor(s.hub, s.nilsKey),
+    });
     const own = short(drive.key);
     await until(() => s.nils.logs.some((l) => l.event === "holders.read" && l.fields.who === own));
     const read = s.nils.logs.find((l) => l.event === "holders.read" && l.fields.who === own)!;

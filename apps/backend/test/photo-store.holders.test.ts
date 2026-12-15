@@ -8,15 +8,27 @@ import { join } from "node:path";
 import type { Drive } from "../src/ports/drive-store.ts";
 import { createPhotoStore } from "../src/photo-store.ts";
 import { spoolNameFor } from "../src/spool-name.ts";
-import { createFakeHub, addFakeNode, setFakeNodeConnected } from "./fakes/fake-world.ts";
+import {
+  albumKeyFor,
+  createFakeHub,
+  addFakeNode,
+  setFakeNodeConnected,
+} from "./fakes/fake-world.ts";
 import {
   FakeLoopbackServer,
   fakeStoreDeps,
-  joinAsMember,
+  joinThroughAsk,
   restarted,
+  type FakeStoreDeps,
 } from "./fakes/fake-store-deps.ts";
 
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
+
+/// Opens an own drive with the album key it was opened with, as the phone does; a plain drive has none.
+async function keyedOwn(deps: FakeStoreDeps, namespace: string) {
+  const key = await deps.drives.keyOf(namespace);
+  return deps.drives.openOwn(namespace, { albumKey: albumKeyFor(deps.hub, key) });
+}
 
 async function until(done: () => boolean | Promise<boolean>, ms = 4_000): Promise<void> {
   for (let waited = 0; waited < ms && !(await done()); waited += 20) await sleep(20);
@@ -37,8 +49,8 @@ function watched(
 ) {
   {
     const openOwn = deps.drives.openOwn.bind(deps.drives);
-    deps.drives.openOwn = async (namespace?: string) => {
-      const drive = await openOwn(namespace);
+    deps.drives.openOwn = async (namespace?: string, options?: Parameters<typeof openOwn>[1]) => {
+      const drive = await openOwn(namespace, options);
       const del = drive.del.bind(drive);
       drive.del = async (path: string, ...rest: unknown[]) => {
         if (quiet.delFails && path.startsWith("/held/")) throw new Error("disk full");
@@ -115,8 +127,8 @@ function phone(
   if (options.oldApp) {
     // A phone from before holding records: its writes to them are lost.
     const openOwn = deps.drives.openOwn.bind(deps.drives);
-    deps.drives.openOwn = async (namespace?: string) => {
-      const drive = await openOwn(namespace);
+    deps.drives.openOwn = async (namespace?: string, options?: Parameters<typeof openOwn>[1]) => {
+      const drive = await openOwn(namespace, options);
       const put = drive.put.bind(drive);
       drive.put = async (path: string, body: Uint8Array, opts?: Parameters<Drive["put"]>[2]) => {
         if (path.startsWith("/holding.json") || path.startsWith("/held/")) return;
@@ -137,7 +149,7 @@ async function album(options: { viewer?: boolean; oldApp?: boolean } = {}) {
   const created = await anna.store.createFolder("Trip");
   const folderId = created[1]!.folder.id;
   const shareKey = created[1]!.folder.shareKey;
-  const nilsKey = await joinAsMember(anna.store, folderId, nils.store, shareKey);
+  const nilsKey = await joinThroughAsk(anna.store, folderId, nils.store, shareKey);
   if (options.viewer) expect((await anna.store.makeViewer(folderId, nilsKey))[0]).toBeNull();
   const nilsFolderId = (await nils.store.folders()).folders.find(
     (f) => f.shareKey === shareKey,
@@ -217,15 +229,34 @@ describe("a phone with a full copy and a preview of different photos", () => {
     const k = await addThumbed(s, "k.jpg");
     await s.nils.server.getForTest(new URL(k.url).pathname);
     await until(async () => (await fullKeys(s, "k.jpg")).length === 1);
+    /** Anna sees the full copy before Nils's own record updates; wait for Nils's phone. */
+    await until(
+      async () =>
+        (await s.nils.store.list(s.nilsFolderId)).find((p) => p.name === "k.jpg")?.holders?.here ===
+        true,
+    );
+    async function listPreviewed() {
+      const drive = (
+        await s.anna.deps.drives.open(s.nilsKey, {
+          timeoutMs: 1_000,
+          albumKey: albumKeyFor(s.anna.deps.hub, s.nilsKey),
+        })
+      )[1]!;
+      const listed: string[] = [];
+      for await (const entry of drive.list("/previewed")) listed.push(entry.path);
+      return listed;
+    }
+    /**
+     * Nils's phone may already have recorded a preview of k.jpg from the background
+     * album-thumbnail prefetch, before it took the full copy. That is correct, so the
+     * check is that asking for the thumbnail now writes nothing new.
+     */
+    const before = await listPreviewed();
     await s.nils.server.getForTest(new URL(k.thumbUrl!).pathname);
     await sleep(400);
     expect(await previewKeys(s, "k.jpg")).toEqual([]);
     expect(await fullKeys(s, "k.jpg")).toEqual([s.nilsKey]);
-    // Nothing was written to the phone's own preview list either.
-    const drive = (await s.anna.deps.drives.open(s.nilsKey, { timeoutMs: 1_000 }))[1]!;
-    const listed: string[] = [];
-    for await (const entry of drive.list("/previewed")) listed.push(entry.path);
-    expect(listed).toEqual([]);
+    expect(await listPreviewed()).toEqual(before);
     await s.close();
   });
 
@@ -474,8 +505,8 @@ describe("who has each photo", () => {
     const created = await anna.store.createFolder("Trip");
     const folderId = created[1]!.folder.id;
     const shareKey = created[1]!.folder.shareKey;
-    await joinAsMember(anna.store, folderId, nils.store, shareKey);
-    const benKey = await joinAsMember(anna.store, folderId, ben.store, shareKey);
+    await joinThroughAsk(anna.store, folderId, nils.store, shareKey);
+    const benKey = await joinThroughAsk(anna.store, folderId, ben.store, shareKey);
     const nilsFolder = (await nils.store.folders()).folders.find((f) => f.shareKey === shareKey)!;
     await nils.store.setActive(nilsFolder.id);
     await anna.store.setActive(folderId);
@@ -510,7 +541,7 @@ describe("who has each photo", () => {
     const shareKey = (await s.anna.store.folders()).folders.find(
       (f) => f.id === s.folderId,
     )!.shareKey;
-    await joinAsMember(s.anna.store, s.folderId, kim.store, shareKey);
+    await joinThroughAsk(s.anna.store, s.folderId, kim.store, shareKey);
     const kimFolder = (await kim.store.folders()).folders.find((f) => f.shareKey === shareKey)!;
     await kim.store.setActive(kimFolder.id);
     await until(async () => (await kim.store.list(kimFolder.id)).length === 1);
@@ -533,7 +564,7 @@ describe("who has each photo", () => {
     if (ben) {
       // Another person becoming a Viewer makes every phone read its records again.
       await ben.store.ready();
-      const benKey = await joinAsMember(s.anna.store, s.folderId, ben.store, shareKey);
+      const benKey = await joinThroughAsk(s.anna.store, s.folderId, ben.store, shareKey);
       await until(async () =>
         ((await s.anna.store.status()).members as { key: string }[]).some((m) => m.key === benKey),
       );
@@ -599,7 +630,7 @@ describe("who has each photo", () => {
     await sleep(300);
     expect((await reopened.list(s.folderId)).map((p) => p.name)).toEqual(["sunset.jpg"]);
     await sleep(2200);
-    const own = await again.drives.openOwn(`folder/${s.folderId}`);
+    const own = await keyedOwn(again, `folder/${s.folderId}`);
     const held: string[] = [];
     for await (const e of own.list("/held")) held.push(e.path);
     expect(held).toEqual([]);
@@ -741,8 +772,8 @@ describe("who has each photo", () => {
     await s.nils.store.close();
     const slow = restarted(s.nils.deps);
     const openOwn = slow.drives.openOwn.bind(slow.drives);
-    slow.drives.openOwn = async (namespace?: string) => {
-      const drive = await openOwn(namespace);
+    slow.drives.openOwn = async (namespace?: string, options?: Parameters<typeof openOwn>[1]) => {
+      const drive = await openOwn(namespace, options);
       const list = drive.list.bind(drive);
       drive.list = (dir: string) => {
         const inner = list(dir);
@@ -793,8 +824,8 @@ describe("who has each photo", () => {
     const deps = restarted(s.nils.deps);
     let markerReads = 0;
     const openOwn = deps.drives.openOwn.bind(deps.drives);
-    deps.drives.openOwn = async (namespace?: string) => {
-      const drive = await openOwn(namespace);
+    deps.drives.openOwn = async (namespace?: string, options?: Parameters<typeof openOwn>[1]) => {
+      const drive = await openOwn(namespace, options);
       const readSmall = drive.readSmall.bind(drive);
       drive.readSmall = async (...args: Parameters<Drive["readSmall"]>) => {
         if (args[0] === "/holding.json") {
@@ -820,8 +851,8 @@ describe("who has each photo", () => {
     await s.nils.store.close();
     const deps = restarted(s.nils.deps);
     const openOwn = deps.drives.openOwn.bind(deps.drives);
-    deps.drives.openOwn = async (namespace?: string) => {
-      const drive = await openOwn(namespace);
+    deps.drives.openOwn = async (namespace?: string, options?: Parameters<typeof openOwn>[1]) => {
+      const drive = await openOwn(namespace, options);
       const readSmall = drive.readSmall.bind(drive);
       drive.readSmall = async (...args: Parameters<Drive["readSmall"]>) => {
         if (args[0] === "/holding.json") throw new Error("unreadable");
@@ -858,7 +889,7 @@ describe("who has each photo", () => {
 
   it("a photo whose name is not safe to record is never recorded", async () => {
     const s = await album();
-    const drive = await s.anna.deps.drives.openOwn(`folder/${s.folderId}`);
+    const drive = await keyedOwn(s.anna.deps, `folder/${s.folderId}`);
     await drive.put("/photos/odd name.jpg", new Uint8Array([4, 4]));
     await until(async () => (await s.nils.store.list(s.nilsFolderId)).length === 2);
     const sunset = (await s.nilsPhoto())!;
@@ -880,8 +911,8 @@ describe("who has each photo", () => {
     const created = await anna.store.createFolder("Trip");
     const folderId = created[1]!.folder.id;
     const shareKey = created[1]!.folder.shareKey;
-    await joinAsMember(anna.store, folderId, nils.store, shareKey);
-    const cleoKey = await joinAsMember(anna.store, folderId, cleo.store, shareKey);
+    await joinThroughAsk(anna.store, folderId, nils.store, shareKey);
+    const cleoKey = await joinThroughAsk(anna.store, folderId, cleo.store, shareKey);
     const nilsFolder = (await nils.store.folders()).folders.find((f) => f.shareKey === shareKey)!;
     const cleoFolder = (await cleo.store.folders()).folders.find((f) => f.shareKey === shareKey)!;
     await nils.store.setActive(nilsFolder.id);
@@ -915,15 +946,15 @@ describe("who has each photo", () => {
     expect((await s.anna.store.removeMember(s.folderId, s.cleoKey))[0]).toBeNull();
     await until(async () => (await s.anna.store.list(s.folderId))[0]?.holders?.former.length === 1);
     const holders = (await s.anna.store.list(s.folderId))[0].holders!;
-    expect(holders.former).toEqual(["New member"]);
+    expect(holders.former).toEqual(["Cleo"]);
     expect(holders.left).toEqual([]);
     expect(holders.others.map((m: { name: string }) => m.name)).toEqual([]);
     expect(holders.here).toBe(true);
     const moved = (await s.anna.store.folders()).folders[0].driveKey;
-    const drive = await s.anna.deps.drives.openOwn(`folder/${s.folderId}/m1`);
+    const drive = await keyedOwn(s.anna.deps, `folder/${s.folderId}/m1`);
     expect(moved).toBe(drive.key);
     const text = (await drive.readSmall("/former.json", 1_000_000))!;
-    expect(text).toContain("New member");
+    expect(text).toContain("Cleo");
     expect(JSON.parse(text).former[0].album).toBe(s.anna.deps.drives.discoveryKeyOf(before));
     await s.close();
   }, 20_000);
@@ -934,13 +965,13 @@ describe("who has each photo", () => {
     await until(async () => (await s.anna.store.list(s.folderId))[0].holders!.left.length === 1);
     const holders = (await s.anna.store.list(s.folderId))[0].holders!;
     expect(holders.former).toEqual([]);
-    expect(holders.left).toEqual(["New member"]);
+    expect(holders.left).toEqual(["Cleo"]);
     expect(holders.others.map((m: { name: string }) => m.name)).toEqual([]);
     const nilsFolder = (await s.nils.store.folders()).folders[0].id;
     await until(async () => (await s.nils.store.list(nilsFolder))[0]?.holders?.left.length === 1);
     const seen = (await s.nils.store.list(nilsFolder))[0].holders!;
     expect(seen.former).toEqual([]);
-    expect(seen.left).toEqual(["New member"]);
+    expect(seen.left).toEqual(["Cleo"]);
     expect(seen.others.map((m: { name: string }) => m.name)).toEqual(["Anna"]);
     await s.close();
   }, 20_000);
@@ -950,13 +981,18 @@ describe("who has each photo", () => {
     const photo = (await s.nilsPhoto())!;
     await s.nils.server.getForTest(new URL(photo.url).pathname);
     await until(async () => (await s.annaPhoto()).holders!.others.length === 1);
-    const drive = (await s.nils.deps.drives.open(s.nilsKey, { timeoutMs: 1_000 }))[1]!;
+    const drive = (
+      await s.nils.deps.drives.open(s.nilsKey, {
+        timeoutMs: 1_000,
+        albumKey: albumKeyFor(s.nils.deps.hub, s.nilsKey),
+      })
+    )[1]!;
     await drive.put("/left.json", Buffer.from(JSON.stringify({ version: 1, leftAt: Date.now() })));
     await until(async () => (await s.annaPhoto()).holders!.left.length === 1);
     const holders = (await s.annaPhoto()).holders!;
     expect(holders.others).toEqual([]);
     expect(holders.former).toEqual([]);
-    expect(holders.left).toEqual(["New member"]);
+    expect(holders.left).toEqual(["Nils"]);
     const members = (await s.anna.store.status()).members as { key: string }[];
     expect(members.map((m) => m.key)).not.toContain(s.nilsKey);
     await s.close();
@@ -967,7 +1003,12 @@ describe("who has each photo", () => {
     const photo = (await s.nilsPhoto())!;
     await s.nils.server.getForTest(new URL(photo.url).pathname);
     await until(async () => (await s.annaPhoto()).holders!.others.length === 1);
-    const drive = (await s.nils.deps.drives.open(s.nilsKey, { timeoutMs: 1_000 }))[1]!;
+    const drive = (
+      await s.nils.deps.drives.open(s.nilsKey, {
+        timeoutMs: 1_000,
+        albumKey: albumKeyFor(s.nils.deps.hub, s.nilsKey),
+      })
+    )[1]!;
     await drive.put("/left.json", Buffer.from(JSON.stringify({ version: 1, leftAt: 1 })));
     await sleep(1_000);
     expect((await s.annaPhoto()).holders!.others).toHaveLength(1);
@@ -991,7 +1032,7 @@ describe("who has each photo", () => {
     const holders = (await s.annaPhoto()).holders!;
     expect(holders.others).toEqual([]);
     expect(holders.former).toEqual([]);
-    expect(holders.left).toEqual(["New member"]);
+    expect(holders.left).toEqual(["Nils"]);
     const members = (await s.anna.store.status()).members as { key: string }[];
     expect(members.map((m) => m.key)).not.toContain(s.nilsKey);
     await until(async () => gone().length === 0);
@@ -1053,7 +1094,7 @@ describe("who has each photo", () => {
     const shareKey = (await s.cleo.store.folders()).folders[0].shareKey;
     expect((await s.cleo.store.leaveAlbum(s.cleoFolderId))[0]).toBeNull();
     await until(async () => (await s.anna.store.list(s.folderId))[0].holders!.left.length === 1);
-    const key = await joinAsMember(s.anna.store, s.folderId, s.cleo.store, shareKey);
+    const key = await joinThroughAsk(s.anna.store, s.folderId, s.cleo.store, shareKey);
     expect(key).toBeTruthy();
     await until(async () => (await s.anna.store.list(s.folderId))[0].holders!.left.length === 0);
     expect((await s.anna.store.list(s.folderId))[0].holders!.left).toEqual([]);
@@ -1065,7 +1106,7 @@ describe("who has each photo", () => {
     const shareKey = (await s.cleo.store.folders()).folders[0].shareKey;
     expect((await s.anna.store.removeMember(s.folderId, s.cleoKey))[0]).toBeNull();
     await until(async () => (await s.anna.store.list(s.folderId))[0].holders!.former.length === 1);
-    const key = await joinAsMember(s.anna.store, s.folderId, s.cleo.store, shareKey);
+    const key = await joinThroughAsk(s.anna.store, s.folderId, s.cleo.store, shareKey);
     expect(key).toBeTruthy();
     await until(async () => (await s.anna.store.list(s.folderId))[0].holders!.former.length === 0);
     expect((await s.anna.store.list(s.folderId))[0].holders!.former).toEqual([]);
@@ -1079,7 +1120,7 @@ describe("who has each photo", () => {
     const photo = (await s.nils.store.list(s.nilsFolderId)).find((p) => p.name === "cleo.jpg")!;
     await s.nils.server.getForTest(new URL(photo.url).pathname);
     const shareKey = (await s.nils.store.folders()).folders[0]!.shareKey;
-    const drive = await s.nils.deps.drives.openOwn(`member/${shareKey}`);
+    const drive = await keyedOwn(s.nils.deps, `member/${shareKey}`);
     const held = async () => (await drive.readSmall(`/held/${photo.id}`, 10)) !== undefined;
     await until(held);
     await until(async () => (await s.anna.store.list(s.folderId)).length === 2);
@@ -1129,7 +1170,7 @@ describe("who has each photo", () => {
         async () => (await s.anna.store.list(s.folderId))[0].holders!.former.length === 0,
       );
       expect((await s.anna.store.list(s.folderId))[0].holders!.former).toEqual([]);
-      const drive = await s.anna.deps.drives.openOwn(`folder/${s.folderId}/m1`);
+      const drive = await keyedOwn(s.anna.deps, `folder/${s.folderId}/m1`);
       expect(await drive.readSmall("/former.json", 1_000_000)).toContain(identityOf(s.cleo));
       await s.close();
     }, 30_000);
@@ -1144,7 +1185,7 @@ describe("who has each photo", () => {
       const answers = await cleoSays(s, other);
       expect(answers).toContainEqual({ kind: "copyDeletedSeen", album: other });
       await sleep(300);
-      expect((await s.anna.store.list(s.folderId))[0].holders!.former).toEqual(["New member"]);
+      expect((await s.anna.store.list(s.folderId))[0].holders!.former).toEqual(["Cleo"]);
       await s.close();
     }, 30_000);
 
@@ -1152,7 +1193,7 @@ describe("who has each photo", () => {
       const s = await threePhones();
       const before = (await s.anna.store.folders()).folders[0].driveKey;
       const album = s.anna.deps.drives.discoveryKeyOf(before);
-      const drive = await s.anna.deps.drives.openOwn(`folder/${s.folderId}`);
+      const drive = await keyedOwn(s.anna.deps, `folder/${s.folderId}`);
       const entry = { name: "Cleo", identity: identityOf(s.cleo), ids: ["a1"], album };
       await drive.put("/former.json", Buffer.from(JSON.stringify({ version: 1, former: [entry] })));
       const answers = await cleoSays(s, album);
@@ -1184,10 +1225,13 @@ describe("who has each photo", () => {
 
 describe("a deleted photo leaves the phone's holding record", () => {
   async function nilsRecord(s: Album) {
-    const shareKey = (await s.nils.store.folders()).folders.find(
-      (f) => f.id === s.nilsFolderId,
-    )!.shareKey;
-    const drive = await s.nils.deps.drives.openOwn(`member/${shareKey}`);
+    // Nils joined through an ask, so his own drive is the album drive keyed by `nilsKey`, not `member/<shareKey>`.
+    const drive = (
+      await s.nils.deps.drives.open(s.nilsKey, {
+        timeoutMs: 1_000,
+        albumKey: albumKeyFor(s.nils.deps.hub, s.nilsKey),
+      })
+    )[1]!;
     return {
       held: async (id: string) => (await drive.readSmall(`/held/${id}`, 10)) !== undefined,
       previewed: async (id: string) =>
@@ -1323,7 +1367,7 @@ describe("a record write racing the unmark", () => {
     const shareKey = (await s.nils.store.folders()).folders.find(
       (f) => f.id === s.nilsFolderId,
     )!.shareKey;
-    const drive = await s.nils.deps.drives.openOwn(`member/${shareKey}`);
+    const drive = await keyedOwn(s.nils.deps, `member/${shareKey}`);
     expect(await drive.readSmall(`/held/${photo.id}`, 10)).toBeUndefined();
     await s.close();
   }, 20_000);
@@ -1346,7 +1390,7 @@ describe("a record write racing the unmark", () => {
     const shareKey = (await s.nils.store.folders()).folders.find(
       (f) => f.id === s.nilsFolderId,
     )!.shareKey;
-    const drive = await s.nils.deps.drives.openOwn(`member/${shareKey}`);
+    const drive = await keyedOwn(s.nils.deps, `member/${shareKey}`);
     expect(await drive.readSmall(`/previewed/${thumbed.id}`, 10)).toBeUndefined();
     await s.close();
   }, 20_000);
@@ -1672,7 +1716,7 @@ describe("the deleting phone hears every holder, on any delete path", () => {
     const shareKey = (await s.anna.store.folders()).folders.find(
       (f) => f.id === s.folderId,
     )!.shareKey;
-    const kimKey = await joinAsMember(s.anna.store, s.folderId, kim.store, shareKey);
+    const kimKey = await joinThroughAsk(s.anna.store, s.folderId, kim.store, shareKey);
     const kimFolderId = (await kim.store.folders()).folders.find(
       (f) => f.shareKey === shareKey,
     )!.id;
