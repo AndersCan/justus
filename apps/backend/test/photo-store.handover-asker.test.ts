@@ -4,8 +4,13 @@
  */
 import { describe, it, expect } from "vite-plus/test";
 import { createPhotoStore } from "../src/photo-store.ts";
-import { createFakeHub, addFakeNode, setFakeNodeConnected } from "./fakes/fake-world.ts";
-import { FakeLoopbackServer, fakeStoreDeps, joinAsMember } from "./fakes/fake-store-deps.ts";
+import {
+  albumKeyFor,
+  createFakeHub,
+  addFakeNode,
+  setFakeNodeConnected,
+} from "./fakes/fake-world.ts";
+import { FakeLoopbackServer, fakeStoreDeps, joinThroughAsk } from "./fakes/fake-store-deps.ts";
 
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 
@@ -34,7 +39,7 @@ describe("an asker the new Admin accepts while the old Admin's phone is off", ()
     const cy = phone(hub, "Cy");
     for (const p of [ada, ben, cy]) await p.store.ready();
     const folder = (await ada.store.createFolder("Trip"))[1]!.folder;
-    const benKey = await joinAsMember(ada.store, folder.id, ben.store, folder.shareKey);
+    const benKey = await joinThroughAsk(ada.store, folder.id, ben.store, folder.shareKey);
     await until(async () => (await ada.store.status()).members.length === 2);
 
     await cy.store.ask({ code: folder.invite!.code, owner: identityOf(ada) });
@@ -42,7 +47,10 @@ describe("an asker the new Admin accepts while the old Admin's phone is off", ()
     await until(async () => (await cy.store.folders()).asks.length === 1);
 
     // Cy's copy of Ada's drive never gets `/admin.json`.
-    const [openErr, adaDrive] = await cy.deps.drives.open(folder.shareKey, { timeoutMs: 2_000 });
+    const [openErr, adaDrive] = await cy.deps.drives.open(folder.driveKey, {
+      timeoutMs: 2_000,
+      albumKey: albumKeyFor(hub, folder.driveKey),
+    });
     expect(openErr).toBeNull();
     const readSmall = adaDrive!.readSmall.bind(adaDrive!) as (
       ...a: unknown[]

@@ -11,15 +11,27 @@ import { createFakeFiles } from "./fakes/fake-files.ts";
 import { describe, it, expect } from "vite-plus/test";
 import { join } from "node:path";
 import { createPhotoStore } from "../src/photo-store.ts";
-import { createFakeHub, type FakeNode } from "./fakes/fake-world.ts";
-import { fakeStoreDeps, joinAsMember, restarted } from "./fakes/fake-store-deps.ts";
+import { albumKeyFor, createFakeHub, type FakeHub, type FakeNode } from "./fakes/fake-world.ts";
+import { fakeStoreDeps, joinThroughAsk, restarted } from "./fakes/fake-store-deps.ts";
 import type { DriveStore } from "../src/ports/drive-store.ts";
 
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 
+/** Polls `check` until it holds; throws once `ms` has passed. */
+async function until(check: () => Promise<boolean>, ms = 10_000): Promise<void> {
+  const deadline = Date.now() + ms;
+  while (!(await check())) {
+    if (Date.now() >= deadline) throw new Error("Timed out waiting for the condition");
+    await sleep(25);
+  }
+}
+
 /** A write by the drive's owner: fires the drive's change listeners, as a replicated update does. */
-async function touch(drives: DriveStore, key: string): Promise<void> {
-  const [err, drive] = await drives.open(key, { timeoutMs: 1_000 });
+async function touch(hub: FakeHub, drives: DriveStore, key: string): Promise<void> {
+  const [err, drive] = await drives.open(key, {
+    timeoutMs: 1_000,
+    albumKey: albumKeyFor(hub, key),
+  });
   if (err) throw err;
   await drive.put("/touch", new TextEncoder().encode(String(Date.now())));
   await drives.release(drive);
@@ -39,14 +51,14 @@ function buildStore() {
     onChanged: (c) => changes.push({ folderId: c.folderId }),
   });
   const store = createPhotoStore(deps);
-  return { store, deps, offline, changes };
+  return { store, deps, offline, changes, hub };
 }
 
 // #46 originally silenced inactive folders. Every album now stays live so the
 // Photos page can show all of them, so an inactive album must keep reporting.
 describe("#46 switching albums keeps every album live", () => {
   it("keeps firing onChanged for an inactive folder's drive", async () => {
-    const { store, deps, changes } = buildStore();
+    const { store, deps, changes, hub } = buildStore();
     await store.ready();
 
     const aRes = await store.createFolder("A");
@@ -62,13 +74,13 @@ describe("#46 switching albums keeps every album live", () => {
 
     // A is active and still watched → its updates reach onChanged.
     const beforeA = changes.length;
-    await touch(deps.drives, aKey);
+    await touch(hub, deps.drives, aKey);
     await sleep(500);
     expect(changes.slice(beforeA).some((c) => c.folderId === aId)).toBe(true);
 
     // B is inactive but still live → replication to B reaches onChanged too.
     const beforeB = changes.length;
-    await touch(deps.drives, bKey);
+    await touch(hub, deps.drives, bKey);
     await sleep(500);
     expect(changes.slice(beforeB).some((c) => c.folderId === bId)).toBe(true);
 
@@ -164,7 +176,7 @@ function buildDevices(names: string[]) {
     const store = createPhotoStore(deps);
     return { store, changes, deps };
   });
-  return { devices };
+  return { devices, hub };
 }
 
 describe("#49 a member re-adding another member's bytes must own its own copy", () => {
@@ -182,8 +194,8 @@ describe("#49 a member re-adding another member's bytes must own its own copy", 
     expect(created[0]).toBeNull();
     const folderId = created[1]!.folder.id;
     const folderKey = created[1]!.folder.shareKey;
-    const aliceKey = await joinAsMember(creator.store, folderId, alice.store, folderKey);
-    const bobKey = await joinAsMember(creator.store, folderId, bob.store, folderKey);
+    const aliceKey = await joinThroughAsk(creator.store, folderId, alice.store, folderKey);
+    const bobKey = await joinThroughAsk(creator.store, folderId, bob.store, folderKey);
 
     const aliceFamily = (await alice.store.folders()).folders.find(
       (f) => f.shareKey === folderKey,
@@ -233,29 +245,39 @@ describe("#52 an approved join must upgrade reader → member in-session", () =>
     const folderId = created[1]!.folder.id;
     const folderKey = created[1]!.folder.shareKey;
 
-    // Bob joins before being approved → pending reader (can read, cannot add).
-    const bj = await bob.store.join(folderKey);
+    // Bob asks through the invite code before being approved → pending reader (can read, cannot add).
+    const code = (await creator.store.folders()).folders.find((f) => f.id === folderId)!.invite!
+      .code;
+    const owner = (creator.store.debugState() as { identityDrive: string }).identityDrive;
+    const bj = await bob.store.ask({ code, owner });
     expect(bj[0]).toBeNull();
-    const bobFolder = (await bob.store.folders()).folders.find((f) => f.shareKey === folderKey)!;
-    expect(bobFolder.role).toBe("reader");
-    expect(bobFolder.pending).toBe(true);
-    // Bob asked with his drive for this album, not his identity drive (#195).
-    const bobKey = bobFolder.driveKey;
+    // An asker holds nothing until the Admin accepts, so the pending state is seen
+    // from the Admin's request list: its key is Bob's ask drive (#195), not his identity drive.
+    let bobKey = "";
+    await until(async () => {
+      const { requests } = await creator.store.requests();
+      bobKey =
+        requests.find((r) => r.requesterIdentity === bob.store.identity())?.requesterKey ?? "";
+      return bobKey !== "";
+    });
     expect(bobKey).not.toBe((await bob.deps.drives.openOwn()).key);
 
     // An unapproved reader cannot add photos.
     const earlyAdd = await bob.store.addBytes("early.jpg", new Uint8Array([1, 2, 3]));
     expect(earlyAdd[0]).not.toBeNull();
 
-    // Creator approves. respond() writes the membership into the folder drive,
-    // which replicates to Bob's watched drive and triggers the in-session
-    // reader → member upgrade (no restart required).
-    const resp = await creator.store.respond(folderId, bobKey, true);
+    // Creator approves Bob as a member. respond() writes the membership into the
+    // folder drive, which replicates to Bob's watched drive and triggers the
+    // in-session reader → member upgrade (no restart required).
+    const resp = await creator.store.respond(folderId, bobKey, true, "member");
     expect(resp[0]).toBeNull();
 
-    // Let the debounced drive "update" handler re-derive Bob's role.
-    await sleep(600);
-
+    // Bob's folder appears once the upgrade has been derived (the debounced drive
+    // "update" handler re-derives his role).
+    await until(async () => {
+      const f = (await bob.store.folders()).folders.find((x) => x.shareKey === folderKey);
+      return f?.role === "member" && f.pending !== true;
+    });
     const after = (await bob.store.folders()).folders.find((f) => f.shareKey === folderKey)!;
     expect(after.role).toBe("member");
     expect(after.pending).toBe(false);
@@ -310,7 +332,7 @@ describe("#43 content dedupe must survive an unreachable drive", () => {
 
   describe("#76 setActive must re-arm the incoming folder's watcher after a round-trip", () => {
     it("keeps firing onChanged for A after A->B->A", async () => {
-      const { store, deps, changes } = buildStore();
+      const { store, deps, changes, hub } = buildStore();
       await store.ready();
       const aRes = await store.createFolder("A");
       expect(aRes[0]).toBeNull();
@@ -324,11 +346,11 @@ describe("#43 content dedupe must survive an unreachable drive", () => {
       await store.setActive(bId);
       await store.setActive(aId);
       const beforeA = changes.length;
-      await touch(deps.drives, aKey);
+      await touch(hub, deps.drives, aKey);
       await sleep(500);
       expect(changes.slice(beforeA).some((c) => c.folderId === aId)).toBe(true);
       const beforeB = changes.length;
-      await touch(deps.drives, bKey);
+      await touch(hub, deps.drives, bKey);
       await sleep(500);
       expect(changes.slice(beforeB).filter((c) => c.folderId === bId)).toHaveLength(1);
       await store.close();
@@ -351,12 +373,27 @@ describe("#89 folder/status member metadata must be consistent across roles", ()
     const folderKey = created[1]!.folder.shareKey;
 
     // Creator enrols Alice and Bob; Reader stays a pending reader.
-    const aliceKey = await joinAsMember(creator.store, folderId, alice.store, folderKey);
-    await joinAsMember(creator.store, folderId, bob.store, folderKey);
-    expect((await reader.store.join(folderKey))[0]).toBeNull();
-    const readerKey = (await reader.store.folders()).folders.find(
-      (f) => f.shareKey === folderKey,
-    )!.driveKey;
+    const aliceKey = await joinThroughAsk(creator.store, folderId, alice.store, folderKey);
+    await joinThroughAsk(creator.store, folderId, bob.store, folderKey);
+    // Reader asks to join as a reader and stays pending until the Creator answers.
+    const code = (await creator.store.folders()).folders.find((f) => f.id === folderId)!.invite!
+      .code;
+    const owner = (creator.store.debugState() as { identityDrive: string }).identityDrive;
+    expect((await reader.store.ask({ code, owner }))[0]).toBeNull();
+    let readerRequestKey = "";
+    await until(async () => {
+      const { requests } = await creator.store.requests();
+      readerRequestKey =
+        requests.find((r) => r.requesterIdentity === reader.store.identity())?.requesterKey ?? "";
+      return readerRequestKey !== "";
+    });
+    expect((await creator.store.respond(folderId, readerRequestKey, true, "reader"))[0]).toBeNull();
+    await until(async () => {
+      const f = (await reader.store.folders()).folders.find((x) => x.shareKey === folderKey);
+      return f?.role === "reader" && f.pending !== true;
+    });
+    // A reader holds no drive of its own; its listed key is the ask drive it asked with.
+    const readerKey = readerRequestKey;
 
     // Let the folder's watch handlers settle their async member-drive refreshes
     // (the same microtask gap #52 waits out) before asserting on derived counts.
@@ -382,7 +419,7 @@ describe("#89 folder/status member metadata must be consistent across roles", ()
 
 describe("#86/#91/#96 setActive must re-arm member-drive watchers after a round-trip", () => {
   it("keeps firing onChanged for a peer's drive after Family -> Trips -> Family", async () => {
-    const { devices } = buildDevices(["Creator", "Alice", "Bob"]);
+    const { devices, hub } = buildDevices(["Creator", "Alice", "Bob"]);
     const [creator, alice, bob] = devices;
     await creator.store.ready();
     await alice.store.ready();
@@ -396,8 +433,8 @@ describe("#86/#91/#96 setActive must re-arm member-drive watchers after a round-
     expect(created[0]).toBeNull();
     const folderId = created[1]!.folder.id;
     const folderKey = created[1]!.folder.shareKey;
-    const bobKey = await joinAsMember(creator.store, folderId, bob.store, folderKey);
-    await joinAsMember(creator.store, folderId, alice.store, folderKey);
+    const bobKey = await joinThroughAsk(creator.store, folderId, bob.store, folderKey);
+    await joinThroughAsk(creator.store, folderId, alice.store, folderKey);
     const aliceFamily = (await alice.store.folders()).folders.find(
       (f) => f.shareKey === folderKey,
     )!;
@@ -421,7 +458,7 @@ describe("#86/#91/#96 setActive must re-arm member-drive watchers after a round-
     // The re-activation must have re-opened Bob's drive and re-armed its watcher.
     await sleep(600);
     const before = alice.changes.length;
-    await touch(bob.deps.drives, bobKey);
+    await touch(hub, bob.deps.drives, bobKey);
     await sleep(600);
 
     // Replication from Bob's drive must still reach the gallery for Family.

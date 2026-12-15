@@ -9,7 +9,12 @@ import { join } from "node:path";
 import { describe, expect, it } from "vite-plus/test";
 import { createPhotoStore } from "../src/photo-store.ts";
 import { keyringNamespace } from "../src/albums/keyring.ts";
-import { addFakeNode, createFakeHub, setFakeNodeConnected } from "./fakes/fake-world.ts";
+import {
+  addFakeNode,
+  albumKeyFor,
+  createFakeHub,
+  setFakeNodeConnected,
+} from "./fakes/fake-world.ts";
 import { fakeStoreDeps, restarted } from "./fakes/fake-store-deps.ts";
 
 interface KeyEntry {
@@ -19,7 +24,9 @@ interface KeyEntry {
 
 interface SavedFolder {
   id: string;
+  name: string;
   shareKey?: string;
+  driveKey: string;
   pending?: boolean;
   albumKeys?: unknown;
   keyring?: unknown;
@@ -147,6 +154,33 @@ function savedAsks(deps: PhoneDeps): SavedAsk[] {
   return readState(deps).asks ?? [];
 }
 
+/**
+ * Drops the keyring that creation wrote into the album's /folder.json, so the album
+ * has no keyring like one made before keys. Runs while the Admin's store is still up.
+ */
+async function rewriteFolderPlain(deps: PhoneDeps, hub: Hub, folderId: string): Promise<void> {
+  const folder = savedFolder(deps, { folderId });
+  if (!folder) throw new Error("missing saved folder record");
+  const opened = await deps.drives.open(folder.driveKey, {
+    timeoutMs: 10_000,
+    albumKey: albumKeyFor(hub, folder.driveKey),
+  });
+  if (opened[0]) throw opened[0];
+  await opened[1].put(
+    "/folder.json",
+    Buffer.from(JSON.stringify({ name: folder.name, version: 1 }), "utf8"),
+  );
+}
+
+/** Drops `albumKeys` from a folder's saved record while the phone is stopped. */
+function removeAlbumKeys(deps: PhoneDeps, folderId: string): void {
+  const parsed = readState(deps);
+  const folder = parsed.folders.find((f) => f.id === folderId);
+  if (!folder) throw new Error("missing saved folder record");
+  delete folder.albumKeys;
+  deps.fs.writeFileSync(stateFilePath(deps), JSON.stringify(parsed));
+}
+
 /** Writes `albumKeys` into a folder's saved record while the phone is stopped. */
 function saveAlbumKeys(deps: PhoneDeps, options: SaveKeysOptions): void {
   const parsed = readState(deps);
@@ -186,8 +220,11 @@ async function keyringKeyOn(options: KeyringKeyOptions): Promise<string> {
   return drive.key;
 }
 
-/** Anna creates "Trip"; if `albumKeys` is given, it is saved and she restarts. */
-async function anAlbum(albumKeys?: KeyEntry[]): Promise<AlbumSession> {
+/**
+ * Anna creates "Trip"; if `albumKeys` is given, it is saved and she restarts. A `plain`
+ * album drops the key it was created with, so it behaves as an album from before keys.
+ */
+async function anAlbum(albumKeys?: KeyEntry[], plain = false): Promise<AlbumSession> {
   const hub = createFakeHub();
   const first = phoneDeps(hub, { deviceName: "Anna" });
   const anna0 = createPhotoStore(first);
@@ -202,9 +239,12 @@ async function anAlbum(albumKeys?: KeyEntry[]): Promise<AlbumSession> {
   const invite = listed.invite;
   if (!invite) throw new Error("listed folder has no invite");
   const code = invite.code;
+  // The drive is rewritten while Anna's store still holds it open.
+  if (plain) await rewriteFolderPlain(first, hub, folder.id);
   await anna0.close();
 
   if (albumKeys) saveAlbumKeys(first, { folderId: folder.id, albumKeys });
+  if (plain) removeAlbumKeys(first, folder.id);
 
   const annaDeps = restarted(first);
   const anna = createPhotoStore(annaDeps);
@@ -409,7 +449,7 @@ describe("a handed-over Admin's keyring", () => {
   }, 90_000);
 
   it("a plain album handed over writes no keyring", async () => {
-    const session = await anAlbum();
+    const session = await anAlbum(undefined, true);
     const olaRaw = await askAsPhone({
       hub: session.hub,
       deviceName: "Ola",

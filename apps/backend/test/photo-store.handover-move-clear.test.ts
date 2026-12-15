@@ -2,11 +2,16 @@
 import path from "node:path";
 import { describe, it, expect } from "vite-plus/test";
 import { createPhotoStore } from "../src/photo-store.ts";
-import { createFakeHub, addFakeNode, setFakeNodeConnected } from "./fakes/fake-world.ts";
+import {
+  albumKeyFor,
+  createFakeHub,
+  addFakeNode,
+  setFakeNodeConnected,
+} from "./fakes/fake-world.ts";
 import {
   FakeLoopbackServer,
   fakeStoreDeps,
-  joinAsMember,
+  joinThroughAsk,
   restarted,
 } from "./fakes/fake-store-deps.ts";
 
@@ -38,8 +43,8 @@ async function handedThenRemove(benLogs: Ev[]) {
   for (const p of [ada, ben, cy]) await p.store.ready();
   const created = await ada.store.createFolder("Trip");
   const { id: folderId, shareKey } = created[1]!.folder;
-  const benKey = await joinAsMember(ada.store, folderId, ben.store, shareKey);
-  const cyKey = await joinAsMember(ada.store, folderId, cy.store, shareKey);
+  const benKey = await joinThroughAsk(ada.store, folderId, ben.store, shareKey);
+  const cyKey = await joinThroughAsk(ada.store, folderId, cy.store, shareKey);
   await until(async () => {
     const m = (await ada.store.status()).members;
     return m.length === 3 && m.every((x: { identity?: string }) => x.identity !== undefined);
@@ -56,7 +61,7 @@ async function handedThenRemove(benLogs: Ev[]) {
   const benOld = fdKeyOf(ben.store);
   setFakeNodeConnected({ hub, node: ada.node, connected: false });
   setFakeNodeConnected({ hub, node: cy.node, connected: false });
-  return { ada, ben, cy, benFolder, cyKey, benOld, adaKey: shareKey };
+  return { hub, ada, ben, cy, benFolder, cyKey, benOld, adaKey: shareKey };
 }
 
 describe("a handed Admin who removes someone", () => {
@@ -89,7 +94,10 @@ describe("a handed Admin who removes someone", () => {
     const back = createPhotoStore(rdeps);
     await back.ready();
     await sleep(1500);
-    const [, old] = await rdeps.drives.open(s.benOld, { timeoutMs: 2_000 });
+    const [, old] = await rdeps.drives.open(s.benOld, {
+      timeoutMs: 2_000,
+      albumKey: albumKeyFor(s.hub, s.benOld),
+    });
     const got: string[] = [];
     for await (const e of old!.list("/photos", { wait: false })) {
       got.push(await old!.download(e.path, { timeoutMs: 500 }));
@@ -110,7 +118,10 @@ describe("a handed Admin who removes someone", () => {
   it("keeps Ada's photos on her drive when her copy is incomplete", async () => {
     const logs: Ev[] = [];
     const s = await handedThenRemove(logs);
-    const [, adaDrive] = await s.ben.deps.drives.open(s.adaKey, { timeoutMs: 2_000 });
+    const [, adaDrive] = await s.ben.deps.drives.open(s.adaKey, {
+      timeoutMs: 2_000,
+      albumKey: albumKeyFor(s.hub, s.adaKey),
+    });
     const real = adaDrive!.download.bind(adaDrive);
     adaDrive!.download = async () => "timedOut";
     expect((await s.ben.store.removeMember(s.benFolder, s.cyKey))[0]).toBeNull();
@@ -127,7 +138,10 @@ describe("a handed Admin who removes someone", () => {
 
   it("clears Ada's old drive at the next start when the Remove's clear was cut short", async () => {
     const s = await handedThenRemove([]);
-    const [, adaDrive] = await s.ben.deps.drives.open(s.adaKey, { timeoutMs: 2_000 });
+    const [, adaDrive] = await s.ben.deps.drives.open(s.adaKey, {
+      timeoutMs: 2_000,
+      albumKey: albumKeyFor(s.hub, s.adaKey),
+    });
     // The Remove's clear of Ada's drive fails, as if the phone stopped first.
     adaDrive!.clear = async () => {
       throw new Error("stopped");
@@ -139,7 +153,10 @@ describe("a handed Admin who removes someone", () => {
     const back = createPhotoStore(rdeps);
     await back.ready();
     await sleep(1500);
-    const [, old] = await rdeps.drives.open(s.adaKey, { timeoutMs: 2_000 });
+    const [, old] = await rdeps.drives.open(s.adaKey, {
+      timeoutMs: 2_000,
+      albumKey: albumKeyFor(s.hub, s.adaKey),
+    });
     const got: string[] = [];
     for await (const e of old!.list("/photos", { wait: false })) {
       got.push(await old!.download(e.path, { timeoutMs: 500 }));

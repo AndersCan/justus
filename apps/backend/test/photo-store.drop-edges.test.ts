@@ -8,11 +8,16 @@ import { createPhotoStore } from "../src/photo-store.ts";
 import { parseSpoolName } from "../src/spool-name.ts";
 import type { Drive } from "../src/ports/drive-store.ts";
 import type { Files } from "../src/ports/files.ts";
-import { createFakeHub, addFakeNode, setFakeNodeConnected } from "./fakes/fake-world.ts";
+import {
+  addFakeNode,
+  albumKeyFor,
+  createFakeHub,
+  setFakeNodeConnected,
+} from "./fakes/fake-world.ts";
 import {
   FakeLoopbackServer,
   fakeStoreDeps,
-  joinAsMember,
+  joinThroughAsk,
   restarted,
 } from "./fakes/fake-store-deps.ts";
 
@@ -76,7 +81,7 @@ async function album(opts: { gateNils?: boolean } = {}) {
   const created = await anna.createFolder("Trip");
   const folderId = created[1]!.folder.id;
   const shareKey = created[1]!.folder.shareKey;
-  const nilsKey = await joinAsMember(anna, folderId, nils, shareKey);
+  const nilsKey = await joinThroughAsk(anna, folderId, nils, shareKey);
   const nilsFolderId = (await nils.folders()).folders.find((f) => f.shareKey === shareKey)!.id;
   await nils.setActive(nilsFolderId);
   await anna.setActive(folderId);
@@ -142,7 +147,10 @@ describe("drop pass edges", () => {
     await until(async () => (await s.nils.list()).length === 1);
     const gone = await load(s.nilsDeps, s.nils, "gone.jpg");
     const annaKey = gone.member.key;
-    const [, annaDrive] = await s.nilsDeps.drives.open(annaKey, { timeoutMs: 1_000 });
+    const [, annaDrive] = await s.nilsDeps.drives.open(annaKey, {
+      timeoutMs: 1_000,
+      albumKey: albumKeyFor(s.hub, annaKey),
+    });
     const before = annaDrive!.version();
     const path = `/photos/${gone.id}.jpg`;
     await s.nils.close();
@@ -152,13 +160,19 @@ describe("drop pass edges", () => {
     setFakeNodeConnected({ hub: s.hub, node: s.annaDeps.node, connected: false });
     setFakeNodeConnected({ hub: s.hub, node: s.nilsDeps.node, connected: false });
     const deps = restarted(s.nilsDeps);
-    const [, early] = await deps.drives.openAt(annaKey, before, { timeoutMs: 500 });
+    const [, early] = await deps.drives.openAt(annaKey, before, {
+      timeoutMs: 500,
+      albumKey: albumKeyFor(s.hub, annaKey),
+    });
     expect(await early!.readSmall(path, 100, { timeoutMs: 200 })).toBeDefined(); // still here before the app starts
     const again = createPhotoStore(deps);
     await again.ready();
     await until(async () => {
       await again.list(); // the app lists the open album at start-up
-      const [, past] = await deps.drives.openAt(annaKey, before, { timeoutMs: 500 });
+      const [, past] = await deps.drives.openAt(annaKey, before, {
+        timeoutMs: 500,
+        albumKey: albumKeyFor(s.hub, annaKey),
+      });
       return (await past!.readSmall(path, 100, { timeoutMs: 200 })) === undefined;
     });
     await again.close();
