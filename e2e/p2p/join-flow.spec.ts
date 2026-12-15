@@ -7,30 +7,70 @@
  *
  * Set JUSTUS_HUB_DHT_PORT / JUSTUS_HUB_BASE_PORT when the defaults are taken.
  */
-// @ts-nocheck: this spec is not yet type-checked against the typed hub fixtures
 import { copyText } from "../copy.js";
 import { readFileSync } from "node:fs";
 import type { Page } from "@playwright/test";
 import { expect, test } from "../hub/fixtures.ts";
 import { pngOf, runColour } from "../add-photos.js";
 
-const catalogue = JSON.parse(
+declare global {
+  interface Window {
+    __sawViewer?: boolean;
+    __nobodyAt?: number;
+    __toasts?: string[];
+  }
+}
+
+type Catalogue = Record<string, { text: string }>;
+
+function isCatalogue(value: unknown): value is Catalogue {
+  if (typeof value !== "object" || value === null) return false;
+  const entries: unknown[] = Object.values(value);
+  return entries.every(
+    (entry) =>
+      typeof entry === "object" &&
+      entry !== null &&
+      "text" in entry &&
+      typeof entry.text === "string",
+  );
+}
+
+interface MustOptions {
+  what: string;
+}
+
+function must<T>(value: T | undefined, options: MustOptions): T {
+  if (value === undefined) throw new Error(`no ${options.what}`);
+  return value;
+}
+
+interface WordParams {
+  [name: string]: string | number;
+}
+
+const parsedCatalogue: unknown = JSON.parse(
   readFileSync(new URL("../../apps/web/src/copy/en.json", import.meta.url), "utf8"),
 );
-const words = (id, params = {}) =>
-  catalogue[id].text.replace(/\{(\w+)\}/g, (whole, k) => String(params[k] ?? whole));
+if (!isCatalogue(parsedCatalogue)) throw new Error("apps/web/src/copy/en.json has no text entries");
+const catalogue: Catalogue = parsedCatalogue;
+function words(id: string, params: WordParams = {}): string {
+  return catalogue[id].text.replace(/\{(\w+)\}/g, (whole: string, k: string) =>
+    String(params[k] ?? whole),
+  );
+}
 const connectedDot = () => `[role="img"][aria-label="${words("people.connected")}"]`;
 // The text of an id as a pattern, a name or number standing for each placeholder.
-const pattern = (id) =>
-  new RegExp(
+function pattern(id: string): RegExp {
+  return new RegExp(
     catalogue[id].text
       .split(/\{\w+\}/)
       .map((part) => part.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"))
       .join(".+"),
   );
+}
 
 // A removed phone hears nobody: its line and sheet name only its own copy.
-async function expectOwnCopyOnly(page) {
+async function expectOwnCopyOnly(page: Page) {
   const row = page.locator("[data-holders-row]");
   await expect(row).toHaveAccessibleName(
     words("photo_holders.show_who_has_this_photo", {
@@ -66,32 +106,45 @@ const LINE_PHOTO = "hub-line.png";
  * and the joiner times out. On failure the fixture attaches each instance's
  * /__state and /__logs.
  */
-async function skipIntro(pages) {
+async function skipIntro(pages: Page[]) {
   for (const page of pages) {
     await page.addInitScript(() => localStorage.setItem("justus:welcome-seen", "1"));
   }
 }
 
-async function createAlbum(a, name, file, colour) {
+interface CreateAlbumOptions {
+  name: string;
+  file: string;
+  colour: number;
+}
+
+interface AskToJoinOptions {
+  link: string;
+  _album: string;
+}
+
+async function createAlbum(a: Page, options: CreateAlbumOptions) {
   await a.goto("/sharing");
-  await a.getByLabel(copyText("albums.album_name")).fill(name);
+  await a.getByLabel(copyText("albums.album_name")).fill(options.name);
   await a.getByRole("button", { name: copyText("albums.create_album") }).click();
   await expect(a).toHaveURL(/\/sharing\/[^/]+$/, { timeout: 20_000 });
   await a.getByRole("link", { name: copyText("album.see_photos_in_this_album") }).click();
   await expect(a).toHaveURL(/\/albums\/[^/]+$/, { timeout: 20_000 });
   await a.setInputFiles("input[type=file]", {
-    name: file,
+    name: options.file,
     mimeType: "image/png",
-    buffer: pngOf(...runColour(colour)),
+    buffer: pngOf(...runColour(options.colour)),
   });
   await expect(
-    a.getByRole("button", { name: copyText("gallery.view", { name: file }) }).locator("img"),
+    a
+      .getByRole("button", { name: copyText("gallery.view", { name: options.file }) })
+      .locator("img"),
   ).toBeAttached({
     timeout: 20_000,
   });
 }
 
-async function copyInviteLink(a) {
+async function copyInviteLink(a: Page): Promise<string> {
   await a.context().grantPermissions(["clipboard-read", "clipboard-write"]);
   await a
     .getByRole("link", { name: /Invite & members/ })
@@ -114,9 +167,9 @@ async function copyInviteLink(a) {
   return link;
 }
 
-async function askToJoin(b, link, _album) {
+async function askToJoin(b: Page, options: AskToJoinOptions) {
   await b.goto("/join");
-  await b.getByLabel(copyText("albums.invite_link")).fill(link);
+  await b.getByLabel(copyText("albums.invite_link")).fill(options.link);
   await b.getByRole("button", { name: copyText("albums.ask_to_join"), exact: true }).click();
   await expect(
     b.getByRole("dialog", { name: pattern("invite.waiting_for_to_let_you_in") }),
@@ -129,27 +182,30 @@ test("B asks to join A's album by link, A accepts, B sees the photo", async ({ i
   const [a, b] = instancePages;
   await skipIntro([a, b]);
   await b.addInitScript(() => {
-    const w = window as unknown as { __sawViewer: boolean };
-    w.__sawViewer = false;
+    const win = window;
+    win.__sawViewer = false;
     new MutationObserver(() => {
-      if (document.body?.textContent?.includes("decides who can add photos")) w.__sawViewer = true;
+      if (document.body?.textContent?.includes("decides who can add photos")) {
+        win.__sawViewer = true;
+      }
     }).observe(document, { childList: true, subtree: true, characterData: true });
   });
   await b.addInitScript(() => {
-    const w = window as unknown as { __nobodyAt: number | null };
-    w.__nobodyAt = null;
+    const win = window;
+    win.__nobodyAt = undefined;
     new MutationObserver(() => {
       if (
-        w.__nobodyAt === null &&
+        win.__nobodyAt === undefined &&
         document.body?.textContent?.includes(copyText("gallery.nobody_connected_right_now"))
-      )
-        w.__nobodyAt = Date.now();
+      ) {
+        win.__nobodyAt = Date.now();
+      }
     }).observe(document, { childList: true, subtree: true, characterData: true });
   });
-  await createAlbum(a, ALBUM, PHOTO, 11);
+  await createAlbum(a, { name: ALBUM, file: PHOTO, colour: 11 });
   const link = await copyInviteLink(a);
   await a.getByRole("link", { name: copyText("app.photos"), exact: true }).click();
-  await askToJoin(b, link, ALBUM);
+  await askToJoin(b, { link, _album: ALBUM });
   const asked = a.locator(".justus-toast", {
     hasText: copyText("album.wants_to_join", { folderName: ALBUM }),
   });
@@ -161,7 +217,7 @@ test("B asks to join A's album by link, A accepts, B sees the photo", async ({ i
     .getByRole("dialog", { name: pattern("invite.waiting_for_to_let_you_in") })
     .getByText(/^[a-z]+ [a-z]+ [a-z]+$/);
   await expect(codeSpan).toBeVisible({ timeout: 20_000 });
-  const code = (await codeSpan.textContent())!;
+  const code = must((await codeSpan.textContent()) ?? undefined, { what: "invite code text" });
 
   const askRow = a.locator("li", {
     hasText: copyText("album.wants_to_join", { folderName: ALBUM }),
@@ -194,16 +250,12 @@ test("B asks to join A's album by link, A accepts, B sees the photo", async ({ i
   ).toBeVisible({
     timeout: 60_000,
   });
-  expect(await b.evaluate(() => (window as unknown as { __sawViewer: boolean }).__sawViewer)).toBe(
-    false,
-  );
+  expect(await b.evaluate(() => window.__sawViewer)).toBe(false);
   // With Admin unreachable the album says "Connecting to …" for 15 s; "Nobody" may only follow that wait.
   // Read the probe only after the wait has passed, or an early "Nobody" would not have shown yet.
   await b.waitForTimeout(Math.max(0, openedAt + 17_000 - Date.now()));
-  const nobodyAt = await b.evaluate(
-    () => (window as unknown as { __nobodyAt: number | null }).__nobodyAt,
-  );
-  expect(nobodyAt === null || nobodyAt - openedAt >= 13_000).toBe(true);
+  const nobodyAt = await b.evaluate(() => window.__nobodyAt);
+  expect(nobodyAt === undefined || nobodyAt - openedAt >= 13_000).toBe(true);
   await expect(b.getByText(copyText("gallery.connected_now", { connected: 1 }))).toBeVisible({
     timeout: 30_000,
   });
@@ -215,12 +267,12 @@ test("A sees B's request on the album page, the line opens the card, Accept lets
   test.setTimeout(150_000);
   const [a, b] = instancePages;
   await skipIntro([a, b]);
-  await createAlbum(a, LINE_ALBUM, LINE_PHOTO, 61);
+  await createAlbum(a, { name: LINE_ALBUM, file: LINE_PHOTO, colour: 61 });
   const albumUrl = a.url();
   const link = await copyInviteLink(a);
   await a.goto(albumUrl);
   await expect(a.locator("[data-request-line]")).toHaveCount(0);
-  await askToJoin(b, link, LINE_ALBUM);
+  await askToJoin(b, { link, _album: LINE_ALBUM });
   const line = a.locator("[data-request-line]");
   await expect(line).toContainText(copyText("gallery.name_wants_to_join", { name: "" }).trim(), {
     timeout: 60_000,
@@ -253,7 +305,9 @@ async function expectRowFits(page: Page, name: string) {
   const colours: string[] = [];
   for (const button of buttons) {
     await expect(button).toBeVisible();
-    expect((await button.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+    expect(
+      must((await button.boundingBox()) ?? undefined, { what: "button box" }).height,
+    ).toBeGreaterThanOrEqual(44);
     expect(await button.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
     colours.push(await button.evaluate((el) => getComputedStyle(el).color));
   }
@@ -265,8 +319,8 @@ async function expectRowFits(page: Page, name: string) {
 /** Records the text of every toast the page shows from now on, once per toast (the list re-inserts a toast's node when others move). Call again after a navigation. */
 async function recordToasts(page: Page): Promise<() => Promise<string[]>> {
   await page.evaluate(() => {
-    const w = window as unknown as { __toasts?: string[] };
-    w.__toasts = w.__toasts ?? [];
+    const win = window;
+    win.__toasts = win.__toasts ?? [];
     const seen = new Set<string | null>();
     new MutationObserver((records) => {
       for (const r of records) {
@@ -279,13 +333,13 @@ async function recordToasts(page: Page): Promise<() => Promise<string[]>> {
             const key = t.getAttribute("data-motion-key");
             if (seen.has(key)) continue;
             seen.add(key);
-            w.__toasts?.push(t.textContent?.trim() ?? "");
+            win.__toasts?.push(t.textContent?.trim() ?? "");
           }
         }
       }
     }).observe(document.body, { childList: true, subtree: true });
   });
-  return () => page.evaluate(() => (window as unknown as { __toasts?: string[] }).__toasts ?? []);
+  return () => page.evaluate(() => window.__toasts ?? []);
 }
 
 test("A accepts B as a Viewer: B sees the photo, has no Add photos button, A's Members shows B as Viewer", async ({
@@ -306,9 +360,9 @@ test("A accepts B as a Viewer: B sees the photo, has no Add photos button, A's M
     });
     server.onMessage((m) => ws.send(m));
   });
-  await createAlbum(a, album, PHOTO, 11);
+  await createAlbum(a, { name: album, file: PHOTO, colour: 11 });
   const link = await copyInviteLink(a);
-  await askToJoin(b, link, album);
+  await askToJoin(b, { link, _album: album });
 
   await expect(a.getByText(copyText("album.wants_to_join", { folderName: album }))).toBeVisible({
     timeout: 60_000,
@@ -380,14 +434,14 @@ test("A makes B a Viewer: B loses Add photos, B's photo stays on both phones; A 
   await skipIntro([a, b]);
   const album = "Kept trip";
   const kept = "hub-kept.png";
-  await createAlbum(a, album, PHOTO, 11);
+  await createAlbum(a, { name: album, file: PHOTO, colour: 11 });
   const link = await copyInviteLink(a);
   await b.goto("/settings");
   const bName = b.getByRole("textbox", { name: copyText("settings.your_name"), exact: true });
   await bName.fill(LONG_NAME);
   await b.getByRole("button", { name: copyText("friend_sheet.save"), exact: true }).click();
   await expect(bName).toHaveValue(LONG_NAME);
-  await askToJoin(b, link, album);
+  await askToJoin(b, { link, _album: album });
 
   await expect(a.getByText(copyText("album.wants_to_join", { folderName: album }))).toBeVisible({
     timeout: 60_000,
@@ -557,9 +611,9 @@ test("Back trip: A removes B while C waits on the same link; C is told the link 
   const [a, b, c] = instancePages;
   await skipIntro([a, b, c]);
   const album = `Back trip ${Date.now().toString(36)}`;
-  await createAlbum(a, album, PHOTO, 31);
+  await createAlbum(a, { name: album, file: PHOTO, colour: 31 });
   const link = await copyInviteLink(a);
-  await askToJoin(b, link, album);
+  await askToJoin(b, { link, _album: album });
   await expect(a.getByText(copyText("album.wants_to_join", { folderName: album }))).toBeVisible({
     timeout: 60_000,
   });
@@ -573,7 +627,7 @@ test("Back trip: A removes B while C waits on the same link; C is told the link 
   ).toBeVisible({
     timeout: 60_000,
   });
-  await askToJoin(c, link, album);
+  await askToJoin(c, { link, _album: album });
   await expect(a.getByText(copyText("album.wants_to_join", { folderName: album }))).toBeVisible({
     timeout: 60_000,
   });
@@ -651,7 +705,7 @@ test("Back trip: A removes B while C waits on the same link; C is told the link 
   await expect(replaced).toHaveCount(0);
   await expect(a.getByText("Works until")).toBeVisible();
 
-  await askToJoin(b, newLink, album);
+  await askToJoin(b, { link: newLink, _album: album });
   await expect(a.getByText(copyText("album.wants_to_join", { folderName: album }))).toBeVisible({
     timeout: 60_000,
   });
@@ -683,9 +737,9 @@ test("A saves B as a friend from the Members list and the name stays after a rel
   test.setTimeout(150_000);
   const [a, b] = instancePages;
   await skipIntro([a, b]);
-  await createAlbum(a, FRIEND_ALBUM, PHOTO, 11);
+  await createAlbum(a, { name: FRIEND_ALBUM, file: PHOTO, colour: 11 });
   const link = await copyInviteLink(a);
-  await askToJoin(b, link, FRIEND_ALBUM);
+  await askToJoin(b, { link, _album: FRIEND_ALBUM });
   await expect(
     a.getByText(copyText("album.wants_to_join", { folderName: FRIEND_ALBUM })),
   ).toBeVisible({ timeout: 60_000 });
@@ -752,9 +806,9 @@ test("B asks by link, A declines, B taps Ask again, A sees Declined earlier and 
   test.setTimeout(240_000);
   const [a, b] = instancePages;
   await skipIntro([a, b]);
-  await createAlbum(a, REASK_ALBUM, REASK_PHOTO, 23);
+  await createAlbum(a, { name: REASK_ALBUM, file: REASK_PHOTO, colour: 23 });
   const link = await copyInviteLink(a);
-  await askToJoin(b, link, REASK_ALBUM);
+  await askToJoin(b, { link, _album: REASK_ALBUM });
 
   await expect(
     a.getByText(copyText("album.wants_to_join", { folderName: REASK_ALBUM })),
@@ -804,10 +858,10 @@ test("B asks by link, A declines twice, B reads it and has only Close", async ({
   test.setTimeout(240_000);
   const [a, b] = instancePages;
   await skipIntro([a, b]);
-  await createAlbum(a, TWICE_ALBUM, PHOTO, 37);
+  await createAlbum(a, { name: TWICE_ALBUM, file: PHOTO, colour: 37 });
   const link = await copyInviteLink(a);
   const wantsToJoin = words("album.wants_to_join", { folderName: TWICE_ALBUM });
-  await askToJoin(b, link, TWICE_ALBUM);
+  await askToJoin(b, { link, _album: TWICE_ALBUM });
 
   await expect(a.getByRole("listitem").filter({ hasText: wantsToJoin })).toBeVisible({
     timeout: 60_000,
@@ -849,9 +903,9 @@ test("B asks by link, A turns off the links: B is told the link no longer works 
   test.setTimeout(150_000);
   const [a, b] = instancePages;
   await skipIntro([a, b]);
-  await createAlbum(a, "Off trip", PHOTO, 29);
+  await createAlbum(a, { name: "Off trip", file: PHOTO, colour: 29 });
   const link = await copyInviteLink(a);
-  await askToJoin(b, link, "Off trip");
+  await askToJoin(b, { link, _album: "Off trip" });
 
   await expect(
     a.getByText(copyText("album.wants_to_join", { folderName: "Off trip" })),
@@ -916,7 +970,7 @@ test("B asks by link, A turns off the links: B is told the link no longer works 
   const newLink = await a.evaluate(() => navigator.clipboard.readText());
   expect(newLink).toMatch(/^https:\/\/anderscan\.github\.io\/justus\/join\/#i=/);
   expect(newLink).not.toBe(link);
-  await askToJoin(b, newLink, "Off trip");
+  await askToJoin(b, { link: newLink, _album: "Off trip" });
   await expect(
     a.getByText(copyText("album.wants_to_join", { folderName: "Off trip" })),
   ).toBeVisible({ timeout: 60_000 });
@@ -943,7 +997,7 @@ test("A turns off the links before anyone asks: C is told under the box, never s
   test.setTimeout(150_000);
   const [a, , c] = instancePages;
   await skipIntro([a, c]);
-  await createAlbum(a, "Closed trip", PHOTO, 33);
+  await createAlbum(a, { name: "Closed trip", file: PHOTO, colour: 33 });
   const link = await copyInviteLink(a);
   await a.getByRole("button", { name: copyText("invite.turn_off_links_you_sent_2") }).click();
   await a.getByRole("button", { name: copyText("invite.turn_off"), exact: true }).click();
@@ -970,7 +1024,7 @@ test("B asks from the first-run screen, closes the waiting sheet, A accepts, B o
   // The third phone has no album yet; a phone with one skips the intro this test starts on.
   const [a, , b] = instancePages;
   await skipIntro([a]);
-  await createAlbum(a, ALBUM, PHOTO, 31);
+  await createAlbum(a, { name: ALBUM, file: PHOTO, colour: 31 });
   const link = await copyInviteLink(a);
 
   await b.goto("/");
@@ -1026,9 +1080,9 @@ test("B reloads while waiting, A declines, B sees the decline on Photos", async 
   test.setTimeout(150_000);
   const [a, b] = instancePages;
   await skipIntro([a, b]);
-  await createAlbum(a, RELOAD_ALBUM, RELOAD_PHOTO, 47);
+  await createAlbum(a, { name: RELOAD_ALBUM, file: RELOAD_PHOTO, colour: 47 });
   const link = await copyInviteLink(a);
-  await askToJoin(b, link, RELOAD_ALBUM);
+  await askToJoin(b, { link, _album: RELOAD_ALBUM });
   await b
     .getByRole("dialog", { name: pattern("invite.waiting_for_to_let_you_in") })
     .getByRole("button", { name: copyText("add_friend_sheet.close") })
@@ -1065,9 +1119,9 @@ test("A adds friend B to a new album without a link; B joins and sees the photo"
   test.setTimeout(240_000);
   const [a, b] = instancePages;
   await skipIntro([a, b]);
-  await createAlbum(a, FRIEND_ALBUM, PHOTO, 11);
+  await createAlbum(a, { name: FRIEND_ALBUM, file: PHOTO, colour: 11 });
   const firstLink = await copyInviteLink(a);
-  await askToJoin(b, firstLink, FRIEND_ALBUM);
+  await askToJoin(b, { link: firstLink, _album: FRIEND_ALBUM });
   await expect(
     a.getByText(copyText("album.wants_to_join", { folderName: FRIEND_ALBUM })),
   ).toBeVisible({ timeout: 60_000 });
@@ -1103,7 +1157,7 @@ test("A adds friend B to a new album without a link; B joins and sees the photo"
 
   const lisbon = "Lisbon trip";
   const lisbonPhoto = "hub-lisbon.png";
-  await createAlbum(a, lisbon, lisbonPhoto, 83);
+  await createAlbum(a, { name: lisbon, file: lisbonPhoto, colour: 83 });
   await a
     .getByRole("link", { name: /Invite & members/ })
     .first()
@@ -1178,10 +1232,10 @@ test("A accepts B and C in one tap as Viewers: both land, A's waiting list is em
   const [a, b, c] = instancePages;
   await skipIntro([a, b, c]);
   const album = "Group trip";
-  await createAlbum(a, album, PHOTO, 12);
+  await createAlbum(a, { name: album, file: PHOTO, colour: 12 });
   const link = await copyInviteLink(a);
-  await askToJoin(b, link, album);
-  await askToJoin(c, link, album);
+  await askToJoin(b, { link, _album: album });
+  await askToJoin(c, { link, _album: album });
 
   await expect(a.getByText(copyText("album.wants_to_join", { folderName: album }))).toHaveCount(2, {
     timeout: 60_000,
@@ -1199,8 +1253,8 @@ test("A accepts B and C in one tap as Viewers: both land, A's waiting list is em
     name: copyText("album.accept_all_as_viewers", { count: 2 }),
     exact: true,
   });
-  const lastCard = (await cards.last().boundingBox())!;
-  const linkBox = (await allLink.boundingBox())!;
+  const lastCard = must((await cards.last().boundingBox()) ?? undefined, { what: "last card box" });
+  const linkBox = must((await allLink.boundingBox()) ?? undefined, { what: "accept-all link box" });
   expect(linkBox.y).toBeGreaterThanOrEqual(lastCard.y + lastCard.height);
   await allLink.click();
   await expect(
@@ -1247,8 +1301,8 @@ test("A saved friend and a stranger with the friend's name ask by link: only the
   const [a, b, c] = instancePages;
   await skipIntro([a, b, c]);
   const first = "Friend first album";
-  await createAlbum(a, first, PHOTO, 21);
-  await askToJoin(b, await copyInviteLink(a), first);
+  await createAlbum(a, { name: first, file: PHOTO, colour: 21 });
+  await askToJoin(b, { link: await copyInviteLink(a), _album: first });
   await expect(a.getByText(copyText("album.wants_to_join", { folderName: first }))).toBeVisible({
     timeout: 60_000,
   });
@@ -1283,9 +1337,9 @@ test("A saved friend and a stranger with the friend's name ask by link: only the
   }
 
   const second = "Friend second album";
-  await createAlbum(a, second, "friend-second.png", 44);
+  await createAlbum(a, { name: second, file: "friend-second.png", colour: 44 });
   const link = await copyInviteLink(a);
-  await askToJoin(b, link, second);
+  await askToJoin(b, { link, _album: second });
   const row = a.locator("li", { hasText: copyText("album.wants_to_join", { folderName: second }) });
   await expect(row).toBeVisible({ timeout: 60_000 });
   await expect(row).toContainText("Sam");
@@ -1300,7 +1354,7 @@ test("A saved friend and a stranger with the friend's name ask by link: only the
   }).toPass({ timeout: 15_000 });
   await c.getByRole("button", { name: copyText("friend_sheet.save"), exact: true }).click();
   await expect(nameInput).toHaveValue("sam");
-  await askToJoin(c, link, second);
+  await askToJoin(c, { link, _album: second });
 
   const stranger = a.locator("li", {
     hasText: copyText("album.not_your_friend", { clash: "Sam" }),
@@ -1335,9 +1389,9 @@ test("A takes back the invite sent to friend B: the row goes on A and the invite
   test.setTimeout(240_000);
   const [a, b] = instancePages;
   await skipIntro([a, b]);
-  await createAlbum(a, FRIEND_ALBUM, PHOTO, 11);
+  await createAlbum(a, { name: FRIEND_ALBUM, file: PHOTO, colour: 11 });
   const firstLink = await copyInviteLink(a);
-  await askToJoin(b, firstLink, FRIEND_ALBUM);
+  await askToJoin(b, { link: firstLink, _album: FRIEND_ALBUM });
   await expect(
     a.getByText(copyText("album.wants_to_join", { folderName: FRIEND_ALBUM })),
   ).toBeVisible({ timeout: 60_000 });
@@ -1372,7 +1426,7 @@ test("A takes back the invite sent to friend B: the row goes on A and the invite
   }
 
   const porto = "Porto trip";
-  await createAlbum(a, porto, "hub-lisbon.png", 84);
+  await createAlbum(a, { name: porto, file: "hub-lisbon.png", colour: 84 });
   await a
     .getByRole("link", { name: /Invite & members/ })
     .first()
@@ -1429,9 +1483,9 @@ test("Ben's welcome: the line greets him, goes once he opens a photo, and the as
   await skipIntro([a, b]);
   const album = "Welcome trip";
   const file = "hub-welcome.png";
-  await createAlbum(a, album, file, 71);
+  await createAlbum(a, { name: album, file, colour: 71 });
   const link = await copyInviteLink(a);
-  await askToJoin(b, link, album);
+  await askToJoin(b, { link, _album: album });
   // A's request card arrives over the DHT, so it gets the file's usual long wait.
   await expect(a.getByText(copyText("album.wants_to_join", { folderName: album }))).toBeVisible({
     timeout: 60_000,
