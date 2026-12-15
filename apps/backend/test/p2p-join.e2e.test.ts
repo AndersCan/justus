@@ -81,22 +81,10 @@ describe("p2p join over a real swarm", () => {
     await admin.store.setActive(folderId);
     expect((await admin.store.addBytes("a.jpg", new Uint8Array([211, 2, 3])))[0]).toBeNull();
 
-    // Join with the invite's name; the Admin's drive has not replicated yet.
-    expect((await joiner.store.join(shareKey, "From invite"))[0]).toBeNull();
-
-    // The joiner notices the Admin's drive replicating in: name and photo.
-    await eventually(
-      () => albumIn(joiner.store, shareKey),
-      (f) => f?.name === "Test 1",
-      "the Admin's album name on the joiner",
-    );
-    const photos = await eventually(
-      () => joiner.store.list(),
-      (l) => l.length === 1,
-      "the Admin's photo on the joiner",
-    );
-    expect(photos[0].name).toBe("a.jpg");
-    expect(joiner.changes).toContain("add");
+    // Ask with the invite code; the album stays closed until the Admin answers.
+    const code = (await admin.store.folders()).folders.find((f) => f.id === folderId)!.invite.code;
+    const owner = (admin.store.debugState() as { identityDrive: string }).identityDrive;
+    expect((await joiner.store.ask({ code, owner }))[0]).toBeNull();
 
     // The Admin finds the request on the joiner's identity drive.
     const { requests } = await eventually(
@@ -108,11 +96,27 @@ describe("p2p join over a real swarm", () => {
     expect(admin.changes).toContain("request");
 
     // Approval replicates back and upgrades the joiner without a re-join.
-    expect((await admin.store.respond(folderId, requests[0].requesterKey, true))[0]).toBeNull();
+    expect(
+      (await admin.store.respond(folderId, requests[0].requesterKey, true, "member"))[0],
+    ).toBeNull();
     await eventually(
       () => albumIn(joiner.store, shareKey),
       (f) => f?.role === "member" && !f.pending,
       "the joiner's upgrade to member",
     );
+
+    // The joiner sees the Admin's album name and photo once it holds the key.
+    await eventually(
+      () => albumIn(joiner.store, shareKey),
+      (f) => f?.name === "Test 1",
+      "the Admin's album name on the joiner",
+    );
+    const photos = await eventually(
+      () => joiner.store.list(),
+      (l) => l.length === 1,
+      "the Admin's photo on the joiner",
+    );
+    expect(photos[0].name).toBe("a.jpg");
+    expect(joiner.changes).toContain("enroll");
   }, 60_000);
 });

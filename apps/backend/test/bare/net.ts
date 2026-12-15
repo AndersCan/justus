@@ -23,7 +23,13 @@ import type { PeerEvent } from "../../src/ports/peer-network.ts";
 import type { DriveWorld } from "../contracts/drive-store.contract.ts";
 import type { PeerNode, PeerWorld } from "../contracts/peer-network.contract.ts";
 import type { WiredNode, WiredWorld } from "../contracts/wired.contract.ts";
-import { eventually, type Net, type Peer, PhotoChanged } from "../p2p-scenarios.ts";
+import {
+  albumKeyIn,
+  eventually,
+  type Net,
+  type Peer,
+  type PhotoChanged,
+} from "../p2p-scenarios.ts";
 import { createP2pLog, type P2pEvent } from "../../src/p2p-log.ts";
 
 /** Stand-in for the loopback server: the store only mounts routes on it. */
@@ -101,6 +107,8 @@ export async function bareNet(root: string): Promise<Net> {
     const p: Peer = {
       name,
       storageDir: dir,
+      albumKeyOf: (driveKey) =>
+        albumKeyIn(fs.readFileSync(path.join(dir, "justus.json")).toString(), { driveKey }),
       store,
       drives,
       changes,

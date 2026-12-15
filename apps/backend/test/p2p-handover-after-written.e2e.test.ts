@@ -96,7 +96,9 @@ describe("after the handover is written", () => {
     );
     await ada.stop();
 
-    const onCy = await ok(cy.drives.open(shareKey, { timeoutMs: 10_000 }));
+    const onCy = await ok(
+      cy.drives.open(shareKey, { timeoutMs: 10_000, albumKey: cy.albumKeyOf(shareKey) }),
+    );
     const paths = await listed(onCy, lateErr ? 6 : 7);
     for (const path of paths) {
       expect(await onCy.download(path, { timeoutMs: 8_000 })).toBe("here");
@@ -104,7 +106,9 @@ describe("after the handover is written", () => {
 
     await ben.stop();
     const again = await net.peer("Ben", ben.storageDir);
-    const onBen = await ok(again.drives.open(shareKey, { timeoutMs: 10_000 }));
+    const onBen = await ok(
+      again.drives.open(shareKey, { timeoutMs: 10_000, albumKey: again.albumKeyOf(shareKey) }),
+    );
     for (const path of paths) {
       expect(await onBen.download(path, { timeoutMs: 5_000 })).toBe("here");
     }

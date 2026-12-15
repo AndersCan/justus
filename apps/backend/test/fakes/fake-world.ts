@@ -82,6 +82,12 @@ export type FakeHub = {
   writerAlbumKeys: Map<string, string | undefined>;
 };
 
+/** The album key the drive's owner opened it with, so a test can open an album drive the way the phone does. */
+export function albumKeyFor(hub: FakeHub, driveKey: string): Uint8Array | undefined {
+  const hex = hub.writerAlbumKeys.get(driveKey);
+  return hex === undefined ? undefined : Buffer.from(hex, "hex");
+}
+
 /** The X-Wing pair for a fake node, from a seed derived from its id. Same id, same pair. */
 function xwingPairOf(nodeId: string): OpenResult<XwingKeyPair> {
   const seed = createHash("sha256").update(`xwing:${nodeId}`).digest();

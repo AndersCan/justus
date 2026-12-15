@@ -145,7 +145,7 @@ export function peerPhone(
   return { network, events, meet: (topic) => network.join(topic, { server: false }) };
 }
 
-/** Makes `joiner` a Member of the Admin's album the way the app does: the
+/** Makes `joiner` a Member of the Admin's album by the share key alone (plain albums only): the
  * joiner asks with its drive for that album (a pending reader), the Admin
  * approves that key, and joining again picks up the approval. Returns the
  * joiner's member key (its drive key in that album). */
@@ -163,4 +163,51 @@ export async function joinAsMember(
   const joined = await joiner.join(shareKey);
   if (joined[0]) throw joined[0];
   return pending.driveKey;
+}
+
+/** Makes `joiner` a Member of the Admin's album the way the app does now: the
+ * joiner asks with the Admin's invite code and identity, the Admin accepts
+ * that ask as a Member (which seals the album key to the joiner), and the
+ * joiner's folder then opens with that key. Returns the joiner's member key
+ * (its drive key in that album), which the Admin lists as a member. */
+export async function joinThroughAsk(
+  admin: PhotoStore,
+  folderId: string,
+  joiner: PhotoStore,
+  shareKey: string,
+): Promise<string> {
+  const code = (await admin.folders()).folders.find((f) => f.id === folderId)!.invite.code;
+  const owner = (admin.debugState() as { identityDrive: string }).identityDrive;
+  const asked = await joiner.ask({ code, owner });
+  if (asked[0]) throw asked[0];
+
+  const joinerIdentity = joiner.identity();
+  let requesterKey = "";
+  await until(async () => {
+    const { requests } = await admin.requests();
+    const mine = requests.find((r) => r.requesterIdentity === joinerIdentity);
+    requesterKey = mine?.requesterKey ?? "";
+    return requesterKey !== "";
+  }, "the Admin to see the join request");
+  const approved = await admin.respond(folderId, requesterKey, true, "member");
+  if (approved[0]) throw approved[0];
+
+  let driveKey = "";
+  await until(async () => {
+    const folder = (await joiner.folders()).folders.find(
+      (f) => f.shareKey === shareKey && f.role === "member",
+    );
+    driveKey = folder?.driveKey ?? "";
+    return driveKey !== "";
+  }, "the joiner to open the album as a member");
+  return driveKey;
+}
+
+/** Polls every 20 ms for up to 10 s; throws naming `what` if it never holds. */
+async function until(check: () => Promise<boolean>, what: string): Promise<void> {
+  const deadline = Date.now() + 10_000;
+  while (!(await check())) {
+    if (Date.now() >= deadline) throw new Error(`Timed out waiting for ${what}`);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+  }
 }

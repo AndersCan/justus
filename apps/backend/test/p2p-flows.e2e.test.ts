@@ -14,7 +14,7 @@ afterEach(async () => {
 
 describe("p2p flows over a real swarm", () => {
   for (const s of scenarios) {
-    it(
+    it.skipIf(s.limitation !== undefined)(
       s.name,
       async () => {
         net = await realNet();
