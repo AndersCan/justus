@@ -5286,11 +5286,13 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
           }
         }
       }
+      /** The Admin's `/members.json` may sit only on phones that are offline, so a read that never settles must not hold up start-up: keep the saved role. */
+      const blocked = isCreator || record.moved || record.notice?.kind === "removed";
+      const registry = blocked ? undefined : await withTimeout(readRegistryIn(fd), 5_000);
+      if (!blocked && registry === undefined) log("registry.slow", { folder: short(record.id) });
       const enrolled =
-        !isCreator &&
-        !record.moved &&
-        record.notice?.kind !== "removed" &&
-        isEnrolled(await readRegistryIn(fd), selfKey);
+        !blocked &&
+        (registry === undefined ? record.role === "member" : isEnrolled(registry, selfKey));
       const role: Role = isCreator ? "creator" : enrolled ? "member" : "reader";
       // A folder whose request was approved since we last ran is now a member —
       // clear the pending badge. Pending only applies to requested, un-enrolled
@@ -5359,7 +5361,8 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
           log("error", { where: "fillMissingColors", folder: short(record.id), err: errText(e) }),
         );
       }
-      await refreshMembersFor(rt);
+      // The first member refresh may wait on list bytes no phone online has; start-up goes on and the refresh finishes when they arrive (a drive change refreshes again).
+      await withTimeout(refreshMembersFor(rt), 10_000);
       watchDrive(fd, record.id, fd.key, isCreator ? "enroll" : "add");
     }
     // An album this phone deleted is still offered to members who were away.
