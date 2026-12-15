@@ -9,9 +9,9 @@ import {
   rotateKeyring,
   writeFolderKeyring,
   writeKeyEntry,
-} from "../../src/albums/keyring.ts";
-import { type AlbumKey, parseFolderKeyring } from "../../src/membership/records.ts";
-import type { Drive, DriveStore, OpenResult } from "../../src/ports/drive-store.ts";
+} from "./keyring.ts";
+import { type AlbumKey, parseFolderKeyring } from "../membership/records.ts";
+import type { Drive, DriveStore, OpenResult } from "../ports/drive-store.ts";
 import {
   addFakeNode,
   createFakeDriveStore,
@@ -19,7 +19,7 @@ import {
   type FakeHub,
   type FakeNode,
   setFakeNodeConnected,
-} from "../fakes/fake-world.ts";
+} from "../../test/fakes/fake-world.ts";
 
 type Phone = { node: FakeNode; drives: DriveStore };
 
