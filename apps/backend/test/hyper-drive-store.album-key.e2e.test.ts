@@ -1,3 +1,4 @@
+import * as sodium from "sodium-native";
 import { createHyperDriveStore, type HyperDriveStore } from "../src/adapters/hyper-drive-store.ts";
 import { trackTmpPath } from "./tmp-dirs.ts";
 import Corestore from "corestore";
@@ -177,5 +178,30 @@ describe("album key on the drive store", () => {
       albumKey: new Uint8Array(16),
     });
     expect(shortKeyErr).toBeInstanceOf(Error);
+  });
+});
+
+describe("new album key", () => {
+  it("newAlbumKey gives a 64-hex key and an id derived from it, and a fresh key each call", async () => {
+    const store: HyperDriveStore = createHyperDriveStore(makeDir("album-new-key-"));
+    closers.push(() => store.close());
+    await store.ready();
+
+    const [errA, first] = store.newAlbumKey();
+    if (errA) throw errA;
+    const [errB, second] = store.newAlbumKey();
+    if (errB) throw errB;
+
+    expect(first.key).toMatch(/^[0-9a-f]{64}$/);
+    expect(first.id).toMatch(/^[0-9a-f]{16}$/);
+    expect(second.key).not.toBe(first.key);
+
+    const keyBytes = Buffer.from(first.key, "hex");
+    const digest = Buffer.alloc(32);
+    sodium.crypto_generichash(
+      digest,
+      Buffer.concat([Buffer.from("justus-albumkey-id/v1"), keyBytes]),
+    );
+    expect(first.id).toBe(digest.subarray(0, 8).toString("hex"));
   });
 });

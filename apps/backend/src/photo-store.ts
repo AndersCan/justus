@@ -336,6 +336,8 @@ type GoneRecord = {
   admin?: string;
   /** Which Admin list the leaver was on; absent means `/members.json`. */
   listedIn?: "viewers";
+  /** The album's keys, newest first, so its drives reopen with them. */
+  albumKeys?: AlbumKey[];
   adminName?: string;
   /** `deletedByAdmin`: this phone keeps the Admin's album drive with only the delete note and serves it until `at` + PASS_ON_DELETE_MS. */
   passOn?: true;
@@ -1405,11 +1407,13 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
         (typeof g.admin !== "string" || !isHexKey(g.admin))
       )
         continue;
+      const albumKeys = parseAlbumKeys(g.albumKeys);
       out.push({
         id: g.id,
         name: peerName(g.name, DEFAULT_ASK_ALBUM),
         shareKey: g.shareKey,
         kind: g.kind,
+        ...(albumKeys.length > 0 ? { albumKeys } : {}),
         ...(typeof g.selfNs === "string" ? { selfNs: g.selfNs } : {}),
         ...(typeof g.admin === "string" ? { admin: g.admin } : {}),
         ...(g.listedIn === "viewers" ? { listedIn: "viewers" as const } : {}),
@@ -1950,6 +1954,12 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     }
     const newest = record.albumKeys?.[0];
     return newest ? Buffer.from(newest.key, "hex") : undefined;
+  }
+
+  /** The key a gone album's drives open with: its newest key, undefined for a plain album. */
+  function goneAlbumKey(gone: GoneRecord): Uint8Array | undefined {
+    const first = gone.albumKeys?.[0];
+    return first ? Buffer.from(first.key, "hex") : undefined;
   }
 
   /** True when the phone can open an earlier drive: it is unencrypted (no keyId) or the phone holds its album key. */
@@ -2549,7 +2559,10 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
   async function clearFormerSelf(rt: FolderRuntime): Promise<void> {
     for (const key of rt.record.formerSelf ?? []) {
       if (key === selfKeyOf(rt)) continue;
-      const [openErr, old] = await deps.drives.open(key, { timeoutMs: 2_000 });
+      const [openErr, old] = await deps.drives.open(key, {
+        timeoutMs: 2_000,
+        albumKey: driveAlbumKey(rt.record, key),
+      });
       if (openErr || !old) {
         log("error", { where: "move.clear", folder: short(rt.record.id), drive: short(key) });
         continue;
@@ -3096,7 +3109,10 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     const keep = new Set(earlier.map((e) => e.key));
     let allCleared = true;
     for (const key of candidates.filter((k) => !keep.has(k))) {
-      const [openErr, drive] = await deps.drives.open(key, { timeoutMs: 2_000 });
+      const [openErr, drive] = await deps.drives.open(key, {
+        timeoutMs: 2_000,
+        albumKey: driveAlbumKey(record, key),
+      });
       if (openErr) {
         allCleared = false;
         continue;
@@ -3158,6 +3174,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
         name: rt.record.name,
         shareKey: rt.record.shareKey,
         kind,
+        ...(rt.record.albumKeys?.length ? { albumKeys: rt.record.albumKeys } : {}),
         ...(adminName === undefined ? {} : { adminName }),
         ...(selfNs === undefined ? {} : { selfNs }),
         ...(listedIn === undefined ? {} : { listedIn }),
@@ -5266,12 +5283,16 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
         : (record.pastKeys ?? []);
       const adminCopies: Drive[] = [];
       for (const key of handedDrive ? [] : (record.earlierAdmins ?? [])) {
-        const [copyErr, copy] = await deps.drives.open(key, { timeoutMs: 2_000 });
+        const [copyErr, copy] = await deps.drives.open(key, {
+          timeoutMs: 2_000,
+          albumKey: driveAlbumKey(record, key),
+        });
         if (!copyErr) adminCopies.push(copy);
       }
       for (const past of isCreator ? pastOf : []) {
         const [pastErr, pastDrive] = await deps.drives.open(past, {
           timeoutMs: deps.driveOpenTimeoutMs ?? 45_000,
+          albumKey: driveAlbumKey(record, past),
         });
         if (pastErr) {
           log("error", { where: "admin.past", err: pastErr.message });
@@ -5374,6 +5395,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
           if (keep) {
             const [openErr, fd] = await deps.drives.open(gone.shareKey, {
               timeoutMs: deps.driveOpenTimeoutMs ?? 45_000,
+              albumKey: goneAlbumKey(gone),
             });
             const [keepErr] = openErr ? [openErr] : await fd.keepOnly(DRIVE_PATH_DELETED);
             keep = !keepErr;
@@ -5398,8 +5420,14 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       }
       if (gone.kind === "waitingForAdminToSeeYouLeft") {
         try {
-          const self = await openSelfDrive(gone.shareKey, { selfNs: gone.selfNs });
-          const album = await openDriveWithTopic(gone.shareKey, { server: false });
+          const self = await openSelfDrive(gone.shareKey, {
+            selfNs: gone.selfNs,
+            albumKey: goneAlbumKey(gone),
+          });
+          const album = await openDriveWithTopic(gone.shareKey, {
+            server: false,
+            albumKey: goneAlbumKey(gone),
+          });
           const actor = albumLifecycleMachine.create({
             port: {
               adminListsYou: async () => true,
@@ -5433,6 +5461,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
         } else {
           const [openErr, opened] = await deps.drives.open(gone.shareKey, {
             timeoutMs: deps.driveOpenTimeoutMs ?? 45_000,
+            albumKey: goneAlbumKey(gone),
           });
           if (openErr) throw openErr;
           fd = opened;
@@ -5480,9 +5509,12 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     const folderId = newId(deps.crypto);
     // The album gets a namespace of its own: without one, `openOwn()` is the
     // device's own identity drive.
+    const [keyErr, albumKey] = deps.drives.newAlbumKey();
+    if (keyErr) throw new Error(`album key: ${keyErr.message}`);
     const [createErr, newDrive] = await createAlbumDrive(deps.drives, {
       id: folderId,
       name,
+      albumKey,
       device: (driveKey) => deviceJson(state.name, driveKey),
     });
     if (createErr) throw new Error(createErr.message);
@@ -5494,6 +5526,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
         role: "creator",
         shareKey: newDrive.key,
         driveKey: newDrive.key,
+        albumKeys: [albumKey],
         createdAt: Date.now(),
         invite: { code: newInviteCode() },
       },
@@ -5522,6 +5555,8 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     rediscover(topicOf(newDrive), newDrive);
     serveInvite(rt.record.invite!.code);
     watchDrive(newDrive, folderId, newDrive.key, "enroll");
+    // The album's /folder.json names this phone's keyring, which members read their key from.
+    await publishOwnKeyring(rt.record, newDrive);
     if (deps.seedOnEmpty) await seedSamplePhotos(newDrive);
     return rt;
   }
@@ -6734,7 +6769,11 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       );
       const [takeErr, taken] = await takeAdminRecords(rt.folderDrive, rt.selfDrive, {
         self: selfKeyOf(rt),
-        leaving: { key: rt.folderDrive.key, name: message.admin.fromName },
+        leaving: {
+          key: rt.folderDrive.key,
+          name: message.admin.fromName,
+          ...(rt.record.albumKeys?.[0] ? { keyId: rt.record.albumKeys[0].id } : {}),
+        },
         hash: hashText,
       });
       if (takeErr) return log("error", { where: "handover.take", err: takeErr.message });
@@ -6770,7 +6809,11 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       });
       const own = await listsDigest(rt.folderDrive, hashText, {
         without: handover.to.key,
-        leaving: { key: rt.folderDrive.key, name: admin?.fromName ?? state.name },
+        leaving: {
+          key: rt.folderDrive.key,
+          name: admin?.fromName ?? state.name,
+          ...(rt.record.albumKeys?.[0] ? { keyId: rt.record.albumKeys[0].id } : {}),
+        },
       });
       const copy = rt.memberDrives.get(handover.to.key);
       const reached = copy !== undefined && (await listsReach(copy, message.digest));
@@ -7049,6 +7092,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
         device: (driveKey) => deviceJson(state.name, driveKey),
         inviteCode: newInviteCode(),
         earlierAdmins: copiedAdmins.map((drive) => ({ drive })),
+        albumKey: record.albumKeys?.[0],
       },
     );
     if (moveErr) {
@@ -7057,6 +7101,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     }
     const [openErr, fresh] = await deps.drives.open(moved.shareKey, {
       timeoutMs: deps.driveOpenTimeoutMs ?? 45_000,
+      albumKey: albumKeyOf(record),
     });
     if (openErr) return openErr.message;
     const oldInvite = record.invite?.code;
@@ -7117,12 +7162,14 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     rt.selfDrive = fresh;
     rt.viewers = {};
     saveState();
+    // The moved album's /folder.json names the keyring too.
+    if (record.albumKeys?.length) await publishOwnKeyring(record, fresh);
     void clearOldDrive(oldDrive, { folderId: record.id, why: "moved", copiedTo: fresh });
     for (const [i, past] of copiedAdmins.entries()) {
       const copyKey = moved.earlierAdmins[i];
       if (copyKey === undefined || copyKey === past.key) continue;
       void deps.drives
-        .open(copyKey, { timeoutMs: 2_000 })
+        .open(copyKey, { timeoutMs: 2_000, albumKey: albumKeyOf(record) })
         .then(([openErr, copy]) => {
           if (openErr) return;
           return clearOldDrive(past, { folderId: record.id, why: "moved", copiedTo: copy });
@@ -7419,7 +7466,8 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     following.add(code);
     try {
       log("move.start", { folder: short(rt.record.id), code: short(code), phase: "follow" });
-      const ask = await openSelfDriveIn(`ask/${code}`);
+      // The album keeps its key across a move for now, so the ask drive opens with it.
+      const ask = await openSelfDriveIn(`ask/${code}`, { albumKey: albumKeyOf(rt.record) });
       if (move.role === "member" && rt.record.role === "member") {
         const removed = await readRemovedIn(rt.folderDrive);
         const selfKey = selfKeyOf(rt);

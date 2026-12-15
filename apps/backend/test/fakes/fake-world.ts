@@ -610,6 +610,15 @@ export function createFakeDriveStore(deps: FakeDriveStoreDeps): DriveStore {
         err ? [err, null] : [null, Buffer.from(pair.publicKey).toString("hex")],
       );
     },
+    newAlbumKey(): OpenResult<{ id: string; key: string }> {
+      const key = randomBytes(32).toString("hex");
+      const id = createHash("sha256")
+        .update("justus-albumkey-id/v1")
+        .update(Buffer.from(key, "hex"))
+        .digest("hex")
+        .slice(0, 16);
+      return [null, { key, id }];
+    },
     xwingSealFor(publicKey: string, sealOptions: FakeXwingSealForOptions): OpenResult<string> {
       if (!/^[0-9a-f]{2432}$/i.test(publicKey)) {
         return [new Error("x-wing key is not 2432 hex"), null];

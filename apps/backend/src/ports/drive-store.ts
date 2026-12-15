@@ -129,6 +129,8 @@ export type DriveStore = {
     key: string,
     options: { timeoutMs: number; albumKey?: Uint8Array },
   ): Promise<OpenResult<Drive>>;
+  /** A fresh random 32-byte album key (`key`, 64 lowercase hex) and its id (`id`, 16 lowercase hex: the first 8 bytes of unkeyed BLAKE2b-256 over the bytes of "justus-albumkey-id/v1" followed by the key). Never throws. */
+  newAlbumKey(): OpenResult<{ id: string; key: string }>;
   /**
    * A read-only copy of the drive with this key as it was at `version`. Its `put`, `del` and
    * `clear` throw. Waits up to `timeoutMs` for the copy to reach that version; an error value when

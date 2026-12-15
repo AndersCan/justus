@@ -21,7 +21,7 @@ import { createPhotoStore } from "../src/photo-store.ts";
 import { createP2pLog } from "../src/p2p-log.ts";
 import type { PeerNetwork } from "../src/ports/peer-network.ts";
 import { createFakeHub } from "./fakes/fake-world.ts";
-import { fakeStoreDeps } from "./fakes/fake-store-deps.ts";
+import { fakeStoreDeps, joinThroughAsk } from "./fakes/fake-store-deps.ts";
 
 type Debug = { joins: { extraJoins: number }[] };
 
@@ -32,20 +32,17 @@ function activeJoins(network: PeerNetwork): number {
 }
 
 /** All stores share ONE hub (so a drive opened by key resolves across stores,
- * modelling p2p replication). Only the reader uses the real adapter, on its
- * own testnet, so it meets no one; the creators keep the fake network. */
+ * modelling p2p replication). Every phone uses the real adapter on one testnet,
+ * so an ask from the Reader reaches the creators over the swarm. */
 function buildDevices(names: string[], bootstrap: string[]) {
   const hub = createFakeHub();
   const devices = names.map((name) => {
-    const isReader = name === "Reader";
-    const network = isReader
-      ? createHyperPeerNetwork({
-          bootstrap,
-          replicate: () => {},
-          log: createP2pLog(() => {}),
-        })
-      : undefined;
-    const deps = fakeStoreDeps({ hub, deviceName: name, ...(network ? { network } : {}) });
+    const network = createHyperPeerNetwork({
+      bootstrap,
+      replicate: () => {},
+      log: createP2pLog(() => {}),
+    });
+    const deps = fakeStoreDeps({ hub, deviceName: name, network });
     const store = createPhotoStore(deps);
     return { store, deps, network: deps.network };
   });
@@ -75,32 +72,28 @@ describe("#95 swarm joins must not leak", () => {
     // ownDrive is joined once at setup; a fresh install has no albums.
     expect(activeJoins(reader.network)).toBe(1);
 
-    const f1 = (await c1.store.createFolder("F1"))[1]!.folder.shareKey;
-    const f2 = (await c2.store.createFolder("F2"))[1]!.folder.shareKey;
-    const f3 = (await c3.store.createFolder("F3"))[1]!.folder.shareKey;
+    const f1 = (await c1.store.createFolder("F1"))[1]!.folder;
+    const f2 = (await c2.store.createFolder("F2"))[1]!.folder;
+    const f3 = (await c3.store.createFolder("F3"))[1]!.folder;
 
-    // Joining a folder opens that folder's drive as a client and serves this
-    // device's own drive in it (2 joins). The reader then serves its request
-    // on the folder topic: that upgrades the client-only join to announcing,
-    // which Hyperswarm takes as one more session (#200: deduping it away
-    // silently dropped the announce).
-    const r1 = await reader.store.join(f1);
-    expect(r1[0]).toBeNull();
-    expect(activeJoins(reader.network)).toBe(4); // + F1 + own drive in F1 + F1 serve
+    // Albums are encrypted, so the Reader joins through an ask the Admin
+    // accepts; the share key alone no longer opens them. Each accepted ask
+    // adds four joins (the ask drive, the album drive, this device's drive in
+    // it and the album keyring), and close() leaves them all.
+    await joinThroughAsk(c1.store, f1.id, reader.store, f1.shareKey);
+    expect(activeJoins(reader.network)).toBe(5);
 
-    const r2 = await reader.store.join(f2);
-    expect(r2[0]).toBeNull();
-    expect(activeJoins(reader.network)).toBe(7); // + F2 trio
+    await joinThroughAsk(c2.store, f2.id, reader.store, f2.shareKey);
+    expect(activeJoins(reader.network)).toBe(9);
 
-    const r3 = await reader.store.join(f3);
-    expect(r3[0]).toBeNull();
-    expect(activeJoins(reader.network)).toBe(10); // + F3 trio
+    await joinThroughAsk(c3.store, f3.id, reader.store, f3.shareKey);
+    expect(activeJoins(reader.network)).toBe(13);
 
     // Re-joining an already-held folder (#47) re-files the request but must
     // not add a join: the topic already serves.
-    const r1again = await reader.store.join(f1);
+    const r1again = await reader.store.join(f1.shareKey);
     expect(r1again[0]).toBeNull();
-    expect(activeJoins(reader.network)).toBe(10);
+    expect(activeJoins(reader.network)).toBe(13);
 
     // close() must release every join, including the identity join.
     await reader.store.close();

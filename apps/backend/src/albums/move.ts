@@ -50,15 +50,18 @@ export async function moveAlbum(
     inviteCode: string;
     /** Drives of the Admins before this phone, whose photos move to a drive of their own. */
     earlierAdmins?: { drive: Drive }[];
+    /** The album's current key; absent for a plain album. */
+    albumKey?: { id: string; key: string };
   },
 ): Promise<AlbumResult<MovedAlbum>> {
   const { drives, log } = ports;
-  const { record, oldDrive, remaining, removedKey, device, inviteCode } = options;
+  const { record, oldDrive, remaining, removedKey, device, inviteCode, albumKey } = options;
   const pastAdmins = options.earlierAdmins ?? [];
   const moves = (record.moves ?? 0) + 1;
+  const openKey = albumKey ? { albumKey: Buffer.from(albumKey.key, "hex") } : {};
   let fresh: Drive | null = null;
   try {
-    const target = await drives.openOwn(`folder/${record.id}/m${moves}`);
+    const target = await drives.openOwn(`folder/${record.id}/m${moves}`, openKey);
     fresh = target;
     await copyAlbumEntries(oldDrive, target);
     await copyHeld(oldDrive, target);
@@ -74,7 +77,7 @@ export async function moveAlbum(
           .filter((k) => k.startsWith(prefix))
           .map((k) => k.slice(prefix.length)),
       );
-      const copy = await drives.openOwn(`folder/${record.id}/m${moves}/a${i}`);
+      const copy = await drives.openOwn(`folder/${record.id}/m${moves}/a${i}`, openKey);
       try {
         const [copyErr] = await copyEarlierAdmin(past.drive, copy, removedIds);
         if (copyErr) {
@@ -89,16 +92,20 @@ export async function moveAlbum(
     }
 
     const sources = new Map<string, EarlierEntry>();
+    // Members and Viewers were opened with the current album key, and so was every copy.
+    const currentKeyId = albumKey ? { keyId: albumKey.id } : {};
     for (const e of record.earlier ?? []) {
-      const key = copies.get(e.key) ?? e.key;
-      sources.set(key, { key, name: e.name });
+      const copied = copies.get(e.key);
+      const keyId =
+        copied !== undefined ? currentKeyId : e.keyId === undefined ? {} : { keyId: e.keyId };
+      sources.set(copied ?? e.key, { key: copied ?? e.key, name: e.name, ...keyId });
     }
     for (const m of Object.values(remaining.members)) {
-      sources.set(m.key, { key: m.key, name: m.name });
+      sources.set(m.key, { key: m.key, name: m.name, ...currentKeyId });
     }
     for (const v of Object.values(remaining.viewers)) {
       if (v.keptVersion === undefined) continue;
-      sources.set(v.key, { key: v.key, name: v.name, keptVersion: v.keptVersion });
+      sources.set(v.key, { key: v.key, name: v.name, keptVersion: v.keptVersion, ...currentKeyId });
     }
     for (const gone of [removedKey, oldDrive.key, target.key]) sources.delete(gone);
     const earlier = [...sources.values()].slice(0, MAX_EARLIER);
@@ -111,7 +118,13 @@ export async function moveAlbum(
     await target.put("/device.json", await device(target.key));
     await target.put(
       "/folder.json",
-      Buffer.from(JSON.stringify({ version: 1, name: record.name })),
+      Buffer.from(
+        JSON.stringify({
+          version: 1,
+          name: record.name,
+          ...(albumKey ? { keyId: albumKey.id } : {}),
+        }),
+      ),
     );
     await target.put("/removed.json", Buffer.from(JSON.stringify({ version: 1, removed })));
     await target.put("/viewers.json", Buffer.from(JSON.stringify({ version: 1, viewers: {} })));
