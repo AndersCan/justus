@@ -2,18 +2,32 @@
  * Three phones: Ada makes two links and hands her album to Ben. His rows name her, and his card for
  * Cy's ask names the link as its row does; he ends it there.
  */
-// @ts-nocheck: this spec is not yet type-checked against the typed hub fixtures
-import { askToJoin, copyInviteLink, createAlbum, setName, skipIntro, words } from "./steps";
+import type { Page } from "@playwright/test";
+import { askToJoin, copyInviteLink, createAlbum, setName, skipIntro, words } from "./steps.ts";
 import { expect, test } from "../hub/fixtures.ts";
 import { copyText } from "../copy.js";
 
 const NAMES = ["Ada", "Ben", "Cy"];
 
-async function openInvite(page, album) {
+interface OpenInviteOptions {
+  album: string;
+}
+
+async function openInvite(page: Page, options: OpenInviteOptions) {
   await page.goto("/sharing");
   await page
-    .getByRole("link", { name: copyText("albums.invite_members_of", { name: album }) })
+    .getByRole("link", { name: copyText("albums.invite_members_of", { name: options.album }) })
     .click();
+}
+
+/** The folder list of a hub /__state body; throws when the body has none. */
+function foldersOf(state: unknown): { id: unknown }[] {
+  const folders: unknown =
+    typeof state === "object" && state !== null && "folders" in state ? state.folders : undefined;
+  if (!Array.isArray(folders)) {
+    throw new Error("hub /__state has no folders list");
+  }
+  return folders;
 }
 
 test("Ada's links after a handover: Ben reads who made each, his card names Cy's link as its row does, and he ends it", async ({
@@ -51,7 +65,7 @@ test("Ada's links after a handover: Ben reads who made each, his card names Cy's
     await expect(b).toHaveURL(/\/albums\/[^/]+$/, { timeout: 60_000 });
 
     // Ada hands the album to Ben and leaves.
-    await openInvite(a, album);
+    await openInvite(a, { album });
     await expect(
       a
         .locator("li[data-member-key]")
@@ -67,21 +81,22 @@ test("Ada's links after a handover: Ben reads who made each, his card names Cy's
         async () => {
           const stateUrl = new URL("/__state", instances[0].url).href;
           const response = await a.context().request.get(stateUrl);
-          return (await response.json()).folders.some((f) => f.id === id);
+          const state: unknown = await response.json();
+          return foldersOf(state).some((f) => f.id === id);
         },
         { message: "the album leaves Ada's phone", timeout: 90_000, intervals: [200] },
       )
       .toBe(false);
 
     // Ben sees the live invite links heading, each row naming Ada and the kind of link.
-    await openInvite(b, album);
+    await openInvite(b, { album });
     await expect(
       b.getByRole("heading", { name: words("invite.live_invite_links"), exact: true }),
     ).toBeVisible({ timeout: 60_000 });
     const rows = b.locator("[data-link-row]");
     await expect(rows).toHaveCount(2, { timeout: 20_000 });
     // The row's first line, less the time it was made.
-    function adas(kindId) {
+    function adas(kindId: string) {
       const kind = words(kindId);
       return words("invite.link_made_by", { kind, by: "Ada", made: "" });
     }

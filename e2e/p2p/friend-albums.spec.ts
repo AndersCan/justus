@@ -1,5 +1,4 @@
 /** Ada reads in Ben's friend sheet (Settings > Friends) that they share Summer, adds him to Winter from there, and Ben's Sharing tab shows the invite: `pnpm test:e2e-p2p -g "friend's sheet lists"`. */
-// @ts-nocheck: this spec is not yet type-checked against the typed hub fixtures
 import {
   askToJoin,
   copyInviteLink,
@@ -8,7 +7,7 @@ import {
   setName,
   skipIntro,
   words,
-} from "./steps";
+} from "./steps.ts";
 import { expect, test } from "../hub/fixtures.ts";
 
 test("A friend's sheet lists the albums you share and adds them to another", async ({
@@ -60,7 +59,7 @@ test("A friend's sheet lists the albums you share and adds them to another", asy
   await expect(
     sheet.locator("[data-friend-shared]").getByText(summer, { exact: true }),
   ).toBeVisible();
-  function add(albumName) {
+  function add(albumName: string) {
     const name = words("friend_sheet.add_to_album_label", { name: ben, albumName });
     return sheet.getByRole("button", { name, exact: true });
   }
@@ -79,10 +78,8 @@ test("A friend's sheet lists the albums you share and adds them to another", asy
     .click();
   await expect(
     a.getByText(words("add_friend_sheet.asked_to_join_as_collaborators", { names: ben })),
-  ).toBeVisible({
-    timeout: 60_000,
-    message: "Ada's ask reaches Ben's phone",
-  });
+    "Ada's ask reaches Ben's phone",
+  ).toBeVisible({ timeout: 60_000 });
 
   await b.goto("/sharing");
   await expect(

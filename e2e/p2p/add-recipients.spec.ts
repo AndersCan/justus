@@ -3,13 +3,13 @@
  * say only her phone has them; after Ben joins one, that row says its photos go to 1 phone.
  * Run: pnpm test:e2e-p2p e2e/p2p/add-recipients.spec.ts
  */
-// @ts-nocheck: this spec is not yet type-checked against the typed hub fixtures
-import { askToJoin, copyInviteLink, createAlbum, skipIntro, words } from "./steps";
+import type { Page } from "@playwright/test";
+import { askToJoin, copyInviteLink, createAlbum, skipIntro, words } from "./steps.ts";
 import { expect, test } from "../hub/fixtures.ts";
 import { pngOf, runColour } from "../add-photos.js";
 
 /** Ada picks a photo on Photos and gets the album sheet; returns the sheet and a row by album name. */
-async function openSheet(a) {
+async function openSheet(a: Page) {
   await a.goto("/");
   const [chooser] = await Promise.all([
     a.waitForEvent("filechooser"),
@@ -23,7 +23,7 @@ async function openSheet(a) {
   const sheet = a.getByRole("dialog", {
     name: words("share_to_album.add_photos_to", { count: 1 }),
   });
-  function row(name) {
+  function row(name: string) {
     return sheet.getByRole("button", {
       name: words("share_to_album.add_photos_to_album", { count: 1, name }),
     });

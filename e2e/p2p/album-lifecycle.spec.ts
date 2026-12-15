@@ -5,10 +5,10 @@
  *
  *   pnpm test:e2e-p2p -g "B archives"
  */
-// @ts-nocheck: this spec is not yet type-checked against the typed hub fixtures
+import type { Page } from "@playwright/test";
 import { copyText } from "../copy.js";
 import { expect, test } from "../hub/fixtures.ts";
-import { askToJoin, copyInviteLink, createAlbum, skipIntro, words } from "./steps";
+import { askToJoin, copyInviteLink, createAlbum, skipIntro, words } from "./steps.ts";
 
 const ALBUM = "Hytta";
 const PHOTO = "lifecycle.png";
@@ -19,10 +19,14 @@ const PHOTO = "lifecycle.png";
  * and the joiner times out. On failure the fixture attaches each instance's
  * /__state and /__logs.
  */
-async function openAlbumPage(page, name) {
+interface OpenAlbumPageOptions {
+  name: string;
+}
+
+async function openAlbumPage(page: Page, options: OpenAlbumPageOptions) {
   await page.goto("/sharing");
   await page
-    .getByRole("link", { name: copyText("albums.invite_members_of", { name: name }) })
+    .getByRole("link", { name: copyText("albums.invite_members_of", { name: options.name }) })
     .click();
 }
 
@@ -43,7 +47,7 @@ test("B archives and restores A's album without A noticing; A deletes it and it 
     .click();
   await expect(b).toHaveURL(/\/albums\/[^/]+$/, { timeout: 60_000 });
 
-  await openAlbumPage(b, ALBUM);
+  await openAlbumPage(b, { name: ALBUM });
   // B's phone is still catching up after joining; a tap that lands while the
   // album list reloads is ignored, so open the menu and tap again until it sticks.
   await expect(async () => {
@@ -52,7 +56,7 @@ test("B archives and restores A's album without A noticing; A deletes it and it 
     await b.getByRole("menuitem", { name: copyText("album.archive") }).click({ timeout: 5_000 });
     await expect(b).toHaveURL(/\/sharing$/, { timeout: 5_000 });
   }).toPass({ timeout: 40_000 });
-  function rowOf(page) {
+  function rowOf(page: Page) {
     return page.getByRole("link", { name: copyText("albums.invite_members_of", { name: ALBUM }) });
   }
   await expect(rowOf(b)).toHaveCount(0);
@@ -60,14 +64,14 @@ test("B archives and restores A's album without A noticing; A deletes it and it 
   const aMembers = a.locator("section", {
     has: a.getByRole("heading", { name: copyText("album.members") }),
   });
-  await openAlbumPage(a, ALBUM);
+  await openAlbumPage(a, { name: ALBUM });
   await expect(aMembers.locator("li")).toHaveCount(2);
 
   await b.getByText(copyText("albums.archived_2", { count: 1, note: "" })).click();
   await b.getByRole("button", { name: copyText("albums.restore", { name: ALBUM }) }).click();
   await expect(rowOf(b)).toBeVisible();
 
-  await openAlbumPage(a, ALBUM);
+  await openAlbumPage(a, { name: ALBUM });
   await a.getByRole("button", { name: copyText("album.more_options") }).click();
   await a.getByRole("menuitem", { name: copyText("album.delete_album") }).click();
   await a.getByRole("button", { name: copyText("album.delete_album"), exact: true }).click();
@@ -104,15 +108,15 @@ test("B joins A's album and is told so; B leaves: B reads that he left and A rea
     b.getByRole("status").filter({ hasText: words("notices.now_in_album", { albumName: name }) }),
   ).toBeVisible({ timeout: 30_000 });
 
-  function members(page) {
+  function members(page: Page) {
     return page.locator("section", {
       has: page.getByRole("heading", { name: copyText("album.members") }),
     });
   }
-  await openAlbumPage(a, name);
+  await openAlbumPage(a, { name });
   await expect(members(a).locator("li")).toHaveCount(2, { timeout: 60_000 });
 
-  await openAlbumPage(b, name);
+  await openAlbumPage(b, { name });
   await expect(members(b).locator("li")).toHaveCount(2, { timeout: 60_000 });
   const more = b.getByRole("button", { name: copyText("album.more_options") });
   await expect(more).toBeEnabled({ timeout: 30_000 });
