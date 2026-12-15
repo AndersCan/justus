@@ -1,12 +1,13 @@
 /**
  * Three phones: Ada's photo reaches Ben, not Cy, who asks to join, reaches Ada's phone, and is refused. Every peer address must be a test phone; no page reaches beyond its own. Run `pnpm test:e2e-p2p -g "no server"`. A new network dependency fails here: change `addresses.ts` only with the owner's yes and the privacy page.
  */
-// @ts-nocheck: this spec is not yet type-checked against the typed hub fixtures
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { networkInterfaces } from "node:os";
 import { join } from "node:path";
+import type { Page } from "@playwright/test";
 import { expect, test } from "../hub/fixtures.ts";
 import { addressReport } from "../hub/addresses.ts";
+import type { HubInstance } from "../hub/registry-reader.ts";
 import { noisePng } from "../add-photos.js";
 import {
   askToJoin,
@@ -16,19 +17,48 @@ import {
   setName,
   skipIntro,
   words,
-} from "./steps";
+} from "./steps.ts";
+
+declare global {
+  interface Window {
+    __justusBlocked: (url: string) => void;
+  }
+}
+
+type PhoneLog = Parameters<typeof addressReport>[0]["phones"][number]["log"];
 
 const FILE = "no-server.png";
 
+function isCounts(value: unknown): value is Record<string, number> {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    Object.values(value).every((count) => typeof count === "number")
+  );
+}
+
+function isPhoneLog(value: unknown): value is PhoneLog {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    "bound" in value &&
+    isCounts(value.bound) &&
+    "sent" in value &&
+    isCounts(value.sent) &&
+    "streams" in value &&
+    isCounts(value.streams)
+  );
+}
+
 /** Every URL the phone's page asked for, or was stopped from asking for, outside its own phone. */
-async function watchPage(page, instance) {
+async function watchPage(page: Page, instance: HubInstance): Promise<string[]> {
   const own = new URL(instance.url).host;
-  const outside = [];
-  const note = (url) => {
+  const outside: string[] = [];
+  function note(url: string): void {
     if (!/^(https?|wss?):/.test(url)) return; // data:, blob:, about:, and CSP's "inline"/"eval"
     if (new URL(url).host !== own) outside.push(url);
-  };
-  page.context().on("request", (r) => note(r.url()));
+  }
+  page.context().on("request", (request) => note(request.url()));
   page.on("websocket", (ws) => note(ws.url()));
   await page.context().exposeFunction("__justusBlocked", note);
   await page
@@ -42,7 +72,7 @@ async function watchPage(page, instance) {
 }
 
 /** True when any file under `dir` contains `mark`. */
-function holds(dir, mark) {
+function holds(dir: string, mark: Buffer): boolean {
   return readdirSync(dir, { withFileTypes: true }).some((entry) => {
     const path = join(dir, entry.name);
     if (entry.isDirectory()) return holds(path, mark);
@@ -50,9 +80,17 @@ function holds(dir, mark) {
   });
 }
 
-async function addressesOf(page, instance) {
-  const res = await page.context().request.get(new URL("/__state", instance.url).href);
-  return (await res.json()).addresses;
+async function addressesOf(page: Page, instance: HubInstance): Promise<PhoneLog> {
+  const response = await page.context().request.get(new URL("/__state", instance.url).href);
+  const body: unknown = await response.json();
+  const isObject = typeof body === "object" && body !== null;
+  if (!isObject || !("addresses" in body)) {
+    throw new Error(`${instance.url}/__state has no addresses`);
+  }
+  if (!isPhoneLog(body.addresses)) {
+    throw new Error(`${instance.url}/__state addresses are not a phone log`);
+  }
+  return body.addresses;
 }
 
 test("runs with no server: Ada's photo stays on Ben's phone and every phone and page stays inside the test network", async ({
@@ -84,11 +122,12 @@ test("runs with no server: Ada's photo stays on Ben's phone and every phone and 
   // 32 bytes of the display copy: noise, so found nowhere else.
   await a.getByRole("button", { name: words("gallery.view", { name: FILE }) }).click();
   const src = await a.locator("[data-lightbox] img[src]").last().getAttribute("src");
+  if (!src) throw new Error("no lightbox image src");
   // The page reads it: the phone's photo route answers Playwright's own client with a doubled Content-Length.
   const copy = Buffer.from(
     await a.evaluate(async (url) => {
       const bytes = new Uint8Array(await (await fetch(url)).arrayBuffer());
-      return btoa(Array.from(bytes, (b) => String.fromCharCode(b)).join(""));
+      return btoa(Array.from(bytes, (byte) => String.fromCharCode(byte)).join(""));
     }, src),
     "base64",
   );
@@ -136,13 +175,8 @@ test("runs with no server: Ada's photo stays on Ben's phone and every phone and 
   }
   const first = await read();
   const second = await read();
-  const here = new Set([
-    "127.0.0.1",
-    "::1",
-    ...Object.values(networkInterfaces())
-      .flat()
-      .map((i) => i.address),
-  ]);
+  const interfaces = Object.values(networkInterfaces()).flatMap((list) => list ?? []);
+  const here = new Set(["127.0.0.1", "::1", ...interfaces.map((iface) => iface.address)]);
   const names = ["Ada", "Ben", "Cy"];
   const outside = addressReport({
     since,
