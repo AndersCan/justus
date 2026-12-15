@@ -7,12 +7,23 @@
  *
  *   pnpm test:e2e-p2p -g "new from"
  */
-// @ts-nocheck: this spec is not yet type-checked against the typed hub fixtures
+import type { Page } from "@playwright/test";
 import { expect, test } from "../hub/fixtures.ts";
 import { pngOf, runColour } from "../add-photos.js";
-import { askToJoin, copyInviteLink, createAlbum, setName, skipIntro, words } from "./steps";
+import { askToJoin, copyInviteLink, createAlbum, setName, skipIntro, words } from "./steps.ts";
 
-async function letIn(a, joiner, album, button) {
+interface LetInOptions {
+  joiner: Page;
+  album: string;
+  button: string;
+}
+
+interface FilesOptions {
+  from: number;
+}
+
+async function letIn(a: Page, options: LetInOptions) {
+  const { joiner, album, button } = options;
   const link = await copyInviteLink(a);
   await askToJoin(joiner, link, album);
   // 60 s: the join request travels over the hub to Ada's phone.
@@ -39,19 +50,21 @@ test("new from: Ben scrolls Photos > All, then the album reads 3 new from Ada, 2
   await setName(b, "Ben");
   await setName(c, "Cy");
   await createAlbum(a, album, `${run}-first.png`, 71);
-  await letIn(a, b, album, "album.accept_as_viewer");
-  await letIn(a, c, album, "album.accept_as_collaborator");
+  await letIn(a, { joiner: b, album, button: "album.accept_as_viewer" });
+  await letIn(a, { joiner: c, album, button: "album.accept_as_collaborator" });
   await expect(b.locator("img").first()).toBeAttached({ timeout: 60_000 });
   await b.close();
 
-  const files = (names, from) =>
-    names.map((name, i) => ({
+  function files(names: string[], options: FilesOptions) {
+    const { from } = options;
+    return names.map((name: string, i: number) => ({
       name,
       mimeType: "image/png",
       buffer: pngOf(...runColour(from + i)),
     }));
-  await a.setInputFiles("input[type=file]", files(adaFiles, 72));
-  await c.setInputFiles("input[type=file]", files(cyFiles, 80));
+  }
+  await a.setInputFiles("input[type=file]", files(adaFiles, { from: 72 }));
+  await c.setInputFiles("input[type=file]", files(cyFiles, { from: 80 }));
 
   const ben = await instancePages[1].context().newPage();
   await ben.goto("/");

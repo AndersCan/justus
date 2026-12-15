@@ -5,16 +5,28 @@
  *
  *   pnpm test:e2e-p2p -g "who added"
  */
-// @ts-nocheck: this spec is not yet type-checked against the typed hub fixtures
+import type { Locator, Page } from "@playwright/test";
 import { copyText } from "../copy.js";
 import { pngOf, runColour } from "../add-photos.js";
 import { expect, test } from "../hub/fixtures.ts";
-import { askToJoin, copyInviteLink, createAlbum, setName, skipIntro, words } from "./steps";
+import { askToJoin, copyInviteLink, createAlbum, setName, skipIntro, words } from "./steps.ts";
 
 const ADA_FILE = "who-added-ada.png";
 const CY_FILE = "who-added-cy.png";
 
-async function letIn(a, joiner, album, button) {
+interface LetInOptions {
+  joiner: Page;
+  album: string;
+  button: string;
+}
+
+interface TileOptions {
+  name: string;
+  adder: string;
+}
+
+async function letIn(a: Page, options: LetInOptions) {
+  const { joiner, album, button } = options;
   const link = await copyInviteLink(a);
   await askToJoin(joiner, link, album);
   // 60 s: the join request travels over the hub to Ada's phone.
@@ -27,8 +39,8 @@ async function letIn(a, joiner, album, button) {
   await expect(joiner).toHaveURL(/\/albums\/[^/]+$/, { timeout: 60_000 });
 }
 
-function fill(locator) {
-  return locator.evaluate((el) => getComputedStyle(el).backgroundColor);
+function fill(locator: Locator) {
+  return locator.evaluate((el: Element) => getComputedStyle(el).backgroundColor);
 }
 
 test("who added: Ben's tiles carry Ada's and Cy's Members colours and say who added each photo", async ({
@@ -42,8 +54,8 @@ test("who added: Ben's tiles carry Ada's and Cy's Members colours and say who ad
   await setName(b, "Ben");
   await setName(c, "Cy");
   await createAlbum(a, album, ADA_FILE, 41);
-  await letIn(a, b, album, copyText("album.accept_as_viewer"));
-  await letIn(a, c, album, copyText("album.accept_as_collaborator"));
+  await letIn(a, { joiner: b, album, button: copyText("album.accept_as_viewer") });
+  await letIn(a, { joiner: c, album, button: copyText("album.accept_as_collaborator") });
 
   await c.setInputFiles("input[type=file]", {
     name: CY_FILE,
@@ -51,7 +63,8 @@ test("who added: Ben's tiles carry Ada's and Cy's Members colours and say who ad
     buffer: pngOf(...runColour(97)),
   });
 
-  function tile({ name, adder }) {
+  function tile(options: TileOptions) {
+    const { name, adder } = options;
     return b.getByRole("button", {
       name: words("gallery.view_added_by", { name, adder }),
       exact: true,
@@ -73,7 +86,7 @@ test("who added: Ben's tiles carry Ada's and Cy's Members colours and say who ad
   const members = b.locator("section", {
     has: b.getByRole("heading", { name: copyText("album.members") }),
   });
-  function row(name) {
+  function row(name: string) {
     return members.locator("[data-member-key]", { hasText: name }).locator(".ui-avatar");
   }
   await expect(row("Cy")).toBeVisible({ timeout: 60_000 });

@@ -4,7 +4,8 @@
  *
  *   pnpm test:e2e-p2p e2e/p2p/end-one-link.spec.ts
  */
-// @ts-nocheck: this spec is not yet type-checked against the typed hub fixtures
+import type { Page } from "@playwright/test";
+import type { LinkTime } from "../../apps/backend/src/membership/records.ts";
 import { copyText } from "../copy.js";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
@@ -18,28 +19,52 @@ import {
   setName,
   skipIntro,
   words,
-} from "./steps";
+} from "./steps.ts";
 
 const ALBUM = "End one link";
 
+function isLinkTime(value: unknown): value is LinkTime {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    "from" in value &&
+    typeof value.from === "number" &&
+    "to" in value &&
+    typeof value.to === "number"
+  );
+}
+
 /** The link times Ada's phone saved for the album, read from its state file. */
-function savedLinks(storageDir) {
+function savedLinks(storageDir: string) {
   const text = readFileSync(resolve(storageDir, "justus.json"), "utf8");
-  const found = [];
-  JSON.parse(text, (key, value) => {
-    if (key === "links" && Array.isArray(value)) found.push(...value);
+  const found: LinkTime[] = [];
+  JSON.parse(text, (key: string, value: unknown) => {
+    if (key === "links" && Array.isArray(value)) {
+      for (const link of value) {
+        if (!isLinkTime(link)) {
+          throw new Error(
+            `savedLinks: entry is not a LinkTime with numeric from and to: ${JSON.stringify(link)}`,
+          );
+        }
+        found.push(link);
+      }
+    }
     return value;
   });
   return found;
 }
 
 /** A link's end in ms, from its `e=` (seconds). */
-const endOf = (link) => Number(/[#&]e=(\d+)/.exec(link)[1]) * 1000;
+function endOf(link: string): number {
+  const match = /[#&]e=(\d+)/.exec(link);
+  if (!match) throw new Error(`no end time in link: ${link}`);
+  return Number(match[1]) * 1000;
+}
 
 test.afterEach(() => resumeAll());
 
 /** Ada makes a 1-day link, then a 7-day one; the newest is listed first. */
-async function makeTwoLinks(a) {
+async function makeTwoLinks(a: Page) {
   const linkA = await copyInviteLink(a);
   await a.getByRole("combobox", { name: copyText("invite.link_works_for") }).selectOption("7d");
   await a.evaluate(() => navigator.clipboard.writeText(""));
@@ -122,7 +147,9 @@ test("after Ada declines Ben, her page says he can ask again with his link; endi
   const { linkB } = await makeTwoLinks(a);
   const rows = a.locator("[data-link-row]");
   await expect(rows).toHaveCount(2, { timeout: 20_000 });
-  const end = /Works until (.+?), for everyone/s.exec(await rows.first().innerText())[1];
+  const endMatch = /Works until (.+?), for everyone/s.exec(await rows.first().innerText());
+  if (!endMatch) throw new Error("the first link row does not say when it works until");
+  const end = endMatch[1];
 
   await askToJoin(b, linkB, "Decline line");
   await b

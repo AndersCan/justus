@@ -1,7 +1,7 @@
 /**
  * Three real bare instances: Ben's phone is off while Ada lets Cy into the album; when it is back, Ben's album page says Cy joined in place of his own "You're now in" line until he taps Dismiss, and has Cy's photos. Kept in its own file so join-flow's first-run test finds the third phone untouched.
  */
-// @ts-nocheck: this spec is not yet type-checked against the typed hub fixtures
+import type { Page } from "@playwright/test";
 import { copyText } from "../copy.js";
 import { expect, test } from "../hub/fixtures.ts";
 import { pngOf, runColour } from "../add-photos.js";
@@ -15,13 +15,21 @@ import {
   setName,
   skipIntro,
   words,
-} from "./steps";
+} from "./steps.ts";
 
 const ALBUM = "Summer joined";
 const ALL_ALBUM = "Summer on All";
 const FILE = "joined-ada.png";
 
-async function letIn(a, joiner, button, album = ALBUM) {
+interface LetInOptions {
+  joiner: Page;
+  button: string;
+  album?: string;
+}
+
+async function letIn(a: Page, options: LetInOptions) {
+  const { joiner, button } = options;
+  const album = options.album ?? ALBUM;
   const link = await copyInviteLink(a);
   await askToJoin(joiner, link, album);
   // 60 s: the join request travels over the hub to Ada's phone.
@@ -45,7 +53,7 @@ test("Ben gets Cy's photos and reads that Cy joined Summer in place of his own l
   await setName(b, "Ben");
   await setName(c, "Cy");
   await createAlbum(a, ALBUM, FILE, 83);
-  await letIn(a, b, copyText("album.accept_as_collaborator"));
+  await letIn(a, { joiner: b, button: copyText("album.accept_as_collaborator") });
   const nowIn = b.getByText(words("notices.now_in_album", { albumName: ALBUM }));
   await expect(nowIn).toBeVisible({ timeout: 60_000 });
   const benConnected = a.getByText(words("gallery.connected_now", { connected: 1 }));
@@ -65,7 +73,7 @@ test("Ben gets Cy's photos and reads that Cy joined Summer in place of his own l
     await expect(benConnected, "Ben off · Ada's phone: still connected").toHaveCount(0, {
       timeout: 90_000,
     });
-    await letIn(a, c, copyText("album.accept_as_collaborator"));
+    await letIn(a, { joiner: c, button: copyText("album.accept_as_collaborator") });
     const files = [0, 1].map((i) => `cy-beach-${i + 1}.png`);
     await c.setInputFiles(
       "input[type=file]",
@@ -76,8 +84,9 @@ test("Ben gets Cy's photos and reads that Cy joined Summer in place of his own l
       })),
     );
     for (const name of files) {
-      const tile = (page) =>
-        page.getByRole("button", { name: words("gallery.view", { name }) }).locator("img");
+      function tile(page: Page) {
+        return page.getByRole("button", { name: words("gallery.view", { name }) }).locator("img");
+      }
       // 20 s: two adds and their listing on Cy's phone.
       await expect(tile(c)).toBeAttached({ timeout: 20_000 });
       // 60 s: the photos travel from Cy's phone to Ada's.
@@ -127,14 +136,15 @@ test("Dee reads that Cy joined Summer on Photos > All, and Dismiss there clears 
   await setName(d, "Dee");
   await setName(c, "Cy");
   await createAlbum(a, ALL_ALBUM, "joined-all-ada.png", 91);
-  await letIn(a, d, copyText("album.accept_as_viewer"), ALL_ALBUM);
+  await letIn(a, { joiner: d, button: copyText("album.accept_as_viewer"), album: ALL_ALBUM });
   const albumPage = new URL(d.url()).pathname;
-  const onAll = (page) =>
-    page.getByRole("status").filter({
+  function onAll(page: Page) {
+    return page.getByRole("status").filter({
       hasText: words("notices.joined_album_named", { name: "Cy", albumName: ALL_ALBUM }),
     });
+  }
   await d.goto("/");
-  await letIn(a, c, copyText("album.accept_as_collaborator"), ALL_ALBUM);
+  await letIn(a, { joiner: c, button: copyText("album.accept_as_collaborator"), album: ALL_ALBUM });
   // 90 s: Dee's phone hears of Cy from Ada's lists; nothing but All is open on it.
   await expect(onAll(d)).toBeVisible({ timeout: 90_000 });
   const dismiss = d.getByRole("button", {
