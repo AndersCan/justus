@@ -116,8 +116,11 @@ describe("#47 join must be idempotent for an already-joined share key", () => {
 
 describe("#42 a creator folder must stay a creator after a restart", () => {
   it("keeps the 2nd creator folder as creator and addable after re-createPhotoStore", async () => {
-    // Share one on-disk storageDir so the persisted folder records survive the
-    // "restart" (a second createPhotoStore against the same dir).
+    /*
+     * The storageDir comes from the in-memory fake (files.mkdtempSync). Sharing it
+     * lets the persisted folder records survive the "restart" (a second
+     * createPhotoStore against the same dir).
+     */
     const files = createFakeFiles();
     const storageDir = files.mkdtempSync("/justus-42-");
     const cacheDir = join(storageDir, "cache");
