@@ -66,10 +66,18 @@ export function applyEdits(
   return { next, applied, skipped };
 }
 
+/** Characters that draw nothing or do not break (format characters, non-space blanks, line separators, the no-break hyphen): en.json stores them as \uXXXX escapes. */
+const ESCAPED_IN_CATALOGUE =
+  /[\p{Cf}\u00A0\u1680\u2000-\u200A\u202F\u205F\u3000\u2011\u2028\u2029]/gu;
+
 /** The en.json text for `next`: 2-space JSON with a trailing newline. */
 export function catalogueText(next: Record<string, CopyEntry>): string {
   const json = JSON.stringify(next, undefined, 2);
-  return `${json}\n`;
+  const escaped = json.replace(ESCAPED_IN_CATALOGUE, (char) => {
+    const code = char.charCodeAt(0).toString(16).padStart(4, "0");
+    return `\\u${code}`;
+  });
+  return `${escaped}\n`;
 }
 
 /** A table cell: one line, with pipes escaped. */
