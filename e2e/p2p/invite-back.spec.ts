@@ -8,15 +8,15 @@
  * Anna must not open /sharing before she taps Back: lit's cache would hide a
  * stale page (#234).
  */
-// @ts-nocheck: this spec is not yet type-checked against the typed hub fixtures
+import type { Page } from "@playwright/test";
 import { copyText } from "../copy.js";
 import { expect, test } from "../hub/fixtures.ts";
 import { pngOf, runColour } from "../add-photos.js";
-import { copyInviteLink, pattern, skipIntro } from "./steps";
+import { copyInviteLink, pattern, skipIntro } from "./steps.ts";
 
 // Counts the sync pushes ("add") a page has received. Call before any goto.
-function addPushes(page) {
-  const texts = [];
+function addPushes(page: Page) {
+  const texts: string[] = [];
   page.on("websocket", (ws) =>
     ws.on("framereceived", (f) =>
       texts.push(
@@ -27,7 +27,13 @@ function addPushes(page) {
   return () => texts.filter((t) => t.includes('"cause":"add"')).length;
 }
 
-async function askToJoin(b, link, _album) {
+interface AskToJoinOptions {
+  link: string;
+  _album: string;
+}
+
+async function askToJoin(b: Page, options: AskToJoinOptions) {
+  const { link } = options;
   await b.goto("/join");
   await b.getByLabel(copyText("albums.invite_link")).fill(link);
   await b.getByRole("button", { name: copyText("albums.ask_to_join"), exact: true }).click();
@@ -61,7 +67,7 @@ test("Back from the invite page shows Sharing after Ben adds photos", async ({
   await expect(a).toHaveURL(/\/albums\/[^/]+$/, { timeout: 20_000 });
 
   const link = await copyInviteLink(a);
-  await askToJoin(b, link, album);
+  await askToJoin(b, { link, _album: album });
   await expect(a.getByText(copyText("album.wants_to_join", { folderName: album }))).toBeVisible({
     timeout: 60_000,
   });
