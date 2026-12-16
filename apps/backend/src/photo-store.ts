@@ -215,7 +215,9 @@ import {
 } from "./albums/albums";
 import {
   hasKeyEntry,
+  type KeyringFilesSnapshot,
   keyringNamespace,
+  listKeyringFiles,
   readKeyEntry,
   rotateKeyring,
   writeFolderKeyring,
@@ -710,6 +712,8 @@ export interface PhotoStore {
   /** JSON snapshot of live p2p state (connections, topics, drives, folders),
    * served at `/__state` so a field bug can be diagnosed without probes. */
   debugState(): Record<string, unknown>;
+  /** The files of each keyring drive this phone is Admin of: who each entry is for, its size, and whether it reads as a plain key list (it must not). Served at `/__keyring`. */
+  keyringFiles(): Promise<KeyringFilesSnapshot>;
   /** This phone's identity key (hex), the one other phones save it under as a friend; undefined until `ready()` has opened the identity drive. */
   identity(): string | undefined;
   close(): Promise<void>;
@@ -9165,6 +9169,16 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       return ownDrive ? ownDrive.key : undefined;
     },
 
+    async keyringFiles(): Promise<KeyringFilesSnapshot> {
+      const albums = await Promise.all(
+        [...adminKeyrings].map(async ([album, opening]) => {
+          const drive = await opening;
+          return { album, drive: drive.key, ...(await listKeyringFiles(drive)) };
+        }),
+      );
+      return { albums };
+    },
+
     debugState() {
       const driveInfo = (drive: Drive) => ({
         key: drive.key,
@@ -9333,6 +9347,7 @@ function updateRequiredStore(inner: PhotoStore): PhotoStore {
     cancelAsk: refuse,
     linkTurnedOff: refuse,
     debugState: () => inner.debugState(),
+    keyringFiles: () => inner.keyringFiles(),
     identity: () => inner.identity(),
     close: () => inner.close(),
   };

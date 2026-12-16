@@ -372,3 +372,45 @@ function parseObject(text: string | undefined): Record<string, unknown> {
   }
   return {};
 }
+
+/** One entry of a keyring drive: who it is for, its size, and whether it reads as a plain key list (it must not). */
+export interface KeyringFile {
+  path: string;
+  bytes: number;
+  readsAsPlainKeys: boolean;
+}
+
+/** The entries of one keyring drive; `listError` names why the listing stopped early. */
+export interface KeyringDriveListing {
+  entries: KeyringFile[];
+  listError?: string;
+}
+
+/** Every keyring drive this phone is Admin of, for the `/__keyring` diagnostic route. */
+export interface KeyringFilesSnapshot {
+  albums: ({ album: string; drive: string } & KeyringDriveListing)[];
+}
+
+/** Lists the entries under `/keys/` of `keyring` without waiting for peers. */
+export async function listKeyringFiles(keyring: Drive): Promise<KeyringDriveListing> {
+  const entries: KeyringFile[] = [];
+  const listed = await settled(
+    async () => {
+      for await (const entry of keyring.list(KEYS_DIR, { wait: false })) {
+        const bytes = await keyring.readBytes(entry.path);
+        entries.push({
+          path: entry.path,
+          bytes: entry.size,
+          readsAsPlainKeys: bytes !== undefined && readsAsPlainKeyList(bytes),
+        });
+      }
+    },
+    { fail: () => new Error("keyring: cannot list the entries") },
+  );
+  const [listError] = listed;
+  return listError === null ? { entries } : { entries, listError: listError.message };
+}
+
+function readsAsPlainKeyList(bytes: Uint8Array): boolean {
+  return keyListOf(bytes) !== undefined;
+}

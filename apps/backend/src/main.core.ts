@@ -164,6 +164,7 @@ registerLogRoutes({
   server: runtime.server,
   collector: logCollector,
   debugState: () => store.debugState(),
+  keyringFiles: () => store.keyringFiles(),
 });
 
 if (config.dev && config.inbox) {

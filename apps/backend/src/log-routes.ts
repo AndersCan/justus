@@ -13,6 +13,7 @@ const BASE_HEADERS = {
  *   GET  /__logs?format=jsonl|text&tail=N&level=  -> captured entries
  *   POST /__logs                                   -> ingest a batch (loopback origin)
  *   GET  /__state                                  -> p2p state snapshot (same gate)
+ *   GET  /__keyring                                -> files of each keyring drive this phone is Admin of (same gate)
  *
  * Both verbs are gated by the same loopback-origin policy as the rest of the
  * surface (issue #69): a cross-origin page in the WebView must not be able to
@@ -26,11 +27,47 @@ export function registerLogRoutes(deps: {
   collector: LogCollector;
   /** Live p2p state snapshot, served at `GET /__state` (#200). */
   debugState?: () => unknown;
+  /** Keyring drive files this phone holds as Admin, served at `GET /__keyring` (encrypted albums). */
+  keyringFiles?: () => Promise<unknown>;
 }): void {
   deps.server.registerRoute("GET", "/__logs", makeGetHandler(deps.collector));
   deps.server.registerRoute("POST", "/__logs", makePostHandler(deps.collector));
   const debugState = deps.debugState;
   if (debugState) deps.server.registerRoute("GET", "/__state", makeStateHandler(debugState));
+  if (deps.keyringFiles) {
+    deps.server.registerRoute("GET", "/__keyring", makeKeyringHandler(deps.keyringFiles));
+  }
+}
+
+/** `GET /__keyring`: the same loopback-origin gate, since the listing names the people an album holds keys for. */
+function makeKeyringHandler(readFiles: () => Promise<unknown>): LoopbackRouteHandler {
+  return (...[request, response]: Parameters<LoopbackRouteHandler>) => {
+    const origin = request.headers?.origin;
+    const verdict = classifyOrigin(typeof origin === "string" ? origin : undefined);
+    if (!verdict.allowed) {
+      response.writeHead(403, BASE_HEADERS);
+      response.end(JSON.stringify({ ok: false, error: "cross-origin request forbidden" }));
+      return;
+    }
+    readFiles().then(
+      (snapshot) => {
+        response.writeHead(200, {
+          ...BASE_HEADERS,
+          ...(verdict.corsOrigin ? { "Access-Control-Allow-Origin": verdict.corsOrigin } : {}),
+        });
+        response.end(JSON.stringify(snapshot, undefined, 2));
+      },
+      (error: unknown) => {
+        response.writeHead(500, BASE_HEADERS);
+        response.end(
+          JSON.stringify({
+            ok: false,
+            error: error instanceof Error ? error.message : String(error),
+          }),
+        );
+      },
+    );
+  };
 }
 
 /** `GET /__state`: same loopback-origin gate as `/__logs`, since the snapshot
