@@ -392,7 +392,9 @@ export interface KeyringFilesSnapshot {
 }
 
 /** Lists the entries under `/keys/` of `keyring` without waiting for peers. */
-export async function listKeyringFiles(keyring: Drive): Promise<KeyringDriveListing> {
+export async function listKeyringFiles(
+  keyring: Pick<Drive, "list" | "readBytes">,
+): Promise<KeyringDriveListing> {
   const entries: KeyringFile[] = [];
   const listed = await settled(
     async () => {

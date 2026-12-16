@@ -4,6 +4,7 @@ import {
   deleteKeyEntry,
   hasKeyEntry,
   keyringNamespace,
+  listKeyringFiles,
   readKeyEntry,
   type RotatedKeyring,
   rotateKeyring,
@@ -680,18 +681,15 @@ describe("rotateKeyring", () => {
 
 describe("listKeyringFiles", () => {
   /** A keyring drive whose `/keys/` holds the given files. */
-  function keyringWith(files: Record<string, Uint8Array>): Drive {
+  function keyringWith(files: Record<string, Uint8Array>): Pick<Drive, "list" | "readBytes"> {
     return {
-      key: "ring",
       async *list(dir: string) {
         for (const path of Object.keys(files)) {
           if (path.startsWith(dir)) yield { path, size: files[path].length, metadata: {} };
         }
       },
-      async readBytes(path: string) {
-        return files[path];
-      },
-    } as unknown as Drive;
+      readBytes: (path: string) => Promise.resolve(files[path]),
+    };
   }
 
   it("reports each entry's size and flags only a plain key list", async () => {
@@ -709,12 +707,12 @@ describe("listKeyringFiles", () => {
 
   it("names the failure when the drive cannot be listed", async () => {
     const broken = {
-      key: "ring",
       // eslint-disable-next-line require-yield
       async *list() {
         throw new Error("block missing");
       },
-    } as unknown as Drive;
+      readBytes: () => Promise.resolve(undefined),
+    };
     expect((await listKeyringFiles(broken)).listError).toBe("keyring: cannot list the entries");
   });
 });
