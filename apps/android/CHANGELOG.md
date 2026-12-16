@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.6.0
+
+<sub>2026-12-15</sub>
+
+- _(minor)_
+  [user]: Photos in your albums are now locked with a key only the album's members hold, sent in a way built to resist future quantum computers. Older albums switch over once both phones are updated.
+- _(patch)_
+  Store screenshot capture numbers the large-screen shots in listing order, and the large-screen capture test has a plainer name.
+- _(patch)_ [user]: Undo on a deleted photo now keeps it, even when you delete the same photo again right after.
+- _(patch)_ [user]: Spaces you type into a button label while editing it are kept.
+
 ## 0.5.0
 
 <sub>2026-12-12</sub>
