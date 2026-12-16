@@ -1,4 +1,4 @@
-/** An encrypted album: B joins and reads the photo, A's keyring holds only ciphertext, and removing B leaves B nothing new. */
+/** An encrypted album: B joins and reads the photo, A's keyring holds only ciphertext, and removing B drops her keyring entry, and she gets nothing new. */
 import type { Page } from "@playwright/test";
 import { copyText } from "../copy.js";
 import { expect, test } from "../hub/fixtures.ts";
@@ -85,7 +85,7 @@ function albumIdOf(page: Page): string {
   return segment;
 }
 
-test("B joins an encrypted album and reads the photo; A's keyring holds only ciphertext; removing B rotates the key and B gets nothing new", async ({
+test("B joins an encrypted album and reads the photo; A's keyring holds only ciphertext; removing B drops her keyring entry and she gets nothing new", async ({
   instancePages,
 }) => {
   test.setTimeout(240_000);
@@ -124,9 +124,9 @@ test("B joins an encrypted album and reads the photo; A's keyring holds only cip
   expect(memberPaths.every((path) => path.startsWith("/keys/"))).toBe(true);
 
   // A removes B.
+  await a.goto("/sharing");
   await a
-    .getByRole("link", { name: /Invite & members/ })
-    .first()
+    .getByRole("link", { name: copyText("albums.invite_members_of", { name: ALBUM }) })
     .click();
   const people = a.locator("section", {
     has: a.getByRole("heading", { name: copyText("album.members") }),
@@ -138,7 +138,7 @@ test("B joins an encrypted album and reads the photo; A's keyring holds only cip
     .click();
   await expect(a.getByText(`is no longer in ${ALBUM}`)).toBeVisible({ timeout: 60_000 });
 
-  // The removed member's entry is gone from A's keyring, and the key has rotated.
+  // The removed member's entry is gone from A's keyring.
   await expect
     .poll(async () => (await keyringOf(a, { albumId }))?.entries.map((entry) => entry.path), {
       timeout: 60_000,
