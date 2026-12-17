@@ -8,7 +8,7 @@ already in a release tag, raise `PEER_PROTOCOL` and start a new first section
 `## Unreleased · peer protocol N+1`. `node scripts/check-peer-protocol.ts`
 checks this.
 
-## Unreleased · peer protocol 6
+## Protocol 6 (v0.6.0)
 
 - **Phones publish a post-quantum key for album keys** (`/device.json` on each identity drive gains `xwingKey`: 2432 hex). Who: testers on a protocol-5 build from before this change: their phone does not publish the key, so an updated Admin cannot seal an album key to it. Do: update Justus.
 - **An encrypted album's key reaches each person through a keyring drive** (the `accepted` answer gains `keyring`, the keyring drive's key; the Admin's album gains a keyring drive with `/keys/<identity>`; saved asks and album records gain `keyring`). Who: testers on a protocol-5 build from before this change: their phone joins no encrypted album. Do: update Justus.

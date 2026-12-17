@@ -17,7 +17,10 @@ interface Section {
   body: string;
 }
 
-/** The first `## ` section of BREAKING.md: its protocol and body (trailing space trimmed). */
+/**
+ * The first `## ` section of BREAKING.md: its protocol and body (trailing space trimmed).
+ * A shipped section is headed `## Protocol N (vX.Y.Z)`; an unreleased one `## Unreleased · peer protocol N`.
+ */
 export function firstSection(breakingMd: string): Section | undefined {
   const start = breakingMd.search(/^## /m);
   if (start === -1) return undefined;
@@ -27,10 +30,12 @@ export function firstSection(breakingMd: string): Section | undefined {
   const section = next === -1 ? rest : rest.slice(0, next + 3);
   const newline = section.indexOf("\n");
   const heading = newline === -1 ? section : section.slice(0, newline);
-  const match = /^## .* · peer protocol (\d+)\b/.exec(heading);
+  const match = /^## .* · peer protocol (\d+)\b|^## Protocol (\d+) \(v\d+\.\d+\.\d+\)$/.exec(
+    heading,
+  );
   if (!match) return undefined;
   const body = newline === -1 ? "" : section.slice(newline + 1);
-  return { protocol: Number(match[1]), body: body.trimEnd() };
+  return { protocol: Number(match[1] ?? match[2]), body: body.trimEnd() };
 }
 
 /** The newest `vX.Y.Z` tag by number; other tags are ignored. */

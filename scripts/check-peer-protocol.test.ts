@@ -16,6 +16,14 @@ test("firstSection takes the first section only, trimmed", () => {
   expect(firstSection("## Unreleased\n\n- a")).toBeUndefined();
 });
 
+test("firstSection reads a shipped heading, 'Protocol N (vX.Y.Z)', as protocol N", () => {
+  expect(firstSection(md("## Protocol 6 (v0.6.0)", "- a"))).toEqual({
+    protocol: 6,
+    body: "\n- a",
+  });
+  expect(firstSection("## Protocol 6 (v0.6.0) extra\n\n- a")).toBeUndefined();
+});
+
 test("latestRelease orders by number and ignores other tags", () => {
   expect(latestRelease(["v0.2.9", "v0.2.10", "store-screenshots", "v0.10.0", "v0.9.9"])).toBe(
     "v0.10.0",
