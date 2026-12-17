@@ -183,6 +183,31 @@ describe("log-routes", () => {
     expect(JSON.parse(res.body)).toEqual({ connections: [{ conn: 1 }] });
   });
 
+  test("GET /__keyring serves the keyring listing and rejects a cross-origin caller", async () => {
+    const server = fakeServer();
+    const collector = createLogCollector({ now: () => 1000 });
+    registerLogRoutes({
+      server: server as never,
+      collector,
+      keyringFiles: async () => ({ albums: [{ album: "a1", drive: "d1", entries: [] }] }),
+    });
+    const res = mockRes();
+    server.routes["GET /__keyring"](getReq("/__keyring"), res as never);
+    await new Promise((done) => setTimeout(done, 0));
+    expect(res.status).toBe(200);
+    expect(JSON.parse(res.body)).toEqual({ albums: [{ album: "a1", drive: "d1", entries: [] }] });
+
+    const refused = mockRes();
+    server.routes["GET /__keyring"](getReq("/__keyring", "https://evil.example"), refused as never);
+    expect(refused.status).toBe(403);
+  });
+
+  test("GET /__keyring is absent without a provider", () => {
+    const server = fakeServer();
+    registerLogRoutes({ server: server as never, collector: createLogCollector({ now: () => 1 }) });
+    expect(server.routes["GET /__keyring"]).toBeUndefined();
+  });
+
   test("GET /__state rejects a cross-origin caller and is absent without a provider", () => {
     const server = fakeServer();
     const collector = createLogCollector({ now: () => 1000 });

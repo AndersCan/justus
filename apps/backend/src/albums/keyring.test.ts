@@ -4,6 +4,7 @@ import {
   deleteKeyEntry,
   hasKeyEntry,
   keyringNamespace,
+  listKeyringFiles,
   readKeyEntry,
   type RotatedKeyring,
   rotateKeyring,
@@ -675,5 +676,43 @@ describe("rotateKeyring", () => {
       { identity: cyId, timeoutMs: 500 },
     );
     expect(outcomeOf(cyRead)).toEqual({ error: undefined, value: [keyB, keyA] });
+  });
+});
+
+describe("listKeyringFiles", () => {
+  /** A keyring drive whose `/keys/` holds the given files. */
+  function keyringWith(files: Record<string, Uint8Array>): Pick<Drive, "list" | "readBytes"> {
+    return {
+      async *list(dir: string) {
+        for (const path of Object.keys(files)) {
+          if (path.startsWith(dir)) yield { path, size: files[path].length, metadata: {} };
+        }
+      },
+      readBytes: (path: string) => Promise.resolve(files[path]),
+    };
+  }
+
+  it("reports each entry's size and flags only a plain key list", async () => {
+    const plain = Buffer.from(JSON.stringify({ v: 1, keys: [] }), "utf8");
+    const sealed = randomBytes(120);
+    const listing = await listKeyringFiles(
+      keyringWith({ "/keys/aa": sealed, "/keys/bb": new Uint8Array(plain) }),
+    );
+    expect(listing.listError).toBeUndefined();
+    expect(listing.entries).toEqual([
+      { path: "/keys/aa", bytes: 120, readsAsPlainKeys: false },
+      { path: "/keys/bb", bytes: plain.length, readsAsPlainKeys: true },
+    ]);
+  });
+
+  it("names the failure when the drive cannot be listed", async () => {
+    const broken = {
+      // eslint-disable-next-line require-yield
+      async *list() {
+        throw new Error("block missing");
+      },
+      readBytes: () => Promise.resolve(undefined),
+    };
+    expect((await listKeyringFiles(broken)).listError).toBe("keyring: cannot list the entries");
   });
 });
