@@ -43,7 +43,12 @@ interface KeyedSession {
 type Hub = ReturnType<typeof createFakeHub>;
 type PhoneDeps = ReturnType<typeof phoneDeps>;
 type Store = ReturnType<typeof createPhotoStore>;
-type SavedFolder = { id: string; albumKeys?: unknown };
+type SavedFolder = {
+  id: string;
+  albumKeys?: unknown;
+  shareKey: string;
+  pastKeyIds?: Record<string, string>;
+};
 
 function sleep(ms: number): Promise<void> {
   return new Promise<void>((resolve) => setTimeout(resolve, ms));
@@ -196,5 +201,51 @@ describe("keyed albums across a restart", () => {
     const session = await restartedAlbum({ plain: true });
     expect(savedFolder(session.annaDeps, { folderId: session.folderId }).albumKeys).toBeUndefined();
     expect(await syncBothWays(session)).toBe(true);
+  }, 30_000);
+});
+
+describe("an album from before album keys", () => {
+  it("opens with its photos after a restart, then moves to an encrypted drive", async () => {
+    const hub = createFakeHub();
+    const annaDeps = phoneDeps(hub, { deviceName: "Anna" });
+    const anna = createPhotoStore(annaDeps);
+    await anna.ready();
+    const created = await anna.createFolder("Trip");
+    if (created[0]) throw created[0];
+    const folder = required(created[1], { what: "created folder" }).folder;
+    const added = await anna.addBytes("before.jpg", new Uint8Array([1, 2, 3]), folder.id);
+    if (added[0]) throw added[0];
+    await anna.close();
+    const oldShareKey = folder.shareKey;
+    removeAlbumKeys(annaDeps, { folderId: folder.id });
+
+    // The phone that made the album had no keys: a restart that cannot make one opens it plain.
+    const plain = createPhotoStore(keepsAlbumsPlain(restarted(annaDeps)));
+    await plain.ready();
+    expect({ albumKeys: savedFolder(annaDeps, { folderId: folder.id }).albumKeys }).toEqual({
+      albumKeys: undefined,
+    });
+    expect((await plain.list()).map((p) => p.name)).toEqual(["before.jpg"]);
+    await plain.close();
+
+    // A restart that can make keys moves the album once to its first encrypted drive.
+    const keyed = createPhotoStore(restarted(annaDeps));
+    await keyed.ready();
+    const moved = await until(
+      () => savedFolder(annaDeps, { folderId: folder.id }).albumKeys !== undefined,
+    );
+    expect(moved).toBe(true);
+    const record = savedFolder(annaDeps, { folderId: folder.id });
+    expect({
+      keys: record.albumKeys,
+      movedOff: record.shareKey !== oldShareKey,
+      oldDriveKeyId: record.pastKeyIds?.[oldShareKey],
+    }).toEqual({
+      keys: expect.any(Array),
+      movedOff: true,
+      oldDriveKeyId: "plain",
+    });
+    expect((await keyed.list()).map((p) => p.name)).toEqual(["before.jpg"]);
+    await keyed.close();
   }, 30_000);
 });
