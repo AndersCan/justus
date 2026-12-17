@@ -140,10 +140,14 @@ test("B joins an encrypted album and reads the photo; A's keyring holds only cip
 
   // The removed member's entry is gone from A's keyring.
   await expect
-    .poll(async () => (await keyringOf(a, { albumId }))?.entries.map((entry) => entry.path), {
-      timeout: 60_000,
-    })
-    .not.toEqual(expect.arrayContaining(memberPaths));
+    .poll(
+      async () =>
+        (await keyringOf(a, { albumId }))?.entries.filter((entry) =>
+          memberPaths.includes(entry.path),
+        ).length ?? -1,
+      { timeout: 60_000 },
+    )
+    .toBe(0);
   const rotated = await keyringOf(a, { albumId });
   expect(rotated?.entries.filter((entry) => memberPaths.includes(entry.path))).toEqual([]);
 
