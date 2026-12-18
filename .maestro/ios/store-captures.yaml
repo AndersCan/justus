@@ -5,9 +5,10 @@ appId: no.cankode.justus
 # and copies the store-capture-*.png files Maestro writes to store-listing/captures/ios/.
 - launchApp:
     clearState: true
+# A cold Simulator can take minutes to start the worklet and the page.
 - extendedWaitUntil:
     visible: "Skip"
-    timeout: 90000
+    timeout: 180000
 - tapOn:
     text: "Skip"
     retryTapIfNoChange: false

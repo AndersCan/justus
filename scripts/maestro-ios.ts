@@ -333,8 +333,13 @@ async function main() {
       "Maestro walk hung",
       "Simulator device failed to open", // Safari still starting when openLink asked for it
     ];
-    if (status === 0 || !driverFailed.some((text) => result.text.includes(text))) break;
-    console.log("The Maestro walk hit a driver or Safari-start failure: trying once more");
+    /**
+     * --captures starts from a fresh install each time, so any failure (a slow cold start, the Face ID
+     * prompt timing out) is worth one more try.
+     */
+    const retryable = captures || driverFailed.some((text) => result.text.includes(text));
+    if (status === 0 || !retryable) break;
+    console.log("The Maestro walk failed in a way worth retrying: trying once more");
   }
   stopIosDriver();
   pages?.close();
