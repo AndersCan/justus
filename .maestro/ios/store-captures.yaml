@@ -1,0 +1,78 @@
+appId: no.cankode.justus
+---
+# The two app screens framed in the App Store images (store-listing.json: "settings", "help"), on an
+# iPhone Simulator. Run with `node scripts/maestro-ios.ts --captures`, which answers the Face ID prompt
+# and copies the PNGs to store-listing/captures/ios/.
+- launchApp:
+    clearState: true
+- extendedWaitUntil:
+    visible: "Skip"
+    timeout: 90000
+- tapOn:
+    text: "Skip"
+    retryTapIfNoChange: false
+    waitToSettleTimeoutMs: 500
+- tapOn:
+    text: "Your name"
+    waitToSettleTimeoutMs: 500
+- inputText: "M"
+- pressKey: Enter
+# The first-run lock card: App lock is turned on from Settings below, as the image shows it there.
+- extendedWaitUntil:
+    visible: "Lock Justus?"
+    timeout: 20000
+- tapOn:
+    text: "Not now"
+    waitToSettleTimeoutMs: 500
+- extendedWaitUntil:
+    visible: "Start sharing"
+    timeout: 20000
+- tapOn:
+    text: "Album name"
+    waitToSettleTimeoutMs: 500
+- inputText: "M"
+- pressKey: Enter
+- extendedWaitUntil:
+    visible: "No photos in this album yet."
+    timeout: 20000
+- tapOn:
+    text: "Settings"
+    waitToSettleTimeoutMs: 500
+- extendedWaitUntil:
+    visible: "Require unlock to open Justus"
+    timeout: 15000
+# The switch opens the Face ID prompt, which the script answers with a matching face.
+- tapOn:
+    text: "Require unlock to open Justus"
+    waitToSettleTimeoutMs: 500
+- extendedWaitUntil:
+    visible: "App lock is on"
+    timeout: 30000
+# The toast covers the page for a few seconds.
+- extendedWaitUntil:
+    notVisible: "App lock is on"
+    timeout: 20000
+- scrollUntilVisible:
+    element:
+      text: "Uses your phone's fingerprint, face or PIN.*"
+    direction: DOWN
+    timeout: 10000
+- takeScreenshot: .maestro/out/captures/settings
+- scrollUntilVisible:
+    element:
+      text: "Help"
+    direction: DOWN
+    timeout: 10000
+- tapOn:
+    text: "Help"
+    waitToSettleTimeoutMs: 500
+- extendedWaitUntil:
+    visible: "What is Justus?"
+    timeout: 15000
+- tapOn:
+    text: "What is Justus?"
+    waitToSettleTimeoutMs: 500
+- extendedWaitUntil:
+    visible: "Justus is a photo sharing app.*"
+    timeout: 10000
+- takeScreenshot: .maestro/out/captures/help

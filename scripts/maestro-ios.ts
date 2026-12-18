@@ -1,8 +1,10 @@
 #!/usr/bin/env node
 // Walks .maestro/flows/first-run.yaml on an iPhone Simulator (up to the share menu), or with
 // --ipad .maestro/ios/ipad-share.yaml on an iPad Simulator, or with --invite
-// .maestro/ios/invite-page.yaml (Safari, the invite page, then the app). Builds the Debug app, boots the
-// first available Simulator, installs, and runs Maestro.
+// .maestro/ios/invite-page.yaml (Safari, the invite page, then the app), or with --captures
+// .maestro/ios/store-captures.yaml (the Settings and Help screens for the App Store images, written to
+// store-listing/captures/ios/). Builds the Debug app, boots the first available Simulator, installs,
+// and runs Maestro.
 // Manual run only (no CI job). --invite is the only check of the iOS Open in Justus handoff.
 import { chooseSimulator, flowFor, listeningPort, pageFile } from "./maestro-ios-lib.ts";
 import type { SimulatorDevice } from "./maestro-ios-lib.ts";
@@ -27,7 +29,8 @@ import path from "node:path";
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const ipad = process.argv.includes("--ipad");
 const invite = process.argv.includes("--invite");
-const flow = flowFor({ ipad, invite });
+const captures = process.argv.includes("--captures");
+const flow = flowFor({ ipad, invite, captures });
 const derived = path.join(root, "apps/ios/build/dd");
 const app = path.join(derived, "Build/Products/Debug-iphonesimulator/Justus.app");
 const out = path.join(root, ".maestro/out");
@@ -35,6 +38,11 @@ const bundleId = "no.cankode.justus";
 const inviteDeviceName = "Justus invite walk";
 const inviteUdidFile = path.join(out, "invite-simulator.udid");
 const driverId = "dev.mobile.maestro-driver-iosUITests.xctrunner";
+// --captures: the flow's takeScreenshot files, and where the store images read them.
+const capturesOut = path.join(out, "captures");
+const capturesDir = path.join(root, "store-listing/captures/ios");
+const captureNames = ["settings", "help"];
+const faceMatchNote = "com.apple.BiometricKit_Sim.pearl.match";
 const startedAt = Date.now();
 
 interface SimctlDevice extends SimulatorDevice {
@@ -115,7 +123,7 @@ async function main() {
   const list: { devices: Record<string, SimctlDevice[]> } = JSON.parse(
     capture("xcrun", { args: ["simctl", "list", "devices", "available", "-j"] }).stdout,
   );
-  const picked = chooseSimulator(list, { ipad });
+  const picked = chooseSimulator(list, { ipad, largest: captures });
   if (!picked) fail(`no ${device} Simulator: install an iOS runtime`);
   // iPhone SE models have Touch ID, not Face ID.
   const { udid, name } = invite ? createInviteSimulator(picked) : picked;
@@ -200,6 +208,17 @@ async function main() {
     }
   }
 
+  // --captures: the store images show Apple's usual status bar, not the runner's clock.
+  if (captures) {
+    const bar = ["simctl", "status_bar", udid, "override", "--time", "9:41"];
+    const full = ["--batteryState", "charged", "--batteryLevel", "100"];
+    const signal = ["--wifiBars", "3", "--cellularMode", "active", "--cellularBars", "4"];
+    if (run("xcrun", { args: [...bar, ...full, ...signal] }).status !== 0) {
+      fail("could not set the Simulator status bar");
+    }
+    rmSync(capturesOut, { recursive: true, force: true });
+  }
+
   // --invite: serve docs/site/public under /justus/ on a local port, as GitHub Pages does.
   let pages: Server | undefined;
   if (invite) {
@@ -277,6 +296,17 @@ async function main() {
   }
 
   mkdirSync(out, { recursive: true });
+  /**
+   * --captures turns App lock on, which opens the Face ID prompt; Maestro cannot answer it, so a
+   * matching face is sent every two seconds for the whole walk (nothing happens without a prompt).
+   */
+  const faceMatch = captures
+    ? setInterval(() => {
+        spawn("xcrun", ["simctl", "spawn", udid, "notifyutil", "-p", faceMatchNote], {
+          stdio: "ignore",
+        });
+      }, 2000)
+    : undefined;
   let status = 1;
   for (let attempt = 1; attempt <= 2; attempt++) {
     stopIosDriver();
@@ -294,6 +324,18 @@ async function main() {
   }
   stopIosDriver();
   pages?.close();
+  clearInterval(faceMatch);
+
+  if (captures && status === 0) {
+    mkdirSync(capturesDir, { recursive: true });
+    for (const captureName of captureNames) {
+      const shot = path.join(capturesOut, `${captureName}.png`);
+      if (!existsSync(shot)) fail(`the walk passed but took no ${captureName} capture at ${shot}`);
+      cpSync(shot, path.join(capturesDir, `${captureName}.png`));
+    }
+    const written = path.relative(root, capturesDir);
+    console.log(`Captures written to ${written}/`);
+  }
 
   // A crash during the run is a failure even when the flow passed.
   const reports = path.join(homedir(), "Library/Logs/DiagnosticReports");
