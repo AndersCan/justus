@@ -1,0 +1,103 @@
+# iOS release lanes. Runbook: docs/release-ios.md
+# Run from apps/ios after `node apps/ios/scripts/build-ios.ts` (with DEVELOPMENT_TEAM set):
+# `bundle exec fastlane <lane>`.
+default_platform(:ios)
+
+PROJECT = File.expand_path("../justus.xcodeproj", __dir__)
+OUTPUT_DIR = File.expand_path("../build/release", __dir__)
+IPA = File.join(OUTPUT_DIR, "Justus.ipa")
+RENDERED_DIR = File.expand_path("../../../store-listing/out/app-store", __dir__)
+# deliver reads screenshots per language; the listing lane copies the render here (gitignored).
+SHOTS_DIR = File.expand_path("screenshots/en-US", __dir__)
+# The image ids in store-listing.json, in store order; design's `npm run store -- render` draws them.
+SCREENSHOTS = %w[01_share 02_direct 03_you_decide 04_app_lock 05_help].freeze
+# 6.9-inch iPhone, the one size App Store Connect requires; it scales them down for smaller phones.
+SCREENSHOT_SIZE = [1320, 2868].freeze
+
+# nil when dir holds exactly the expected PNGs at the 6.9-inch size, else the reason.
+def screenshot_problem(dir)
+  found = Dir.exist?(dir) ? Dir.children(dir).grep(/\.png\z/).sort : []
+  expected = SCREENSHOTS.map { |name| "#{name}.png" }
+  return "expected #{expected.join(", ")} in #{dir}; found #{found.join(", ")}" unless found == expected
+
+  expected.each do |file|
+    size = File.binread(File.join(dir, file), 24).unpack("@16N2")
+    return "#{file} is #{size.join("x")}; the listing needs #{SCREENSHOT_SIZE.join("x")}" unless size == SCREENSHOT_SIZE
+  end
+  nil
+end
+
+# "v1.2.3" from a tag is "1.2.3"; App Store Connect takes one to three dot-separated numbers.
+def marketing_version(version_name)
+  version = version_name.to_s.delete_prefix("v")
+  UI.user_error!("version_name must look like 1.2.3 (got #{version_name.inspect})") unless version.match?(/\A\d+(\.\d+){0,2}\z/)
+  version
+end
+
+platform :ios do
+  desc "App Store Connect API key from ASC_KEY_ID, ASC_ISSUER_ID and ASC_KEY_PATH (the .p8 file)"
+  private_lane :api_key do
+    app_store_connect_api_key(
+      key_id: ENV.fetch("ASC_KEY_ID"),
+      issuer_id: ENV.fetch("ASC_ISSUER_ID"),
+      key_filepath: ENV.fetch("ASC_KEY_PATH")
+    )
+  end
+
+  desc "Archive and export the signed App Store .ipa. Options: version_name (v1.2.3 or 1.2.3), build_number"
+  lane :build do |options|
+    version = marketing_version(options[:version_name])
+    key = api_key
+    build_number = options[:build_number] || (latest_testflight_build_number(api_key: key, initial_build_number: 0) + 1)
+    # Automatic signing through the API key: Xcode creates or reuses the
+    # distribution certificate and profile, so no certificate lives in the repo or in CI.
+    auth = [
+      "-allowProvisioningUpdates",
+      "-authenticationKeyPath", File.expand_path(ENV.fetch("ASC_KEY_PATH")),
+      "-authenticationKeyID", ENV.fetch("ASC_KEY_ID"),
+      "-authenticationKeyIssuerID", ENV.fetch("ASC_ISSUER_ID")
+    ].join(" ")
+    build_app(
+      project: PROJECT,
+      scheme: "justus",
+      configuration: "Release",
+      export_method: "app-store",
+      output_directory: OUTPUT_DIR,
+      output_name: File.basename(IPA),
+      xcargs: "#{auth} MARKETING_VERSION=#{version} CURRENT_PROJECT_VERSION=#{build_number}",
+      export_xcargs: auth
+    )
+    UI.success("Built Justus #{version} (#{build_number})")
+  end
+
+  desc "Build and upload to TestFlight. Options: version_name"
+  lane :beta do |options|
+    build(version_name: options[:version_name])
+    upload_to_testflight(
+      api_key: api_key,
+      ipa: IPA,
+      # Processing takes minutes; the build shows up in TestFlight on its own.
+      skip_waiting_for_build_processing: true
+    )
+  end
+
+  desc "Upload the listing text from fastlane/metadata and screenshots from store-listing/out/app-store (no build, no review)"
+  lane :listing do
+    FileUtils.rm_rf(SHOTS_DIR)
+    FileUtils.mkdir_p(SHOTS_DIR)
+    FileUtils.cp(Dir.glob(File.join(RENDERED_DIR, "*.png")), SHOTS_DIR)
+    problem = screenshot_problem(SHOTS_DIR)
+    UI.important("Skipping screenshots: #{problem}. App Store Connect keeps its current ones.") if problem
+    upload_to_app_store(
+      api_key: api_key,
+      metadata_path: File.expand_path("metadata", __dir__),
+      screenshots_path: File.dirname(SHOTS_DIR),
+      skip_binary_upload: true,
+      skip_screenshots: !problem.nil?,
+      overwrite_screenshots: true,
+      submit_for_review: false,
+      run_precheck_before_submit: false,
+      force: true # no HTML preview to confirm in CI
+    )
+  end
+end

@@ -1,0 +1,170 @@
+# Releasing iOS to the App Store
+
+How a Justus iOS build gets from `main` to the App Store. The work is split
+three ways:
+
+- **GitHub Actions** (`.github/workflows/release-ios.yml`) runs fastlane on a
+  `v*` tag (once `APP_STORE_RELEASES` is on) or by hand.
+- **[fastlane](https://docs.fastlane.tools)** (`apps/ios/fastlane/Fastfile`)
+  archives and signs the app, uploads it to TestFlight, and uploads the listing.
+- **App Store Connect** holds the app record, the privacy and age-rating forms,
+  and sends the version to App Review.
+
+Bundle ID: `no.cankode.justus`, fixed once the first build is uploaded. Signing is
+automatic through an App Store Connect API key: Xcode creates the distribution
+certificate and profile, so no certificate is stored in the repo or in CI.
+
+---
+
+## Part A: one-time setup
+
+Do this once. Tick items off in a GitHub issue, not in this file.
+
+### A1. Apple Developer Program
+
+1. Enroll at <https://developer.apple.com/programs/enroll/>. US$99 a year; the
+   Apple ID needs two-factor authentication.
+2. **Individual** shows your own name as the seller in the store. An
+   **organization** shows its legal name but needs a D-U-N-S number, which can
+   take days. Choose before enrolling: switching later means contacting Apple.
+3. Approval usually takes one or two days.
+
+### A2. Register the app
+
+1. [Certificates, IDs & Profiles](https://developer.apple.com/account/resources/identifiers/list)
+   → Identifiers → **+** → App IDs → App. Bundle ID (explicit):
+   `no.cankode.justus`. No extra capabilities are needed.
+2. [App Store Connect](https://appstoreconnect.apple.com/apps) → **+** → New App.
+   Platform iOS, name `Justus: Private Family Photos` (from
+   `apps/ios/fastlane/metadata/en-US/name.txt`), primary language English (U.S.),
+   bundle ID `no.cankode.justus`, SKU `justus`, full access.
+3. Business → Agreements: the Free Apps agreement is active once the
+   membership is. Paid apps or in-app purchases would need the Paid Apps agreement,
+   tax and banking; Justus needs none of them.
+4. Business → **Digital Services Act**: declare whether you are a trader. A
+   trader's address, phone and email are shown on the EU store page. Without the
+   declaration the app is not offered in the EU.
+
+### A3. App Store Connect API key
+
+1. Users and Access → Integrations → App Store Connect API → **Generate API Key**.
+   Name `justus-ci`, access **Admin** (automatic signing must be allowed to
+   create the distribution certificate).
+2. Download the `.p8` file (only once possible) and note the **Key ID** and the
+   **Issuer ID** at the top of the page. Keep all three in a password manager.
+3. The **Team ID** is under Membership details at
+   <https://developer.apple.com/account>.
+
+### A4. GitHub secrets
+
+Create a GitHub **Environment** named `app-store` (Settings → Environments), then
+add these secrets to it:
+
+| Secret              | Value                                       |
+| ------------------- | ------------------------------------------- |
+| `ASC_KEY_P8_BASE64` | `base64 -i AuthKey_XXXXXXXXXX.p8 \| pbcopy` |
+| `ASC_KEY_ID`        | Key ID from A3                              |
+| `ASC_ISSUER_ID`     | Issuer ID from A3                           |
+| `APPLE_TEAM_ID`     | Team ID from A3                             |
+
+Optionally add yourself as a required reviewer on the environment, so every
+release build waits for a click.
+
+### A5. First build
+
+1. Actions → **release-ios** → Run workflow, version e.g. `0.7.0`. It archives,
+   signs and uploads to TestFlight. The build number is one above the latest in
+   TestFlight.
+2. In App Store Connect → TestFlight the build shows after a few minutes of
+   processing. Because `ITSAppUsesNonExemptEncryption` is `YES`, Apple asks the
+   export compliance questions on the first build (A6).
+3. Add yourself under Internal Testing, install TestFlight on two iPhones, and
+   check that an album shares photos between them.
+4. When releases should follow every tag, set the repository variable
+   `APP_STORE_RELEASES` to `true` (Settings → Secrets and variables → Actions →
+   Variables).
+
+### A6. Export compliance (encryption)
+
+Justus encrypts the connections between phones with its own code (the Noise
+protocol and libsodium), not only with Apple's. In App Store Connect:
+
+- Type of encryption: **standard encryption algorithms instead of, or in
+  addition to, using or accessing the encryption within Apple's operating system**.
+- **France**: distributing an app with its own encryption there needs a French
+  encryption declaration uploaded to App Store Connect. Either upload one or leave
+  France out of App Availability.
+- United States: mass-market apps with standard encryption may also owe the US
+  Bureau of Industry and Security an annual self-classification report. Check
+  this for your situation; this file is not legal advice.
+
+### A7. App information and privacy
+
+Under the app in App Store Connect:
+
+- **App Privacy** → Data collection: **No, we do not collect data from this app**.
+  Photos go between the members' phones only; there is no server, analytics or
+  ads. The privacy policy URL is in `metadata/en-US/privacy_url.txt`
+  (<https://anderscan.github.io/justus/privacy/>). `apps/ios/app/PrivacyInfo.xcprivacy`
+  says the same in the app bundle; keep the two in step.
+- **Age rating**: answer the questionnaire honestly. Users share photos with
+  people they choose; there is no public content, chat or web browsing.
+- **Category**: Photo & Video, secondary Social Networking
+  (`metadata/primary_category.txt`, `secondary_category.txt`).
+- **Copyright**: the year and the seller's name, entered by hand.
+- **App Review Information**: your name, email and phone (entered by hand), no
+  sign-in required. The notes come from `metadata/review_information/notes.txt`:
+  they tell the reviewer that trying Justus needs two devices.
+- **Pricing and Availability**: Free; choose the countries (see A6 for France).
+
+### A8. Listing text and screenshots
+
+The text lives in `apps/ios/fastlane/metadata/en-US/` (`name.txt` and
+`subtitle.txt` max 30 characters, `promotional_text.txt` max 170,
+`description.txt` max 4000, `keywords.txt` max 100). App Store Connect needs
+only 6.9-inch iPhone screenshots (1320×2868) and scales them down for smaller phones.
+
+1. Render them: `pnpm store:render` (design checked out at `../design`) draws
+   the images in `store-listing.json` into `store-listing/out/app-store/`.
+   The screens framed in them come from `store-listing/captures/ios/`.
+2. Upload text and screenshots:
+
+   ```bash
+   cd apps/ios
+   ASC_KEY_ID=… ASC_ISSUER_ID=… ASC_KEY_PATH=~/justus-secrets/AuthKey_XXXXXXXXXX.p8 \
+     bundle exec fastlane listing
+   ```
+
+   The lane checks there are exactly the five PNGs at 1320×2868; otherwise it
+   uploads the text and leaves the screenshots alone.
+
+### A9. Submit
+
+1. App Store Connect → the app → the 1.0 version: choose the TestFlight build,
+   check every field, then **Add for Review** and **Submit**.
+2. Review usually takes one to three days. If it is rejected, the reason is in
+   the Resolution Center; reply there or fix and upload a new build.
+3. Choose manual release on the version page if you want to pick the moment it
+   goes live.
+
+---
+
+## Part B: every release
+
+1. Tag the release as for Android (`git tag v0.8.0 && git push origin v0.8.0`).
+   With `APP_STORE_RELEASES` on, `release-ios` uploads the build to TestFlight.
+   Otherwise run the workflow by hand with the same version.
+2. Try the build from TestFlight on two phones.
+3. App Store Connect → **+ Version** with the same number, fill in What's New,
+   choose the build, and submit for review.
+
+## Local builds
+
+```bash
+DEVELOPMENT_TEAM=<team id> node apps/ios/scripts/build-ios.ts
+cd apps/ios && bundle install
+ASC_KEY_ID=… ASC_ISSUER_ID=… ASC_KEY_PATH=… bundle exec fastlane build version_name:0.8.0
+```
+
+The signed `.ipa` lands in `apps/ios/build/release/`. `fastlane beta` also
+uploads it to TestFlight.

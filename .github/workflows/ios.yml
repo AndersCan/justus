@@ -50,6 +50,10 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
+      # The release lanes only run on a tag; catch a broken Fastfile on the PR.
+      - name: Check the fastlane files parse
+        run: ruby -c apps/ios/fastlane/Fastfile apps/ios/fastlane/Appfile
+
       - name: Build the iOS inputs and project
         run: node apps/ios/scripts/build-ios.ts
 
