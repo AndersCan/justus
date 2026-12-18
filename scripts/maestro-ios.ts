@@ -217,6 +217,7 @@ async function main() {
       fail("could not set the Simulator status bar");
     }
     rmSync(capturesOut, { recursive: true, force: true });
+    mkdirSync(capturesOut, { recursive: true });
   }
 
   // --invite: serve docs/site/public under /justus/ on a local port, as GitHub Pages does.
