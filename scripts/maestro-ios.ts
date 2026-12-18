@@ -261,9 +261,10 @@ async function main() {
       const file = createWriteStream(log);
       let text = "";
       const pageArgs = pages ? ["-e", `PAGE=http://127.0.0.1:${portOf(pages)}`] : [];
+      const captureArgs = captures ? ["-e", `CAPTURES=${capturesOut}`] : [];
       const child = spawn(
         "maestro",
-        ["--device", udid, "test", ...pageArgs, "--test-output-dir", out, flow],
+        ["--device", udid, "test", ...pageArgs, ...captureArgs, "--test-output-dir", out, flow],
         {
           cwd: root,
           env: { ...process.env, MAESTRO_DRIVER_STARTUP_TIMEOUT: "180000" },
