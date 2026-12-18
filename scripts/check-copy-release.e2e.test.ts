@@ -3,7 +3,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { expect, test } from "vite-plus/test";
-import { IMAGES_DIR, STORE_SHOTS, unsafeListDir } from "./check-copy-release.ts";
+import { IMAGES_DIR, screenshotFiles, STORE_SHOTS, unsafeListDir } from "./check-copy-release.ts";
 
 const ownerLine =
   "Only the owner approves text: set status to approved in en.json, or approved in store-screenshots.json.\n";
@@ -17,7 +17,15 @@ test("STORE_SHOTS matches SCREENSHOTS in the Fastfile and the manifest keys", ()
   const match = /^SCREENSHOTS = %w\[([^\]]+)\]/m.exec(fastfile);
   expect(match?.[1]?.split(/\s+/)).toEqual(STORE_SHOTS);
   const file = JSON.parse(fs.readFileSync("apps/android/fastlane/store-screenshots.json", "utf8"));
-  expect(Object.keys(file)).toEqual(STORE_SHOTS);
+  const phoneKeys: string[] = [];
+  const pathKeys: string[] = [];
+  for (const key of Object.keys(file)) (key.includes("/") ? pathKeys : phoneKeys).push(key);
+  expect(phoneKeys).toEqual(STORE_SHOTS);
+  // Every other key names a checked-in large-screen PNG by its path.
+  const checkedIn = screenshotFiles(IMAGES_DIR);
+  pathKeys.sort();
+  checkedIn.sort();
+  expect(pathKeys).toEqual(checkedIn);
 });
 
 test("store-listing.json images are the STORE_SHOTS ids, in order", () => {
@@ -33,9 +41,9 @@ test("the app and store gates never print the release-note section error", () =>
 });
 
 test("CLI exits 2 for a bad scope, 1 while drafts remain, 0 when approved", () => {
-  // The large-screen PNGs are checked in but no manifest entry approves them, so the gate fails.
+  // App text has drafts; the store text and every checked-in screenshot are approved.
   expect([run().status, run("nope").status, run("app").status, run("store").status]).toEqual([
-    2, 2, 1, 1,
+    2, 2, 1, 0,
   ]);
 });
 

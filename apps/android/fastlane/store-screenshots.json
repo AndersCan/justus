@@ -13,5 +13,50 @@
   },
   "05_help": {
     "approved": true
+  },
+  "sevenInchScreenshots/01_album.png": {
+    "approved": true
+  },
+  "sevenInchScreenshots/02_invite.png": {
+    "approved": true
+  },
+  "sevenInchScreenshots/03_settings.png": {
+    "approved": true
+  },
+  "sevenInchScreenshots/04_photo.png": {
+    "approved": true
+  },
+  "sevenInchScreenshots/05_help.png": {
+    "approved": true
+  },
+  "tenInchScreenshots/01_album.png": {
+    "approved": true
+  },
+  "tenInchScreenshots/02_invite.png": {
+    "approved": true
+  },
+  "tenInchScreenshots/03_settings.png": {
+    "approved": true
+  },
+  "tenInchScreenshots/04_photo.png": {
+    "approved": true
+  },
+  "tenInchScreenshots/05_help.png": {
+    "approved": true
+  },
+  "chromebookScreenshots/01_album.png": {
+    "approved": true
+  },
+  "chromebookScreenshots/02_invite.png": {
+    "approved": true
+  },
+  "chromebookScreenshots/03_settings.png": {
+    "approved": true
+  },
+  "chromebookScreenshots/04_photo.png": {
+    "approved": true
+  },
+  "chromebookScreenshots/05_help.png": {
+    "approved": true
   }
 }

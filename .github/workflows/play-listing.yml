@@ -1,0 +1,52 @@
+name: play-listing
+
+# Publishes the Play store listing (title, descriptions, icon, feature graphic)
+# with `fastlane listing` when it changes on main. Screenshots are not rendered
+# here, so the lane skips them all and Play keeps the current ones.
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "apps/android/fastlane/metadata/android/*/*.txt"
+      - "apps/android/fastlane/metadata/android/*/images/**"
+
+concurrency:
+  group: play-listing
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  listing:
+    # Only main publishes: a manual run from another branch could ship unapproved text.
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    environment: play
+    defaults:
+      run:
+        working-directory: apps/android
+    env:
+      SUPPLY_JSON_KEY: ${{ github.workspace }}/../play-service-account.json
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      - name: Install Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "22.18"
+      - uses: ruby/setup-ruby@de492cf36cbab201753d720ce4f4e336cd688c94 # v1.336.0
+        with:
+          ruby-version: "3.3"
+          bundler-cache: true
+          working-directory: apps/android
+      - name: Write Play key
+        env:
+          PLAY_SERVICE_ACCOUNT_JSON: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+        run: printf '%s' "$PLAY_SERVICE_ACCOUNT_JSON" > "$SUPPLY_JSON_KEY"
+      - name: Publish the listing
+        run: bundle exec fastlane listing
