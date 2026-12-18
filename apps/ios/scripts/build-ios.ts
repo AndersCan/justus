@@ -153,7 +153,13 @@ ${addonsBlock}
         LD_RUNPATH_SEARCH_PATHS:
           - "$(inherited)"
           - "@executable_path/Frameworks"
-        TARGETED_DEVICE_FAMILY: "1,2"
+        # iPhone only: the app is portrait-only, which iPad multitasking rejects
+        # at upload, and an iPad build would need its own store screenshots.
+        TARGETED_DEVICE_FAMILY: "1"
+        # Defaults for local builds. A release passes both on the xcodebuild
+        # command line (apps/ios/fastlane/Fastfile); Info.plist reads them.
+        MARKETING_VERSION: "1.0"
+        CURRENT_PROJECT_VERSION: "1"
         # app/Assets.xcassets, rendered by scripts/render-app-icons.mjs.
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon${
           developmentTeam
@@ -183,5 +189,7 @@ schemes:
       config: Debug
       targets:
         - JustusTests
+    archive:
+      config: Release
 `;
 }
