@@ -65,10 +65,12 @@ appId: no.cankode.justus
 - extendedWaitUntil:
     visible: "What is Justus?"
     timeout: 15000
+# One tap only: a repeated tap closes the answer again.
 - tapOn:
     text: "What is Justus?"
-    waitToSettleTimeoutMs: 500
+    retryTapIfNoChange: false
+    waitToSettleTimeoutMs: 1000
 - extendedWaitUntil:
-    visible: "Justus is a photo sharing app.*"
+    visible: "What is peer to peer\\?.*"
     timeout: 10000
 - takeScreenshot: store-capture-help
