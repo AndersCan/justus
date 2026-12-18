@@ -8,9 +8,11 @@ import path from "node:path";
 interface FlowOptions {
   ipad: boolean;
   invite: boolean;
+  captures: boolean;
 }
 
 export function flowFor(options: FlowOptions): string {
+  if (options.captures) return ".maestro/ios/store-captures.yaml";
   if (options.ipad) return ".maestro/ios/ipad-share.yaml";
   if (options.invite) return ".maestro/ios/invite-page.yaml";
   return ".maestro/flows/first-run.yaml";
@@ -18,6 +20,8 @@ export function flowFor(options: FlowOptions): string {
 
 interface SimulatorOptions {
   ipad: boolean;
+  /** Prefer the largest iPhone (a "Pro Max"), whose screen the App Store listing is drawn for. */
+  largest?: boolean;
 }
 
 export interface SimulatorDevice {
@@ -33,6 +37,7 @@ interface SimulatorList<Device extends SimulatorDevice> {
 /**
  * Picks from `simctl list devices available -j` output: the newest iOS runtime's first iPhone
  * (or iPad), a booted one first. iPhone SE models are skipped: they have Touch ID, not Face ID.
+ * With `largest`, a Pro Max comes before any other iPhone of that runtime.
  * @param list
  * @param options
  * @returns
@@ -49,8 +54,10 @@ export function chooseSimulator<Device extends SimulatorDevice>(
         ? device.name.startsWith("iPad")
         : device.name.startsWith("iPhone") && !device.name.includes("SE"),
     );
-    const booted = matches.find((device) => device.state === "Booted");
-    const chosen = booted ?? matches[0];
+    const largest = matches.filter((device) => device.name.includes("Pro Max"));
+    const pool = options.largest && largest.length > 0 ? largest : matches;
+    const booted = pool.find((device) => device.state === "Booted");
+    const chosen = booted ?? pool[0];
     if (chosen) return { ...chosen, runtime };
   }
   return undefined;

@@ -1,0 +1,83 @@
+appId: no.cankode.justus
+---
+# The two app screens framed in the App Store images (store-listing.json: "settings", "help"), on an
+# iPhone Simulator. Run with `node scripts/maestro-ios.ts --captures`, which answers the Face ID prompt
+# and copies the store-capture-*.png files Maestro writes to store-listing/captures/ios/.
+- launchApp:
+    clearState: true
+# A cold Simulator can take minutes to start the worklet and the page.
+- extendedWaitUntil:
+    visible: "Skip"
+    timeout: 180000
+- tapOn:
+    text: "Skip"
+    retryTapIfNoChange: false
+    waitToSettleTimeoutMs: 500
+- tapOn:
+    text: "Your name"
+    waitToSettleTimeoutMs: 500
+- inputText: "M"
+- pressKey: Enter
+# The first-run lock card: App lock is turned on from Settings below, as the image shows it there.
+- extendedWaitUntil:
+    visible: "Lock Justus?"
+    timeout: 20000
+- tapOn:
+    text: "Not now"
+    waitToSettleTimeoutMs: 500
+# No album is needed: the tab bar is already on the Start sharing page. Its album field takes focus,
+# and the keyboard covers the tab bar until it is put away.
+- extendedWaitUntil:
+    visible: "Start sharing"
+    timeout: 20000
+- hideKeyboard
+- tapOn:
+    text: "Settings"
+    waitToSettleTimeoutMs: 500
+- extendedWaitUntil:
+    visible: "Require unlock to open Justus"
+    timeout: 15000
+# The switch opens the Face ID prompt, which the script answers with a matching face. On a cold
+# runner the prompt can time out before it shows, leaving the switch off: then tap it again.
+- retry:
+    maxRetries: 2
+    commands:
+      - tapOn:
+          text: "Require unlock to open Justus"
+          retryTapIfNoChange: false
+          waitToSettleTimeoutMs: 500
+      - extendedWaitUntil:
+          visible: "App lock is on"
+          timeout: 30000
+# The toast covers the page for a few seconds.
+- extendedWaitUntil:
+    notVisible: "App lock is on"
+    timeout: 20000
+- scrollUntilVisible:
+    element:
+      text: "Uses your phone's fingerprint, face or PIN.*"
+    direction: DOWN
+    timeout: 10000
+- takeScreenshot: store-capture-settings
+# The Help row reads as one label with its subtitle.
+- scrollUntilVisible:
+    element:
+      text: "Help How peer to peer works.*"
+    direction: DOWN
+    timeout: 10000
+- tapOn:
+    text: "Help How peer to peer works.*"
+    retryTapIfNoChange: false
+    waitToSettleTimeoutMs: 1000
+- extendedWaitUntil:
+    visible: "What is Justus?"
+    timeout: 30000
+# One tap only: a repeated tap closes the answer again.
+- tapOn:
+    text: "What is Justus?"
+    retryTapIfNoChange: false
+    waitToSettleTimeoutMs: 1000
+- extendedWaitUntil:
+    visible: "What is peer to peer\\?.*"
+    timeout: 10000
+- takeScreenshot: store-capture-help

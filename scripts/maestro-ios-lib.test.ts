@@ -24,10 +24,19 @@ const list = {
 };
 
 describe("flowFor", () => {
-  test("picks the invite page, the iPad share or the iPhone first run", () => {
-    expect(flowFor({ ipad: false, invite: true })).toBe(".maestro/ios/invite-page.yaml");
-    expect(flowFor({ ipad: true, invite: false })).toBe(".maestro/ios/ipad-share.yaml");
-    expect(flowFor({ ipad: false, invite: false })).toBe(".maestro/flows/first-run.yaml");
+  test("picks the store captures, the invite page, the iPad share or the iPhone first run", () => {
+    expect(flowFor({ ipad: false, invite: false, captures: true })).toBe(
+      ".maestro/ios/store-captures.yaml",
+    );
+    expect(flowFor({ ipad: false, invite: true, captures: false })).toBe(
+      ".maestro/ios/invite-page.yaml",
+    );
+    expect(flowFor({ ipad: true, invite: false, captures: false })).toBe(
+      ".maestro/ios/ipad-share.yaml",
+    );
+    expect(flowFor({ ipad: false, invite: false, captures: false })).toBe(
+      ".maestro/flows/first-run.yaml",
+    );
   });
 });
 
@@ -46,6 +55,21 @@ describe("chooseSimulator", () => {
       udid: "iPhone 17",
       runtime: newest,
     });
+  });
+
+  test("largest prefers a Pro Max over a booted iPhone", () => {
+    const withProMax = {
+      devices: {
+        [newest]: [device("iPhone 17 Pro", { state: "Booted" }), device("iPhone 17 Pro Max")],
+      },
+    };
+    expect(chooseSimulator(withProMax, { ipad: false, largest: true })?.name).toBe(
+      "iPhone 17 Pro Max",
+    );
+  });
+
+  test("largest falls back to the other iPhones when there is no Pro Max", () => {
+    expect(chooseSimulator(list, { ipad: false, largest: true })?.name).toBe("iPhone 17 Pro");
   });
 
   test("picks an iPad only for ipad", () => {

@@ -78,6 +78,9 @@ intent, an update keeping data, and the iOS share sheet. Run `first-run.yaml` on
 - `ios/ipad-share.yaml`: iOS share sheet on an iPad Simulator, not a real device
   (`node scripts/maestro-ios.ts --ipad`). `node scripts/maestro-ios.ts` runs iOS first-run, also
   on a Simulator.
+- `ios/store-captures.yaml`: iPhone Simulator (a Pro Max when there is one), the Settings screen with App
+  lock on and the Help screen, for the App Store images (`node scripts/maestro-ios.ts --captures`, or the
+  manual `store-captures-ios` workflow). Writes `store-listing/captures/ios/{settings,help}.png`.
 - `ios/invite-page.yaml`: iPhone Simulator, invite link in Safari, tap Open in Justus, accept iOS's Open
   prompt, finish the welcome, and reach `Ask to join this album?`. Only iOS check of the
   handoff; the browser spec covers the page alone. Run `node scripts/maestro-ios.ts --invite`.
