@@ -2,7 +2,7 @@ appId: no.cankode.justus
 ---
 # The two app screens framed in the App Store images (store-listing.json: "settings", "help"), on an
 # iPhone Simulator. Run with `node scripts/maestro-ios.ts --captures`, which answers the Face ID prompt
-# and copies the PNGs to store-listing/captures/ios/. CAPTURES is the absolute folder the script passes.
+# and copies the store-capture-*.png files Maestro writes to store-listing/captures/ios/.
 - launchApp:
     clearState: true
 - extendedWaitUntil:
@@ -52,7 +52,7 @@ appId: no.cankode.justus
       text: "Uses your phone's fingerprint, face or PIN.*"
     direction: DOWN
     timeout: 10000
-- takeScreenshot: ${CAPTURES}/settings
+- takeScreenshot: store-capture-settings
 # The Help row reads as one label with its subtitle.
 - scrollUntilVisible:
     element:
@@ -71,4 +71,4 @@ appId: no.cankode.justus
 - extendedWaitUntil:
     visible: "Justus is a photo sharing app.*"
     timeout: 10000
-- takeScreenshot: ${CAPTURES}/help
+- takeScreenshot: store-capture-help

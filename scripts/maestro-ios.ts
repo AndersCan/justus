@@ -38,8 +38,10 @@ const bundleId = "no.cankode.justus";
 const inviteDeviceName = "Justus invite walk";
 const inviteUdidFile = path.join(out, "invite-simulator.udid");
 const driverId = "dev.mobile.maestro-driver-iosUITests.xctrunner";
-// --captures: the flow's takeScreenshot files, and where the store images read them.
-const capturesOut = path.join(out, "captures");
+/**
+ * --captures: Maestro writes takeScreenshot files only inside its own output folder, so the script
+ * looks them up by name after the walk and copies them to where the store images read them.
+ */
 const capturesDir = path.join(root, "store-listing/captures/ios");
 const captureNames = ["settings", "help"];
 const faceMatchNote = "com.apple.BiometricKit_Sim.pearl.match";
@@ -100,6 +102,19 @@ function createInviteSimulator(picked: SimctlDevice & { runtime: string }) {
     rmSync(inviteUdidFile, { force: true });
   });
   return { udid, name: inviteDeviceName };
+}
+
+/**
+ * The newest file of that name written during this run under the repo's .maestro folder or
+ * Maestro's own ~/.maestro, or undefined.
+ */
+function newestCapture(fileName: string): string | undefined {
+  const folders = [path.join(root, ".maestro"), path.join(homedir(), ".maestro")];
+  const found = capture("find", { args: [...folders.filter(existsSync), "-name", fileName] });
+  const files = (found.stdout ?? "").split("\n").filter((file) => file !== "");
+  const fresh = files.filter((file) => statSync(file).mtimeMs >= startedAt);
+  fresh.sort((a, b) => statSync(b).mtimeMs - statSync(a).mtimeMs);
+  return fresh[0];
 }
 
 function unsafeIsFile(file: string) {
@@ -216,8 +231,6 @@ async function main() {
     if (run("xcrun", { args: [...bar, ...full, ...signal] }).status !== 0) {
       fail("could not set the Simulator status bar");
     }
-    rmSync(capturesOut, { recursive: true, force: true });
-    mkdirSync(capturesOut, { recursive: true });
   }
 
   // --invite: serve docs/site/public under /justus/ on a local port, as GitHub Pages does.
@@ -262,10 +275,9 @@ async function main() {
       const file = createWriteStream(log);
       let text = "";
       const pageArgs = pages ? ["-e", `PAGE=http://127.0.0.1:${portOf(pages)}`] : [];
-      const captureArgs = captures ? ["-e", `CAPTURES=${capturesOut}`] : [];
       const child = spawn(
         "maestro",
-        ["--device", udid, "test", ...pageArgs, ...captureArgs, "--test-output-dir", out, flow],
+        ["--device", udid, "test", ...pageArgs, "--test-output-dir", out, flow],
         {
           cwd: root,
           env: { ...process.env, MAESTRO_DRIVER_STARTUP_TIMEOUT: "180000" },
@@ -331,8 +343,8 @@ async function main() {
   if (captures && status === 0) {
     mkdirSync(capturesDir, { recursive: true });
     for (const captureName of captureNames) {
-      const shot = path.join(capturesOut, `${captureName}.png`);
-      if (!existsSync(shot)) fail(`the walk passed but took no ${captureName} capture at ${shot}`);
+      const shot = newestCapture(`store-capture-${captureName}.png`);
+      if (!shot) fail(`the walk passed but no store-capture-${captureName}.png was written`);
       cpSync(shot, path.join(capturesDir, `${captureName}.png`));
     }
     const written = path.relative(root, capturesDir);
