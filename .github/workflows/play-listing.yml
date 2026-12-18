@@ -20,6 +20,8 @@ permissions:
 
 jobs:
   listing:
+    # Only main publishes: a manual run from another branch could ship unapproved text.
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     environment: play
