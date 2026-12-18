@@ -69,6 +69,13 @@ jobs:
           xcodebuild test -project apps/ios/justus.xcodeproj -scheme justus -destination "id=$UDID" \
             -derivedDataPath apps/ios/build/dd -resultBundlePath apps/ios/build/tests.xcresult CODE_SIGNING_ALLOWED=NO
 
+      # App Store Connect rejects an upload without a privacy manifest in the app bundle.
+      - name: Check the privacy manifest ships in the app
+        run: |
+          app=apps/ios/build/dd/Build/Products/Debug-iphonesimulator/Justus.app
+          plutil -lint apps/ios/app/Info.plist apps/ios/app/PrivacyInfo.xcprivacy
+          test -f "$app/PrivacyInfo.xcprivacy" || { echo "PrivacyInfo.xcprivacy missing from $app"; ls "$app"; exit 1; }
+
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         if: ${{ failure() }}
         with:
