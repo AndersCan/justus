@@ -39,15 +39,16 @@ export function draftShots(manifest: Manifest): string[] {
 }
 
 /**
- * Screenshot files supply uploads that the manifest cannot approve: the manifest only names the
- * STORE_SHOTS phone images, so every other file ("sevenInchScreenshots/01_album.png") is unapproved.
+ * Screenshot files supply uploads that the manifest does not approve. Phone images are approved by
+ * their STORE_SHOTS name (draftShots); every other file is approved by its own path entry,
+ * e.g. "sevenInchScreenshots/01_album.png": { "approved": true }.
  */
-export function unmanifestedShots(files: string[]): string[] {
+export function unmanifestedShots(files: string[], manifest: Manifest = {}): string[] {
   const other: string[] = [];
   for (const file of files) {
     const isPhoneShot =
       file.startsWith("phoneScreenshots/") && STORE_SHOTS.includes(path.basename(file, ".png"));
-    if (!isPhoneShot) other.push(file);
+    if (!isPhoneShot && manifest[file]?.approved !== true) other.push(file);
   }
   other.sort((a, b) => a.localeCompare(b));
   return other;
@@ -139,7 +140,7 @@ export function releaseProblems(options: ReleaseOptions): string[] {
   if (scope === "store") {
     const ids = draftIds(catalogue, { prefix: "store." });
     if (ids.length > 0) problems.push(`Draft store listing text: ${ids.join(", ")}`);
-    const shots = [...draftShots(manifest), ...unmanifestedShots(shotFiles)];
+    const shots = [...draftShots(manifest), ...unmanifestedShots(shotFiles, manifest)];
     if (shots.length > 0) problems.push(`Store screenshots not approved: ${shots.join(", ")}`);
   }
   return problems;

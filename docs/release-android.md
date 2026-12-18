@@ -102,8 +102,11 @@ every release build waits for a click.
    `short_description.txt` max 80, `full_description.txt` max 4000, each
    release note max 500). CI fails a PR that goes over these (`pnpm
 check:play-listing`). Edit it
-   there and push it with `fastlane listing` (needs A6 and A7). Until then,
-   paste the same text into Play Console by hand. The 512×512 icon
+   there; when the change reaches `main`, the `play-listing` workflow publishes it with
+   `fastlane listing` (needs A6 and A7; run the workflow by hand to republish). Phone
+   screenshots go up only from a local `fastlane listing` after the render below. Every
+   screenshot needs `approved: true` in `apps/android/fastlane/store-screenshots.json`:
+   phone images by name, the tablet and Chromebook sets by path. The 512×512 icon
    (`images/icon.png`) and 1024×500 feature graphic (`images/featureGraphic.png`)
    are rendered from their `.svg` sources by
    `node apps/android/scripts/render-store-art.mjs`. Phone screenshots are

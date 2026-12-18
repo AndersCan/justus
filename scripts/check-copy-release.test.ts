@@ -52,6 +52,15 @@ test("unmanifestedShots flags every screenshot the manifest cannot approve", () 
   ]);
 });
 
+test("unmanifestedShots accepts a file the manifest approves by its path", () => {
+  const files = ["sevenInchScreenshots/01_album.png", "tenInchScreenshots/01_album.png"];
+  const approvals = {
+    "sevenInchScreenshots/01_album.png": { approved: true },
+    "tenInchScreenshots/01_album.png": { approved: false },
+  };
+  expect(unmanifestedShots(files, approvals)).toEqual(["tenInchScreenshots/01_album.png"]);
+});
+
 test("screenshotFiles reads PNGs from *Screenshots folders only", () => {
   const dirs: Record<string, { name: string; isDirectory: () => boolean }[]> = {
     "/images": [
