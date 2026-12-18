@@ -103,8 +103,8 @@ every release build waits for a click.
    release note max 500). CI fails a PR that goes over these (`pnpm
 check:play-listing`). Edit it
    there; when the change reaches `main`, the `play-listing` workflow publishes it with
-   `fastlane listing` (needs A6 and A7; run the workflow by hand to republish). Phone
-   screenshots go up only from a local `fastlane listing` after the render below. Every
+   `fastlane listing` (needs A6 and A7; run the workflow by hand to republish). Screenshots
+   go up only from a local `fastlane listing` after the render below. Every
    screenshot needs `approved: true` in `apps/android/fastlane/store-screenshots.json`:
    phone images by name, the tablet and Chromebook sets by path. The 512×512 icon
    (`images/icon.png`) and 1024×500 feature graphic (`images/featureGraphic.png`)
