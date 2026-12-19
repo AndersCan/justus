@@ -74,8 +74,11 @@ const ESCAPED_IN_CATALOGUE =
 export function catalogueText(next: Record<string, CopyEntry>): string {
   const json = JSON.stringify(next, undefined, 2);
   const escaped = json.replace(ESCAPED_IN_CATALOGUE, (char) => {
-    const code = char.charCodeAt(0).toString(16).padStart(4, "0");
-    return `\\u${code}`;
+    // One \uXXXX per UTF-16 code unit: astral characters (e.g. tag characters) are surrogate pairs.
+    return Array.from(
+      { length: char.length },
+      (_, i) => `\\u${char.charCodeAt(i).toString(16).padStart(4, "0")}`,
+    ).join("");
   });
   return `${escaped}\n`;
 }
