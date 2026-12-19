@@ -6,6 +6,7 @@ import type { CopyParams } from "../../apps/web/src/copy/fill.ts";
 import { pngOf, runColour } from "../add-photos.js";
 import { listenerPids, portHeldBy } from "../../apps/backend/scripts/port-utils.ts";
 import { readFileSync } from "node:fs";
+import { initialsOf } from "../../apps/web/src/utils/avatar.ts";
 
 export async function skipIntro(pages: Page[]) {
   for (const page of pages) {
@@ -224,7 +225,7 @@ export async function setName(page: Page, options: SetNameOptions): Promise<stri
   await expect(field).toHaveValue(options.name);
   // Settings draws the saved name as avatar initials; the field alone only echoes the typing, so
   // the phone could still send its device name in a join request.
-  await expect(page.locator(".ui-avatar-lg")).toHaveText(options.name.slice(0, 2).toUpperCase());
+  await expect(page.locator(".ui-avatar-lg")).toHaveText(initialsOf(options.name));
   return was;
 }
 
