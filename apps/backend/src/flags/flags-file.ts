@@ -1,24 +1,18 @@
 /**
  * The `/flags.json` file a reporter keeps in its own album drive, and the pure
  * steps that read it: validate each entry, drop dismissed ones, and list the
- * rest for the Admin. No I/O here; callers pass the file text in.
+ * rest for the Admin. No I/O here; callers pass the file text or parsed JSON in.
  */
 import { isHexKey } from "../membership/records.ts";
+import { isFlagReason, isRecord } from "./is-flag.ts";
 import type { Flag, FlagReason } from "@justus/core";
 
 export const FLAGS_PATH = "/flags.json";
 export const FLAG_NOTE_MAX = 500;
-export const FLAG_REASONS: readonly FlagReason[] = [
-  "sexual",
-  "violence",
-  "harassment",
-  "spam",
-  "other",
-];
 const FLAG_ID_MAX = 128;
 const PHOTO_ID_MAX = 256;
 
-/** One entry as stored in a reporter's file; `from` and names are added on read. */
+/** One entry as stored in a reporter's file. */
 export interface StoredFlag {
   about: { driveKey: string; photoId?: string };
   reason: FlagReason;
@@ -31,113 +25,168 @@ export interface FlagsFile {
   flags: Record<string, StoredFlag>;
 }
 
+/** One reporter's file, with the name the Admin sees for that reporter. */
+export interface FlagSourceFile {
+  from: { driveKey: string; name: string };
+  file: FlagsFile;
+}
+
+export interface AddFlagOptions {
+  file: FlagsFile;
+  id: string;
+  about: { driveKey: string; photoId?: string };
+  reason: FlagReason;
+  note: string | undefined;
+  at: number;
+}
+
+export interface CollectFlagsOptions {
+  files: readonly FlagSourceFile[];
+  dismissed: ReadonlySet<string>;
+  /** The name shown for a drive key; unknown drives give "". */
+  nameOf: (driveKey: string) => string;
+}
+
+interface ParseStoredFlagOptions {
+  id: string;
+  value: unknown;
+}
+
+interface ToFlagOptions {
+  id: string;
+  from: { driveKey: string; name: string };
+  entry: StoredFlag;
+  nameOf: (driveKey: string) => string;
+}
+
 export function emptyFlagsFile(): FlagsFile {
   return { version: 1, flags: {} };
 }
 
-export function isFlagReason(value: unknown): value is FlagReason {
-  return typeof value === "string" && (FLAG_REASONS as readonly string[]).includes(value);
-}
-
 /** Trims a note to the cap; a missing or blank note becomes undefined. */
-export function capNote(note: unknown): string | undefined {
-  if (typeof note !== "string") return undefined;
+export function capNote(note: string | undefined): string | undefined {
+  if (note === undefined) return undefined;
   const trimmed = note.trim();
   if (trimmed === "") return undefined;
-  return Array.from(trimmed).slice(0, FLAG_NOTE_MAX).join("");
+  const capped = Array.from(trimmed).slice(0, FLAG_NOTE_MAX);
+  return capped.join("");
 }
 
-function validStored(id: string, value: unknown): StoredFlag | null {
-  if (id === "" || id.length > FLAG_ID_MAX) return null;
-  if (typeof value !== "object" || value === null) return null;
-  const v = value as Record<string, unknown>;
-  const about = v.about as Record<string, unknown> | undefined;
-  if (typeof about !== "object" || about === null) return null;
-  if (typeof about.driveKey !== "string" || !isHexKey(about.driveKey)) return null;
-  if (about.photoId !== undefined && (typeof about.photoId !== "string" || about.photoId.length > PHOTO_ID_MAX)) return null;
-  if (!isFlagReason(v.reason)) return null;
-  if (typeof v.at !== "number" || !Number.isFinite(v.at)) return null;
-  const note = capNote(v.note);
+function parseStoredFlag(options: ParseStoredFlagOptions): StoredFlag | undefined {
+  const { id, value } = options;
+  if (id === "" || id.length > FLAG_ID_MAX) return undefined;
+  if (!isRecord(value)) return undefined;
+  const about = value.about;
+  if (!isRecord(about)) return undefined;
+  const driveKey = about.driveKey;
+  if (typeof driveKey !== "string" || !isHexKey(driveKey)) return undefined;
+  const photoId = about.photoId;
+  const isPhotoIdValid =
+    photoId === undefined || (typeof photoId === "string" && photoId.length <= PHOTO_ID_MAX);
+  if (!isPhotoIdValid) return undefined;
+  const reason = value.reason;
+  if (!isFlagReason(reason)) return undefined;
+  const at = value.at;
+  if (typeof at !== "number" || !Number.isFinite(at)) return undefined;
+  const rawNote = typeof value.note === "string" ? value.note : undefined;
+  const note = capNote(rawNote);
   return {
     about: {
-      driveKey: about.driveKey.toLowerCase(),
-      ...(typeof about.photoId === "string" ? { photoId: about.photoId } : {}),
+      driveKey: driveKey.toLowerCase(),
+      ...(typeof photoId === "string" ? { photoId } : {}),
     },
-    reason: v.reason,
+    reason,
     ...(note === undefined ? {} : { note }),
-    at: v.at,
+    at,
   };
 }
 
 /**
- * Parses a reporter's file. A missing, unreadable or wrong-version file is empty;
- * a malformed entry is skipped and the rest still count.
+ * Parses a reporter's parsed JSON. Anything that is not a version 1 file is
+ * empty; a malformed entry is skipped and the rest still count.
  */
-export function parseFlagsFile(text: string | null | undefined): FlagsFile {
-  if (typeof text !== "string") return emptyFlagsFile();
-  let raw: unknown;
+export function parseFlagsFile(raw: unknown): FlagsFile {
+  if (!isRecord(raw)) return emptyFlagsFile();
+  const isVersionOne = raw.version === 1;
+  const flagsValue = raw.flags;
+  if (!isVersionOne || !isRecord(flagsValue)) return emptyFlagsFile();
+  const flags: Record<string, StoredFlag> = {};
+  for (const [id, value] of Object.entries(flagsValue)) {
+    const entry = parseStoredFlag({ id, value });
+    if (entry !== undefined) flags[id] = entry;
+  }
+  return { version: 1, flags };
+}
+
+/** Parses the file text. Missing or unreadable text is an empty file. */
+export function parseFlagsText(text: string | undefined): FlagsFile {
+  if (text === undefined) return emptyFlagsFile();
   try {
-    raw = JSON.parse(text);
+    const parsed: unknown = JSON.parse(text);
+    return parseFlagsFile(parsed);
   } catch {
     return emptyFlagsFile();
   }
-  if (typeof raw !== "object" || raw === null) return emptyFlagsFile();
-  const r = raw as Record<string, unknown>;
-  if (r.version !== 1 || typeof r.flags !== "object" || r.flags === null) return emptyFlagsFile();
-  const out: Record<string, StoredFlag> = {};
-  for (const [id, value] of Object.entries(r.flags as Record<string, unknown>)) {
-    const entry = validStored(id, value);
-    if (entry) out[id] = entry;
-  }
-  return { version: 1, flags: out };
 }
 
 export function serializeFlagsFile(file: FlagsFile): string {
   return JSON.stringify({ version: 1, flags: file.flags });
 }
 
-/** The file with one more entry; an id already present is replaced. */
-export function addStoredFlag(file: FlagsFile, id: string, entry: StoredFlag): FlagsFile {
+/**
+ * The file with one more entry under `id`, the note capped. An id already in
+ * the file leaves the file unchanged, so no entry is overwritten.
+ */
+export function addFlag(options: AddFlagOptions): FlagsFile {
+  const { file, id, about, reason, note, at } = options;
+  if (Object.hasOwn(file.flags, id)) return file;
+  const cappedNote = capNote(note);
+  const entry: StoredFlag = {
+    about: {
+      driveKey: about.driveKey.toLowerCase(),
+      ...(about.photoId === undefined ? {} : { photoId: about.photoId }),
+    },
+    reason,
+    ...(cappedNote === undefined ? {} : { note: cappedNote }),
+    at,
+  };
   return { version: 1, flags: { ...file.flags, [id]: entry } };
 }
 
-export interface FlagSource {
-  /** The drive key the file was read from (the reporter). */
-  driveKey: string;
-  /** The file text, or null when the drive has none. */
-  text: string | null | undefined;
+function toFlag(options: ToFlagOptions): Flag {
+  const { id, from, entry, nameOf } = options;
+  const aboutKey = entry.about.driveKey;
+  const aboutPhotoId = entry.about.photoId;
+  return {
+    id,
+    from,
+    about: {
+      driveKey: aboutKey,
+      name: nameOf(aboutKey),
+      ...(aboutPhotoId === undefined ? {} : { photoId: aboutPhotoId }),
+    },
+    reason: entry.reason,
+    ...(entry.note === undefined ? {} : { note: entry.note }),
+    at: entry.at,
+  };
 }
 
 /**
- * The Admin's list: every valid flag from every source, minus dismissed ids, newest
- * first. `nameOf` gives the name shown for a drive key; unknown names are "".
+ * The Admin's list: every valid flag from every file, minus dismissed ids, newest
+ * first. When two files hold the same id, the first file listed wins.
  */
-export function collectFlags(
-  sources: readonly FlagSource[],
-  dismissed: ReadonlySet<string>,
-  nameOf: (driveKey: string) => string,
-): Flag[] {
-  const out: Flag[] = [];
-  const seen = new Set<string>();
-  for (const source of sources) {
-    const from = source.driveKey.toLowerCase();
-    const file = parseFlagsFile(source.text);
-    for (const [id, entry] of Object.entries(file.flags)) {
-      if (dismissed.has(id) || seen.has(id)) continue;
-      seen.add(id);
-      out.push({
-        id,
-        from: { driveKey: from, name: nameOf(from) },
-        about: {
-          driveKey: entry.about.driveKey,
-          name: nameOf(entry.about.driveKey),
-          ...(entry.about.photoId === undefined ? {} : { photoId: entry.about.photoId }),
-        },
-        reason: entry.reason,
-        ...(entry.note === undefined ? {} : { note: entry.note }),
-        at: entry.at,
-      });
+export function collectFlags(options: CollectFlagsOptions): Flag[] {
+  const { files, dismissed, nameOf } = options;
+  const collected: Flag[] = [];
+  const seenIds = new Set<string>();
+  for (const source of files) {
+    const reporterKey = source.from.driveKey.toLowerCase();
+    const from = { driveKey: reporterKey, name: source.from.name };
+    for (const [id, entry] of Object.entries(source.file.flags)) {
+      if (dismissed.has(id) || seenIds.has(id)) continue;
+      seenIds.add(id);
+      collected.push(toFlag({ id, from, entry, nameOf }));
     }
   }
-  return out.sort((a, b) => b.at - a.at);
+  return collected.sort((first, second) => second.at - first.at);
 }

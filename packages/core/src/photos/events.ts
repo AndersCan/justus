@@ -490,7 +490,12 @@ export const photoEvents = {
       note?: string,
     ): InvokeEnvelope<
       "photos.report",
-      { folderId: string; about: { driveKey: string; photoId?: string }; reason: FlagReason; note?: string },
+      {
+        folderId: string;
+        about: { driveKey: string; photoId?: string };
+        reason: FlagReason;
+        note?: string;
+      },
       { id: string }
     > {
       return invokeEvent(
@@ -500,7 +505,9 @@ export const photoEvents = {
         PHOTOS_SHORT_TIMEOUT_MS,
       );
     },
-    flags(folderId: string): InvokeEnvelope<"photos.flags", { folderId: string }, { flags: Flag[] }> {
+    flags(
+      folderId: string,
+    ): InvokeEnvelope<"photos.flags", { folderId: string }, { flags: Flag[] }> {
       return invokeEvent(photoSpecs.flags, { folderId }, null, PHOTOS_SHORT_TIMEOUT_MS);
     },
     dismissFlag(
