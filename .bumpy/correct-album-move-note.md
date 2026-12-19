@@ -2,4 +2,4 @@
 "@justus/android": patch
 ---
 
-[user]: Correction to the 0.6.0 notes: older albums move to the new encryption as soon as the Admin opens the updated app. The other phones don't need to be updated first.
+[user]: Correction to the 0.6.0 notes: older albums switch over as soon as the Admin opens the updated app. Other phones must update too, or they stop syncing those albums.
