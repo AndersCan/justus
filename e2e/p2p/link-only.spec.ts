@@ -253,11 +253,14 @@ function answerBytes(text: string): AnswerBytes[] {
     if (typeof value === "string") {
       out.push(...stringBytes(value));
       if (/^\s*[[{]/.test(value)) {
+        let parsed: unknown;
         try {
-          walk(JSON.parse(value));
+          parsed = JSON.parse(value);
         } catch {
           // Not JSON after all: the string was already read as text.
+          return;
         }
+        walk(parsed);
       }
       return;
     }
@@ -321,15 +324,19 @@ async function leaksOn(page: Page, options: LeaksOnOptions): Promise<string[]> {
   delete store.answersIn;
   const storeText = JSON.stringify(store).toLowerCase();
   const found: string[] = [];
+  // Each answer is decoded once, whatever the number of secrets.
+  const decoded = answersIn.map((m) => ({ m, candidates: answerBytes(m.text) }));
   for (const s of secrets) {
     if (s.hex && storeText.includes(s.hex)) found.push(`store: ${s.label}`);
-    for (const m of answersIn) {
+    // Windows are computed once per secret, before the answers, so the distinctness guard runs
+    // even when no answer arrived.
+    const windows = s.bytes ? distinctWindows(s.bytes, s.controls ?? []) : undefined;
+    for (const { m, candidates } of decoded) {
       if (s.hex && m.text.toLowerCase().includes(s.hex)) {
         found.push(`network: ${s.label} (conn ${String(m.conn)}, at ${m.at})`);
       }
-      if (s.bytes) {
-        const windows = distinctWindows(s.bytes, s.controls ?? []);
-        const form = leakForm(answerBytes(m.text), windows);
+      if (windows) {
+        const form = leakForm(candidates, windows);
         if (form) found.push(`network: ${s.label} as ${form} (conn ${String(m.conn)}, at ${m.at})`);
       }
     }
@@ -468,7 +475,26 @@ test("a link holder with an edited link who opens, asks, waits, is declined, ask
   // A control photo through the same pipeline, uploaded before the link: windows it shares with
   // P1 (every PNG's header, say) are not evidence that P1 leaked.
   const P2 = "link-only-2.png";
-  const beforeControl = photosOf(aInst, { id });
+  // P1's files, read once they stop changing: a thumbnail written late is not then taken for a
+  // control, and P1's bytes are never dropped from the secrets.
+  let previous = "";
+  let stableReads = 0;
+  await expect
+    .poll(
+      () => {
+        const names = photosOf(aInst, { id })
+          .map((p) => p.name)
+          .sort()
+          .join("|");
+        stableReads = names !== "" && names === previous ? stableReads + 1 : 0;
+        previous = names;
+        return stableReads >= 3;
+      },
+      { message: "P1's files settle on disk", timeout: 30_000, intervals: [500] },
+    )
+    .toBe(true);
+  const p1Files = photosOf(aInst, { id });
+  const p1Names = new Set(p1Files.map((p) => p.name));
   await a.goto(`/albums/${id}`);
   await a.setInputFiles("input[type=file]", {
     name: P2,
@@ -478,12 +504,15 @@ test("a link holder with an edited link who opens, asks, waits, is declined, ask
   await expect(a.getByRole("button", { name: words("gallery.view", { name: P2 }) })).toBeVisible({
     timeout: 60_000,
   });
-  const newOnDisk = () =>
-    photosOf(aInst, { id }).filter((p) => !beforeControl.some((q) => q.bytes.equals(p.bytes)));
+  const newOnDisk = () => photosOf(aInst, { id }).filter((p) => !p1Names.has(p.name));
   await expect
     .poll(() => newOnDisk().length, { message: "the control photo is on disk" })
     .toBeGreaterThan(0);
   const controls = newOnDisk().map((p) => p.bytes);
+  expect(
+    controls.some((c) => p1Files.some((p) => p.bytes.equals(c))),
+    "no control photo shares bytes with P1",
+  ).toBe(false);
   const link: string = await copyInviteLink(a);
 
   await askToJoin(c, { link });
@@ -508,9 +537,7 @@ test("a link holder with an edited link who opens, asks, waits, is declined, ask
   const secrets: Secret[] = [
     { label: "album key", hex: shareKey },
     { label: "other member's key", hex: cKey },
-    ...photosOf(aInst, { id })
-      .filter((p) => !controls.some((c) => c.equals(p.bytes)))
-      .map((p) => ({ label: "photo bytes", bytes: p.bytes, controls })),
+    ...p1Files.map((p) => ({ label: "photo bytes", bytes: p.bytes, controls })),
   ];
   expect(secrets.length, "Ada keeps the photo").toBeGreaterThan(2);
   const t0 = Date.now();
