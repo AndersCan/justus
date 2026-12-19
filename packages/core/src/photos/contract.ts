@@ -21,7 +21,6 @@ import type {
   PhotoMember,
   SyncMember,
   SyncStatus,
-  FlagReason,
 } from "./types";
 
 export interface Schema<T> {
