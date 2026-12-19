@@ -110,6 +110,41 @@ jobs:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
 
+      # A version PR's versions must be what `bumpy version` gives on the base
+      # branch (docs/release-android.md, Part B). Compares the plan from a base
+      # checkout with the PR's package.json files.
+      - name: Version PR matches bumpy plan
+        run: |
+          # Release PR signature: deletes bump files and changes a package.json version.
+          deleted="$(git diff --diff-filter=D --name-only "$BASE_SHA...$HEAD_SHA" -- '.bumpy/*.md')"
+          versions="$(git diff -U0 "$BASE_SHA...$HEAD_SHA" -- '*package.json' | grep -E '^[-+][[:space:]]*"version"' || true)"
+          if [ -z "$deleted" ] || [ -z "$versions" ]; then
+            echo "Not a version PR, skipping"
+            exit 0
+          fi
+          # The merge-base is the commit the release was cut from; it holds exactly the bump files the PR deletes.
+          merge_base="$(git merge-base "$BASE_SHA" "$HEAD_SHA")"
+          git worktree add --detach "$RUNNER_TEMP/base" "$merge_base"
+          # bumpy status exits 1 when there are no bump files but still prints the JSON; invalid JSON fails below.
+          ./node_modules/.bin/bumpy status --json --cwd "$RUNNER_TEMP/base" > "$RUNNER_TEMP/plan.json" || true
+          node -e '
+            const fs = require("node:fs");
+            const plan = JSON.parse(fs.readFileSync(process.argv[1], "utf8"));
+            let bad = false;
+            for (const r of plan.releases) {
+              const pr = require("node:child_process").execFileSync("git", ["show", `${process.env.HEAD_SHA}:${r.dir}/package.json`], { encoding: "utf8" });
+              const pkg = JSON.parse(pr);
+              if (pkg.version !== r.newVersion) {
+                console.error(`${r.name}: PR has ${pkg.version}, bumpy version gives ${r.newVersion}`);
+                bad = true;
+              }
+            }
+            process.exit(bad ? 1 : 0);
+          ' "$RUNNER_TEMP/plan.json"
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+
   e2e:
     name: e2e (Playwright, real worklet)
     runs-on: ubuntu-24.04
