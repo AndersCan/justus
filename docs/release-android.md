@@ -176,7 +176,9 @@ a build. The first bundle must go through the Play Console UI.
 
 Two rules for versions and notes. The release PR comes only from `pnpm bumpy version`;
 never hand-edit a version. A user-visible change needs a bump file for
-`@justus/android` with a `[user]:` line, or it gets no release note. The `bumpy`
+`@justus/android` with a `[user]:` line, or it gets no release note. For a minor or
+major release, write that bump file with `minor` or `major` instead of editing
+`package.json` (see [.bumpy/README.md](../.bumpy/README.md)). The `bumpy`
 job in `.github/workflows/ci.yml` fails a version PR whose package versions differ
 from what `pnpm bumpy version` gives on the base branch.
 
