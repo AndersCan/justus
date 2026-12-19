@@ -303,6 +303,7 @@ export const photoChangedSchema = s.object({
     "role",
     "deleted",
     "dropped",
+    "blocks",
   ),
   folderId: s.optional(s.string),
   memberKey: s.optional(s.string),

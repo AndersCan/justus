@@ -325,7 +325,8 @@ export type PhotoChangedCause =
   | "holders"
   | "role"
   | "deleted"
-  | "dropped";
+  | "dropped"
+  | "blocks";
 
 /** A role this phone can be moved between by the Admin. The Admin's own role never changes. */
 export type ChangedRole = "member" | "reader";

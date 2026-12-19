@@ -101,6 +101,7 @@ const store: PhotoStore = createPhotoStore({
     const [e, friends] = friendsStore.list();
     return !e && friends.some((f) => f.identity === identity);
   },
+  isBlocked: (identity) => blocksStore.has(identity),
   storageDir,
   cacheDir,
   // The dev inbox (and any picker-configured local import root) writes files
@@ -152,7 +153,11 @@ const blocksStore = createBlocksStore({
   paths: bareFiles.path,
 });
 runtime.pluginRegistry.register(
-  createBlocksPlugin({ store: blocksStore, ownIdentity: () => store.identity() }),
+  createBlocksPlugin({
+    store: blocksStore,
+    ownIdentity: () => store.identity(),
+    onChanged: () => store.blocksChanged(),
+  }),
 );
 
 // Per-device seen file: which album was used last and which photos this phone
