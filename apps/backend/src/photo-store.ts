@@ -32,6 +32,15 @@ import {
 } from "./photos/holders";
 import { fetchThumbs, thumbsToFetch, type ThumbToFetch } from "./photos/thumbs";
 import { RENDITION_EXT, isSha256Hex, readTakenAt, TAKEN_AT_RE } from "@justus/core";
+import type { Flag, FlagReason } from "@justus/core";
+import {
+  FLAGS_PATH,
+  dismissFlag as dismissReport,
+  listFlags as listReports,
+  reportFlag,
+  type FlagDrivePort,
+  type FlagsPorts,
+} from "./flags/flags";
 import { createLazyMedia } from "./lazy-media";
 import { pumpStream, type PumpWriter } from "./pump";
 import type { Files, Paths } from "./ports/files";
@@ -471,6 +480,8 @@ type FolderRecord = {
   retiredInvites?: string[];
   /** Creator only: invite code -> why it was retired. Missing for codes retired before this was kept. */
   retiredWhy?: Record<string, "turnedOff" | "replaced">;
+  /** Creator only: ids of reports (see flags/flags.ts) the Admin dismissed. */
+  dismissedFlags?: string[];
   /** Creator: identity -> the old code for each friend invite open, and each ask with an answer tapped, when a Remove retired that code. Answering, Take back or Turn off links clears it. */
   heldAsks?: Record<string, string>;
   /** Creator only: identities with an open friend invite to this album. */
@@ -655,6 +666,17 @@ export interface PhotoStore {
   /** Admin: calls off a handover before the new Admin's phone has it. */
   stayAdmin(folderId: string): Promise<EitherResult<{ ok: boolean }>>;
   removeMember(folderId: string, memberKey: string): Promise<EitherResult<{ ok: boolean }>>;
+  /** Any member: a report about a person or photo, kept in this phone's own `/flags.json` for the Admin. */
+  report(input: {
+    folderId: string;
+    about: { driveKey: string; photoId?: string };
+    reason: FlagReason;
+    note?: string;
+  }): Promise<EitherResult<{ id: string }>>;
+  /** Admin only: the open reports across member drives. */
+  flags(args: { folderId: string }): Promise<EitherResult<{ flags: Flag[] }>>;
+  /** Admin only: hides one report from the list from now on. */
+  dismissFlag(args: { folderId: string; id: string }): Promise<EitherResult<{ ok: boolean }>>;
   respond(
     folderId: string,
     requesterKey: string,
@@ -1209,6 +1231,12 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
         if (isHexKey(id) && typeof code === "string" && isHexKey(code)) heldAsks[id] = code;
       }
       if (Object.keys(heldAsks).length > 0) out.heldAsks = heldAsks;
+    }
+    if (Array.isArray(f.dismissedFlags)) {
+      const dismissedFlags = (f.dismissedFlags as unknown[]).filter(
+        (id): id is string => typeof id === "string" && id.length > 0,
+      );
+      if (dismissedFlags.length > 0) out.dismissedFlags = dismissedFlags;
     }
     if (Array.isArray(f.retiredInvites)) {
       out.retiredInvites = (f.retiredInvites as unknown[]).filter(
@@ -1919,6 +1947,10 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
           );
         }
         refreshPresence();
+        // A member's `/flags.json` may have changed: the Admin's list is read live, so tell the UI to ask again.
+        if (rt && rt.record.role === "creator" && rt.memberDrives.get(label) === drive) {
+          deps.onChanged({ cause: "flags", folderId });
+        }
         // Drive metadata changed locally or via replication — the gallery is
         // derived, so a refresh always suffices.
         deps.onChanged({ cause, folderId, memberKey: label });
@@ -2793,6 +2825,37 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
   }
 
   /** What removing a person from `rt` needs from this store. */
+  /** Ports for the report, list and dismiss steps (flags/flags.ts). Reading the Admin's list opens no viewer drives: only member drives are read. */
+  function flagsPorts(rt: FolderRuntime): FlagsPorts {
+    const drivePort = (d: Drive, driveKey: string, name: string): FlagDrivePort => ({
+      driveKey,
+      name,
+      readText: async () => (await readText(d, FLAGS_PATH, { timeout: 5_000 })) ?? undefined,
+    });
+    return {
+      own: {
+        ...drivePort(rt.selfDrive, selfKeyOf(rt), state.name),
+        writeText: async (text) => {
+          await rt.selfDrive.put(FLAGS_PATH, Buffer.from(text));
+        },
+      },
+      members: async () =>
+        [...rt.memberDrives].map(([key, d]) =>
+          drivePort(d, key, rt.memberNameCache.get(key) ?? "Unknown device"),
+        ),
+      isAdmin: rt.record.role === "creator",
+      dismissed: () => rt.record.dismissedFlags ?? [],
+      saveDismissed: async (ids) => {
+        rt.record.dismissedFlags = ids.length > 0 ? ids : undefined;
+        const persisted = state.folders.find((f) => f.id === rt.record.id);
+        if (persisted) persisted.dismissedFlags = rt.record.dismissedFlags;
+        saveState();
+      },
+      newId: () => crypto.randomUUID(),
+      now: () => Date.now(),
+    };
+  }
+
   function removePorts(rt: FolderRuntime): RemoveMemberPorts {
     return {
       folderDrive: rt.folderDrive,
@@ -9033,6 +9096,31 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       });
     },
 
+    async report(input) {
+      await readyPromise;
+      const rt = runtimes.get(input.folderId);
+      if (!rt) return err(PhotoError.FOLDER_NOT_FOUND, `No album ${input.folderId}`);
+      return reportFlag(flagsPorts(rt), {
+        about: input.about,
+        reason: input.reason,
+        note: input.note?.slice(0, 500),
+      });
+    },
+
+    async flags(args) {
+      await readyPromise;
+      const rt = runtimes.get(args.folderId);
+      if (!rt) return err(PhotoError.FOLDER_NOT_FOUND, `No album ${args.folderId}`);
+      return listReports(flagsPorts(rt));
+    },
+
+    async dismissFlag(args) {
+      await readyPromise;
+      const rt = runtimes.get(args.folderId);
+      if (!rt) return err(PhotoError.FOLDER_NOT_FOUND, `No album ${args.folderId}`);
+      return dismissReport(flagsPorts(rt), { id: args.id });
+    },
+
     async archiveAlbum(folderId) {
       await readyPromise;
       const rt = runtimes.get(folderId);
@@ -9359,6 +9447,9 @@ function updateRequiredStore(inner: PhotoStore): PhotoStore {
     handOver: refuse,
     stayAdmin: refuse,
     removeMember: refuse,
+    report: refuse,
+    flags: refuse,
+    dismissFlag: refuse,
     respond: refuse,
     turnOffInvite: refuse,
     saveInviteLink: refuse,

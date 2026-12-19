@@ -21,7 +21,6 @@ import type {
   PhotoMember,
   SyncMember,
   SyncStatus,
-  Flag,
   FlagReason,
 } from "./types";
 
