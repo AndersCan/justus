@@ -9,3 +9,5 @@ Justus has no account and no server. Photos go directly between the phones in an
 Both devices need internet. If two devices on mobile data do not connect, put one on WiFi.
 
 Settings > "Require unlock to open Justus" locks the app with Face ID or the passcode.
+
+Safety: On first launch, the person agrees to the terms (no sexual content, violence, hate or harassment; breaking them gets you removed). Anyone in an album can Report a photo or a person. The report goes to that album's Admin, who can remove the photo or the person, or dismiss the report. Anyone can Block a person, which hides that person's photos and new requests on that phone only. Only people the Admin accepts can join an album. Support: cankodeas@gmail.com.

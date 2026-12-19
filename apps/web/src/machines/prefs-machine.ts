@@ -4,10 +4,18 @@ import { readPhotoSort, writePhotoSort } from "../utils/photo-sort";
 import type { PhotoSort } from "../utils/photo-scope";
 import { readProfilePicture, writeProfilePicture } from "../utils/profile-picture";
 import { readTheme, writeTheme, type Theme } from "../utils/theme";
+import { readTermsAccepted, writeTermsAccepted } from "../utils/terms-accepted";
 
 /** This device's own choices: timeline, grid density, theme and profile picture. */
 
-type PrefsContext = { sort: PhotoSort; density: Density; theme: Theme; picture: string };
+type PrefsContext = {
+  sort: PhotoSort;
+  density: Density;
+  theme: Theme;
+  picture: string;
+  /** Set once the person agrees to the terms; unset means the terms view shows. */
+  termsAccepted?: 1;
+};
 
 /** The timeline was switched between date added and date taken. */
 const sortChosen = event("SORT_CHOSEN")<{ sort: PhotoSort }>();
@@ -17,6 +25,8 @@ const densityChosen = event("DENSITY_CHOSEN")<{ density: Density }>();
 const themeChosen = event("THEME_CHOSEN")<{ theme: Theme }>();
 /** The profile picture was set; an empty string means it was removed. */
 const pictureSet = event("PICTURE_SET")<{ dataUrl: string }>();
+/** The person agreed to the terms. */
+const termsAgreed = event("TERMS_AGREED")();
 
 /** Preferences are loaded and can be changed at any time. */
 const holdingPreferences = state("holdingPreferences")();
@@ -24,7 +34,7 @@ const holdingPreferences = state("holdingPreferences")();
 export const prefsMachine = machine("prefs", {
   create: () => {
     return Actor({
-      inputs: [sortChosen, densityChosen, themeChosen, pictureSet],
+      inputs: [sortChosen, densityChosen, themeChosen, pictureSet, termsAgreed],
       internal: [],
       outputs: [],
       states: [holdingPreferences],
@@ -34,6 +44,7 @@ export const prefsMachine = machine("prefs", {
         density: readDensity(),
         theme: readTheme(),
         picture: readProfilePicture(),
+        termsAccepted: readTermsAccepted(),
       } as PrefsContext,
       setup: (m) => {
         m.any()
@@ -64,6 +75,13 @@ export const prefsMachine = machine("prefs", {
               opts.context.set({ ...opts.context.get(), picture: e.payload.dataUrl });
               return {};
             },
+          })
+          /** Agreeing is kept for the life of the install. */
+          .on(termsAgreed, {
+            handler: (_e, opts) => {
+              opts.context.set({ ...opts.context.get(), termsAccepted: 1 });
+              return {};
+            },
           });
       },
     });
@@ -89,6 +107,12 @@ export const prefs = {
   setTheme(theme: Theme) {
     writeTheme(theme);
     prefsActor.send(themeChosen.create({ theme }));
+  },
+  /** Agrees to the terms. Returns false when storage refused it; the terms stay up then. */
+  acceptTerms(): boolean {
+    if (!writeTermsAccepted()) return false;
+    prefsActor.send(termsAgreed.create());
+    return true;
   },
   /** Returns false when storage refused the picture; nothing changes then. */
   setPicture(dataUrl: string): boolean {

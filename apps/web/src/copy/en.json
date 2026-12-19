@@ -4703,6 +4703,48 @@
     "who": "Everyone who opens Settings",
     "screen": ""
   },
+  "terms.agree": {
+    "text": "Agree",
+    "status": "draft",
+    "where": "Before you start › button",
+    "who": "Everyone, once, before the first album (also existing phones after this update)",
+    "screen": "terms"
+  },
+  "terms.before_you_start": {
+    "text": "Before you start",
+    "status": "draft",
+    "where": "Before you start › heading",
+    "who": "Everyone, once, before the first album (also existing phones after this update)",
+    "screen": "terms"
+  },
+  "terms.line_no_sexual": {
+    "text": "No sexual content, violence, hate or harassment in albums.",
+    "status": "draft",
+    "where": "Before you start › text",
+    "who": "Everyone, once, before the first album (also existing phones after this update)",
+    "screen": "terms"
+  },
+  "terms.line_removed": {
+    "text": "Breaking these rules gets you removed from the album.",
+    "status": "draft",
+    "where": "Before you start › text",
+    "who": "Everyone, once, before the first album (also existing phones after this update)",
+    "screen": "terms"
+  },
+  "terms.line_report_block": {
+    "text": "The album's Admin and you can report a photo or a person, and you can block a person on your phone.",
+    "status": "draft",
+    "where": "Before you start › text",
+    "who": "Everyone, once, before the first album (also existing phones after this update)",
+    "screen": "terms"
+  },
+  "terms.read_the_terms": {
+    "text": "Read the full terms",
+    "status": "draft",
+    "where": "Before you start › link",
+    "who": "Everyone, once, before the first album (also existing phones after this update)",
+    "screen": "terms"
+  },
   "welcome.app_lock_is_on": {
     "text": "App lock is on",
     "status": "draft",

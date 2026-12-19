@@ -34,6 +34,8 @@ import { settingsView } from "./views/settings";
 import { helpView } from "./views/help";
 import { reachActor, reachHintOf } from "./machines/reach-hint-machine";
 import { welcomeView, hasSeenWelcome, readLockForOnboarding } from "./views/welcome";
+import { termsView } from "./views/terms";
+import { prefsActor } from "./machines/prefs-machine";
 import { joinSheet, listenForHostInvites } from "./views/invite";
 import { listenForSharedPhotos } from "./views/shared-in";
 import { startWebLogCapture } from "./log-capture";
@@ -259,7 +261,11 @@ render(
               </p>`
             : null;
         })}
-        ${watch(routerActor, (s) => cache(routeView(s.context.page)))}
+        ${watch(prefsActor, (p) =>
+          p.context.termsAccepted === 1
+            ? watch(routerActor, (s) => cache(routeView(s.context.page)))
+            : termsView(),
+        )}
       </main>
       ${withAppNav((shows, page) => (shows ? bottomTabs(page) : null))}
     </div>
