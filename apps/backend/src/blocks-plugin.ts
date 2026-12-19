@@ -7,6 +7,8 @@ import { isHexKey } from "./membership/records";
 export function createBlocksPlugin(deps: {
   store: BlocksStore;
   ownIdentity: () => string | undefined;
+  /** Called after a block is added or removed, so the photo listing can update. */
+  onChanged?: () => void;
 }) {
   return definePlugin("justus.blocks", blockSpecs, {
     capabilities: ["blocks"],
@@ -24,10 +26,12 @@ export function createBlocksPlugin(deps: {
           return err(BlockError.SELF, "you cannot block yourself");
         }
         const [e, blocked] = await deps.store.add(args.identity, args.name);
+        if (!e) deps.onChanged?.();
         return e ? [e, null] : [null, { blocked }];
       },
       remove: async (args) => {
         const [e, result] = await deps.store.remove(args.identity);
+        if (!e && result.removed) deps.onChanged?.();
         return e ? [e, null] : [null, result];
       },
     },

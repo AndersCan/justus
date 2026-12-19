@@ -49,6 +49,7 @@ import {
   type RemoveMemberPorts,
 } from "./members/remove-member.ts";
 import { type RespondPorts, respond as respondToRequest } from "./members/respond.ts";
+import { declineRequest } from "./members/answer-request.ts";
 import { spoolNameFor } from "./spool-name";
 import type { LoopbackServer } from "@ekrooh/bare/runtime";
 import { CoreError, ErrorCode, err, ok } from "@ekrooh/bare/core";
@@ -587,6 +588,8 @@ export type PhotoStoreDeps = {
   drives: DriveStore;
   /** True when `identity` is a saved friend. Only friends (and people already in an album together) can send this phone an invite. */
   isFriend?: (identity: string) => boolean;
+  /** True when this phone has blocked `identity`: their photos are hidden and not fetched, and their join requests are declined. */
+  isBlocked?: (identity: string) => boolean;
   /** How long `offerAlbum` waits for the friend's phone. Defaults to {@link OFFER_REACH_MS}. */
   offerReachMs?: number;
   /** Peers: topics, connections, and the identity, version and answer channels. */
@@ -641,6 +644,8 @@ export interface PhotoStore {
   setActive(folderId: string): Promise<EitherResult<SyncStatus>>;
   setName(name: string): Promise<EitherResult<{ name: string }>>;
   requests(): Promise<{ requests: JoinRequest[]; declined: DeclinedAsk[] }>;
+  /** A block was added or removed on this phone: every shown album lists again. */
+  blocksChanged(): void;
   /** Admin only: take a member out of the album (their copies stay on their
    * own devices, but the album stops syncing with them). */
   makeMember(folderId: string, memberKey: string): Promise<EitherResult<{ ok: boolean }>>;
@@ -3779,6 +3784,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
   async function fetchUnread(rt: FolderRuntime, { key, drive }: GallerySource): Promise<void> {
     const id = rt.record.id;
     if (runtimes.get(id) !== rt || freezesAlbum(rt.record)) return;
+    if (key !== selfKeyOf(rt) && isBlockedKey(key)) return;
     try {
       const { length, peers } = drive.stats();
       const before = rt.indexFetches.get(key);
@@ -3839,7 +3845,11 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     for (const d of derived) {
       const drive = driveByKey.get(d.driveKey);
       if (!drive) continue;
-      // A removed phone lists only the photos it holds in full.
+      // A blocked person's photos never reach this phone; a removed phone lists only the photos it holds in full.
+      if (d.driveKey !== selfKey && isBlockedKey(d.driveKey)) {
+        unservePhoto(rt, d.driveKey, d.id, d.ext);
+        continue;
+      }
       if (removed && d.driveKey !== selfKey && !heldIds?.has(d.id)) {
         unservePhoto(rt, d.driveKey, d.id, d.ext);
         continue;
@@ -6096,6 +6106,12 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
 
   /** Late asks already pushed a linkOff this session, as identity:requestedAt. */
   const lateAskPushed = new Set<string>();
+  /** Blocked people's join requests already declined this session, as identity:requestedAt. */
+  const blockDeclined = new Set<string>();
+  function isBlockedKey(key: string): boolean {
+    const identity = presence.identities.get(key);
+    return identity !== undefined && (deps.isBlocked?.(identity) ?? false);
+  }
 
   function connectedIdentities(): Set<string> {
     const connected = new Set<string>();
@@ -8541,7 +8557,20 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
         // Enrolled, denied and answered invite requests are not pending (#84, #85).
         const registry = await readRegistryIn(rt.folderDrive);
         const found = await readRequestsFromPeers(rt);
+        // A blocked person's ask is declined once and never listed.
         for (const f of found) {
+          if (!(deps.isBlocked?.(f.identity) ?? false)) continue;
+          const key = `${f.identity}:${f.request.requestedAt}`;
+          if (blockDeclined.has(key)) continue;
+          blockDeclined.add(key);
+          declineRequest(respondPorts(rt), {
+            requesterKey: f.request.requesterKey,
+            askedBy: f.identity,
+            found,
+          });
+        }
+        const visible = found.filter((f) => !(deps.isBlocked?.(f.identity) ?? false));
+        for (const f of visible) {
           const key = `${f.identity}:${f.request.requestedAt}`;
           if (
             !lateAskPushed.has(key) &&
@@ -8554,7 +8583,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
             void deliverAnswers(f.identity).catch(answerErr("deliver"));
           }
         }
-        const pending = pendingJoinRequests(found, {
+        const pending = pendingJoinRequests(visible, {
           registry,
           denied: deniedRequesters,
           answers: rt.record.answers,
@@ -8575,6 +8604,11 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
         );
       }
       return { requests: out, declined };
+    },
+
+    blocksChanged() {
+      for (const rt of runtimes.values())
+        deps.onChanged({ cause: "blocks", folderId: rt.record.id });
     },
 
     respond(folderId, requesterKey, approve, role = "member") {
@@ -9319,6 +9353,7 @@ function updateRequiredStore(inner: PhotoStore): PhotoStore {
     setActive: refuse,
     setName: refuse,
     requests: fail,
+    blocksChanged: () => {},
     makeMember: refuse,
     makeViewer: refuse,
     handOver: refuse,
