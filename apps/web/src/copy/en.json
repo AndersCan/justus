@@ -1462,7 +1462,7 @@
     "who": "Album members, whenever they open an album's people",
     "screen": ""
   },
-  "album.accept_as_viewer_meaning": {
+  "album.sees_every_photo_can_t": {
     "text": "Looks only. Can't add photos.",
     "status": "draft",
     "where": "Album › Invite & members › text",
@@ -1476,7 +1476,7 @@
     "who": "Album members, whenever they open an album's people",
     "screen": ""
   },
-  "album.accept_as_collaborator_meaning": {
+  "album.sees_every_photo_and_can": {
     "text": "Can add and remove their own photos.",
     "status": "draft",
     "where": "Album › Invite & members › text",

@@ -42,9 +42,9 @@ export function requestCard(props: RequestCardProps): TemplateResult {
     <h2 id=${heading} class="text-base font-medium">${props.name} <span class="font-normal text-muted">wants to join “${props.album}”</span></h2>
     <p class="text-sm text-muted">${props.asked}</p>
     ${button({ label: "Accept as Viewer", variant: "primary", block: true, onClick: props.onAcceptViewer })}
-    <p class="text-xs text-muted">Looks only. Can't add photos.</p>
+    <p class="text-xs text-muted">Sees every photo, can't add any</p>
     ${button({ label: "Accept as Collaborator", variant: "default", block: true, onClick: props.onAcceptCollaborator })}
-    <p class="text-xs text-muted">Can add and remove their own photos.</p>
+    <p class="text-xs text-muted">Sees every photo and can add their own</p>
     ${button({ label: "Decline", variant: "default", block: true, onClick: props.onDecline })}
   </article>`
 }

@@ -897,14 +897,14 @@ function requestRow(r: PeopleVm["requests"][number], busy = false, failure: stri
             ${inviteAccept(r, {
               busy,
               label: copy("album.accept_as_viewer"),
-              meaning: copy("album.accept_as_viewer_meaning"),
+              meaning: copy("album.sees_every_photo_can_t"),
               onClick: accept("reader"),
               buttonClass: "ui-btn-primary w-full",
             })}
             ${inviteAccept(r, {
               busy,
               label: copy("album.accept_as_collaborator"),
-              meaning: copy("album.accept_as_collaborator_meaning"),
+              meaning: copy("album.sees_every_photo_and_can"),
               onClick: accept("member"),
               buttonClass: "ui-btn-ghost w-full",
             })}
