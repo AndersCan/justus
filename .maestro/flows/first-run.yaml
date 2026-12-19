@@ -6,6 +6,13 @@ appId: no.cankode.justus
     clearState: true
 # Fresh install => the intro. Inputs are one character (Maestro types slowly on Android), and taps
 # cap the settle wait: each step below waits for its own next screen anyway.
+# The terms screen (full screen, before the intro) on a fresh install: agree first.
+- extendedWaitUntil:
+    visible: "Agree"
+    timeout: 90000
+- tapOn:
+    text: "Agree"
+    waitToSettleTimeoutMs: 500
 - extendedWaitUntil:
     visible: "Skip"
     timeout: 90000

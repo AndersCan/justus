@@ -115,6 +115,16 @@ class StoreCaptures {
     type(text)
   }
 
+  // The terms screen is full screen and comes before the intro on a fresh install: agree first, as the Maestro flows do.
+  // A phone that already agreed never shows it, so wait briefly and move on if it is absent.
+  private fun agreeTerms() {
+    repeat(5) {
+      val agree = device.wait(Until.findObject(By.text("Agree")), 10000) ?: return
+      agree.click()
+      if (device.wait(Until.gone(By.text("Agree")), 5000)) return
+    }
+  }
+
   // The first tap can land before the web view binds its handlers, so tap Skip until the name field shows.
   private fun skipIntro() {
     repeat(5) {
@@ -143,6 +153,7 @@ class StoreCaptures {
     val intent = target.packageManager.getLaunchIntentForPackage(target.packageName)!!
       .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
     target.startActivity(intent)
+    agreeTerms()
     skipIntro()
     typeInField("Sam")
     find("Start sharing", 20)

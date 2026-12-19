@@ -108,7 +108,10 @@ const LINE_PHOTO = "hub-line.png";
  */
 async function skipIntro(pages: Page[]) {
   for (const page of pages) {
-    await page.addInitScript(() => localStorage.setItem("justus:welcome-seen", "1"));
+    await page.addInitScript(() => {
+      localStorage.setItem("justus:welcome-seen", "1");
+      localStorage.setItem("justus:terms-accepted", "1");
+    });
   }
 }
 

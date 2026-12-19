@@ -57,6 +57,7 @@ export default defineConfig({
           items: [{ slug: "flows" }, ...Object.keys(manifest).map((slug) => ({ slug }))],
         },
         { slug: "privacy" },
+        { slug: "terms" },
         { slug: "support" },
       ],
     }),

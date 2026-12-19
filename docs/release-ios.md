@@ -140,6 +140,8 @@ only 6.9-inch iPhone screenshots (1320×2868) and scales them down for smaller p
 
 ### A9. Submit
 
+The review notes (`apps/ios/fastlane/metadata/review_information/notes.txt`) cover guideline 1.2: terms, Report, Block and support.
+
 1. App Store Connect → the app → the 1.0 version: choose the TestFlight build,
    check every field, then **Add for Review** and **Submit**.
 2. Review usually takes one to three days. If it is rejected, the reason is in

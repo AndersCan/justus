@@ -3,7 +3,16 @@
   "origins": [
     {
       "origin": "http://127.0.0.1:8090",
-      "localStorage": [{ "name": "justus:welcome-seen", "value": "1" }]
+      "localStorage": [
+        {
+          "name": "justus:welcome-seen",
+          "value": "1"
+        },
+        {
+          "name": "justus:terms-accepted",
+          "value": "1"
+        }
+      ]
     }
   ]
 }

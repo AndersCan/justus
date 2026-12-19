@@ -12,6 +12,10 @@ const EMPTY_CACHE = resolve(".dev-e2e/empty/cache");
 // album skips the intro, so this file runs on the worklet with no sample album (playwright.config.ts,
 // "first-run" project; scripts/e2e-server.ts). The test that creates an album stays last.
 test.use({ storageState: { cookies: [], origins: [] } });
+// The terms screen comes before the intro; these tests are about the intro, so the phone has agreed.
+test.beforeEach(({ page }) =>
+  page.addInitScript(() => localStorage.setItem("justus:terms-accepted", "1")),
+);
 
 /**
  * First run: the intro cards, the profile step, then the create-or-join

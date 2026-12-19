@@ -34,6 +34,8 @@ import { settingsView } from "./views/settings";
 import { helpView } from "./views/help";
 import { reachActor, reachHintOf } from "./machines/reach-hint-machine";
 import { welcomeView, hasSeenWelcome, readLockForOnboarding } from "./views/welcome";
+import { navAllowedByTerms, termsView } from "./views/terms";
+import { prefsActor } from "./machines/prefs-machine";
 import { joinSheet, listenForHostInvites } from "./views/invite";
 import { listenForSharedPhotos } from "./views/shared-in";
 import { startWebLogCapture } from "./log-capture";
@@ -209,8 +211,24 @@ function navLinks(page: AppPage | undefined, layout: "rail" | "tab") {
 function withAppNav<T>(pick: (shows: boolean, page: AppPage | undefined) => T) {
   return watch(routerActor, (r) =>
     watch(onboardingActor, (o) =>
-      pick(showsAppNav(r.context.page?.route, onboardingViewModel(o, "").state), r.context.page),
+      watch(prefsActor, (p) =>
+        pick(
+          navAllowedByTerms({
+            termsAccepted: p.context.termsAccepted,
+            shows: showsAppNav(r.context.page?.route, onboardingViewModel(o, "").state),
+          }),
+          r.context.page,
+        ),
+      ),
     ),
+  );
+}
+
+function mainContent() {
+  return watch(prefsActor, (p) =>
+    p.context.termsAccepted === 1
+      ? watch(routerActor, (s) => cache(routeView(s.context.page)))
+      : termsView(),
   );
 }
 
@@ -259,7 +277,7 @@ render(
               </p>`
             : null;
         })}
-        ${watch(routerActor, (s) => cache(routeView(s.context.page)))}
+        ${mainContent()}
       </main>
       ${withAppNav((shows, page) => (shows ? bottomTabs(page) : null))}
     </div>

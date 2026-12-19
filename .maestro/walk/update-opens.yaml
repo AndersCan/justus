@@ -3,6 +3,18 @@ appId: no.cankode.justus
 # The update walk: this build was installed over the last release. Ben opens Justus (state kept, no
 # clearState) and finds the album Walk and its photo. Words come in with -e from the copy catalogue.
 - launchApp
+# The terms screen shows once on an existing phone after this update; agree when it is there.
+- extendedWaitUntil:
+    visible: "Agree"
+    timeout: 60000
+    optional: true
+- runFlow:
+    when:
+      visible: "Agree"
+    commands:
+      - tapOn:
+          text: "Agree"
+          waitToSettleTimeoutMs: 500
 - extendedWaitUntil:
     visible: ${SHARING}
     timeout: 120000

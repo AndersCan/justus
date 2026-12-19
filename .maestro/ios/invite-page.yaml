@@ -6,6 +6,13 @@ appId: no.cankode.justus
 # and serves the invite page as ${PAGE}.
 - launchApp:
     clearState: true
+# The terms screen (full screen, before the intro) on a fresh install: agree first.
+- extendedWaitUntil:
+    visible: "Agree"
+    timeout: 90000
+- tapOn:
+    text: "Agree"
+    waitToSettleTimeoutMs: 500
 - extendedWaitUntil:
     visible: "Skip"
     timeout: 90000
