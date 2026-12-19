@@ -4,6 +4,7 @@ import { PhotoError } from "../photo-error.ts";
 import {
   dismissFlag,
   type FlagDrivePort,
+  type FlagRead,
   type FlagsPorts,
   listFlags,
   reportFlag,
@@ -27,13 +28,19 @@ interface PortsForOptions {
 function makeAlbum() {
   const drives = new Map<string, string>();
   const dismissed: string[] = [];
+  /** Drives whose `/flags.json` cannot be read (timeout or error), not absent. */
+  const unreadable = new Set<string>();
   let counter = 0;
 
   function driveOf(driveKey: string): FlagDrivePort {
     return {
       driveKey,
       name: NAMES[driveKey] ?? "",
-      readText: () => Promise.resolve(drives.get(driveKey)),
+      readText: (): Promise<FlagRead> => {
+        if (unreadable.has(driveKey)) return Promise.resolve({ kind: "failed" });
+        const text = drives.get(driveKey);
+        return Promise.resolve(text === undefined ? { kind: "absent" } : { kind: "text", text });
+      },
     };
   }
 
@@ -69,7 +76,7 @@ function makeAlbum() {
     };
   }
 
-  return { drives, dismissed, portsFor };
+  return { drives, dismissed, unreadable, portsFor };
 }
 
 describe("flags contract", () => {
@@ -189,5 +196,38 @@ describe("flags contract", () => {
         ],
       }),
     );
+  });
+
+  it("two reports at once both land in the file", async () => {
+    const album = makeAlbum();
+    const ports = album.portsFor(MEMBER_KEY, { isAdmin: false });
+    const [first, second] = await Promise.all([
+      reportFlag(ports, { about: { driveKey: ABOUT_KEY }, reason: "spam" }),
+      reportFlag(ports, { about: { driveKey: ABOUT_KEY }, reason: "violence" }),
+    ]);
+    expect(first[0]).toBeNull();
+    expect(second[0]).toBeNull();
+
+    const listed = await listFlags(album.portsFor(ADMIN_KEY, { isAdmin: true }));
+    expect(listed[0]).toBeNull();
+    const ids = (listed[1]?.flags ?? []).map((f) => f.id).sort();
+    expect(ids).toEqual(["flag-1", "flag-2"]);
+  });
+
+  it("refuses a report when the reporter's file cannot be read, and writes nothing", async () => {
+    const album = makeAlbum();
+    album.drives.set(MEMBER_KEY, JSON.stringify({ version: 1, flags: {} }));
+    album.unreadable.add(MEMBER_KEY);
+    const before = album.drives.get(MEMBER_KEY);
+
+    const reported = await reportFlag(album.portsFor(MEMBER_KEY, { isAdmin: false }), {
+      about: { driveKey: ABOUT_KEY },
+      reason: "spam",
+    });
+
+    expect(reported).toEqual(
+      err(PhotoError.FLAGS_UNREADABLE, "Could not read the reports file; try again"),
+    );
+    expect(album.drives.get(MEMBER_KEY)).toBe(before);
   });
 });

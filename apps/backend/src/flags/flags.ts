@@ -13,18 +13,25 @@ import {
   FLAGS_PATH,
   type FlagsFile,
   type FlagSourceFile,
+  parseFlagsFile,
   parseFlagsText,
   serializeFlagsFile,
 } from "./flags-file.ts";
 
 export { FLAGS_PATH };
 
+/**
+ * What a read of `/flags.json` found: the file text, `absent` when the drive
+ * has no such file, or `failed` when it could not be read (timeout or error).
+ * A failed read must never be written over.
+ */
+export type FlagRead = { kind: "text"; text: string } | { kind: "absent" } | { kind: "failed" };
+
 /** One drive that may hold a `/flags.json`, with the name the Admin sees for it. */
 export interface FlagDrivePort {
   driveKey: string;
   name: string;
-  /** The file text, or undefined when the drive has none (or cannot be read). */
-  readText(): Promise<string | undefined>;
+  readText(): Promise<FlagRead>;
 }
 
 export interface FlagsPorts {
@@ -49,33 +56,56 @@ export interface ReportInput {
   note?: string;
 }
 
-/** A drive with no readable file yields `undefined`, which parses to an empty file. */
-function readFile(port: FlagDrivePort): Promise<FlagsFile> {
-  return port.readText().then(parseFlagsText);
+/** An absent file is empty; a failed read is empty too, for the Admin's list only. */
+async function readFile(port: FlagDrivePort): Promise<FlagsFile> {
+  const read = await port.readText();
+  return read.kind === "text" ? parseFlagsText(read.text) : parseFlagsFile(undefined);
+}
+
+/** Read-modify-write chains per drive, so concurrent reports on one phone do not lose entries. */
+const writeQueues = new Map<string, Promise<unknown>>();
+
+function serializedByKey<T>(key: string, job: () => Promise<T>): Promise<T> {
+  const previous = writeQueues.get(key) ?? Promise.resolve();
+  const next = previous.catch(() => undefined).then(job);
+  const tail = next.catch(() => undefined);
+  writeQueues.set(key, tail);
+  void tail.then(() => {
+    if (writeQueues.get(key) === tail) writeQueues.delete(key);
+  });
+  return next;
 }
 
 /** Adds one report to this phone's own `/flags.json`. Any album member may report. */
-export async function reportFlag(
+export function reportFlag(
   ports: FlagsPorts,
   input: ReportInput,
 ): Promise<EitherResult<{ id: string }>> {
   const driveKey = input.about.driveKey.toLowerCase();
-  if (!isHexKey(driveKey)) return err(PhotoError.INVALID_KEY, "A report needs a person's key");
-  const file = await readFile(ports.own);
-  const id = ports.newId();
-  const next = addFlag({
-    file,
-    id,
-    about: {
-      driveKey,
-      ...(input.about.photoId === undefined ? {} : { photoId: input.about.photoId }),
-    },
-    reason: input.reason,
-    note: input.note,
-    at: ports.now(),
+  if (!isHexKey(driveKey)) {
+    return Promise.resolve(err(PhotoError.INVALID_KEY, "A report needs a person's key"));
+  }
+  return serializedByKey(ports.own.driveKey, async () => {
+    const read = await ports.own.readText();
+    if (read.kind === "failed") {
+      return err(PhotoError.FLAGS_UNREADABLE, "Could not read the reports file; try again");
+    }
+    const file = read.kind === "text" ? parseFlagsText(read.text) : parseFlagsFile(undefined);
+    const id = ports.newId();
+    const next = addFlag({
+      file,
+      id,
+      about: {
+        driveKey,
+        ...(input.about.photoId === undefined ? {} : { photoId: input.about.photoId }),
+      },
+      reason: input.reason,
+      note: input.note,
+      at: ports.now(),
+    });
+    await ports.own.writeText(serializeFlagsFile(next));
+    return ok({ id });
   });
-  await ports.own.writeText(serializeFlagsFile(next));
-  return ok({ id });
 }
 
 /** The Admin's open reports: every member's file (and the Admin's own), minus dismissed ids. */

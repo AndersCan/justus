@@ -5,6 +5,7 @@ import {
   collectFlags,
   emptyFlagsFile,
   FLAG_NOTE_MAX,
+  FLAGS_KEEP_MAX,
   type FlagsFile,
   parseFlagsFile,
   parseFlagsText,
@@ -147,6 +148,24 @@ describe("addFlag", () => {
       at: 2,
     });
     expect(again).toBe(file);
+  });
+
+  it("keeps only the newest FLAGS_KEEP_MAX entries", () => {
+    let file = emptyFlagsFile();
+    for (let i = 0; i <= FLAGS_KEEP_MAX; i++) {
+      file = addFlag({
+        file,
+        id: `f${i}`,
+        about: { driveKey: KEY_B },
+        reason: "spam",
+        note: undefined,
+        at: i,
+      });
+    }
+    const ids = Object.keys(file.flags);
+    expect(ids).toHaveLength(FLAGS_KEEP_MAX);
+    expect(file.flags).not.toHaveProperty("f0");
+    expect(file.flags).toHaveProperty(`f${FLAGS_KEEP_MAX}`);
   });
 
   it("round-trips through serialize and parse", () => {

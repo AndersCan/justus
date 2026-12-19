@@ -9,6 +9,8 @@ import type { Flag, FlagReason } from "@justus/core";
 
 export const FLAGS_PATH = "/flags.json";
 export const FLAG_NOTE_MAX = 500;
+/** Most entries a reporter's file keeps; the oldest drop first. */
+export const FLAGS_KEEP_MAX = 200;
 const FLAG_ID_MAX = 128;
 const PHOTO_ID_MAX = 256;
 
@@ -150,7 +152,10 @@ export function addFlag(options: AddFlagOptions): FlagsFile {
     ...(cappedNote === undefined ? {} : { note: cappedNote }),
     at,
   };
-  return { version: 1, flags: { ...file.flags, [id]: entry } };
+  const kept = Object.entries({ ...file.flags, [id]: entry })
+    .sort((a, b) => b[1].at - a[1].at)
+    .slice(0, FLAGS_KEEP_MAX);
+  return { version: 1, flags: Object.fromEntries(kept) };
 }
 
 function toFlag(options: ToFlagOptions): Flag {

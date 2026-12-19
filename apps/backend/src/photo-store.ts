@@ -39,6 +39,7 @@ import {
   listFlags as listReports,
   reportFlag,
   type FlagDrivePort,
+  type FlagRead,
   type FlagsPorts,
 } from "./flags/flags";
 import { createLazyMedia } from "./lazy-media";
@@ -117,6 +118,7 @@ import {
   writeJoinRequest,
   type FoundJoinRequest,
   openWithTopic,
+  MAX_PEER_JSON_BYTES,
   readRecord,
   readRegistry,
   type JoinPorts,
@@ -1599,6 +1601,22 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     }
   }
 
+  /**
+   * A drive's `/flags.json`: absent when the drive has none, failed when the
+   * download times out, errors, or the text cannot be read.
+   */
+  async function readFlagsFile(d: Drive): Promise<FlagRead> {
+    try {
+      const state = await d.download(FLAGS_PATH, { timeoutMs: 5_000 });
+      if (state === "missing") return { kind: "absent" };
+      if (state === "timedOut") return { kind: "failed" };
+      const text = await d.readSmall(FLAGS_PATH, MAX_PEER_JSON_BYTES, { timeoutMs: 5_000 });
+      return text === undefined ? { kind: "failed" } : { kind: "text", text };
+    } catch {
+      return { kind: "failed" };
+    }
+  }
+
   /** Reads a small text record, or null when missing, unreadable, or larger
    * than the peer-record cap. */
   async function readText(
@@ -2824,13 +2842,12 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     saveState();
   }
 
-  /** What removing a person from `rt` needs from this store. */
   /** Ports for the report, list and dismiss steps (flags/flags.ts). Reading the Admin's list opens no viewer drives: only member drives are read. */
   function flagsPorts(rt: FolderRuntime): FlagsPorts {
     const drivePort = (d: Drive, driveKey: string, name: string): FlagDrivePort => ({
       driveKey,
       name,
-      readText: async () => (await readText(d, FLAGS_PATH, { timeout: 5_000 })) ?? undefined,
+      readText: () => readFlagsFile(d),
     });
     return {
       own: {
@@ -2856,6 +2873,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     };
   }
 
+  /** What removing a person from `rt` needs from this store. */
   function removePorts(rt: FolderRuntime): RemoveMemberPorts {
     return {
       folderDrive: rt.folderDrive,
@@ -9103,7 +9121,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       return reportFlag(flagsPorts(rt), {
         about: input.about,
         reason: input.reason,
-        note: input.note?.slice(0, 500),
+        note: input.note,
       });
     },
 
