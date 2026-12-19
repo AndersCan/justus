@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Smoke test for the built desktop app (macOS .app or Linux tarball dir) (`npm run build:desktop` first).
+ * Smoke test for the built desktop app (macOS .app or Linux tarball dir) (`npm run build` in apps/desktop first).
  *
  * Launches TWO host instances side by side with separate storage dirs and
  * asserts, for each:
@@ -23,7 +23,7 @@
  * The hosts copy the handoff they receive to a file through the
  * `JUSTUS_TEST_HANDOFF_COPY` test hook; nothing else exposes the nonce.
  *
- * Usage: node scripts/smoke.ts
+ * Usage (from apps/desktop): node scripts/smoke.ts
  */
 import { type ChildProcess, execFileSync, spawn } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, rmSync, statSync } from "node:fs";
