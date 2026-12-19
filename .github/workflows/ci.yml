@@ -110,6 +110,33 @@ jobs:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
 
+      # A version PR's versions must be what `bumpy version` gives on the base
+      # branch (docs/release-android.md, Part B). Compares the plan from a base
+      # checkout with the PR's package.json files.
+      - name: Version PR matches bumpy plan
+        run: |
+          if [ -z "$(git diff --diff-filter=D --name-only "$BASE_SHA...$HEAD_SHA" -- .bumpy/)" ]; then
+            exit 0
+          fi
+          git worktree add --detach "$RUNNER_TEMP/base" "$BASE_SHA"
+          ./node_modules/.bin/bumpy status --json --cwd "$RUNNER_TEMP/base" > "$RUNNER_TEMP/plan.json"
+          node -e '
+            const fs = require("node:fs");
+            const plan = JSON.parse(fs.readFileSync(process.argv[1], "utf8"));
+            let bad = false;
+            for (const r of plan.releases) {
+              const pkg = JSON.parse(fs.readFileSync(`${r.dir}/package.json`, "utf8"));
+              if (pkg.version !== r.newVersion) {
+                console.error(`${r.name}: PR has ${pkg.version}, bumpy version gives ${r.newVersion}`);
+                bad = true;
+              }
+            }
+            process.exit(bad ? 1 : 0);
+          ' "$RUNNER_TEMP/plan.json"
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+
   e2e:
     name: e2e (Playwright, real worklet)
     runs-on: ubuntu-24.04

@@ -174,6 +174,12 @@ a build. The first bundle must go through the Play Console UI.
 
 ## Part B: every release
 
+Two rules for versions and notes. The release PR comes only from `pnpm bumpy version`;
+never hand-edit a version. A user-visible change needs a bump file for
+`@justus/android` with a `[user]:` line, or it gets no release note. The `bumpy`
+job in `.github/workflows/ci.yml` fails a version PR whose package versions differ
+from what `pnpm bumpy version` gives on the base branch.
+
 1. **Gate locally.** `vp check`, `vp run -r test`, and `pnpm test:native`
    (Maestro on the arm64 AVD). The release workflow repeats only the check and
    unit tests before uploading; it runs no Maestro, so the local device run is
