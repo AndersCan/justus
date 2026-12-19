@@ -6,6 +6,13 @@ appId: no.cankode.justus
 - launchApp:
     clearState: true
 # A cold Simulator can take minutes to start the worklet and the page.
+# The terms screen (full screen, before the intro) on a fresh install: agree first.
+- extendedWaitUntil:
+    visible: "Agree"
+    timeout: 180000
+- tapOn:
+    text: "Agree"
+    waitToSettleTimeoutMs: 500
 - extendedWaitUntil:
     visible: "Skip"
     timeout: 180000
