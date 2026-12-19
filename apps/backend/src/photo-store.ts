@@ -54,6 +54,8 @@ import {
 import { createLazyMedia } from "./lazy-media";
 import { createVideoMedia } from "./video/video-media";
 import { pumpStream, type PumpWriter } from "./pump";
+import { nextDriveChange } from "./drive-change.ts";
+
 import type { Files, Paths } from "./ports/files";
 import type { PeerEvent, PeerNetwork } from "./ports/peer-network";
 import { guessMime } from "./mime";
@@ -442,6 +444,10 @@ interface DriveReach {
 
 /** The album drive's list of earlier member drives (see `EarlierFile`). */
 const DRIVE_PATH_EARLIER = "/earlier.json";
+/** Follow-clear gives up after this long without the new drive settling; a restart retries it. */
+const CLEAR_UNREAD_MAX_MS = 5 * 60_000;
+/** Fallback wake-up of the follow-clear when the new drive writes nothing. */
+const CLEAR_UNREAD_RETRY_MS = 15_000;
 
 /** How many earlier keys of a moved album are kept for people still to follow. */
 const MAX_PAST_KEYS = 10;
@@ -3370,18 +3376,51 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
   /** Old drives the new album no longer reads: clears this phone's copy. Waits for
    * the new Admin's `/earlier.json`; without it nothing is known to be unread.
    * The keys stay on the saved record until every clear succeeded, so a restart or
-   * a failure is retried at the next start. Never awaited by the join. */
+   * a failure is retried at the next start. Retried on each write of the new drive
+   * (a replicated `/earlier.json` or a clear that failed on a peer), with a timer as
+   * fallback; every give-up is logged. Never awaited by the join. */
   async function clearUnreadDrives(record: FolderRecord, newAdmin: Drive): Promise<void> {
-    const candidates = record.unreadDrives ?? [];
-    if (candidates.length === 0) return;
-    // The new drive always writes it, so absent means it has not replicated yet.
-    let earlier: ReturnType<typeof parseEarlier> = [];
-    for (let tries = 0; tries < 30 && earlier.length === 0; tries++) {
-      await Promise.race([newAdmin.update().catch(() => undefined), sleep(2_000)]);
-      earlier = parseEarlier(await readText(newAdmin, DRIVE_PATH_EARLIER, { timeout: 1_000 }));
-      if (earlier.length === 0) await sleep(1_000);
+    const started = Date.now();
+    for (let attempt = 1; ; attempt++) {
+      const outcome = await clearUnreadOnce(record, newAdmin);
+      if (outcome === "cleared") {
+        if (!state.folders.includes(record)) {
+          log("clearUnread.gone", { folder: short(record.id), attempt });
+          return;
+        }
+        delete record.unreadDrives;
+        saveState();
+        return;
+      }
+      if (!state.folders.includes(record)) {
+        log("clearUnread.gone", { folder: short(record.id), attempt });
+        return;
+      }
+      if (Date.now() - started > CLEAR_UNREAD_MAX_MS) {
+        log("clearUnread.gaveUp", {
+          folder: short(record.id),
+          attempt,
+          outcome,
+          left: record.unreadDrives?.length ?? 0,
+        });
+        return;
+      }
+      await nextDriveChange(newAdmin, { fallbackMs: CLEAR_UNREAD_RETRY_MS });
     }
-    if (earlier.length === 0) return;
+  }
+
+  /** One pass over the unread drives. "waiting": the new drive's `/earlier.json` has not
+   * replicated yet. "failed": a drive could not be opened or cleared; retried on the next write. */
+  async function clearUnreadOnce(
+    record: FolderRecord,
+    newAdmin: Drive,
+  ): Promise<"cleared" | "waiting" | "failed"> {
+    const candidates = record.unreadDrives ?? [];
+    if (candidates.length === 0) return "cleared";
+    await Promise.race([newAdmin.update().catch(() => undefined), sleep(2_000)]);
+    // The new drive always writes it, so absent means it has not replicated yet.
+    const earlier = parseEarlier(await readText(newAdmin, DRIVE_PATH_EARLIER, { timeout: 1_000 }));
+    if (earlier.length === 0) return "waiting";
     const keep = new Set(earlier.map((e) => e.key));
     let allCleared = true;
     for (const key of candidates.filter((k) => !keep.has(k))) {
@@ -3390,6 +3429,11 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
         albumKey: driveAlbumKey(record, key),
       });
       if (openErr) {
+        log("clearUnread.openFailed", {
+          folder: short(record.id),
+          drive: short(key),
+          err: openErr.message,
+        });
         allCleared = false;
         continue;
       }
@@ -3397,9 +3441,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       void deps.drives.release(drive).catch(() => {});
       if (!ok) allCleared = false;
     }
-    if (!allCleared || !state.folders.includes(record)) return;
-    delete record.unreadDrives;
-    saveState();
+    return allCleared ? "cleared" : "failed";
   }
 
   /** This phone follows the album to its new key: its record is replaced by the
