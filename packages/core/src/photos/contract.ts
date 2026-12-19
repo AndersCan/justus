@@ -145,6 +145,17 @@ export const photoHoldersSchema: Schema<
   },
 };
 
+const flagReasonSchema = s.oneOf("sexual", "violence", "harassment", "spam", "other");
+
+export const flagSchema = s.object({
+  id: s.string,
+  from: s.object({ driveKey: s.string, name: s.string }),
+  about: s.object({ driveKey: s.string, name: s.string, photoId: s.optional(s.string) }),
+  reason: flagReasonSchema,
+  note: s.optional(s.string),
+  at: s.number,
+});
+
 export const photoSchema = s.object({
   id: s.string,
   url: s.string,
@@ -292,6 +303,7 @@ export const declinedAskSchema = s.object({
 export const photoChangedSchema = s.object({
   cause: s.oneOf(
     "add",
+    "flags",
     "remove",
     "enroll",
     "request",
@@ -368,6 +380,9 @@ export const photoResultSchemas = {
   "photos.handOver": s.object({ ok: s.boolean }),
   "photos.stayAdmin": s.object({ ok: s.boolean }),
   "photos.removeMember": s.object({ ok: s.boolean }),
+  "photos.report": s.object({ id: s.string }),
+  "photos.flags": s.object({ flags: s.array(flagSchema) }),
+  "photos.dismissFlag": s.object({ ok: s.boolean }),
   "photos.respond": s.object({ ok: s.boolean }),
   "photos.offerAlbum": s.object({ ok: s.boolean, waiting: s.optional(s.boolean) }),
   "photos.takeBackOffer": s.object({ ok: s.boolean }),

@@ -11,6 +11,8 @@ import type {
   PhotoChanged,
   Role,
   SyncStatus,
+  Flag,
+  FlagReason,
 } from "./types";
 
 /** What `photos.add` takes besides the display copy at `path`. A host that
@@ -165,6 +167,29 @@ export const photoSpecs = {
     pluginId: "justus.photos",
     name: "photos.removeMember",
     args: {} as { folderId: string; memberKey: string },
+    result: {} as { ok: boolean },
+  },
+  report: {
+    pluginId: "justus.photos",
+    name: "photos.report",
+    args: {} as {
+      folderId: string;
+      about: { driveKey: string; photoId?: string };
+      reason: FlagReason;
+      note?: string;
+    },
+    result: {} as { id: string },
+  },
+  flags: {
+    pluginId: "justus.photos",
+    name: "photos.flags",
+    args: {} as { folderId: string },
+    result: {} as { flags: Flag[] },
+  },
+  dismissFlag: {
+    pluginId: "justus.photos",
+    name: "photos.dismissFlag",
+    args: {} as { folderId: string; id: string },
     result: {} as { ok: boolean },
   },
   respond: {
@@ -457,6 +482,39 @@ export const photoEvents = {
         null,
         PHOTOS_SHORT_TIMEOUT_MS,
       );
+    },
+    report(
+      folderId: string,
+      about: { driveKey: string; photoId?: string },
+      reason: FlagReason,
+      note?: string,
+    ): InvokeEnvelope<
+      "photos.report",
+      {
+        folderId: string;
+        about: { driveKey: string; photoId?: string };
+        reason: FlagReason;
+        note?: string;
+      },
+      { id: string }
+    > {
+      return invokeEvent(
+        photoSpecs.report,
+        { folderId, about, reason, ...(note === undefined ? {} : { note }) },
+        null,
+        PHOTOS_SHORT_TIMEOUT_MS,
+      );
+    },
+    flags(
+      folderId: string,
+    ): InvokeEnvelope<"photos.flags", { folderId: string }, { flags: Flag[] }> {
+      return invokeEvent(photoSpecs.flags, { folderId }, null, PHOTOS_SHORT_TIMEOUT_MS);
+    },
+    dismissFlag(
+      folderId: string,
+      id: string,
+    ): InvokeEnvelope<"photos.dismissFlag", { folderId: string; id: string }, { ok: boolean }> {
+      return invokeEvent(photoSpecs.dismissFlag, { folderId, id }, null, PHOTOS_SHORT_TIMEOUT_MS);
     },
     respond(
       folderId: string,

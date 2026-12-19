@@ -30,6 +30,7 @@ export const PhotoError = {
   HANDOVER_REFUSED: "justus.photos/handover-refused",
   HANDOVER_MOVE_OPEN: "justus.photos/handover-move-open",
   HANDOVER_PHONE_UNPROVEN: "justus.photos/handover-phone-unproven",
+  FLAGS_UNREADABLE: "justus.photos/flags-unreadable",
 } as const;
 
 /** Success/failure tuple matching the framework's `Either<E, A>` union. */

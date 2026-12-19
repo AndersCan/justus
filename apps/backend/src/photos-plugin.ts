@@ -115,6 +115,9 @@ export function createPhotosPlugin(deps: { store: PhotoStore; checkContract?: bo
       handOver: async (args) => deps.store.handOver(args.folderId, args.memberKey),
       stayAdmin: async (args) => deps.store.stayAdmin(args.folderId),
       removeMember: async (args) => deps.store.removeMember(args.folderId, args.memberKey),
+      report: async (args) => deps.store.report(args),
+      flags: async (args) => deps.store.flags(args),
+      dismissFlag: async (args) => deps.store.dismissFlag(args),
       respond: async (args) =>
         deps.store.respond(args.folderId, args.requesterKey, args.approve, args.role),
       turnOffInvite: async (args) => deps.store.turnOffInvite(args.folderId),

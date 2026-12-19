@@ -313,8 +313,22 @@ export type DeclinedAsk = {
   linkEnd?: number;
 };
 
+/** Why a person or photo was reported to the album Admin. `flag` is the code term. */
+export type FlagReason = "sexual" | "violence" | "harassment" | "spam" | "other";
+
+/** A report waiting for the album Admin. `from` is the reporter's drive; names come from the Admin's member list. */
+export type Flag = {
+  id: string;
+  from: { driveKey: string; name: string };
+  about: { driveKey: string; name: string; photoId?: string };
+  reason: FlagReason;
+  note?: string;
+  at: number;
+};
+
 export type PhotoChangedCause =
   | "add"
+  | "flags"
   | "remove"
   | "enroll"
   | "request"
