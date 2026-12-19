@@ -1,6 +1,7 @@
 import type { WireMessage } from "@ekrooh/bare/core";
 import { photoSpecs, type LinkOffWhy } from "@justus/core";
 import { guardPush } from "./contract-guard";
+import { flags } from "./machines/flags-machine";
 import { folders } from "./machines/folders-machine";
 import { gallery } from "./machines/gallery-machine";
 import { requests } from "./machines/requests-machine";
@@ -88,6 +89,11 @@ export function handleMessage(msg: WireMessage) {
       return;
     }
     // Who holds a photo changed: the open photo's line and the album page's still-to-drop line need it.
+    // A report was added or dismissed: the Admin's Reports list reads again.
+    if (changeCause(h) === "flags") {
+      flags.refresh();
+      return;
+    }
     if (changeCause(h) === "holders") {
       gallery.load();
       sync.refresh();

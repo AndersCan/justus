@@ -1721,6 +1721,13 @@
     "who": "Admins and Collaborators, on an album's people page",
     "screen": "album"
   },
+  "album.reports": {
+    "text": "Reports",
+    "status": "draft",
+    "where": "Album › Invite & members › row label",
+    "who": "Admins only, on an album's people page, when reports are waiting",
+    "screen": "album"
+  },
   "album.see_photos_in_this_album": {
     "text": "See photos in this album",
     "status": "draft",
@@ -2314,6 +2321,216 @@
     "status": "draft",
     "where": "Error banner › button",
     "who": "Anyone when something breaks",
+    "screen": ""
+  },
+  "reports_sheet.title": {
+    "text": "Reports",
+    "status": "draft",
+    "where": "Reports sheet › title",
+    "who": "The album's Admin reading reports from members",
+    "screen": ""
+  },
+  "reports_sheet.empty": {
+    "text": "No reports to review.",
+    "status": "draft",
+    "where": "Reports sheet › empty list",
+    "who": "The album's Admin reading reports from members",
+    "screen": ""
+  },
+  "reports_sheet.reported_by": {
+    "text": "Reported by {name}",
+    "status": "draft",
+    "where": "Reports sheet › each report",
+    "who": "The album's Admin reading reports from members",
+    "screen": ""
+  },
+  "reports_sheet.about": {
+    "text": "About {name}",
+    "status": "draft",
+    "where": "Reports sheet › each report",
+    "who": "The album's Admin reading reports from members",
+    "screen": ""
+  },
+  "reports_sheet.photo": {
+    "text": "Photo reported",
+    "status": "draft",
+    "where": "Reports sheet › each report with a photo",
+    "who": "The album's Admin reading reports from members",
+    "screen": ""
+  },
+  "reports_sheet.remove_photo": {
+    "text": "Remove photo",
+    "status": "draft",
+    "where": "Reports sheet › report actions",
+    "who": "The album's Admin reading reports from members",
+    "screen": ""
+  },
+  "reports_sheet.remove_from_album": {
+    "text": "Remove from album",
+    "status": "draft",
+    "where": "Reports sheet › report actions",
+    "who": "The album's Admin reading reports from members",
+    "screen": ""
+  },
+  "reports_sheet.dismiss": {
+    "text": "Dismiss",
+    "status": "draft",
+    "where": "Reports sheet › report actions",
+    "who": "The album's Admin reading reports from members",
+    "screen": ""
+  },
+  "reports_sheet.close": {
+    "text": "Close",
+    "status": "draft",
+    "where": "Reports sheet › footer",
+    "who": "The album's Admin reading reports from members",
+    "screen": ""
+  },
+  "reports_sheet.remove_photo_confirm_title": {
+    "text": "Remove this photo from the album?",
+    "status": "draft",
+    "where": "Reports sheet › confirm remove photo",
+    "who": "The album's Admin reading reports from members",
+    "screen": ""
+  },
+  "reports_sheet.remove_photo_confirm_detail": {
+    "text": "Everyone in the album loses it. This report is dismissed too.",
+    "status": "draft",
+    "where": "Reports sheet › confirm remove photo",
+    "who": "The album's Admin reading reports from members",
+    "screen": ""
+  },
+  "reports_sheet.remove_member_confirm_title": {
+    "text": "Remove {name} from the album?",
+    "status": "draft",
+    "where": "Reports sheet › confirm remove member",
+    "who": "The album's Admin reading reports from members",
+    "screen": ""
+  },
+  "reports_sheet.remove_member_confirm_detail": {
+    "text": "They lose access to this album. This report is dismissed too.",
+    "status": "draft",
+    "where": "Reports sheet › confirm remove member",
+    "who": "The album's Admin reading reports from members",
+    "screen": ""
+  },
+  "reports_sheet.remove_confirm": {
+    "text": "Remove",
+    "status": "draft",
+    "where": "Reports sheet › confirm remove",
+    "who": "The album's Admin reading reports from members",
+    "screen": ""
+  },
+  "reports_sheet.action_failed": {
+    "text": "That didn't work. The report is still here. Try again.",
+    "status": "draft",
+    "where": "Reports sheet › toast",
+    "who": "The album's Admin reading reports from members",
+    "screen": ""
+  },
+  "report_sheet.title": {
+    "text": "Report {name}",
+    "status": "draft",
+    "where": "Report › title",
+    "who": "People reporting a photo or a person in an album",
+    "screen": ""
+  },
+  "report_sheet.mail_subject": {
+    "text": "Report",
+    "status": "draft",
+    "where": "Report › email subject",
+    "who": "People reporting a photo or a person in an album",
+    "screen": ""
+  },
+  "report_sheet.reason_label": {
+    "text": "Why are you reporting this?",
+    "status": "draft",
+    "where": "Report › reasons",
+    "who": "People reporting a photo or a person in an album",
+    "screen": ""
+  },
+  "report_sheet.reason_sexual": {
+    "text": "Sexual content",
+    "status": "draft",
+    "where": "Report › reason",
+    "who": "People reporting a photo or a person in an album",
+    "screen": ""
+  },
+  "report_sheet.reason_violence": {
+    "text": "Violence",
+    "status": "draft",
+    "where": "Report › reason",
+    "who": "People reporting a photo or a person in an album",
+    "screen": ""
+  },
+  "report_sheet.reason_harassment": {
+    "text": "Harassment",
+    "status": "draft",
+    "where": "Report › reason",
+    "who": "People reporting a photo or a person in an album",
+    "screen": ""
+  },
+  "report_sheet.reason_spam": {
+    "text": "Spam",
+    "status": "draft",
+    "where": "Report › reason",
+    "who": "People reporting a photo or a person in an album",
+    "screen": ""
+  },
+  "report_sheet.reason_other": {
+    "text": "Other",
+    "status": "draft",
+    "where": "Report › reason",
+    "who": "People reporting a photo or a person in an album",
+    "screen": ""
+  },
+  "report_sheet.note_label": {
+    "text": "Add a note (optional)",
+    "status": "draft",
+    "where": "Report › note",
+    "who": "People reporting a photo or a person in an album",
+    "screen": ""
+  },
+  "report_sheet.also_block": {
+    "text": "Also block {name}",
+    "status": "draft",
+    "where": "Report › checkbox",
+    "who": "People reporting a photo or a person in an album",
+    "screen": ""
+  },
+  "report_sheet.support_link": {
+    "text": "Email Justus support",
+    "status": "draft",
+    "where": "Report › link",
+    "who": "People reporting a photo or a person in an album",
+    "screen": ""
+  },
+  "report_sheet.cancel": {
+    "text": "Cancel",
+    "status": "draft",
+    "where": "Report › button",
+    "who": "People reporting a photo or a person in an album",
+    "screen": ""
+  },
+  "report_sheet.done": {
+    "text": "Done",
+    "status": "draft",
+    "where": "Report › button",
+    "who": "People reporting a photo or a person in an album",
+    "screen": ""
+  },
+  "report_sheet.reported": {
+    "text": "Reported to the album's Admin",
+    "status": "draft",
+    "where": "Report › toast",
+    "who": "People reporting a photo or a person in an album",
+    "screen": ""
+  },
+  "report_sheet.report_failed": {
+    "text": "Couldn't send the report. Try again.",
+    "status": "draft",
+    "where": "Report › toast",
+    "who": "People reporting a photo or a person in an album",
     "screen": ""
   },
   "friend_sheet.saved_as_a_friend": {
@@ -4080,6 +4297,13 @@
     "who": "Everyone who opens a photo",
     "screen": ""
   },
+  "lightbox.report": {
+    "text": "Report",
+    "status": "draft",
+    "where": "Photo viewer › more options menu",
+    "who": "Everyone who opens a photo",
+    "screen": ""
+  },
   "lightbox.more_options": {
     "text": "More options",
     "status": "draft",
@@ -5573,6 +5797,13 @@
   },
   "friend_sheet.unblock": {
     "text": "Unblock",
+    "status": "draft",
+    "where": "Friend sheet › button",
+    "who": "People you can block",
+    "screen": ""
+  },
+  "friend_sheet.report": {
+    "text": "Report",
     "status": "draft",
     "where": "Friend sheet › button",
     "who": "People you can block",

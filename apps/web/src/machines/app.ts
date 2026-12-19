@@ -1,6 +1,7 @@
 import { machine } from "@mantaq/core";
 import { appLockMachine } from "./app-lock-machine";
 import { blocksMachine } from "./blocks-machine";
+import { flagsMachine } from "./flags-machine";
 import { foldersMachine, wireFoldersToSync } from "./folders-machine";
 import { friendsMachine } from "./friends-machine";
 import { galleryMachine } from "./gallery-machine";
@@ -11,6 +12,7 @@ import { peopleMachine, wirePeopleToRequests } from "./people-machine";
 import { prefsMachine } from "./prefs-machine";
 import { presenceClockMachine, wirePresenceClock } from "./presence-clock-machine";
 import { reachMachine, wireReachToSync } from "./reach-hint-machine";
+import { reportMachine } from "./report-machine";
 import { refresh, requestsMachine, wireRequestsToSync } from "./requests-machine";
 import { routerMachine } from "./router-machine";
 import { seenMachine } from "./seen-machine";
@@ -48,6 +50,8 @@ export const justusMachine = machine("justus", {
       appLock: appLockMachine.create(),
       folders,
       blocks: blocksMachine.create({}),
+      flags: flagsMachine.create({}),
+      report: reportMachine.create({}),
       friends: friendsMachine.create(),
       gallery,
       lightbox: lightboxMachine.create(),
