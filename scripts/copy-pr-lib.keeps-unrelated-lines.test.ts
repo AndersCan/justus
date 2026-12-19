@@ -54,3 +54,28 @@ describe("approving one catalogue entry", () => {
     });
   });
 });
+
+describe("escaping characters that draw nothing or do not break", () => {
+  const cases: Array<[string, string, string]> = [
+    ["no-break space", " ", "\\u00a0"],
+    ["ogham space mark", " ", "\\u1680"],
+    ["en quad", " ", "\\u2000"],
+    ["hair space", " ", "\\u200a"],
+    ["zero width space (Cf)", "​", "\\u200b"],
+    ["narrow no-break space", " ", "\\u202f"],
+    ["medium mathematical space", " ", "\\u205f"],
+    ["ideographic space", "　", "\\u3000"],
+    ["non-breaking hyphen", "‑", "\\u2011"],
+    ["line separator", " ", "\\u2028"],
+    ["paragraph separator", " ", "\\u2029"],
+    ["byte order mark (Cf)", "﻿", "\\ufeff"],
+    ["tag Latin small letter g (Cf, astral)", "\u{E0067}", "\\udb40\\udc67"],
+  ];
+
+  test.each(cases)("%s is written as \\u escapes", (_name, char, escape) => {
+    const entry = { text: `a${char}b`, status: "approved" };
+    const text = catalogueText({ "x.id": entry });
+    expect(text).toContain(`"text": "a${escape}b"`);
+    expect(JSON.parse(text)).toEqual({ "x.id": entry });
+  });
+});
