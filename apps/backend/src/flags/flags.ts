@@ -11,8 +11,8 @@ import {
   addFlag,
   collectFlags,
   FLAGS_PATH,
-  type FlagSourceFile,
   type FlagsFile,
+  type FlagSourceFile,
   parseFlagsText,
   serializeFlagsFile,
 } from "./flags-file.ts";
@@ -39,18 +39,19 @@ export interface FlagsPorts {
   now(): number;
 }
 
+export interface DismissFlagOptions {
+  id: string;
+}
+
 export interface ReportInput {
   about: { driveKey: string; photoId?: string };
   reason: FlagReason;
   note?: string;
 }
 
-async function readFile(port: FlagDrivePort): Promise<FlagsFile> {
-  try {
-    return parseFlagsText(await port.readText());
-  } catch {
-    return parseFlagsText(undefined);
-  }
+/** A drive with no readable file yields `undefined`, which parses to an empty file. */
+function readFile(port: FlagDrivePort): Promise<FlagsFile> {
+  return port.readText().then(parseFlagsText);
 }
 
 /** Adds one report to this phone's own `/flags.json`. Any album member may report. */
@@ -81,13 +82,12 @@ export async function reportFlag(
 export async function listFlags(ports: FlagsPorts): Promise<EitherResult<{ flags: Flag[] }>> {
   if (!ports.isAdmin) return err(PhotoError.NOT_CREATOR, "Only the Admin can see reports");
   const drives = [ports.own, ...(await ports.members())];
-  const files: FlagSourceFile[] = [];
-  for (const drive of drives) {
-    files.push({
+  const files: FlagSourceFile[] = await Promise.all(
+    drives.map(async (drive) => ({
       from: { driveKey: drive.driveKey, name: drive.name },
       file: await readFile(drive),
-    });
-  }
+    })),
+  );
   const names = new Map(drives.map((d) => [d.driveKey, d.name]));
   const flags = collectFlags({
     files,
@@ -100,11 +100,11 @@ export async function listFlags(ports: FlagsPorts): Promise<EitherResult<{ flags
 /** The Admin hides one report from the list from now on. */
 export async function dismissFlag(
   ports: FlagsPorts,
-  id: string,
+  options: DismissFlagOptions,
 ): Promise<EitherResult<{ ok: boolean }>> {
   if (!ports.isAdmin) return err(PhotoError.NOT_CREATOR, "Only the Admin can dismiss reports");
   const ids = new Set(ports.dismissed());
-  ids.add(id);
+  ids.add(options.id);
   await ports.saveDismissed([...ids]);
   return ok({ ok: true });
 }
