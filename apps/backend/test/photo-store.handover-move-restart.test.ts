@@ -59,7 +59,7 @@ describe("a handed Admin who removes someone", () => {
     await sleep(1500);
     const [, adaNow] = await ben.deps.drives.open(shareKey, {
       timeoutMs: 2_000,
-      albumKey: albumKeyFor(hub, shareKey),
+      albumKey: albumKeyFor(ben.deps, { driveKey: shareKey }),
     });
     for await (const e of adaNow!.list("/photos", { wait: false })) {
       expect(await adaNow!.download(e.path, { timeoutMs: 300 }), "cleared at the Remove").not.toBe(
@@ -78,7 +78,7 @@ describe("a handed Admin who removes someone", () => {
     // Ada's photos moved to a drive of their own: her old drive no longer holds the bytes here.
     const [, adaOld] = await rdeps.drives.open(shareKey, {
       timeoutMs: 2_000,
-      albumKey: albumKeyFor(hub, shareKey),
+      albumKey: albumKeyFor(rdeps, { driveKey: shareKey }),
     });
     for await (const e of adaOld!.list("/photos", { wait: false })) {
       expect(await adaOld!.download(e.path, { timeoutMs: 300 }), "Ada's old drive").not.toBe(
@@ -92,7 +92,7 @@ describe("a handed Admin who removes someone", () => {
     expect(admin?.handedBy).toBe("Ada");
     const [, fd] = await rdeps.drives.open(fdKey, {
       timeoutMs: 2_000,
-      albumKey: albumKeyFor(hub, fdKey),
+      albumKey: albumKeyFor(rdeps, { driveKey: fdKey }),
     });
     const got: string[] = [];
     for await (const e of fd!.list("/photos", { wait: false })) {

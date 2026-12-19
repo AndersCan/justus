@@ -37,7 +37,7 @@ function device(name: string, hub = createFakeHub()) {
 async function driveOf(deps: ReturnType<typeof device>["deps"], key: string): Promise<Drive> {
   const [error, drive] = await deps.drives.open(key, {
     timeoutMs: 1_000,
-    albumKey: albumKeyFor(deps.hub, key),
+    albumKey: albumKeyFor(deps, { driveKey: key }),
   });
   if (error) throw error;
   return drive;
@@ -50,6 +50,24 @@ async function albumWithPhoto(name: string) {
   const album = created[1]!.folder;
   await admin.store.addBytes("a.jpg", new Uint8Array([1, 2, 3]), album.id);
   return { admin, album };
+}
+
+/** Joins `admin`'s album as a Member (through an ask) and returns that Member's phone and folder. */
+interface AlbumRef {
+  id: string;
+  shareKey: string;
+}
+
+async function memberOf(album: AlbumRef, admin: ReturnType<typeof device>) {
+  const member = device("Maya", admin.deps.hub);
+  await member.store.ready();
+  await joinThroughAsk(admin.store, album.id, member.store, album.shareKey);
+  const folders = (await member.store.folders()).folders;
+  const mine = folders.find((f) => f.shareKey === album.shareKey);
+  if (!mine) throw new Error("the Member has no folder for the album after joining");
+  // A left note only counts when it is newer than the join: never leave in the millisecond of the approval.
+  await sleep(5);
+  return { member, mine };
 }
 
 /**
@@ -230,17 +248,25 @@ describe("delete clears what it should", () => {
     expect(await drive.readSmall("/deleted.json", 1 << 20)).toBeDefined();
   });
 
+  /** Album files only: each joined phone keeps its own `/device.json` and `/holding.json` in the drive. */
   async function listed(drive: Drive): Promise<string[]> {
     const paths: string[] = [];
-    for await (const entry of drive.list("/")) paths.push(entry.path);
+    for await (const entry of drive.list("/")) {
+      if (entry.path === "/device.json" || entry.path === "/holding.json") continue;
+      paths.push(entry.path);
+    }
     return paths;
   }
 
   it("leaves only the delete note in the album, with no older version to read", async () => {
     const { admin, album } = await albumWithPhoto("Hytta");
+    // Kim is a Member, so she holds the album key; a stranger with no key cannot open the encrypted drive.
+    const { member: kim } = await memberOf(album, admin);
     const before = (await driveOf(admin.deps, album.shareKey)).version();
     expect((await admin.store.deleteAlbum(album.id))[0]).toBeNull();
-    const kim = device("Kim", admin.deps.hub);
+    // Kim's phone clears its own copy when it hears the delete (checkDeleteNote), so let it hear it first.
+    const hears = createPhotoStore(restarted(kim.deps));
+    await hears.ready();
     const drive = await driveOf(kim.deps, album.shareKey);
     expect(await listed(drive)).toEqual(["/deleted.json"]);
     expect(parseDeleteNote((await drive.readSmall("/deleted.json", 1 << 20)) ?? null)).toEqual({
@@ -248,25 +274,25 @@ describe("delete clears what it should", () => {
     });
     const [error, old] = await kim.deps.drives.openAt(album.shareKey, before, {
       timeoutMs: 1_000,
-      albumKey: albumKeyFor(kim.deps.hub, album.shareKey),
+      albumKey: albumKeyFor(kim.deps, { driveKey: album.shareKey }),
     });
     expect(error ? [] : await listed(old)).toEqual([]);
   });
 
   it("clears an album deleted before this update at the next start", async () => {
     const { admin, album } = await albumWithPhoto("Hytta");
+    const { member: kim } = await memberOf(album, admin);
     const before = (await driveOf(admin.deps, album.shareKey)).version();
     expect((await admin.store.deleteAlbum(album.id))[0]).toBeNull();
     const adminDrive = await driveOf(admin.deps, album.shareKey);
     await adminDrive.put("/folder.json", Buffer.from("{}"));
     const again = createPhotoStore(restarted(admin.deps));
     await again.ready();
-    const kim = device("Kim", admin.deps.hub);
     const drive = await driveOf(kim.deps, album.shareKey);
     expect(await listed(drive)).toEqual(["/deleted.json"]);
     const [error, old] = await kim.deps.drives.openAt(album.shareKey, before, {
       timeoutMs: 1_000,
-      albumKey: albumKeyFor(kim.deps.hub, album.shareKey),
+      albumKey: albumKeyFor(kim.deps, { driveKey: album.shareKey }),
     });
     expect(error ? [] : await listed(old)).toEqual([]);
     const version = (await driveOf(admin.deps, album.shareKey)).version();
@@ -452,19 +478,6 @@ describe("clearDeletedAlbum", () => {
 });
 
 describe("leave", () => {
-  async function memberOf(
-    album: { id: string; shareKey: string },
-    admin: ReturnType<typeof device>,
-  ) {
-    const member = device("Maya", admin.deps.hub);
-    await member.store.ready();
-    await joinThroughAsk(admin.store, album.id, member.store, album.shareKey);
-    const mine = (await member.store.folders()).folders.find((f) => f.shareKey === album.shareKey)!;
-    // A left note only counts when it is newer than the join: never leave in the millisecond of the approval.
-    await sleep(5);
-    return { member, mine };
-  }
-
   it("a reader nobody lists tells nobody and keeps nothing", async () => {
     const { admin: keyed, album } = await albumWithPhoto("Hytta");
     // A share-key join only reaches a plain album, so the album is made plain first.
@@ -570,9 +583,9 @@ describe("leave", () => {
     const { admin, album } = await albumWithPhoto("Hytta");
     const { member, mine } = await memberOf(album, admin);
     await droppedByAdmin(admin, member, mine);
-    const del = vi.spyOn(await driveOf(member.deps, mine.driveKey), "del");
-    await joinThroughAsk(admin.store, album.id, member.store, album.shareKey);
-    expect(del.mock.calls.some((c) => c[0] === "/left.json")).toBe(true);
+    const rejoinedKey = await joinThroughAsk(admin.store, album.id, member.store, album.shareKey);
+    const rejoined = await driveOf(member.deps, rejoinedKey);
+    expect(await rejoined.readSmall("/left.json", 1 << 20)).toBeUndefined();
     await sleep(500);
     expect((await admin.store.status()).members.filter((m: SyncMember) => !m.admin)).toHaveLength(
       1,

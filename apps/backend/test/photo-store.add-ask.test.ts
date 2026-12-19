@@ -29,13 +29,15 @@ function phone(hub: ReturnType<typeof createFakeHub>, deviceName: string) {
 }
 
 /** A phone's own drive in the album's namespace, opened with the album key the way the phone opens it. */
-async function ownAlbumDrive(
-  hub: ReturnType<typeof createFakeHub>,
-  drives: ReturnType<typeof phone>["deps"]["drives"],
-  namespace: string,
-) {
-  const driveKey = await drives.keyOf(namespace);
-  return drives.openOwn(namespace, { albumKey: albumKeyFor(hub, driveKey) });
+interface OwnAlbumDriveOptions {
+  namespace: string;
+  /** The Viewer's own folder record id on this phone (ids differ per phone). */
+  folderId: string;
+}
+async function ownAlbumDrive(deps: ReturnType<typeof phone>["deps"], options: OwnAlbumDriveOptions) {
+  const { namespace, folderId } = options;
+  const driveKey = await deps.drives.keyOf(namespace);
+  return deps.drives.openOwn(namespace, { albumKey: albumKeyFor(deps, { driveKey, folderId }) });
 }
 
 type Person = { key: string; askedToAdd?: number };
@@ -174,17 +176,17 @@ describe("a Viewer asks to add photos", () => {
     for (const p of [ben.store, adaStore]) await p.close();
   }, 30_000);
 
+  interface LeftOfAskOptions {
+    selfNs: string;
+    folderId: string;
+  }
   /** What Ben's phone still keeps of his ask: the saved album record and the file on his drive. */
   /** The namespace of the Viewer's own drive in the album: an ask-joined member keeps its own (`selfNs`). */
   function selfNsOf(deps: ReturnType<typeof phone>["deps"], shareKey: string) {
     return /"selfNs":"([^"]*)"/.exec(savedState(deps))?.[1] ?? `member/${shareKey}`;
   }
-  async function leftOfAsk(
-    hub: ReturnType<typeof createFakeHub>,
-    deps: ReturnType<typeof phone>["deps"],
-    selfNs: string,
-  ) {
-    const drive = await ownAlbumDrive(hub, deps.drives, selfNs);
+  async function leftOfAsk(deps: ReturnType<typeof phone>["deps"], options: LeftOfAskOptions) {
+    const drive = await ownAlbumDrive(deps, { namespace: options.selfNs, folderId: options.folderId });
     return {
       saved: savedState(deps).includes('"askedToAdd"'),
       onDrive: (await drive.readSmall(DRIVE_PATH_ADD_ASK, 4096)) !== undefined,
@@ -223,7 +225,9 @@ describe("a Viewer asks to add photos", () => {
     expect((await ben.store.askToAddPhotos(benFolder.id))[0]).toBeNull();
     await until(async () => (await askOf(ada.store, benKey)) !== undefined);
     const selfNs = selfNsOf(ben.deps, created.shareKey);
-    const left = (deps = ben.deps) => leftOfAsk(hub, deps, selfNs);
+    function left(deps = ben.deps) {
+      return leftOfAsk(deps, { selfNs, folderId: benFolder.id });
+    }
     expect(await left()).toEqual({ saved: true, onDrive: true });
     return { hub, ada, ben, benKey, albumId: created.id, benFolderId: benFolder.id, selfNs, left };
   }
@@ -273,7 +277,7 @@ describe("a Viewer asks to add photos", () => {
     await back.ready();
     expect((await mine(back, benFolderId))?.role).toBe("member");
     const shareKey = (await mine(back, benFolderId))!.shareKey;
-    expect(await leftOfAsk(hub, deps, selfNsOf(deps, shareKey))).toEqual({
+    expect(await leftOfAsk(deps, { selfNs: selfNsOf(deps, shareKey), folderId: benFolderId })).toEqual({
       saved: false,
       onDrive: false,
     });
@@ -341,7 +345,7 @@ describe("a Viewer asks to add photos", () => {
     const role = async () => (await mine(ben.store, id))?.role;
     expect((await ada.store.makeViewer(created.id, benKey))[0]).toBeNull();
     await until(async () => (await role()) === "reader");
-    const drive = await ownAlbumDrive(hub, ben.deps.drives, selfNsOf(ben.deps, created.shareKey));
+    const drive = await ownAlbumDrive(ben.deps, { namespace: selfNsOf(ben.deps, created.shareKey), folderId: id });
     const put = drive.put.bind(drive);
     let release = () => {};
     const held = new Promise<void>((resolve) => {
@@ -385,7 +389,7 @@ describe("a Viewer asks to add photos", () => {
     await ben.store.setActive(id);
     expect((await ada.store.makeViewer(created.id, benKey))[0]).toBeNull();
     await until(async () => (await mine(ben.store, id))?.role === "reader");
-    const drive = await ownAlbumDrive(hub, ben.deps.drives, selfNsOf(ben.deps, created.shareKey));
+    const drive = await ownAlbumDrive(ben.deps, { namespace: selfNsOf(ben.deps, created.shareKey), folderId: id });
     const put = drive.put.bind(drive);
     drive.put = (async (...args: Parameters<typeof put>) => {
       if (args[0] === DRIVE_PATH_ADD_ASK) throw new Error("drive is closed");
@@ -422,7 +426,7 @@ describe("a Viewer asks to add photos", () => {
     const role = async () => (await mine(ben.store, id))?.role;
     expect((await ada.store.makeViewer(created.id, benKey))[0]).toBeNull();
     await until(async () => (await role()) === "reader");
-    const drive = await ownAlbumDrive(hub, ben.deps.drives, selfNsOf(ben.deps, created.shareKey));
+    const drive = await ownAlbumDrive(ben.deps, { namespace: selfNsOf(ben.deps, created.shareKey), folderId: id });
     drive.del = (async () => {
       throw new Error("drive is closed");
     }) as typeof drive.del;

@@ -181,7 +181,7 @@ describe("holder reads and dropped holds are logged", () => {
     const selfNs = saved.folders.find((f) => f.id === s.nilsFolderId)!.selfNs!;
     expect(selfNs).toBeTruthy();
     const drive = await s.nils.deps.drives.openOwn(selfNs, {
-      albumKey: albumKeyFor(s.hub, s.nilsKey),
+      albumKey: albumKeyFor(s.nils.deps, { driveKey: s.nilsKey }),
     });
     const own = short(drive.key);
     await until(() => s.nils.logs.some((l) => l.event === "holders.read" && l.fields.who === own));

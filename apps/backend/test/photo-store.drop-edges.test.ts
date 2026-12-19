@@ -149,7 +149,7 @@ describe("drop pass edges", () => {
     const annaKey = gone.member.key;
     const [, annaDrive] = await s.nilsDeps.drives.open(annaKey, {
       timeoutMs: 1_000,
-      albumKey: albumKeyFor(s.hub, annaKey),
+      albumKey: albumKeyFor(s.annaDeps, { driveKey: annaKey }),
     });
     const before = annaDrive!.version();
     const path = `/photos/${gone.id}.jpg`;
@@ -162,7 +162,7 @@ describe("drop pass edges", () => {
     const deps = restarted(s.nilsDeps);
     const [, early] = await deps.drives.openAt(annaKey, before, {
       timeoutMs: 500,
-      albumKey: albumKeyFor(s.hub, annaKey),
+      albumKey: albumKeyFor(s.annaDeps, { driveKey: annaKey }),
     });
     expect(await early!.readSmall(path, 100, { timeoutMs: 200 })).toBeDefined(); // still here before the app starts
     const again = createPhotoStore(deps);
@@ -171,7 +171,7 @@ describe("drop pass edges", () => {
       await again.list(); // the app lists the open album at start-up
       const [, past] = await deps.drives.openAt(annaKey, before, {
         timeoutMs: 500,
-        albumKey: albumKeyFor(s.hub, annaKey),
+        albumKey: albumKeyFor(s.annaDeps, { driveKey: annaKey }),
       });
       return (await past!.readSmall(path, 100, { timeoutMs: 200 })) === undefined;
     });

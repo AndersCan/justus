@@ -95,7 +95,7 @@ describe("a photo Ada adds while Ben's phone is answering", () => {
     await ada.close();
     const [openErr, onBen] = await benDeps.drives.open(shareKey, {
       timeoutMs: 5_000,
-      albumKey: albumKeyFor(hub, shareKey),
+      albumKey: albumKeyFor(benDeps, { driveKey: shareKey }),
     });
     expect(openErr).toBeNull();
     const paths: string[] = [];

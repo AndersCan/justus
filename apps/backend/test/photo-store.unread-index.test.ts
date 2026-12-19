@@ -64,7 +64,7 @@ async function benSawOnePhoto() {
 
   const [, adaDrive] = await ben.deps.drives.open(shareKey, {
     timeoutMs: 1_000,
-    albumKey: albumKeyFor(hub, shareKey),
+    albumKey: albumKeyFor(ben.deps, { driveKey: shareKey }),
   });
   if (!adaDrive) throw new Error("no copy of Ada's drive");
   const list = adaDrive.list.bind(adaDrive);
@@ -250,7 +250,7 @@ describe("a drive whose file index is not all on this phone", () => {
     const t = await benSawOnePhoto();
     const [, own] = await t.ben.deps.drives.open(t.adaKey, {
       timeoutMs: 1_000,
-      albumKey: albumKeyFor(t.hub, t.adaKey),
+      albumKey: albumKeyFor(t.ben.deps, { driveKey: t.adaKey }),
     });
     const benKey = (await t.ben.store.folders()).folders[0].driveKey;
     expect((await t.ada.store.removeMember(t.albumAtAda, benKey))[0]).toBeNull();

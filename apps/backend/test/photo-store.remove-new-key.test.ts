@@ -218,7 +218,7 @@ async function namesOf(store: Store): Promise<string[]> {
 async function openOwnKey(options: OpenOwnKeyOptions) {
   const [error, drive] = await options.deps.drives.open(options.driveKey, {
     timeoutMs: 1_000,
-    albumKey: albumKeyFor(options.hub, options.driveKey),
+    albumKey: albumKeyFor(options.deps, { driveKey: options.driveKey }),
   });
   if (error) throw error;
   return drive;

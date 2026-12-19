@@ -169,7 +169,7 @@ async function rewriteFolderKeyId(
   if (!folder) throw new Error("missing saved folder record");
   const opened = await deps.drives.open(folder.driveKey, {
     timeoutMs: 10_000,
-    albumKey: albumKeyFor(options.hub, folder.driveKey),
+    albumKey: albumKeyFor(deps, { driveKey: folder.driveKey }),
   });
   if (opened[0]) throw opened[0];
   const text = await opened[1].readSmall("/folder.json", 64 * 1024);

@@ -22,7 +22,7 @@ type Phone = ReturnType<typeof device>;
 async function record(phone: Phone, driveKey: string) {
   const drive = await phone.deps.drives.open(driveKey, {
     timeoutMs: 500,
-    albumKey: albumKeyFor(phone.deps.hub, driveKey),
+    albumKey: albumKeyFor(phone.deps, { driveKey }),
   });
   if (drive[0]) throw drive[0];
   const text = await drive[1].readSmall("/device.json", 1e6);
@@ -121,7 +121,7 @@ describe("signed device records", () => {
 
     const benRec = await record(ben, benKey);
     const forged = await mallory.deps.drives.openOwn(ownNamespace(mallory), {
-      albumKey: albumKeyFor(mallory.deps.hub, malloryKey),
+      albumKey: albumKeyFor(mallory.deps, { driveKey: malloryKey }),
     });
     await forged.put(
       "/device.json",
@@ -163,7 +163,7 @@ describe("signed device records", () => {
     anna.deps.fs.writeFileSync(stateFile, JSON.stringify(saved));
 
     const forged = await mallory.deps.drives.openOwn(ownNamespace(mallory), {
-      albumKey: albumKeyFor(mallory.deps.hub, malloryKey),
+      albumKey: albumKeyFor(mallory.deps, { driveKey: malloryKey }),
     });
     await forged.put(
       "/device.json",

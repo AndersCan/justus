@@ -29,6 +29,9 @@ import {
   xwingSeal,
 } from "../../src/adapters/x-wing.ts";
 import { Readable } from "node:stream";
+import { join } from "node:path";
+import type { Files } from "../../src/ports/files.ts";
+import { albumKeyIn } from "../p2p-scenarios.ts";
 
 export type FakeWorldOptions = {
   /** Delay before a remote drive with this key is ready; `Infinity` never resolves. */
@@ -82,10 +85,30 @@ export type FakeHub = {
   writerAlbumKeys: Map<string, string | undefined>;
 };
 
-/** The album key the drive's owner opened it with, so a test can open an album drive the way the phone does. */
-export function albumKeyFor(hub: FakeHub, driveKey: string): Uint8Array | undefined {
-  const hex = hub.writerAlbumKeys.get(driveKey);
-  return hex === undefined ? undefined : Buffer.from(hex, "hex");
+/**
+ * The album key a phone opens `driveKey` with, read from the phone's own saved record the way
+ * photo-store's `driveAlbumKey` picks it. Undefined for a plain album or a key the phone does not hold.
+ */
+export interface AlbumKeyForOptions {
+  driveKey: string;
+  /** The album (folder record id) being opened; see `albumKeyIn`. */
+  folderId?: string;
+}
+
+export function albumKeyFor(
+  phone: { fs: Pick<Files, "readFileSync">; storageDir: string },
+  options: AlbumKeyForOptions,
+): Uint8Array | undefined {
+  let saved: string;
+  try {
+    saved = String(phone.fs.readFileSync(join(phone.storageDir, "justus.json"), "utf8"));
+  } catch (error: unknown) {
+    // A phone that never saved holds no record, so no album key.
+    const isMissing = error instanceof Error && "code" in error && error.code === "ENOENT";
+    if (isMissing) return undefined;
+    throw error;
+  }
+  return albumKeyIn(saved, { driveKey: options.driveKey, folderId: options.folderId });
 }
 
 /** The X-Wing pair for a fake node, from a seed derived from its id. Same id, same pair. */

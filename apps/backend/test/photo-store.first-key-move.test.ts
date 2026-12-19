@@ -236,7 +236,7 @@ async function rewriteFolderPlain(
   const driveKey = folder.driveKey;
   const opened = await deps.drives.open(driveKey, {
     timeoutMs: 10_000,
-    albumKey: albumKeyFor(options.hub, driveKey),
+    albumKey: albumKeyFor(deps, { driveKey }),
   });
   if (opened[0]) throw opened[0];
   await opened[1].put(

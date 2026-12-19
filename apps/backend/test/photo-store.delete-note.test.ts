@@ -399,7 +399,7 @@ describe("noticing photos someone else deleted", () => {
     let gated = false;
     const [, folderDrive] = await s.nilsDeps.drives.open(s.shareKey, {
       timeoutMs: 1000,
-      albumKey: albumKeyFor(s.hub, s.shareKey),
+      albumKey: albumKeyFor(s.nilsDeps, { driveKey: s.shareKey }),
     });
     const list = folderDrive!.list.bind(folderDrive!);
     folderDrive!.list = (path: string) => {

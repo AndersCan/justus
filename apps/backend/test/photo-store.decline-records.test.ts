@@ -71,7 +71,7 @@ async function openDrive(
 
 async function albumDriveOf(s: Scenario): Promise<Drive> {
   const folder = (await s.admin.store.folders()).folders.find((f) => f.id === s.folderId)!;
-  return openDrive(s.admin, folder.driveKey, albumKeyFor(s.hub, folder.driveKey));
+  return openDrive(s.admin, folder.driveKey, albumKeyFor(s.admin.deps, { driveKey: folder.driveKey }));
 }
 
 async function connect(s: Scenario) {
