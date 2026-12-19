@@ -2,7 +2,7 @@
 import { render } from "lit-html";
 import { beforeEach, expect, it } from "vite-plus/test";
 import { prefs, prefsActor, prefsMachine } from "../machines/prefs-machine";
-import { termsView } from "./terms";
+import { navAllowedByTerms, termsView } from "./terms";
 
 beforeEach(() => {
   localStorage.clear();
@@ -31,4 +31,10 @@ it("Agree saves the choice and updates the prefs", () => {
   expect(localStorage.getItem("justus:terms-accepted")).toBe("1");
   expect(prefsActor.snapshot().context.termsAccepted).toBe(1);
   expect(prefs.acceptTerms()).toBe(true);
+});
+
+it("hides the app nav on the terms screen until the phone agrees", () => {
+  expect(navAllowedByTerms(undefined, true)).toBe(false);
+  expect(navAllowedByTerms(1, true)).toBe(true);
+  expect(navAllowedByTerms(1, false)).toBe(false);
 });

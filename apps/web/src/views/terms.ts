@@ -5,6 +5,11 @@ import { copy, t } from "../copy/copy";
 /** The public terms page on the Justus site. */
 export const TERMS_URL = "https://anderscan.github.io/justus/terms/";
 
+/** The app nav stays hidden on the full-screen terms screen until the phone agrees. */
+export function navAllowedByTerms(termsAccepted: 1 | undefined, shows: boolean): boolean {
+  return termsAccepted === 1 && shows;
+}
+
 /** Shown full-screen once per phone, before welcome and before any album, until the person agrees. */
 export function termsView() {
   return html`
