@@ -180,6 +180,15 @@ interface LeaksOnOptions {
   inst: HubInstance;
   secrets: Secret[];
 }
+/**
+ * The start of a byte payload as the answer text could carry it: base64, or the list of
+ * numbers a JSON-encoded Buffer holds. Answers are JSON text, so raw bytes never appear as such.
+ */
+function encodedHeadsOf(bytes: Buffer): string[] {
+  const head = bytes.subarray(0, Math.min(bytes.length, 96));
+  return [head.toString("base64"), [...head].join(",")];
+}
+
 /** Where on the stranger's phone each secret shows up: store, network (answers received), disk. */
 async function leaksOn(page: Page, options: LeaksOnOptions): Promise<string[]> {
   const { inst, secrets } = options;
@@ -196,6 +205,9 @@ async function leaksOn(page: Page, options: LeaksOnOptions): Promise<string[]> {
     if (s.hex && storeText.includes(s.hex)) found.push(`store: ${s.label}`);
     for (const m of answersIn) {
       if (s.hex && m.text.toLowerCase().includes(s.hex)) {
+        found.push(`network: ${s.label} (conn ${String(m.conn)}, at ${m.at})`);
+      }
+      if (s.bytes && encodedHeadsOf(s.bytes).some((form) => m.text.includes(form))) {
         found.push(`network: ${s.label} (conn ${String(m.conn)}, at ${m.at})`);
       }
     }
