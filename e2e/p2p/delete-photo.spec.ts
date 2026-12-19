@@ -276,9 +276,13 @@ test("a member deletes only their own photo, the Admin's delete closes Ben's ope
   await a.getByRole("button", { name: copyText("lightbox.close") }).click();
 
   await expect(b.getByRole("button", { name: copyText("lightbox.close") })).toBeVisible();
-  await expect(b.getByRole("button", { name: copyText("lightbox.more_options") })).toHaveCount(0, {
-    timeout: 20_000,
-  });
+  // A member's menu on Ana's photo offers Report, never Delete.
+  const benMore = b.getByRole("button", { name: copyText("lightbox.more_options") });
+  await expect(benMore).toHaveCount(1, { timeout: 20_000 });
+  await benMore.click();
+  await expect(b.getByRole("menuitem", { name: copyText("lightbox.report") })).toBeVisible();
+  await expect(b.getByRole("menuitem", { name: copyText("lightbox.delete_2") })).toHaveCount(0);
+  await b.keyboard.press("Escape");
 
   const aToasts = await recordToasts(a);
   const bToasts = await recordToasts(b);
