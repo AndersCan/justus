@@ -91,6 +91,7 @@ export const flagsMachine = machine("flags", {
               return { state: loadingFlags.create({ folderId }) };
             },
           })
+          /** The Admin opened the Reports sheet; the sheet is shown. */
           .on(openReports, {
             to: [flagsIdle],
             handler: (_e, options) => {
@@ -98,6 +99,7 @@ export const flagsMachine = machine("flags", {
               return { state: flagsIdle };
             },
           })
+          /** The Admin closed the Reports sheet; it is hidden. */
           .on(closeReports, {
             to: [flagsIdle],
             handler: (_e, options) => {
@@ -156,6 +158,7 @@ export const flagsMachine = machine("flags", {
                 (message) => emit(flagsLoadFailed.create({ message })),
               ),
           })
+          /** The album's reports were read; the list is replaced by them. */
           .on(flagsLoaded, {
             to: [flagsIdle],
             handler: (e, options) => {
@@ -172,6 +175,7 @@ export const flagsMachine = machine("flags", {
             },
           });
         m.state(dismissingFlag)
+          /** Dismisses the report on the backend; the list waits. */
           .effect({
             name: "dismissingFlag",
             sends: [reportDismissed, dismissFailed],
@@ -185,6 +189,7 @@ export const flagsMachine = machine("flags", {
               );
             },
           })
+          /** The report was dismissed; it is removed from the list. */
           .on(reportDismissed, {
             to: [flagsIdle],
             handler: (e, options) => {
@@ -196,6 +201,7 @@ export const flagsMachine = machine("flags", {
               return { state: flagsIdle };
             },
           })
+          /** The report could not be dismissed; the error is logged and the list stays. */
           .on(dismissFailed, {
             to: [flagsIdle],
             handler: (e) => {
@@ -235,6 +241,7 @@ export const flagsMachine = machine("flags", {
               );
             },
           })
+          /** The action worked and the report is dismissed; it is removed from the list. */
           .on(reportDismissed, {
             to: [flagsIdle],
             handler: (e, options) => {
@@ -246,6 +253,7 @@ export const flagsMachine = machine("flags", {
               return { state: flagsIdle };
             },
           })
+          /** The action worked but the report could not be dismissed; the error is logged. */
           .on(dismissFailed, {
             to: [flagsIdle],
             handler: (e) => {
@@ -253,6 +261,7 @@ export const flagsMachine = machine("flags", {
               return { state: flagsIdle };
             },
           })
+          /** The action did not work; the error is logged and the report stays. */
           .on(actionFailed, {
             to: [flagsIdle],
             handler: (e) => {

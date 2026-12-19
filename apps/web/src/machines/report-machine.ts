@@ -47,6 +47,7 @@ export const reportMachine = machine("report", {
       initial: reportIdle,
       context: {},
       setup: (m) => {
+        /** A report is sent to the folder; the sending state starts. */
         m.state(reportIdle).on(reportRequest, {
           to: [sending],
           handler: (e) => ({ state: sending.create(e.payload) }),
