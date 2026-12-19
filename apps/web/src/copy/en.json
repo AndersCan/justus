@@ -869,14 +869,14 @@
   },
   "add_friend_sheet.viewer_meaning": {
     "text": "Looks only. Can't add photos.",
-    "status": "approved",
+    "status": "draft",
     "where": "Album › Invite & members › Add a friend",
     "who": "The album's Admin",
     "screen": ""
   },
   "add_friend_sheet.collaborator_meaning": {
     "text": "Can add and remove their own photos.",
-    "status": "approved",
+    "status": "draft",
     "where": "Album › Invite & members › Add a friend",
     "who": "The album's Admin",
     "screen": ""
@@ -1464,7 +1464,7 @@
   },
   "album.accept_as_viewer_meaning": {
     "text": "Looks only. Can't add photos.",
-    "status": "approved",
+    "status": "draft",
     "where": "Album › Invite & members › text",
     "who": "Album members, whenever they open an album's people",
     "screen": ""
@@ -1478,7 +1478,7 @@
   },
   "album.accept_as_collaborator_meaning": {
     "text": "Can add and remove their own photos.",
-    "status": "approved",
+    "status": "draft",
     "where": "Album › Invite & members › text",
     "who": "Album members, whenever they open an album's people",
     "screen": ""
