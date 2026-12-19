@@ -55,6 +55,7 @@ import { createLazyMedia } from "./lazy-media";
 import { createVideoMedia } from "./video/video-media";
 import { pumpStream, type PumpWriter } from "./pump";
 import { nextDriveChange } from "./drive-change.ts";
+import { runClearUnread } from "./photos/clear-unread.ts";
 
 import type { Files, Paths } from "./ports/files";
 import type { PeerEvent, PeerNetwork } from "./ports/peer-network";
@@ -3380,68 +3381,36 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
    * (a replicated `/earlier.json` or a clear that failed on a peer), with a timer as
    * fallback; every give-up is logged. Never awaited by the join. */
   async function clearUnreadDrives(record: FolderRecord, newAdmin: Drive): Promise<void> {
-    const started = Date.now();
-    for (let attempt = 1; ; attempt++) {
-      const outcome = await clearUnreadOnce(record, newAdmin);
-      if (outcome === "cleared") {
-        if (!state.folders.includes(record)) {
-          log("clearUnread.gone", { folder: short(record.id), attempt });
-          return;
-        }
-        delete record.unreadDrives;
-        saveState();
-        return;
-      }
-      if (!state.folders.includes(record)) {
-        log("clearUnread.gone", { folder: short(record.id), attempt });
-        return;
-      }
-      if (Date.now() - started > CLEAR_UNREAD_MAX_MS) {
-        log("clearUnread.gaveUp", {
-          folder: short(record.id),
-          attempt,
-          outcome,
-          left: record.unreadDrives?.length ?? 0,
-        });
-        return;
-      }
-      await nextDriveChange(newAdmin, { fallbackMs: CLEAR_UNREAD_RETRY_MS });
-    }
-  }
-
-  /** One pass over the unread drives. "waiting": the new drive's `/earlier.json` has not
-   * replicated yet. "failed": a drive could not be opened or cleared; retried on the next write. */
-  async function clearUnreadOnce(
-    record: FolderRecord,
-    newAdmin: Drive,
-  ): Promise<"cleared" | "waiting" | "failed"> {
-    const candidates = record.unreadDrives ?? [];
-    if (candidates.length === 0) return "cleared";
-    await Promise.race([newAdmin.update().catch(() => undefined), sleep(2_000)]);
-    // The new drive always writes it, so absent means it has not replicated yet.
-    const earlier = parseEarlier(await readText(newAdmin, DRIVE_PATH_EARLIER, { timeout: 1_000 }));
-    if (earlier.length === 0) return "waiting";
-    const keep = new Set(earlier.map((e) => e.key));
-    let allCleared = true;
-    for (const key of candidates.filter((k) => !keep.has(k))) {
-      const [openErr, drive] = await deps.drives.open(key, {
-        timeoutMs: 2_000,
-        albumKey: driveAlbumKey(record, key),
-      });
-      if (openErr) {
-        log("clearUnread.openFailed", {
-          folder: short(record.id),
-          drive: short(key),
-          err: openErr.message,
-        });
-        allCleared = false;
-        continue;
-      }
-      const ok = await clearOldDrive(drive, { folderId: record.id, why: "followed" });
-      void deps.drives.release(drive).catch(() => {});
-      if (!ok) allCleared = false;
-    }
-    return allCleared ? "cleared" : "failed";
+    await runClearUnread<Drive>(
+      {
+        now: () => Date.now(),
+        wait: () => nextDriveChange(newAdmin, { fallbackMs: CLEAR_UNREAD_RETRY_MS }),
+        log,
+        listed: () => state.folders.includes(record),
+        unread: () => record.unreadDrives ?? [],
+        forget: () => {
+          delete record.unreadDrives;
+          saveState();
+        },
+        settle: async () => {
+          await Promise.race([newAdmin.update().catch(() => undefined), sleep(2_000)]);
+        },
+        readKeep: async () =>
+          parseEarlier(await readText(newAdmin, DRIVE_PATH_EARLIER, { timeout: 1_000 })).map(
+            (e) => e.key,
+          ),
+        open: async (key) => {
+          const [err, drive] = await deps.drives.open(key, {
+            timeoutMs: 2_000,
+            albumKey: driveAlbumKey(record, key),
+          });
+          return [err ?? undefined, drive ?? undefined] as const;
+        },
+        clear: (drive) => clearOldDrive(drive, { folderId: record.id, why: "followed" }),
+        release: (drive) => void deps.drives.release(drive).catch(() => {}),
+      },
+      { folder: short(record.id) ?? "", short, maxMs: CLEAR_UNREAD_MAX_MS },
+    );
   }
 
   /** This phone follows the album to its new key: its record is replaced by the
