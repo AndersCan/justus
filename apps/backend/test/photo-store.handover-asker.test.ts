@@ -52,6 +52,7 @@ describe("an asker the new Admin accepts while the old Admin's phone is off", ()
       albumKey: albumKeyFor(cy.deps, { driveKey: folder.driveKey }),
     });
     expect(openErr).toBeInstanceOf(Error);
+    expect(openErr?.message).toBe("drive is encrypted with another album key");
 
     expect((await ada.store.handOver(folder.id, benKey))[0]).toBeNull();
     await until(async () => (await trip(ben))?.role === "creator");

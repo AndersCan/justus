@@ -248,13 +248,9 @@ describe("delete clears what it should", () => {
     expect(await drive.readSmall("/deleted.json", 1 << 20)).toBeDefined();
   });
 
-  /** Album files only: each joined phone keeps its own `/device.json` and `/holding.json` in the drive. */
   async function listed(drive: Drive): Promise<string[]> {
     const paths: string[] = [];
-    for await (const entry of drive.list("/")) {
-      if (entry.path === "/device.json" || entry.path === "/holding.json") continue;
-      paths.push(entry.path);
-    }
+    for await (const entry of drive.list("/")) paths.push(entry.path);
     return paths;
   }
 
