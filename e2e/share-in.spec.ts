@@ -137,6 +137,10 @@ test.describe("a phone start, which passes through the welcome", () => {
   // The Android shell changes the page origin each launch, so the seen flag is gone and the
   // start goes through /welcome until the albums arrive (welcome.ts leavesWelcomeForSavedProfile).
   test.use({ storageState: { cookies: [], origins: [] } });
+  // A fresh phone agrees to the terms once; this test is about the welcome that follows.
+  test.beforeEach(({ page }) =>
+    page.addInitScript(() => localStorage.setItem("justus:terms-accepted", "1")),
+  );
 
   test("the sheet opens once the welcome has gone", async ({ page }) => {
     const shared = shareTwo(25, ["share-g.png", "share-h.png"]);

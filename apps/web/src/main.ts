@@ -213,10 +213,10 @@ function withAppNav<T>(pick: (shows: boolean, page: AppPage | undefined) => T) {
     watch(onboardingActor, (o) =>
       watch(prefsActor, (p) =>
         pick(
-          navAllowedByTerms(
-            p.context.termsAccepted,
-            showsAppNav(r.context.page?.route, onboardingViewModel(o, "").state),
-          ),
+          navAllowedByTerms({
+            termsAccepted: p.context.termsAccepted,
+            shows: showsAppNav(r.context.page?.route, onboardingViewModel(o, "").state),
+          }),
           r.context.page,
         ),
       ),
