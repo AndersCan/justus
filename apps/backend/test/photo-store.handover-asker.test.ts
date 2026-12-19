@@ -46,17 +46,13 @@ describe("an asker the new Admin accepts while the old Admin's phone is off", ()
     await until(async () => (await ada.store.requests()).requests.length === 1);
     await until(async () => (await cy.store.folders()).asks.length === 1);
 
-    // Cy's copy of Ada's drive never gets `/admin.json`.
-    const [openErr, adaDrive] = await cy.deps.drives.open(folder.driveKey, {
+    // Cy asked and was never given the album key, so Cy cannot open Ada's drive at all.
+    const [openErr] = await cy.deps.drives.open(folder.driveKey, {
       timeoutMs: 2_000,
-      albumKey: albumKeyFor(hub, folder.driveKey),
+      albumKey: albumKeyFor(cy.deps, { driveKey: folder.driveKey }),
     });
-    expect(openErr).toBeNull();
-    const readSmall = adaDrive!.readSmall.bind(adaDrive!) as (
-      ...a: unknown[]
-    ) => Promise<string | null>;
-    adaDrive!.readSmall = (async (...args: unknown[]) =>
-      args[0] === "/admin.json" ? null : readSmall(...args)) as typeof adaDrive.readSmall;
+    expect(openErr).toBeInstanceOf(Error);
+    expect(openErr?.message).toBe("drive is encrypted with another album key");
 
     expect((await ada.store.handOver(folder.id, benKey))[0]).toBeNull();
     await until(async () => (await trip(ben))?.role === "creator");

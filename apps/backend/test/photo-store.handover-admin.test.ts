@@ -155,7 +155,7 @@ describe("a handover from a verified phone that is not the Admin", () => {
     )!.conn;
     const [, drive] = await s.ben.deps.drives.open(s.shareKey, {
       timeoutMs: 5_000,
-      albumKey: albumKeyFor(s.hub, s.shareKey),
+      albumKey: albumKeyFor(s.ben.deps, { driveKey: s.shareKey }),
     });
     const code = "cd".repeat(32);
     const proof = { from: "01".repeat(32), to: "02".repeat(32), publicKey: "03".repeat(32) };
@@ -209,7 +209,7 @@ describe("a handover package sent to a Viewer", () => {
     )!.conn;
     const [, drive] = await s.cy.deps.drives.open(s.shareKey, {
       timeoutMs: 5_000,
-      albumKey: albumKeyFor(s.hub, s.shareKey),
+      albumKey: albumKeyFor(s.cy.deps, { driveKey: s.shareKey }),
     });
     const code = "cd".repeat(32);
     const proof = { from: "01".repeat(32), to: "02".repeat(32), publicKey: "03".repeat(32) };

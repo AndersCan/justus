@@ -39,7 +39,7 @@ function movedNamespace(deps: FakeStoreDeps, options: MovedNamespaceOptions): st
 /// Opens an own drive with the album key it was opened with, as the phone does; a plain drive has none.
 async function keyedOwn(deps: FakeStoreDeps, namespace: string) {
   const key = await deps.drives.keyOf(namespace);
-  return deps.drives.openOwn(namespace, { albumKey: albumKeyFor(deps.hub, key) });
+  return deps.drives.openOwn(namespace, { albumKey: albumKeyFor(deps, { driveKey: key }) });
 }
 
 async function until(done: () => boolean | Promise<boolean>, ms = 4_000): Promise<void> {
@@ -251,7 +251,7 @@ describe("a phone with a full copy and a preview of different photos", () => {
       const drive = (
         await s.anna.deps.drives.open(s.nilsKey, {
           timeoutMs: 1_000,
-          albumKey: albumKeyFor(s.anna.deps.hub, s.nilsKey),
+          albumKey: albumKeyFor(s.anna.deps, { driveKey: s.nilsKey, folderId: s.folderId }),
         })
       )[1]!;
       const listed: string[] = [];
@@ -999,7 +999,7 @@ describe("who has each photo", () => {
     const drive = (
       await s.nils.deps.drives.open(s.nilsKey, {
         timeoutMs: 1_000,
-        albumKey: albumKeyFor(s.nils.deps.hub, s.nilsKey),
+        albumKey: albumKeyFor(s.nils.deps, { driveKey: s.nilsKey, folderId: s.nilsFolderId }),
       })
     )[1]!;
     await drive.put("/left.json", Buffer.from(JSON.stringify({ version: 1, leftAt: Date.now() })));
@@ -1021,7 +1021,7 @@ describe("who has each photo", () => {
     const drive = (
       await s.nils.deps.drives.open(s.nilsKey, {
         timeoutMs: 1_000,
-        albumKey: albumKeyFor(s.nils.deps.hub, s.nilsKey),
+        albumKey: albumKeyFor(s.nils.deps, { driveKey: s.nilsKey, folderId: s.nilsFolderId }),
       })
     )[1]!;
     await drive.put("/left.json", Buffer.from(JSON.stringify({ version: 1, leftAt: 1 })));
@@ -1247,7 +1247,7 @@ describe("a deleted photo leaves the phone's holding record", () => {
     const drive = (
       await s.nils.deps.drives.open(s.nilsKey, {
         timeoutMs: 1_000,
-        albumKey: albumKeyFor(s.nils.deps.hub, s.nilsKey),
+        albumKey: albumKeyFor(s.nils.deps, { driveKey: s.nilsKey, folderId: s.nilsFolderId }),
       })
     )[1]!;
     return {

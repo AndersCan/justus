@@ -95,7 +95,7 @@ async function plainAlbumScenario() {
 
 /** The drive object the store itself holds, so a test can replace its methods. */
 async function openDrive(on: { deps: FakeStoreDeps }, key: string): Promise<Drive> {
-  const albumKey = albumKeyFor(on.deps.hub, key);
+  const albumKey = albumKeyFor(on.deps, { driveKey: key });
   const [err, drive] = await on.deps.drives.open(key, { timeoutMs: 1_000, albumKey });
   if (err || !drive) throw err ?? new Error("drive did not open");
   return drive;
@@ -622,13 +622,26 @@ describe("accepting as a Viewer", () => {
     expect((await s.admin.store.respond(s.folderId, s.key, true, "reader"))[0]).toBeNull();
     // Let the asker's phone settle: joining clears any left note on its drive.
     await new Promise((r) => setTimeout(r, 600));
-    const held = await openDrive(s.admin, s.key);
+    // The Admin opens the accepted Viewer's drive with the album's key (driveAlbumKey, photo-store.ts:2026).
+    const heldKey = albumKeyFor(s.admin.deps, { driveKey: s.key, folderId: s.folderId });
+    const [heldErr, held] = await s.admin.deps.drives.open(s.key, {
+      timeoutMs: 1_000,
+      albumKey: heldKey,
+    });
+    if (heldErr || !held) throw heldErr ?? new Error("drive did not open");
     const read = held.readSmall.bind(held);
     held.readSmall = (async (path: string, max: number) => {
       if (path === "/left.json") await whileReading?.();
       return read(path, max);
     }) as typeof held.readSmall;
-    const theirs = await openDrive(s.joiner, s.key);
+    // The Viewer's own record names this album under its own folder id, not the Admin's (ids differ per phone).
+    const joinerFolderId = (await s.joiner.store.folders()).folders[0].id;
+    const theirsKey = albumKeyFor(s.joiner.deps, { driveKey: s.key, folderId: joinerFolderId });
+    const [theirsErr, theirs] = await s.joiner.deps.drives.open(s.key, {
+      timeoutMs: 1_000,
+      albumKey: theirsKey,
+    });
+    if (theirsErr || !theirs) throw theirsErr ?? new Error("drive did not open");
     await theirs.put(
       "/left.json",
       Buffer.from(JSON.stringify({ version: 1, leftAt: Date.now() + 60_000 })),

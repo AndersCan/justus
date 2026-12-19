@@ -134,7 +134,7 @@ describe("background previews", () => {
     const own = (
       await s.nils.deps.drives.open(s.nilsKey, {
         timeoutMs: 1_000,
-        albumKey: albumKeyFor(s.hub, s.nilsKey),
+        albumKey: albumKeyFor(s.nils.deps, { driveKey: s.nilsKey, folderId: s.nilsFolderId }),
       })
     )[1]!;
     const previewed = async () => {
@@ -163,7 +163,7 @@ describe("background previews", () => {
     const own = (
       await s.nils.deps.drives.open(s.nilsKey, {
         timeoutMs: 1_000,
-        albumKey: albumKeyFor(s.hub, s.nilsKey),
+        albumKey: albumKeyFor(s.nils.deps, { driveKey: s.nilsKey, folderId: s.nilsFolderId }),
       })
     )[1]!;
     const previewed = async () => {
@@ -191,7 +191,7 @@ describe("background previews", () => {
     const own = (
       await s.nils.deps.drives.open(s.nilsKey, {
         timeoutMs: 1_000,
-        albumKey: albumKeyFor(s.hub, s.nilsKey),
+        albumKey: albumKeyFor(s.nils.deps, { driveKey: s.nilsKey, folderId: s.nilsFolderId }),
       })
     )[1]!;
     const listed: string[] = [];

@@ -88,7 +88,7 @@ async function scene() {
     // Ada's phone already holds the album open, so the read must use its key.
     const [openErr, drive] = await ada.deps.drives.open(key, {
       timeoutMs: 5_000,
-      albumKey: albumKeyFor(hub, key),
+      albumKey: albumKeyFor(ada.deps, { driveKey: key }),
     });
     if (openErr) throw openErr;
     return (await drive.readSmall(path, 1 << 20, { timeoutMs: 2_000 })) ?? null;

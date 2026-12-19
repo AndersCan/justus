@@ -116,7 +116,7 @@ async function scene(options: { holdDone?: boolean } = {}) {
     return m.length === 3 && m.every((x: { identity?: string }) => x.identity !== undefined);
   });
   const read = async (p: Phone, key: string, path: string) => {
-    const albumKey = albumKeyFor(hub, key);
+    const albumKey = albumKeyFor(p.deps, { driveKey: key });
     const [openErr, drive] = await p.deps.drives.open(key, { timeoutMs: 5_000, albumKey });
     if (openErr) throw openErr;
     return (await drive.readSmall(path, 1 << 20, { timeoutMs: 2_000 })) ?? null;
@@ -221,7 +221,8 @@ describe("handing an album to a Collaborator", () => {
 
     setFakeNodeConnected({ hub: s.hub, node: s.ben.node, connected: true });
     await until(async () => (await trip(s.ben)).role === "creator", 30_000);
-    const viewers = JSON.parse((await s.read(s.ada, s.benKey, "/viewers.json"))!);
+    // Ada's phone left the album when the handover finished, so the new Admin's drive is read with Ben.
+    const viewers = JSON.parse((await s.read(s.ben, s.benKey, "/viewers.json"))!);
     expect(Object.keys(viewers.viewers)).toEqual([s.cyKey]);
     await s.close();
   }, 40_000);
@@ -611,7 +612,7 @@ describe("other phones follow the new Admin", () => {
     );
     const benNs = benSaved.folders.find((f: { name?: string }) => f.name === "Trip").selfNs;
     const benDrive = await s.ben.deps.drives.openOwn(benNs, {
-      albumKey: albumKeyFor(s.hub, s.benKey),
+      albumKey: albumKeyFor(s.ben.deps, { driveKey: s.benKey }),
     });
     expect(benDrive.key).toBe(s.benKey);
     await benDrive.put("/earlier.json", Buffer.from(JSON.stringify({ version: 1, earlier: [] })));
@@ -766,7 +767,7 @@ describe("other phones follow the new Admin", () => {
     await joinThroughAsk(s.ben.store, benId, s.ada.store, s.shareKey);
     // Her new drive comes to hold as many photos as her old one did.
     const again = await s.ada.deps.drives.openOwn(`ask/${benCode}`, {
-      albumKey: albumKeyFor(s.hub, s.shareKey),
+      albumKey: albumKeyFor(s.ada.deps, { driveKey: s.shareKey }),
     });
     await again.put("/photos/x1.jpg", Buffer.from([9, 9, 1]));
     await again.put("/photos/x2.jpg", Buffer.from([9, 9, 2]));
@@ -798,7 +799,7 @@ describe("other phones follow the new Admin", () => {
     await joinThroughAsk(s.ben.store, benId, s.ada.store, s.shareKey);
     // Back in, Ada adds the same photo again (same bytes) on her new drive.
     const again = await s.ada.deps.drives.openOwn(`ask/${benCode}`, {
-      albumKey: albumKeyFor(s.hub, s.shareKey),
+      albumKey: albumKeyFor(s.ada.deps, { driveKey: s.shareKey }),
     });
     await again.put("/photos/x1.jpg", Buffer.from([1, 2, 3, 61]), {
       metadata: { name: "ada1.jpg", sha256: old?.sha256, addedAt: Date.now(), mime: "image/jpeg" },

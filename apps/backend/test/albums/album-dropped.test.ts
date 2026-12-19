@@ -75,7 +75,7 @@ const hasAlbum = async (p: Phone, shareKey: string) =>
 async function ownAlbumDrive(p: Phone, id: string): Promise<Drive> {
   const ns = `folder/${id}`;
   const key = await p.deps.drives.keyOf(ns);
-  return p.deps.drives.openOwn(ns, { albumKey: albumKeyFor(p.deps.hub, key) });
+  return p.deps.drives.openOwn(ns, { albumKey: albumKeyFor(p.deps, { driveKey: key }) });
 }
 
 /** Anna's album "Hytta" with a photo; Nils and Maya asked to join and are Members who list it. */

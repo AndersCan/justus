@@ -26,15 +26,23 @@ async function until(check: () => Promise<boolean>, ms = 10_000): Promise<void> 
   }
 }
 
+interface TouchOptions {
+  key: string;
+}
+
 /** A write by the drive's owner: fires the drive's change listeners, as a replicated update does. */
-async function touch(hub: FakeHub, drives: DriveStore, key: string): Promise<void> {
-  const [err, drive] = await drives.open(key, {
+async function touch(
+  phone: Parameters<typeof albumKeyFor>[0] & { drives: DriveStore },
+  options: TouchOptions,
+): Promise<void> {
+  const { key } = options;
+  const [err, drive] = await phone.drives.open(key, {
     timeoutMs: 1_000,
-    albumKey: albumKeyFor(hub, key),
+    albumKey: albumKeyFor(phone, { driveKey: key }),
   });
   if (err) throw err;
   await drive.put("/touch", new TextEncoder().encode(String(Date.now())));
-  await drives.release(drive);
+  await phone.drives.release(drive);
 }
 
 /** Photos stored under /photos/ in this node's copy of the drive. */
@@ -58,7 +66,7 @@ function buildStore() {
 // Photos page can show all of them, so an inactive album must keep reporting.
 describe("#46 switching albums keeps every album live", () => {
   it("keeps firing onChanged for an inactive folder's drive", async () => {
-    const { store, deps, changes, hub } = buildStore();
+    const { store, deps, changes } = buildStore();
     await store.ready();
 
     const aRes = await store.createFolder("A");
@@ -74,13 +82,13 @@ describe("#46 switching albums keeps every album live", () => {
 
     // A is active and still watched → its updates reach onChanged.
     const beforeA = changes.length;
-    await touch(hub, deps.drives, aKey);
+    await touch(deps, { key: aKey });
     await sleep(500);
     expect(changes.slice(beforeA).some((c) => c.folderId === aId)).toBe(true);
 
     // B is inactive but still live → replication to B reaches onChanged too.
     const beforeB = changes.length;
-    await touch(hub, deps.drives, bKey);
+    await touch(deps, { key: bKey });
     await sleep(500);
     expect(changes.slice(beforeB).some((c) => c.folderId === bId)).toBe(true);
 
@@ -335,7 +343,7 @@ describe("#43 content dedupe must survive an unreachable drive", () => {
 
   describe("#76 setActive must re-arm the incoming folder's watcher after a round-trip", () => {
     it("keeps firing onChanged for A after A->B->A", async () => {
-      const { store, deps, changes, hub } = buildStore();
+      const { store, deps, changes } = buildStore();
       await store.ready();
       const aRes = await store.createFolder("A");
       expect(aRes[0]).toBeNull();
@@ -349,11 +357,11 @@ describe("#43 content dedupe must survive an unreachable drive", () => {
       await store.setActive(bId);
       await store.setActive(aId);
       const beforeA = changes.length;
-      await touch(hub, deps.drives, aKey);
+      await touch(deps, { key: aKey });
       await sleep(500);
       expect(changes.slice(beforeA).some((c) => c.folderId === aId)).toBe(true);
       const beforeB = changes.length;
-      await touch(hub, deps.drives, bKey);
+      await touch(deps, { key: bKey });
       await sleep(500);
       expect(changes.slice(beforeB).filter((c) => c.folderId === bId)).toHaveLength(1);
       await store.close();
@@ -422,7 +430,7 @@ describe("#89 folder/status member metadata must be consistent across roles", ()
 
 describe("#86/#91/#96 setActive must re-arm member-drive watchers after a round-trip", () => {
   it("keeps firing onChanged for a peer's drive after Family -> Trips -> Family", async () => {
-    const { devices, hub } = buildDevices(["Creator", "Alice", "Bob"]);
+    const { devices } = buildDevices(["Creator", "Alice", "Bob"]);
     const [creator, alice, bob] = devices;
     await creator.store.ready();
     await alice.store.ready();
@@ -461,7 +469,7 @@ describe("#86/#91/#96 setActive must re-arm member-drive watchers after a round-
     // The re-activation must have re-opened Bob's drive and re-armed its watcher.
     await sleep(600);
     const before = alice.changes.length;
-    await touch(hub, bob.deps.drives, bobKey);
+    await touch(bob.deps, { key: bobKey });
     await sleep(600);
 
     // Replication from Bob's drive must still reach the gallery for Family.

@@ -96,7 +96,7 @@ describe("a handed Admin who removes someone", () => {
     await sleep(1500);
     const [, old] = await rdeps.drives.open(s.benOld, {
       timeoutMs: 2_000,
-      albumKey: albumKeyFor(s.hub, s.benOld),
+      albumKey: albumKeyFor(rdeps, { driveKey: s.benOld }),
     });
     const got: string[] = [];
     for await (const e of old!.list("/photos", { wait: false })) {
@@ -120,7 +120,7 @@ describe("a handed Admin who removes someone", () => {
     const s = await handedThenRemove(logs);
     const [, adaDrive] = await s.ben.deps.drives.open(s.adaKey, {
       timeoutMs: 2_000,
-      albumKey: albumKeyFor(s.hub, s.adaKey),
+      albumKey: albumKeyFor(s.ben.deps, { driveKey: s.adaKey }),
     });
     const real = adaDrive!.download.bind(adaDrive);
     adaDrive!.download = async () => "timedOut";
@@ -140,7 +140,7 @@ describe("a handed Admin who removes someone", () => {
     const s = await handedThenRemove([]);
     const [, adaDrive] = await s.ben.deps.drives.open(s.adaKey, {
       timeoutMs: 2_000,
-      albumKey: albumKeyFor(s.hub, s.adaKey),
+      albumKey: albumKeyFor(s.ben.deps, { driveKey: s.adaKey }),
     });
     // The Remove's clear of Ada's drive fails, as if the phone stopped first.
     adaDrive!.clear = async () => {
@@ -155,7 +155,7 @@ describe("a handed Admin who removes someone", () => {
     await sleep(1500);
     const [, old] = await rdeps.drives.open(s.adaKey, {
       timeoutMs: 2_000,
-      albumKey: albumKeyFor(s.hub, s.adaKey),
+      albumKey: albumKeyFor(rdeps, { driveKey: s.adaKey }),
     });
     const got: string[] = [];
     for await (const e of old!.list("/photos", { wait: false })) {

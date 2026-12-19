@@ -144,7 +144,7 @@ describe("colour seats", () => {
     const folder = (await s.admin.store.folders()).folders.find((f) => f.id === s.folderId)!;
     let [, drive] = await s.admin.deps.drives.open(folder.driveKey, {
       timeoutMs: 1_000,
-      albumKey: albumKeyFor(s.hub, folder.driveKey),
+      albumKey: albumKeyFor(s.admin.deps, { driveKey: folder.driveKey }),
     });
     const read = async (path: string) =>
       JSON.parse(Buffer.from((await drive!.readSmall(path, 1 << 20))!).toString());
@@ -160,7 +160,7 @@ describe("colour seats", () => {
     await again.ready();
     [, drive] = await deps2.drives.open(folder.driveKey, {
       timeoutMs: 1_000,
-      albumKey: albumKeyFor(s.hub, folder.driveKey),
+      albumKey: albumKeyFor(deps2, { driveKey: folder.driveKey }),
     });
     await until(async () => (await read("/viewers.json")).viewers[s.keys.ben].color === 2);
     expect((await read("/viewers.json")).viewers[s.keys.ben].color).toBe(2);
@@ -210,7 +210,7 @@ describe("colour seats", () => {
     const folder = (await s.admin.store.folders()).folders.find((f) => f.id === s.folderId)!;
     const [, drive] = await s.admin.deps.drives.open(folder.driveKey, {
       timeoutMs: 1_000,
-      albumKey: albumKeyFor(s.hub, folder.driveKey),
+      albumKey: albumKeyFor(s.admin.deps, { driveKey: folder.driveKey }),
     });
     const read = async (d: Drive) =>
       JSON.parse(Buffer.from((await d.readSmall("/members.json", 1 << 20))!).toString());
@@ -233,7 +233,7 @@ describe("colour seats", () => {
     await again.ready();
     const [, drive2] = await deps2.drives.open(folder.driveKey, {
       timeoutMs: 1_000,
-      albumKey: albumKeyFor(s.hub, folder.driveKey),
+      albumKey: albumKeyFor(deps2, { driveKey: folder.driveKey }),
     });
     await until(async () => (await read(drive2!)).members[s.keys.vera].color === 3);
     const filled = await read(drive2!);

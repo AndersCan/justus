@@ -133,6 +133,12 @@ type Member = SyncStatus["members"][number];
 
 interface AlbumKeyInOptions {
   driveKey: string;
+  /**
+   * The album (folder record `id`) being opened. Production reads only that record (`driveAlbumKey(record,
+   * driveKey)`, photo-store.ts:2026-2033), so with this set the helper reads only that folder. Without it
+   * the folder is the one that names `driveKey`; no named folder means no record, so no key.
+   */
+  folderId?: string;
 }
 
 /**
@@ -140,9 +146,10 @@ interface AlbumKeyInOptions {
  * An older drive opens with the key its record names (`earlier` or `pastKeyIds`).
  */
 export function albumKeyIn(saved: string, options: AlbumKeyInOptions): Uint8Array | undefined {
-  const { driveKey } = options;
+  const { driveKey, folderId } = options;
   type Saved = {
     folders?: {
+      id?: string;
       shareKey?: string;
       driveKey?: string;
       pastKeys?: string[];
@@ -153,8 +160,12 @@ export function albumKeyIn(saved: string, options: AlbumKeyInOptions): Uint8Arra
       pastKeyIds?: Record<string, string>;
     }[];
   };
-  const parsed: Saved = JSON.parse(saved);
-  const folder = parsed.folders?.find((f) =>
+  type SavedGone = {
+    shareKey: string;
+    albumKeys?: { id: string; key: string }[];
+  };
+  const parsed: Saved & { gone?: SavedGone[] } = JSON.parse(saved);
+  const named = parsed.folders?.find((f) =>
     [
       f.shareKey,
       f.driveKey,
@@ -164,6 +175,25 @@ export function albumKeyIn(saved: string, options: AlbumKeyInOptions): Uint8Arra
       ...(f.earlier ?? []).map((e) => e.key),
     ].includes(driveKey),
   );
+  /**
+   * Production `driveAlbumKey(record, driveKey)` (photo-store.ts:2026-2033) reads only the record it is
+   * given, and a drive no entry of that record names opens with that record's newest key
+   * (`albumKeyOf(record)`, photo-store.ts:2011-2016). So `folderId` picks that record; without it, a
+   * drive no folder names has no record here and no key.
+   */
+  const folder = folderId !== undefined ? parsed.folders?.find((f) => f.id === folderId) : named;
+  /**
+   * A deleted album's drive is kept in `gone` and opens with that record's newest key
+   * (`goneAlbumKey`, photo-store.ts:2009-2012, used at :5502-5568), whatever folder names it.
+   */
+  const goneRecord =
+    folderId === undefined && named === undefined
+      ? parsed.gone?.find((g) => g.shareKey === driveKey)
+      : undefined;
+  if (goneRecord) {
+    const newest = goneRecord.albumKeys?.[0]?.key;
+    return newest ? new Uint8Array(Buffer.from(newest, "hex")) : undefined;
+  }
   function keyWithId(id: string | undefined) {
     return id === undefined ? undefined : folder?.albumKeys?.find((k) => k.id === id)?.key;
   }

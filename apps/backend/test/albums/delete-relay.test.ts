@@ -134,7 +134,7 @@ describe("a member passes a delete on", () => {
     await away(s.anna);
     const [, drive] = await s.nils.deps.drives.open(s.shareKey, {
       timeoutMs: 1_000,
-      albumKey: albumKeyFor(s.hub, s.shareKey),
+      albumKey: albumKeyFor(s.nils.deps, { driveKey: s.shareKey }),
     });
     expect(await drive!.readSmall("/deleted.json", 10_000)).toBeDefined();
     for (const dir of ["/photos", "/thumbs"]) {

@@ -28,13 +28,17 @@ type OpenOwnOptions = { albumKey?: Uint8Array };
  * Opens a phone's own drive with the album key the phone holds for it, as the
  * store does. Plain drives have no key and open as before.
  */
-async function openOwnAsStore(
-  hub: ReturnType<typeof createFakeHub>,
-  p: ReturnType<typeof phone>,
-  ns: string,
-) {
-  const key = await p.deps.drives.keyOf(ns);
-  return p.deps.drives.openOwn(ns, { albumKey: albumKeyFor(hub, key) });
+interface OpenOwnAsStoreOptions {
+  namespace: string;
+  /** The album (folder record id) the phone opens the drive for. */
+  folderId: string;
+}
+
+async function openOwnAsStore(p: ReturnType<typeof phone>, options: OpenOwnAsStoreOptions) {
+  const key = await p.deps.drives.keyOf(options.namespace);
+  return p.deps.drives.openOwn(options.namespace, {
+    albumKey: albumKeyFor(p.deps, { driveKey: key, folderId: options.folderId }),
+  });
 }
 
 async function until(done: () => boolean | Promise<boolean>, ms = 3_000): Promise<void> {
@@ -407,7 +411,7 @@ describe("someone who is moving asks through the new code", () => {
       (await (
         await s.admin.deps.drives.open(s.record().shareKey, {
           timeoutMs: 1000,
-          albumKey: albumKeyFor(s.hub, s.record().shareKey),
+          albumKey: albumKeyFor(s.admin.deps, { driveKey: s.record().shareKey }),
         })
       )[1]!.readSmall("/members.json", 1 << 20)) ?? "{}",
     );
@@ -448,7 +452,7 @@ describe("someone who is moving asks through the new code", () => {
     const drive = (
       await s.admin.deps.drives.open(s.record().shareKey, {
         timeoutMs: 1000,
-        albumKey: albumKeyFor(s.hub, s.record().shareKey),
+        albumKey: albumKeyFor(s.admin.deps, { driveKey: s.record().shareKey }),
       })
     )[1]!;
     const viewers = JSON.parse((await drive.readSmall("/viewers.json", 1 << 20)) ?? "{}");
@@ -1078,7 +1082,7 @@ describe("the other phones follow the move by themselves", () => {
     const next = s.record().shareKey;
     await until(async () => (await albumOf(s.nils, s.ids.nils))?.shareKey === next, 15_000);
     const code = s.record().invite.code as string;
-    const ask = await openOwnAsStore(s.hub, s.nils, `ask/${code}`);
+    const ask = await openOwnAsStore(s.nils, { namespace: `ask/${code}`, folderId: s.ids.nils });
     const held: string[] = [];
     for await (const e of ask.list("/held")) held.push(e.path);
     expect(held).toEqual([`/held/${photo.id}`]);
@@ -1276,7 +1280,9 @@ describe("the other phones follow the move by themselves", () => {
     await until(async () => (await albumOf(s.nils, s.ids.nils))?.shareKey === next, 15_000);
     await sleep(2_000);
     const code = s.record().invite.code as string;
-    const veraNew = (await openOwnAsStore(s.hub, s.vera, `ask/${code}`)).key;
+    const veraNew = (
+      await openOwnAsStore(s.vera, { namespace: `ask/${code}`, folderId: s.ids.vera })
+    ).key;
     all = true;
     await s.admin.store.removeMember(s.folderId, veraNew);
     const after = s.record().shareKey;
@@ -1298,14 +1304,14 @@ describe("the other phones follow the move by themselves", () => {
   it("a Viewer follows without copying anything", async () => {
     const s = await invited();
     const selfNs = (savedOf(s.vera).folders[0] as { selfNs?: string }).selfNs;
-    expect(selfNs).toBeTruthy();
-    const old = await openOwnAsStore(s.hub, s.vera, selfNs!);
+    if (!selfNs) throw new Error("Vera's album record has no selfNs");
+    const old = await openOwnAsStore(s.vera, { namespace: selfNs, folderId: s.ids.vera });
     await old.put("/photos/stray.jpg", Buffer.from("stray"));
     await s.admin.store.removeMember(s.folderId, s.keys.ben);
     const next = s.record().shareKey;
     const code = s.record().invite.code as string;
     await until(async () => (await albumOf(s.vera, s.ids.vera))?.shareKey === next, 15_000);
-    const fresh = await openOwnAsStore(s.hub, s.vera, `ask/${code}`);
+    const fresh = await openOwnAsStore(s.vera, { namespace: `ask/${code}`, folderId: s.ids.vera });
     const copied: string[] = [];
     for await (const e of fresh.list("/photos")) copied.push(e.path);
     expect(copied).toEqual([]);
@@ -1576,7 +1582,7 @@ describe("the removed phone sees the album turn read-only", () => {
     (
       await s.admin.deps.drives.open(shareKey, {
         timeoutMs: 1000,
-        albumKey: albumKeyFor(s.hub, shareKey),
+        albumKey: albumKeyFor(s.admin.deps, { driveKey: shareKey }),
       })
     )[1]!;
 
