@@ -66,6 +66,8 @@ apps/android/fastlane/report.xml
 apps/android/fastlane/README.md
 apps/android/.bundle
 apps/android/vendor/bundle
+apps/ios/.bundle
+apps/ios/vendor/bundle
 .dev-e2e-hub
 site-dist/
 
