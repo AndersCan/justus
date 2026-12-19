@@ -11,6 +11,8 @@ import { onOutput } from "@mantaq/sugar";
 import { toast } from "./toast";
 import { nameList } from "../utils/people";
 import { modalDialog } from "./modal-dialog";
+import { blocks, blocksActor, isBlocked } from "../machines/blocks-machine";
+import { confirmAction } from "./confirm";
 
 import { copy, t } from "../copy/copy";
 let opener: HTMLElement | null = null;
@@ -129,6 +131,46 @@ onOutput(friendsActor, (e) => {
   }
 });
 
+onOutput(blocksActor, (e) => {
+  const name = (e.payload as { name: string }).name;
+  if (e.type === "PERSON_NOT_BLOCKED") toast(copy("blocks.couldn_t_block_try_again", { name }));
+  if (e.type === "PERSON_NOT_UNBLOCKED") {
+    toast(copy("blocks.couldn_t_unblock_try_again", { name }));
+  }
+});
+
+/** Block asks first; Unblock acts at once. The block takes effect once the person confirms. */
+async function toggleBlock(target: FriendTarget, blockedNow: boolean) {
+  if (blockedNow) {
+    blocks.unblock(target.identity);
+    return;
+  }
+  const ok = await confirmAction({
+    title: copy("friend_sheet.block_confirm_title", { name: target.name }),
+    detail: copy("friend_sheet.block_confirm_detail"),
+    confirmLabel: copy("friend_sheet.block"),
+    tone: "danger",
+  });
+  if (ok) blocks.block(target.identity, target.name);
+}
+
+/** The Block or Unblock button for this person, following the blocked list. */
+function blockControl(target: FriendTarget) {
+  return watch(blocksActor, (snapshot) => {
+    const blockedNow = isBlocked(snapshot, target.identity);
+    return html`<div class="mt-3">
+      <button
+        class="ui-btn-ghost"
+        type="button"
+        data-friend-block
+        @click=${() => toggleBlock(target, blockedNow)}
+      >
+        ${blockedNow ? t("friend_sheet.unblock") : t("friend_sheet.block")}
+      </button>
+    </div>`;
+  });
+}
+
 function closeSheet() {
   friends.close();
 }
@@ -184,6 +226,7 @@ export function friendSheetView() {
       body = html` ${known !== undefined ? html`<p class="mt-1 text-sm text-muted">${t("friend_sheet.saved_as_a_friend_2")}</p>` : null}
         ${wordsBlock(title, target.words)}
         ${albums}
+        ${blockControl({ identity: target.identity, name: title })}
         <div class="mt-4 flex justify-end gap-2">
           <button class="ui-btn-ghost" data-dismiss @click=${closeSheet}>
             ${t("friend_sheet.close")}

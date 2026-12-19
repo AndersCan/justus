@@ -14,6 +14,7 @@ import { logsPanel } from "./logs";
 import { appLockSection, refreshAppLock } from "./app-lock";
 import { densitySetting, themeSetting } from "./theme-toggle";
 import { albumsChanging, friends, friendsActor, savedFriends } from "../machines/friends-machine";
+import { blockedPeople, blocks, blocksActor } from "../machines/blocks-machine";
 import { confirmAction, confirmWithCheckbox } from "./confirm";
 import { albumsWithFriend, type FriendAlbum } from "../utils/friend-albums";
 import { nameList } from "../utils/people";
@@ -168,6 +169,36 @@ async function removeFriend(options: RemoveFriendOptions) {
   if (answer.ok) remove(identity, answer.checked ? albums : undefined);
 }
 
+/** People this phone has blocked, each with Unblock; hidden when nobody is blocked. */
+export function blockedSection(
+  actor: typeof blocksActor = blocksActor,
+  unblock: (identity: string) => void = blocks.unblock,
+) {
+  return watch(actor, (snapshot) => {
+    if (snapshot.path[0] === "loadingBlocks") return null;
+    const rows = blockedPeople(snapshot.context.blocked);
+    if (rows.length === 0) return nothing;
+    return html`<section class="ui-card p-5">
+      <h2 class="ui-label mb-1">${t("settings_blocked.heading")}</h2>
+      <ul class="divide-y divide-line">
+        ${rows.map(
+          (r) => html`<li class="flex items-center justify-between gap-3 py-2">
+            <span class="min-w-0 flex-1 [overflow-wrap:anywhere]">${r.name}</span>
+            <button
+              class="ui-btn-ghost"
+              type="button"
+              aria-label=${copy("settings_blocked.unblock_label", { name: r.name })}
+              @click=${() => unblock(r.identity)}
+            >
+              ${t("settings_blocked.unblock")}
+            </button>
+          </li>`,
+        )}
+      </ul>
+    </section>`;
+  });
+}
+
 export function friendsSection(
   actor: typeof friendsActor = friendsActor,
   remove: (identity: string, albums?: FriendAlbum[]) => void = friends.remove,
@@ -260,7 +291,7 @@ function bindingsBody(foldersVm: FoldersViewModel, syncVm: SyncViewModel) {
         fatal || foldersVm.fatal ? () => window.location.reload() : undefined,
       )}
       ${profileSection(foldersVm)} ${appearanceSection()} ${appLockSection()} ${friendsSection()}
-      ${helpSection()} ${advancedSection()}
+      ${blockedSection()} ${helpSection()} ${advancedSection()}
     </div>
     ${friendSheetView()} ${addFriendSheetView()}
   `;

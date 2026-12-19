@@ -5507,5 +5507,68 @@
     "where": "Album › toast, after “Couldn't {action} …”",
     "who": "Admins leaving an album",
     "screen": ""
+  },
+  "blocks.couldn_t_block_try_again": {
+    "text": "Couldn't block {name}. Try again.",
+    "status": "draft",
+    "where": "Friend sheet › Block › toast",
+    "who": "People you can block",
+    "screen": ""
+  },
+  "blocks.couldn_t_unblock_try_again": {
+    "text": "Couldn't unblock {name}. Try again.",
+    "status": "draft",
+    "where": "Settings › Blocked people › toast",
+    "who": "People you can block",
+    "screen": ""
+  },
+  "friend_sheet.block": {
+    "text": "Block",
+    "status": "draft",
+    "where": "Friend sheet › button",
+    "who": "People you can block",
+    "screen": ""
+  },
+  "friend_sheet.unblock": {
+    "text": "Unblock",
+    "status": "draft",
+    "where": "Friend sheet › button",
+    "who": "People you can block",
+    "screen": ""
+  },
+  "friend_sheet.block_confirm_title": {
+    "text": "Block {name}?",
+    "status": "draft",
+    "where": "Friend sheet › block confirm › title",
+    "who": "People you can block",
+    "screen": ""
+  },
+  "friend_sheet.block_confirm_detail": {
+    "text": "They won't know. Their photos are hidden on this phone, and they can't ask to join your albums.",
+    "status": "draft",
+    "where": "Friend sheet › block confirm › text",
+    "who": "People you can block",
+    "screen": ""
+  },
+  "settings_blocked.heading": {
+    "text": "Blocked people",
+    "status": "draft",
+    "where": "Settings › Blocked people › heading",
+    "who": "People you can block",
+    "screen": "settings"
+  },
+  "settings_blocked.unblock": {
+    "text": "Unblock",
+    "status": "draft",
+    "where": "Settings › Blocked people › button",
+    "who": "People you can block",
+    "screen": ""
+  },
+  "settings_blocked.unblock_label": {
+    "text": "Unblock {name}",
+    "status": "draft",
+    "where": "Settings › Blocked people › button label",
+    "who": "People you can block",
+    "screen": ""
   }
 }
