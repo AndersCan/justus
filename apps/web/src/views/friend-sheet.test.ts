@@ -390,8 +390,8 @@ describe("friend sheet albums", () => {
     expect(addHost.textContent).toContain("Winter");
     const roles = [...addHost.querySelectorAll<HTMLButtonElement>("button.ui-btn-primary")];
     expect(roles.map((b) => [b.textContent?.replace(/\s+/g, " ").trim(), b.disabled])).toEqual([
-      ["Add Ben B, can only look Sees every photo, can't add any", false],
-      ["Add Ben B, can add photos Sees every photo and can add their own", false],
+      ["Add Ben B, can only look Looks only. Can't add photos.", false],
+      ["Add Ben B, can add photos Can add and remove their own photos.", false],
     ]);
     host.remove();
     addHost.remove();
