@@ -12,7 +12,7 @@
       {
         "folders": [
           {
-            "id": "mxnwvv3r-4341667c",
+            "id": "mxuyy8f3-f5ad6727",
             "name": "Contract",
             "role": "creator",
             "pending": false,
@@ -29,14 +29,14 @@
         ],
         "archived": [],
         "deleted": [],
-        "activeFolderId": "mxnwvv3r-4341667c",
+        "activeFolderId": "mxuyy8f3-f5ad6727",
         "asks": [],
         "offers": []
       },
       {
         "folders": [
           {
-            "id": "mxnwvv3r-4341667c",
+            "id": "mxuyy8f3-f5ad6727",
             "name": "Contract",
             "role": "creator",
             "pending": false,
@@ -53,7 +53,7 @@
         ],
         "archived": [],
         "deleted": [],
-        "activeFolderId": "mxnwvv3r-4341667c",
+        "activeFolderId": "mxuyy8f3-f5ad6727",
         "asks": [],
         "offers": []
       },
@@ -70,7 +70,7 @@
             "ownerName": "",
             "askedAt": 1700000000000,
             "status": "waiting",
-            "checkCode": "finger stairs never"
+            "checkCode": "culture grow creek"
           }
         ],
         "offers": []
@@ -88,7 +88,7 @@
             "ownerName": "Phone",
             "askedAt": 1700000000000,
             "status": "waiting",
-            "checkCode": "finger stairs never"
+            "checkCode": "culture grow creek"
           }
         ],
         "offers": []
@@ -96,7 +96,7 @@
       {
         "folders": [
           {
-            "id": "mxnwvvat-12f81c52",
+            "id": "mxuyy8mg-506f67ad",
             "name": "Contract",
             "role": "member",
             "pending": false,
@@ -118,14 +118,14 @@
         ],
         "archived": [],
         "deleted": [],
-        "activeFolderId": "mxnwvvat-12f81c52",
+        "activeFolderId": "mxuyy8mg-506f67ad",
         "asks": [],
         "offers": []
       },
       {
         "folders": [
           {
-            "id": "mxnwvvat-12f81c52",
+            "id": "mxuyy8mg-506f67ad",
             "name": "Contract",
             "role": "member",
             "pending": false,
@@ -147,14 +147,14 @@
         ],
         "archived": [],
         "deleted": [],
-        "activeFolderId": "mxnwvvat-12f81c52",
+        "activeFolderId": "mxuyy8mg-506f67ad",
         "asks": [],
         "offers": []
       },
       {
         "folders": [
           {
-            "id": "mxnwvv3r-4341667c",
+            "id": "mxuyy8f3-f5ad6727",
             "name": "Contract",
             "role": "creator",
             "pending": false,
@@ -171,14 +171,14 @@
         ],
         "archived": [],
         "deleted": [],
-        "activeFolderId": "mxnwvv3r-4341667c",
+        "activeFolderId": "mxuyy8f3-f5ad6727",
         "asks": [],
         "offers": []
       },
       {
         "folders": [
           {
-            "id": "mxnwvvl9-5d897373",
+            "id": "mxuyy936-45386573",
             "name": "Contract",
             "role": "reader",
             "pending": false,
@@ -200,44 +200,14 @@
         ],
         "archived": [],
         "deleted": [],
-        "activeFolderId": "mxnwvvl9-5d897373",
+        "activeFolderId": "mxuyy936-45386573",
         "asks": [],
         "offers": []
       },
       {
         "folders": [
           {
-            "id": "mxnwvvl9-5d897373",
-            "name": "Contract",
-            "role": "reader",
-            "pending": false,
-            "shareKey": "0505050505050505050505050505050505050505050505050505050505050505",
-            "driveKey": "",
-            "members": 2,
-            "addedAt": 1700000000000,
-            "askedToAdd": 1700000000000,
-            "identities": [
-              {
-                "key": "0505050505050505050505050505050505050505050505050505050505050505",
-                "identity": "0303030303030303030303030303030303030303030303030303030303030303"
-              }
-            ],
-            "invite": {
-              "code": "0606060606060606060606060606060606060606060606060606060606060606",
-              "owner": "0303030303030303030303030303030303030303030303030303030303030303"
-            }
-          }
-        ],
-        "archived": [],
-        "deleted": [],
-        "activeFolderId": "mxnwvvl9-5d897373",
-        "asks": [],
-        "offers": []
-      },
-      {
-        "folders": [
-          {
-            "id": "mxnwvvl9-5d897373",
+            "id": "mxuyy936-45386573",
             "name": "Contract",
             "role": "reader",
             "pending": false,
@@ -260,14 +230,14 @@
         ],
         "archived": [],
         "deleted": [],
-        "activeFolderId": "mxnwvvl9-5d897373",
+        "activeFolderId": "mxuyy936-45386573",
         "asks": [],
         "offers": []
       },
       {
         "folders": [
           {
-            "id": "mxnwvvl9-5d897373",
+            "id": "mxuyy936-45386573",
             "name": "Contract",
             "role": "reader",
             "pending": false,
@@ -290,14 +260,14 @@
         ],
         "archived": [],
         "deleted": [],
-        "activeFolderId": "mxnwvvl9-5d897373",
+        "activeFolderId": "mxuyy936-45386573",
         "asks": [],
         "offers": []
       },
       {
         "folders": [
           {
-            "id": "mxnwvvl9-5d897373",
+            "id": "mxuyy936-45386573",
             "name": "Contract",
             "role": "reader",
             "pending": false,
@@ -320,14 +290,14 @@
         ],
         "archived": [],
         "deleted": [],
-        "activeFolderId": "mxnwvvl9-5d897373",
+        "activeFolderId": "mxuyy936-45386573",
         "asks": [],
         "offers": []
       },
       {
         "folders": [
           {
-            "id": "mxnwvvl9-5d897373",
+            "id": "mxuyy936-45386573",
             "name": "Contract",
             "role": "reader",
             "pending": false,
@@ -350,14 +320,44 @@
         ],
         "archived": [],
         "deleted": [],
-        "activeFolderId": "mxnwvvl9-5d897373",
+        "activeFolderId": "mxuyy936-45386573",
         "asks": [],
         "offers": []
       },
       {
         "folders": [
           {
-            "id": "mxnwvvl9-5d897373",
+            "id": "mxuyy936-45386573",
+            "name": "Contract",
+            "role": "reader",
+            "pending": false,
+            "shareKey": "0505050505050505050505050505050505050505050505050505050505050505",
+            "driveKey": "",
+            "members": 2,
+            "addedAt": 1700000000000,
+            "askedToAdd": 1700000000000,
+            "identities": [
+              {
+                "key": "0505050505050505050505050505050505050505050505050505050505050505",
+                "identity": "0303030303030303030303030303030303030303030303030303030303030303"
+              }
+            ],
+            "invite": {
+              "code": "0606060606060606060606060606060606060606060606060606060606060606",
+              "owner": "0303030303030303030303030303030303030303030303030303030303030303"
+            }
+          }
+        ],
+        "archived": [],
+        "deleted": [],
+        "activeFolderId": "mxuyy936-45386573",
+        "asks": [],
+        "offers": []
+      },
+      {
+        "folders": [
+          {
+            "id": "mxuyy936-45386573",
             "name": "Contract",
             "role": "reader",
             "pending": false,
@@ -381,7 +381,7 @@
         ],
         "archived": [],
         "deleted": [],
-        "activeFolderId": "mxnwvvl9-5d897373",
+        "activeFolderId": "mxuyy936-45386573",
         "asks": [],
         "offers": []
       },
@@ -398,7 +398,7 @@
             "ownerName": "Phone",
             "askedAt": 1700000000000,
             "status": "waiting",
-            "checkCode": "meadow expose carpet"
+            "checkCode": "stereo script width"
           }
         ],
         "offers": []
@@ -416,7 +416,7 @@
             "ownerName": "Phone",
             "askedAt": 1700000000000,
             "status": "declined",
-            "checkCode": "meadow expose carpet"
+            "checkCode": "stereo script width"
           }
         ],
         "offers": []
@@ -450,7 +450,7 @@
             "ownerName": "",
             "askedAt": 1700000000000,
             "status": "waiting",
-            "checkCode": "meadow expose carpet"
+            "checkCode": "stereo script width"
           }
         ],
         "offers": []
@@ -744,9 +744,57 @@
         ]
       },
       {
+        "folders": [],
+        "archived": [],
+        "deleted": [],
+        "activeFolderId": "",
+        "asks": [],
+        "offers": [
+          {
+            "code": "0606060606060606060606060606060606060606060606060606060606060606",
+            "owner": "0303030303030303030303030303030303030303030303030303030303030303",
+            "albumName": "Contract",
+            "ownerName": "Phone",
+            "others": {
+              "count": 1,
+              "people": [
+                {
+                  "name": "Watcher",
+                  "identity": "0707070707070707070707070707070707070707070707070707070707070707"
+                }
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "folders": [],
+        "archived": [],
+        "deleted": [],
+        "activeFolderId": "",
+        "asks": [],
+        "offers": [
+          {
+            "code": "0606060606060606060606060606060606060606060606060606060606060606",
+            "owner": "0303030303030303030303030303030303030303030303030303030303030303",
+            "albumName": "Contract",
+            "ownerName": "Phone",
+            "others": {
+              "count": 1,
+              "people": [
+                {
+                  "name": "Watcher",
+                  "identity": "0707070707070707070707070707070707070707070707070707070707070707"
+                }
+              ]
+            }
+          }
+        ]
+      },
+      {
         "folders": [
           {
-            "id": "mxnwvxgj-e8dbebb2",
+            "id": "mxuyyb43-38ac69c5",
             "name": "Contract",
             "role": "member",
             "pending": false,
@@ -772,14 +820,14 @@
         ],
         "archived": [],
         "deleted": [],
-        "activeFolderId": "mxnwvxgj-e8dbebb2",
+        "activeFolderId": "mxuyyb43-38ac69c5",
         "asks": [],
         "offers": []
       },
       {
         "folders": [
           {
-            "id": "mxnwvxgj-e8dbebb2",
+            "id": "mxuyyb43-38ac69c5",
             "name": "Contract",
             "role": "member",
             "pending": false,
@@ -805,7 +853,7 @@
         ],
         "archived": [],
         "deleted": [],
-        "activeFolderId": "mxnwvxgj-e8dbebb2",
+        "activeFolderId": "mxuyyb43-38ac69c5",
         "asks": [],
         "offers": [
           {
@@ -819,7 +867,7 @@
       {
         "folders": [
           {
-            "id": "mxnwvv3r-4341667c",
+            "id": "mxuyy8f3-f5ad6727",
             "name": "Contract",
             "role": "creator",
             "pending": false,
@@ -845,7 +893,7 @@
             }
           },
           {
-            "id": "mxnwvxir-a9762a36",
+            "id": "mxuyyb4y-75a0f1e4",
             "name": "Declined",
             "role": "creator",
             "pending": false,
@@ -868,14 +916,14 @@
         ],
         "archived": [],
         "deleted": [],
-        "activeFolderId": "mxnwvxir-a9762a36",
+        "activeFolderId": "mxuyyb4y-75a0f1e4",
         "asks": [],
         "offers": []
       },
       {
         "folders": [
           {
-            "id": "mxnwvv3r-4341667c",
+            "id": "mxuyy8f3-f5ad6727",
             "name": "Contract",
             "role": "creator",
             "pending": false,
@@ -887,6 +935,10 @@
               {
                 "key": "0909090909090909090909090909090909090909090909090909090909090909",
                 "identity": "0707070707070707070707070707070707070707070707070707070707070707"
+              },
+              {
+                "key": "0808080808080808080808080808080808080808080808080808080808080808",
+                "identity": "0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c"
               }
             ],
             "invite": {
@@ -901,7 +953,7 @@
             }
           },
           {
-            "id": "mxnwvxir-a9762a36",
+            "id": "mxuyyb4y-75a0f1e4",
             "name": "Declined",
             "role": "creator",
             "pending": false,
@@ -919,14 +971,47 @@
         ],
         "archived": [],
         "deleted": [],
-        "activeFolderId": "mxnwvxir-a9762a36",
+        "activeFolderId": "mxuyyb4y-75a0f1e4",
         "asks": [],
         "offers": []
       },
       {
         "folders": [
           {
-            "id": "mxnwvxir-a9762a36",
+            "id": "mxuyyb43-38ac69c5",
+            "name": "Contract",
+            "role": "member",
+            "pending": false,
+            "shareKey": "0505050505050505050505050505050505050505050505050505050505050505",
+            "driveKey": "0808080808080808080808080808080808080808080808080808080808080808",
+            "members": 3,
+            "addedAt": 1700000000000,
+            "identities": [
+              {
+                "key": "0505050505050505050505050505050505050505050505050505050505050505",
+                "identity": "0303030303030303030303030303030303030303030303030303030303030303"
+              },
+              {
+                "key": "0909090909090909090909090909090909090909090909090909090909090909",
+                "identity": "0707070707070707070707070707070707070707070707070707070707070707"
+              }
+            ],
+            "invite": {
+              "code": "0606060606060606060606060606060606060606060606060606060606060606",
+              "owner": "0303030303030303030303030303030303030303030303030303030303030303"
+            }
+          }
+        ],
+        "archived": [],
+        "deleted": [],
+        "activeFolderId": "mxuyyb43-38ac69c5",
+        "asks": [],
+        "offers": []
+      },
+      {
+        "folders": [
+          {
+            "id": "mxuyyb4y-75a0f1e4",
             "name": "Declined",
             "role": "creator",
             "pending": false,
@@ -943,7 +1028,7 @@
         ],
         "archived": [
           {
-            "id": "mxnwvv3r-4341667c",
+            "id": "mxuyy8f3-f5ad6727",
             "name": "Contract",
             "role": "creator",
             "pending": false,
@@ -969,14 +1054,14 @@
           }
         ],
         "deleted": [],
-        "activeFolderId": "mxnwvxir-a9762a36",
+        "activeFolderId": "mxuyyb4y-75a0f1e4",
         "asks": [],
         "offers": []
       },
       {
         "folders": [
           {
-            "id": "mxnwvxgj-e8dbebb2",
+            "id": "mxuyyb43-38ac69c5",
             "name": "Contract",
             "role": "member",
             "pending": false,
@@ -1002,14 +1087,14 @@
         ],
         "archived": [],
         "deleted": [],
-        "activeFolderId": "mxnwvxgj-e8dbebb2",
+        "activeFolderId": "mxuyyb43-38ac69c5",
         "asks": [],
         "offers": []
       },
       {
         "folders": [
           {
-            "id": "mxnwvxgj-e8dbebb2",
+            "id": "mxuyyb43-38ac69c5",
             "name": "Contract",
             "role": "member",
             "pending": false,
@@ -1035,14 +1120,14 @@
         ],
         "archived": [],
         "deleted": [],
-        "activeFolderId": "mxnwvxgj-e8dbebb2",
+        "activeFolderId": "mxuyyb43-38ac69c5",
         "asks": [],
         "offers": []
       },
       {
         "folders": [
           {
-            "id": "mxnwvxgj-e8dbebb2",
+            "id": "mxuyyb43-38ac69c5",
             "name": "Contract",
             "role": "member",
             "pending": false,
@@ -1068,14 +1153,14 @@
         ],
         "archived": [],
         "deleted": [],
-        "activeFolderId": "mxnwvxgj-e8dbebb2",
+        "activeFolderId": "mxuyyb43-38ac69c5",
         "asks": [],
         "offers": []
       },
       {
         "folders": [
           {
-            "id": "mxnwvxgj-e8dbebb2",
+            "id": "mxuyyb43-38ac69c5",
             "name": "Contract",
             "role": "member",
             "pending": false,
@@ -1101,14 +1186,14 @@
         ],
         "archived": [],
         "deleted": [],
-        "activeFolderId": "mxnwvxgj-e8dbebb2",
+        "activeFolderId": "mxuyyb43-38ac69c5",
         "asks": [],
         "offers": []
       },
       {
         "folders": [
           {
-            "id": "mxnwvxgj-e8dbebb2",
+            "id": "mxuyyb43-38ac69c5",
             "name": "Contract",
             "role": "member",
             "pending": false,
@@ -1134,7 +1219,7 @@
         ],
         "archived": [],
         "deleted": [],
-        "activeFolderId": "mxnwvxgj-e8dbebb2",
+        "activeFolderId": "mxuyyb43-38ac69c5",
         "asks": [],
         "offers": []
       },
@@ -1143,7 +1228,7 @@
         "archived": [],
         "deleted": [
           {
-            "id": "mxnwvxgj-e8dbebb2",
+            "id": "mxuyyb43-38ac69c5",
             "name": "Contract",
             "adminName": "Phone"
           }
@@ -1156,7 +1241,7 @@
     "photos.createFolder": [
       {
         "folder": {
-          "id": "mxnwvv3r-4341667c",
+          "id": "mxuyy8f3-f5ad6727",
           "name": "Contract",
           "role": "creator",
           "pending": false,
@@ -1173,7 +1258,7 @@
       },
       {
         "folder": {
-          "id": "mxnwvxir-a9762a36",
+          "id": "mxuyyb4y-75a0f1e4",
           "name": "Declined",
           "role": "creator",
           "pending": false,
@@ -1192,7 +1277,7 @@
     "photos.setActive": [
       {
         "folder": {
-          "id": "mxnwvv3r-4341667c",
+          "id": "mxuyy8f3-f5ad6727",
           "name": "Contract",
           "role": "creator",
           "pending": false,
@@ -1226,7 +1311,7 @@
       },
       {
         "folder": {
-          "id": "mxnwvvl9-5d897373",
+          "id": "mxuyy936-45386573",
           "name": "Contract",
           "role": "reader",
           "pending": false,
@@ -1280,8 +1365,8 @@
     ],
     "photos.add": [
       {
-        "id": "mxnwvv4b-11c0d483",
-        "url": "http://localhost:0/photos/mxnwvv3r-4341667c/ZTVjNjI2YTcwMGIxZDA3Mzc5NTEzYTg3Y2MzNGI3YWFkMzgzYzU5YzE5ZmM1ZTYwZDQxMzc3NWQ4Y2ExYWFlNjpteG53dnY0Yi0xMWMwZDQ4MzouanBn",
+        "id": "mxuyy8fm-f07d8c3c",
+        "url": "http://localhost:0/photos/mxuyy8f3-f5ad6727/MjliOTc3MzJiYWYyNDM2MGM0YWZiMzEzMTQxNDgwMjgwNzYwYWViYmYzZDAwZjU2NTg3ZmViMTA1MzM0MjE4YzpteHV5eThmbS1mMDdkOGMzYzouanBn",
         "name": "a.jpg",
         "mime": "image/jpeg",
         "size": 3,
@@ -1290,7 +1375,7 @@
           "key": "0101010101010101010101010101010101010101010101010101010101010101",
           "name": "Phone"
         },
-        "folderId": "mxnwvv3r-4341667c",
+        "folderId": "mxuyy8f3-f5ad6727",
         "mine": true
       }
     ],
@@ -1298,8 +1383,8 @@
       {
         "photos": [
           {
-            "id": "mxnwvv4b-11c0d483",
-            "url": "http://localhost:0/photos/mxnwvv3r-4341667c/ZTVjNjI2YTcwMGIxZDA3Mzc5NTEzYTg3Y2MzNGI3YWFkMzgzYzU5YzE5ZmM1ZTYwZDQxMzc3NWQ4Y2ExYWFlNjpteG53dnY0Yi0xMWMwZDQ4MzouanBn",
+            "id": "mxuyy8fm-f07d8c3c",
+            "url": "http://localhost:0/photos/mxuyy8f3-f5ad6727/MjliOTc3MzJiYWYyNDM2MGM0YWZiMzEzMTQxNDgwMjgwNzYwYWViYmYzZDAwZjU2NTg3ZmViMTA1MzM0MjE4YzpteHV5eThmbS1mMDdkOGMzYzouanBn",
             "name": "a.jpg",
             "mime": "image/jpeg",
             "size": 3,
@@ -1309,7 +1394,7 @@
               "name": "Phone"
             },
             "sha256": "1010101010101010101010101010101010101010101010101010101010101010",
-            "folderId": "mxnwvv3r-4341667c",
+            "folderId": "mxuyy8f3-f5ad6727",
             "mine": true,
             "holders": {
               "kind": "inAlbum",
@@ -1330,8 +1415,8 @@
       {
         "photos": [
           {
-            "id": "mxnwvv4b-11c0d483",
-            "url": "http://localhost:0/photos/mxnwvvat-12f81c52/ZTVjNjI2YTcwMGIxZDA3Mzc5NTEzYTg3Y2MzNGI3YWFkMzgzYzU5YzE5ZmM1ZTYwZDQxMzc3NWQ4Y2ExYWFlNjpteG53dnY0Yi0xMWMwZDQ4MzouanBn",
+            "id": "mxuyy8fm-f07d8c3c",
+            "url": "http://localhost:0/photos/mxuyy8mg-506f67ad/MjliOTc3MzJiYWYyNDM2MGM0YWZiMzEzMTQxNDgwMjgwNzYwYWViYmYzZDAwZjU2NTg3ZmViMTA1MzM0MjE4YzpteHV5eThmbS1mMDdkOGMzYzouanBn",
             "name": "a.jpg",
             "mime": "image/jpeg",
             "size": 3,
@@ -1341,7 +1426,7 @@
               "name": "Phone"
             },
             "sha256": "1010101010101010101010101010101010101010101010101010101010101010",
-            "folderId": "mxnwvvat-12f81c52",
+            "folderId": "mxuyy8mg-506f67ad",
             "mine": false,
             "holders": {
               "kind": "inAlbum",
@@ -1371,7 +1456,7 @@
     "photos.status": [
       {
         "folder": {
-          "id": "mxnwvv3r-4341667c",
+          "id": "mxuyy8f3-f5ad6727",
           "name": "Contract",
           "role": "creator",
           "pending": false,
@@ -1424,7 +1509,7 @@
       },
       {
         "folder": {
-          "id": "mxnwvv3r-4341667c",
+          "id": "mxuyy8f3-f5ad6727",
           "name": "Contract",
           "role": "creator",
           "pending": false,
@@ -1465,7 +1550,7 @@
       },
       {
         "folder": {
-          "id": "mxnwvvl9-5d897373",
+          "id": "mxuyy936-45386573",
           "name": "Contract",
           "role": "reader",
           "pending": false,
@@ -1513,7 +1598,7 @@
       },
       {
         "folder": {
-          "id": "mxnwvv3r-4341667c",
+          "id": "mxuyy8f3-f5ad6727",
           "name": "Contract",
           "role": "creator",
           "pending": false,
@@ -1567,7 +1652,7 @@
       },
       {
         "folder": {
-          "id": "mxnwvv3r-4341667c",
+          "id": "mxuyy8f3-f5ad6727",
           "name": "Contract",
           "role": "creator",
           "pending": false,
@@ -1621,7 +1706,7 @@
       },
       {
         "folder": {
-          "id": "mxnwvv3r-4341667c",
+          "id": "mxuyy8f3-f5ad6727",
           "name": "Contract",
           "role": "creator",
           "pending": false,
@@ -1675,7 +1760,7 @@
       },
       {
         "folder": {
-          "id": "mxnwvv3r-4341667c",
+          "id": "mxuyy8f3-f5ad6727",
           "name": "Contract",
           "role": "creator",
           "pending": false,
@@ -1729,7 +1814,7 @@
       },
       {
         "folder": {
-          "id": "mxnwvv3r-4341667c",
+          "id": "mxuyy8f3-f5ad6727",
           "name": "Contract",
           "role": "creator",
           "pending": false,
@@ -1781,6 +1866,40 @@
         ],
         "updateNeeded": false,
         "peersBehind": []
+      },
+      {
+        "folder": {
+          "id": "mxuyyb4y-75a0f1e4",
+          "name": "Declined",
+          "role": "creator",
+          "pending": false,
+          "shareKey": "0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b",
+          "driveKey": "0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b",
+          "members": 1,
+          "addedAt": 1700000000000,
+          "invite": {
+            "code": "0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a",
+            "owner": "0303030303030303030303030303030303030303030303030303030303030303",
+            "links": []
+          }
+        },
+        "name": "Phone",
+        "driveKey": "0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b",
+        "discoveryKey": "0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e",
+        "peers": 3,
+        "photos": 0,
+        "members": [
+          {
+            "key": "0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b",
+            "name": "Phone",
+            "admin": true,
+            "connected": true,
+            "identity": "0303030303030303030303030303030303030303030303030303030303030303",
+            "color": 0
+          }
+        ],
+        "updateNeeded": false,
+        "peersBehind": []
       }
     ],
     "photos.ask": [
@@ -1792,7 +1911,7 @@
           "ownerName": "",
           "askedAt": 1700000000000,
           "status": "waiting",
-          "checkCode": "finger stairs never"
+          "checkCode": "culture grow creek"
         }
       },
       {
@@ -1804,7 +1923,7 @@
           "askedAt": 1700000000000,
           "status": "waiting",
           "linkEnd": 1700000000000,
-          "checkCode": "puzzle aspect switch"
+          "checkCode": "wink spatial figure"
         }
       },
       {
@@ -1815,7 +1934,7 @@
           "ownerName": "",
           "askedAt": 1700000000000,
           "status": "waiting",
-          "checkCode": "meadow expose carpet"
+          "checkCode": "stereo script width"
         }
       },
       {
@@ -1826,7 +1945,7 @@
           "ownerName": "",
           "askedAt": 1700000000000,
           "status": "waiting",
-          "checkCode": "meadow expose carpet"
+          "checkCode": "stereo script width"
         }
       },
       {
@@ -1837,7 +1956,7 @@
           "ownerName": "",
           "askedAt": 1700000000000,
           "status": "waiting",
-          "checkCode": "meadow expose carpet"
+          "checkCode": "stereo script width"
         }
       }
     ],
@@ -1855,13 +1974,13 @@
           {
             "requesterKey": "0404040404040404040404040404040404040404040404040404040404040404",
             "requesterName": "Desktop",
-            "folderId": "mxnwvv3r-4341667c",
+            "folderId": "mxuyy8f3-f5ad6727",
             "folderName": "Contract",
             "shareKey": "0101010101010101010101010101010101010101010101010101010101010101",
             "requestedAt": 1700000000000,
             "requesterIdentity": "1212121212121212121212121212121212121212121212121212121212121212",
             "viaInvite": true,
-            "checkCode": "finger stairs never"
+            "checkCode": "culture grow creek"
           }
         ],
         "declined": []
@@ -1879,7 +1998,7 @@
           {
             "requesterKey": "0909090909090909090909090909090909090909090909090909090909090909",
             "requesterName": "Watcher",
-            "folderId": "mxnwvv3r-4341667c",
+            "folderId": "mxuyy8f3-f5ad6727",
             "folderName": "Contract",
             "shareKey": "0505050505050505050505050505050505050505050505050505050505050505",
             "requestedAt": 1700000000000,
@@ -1889,7 +2008,7 @@
               "madeAt": 1700000000000,
               "endsAt": 1700000000000
             },
-            "checkCode": "puzzle aspect switch"
+            "checkCode": "wink spatial figure"
           }
         ],
         "declined": []
@@ -1907,13 +2026,13 @@
           {
             "requesterKey": "0808080808080808080808080808080808080808080808080808080808080808",
             "requesterName": "Tablet",
-            "folderId": "mxnwvv3r-4341667c",
+            "folderId": "mxuyy8f3-f5ad6727",
             "folderName": "Contract",
             "shareKey": "0505050505050505050505050505050505050505050505050505050505050505",
             "requestedAt": 1700000000000,
             "requesterIdentity": "0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c",
             "viaInvite": true,
-            "checkCode": "meadow expose carpet"
+            "checkCode": "stereo script width"
           }
         ],
         "declined": []
@@ -1932,7 +2051,7 @@
     ],
     "photos.remove": [
       {
-        "id": "mxnwvv4b-11c0d483"
+        "id": "mxuyy8fm-f07d8c3c"
       }
     ],
     "photos.handOver": [
@@ -2022,7 +2141,7 @@
           "ownerName": "",
           "askedAt": 1700000000000,
           "status": "waiting",
-          "checkCode": "meadow expose carpet"
+          "checkCode": "stereo script width"
         }
       }
     ],
@@ -2069,6 +2188,39 @@
         "ok": true
       }
     ],
+    "photos.report": [
+      {
+        "id": "8217e159-5fc5-4219-b354-352e1b5b27f8"
+      }
+    ],
+    "photos.flags": [
+      {
+        "flags": []
+      },
+      {
+        "flags": [
+          {
+            "id": "8217e159-5fc5-4219-b354-352e1b5b27f8",
+            "from": {
+              "driveKey": "0808080808080808080808080808080808080808080808080808080808080808",
+              "name": "Tablet"
+            },
+            "about": {
+              "driveKey": "0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b",
+              "name": ""
+            },
+            "reason": "spam",
+            "note": "Contract",
+            "at": 1700000000000
+          }
+        ]
+      }
+    ],
+    "photos.dismissFlag": [
+      {
+        "ok": true
+      }
+    ],
     "photos.archiveAlbum": [
       {
         "ok": true
@@ -2092,7 +2244,7 @@
     "photos.join": [
       {
         "folder": {
-          "id": "mxnwwl8w-e9076dc6",
+          "id": "mxuyyyyb-29db9f2c",
           "name": "From invite",
           "role": "reader",
           "pending": true,
@@ -2130,38 +2282,42 @@
   "pushes": [
     {
       "cause": "enroll",
-      "folderId": "mxnwvvat-12f81c52",
+      "folderId": "mxuyy8mg-506f67ad",
       "memberKey": "0404040404040404040404040404040404040404040404040404040404040404"
     },
     {
       "cause": "add",
-      "folderId": "mxnwvv3r-4341667c"
+      "folderId": "mxuyy8f3-f5ad6727"
     },
     {
       "cause": "presence",
-      "folderId": "mxnwvvat-12f81c52"
+      "folderId": "mxuyy8mg-506f67ad"
     },
     {
       "cause": "holders",
-      "folderId": "mxnwvvat-12f81c52"
+      "folderId": "mxuyy8mg-506f67ad"
     },
     {
       "cause": "request",
-      "folderId": "mxnwvvat-12f81c52"
+      "folderId": "mxuyy8mg-506f67ad"
     },
     {
       "cause": "remove",
-      "folderId": "mxnwvvat-12f81c52"
+      "folderId": "mxuyy8mg-506f67ad"
     },
     {
       "cause": "offer",
-      "folderId": "mxnwvv3r-4341667c"
+      "folderId": "mxuyy8f3-f5ad6727"
+    },
+    {
+      "cause": "flags",
+      "folderId": "mxuyy8f3-f5ad6727"
     },
     {
       "cause": "ask",
       "code": "0202020202020202020202020202020202020202020202020202020202020202",
       "answer": "accepted",
-      "folderId": "mxnwvvat-12f81c52"
+      "folderId": "mxuyy8mg-506f67ad"
     }
   ]
 }

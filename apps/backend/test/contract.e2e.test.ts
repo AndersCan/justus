@@ -298,6 +298,22 @@ describe("backend -> web contract, from real backend output", () => {
     await a("photos.dismissWhoJoined", { folderId: folder.id });
     await a("photos.dismissAdminChanged", { folderId: folder.id });
 
+    // The asker reports the Admin's album drive; the Admin sees it in the list and clears it.
+    const adminDrive = (await a("photos.status")).driveKey;
+    const askerFolder = (await c("photos.folders")).folders[0];
+    await c("photos.report", {
+      folderId: askerFolder.id,
+      about: { driveKey: adminDrive },
+      reason: "spam",
+      note: "Contract",
+    });
+    const { flags } = await eventually(
+      () => a("photos.flags", { folderId: folder.id }),
+      (r: { flags: { id: string }[] }) => r.flags.length === 1,
+      "the report on the Admin",
+    );
+    await a("photos.dismissFlag", { folderId: folder.id, id: flags[0].id });
+
     // The Admin archives the album and brings it back, then deletes it for everyone.
     await a("photos.archiveAlbum", { folderId: folder.id });
     await a("photos.folders");
