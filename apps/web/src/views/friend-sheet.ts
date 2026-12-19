@@ -13,6 +13,8 @@ import { nameList } from "../utils/people";
 import { modalDialog } from "./modal-dialog";
 import { blocks, blocksActor, isBlocked } from "../machines/blocks-machine";
 import { confirmAction } from "./confirm";
+import { openReportSheet } from "./report-sheet";
+import { syncActor } from "../machines/sync-machine";
 
 import { copy, t } from "../copy/copy";
 let opener: HTMLElement | null = null;
@@ -171,6 +173,35 @@ function blockControl(target: FriendTarget) {
   });
 }
 
+/** The Report button, shown when this person is a member of the album this phone is in. */
+function reportControl(target: FriendTarget) {
+  return watch(syncActor, (sync) => {
+    const status = sync.context.status;
+    const member = status?.members.find((m) => m.identity === target.identity);
+    if (!status || !member) return nothing;
+    const folderId = status.folder.id;
+    const driveKey = member.key;
+    function report() {
+      return openReportSheet({
+        folderId,
+        about: { driveKey },
+        name: target.name,
+        identity: target.identity,
+      });
+    }
+    return html`<div class="mt-3">
+      <button
+        class="ui-btn-ghost"
+        type="button"
+        data-friend-report
+        @click=${report}
+      >
+        ${copy("friend_sheet.report")}
+      </button>
+    </div>`;
+  });
+}
+
 function closeSheet() {
   friends.close();
 }
@@ -227,6 +258,7 @@ export function friendSheetView() {
         ${wordsBlock(title, target.words)}
         ${albums}
         ${blockControl({ identity: target.identity, name: title })}
+        ${reportControl({ identity: target.identity, name: title })}
         <div class="mt-4 flex justify-end gap-2">
           <button class="ui-btn-ghost" data-dismiss @click=${closeSheet}>
             ${t("friend_sheet.close")}

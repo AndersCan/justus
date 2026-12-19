@@ -17,6 +17,7 @@ import { formatFullDate, formatRelative } from "../utils/time";
 import { takenTime } from "../utils/photo-scope";
 import { memberColor } from "../utils/palette";
 import { confirmAction } from "./confirm";
+import { openReportSheet } from "./report-sheet";
 import { foldersActor } from "../machines/folders-machine";
 import { canRemove, roleFor, whyNoDelete } from "../utils/can-remove";
 import { toast } from "./toast";
@@ -113,6 +114,19 @@ function peopleIn(
 
 // One failure listener per photo: a later delete's window must not cancel an earlier delete's "couldn't delete" toast.
 const failureListeners = new Map<string, () => void>();
+
+/** Opens the report sheet about someone else's photo; the source is the adder's drive key. */
+function reportPhoto(photo: Photo) {
+  if (photo.folderId === undefined) return;
+  const status = syncActor.snapshot().context.status;
+  const identity = status?.members.find((m) => m.key === photo.member.key)?.identity ?? "";
+  openReportSheet({
+    folderId: photo.folderId,
+    about: { driveKey: photo.member.key, photoId: photo.id },
+    name: photo.member.name,
+    identity,
+  });
+}
 
 export async function deleteFromLightbox(photo: Photo) {
   if (gallery.state() === "removingPhoto") return;
@@ -247,14 +261,17 @@ function lightboxBody(
           </div>`;
         })}
       </div>
-      ${watch(foldersActor, (f) =>
-        canRemove(photo, roleFor(photo, f.context.folders))
+      ${watch(foldersActor, (f) => {
+        const removable = canRemove(photo, roleFor(photo, f.context.folders));
+        const reportable = !photo.mine && photo.folderId !== undefined;
+        return removable || reportable
           ? watch(galleryActor, (s) => {
               const removing = galleryViewModel(s, null).state === "removingPhoto";
               return html`<wa-dropdown
                 placement="top-end"
                 @wa-select=${(e: CustomEvent<{ item: { value: string } }>) => {
                   if (e.detail.item.value === "delete") void deleteFromLightbox(photo);
+                  if (e.detail.item.value === "report") reportPhoto(photo);
                 }}
               >
                 <button
@@ -274,7 +291,14 @@ function lightboxBody(
                     <circle cx="12" cy="19" r="2" />
                   </svg>
                 </button>
-                <wa-dropdown-item value="delete" variant="danger" ?disabled=${removing}>
+                ${
+                  reportable
+                    ? html`<wa-dropdown-item value="report">${copy("lightbox.report")}</wa-dropdown-item>`
+                    : nothing
+                }
+                ${
+                  removable
+                    ? html`<wa-dropdown-item value="delete" variant="danger" ?disabled=${removing}>
                   <svg
                     slot="icon"
                     width="16"
@@ -294,11 +318,13 @@ function lightboxBody(
                     <path d="M14 11v6" />
                   </svg>
                   ${removing ? copy("lightbox.deleting") : copy("lightbox.delete_2")}
-                </wa-dropdown-item>
+                </wa-dropdown-item>`
+                    : nothing
+                }
               </wa-dropdown>`;
             })
-          : null,
-      )}
+          : nothing;
+      })}
     </div>
     ${holdersRow(photo, now)}
   `;

@@ -27,6 +27,8 @@ import {
   requestsViewModel,
 } from "../machines/requests-machine";
 import { galleryActor, galleryViewModel } from "../machines/gallery-machine";
+import { flags, flagsActor, flagsList, flagsSheetOpen } from "../machines/flags-machine";
+import { reportsSheet } from "./reports-sheet.ts";
 import { onPageChange, open } from "../machines/router-machine";
 import { inviteLink } from "../machines/sharing/invite-link";
 import { sync, syncActor, syncViewModel } from "../machines/sync-machine";
@@ -1243,6 +1245,12 @@ function albumBody(
   reqVm: ReturnType<typeof requestsViewModel>,
 ) {
   const { status, state, busy, settled, error, fatal } = syncVm;
+  const showingThisAlbum = status?.folder.id === id;
+  const needsReports = vm.isAdmin && showingThisAlbum && reportsLoadedFor !== id;
+  if (needsReports) {
+    reportsLoadedFor = id;
+    flags.load(id);
+  }
   const back = html`<a class="text-sm text-muted hover:text-fg" href="/sharing"
     >${t("album.sharing")}</a
   >`;
@@ -1302,7 +1310,7 @@ function albumBody(
         state === "couldNotCheckAlbum" && !fatal ? () => sync.retry() : undefined,
         fatal ? () => window.location.reload() : undefined,
       )}`,
-      requests: html`${requestsSection(vm, id, reqVm)}${acceptedCard(id, vm, reqVm, friends)}${declinedLines({ id, reqVm, links: inviteLinks })}`,
+      requests: html`${requestsSection(vm, id, reqVm)}${acceptedCard(id, vm, reqVm, friends)}${declinedLines({ id, reqVm, links: inviteLinks })}${reportsRow(vm)}`,
       invite: html`<div data-motion-key="section:invite">
         ${invitePanel(
           status.folder,
@@ -1319,9 +1327,38 @@ function albumBody(
       members: html`${removed ? null : watch(galleryActor, (g) => membersSection(vm, id, memberHoldings(photosInScope(galleryViewModel(g, null).photos, { kind: "album", id }), vm.people)))}`,
       advanced: html`${advancedSection(status, settled, busy)}`,
       sheets: html`${friendSheetView()} ${addFriendSheetView()}
-      ${acceptAllSheetView(vm.requests, id, reqVm.acceptAllSheet)}`,
+      ${acceptAllSheetView(vm.requests, id, reqVm.acceptAllSheet)}
+      ${watch(flagsActor, reportsSheetSlot)}`,
     })}
   </div>`;
+}
+
+/** The album whose reports were last asked for, so opening it again does not re-read them on every render. */
+let reportsLoadedFor: string | undefined;
+
+function openReports() {
+  flags.openSheet();
+}
+
+/** The Admin's Reports row: the count of open reports, hidden at 0 and for everyone else. */
+function reportsRow(peopleVm: PeopleVm) {
+  if (!peopleVm.isAdmin) return nothing;
+  return watch(flagsActor, () => {
+    const count = flagsList().length;
+    if (count === 0) return nothing;
+    return html`<button
+      class="ui-btn-ghost mt-3 inline-flex items-center gap-2"
+      data-reports-row
+      @click=${openReports}
+    >
+      <span>${t("album.reports")}</span>
+      <span class="tabular-nums">${count}</span>
+    </button>`;
+  });
+}
+
+function reportsSheetSlot() {
+  return flagsSheetOpen() ? reportsSheet() : nothing;
 }
 
 /** Add photos: pick for this album, then open it to watch them arrive. Disabled while the
@@ -1342,6 +1379,7 @@ function addPhotosButton(id: string) {
 
 /** Leaving the page with the Accept all sheet open closes it, so no other album is left with disabled buttons. */
 onPageChange(() => {
+  reportsLoadedFor = undefined;
   requests.forgetAccepted();
   if (requests.state() === "confirmingAcceptAll") requests.cancelAcceptAll();
 });

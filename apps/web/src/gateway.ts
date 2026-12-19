@@ -16,6 +16,7 @@ import {
   justusShareEvents,
   justusMediaEvents,
   type AddExtras,
+  type FlagReason,
   type LogLevel,
 } from "@justus/core";
 import { guardResult } from "./contract-guard";
@@ -51,6 +52,12 @@ export interface PutAskAwayOptions {
 
 /** The plugin-invoke shell the mantaq actors drive. Every call returns the
  * framework's `Either` tuple `[error, result]`. */
+/** A report on one album, named by its id. */
+interface DismissFlagOptions {
+  folderId: string;
+  id: string;
+}
+
 export const gateway = {
   /** Every album's photos, newest first. */
   list: () => listAllPhotos((position) => invoke(photoEvents.photos.list(true, position))),
@@ -156,6 +163,15 @@ export const gateway = {
     invoke(photoEvents.photos.makeViewer(folderId, memberKey)),
   removeMember: (folderId: string, memberKey: string) =>
     invoke(photoEvents.photos.removeMember(folderId, memberKey)),
+  flags: (folderId: string) => invoke(photoEvents.photos.flags(folderId)),
+  dismissFlag: (options: DismissFlagOptions) =>
+    invoke(photoEvents.photos.dismissFlag(options.folderId, options.id)),
+  report: (args: {
+    folderId: string;
+    about: { driveKey: string; photoId?: string };
+    reason: FlagReason;
+    note?: string;
+  }) => invoke(photoEvents.photos.report(args.folderId, args.about, args.reason, args.note)),
   /** Native-host pick/capture (`justus.media`): staged file paths. */
   media: {
     pickMany: () => invoke(justusMediaEvents.media.pickMany()),

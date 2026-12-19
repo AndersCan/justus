@@ -1,0 +1,197 @@
+{
+  "flags": [
+    {
+      "name": "Admin opens reports and dismisses one",
+      "end": "flagsIdle",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "LOAD_FLAGS",
+          "payload": {
+            "folderId": "album"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "FLAGS_LOADED",
+          "payload": {
+            "flags": [
+              {
+                "id": "r1",
+                "from": {
+                  "driveKey": "d-ben",
+                  "name": "Ben"
+                },
+                "about": {
+                  "driveKey": "d-kim",
+                  "name": "Kim",
+                  "photoId": "p1"
+                },
+                "reason": "spam",
+                "at": 1
+              },
+              {
+                "id": "r2",
+                "from": {
+                  "driveKey": "d-ben",
+                  "name": "Ben"
+                },
+                "about": {
+                  "driveKey": "d-kim",
+                  "name": "Kim"
+                },
+                "reason": "spam",
+                "at": 2
+              }
+            ]
+          }
+        },
+        {
+          "kind": "event",
+          "event": "OPEN_REPORTS",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "DISMISS_REPORT",
+          "payload": {
+            "id": "r1"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "REPORT_DISMISSED",
+          "payload": {
+            "id": "r1"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Admin removes a reported photo",
+      "end": "flagsIdle",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "LOAD_FLAGS",
+          "payload": {
+            "folderId": "album"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "FLAGS_LOADED",
+          "payload": {
+            "flags": [
+              {
+                "id": "r1",
+                "from": {
+                  "driveKey": "d-ben",
+                  "name": "Ben"
+                },
+                "about": {
+                  "driveKey": "d-kim",
+                  "name": "Kim",
+                  "photoId": "p1"
+                },
+                "reason": "spam",
+                "at": 1
+              },
+              {
+                "id": "r2",
+                "from": {
+                  "driveKey": "d-ben",
+                  "name": "Ben"
+                },
+                "about": {
+                  "driveKey": "d-kim",
+                  "name": "Kim"
+                },
+                "reason": "spam",
+                "at": 2
+              }
+            ]
+          }
+        },
+        {
+          "kind": "event",
+          "event": "ACT_ON_REPORT",
+          "payload": {
+            "id": "r1",
+            "action": "removePhoto"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "REPORT_DISMISSED",
+          "payload": {
+            "id": "r1"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Removing fails and the report stays",
+      "end": "flagsIdle",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "LOAD_FLAGS",
+          "payload": {
+            "folderId": "album"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "FLAGS_LOADED",
+          "payload": {
+            "flags": [
+              {
+                "id": "r1",
+                "from": {
+                  "driveKey": "d-ben",
+                  "name": "Ben"
+                },
+                "about": {
+                  "driveKey": "d-kim",
+                  "name": "Kim",
+                  "photoId": "p1"
+                },
+                "reason": "spam",
+                "at": 1
+              },
+              {
+                "id": "r2",
+                "from": {
+                  "driveKey": "d-ben",
+                  "name": "Ben"
+                },
+                "about": {
+                  "driveKey": "d-kim",
+                  "name": "Kim"
+                },
+                "reason": "spam",
+                "at": 2
+              }
+            ]
+          }
+        },
+        {
+          "kind": "event",
+          "event": "ACT_ON_REPORT",
+          "payload": {
+            "id": "r1",
+            "action": "removePhoto"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "ACTION_FAILED",
+          "payload": {
+            "message": "locked"
+          }
+        }
+      ]
+    }
+  ]
+}

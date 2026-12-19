@@ -1,0 +1,50 @@
+{
+  "report": [
+    {
+      "name": "Anna reports a photo and it is sent",
+      "end": "reportIdle",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "REPORT",
+          "payload": {
+            "folderId": "f1",
+            "about": {
+              "driveKey": "d1"
+            },
+            "reason": "spam"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "REPORT_SENT",
+          "payload": {}
+        }
+      ]
+    },
+    {
+      "name": "Anna's report fails and she can try again",
+      "end": "reportIdle",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "REPORT",
+          "payload": {
+            "folderId": "f1",
+            "about": {
+              "driveKey": "d1"
+            },
+            "reason": "spam"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "REPORT_SEND_FAILED",
+          "payload": {
+            "message": "offline"
+          }
+        }
+      ]
+    }
+  ]
+}

@@ -34,6 +34,7 @@ function photo(id: string): Photo {
 const setPhotos = (photos: Photo[]) =>
   vi.spyOn(galleryActor, "snapshot").mockReturnValue({
     context: { photos, heldRemoves: [] },
+    path: [],
   } as never);
 
 /** Ends the Undo window of the last delete toast: the album is told, unless Undo ran. */

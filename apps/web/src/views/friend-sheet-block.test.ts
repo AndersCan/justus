@@ -1,6 +1,10 @@
 // @vitest-environment happy-dom
 import { beforeEach, describe, expect, test, vi } from "vite-plus/test";
 import { render } from "lit-html";
+import { openReportSheet } from "./report-sheet";
+
+// The status the sync machine reports for the next open(); set per test.
+let syncStatus: unknown = null;
 
 const hoisted = vi.hoisted(() => ({
   confirmAction: vi.fn(),
@@ -11,6 +15,7 @@ const hoisted = vi.hoisted(() => ({
   folders: vi.fn(),
 }));
 vi.mock("./toast", () => ({ toast: vi.fn() }));
+vi.mock("./report-sheet", () => ({ openReportSheet: vi.fn() }));
 vi.mock("./confirm", () => ({
   confirmAction: hoisted.confirmAction,
   confirmWithCheckbox: vi.fn(),
@@ -51,6 +56,10 @@ async function open(identity: string, blockedNow: { identity: string; name: stri
   const { friendSheetView } = await import("./friend-sheet");
   const { friendsActor, friends } = await import("../machines/friends-machine");
   const { blocksActor } = await import("../machines/blocks-machine");
+  const { syncActor } = await import("../machines/sync-machine");
+  if (syncStatus) {
+    vi.spyOn(syncActor, "snapshot").mockReturnValue({ context: { status: syncStatus } } as never);
+  }
   await friendsActor.settled();
   await blocksActor.settled();
   friends.open({ identity, ownName: "Someone" });
@@ -98,5 +107,40 @@ describe("friend sheet Block and Unblock", () => {
     await blocksActor.settled();
     expect(hoisted.confirmAction).not.toHaveBeenCalled();
     expect(hoisted.blocksRemove).toHaveBeenCalledWith(BEN);
+  });
+});
+
+describe("friend sheet Report", () => {
+  beforeEach(() => {
+    syncStatus = null;
+  });
+
+  const withMember = (identity: string) => {
+    syncStatus = {
+      folder: { id: "f1" },
+      members: [{ identity, key: "drive-key-ben", name: "Ben B" }],
+    };
+  };
+
+  test("Report shows when a synced album member matches the person", async () => {
+    withMember(BEN);
+    const { host } = await open(BEN);
+    expect(host.querySelector("[data-friend-report]")).not.toBeNull();
+  });
+
+  test("Report is hidden when no album member matches", async () => {
+    withMember(BEN);
+    const { host } = await open(CAL);
+    expect(host.querySelector("[data-friend-report]")).toBeNull();
+  });
+
+  test("Report opens the sheet about the person, without a photo", async () => {
+    withMember(BEN);
+    const { host } = await open(BEN);
+    host.querySelector<HTMLButtonElement>("[data-friend-report]")!.click();
+    expect(openReportSheet).toHaveBeenCalledWith(
+      expect.objectContaining({ folderId: "f1", about: { driveKey: "drive-key-ben" } }),
+    );
+    expect(vi.mocked(openReportSheet).mock.lastCall?.[0].about).not.toHaveProperty("photoId");
   });
 });

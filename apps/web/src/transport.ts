@@ -15,6 +15,7 @@ let transport: MessageTransport | null = null;
 const mockReplies: Record<string, unknown> = {
   "friends.list": { friends: [] },
   "blocks.list": { blocked: [] },
+  "photos.flags": { flags: [] },
   "seen.read": { seen: emptySeen() },
   "seen.write": {},
 };
