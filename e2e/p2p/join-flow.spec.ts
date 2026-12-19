@@ -367,7 +367,7 @@ test("A accepts B as a Viewer: B sees the photo, has no Add photos button, A's M
   await expect(a.getByText(copyText("album.wants_to_join", { folderName: album }))).toBeVisible({
     timeout: 60_000,
   });
-  await expect(a.getByText(copyText("add_friend_sheet.viewer_meaning"))).toBeVisible();
+  await expect(a.getByText(copyText("album.accept_as_viewer_meaning"))).toBeVisible();
   await a.getByRole("button", { name: copyText("album.accept_as_viewer"), exact: true }).click();
 
   const card = a.locator("li", { hasText: copyText("album.wants_to_join", { folderName: album }) });

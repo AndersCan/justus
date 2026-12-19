@@ -801,8 +801,8 @@ describe("album join requests", () => {
     expect(
       [...host.querySelectorAll<HTMLElement>('li[data-motion-key^="request:"] button')].map(name),
     ).toEqual(["Accept, can only look", "Accept, can add photos", "Decline"]);
-    expect(host.textContent).toContain("Sees every photo. Can't add any.");
-    expect(host.textContent).toContain("Sees every photo and can add their own.");
+    expect(host.textContent).toContain("Looks only. Can't add photos.");
+    expect(host.textContent).toContain("Can add and remove their own photos.");
     expect(host.textContent).not.toContain("A Viewer sees every photo. A Collaborator");
     expect(button(host, "Accept")).toBeUndefined();
     expect(button(host, "Accept, can only look")!.className).toContain("ui-btn-primary");
