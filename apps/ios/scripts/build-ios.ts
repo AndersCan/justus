@@ -107,12 +107,15 @@ console.log(
 /**
  * bare-link hardcodes MinimumOSVersion 14.0, but some prebuilds need 15.0, and
  * App Store upload rejects a framework whose minos exceeds its plist value (90208).
+ * Editing a plist breaks the ad-hoc signature bare-link wrote, so each edited
+ * framework and then every xcframework is re-signed the same way bare-link does.
  */
 function raiseAddonMinimumOSVersion(version: string): { ok: true } | { ok: false; error: string } {
   const entries = readdirSync(addonsDir, { recursive: true }).map(String);
   const plistEntries = entries.filter(
     (entry) => path.basename(entry) === "Info.plist" && path.dirname(entry).endsWith(".framework"),
   );
+  const editedFrameworks = new Set<string>();
   for (const entry of plistEntries) {
     const plistPath = path.join(addonsDir, entry);
     const updated = setMinimumOSVersion(readFileSync(plistPath, "utf8"), { version });
@@ -120,6 +123,12 @@ function raiseAddonMinimumOSVersion(version: string): { ok: true } | { ok: false
       return { ok: false, error: `${plistPath}: ${updated.error}` };
     }
     writeFileSync(plistPath, updated.text);
+    editedFrameworks.add(path.dirname(plistPath));
+  }
+  const xcNames = readdirSync(addonsDir).filter((name) => name.endsWith(".xcframework"));
+  const xcframeworks = xcNames.map((name) => path.join(addonsDir, name));
+  for (const dir of [...editedFrameworks, ...xcframeworks]) {
+    run("codesign", { args: ["--timestamp=none", "--force", "--sign", "-", dir] });
   }
   return { ok: true };
 }
