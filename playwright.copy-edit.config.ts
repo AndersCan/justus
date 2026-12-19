@@ -2,7 +2,8 @@ import { defineConfig } from "@playwright/test";
 
 /**
  * Alt+E copy editor against the dev server with VITE_COPY_EDIT=1. The edits
- * file lives under test-results/, and storage starts empty so Welcome shows.
+ * file lives under test-results/. Terms are accepted up front so the terms gate
+ * is skipped, but welcome-seen stays unset so Welcome still shows.
  */
 export default defineConfig({
   testDir: "./e2e/copy-edit",
@@ -11,7 +12,15 @@ export default defineConfig({
   reporter: "list",
   use: {
     baseURL: "http://127.0.0.1:5174",
-    storageState: { cookies: [], origins: [] },
+    storageState: {
+      cookies: [],
+      origins: [
+        {
+          origin: "http://127.0.0.1:5174",
+          localStorage: [{ name: "justus:terms-accepted", value: "1" }],
+        },
+      ],
+    },
     // Text rendered by t(id) carries its copy id, so getByTestId(id) finds it.
     testIdAttribute: "data-copy-id",
   },
