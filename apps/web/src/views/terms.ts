@@ -6,8 +6,13 @@ import { copy, t } from "../copy/copy";
 export const TERMS_URL = "https://anderscan.github.io/justus/terms/";
 
 /** The app nav stays hidden on the full-screen terms screen until the phone agrees. */
-export function navAllowedByTerms(termsAccepted: 1 | undefined, shows: boolean): boolean {
-  return termsAccepted === 1 && shows;
+interface NavAllowedByTermsOptions {
+  termsAccepted: 1 | undefined;
+  shows: boolean;
+}
+
+export function navAllowedByTerms(options: NavAllowedByTermsOptions): boolean {
+  return options.termsAccepted === 1 && options.shows;
 }
 
 /** Shown full-screen once per phone, before welcome and before any album, until the person agrees. */

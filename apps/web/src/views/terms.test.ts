@@ -34,7 +34,7 @@ it("Agree saves the choice and updates the prefs", () => {
 });
 
 it("hides the app nav on the terms screen until the phone agrees", () => {
-  expect(navAllowedByTerms(undefined, true)).toBe(false);
-  expect(navAllowedByTerms(1, true)).toBe(true);
-  expect(navAllowedByTerms(1, false)).toBe(false);
+  expect(navAllowedByTerms({ termsAccepted: undefined, shows: true })).toBe(false);
+  expect(navAllowedByTerms({ termsAccepted: 1, shows: true })).toBe(true);
+  expect(navAllowedByTerms({ termsAccepted: 1, shows: false })).toBe(false);
 });
