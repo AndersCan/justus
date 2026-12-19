@@ -89,10 +89,9 @@ export function handleMessage(msg: WireMessage) {
       return;
     }
     // Who holds a photo changed: the open photo's line and the album page's still-to-drop line need it.
-    // A report was added or dismissed: the Admin's Reports list reads again.
+    // A report was added or dismissed: the Admin's Reports list reads again, and the rest of the push refreshes as usual.
     if (changeCause(h) === "flags") {
       flags.refresh();
-      return;
     }
     if (changeCause(h) === "holders") {
       gallery.load();
