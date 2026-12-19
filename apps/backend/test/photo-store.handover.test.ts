@@ -4,7 +4,7 @@
  * copies agree, and the Collaborator's phone becomes the Admin. Phones on the
  * checked fakes share one hub.
  */
-import { describe, it, expect } from "vite-plus/test";
+import { describe, it, expect, vi } from "vite-plus/test";
 import { join } from "node:path";
 import { createPhotoStore, PhotoError } from "../src/photo-store.ts";
 import type { PeerNetwork } from "../src/ports/peer-network.ts";
@@ -42,13 +42,11 @@ async function untilTraced(check: () => boolean | Promise<boolean>, options: Unt
   if (!ok) {
     const trace = await Promise.resolve()
       .then(() => options.trace())
-      .then(
-        (traced) => JSON.stringify(traced, undefined, 2),
-        (error: unknown) => {
-          const reason = error instanceof Error ? error.message : String(error);
-          return `trace failed: ${reason}`;
-        },
-      );
+      .then((traced) => JSON.stringify(traced, undefined, 2))
+      .catch((error: unknown) => {
+        const reason = error instanceof Error ? error.message : String(error);
+        return `trace failed: ${reason}`;
+      });
     console.error("untilTraced timed out, trace:", trace);
   }
   expect(ok).toBe(true);
@@ -896,4 +894,31 @@ describe("handing an album to a Viewer", () => {
     await kim.store.close();
     await s.close();
   }, 30_000);
+});
+
+describe("untilTraced", () => {
+  it.each([
+    [
+      "a trace that throws",
+      () => {
+        throw new Error("boom");
+      },
+    ],
+    [
+      "a circular trace",
+      () => {
+        const self: Record<string, unknown> = {};
+        self.self = self;
+        return self;
+      },
+    ],
+    ["a trace with a BigInt", () => ({ n: 1n })],
+  ])("keeps the timeout assertion for %s", async (_name, trace) => {
+    const silence = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      await expect(untilTraced(() => false, { ms: 0, trace })).rejects.toThrow("expected false");
+    } finally {
+      silence.mockRestore();
+    }
+  });
 });
