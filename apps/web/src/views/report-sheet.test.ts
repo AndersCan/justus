@@ -76,7 +76,27 @@ describe("report sheet", () => {
       about: { driveKey: "drive-secret-key", photoId: "photo-9" },
       reason: "harassment",
     });
+    expect(hoisted.block).not.toHaveBeenCalled();
+    hoisted.outputs.reporter({ type: "REPORTED" });
     expect(hoisted.block).toHaveBeenCalledWith("ident-ana", "Ana");
+  });
+
+  test("REPORT_FAILED means no block, even with the box checked", () => {
+    openReportSheet(input);
+    pick("spam");
+    done().click();
+    hoisted.outputs.reporter({ type: "REPORT_FAILED" });
+    expect(hoisted.block).not.toHaveBeenCalled();
+  });
+
+  test("empty identity hides the also-block checkbox and never blocks", () => {
+    openReportSheet({ ...input, identity: "" });
+    expect(dialog().querySelector("[data-report-block]")).toBeNull();
+    pick("spam");
+    done().click();
+    hoisted.outputs.reporter({ type: "REPORTED" });
+    expect(hoisted.send).toHaveBeenCalledOnce();
+    expect(hoisted.block).not.toHaveBeenCalled();
   });
 
   test("unchecking also-block means no block", () => {
@@ -86,6 +106,7 @@ describe("report sheet", () => {
     box.dispatchEvent(new Event("change", { bubbles: true }));
     pick("spam");
     done().click();
+    hoisted.outputs.reporter({ type: "REPORTED" });
     expect(hoisted.send).toHaveBeenCalledOnce();
     expect(hoisted.block).not.toHaveBeenCalled();
   });

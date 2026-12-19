@@ -1,4 +1,4 @@
-import { html, render } from "lit-html";
+import { html, nothing, render } from "lit-html";
 import { ref } from "lit-html/directives/ref.js";
 import { onOutput } from "@mantaq/sugar";
 import { report, reportActor } from "../machines/report-machine";
@@ -50,9 +50,16 @@ function supportHref(reason: Reason | undefined): string {
   return `mailto:${SUPPORT_EMAIL}?${subject}${body}`;
 }
 
+/** The "Also block" choice waits for the report outcome: it runs only once the report is sent. */
+let pendingBlock: { identity: string; name: string } | null = null;
+
 onOutput(reportActor, (e) => {
-  if (e.type === "REPORTED") toast(copy("report_sheet.reported"));
+  if (e.type === "REPORTED") {
+    toast(copy("report_sheet.reported"));
+    if (pendingBlock) blocks.block(pendingBlock.identity, pendingBlock.name);
+  }
   if (e.type === "REPORT_FAILED") toast(copy("report_sheet.report_failed"));
+  if (e.type === "REPORTED" || e.type === "REPORT_FAILED") pendingBlock = null;
 });
 
 /** Open the report sheet for one photo or one person. Each call makes a fresh sheet. */
@@ -76,7 +83,7 @@ export function openReportSheet(input: ReportSheetInput): void {
       reason: state.reason,
       ...(note === "" ? {} : { note }),
     });
-    if (state.alsoBlock) blocks.block(identity, name);
+    pendingBlock = state.alsoBlock && identity !== "" ? { identity, name } : null;
     close();
   }
 
@@ -118,17 +125,21 @@ export function openReportSheet(input: ReportSheetInput): void {
               state.note = (e.target as HTMLTextAreaElement).value;
             }}
           ></textarea>
-          <label class="mt-3 flex items-center gap-2 text-sm text-fg">
-            <input
-              type="checkbox"
-              data-report-block
-              ?checked=${state.alsoBlock}
-              @change=${(e: Event) => {
-                state.alsoBlock = (e.target as HTMLInputElement).checked;
-              }}
-            />
-            ${copy("report_sheet.also_block", { name })}
-          </label>
+          ${
+            identity === ""
+              ? nothing
+              : html`<label class="mt-3 flex items-center gap-2 text-sm text-fg">
+                <input
+                  type="checkbox"
+                  data-report-block
+                  ?checked=${state.alsoBlock}
+                  @change=${(e: Event) => {
+                    state.alsoBlock = (e.target as HTMLInputElement).checked;
+                  }}
+                />
+                ${copy("report_sheet.also_block", { name })}
+              </label>`
+          }
           <p class="mt-3 text-sm">
             <a class="ui-link" data-report-support href=${supportHref(state.reason)}
               >${copy("report_sheet.support_link")}</a
