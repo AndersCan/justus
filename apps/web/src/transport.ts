@@ -14,6 +14,7 @@ let transport: MessageTransport | null = null;
  * with nothing saved instead of an error the page would log. */
 const mockReplies: Record<string, unknown> = {
   "friends.list": { friends: [] },
+  "blocks.list": { blocked: [] },
   "seen.read": { seen: emptySeen() },
   "seen.write": {},
 };
