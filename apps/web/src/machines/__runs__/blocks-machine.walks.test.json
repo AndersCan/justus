@@ -1,0 +1,128 @@
+{
+  "blocks": [
+    {
+      "name": "Anna loads her blocked list and blocks Kim",
+      "end": "blocksIdle",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "BLOCKS_LOADED",
+          "payload": {
+            "blocked": []
+          }
+        },
+        {
+          "kind": "event",
+          "event": "BLOCK",
+          "payload": {
+            "identity": "kim",
+            "name": "Kim"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "BLOCKED",
+          "payload": {
+            "blocked": {
+              "identity": "kim",
+              "name": "Kim",
+              "at": 1
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Anna unblocks Ben",
+      "end": "blocksIdle",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "BLOCKS_LOADED",
+          "payload": {
+            "blocked": [
+              {
+                "identity": "ben",
+                "name": "Ben",
+                "at": 1
+              }
+            ]
+          }
+        },
+        {
+          "kind": "event",
+          "event": "UNBLOCK",
+          "payload": {
+            "identity": "ben"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "UNBLOCKED",
+          "payload": {}
+        }
+      ]
+    },
+    {
+      "name": "Anna's block of Kim fails and the list stays as it was",
+      "end": "blocksIdle",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "BLOCKS_LOADED",
+          "payload": {
+            "blocked": []
+          }
+        },
+        {
+          "kind": "event",
+          "event": "BLOCK",
+          "payload": {
+            "identity": "kim",
+            "name": "Kim"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "BLOCK_FAILED",
+          "payload": {
+            "message": "full"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Anna's unblock of Ben fails and Ben stays blocked",
+      "end": "blocksIdle",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "BLOCKS_LOADED",
+          "payload": {
+            "blocked": [
+              {
+                "identity": "ben",
+                "name": "Ben",
+                "at": 1
+              }
+            ]
+          }
+        },
+        {
+          "kind": "event",
+          "event": "UNBLOCK",
+          "payload": {
+            "identity": "ben"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "UNBLOCK_FAILED",
+          "payload": {
+            "message": "locked"
+          }
+        }
+      ]
+    }
+  ]
+}

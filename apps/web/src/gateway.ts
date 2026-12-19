@@ -8,6 +8,7 @@ import {
   photoEvents,
   logEvents,
   friendEvents,
+  blockEvents,
   seenEvents,
   sharedInEvents,
   type SeenRecord,
@@ -178,6 +179,11 @@ export const gateway = {
     rename: (identity: string, name: string) => invoke(friendEvents.rename(identity, name)),
     remove: (identity: string) => invoke(friendEvents.remove(identity)),
     words: (identity: string) => invoke(friendEvents.words(identity)),
+  },
+  blocks: {
+    list: () => invoke(blockEvents.list()),
+    add: (identity: string, name: string) => invoke(blockEvents.add(identity, name)),
+    remove: (identity: string) => invoke(blockEvents.remove(identity)),
   },
   /** Photos other apps shared to Justus, waiting in the inbox (`justus.sharedIn`). */
   sharedIn: {

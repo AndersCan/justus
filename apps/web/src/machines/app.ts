@@ -1,5 +1,6 @@
 import { machine } from "@mantaq/core";
 import { appLockMachine } from "./app-lock-machine";
+import { blocksMachine } from "./blocks-machine";
 import { foldersMachine, wireFoldersToSync } from "./folders-machine";
 import { friendsMachine } from "./friends-machine";
 import { galleryMachine } from "./gallery-machine";
@@ -23,7 +24,7 @@ import { wireAsksToJoin } from "./sharing/join-request";
 import { syncMachine } from "./sync-machine";
 
 /** Every machine in the app, wired as the app wires them, so one board draws the whole app.
- * The router is the root; the other nineteen sit beside it by name. */
+ * The router is the root; the other twenty sit beside it by name. */
 export const justusMachine = machine("justus", {
   create: ({ clock }) => {
     const folders = foldersMachine.create();
@@ -46,6 +47,7 @@ export const justusMachine = machine("justus", {
       actor: routerMachine.create(),
       appLock: appLockMachine.create(),
       folders,
+      blocks: blocksMachine.create({}),
       friends: friendsMachine.create(),
       gallery,
       lightbox: lightboxMachine.create(),
