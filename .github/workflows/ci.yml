@@ -4,6 +4,7 @@ on:
   push:
     branches: [main]
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
 
 concurrency:
   group: ci-${{ github.ref }}
@@ -14,6 +15,7 @@ permissions:
 
 jobs:
   verify:
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
@@ -59,7 +61,7 @@ jobs:
 
   bumpy:
     name: bump file
-    if: github.event_name == 'pull_request'
+    if: github.event_name == 'pull_request' && !github.event.pull_request.draft
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -147,6 +149,7 @@ jobs:
 
   e2e:
     name: e2e (Playwright, real worklet)
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
@@ -186,6 +189,7 @@ jobs:
 
   bare:
     name: p2p flows inside the Bare runtime
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -213,6 +217,7 @@ jobs:
 
   e2e-multi-peer:
     name: e2e (multi-peer hub and p2p)
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
@@ -236,8 +241,13 @@ jobs:
         run: pnpm exec playwright install --with-deps chromium
       - name: Hub harness tests
         run: pnpm test:e2e-hub
+      # PRs run one p2p smoke; the full p2p suite runs on main and on PRs with the `e2e` label (label, then push or re-run).
       - name: Playwright across real worklets
+        if: ${{ github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'e2e') }}
         run: pnpm test:e2e-p2p
+      - name: Playwright across real worklets (PR smoke)
+        if: ${{ github.event_name == 'pull_request' && !contains(github.event.pull_request.labels.*.name, 'e2e') }}
+        run: pnpm test:e2e-p2p e2e/p2p/cross-instance.spec.ts
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         if: ${{ failure() }}
         with:
@@ -247,6 +257,8 @@ jobs:
 
   desktop-macos:
     name: desktop (macOS app smoke)
+    # On PRs only with the `macos` label (label, then push or re-run); always on main.
+    if: ${{ github.event_name != 'pull_request' || (!github.event.pull_request.draft && contains(github.event.pull_request.labels.*.name, 'macos')) }}
     runs-on: macos-latest
     timeout-minutes: 25
     steps:
@@ -280,6 +292,7 @@ jobs:
   desktop-linux:
     name: desktop (Linux tarball smoke)
     # Oldest supported glibc: binaries built here run on newer distros.
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     runs-on: ubuntu-22.04
     timeout-minutes: 25
     steps:
@@ -316,6 +329,7 @@ jobs:
 
   android:
     name: android (assembleDebug)
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     runs-on: ubuntu-latest
     timeout-minutes: 40
     steps:
