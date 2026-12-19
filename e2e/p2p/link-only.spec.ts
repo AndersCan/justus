@@ -180,13 +180,85 @@ interface LeaksOnOptions {
   inst: HubInstance;
   secrets: Secret[];
 }
+interface AnswerBytes {
+  form: string;
+  bytes: Buffer;
+}
+
+function isByteList(values: unknown[]): values is number[] {
+  return (
+    values.length > 0 &&
+    values.every((v) => typeof v === "number" && Number.isInteger(v) && v >= 0 && v <= 255)
+  );
+}
+
 /**
- * The start of a byte payload as the answer text could carry it: base64, or the list of
- * numbers a JSON-encoded Buffer holds. Answers are JSON text, so raw bytes never appear as such.
+ * Every byte sequence an answer's text could carry: number lists (plain arrays, Uint8Array
+ * objects with keys "0", "1", ..., and JSON-encoded Buffers), and every string leaf read as
+ * hex and as base64 or base64url. Text that is not JSON is read as one string leaf.
  */
-function encodedHeadsOf(bytes: Buffer): string[] {
-  const head = bytes.subarray(0, Math.min(bytes.length, 96));
-  return [head.toString("base64"), [...head].join(",")];
+function answerBytes(text: string): AnswerBytes[] {
+  const out: AnswerBytes[] = [];
+  function walk(value: unknown): void {
+    if (typeof value === "string") {
+      const isHex = value.length > 0 && value.length % 2 === 0 && /^[0-9a-f]+$/i.test(value);
+      if (isHex) out.push({ form: "hex", bytes: Buffer.from(value, "hex") });
+      const isBase64 =
+        value.length > 0 && value.length % 4 !== 1 && /^[A-Za-z0-9+/_-]+={0,2}$/.test(value);
+      if (isBase64) {
+        const standard = value.replace(/-/g, "+").replace(/_/g, "/");
+        out.push({ form: "base64", bytes: Buffer.from(standard, "base64") });
+      }
+      return;
+    }
+    if (Array.isArray(value)) {
+      if (isByteList(value)) out.push({ form: "number list", bytes: Buffer.from(value) });
+      for (const item of value) walk(item);
+      return;
+    }
+    if (isRecord(value)) {
+      const values = Object.values(value);
+      const keys = Object.keys(value);
+      const numberKeyed = keys.every((k, i) => k === String(i));
+      if (numberKeyed && isByteList(values)) {
+        out.push({ form: "number-keyed object", bytes: Buffer.from(values) });
+      }
+      const bufferBytes = value.data;
+      const isJsonBuffer =
+        value.type === "Buffer" && Array.isArray(bufferBytes) && isByteList(bufferBytes);
+      if (isJsonBuffer) out.push({ form: "JSON Buffer", bytes: Buffer.from(bufferBytes) });
+      for (const item of values) walk(item);
+    }
+  }
+  let parsed: unknown = text;
+  try {
+    parsed = JSON.parse(text);
+  } catch {
+    // Not JSON: the text itself is the one string leaf, already in `parsed`.
+  }
+  walk(parsed);
+  return out;
+}
+
+interface PhotoHeadOptions {
+  photo: Buffer;
+  candidates: AnswerBytes[];
+}
+
+/**
+ * The form ("hex", "number list", ...) in which a candidate holds a 16-byte run of the photo's
+ * first 96 bytes, at any offset; undefined when none does.
+ */
+function photoHeadIn(options: PhotoHeadOptions): string | undefined {
+  const { photo, candidates } = options;
+  const head = photo.subarray(0, Math.min(photo.length, 96));
+  if (head.length < 16) throw new Error(`photo has ${String(photo.length)} bytes, too few to scan`);
+  for (const candidate of candidates) {
+    for (let i = 0; i + 16 <= head.length; i++) {
+      if (candidate.bytes.includes(head.subarray(i, i + 16))) return candidate.form;
+    }
+  }
+  return undefined;
 }
 
 /** Where on the stranger's phone each secret shows up: store, network (answers received), disk. */
@@ -207,8 +279,9 @@ async function leaksOn(page: Page, options: LeaksOnOptions): Promise<string[]> {
       if (s.hex && m.text.toLowerCase().includes(s.hex)) {
         found.push(`network: ${s.label} (conn ${String(m.conn)}, at ${m.at})`);
       }
-      if (s.bytes && encodedHeadsOf(s.bytes).some((form) => m.text.includes(form))) {
-        found.push(`network: ${s.label} (conn ${String(m.conn)}, at ${m.at})`);
+      if (s.bytes) {
+        const form = photoHeadIn({ photo: s.bytes, candidates: answerBytes(m.text) });
+        if (form) found.push(`network: ${s.label} as ${form} (conn ${String(m.conn)}, at ${m.at})`);
       }
     }
   }
