@@ -1463,7 +1463,7 @@
     "screen": ""
   },
   "album.accept_as_viewer_meaning": {
-    "text": "Can't add any photos. Sees the whole album.",
+    "text": "Sees every photo. Can't add any.",
     "status": "draft",
     "where": "Album › Invite & members › text",
     "who": "Album members, whenever they open an album's people",
@@ -1477,7 +1477,7 @@
     "screen": ""
   },
   "album.accept_as_collaborator_meaning": {
-    "text": "Adds their own photos, and sees everything in the album.",
+    "text": "Sees every photo and can add their own.",
     "status": "draft",
     "where": "Album › Invite & members › text",
     "who": "Album members, whenever they open an album's people",
