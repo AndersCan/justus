@@ -9,6 +9,8 @@ export default defineConfig({
   fmt: {
     ignorePatterns: [
       "apps/web/src/design/**",
+      // The iOS release job installs bundler gems into apps/ios/vendor/bundle; those are third-party files, not ours to format.
+      "apps/ios/vendor/**",
       "packages/core/fixtures/shared-in-batch.v1.json",
       // The walk recorder rewrites __runs__ in its own layout on every test run; formatting them dirties the tree each time.
       "**/__runs__/**",
