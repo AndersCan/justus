@@ -11,6 +11,10 @@ import type { Drive } from "../src/ports/drive-store.ts";
 import { albumKeyOn, eventually, realNet, type Net } from "./real-peers.ts";
 import { albumIn, type Peer } from "./p2p-scenarios.ts";
 
+interface ClearedOptions {
+  why: string;
+}
+
 const nets: Net[] = [];
 afterEach(async () => {
   for (const net of nets.splice(0)) await net.destroy();
@@ -134,6 +138,14 @@ describe("old drives after a Remove", () => {
     expect(moved.shareKey).not.toBe(shareKey);
     const cleared = (peer: Peer, why: string) =>
       peer.events.some((e) => e.event === "move.cleared" && e.fields.why === why);
+    function clearedBytes(peer: Peer, options: ClearedOptions) {
+      return peer.events.some(
+        (e) =>
+          e.event === "move.cleared" &&
+          e.fields.why === options.why &&
+          Number(e.fields.cleared) > 0,
+      );
+    }
     await eventually(
       async () => (await albumIn(cy.store, moved.shareKey))?.role,
       (role) => role === "member",
@@ -145,8 +157,8 @@ describe("old drives after a Remove", () => {
         [
           cleared(ada, "moved"),
           cleared(cy, "followed"),
-          cleared(cy, "own"),
-          cleared(ada, "copied"),
+          clearedBytes(cy, { why: "own" }),
+          clearedBytes(ada, { why: "copied" }),
         ].join(),
       (r) => r === "true,true,true,true",
       "Ada and Cy to clear the old drive",
