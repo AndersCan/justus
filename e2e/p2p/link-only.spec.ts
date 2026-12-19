@@ -57,6 +57,8 @@ interface Secret {
   label: string;
   hex?: string;
   bytes?: Buffer;
+  /** Other photos run through the same pipeline; windows they share with `bytes` are not evidence. */
+  controls?: Buffer[];
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -185,77 +187,123 @@ interface AnswerBytes {
   bytes: Buffer;
 }
 
-function isByteList(values: unknown[]): values is number[] {
-  return (
-    values.length > 0 &&
-    values.every((v) => typeof v === "number" && Number.isInteger(v) && v >= 0 && v <= 255)
-  );
+/** A leak is matched on 16-byte windows: long enough that a match is no accident. */
+const WINDOW = 16;
+
+function isByte(value: unknown): value is number {
+  return typeof value === "number" && Number.isInteger(value) && value >= 0 && value <= 255;
+}
+
+/** Each maximal run of byte values (0-255 integers) in `values`, of at least WINDOW bytes. */
+function byteRuns(values: unknown[]): Buffer[] {
+  const runs: Buffer[] = [];
+  let run: number[] = [];
+  for (const value of [...values, undefined]) {
+    if (isByte(value)) {
+      run.push(value);
+      continue;
+    }
+    if (run.length >= WINDOW) runs.push(Buffer.from(run));
+    run = [];
+  }
+  return runs;
 }
 
 /**
- * Every byte sequence an answer's text could carry: number lists (plain arrays, Uint8Array
- * objects with keys "0", "1", ..., and JSON-encoded Buffers), and every string leaf read as
- * hex and as base64 or base64url. Text that is not JSON is read as one string leaf.
+ * Byte sequences hidden in one string: hex runs (contiguous or split), base64 runs (MIME line breaks removed, data-URL
+ * prefixes skipped by alignment), and decimal lists separated by commas or spaces. Each run is
+ * decoded at every alignment, so a payload after a prefix is found whatever the prefix's length.
+ */
+function stringBytes(value: string): AnswerBytes[] {
+  const out: AnswerBytes[] = [];
+  for (const run of value.match(/[0-9a-f]{32,}/gi) ?? []) {
+    for (const start of [0, 1]) {
+      const even = Math.floor((run.length - start) / 2) * 2;
+      out.push({ form: "hex", bytes: Buffer.from(run.slice(start, start + even), "hex") });
+    }
+  }
+  // Hex pairs split by spaces, commas, colons or 0x prefixes: at least 16 pairs, so 16 bytes.
+  for (const run of value.match(/(?:(?:0x)?[0-9a-f]{2}[\s,:;]+){15,}(?:0x)?[0-9a-f]{2}/gi) ?? []) {
+    const digits = run.replace(/0x/gi, "").replace(/[\s,:;]+/g, "");
+    out.push({ form: "hex", bytes: Buffer.from(digits, "hex") });
+  }
+  for (const run of value.match(/\d+(?:[\s,]+\d+)+/g) ?? []) {
+    for (const bytes of byteRuns(run.split(/[\s,]+/).map(Number))) {
+      out.push({ form: "decimal list", bytes });
+    }
+  }
+  const unwrapped = value.replace(/\s+/g, "");
+  for (const run of unwrapped.match(/[A-Za-z0-9+/_-]{16,}/g) ?? []) {
+    const standard = run.replace(/-/g, "+").replace(/_/g, "/");
+    for (let start = 0; start < 4; start++) {
+      out.push({ form: "base64", bytes: Buffer.from(standard.slice(start), "base64") });
+    }
+  }
+  return out;
+}
+
+/**
+ * Every byte sequence an answer's text could carry. String leaves are read as text (and as JSON
+ * when they hold it); arrays give their runs of byte values; number-keyed objects (a Uint8Array
+ * as JSON) give their values. Text that is not JSON is read as one string leaf.
  */
 function answerBytes(text: string): AnswerBytes[] {
   const out: AnswerBytes[] = [];
   function walk(value: unknown): void {
     if (typeof value === "string") {
-      const isHex = value.length > 0 && value.length % 2 === 0 && /^[0-9a-f]+$/i.test(value);
-      if (isHex) out.push({ form: "hex", bytes: Buffer.from(value, "hex") });
-      const isBase64 =
-        value.length > 0 && value.length % 4 !== 1 && /^[A-Za-z0-9+/_-]+={0,2}$/.test(value);
-      if (isBase64) {
-        const standard = value.replace(/-/g, "+").replace(/_/g, "/");
-        out.push({ form: "base64", bytes: Buffer.from(standard, "base64") });
+      out.push(...stringBytes(value));
+      if (/^\s*[[{]/.test(value)) {
+        try {
+          walk(JSON.parse(value));
+        } catch {
+          // Not JSON after all: the string was already read as text.
+        }
       }
       return;
     }
     if (Array.isArray(value)) {
-      if (isByteList(value)) out.push({ form: "number list", bytes: Buffer.from(value) });
+      for (const bytes of byteRuns(value)) out.push({ form: "number list", bytes });
       for (const item of value) walk(item);
       return;
     }
     if (isRecord(value)) {
       const values = Object.values(value);
-      const keys = Object.keys(value);
-      const numberKeyed = keys.every((k, i) => k === String(i));
-      if (numberKeyed && isByteList(values)) {
-        out.push({ form: "number-keyed object", bytes: Buffer.from(values) });
+      if (Object.keys(value).every((key, i) => key === String(i))) {
+        for (const bytes of byteRuns(values)) out.push({ form: "number-keyed object", bytes });
       }
-      const bufferBytes = value.data;
-      const isJsonBuffer =
-        value.type === "Buffer" && Array.isArray(bufferBytes) && isByteList(bufferBytes);
-      if (isJsonBuffer) out.push({ form: "JSON Buffer", bytes: Buffer.from(bufferBytes) });
       for (const item of values) walk(item);
     }
   }
-  let parsed: unknown = text;
-  try {
-    parsed = JSON.parse(text);
-  } catch {
-    // Not JSON: the text itself is the one string leaf, already in `parsed`.
-  }
-  walk(parsed);
+  walk(text);
   return out;
 }
 
-interface PhotoHeadOptions {
-  photo: Buffer;
-  candidates: AnswerBytes[];
+/**
+ * The 16-byte windows of `photo` that no control holds: what tells this photo from others of its
+ * format (every PNG shares its header, every JPEG its tables). Fails when none is left, so a
+ * scan can never pass by having nothing to look for.
+ */
+function distinctWindows(photo: Buffer, controls: Buffer[]): Set<string> {
+  const shared = new Set<string>();
+  for (const control of controls) {
+    for (let i = 0; i + WINDOW <= control.length; i++) {
+      shared.add(control.toString("latin1", i, i + WINDOW));
+    }
+  }
+  const windows = new Set<string>();
+  for (let i = 0; i + WINDOW <= photo.length; i++) {
+    const window = photo.toString("latin1", i, i + WINDOW);
+    if (!shared.has(window)) windows.add(window);
+  }
+  if (windows.size === 0) throw new Error("photo not distinctive enough to detect leaks");
+  return windows;
 }
 
-/**
- * The form ("hex", "number list", ...) in which a candidate holds a 16-byte run of the photo's
- * first 96 bytes, at any offset; undefined when none does.
- */
-function photoHeadIn(options: PhotoHeadOptions): string | undefined {
-  const { photo, candidates } = options;
-  const head = photo.subarray(0, Math.min(photo.length, 96));
-  if (head.length < 16) throw new Error(`photo has ${String(photo.length)} bytes, too few to scan`);
+/** The form ("hex", "number list", ...) in which a candidate holds one of `windows`; undefined when none does. */
+function leakForm(candidates: AnswerBytes[], windows: Set<string>): string | undefined {
   for (const candidate of candidates) {
-    for (let i = 0; i + 16 <= head.length; i++) {
-      if (candidate.bytes.includes(head.subarray(i, i + 16))) return candidate.form;
+    for (let i = 0; i + WINDOW <= candidate.bytes.length; i++) {
+      if (windows.has(candidate.bytes.toString("latin1", i, i + WINDOW))) return candidate.form;
     }
   }
   return undefined;
@@ -280,7 +328,8 @@ async function leaksOn(page: Page, options: LeaksOnOptions): Promise<string[]> {
         found.push(`network: ${s.label} (conn ${String(m.conn)}, at ${m.at})`);
       }
       if (s.bytes) {
-        const form = photoHeadIn({ photo: s.bytes, candidates: answerBytes(m.text) });
+        const windows = distinctWindows(s.bytes, s.controls ?? []);
+        const form = leakForm(answerBytes(m.text), windows);
         if (form) found.push(`network: ${s.label} as ${form} (conn ${String(m.conn)}, at ${m.at})`);
       }
     }
@@ -416,6 +465,25 @@ test("a link holder with an edited link who opens, asks, waits, is declined, ask
   const P1 = "link-only-1.png";
   await createAlbum(a, { name: album, file: P1, colour: 71 });
   const id = albumIdOf(a);
+  // A control photo through the same pipeline, uploaded before the link: windows it shares with
+  // P1 (every PNG's header, say) are not evidence that P1 leaked.
+  const P2 = "link-only-2.png";
+  const beforeControl = photosOf(aInst, { id });
+  await a.goto(`/albums/${id}`);
+  await a.setInputFiles("input[type=file]", {
+    name: P2,
+    mimeType: "image/png",
+    buffer: pngOf(...runColour(73)),
+  });
+  await expect(a.getByRole("button", { name: words("gallery.view", { name: P2 }) })).toBeVisible({
+    timeout: 60_000,
+  });
+  const newOnDisk = () =>
+    photosOf(aInst, { id }).filter((p) => !beforeControl.some((q) => q.bytes.equals(p.bytes)));
+  await expect
+    .poll(() => newOnDisk().length, { message: "the control photo is on disk" })
+    .toBeGreaterThan(0);
+  const controls = newOnDisk().map((p) => p.bytes);
   const link: string = await copyInviteLink(a);
 
   await askToJoin(c, { link });
@@ -440,7 +508,9 @@ test("a link holder with an edited link who opens, asks, waits, is declined, ask
   const secrets: Secret[] = [
     { label: "album key", hex: shareKey },
     { label: "other member's key", hex: cKey },
-    ...photosOf(aInst, { id }).map((p) => ({ label: "photo bytes", bytes: p.bytes })),
+    ...photosOf(aInst, { id })
+      .filter((p) => !controls.some((c) => c.equals(p.bytes)))
+      .map((p) => ({ label: "photo bytes", bytes: p.bytes, controls })),
   ];
   expect(secrets.length, "Ada keeps the photo").toBeGreaterThan(2);
   const t0 = Date.now();
@@ -716,10 +786,18 @@ test("a removed person never gets the new key or a later photo, even after a Col
   const secrets: Secret[] = [
     { label: "new album key", hex: newKey },
     { label: "Cleo's new drive key", hex: cNew.selfDrive.key },
-    ...adaLater.map((p) => ({ label: "later photo bytes", bytes: p.bytes })),
+    ...adaLater.map((p) => ({
+      label: "later photo bytes",
+      bytes: p.bytes,
+      controls: [...firstPhotos, ...p0].map((q) => q.bytes),
+    })),
     ...p0
       .filter((p) => !isThumb(p.name))
-      .map((p) => ({ label: "older photo never opened", bytes: p.bytes })),
+      .map((p) => ({
+        label: "older photo never opened",
+        bytes: p.bytes,
+        controls: firstPhotos.map((q) => q.bytes),
+      })),
   ];
   // The route a later photo would take: Ben is connected to Cleo while he is scanned.
   await expect
