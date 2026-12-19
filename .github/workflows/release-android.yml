@@ -71,6 +71,9 @@ jobs:
         run: pnpm exec playwright install --with-deps chromium
       - name: Gate on check + unit tests
         run: pnpm exec vp check && pnpm exec vp run -r test
+      - name: Gate on version name
+        working-directory: .
+        run: node scripts/check-release-version.ts "$VERSION_NAME"
       - name: Gate on release note
         working-directory: .
         run: node scripts/check-copy-release.ts note "$VERSION_NAME"
