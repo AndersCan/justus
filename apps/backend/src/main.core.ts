@@ -15,6 +15,8 @@ import { createMediaPluginStub } from "./media-plugin";
 import { createBareFiles } from "./adapters/bare-files";
 import { createHyperDriveStore } from "./adapters/hyper-drive-store";
 import { createHyperPeerNetwork } from "./adapters/hyper-peer-network";
+import { createBlocksPlugin } from "./blocks-plugin";
+import { createBlocksStore } from "./blocks-store";
 import { createFriendsPlugin } from "./friends-plugin";
 import { createFriendsStore } from "./friends-store";
 import { createSeenPlugin } from "./seen-plugin";
@@ -140,6 +142,17 @@ runtime.pluginRegistry.register(
 // port is taken).
 runtime.pluginRegistry.register(
   createFriendsPlugin({ store: friendsStore, ownIdentity: () => store.identity(), crypto }),
+);
+
+// Per-device blocks: the people this phone has blocked, keyed by identity key.
+// Local only, in `storageDir` for the same reason as the friends file.
+const blocksStore = createBlocksStore({
+  dir: storageDir,
+  files: bareFiles.fs,
+  paths: bareFiles.path,
+});
+runtime.pluginRegistry.register(
+  createBlocksPlugin({ store: blocksStore, ownIdentity: () => store.identity() }),
 );
 
 // Per-device seen file: which album was used last and which photos this phone

@@ -1,0 +1,117 @@
+import path from "node:path";
+import { beforeEach, describe, expect, test } from "vite-plus/test";
+import { BlockError } from "@justus/core";
+import { createFakeFiles, type FakeFiles } from "../test/fakes/fake-files";
+import type { Paths } from "./ports/files";
+import { createBlocksStore } from "./blocks-store";
+
+const A = "a".repeat(64);
+const B = "b".repeat(64);
+
+const paths: Paths = path;
+
+let files: FakeFiles;
+let dir = "";
+beforeEach(() => {
+  files = createFakeFiles();
+  dir = files.mkdtempSync(path.join("/", "blocks-"));
+});
+
+function open() {
+  return createBlocksStore({ dir, files, paths });
+}
+
+describe("blocks store", () => {
+  test("add then list and has", async () => {
+    const store = open();
+    expect(store.list()).toEqual([null, []]);
+    expect(store.has(A)).toBe(false);
+    const [e, entry] = await store.add(A, "Sam");
+    expect(e).toBeNull();
+    expect(entry).toEqual({ identity: A, name: "Sam", at: expect.any(Number) });
+    expect(store.list()).toEqual([null, [entry]]);
+    expect(store.has(A)).toBe(true);
+    expect(store.has(A.toUpperCase())).toBe(true);
+    expect(store.has(B)).toBe(false);
+  });
+
+  test("adding an existing identity keeps the first entry", async () => {
+    const store = open();
+    const [, first] = await store.add(A, "Sam");
+    expect(await store.add(A, "Other")).toEqual([null, first]);
+  });
+
+  test("remove unblocks and survives a restart", async () => {
+    const store = open();
+    await store.add(A, "Sam");
+    expect(await store.remove(A)).toEqual([null, { removed: true }]);
+    expect(store.has(A)).toBe(false);
+    expect(await store.remove(A)).toEqual([null, { removed: false }]);
+    expect(open().list()).toEqual([null, []]);
+  });
+
+  test("blocks survive a restart", async () => {
+    const [, entry] = await open().add(A, "Sam");
+    expect(open().list()).toEqual([null, [entry]]);
+    expect(open().has(A)).toBe(true);
+  });
+
+  test("name is trimmed, cut to 40, and required", async () => {
+    const store = open();
+    const [, entry] = await store.add(A, "  " + "x".repeat(60));
+    expect(entry?.name).toBe("x".repeat(40));
+    expect((await store.add(B, "   "))[0]?.code).toBe(BlockError.NAME_REQUIRED);
+  });
+
+  test("bad identity is INVALID_KEY and has is false", async () => {
+    const store = open();
+    expect((await store.add("nope", "Sam"))[0]?.code).toBe(BlockError.INVALID_KEY);
+    expect((await store.remove("nope"))[0]?.code).toBe(BlockError.INVALID_KEY);
+    expect(store.has("nope")).toBe(false);
+  });
+
+  test("a failed write is WRITE_FAILED and leaves the list unchanged", async () => {
+    const store = createBlocksStore({
+      dir,
+      files: {
+        ...files,
+        renameSync: () => {
+          throw new Error("disk full");
+        },
+      },
+      paths,
+    });
+    expect((await store.add(A, "Sam"))[0]?.code).toBe(BlockError.WRITE_FAILED);
+    expect(store.list()).toEqual([null, []]);
+    expect(store.has(A)).toBe(false);
+  });
+
+  test("corrupt file lists empty and add writes a valid file", async () => {
+    files.mkdirSync(dir, { recursive: true });
+    files.writeFileSync(path.join(dir, "blocked.json"), "{not json");
+    const store = open();
+    expect(store.list()).toEqual([null, []]);
+    await store.add(A, "Sam");
+    expect(JSON.parse(files.readFileSync(path.join(dir, "blocked.json"), "utf8"))).toMatchObject({
+      version: 1,
+      blocked: { [A]: { name: "Sam" } },
+    });
+  });
+
+  test("entries with a bad identity, name or time are dropped", () => {
+    files.mkdirSync(dir, { recursive: true });
+    files.writeFileSync(
+      path.join(dir, "blocked.json"),
+      JSON.stringify({
+        version: 1,
+        blocked: {
+          [A]: { name: "Sam", at: 1 },
+          nope: { name: "Bad", at: 1 },
+          [B]: { name: "  ", at: 1 },
+          ["c".repeat(64)]: { name: "NoTime" },
+        },
+      }),
+    );
+    expect(open().list()).toEqual([null, [{ identity: A, name: "Sam", at: 1 }]]);
+  });
+});
