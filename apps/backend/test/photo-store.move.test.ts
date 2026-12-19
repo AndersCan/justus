@@ -1280,7 +1280,9 @@ describe("the other phones follow the move by themselves", () => {
     await until(async () => (await albumOf(s.nils, s.ids.nils))?.shareKey === next, 15_000);
     await sleep(2_000);
     const code = s.record().invite.code as string;
-    const veraNew = (await openOwnAsStore(s.vera, { namespace: `ask/${code}`, folderId: s.ids.vera })).key;
+    const veraNew = (
+      await openOwnAsStore(s.vera, { namespace: `ask/${code}`, folderId: s.ids.vera })
+    ).key;
     all = true;
     await s.admin.store.removeMember(s.folderId, veraNew);
     const after = s.record().shareKey;

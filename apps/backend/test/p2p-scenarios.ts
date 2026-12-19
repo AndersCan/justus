@@ -181,8 +181,7 @@ export function albumKeyIn(saved: string, options: AlbumKeyInOptions): Uint8Arra
    * (`albumKeyOf(record)`, photo-store.ts:2011-2016). So `folderId` picks that record; without it, a
    * drive no folder names has no record here and no key.
    */
-  const folder =
-    folderId !== undefined ? parsed.folders?.find((f) => f.id === folderId) : named;
+  const folder = folderId !== undefined ? parsed.folders?.find((f) => f.id === folderId) : named;
   /**
    * A deleted album's drive is kept in `gone` and opens with that record's newest key
    * (`goneAlbumKey`, photo-store.ts:2009-2012, used at :5502-5568), whatever folder names it.

@@ -240,7 +240,9 @@ describe("dropping photos others deleted", () => {
     await until(held);
     await s.anna.close();
     await s.nils.remove(photo.id, s.nilsFolderId);
-    const nilsOwn = await openAlbumOwn(s.nilsDeps, { namespace: selfNsOf(s.nilsDeps, s.nilsFolderId) });
+    const nilsOwn = await openAlbumOwn(s.nilsDeps, {
+      namespace: selfNsOf(s.nilsDeps, s.nilsFolderId),
+    });
     await nilsOwn.put("/holding.json", Buffer.from(JSON.stringify({ version: 2 })));
     s.annaDeps.fs.rmSync(join(s.annaDeps.cacheDir, "photos", s.folderId), {
       recursive: true,
