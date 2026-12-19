@@ -1030,7 +1030,10 @@ test("B asks from the first-run screen, closes the waiting sheet, A accepts, B o
   await createAlbum(a, { name: ALBUM, file: PHOTO, colour: 31 });
   const link = await copyInviteLink(a);
 
+  // A fresh phone: the terms come first, then the welcome screen.
   await b.goto("/");
+  await expect(b.getByRole("heading", { name: copyText("terms.before_you_start") })).toBeVisible();
+  await b.getByRole("button", { name: copyText("terms.agree") }).click();
   await expect(b).toHaveURL(/\/welcome/);
   await b.getByRole("button", { name: copyText("welcome.skip") }).click();
   await b.getByLabel(copyText("settings.your_name")).fill("Ben");
