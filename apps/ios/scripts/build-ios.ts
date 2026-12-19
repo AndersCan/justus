@@ -27,6 +27,7 @@ import { execFileSync } from "node:child_process";
 import { cpSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { setMinimumOSVersion } from "./framework-minimum-os.ts";
 
 const scriptDir = path.dirname(fileURLToPath(import.meta.url));
 const root = path.resolve(scriptDir, "../../..");
@@ -47,6 +48,8 @@ const ekroohVersion: string = JSON.parse(
 const developmentTeam = process.env.DEVELOPMENT_TEAM;
 const bundleId = process.env.JUSTUS_BUNDLE_ID ?? "no.cankode.justus";
 
+const iosDeploymentTarget = "16.4";
+
 interface RunOptions {
   args: string[];
 }
@@ -64,6 +67,8 @@ mkdirSync(addonsDir, { recursive: true });
 run("node_modules/.bin/bare-link", {
   args: ["--preset", "ios", "--out", "apps/ios/addons", "apps/backend"],
 });
+
+exitOnError(raiseAddonMinimumOSVersion(iosDeploymentTarget));
 
 console.log("Packing main.core.bundle for iOS...");
 mkdirSync(resourcesDir, { recursive: true });
@@ -99,6 +104,33 @@ console.log(
   "Done. Run on a simulator with `node apps/ios/scripts/run-ios.ts` (boots, builds, installs, launches).",
 );
 
+/**
+ * bare-link hardcodes MinimumOSVersion 14.0, but some prebuilds need 15.0, and
+ * App Store upload rejects a framework whose minos exceeds its plist value (90208).
+ */
+function raiseAddonMinimumOSVersion(version: string): { ok: true } | { ok: false; error: string } {
+  const entries = readdirSync(addonsDir, { recursive: true }).map(String);
+  const plistEntries = entries.filter(
+    (entry) => path.basename(entry) === "Info.plist" && path.dirname(entry).endsWith(".framework"),
+  );
+  for (const entry of plistEntries) {
+    const plistPath = path.join(addonsDir, entry);
+    const updated = setMinimumOSVersion(readFileSync(plistPath, "utf8"), { version });
+    if (!updated.ok) {
+      return { ok: false, error: `${plistPath}: ${updated.error}` };
+    }
+    writeFileSync(plistPath, updated.text);
+  }
+  return { ok: true };
+}
+
+function exitOnError(result: { ok: true } | { ok: false; error: string }): void {
+  if (!result.ok) {
+    console.error(result.error);
+    process.exit(1);
+  }
+}
+
 // `app/Logic` is Foundation-only and is compiled into the JustusTests bundle too.
 /** Everything the xcodeproj needs, freshly resolved so addon version bumps in
  * apps/backend's dependency graph cannot silently break the app build. */
@@ -114,7 +146,7 @@ function generateProjectYml(): string {
 options:
   bundleIdPrefix: no.cankode
   deploymentTarget:
-    iOS: "16.4"
+    iOS: "${iosDeploymentTarget}"
   createIntermediateGroups: true
 packages:
   # The ekrooh root package exports both BareHost and BareKit (Worklet/IPC);
@@ -127,7 +159,7 @@ targets:
   Justus:
     type: application
     platform: iOS
-    deploymentTarget: "16.4"
+    deploymentTarget: "${iosDeploymentTarget}"
     sources:
       - path: app
       - path: Resources/main.core.bundle
@@ -169,7 +201,7 @@ ${addonsBlock}
   JustusTests:
     type: bundle.unit-test
     platform: iOS
-    deploymentTarget: "16.4"
+    deploymentTarget: "${iosDeploymentTarget}"
     sources:
       - path: Tests
       - path: app/Logic
