@@ -4,7 +4,10 @@ import type { BlocksStore } from "./blocks-store";
 import { isHexKey } from "./membership/records";
 
 /** The `justus.blocks` plugin: the people this phone has blocked. */
-export function createBlocksPlugin(deps: { store: BlocksStore; ownIdentity: () => string | undefined }) {
+export function createBlocksPlugin(deps: {
+  store: BlocksStore;
+  ownIdentity: () => string | undefined;
+}) {
   return definePlugin("justus.blocks", blockSpecs, {
     capabilities: ["blocks"],
     invoke: {

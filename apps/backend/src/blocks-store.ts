@@ -29,7 +29,11 @@ function readBlocks(files: Files, file: string): Map<string, Blocked> {
     if (typeof entry !== "object" || entry === null) continue;
     if (!("name" in entry) || typeof entry.name !== "string" || entry.name.trim() === "") continue;
     if (!("at" in entry) || typeof entry.at !== "number") continue;
-    blocked.set(identity.toLowerCase(), { identity: identity.toLowerCase(), name: entry.name, at: entry.at });
+    blocked.set(identity.toLowerCase(), {
+      identity: identity.toLowerCase(),
+      name: entry.name,
+      at: entry.at,
+    });
   }
   return blocked;
 }
