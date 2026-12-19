@@ -49,8 +49,9 @@ platform :ios do
     version = marketing_version(options[:version_name])
     key = api_key
     build_number = options[:build_number] || (latest_testflight_build_number(api_key: key, initial_build_number: 0) + 1)
-    # Automatic signing through the API key: Xcode creates or reuses the
-    # distribution certificate and profile, so no certificate lives in the repo or in CI.
+    # The archive is unsigned: automatic signing would need a development profile,
+    # which needs a device registered to the team. The export signs it for the App Store
+    # instead (App Store profile and distribution certificate, both created through the API key).
     auth = [
       "-allowProvisioningUpdates",
       "-authenticationKeyPath", File.expand_path(ENV.fetch("ASC_KEY_PATH")),
@@ -62,9 +63,14 @@ platform :ios do
       scheme: "justus",
       configuration: "Release",
       export_method: "app-store",
+      export_options: {
+        method: "app-store",
+        signingStyle: "automatic",
+        teamID: ENV.fetch("APPLE_TEAM_ID")
+      },
       output_directory: OUTPUT_DIR,
       output_name: File.basename(IPA),
-      xcargs: "#{auth} MARKETING_VERSION=#{version} CURRENT_PROJECT_VERSION=#{build_number}",
+      xcargs: "CODE_SIGNING_ALLOWED=NO MARKETING_VERSION=#{version} CURRENT_PROJECT_VERSION=#{build_number}",
       export_xcargs: auth
     )
     UI.success("Built Justus #{version} (#{build_number})")
