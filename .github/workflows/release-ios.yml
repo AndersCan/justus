@@ -23,7 +23,7 @@ jobs:
     # Tags also release Android. Until the App Store account is set up (repo
     # variable APP_STORE_RELEASES = true), only a manual run builds iOS.
     if: ${{ github.event_name == 'workflow_dispatch' || vars.APP_STORE_RELEASES == 'true' }}
-    runs-on: macos-latest
+    runs-on: xcode-27
     timeout-minutes: 60
     environment: app-store
     env:
