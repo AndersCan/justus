@@ -109,9 +109,12 @@ platform :ios do
 
   desc "Set Free pricing and availability in every territory except NOT_SOLD_IN. Run once: it fails if availability was set differently"
   lane :availability do
+    key = api_key
+    # Territory.all goes straight to the API, so the client needs the key's token first.
+    Spaceship::ConnectAPI.token = Spaceship::ConnectAPI::Token.from(hash: key)
     territories = Spaceship::ConnectAPI::Territory.all.map(&:id).sort - NOT_SOLD_IN
     upload_to_app_store(
-      api_key: api_key,
+      api_key: key,
       skip_binary_upload: true,
       skip_metadata: true,
       skip_screenshots: true,
