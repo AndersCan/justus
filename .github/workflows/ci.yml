@@ -59,6 +59,37 @@ jobs:
       - name: Run test suites
         run: pnpm exec vp run -r test
 
+  # The backend's *.e2e.test.ts files run real swarms (Corestore, Hyperswarm)
+  # and are the slowest part of the backend suite, so they run here in parallel
+  # with verify. Same files and same command as before; verify skips them.
+  backend-e2e:
+    name: backend e2e (real swarms, Node)
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+
+      - name: Install pnpm
+        uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
+        with:
+          version: 11.22.0
+
+      - name: Install Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "22.18"
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Run backend e2e suites
+        run: pnpm --filter @justus/backend run test:e2e-node
+
   bumpy:
     name: bump file
     if: github.event_name == 'pull_request' && !github.event.pull_request.draft
