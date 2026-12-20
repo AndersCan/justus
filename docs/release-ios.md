@@ -132,16 +132,23 @@ only 6.9-inch iPhone screenshots (1320×2868) and scales them down for smaller p
 1. Render them: `pnpm store:render` (design checked out at `../design`) draws
    the images in `store-listing.json` into `store-listing/out/app-store/`.
    The screens framed in them come from `store-listing/captures/ios/`.
-2. Upload text and screenshots:
+2. Copy the five PNGs into the committed folder and commit them:
 
    ```bash
-   cd apps/ios
-   ASC_KEY_ID=… ASC_ISSUER_ID=… ASC_KEY_PATH=~/justus-secrets/AuthKey_XXXXXXXXXX.p8 \
-     bundle exec fastlane listing
+   cp store-listing/out/app-store/*.png apps/ios/fastlane/screenshots/en-US/
+   git add apps/ios/fastlane/screenshots/en-US && git commit -m "ios: update App Store screenshots"
    ```
+
+3. Upload text and screenshots: run the **listing-ios** workflow from the
+   Actions tab (`workflow_dispatch`, `app-store` environment). It runs
+   `bundle exec fastlane listing` on the branch you pick, so run it from `main`
+   after merging. Locally, the same lane runs from `apps/ios` with
+   `ASC_KEY_ID`, `ASC_ISSUER_ID` and `ASC_KEY_PATH` set.
 
    The lane checks there are exactly the five PNGs at 1320×2868; otherwise it
    uploads the text and leaves the screenshots alone.
+
+LIMITATION(#1436): 04_app_lock.png is rendered with an iOS subline (Face ID, Touch ID or passcode) by editing store-listing.json locally; captions don't support per-platform text yet, so a plain re-render brings back the Android wording.
 
 ### A9. Submit
 

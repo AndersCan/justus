@@ -1,0 +1,48 @@
+name: listing-ios
+
+# Uploads the App Store listing (text from apps/ios/fastlane/metadata and the
+# committed screenshots in apps/ios/fastlane/screenshots/en-US) with
+# `fastlane listing`. It never builds a binary and never submits for review.
+# Screenshots are rendered locally with `pnpm store:render` and committed first.
+# Runbook: docs/release-ios.md (A8)
+on:
+  workflow_dispatch:
+
+concurrency:
+  group: listing-ios
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  listing:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment: app-store
+    env:
+      # A path only. The key itself is written by one step and read by fastlane alone.
+      ASC_KEY_PATH: ${{ github.workspace }}/../app-store-connect.p8
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      - uses: ruby/setup-ruby@de492cf36cbab201753d720ce4f4e336cd688c94 # v1.336.0
+        with:
+          ruby-version: "3.3"
+          bundler-cache: true
+          working-directory: apps/ios
+      - name: Write the App Store Connect key
+        env:
+          ASC_KEY_P8_BASE64: ${{ secrets.ASC_KEY_P8_BASE64 }}
+        run: echo "$ASC_KEY_P8_BASE64" | base64 -d > "$ASC_KEY_PATH"
+      - name: Upload the listing
+        working-directory: apps/ios
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+        run: bundle exec fastlane listing
+      - name: Remove the key
+        if: ${{ always() }}
+        run: rm -f "$ASC_KEY_PATH"
