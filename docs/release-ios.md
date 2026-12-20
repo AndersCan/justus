@@ -76,8 +76,8 @@ release build waits for a click.
    signs and uploads to TestFlight. The build number is one above the latest in
    TestFlight.
 2. In App Store Connect → TestFlight the build shows after a few minutes of
-   processing. Because `ITSAppUsesNonExemptEncryption` is `YES`, Apple asks the
-   export compliance questions on the first build (A6).
+   processing. `ITSAppUsesNonExemptEncryption` is `NO`, so the build needs no
+   export compliance code (see A6).
 3. Add yourself under Internal Testing, install TestFlight on two iPhones, and
    check that an album shares photos between them.
 4. When releases should follow every tag, set the repository variable
@@ -86,11 +86,16 @@ release build waits for a click.
 
 ### A6. Export compliance (encryption)
 
-Justus encrypts the connections between phones with its own code (the Noise
-protocol and libsodium), not only with Apple's. In App Store Connect:
+Justus uses only standard encryption (Noise, X25519, ChaCha20-Poly1305 via
+libsodium), not proprietary algorithms. The App Store Connect questionnaire
+(App Information → App Encryption Documentation) concluded that no documents are
+needed, so Info.plist sets `ITSAppUsesNonExemptEncryption` to `NO` and builds
+need no `ITSEncryptionExportComplianceCode`.
 
-- Type of encryption: **standard encryption algorithms instead of, or in
-  addition to, using or accessing the encryption within Apple's operating system**.
+Revisit this if the encryption changes (proprietary algorithms). An uploaded
+document would then require that compliance code. Also check the questionnaire
+again before distributing in a new country:
+
 - **France**: distributing an app with its own encryption there needs a French
   encryption declaration uploaded to App Store Connect. Either upload one or leave
   France out of App Availability.
