@@ -173,7 +173,7 @@ fails naming every draft id (`app`: all entries but `store.*`; `store`: the
 `store.*` listing entries plus screenshots without `approved: true` in
 `apps/android/fastlane/store-screenshots.json`; a screenshot missing there counts as
 unapproved, and approval is by name, so reset it to false when re-recording; screenshots in the other `*Screenshots` folders have no manifest entry, so `store` fails on them). `fastlane listing` runs `store`;
-`fastlane internal` does not upload the listing. Keep `store.*` text equal to the fastlane
+`fastlane internal` does not upload the listing. The iOS listing (`listing-ios` workflow) uploads the committed `apps/ios/fastlane/screenshots/en-US` PNGs; see `docs/release-ios.md` A8. Keep `store.*` text equal to the fastlane
 metadata files (the catalogue test checks). `join_page.*` text lives in `docs/site/public/join/join.js` too; `scripts/join-page.test.ts` keeps the two equal.
 
 Before drafting or changing text, read `docs/voice.md`: what the owner has rejected and chosen so far.

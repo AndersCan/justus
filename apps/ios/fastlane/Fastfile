@@ -6,8 +6,7 @@ default_platform(:ios)
 PROJECT = File.expand_path("../justus.xcodeproj", __dir__)
 OUTPUT_DIR = File.expand_path("../build/release", __dir__)
 IPA = File.join(OUTPUT_DIR, "Justus.ipa")
-RENDERED_DIR = File.expand_path("../../../store-listing/out/app-store", __dir__)
-# deliver reads screenshots per language; the listing lane copies the render here (gitignored).
+# deliver reads screenshots per language. Committed; `pnpm store:render` output is copied here by hand.
 SHOTS_DIR = File.expand_path("screenshots/en-US", __dir__)
 # The image ids in store-listing.json, in store order; design's `npm run store -- render` draws them.
 SCREENSHOTS = %w[01_share 02_direct 03_you_decide 04_app_lock 05_help].freeze
@@ -87,11 +86,8 @@ platform :ios do
     )
   end
 
-  desc "Upload the listing text from fastlane/metadata and screenshots from store-listing/out/app-store (no build, no review)"
+  desc "Upload the listing text from fastlane/metadata and the committed screenshots from fastlane/screenshots (no build, no review)"
   lane :listing do
-    FileUtils.rm_rf(SHOTS_DIR)
-    FileUtils.mkdir_p(SHOTS_DIR)
-    FileUtils.cp(Dir.glob(File.join(RENDERED_DIR, "*.png")), SHOTS_DIR)
     problem = screenshot_problem(SHOTS_DIR)
     UI.important("Skipping screenshots: #{problem}. App Store Connect keeps its current ones.") if problem
     upload_to_app_store(
