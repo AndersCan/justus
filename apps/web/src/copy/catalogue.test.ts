@@ -110,18 +110,30 @@ describe("copy catalogue", () => {
   });
 
   it("keeps the store listing files and their store.* entries in step", () => {
-    const dir = join(SRC, "../../android/fastlane/metadata/android/en-US");
-    const files = {
-      "store.title": "title.txt",
-      "store.short_description": "short_description.txt",
-      "store.full_description": "full_description.txt",
+    const android = join(SRC, "../../android/fastlane/metadata/android/en-US");
+    const ios = join(SRC, "../../ios/fastlane/metadata/en-US");
+    const listing: Record<string, string[]> = {
+      "store.title": [join(android, "title.txt"), join(ios, "name.txt")],
+      "store.short_description": [
+        join(android, "short_description.txt"),
+        join(ios, "promotional_text.txt"),
+      ],
+      "store.full_description": [
+        join(android, "full_description.txt"),
+        join(ios, "description.txt"),
+      ],
+      "store.app_store_subtitle": [join(ios, "subtitle.txt")],
     };
     const text = (id: string) => (en as Record<string, { text: string }>)[id]?.text;
-    const differs = Object.entries(files).filter(
-      ([id, file]) => text(id) !== readFileSync(join(dir, file), "utf8").replace(/\r?\n$/, ""),
-    );
-    expect(differs.map(([id]) => id)).toEqual([]);
-    expect(Object.keys(en).filter((id) => id.startsWith("store.") && !(id in files))).toEqual([]);
+    const differs: string[] = [];
+    for (const [id, paths] of Object.entries(listing)) {
+      for (const path of paths) {
+        if (text(id) !== readFileSync(path, "utf8").replace(/\r?\n$/, ""))
+          differs.push(`${id}: ${path}`);
+      }
+    }
+    expect(differs).toEqual([]);
+    expect(Object.keys(en).filter((id) => id.startsWith("store.") && !(id in listing))).toEqual([]);
   });
 
   it("passes exactly the params each text asks for", () => {

@@ -7,6 +7,12 @@ name: listing-ios
 # Runbook: docs/release-ios.md (A8)
 on:
   workflow_dispatch:
+    inputs:
+      lane:
+        description: "listing: text, screenshots, age rating, manual release. availability: price and territories (run once)"
+        type: choice
+        options: [listing, availability]
+        default: listing
 
 concurrency:
   group: listing-ios
@@ -42,7 +48,8 @@ jobs:
         env:
           ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
           ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
-        run: bundle exec fastlane listing
+          LANE: ${{ inputs.lane || 'listing' }}
+        run: bundle exec fastlane "$LANE"
       - name: Remove the key
         if: ${{ always() }}
         run: rm -f "$ASC_KEY_PATH"

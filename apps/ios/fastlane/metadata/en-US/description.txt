@@ -1,25 +1,24 @@
-Nobody sees your photos unless you accept them. No account, no cloud.
+The birthday cake, the first steps, the trip to the coast. Share them with the people who love them, and nobody else.
 
-Start an album for your family, send the invite link, and choose who gets in. Photos go straight from your phone to the phones of the people in your album, and only to them. Nobody else can see them, including us.
+Justus is private photo sharing for family and friends. Make an album, invite the people you want, and your photos go straight to their phones.
 
-Most photo apps upload your pictures to a company's servers, and everyone else downloads them from there. Justus works peer to peer, with no server in the middle.
+Sharing is simple
+1. Make an album and add photos from your gallery, or take new ones with the camera.
+2. Send the invite link or QR code to your daughter, your sister or your grandparents. They install Justus and ask to join.
+3. You say yes. Everyone in the album sees all of its photos, including the older ones.
 
-ALBUMS FOR THE PEOPLE YOU CHOOSE
-• Start an album and invite friends or family.
-• You approve everyone who asks to join, and you can remove members.
-• Everyone in the album sees all of its photos, including older ones.
-• Add photos from your gallery or take them with the camera.
+You stay in charge
+• The album's Admin lets people in: the person who made the album, or whoever they hand it to.
+• You can remove someone whenever you like.
+• There is no account to make, for you or for them.
 
-PRIVACY YOU CAN SEE
-• No account, no sign-up, no cloud storage.
-• Photos are stored on the phones in the album, nowhere else.
-• Connections between phones are encrypted.
-• The People tab shows who is connected right now and when everyone else was last seen.
-• No ads, no tracking, no analytics.
+Your photos stay yours
+• Photos travel directly between phones over encrypted connections. No server receives them.
+• Photos stay on the phones in your album, not in a cloud.
+• Justus holds only the photos you add, not your whole gallery.
+• No tracking and no analytics.
 
-GOOD TO KNOW
-• Photos travel while both phones have Justus open and can reach each other. If a friend's phone is off, their new photos show up the next time you are both online.
-• Two phones on mobile data sometimes can't find each other. Switching one of them to WiFi usually helps.
-• Your photos live on your devices, so a photo is safe as long as at least one phone in the album has synced it.
-
-Justus is for sharing with friends and family. It holds only the photos you deliberately add, not your whole library.
+Good to know
+• Photos arrive while both phones have Justus open and online. If a phone is off, its new photos come through the next time you are both online.
+• A photo is safe as long as at least one phone in the album still has it.
+• If two phones on mobile data can't find each other, switching one of them to Wi-Fi usually helps.

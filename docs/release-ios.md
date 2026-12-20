@@ -148,6 +148,13 @@ only 6.9-inch iPhone screenshots (1320×2868) and scales them down for smaller p
    The lane checks there are exactly the five PNGs at 1320×2868; otherwise it
    uploads the text and leaves the screenshots alone.
 
+   The `listing` lane also sets the age rating from
+   `metadata/app_rating_config.json` (user-generated content: yes, the rest no)
+   and manual release. Run the `availability` lane once (workflow input `lane`):
+   Free price and every territory except France and China. It fails if
+   availability was already set differently, so check App Store Connect first.
+   Still manual: App Privacy, copyright, and the review contact (A7).
+
 LIMITATION(#1436): 04_app_lock.png is rendered with an iOS subline (Face ID, Touch ID or passcode) by editing store-listing.json locally; captions don't support per-platform text yet, so a plain re-render brings back the Android wording.
 
 ### A9. Submit
