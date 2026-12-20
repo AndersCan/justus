@@ -12,6 +12,8 @@ SHOTS_DIR = File.expand_path("screenshots/en-US", __dir__)
 SCREENSHOTS = %w[01_share 02_direct 03_you_decide 04_app_lock 05_help].freeze
 # 6.9-inch iPhone, the one size App Store Connect requires; it scales them down for smaller phones.
 SCREENSHOT_SIZE = [1320, 2868].freeze
+# App Store storefronts Justus is not offered in (France: encryption paperwork; mainland China: owner's choice).
+NOT_SOLD_IN = %w[FRA CHN].freeze
 
 # nil when dir holds exactly the expected PNGs at the 6.9-inch size, else the reason.
 def screenshot_problem(dir)
@@ -98,8 +100,25 @@ platform :ios do
       skip_screenshots: !problem.nil?,
       overwrite_screenshots: true,
       submit_for_review: false,
+      automatic_release: false,
       run_precheck_before_submit: false,
+      app_rating_config_path: File.expand_path("metadata/app_rating_config.json", __dir__),
       force: true # no HTML preview to confirm in CI
+    )
+  end
+
+  desc "Set Free pricing and availability in every territory except NOT_SOLD_IN. Run once: it fails if availability was set differently"
+  lane :availability do
+    territories = Spaceship::ConnectAPI::Territory.all.map(&:id).sort - NOT_SOLD_IN
+    upload_to_app_store(
+      api_key: api_key,
+      skip_binary_upload: true,
+      skip_metadata: true,
+      skip_screenshots: true,
+      price_tier: 0,
+      initial_availability_territories: territories,
+      submit_for_review: false,
+      force: true
     )
   end
 end
