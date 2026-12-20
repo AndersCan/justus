@@ -60,6 +60,30 @@ describe("logs-plugin", () => {
     expect(entries).toHaveLength(1);
   });
 
+  test("view keeps the response within the framed header limit, newest first", async () => {
+    const collector = createLogCollector({ now: () => 1_000, maxEntries: 1000 });
+    const long = "x".repeat(300);
+    for (let i = 0; i < 500; i++) collector.append({ source: "web", message: `${i} ${long}` });
+    const plugin = createLogsPlugin({ collector });
+    const [error, response] = await invoke(plugin, "logs.view", { tail: 500 });
+    expect(error).toBeNull();
+    expect(Buffer.byteLength(JSON.stringify(response), "utf8")).toBeLessThanOrEqual(65535);
+    const seqs = (response as { entries: { seq: number }[] }).entries.map((entry) => entry.seq);
+    expect(seqs.length).toBeGreaterThan(0);
+    expect(seqs.at(-1)).toBe(500);
+    expect(seqs).toEqual(
+      Array.from({ length: seqs.length }, (_, index) => 500 - seqs.length + 1 + index),
+    );
+  });
+
+  test("view caps tail at the max entry count", async () => {
+    const collector = createLogCollector({ now: () => 1_000, maxEntries: 1000 });
+    for (let i = 0; i < 600; i++) collector.append({ source: "web", message: "ok" });
+    const plugin = createLogsPlugin({ collector });
+    const [, response] = await invoke(plugin, "logs.view", { tail: 1000 });
+    expect((response as { entries: unknown[] }).entries).toHaveLength(500);
+  });
+
   test("clear empties the ring buffer and reports the count", async () => {
     const collector = makeCollector();
     const plugin = createLogsPlugin({ collector });
