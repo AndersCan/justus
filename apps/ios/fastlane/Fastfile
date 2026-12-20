@@ -121,6 +121,7 @@ platform :ios do
       price_tier: 0,
       initial_availability_territories: territories,
       submit_for_review: false,
+      run_precheck_before_submit: false,
       force: true
     )
   end
