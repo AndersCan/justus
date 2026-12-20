@@ -4,7 +4,8 @@ How a Justus iOS build gets from `main` to the App Store. The work is split
 three ways:
 
 - **GitHub Actions** (`.github/workflows/release-ios.yml`) runs fastlane on a
-  `v*` tag (once `APP_STORE_RELEASES` is on) or by hand.
+  `v*` tag (once `APP_STORE_RELEASES` is on) or by hand. Its iOS jobs run on the
+  `xcode-27` runner, so builds use Xcode 27 and the iOS 27 SDK.
 - **[fastlane](https://docs.fastlane.tools)** (`apps/ios/fastlane/Fastfile`)
   archives and signs the app, uploads it to TestFlight, and uploads the listing.
 - **App Store Connect** holds the app record, the privacy and age-rating forms,
