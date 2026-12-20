@@ -159,7 +159,8 @@ describe("backend -> web contract, from real backend output", () => {
       "the Viewer's ask on the Admin",
     );
     expect(viewerAsk.requests[0].link.endsAt).toBe(linkEnd);
-    // The Admin's album list while the link ask is pending: its ask carries linkEnd.
+    // The Viewer's album list while the link ask is pending: its own ask carries linkEnd.
+    await w("photos.folders");
     await a("photos.folders");
     await a("photos.respond", {
       folderId: folder.id,
