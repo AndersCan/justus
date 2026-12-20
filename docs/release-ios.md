@@ -148,6 +148,8 @@ only 6.9-inch iPhone screenshots (1320×2868) and scales them down for smaller p
    The lane checks there are exactly the five PNGs at 1320×2868; otherwise it
    uploads the text and leaves the screenshots alone.
 
+LIMITATION(#1436): 04_app_lock.png is rendered with an iOS subline (Face ID, Touch ID or passcode) by editing store-listing.json locally; captions don't support per-platform text yet, so a plain re-render brings back the Android wording.
+
 ### A9. Submit
 
 The review notes (`apps/ios/fastlane/metadata/review_information/notes.txt`) cover guideline 1.2: terms, Report, Block and support.
