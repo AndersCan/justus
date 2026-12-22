@@ -1,4 +1,5 @@
 import { prefs } from "../machines/prefs-machine";
+import { keepOnPhone } from "./device-prefs";
 
 const STORAGE_KEY = "justus:profile-picture";
 const SIZE = 192;
@@ -19,6 +20,7 @@ export function writeProfilePicture(dataUrl: string): boolean {
     if (typeof localStorage === "undefined") return false;
     if (dataUrl) localStorage.setItem(STORAGE_KEY, dataUrl);
     else localStorage.removeItem(STORAGE_KEY);
+    keepOnPhone({ key: "profile-picture", value: dataUrl });
     return true;
   } catch {
     return false;

@@ -19,6 +19,8 @@ import { createBlocksPlugin } from "./blocks-plugin";
 import { createBlocksStore } from "./blocks-store";
 import { createFriendsPlugin } from "./friends-plugin";
 import { createFriendsStore } from "./friends-store";
+import { createDevicePrefsPlugin } from "./device-prefs/plugin";
+import { createDevicePrefsStore } from "./device-prefs/store";
 import { createSeenPlugin } from "./seen-plugin";
 import { createSeenStore } from "./seen-store";
 import { createDevInbox } from "./dev-inbox";
@@ -165,6 +167,14 @@ runtime.pluginRegistry.register(
 runtime.pluginRegistry.register(
   createSeenPlugin({
     store: createSeenStore({ dir: storageDir, files: bareFiles.fs, paths: bareFiles.path }),
+  }),
+);
+
+// Per-device choices: terms agreed, theme, sort and the like. In `storageDir`
+// because the phones get a new port, so an empty localStorage, on every launch.
+runtime.pluginRegistry.register(
+  createDevicePrefsPlugin({
+    store: createDevicePrefsStore({ dir: storageDir, files: bareFiles.fs, paths: bareFiles.path }),
   }),
 );
 

@@ -22,6 +22,7 @@ import { join } from "../machines/sharing/join-request";
 import { isLockStatus } from "./app-lock";
 import { toast } from "./toast";
 import { errorBanner } from "./error-banner";
+import { keepOnPhone } from "../utils/device-prefs";
 import { friendlyError } from "../utils/friendly-error";
 import { INTRO_CARDS, INTRO_CARD_COUNT } from "./intro-cards";
 import { wordmark } from "./wordmark";
@@ -44,6 +45,7 @@ export function markWelcomeSeen(): void {
   try {
     if (typeof localStorage === "undefined") return;
     localStorage.setItem(SEEN_KEY, "1");
+    keepOnPhone({ key: "welcome-seen", value: "1" });
   } catch {
     // storage unavailable (private mode / non-browser) — ignore
   }

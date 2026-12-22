@@ -17,3 +17,17 @@ test("a fresh phone reads the terms and passes them with Agree", async ({ page }
   );
   expect(await page.evaluate(() => localStorage.getItem("justus:terms-accepted"))).toBe("1");
 });
+
+test("the terms do not come back when the app starts again on a new port", async ({ page }) => {
+  await page.goto("/");
+  const terms = page.getByRole("heading", { name: copyText("terms.before_you_start") });
+  await page.getByRole("button", { name: copyText("terms.agree") }).click();
+  await expect(terms).toHaveCount(0);
+
+  // A new port is a new origin, with an empty localStorage; both phone apps open /index.html.
+  await page.evaluate(() => localStorage.clear());
+  await page.goto("/index.html");
+  await expect(page.locator("[data-app-shell]")).toBeVisible();
+  await expect(terms).toHaveCount(0);
+  expect(await page.evaluate(() => localStorage.getItem("justus:terms-accepted"))).toBe("1");
+});

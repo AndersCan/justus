@@ -10,8 +10,10 @@ import {
   friendEvents,
   blockEvents,
   seenEvents,
+  prefsEvents,
   sharedInEvents,
   type SeenRecord,
+  type DevicePrefChange,
   justusLockEvents,
   justusShareEvents,
   justusMediaEvents,
@@ -209,5 +211,9 @@ export const gateway = {
   seen: {
     read: () => invoke(seenEvents.read()),
     write: (seen: SeenRecord) => invoke(seenEvents.write(seen)),
+  },
+  prefs: {
+    read: () => invoke(prefsEvents.read()),
+    write: (change: DevicePrefChange) => invoke(prefsEvents.write(change)),
   },
 };

@@ -1,3 +1,5 @@
+import { keepOnPhone } from "./device-prefs";
+
 export type Theme = "system" | "light" | "dark";
 
 const STORAGE_KEY = "justus:theme";
@@ -20,8 +22,14 @@ export function writeTheme(theme: Theme): void {
       else localStorage.setItem(STORAGE_KEY, theme);
     }
   } catch {
-    // storage unavailable — the choice just won't persist
+    // storage unavailable — the phone's file below still has the choice
   }
+  keepOnPhone({ key: "theme", value: theme });
+  applyTheme(theme);
+}
+
+/** Shows the theme on <html data-theme> without saving it. */
+export function applyTheme(theme: Theme): void {
   if (typeof document === "undefined") return;
   if (theme === "system") delete document.documentElement.dataset.theme;
   else document.documentElement.dataset.theme = theme;
