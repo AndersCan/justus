@@ -3,12 +3,16 @@ package io.justus.app.video
 import android.net.Uri
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.provider.OpenableColumns
 import android.util.Log
 import android.view.WindowManager
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
+import androidx.lifecycle.DefaultLifecycleObserver
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleOwner
 import org.json.JSONArray
 import org.json.JSONObject
 import to.holepunch.bare.android.HostPluginRegistry
@@ -39,6 +43,24 @@ class VideoHost(
     private var jobId: String? = null
     private var jobReply: VideoReply? = null
 
+    /**
+     * The job was stopped by the system while the app was away. The caller
+     * retries at once, which only helps in front, so the answer waits for that.
+     */
+    private var interruptHeld = false
+    private var leftFrontDuringJob = false
+    private var frontAt = 0L
+    private val frontWatcher = object : DefaultLifecycleObserver {
+        override fun onStart(owner: LifecycleOwner) {
+            frontAt = SystemClock.elapsedRealtime()
+            answerHeld(VideoError.INTERRUPTED)
+        }
+
+        override fun onStop(owner: LifecycleOwner) {
+            leftFrontDuringJob = jobId != null
+        }
+    }
+
     // Read on the worker while copying, so it is volatile.
     @Volatile
     private var closed = false
@@ -50,6 +72,7 @@ class VideoHost(
     init {
         // Leftovers from an earlier run go before anything new is staged.
         worker.execute { files.clear() }
+        activity.lifecycle.addObserver(frontWatcher)
     }
 
     fun register(registry: HostPluginRegistry) {
@@ -67,14 +90,13 @@ class VideoHost(
         }
     }
 
-    /** Answers the open pick and any running job as interrupted; no callback after this. */
+    /** Stops everything. Nobody is left to answer: the page and the worklet end with the activity. */
     fun close() {
         if (closed) return
         closed = true
-        pickReply?.let { reply ->
-            pickReply = null
-            reply(ok(JSONObject().put("error", VideoError.INTERRUPTED.code)))
-        }
+        pickReply = null
+        jobReply = null
+        activity.lifecycle.removeObserver(frontWatcher)
         shrink.close()
         worker.shutdown()
     }
@@ -161,9 +183,10 @@ class VideoHost(
         val source = sources[id] ?: return reply(fail(VideoError.UNREADABLE))
         val staged = files.find(id) ?: return reply(fail(VideoError.UNREADABLE))
         val request = args?.let { ShrinkRequest.from(it) } ?: return reply(fail(VideoError.FAILED))
-        if (shrink.running) return reply(fail(VideoError.BUSY))
+        if (shrink.running || interruptHeld) return reply(fail(VideoError.BUSY))
         jobId = id
         jobReply = reply
+        leftFrontDuringJob = false
         activity.window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         shrink.start(
             staged,
@@ -183,6 +206,12 @@ class VideoHost(
 
     private fun onShrinkDone(outcome: ShrinkOutcome) {
         activity.window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        if (outcome is ShrinkOutcome.Failed && stoppedBySystem(outcome)) {
+            Log.w(TAG, "shrink interrupted: ${outcome.detail.orEmpty()}")
+            interruptHeld = true
+            if (inFront()) answerHeld(VideoError.INTERRUPTED)
+            return
+        }
         val reply = jobReply
         jobReply = null
         jobId = null
@@ -195,15 +224,40 @@ class VideoHost(
         }
     }
 
+    private fun inFront() = activity.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
+
+    /** A codec error in the background, or right after coming back from it, is Android's doing. */
+    private fun stoppedBySystem(outcome: ShrinkOutcome.Failed): Boolean =
+        interruptedBySystem(
+            systemMayHaveStopped = outcome.systemMayHaveStopped,
+            inFront = inFront(),
+            leftFrontDuringJob = leftFrontDuringJob,
+            msSinceFront = SystemClock.elapsedRealtime() - frontAt,
+        )
+
+    private fun answerHeld(error: VideoError) {
+        if (!interruptHeld) return
+        interruptHeld = false
+        val reply = jobReply
+        jobReply = null
+        jobId = null
+        reply?.invoke(fail(error))
+    }
+
+    private fun stopJob(id: String?) {
+        if (id == null || id != jobId) return
+        if (interruptHeld) answerHeld(VideoError.CANCELLED) else shrink.cancel(VideoError.CANCELLED)
+    }
+
     private fun cancelJob(id: String?, reply: VideoReply) {
         if (closed) return
-        if (id != null && id == jobId) shrink.cancel(VideoError.CANCELLED)
+        stopJob(id)
         reply(ok(JSONObject()))
     }
 
     private fun releaseSource(id: String?, reply: VideoReply) {
         if (closed) return
-        if (id != null && id == jobId) shrink.cancel(VideoError.CANCELLED)
+        stopJob(id)
         if (id != null) sources.remove(id)
         // find() accepts only ids this app created, so an id can never name another path.
         if (id != null && files.find(id) != null) worker.execute { files.release(id) }
@@ -232,3 +286,16 @@ class VideoHost(
         private val PROJECTION = arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE)
     }
 }
+
+/** A codec error counts as an interruption only when Android may have stopped the codecs in the background. */
+internal fun interruptedBySystem(
+    systemMayHaveStopped: Boolean,
+    inFront: Boolean,
+    leftFrontDuringJob: Boolean,
+    msSinceFront: Long,
+): Boolean {
+    if (!systemMayHaveStopped) return false
+    return !inFront || (leftFrontDuringJob && msSinceFront < BACK_IN_FRONT_MS)
+}
+
+private const val BACK_IN_FRONT_MS = 5_000L

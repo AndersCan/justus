@@ -55,5 +55,10 @@ data class ShrinkResult(
 
 sealed interface ShrinkOutcome {
     data class Done(val result: ShrinkResult) : ShrinkOutcome
-    data class Failed(val error: VideoError, val detail: String?) : ShrinkOutcome
+    data class Failed(
+        val error: VideoError,
+        val detail: String?,
+        /** The system may have caused this by taking the codecs or the screen away. */
+        val systemMayHaveStopped: Boolean = false,
+    ) : ShrinkOutcome
 }

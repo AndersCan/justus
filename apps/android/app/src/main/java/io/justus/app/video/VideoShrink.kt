@@ -12,6 +12,7 @@ import androidx.annotation.OptIn
 import androidx.media3.common.Effect
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Metadata
+import androidx.media3.common.C
 import androidx.media3.common.MimeTypes
 import androidx.media3.common.audio.AudioProcessor
 import androidx.media3.common.audio.ChannelMixingAudioProcessor
@@ -58,6 +59,8 @@ class VideoShrink(private val context: Context) {
         var transformer: Transformer? = null
         var poll: Runnable? = null
         var lastPercent = 0
+        var lastBytes = 0L
+        var idlePolls = 0
         var finished = false
     }
 
@@ -145,6 +148,7 @@ class VideoShrink(private val context: Context) {
             .setAudioMimeType(MimeTypes.AUDIO_AAC)
             .setEncoderFactory(encoderFactory)
             .setMuxerFactory(muxerFactory())
+            .setMaxDelayBetweenMuxerSamplesMs(C.TIME_UNSET) // see [stalled]
             .addListener(listener(job))
             .build()
     }
@@ -152,6 +156,7 @@ class VideoShrink(private val context: Context) {
     private fun remuxTransformer(job: Job): Transformer =
         Transformer.Builder(context)
             .setMuxerFactory(muxerFactory())
+            .setMaxDelayBetweenMuxerSamplesMs(C.TIME_UNSET) // see [stalled]
             .addListener(listener(job))
             .build()
 
@@ -210,7 +215,8 @@ class VideoShrink(private val context: Context) {
                 isNoSpace(exportException),
             )
             val cause = exportException.cause?.javaClass?.simpleName ?: "none"
-            finish(job, ShrinkOutcome.Failed(error, "${exportException.errorCodeName} $cause"))
+            val detail = "${exportException.errorCodeName} $cause"
+            finish(job, ShrinkOutcome.Failed(error, detail, systemMayStop(exportException.errorCode)))
         }
     }
 
@@ -267,7 +273,22 @@ class VideoShrink(private val context: Context) {
             job.lastPercent = percent
             job.onProgress(percent)
         }
+        if (stalled(job)) {
+            runCatching { transformer.cancel() }
+            return finish(job, ShrinkOutcome.Failed(VideoError.FAILED, "stalled"))
+        }
         job.poll?.let { main.postDelayed(it, POLL_MS) }
+    }
+
+    /**
+     * Media3's own watchdog uses the clock, so it would end a job that Android
+     * only froze for a while. Counting polls ignores the time spent frozen.
+     */
+    private fun stalled(job: Job): Boolean {
+        val bytes = job.output.length()
+        job.idlePolls = if (bytes == job.lastBytes) job.idlePolls + 1 else 0
+        job.lastBytes = bytes
+        return job.idlePolls >= STALL_POLLS
     }
 
     private fun finish(job: Job, outcome: ShrinkOutcome) {
@@ -281,6 +302,9 @@ class VideoShrink(private val context: Context) {
 
     private companion object {
         const val POLL_MS = 250L
+
+        /** Two minutes without a byte written. */
+        const val STALL_POLLS = 480
     }
 }
 
@@ -305,6 +329,9 @@ internal fun errorForCode(code: Int, hdr: Boolean, noSpace: Boolean): VideoError
     code in 4000..4999 -> VideoError.CANNOT_ENCODE
     else -> VideoError.FAILED
 }
+
+/** Codec and frame errors: what a job gets when Android takes its codecs away in the background. */
+internal fun systemMayStop(code: Int): Boolean = code in setOf(3001, 3002, 4001, 4002, 5001, 7001)
 
 private fun isNoSpace(error: Throwable?): Boolean {
     var t = error

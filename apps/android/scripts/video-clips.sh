@@ -66,6 +66,7 @@ ff -f lavfi -i "testsrc2=size=640x360:rate=30:duration=2" \
    -metadata location="+59.9139+10.7522/" \
    -metadata model="Justus Test Model" \
    -metadata title="Tagged test clip" \
+   -movflags use_metadata_tags -metadata com.apple.quicktime.model=TestPhone-7 \
    tagged.mp4
 rm -f .tagged.srt
 
