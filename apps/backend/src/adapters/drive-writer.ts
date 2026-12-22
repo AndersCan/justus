@@ -9,9 +9,14 @@ import {
 } from "./open-writes";
 
 // Hyperdrive cuts a file into blocks of this size; only the last block is shorter.
-const BLOCK_BYTES = 65536;
+export const BLOCK_BYTES = 65536;
 
-type WriteFile = { path: string; metadata?: Record<string, unknown> };
+type WriteFile = {
+  path: string;
+  metadata?: Record<string, unknown>;
+  /** Told how many bytes an abort or a failure deleted. */
+  onDropped?: (bytes: number) => void;
+};
 type Listener = (value?: unknown) => void;
 type WaitOptions = { stream: BlockStream; event: string };
 
@@ -149,8 +154,9 @@ export function openDriveWriter(raw: DriveHandle, file: WriteFile): DriveWriter 
     stream.destroy();
     let left = own;
     try {
-      if (own) await clearUnnamed(raw, { runs: [own] });
+      const cleared = own ? await clearUnnamed(raw, { runs: [own] }) : 0;
       left = undefined;
+      if (cleared > 0) file.onDropped?.(cleared * BLOCK_BYTES);
     } finally {
       await forgetWriter({ core, left });
     }

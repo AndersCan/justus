@@ -1,8 +1,9 @@
 import { Either } from "@mantaq/utils";
 import { short, type P2pLog } from "../p2p-log";
 import { copyFile } from "../drive-copy";
-import { fetchFile, hasFile, openRange } from "./drive-range";
-import { openDriveWriter, sweepOpenWrite } from "./drive-writer";
+import { fetchFile, hasFile, localBytes, openRange } from "./drive-range";
+import { BLOCK_BYTES, openDriveWriter, sweepOpenWrite } from "./drive-writer";
+import { createIdleCompactor } from "./idle-compactor";
 import type {
   ByteRange,
   Drive,
@@ -140,10 +141,19 @@ interface ReadBudget {
   started: number;
 }
 
-function wrap(
-  raw: any,
-  wrapOpts: { readOnly?: boolean } = {},
-): { drive: Drive; closeReads(): Promise<void> } {
+/** Deleting bytes only marks them: the disk is given back when the store is compacted. A deleted video is worth one, a few photos are not. */
+const COMPACT_MIN_BYTES = 64 * 1024 * 1024;
+const COMPACT_IDLE_MS = 30_000;
+
+interface WrapOptions {
+  readOnly?: boolean;
+  /** Told how many bytes of files were deleted from this device. */
+  onCleared?: (bytes: number) => void;
+  /** Told when files are read or written. */
+  onUsed?: () => void;
+}
+
+function wrap(raw: any, wrapOpts: WrapOptions = {}): { drive: Drive; closeReads(): Promise<void> } {
   const readOnly = wrapOpts.readOnly === true;
   /** The live download of the file index that `keepOnly` runs, and the block it starts from. */
   let liveIndex: { from: number; range: { destroy(): void } } | undefined;
@@ -153,6 +163,7 @@ function wrap(
   let clearing: Promise<unknown> | undefined;
   async function whileReading<T>(read: () => Promise<T>): Promise<T> {
     while (clearing) await clearing;
+    wrapOpts.onUsed?.();
     const running = read();
     const tracked = running.then(
       () => {},
@@ -351,6 +362,7 @@ function wrap(
       whileReading(async () => (await (await readFrom()).get(path)) ?? undefined),
     async put(path, bytes, opts) {
       if (readOnly) readOnlyCopy();
+      wrapOpts.onUsed?.();
       await raw.put(path, Buffer.from(bytes), opts?.metadata ? { metadata: opts.metadata } : {});
     },
     async has(path) {
@@ -361,7 +373,12 @@ function wrap(
     readRange: readRangeNow,
     writeStream(path, opts) {
       if (readOnly) readOnlyCopy();
-      return openDriveWriter(raw, { path, metadata: opts?.metadata });
+      wrapOpts.onUsed?.();
+      return openDriveWriter(raw, {
+        path,
+        metadata: opts?.metadata,
+        onDropped: wrapOpts.onCleared,
+      });
     },
     copyTo: (path, to, opts) => copyFile({ from: drive, to, path, timeoutMs: opts.timeoutMs }),
     async del(path) {
@@ -370,7 +387,10 @@ function wrap(
     },
     async clear(path) {
       if (readOnly) readOnlyCopy();
+      const wasHere = await hasFile(raw, path);
+      const node = wasHere ? await raw.entry(path) : undefined;
       await raw.clear(path);
+      wrapOpts.onCleared?.(node?.value?.blob?.byteLength ?? 0);
     },
     async keepOnly(path): Promise<OpenResult<{ olderVersionsCleared: boolean }>> {
       if (readOnly) readOnlyCopy();
@@ -405,11 +425,17 @@ function wrap(
           try {
             if (!(await readsDone(timeoutMs))) throw new Error("reads are under way");
             let at = 0;
+            let cleared = 0;
+            const clearGap = async (to: number) => {
+              cleared += await localBytes(blobs.core, { from: at, to });
+              await blobs.core.clear(at, to);
+            };
             for (const [from, to] of ranges) {
-              if (from > at) await blobs.core.clear(at, Math.min(from, end));
+              if (from > at) await clearGap(Math.min(from, end));
               at = Math.max(at, to);
             }
-            if (at < end) await blobs.core.clear(at, end);
+            if (at < end) await clearGap(end);
+            wrapOpts.onCleared?.(cleared);
           } finally {
             clearing = undefined;
             release();
@@ -474,6 +500,15 @@ function wrap(
 
 export function createHyperDriveStore(dir: string, log: P2pLog = () => {}): HyperDriveStore {
   const corestore = new Corestore(dir);
+  const compactor = createIdleCompactor({
+    compact: () => corestore.storage.compact(),
+    minBytes: COMPACT_MIN_BYTES,
+    idleMs: COMPACT_IDLE_MS,
+    onDone: ({ ms, clearedBytes, error }) => {
+      if (error) log("error", { where: "store.compact", err: errText(error) });
+      else log("store.compacted", { ms, clearedBytes });
+    },
+  });
   /** The one cache: every open, own or remote, goes through the drive's key. A second Hyperdrive on a held core waits forever. */
   const byKey = new Map<string, Promise<Entry>>();
 
@@ -574,7 +609,10 @@ export function createHyperDriveStore(dir: string, log: P2pLog = () => {}): Hype
   }
 
   function track(raw: any, options: TrackOptions): Entry {
-    const { drive, closeReads } = wrap(raw);
+    const { drive, closeReads } = wrap(raw, {
+      onCleared: (bytes) => compactor.cleared(bytes),
+      onUsed: () => compactor.used(),
+    });
     return { raw, drive, refs: 0, albumKey: options.albumKey, closeReads };
   }
 
@@ -636,9 +674,12 @@ export function createHyperDriveStore(dir: string, log: P2pLog = () => {}): Hype
           encryptionKey: options?.albumKey,
         });
         await raw.ready();
-        await sweepOpenWrite(raw).catch((e: unknown) => {
-          log("error", { where: "drive.sweep", drive: short(toHex(raw.key)), err: errText(e) });
-        });
+        await sweepOpenWrite(raw).then(
+          (blocks) => compactor.cleared(blocks * BLOCK_BYTES),
+          (e: unknown) => {
+            log("error", { where: "drive.sweep", drive: short(toHex(raw.key)), err: errText(e) });
+          },
+        );
         return track(raw, { albumKey });
       }
     },
@@ -737,7 +778,9 @@ export function createHyperDriveStore(dir: string, log: P2pLog = () => {}): Hype
       if (entry) {
         byKey.delete(key);
         entry.refs = 0;
+        const bytes = entry.raw.blobs?.core.byteLength ?? 0;
         await entry.raw.purge();
+        compactor.cleared(bytes);
         return;
       }
       const raw = new Hyperdrive(corestore.session(), Buffer.from(key, "hex"));
@@ -753,6 +796,7 @@ export function createHyperDriveStore(dir: string, log: P2pLog = () => {}): Hype
         Array.from(byKey.values(), (p) => p.catch(() => undefined)),
       );
       for (const entry of entries) if (entry) await closeEntry(entry);
+      await compactor.close();
       await corestore.close();
     },
   };

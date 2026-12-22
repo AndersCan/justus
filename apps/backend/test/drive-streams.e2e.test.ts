@@ -5,7 +5,8 @@ import { join } from "node:path";
 import { Transform } from "node:stream";
 import Corestore from "corestore";
 import Hyperdrive from "hyperdrive";
-import { afterEach, describe, expect, it } from "vite-plus/test";
+import { afterEach, describe, expect, it, vi } from "vite-plus/test";
+import { createHyperDriveStore } from "../src/adapters/hyper-drive-store.ts";
 import { fetchFile, hasFile, openRange } from "../src/adapters/drive-range.ts";
 import { openDriveWriter, sweepOpenWrite } from "../src/adapters/drive-writer.ts";
 
@@ -297,5 +298,39 @@ describe("drive range streams", () => {
     const t0 = Date.now();
     expect(await fetchFile(copy, "/slow.bin", { timeoutMs: 300 })).toBe("here");
     expect(Date.now() - t0).toBeGreaterThan(300);
+  });
+});
+
+describe("giving disk space back", () => {
+  it("compacts once, after a large clear and a quiet while", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    const events: { event: string; clearedBytes?: unknown }[] = [];
+    const store = createHyperDriveStore(
+      tmp(),
+      (event: string, fields?: Record<string, unknown>) => {
+        events.push({ event, clearedBytes: fields?.clearedBytes });
+      },
+    );
+    const compactions = () => events.filter((e) => e.event === "store.compacted");
+    try {
+      const drive = await store.openOwn("folder/a");
+      await drive.put("/photos/small.jpg", randomBytes(MB));
+      await drive.clear("/photos/small.jpg");
+      vi.advanceTimersByTime(60_000);
+      const writer = drive.writeStream("/photos/clip.mp4");
+      for (let i = 0; i < 70; i++) await writer.write(randomBytes(MB));
+      await writer.end();
+      await drive.clear("/photos/clip.mp4");
+      await drive.clear("/photos/clip.mp4");
+      vi.advanceTimersByTime(29_000);
+      expect(compactions()).toEqual([]);
+      vi.advanceTimersByTime(2_000);
+      vi.useRealTimers();
+      while (compactions().length === 0) await sleep(10);
+      expect(compactions()).toEqual([{ event: "store.compacted", clearedBytes: 71 * MB }]);
+    } finally {
+      vi.useRealTimers();
+      await store.close();
+    }
   });
 });
