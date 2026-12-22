@@ -55,8 +55,7 @@ class ClipBench {
     /** Default encode request: short side 720 (or less when the source is smaller), 2.5 Mbit video, 128 kbit audio, 30 fps, 2 s keyframes. */
     fun request(
         source: VideoSource,
-        videoBitrate: Int = 2_500_000,
-        audioBitrate: Int = 128_000,
+        audioBitrate: Int = 96_000,
         fps: Int = 30,
         keyframeSeconds: Float = 2f,
         shortSide: Int = 720,
@@ -66,6 +65,8 @@ class ClipBench {
         val short = min(shortSide, min(w, h))
         val long = (short.toDouble() * max(w, h) / min(w, h) / 2).roundToInt() * 2
         val (outW, outH) = if (w >= h) long to short else short to long
+        // The app's own rule: the full rate at 1280x720, a proportional share below.
+        val videoBitrate = (2_500_000L * outW * outH / (1280 * 720)).toInt()
         return ShrinkRequest(false, outW, outH, videoBitrate, audioBitrate, fps, keyframeSeconds)
     }
 
