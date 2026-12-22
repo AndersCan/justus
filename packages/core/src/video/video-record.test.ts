@@ -1,7 +1,13 @@
 import { describe, expect, it } from "vite-plus/test";
 import { canPlayRecord, parseVideoRecord, VIDEO_CODEC, type VideoRecord } from "./video-record";
 
-const good: VideoRecord = { codec: "h264", durationMs: 1000, width: 640, height: 480, quality: "default" };
+const good: VideoRecord = {
+  codec: "h264",
+  durationMs: 1000,
+  width: 640,
+  height: 480,
+  quality: "default",
+};
 
 function withOverrides(overrides: object): ReturnType<typeof parseVideoRecord> {
   return parseVideoRecord({ ...good, ...overrides });
