@@ -122,11 +122,11 @@ describe("a handed Admin who removes someone", () => {
       timeoutMs: 2_000,
       albumKey: albumKeyFor(s.ben.deps, { driveKey: s.adaKey }),
     });
-    const real = adaDrive!.download.bind(adaDrive);
-    adaDrive!.download = async () => "timedOut";
+    const real = adaDrive!.copyTo.bind(adaDrive);
+    adaDrive!.copyTo = async () => "timedOut";
     expect((await s.ben.store.removeMember(s.benFolder, s.cyKey))[0]).toBeNull();
     await sleep(1500);
-    adaDrive!.download = real;
+    adaDrive!.copyTo = real;
     expect(logs.find((e) => e.event === "move.start")?.fields.kept).toBe(1);
     const got: string[] = [];
     for await (const e of adaDrive!.list("/photos", { wait: false })) {

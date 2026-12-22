@@ -896,7 +896,7 @@ function withoutHeld(
   return Object.keys(left).length > 0 ? left : undefined;
 }
 
-/** How long the next Admin waits for each photo or preview of the leaving Admin before it stops and tries on the next message. */
+/** How long the next Admin waits with nothing new of a photo or preview of the leaving Admin arriving before it stops and tries on the next message. */
 const HANDOVER_PHOTO_MS = 30_000;
 /** How long one fetch of a drive's file index may take. */
 const INDEX_FETCH_MS = 30_000;
@@ -7012,6 +7012,51 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     }
   }
 
+  /** New Admin: brings every photo the handover needs onto this phone. Undefined when one stopped arriving; what came stays, so the next message carries on from there. */
+  async function fetchForHandover(
+    rt: FolderRuntime,
+    message: Extract<FriendMessage, { kind: "handover" }>,
+  ): Promise<{ digest: string; photoIds: ReadonlySet<string> } | undefined> {
+    const [holdErr, held] = await holdPhotos(rt.folderDrive, {
+      hash: hashText,
+      timeoutMs: HANDOVER_PHOTO_MS,
+    });
+    if (holdErr) return undefined;
+    const fetched = new Set(held.photoIds);
+    // The leaving Admin's phone may be the last to hold earlier Admins' photos: take them too.
+    const listed = await readRegistryIn(rt.folderDrive);
+    const pastAdmins = pastAdminKeys(rt.record);
+    for (const e of parseEarlier(await readText(rt.folderDrive, DRIVE_PATH_EARLIER))) {
+      if (e.keptVersion !== undefined) continue;
+      if (successorOf(rt, listed.members, e) && !pastAdmins.includes(e.key)) continue;
+      if (!holdsEarlierKey(rt.record, e.keyId)) continue;
+      const past =
+        rt.memberDrives.get(e.key) ??
+        (await openDriveWithTopic(e.key, {
+          server: false,
+          albumKey: albumKeyOf(rt.record, { keyId: e.keyId, earlier: true }),
+        }));
+      const wanted = message.earlier?.[e.key];
+      // The sender sent versions but none for this drive: it has no version to match, so wait.
+      if (
+        message.earlier !== undefined &&
+        (wanted === undefined ||
+          !(await driveReaches(past, {
+            arrived: () => Promise.resolve(past.version() >= wanted),
+          })))
+      ) {
+        return undefined;
+      }
+      const [pastErr, pastHeld] = await holdPhotos(past, {
+        hash: hashText,
+        timeoutMs: HANDOVER_PHOTO_MS,
+      });
+      if (pastErr) return undefined;
+      if (past.key !== selfKeyOf(rt)) for (const id of pastHeld.photoIds) fetched.add(id);
+    }
+    return { digest: held.digest, photoIds: fetched };
+  }
+
   /** New Admin: the Admin's package arrived. Copies the lists onto this phone's own drive and says so. */
   async function onHandover(
     connId: number,
@@ -7030,52 +7075,16 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     );
     if (!senderIsAdmin(device, sender))
       return log("handover.refused", { from: short(sender), reason: "sender" });
+    const waiting = () =>
+      log("handover.waiting", { folder: short(rt.record.id), from: short(sender) });
+    // Fetched before the album's change lock is taken: it can take minutes, and leaving the album must not wait for it.
+    const here = await oneHandoverFetch(rt.record.id, () => fetchForHandover(rt, message));
+    if (!here) return waiting();
     await oneChangePerAlbum(rt.record.id, async () => {
       if (rt.record.role !== "member") return;
-      if (!(await listsReach(rt.folderDrive, message.digest))) {
-        return log("handover.waiting", { folder: short(rt.record.id), from: short(sender) });
-      }
-      const [holdErr, held] = await holdPhotos(rt.folderDrive, {
-        hash: hashText,
-        timeoutMs: HANDOVER_PHOTO_MS,
-      });
-      if (holdErr)
-        return log("handover.waiting", { folder: short(rt.record.id), from: short(sender) });
-      const fetched = new Set(held.photoIds);
-      // The leaving Admin's phone may be the last to hold earlier Admins' photos: take them too.
-      const listed = await readRegistryIn(rt.folderDrive);
-      const pastAdmins = pastAdminKeys(rt.record);
-      for (const e of parseEarlier(await readText(rt.folderDrive, DRIVE_PATH_EARLIER))) {
-        if (e.keptVersion !== undefined) continue;
-        if (successorOf(rt, listed.members, e) && !pastAdmins.includes(e.key)) continue;
-        if (!holdsEarlierKey(rt.record, e.keyId)) continue;
-        const past =
-          rt.memberDrives.get(e.key) ??
-          (await openDriveWithTopic(e.key, {
-            server: false,
-            albumKey: albumKeyOf(rt.record, { keyId: e.keyId, earlier: true }),
-          }));
-        const wanted = message.earlier?.[e.key];
-        // The sender sent versions but none for this drive: it has no version to match, so wait.
-        if (
-          message.earlier !== undefined &&
-          (wanted === undefined ||
-            !(await driveReaches(past, {
-              arrived: () => Promise.resolve(past.version() >= wanted),
-            })))
-        ) {
-          return log("handover.waiting", { folder: short(rt.record.id), from: short(sender) });
-        }
-        const [pastErr, pastHeld] = await holdPhotos(past, {
-          hash: hashText,
-          timeoutMs: HANDOVER_PHOTO_MS,
-        });
-        if (pastErr)
-          return log("handover.waiting", { folder: short(rt.record.id), from: short(sender) });
-        if (past.key !== selfKeyOf(rt)) for (const id of pastHeld.photoIds) fetched.add(id);
-      }
+      if (!(await listsReach(rt.folderDrive, message.digest))) return waiting();
       await Promise.all(
-        [...fetched].map((id) =>
+        [...here.photoIds].map((id) =>
           noteHeld(rt, id).catch((e) => log("error", { where: "noteHeld", err: errText(e) })),
         ),
       );
@@ -7096,7 +7105,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
         kind: "handoverReady",
         album: message.album,
         digest: taken.digest,
-        photos: held.digest,
+        photos: here.digest,
       });
       log("handover.ready", { folder: short(rt.record.id) });
     });
@@ -7339,6 +7348,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
 
   /** Accept, Decline and Remove for one album run one at a time, so a move never works from a member list an Accept is changing (or the reverse). Nothing run inside may await store.respond or store.removeMember: that would wait on itself. */
   const oneChangePerAlbum = oneAtATime();
+  const oneHandoverFetch = oneAtATime();
   /** Accept or Decline tapped and waiting for its turn, as folderId:requesterKey. */
   const answering = new Set<string>();
 

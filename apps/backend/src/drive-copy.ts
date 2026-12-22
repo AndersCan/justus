@@ -1,5 +1,8 @@
 import { isTimeout } from "./adapters/drive-range";
-import type { CopyResult, Drive } from "./ports/drive-store";
+import type { CopyResult, Drive, DriveWriter } from "./ports/drive-store";
+
+/** How long a copy between drives waits for a next part of a file before it gives up. */
+export const COPY_STALL_MS = 30_000;
 
 export interface CopyFileOptions {
   from: Pick<Drive, "readRange">;
@@ -14,12 +17,14 @@ export async function copyFile(options: CopyFileOptions): Promise<CopyResult> {
   const { from, to, path, timeoutMs } = options;
   const read = await from.readRange(path, { start: 0, end: Infinity, timeoutMs });
   if (read.kind === "missing" || read.kind === "timedOut") return read.kind;
-  const writer = to.writeStream(path, { metadata: read.metadata });
+  const file = { metadata: read.metadata };
   if (read.kind === "outside") {
-    await writer.end();
+    await to.writeStream(path, file).end();
     return "copied";
   }
+  let writer: DriveWriter | undefined;
   try {
+    writer = to.writeStream(path, file);
     let copied = 0;
     for await (const chunk of read.stream) {
       copied += chunk.byteLength;
@@ -30,7 +35,7 @@ export async function copyFile(options: CopyFileOptions): Promise<CopyResult> {
     return "copied";
   } catch (thrown: unknown) {
     read.stream.destroy();
-    await writer.abort();
+    await writer?.abort();
     if (isTimeout(thrown)) return "timedOut";
     throw thrown;
   }

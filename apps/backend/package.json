@@ -9,7 +9,8 @@
     "build": "node scripts/build.ts",
     "test": "vp test run --exclude \"test/**/*.e2e.test.ts\"",
     "test:e2e-node": "vp test run e2e.test.ts",
-    "test:bare": "node scripts/test-bare.ts"
+    "test:bare": "node scripts/test-bare.ts",
+    "test:memory": "node scripts/test-memory.ts"
   },
   "dependencies": {
     "@ekrooh/bare": "^0.7.0",

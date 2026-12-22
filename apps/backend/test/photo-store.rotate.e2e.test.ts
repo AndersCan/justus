@@ -13,6 +13,7 @@ import Hyperdrive from "hyperdrive";
 import { createPhotoStore, PhotoError } from "../src/photo-store.ts";
 import { copyAlbumEntries } from "../src/rotate-album.ts";
 import { createHyperDriveStore } from "../src/adapters/hyper-drive-store.ts";
+import { lostWriter } from "./fakes/fake-streams.ts";
 import { fakeStoreDeps } from "./fakes/fake-store-deps.ts";
 
 function realDeps(storageDir: string) {
@@ -36,10 +37,10 @@ function failingPut(deps: ReturnType<typeof realDeps>, nth: number) {
       ...deps.drives,
       async openOwn(namespace?: string) {
         const d = await deps.drives.openOwn(namespace);
-        const put = d.put.bind(d);
-        d.put = async (...a: Parameters<typeof put>) => {
+        const writeStream = d.writeStream.bind(d);
+        d.writeStream = (...a: Parameters<typeof writeStream>) => {
           if (a[0].startsWith("/photos/") && ++puts === nth) throw new Error("disk full");
-          return put(...a);
+          return writeStream(...a);
         };
         return d;
       },
@@ -390,7 +391,7 @@ describe("copyAlbumEntries", () => {
     const { from, to, close } = await pair();
     await putPhoto(from, "p1", "one", true);
     await putPhoto(from, "p2", "two", false);
-    to.put = async () => undefined;
+    to.writeStream = () => lostWriter;
     await expect(copyAlbumEntries(from, to)).rejects.toThrow(/copy incomplete 2 of 2/);
     await close();
   });

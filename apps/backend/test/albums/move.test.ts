@@ -11,10 +11,12 @@ import {
 import {
   MAX_EARLIER,
   clearMovedPhotos,
+  copyEarlierAdmin,
   copyOwnEntries,
   countShownPhotos,
   moveAlbum,
 } from "../../src/albums/move.ts";
+import { copyAlbumEntries } from "../../src/rotate-album.ts";
 import { ensureHoldingMarker, markHeld } from "../../src/photos/holders.ts";
 import { type AlbumKey, parseEarlier } from "../../src/membership/records.ts";
 
@@ -133,9 +135,9 @@ describe("moveAlbum", () => {
     const drives = phone();
     const old = await oldAlbum(drives);
     const ada = await adaDrive(drives);
-    const real = ada.download.bind(ada);
-    ada.download = async (path, opts) =>
-      path === "/photos/two.jpg" ? "timedOut" : real(path, opts);
+    const real = ada.copyTo.bind(ada);
+    ada.copyTo = async (path, ...rest) =>
+      path === "/photos/two.jpg" ? "timedOut" : real(path, ...rest);
     const [err, moved] = await run(drives, old, {
       record: { id: "f1", name: "Trip", earlier: [{ key: ada.key, name: "Ada" }] },
       earlierAdmins: [{ drive: ada }],
@@ -616,5 +618,64 @@ describe("moveAlbum under a new album key", () => {
     expect(second.shareKey).not.toBe(first.shareKey);
     expect(hub.writerAlbumKeys.get(first.shareKey)).toBe(firstKey.key);
     expect(hub.writerAlbumKeys.get(second.shareKey)).toBe(secondKey.key);
+  });
+});
+
+describe("moving whole files", () => {
+  /** A drive that fails when a caller asks for a file as one array. */
+  function withoutWholeReads(drive: Drive): Drive {
+    drive.readBytes = () => Promise.reject(new Error("read a whole file into memory"));
+    return drive;
+  }
+
+  it("copies an album, a follower's photos and an earlier Admin's photos without one", async () => {
+    const drives = phone();
+    const from = withoutWholeReads(await drives.openOwn("folder/from"));
+    await from.put("/photos/a.mp4", new Uint8Array(200_000).fill(7), { metadata: { name: "a" } });
+    const copies: Record<string, (to: Drive) => Promise<unknown>> = {
+      album: (to) => copyAlbumEntries(from, to),
+      follower: (to) => copyOwnEntries(from, to, new Set()),
+      earlier: (to) => copyEarlierAdmin(from, to, new Set()),
+    };
+    for (const [name, copy] of Object.entries(copies)) {
+      const to = await drives.openOwn(`folder/${name}`);
+      await copy(to);
+      expect((await to.readBytes("/photos/a.mp4"))?.length).toBe(200_000);
+    }
+  });
+});
+
+describe("a file that cannot be copied stops the move", () => {
+  /** A drive whose copies of files come back as `result`, as a read that failed or timed out. */
+  async function unreadableSource(result: "missing" | "timedOut") {
+    const drives = phone();
+    const from = await drives.openOwn(`folder/unreadable-${result}`);
+    await from.put("/photos/a.jpg", Buffer.from("photo-a"));
+    await from.put("/thumbs/a.jpg", Buffer.from("thumb-a"));
+    from.copyTo = () => Promise.resolve(result);
+    const to = await drives.openOwn(`folder/unreadable-${result}-to`);
+    return { from, to };
+  }
+
+  it("follow names the file it could not copy", async () => {
+    await Promise.all(
+      (["missing", "timedOut"] as const).map(async (result) => {
+        const { from, to } = await unreadableSource(result);
+        await expect(copyOwnEntries(from, to, new Set())).rejects.toThrow(
+          "follow: cannot read /photos/a.jpg",
+        );
+      }),
+    );
+  });
+
+  it("rotate names the file it could not copy", async () => {
+    await Promise.all(
+      (["missing", "timedOut"] as const).map(async (result) => {
+        const { from, to } = await unreadableSource(result);
+        await expect(copyAlbumEntries(from, to)).rejects.toThrow(
+          "rotate: cannot read /photos/a.jpg",
+        );
+      }),
+    );
   });
 });
