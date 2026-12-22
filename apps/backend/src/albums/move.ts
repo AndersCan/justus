@@ -61,6 +61,8 @@ export interface MoveAlbumOptions {
   keyring?: string;
   /** Free bytes where the drives are stored. Without it, or when it gives undefined, the move starts unchecked. */
   freeBytes?: () => number | undefined;
+  /** Told the keys of the new drives before the first one is opened. A throw stops the move. */
+  onTargets?: (driveKeys: string[]) => void;
 }
 
 /** The ids `removed` ("<driveKey>:<id>" keys) names on one drive. */
@@ -116,12 +118,26 @@ export async function moveAlbum(
   const namespace = newKey
     ? `folder/${record.id}/m${moves}-${newKey.id}`
     : `folder/${record.id}/m${moves}`;
+  const namespaces = [namespace, ...pastAdmins.map((_, i) => `${namespace}/a${i}`)];
   let fresh: Drive | null = null;
+  let failed = true;
+  const opened: string[] = [];
+  /** Opened with its key first: only then does the drive know where its photos are. */
+  async function deleteTarget(name: string): Promise<void> {
+    try {
+      const { key } = await drives.openOwn(name, openKey);
+      await drives.purge(key);
+    } catch (thrown: unknown) {
+      log("error", { where: "move.purge", folder: record.id.slice(0, 8), err: errText(thrown) });
+    }
+  }
   try {
     const [spaceError] = await checkMoveSpace({ ...options, log });
     if (spaceError) return [spaceError, null];
+    options.onTargets?.(await Promise.all(namespaces.map((ns) => drives.keyOf(ns))));
     const target = await drives.openOwn(namespace, openKey);
     fresh = target;
+    opened.push(namespace);
     await copyAlbumEntries(oldDrive, target);
     await copyHeld(oldDrive, target);
     await copyFormer(oldDrive, target);
@@ -131,11 +147,15 @@ export async function moveAlbum(
     const copies = new Map<string, string>();
     for (const [i, past] of pastAdmins.entries()) {
       const removedIds = removedOn(removedAll, past.drive.key);
-      const copy = await drives.openOwn(`${namespace}/a${i}`, openKey);
+      const copyName = namespaces[i + 1];
+      const copy = await drives.openOwn(copyName, openKey);
+      opened.push(copyName);
       try {
         const [copyErr] = await copyEarlierAdmin(past.drive, copy, removedIds);
         if (copyErr) {
           adminKeys.push(past.drive.key);
+          // Her own drive stays a source, so the part that was copied is of no use.
+          await deleteTarget(copyName);
           continue;
         }
         adminKeys.push(copy.key);
@@ -190,6 +210,7 @@ export async function moveAlbum(
     // The Admin is never listed in their own registry.
     await target.put("/members.json", Buffer.from(JSON.stringify({ version: 1, members: {} })));
     await target.put("/earlier.json", Buffer.from(JSON.stringify(earlierFile)));
+    failed = false;
     return [
       null,
       {
@@ -209,6 +230,8 @@ export async function moveAlbum(
     } catch {
       // already closed
     }
+    // Nobody was told of the new drives yet: a failed move's only take space.
+    if (failed) for (const name of opened) await deleteTarget(name);
   }
 }
 

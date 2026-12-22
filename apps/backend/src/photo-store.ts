@@ -193,6 +193,7 @@ import {
 } from "./albums/handover";
 import { dropDeleted } from "./photos/drop";
 import { freeBytesIn } from "./albums/move-space";
+import { unfinishedMoves } from "./albums/unfinished-moves";
 import { type CheckedPhoto, createHeldCheck, type HeldCheck } from "./photos/held-check";
 import {
   checkMoveSpace,
@@ -7548,13 +7549,62 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
   const onePhotoChange = oneAtATime();
   /** The copy an album lists now, by the key of the earlier Admin's drive a move copied it from. */
   const copiedDrives = new Map<string, string>();
+  /** The drives moves are filling, so a failed or killed one gives its space back. */
+  const moveTargets = unfinishedMoves(fs, {
+    dir: path.dirname(stateFile),
+    join: (dir, name) => path.join(dir, name),
+  });
   /** Accept or Decline tapped and waiting for its turn, as folderId:requesterKey. */
   const answering = new Set<string>();
 
   /** Admin: after someone was removed, or for an album from before album keys (nobody removed),
    * moves the album to new drives and records who still has to follow. Returns an error text, or
-   * undefined. The record changes only once every write succeeded. */
+   * undefined. The record changes only once every write succeeded; the drives of a move that
+   * failed are deleted. */
   async function moveAfterRemove(
+    rt: FolderRuntime,
+    options: MoveAfterRemoveOptions,
+  ): Promise<string | undefined> {
+    try {
+      return await moveToNewDrives(rt, options);
+    } finally {
+      await clearUnfinishedMove(rt.record.id);
+    }
+  }
+
+  /** Deletes the drives of a move that never switched the album to them; does nothing after one that did. A drive that cannot be deleted stays named for the next start. Runs inside `oneChangePerAlbum`. Never rejects. */
+  async function clearUnfinishedMove(albumId: string): Promise<void> {
+    try {
+      const saved = JSON.stringify(state);
+      for (const { driveKey, albumKey } of moveTargets.targetsOf(albumId)) {
+        // Never expected: a drive the saved state names is in use, whatever the file says.
+        if (saved.includes(driveKey)) continue;
+        // Opened with its key first: only then does the drive know where its photos are.
+        const [openErr] = await deps.drives.open(driveKey, {
+          timeoutMs: 5_000,
+          albumKey: Buffer.from(albumKey, "hex"),
+        });
+        if (openErr) throw openErr;
+        await deps.drives.purge(driveKey);
+        log("move.targetCleared", { folder: short(albumId), drive: short(driveKey) });
+      }
+      moveTargets.forget(albumId);
+    } catch (thrown: unknown) {
+      log("error", { where: "move.targets", folder: short(albumId), err: errText(thrown) });
+    }
+  }
+
+  /** At start: deletes what moves cut short by a kill left behind. */
+  async function clearUnfinishedMoves(): Promise<void> {
+    if (tooNew) return;
+    const albums = moveTargets.albums();
+    await Promise.all(
+      albums.map((albumId) => oneChangePerAlbum(albumId, () => clearUnfinishedMove(albumId))),
+    );
+  }
+
+  /** The work of `moveAfterRemove`. */
+  async function moveToNewDrives(
     rt: FolderRuntime,
     options: MoveAfterRemoveOptions,
   ): Promise<string | undefined> {
@@ -7626,6 +7676,10 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
         albumKey: currentKey,
         newKey: nextKey,
         keyring: keyring?.key,
+        onTargets: (driveKeys) =>
+          moveTargets.add(record.id, {
+            targets: driveKeys.map((driveKey) => ({ driveKey, albumKey: nextKey.key })),
+          }),
       },
     );
     if (moveErr) {
@@ -7772,6 +7826,12 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
         earlierAdmins: moved.earlierAdmins.length > 0 ? moved.earlierAdmins : undefined,
         adminChain: undefined,
       };
+      // From here on the drives are the album's. Forgotten before the state is saved, so a kill in between leaves unused drives, never deletes used ones.
+      try {
+        moveTargets.forget(record.id);
+      } catch (thrown: unknown) {
+        return errText(thrown);
+      }
       const persisted = state.folders.find((f) => f.id === record.id);
       for (const target of persisted ? [record, persisted] : [record]) Object.assign(target, patch);
       rt.folderDrive = fresh;
@@ -8252,6 +8312,8 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     resumeDeleted();
     refreshPresence();
     for (const identity of connectedIdentities()) sendWaitingTo(identity);
+    // Asked for first, so each album's leftovers are gone before it moves again.
+    void clearUnfinishedMoves().catch(answerErr("unfinishedMoves"));
     void moveOldAlbums().catch(answerErr("albumKeyMove"));
   }
 
