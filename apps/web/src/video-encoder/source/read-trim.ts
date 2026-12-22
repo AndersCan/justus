@@ -38,6 +38,32 @@ const TOP_LEVEL_HEADER_BYTES = 16;
 const MAX_HEADER_BYTES = 16;
 const MALFORMED = "malformed MP4 box structure";
 
+interface ParseHeaderOptions {
+  offset: number;
+  limit: number;
+}
+
+interface ParseLargeHeaderOptions {
+  offset: number;
+  limit: number;
+  type: string;
+}
+
+interface TrimOfEditsOptions {
+  mediaTimescale: number;
+  movieTimescale: number;
+}
+
+interface ReadEditOptions {
+  offset: number;
+  version: number;
+}
+
+interface ReadU32Options {
+  offset: number;
+  limit: number;
+}
+
 interface BoxHeader {
   type: string;
   headerBytes: number;
@@ -84,7 +110,7 @@ async function findMoov(
     if (offset === 0 && !isKnownFirstBox(head)) {
       return undefined;
     }
-    const header = parseHeader(head, 0, size - offset);
+    const header = parseHeader(head, { offset: 0, limit: size - offset });
     if (header.type === "moov") {
       return { start: offset, headerBytes: header.headerBytes, length: header.length };
     }
@@ -100,7 +126,8 @@ function isKnownFirstBox(head: Uint8Array): boolean {
   return KNOWN_TOP_LEVEL_BOXES.has(ascii(head, 4));
 }
 
-function parseHeader(bytes: Uint8Array, offset: number, limit: number): BoxHeader {
+function parseHeader(bytes: Uint8Array, options: ParseHeaderOptions): BoxHeader {
+  const { offset, limit } = options;
   if (bytes.length - offset < 8 || limit - offset < 8) {
     throw new EncoderError("unsupported-source", MALFORMED);
   }
@@ -111,7 +138,7 @@ function parseHeader(bytes: Uint8Array, offset: number, limit: number): BoxHeade
     return { type, headerBytes: 8, length: limit - offset };
   }
   if (size32 === 1) {
-    return parseLargeHeader(bytes, offset, limit, type);
+    return parseLargeHeader(bytes, { offset, limit, type });
   }
   if (size32 < 8 || size32 > limit - offset) {
     throw new EncoderError("unsupported-source", MALFORMED);
@@ -119,12 +146,8 @@ function parseHeader(bytes: Uint8Array, offset: number, limit: number): BoxHeade
   return { type, headerBytes: 8, length: size32 };
 }
 
-function parseLargeHeader(
-  bytes: Uint8Array,
-  offset: number,
-  limit: number,
-  type: string,
-): BoxHeader {
+function parseLargeHeader(bytes: Uint8Array, options: ParseLargeHeaderOptions): BoxHeader {
+  const { offset, limit, type } = options;
   if (bytes.length - offset < MAX_HEADER_BYTES || limit - offset < MAX_HEADER_BYTES) {
     throw new EncoderError("unsupported-source", MALFORMED);
   }
@@ -139,7 +162,7 @@ function children(bytes: Uint8Array): Child[] {
   const boxes: Child[] = [];
   let offset = 0;
   while (offset < bytes.length) {
-    const header = parseHeader(bytes, offset, bytes.length);
+    const header = parseHeader(bytes, { offset, limit: bytes.length });
     const payloadStart = offset + header.headerBytes;
     boxes.push({
       type: header.type,
@@ -174,15 +197,12 @@ function trimOfTrack(
   if (!edits) {
     return undefined;
   }
-  const trim = trimOfEdits(readEdits(edits), mediaTimescale, movieTimescale);
+  const trim = trimOfEdits(readEdits(edits), { mediaTimescale, movieTimescale });
   return trim ? { trackId, trim } : undefined;
 }
 
-function trimOfEdits(
-  entries: EditEntry[],
-  mediaTimescale: number,
-  movieTimescale: number,
-): TrackTrim | undefined {
+function trimOfEdits(entries: EditEntry[], options: TrimOfEditsOptions): TrackTrim | undefined {
+  const { mediaTimescale, movieTimescale } = options;
   // An empty edit (media time -1) only delays the start, so it is not footage to hide.
   const realEdits = entries.filter((entry) => entry.mediaTime >= 0);
   if (realEdits.length === 0) {
@@ -213,19 +233,20 @@ function readEdits(elst: Child): EditEntry[] {
   const version = bytes[0] ?? 0;
   const view = viewOf(bytes);
   const entrySize = version === 1 ? 20 : 12;
-  const count = readU32(view, 4, bytes.length);
+  const count = readU32(view, { offset: 4, limit: bytes.length });
   const entries: EditEntry[] = [];
   for (let index = 0; index < count; index += 1) {
     const offset = 8 + index * entrySize;
     if (offset + entrySize > bytes.length) {
       throw new EncoderError("unsupported-source", MALFORMED);
     }
-    entries.push(readEdit(view, offset, version));
+    entries.push(readEdit(view, { offset, version }));
   }
   return entries;
 }
 
-function readEdit(view: DataView, offset: number, version: number): EditEntry {
+function readEdit(view: DataView, options: ReadEditOptions): EditEntry {
+  const { offset, version } = options;
   if (version === 1) {
     return {
       segmentDuration: Number(view.getBigUint64(offset)),
@@ -248,7 +269,7 @@ function timescaleOf(box: Child | undefined): number {
     return 0;
   }
   const offset = box.payload[0] === 1 ? 20 : 12;
-  return readU32(viewOf(box.payload), offset, box.payload.length);
+  return readU32(viewOf(box.payload), { offset, limit: box.payload.length });
 }
 
 function trackIdOf(box: Child | undefined): number {
@@ -256,14 +277,15 @@ function trackIdOf(box: Child | undefined): number {
     throw new EncoderError("unsupported-source", MALFORMED);
   }
   const offset = box.payload[0] === 1 ? 20 : 12;
-  return readU32(viewOf(box.payload), offset, box.payload.length);
+  return readU32(viewOf(box.payload), { offset, limit: box.payload.length });
 }
 
 function findChild(boxes: Child[], type: string): Child | undefined {
   return boxes.find((box) => box.type === type);
 }
 
-function readU32(view: DataView, offset: number, limit: number): number {
+function readU32(view: DataView, options: ReadU32Options): number {
+  const { offset, limit } = options;
   if (offset + 4 > limit) {
     throw new EncoderError("unsupported-source", MALFORMED);
   }
