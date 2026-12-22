@@ -1,6 +1,8 @@
 package io.justus.app.video
 
 import android.content.ActivityNotFoundException
+import android.content.Context
+import android.content.Intent
 import android.net.Uri
 import android.os.Handler
 import android.os.Looper
@@ -9,6 +11,7 @@ import android.provider.OpenableColumns
 import android.util.Log
 import android.view.WindowManager
 import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContract
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.DefaultLifecycleObserver
@@ -22,6 +25,20 @@ import java.util.UUID
 import java.util.concurrent.Executors
 
 private typealias VideoReply = (HostPluginRegistry.HostInvokeOutcome) -> Unit
+
+/** The system video picker. The input is the most videos the user may choose. */
+internal class PickVideos : ActivityResultContract<Int, List<Uri>>() {
+    private val many = ActivityResultContracts.PickMultipleVisualMedia()
+
+    override fun createIntent(context: Context, input: Int): Intent {
+        val request = PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly)
+        // The multiple picker refuses a limit of one.
+        if (input == 1) return ActivityResultContracts.PickVisualMedia().createIntent(context, request)
+        return ActivityResultContracts.PickMultipleVisualMedia(input).createIntent(context, request)
+    }
+
+    override fun parseResult(resultCode: Int, intent: Intent?): List<Uri> = many.parseResult(resultCode, intent)
+}
 
 private class PickedItem(val json: JSONObject, val source: VideoSource?)
 
@@ -67,9 +84,7 @@ class VideoHost(
     @Volatile
     private var closed = false
 
-    private val pickLauncher = activity.registerForActivityResult(
-        ActivityResultContracts.PickMultipleVisualMedia(MAX_PICK),
-    ) { uris -> onPicked(uris) }
+    private val pickLauncher = activity.registerForActivityResult(PickVideos()) { uris -> onPicked(uris) }
 
     init {
         // Leftovers from an earlier run go before anything new is staged.
@@ -103,6 +118,19 @@ class VideoHost(
         worker.shutdown()
     }
 
+    /**
+     * The page loaded again, so it no longer knows any id. Ends its job and
+     * removes its files, or both would stay until the next launch. The files go
+     * on the worker, after any copy that still runs.
+     */
+    fun pageRestarted() {
+        if (closed) return
+        stopJob(jobId)
+        pickReply?.let { finishPick(it, emptyList()) }
+        sources.clear()
+        worker.execute { files.clear() }
+    }
+
     private fun startPick(args: JSONObject?, reply: VideoReply) {
         if (closed) return
         if (pickReply != null) return reply(fail(VideoError.BUSY))
@@ -110,7 +138,7 @@ class VideoHost(
         pickReply = reply
         beforeOwnScreen()
         try {
-            pickLauncher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly))
+            pickLauncher.launch(pickLimit)
         } catch (e: ActivityNotFoundException) {
             pickReply = null
             reply(fail(VideoError.FAILED))
@@ -118,18 +146,18 @@ class VideoHost(
     }
 
     private fun onPicked(uris: List<Uri>) {
-        if (pickReply == null) return // closed, or already answered
-        if (uris.isEmpty()) return finishPick(emptyList())
+        val reply = pickReply ?: return // closed, or the page restarted
+        if (uris.isEmpty()) return finishPick(reply, emptyList())
         val chosen = uris.take(pickLimit)
         worker.execute {
             val picked = chosen.map { stageOne(it) }
             // Closed while copying: release here, since the worker may be shut down by now.
-            if (closed) picked.forEach { files.release(it.json.getString("id")) } else main.post { finishPick(picked) }
+            if (closed) picked.forEach { files.release(it.json.getString("id")) } else main.post { finishPick(reply, picked) }
         }
     }
 
-    private fun finishPick(picked: List<PickedItem>) {
-        val reply = pickReply ?: return
+    private fun finishPick(reply: VideoReply, picked: List<PickedItem>) {
+        if (pickReply !== reply) return // closed, or the page restarted
         pickReply = null
         val items = JSONArray()
         for (p in picked) {
@@ -162,9 +190,8 @@ class VideoHost(
     private fun copyAndProbe(uri: Uri, staged: Staged, name: String, size: Long?): VideoSource {
         size?.let { files.requireSpace(staged.dir, it) }
         val copied = activity.contentResolver.openInputStream(uri)?.use { input ->
-            files.copyIn(input, staged.source, null) { closed }
+            files.copyIn(input, staged.source) { closed }
         } ?: throw VideoFailure(VideoError.UNREADABLE)
-        if (copied !is CopyResult.Copied) throw VideoFailure(VideoError.UNREADABLE)
         return VideoProbe.read(staged.source, staged.id, name, copied.sha256)
     }
 

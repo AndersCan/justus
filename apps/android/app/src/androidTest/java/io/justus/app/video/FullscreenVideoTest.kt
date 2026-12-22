@@ -19,6 +19,7 @@ import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
+import java.io.File
 import java.util.concurrent.atomic.AtomicReference
 
 @RunWith(AndroidJUnit4::class)
@@ -30,10 +31,10 @@ class FullscreenVideoTest {
         }
     }
 
-    // One test for both, because one process can start only one worklet: a
+    // One test for all, because one process can start only one worklet: a
     // second launch of the activity in the same process crashes in native code.
     @Test
-    fun turningKeepsTheActivityAndBackLeavesFullscreen() {
+    fun turningBackAndReloading() {
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
             assertTurningKeepsTheActivity(scenario)
             scenario.onActivity { activity ->
@@ -61,7 +62,37 @@ class FullscreenVideoTest {
                 assertEquals(1, cb2.hidden)
                 assertFalse(activity.isFinishing)
             }
+            assertReloadClearsStagedVideos(scenario)
         }
+    }
+
+    private fun assertReloadClearsStagedVideos(scenario: ActivityScenario<MainActivity>) {
+        waitFor(scenario, 90_000, "the page never loaded") {
+            val web = it.findViewById<WebView>(R.id.webview)
+            web.url.orEmpty().startsWith("http://127.0.0.1") && web.progress == 100
+        }
+        val staged = AtomicReference<Staged>()
+        scenario.onActivity {
+            staged.set(VideoFiles(File(it.filesDir, "video-staging")).create())
+            staged.get().source.writeText("left over")
+            it.findViewById<WebView>(R.id.webview).reload()
+        }
+        waitFor(scenario, 20_000, "the reload left staged files") { !staged.get().dir.exists() }
+    }
+
+    private fun waitFor(
+        scenario: ActivityScenario<MainActivity>,
+        ms: Long,
+        message: String,
+        done: (MainActivity) -> Boolean,
+    ) {
+        val deadline = SystemClock.elapsedRealtime() + ms
+        var ok = false
+        while (!ok && SystemClock.elapsedRealtime() < deadline) {
+            SystemClock.sleep(200)
+            scenario.onActivity { ok = done(it) }
+        }
+        assertTrue(message, ok)
     }
 
     private fun assertTurningKeepsTheActivity(scenario: ActivityScenario<MainActivity>) {
@@ -70,15 +101,9 @@ class FullscreenVideoTest {
             before.set(it)
             it.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
         }
-        val deadline = SystemClock.elapsedRealtime() + 10_000
-        var turned = false
-        while (!turned && SystemClock.elapsedRealtime() < deadline) {
-            SystemClock.sleep(200)
-            scenario.onActivity {
-                turned = it.resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
-            }
+        waitFor(scenario, 10_000, "the screen never turned") {
+            it.resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
         }
-        assertTrue("the screen never turned", turned)
         scenario.onActivity { assertSame(before.get(), it) }
     }
 }

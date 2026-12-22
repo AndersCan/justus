@@ -2,6 +2,7 @@ package io.justus.app
 
 import android.annotation.SuppressLint
 import android.content.Intent
+import android.graphics.Bitmap
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -52,7 +53,12 @@ class MainActivity : AppCompatActivity() {
     private val fullscreen = FullscreenVideo(this).apply {
         canShow = { !(locked || covered) }
     }
-    private val webViewClient = BareWebViewClient()
+    private val webViewClient = object : BareWebViewClient() {
+        override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
+            super.onPageStarted(view, url, favicon)
+            videoHost?.pageRestarted()
+        }
+    }
     private val hostPlugins = HostPluginRegistry()
     private var videoHost: VideoHost? = null
     private lateinit var storageDir: File
@@ -151,7 +157,7 @@ class MainActivity : AppCompatActivity() {
         } catch (e: Exception) {
             Log.e("JUSTUS_ANDROID", "Failed to start worklet", e)
         }
-        // A recreate (rotation, process restore) carries the same intent again.
+        // A recreate (dark mode, process restore) carries the same intent again.
         if (savedInstanceState == null) stageShared(intent)
 
         webView = findViewById(R.id.webview)
@@ -529,7 +535,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun onDestroy() {
-        // A recreated activity (e.g. rotation) drops the prompt; answer the web side now.
+        // A recreated activity (e.g. dark mode) drops the prompt; answer the web side now.
         pendingToggle?.let { cancel ->
             pendingToggle = null
             cancel()
