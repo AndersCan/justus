@@ -8,8 +8,7 @@ default_platform(:ios)
 PROJECT = File.expand_path("../justus.xcodeproj", __dir__)
 OUTPUT_DIR = File.expand_path("../build/release", __dir__)
 IPA = File.join(OUTPUT_DIR, "Justus.ipa")
-REPO_ROOT = File.expand_path("../../..", __dir__)
-RELEASE_NOTE_SCRIPT = File.join(REPO_ROOT, "scripts/release-note.ts")
+RELEASE_NOTE_SCRIPT = File.expand_path("../../../scripts/release-note.ts", __dir__)
 # Same default as apps/ios/scripts/build-ios.ts, so the uploaded app is the one built.
 BUNDLE_ID = ENV.fetch("JUSTUS_BUNDLE_ID", "no.cankode.justus")
 # deliver reads screenshots per language. Committed; `pnpm store:render` output is copied here by hand.
@@ -102,21 +101,20 @@ platform :ios do
     version = marketing_version(options[:version_name])
     build_number = options[:build_number].to_s
     UI.user_error!("build_number must be a number (got #{build_number.inspect})") unless build_number.match?(/\A\d+\z/)
-    # release-note.ts reads apps/android/CHANGELOG.md relative to the repo root.
-    note = Dir.chdir(REPO_ROOT) { sh("node", RELEASE_NOTE_SCRIPT, version, log: false) }.strip
+    # The same note as on Play. Fails when the changelog has no section for this version.
+    note = sh("node", RELEASE_NOTE_SCRIPT, version, log: false).strip
     UI.user_error!("no release note for #{version}") if note.empty?
 
     key = api_key
     Spaceship::ConnectAPI.token = Spaceship::ConnectAPI::Token.from(hash: key)
     app = Spaceship::ConnectAPI::App.find(BUNDLE_ID)
     UI.user_error!("No App Store Connect app for #{BUNDLE_ID}") unless app
-    # UNVERIFIED: method and filter names; see the report.
-    in_review = Spaceship::ConnectAPI::ReviewSubmission.all(app_id: app.id, filter: { platform: "IOS" })
-      .select { |s| %w[READY_FOR_REVIEW WAITING_FOR_REVIEW IN_REVIEW UNRESOLVED_ISSUES CANCELING].include?(s.state) }
-    UI.user_error!("An App Store review submission is already in progress; resolve it in App Store Connect first") unless in_review.empty?
+    # Same check deliver runs before it creates a review submission (submit_for_review.rb:33-36). Runs before any change.
+    in_progress = app.get_in_progress_review_submissions(platform: Spaceship::ConnectAPI::Platform::IOS)
+    UI.user_error!("A review submission is already in progress; resolve it in App Store Connect first") unless in_progress.all?(&:items_only?)
 
-    # Waits for Apple to finish processing the upload (minutes, up to 45).
-    FastlaneCore::BuildWatcher.wait_for_build_processing_to_be_complete(
+    # Raises after 45 minutes. A FAILED or INVALID build is returned, not raised. spaceship renews an expired token itself.
+    build = FastlaneCore::BuildWatcher.wait_for_build_processing_to_be_complete(
       app_id: app.id,
       platform: "ios",
       app_version: version,
@@ -125,11 +123,12 @@ platform :ios do
       timeout_duration: 45 * 60,
       return_spaceship_testflight_build: false
     )
-    # Re-issue the token: it may have expired during the wait.
-    key = api_key
-    Spaceship::ConnectAPI.token = Spaceship::ConnectAPI::Token.from(hash: key)
-    # UNVERIFIED: how to read the locales of the version being submitted.
-    locales = app.get_edit_app_store_version(platform: "IOS").get_app_store_version_localizations.map(&:locale)
+    UI.user_error!("Build #{build_number} did not process (#{build.processing_state}); upload a new build") unless build.processing_state == "VALID"
+
+    # The live version's languages: a new version has none to read until deliver creates it.
+    live = app.get_live_app_store_version(platform: Spaceship::ConnectAPI::Platform::IOS)
+    UI.user_error!("No live App Store version to take the languages from") unless live
+    locales = live.get_app_store_version_localizations.map(&:locale)
     notes = locales.to_h { |locale| [locale, note] }
 
     Dir.mktmpdir do |empty|
@@ -146,10 +145,6 @@ platform :ios do
         automatic_release: true,
         phased_release: false,
         run_precheck_before_submit: false,
-        submission_information: {
-          add_id_info_uses_idfa: false,
-          export_compliance_is_exempt: true
-        },
         force: true # no HTML preview to confirm in CI
       )
     end

@@ -15,6 +15,43 @@ Package name (applicationId): `no.cankode.justus`, fixed forever by Play. The
 Kotlin `namespace` stays `io.justus.app`. Signing uses **Play App Signing**: Google keeps the
 app signing key, and we hold only the **upload key**.
 
+## Release both stores
+
+One run uploads Android and iOS from the same version, then promotes both.
+
+1. Merge the version PR (`pnpm bumpy version`).
+2. Actions > `release` > Run workflow, on `main`. Any other ref is refused.
+
+The run does this, in order:
+
+- `preflight` checks the ref and the version.
+- `android` and `ios` upload to Play internal and TestFlight.
+- `android-production` and `ios-production` run only if both uploads succeeded.
+- `tag` creates `v<version>` on that commit.
+
+Do not push the tag by hand for this release. A tag you push yourself starts a
+second upload.
+
+Inputs:
+
+- `production` off stops after Play internal and TestFlight. Nothing reaches public users.
+- `android_rollout`: keep `1`. Phones sync only on equal `PEER_PROTOCOL`, so a partial rollout splits users.
+
+Android normally goes live first. iOS goes live only after Apple approves it, so
+the stores can run different versions for a while. Phones on different protocols
+do not sync in between.
+
+The version must be above the live App Store version (1.0 when this was written),
+or preflight refuses.
+
+Recovery:
+
+- Re-run the failed jobs from the same run. `tag` accepts an existing tag only on the same commit.
+- If one store's production step fails, run `promote-android` (version code from the `android` job) or `submit-ios` (build number from the `ios` job) by itself.
+
+Still by hand in App Store Connect: new legal agreements, changed App Privacy
+answers, and review rejections.
+
 ---
 
 ## Part A: one-time setup

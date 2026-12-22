@@ -46,10 +46,31 @@ export function compareVersions(a: number[], b: number[]): number {
   return 0;
 }
 
+/**
+ * Reads the version field of a package.json. Returns undefined when the text is not JSON,
+ * and "" when there is no string version field.
+ */
+export function packageVersion(text: string): string | undefined {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(text);
+  } catch {
+    return undefined;
+  }
+  if (typeof parsed !== "object" || parsed === null || !("version" in parsed)) return "";
+  return typeof parsed.version === "string" ? parsed.version : "";
+}
+
 /** Reads the live version from an iTunes lookup response. Throws when it is missing or not dotted numbers. */
 export function liveVersionFromLookup(body: string): string {
-  const parsed = JSON.parse(body) as { results?: { version?: unknown }[] };
-  const version = parsed.results?.[0]?.version;
+  const parsed: unknown = JSON.parse(body);
+  const results =
+    typeof parsed === "object" && parsed !== null && "results" in parsed
+      ? parsed.results
+      : undefined;
+  const first: unknown = Array.isArray(results) ? results[0] : undefined;
+  const version =
+    typeof first === "object" && first !== null && "version" in first ? first.version : undefined;
   if (typeof version !== "string" || !/^\d+(\.\d+)*$/.test(version)) {
     throw new Error(`App Store lookup gave no usable version: ${JSON.stringify(version)}`);
   }
@@ -76,12 +97,9 @@ export function tagCommitFromLsRemote(output: string, tag: string): string | und
 /** Checks every release rule and collects all failures, so one run shows them all. */
 export function preflight(input: PreflightInput): PreflightResult {
   const errors: string[] = [];
-  let version = "";
-  try {
-    version = String((JSON.parse(input.packageJson) as { version?: unknown }).version ?? "");
-  } catch {
-    errors.push(`${PACKAGE_JSON} is not valid JSON`);
-  }
+  const readVersion = packageVersion(input.packageJson);
+  if (readVersion === undefined) errors.push(`${PACKAGE_JSON} is not valid JSON`);
+  const version = readVersion ?? "";
   const parts = parseVersion(version);
   if (!parts) {
     errors.push(`${PACKAGE_JSON} version "${version}" is not x.y.z`);
@@ -119,13 +137,7 @@ async function main(): Promise<void> {
     fs.existsSync(path.join(root, file)) ? fs.readFileSync(path.join(root, file), "utf8") : "";
 
   const packageJson = readOptional(PACKAGE_JSON);
-  const version = (() => {
-    try {
-      return String((JSON.parse(packageJson) as { version?: unknown }).version ?? "");
-    } catch {
-      return "";
-    }
-  })();
+  const version = packageVersion(packageJson) ?? "";
 
   const lsRemote = execFileSync("git", ["ls-remote", "--tags", "origin"], { cwd: root }).toString();
   const fetchText: FetchText = async (url) => {
