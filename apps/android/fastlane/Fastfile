@@ -77,6 +77,8 @@ platform :android do
       skip_upload_images: true,
       skip_upload_screenshots: true
     )
+    # Read by the release-android workflow as its version_code output.
+    File.open(ENV["GITHUB_OUTPUT"], "a") { |f| f.puts("version_code=#{code}") } if ENV["GITHUB_OUTPUT"]
   end
 
   desc "Upload the store listing (text, icon, screenshots) from fastlane/metadata; screenshots from store-listing/out/play (no build)"

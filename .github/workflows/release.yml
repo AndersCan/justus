@@ -1,0 +1,122 @@
+name: release
+
+# Releases both stores from one version. Run by hand from main, after the version PR is merged:
+# Actions > release > Run workflow. Nothing reaches public users unless both uploads succeed.
+on:
+  workflow_dispatch:
+    inputs:
+      production:
+        description: "Promote to both stores' public users. Off: stop after Play internal and TestFlight."
+        type: boolean
+        default: true
+      android_rollout:
+        description: "Share of Play production users: 0.1 = 10%, 0.5 = 50%, 1 = 100%. Keep 1: phones sync only on equal PEER_PROTOCOL, so a partial rollout splits users."
+        type: choice
+        options: ["0.1", "0.5", "1"]
+        default: "1"
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  preflight:
+    runs-on: ubuntu-24.04
+    outputs:
+      version: ${{ steps.preflight.outputs.version }}
+    steps:
+      - name: Refuse any ref but main
+        run: |
+          if [ "$GITHUB_REF" != "refs/heads/main" ]; then
+            echo "::error::release runs only from main (ref is $GITHUB_REF)"
+            exit 1
+          fi
+
+      - name: Checkout
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+
+      - name: Install Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "22.18"
+
+      - name: Preflight
+        id: preflight
+        env:
+          GITHUB_SHA: ${{ github.sha }}
+        run: node scripts/release-preflight.ts
+
+  android:
+    needs: preflight
+    uses: ./.github/workflows/release-android.yml
+    with:
+      version_name: ${{ needs.preflight.outputs.version }}
+      upload: true
+    secrets: inherit
+
+  ios:
+    needs: preflight
+    uses: ./.github/workflows/release-ios.yml
+    with:
+      version_name: ${{ needs.preflight.outputs.version }}
+    secrets: inherit
+
+  android-production:
+    # Last: Play goes live fast, and Apple is the likelier of the two to refuse a submission.
+    needs: [android, ios, ios-production]
+    if: ${{ inputs.production }}
+    uses: ./.github/workflows/promote-android.yml
+    with:
+      action: promote
+      version_code: ${{ needs.android.outputs.version_code }}
+      rollout: ${{ inputs.android_rollout }}
+    secrets: inherit
+
+  ios-production:
+    # Only when both uploads succeeded. Submits to App Review; the build goes live once Apple approves it.
+    needs: [preflight, android, ios]
+    if: ${{ inputs.production }}
+    uses: ./.github/workflows/submit-ios.yml
+    with:
+      version_name: ${{ needs.preflight.outputs.version }}
+      build_number: ${{ needs.ios.outputs.build_number }}
+    secrets: inherit
+
+  tag:
+    # Runs after both uploads, with or without production. A tag pushed with GITHUB_TOKEN
+    # does not start workflows, so the tag triggers of release-android and release-ios do not run again.
+    needs: [preflight, android, ios]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+
+      - name: Create tag v<version> on this commit
+        env:
+          VERSION: ${{ needs.preflight.outputs.version }}
+          GITHUB_SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          tag="v$VERSION"
+          # A re-run of failed jobs keeps the same commit. An existing tag is fine only on that commit.
+          if git fetch --quiet --no-tags origin "refs/tags/$tag:refs/tags/$tag" 2>fetch.err; then
+            tagged="$(git rev-parse "refs/tags/$tag^{commit}")"
+            if [ "$tagged" = "$GITHUB_SHA" ]; then
+              echo "$tag already points at $GITHUB_SHA"
+              exit 0
+            fi
+            echo "::error::$tag points at $tagged, not $GITHUB_SHA; bump the version instead"
+            exit 1
+          fi
+          if ! grep -q "couldn't find remote ref" fetch.err; then
+            cat fetch.err
+            exit 1
+          fi
+          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+            tag -a "$tag" -m "Release $VERSION" "$GITHUB_SHA"
+          git push origin "refs/tags/$tag"

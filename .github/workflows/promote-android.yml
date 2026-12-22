@@ -18,6 +18,20 @@ on:
         type: choice
         options: ["0.1", "0.5", "1"]
         default: "0.1"
+  # workflow_call has no choice type: the same inputs as strings. Validated below.
+  workflow_call:
+    inputs:
+      action:
+        description: "promote: send version_code to production. rollout: change the production rollout"
+        type: string
+        default: promote
+      version_code:
+        description: "versionCode already on the internal track (required for promote)"
+        type: string
+      rollout:
+        description: "Share of users who get the release: 0.1 = 10%, 0.5 = 50%, 1 = 100% (completes it)"
+        type: string
+        default: "0.1"
 
 # Shares the group with release-android, so a promotion never overlaps an upload.
 concurrency:
@@ -53,16 +67,30 @@ jobs:
           working-directory: apps/android
       - name: Validate inputs
         run: |
-          if [ "$ACTION" = "promote" ]; then
-            if [ -z "$VERSION_CODE" ]; then
-              echo "::error::version_code is required for promote"
+          case "$ACTION" in
+            promote)
+              if [ -z "$VERSION_CODE" ]; then
+                echo "::error::version_code is required for promote"
+                exit 1
+              fi
+              if ! [[ "$VERSION_CODE" =~ ^[0-9]+$ ]]; then
+                echo "::error::version_code must be digits only, got '$VERSION_CODE'"
+                exit 1
+              fi
+              ;;
+            rollout) ;;
+            *)
+              echo "::error::action must be promote or rollout, got '$ACTION'"
               exit 1
-            fi
-            if ! [[ "$VERSION_CODE" =~ ^[0-9]+$ ]]; then
-              echo "::error::version_code must be digits only, got '$VERSION_CODE'"
+              ;;
+          esac
+          case "$ROLLOUT" in
+            0.1 | 0.5 | 1) ;;
+            *)
+              echo "::error::rollout must be 0.1, 0.5 or 1, got '$ROLLOUT'"
               exit 1
-            fi
-          fi
+              ;;
+          esac
       - name: Write Play key
         env:
           PLAY_SERVICE_ACCOUNT_JSON: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
