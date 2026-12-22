@@ -29,7 +29,7 @@ jobs:
     # (label, then push or re-run); everything on manual dispatch.
     if: ${{ github.event_name != 'pull_request' || (!github.event.pull_request.draft && (contains(github.event.pull_request.labels.*.name, 'ios') || contains(github.event.pull_request.labels.*.name, 'ios-video'))) }}
     runs-on: xcode-27
-    timeout-minutes: 75
+    timeout-minutes: 45
     env:
       WITH_VIDEO: ${{ github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'ios-video') }}
     steps:
@@ -84,7 +84,7 @@ jobs:
       # They make, shrink and read whole clips on a software encoder, which takes minutes.
       - name: Run the video tests on a simulator
         if: ${{ env.WITH_VIDEO == 'true' }}
-        timeout-minutes: 30
+        timeout-minutes: 25
         run: |
           xcodebuild test -project apps/ios/justus.xcodeproj -scheme justus -destination "id=$UDID" \
             -only-testing:JustusTests/VideoProbeTests -only-testing:JustusTests/VideoShrinkTests \
