@@ -13,6 +13,7 @@ import {
 import {
   addFormer,
   copyHeld,
+  unmarkFull,
   dropFormer,
   markFormerLeft,
   COPY_DELETED_HOLD_MS,
@@ -192,6 +193,7 @@ import {
 } from "./albums/handover";
 import { dropDeleted } from "./photos/drop";
 import { freeBytesIn } from "./albums/move-space";
+import { type CheckedPhoto, createHeldCheck, type HeldCheck } from "./photos/held-check";
 import {
   checkMoveSpace,
   clearMovedPhotos,
@@ -871,6 +873,8 @@ type FolderRuntime = {
   former: FormerPerson[];
   /** True once the photos opened before holding records existed were recorded. */
   heldBackfilled: boolean;
+  /** Keeps this phone's own held marks true when a photo is read from another drive than before. */
+  heldCheck?: HeldCheck;
   /** What the last listing showed, to spot photos someone else deleted since. */
   listing?: Listing;
   /** Counts listings as they start; the newest one to finish is the one kept. */
@@ -3986,6 +3990,11 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
           : {}),
       });
     }
+    if (!removed) {
+      void checkHeldMarks(rt, { photos: listed, driveByKey }).catch((e) =>
+        log("error", { where: "checkHeldMarks", err: errText(e) }),
+      );
+    }
     if (!rt.heldBackfilled) {
       rt.heldBackfilled = true;
       void dropIn(rt);
@@ -4848,6 +4857,50 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     } finally {
       heldPending.delete(slot);
     }
+  }
+
+  /** After a move: this phone's held marks stay only for photos whose bytes it has on the drive they are read from now. */
+  async function checkHeldMarks(
+    rt: FolderRuntime,
+    options: { photos: readonly CheckedPhoto[]; driveByKey: ReadonlyMap<string, Drive> },
+  ) {
+    const selfKey = selfKeyOf(rt);
+    const own = rt.held.get(selfKey);
+    if (rt.ownHeldRead !== selfKey || own?.kind !== "reports") return;
+    const isHere = async (photo: CheckedPhoto) => {
+      const spooled = spoolNameFor(photo.driveKey, photo.id, photo.ext);
+      if (fs.existsSync(path.join(spoolDirFor(rt.record.id), spooled))) return true;
+      const drive = options.driveByKey.get(photo.driveKey);
+      return (await drive?.has(`${DRIVE_PATH_PHOTOS}/${photo.id}${photo.ext}`)) === true;
+    };
+    const photos = options.photos.filter((photo) => photo.driveKey !== selfKey);
+    await (rt.heldCheck ??= createHeldCheck()).run({
+      photos,
+      marked: own.ids,
+      io: {
+        isHere,
+        mark: (id) => noteHeld(rt, id),
+        async unmark(id) {
+          await dropHeldMark(rt, id);
+          // Opened while the mark was being dropped: it holds the photo after all.
+          const photo = photos.find((p) => p.id === id);
+          if (photo && (await isHere(photo))) await noteHeld(rt, id);
+        },
+      },
+    });
+  }
+
+  async function dropHeldMark(rt: FolderRuntime, id: string) {
+    const drive = rt.selfDrive;
+    const [err] = await unmarkFull(drive, id);
+    if (err) return log("error", { where: "holding.unmark", err: err.message });
+    const now = rt.held.get(drive.key);
+    if (now?.kind !== "reports") return;
+    const ids = new Set(now.ids);
+    ids.delete(id);
+    rt.held.set(drive.key, { ...now, ids });
+    log("holding.dropped", { folder: short(rt.record.id), photo: short(id) });
+    deps.onChanged({ cause: "holders", folderId: rt.record.id });
   }
 
   /** The preview of the photo is now on this phone: record it. */
@@ -8311,8 +8364,14 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     }
     if (catchUp) {
       const { from, removedIds, own } = catchUp;
-      void copyHeld(from, selfDrive)
+      void copyHeld(from, selfDrive, { previewsOnly: true })
         .then(async () => {
+          // The album's photos are on new drives now: a mark is kept once the bytes are found there.
+          const before = await readHeld(from, { timeoutMs: 2_000, log });
+          if (before.kind === "reports") {
+            (rt.heldCheck ??= createHeldCheck()).addEarlier(before.ids);
+            deps.onChanged({ cause: "holders", folderId });
+          }
           if (!own) return;
           await copyOwnEntries(from, selfDrive, removedIds);
           await clearOldDrive(from, { folderId, why: "own", copiedTo: selfDrive });

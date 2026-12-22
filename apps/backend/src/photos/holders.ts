@@ -214,15 +214,30 @@ export async function readHeld(
   }
 }
 
-/** Copies the marker and entries to another drive, skipping what is there. Returns how many entries it wrote. */
-export async function copyHeld(from: Drive, to: Drive): Promise<number> {
+/** Deletes the entry that says this phone holds the whole photo; the one for its preview stays. */
+export async function unmarkFull(drive: Drive, id: string): Promise<HoldersResult<true>> {
+  if (!SAFE_ID.test(id)) return [null, true];
+  try {
+    await drive.del(`${HELD_DIR}/${id}`);
+    return [null, true];
+  } catch (thrown: unknown) {
+    return [{ kind: "write-failed", message: errText(thrown) }, null];
+  }
+}
+
+/** Copies the marker and entries to another drive, skipping what is there; with `previewsOnly`, not the entries for whole photos. Returns how many entries it wrote. */
+export async function copyHeld(
+  from: Drive,
+  to: Drive,
+  options: { previewsOnly?: boolean } = {},
+): Promise<number> {
   const marker = await from.readSmall(HOLDING_PATH, MAX_MARKER_BYTES);
   if (marker === undefined) return 0;
   if ((await to.readSmall(HOLDING_PATH, MAX_MARKER_BYTES)) === undefined) {
     await to.put(HOLDING_PATH, Buffer.from(marker));
   }
   let copied = 0;
-  for (const dir of [HELD_DIR, PREVIEWED_DIR]) {
+  for (const dir of options.previewsOnly ? [PREVIEWED_DIR] : [HELD_DIR, PREVIEWED_DIR]) {
     const have = new Set<string>();
     for await (const entry of to.list(dir)) have.add(entry.path);
     let seen = 0;
