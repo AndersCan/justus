@@ -188,7 +188,7 @@ test("B asks to join A's album by link, A accepts, B sees the photo", async ({ i
     const win = window;
     win.__sawViewer = false;
     new MutationObserver(() => {
-      if (document.body?.textContent?.includes("decides who can add photos")) {
+      if (document.body?.textContent?.includes("decides who can add photos and videos")) {
         win.__sawViewer = true;
       }
     }).observe(document, { childList: true, subtree: true, characterData: true });
@@ -413,7 +413,7 @@ test("A accepts B as a Viewer: B sees the photo, has no Add photos button, A's M
   await expect(row).toBeVisible({ timeout: 60_000 });
   await expect(row.locator(connectedDot())).toBeVisible({ timeout: 30_000 });
 
-  await row.getByRole("button", { name: /^Let .* add photos$/ }).click();
+  await row.getByRole("button", { name: /^Let .* add photos and videos$/ }).click();
   await expect(
     b.getByRole("button", {
       name: copyText("friend_sheet.add_to_album_label", { name: "photos", albumName: album }),
@@ -423,7 +423,7 @@ test("A accepts B as a Viewer: B sees the photo, has no Add photos button, A's M
   });
   await expect
     .poll(async () =>
-      (await bToasts()).filter((t) => t.endsWith("let you add photos to Viewer trip")),
+      (await bToasts()).filter((t) => t.endsWith("let you add photos and videos to Viewer trip")),
     )
     .toHaveLength(1);
   expect((await bToasts()).filter((t) => /stopped you adding photos/.test(t))).toEqual([]);
@@ -487,7 +487,7 @@ test("A makes B a Viewer: B loses Add photos, B's photo stays on both phones; A 
   });
   await expect(members).toBeVisible({ timeout: 60_000 });
   await expectRowFits(a, LONG_NAME);
-  await members.getByRole("button", { name: /^Stop .* adding photos$/ }).click();
+  await members.getByRole("button", { name: /^Stop .* adding photos and videos$/ }).click();
   await a.getByRole("button", { name: copyText("album.make_viewer"), exact: true }).click();
   await expect(a.getByText(/can only look now$/)).toBeVisible({ timeout: 60_000 });
 
@@ -506,7 +506,9 @@ test("A makes B a Viewer: B loses Add photos, B's photo stays on both phones; A 
   });
   await expect
     .poll(async () =>
-      (await bFirst()).filter((t) => t.endsWith("stopped you adding photos to Kept trip")),
+      (await bFirst()).filter((t) =>
+        t.endsWith("stopped you adding photos and videos to Kept trip"),
+      ),
     )
     .toHaveLength(1);
 

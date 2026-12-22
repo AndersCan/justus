@@ -83,13 +83,13 @@ describe("reports sheet", () => {
     expect(second.querySelector("[data-report-note]")).toBeNull();
   });
 
-  test("Remove photo only shows when the report is about a photo", () => {
+  test("Remove photo or video only shows when the report is about a photo", () => {
     mount();
     expect(row("flag-1").querySelector("[data-report-remove-photo]")).not.toBeNull();
     expect(row("flag-2").querySelector("[data-report-remove-photo]")).toBeNull();
   });
 
-  test("Remove photo confirms, then calls flags.act with the photo action", async () => {
+  test("Remove photo or video confirms, then calls flags.act with the photo action", async () => {
     mount();
     button(row("flag-1"), "data-report-remove-photo").click();
     await vi.waitFor(() => expect(hoisted.act).toHaveBeenCalled());

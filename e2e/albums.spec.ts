@@ -90,7 +90,10 @@ test("a new album made in Sharing opens its invite page; All shows every photo; 
   const albums = page.getByRole("list", { name: copyText("gallery.albums") });
   await expect(
     albums.getByRole("link", {
-      name: copyText("gallery.photo_2", { name: "Trip 2026", count: inTrip }),
+      name: copyText("gallery.photo_2", {
+        name: "Trip 2026",
+        items: copyText("count.photos", { photos: inTrip }),
+      }),
     }),
   ).toBeVisible();
   await albums.getByRole("link", { name: new RegExp(`^${seedName}, `) }).click();

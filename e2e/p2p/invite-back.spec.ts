@@ -78,7 +78,7 @@ test("Back from the invite page shows Sharing after Ben adds photos", async ({
   });
   const row = members.locator("li", { hasText: copyText("albums.viewer") });
   await expect(row).toBeVisible({ timeout: 60_000 });
-  await row.getByRole("button", { name: /^Let .* add photos$/ }).click();
+  await row.getByRole("button", { name: /^Let .* add photos and videos$/ }).click();
   await expect(
     b.getByRole("button", { name: copyText("gallery.add_photos_to", { name: album }) }),
   ).toBeVisible({

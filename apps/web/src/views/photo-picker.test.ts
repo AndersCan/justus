@@ -132,7 +132,7 @@ describe("addableAlbum on a pending album", () => {
     } as never);
     expect(addableAlbum("f1")).toBeNull();
     expect(toast).toHaveBeenCalledWith(
-      "You can add photos to “Trip” once the person who invited you lets you in",
+      "You can add photos and videos to “Trip” once the person who invited you lets you in",
     );
   });
 });
@@ -146,7 +146,9 @@ describe("addableAlbum on a pending album whose Admin is known", () => {
       context: { status: { folder: { id: "f1" }, members: [{ name: "Ada", admin: true }] } },
     } as never);
     expect(addableAlbum("f1")).toBeNull();
-    expect(toast).toHaveBeenCalledWith("You can add photos to “Trip” once Ada lets you in");
+    expect(toast).toHaveBeenCalledWith(
+      "You can add photos and videos to “Trip” once Ada lets you in",
+    );
   });
 });
 
