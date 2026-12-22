@@ -2,12 +2,13 @@ package io.justus.app.video
 
 import android.app.Activity
 import android.content.pm.ActivityInfo
+import android.content.res.Configuration
+import android.os.SystemClock
 import android.view.View
 import android.webkit.WebChromeClient
 import android.webkit.WebView
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import androidx.test.platform.app.InstrumentationRegistry
 import io.justus.app.MainActivity
 import io.justus.app.R
 import org.junit.Assert.assertEquals
@@ -29,9 +30,12 @@ class FullscreenVideoTest {
         }
     }
 
+    // One test for both, because one process can start only one worklet: a
+    // second launch of the activity in the same process crashes in native code.
     @Test
-    fun backRemovesViewOnceAndSecondShowIsRefused() {
+    fun turningKeepsTheActivityAndBackLeavesFullscreen() {
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            assertTurningKeepsTheActivity(scenario)
             scenario.onActivity { activity ->
                 val web = activity.findViewById<WebView>(R.id.webview)
                 val chrome = web.webChromeClient as FullscreenVideo
@@ -60,14 +64,21 @@ class FullscreenVideoTest {
         }
     }
 
-    @Test
-    fun landscapeKeepsSameActivityInstance() {
-        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
-            val before = AtomicReference<Activity>()
-            scenario.onActivity { before.set(it) }
-            scenario.onActivity { it.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE }
-            InstrumentationRegistry.getInstrumentation().waitForIdleSync()
-            scenario.onActivity { assertSame(before.get(), it) }
+    private fun assertTurningKeepsTheActivity(scenario: ActivityScenario<MainActivity>) {
+        val before = AtomicReference<Activity>()
+        scenario.onActivity {
+            before.set(it)
+            it.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
         }
+        val deadline = SystemClock.elapsedRealtime() + 10_000
+        var turned = false
+        while (!turned && SystemClock.elapsedRealtime() < deadline) {
+            SystemClock.sleep(200)
+            scenario.onActivity {
+                turned = it.resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+            }
+        }
+        assertTrue("the screen never turned", turned)
+        scenario.onActivity { assertSame(before.get(), it) }
     }
 }
