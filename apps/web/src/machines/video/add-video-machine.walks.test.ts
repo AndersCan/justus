@@ -4,8 +4,11 @@ import { addVideoMachine } from "./add-video-machine";
 
 const make = recordRuns(addVideoMachine);
 
-const a = { id: "a", name: "first.mp4" };
-const b = { id: "b", name: "second.mp4" };
+const a = { id: "a", name: "first.mp4", folderId: "home" };
+const b = { id: "b", name: "second.mp4", folderId: "home" };
+
+const aCopy = { path: "a.tmp", posterPath: "a.jpg" };
+const bCopy = { path: "b.tmp", posterPath: "b.jpg" };
 
 /** The expected size of each choice, in bytes. */
 const sizes = { default: 20_000_000, high: 38_000_000 };
@@ -33,19 +36,19 @@ test("Two videos are added, one after the other", async () => {
   const actor = make.create();
   drive(actor, { type: "VIDEOS_PICKED", payload: { videos: [a, b] } });
   drive(actor, { type: "CHECK_PASSED", payload: { sizes } });
-  drive(actor, { type: "SHRUNK", payload: { file: "a.tmp" } });
+  drive(actor, { type: "SHRUNK", payload: { file: aCopy } });
   drive(actor, { type: "SAVED" });
   drive(actor, { type: "CLEANED_UP" });
   drive(actor, { type: "CHECK_PASSED", payload: { sizes } });
-  drive(actor, { type: "SHRUNK", payload: { file: "b.tmp" } });
+  drive(actor, { type: "SHRUNK", payload: { file: bCopy } });
   drive(actor, { type: "SAVED" });
   drive(actor, { type: "CLEANED_UP" });
   await actor.settled();
   expect(snap(actor)).toEqual({
     state: "nothingToAdd",
     outcomes: [
-      { id: "a", added: true },
-      { id: "b", added: true },
+      { video: a, added: true },
+      { video: b, added: true },
     ],
   });
 });
@@ -56,15 +59,15 @@ test("One video would lose its sound, the next is still added", async () => {
   drive(actor, { type: "CHECK_FAILED", payload: { reason: "soundLost" } });
   drive(actor, { type: "CLEANED_UP" });
   drive(actor, { type: "CHECK_PASSED", payload: { sizes } });
-  drive(actor, { type: "SHRUNK", payload: { file: "b.tmp" } });
+  drive(actor, { type: "SHRUNK", payload: { file: bCopy } });
   drive(actor, { type: "SAVED" });
   drive(actor, { type: "CLEANED_UP" });
   await actor.settled();
   expect(snap(actor)).toEqual({
     state: "nothingToAdd",
     outcomes: [
-      { id: "a", added: false, reason: "soundLost" },
-      { id: "b", added: true },
+      { video: a, added: false, reason: "soundLost" },
+      { video: b, added: true },
     ],
   });
 });
@@ -79,7 +82,7 @@ test("Cancelled while it is made smaller", async () => {
   await actor.settled();
   expect(snap(actor)).toEqual({
     state: "nothingToAdd",
-    outcomes: [{ id: "a", added: false, reason: "cancelled" }],
+    outcomes: [{ video: a, added: false, reason: "cancelled" }],
   });
 });
 
@@ -89,13 +92,13 @@ test("Interrupted once, then added", async () => {
   drive(actor, { type: "CHECK_PASSED", payload: { sizes } });
   drive(actor, { type: "INTERRUPTED" });
   drive(actor, { type: "CHECK_PASSED", payload: { sizes } });
-  drive(actor, { type: "SHRUNK", payload: { file: "a.tmp" } });
+  drive(actor, { type: "SHRUNK", payload: { file: aCopy } });
   drive(actor, { type: "SAVED" });
   drive(actor, { type: "CLEANED_UP" });
   await actor.settled();
   expect(snap(actor)).toEqual({
     state: "nothingToAdd",
-    outcomes: [{ id: "a", added: true }],
+    outcomes: [{ video: a, added: true }],
   });
 });
 
@@ -109,13 +112,13 @@ test("Interrupted twice, then tried again", async () => {
   expect(actor.state.name).toBe("stopped");
   drive(actor, { type: "RETRY_PRESSED" });
   drive(actor, { type: "CHECK_PASSED", payload: { sizes } });
-  drive(actor, { type: "SHRUNK", payload: { file: "a.tmp" } });
+  drive(actor, { type: "SHRUNK", payload: { file: aCopy } });
   drive(actor, { type: "SAVED" });
   drive(actor, { type: "CLEANED_UP" });
   await actor.settled();
   expect(snap(actor)).toEqual({
     state: "nothingToAdd",
-    outcomes: [{ id: "a", added: true }],
+    outcomes: [{ video: a, added: true }],
   });
 });
 
@@ -123,26 +126,26 @@ test("The person leaves the album while a video is added", async () => {
   const actor = make.create();
   drive(actor, { type: "VIDEOS_PICKED", payload: { videos: [a, b] } });
   drive(actor, { type: "CHECK_PASSED", payload: { sizes } });
-  drive(actor, { type: "SHRUNK", payload: { file: "a.tmp" } });
-  drive(actor, { type: "ADD_RIGHT_LOST" });
+  drive(actor, { type: "SHRUNK", payload: { file: aCopy } });
+  drive(actor, { type: "ADD_RIGHT_LOST", payload: { folderId: "home" } });
   drive(actor, { type: "CLEANED_UP" });
   await actor.settled();
   expect(snap(actor)).toEqual({
     state: "nothingToAdd",
     outcomes: [
-      { id: "b", added: false, reason: "addRightLost" },
-      { id: "a", added: false, reason: "addRightLost" },
+      { video: b, added: false, reason: "addRightLost" },
+      { video: a, added: false, reason: "addRightLost" },
     ],
   });
 });
 
 test("Justus was closed while a video was added", async () => {
   const actor = make.create();
-  drive(actor, { type: "MARKER_FOUND", payload: { id: "a" } });
+  drive(actor, { type: "MARKER_FOUND", payload: { video: a } });
   await actor.settled();
   expect(snap(actor)).toEqual({
     state: "nothingToAdd",
-    outcomes: [{ id: "a", added: false, reason: "closedWhileAdding" }],
+    outcomes: [{ video: a, added: false, reason: "closedWhileAdding" }],
   });
 });
 
@@ -154,7 +157,7 @@ test("No space left on this phone", async () => {
   await actor.settled();
   expect(snap(actor)).toEqual({
     state: "nothingToAdd",
-    outcomes: [{ id: "a", added: false, reason: "noSpace" }],
+    outcomes: [{ video: a, added: false, reason: "noSpace" }],
   });
 });
 
@@ -165,12 +168,12 @@ test("Switched to High while it is made smaller", async () => {
   drive(actor, { type: "PROGRESSED", payload: { progress: 0.4 } });
   drive(actor, { type: "QUALITY_PICKED", payload: { id: "a", quality: "high" } });
   drive(actor, { type: "CLEANED_UP" });
-  drive(actor, { type: "SHRUNK", payload: { file: "a.tmp" } });
+  drive(actor, { type: "SHRUNK", payload: { file: aCopy } });
   expect(actor.snapshot().context.quality).toBe("high");
   drive(actor, { type: "SAVED" });
   drive(actor, { type: "CLEANED_UP" });
   await actor.settled();
-  expect(snap(actor)).toEqual({ state: "nothingToAdd", outcomes: [{ id: "a", added: true }] });
+  expect(snap(actor)).toEqual({ state: "nothingToAdd", outcomes: [{ video: a, added: true }] });
 });
 
 test("Switched to High, and the next video starts with the default", async () => {
@@ -179,14 +182,28 @@ test("Switched to High, and the next video starts with the default", async () =>
   drive(actor, { type: "CHECK_PASSED", payload: { sizes } });
   drive(actor, { type: "QUALITY_PICKED", payload: { id: "a", quality: "high" } });
   drive(actor, { type: "CLEANED_UP" });
-  drive(actor, { type: "SHRUNK", payload: { file: "a.tmp" } });
+  drive(actor, { type: "SHRUNK", payload: { file: aCopy } });
   drive(actor, { type: "SAVED" });
   drive(actor, { type: "CLEANED_UP" });
   drive(actor, { type: "CHECK_PASSED", payload: { sizes } });
   await actor.settled();
   expect({ ...snap(actor), quality: actor.snapshot().context.quality }).toEqual({
     state: "shrinking",
-    outcomes: [{ id: "a", added: true }],
+    outcomes: [{ video: a, added: true }],
     quality: "default",
+  });
+});
+
+test("No space left while the video is written to the album", async () => {
+  const actor = make.create();
+  drive(actor, { type: "VIDEOS_PICKED", payload: { videos: [a] } });
+  drive(actor, { type: "CHECK_PASSED", payload: { sizes } });
+  drive(actor, { type: "SHRUNK", payload: { file: aCopy } });
+  drive(actor, { type: "SAVE_FAILED", payload: { reason: "noSpace" } });
+  drive(actor, { type: "CLEANED_UP" });
+  await actor.settled();
+  expect(snap(actor)).toEqual({
+    state: "nothingToAdd",
+    outcomes: [{ video: a, added: false, reason: "noSpace" }],
   });
 });

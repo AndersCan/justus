@@ -3,6 +3,10 @@ import { expect, test } from "vite-plus/test";
 import {
   addVideoMachine,
   type AddVideoPort,
+  type SaveOptions,
+  type SaveResult,
+  type ShrinkResult,
+  type ShrunkVideo,
   type VideoQuality,
   type VideoReason,
   type VideoRef,
@@ -20,6 +24,11 @@ type CheckResult = { sizes: VideoSizes } | { reason: VideoReason };
 /** A check that passes with only the default size, and one that also offers High. */
 const PASS: CheckResult = { sizes: { default: 100 } };
 const PASS_HIGH: CheckResult = { sizes: { default: 100, high: 300 } };
+
+/** The shrunk copy with this file name, and its poster. */
+function copyOf(path: string): ShrunkVideo {
+  return { path, posterPath: `${path}.jpg` };
+}
 
 function deferred<T>(): Deferred<T> {
   let resolve!: (value: T) => void;
@@ -43,10 +52,11 @@ function fakePort() {
     video: VideoRef;
     quality: VideoQuality;
     progress: (p: number) => void;
-    pending: Deferred<{ file: string } | { reason: VideoReason }>;
+    signal: AbortSignal;
+    pending: Deferred<ShrinkResult>;
   }[] = [];
-  const save: { video: VideoRef; file: string; pending: Deferred<void> }[] = [];
-  const cleanUp: { file: string | undefined; pending: Deferred<void> }[] = [];
+  const save: (SaveOptions & { pending: Deferred<SaveResult> })[] = [];
+  const cleanUp: { video: VideoRef; file: string | undefined; pending: Deferred<void> }[] = [];
   const port: AddVideoPort = {
     check: (video) => {
       const pending = deferred<CheckResult>();
@@ -54,23 +64,24 @@ function fakePort() {
       return pending.promise;
     },
     shrink: (options) => {
-      const pending = deferred<{ file: string } | { reason: VideoReason }>();
+      const pending = deferred<ShrinkResult>();
       shrink.push({
         video: options.video,
         quality: options.quality,
         progress: options.progress,
+        signal: options.signal,
         pending,
       });
       return pending.promise;
     },
-    save: (video, file) => {
-      const pending = deferred<void>();
-      save.push({ video, file, pending });
+    save: (options) => {
+      const pending = deferred<SaveResult>();
+      save.push({ ...options, pending });
       return pending.promise;
     },
-    cleanUp: (file) => {
+    cleanUp: (options) => {
       const pending = deferred<void>();
-      cleanUp.push({ file, pending });
+      cleanUp.push({ video: options.video, file: options.file?.path, pending });
       return pending.promise;
     },
   };
@@ -112,7 +123,7 @@ function last<T>(items: T[]): T {
 }
 
 function videoRef(id: string): VideoRef {
-  return { id, name: `${id}.mov` };
+  return { id, name: `${id}.mov`, folderId: "home" };
 }
 
 test("two videos are added one after the other", async () => {
@@ -121,18 +132,18 @@ test("two videos are added one after the other", async () => {
   await tick();
   last(calls.check).pending.resolve(PASS);
   await tick();
-  last(calls.shrink).pending.resolve({ file: "a.tmp" });
+  last(calls.shrink).pending.resolve({ file: copyOf("a.tmp") });
   await tick();
-  last(calls.save).pending.resolve();
+  last(calls.save).pending.resolve({ added: true });
   await tick();
   last(calls.cleanUp).pending.resolve();
   await tick();
   expect(actor.snapshot().context.current).toEqual(videoRef("b"));
   last(calls.check).pending.resolve(PASS);
   await tick();
-  last(calls.shrink).pending.resolve({ file: "b.tmp" });
+  last(calls.shrink).pending.resolve({ file: copyOf("b.tmp") });
   await tick();
-  last(calls.save).pending.resolve();
+  last(calls.save).pending.resolve({ added: true });
   await tick();
   last(calls.cleanUp).pending.resolve();
   await tick();
@@ -141,8 +152,8 @@ test("two videos are added one after the other", async () => {
     current: undefined,
     waiting: [],
     outcomes: [
-      { id: "a", added: true },
-      { id: "b", added: true },
+      { video: videoRef("a"), added: true },
+      { video: videoRef("b"), added: true },
     ],
     outputs: [
       { type: "VIDEO_ADDED", payload: { id: "a" } },
@@ -152,7 +163,7 @@ test("two videos are added one after the other", async () => {
   expect(calls.cleanUp.map((c) => c.file)).toEqual(["a.tmp", "b.tmp"]);
 });
 
-test.each<VideoReason>(["cannotRead", "soundLost", "tooLong", "tooBig", "noSpace"])(
+test.each<VideoReason>(["cannotRead", "soundLost", "tooLong", "tooBig", "noSpace", "alreadyThere"])(
   "a check refusal (%s) reaches videoNotAdded and the next video still runs",
   async (reason) => {
     const { actor, calls, outputs } = harness();
@@ -166,7 +177,7 @@ test.each<VideoReason>(["cannotRead", "soundLost", "tooLong", "tooBig", "noSpace
       state: "checking",
       current: videoRef("b"),
       waiting: [],
-      outcomes: [{ id: "a", added: false, reason }],
+      outcomes: [{ video: videoRef("a"), added: false, reason }],
       outputs: [{ type: "VIDEO_NOT_ADDED", payload: { id: "a", reason } }],
     });
   },
@@ -185,7 +196,7 @@ test("cancelling a waiting video takes it out of the queue", async () => {
     state: "checking",
     current: videoRef("a"),
     waiting: [videoRef("c")],
-    outcomes: [{ id: "b", added: false, reason: "cancelled" }],
+    outcomes: [{ video: videoRef("b"), added: false, reason: "cancelled" }],
     outputs: [{ type: "VIDEO_NOT_ADDED", payload: { id: "b", reason: "cancelled" } }],
   });
 });
@@ -199,7 +210,7 @@ test("cancelling while shrinking cleans up with no file and ignores a late shrin
   actor.send({ type: "CANCEL_PRESSED", payload: { id: "a" } });
   await tick();
   expect(calls.cleanUp.map((c) => c.file)).toEqual([undefined]);
-  last(calls.shrink).pending.resolve({ file: "late.tmp" });
+  last(calls.shrink).pending.resolve({ file: copyOf("late.tmp") });
   await tick();
   expect(calls.save).toEqual([]);
   last(calls.cleanUp).pending.resolve();
@@ -208,7 +219,7 @@ test("cancelling while shrinking cleans up with no file and ignores a late shrin
     state: "nothingToAdd",
     current: undefined,
     waiting: [],
-    outcomes: [{ id: "a", added: false, reason: "cancelled" }],
+    outcomes: [{ video: videoRef("a"), added: false, reason: "cancelled" }],
     outputs: [{ type: "VIDEO_NOT_ADDED", payload: { id: "a", reason: "cancelled" } }],
   });
 });
@@ -219,12 +230,12 @@ test("cancelling while saving cleans up the shrunk file and ignores a late save"
   await tick();
   last(calls.check).pending.resolve(PASS);
   await tick();
-  last(calls.shrink).pending.resolve({ file: "a.tmp" });
+  last(calls.shrink).pending.resolve({ file: copyOf("a.tmp") });
   await tick();
   actor.send({ type: "CANCEL_PRESSED", payload: { id: "a" } });
   await tick();
   expect(calls.cleanUp.map((c) => c.file)).toEqual(["a.tmp"]);
-  last(calls.save).pending.resolve();
+  last(calls.save).pending.resolve({ added: true });
   await tick();
   last(calls.cleanUp).pending.resolve();
   await tick();
@@ -232,7 +243,7 @@ test("cancelling while saving cleans up the shrunk file and ignores a late save"
     state: "nothingToAdd",
     current: undefined,
     waiting: [],
-    outcomes: [{ id: "a", added: false, reason: "cancelled" }],
+    outcomes: [{ video: videoRef("a"), added: false, reason: "cancelled" }],
     outputs: [{ type: "VIDEO_NOT_ADDED", payload: { id: "a", reason: "cancelled" } }],
   });
 });
@@ -243,9 +254,9 @@ test("cancelling after the save changes nothing", async () => {
   await tick();
   last(calls.check).pending.resolve(PASS);
   await tick();
-  last(calls.shrink).pending.resolve({ file: "a.tmp" });
+  last(calls.shrink).pending.resolve({ file: copyOf("a.tmp") });
   await tick();
-  last(calls.save).pending.resolve();
+  last(calls.save).pending.resolve({ added: true });
   await tick();
   actor.send({ type: "CANCEL_PRESSED", payload: { id: "a" } });
   await tick();
@@ -253,7 +264,7 @@ test("cancelling after the save changes nothing", async () => {
     state: "cleaningUp",
     current: videoRef("a"),
     waiting: [videoRef("b")],
-    outcomes: [{ id: "a", added: true }],
+    outcomes: [{ video: videoRef("a"), added: true }],
     outputs: [{ type: "VIDEO_ADDED", payload: { id: "a" } }],
   });
   last(calls.cleanUp).pending.resolve();
@@ -267,7 +278,7 @@ test("one interruption restarts the video from checking", async () => {
   await tick();
   last(calls.check).pending.resolve(PASS);
   await tick();
-  actor.send({ type: "INTERRUPTED" });
+  last(calls.shrink).pending.resolve({ interrupted: true });
   await tick();
   expect(actor.snapshot().context).toEqual({
     waiting: [],
@@ -283,9 +294,9 @@ test("one interruption restarts the video from checking", async () => {
   expect(calls.check).toHaveLength(2);
   last(calls.check).pending.resolve(PASS);
   await tick();
-  last(calls.shrink).pending.resolve({ file: "a.tmp" });
+  last(calls.shrink).pending.resolve({ file: copyOf("a.tmp") });
   await tick();
-  last(calls.save).pending.resolve();
+  last(calls.save).pending.resolve({ added: true });
   await tick();
   last(calls.cleanUp).pending.resolve();
   await tick();
@@ -293,7 +304,7 @@ test("one interruption restarts the video from checking", async () => {
     state: "nothingToAdd",
     current: undefined,
     waiting: [],
-    outcomes: [{ id: "a", added: true }],
+    outcomes: [{ video: videoRef("a"), added: true }],
     outputs: [{ type: "VIDEO_ADDED", payload: { id: "a" } }],
   });
 });
@@ -304,11 +315,11 @@ test("a second interruption stops the job; retry starts again and cancel is reco
   await tick();
   last(calls.check).pending.resolve(PASS);
   await tick();
-  actor.send({ type: "INTERRUPTED" });
+  last(calls.shrink).pending.resolve({ interrupted: true });
   await tick();
   last(calls.check).pending.resolve(PASS);
   await tick();
-  actor.send({ type: "INTERRUPTED" });
+  last(calls.shrink).pending.resolve({ interrupted: true });
   await tick();
   expect(actor.state.name).toBe("stopped");
   actor.send({ type: "RETRY_PRESSED" });
@@ -326,7 +337,7 @@ test("a second interruption stops the job; retry starts again and cancel is reco
     state: "nothingToAdd",
     current: undefined,
     waiting: [],
-    outcomes: [{ id: "a", added: false, reason: "cancelled" }],
+    outcomes: [{ video: videoRef("a"), added: false, reason: "cancelled" }],
     outputs: [{ type: "VIDEO_NOT_ADDED", payload: { id: "a", reason: "cancelled" } }],
   });
 });
@@ -337,11 +348,11 @@ test("cancelling a stopped video records cancelled", async () => {
   await tick();
   last(calls.check).pending.resolve(PASS);
   await tick();
-  actor.send({ type: "INTERRUPTED" });
+  last(calls.shrink).pending.resolve({ interrupted: true });
   await tick();
   last(calls.check).pending.resolve(PASS);
   await tick();
-  actor.send({ type: "INTERRUPTED" });
+  last(calls.shrink).pending.resolve({ interrupted: true });
   await tick();
   actor.send({ type: "CANCEL_PRESSED", payload: { id: "a" } });
   await tick();
@@ -358,7 +369,7 @@ test("ADD_RIGHT_LOST empties the queue, cleans up the current one, and ignores a
     payload: { videos: [videoRef("a"), videoRef("b"), videoRef("c")] },
   });
   await tick();
-  actor.send({ type: "ADD_RIGHT_LOST" });
+  actor.send({ type: "ADD_RIGHT_LOST", payload: { folderId: "home" } });
   await tick();
   expect({ state: actor.state.name, waiting: actor.snapshot().context.waiting, outputs }).toEqual({
     state: "cleaningUp",
@@ -379,9 +390,9 @@ test("ADD_RIGHT_LOST empties the queue, cleans up the current one, and ignores a
     current: undefined,
     waiting: [],
     outcomes: [
-      { id: "b", added: false, reason: "addRightLost" },
-      { id: "c", added: false, reason: "addRightLost" },
-      { id: "a", added: false, reason: "addRightLost" },
+      { video: videoRef("b"), added: false, reason: "addRightLost" },
+      { video: videoRef("c"), added: false, reason: "addRightLost" },
+      { video: videoRef("a"), added: false, reason: "addRightLost" },
     ],
     outputs: [
       { type: "VIDEO_NOT_ADDED", payload: { id: "b", reason: "addRightLost" } },
@@ -393,31 +404,45 @@ test("ADD_RIGHT_LOST empties the queue, cleans up the current one, and ignores a
 
 test("a marker found while nothingToAdd records the video as closed while adding", async () => {
   const { actor, outputs } = harness();
-  actor.send({ type: "MARKER_FOUND", payload: { id: "x" } });
+  actor.send({ type: "MARKER_FOUND", payload: { video: videoRef("x") } });
   await tick();
   expect(viewOf(actor, { outputs })).toEqual({
     state: "nothingToAdd",
     current: undefined,
     waiting: [],
-    outcomes: [{ id: "x", added: false, reason: "closedWhileAdding" }],
+    outcomes: [{ video: videoRef("x"), added: false, reason: "closedWhileAdding" }],
     outputs: [{ type: "VIDEO_NOT_ADDED", payload: { id: "x", reason: "closedWhileAdding" } }],
   });
 });
 
-test("a marker found while busy takes a waiting video out and leaves the current one alone", async () => {
+test("a marker found while busy leaves the current and the waiting video alone", async () => {
   const { actor, calls, outputs } = harness();
   actor.send({ type: "VIDEOS_PICKED", payload: { videos: [videoRef("a"), videoRef("b")] } });
   await tick();
-  actor.send({ type: "MARKER_FOUND", payload: { id: "b" } });
+  actor.send({ type: "MARKER_FOUND", payload: { video: videoRef("x") } });
   await tick();
   expect(viewOf(actor, { outputs })).toEqual({
     state: "checking",
     current: videoRef("a"),
-    waiting: [],
-    outcomes: [{ id: "b", added: false, reason: "closedWhileAdding" }],
-    outputs: [{ type: "VIDEO_NOT_ADDED", payload: { id: "b", reason: "closedWhileAdding" } }],
+    waiting: [videoRef("b")],
+    outcomes: [{ video: videoRef("x"), added: false, reason: "closedWhileAdding" }],
+    outputs: [{ type: "VIDEO_NOT_ADDED", payload: { id: "x", reason: "closedWhileAdding" } }],
   });
   expect(calls.check).toHaveLength(1);
+});
+
+test("dismissing clears the ended videos and the current one goes on", async () => {
+  const { actor, outputs } = harness();
+  actor.send({ type: "MARKER_FOUND", payload: { video: videoRef("x") } });
+  actor.send({ type: "VIDEOS_PICKED", payload: { videos: [videoRef("a")] } });
+  await tick();
+  actor.send({ type: "DISMISS_PRESSED" });
+  await tick();
+  expect(viewOf(actor, { outputs })).toMatchObject({
+    state: "checking",
+    current: videoRef("a"),
+    outcomes: [],
+  });
 });
 
 test("picking while busy queues the videos behind the current one", async () => {
@@ -477,9 +502,9 @@ async function highShrinking() {
 test("a new video starts at default, also right after one was switched to high", async () => {
   const { actor, calls } = await highShrinking();
   const firstQuality = last(calls.shrink).quality;
-  last(calls.shrink).pending.resolve({ file: "a2.tmp" });
+  last(calls.shrink).pending.resolve({ file: copyOf("a2.tmp") });
   await tick();
-  last(calls.save).pending.resolve();
+  last(calls.save).pending.resolve({ added: true });
   await tick();
   last(calls.cleanUp).pending.resolve();
   await tick();
@@ -507,15 +532,15 @@ const bringTo = {
     await tick();
   },
   saving: async (run: Run) => {
-    last(run.calls.shrink).pending.resolve({ file: "a.tmp" });
+    last(run.calls.shrink).pending.resolve({ file: copyOf("a.tmp") });
     await tick();
   },
   stopped: async (run: Run) => {
-    run.actor.send({ type: "INTERRUPTED" });
+    last(run.calls.shrink).pending.resolve({ interrupted: true });
     await tick();
     last(run.calls.check).pending.resolve(PASS_HIGH);
     await tick();
-    run.actor.send({ type: "INTERRUPTED" });
+    last(run.calls.shrink).pending.resolve({ interrupted: true });
     await tick();
   },
 };
@@ -573,7 +598,7 @@ const ignoringRuns = {
   "after save": async () => {
     const run = await startFirst();
     await bringTo.saving(run);
-    last(run.calls.save).pending.resolve();
+    last(run.calls.save).pending.resolve({ added: true });
     await tick();
     return run;
   },
@@ -589,7 +614,7 @@ test.each([
   "a quality pick for %s is ignored",
   async (_name, setup, id, quality, state, cleanUps) => {
     const run = await ignoringRuns[setup]();
-    pick(run.actor, { id: id, quality: quality });
+    pick(run.actor, { id, quality });
     await tick();
     expect({
       state: run.actor.state.name,
@@ -641,7 +666,7 @@ test("cancelling the restarting video records it cancelled and the next video st
   }).toEqual({
     state: "checking",
     current: videoRef("b"),
-    outcomes: [{ id: "a", added: false, reason: "cancelled" }],
+    outcomes: [{ video: videoRef("a"), added: false, reason: "cancelled" }],
     shrinks: 1,
   });
 });
@@ -652,7 +677,7 @@ test("ADD_RIGHT_LOST while restarting records the video and the queue as addRigh
   await tick();
   pick(actor, { id: "a", quality: "high" });
   await tick();
-  actor.send({ type: "ADD_RIGHT_LOST" });
+  actor.send({ type: "ADD_RIGHT_LOST", payload: { folderId: "home" } });
   await tick();
   expect(outputs).toEqual([
     { type: "VIDEO_NOT_ADDED", payload: { id: "b", reason: "addRightLost" } },
@@ -664,9 +689,9 @@ test("ADD_RIGHT_LOST while restarting records the video and the queue as addRigh
   expect({ state: actor.state.name, outcomes: contextOf(actor).outcomes }).toEqual({
     state: "nothingToAdd",
     outcomes: [
-      { id: "b", added: false, reason: "addRightLost" },
-      { id: "c", added: false, reason: "addRightLost" },
-      { id: "a", added: false, reason: "addRightLost" },
+      { video: videoRef("b"), added: false, reason: "addRightLost" },
+      { video: videoRef("c"), added: false, reason: "addRightLost" },
+      { video: videoRef("a"), added: false, reason: "addRightLost" },
     ],
   });
 });
@@ -675,7 +700,7 @@ test("a late shrink of the abandoned run is ignored", async () => {
   const run = await startFirst();
   pick(run.actor, { id: "a", quality: "high" });
   await tick();
-  last(run.calls.shrink).pending.resolve({ file: "old.tmp" });
+  last(run.calls.shrink).pending.resolve({ file: copyOf("old.tmp") });
   await tick();
   expect({ state: run.actor.state.name, saves: run.calls.save.length }).toEqual({
     state: "cleaningUp",
@@ -684,7 +709,7 @@ test("a late shrink of the abandoned run is ignored", async () => {
   last(run.calls.cleanUp).pending.resolve();
   await tick();
   expect(run.calls.shrink.map((s) => s.quality)).toEqual(["default", "high"]);
-  run.calls.shrink[0]?.pending.resolve({ file: "old.tmp" });
+  run.calls.shrink[0]?.pending.resolve({ file: copyOf("old.tmp") });
   await tick();
   expect({ state: run.actor.state.name, saves: run.calls.save.length }).toEqual({
     state: "shrinking",
@@ -694,11 +719,11 @@ test("a late shrink of the abandoned run is ignored", async () => {
 
 test("a late save of the abandoned run is ignored", async () => {
   const run = await startFirst();
-  last(run.calls.shrink).pending.resolve({ file: "a.tmp" });
+  last(run.calls.shrink).pending.resolve({ file: copyOf("a.tmp") });
   await tick();
   pick(run.actor, { id: "a", quality: "high" });
   await tick();
-  last(run.calls.save).pending.resolve();
+  last(run.calls.save).pending.resolve({ added: true });
   await tick();
   expect({
     state: run.actor.state.name,
@@ -713,7 +738,7 @@ test("a late save of the abandoned run is ignored", async () => {
 
 test("INTERRUPTED keeps High, and falls back to default when the new check offers no High", async () => {
   const kept = await highShrinking();
-  kept.actor.send({ type: "INTERRUPTED" });
+  last(kept.calls.shrink).pending.resolve({ interrupted: true });
   await tick();
   expect({ state: kept.actor.state.name, quality: contextOf(kept.actor).quality }).toEqual({
     state: "checking",
@@ -724,7 +749,7 @@ test("INTERRUPTED keeps High, and falls back to default when the new check offer
   expect(last(kept.calls.shrink).quality).toBe("high");
 
   const fallen = await highShrinking();
-  fallen.actor.send({ type: "INTERRUPTED" });
+  last(fallen.calls.shrink).pending.resolve({ interrupted: true });
   await tick();
   last(fallen.calls.check).pending.resolve(PASS);
   await tick();
@@ -735,4 +760,107 @@ test("INTERRUPTED keeps High, and falls back to default when the new check offer
     quality: "default",
     shrink: "default",
   });
+});
+
+/** A video for another album than the other tests use. */
+const elsewhere: VideoRef = { id: "e", name: "e.mov", folderId: "work" };
+
+test("losing one album drops its waiting videos and leaves another album's video running", async () => {
+  const { actor, calls, outputs } = harness();
+  actor.send({ type: "VIDEOS_PICKED", payload: { videos: [elsewhere, videoRef("a")] } });
+  await tick();
+  last(calls.check).pending.resolve(PASS);
+  await tick();
+  actor.send({ type: "ADD_RIGHT_LOST", payload: { folderId: "home" } });
+  await tick();
+  expect(viewOf(actor, { outputs })).toEqual({
+    state: "shrinking",
+    current: elsewhere,
+    waiting: [],
+    outcomes: [{ video: videoRef("a"), added: false, reason: "addRightLost" }],
+    outputs: [{ type: "VIDEO_NOT_ADDED", payload: { id: "a", reason: "addRightLost" } }],
+  });
+});
+
+test("losing the current video's album cleans it up, then another album's video starts", async () => {
+  const { actor, calls } = harness();
+  actor.send({ type: "VIDEOS_PICKED", payload: { videos: [videoRef("a"), elsewhere] } });
+  await tick();
+  actor.send({ type: "ADD_RIGHT_LOST", payload: { folderId: "home" } });
+  await tick();
+  expect(last(calls.cleanUp).video).toEqual(videoRef("a"));
+  last(calls.cleanUp).pending.resolve();
+  await tick();
+  expect({ state: actor.state.name, current: contextOf(actor).current }).toEqual({
+    state: "checking",
+    current: elsewhere,
+  });
+});
+
+test.each<VideoReason>(["noSpace", "alreadyThere"])(
+  "a save refused with %s is recorded with that reason",
+  async (reason) => {
+    const run = await startFirst();
+    await bringTo.saving(run);
+    last(run.calls.save).pending.resolve({ reason });
+    await tick();
+    expect(contextOf(run.actor).outcomes).toEqual([{ video: videoRef("a"), added: false, reason }]);
+  },
+);
+
+test("a save that throws is recorded as writeFailed", async () => {
+  const run = await startFirst();
+  await bringTo.saving(run);
+  last(run.calls.save).pending.reject(new Error("disk"));
+  await tick();
+  expect(contextOf(run.actor).outcomes).toEqual([
+    { video: videoRef("a"), added: false, reason: "writeFailed" },
+  ]);
+});
+
+test("the save gets the poster and the chosen quality", async () => {
+  const run = await highShrinking();
+  last(run.calls.shrink).pending.resolve({ file: copyOf("a2.tmp") });
+  await tick();
+  const { video, file, quality } = last(run.calls.save);
+  expect({ video, file, quality }).toEqual({
+    video: videoRef("a"),
+    file: { path: "a2.tmp", posterPath: "a2.tmp.jpg" },
+    quality: "high",
+  });
+});
+
+test.each(["shrinking", "saving"] as const)(
+  "cancelling while %s aborts the running call before the cleanup starts",
+  async (at) => {
+    const run = await startFirst();
+    await bringTo[at](run);
+    const { signal } = at === "shrinking" ? last(run.calls.shrink) : last(run.calls.save);
+    expect(signal.aborted).toBe(false);
+    run.actor.send({ type: "CANCEL_PRESSED", payload: { id: "a" } });
+    await tick();
+    expect({ aborted: signal.aborted, cleaned: last(run.calls.cleanUp).video }).toEqual({
+      aborted: true,
+      cleaned: videoRef("a"),
+    });
+  },
+);
+
+test("progress that arrives after a cancel is ignored", async () => {
+  const run = await startFirst();
+  await bringTo.shrinking(run);
+  run.actor.send({ type: "CANCEL_PRESSED", payload: { id: "a" } });
+  last(run.calls.shrink).progress(0.9);
+  await tick();
+  expect(contextOf(run.actor).progress).toBe(0.5);
+});
+
+test("a switch while an interrupted video is checked again is kept for the next shrink", async () => {
+  const run = await startFirst();
+  last(run.calls.shrink).pending.resolve({ interrupted: true });
+  await tick();
+  pick(run.actor, { id: "a", quality: "high" });
+  last(run.calls.check).pending.resolve(PASS_HIGH);
+  await tick();
+  expect(last(run.calls.shrink).quality).toBe("high");
 });

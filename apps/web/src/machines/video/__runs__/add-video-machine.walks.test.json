@@ -11,7 +11,8 @@
             "videos": [
               {
                 "id": "a",
-                "name": "first.mp4"
+                "name": "first.mp4",
+                "folderId": "home"
               }
             ]
           }
@@ -58,7 +59,8 @@
             "videos": [
               {
                 "id": "a",
-                "name": "first.mp4"
+                "name": "first.mp4",
+                "folderId": "home"
               }
             ]
           }
@@ -92,7 +94,10 @@
           "kind": "event",
           "event": "SHRUNK",
           "payload": {
-            "file": "a.tmp"
+            "file": {
+              "path": "a.tmp",
+              "posterPath": "a.jpg"
+            }
           }
         },
         {
@@ -118,7 +123,8 @@
             "videos": [
               {
                 "id": "a",
-                "name": "first.mp4"
+                "name": "first.mp4",
+                "folderId": "home"
               }
             ]
           }
@@ -172,7 +178,10 @@
           "kind": "event",
           "event": "SHRUNK",
           "payload": {
-            "file": "a.tmp"
+            "file": {
+              "path": "a.tmp",
+              "posterPath": "a.jpg"
+            }
           }
         },
         {
@@ -195,7 +204,11 @@
           "kind": "event",
           "event": "MARKER_FOUND",
           "payload": {
-            "id": "a"
+            "video": {
+              "id": "a",
+              "name": "first.mp4",
+              "folderId": "home"
+            }
           }
         }
       ]
@@ -211,7 +224,8 @@
             "videos": [
               {
                 "id": "a",
-                "name": "first.mp4"
+                "name": "first.mp4",
+                "folderId": "home"
               }
             ]
           }
@@ -219,6 +233,57 @@
         {
           "kind": "event",
           "event": "CHECK_FAILED",
+          "payload": {
+            "reason": "noSpace"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "CLEANED_UP",
+          "payload": {}
+        }
+      ]
+    },
+    {
+      "name": "No space left while the video is written to the album",
+      "end": "nothingToAdd",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "VIDEOS_PICKED",
+          "payload": {
+            "videos": [
+              {
+                "id": "a",
+                "name": "first.mp4",
+                "folderId": "home"
+              }
+            ]
+          }
+        },
+        {
+          "kind": "event",
+          "event": "CHECK_PASSED",
+          "payload": {
+            "sizes": {
+              "default": 20000000,
+              "high": 38000000
+            }
+          }
+        },
+        {
+          "kind": "event",
+          "event": "SHRUNK",
+          "payload": {
+            "file": {
+              "path": "a.tmp",
+              "posterPath": "a.jpg"
+            }
+          }
+        },
+        {
+          "kind": "event",
+          "event": "SAVE_FAILED",
           "payload": {
             "reason": "noSpace"
           }
@@ -241,11 +306,13 @@
             "videos": [
               {
                 "id": "a",
-                "name": "first.mp4"
+                "name": "first.mp4",
+                "folderId": "home"
               },
               {
                 "id": "b",
-                "name": "second.mp4"
+                "name": "second.mp4",
+                "folderId": "home"
               }
             ]
           }
@@ -276,7 +343,10 @@
           "kind": "event",
           "event": "SHRUNK",
           "payload": {
-            "file": "b.tmp"
+            "file": {
+              "path": "b.tmp",
+              "posterPath": "b.jpg"
+            }
           }
         },
         {
@@ -302,7 +372,8 @@
             "videos": [
               {
                 "id": "a",
-                "name": "first.mp4"
+                "name": "first.mp4",
+                "folderId": "home"
               }
             ]
           }
@@ -341,7 +412,10 @@
           "kind": "event",
           "event": "SHRUNK",
           "payload": {
-            "file": "a.tmp"
+            "file": {
+              "path": "a.tmp",
+              "posterPath": "a.jpg"
+            }
           }
         },
         {
@@ -367,11 +441,13 @@
             "videos": [
               {
                 "id": "a",
-                "name": "first.mp4"
+                "name": "first.mp4",
+                "folderId": "home"
               },
               {
                 "id": "b",
-                "name": "second.mp4"
+                "name": "second.mp4",
+                "folderId": "home"
               }
             ]
           }
@@ -403,7 +479,10 @@
           "kind": "event",
           "event": "SHRUNK",
           "payload": {
-            "file": "a.tmp"
+            "file": {
+              "path": "a.tmp",
+              "posterPath": "a.jpg"
+            }
           }
         },
         {
@@ -439,11 +518,13 @@
             "videos": [
               {
                 "id": "a",
-                "name": "first.mp4"
+                "name": "first.mp4",
+                "folderId": "home"
               },
               {
                 "id": "b",
-                "name": "second.mp4"
+                "name": "second.mp4",
+                "folderId": "home"
               }
             ]
           }
@@ -462,13 +543,18 @@
           "kind": "event",
           "event": "SHRUNK",
           "payload": {
-            "file": "a.tmp"
+            "file": {
+              "path": "a.tmp",
+              "posterPath": "a.jpg"
+            }
           }
         },
         {
           "kind": "event",
           "event": "ADD_RIGHT_LOST",
-          "payload": {}
+          "payload": {
+            "folderId": "home"
+          }
         },
         {
           "kind": "event",
@@ -488,11 +574,13 @@
             "videos": [
               {
                 "id": "a",
-                "name": "first.mp4"
+                "name": "first.mp4",
+                "folderId": "home"
               },
               {
                 "id": "b",
-                "name": "second.mp4"
+                "name": "second.mp4",
+                "folderId": "home"
               }
             ]
           }
@@ -511,7 +599,10 @@
           "kind": "event",
           "event": "SHRUNK",
           "payload": {
-            "file": "a.tmp"
+            "file": {
+              "path": "a.tmp",
+              "posterPath": "a.jpg"
+            }
           }
         },
         {
@@ -538,7 +629,10 @@
           "kind": "event",
           "event": "SHRUNK",
           "payload": {
-            "file": "b.tmp"
+            "file": {
+              "path": "b.tmp",
+              "posterPath": "b.jpg"
+            }
           }
         },
         {
