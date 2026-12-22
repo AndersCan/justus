@@ -4,7 +4,8 @@ import { gateway } from "../gateway";
 import { foldersActor } from "../machines/folders-machine";
 import { gallery, galleryActor, type AddSource } from "../machines/gallery-machine";
 import { syncActor } from "../machines/sync-machine";
-import { imageFiles, planAdd } from "../utils/add-photos";
+import { currentAddVideo } from "../add-video/current-add-video";
+import { imageFiles, planAdd, videoFiles } from "../utils/add-photos";
 import { ownerShown } from "../utils/invite-link";
 import { knownAdminName } from "./invite";
 import { copy } from "../copy/copy";
@@ -54,6 +55,32 @@ export function addableAlbum(folderId: string): string | null {
     return null;
   }
   return plan.folderId;
+}
+
+/** How many videos one pick on a phone can take. */
+const VIDEO_PICK_LIMIT = 10;
+
+/** The videos among these files; none while videos are switched off. */
+export function addableVideos(files: Parameters<typeof videoFiles>[0]): File[] {
+  return currentAddVideo() ? videoFiles(files) : [];
+}
+
+/** Adds these videos to the album. Without files the phone opens its own picker. */
+export async function addVideos(folderId: string, files?: File[]): Promise<void> {
+  const limit = files?.length ?? VIDEO_PICK_LIMIT;
+  const outcome = await currentAddVideo()?.pick({ folderId, limit, files });
+  if (outcome === "pickFailed") {
+    toast(copy("video_add.could_not_open"));
+  }
+}
+
+/** The photos go in first; the videos then wait for them. Answers whether anything is being added. */
+export function addFiles(folderId: string, files: { images: File[]; videos: File[] }): boolean {
+  const sources = files.images.map((file): AddSource => ({ kind: "file", file }));
+  const isAddingPhotos = addPicked(folderId, sources, "library");
+  if (files.videos.length === 0) return isAddingPhotos;
+  void addVideos(folderId, files.videos);
+  return true;
 }
 
 /** Picked photos → the gallery actor's batch for the album on screen. */
@@ -114,13 +141,13 @@ export function pickerInput(albumId: string, onAdding?: () => void) {
   return html`<input
     ${ref(fileInputRef)}
     type="file"
-    accept="image/*"
+    accept=${currentAddVideo() ? "image/*,video/*" : "image/*"}
     multiple
     class="hidden"
     @change=${(e: Event) => {
       const input = e.target as HTMLInputElement;
-      const sources = imageFiles(input.files).map((file): AddSource => ({ kind: "file", file }));
-      if (addPicked(albumId, sources, "library")) onAdding?.();
+      const files = { images: imageFiles(input.files), videos: addableVideos(input.files) };
+      if (addFiles(albumId, files)) onAdding?.();
       input.value = "";
     }}
   />`;

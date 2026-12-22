@@ -15,7 +15,8 @@ import type { AlbumEntry } from "./video-port";
 export interface StartOptions {
   /** `phone`: the page runs inside the Android or iOS app, which picks and shrinks. */
   shell: "phone" | "browser";
-  album: VideoAlbumCalls;
+  /** The backend calls a phone saves with. Without them a phone offers no videos. */
+  album?: VideoAlbumCalls;
   videos?: VideoSwitch;
 }
 
@@ -25,8 +26,12 @@ export function startAddVideo(options: StartOptions): AddVideo | undefined {
   if (videos === "off") {
     return undefined;
   }
+  const host = createHost(options);
+  if (!host) {
+    return undefined;
+  }
   const addVideo = createAddVideo({
-    host: options.shell === "phone" ? phoneHost(options.album) : browserHost(),
+    host,
     marker: createKillMarker(() => localStorage),
     isInAlbum(file) {
       const { photos } = galleryActor.snapshot().context;
@@ -50,6 +55,13 @@ async function removeFromAlbum(entry: AlbumEntry) {
   if (failure) {
     log(`a cancelled video stays in the album: ${failure.message}`);
   }
+}
+
+function createHost(options: StartOptions): VideoHost | undefined {
+  if (options.shell === "browser") {
+    return browserHost();
+  }
+  return options.album && phoneHost(options.album);
 }
 
 function browserHost(): VideoHost {

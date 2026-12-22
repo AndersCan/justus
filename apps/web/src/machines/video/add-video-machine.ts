@@ -47,6 +47,8 @@ export type VideoSizes = { default: number; high?: number };
 export type AddVideoContext = {
   /** True while photos are being added: no waiting video starts, and one that already runs goes on. */
   photosAdding: boolean;
+  /** The album of each pick whose files are still being read; those videos have no row yet. */
+  reading: string[];
   /** Videos picked and not started yet, in picked order. */
   waiting: VideoRef[];
   /** The video being added now, if any. */
@@ -122,6 +124,10 @@ const saving = state("saving")();
 /** The temporary files of the current video are removed; a restart at a new quality follows when restarting is set. */
 const cleaningUp = state("cleaningUp")();
 
+/** A pick for this album began; its files are being read. */
+const readingStarted = event("READING_STARTED")<{ folderId: string }>();
+/** The files of a pick for this album have been read, or nothing was picked. */
+const readingEnded = event("READING_ENDED")<{ folderId: string }>();
 /** Videos were picked; they join the queue. */
 const videosPicked = event("VIDEOS_PICKED")<{ videos: VideoRef[] }>();
 /** Photos are being added to an album. */
@@ -199,6 +205,12 @@ function takeNext(c: AddVideoContext) {
 function startOrHold(c: AddVideoContext) {
   if (c.photosAdding) return { state: waitingForPhotos, context: withoutCurrent(c) };
   return { state: checking, context: startNext(c) };
+}
+
+/** Two picks for one album can be read at once, so only one of them ends. */
+function withoutOne(c: AddVideoContext, ended: { folderId: string }): string[] {
+  const index = c.reading.indexOf(ended.folderId);
+  return c.reading.filter((_, i) => i !== index);
 }
 
 function withoutCurrent(c: AddVideoContext): AddVideoContext {
@@ -291,6 +303,7 @@ function leaveQueue(options: LeaveQueueOptions): Ended {
 
 const addVideoInitialContext: AddVideoContext = {
   photosAdding: false,
+  reading: [],
   waiting: [],
   current: undefined,
   ...emptyJob,
@@ -311,6 +324,8 @@ export const addVideoMachine = machine("addVideo", {
     };
     return Actor({
       inputs: [
+        readingStarted,
+        readingEnded,
         videosPicked,
         photosStarted,
         photosEnded,
@@ -372,6 +387,22 @@ export const addVideoMachine = machine("addVideo", {
         ]) {
           m.state(at)
             /** Photos are being added: the next video waits for them, and one that already runs goes on. */
+            .on(readingStarted, {
+              to: [],
+              handler: (e, handlerOptions) => {
+                const c = handlerOptions.context.get();
+                handlerOptions.context.set({ ...c, reading: [...c.reading, e.payload.folderId] });
+                return {};
+              },
+            })
+            .on(readingEnded, {
+              to: [],
+              handler: (e, handlerOptions) => {
+                const c = handlerOptions.context.get();
+                handlerOptions.context.set({ ...c, reading: withoutOne(c, e.payload) });
+                return {};
+              },
+            })
             .on(photosStarted, {
               to: [],
               handler: (_e, handlerOptions) => {

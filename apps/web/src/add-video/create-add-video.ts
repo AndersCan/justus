@@ -50,7 +50,10 @@ export function createAddVideo(options: VideoPortOptions) {
     /** Reading long files takes a while; the videos show up once this answers. Send the photos of a mixed pick first. */
     async pick(request: PickOptions): Promise<PickOutcome> {
       const { folderId, limit, files } = request;
-      const result = await host.pick({ limit, files });
+      actor.send({ type: "READING_STARTED", payload: { folderId } });
+      const result = await host
+        .pick({ limit, files })
+        .finally(() => actor.send({ type: "READING_ENDED", payload: { folderId } }));
       if ("failure" in result) {
         log(`pick failed: ${result.failure}`);
         return "pickFailed";

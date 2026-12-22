@@ -53,11 +53,15 @@ import { presenceDots } from "./presence-dots";
 import { clashFriend, shownName } from "../utils/people";
 import { errorBanner } from "./error-banner";
 import { startAlbum } from "./start-album";
+import { currentAddVideo } from "../add-video/current-add-video";
+import { videoAddRows } from "./video-add-rows";
 import { batchSummary, imageFiles, planAdd } from "../utils/add-photos";
 import { toast } from "./toast";
 import {
   addableAlbum,
-  addPicked,
+  addableVideos,
+  addFiles,
+  addVideos,
   inNativeShell,
   pickedVia,
   pickedPhotosInput,
@@ -129,7 +133,8 @@ function allAlbumsLink() {
  * and only into the album on screen. */
 function addDropped(scope: PhotoScope, files: FileList | File[] | null | undefined) {
   const images = imageFiles(files);
-  if (images.length === 0) {
+  const videos = addableVideos(files);
+  if (images.length + videos.length === 0) {
     toast(copy("gallery.only_photos_can_be_added"));
     return;
   }
@@ -141,11 +146,7 @@ function addDropped(scope: PhotoScope, files: FileList | File[] | null | undefin
   }
   const folderId = addableAlbum(scope.id);
   if (!folderId) return;
-  addPicked(
-    folderId,
-    images.map((file) => ({ kind: "file", file })),
-    "library",
-  );
+  addFiles(folderId, { images, videos });
 }
 
 const hasFiles = (e: DragEvent) => e.dataTransfer?.types.includes("Files") ?? false;
@@ -201,7 +202,8 @@ if (typeof document !== "undefined" && !inNativeShell()) {
     const scope = routeScope();
     const target = e.target as HTMLElement | null;
     if (!scope || target?.closest("input, textarea, [contenteditable]")) return;
-    const files = imageFiles(e.clipboardData?.files);
+    const pasted = e.clipboardData?.files;
+    const files = [...imageFiles(pasted), ...addableVideos(pasted)];
     if (files.length === 0) return;
     e.preventDefault();
     addDropped(scope, files);
@@ -657,6 +659,7 @@ function addButton(page: PhotosPage, album: FolderSummary) {
     variant="brand"
     class="min-w-0 max-w-full"
     ?disabled=${page.busy || !page.settled || running}
+    data-add-photos
     @click=${() => void startAdd(album.id)}
   >
     ${
@@ -754,6 +757,14 @@ function askToAdd(page: PhotosPage, album: FolderSummary) {
 
 /** The album's add row: the picker and the camera, then Copy/Send while the Admin is alone.
  * Or, when this device can't add here, why not. */
+/** Phones only: the app's own picker for videos. A browser takes them with the photos. */
+function videoButton(album: FolderSummary) {
+  if (!inNativeShell() || !currentAddVideo()) return null;
+  return html`<button class="ui-btn-ghost min-h-11 shrink-0" @click=${() => void addVideos(album.id)}>
+    ${t("video_add.add_videos")}
+  </button>`;
+}
+
 export function albumAddRow(page: PhotosPage, album: FolderSummary) {
   // The status region is the same element in every state, so the removed line is announced as it arrives.
   const removed = album.notice?.kind === "removed";
@@ -788,8 +799,9 @@ function albumAddBody(page: PhotosPage, album: FolderSummary) {
     <div class="flex min-w-0 max-w-full gap-2">
       ${cameraButton(page, album)} ${addButton(page, album)}
     </div>
+    ${videoButton(album)}
   </div>`;
-  const progress = addProgress(page.batch, album);
+  const progress = html`${addProgress(page.batch, album)}${videoAddRows([album.id])}`;
   const solo = soloInviteStatus(page, album);
   // An empty album shows the solo invite above its empty state instead (scopeEmptyState).
   if (solo === undefined || isEmptyAlbum(page, album)) return html`${row}${progress}`;
@@ -998,6 +1010,7 @@ export function photosAddRow(page: PhotosPage) {
       variant="brand"
       class="min-w-0 max-w-full"
       ?disabled=${page.busy || !page.settled || running}
+      data-add-photos
       @click=${() => void pickPhotos(pickedPhotos.picked)}
     >
       ${
@@ -1007,6 +1020,7 @@ export function photosAddRow(page: PhotosPage) {
       }
     </wa-button>
     ${album ? addProgress(page.batch, album) : null}
+    ${videoAddRows(addableAlbums(page.folders).map((folder) => folder.id))}
   </div>`;
 }
 

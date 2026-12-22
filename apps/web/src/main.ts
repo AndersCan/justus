@@ -47,6 +47,10 @@ import { startPresenceAnnouncements } from "./views/presence-changes";
 import { isAppStart } from "./utils/app-start";
 import { inviteLinkFromAddress } from "./utils/invite-link";
 import { join } from "./machines/sharing/join-request";
+import { startAddVideo } from "./add-video/start-add-video";
+import { useAddVideo } from "./add-video/current-add-video";
+import { inNativeShell } from "./views/photo-picker";
+import { followVideoRows } from "./views/video-add-changes";
 import { landOnLastAlbum } from "./views/landing";
 
 import { copy, t } from "./copy/copy";
@@ -250,6 +254,9 @@ const bottomTabs = (page: AppPage | undefined) => html`<nav
 </nav>`;
 
 startPresenceAnnouncements();
+const addVideo = startAddVideo({ shell: inNativeShell() ? "phone" : "browser" });
+useAddVideo(addVideo);
+if (addVideo) followVideoRows(addVideo);
 
 render(
   html`

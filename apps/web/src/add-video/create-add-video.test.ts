@@ -207,7 +207,7 @@ describe("the app is closed while a video is added", () => {
       kept,
       read: () => kept.video,
       write: (video: VideoRef) => void (kept.video = video),
-      clear: () => void (kept.video = undefined),
+      clear: () => (kept.video = undefined),
     };
   }
 
