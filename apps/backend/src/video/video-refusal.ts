@@ -1,6 +1,6 @@
 import { CoreError } from "@ekrooh/bare/core";
 import { errText } from "../p2p-log";
-import { PhotoError } from "../photo-error";
+import { PhotoError } from "../photo-error.ts";
 
 /** Why a video was not added. */
 export type VideoRefusalCode =

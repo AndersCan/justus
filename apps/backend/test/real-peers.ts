@@ -107,6 +107,7 @@ export async function realNet(): Promise<Net> {
       legacy?: boolean;
       friends?: string[];
       offerReachMs?: number;
+      videoSwitch?: "on" | "off";
     } = {},
   ): Promise<Peer> {
     const dir = storageDir ?? trackTmpPath(mkdtempSync(join(tmpdir(), `justus-real-${name}-`)));
@@ -136,6 +137,7 @@ export async function realNet(): Promise<Net> {
       peerProtocol: opts.peerProtocol,
       isFriend: (identity: string) => opts.friends?.includes(identity) ?? false,
       offerReachMs: opts.offerReachMs,
+      videoSwitch: opts.videoSwitch,
       driveOpenTimeoutMs: 10_000,
       log: (e: P2pEvent) => events.push(e),
     });

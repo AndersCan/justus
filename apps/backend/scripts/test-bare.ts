@@ -36,7 +36,10 @@ async function main(): Promise<void> {
       logLevel: "warning",
     });
     const extra = process.argv.slice(2);
-    child = spawn(bareExecutable, [bundle, `dir=${scratch}`, ...extra], { stdio: "inherit" });
+    const mp4 = resolve(root, "../../packages/core/fixtures/video/clean.mp4");
+    child = spawn(bareExecutable, [bundle, `dir=${scratch}`, `mp4=${mp4}`, ...extra], {
+      stdio: "inherit",
+    });
     const killer = setTimeout(() => child?.kill("SIGKILL"), 8 * 60_000);
     exitCode = await new Promise((done) => {
       child?.on("error", (e) => {

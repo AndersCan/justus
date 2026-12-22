@@ -68,6 +68,7 @@ export async function bareNet(root: string): Promise<Net> {
       legacy?: boolean;
       friends?: string[];
       offerReachMs?: number;
+      videoSwitch?: "on" | "off";
     } = {},
   ): Promise<Peer> {
     const dir = storageDir ?? path.join(root, `${name}-${n++}`);
@@ -86,6 +87,7 @@ export async function bareNet(root: string): Promise<Net> {
       peerProtocol: opts.peerProtocol,
       isFriend: (identity: string) => opts.friends?.includes(identity) ?? false,
       offerReachMs: opts.offerReachMs,
+      videoSwitch: opts.videoSwitch,
       fs,
       path,
       crypto,
