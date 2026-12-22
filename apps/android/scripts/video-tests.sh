@@ -23,6 +23,11 @@ if ./gradlew :app:installDebug :app:installDebugAndroidTest; then
     # am instrument exits 0 even when tests fail, so read its output.
     grep -qE 'OK \([1-9]' app/build/video-instrument.txt || status=1
     grep -qE 'FAILURES|Process crashed' app/build/video-instrument.txt && status=1
+    # A killed process leaves no stack trace; the whole log and the exit reason tell who ended it.
+    if grep -q 'Process crashed' app/build/video-instrument.txt; then
+      adb logcat -b all -d > "app/build/video-crash-${pick##*.}.txt" || true
+      adb shell dumpsys activity exit-info no.cankode.justus >> app/build/video-exit-info.txt || true
+    fi
   done
 else
   status=1
