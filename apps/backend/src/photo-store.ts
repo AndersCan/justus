@@ -38,7 +38,6 @@ import {
   isSha256Hex,
   readTakenAt,
   TAKEN_AT_RE,
-  type VideoRecord,
   type VideoSwitch,
 } from "@justus/core";
 import type { Flag, FlagReason } from "@justus/core";
@@ -4111,7 +4110,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     rt: FolderRuntime,
     drive: Drive,
     driveKey: string,
-    p: { id: string; ext: string; mime: string; hasThumb?: true; video?: VideoRecord },
+    p: { id: string; ext: string; mime: string; hasThumb?: true },
   ): Promise<{ url: string; thumbUrl?: string }> {
     const origin = await deps.server.origin();
     const serve = (drivePath: string, spoolName: string, mime: string, display = false) => {
