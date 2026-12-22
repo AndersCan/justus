@@ -86,10 +86,11 @@ video does not allow.
 
 The peer protocol goes up to 7, in the same last change that makes video visible.
 Until then nothing writes a video entry and the protocol stays at 6, so any release
-before it is safe. After it, a phone on 6 and a phone on 7 exchange nothing, photos
-included, until both are updated. Album moves and handover must stream files instead of
+before it is safe. After it, a phone on 6 and a phone on 7 should list nothing new from
+each other, photos included, until both are updated. That change has to prove it:
+replication starts before the versions are compared, so some blocks may cross first. Album moves and handover must stream files instead of
 reading them whole. A phone that cannot shrink a video can still play one. Until a
-second phone has fetched all of a video, only the adder's phone can serve it.
+second phone has fetched all of a video, only the adder's phone can serve it whole.
 Caption tracks in the source are dropped.
 
 The flows are drawn in `apps/web/src/machines/video/`.
