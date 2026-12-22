@@ -1,7 +1,10 @@
 import type { LoopbackRouteHandler, LoopbackServer } from "@ekrooh/bare/runtime";
 import { loggable } from "../lazy-media";
+import type { ByteRange } from "../ports/drive-store";
 import { askedRange, type AskedRange } from "./byte-range";
-import { createVideoViewer, PIECE_BYTES, type VideoSource, type VideoViewer } from "./video-viewer";
+import { watchClient } from "./watch-client";
+import { readPiece, readSize } from "./video-piece";
+import { createVideoViewer, type VideoSource, type VideoViewer } from "./video-viewer";
 
 type Request = Parameters<LoopbackRouteHandler>[0];
 type Response = Parameters<LoopbackRouteHandler>[1];
@@ -29,79 +32,60 @@ export type VideoMedia = {
 
 type Served = { source: VideoSource; viewer?: Promise<ViewerFound> };
 type ViewerFound = { kind: "open"; viewer: VideoViewer } | { kind: "missing" | "timedOut" };
-type Piece = { kind: "bytes"; chunks: Uint8Array[]; next: number } | { kind: "missing" | "late" };
 
-/** No file is this long, so reading here answers with the size and fetches no bytes. */
-const PAST_ANY_END = Number.MAX_SAFE_INTEGER;
-
-function readSize(source: VideoSource, timeoutMs: number) {
-  return source.readRange({ start: PAST_ANY_END, end: PAST_ANY_END, timeoutMs });
+interface RefuseOptions {
+  status: 404 | 416 | 503;
+  headers?: Record<string, string>;
 }
 
-interface ReadPieceOptions {
-  source: VideoSource;
-  start: number;
-  /** Last byte the answer needs. */
-  end: number;
-  timeoutMs: number;
+const REFUSALS = { 404: "Not found", 416: "Range not satisfiable", 503: "Video unavailable" };
+
+function refuse(response: Response, options: RefuseOptions): void {
+  const { status, headers } = options;
+  response.writeHead(status, {
+    "Content-Type": "text/plain",
+    "Cache-Control": "no-store",
+    ...headers,
+  });
+  response.end(REFUSALS[status]);
 }
 
-/** Reads up to the end of the stored block that `start` is in. The read is over when this resolves, so an answer the player does not take holds no read open. */
-async function readPiece(options: ReadPieceOptions): Promise<Piece> {
-  const { source, start, timeoutMs } = options;
-  const blockEnd = (Math.floor(start / PIECE_BYTES) + 1) * PIECE_BYTES - 1;
-  const end = Math.min(options.end, blockEnd);
-  const read = await source.readRange({ start, end, timeoutMs });
-  if (read.kind === "missing" || read.kind === "outside") return { kind: "missing" };
-  if (read.kind === "timedOut") return { kind: "late" };
-  const chunks: Uint8Array[] = [];
-  let next = start;
-  try {
-    for await (const chunk of read.stream) {
-      chunks.push(chunk);
-      next += chunk.byteLength;
-    }
-  } catch (thrown: unknown) {
-    if ((thrown as { code?: unknown } | null)?.code === "REQUEST_TIMEOUT") return { kind: "late" };
-    throw thrown;
-  }
-  return next === end + 1 ? { kind: "bytes", chunks, next } : { kind: "late" };
+interface VideoHeadOptions extends ByteRange {
+  size: number;
+  /** True when the player asked for a range. */
+  part: boolean;
 }
 
-function refuse(res: Response, status: 404 | 416 | 503, headers: Record<string, string> = {}) {
-  const text = { 404: "Not found", 416: "Range not satisfiable", 503: "Video unavailable" }[status];
-  res.writeHead(status, { "Content-Type": "text/plain", "Cache-Control": "no-store", ...headers });
-  res.end(text);
-}
-
-/** `If-Range` names a version this route never gave out, so the range does not apply. */
-function rangeOf(req: Request, size: number): AskedRange {
-  const headers = req.headers as Record<string, string | undefined>;
-  return askedRange(headers["if-range"] === undefined ? headers.range : undefined, size);
-}
-
-function writeHead(
-  res: Response,
-  asked: AskedRange,
-  part: { size: number; start: number; end: number },
-) {
-  const { size, start, end } = part;
-  res.writeHead(asked.kind === "part" ? 206 : 200, {
+function writeVideoHead(response: Response, options: VideoHeadOptions): void {
+  const { size, part, start, end } = options;
+  response.writeHead(part ? 206 : 200, {
     "Content-Type": "video/mp4",
     "Content-Length": String(end - start + 1),
     "Accept-Ranges": "bytes",
     "Cache-Control": "no-store",
-    ...(asked.kind === "part" ? { "Content-Range": `bytes ${start}-${end}/${size}` } : {}),
+    ...(part ? { "Content-Range": `bytes ${start}-${end}/${size}` } : {}),
   });
 }
 
+interface RequestedRangeOptions {
+  size: number;
+}
+
+/** `If-Range` names a version this route never gave out, so the range does not apply. */
+function requestedRange(request: Request, options: RequestedRangeOptions): AskedRange {
+  const { range, "if-range": version } = request.headers;
+  return askedRange(version === undefined ? range?.toString() : undefined, options);
+}
+
+interface Exchange {
+  request: Request;
+  response: Response;
+}
+
 /**
- * Video routes, answered straight from the album drive in the ranges a player asks for.
- *
- * A photo is copied to the cache before its first byte is sent (`lazy-media.ts`); a video is
- * too large for that. The first piece is read before the status is sent, so a video no
- * connected phone has gives a 503 instead of a player that hangs. What is fetched besides the
- * bytes asked for is decided in `video-viewer.ts`.
+ * Video routes, answered straight from the album drive in the ranges a player asks for: a video
+ * is too large to copy to the cache first, as `lazy-media.ts` does. The first piece is read before
+ * the status is sent, so a video no connected phone has gives a 503.
  */
 export function createVideoMedia(
   server: Pick<LoopbackServer, "registerRoute">,
@@ -111,7 +95,7 @@ export function createVideoMedia(
   const registered = new Set<string>();
 
   async function openViewer(entry: Served): Promise<ViewerFound> {
-    const read = await readSize(entry.source, waits.firstPieceMs);
+    const read = await readSize(entry.source, { timeoutMs: waits.firstPieceMs });
     if (read.kind === "missing" || read.kind === "timedOut") return read;
     const viewer = createVideoViewer({
       // Looked up per call: an album change can open the drive again.
@@ -143,71 +127,75 @@ export function createVideoMedia(
     }
   }
 
-  async function answer(route: string, req: Request, res: Response): Promise<void> {
+  async function answer(route: string, exchange: Exchange): Promise<void> {
+    const { request, response } = exchange;
     const entry = served.get(route);
-    if (!entry) return refuse(res, 404);
-    const client = watchClient(res);
+    if (!entry) return refuse(response, { status: 404 });
+    const client = watchClient(response);
     const found = await viewerOf(entry);
     if (client.left()) return;
-    if (served.get(route) !== entry) return refuse(res, 404);
-    if (found.kind !== "open") return refuse(res, found.kind === "missing" ? 404 : 503);
+    if (served.get(route) !== entry) return refuse(response, { status: 404 });
+    if (found.kind !== "open") {
+      return refuse(response, { status: found.kind === "missing" ? 404 : 503 });
+    }
     const { viewer } = found;
     const { size } = viewer;
-    const asked = rangeOf(req, size);
-    if (asked.kind === "outside") return refuse(res, 416, { "Content-Range": `bytes */${size}` });
-    const { start, end } = asked.kind === "part" ? asked : { start: 0, end: size - 1 };
+    const asked = requestedRange(request, { size });
+    if (asked.kind === "outside") {
+      const headers = { "Content-Range": `bytes */${size}` };
+      return refuse(response, { status: 416, headers });
+    }
+    const part = asked.kind === "part";
+    const { start, end } = part ? asked : { start: 0, end: size - 1 };
+    const videoHead = { size, part, start, end };
     if (size === 0) {
-      writeHead(res, asked, { size, start, end });
-      res.end();
+      writeVideoHead(response, videoHead);
+      response.end();
       return;
     }
 
-    const reader = viewer.open({ start, end, onEnd: () => res.headersSent && res.destroy() });
+    const reader = viewer.open({
+      start,
+      end,
+      onEnd: () => {
+        if (response.headersSent) response.destroy();
+      },
+    });
     client.onLeave(() => reader.close());
     try {
-      let piece = await readPiece({
-        source: entry.source,
-        start,
-        end,
-        timeoutMs: waits.firstPieceMs,
-      });
+      const { firstPieceMs, nextPieceMs } = waits;
+      let piece = await readPiece(entry.source, { start, end, timeoutMs: firstPieceMs });
       if (client.left()) return;
-      if (viewer.ended() || piece.kind === "missing") return refuse(res, 404);
-      if (piece.kind === "late") return refuse(res, 503);
-      writeHead(res, asked, { size, start, end });
+      if (viewer.ended() || piece.kind === "missing") return refuse(response, { status: 404 });
+      if (piece.kind === "late") return refuse(response, { status: 503 });
+      writeVideoHead(response, videoHead);
       while (piece.kind === "bytes") {
-        for (const chunk of piece.chunks) await client.send(chunk);
+        await client.send(piece.bytes);
         if (client.left()) return;
         reader.moveTo(piece.next);
         if (piece.next > end) {
-          res.end();
+          response.end();
           return;
         }
-        piece = await readPiece({
-          source: entry.source,
-          start: piece.next,
-          end,
-          timeoutMs: waits.nextPieceMs,
-        });
+        const next = { start: piece.next, end, timeoutMs: nextPieceMs };
+        piece = await readPiece(entry.source, next);
         if (client.left()) return;
       }
-      console.warn(
-        `[justus] ${loggable(route)} stopped: the next bytes did not come (${piece.kind})`,
-      );
-      res.destroy();
+      console.warn(`[justus] ${loggable(route)} stopped: the next bytes did not come`);
+      response.destroy();
     } finally {
       reader.close();
     }
   }
 
   function handle(route: string): LoopbackRouteHandler {
-    return (req, res) => {
-      answer(route, req, res).catch((thrown: unknown) => {
-        if (res.destroyed) return;
+    return (request, response) => {
+      answer(route, { request, response }).catch((thrown: unknown) => {
+        if (response.destroyed) return;
         const message = thrown instanceof Error ? thrown.message : String(thrown);
         console.error(`[justus] could not send ${loggable(route)}: ${message}`);
-        if (res.headersSent) res.destroy();
-        else refuse(res, 503);
+        if (response.headersSent) response.destroy();
+        else refuse(response, { status: 503 });
       });
     };
   }
@@ -234,40 +222,10 @@ export function createVideoMedia(
     async isGone(route) {
       const entry = served.get(route);
       if (!entry?.viewer) return false;
-      const read = await readSize(entry.source, waits.firstPieceMs).catch(() => undefined);
+      const read = await readSize(entry.source, { timeoutMs: waits.firstPieceMs }).catch(
+        () => undefined,
+      );
       return read?.kind === "missing";
-    },
-  };
-}
-
-type Client = {
-  left(): boolean;
-  onLeave(listener: () => void): void;
-  /** Resolves when the client can take more, or when it left. */
-  send(chunk: Uint8Array): Promise<void>;
-};
-
-function watchClient(res: Response): Client {
-  let left = false;
-  const listeners: (() => void)[] = [];
-  let resume = () => {};
-  res.on("close", () => {
-    left = true;
-    resume();
-    for (const listener of listeners) listener();
-  });
-  res.on("drain", () => resume());
-  // The client went away mid-answer: expected. Unhandled, it would end the backend.
-  res.on("error", () => {});
-  return {
-    left: () => left,
-    onLeave: (listener) => void listeners.push(listener),
-    send(chunk) {
-      if (left) return Promise.resolve();
-      return new Promise((resolve) => {
-        resume = resolve;
-        if (res.write(chunk)) resolve();
-      });
     },
   };
 }

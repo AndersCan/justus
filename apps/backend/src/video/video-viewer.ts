@@ -1,4 +1,5 @@
 import type { ByteRange, RangeRead, RangeStream } from "../ports/drive-store";
+import { PIECE_BYTES } from "./video-piece";
 
 /** Where a video's bytes come from. */
 export type VideoSource = {
@@ -46,8 +47,6 @@ const STEP_BYTES = 128 * 1024;
 const STEPS_AT_ONCE = 3;
 /** How far ahead of the player bytes are fetched. */
 const AHEAD_BYTES = 1024 * 1024;
-/** What an answer reads and sends at a time: the size of a stored block. */
-export const PIECE_BYTES = 64 * 1024;
 /** How much a player takes past the first piece before it counts as playing. A look at the first or last bytes stays below it. */
 const PLAYING_BYTES = PIECE_BYTES;
 const STEP_TIMEOUT_MS = 10_000;
@@ -58,13 +57,9 @@ type Place = { at: number; end: number; onEnd(): void };
 type Fetch = { stream?: RangeStream };
 
 /**
- * Decides what is fetched for one open video. The player only asks for bytes, so its requests
- * are the only sign of what the viewer does:
- * - open: a request is being answered, or the last one ended less than `closedAfterMs` ago.
- *   A seek ends one request and starts another at once, and a paused player keeps its request.
- * - playing: the player took more than `PLAYING_BYTES` past the first piece of the file. From
- *   then on the rest is fetched too, from the player's place to the end and then the start.
- * - closed: no request for `closedAfterMs`. Everything under way stops.
+ * Decides what is fetched for one open video: about 1 MB ahead of the player, and once it plays the
+ * rest. The player's requests are the only sign that it is open: a seek starts a new one at once, a
+ * paused player keeps its own, and none for `closedAfterMs` means closed.
  */
 export function createVideoViewer(options: VideoViewerOptions): VideoViewer {
   const { source, size } = options;
@@ -100,7 +95,8 @@ export function createVideoViewer(options: VideoViewerOptions): VideoViewer {
 
   /** Starts what is needed next. A step under way is left to finish after a jump: its bytes are already on their way. */
   function plan(): void {
-    if (whole || ended || retryTimer) return;
+    const nothingToDo = whole || ended || retryTimer !== undefined;
+    if (nothingToDo) return;
     for (const step of stepsToFetch()) {
       if (fetching.size >= STEPS_AT_ONCE) return;
       if (!fetching.has(step)) start(step);
@@ -144,12 +140,14 @@ export function createVideoViewer(options: VideoViewerOptions): VideoViewer {
   }
 
   async function checkWhole(): Promise<void> {
-    if (whole || !(await source.isWhole().catch(() => false)) || ended) return;
+    if (whole) return;
+    const isWhole = await source.isWhole().catch(() => false);
+    if (!isWhole || ended) return;
     whole = true;
     source.onWhole();
   }
 
-  function end(): void {
+  function endViewer(): void {
     if (ended) return;
     ended = true;
     clearTimeout(closeTimer);
@@ -162,7 +160,7 @@ export function createVideoViewer(options: VideoViewerOptions): VideoViewer {
 
   function closedSoon(): void {
     clearTimeout(closeTimer);
-    closeTimer = setTimeout(end, options.closedAfterMs);
+    closeTimer = setTimeout(endViewer, options.closedAfterMs);
   }
 
   if (whole) source.onWhole();
@@ -171,7 +169,9 @@ export function createVideoViewer(options: VideoViewerOptions): VideoViewer {
   return {
     size,
     ended: () => ended,
-    open({ start: at, end: last, onEnd }) {
+    open(asked) {
+      const { end: last, onEnd } = asked;
+      let at = asked.start;
       const place: Place = { at, end: last, onEnd };
       // One piece is read as it is: fetching a whole step for it would be waste.
       const small = last - at < PIECE_BYTES;
@@ -198,6 +198,6 @@ export function createVideoViewer(options: VideoViewerOptions): VideoViewer {
         },
       };
     },
-    end,
+    end: endViewer,
   };
 }

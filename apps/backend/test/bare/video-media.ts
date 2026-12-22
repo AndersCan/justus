@@ -37,7 +37,8 @@ export async function bareVideoMedia(): Promise<BareVideoMedia> {
             body: new Uint8Array(Buffer.concat(chunks)),
             end,
           });
-        res.on("data", (chunk: Uint8Array) => {
+        res.on("data", (data: unknown) => {
+          const chunk = data as Uint8Array;
           chunks.push(chunk);
           bytes += chunk.length;
           if (leaveAfter !== undefined && bytes >= leaveAfter) {

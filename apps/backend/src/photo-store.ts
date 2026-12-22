@@ -4147,8 +4147,8 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       return `${origin}${route}`;
     };
     /** A video is not spooled: its route reads the ranges the player asks for off the drive (see `video/video-media.ts`). */
-    const serveVideo = (drivePath: string, spoolName: string) => {
-      const route = `/photos/${rt.record.id}/${spoolName}`;
+    function serveVideo(drivePath: string, options: { spoolName: string }) {
+      const route = `/photos/${rt.record.id}/${options.spoolName}`;
       videoMedia.serve(route, {
         readRange: (range) => drive.readRange(drivePath, range),
         isWhole: () => drive.has(drivePath),
@@ -4161,12 +4161,12 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       });
       rt.mounted.add(route);
       return `${origin}${route}`;
-    };
+    }
     const displayPath = `${DRIVE_PATH_PHOTOS}/${p.id}${p.ext}`;
     const displayName = spoolNameFor(driveKey, p.id, p.ext);
     const url =
       p.ext === VIDEO_EXT
-        ? serveVideo(displayPath, displayName)
+        ? serveVideo(displayPath, { spoolName: displayName })
         : serve(displayPath, displayName, p.mime, true);
     if (!p.hasThumb) return { url };
     const thumbUrl = serve(
@@ -4288,8 +4288,9 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       const video = parseSpoolName(route.slice(route.lastIndexOf("/") + 1));
       if (!video) continue;
       const tomb = removed[`${video.driveKey}:${video.id}`] !== undefined;
-      if (tomb || (await videoMedia.isGone(route)))
+      if (tomb || (await videoMedia.isGone(route))) {
         forgetPhoto(rt, video.driveKey, video.id, video.ext);
+      }
     }
   }
 

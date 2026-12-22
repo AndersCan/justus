@@ -7,10 +7,13 @@ import Hyperdrive from "hyperdrive";
 import { hasFile, openRange } from "../src/adapters/drive-range.ts";
 import { openDriveWriter } from "../src/adapters/drive-writer.ts";
 import { createVideoMedia } from "../src/video/video-media.ts";
+import type { VideoSource } from "../src/video/video-viewer.ts";
 import { same, videoBytes } from "./contracts/video-media.contract.ts";
 import { nodeRouteServer, type NodeRouteServer } from "./node-video-client.ts";
 import { slowLink, type SlowLink } from "./slow-link.ts";
 import { eventually } from "./p2p-scenarios.ts";
+
+type ReadRange = Parameters<VideoSource["readRange"]>[0];
 
 const MB = 1024 * 1024;
 const BLOCK = 64 * 1024;
@@ -19,7 +22,7 @@ const ROUTE = "/photos/album/clip";
 /** Enough for a player to show the first frame: the index of a minute of video, and a keyframe. */
 const FIRST_FRAME = 256 * 1024;
 
-const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 const undo: (() => unknown)[] = [];
 afterEach(async () => {
   for (const step of undo.splice(0).reverse()) await step();
@@ -82,7 +85,7 @@ async function setup(options: { size: number; mbit: number }): Promise<Setup> {
   let whole = 0;
   const isWhole = () => hasFile(copy, PATH);
   media.serve(ROUTE, {
-    readRange: (range) => openRange(copy, PATH, range),
+    readRange: (range: ReadRange) => openRange(copy, PATH, range),
     isWhole,
     onWhole: () => void whole++,
   });

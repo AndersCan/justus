@@ -1,5 +1,4 @@
 /** An in-process connection between two drive stores with a set speed and delay, which counts what it carries. */
-import NoiseSecretStream from "@hyperswarm/secret-stream";
 import { Duplex } from "node:stream";
 
 export type SlowLink = {
@@ -15,7 +14,8 @@ export interface SlowLinkOptions {
   delayMs: number;
 }
 
-type Replicates = { replicate(connection: any): unknown };
+/** A Corestore. */
+type Replicates = { replicate(isInitiator: boolean): any };
 
 const PART = 4 * 1024;
 
@@ -54,9 +54,9 @@ export function slowLink(from: Replicates, to: Replicates, options: SlowLinkOpti
     [to, far, false],
   ] as const) {
     wire.on("error", () => {});
-    const connection = new NoiseSecretStream(first, wire as never);
+    const connection = store.replicate(first);
     connection.on("error", () => {});
-    store.replicate(connection);
+    connection.pipe(wire).pipe(connection);
   }
   return {
     carried: () => carried,

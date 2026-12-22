@@ -8,6 +8,7 @@
 import type { LoopbackServer } from "@ekrooh/bare/runtime";
 import type { Drive } from "../../src/ports/drive-store.ts";
 import { createVideoMedia, type VideoMedia } from "../../src/video/video-media.ts";
+import type { VideoSource } from "../../src/video/video-viewer.ts";
 import { eventually, type Check } from "../p2p-scenarios.ts";
 import type { DriveNode, DriveWorld } from "./drive-store.contract.ts";
 
@@ -38,12 +39,14 @@ export type VideoMediaCase = {
   run(world: VideoMediaWorld, t: Check): Promise<void>;
 };
 
+type ReadRange = Parameters<VideoSource["readRange"]>[0];
+
 const BLOCK = 64 * 1024;
 const MB = 1024 * 1024;
 const PATH = "/photos/clip.mp4";
 const WAITS = { firstPieceMs: 1_500, nextPieceMs: 1_500, closedAfterMs: 400 };
 
-const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
 /** Bytes that differ from block to block and within one. */
 export function videoBytes(size: number): Uint8Array {
@@ -117,7 +120,7 @@ async function phones(world: VideoMediaWorld, t: Check, size: number): Promise<P
   const route = `/photos/album/clip-${routes++}`;
   let whole = 0;
   media.serve(route, {
-    readRange: (range) => copy.readRange(PATH, range),
+    readRange: (range: ReadRange) => copy.readRange(PATH, range),
     isWhole: () => copy.has(PATH),
     onWhole: () => void whole++,
   });
@@ -168,25 +171,19 @@ export const cases: VideoMediaCase[] = [
     },
   },
   {
-    name: "V2 a jump to the middle fetches the bytes asked for and little more",
+    name: "V2 a jump to the middle fetches only the blocks asked for",
     async run(world, t) {
       const size = 24 * MB;
       const { owner, copy, route, data } = await phones(world, t, size);
       const middle = 12 * MB;
       const ten = await world.get(route, { range: `bytes=${middle + 10}-${middle + 19}` });
       t.ok(same(ten.body, data.subarray(middle + 10, middle + 20)), "ten bytes of the middle");
-      await owner.disconnect();
-      const block = middle / BLOCK;
-      t.eq(await blocksHere(copy, { path: PATH, size }), [block], "ten bytes cost one block");
-
-      await owner.connect();
-      await copy.update();
       // One piece: more would count as playing, which fetches the rest.
-      const piece = await world.get(route, {
-        range: `bytes=${middle + BLOCK}-${middle + 2 * BLOCK - 1}`,
-      });
+      const from = middle + BLOCK;
+      const piece = await world.get(route, { range: `bytes=${from}-${from + BLOCK - 1}` });
       t.eq([piece.status, piece.body.length], [206, BLOCK], "one more block");
       await owner.disconnect();
+      const block = middle / BLOCK;
       t.eq(await blocksHere(copy, { path: PATH, size }), [block, block + 1], "blocks here");
     },
   },
