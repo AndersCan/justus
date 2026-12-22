@@ -31,6 +31,22 @@ function videoCount(videos: HeldVideos | undefined): number {
   return "files" in videos ? videos.files.length : videos.items.length;
 }
 
+/** Reading videos takes a while, so she may have picked more meanwhile: one sheet holds both picks. */
+function withMore(held: PickedPhotosContext, more: PickedPhotosContext): PickedPhotosContext {
+  return {
+    photos: [...held.photos, ...more.photos],
+    videos: joinVideos(held.videos, more),
+  };
+}
+
+function joinVideos(held: HeldVideos | undefined, more: PickedPhotosContext) {
+  const { videos } = more;
+  if (!held || !videos) return held ?? videos;
+  if ("files" in held && "files" in videos) return { files: [...held.files, ...videos.files] };
+  if ("items" in held && "items" in videos) return { items: [...held.items, ...videos.items] };
+  return held;
+}
+
 export const pickedPhotosMachine = machine("pickedPhotos", {
   create: () => {
     return Actor({
@@ -49,6 +65,15 @@ export const pickedPhotosMachine = machine("pickedPhotos", {
               if (e.payload.photos.length + videoCount(e.payload.videos) === 0) return {};
               opts.context.set(e.payload);
               return { state: choosingAlbumForPickedPhotos };
+            },
+          });
+        m.state(choosingAlbumForPickedPhotos)
+          /** A second pick joins the first. */
+          .on(photosPicked, {
+            to: [],
+            handler: (e, opts) => {
+              opts.context.set(withMore(opts.context.get(), e.payload));
+              return {};
             },
           });
         for (const ev of [addStarted, cancelled]) {
