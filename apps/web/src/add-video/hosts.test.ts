@@ -1,6 +1,6 @@
 import type { VideoEncoder } from "@justus/core";
 import { describe, expect, test } from "vite-plus/test";
-import { createBrowserHost } from "./browser-host";
+import { type BrowserHostOptions, createBrowserHost } from "./browser-host";
 import { createPhoneHost, PHONE_PROGRESS_EVENT, type VideoAlbumCalls } from "./phone-host";
 import { phoneClip, settle } from "./testing-add-video";
 import type { SaveRequest } from "./video-host";
@@ -16,7 +16,7 @@ function saveRequest(signal = new AbortController().signal): SaveRequest {
 }
 
 /** A browser host whose uploads go to `answer`. */
-function browserHost(answer: typeof fetch) {
+function browserHost(answer: typeof fetch, options: Partial<BrowserHostOptions> = {}) {
   return createBrowserHost({
     createEncoder: ({ chooseFiles }): VideoEncoder => ({
       async pickVideos(request) {
@@ -31,6 +31,9 @@ function browserHost(answer: typeof fetch) {
     openFile: (path) => Promise.resolve(new File([path], path)),
     fetch: answer,
     baseUrl: () => "http://here",
+    cancelAddVideo: () => Promise.resolve(),
+    createId: () => "job",
+    ...options,
   });
 }
 
@@ -56,6 +59,7 @@ describe("browser", () => {
       pathname: "/photos/video",
       body: "a.jpga.mp4",
       folder: "home",
+      job: "job",
       poster: "5",
       quality: "high",
       name: "a.mov",
@@ -75,6 +79,21 @@ describe("browser", () => {
       { reason: "alreadyThere" },
       { reason: "writeFailed" },
     ]);
+  });
+
+  test("a cancel names the upload to the backend, which may hold the video already", async () => {
+    const cancelled: string[] = [];
+    const page = new AbortController();
+    const host = browserHost(() => new Promise(() => {}), {
+      cancelAddVideo(jobId) {
+        cancelled.push(jobId);
+        return Promise.resolve();
+      },
+    });
+    void host.save(saveRequest(page.signal));
+    await settle();
+    page.abort();
+    expect(cancelled).toEqual(["job"]);
   });
 
   test("a cancel hangs up before the answer; after it, the id is still read", async () => {

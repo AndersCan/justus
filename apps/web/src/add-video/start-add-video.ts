@@ -15,8 +15,8 @@ import type { AlbumEntry } from "./video-port";
 export interface StartOptions {
   /** `phone`: the page runs inside the Android or iOS app, which picks and shrinks. */
   shell: "phone" | "browser";
-  /** The backend calls a phone saves with. Without them a phone offers no videos. */
-  album?: VideoAlbumCalls;
+  /** The backend calls for videos. */
+  album: VideoAlbumCalls;
   videos?: VideoSwitch;
 }
 
@@ -27,9 +27,6 @@ export function startAddVideo(options: StartOptions): AddVideo | undefined {
     return undefined;
   }
   const host = createHost(options);
-  if (!host) {
-    return undefined;
-  }
   const addVideo = createAddVideo({
     host,
     marker: createKillMarker(() => localStorage),
@@ -57,20 +54,22 @@ async function removeFromAlbum(entry: AlbumEntry) {
   }
 }
 
-function createHost(options: StartOptions): VideoHost | undefined {
+function createHost(options: StartOptions): VideoHost {
   if (options.shell === "browser") {
-    return browserHost();
+    return browserHost(options.album);
   }
-  return options.album && phoneHost(options.album);
+  return phoneHost(options.album);
 }
 
-function browserHost(): VideoHost {
+function browserHost(album: VideoAlbumCalls): VideoHost {
   void clearVideoLeftovers();
   return createBrowserHost({
     createEncoder: browserVideoEncoder,
     openFile: openVideoFile,
     fetch: (input, init) => fetch(input, init),
     baseUrl: workletBase,
+    cancelAddVideo: (jobId) => album.cancelAddVideo(jobId),
+    createId: () => crypto.randomUUID(),
   });
 }
 

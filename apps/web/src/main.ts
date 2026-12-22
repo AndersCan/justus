@@ -3,7 +3,7 @@ import { cache } from "lit-html/directives/cache.js";
 import { unsafeSVG } from "lit-html/directives/unsafe-svg.js";
 import { watch } from "@mantaq/lit";
 import "uno.css";
-import { transport } from "./gateway";
+import { gateway, transport } from "./gateway";
 import { handleMessage } from "./handle-message";
 import { folders } from "./machines/folders-machine";
 import { gallery, galleryActor, samePhoto } from "./machines/gallery-machine";
@@ -254,7 +254,10 @@ const bottomTabs = (page: AppPage | undefined) => html`<nav
 </nav>`;
 
 startPresenceAnnouncements();
-const addVideo = startAddVideo({ shell: inNativeShell() ? "phone" : "browser" });
+const addVideo = startAddVideo({
+  shell: inNativeShell() ? "phone" : "browser",
+  album: { addVideo: gateway.addVideo, cancelAddVideo: gateway.cancelAddVideo },
+});
 useAddVideo(addVideo);
 if (addVideo) followVideoRows(addVideo);
 

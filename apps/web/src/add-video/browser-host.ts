@@ -10,6 +10,9 @@ export interface BrowserHostOptions {
   fetch: typeof fetch;
   /** Where the backend answers; empty for the page's own origin. */
   baseUrl(): string;
+  /** Stops the add with this name, or removes its video when that landed just before. */
+  cancelAddVideo(jobId: string): Promise<unknown>;
+  createId(): string;
 }
 
 /** Shrinks in a worker of this page and sends the result to the backend over HTTP. */
@@ -84,20 +87,22 @@ interface UploadAnswer {
   code?: string;
 }
 
-/** Hanging up before the answer makes the backend drop the video; once it has answered, the id is still read. */
+/** A cancel ends the upload and names the add to the backend, which removes a video that had just landed. */
 async function upload(options: BrowserHostOptions, request: SaveRequest): Promise<LandedSave> {
   const { file, signal } = request;
   const poster = await options.openFile(file.posterPath);
   const video = await options.openFile(file.path);
   const hangUp = new AbortController();
+  const jobId = options.createId();
   function onAbort() {
+    void options.cancelAddVideo(jobId);
     hangUp.abort();
   }
   signal.addEventListener("abort", onAbort);
   if (signal.aborted) {
     return { reason: "cancelled" };
   }
-  const query = describe(request, { posterBytes: poster.size });
+  const query = describe(request, { jobId, posterBytes: poster.size });
   const baseUrl = options.baseUrl();
   const response = await options
     .fetch(`${baseUrl}/photos/video?${query}`, {
@@ -116,6 +121,7 @@ async function upload(options: BrowserHostOptions, request: SaveRequest): Promis
 }
 
 interface BodyOptions {
+  jobId: string;
   posterBytes: number;
 }
 
@@ -123,6 +129,7 @@ function describe(request: SaveRequest, options: BodyOptions): URLSearchParams {
   const { video, picked, file, quality } = request;
   return new URLSearchParams({
     folder: video.folderId,
+    job: options.jobId,
     poster: String(options.posterBytes),
     quality,
     name: picked.name,
