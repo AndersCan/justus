@@ -7,7 +7,7 @@
  *   pnpm test:e2e-p2p e2e/p2p/link-only.spec.ts
  */
 import { copyText } from "../copy.js";
-import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import type { Page } from "@playwright/test";
 import { expect, test } from "../hub/fixtures.ts";
