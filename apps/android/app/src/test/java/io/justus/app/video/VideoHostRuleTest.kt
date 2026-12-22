@@ -1,0 +1,37 @@
+package io.justus.app.video
+
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class VideoHostRuleTest {
+    private val codecError = systemMayStop(3001)
+
+    @Test
+    fun codecErrorInBackgroundIsInterruption() {
+        assertTrue(interruptedBySystem(codecError, inFront = false, leftFrontDuringJob = true, msSinceFront = 0))
+    }
+
+    @Test
+    fun codecErrorRightAfterReturnIsInterruption() {
+        assertTrue(interruptedBySystem(codecError, inFront = true, leftFrontDuringJob = true, msSinceFront = 100))
+    }
+
+    @Test
+    fun codecErrorLongAfterReturnIsNotInterruption() {
+        assertFalse(interruptedBySystem(codecError, inFront = true, leftFrontDuringJob = true, msSinceFront = 60_000))
+    }
+
+    @Test
+    fun codecErrorNeverLeftFrontIsNotInterruption() {
+        assertFalse(interruptedBySystem(codecError, inFront = true, leftFrontDuringJob = false, msSinceFront = 0))
+    }
+
+    @Test
+    fun nonCodecErrorIsNeverInterruption() {
+        val other = systemMayStop(2001)
+        assertFalse(other)
+        assertFalse(interruptedBySystem(other, inFront = false, leftFrontDuringJob = true, msSinceFront = 0))
+        assertFalse(interruptedBySystem(other, inFront = true, leftFrontDuringJob = true, msSinceFront = 100))
+    }
+}
