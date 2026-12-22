@@ -132,7 +132,7 @@ function overPicture(photo: VideoPhoto, face: PlayerFace): TemplateResult {
 
 function playOrSpinner(photo: VideoPhoto, face: PlayerFace) {
   if (canPressPlay(face)) {
-    return playButton(photo, face.options);
+    return playButton(photo, face);
   }
   const isWaiting = face.state === "fetchingVideo" || face.state === "holderDropped";
   return isWaiting ? spinner : nothing;
@@ -144,18 +144,20 @@ function canPressPlay(face: PlayerFace): boolean {
   return face.state === "poster" || (face.state === "holderDropped" && hasSource);
 }
 
-function playButton(photo: VideoPhoto, options: VideoPlayerOptions): TemplateResult {
+function playButton(photo: VideoPhoto, face: PlayerFace): TemplateResult {
   const length = videoLength(photo.video.durationMs);
   const size = videoSize(photo.size);
+  // While it waits, the message takes this line: a wide video on a phone has no room for both above the controls.
+  const isAtStart = face.state === "poster";
   return html`<button
       class="pointer-events-auto grid h-16 w-16 place-items-center rounded-full bg-black/70 text-white focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-white"
       data-play-video
       aria-label=${copy("lightbox.play_video", { length, size })}
-      @click=${options.open.play}
+      @click=${face.options.open.play}
     >
       ${playIcon}
     </button>
-    <span class="${PILL} tabular-nums" aria-hidden="true">${length} · ${size}</span>`;
+    ${isAtStart ? html`<span class="${PILL} tabular-nums" aria-hidden="true">${length} · ${size}</span>` : nothing}`;
 }
 
 /** One live region for every state, so a new message is read out. */

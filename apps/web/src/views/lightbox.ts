@@ -175,9 +175,10 @@ export async function deleteFromLightbox(photo: Photo) {
   // A delete confirmed during a reload is already waiting: a second would replace it.
 
   if (galleryActor.snapshot().context.pendingRemove) return;
+  const item = isVideoPhoto(photo) ? "video" : "photo";
   const ok = await confirmAction({
     title: copy("lightbox.delete", { name: photo.name }),
-    detail: deleteDetail(photo.holders),
+    detail: deleteDetail(photo.holders, item),
     confirmLabel: copy("lightbox.delete_2"),
     tone: "danger",
   });
@@ -191,7 +192,7 @@ export async function deleteFromLightbox(photo: Photo) {
   // A later delete of the same photo holds it again, so this toast's own Undo must still stop it.
   let undone = false;
   closeLightbox();
-  toast(deletedMessage(photo.name, holders, friendsActor.snapshot().context.friends, now), {
+  toast(deletedMessage(photo.name, holders, friendsActor.snapshot().context.friends, now, item), {
     action: {
       label: copy("albums.undo"),
       run: () => {

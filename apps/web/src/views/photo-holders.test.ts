@@ -455,7 +455,10 @@ describe("a video's holders", () => {
     const inAlbum = draw(holdersSheet({ ...photo(holders), video }, nobody));
     const removed = h({ kind: "removed" });
     const kept = draw(holdersSheet({ ...photo(removed), video, mine: true }, removedBen));
-    for (const sheet of [inAlbum, kept]) {
+    const notHere = h({ here: false, others: [m("Ada")], waiting: [m("Dan")] });
+    const elsewhere = draw(holdersSheet({ ...photo(notHere), video }, nobody));
+    expect(elsewhere.textContent).toContain("When you play it");
+    for (const sheet of [inAlbum, kept, elsewhere]) {
       expect(sheet.textContent).toContain("Who has this video");
       expect(sheet.innerHTML).not.toMatch(/photo(?![-_.])/i);
     }
