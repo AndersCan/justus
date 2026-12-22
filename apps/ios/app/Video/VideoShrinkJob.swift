@@ -29,11 +29,8 @@ final class VideoShrinkJob {
   private struct Track {
     let output: AVAssetReaderOutput
     let input: AVAssetWriterInput
-    /// For untouched samples: when the timeline first shows this track. They carry
-    /// the times of the stored media, which can start later than the timeline does.
-    var shownFrom: CMTime?
-    /// Where in the stored media that is, when the track says so.
-    var mediaStart: CMTime?
+    /// The last change to a sample before it is written.
+    var finish: (CMSampleBuffer) throws -> CMSampleBuffer = { $0 }
   }
 
   private struct Plan {
@@ -170,21 +167,36 @@ final class VideoShrinkJob {
     return Int64(bits / 8 * 1.1 * 2) + 131_072
   }
 
+  /// Copied samples carry the times of the stored media, which can start later
+  /// than the timeline does, so each track is moved to where a player shows it.
   private func remuxPlan(video: AVAssetTrack, sound: AVAssetTrack?) async throws -> Plan {
+    if try await VideoProbe.hidesMedia(video: video, sound: sound) {
+      throw VideoFailure(.unsupportedSource, "hidden parts cannot be copied")
+    }
     func untouched(_ track: AVAssetTrack, _ type: AVMediaType) async throws -> Track {
-      let (formats, segments) = try await track.load(.formatDescriptions, .segments)
-      let map = segments.first { !$0.isEmpty }?.timeMapping
+      let format = try await track.load(.formatDescriptions).first
       return Track(
         output: AVAssetReaderTrackOutput(track: track, outputSettings: nil),
-        input: AVAssetWriterInput(
-          mediaType: type, outputSettings: nil, sourceFormatHint: formats.first),
-        shownFrom: map?.target.start ?? .zero,
-        // Reordered frames start late by a frame or two. Sound says it on the sample itself.
-        mediaStart: type == .video ? map?.source.start : nil)
+        input: AVAssetWriterInput(mediaType: type, outputSettings: nil, sourceFormatHint: format))
     }
     var plan = Plan(video: try await untouched(video, .video))
     plan.video.input.transform = try await video.load(.preferredTransform)
-    if let sound { plan.audio = try await untouched(sound, .audio) }
+    let map = try await video.load(.segments).first { !$0.isEmpty }?.timeMapping
+    let shift = map.map { $0.source.start - $0.target.start } ?? .zero
+    plan.video.finish = {
+      try SampleCopy.moved(SampleCopy.pictureOnly($0), earlierBy: shift)
+    }
+    guard let sound else { return plan }
+    var track = try await untouched(sound, .audio)
+    let shownFrom = try await sound.load(.segments).first { !$0.isEmpty }?
+      .timeMapping.target.start ?? .zero
+    var soundShift: CMTime?
+    track.finish = { sample in
+      let shift = soundShift ?? SampleCopy.soundShift(first: sample, shownFrom: shownFrom)
+      soundShift = shift
+      return try SampleCopy.moved(sample, earlierBy: shift)
+    }
+    plan.audio = track
     return plan
   }
 
@@ -196,7 +208,8 @@ final class VideoShrinkJob {
     }
     let rate = Double(try await video.load(.nominalFrameRate))
     let settings = videoSettings(fps: rate > 0 ? min(rate, request.maxFps) : request.maxFps)
-    guard request.maxFps > 0, request.width > 0, request.height > 0, request.width % 2 == 0, request.height % 2 == 0,
+    guard request.maxFps > 0, request.videoBitrate > 0, request.keyframeSeconds > 0,
+      request.width > 0, request.height > 0, request.width % 2 == 0, request.height % 2 == 0,
       writer.canApply(outputSettings: settings, forMediaType: .video)
     else { throw VideoFailure(.cannotEncode, "picture settings") }
     let frames = AVAssetReaderVideoCompositionOutput(
@@ -388,7 +401,6 @@ final class VideoShrinkJob {
       DispatchQueue(label: "justus.video.track", qos: .userInitiated).async {
         var written = 0
         var more = true
-        var shift: CMTime?
         while more, writer.status == .writing {
           guard track.input.isReadyForMoreMediaData else {
             // Polled rather than called back: a writer that fails, or a reader
@@ -403,16 +415,11 @@ final class VideoShrinkJob {
             guard CMSampleBufferGetNumSamples(sample) > 0 else { return true }
             do {
               guard try keeps(sample) else { return true }
+              guard track.input.append(try track.finish(sample)) else { return false }
             } catch {
               self.fail(VideoFailure.from(error, fallback: .failed), reader)
               return false
             }
-            if shift == nil { shift = Self.shift(of: track, first: sample) }
-            guard let ready = Self.moved(sample, by: shift ?? .zero) else {
-              self.fail(VideoFailure(.failed, "sample times"), reader)
-              return false
-            }
-            guard track.input.append(ready) else { return false }
             written += 1
             return true
           }
@@ -422,29 +429,6 @@ final class VideoShrinkJob {
         done.resume(returning: written)
       }
     }
-  }
-
-  /// How far the stored times of a track run ahead of the timeline.
-  private static func shift(of track: Track, first sample: CMSampleBuffer) -> CMTime {
-    guard let shownFrom = track.shownFrom else { return .zero }
-    if let mediaStart = track.mediaStart { return mediaStart - shownFrom }
-    // An encoder's lead-in is stored but not heard, and marked for trimming.
-    let trim = CMGetAttachment(
-      sample, key: kCMSampleBufferAttachmentKey_TrimDurationAtStart, attachmentModeOut: nil)
-    let lead = trim.map { CMTimeMakeFromDictionary(($0 as! CFDictionary)) } ?? .zero
-    return CMSampleBufferGetPresentationTimeStamp(sample) + lead - shownFrom
-  }
-
-  private static func moved(_ sample: CMSampleBuffer, by shift: CMTime) -> CMSampleBuffer? {
-    guard shift.isNumeric, shift != .zero else { return sample }
-    guard var timing = try? sample.sampleTimingInfos() else { return nil }
-    for index in timing.indices {
-      timing[index].presentationTimeStamp = timing[index].presentationTimeStamp - shift
-      if timing[index].decodeTimeStamp.isNumeric {
-        timing[index].decodeTimeStamp = timing[index].decodeTimeStamp - shift
-      }
-    }
-    return try? CMSampleBuffer(copying: sample, withNewTiming: timing)
   }
 
   private func fail(_ failure: VideoFailure, _ reader: AVAssetReader) {

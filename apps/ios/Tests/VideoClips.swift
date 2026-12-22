@@ -12,6 +12,7 @@ struct ClipSpec {
   var turn = 0                        // 0, 90, 180, 270 (preferredTransform)
   var sound = true                    // 440 Hz sine, AAC stereo 48 kHz
   var blackSeconds = 0.0              // black at the start
+  var quietSeconds = 0.0              // no tone at the start
   var location = false                // quickTimeMetadataLocationISO6709 "+59.9139+010.7522/"
   var takenAt: String? = nil          // quickTimeMetadataCreationDate
   var noisy = false                   // random blocks every frame
@@ -112,7 +113,7 @@ enum VideoClips {
         vIdx += 1
       } else if aOK, let a = aIn, let fd = afd {
         let n = min(1024, audioTotal - aIdx)
-        guard let sb = audioBuffer(fd, from: aIdx, count: n), a.append(sb) else {
+        guard let sb = audioBuffer(fd, from: aIdx, count: n, quiet: spec.quietSeconds), a.append(sb) else {
           failed = true
           break
         }
@@ -142,6 +143,37 @@ enum VideoClips {
     change(movie)
     try movie.writeHeader(to: out, fileType: .mov, options: .addMovieHeaderToDestination)
     return out
+  }
+
+  /// The clip with a unit of text beside the picture in every frame, as some cameras write it.
+  static func withText(_ text: String, in clip: URL, to out: URL) async throws {
+    let asset = AVURLAsset(url: clip)
+    let tracks = try await asset.loadTracks(withMediaType: .video)
+    guard let track = tracks.first else { throw fail("no video track") }
+    let reader = try AVAssetReader(asset: asset)
+    let output = AVAssetReaderTrackOutput(track: track, outputSettings: nil)
+    reader.add(output)
+    let writer = try AVAssetWriter(outputURL: out, fileType: .mp4)
+    let format = try await track.load(.formatDescriptions).first
+    let input = AVAssetWriterInput(mediaType: .video, outputSettings: nil, sourceFormatHint: format)
+    writer.add(input)
+    guard reader.startReading(), writer.startWriting() else { throw fail("copy did not start") }
+    writer.startSession(atSourceTime: .zero)
+    // Type 5 is free text after a 16-byte name.
+    let payload = [UInt8](repeating: 7, count: 16) + Array(text.utf8)
+    let unit = [6, 5, UInt8(payload.count)] + payload + [0x80]
+    while let sample = output.copyNextSampleBuffer() {
+      if CMSampleBufferGetNumSamples(sample) == 0 { continue }
+      while !input.isReadyForMoreMediaData { try await Task.sleep(nanoseconds: 1_000_000) }
+      let changed = try SampleCopy.rewritten(sample) { frame, lengthBytes in
+        let length = (0..<lengthBytes).reversed().map { UInt8(unit.count >> ($0 * 8) & 0xff) }
+        return Data(length + unit) + frame
+      }
+      guard input.append(changed) else { throw fail("append") }
+    }
+    input.markAsFinished()
+    await writer.finishWriting()
+    guard writer.status == .completed else { throw writer.error ?? fail("text clip") }
   }
 
   /// Names of the stored corners (TL red, TR green, BL blue, BR white) after the turn, in order TL, TR, BL, BR.
@@ -241,7 +273,7 @@ enum VideoClips {
   }
 
   /// One block of 16-bit stereo LPCM, `count` frames starting at frame `start`.
-  private static func audioBuffer(_ fd: CMAudioFormatDescription, from start: Int, count n: Int) -> CMSampleBuffer? {
+  private static func audioBuffer(_ fd: CMAudioFormatDescription, from start: Int, count n: Int, quiet: Double) -> CMSampleBuffer? {
     let bytes = n * 4
     var block: CMBlockBuffer? = nil
     let st1 = CMBlockBufferCreateWithMemoryBlock(
@@ -253,7 +285,7 @@ enum VideoClips {
     var pcm = [Int16](repeating: 0, count: n * 2)
     for i in 0..<n {
       let t = Double(start + i) / Double(audioRate)
-      let s = Int16(sin(2 * Double.pi * 440 * t) * 16000)
+      let s = t < quiet ? 0 : Int16(sin(2 * Double.pi * 440 * t) * 16000)
       pcm[2 * i] = s
       pcm[2 * i + 1] = s
     }
@@ -357,6 +389,11 @@ private func overlaps(_ a: Rect, _ b: Rect) -> Bool {
 /// Luma samples of a rect (pixel coordinates); `pitch` is the plane's bytes per row.
 private func fillLuma(_ p: UnsafeMutableRawPointer, _ pitch: Int, _ c: Coder, _ r: Rect, _ v: Int) {
   for y in r.y0..<r.y1 {
+    // Debug builds are slow at one pixel at a time.
+    if c.bps == 1 {
+      memset(p + y * pitch + r.x0, Int32(v), r.x1 - r.x0)
+      continue
+    }
     for x in r.x0..<r.x1 {
       c.put(p, y * pitch + x * c.bps, v)
     }

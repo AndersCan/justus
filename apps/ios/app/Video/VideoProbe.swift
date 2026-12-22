@@ -40,7 +40,8 @@ enum VideoProbe {
     }
     let (size, transform, fps, formats) = try await video.load(
       .naturalSize, .preferredTransform, .nominalFrameRate, .formatDescriptions)
-    let (segments, traits) = try await video.load(.segments, .mediaCharacteristics)
+    let traits = try await video.load(.mediaCharacteristics)
+    let sound = try await soundTrack(of: asset)
     let seconds = try await asset.load(.duration).seconds
     guard seconds.isFinite, seconds > 0, let format = formats.first else {
       throw VideoFailure(.unreadable, "no length or format")
@@ -59,10 +60,10 @@ enum VideoProbe {
       fps: Double(fps),
       bitrate: Int(Double(bytes) * 8 / seconds),
       hdr: traits.contains(.containsHDRVideo),
-      hasTrimEdit: hidesMedia(segments, mediaEnd: samples?.end))
+      hasTrimEdit: try await hidesMedia(video: video, sound: sound))
     facts.keyframeGapMs = samples?.keyframeGapMs
     facts.takenAt = await takenAt(asset)
-    if let sound = try await soundTrack(of: asset) {
+    if let sound {
       let description = try await sound.load(.formatDescriptions).first
       facts.audioCodec = description.map { codecName(CMFormatDescriptionGetMediaSubType($0)) }
       facts.audioChannels = description
@@ -104,26 +105,38 @@ enum VideoProbe {
     }
   }
 
-  /// True unless the timeline plays the media once, whole, at its own speed.
-  private static func hidesMedia(_ segments: [AVAssetTrackSegment], mediaEnd: CMTime?) -> Bool {
-    let shown = segments.filter { !$0.isEmpty }
-    guard shown.count == 1, let map = shown.first?.timeMapping else { return !shown.isEmpty }
-    // The slack covers the frame or two an encoder may shift the start by.
-    if map.source.start.seconds > 0.1 { return true }
-    if abs(map.source.duration.seconds - map.target.duration.seconds) > 0.01 { return true }
-    guard let mediaEnd, mediaEnd.isNumeric else { return false }
-    return mediaEnd.seconds - map.source.end.seconds > 0.1
+  /// True unless the timeline plays both tracks once, whole, at their own speed.
+  static func hidesMedia(video: AVAssetTrack, sound: AVAssetTrack?) async throws -> Bool {
+    let fps = Double(try await video.load(.nominalFrameRate))
+    // A file may round its times, but a whole hidden frame is a trim.
+    if try await hidesMedia(video, slack: fps > 0 ? 0.9 / fps : 0) { return true }
+    guard let sound else { return false }
+    // Hidden sound shorter than this is an encoder's padding.
+    return try await hidesMedia(sound, slack: 0.1)
   }
 
-  /// The largest gap between keyframes, and where the media ends.
-  private static func sampleFacts(of track: AVAssetTrack) -> (keyframeGapMs: Int, end: CMTime)? {
+  private static func hidesMedia(_ track: AVAssetTrack, slack: Double) async throws -> Bool {
+    let shown = try await track.load(.segments).filter { !$0.isEmpty }
+    guard shown.count == 1, let map = shown.first?.timeMapping else { return !shown.isEmpty }
+    if abs(map.source.duration.seconds - map.target.duration.seconds) > 0.01 { return true }
+    guard let media = sampleFacts(of: track) else { return false }
+    return (map.source.start - media.start).seconds > slack
+      || (media.end - map.source.end).seconds > slack
+  }
+
+  /// The largest gap between keyframes, and where the stored media starts and ends.
+  private static func sampleFacts(of track: AVAssetTrack) -> (
+    keyframeGapMs: Int, start: CMTime, end: CMTime
+  )? {
     guard let cursor = track.makeSampleCursorAtFirstSampleInDecodeOrder() else { return nil }
     var keyframe = cursor.presentationTimeStamp
+    var start = keyframe
     var end = keyframe
     var gap = 0.0
     repeat {
       let time = cursor.presentationTimeStamp
       let length = cursor.currentSampleDuration
+      start = min(start, time)
       end = max(end, length.isNumeric ? time + length : time)
       if cursor.currentSampleSyncInfo.sampleIsFullSync.boolValue {
         gap = max(gap, (time - keyframe).seconds)
@@ -132,7 +145,7 @@ enum VideoProbe {
     } while cursor.stepInDecodeOrder(byCount: 1) == 1
     gap = max(gap, (end - keyframe).seconds)
     guard gap.isFinite else { return nil }
-    return (Int((gap * 1000).rounded()), end)
+    return (Int((gap * 1000).rounded()), start, end)
   }
 
   /// `YYYY-MM-DDTHH:MM:SS[±HH:MM]`, the form photos use. The QuickTime tag

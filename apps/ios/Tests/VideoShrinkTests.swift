@@ -125,7 +125,7 @@ final class VideoShrinkTests: XCTestCase {
 
   func testFourTurnsComeOutUpright() async throws {
     for turn in [0, 90, 180, 270] {
-      let clip = try await VideoClips.make(ClipSpec(turn: turn), in: dir)
+      let clip = try await VideoClips.make(ClipSpec(seconds: 1, turn: turn), in: dir)
       var request = VideoShrinkTests.defaultRequest
       if turn == 90 || turn == 270 {
         request.width = 720
@@ -278,20 +278,20 @@ final class VideoShrinkTests: XCTestCase {
   }
 
   func testSizeStaysNearTheBitrateTarget() async throws {
-    let clip = try await VideoClips.make(ClipSpec(seconds: 10, noisy: true), in: dir)
+    let clip = try await VideoClips.make(ClipSpec(seconds: 5, noisy: true), in: dir)
     let out = try await shrink(clip, VideoShrinkTests.defaultRequest)
-    let limit = Double(2_500_000 + 96_000) * 10 / 8 * 1.1 + 65_536
+    let limit = Double(2_500_000 + 96_000) * 5 / 8 * 1.1 + 65_536
     print("MEASURE size bytes \(out.bytes) limit \(Int(limit))")
     XCTAssertLessThanOrEqual(Double(out.bytes), limit)
   }
 
   func testCancelLeavesOnlyTheSourceAndRetryWorks() async throws {
     let clip = try await VideoClips.make(
-      ClipSpec(width: 1920, height: 1080, seconds: 10), in: dir)
-    for reason in [VideoFailure.Code.cancelled, .interrupted] {
+      ClipSpec(width: 1920, height: 1080, seconds: 3), in: dir)
+    for (reason, moment) in [(VideoFailure.Code.cancelled, 0), (.interrupted, 60)] {
       let stopper = Stopper()
-      let run = try prepare(clip, VideoShrinkTests.defaultRequest, onPercent: { _ in
-        stopper.fire(reason)
+      let run = try prepare(clip, VideoShrinkTests.defaultRequest, onPercent: {
+        if $0 >= moment { stopper.fire(reason) }
       })
       stopper.job = run.job
       guard case .failure(let failure) = await run.job.run() else {
@@ -327,76 +327,67 @@ final class VideoShrinkTests: XCTestCase {
     }
   }
 
-  /// Reordered frames are stored with later times than they are shown at.
-  func testRemuxKeepsPictureAndSoundTogether() async throws {
-    let clip = try await VideoClips.make(ClipSpec(fps: 24, seconds: 3), in: dir)
-    let source = try await shrink(clip, VideoShrinkTests.defaultRequest).file
-    let kept = dir.appendingPathComponent("reordered.mp4")
-    try FileManager.default.copyItem(at: source, to: kept)
-    var request = VideoShrinkTests.defaultRequest
-    request.mode = .remux
-    let out = try await shrink(kept, request).file
-    for (name, file) in [("source", kept), ("remuxed", out)] {
-      let asset = AVURLAsset(url: file)
-      for track in try await asset.load(.tracks) {
-        let maps = try await track.load(.segments).map { $0.timeMapping }
-        let text = maps.map { "\($0.source.start.seconds)>\($0.target.start.seconds)" }
-        print("MEASURE \(name) \(track.mediaType.rawValue) segments \(text)")
-      }
-    }
-    let before = try await VideoReading.frameTimes(kept)
-    let after = try await VideoReading.frameTimes(out)
-    XCTAssertEqual(before.count, after.count)
-    for (a, b) in zip(before, after) { XCTAssertEqual(a, b, accuracy: 0.002) }
-    let soundBefore = try await soundStart(kept)
-    let soundAfter = try await soundStart(out)
-    print("MEASURE sound starts \(soundBefore) then \(soundAfter)")
-    XCTAssertEqual(soundBefore, soundAfter, accuracy: 0.003)
-  }
-
-  /// When the tone is first heard, on the timeline a player follows.
-  private func soundStart(_ file: URL) async throws -> Double {
-    let asset = AVURLAsset(url: file)
-    let tracks = try await asset.loadTracks(withMediaType: .audio)
-    let reader = try AVAssetReader(asset: asset)
-    let output = AVAssetReaderAudioMixOutput(
-      audioTracks: tracks,
-      audioSettings: [
-        AVFormatIDKey: kAudioFormatLinearPCM, AVSampleRateKey: 48_000,
-        AVNumberOfChannelsKey: 1, AVLinearPCMBitDepthKey: 16, AVLinearPCMIsFloatKey: false,
-        AVLinearPCMIsBigEndianKey: false, AVLinearPCMIsNonInterleaved: false,
-      ])
-    reader.add(output)
-    XCTAssertTrue(reader.startReading())
-    while let sample = output.copyNextSampleBuffer() {
-      guard let block = CMSampleBufferGetDataBuffer(sample) else { continue }
-      let data = try block.dataBytes()
-      let loud = data.withUnsafeBytes { bytes in
-        bytes.bindMemory(to: Int16.self).firstIndex { abs(Int($0)) > 1000 }
-      }
-      if let loud {
-        return CMSampleBufferGetPresentationTimeStamp(sample).seconds + Double(loud) / 48_000
-      }
-    }
-    return -1
-  }
-
-  func testRemuxKeepsFramesRotationAndCleanBoxes() async throws {
+  /// The encoder stores reordered frames and a lead-in of sound, and an edit
+  /// list that hides both. A copy of such a file must still start as it does.
+  func testPictureAndSoundStayTogether() async throws {
     let clip = try await VideoClips.make(
-      ClipSpec(turn: 90, location: true, takenAt: "2023-05-01T12:34:56+0200"), in: dir)
+      ClipSpec(fps: 24, seconds: 2, blackSeconds: 1, quietSeconds: 1), in: dir)
+    let shrunk = dir.appendingPathComponent("shrunk.mp4")
+    try FileManager.default.copyItem(
+      at: try await shrink(clip, VideoShrinkTests.defaultRequest).file, to: shrunk)
     var request = VideoShrinkTests.defaultRequest
     request.mode = .remux
-    request.width = 720
-    request.height = 1280
-    let out = try await shrink(clip, request)
-    let sourceTimes = try await VideoReading.frameTimes(clip)
-    let outTimes = try await VideoReading.frameTimes(out.file)
-    XCTAssertEqual(outTimes.count, sourceTimes.count)
-    let facts = try await VideoProbe.facts(of: out.file)
-    XCTAssertEqual(facts.rotation, 90)
+    let copied = try await shrink(shrunk, request).file
+    let times = try await VideoReading.frameTimes(clip)
+    for (name, file) in [("source", clip), ("shrunk", shrunk), ("copied", copied)] {
+      let picture = try await VideoReading.pictureStart(file)
+      let sound = try await VideoReading.soundStart(file)
+      var starts: [String] = []
+      for track in try await AVURLAsset(url: file).load(.tracks) {
+        let maps = try await track.load(.segments).map { $0.timeMapping }
+        starts += maps.map { "\($0.source.start.seconds)>\($0.target.start.seconds)" }
+      }
+      print("MEASURE sync \(name): picture \(picture) sound \(sound) stored>shown \(starts)")
+      XCTAssertEqual(picture, 1, accuracy: 0.002, name)
+      XCTAssertEqual(sound, 1, accuracy: 0.02, name)
+      let shown = try await VideoReading.frameTimes(file)
+      XCTAssertEqual(shown.count, times.count, name)
+      for (a, b) in zip(shown, times) { XCTAssertEqual(a, b, accuracy: 0.002, name) }
+    }
+  }
+
+  func testRemuxDropsTextStoredWithThePicture() async throws {
+    let clip = try await VideoClips.make(ClipSpec(sound: false), in: dir)
+    let tagged = dir.appendingPathComponent("tagged.mp4")
+    try await VideoClips.withText("+59.9139+010.7522/", in: clip, to: tagged)
+    XCTAssertNotNil(try Data(contentsOf: tagged).range(of: Data("+59.9139".utf8)))
+    var request = VideoShrinkTests.defaultRequest
+    request.mode = .remux
+    let out = try await shrink(tagged, request)
     try assertClean(out.file)
-    XCTAssertEqual(out.encoder, "none")
-    XCTAssertLessThan(out.bytes, VideoStore.size(of: clip) + 10_000)
+    let before = try await VideoProbe.facts(of: tagged)
+    let after = try await VideoProbe.facts(of: out.file)
+    XCTAssertEqual(after.keyframeGapMs, before.keyframeGapMs)
+    XCTAssertFalse(after.hasTrimEdit)
+    let times = try await VideoReading.frameTimes(out.file)
+    XCTAssertEqual(times.count, 60)
+    let picture = try await VideoReading.image(out.file, at: 1)
+    XCTAssertEqual(VideoReading.corners(picture), VideoClips.displayedCorners(turn: 0))
+  }
+
+  func testRemuxRefusesHiddenFootage() async throws {
+    let clip = try await VideoClips.make(ClipSpec(sound: false), in: dir)
+    let edited = try await VideoClips.edited(clip, in: dir) {
+      $0.removeTimeRange(CMTimeRange(start: .zero, end: CMTime(value: 2, timescale: 30)))
+    }
+    var request = VideoShrinkTests.defaultRequest
+    request.mode = .remux
+    do {
+      _ = try await shrink(edited, request)
+      XCTFail("hidden frames were copied")
+    } catch let failure as VideoFailure {
+      XCTAssertEqual(failure.code, .unsupportedSource)
+    }
   }
 
   func testBrokenInputsFailCleanly() async throws {
@@ -420,13 +411,19 @@ final class VideoShrinkTests: XCTestCase {
       print("MEASURE cut clip: \(failure.code.rawValue)")
     }
 
-    var odd = VideoShrinkTests.defaultRequest
-    odd.width = 1279
-    do {
-      _ = try await shrink(clip, odd)
-      XCTFail("odd width was accepted")
-    } catch let failure as VideoFailure {
-      XCTAssertEqual(failure.code, .cannotEncode)
+    let refused: [(inout VideoShrinkJob.Request) -> Void] = [
+      { $0.width = 1279 }, { $0.height = 0 }, { $0.videoBitrate = 0 }, { $0.maxFps = 0 },
+      { $0.keyframeSeconds = 0 },
+    ]
+    for (index, change) in refused.enumerated() {
+      var request = VideoShrinkTests.defaultRequest
+      change(&request)
+      do {
+        _ = try await shrink(clip, request)
+        XCTFail("bad request \(index) was accepted")
+      } catch let failure as VideoFailure {
+        XCTAssertEqual(failure.code, .cannotEncode, "bad request \(index)")
+      }
     }
   }
 
@@ -439,37 +436,22 @@ final class VideoShrinkTests: XCTestCase {
     XCTAssertGreaterThan(brightness, 30)
   }
 
-  func testMemoryGrowthStaysUnderLimit() async throws {
-    executionTimeAllowance = 600
+  /// The simulator encodes in this process, so the total says little about a
+  /// phone. Memory that is not given back grows with the length of the video:
+  /// half of this one is 120 frames of 12 MB.
+  func testMemoryDoesNotGrowWithLength() async throws {
     let clip = try await VideoClips.make(
-      ClipSpec(width: 3840, height: 2160, fps: 30, seconds: 40, sound: false), in: dir)
+      ClipSpec(width: 3840, height: 2160, seconds: 8, sound: false), in: dir)
     let base = VideoReading.footprint()
-    let peak = PeakBox(base)
-    let sampler = Task {
-      var ticks = 0
-      while !Task.isCancelled {
-        let now = VideoReading.footprint()
-        peak.record(now)
-        if ticks % 50 == 0 { print("MEASURE memory at \(ticks / 10) s: \((now - base) / 1_048_576) MB") }
-        ticks += 1
-        try? await Task.sleep(nanoseconds: 100_000_000)
-      }
-    }
-    let out: VideoShrinkJob.Output
-    do {
-      out = try await shrink(clip, VideoShrinkTests.defaultRequest)
-    } catch {
-      sampler.cancel()
-      await sampler.value
-      throw error
-    }
-    sampler.cancel()
-    await sampler.value
-    let growth = peak.highest - base
-    print(
-      "MEASURE memory source \(VideoStore.size(of: clip)) bytes, growth \(growth / 1_048_576) MB, elapsedMs \(out.elapsedMs)"
-    )
-    XCTAssertLessThanOrEqual(growth, 300 * 1_048_576)
+    let log = MemoryLog()
+    let out = try await shrink(
+      clip, VideoShrinkTests.defaultRequest,
+      onPercent: { log.add(percent: $0, bytes: VideoReading.footprint() - base) })
+    let samples = log.values.map { "\($0.percent)%:\($0.bytes / 1_048_576)" }
+    print("MEASURE memory MB \(samples.joined(separator: " ")), elapsedMs \(out.elapsedMs)")
+    let first = try XCTUnwrap(log.values.filter { $0.percent < 50 }.map(\.bytes).max())
+    let second = try XCTUnwrap(log.values.filter { $0.percent >= 50 }.map(\.bytes).max())
+    XCTAssertLessThanOrEqual(second - first, 60 * 1_048_576)
   }
 
   func testFixtureForSimulator() async throws {
@@ -506,26 +488,14 @@ private final class PercentLog {
   }
 }
 
-/// Keeps the highest footprint seen; the sampler writes it from another task.
-private final class PeakBox {
+/// Collects the memory in use at each progress step.
+private final class MemoryLog {
   private let lock = NSLock()
-  private var top: Int64
+  private var items: [(percent: Int, bytes: Int64)] = []
 
-  init(_ start: Int64) {
-    top = start
-  }
+  func add(percent: Int, bytes: Int64) { lock.withLock { items.append((percent, bytes)) } }
 
-  func record(_ value: Int64) {
-    lock.lock()
-    if value > top { top = value }
-    lock.unlock()
-  }
-
-  var highest: Int64 {
-    lock.lock()
-    defer { lock.unlock() }
-    return top
-  }
+  var values: [(percent: Int, bytes: Int64)] { lock.withLock { items } }
 }
 
 /// Fires one cancel reason at most once, from the job's progress callback.

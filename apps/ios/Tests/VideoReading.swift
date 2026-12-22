@@ -30,6 +30,39 @@ enum VideoReading {
     return times.sorted()
   }
 
+  /// When the white corner of a generated clip is first shown, on the timeline a player follows.
+  static func pictureStart(_ file: URL) async throws -> Double {
+    for time in try await frameTimes(file) {
+      if corners(try await image(file, at: time)).last == "white" { return time }
+    }
+    throw fail("no picture")
+  }
+
+  /// When the tone is first heard, on the timeline a player follows.
+  static func soundStart(_ file: URL) async throws -> Double {
+    let asset = AVURLAsset(url: file)
+    let reader = try AVAssetReader(asset: asset)
+    let output = AVAssetReaderAudioMixOutput(
+      audioTracks: try await asset.loadTracks(withMediaType: .audio),
+      audioSettings: [
+        AVFormatIDKey: kAudioFormatLinearPCM, AVSampleRateKey: 48_000,
+        AVNumberOfChannelsKey: 1, AVLinearPCMBitDepthKey: 16, AVLinearPCMIsFloatKey: false,
+        AVLinearPCMIsBigEndianKey: false, AVLinearPCMIsNonInterleaved: false,
+      ])
+    reader.add(output)
+    guard reader.startReading() else { throw reader.error ?? fail("reader did not start") }
+    while let sample = output.copyNextSampleBuffer() {
+      guard let data = try CMSampleBufferGetDataBuffer(sample)?.dataBytes() else { continue }
+      let loud = data.withUnsafeBytes { bytes in
+        bytes.bindMemory(to: Int16.self).firstIndex { abs(Int($0)) > 4000 }
+      }
+      if let loud {
+        return CMSampleBufferGetPresentationTimeStamp(sample).seconds + Double(loud) / 48_000
+      }
+    }
+    throw fail("no sound")
+  }
+
   static func image(_ file: URL, at seconds: Double) async throws -> CGImage {
     let gen = AVAssetImageGenerator(asset: AVURLAsset(url: file))
     gen.appliesPreferredTrackTransform = true
