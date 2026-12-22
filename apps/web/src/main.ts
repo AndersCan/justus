@@ -13,7 +13,8 @@ import { lightboxActor } from "./machines/lightbox-machine";
 import { onboardingActor, onboardingViewModel, showsAppNav } from "./machines/onboarding-machine";
 import { requests } from "./machines/requests-machine";
 import { syncActor, sync } from "./machines/sync-machine";
-import { updateBanner, updateLines } from "./views/notices";
+import { updateBanner, updateLines, updateStoreUrl } from "./views/notices";
+import { storeUrlFor } from "./utils/store-link";
 import {
   currentPage,
   onPageChange,
@@ -266,7 +267,18 @@ render(
       <main
         class="mx-auto max-w-6xl px-4 pb-28 pt-[max(1.5rem,env(safe-area-inset-top))] sm:px-6 md:pb-10 md:pt-6"
       >
-        ${watch(syncActor, (s) => updateBanner(updateLines(s.context.status)))}
+        ${watch(syncActor, (s) =>
+          updateBanner(
+            updateLines(s.context.status),
+            updateStoreUrl(
+              s.context.status,
+              storeUrlFor({
+                userAgent: navigator.userAgent,
+                maxTouchPoints: navigator.maxTouchPoints,
+              }),
+            ),
+          ),
+        )}
         ${watch(reachActor, (s) => {
           const hint = reachHintOf(s);
           return hint

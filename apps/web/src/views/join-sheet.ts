@@ -22,6 +22,8 @@ export type JoinSheetLines = {
   asked?: unknown;
   /** The three-word check code under the waiting text; omitted = no line. */
   checkCode?: unknown;
+  /** The store page for this phone when its Justus is too old; omitted = no update button. */
+  storeUrl?: string;
 };
 
 /** What a stopped-link sheet says, or null for a state that is not one. `askedLine`: add "Your request wasn't answered." when this phone has an ask for the code that is not closed. */
@@ -195,6 +197,15 @@ export function renderJoinSheet(
         : copy("invite.update_justus_to_join", { album: invite.album })
       : copy("invite.waiting_for_to_let_you_in", { owner });
     const warn = !update && linkNamedOtherAlbum(invite.linkAlbum, invite.album);
+    const storeUrl = update ? lines.storeUrl : undefined;
+    const rowClass = update
+      ? "mt-4 flex flex-wrap justify-end gap-2"
+      : "mt-4 flex justify-end gap-2";
+    const closeClass = warn || storeUrl ? "ui-btn-ghost" : "ui-btn-primary";
+    // A plain https link opens outside the app in the iOS and Android shells; target="_blank" opens nothing, so there is no target.
+    const storeLink = storeUrl
+      ? html`<a class="ui-btn-primary" href=${storeUrl}>${copy("invite.update_justus_button")}</a>`
+      : nothing;
     return sheet(
       title,
       html`<h3 class="break-words text-base font-semibold text-fg">${title}</h3>
@@ -231,7 +242,7 @@ export function renderJoinSheet(
         ${timeLimitLine}
         ${lines.checkCode}
         ${closeLine}
-        <div class="mt-4 flex justify-end gap-2">
+        <div class=${rowClass}>
           <button
             class=${warn ? "ui-btn-primary" : "ui-btn-ghost"}
             ?autofocus=${warn}
@@ -240,13 +251,14 @@ export function renderJoinSheet(
             ${t("invite.cancel_request")}
           </button>
           <button
-            class=${warn ? "ui-btn-ghost" : "ui-btn-primary"}
+            class=${closeClass}
             data-dismiss
             ?autofocus=${!warn}
             @click=${() => actions.closeWaiting()}
           >
             ${t("invite.close")}
           </button>
+          ${storeLink}
         </div>`,
       WAITING_LINE_ID,
     );

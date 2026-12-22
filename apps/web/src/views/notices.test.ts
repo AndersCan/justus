@@ -1,12 +1,58 @@
+// @vitest-environment happy-dom
 import { describe, expect, it } from "vite-plus/test";
+import { render } from "lit-html";
 import {
   adminChangedText,
   albumNoticeText,
   deletedNoticeText,
   joinedText,
+  updateBanner,
   updateLines,
+  updateStoreUrl,
   youLeftText,
 } from "./notices";
+
+describe("updateBanner", () => {
+  const url = "https://play.google.com/store/apps/details?id=no.cankode.justus";
+  const lines = ["Update Justus to keep syncing"];
+
+  it("shows an Update Justus link to the store when given a URL", () => {
+    const div = document.createElement("div");
+    render(updateBanner(lines, url), div);
+    const links = div.querySelectorAll("a");
+    expect(links).toHaveLength(1);
+    expect(links[0]?.getAttribute("href")).toBe(url);
+    expect(links[0]?.textContent?.trim()).toBe("Update Justus");
+    expect(links[0]?.getAttribute("target")).toBeNull();
+  });
+
+  it("shows no link without a URL", () => {
+    const div = document.createElement("div");
+    render(updateBanner(lines), div);
+    expect(div.querySelectorAll("a")).toHaveLength(0);
+    expect(div.textContent).toContain("Update Justus to keep syncing");
+  });
+});
+
+describe("updateStoreUrl", () => {
+  const url = "https://apps.apple.com/app/id6849627255";
+
+  it("passes the URL when this phone must update", () => {
+    expect(updateStoreUrl({ updateNeeded: true, peersBehind: [] }, url)).toBe(url);
+  });
+
+  it("drops the URL when this phone does not need to update", () => {
+    expect(updateStoreUrl({ updateNeeded: false, peersBehind: [] }, url)).toBeUndefined();
+  });
+
+  it("drops the URL when there is no status", () => {
+    expect(updateStoreUrl(null, url)).toBeUndefined();
+  });
+
+  it("drops the URL when only peers are behind", () => {
+    expect(updateStoreUrl({ updateNeeded: false, peersBehind: ["Nils"] }, url)).toBeUndefined();
+  });
+});
 
 describe("deletedNoticeText", () => {
   it("names the Admin and the album", () => {

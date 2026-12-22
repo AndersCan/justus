@@ -431,3 +431,34 @@ describe("renderJoinSheet names", () => {
     );
   });
 });
+
+describe("renderJoinSheet update button", () => {
+  const draws = (state: JoinView["state"], lines: Parameters<typeof renderJoinSheet>[2]) => {
+    const div = document.createElement("div");
+    render(renderJoinSheet({ state, invite, error: "" }, actions, lines), div);
+    return div;
+  };
+  const url = "https://apps.apple.com/app/id6849627255";
+
+  test("update state with a URL has one store link and a ghost Close", () => {
+    const div = draws("waitingForYouToUpdate", { storeUrl: url });
+    const links = div.querySelectorAll("a");
+    expect(links).toHaveLength(1);
+    expect(links[0]?.getAttribute("href")).toBe(url);
+    expect(links[0]?.textContent?.trim()).toBe("Update Justus");
+    expect(links[0]?.getAttribute("target")).toBeNull();
+    expect(div.querySelector("[data-dismiss]")?.className).toBe("ui-btn-ghost");
+  });
+
+  test("update state without a URL has no link and a primary Close", () => {
+    const div = draws("waitingForYouToUpdate", {});
+    expect(div.querySelectorAll("a")).toHaveLength(0);
+    expect(div.querySelector("[data-dismiss]")?.className).toBe("ui-btn-primary");
+  });
+
+  test("waitingForAdminToAccept with a URL has no link and a primary Close", () => {
+    const div = draws("waitingForAdminToAccept", { storeUrl: url });
+    expect(div.querySelectorAll("a")).toHaveLength(0);
+    expect(div.querySelector("[data-dismiss]")?.className).toBe("ui-btn-primary");
+  });
+});

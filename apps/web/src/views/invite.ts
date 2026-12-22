@@ -12,6 +12,7 @@ import { buildInviteLink, ownerShown } from "../utils/invite-link";
 import { qrPath } from "../utils/qr";
 import { linkEndText } from "../utils/time";
 import { linkName } from "../utils/link-name";
+import { storeUrlFor } from "../utils/store-link";
 import {
   inviteLink,
   inviteLinkActor,
@@ -695,6 +696,10 @@ export function joinSheet() {
     const { invite } = view;
     if (!invite) return renderJoinSheet(view, join);
     return renderJoinSheet(view, join, {
+      storeUrl: storeUrlFor({
+        userAgent: navigator.userAgent,
+        maxTouchPoints: navigator.maxTouchPoints,
+      }),
       asked: watch(foldersActor, (f) => {
         const ask = f.context.asks.find((a) => a.code === invite.code);
         if (!ask || ask.closed) return undefined;
