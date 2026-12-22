@@ -9,6 +9,7 @@ import java.io.File
 import java.time.DateTimeException
 import java.time.LocalDate
 import java.time.LocalTime
+import java.util.Locale
 import kotlin.math.max
 import kotlin.math.min
 import org.json.JSONObject
@@ -34,6 +35,8 @@ data class VideoSource(
     val keyframeGapMs: Long?,
     val hasTrimEdit: Boolean?,
     val canEncode: CanEncode,
+    /** Dolby Vision with no ordinary HDR picture under it. Not sent to the page. */
+    val dolbyOnly: Boolean = false,
 ) {
     fun toJson(): JSONObject {
         val o = JSONObject()
@@ -66,6 +69,7 @@ data class VideoSource(
 
 object VideoProbe {
     private const val AVC = "video/avc"
+    private const val DOLBY_VISION = "video/dolby-vision"
     private const val MAX_HOPS = 700
 
     private val TAKEN = Regex("""(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})(?:\.\d+)?Z""")
@@ -134,7 +138,7 @@ object VideoProbe {
         }
         val hdr = transfer == MediaFormat.COLOR_TRANSFER_ST2084 ||
             transfer == MediaFormat.COLOR_TRANSFER_HLG ||
-            vmime == "video/dolby-vision"
+            vmime == DOLBY_VISION
 
         var audioCodec: String? = null
         var audioChannels: Int? = null
@@ -171,6 +175,8 @@ object VideoProbe {
             keyframeGapMs = keyframeGapMs(extractor, videoIdx, durationMs),
             hasTrimEdit = Mp4Facts.hasTrimEdit(file),
             canEncode = canEncode,
+            dolbyOnly = vf.containsKey(MediaFormat.KEY_PROFILE) &&
+                isDolbyOnly(vmime, vf.getInteger(MediaFormat.KEY_PROFILE)),
         )
     }
 
@@ -225,6 +231,7 @@ object VideoProbe {
             LocalDate.of(v[0], v[1], v[2])
             LocalTime.of(v[3], v[4], v[5])
             String.format(
+                Locale.ROOT,
                 "%04d-%02d-%02dT%02d:%02d:%02d+00:00",
                 v[0], v[1], v[2], v[3], v[4], v[5],
             )
@@ -232,6 +239,10 @@ object VideoProbe {
             null
         }
     }
+
+    /** Profile 5: its colours mean nothing to a decoder or a converter that expects HLG or PQ. */
+    internal fun isDolbyOnly(mime: String, profile: Int): Boolean =
+        mime == DOLBY_VISION && profile == MediaCodecInfo.CodecProfileLevel.DolbyVisionProfileDvheStn
 
     internal fun scaledSize(width: Int, height: Int, shortSide: Int): Pair<Int, Int> {
         val short = min(width, height)

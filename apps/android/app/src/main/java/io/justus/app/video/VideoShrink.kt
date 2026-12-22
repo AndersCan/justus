@@ -107,6 +107,8 @@ class VideoShrink(private val context: Context) {
             if (!job.request.remux && (job.source.audioChannels ?: 0) > 6) {
                 throw VideoFailure(VideoError.UNSUPPORTED_SOURCE)
             }
+            // Media3 takes missing colour information for SDR, so this would come out in wrong colours.
+            if (job.source.dolbyOnly) throw VideoFailure(VideoError.CANNOT_CONVERT_HDR, "dolby profile 5")
             VideoFiles(job.staged.dir.parentFile ?: job.staged.dir)
                 .requireSpace(job.staged.dir, outputEstimate(job.request, job.source))
 

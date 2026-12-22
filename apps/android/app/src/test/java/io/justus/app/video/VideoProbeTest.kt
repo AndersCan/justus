@@ -1,13 +1,34 @@
 package io.justus.app.video
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.util.Locale
 
 class VideoProbeTest {
     @Test
     fun takenAtParsesCompactUtcDate() {
         assertEquals("2026-12-22T10:11:12+00:00", VideoProbe.takenAtOf("20261222T101112.000Z"))
+    }
+
+    @Test
+    fun takenAtUsesPlainDigitsInEveryLanguage() {
+        val before = Locale.getDefault()
+        try {
+            Locale.setDefault(Locale("ar", "EG"))
+            assertEquals("2026-12-22T10:11:12+00:00", VideoProbe.takenAtOf("20261222T101112.000Z"))
+        } finally {
+            Locale.setDefault(before)
+        }
+    }
+
+    @Test
+    fun onlyDolbyProfile5HasNoOrdinaryHdrPicture() {
+        assertTrue(VideoProbe.isDolbyOnly("video/dolby-vision", 0x20))
+        assertFalse(VideoProbe.isDolbyOnly("video/dolby-vision", 0x100))
+        assertFalse(VideoProbe.isDolbyOnly("video/hevc", 0x20))
     }
 
     @Test
