@@ -117,7 +117,9 @@ class SharedVideoTest {
                 found?.click();
                 return Boolean(found);
               };
-              if (press(/^Add 1 video to ./)) return 'done';
+              // The answer to the tap itself can come too late to be read, so the page remembers it.
+              window.albumChosen ||= press(/^Add 1 video to ./);
+              if (window.albumChosen) return 'done';
               if (press(/^(Agree|Skip)${'$'}/)) return 'first screens';
               const field = [...document.querySelectorAll('input')].find((el) => el.offsetParent);
               if (location.pathname === '/welcome' && field?.form) {
