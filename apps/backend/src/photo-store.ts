@@ -4442,7 +4442,8 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       target,
       freeBytes: () => freeBytesIn(fs, deps.storageDir),
       unfinished: unfinishedVideos,
-      inTurn: (run) => oneChangePerAlbum(rt.record.id, run),
+      // The photo lock inside, as everywhere, and before the first byte: a photo that holds it waits for the drive.
+      inTurn: (run) => oneChangePerAlbum(rt.record.id, () => onePhotoChange(rt.record.id, run)),
       newId: () => newId(deps.crypto),
       nextAddedAt,
       now: Date.now,
