@@ -237,6 +237,33 @@ it("a Collaborator who follows the move clears nothing until that can be saved",
   await Promise.all([again.close(), ...stores.map((store) => store.close())]);
 }, 60_000);
 
+it("a Collaborator who could not save the move gives the old space back once a later save works", async () => {
+  const { hub, phones, stores, ada, cy, benKey, albumId, othersOff } = await handedAlbum();
+  const { shareKey } = (await cy.folders()).folders[0]!;
+  const cyDrive = (await cy.list()).find((photo) => photo.name === "cy.jpg")!.member.key;
+  await until(() => photoBytesOn(phones.cy, shareKey) > 0);
+  let isFull = true;
+  failSaves(phones.cy, () => isFull);
+  expect((await ada.removeMember(albumId, benKey))[0]).toBeNull();
+  await until(async () =>
+    (await cy.list()).some((photo) => photo.name === "cy.jpg" && photo.member.key !== cyDrive),
+  );
+  await settled();
+  expect(photoBytesOn(phones.cy, shareKey)).toBeGreaterThan(0);
+  expect(photoBytesOn(phones.cy, cyDrive)).toBe(1);
+
+  // Another phone would send the cleared photos back.
+  othersOff();
+  setFakeNodeConnected({ hub, node: phones.ada.node, connected: false });
+  isFull = false;
+  expect((await cy.setName("Cyrus"))[0]).toBeNull();
+  await until(
+    () => photoBytesOn(phones.cy, shareKey) === 0 && photoBytesOn(phones.cy, cyDrive) === 0,
+  );
+  expect((await cy.list()).map((photo) => photo.name).sort()).toEqual(NAMES);
+  await Promise.all(stores.map((store) => store.close()));
+}, 60_000);
+
 it("a Remove right after a killed one deletes what the killed one copied", async () => {
   const { phones, stores, ada, benKey, albumId, targets, othersOff } = await handedAlbum();
   othersOff();

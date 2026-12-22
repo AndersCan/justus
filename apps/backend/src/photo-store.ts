@@ -1648,6 +1648,8 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
 
   /** The last save failed, so the file still names what this phone used before: nothing that file names may be deleted. */
   let isSaveOwed = false;
+  /** Clears that wait for the next save that works. */
+  const waitingForSave = new Set<() => void>();
 
   /** Saves the state; false when it could not be written, and the file is then as it was. */
   function saveState(): boolean {
@@ -1656,6 +1658,8 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       const file = migrating ? state : { version: STATE_VERSION, ...state };
       writeJsonFile(fs, path.dirname(stateFile), stateFile, file);
       isSaveOwed = false;
+      for (const resume of waitingForSave) resume();
+      waitingForSave.clear();
     } catch (e) {
       isSaveOwed = true;
       const message = errMsg(e);
@@ -3324,7 +3328,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     runtimes.delete(id);
   }
 
-  /** Deletes this device's copy of an old drive's photo bytes (everything, or what `copiedTo` holds too), but only while the saved state is up to date: a restart from an older one would go back to these bytes. Logged, never thrown; true when the clear succeeded. */
+  /** Deletes this device's copy of an old drive's photo bytes (everything, or what `copiedTo` holds too), but only once the saved state is up to date: a restart from an older one would go back to these bytes. Until a save works it waits, so the space still comes back. Logged, never thrown; true when the clear succeeded. */
   async function clearOldDrive(
     drive: Drive,
     options: {
@@ -3334,14 +3338,14 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     },
   ): Promise<boolean> {
     const { folderId } = options;
-    if (isSaveOwed && !saveState()) {
+    while (isSaveOwed && !saveState()) {
       log("error", {
         where: "move.clear",
         folder: short(folderId),
         drive: short(drive.key),
-        err: "the state is not saved",
+        err: "waits until the state is saved",
       });
-      return false;
+      await new Promise<void>((resolve) => waitingForSave.add(resolve));
     }
     const [err, cleared] = await clearMovedPhotos(drive, { copiedTo: options.copiedTo });
     if (err) {
