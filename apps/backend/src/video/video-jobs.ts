@@ -1,8 +1,8 @@
 import type { CoreError } from "@ekrooh/bare/core";
-import type { AddedVideo } from "./add-video";
-import { addVideoFiles, type AddVideoFilesDeps, type VideoRequest } from "./add-video-files";
-import { createCancelSwitch, type CancelSwitch } from "./cancel-switch";
-import { refuse, refuseThrown, toCoreError } from "./video-refusal";
+import type { AddedVideo } from "./add-video.ts";
+import { addVideoFiles, type AddVideoFilesDeps, type VideoRequest } from "./add-video-files.ts";
+import { createCancelSwitch, type CancelSwitch } from "./cancel-switch.ts";
+import { refuse, refuseThrown, toCoreError } from "./video-refusal.ts";
 
 export type VideoJobDeps = Omit<AddVideoFilesDeps, "cancelSwitch">;
 

@@ -13,12 +13,12 @@ import {
 } from "@justus/core";
 import { SPARE_BYTES } from "../albums/move-space";
 import type { P2pLog } from "../p2p-log";
-import type { Drive } from "../ports/drive-store";
+import type { Drive } from "../ports/drive-store.ts";
 import type { PhotoMeta } from "../photos/gallery";
-import type { CancelSwitch } from "./cancel-switch";
-import type { UnfinishedAdds } from "./unfinished-adds";
-import { VIDEO_EXT, eraseVideo, videoPathsOf } from "./video-paths";
-import { refuse, refuseThrown, type VideoRefusal } from "./video-refusal";
+import type { CancelSwitch } from "./cancel-switch.ts";
+import type { UnfinishedAdds } from "./unfinished-adds.ts";
+import { VIDEO_EXT, eraseVideo, videoPathsOf } from "./video-paths.ts";
+import { refuse, refuseThrown, type VideoRefusal } from "./video-refusal.ts";
 
 const VIDEO_MIME = "video/mp4";
 /** One storage block, so no block of the album is shorter than it has to be. */

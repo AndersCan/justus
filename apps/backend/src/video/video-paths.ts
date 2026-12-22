@@ -1,6 +1,6 @@
 import { RENDITION_EXT } from "@justus/core";
 import { errText, type P2pLog } from "../p2p-log";
-import type { Drive } from "../ports/drive-store";
+import type { Drive } from "../ports/drive-store.ts";
 
 export const VIDEO_EXT = ".mp4";
 

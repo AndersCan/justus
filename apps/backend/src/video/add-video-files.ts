@@ -1,15 +1,15 @@
 import type { CoreError } from "@ekrooh/bare/core";
 import type { VideoFile } from "@justus/core";
-import type { Files } from "../ports/files";
+import type { Files } from "../ports/files.ts";
 import {
   MAX_POSTER_BYTES,
   addVideo,
   type AddVideoDeps,
   type AddedVideo,
   type VideoClaim,
-} from "./add-video";
-import type { CancelSwitch } from "./cancel-switch";
-import { refuse, toCoreError } from "./video-refusal";
+} from "./add-video.ts";
+import type { CancelSwitch } from "./cancel-switch.ts";
+import { refuse, toCoreError } from "./video-refusal.ts";
 
 /** A finished video and its poster as files the host or the upload route put in the cache folder. */
 export interface VideoRequest extends VideoClaim {

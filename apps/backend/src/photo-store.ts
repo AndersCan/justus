@@ -2023,7 +2023,6 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
   function armFolderWatchers(rt: FolderRuntime) {
     void dropIn(rt);
     void clearCopiedEarlier(rt);
-    void unfinishedVideos.sweep(rt.selfDrive);
     void startHolding(rt).catch((e) => log("error", { where: "startHolding", err: errText(e) }));
     for (const remove of rt.watcherRemoves) {
       try {
@@ -5795,6 +5794,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
         former: [],
       };
       runtimes.set(record.id, rt);
+      void unfinishedVideos.sweep(rt.selfDrive);
       if (isCreator && record.albumKeys?.length) {
         void adminKeyring(record.id).catch(answerErr("keyring"));
       }

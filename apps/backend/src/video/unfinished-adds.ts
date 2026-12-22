@@ -1,7 +1,7 @@
 import { errText, type P2pLog } from "../p2p-log";
-import type { Drive } from "../ports/drive-store";
-import type { Files, Paths } from "../ports/files";
-import { eraseVideo, videoPathsOf } from "./video-paths";
+import type { Drive } from "../ports/drive-store.ts";
+import type { Files, Paths } from "../ports/files.ts";
+import { eraseVideo, videoPathsOf } from "./video-paths.ts";
 
 /** One add into one drive. */
 export interface VideoAdd {

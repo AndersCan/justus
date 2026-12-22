@@ -3,11 +3,11 @@ import type { LoopbackRouteHandler, LoopbackServer } from "@ekrooh/bare/runtime"
 import { VIDEO_LIMITS } from "@justus/core";
 import { classifyOrigin } from "../cors";
 import type { PhotoStore } from "../photo-store";
-import type { Files, Paths } from "../ports/files";
+import type { Files, Paths } from "../ports/files.ts";
 import { PhotoError } from "../photo-error";
-import { MAX_POSTER_BYTES, type VideoClaim } from "./add-video";
-import { createCancelSwitch, type CancelSwitch } from "./cancel-switch";
-import { refuse, refuseThrown, toCoreError } from "./video-refusal";
+import { MAX_POSTER_BYTES, type VideoClaim } from "./add-video.ts";
+import { createCancelSwitch, type CancelSwitch } from "./cancel-switch.ts";
+import { refuse, refuseThrown, toCoreError } from "./video-refusal.ts";
 
 export const VIDEO_UPLOAD_ROUTE = "/photos/video";
 
