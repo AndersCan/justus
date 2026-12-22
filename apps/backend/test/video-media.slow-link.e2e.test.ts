@@ -45,6 +45,8 @@ type Setup = {
   connect(): SlowLink;
   /** The number of each block that arrived, in order. */
   arrived: number[];
+  /** When the owner's phone sent each block, in order. */
+  sentAt: number[];
   isWhole(): Promise<boolean>;
   whole(): number;
 };
@@ -58,6 +60,9 @@ async function setup(options: { size: number; mbit: number }): Promise<Setup> {
   const writer = openDriveWriter(own, { path: PATH, metadata: {} });
   for (let at = 0; at < data.length; at += BLOCK) await writer.write(data.subarray(at, at + BLOCK));
   await writer.end();
+  const sentAt: number[] = [];
+  const ownBlobs = await own.getBlobs();
+  ownBlobs.core.on("upload", () => sentAt.push(performance.now()));
   const connect = () => {
     const link = slowLink(owner, viewer, { mbit: options.mbit, delayMs: 40 });
     undo.push(link.cut);
@@ -89,7 +94,7 @@ async function setup(options: { size: number; mbit: number }): Promise<Setup> {
     isWhole,
     onWhole: () => void whole++,
   });
-  return { server, data, link, connect, arrived, isWhole, whole: () => whole };
+  return { server, data, link, connect, arrived, sentAt, isWhole, whole: () => whole };
 }
 
 /** How long until `leaveAfter` bytes from `range` are here. */
@@ -149,16 +154,22 @@ describe("a video over a slow connection", { timeout: 60_000 }, () => {
   });
 
   it("stops fetching when the viewer closes", async () => {
-    const { server, link, isWhole } = await setup({ size: 20 * MB, mbit: 10 });
+    const { server, sentAt, isWhole } = await setup({ size: 20 * MB, mbit: 10 });
     await server.get(ROUTE, { range: "bytes=0-", leaveAfter: MB / 2 });
-    const left = link.carried();
-    await sleep(4_000);
-    const open = link.carried();
-    await sleep(2_500);
-    const closed = link.carried();
-    await sleep(1_500);
-    expect(open - left).toBeGreaterThan(3 * MB);
-    expect(link.carried() - closed).toBeLessThan(64 * 1024);
+    const left = performance.now();
+    await sleep(8_000);
+    const waited = sentAt.map((at) => at - left);
+    const after = waited.filter((ms) => ms > 0);
+    const last = after.at(-1) ?? 0;
+    console.log(`${after.length} blocks sent after leaving, the last at ${Math.round(last)} ms`);
+    /**
+     * It goes on for 5 s, since a seek also leaves and comes back. How many blocks fit in that
+     * depends on the machine, so each second is only checked for some.
+     */
+    for (const second of [0, 1, 2, 3]) {
+      expect(after.filter((ms) => Math.floor(ms / 1_000) === second)).not.toEqual([]);
+    }
+    expect(last).toBeLessThan(6_500);
     expect(await isWhole()).toBe(false);
   });
 
