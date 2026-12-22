@@ -70,7 +70,7 @@ video does not allow.
   someone who has the original can tell that it was added.
 - A video that already fits is copied, not encoded again. Text that another app hid in
   its AAC sound is not looked for on any platform. Text between its picture frames is
-  left out in the browser and on iOS, not yet on Android (#1495).
+  left out on every platform.
 - The original stays in the adder's own gallery, location and all. Justus neither
   changes nor deletes it.
 - While a video is being shrunk, its temporary files are plain files in app storage,
