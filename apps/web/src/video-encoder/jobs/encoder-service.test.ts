@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vite-plus/test";
-import type { PickedVideoItem, ShrinkVideoArgs, VideoProgress } from "@justus/core";
+import type { PickedVideo, PickedVideoItem, ShrinkVideoArgs, VideoProgress } from "@justus/core";
 import { EncoderError } from "../encoder-error";
 import type { FinishedJob, ShrinkJob } from "../shrink/shrink-job";
 import {
@@ -209,6 +209,13 @@ describe("encoder service", () => {
     );
     expect(items.map((item) => "error" in item)).toEqual([false, true, false]);
     expect(await service.shrink(args(items[0].id))).toMatchObject({ encoder: "fake" });
+  });
+
+  it("shrinks what an ended worker had picked", async () => {
+    const { service } = makeService();
+    const item = { id: "old", name: "a.mov", bytes: 1000, durationMs: 2000 } as PickedVideo;
+    service.restore([{ file: new File(["x"], "a.mov"), item }]);
+    expect(await service.shrink(args("old"))).toMatchObject({ encoder: "fake" });
   });
 
   it("an unknown id is unreadable", async () => {

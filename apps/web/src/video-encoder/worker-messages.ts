@@ -4,9 +4,11 @@ import type {
   ShrinkVideoResult,
   VideoProgress,
 } from "@justus/core";
+import type { PickedSource } from "./jobs/encoder-service";
 
 /** What the page asks the worker. */
 export interface EncoderCalls {
+  restore: { args: PickedSource[]; result: void };
   pick: { args: File[]; result: PickVideosResult };
   shrink: { args: ShrinkVideoArgs; result: ShrinkVideoResult };
   cancel: { args: string; result: void };

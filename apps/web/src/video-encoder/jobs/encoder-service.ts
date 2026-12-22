@@ -21,16 +21,18 @@ export interface EncoderServiceOptions {
   onProgress(progress: VideoProgress): void;
 }
 
+export interface PickedSource {
+  file: File;
+  item: PickedVideo;
+}
+
 export interface EncoderService {
+  /** Takes over what an ended worker had picked. */
+  restore(picked: PickedSource[]): void;
   pick(files: File[]): Promise<PickVideosResult>;
   shrink(args: ShrinkVideoArgs): Promise<ShrinkVideoResult>;
   cancel(id: string): Promise<void>;
   release(id: string): Promise<void>;
-}
-
-interface Source {
-  file: File;
-  item: PickedVideo;
 }
 
 interface RunningJob {
@@ -47,7 +49,7 @@ const OVERSHOOT = 1.1;
 const SPARE_BYTES = 1024 * 1024;
 
 export function createEncoderService(options: EncoderServiceOptions): EncoderService {
-  const sources = new Map<string, Source>();
+  const sources = new Map<string, PickedSource>();
   let running: RunningJob | undefined;
 
   const stop = async (id: string) => {
@@ -59,6 +61,9 @@ export function createEncoderService(options: EncoderServiceOptions): EncoderSer
   };
 
   return {
+    restore(picked) {
+      picked.forEach((source) => sources.set(source.item.id, source));
+    },
     async pick(files) {
       const items: PickedVideoItem[] = [];
       for (const file of files) {
@@ -102,7 +107,7 @@ export function createEncoderService(options: EncoderServiceOptions): EncoderSer
 
 interface JobRequest {
   args: ShrinkVideoArgs;
-  source: Source;
+  source: PickedSource;
   signal: AbortSignal;
 }
 

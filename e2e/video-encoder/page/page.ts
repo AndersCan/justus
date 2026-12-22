@@ -10,6 +10,8 @@ import {
 export interface EncoderPage {
   /** Resolves once the lazy encoder module is loaded. */
   load(): Promise<VideoEncoder>;
+  /** What the app does when it starts. */
+  clearLeftovers(): Promise<void>;
   progress: Array<VideoProgress & { at: number }>;
   /** Streams a staged file to the test server, which writes it to disk. */
   save(path: string, name: string): Promise<void>;
@@ -38,6 +40,10 @@ async function start(): Promise<VideoEncoder> {
 window.encoderPage = {
   progress,
   load: () => (loading ??= start()),
+  async clearLeftovers() {
+    const { clearVideoLeftovers } = await import("../../../apps/web/src/video-encoder/index");
+    await clearVideoLeftovers();
+  },
   async save(path, name) {
     const { openVideoFile } = await import("../../../apps/web/src/video-encoder/index");
     const response = await fetch(`/save/${name}`, {

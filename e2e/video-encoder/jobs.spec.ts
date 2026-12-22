@@ -14,6 +14,30 @@ async function cancel(page: Page, id: string) {
   }, id);
 }
 
+/** The names of the videos this browser has files of. */
+const storedIds = (page: Page) =>
+  page.evaluate(async () => {
+    const root = await navigator.storage.getDirectory();
+    const work = await root.getDirectoryHandle("video-work", { create: true });
+    const ids: string[] = [];
+    for await (const session of work.values()) {
+      if (session instanceof FileSystemDirectoryHandle) {
+        for await (const id of session.keys()) {
+          ids.push(id);
+        }
+      }
+    }
+    return ids;
+  });
+
+const encoderWorker = (page: Page) => {
+  const worker = page.workers().at(-1);
+  if (!worker) {
+    throw new Error("the encoder has not started");
+  }
+  return worker;
+};
+
 async function setQuota(page: Page, bytes: number | undefined) {
   const cdp = await page.context().newCDPSession(page);
   await cdp.send("Storage.overrideQuotaForOrigin", {
@@ -34,6 +58,56 @@ test("cancel after first progress, then shrink again", async ({ page }) => {
   await cancel(page, item.id);
   expect(errorOf(await job)).toBe("cancelled");
   expect(errorOf(await shrink(page, args))).toBe("none");
+});
+
+test("cancel returns when the decoder hangs, and the video can be shrunk again", async ({
+  page,
+}) => {
+  const item = await pickReadable(page, LONG());
+  const args = defaultArgs(item);
+  await encoderWorker(page).evaluate(() => {
+    VideoDecoder.prototype.decode = () => {
+      self.name = "hanging";
+    };
+    VideoDecoder.prototype.flush = () => new Promise(() => {});
+  });
+  const job = shrink(page, args);
+  await expect.poll(() => encoderWorker(page).evaluate(() => self.name)).toBe("hanging");
+  expect(await storedIds(page)).toEqual([item.id]);
+  await cancel(page, item.id);
+  expect(errorOf(await job)).toBe("cancelled");
+  expect(await storedIds(page)).toEqual([]);
+  expect(errorOf(await shrink(page, args))).toBe("none");
+});
+
+test("a crash removes the running job's files and keeps a finished video", async ({
+  page,
+  context,
+}) => {
+  const finished = await pickReadable(page, clip("corners.mp4"));
+  expect(errorOf(await shrink(page, defaultArgs(finished)))).toBe("none");
+  const running = await pickReadable(page, LONG());
+  const job = shrink(page, defaultArgs(running));
+  await expect.poll(async () => (await storedIds(page)).length).toBe(2);
+  await encoderWorker(page).evaluate(() => {
+    setTimeout(() => {
+      throw new Error("crash");
+    });
+  });
+  expect(errorOf(await job)).toBe("failed");
+  expect(await storedIds(page)).toEqual([finished.id]);
+
+  // Another tab cleans up when it starts, and must leave this one's files.
+  const other = await context.newPage();
+  await other.goto("/");
+  await other.evaluate(() => window.encoderPage.clearLeftovers());
+  expect(await storedIds(page)).toEqual([finished.id]);
+
+  await page.evaluate(async (id) => {
+    const encoder = await window.encoderPage.load();
+    await encoder.releaseVideo({ id });
+  }, finished.id);
+  expect(await storedIds(page)).toEqual([]);
 });
 
 test("second shrink while one runs is busy", async ({ page }) => {

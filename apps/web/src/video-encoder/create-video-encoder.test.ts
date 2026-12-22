@@ -1,6 +1,10 @@
-import { describe, expect, it, vi } from "vite-plus/test";
+import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 import type { ShrinkVideoArgs } from "@justus/core";
-import { createVideoEncoder, type VideoEncoderOptions } from "./create-video-encoder";
+import {
+  createVideoEncoder,
+  STOP_TIMEOUT_MS,
+  type VideoEncoderOptions,
+} from "./create-video-encoder";
 import type { EncoderWorker } from "./create-video-encoder";
 import type { WorkerRequest } from "./worker-messages";
 
@@ -52,6 +56,7 @@ const setup = (files: File[] = []) => {
   const release = vi.fn();
   const keepScreenAwake = vi.fn(() => release);
   const chooseFiles = vi.fn(async (_limit: number) => files);
+  const removed: string[] = [];
   const options: VideoEncoderOptions = {
     startWorker: () => {
       const fake = createFakeWorker();
@@ -60,8 +65,12 @@ const setup = (files: File[] = []) => {
     },
     chooseFiles,
     keepScreenAwake,
+    removeFiles: async (id) => {
+      removed.push(id);
+    },
   };
-  return { encoder: createVideoEncoder(options), workers, release, keepScreenAwake, chooseFiles };
+  const encoder = createVideoEncoder(options);
+  return { encoder, workers, release, keepScreenAwake, chooseFiles, removed };
 };
 
 const shrinkArgs: ShrinkVideoArgs = {
@@ -154,5 +163,86 @@ describe("video encoder client", () => {
     expect(first).toHaveBeenLastCalledWith({ id: "a", percent: 10 });
     expect(second).toHaveBeenCalledTimes(2);
     expect(second).toHaveBeenLastCalledWith({ id: "a", percent: 20 });
+  });
+});
+
+describe("a worker that hangs or crashes", () => {
+  afterEach(() => vi.useRealTimers());
+
+  it("cancel ends a worker that never answers, and removes the output", async () => {
+    vi.useFakeTimers();
+    const { encoder, workers, removed } = setup();
+    const shrinking = encoder.shrinkVideo(shrinkArgs);
+    const cancelling = encoder.cancelVideo({ id: "a" });
+    await vi.advanceTimersByTimeAsync(STOP_TIMEOUT_MS);
+    await cancelling;
+    expect(await shrinking).toMatchObject({ error: "cancelled" });
+    expect(workers[0]?.terminate).toHaveBeenCalledTimes(1);
+    expect(removed).toEqual(["a"]);
+  });
+
+  it("cancel leaves a worker alone that answers in time", async () => {
+    vi.useFakeTimers();
+    const { encoder, workers, removed } = setup();
+    void encoder.shrinkVideo(shrinkArgs);
+    const cancelling = encoder.cancelVideo({ id: "a" });
+    answer(workers[0] as FakeWorker, undefined);
+    await cancelling;
+    await vi.advanceTimersByTimeAsync(STOP_TIMEOUT_MS);
+    expect(workers[0]?.terminate).not.toHaveBeenCalled();
+    expect(removed).toEqual([]);
+  });
+
+  it("a slow cancel of one video does not end the job of another", async () => {
+    vi.useFakeTimers();
+    const { encoder, workers } = setup();
+    void encoder.shrinkVideo(shrinkArgs);
+    void encoder.cancelVideo({ id: "b" });
+    await vi.advanceTimersByTimeAsync(STOP_TIMEOUT_MS);
+    expect(workers[0]?.terminate).not.toHaveBeenCalled();
+  });
+
+  it("a crash removes the files of the running job, before its answer", async () => {
+    const { encoder, workers, removed } = setup();
+    const shrinking = encoder.shrinkVideo(shrinkArgs);
+    workers[0]?.emit("error", { message: "boom" });
+    await shrinking;
+    expect(removed).toEqual(["a"]);
+  });
+
+  it("releases a finished video after a crash without a new worker", async () => {
+    const { encoder, workers, removed } = setup();
+    const shrinking = encoder.shrinkVideo(shrinkArgs);
+    answer(workers[0] as FakeWorker, { encoder: "fake", path: "a/video.mp4" });
+    await shrinking;
+    workers[0]?.emit("error", { message: "boom" });
+    expect(removed).toEqual([]);
+    await encoder.releaseVideo({ id: "a" });
+    expect(removed).toEqual(["a"]);
+    expect(workers).toHaveLength(1);
+  });
+
+  it("a late error of an ended worker does not end the next one", async () => {
+    const { encoder, workers } = setup();
+    const first = encoder.shrinkVideo(shrinkArgs);
+    workers[0]?.emit("error", { message: "boom" });
+    await first;
+    void encoder.shrinkVideo(shrinkArgs);
+    workers[0]?.emit("error", { message: "boom again" });
+    expect(workers[1]?.terminate).not.toHaveBeenCalled();
+  });
+
+  it("the next worker knows the videos that were picked and not released", async () => {
+    const files = [new File(["x"], "a.mov"), new File(["y"], "b.mov")];
+    const { encoder, workers } = setup(files);
+    const picking = encoder.pickVideos({ limit: 2 });
+    await flush();
+    answer(workers[0] as FakeWorker, { items: [{ id: "a" }, { id: "b" }] });
+    await picking;
+    void encoder.releaseVideo({ id: "a" });
+    workers[0]?.emit("error", { message: "boom" });
+    void encoder.shrinkVideo({ ...shrinkArgs, id: "b" });
+    expect(workers[1]?.posted.map(({ name }) => name)).toEqual(["restore", "shrink"]);
+    expect(workers[1]?.posted[0]?.args).toEqual([{ file: files[1], item: { id: "b" } }]);
   });
 });

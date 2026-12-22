@@ -4,7 +4,6 @@ import { avcCodecString } from "./picture/avc-level";
 import { createEncoderService, type EncoderService } from "./jobs/encoder-service";
 import { createOutputStore } from "./jobs/output-store";
 import { probeSource } from "./source/probe-source";
-import { sessionLockName } from "./jobs/session-folder";
 import type { ShrinkDevice } from "./shrink/shrink-job";
 import { shrinkVideo } from "./shrink/shrink-video";
 import type { WorkerReply, WorkerRequest } from "./worker-messages";
@@ -12,7 +11,6 @@ import type { WorkerReply, WorkerRequest } from "./worker-messages";
 const PROBE_BITRATE = 5_000_000;
 const PROBE_FPS = 30;
 
-const sessionId = crypto.randomUUID();
 const getRoot = () => navigator.storage.getDirectory();
 const reply = (message: WorkerReply) => postMessage(message);
 
@@ -24,14 +22,15 @@ const device: ShrinkDevice = {
 const service: EncoderService = createEncoderService({
   probe: (picked) => probeSource(picked, { canEncodeVideo }),
   shrink: (job) => shrinkVideo(job, device),
-  store: createOutputStore({ getRoot, sessionId, estimate: () => navigator.storage.estimate() }),
+  store: createOutputStore({
+    getRoot,
+    sessionId: self.name,
+    estimate: () => navigator.storage.estimate(),
+  }),
   now: () => performance.now(),
   createId: () => crypto.randomUUID(),
   onProgress: (progress) => reply({ progress }),
 });
-
-// Never let go: the lock tells other tabs that this session's files are in use.
-void navigator.locks.request(sessionLockName(sessionId), () => new Promise<never>(() => {}));
 
 addEventListener("message", (event: MessageEvent<WorkerRequest>) => {
   const { callId } = event.data;
@@ -41,8 +40,10 @@ addEventListener("message", (event: MessageEvent<WorkerRequest>) => {
   );
 });
 
-function answer(request: WorkerRequest) {
+async function answer(request: WorkerRequest) {
   switch (request.name) {
+    case "restore":
+      return service.restore(request.args);
     case "pick":
       return service.pick(request.args);
     case "shrink":
