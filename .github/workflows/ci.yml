@@ -403,8 +403,13 @@ jobs:
         run: node apps/desktop/scripts/smoke.ts
 
   video-encoder:
-    name: video encoder (Google Chrome, Linux)
+    name: video encoder (Google Chrome, Linux, shard ${{ matrix.shard }}/2)
     if: github.event_name != 'pull_request' || !github.event.pull_request.draft
+    # Two shards on two runners: each runs half of the 43 tests (pnpm test:video --shard).
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2]
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
@@ -432,22 +437,26 @@ jobs:
       - name: Install Google Chrome
         run: pnpm exec playwright install --with-deps chrome
       - name: Shrink videos in Chrome, check them with ffprobe
-        run: pnpm test:video
+        run: pnpm test:video --shard=${{ matrix.shard }}/2
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         if: ${{ failure() }}
         with:
-          name: video-encoder-linux
+          name: video-encoder-linux-${{ matrix.shard }}
           path: |
             test-results/video-traces/
             test-results/video-out/
           retention-days: 14
 
   video-encoder-macos:
-    name: video encoder (Google Chrome, macOS)
     # Chrome has an AAC encoder on macOS and none on Linux. Runs on main, and on pull requests
-    # with the `macos-video` label, once Linux has passed.
+    # with the `macos-video` label, once both Linux shards have passed (`needs` waits for the whole matrix).
+    name: video encoder (Google Chrome, macOS, shard ${{ matrix.shard }}/2)
     needs: video-encoder
     if: ${{ github.event_name != 'pull_request' || (!github.event.pull_request.draft && contains(github.event.pull_request.labels.*.name, 'macos-video')) }}
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2]
     runs-on: macos-15-intel
     timeout-minutes: 30
     steps:
@@ -484,11 +493,11 @@ jobs:
       - name: Install Google Chrome
         run: pnpm exec playwright install --with-deps chrome
       - name: Shrink videos in Chrome, check them with ffprobe
-        run: pnpm test:video
+        run: pnpm test:video --shard=${{ matrix.shard }}/2
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         if: ${{ failure() }}
         with:
-          name: video-encoder-macos
+          name: video-encoder-macos-${{ matrix.shard }}
           path: |
             test-results/video-traces/
             test-results/video-out/
