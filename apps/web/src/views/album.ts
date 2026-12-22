@@ -111,13 +111,14 @@ export function leaveDetail(input: {
 /** The delete sheet: with others it names who loses the album now and who when their phone connects; alone it is just this phone. "Now" only for an open connection, so a phone closed seconds ago is never "now". */
 interface DeleteSheetOptions {
   name: string;
-  items: ItemCount;
+  /** Undefined while this phone does not know how many are photos and how many are videos. */
+  items: ItemCount | undefined;
   others: readonly Pick<Person, "name" | "connectionOpen">[];
 }
 
 export function deleteSheet(options: DeleteSheetOptions) {
   const { name, items, others } = options;
-  const count = itemsText(items);
+  const count = items === undefined ? copy("count.uncounted") : itemsText(items);
   if (others.length === 0) {
     return {
       title: copy("album.delete", { name }),
@@ -281,11 +282,11 @@ async function chooseAlbumAction(value: string, status: Status, people: readonly
   if (value === "delete") {
     const others = people.filter((p) => !p.you);
     const gallery = galleryViewModel(galleryActor.snapshot(), null);
-    // The status knows one total, so until the list is here a video counts as a photo.
-    const shared = gallery.settled
+    // The status knows one total for both kinds; only the list tells them apart.
+    const items = gallery.settled
       ? countItems(photosInScope(gallery.photos, { kind: "album", id }))
-      : { photos: status.photos, videos: 0 };
-    const sheet = deleteSheet({ name, items: shared, others });
+      : undefined;
+    const sheet = deleteSheet({ name, items, others });
     const ok = await confirmAction({
       ...sheet,
       confirmLabel: copy("album.delete_album"),

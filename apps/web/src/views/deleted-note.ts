@@ -3,9 +3,6 @@ import { copy } from "../copy/copy";
 import { countItems, itemsText } from "../utils/items-text";
 import { toast } from "./toast";
 
-/** `video` is set when the deleted item was a video. */
-type DeletedItem = DeletedPhoto & { video?: boolean };
-
 export type DeletedIn = DeletedPhotos & { folderId: string };
 
 const MERGE_MS = 300;
@@ -32,7 +29,7 @@ function afterText(albums: readonly DeletedPhotos[]): string {
 function whatHappened(albums: readonly DeletedPhotos[]): string {
   const first = albums[0];
   if (first === undefined) return "";
-  const deleted = itemsText(countItems(albums.flatMap((a): DeletedItem[] => a.photos)));
+  const deleted = itemsText(countItems(albums.flatMap((a) => a.photos)));
   if (albums.length > 1) return copy("deleted_note.were_deleted_albums", { items: deleted });
   const album = first.albumName;
   const [one] = first.photos;
@@ -45,7 +42,7 @@ function whatHappened(albums: readonly DeletedPhotos[]): string {
 }
 
 interface OneDeleted {
-  item: DeletedItem;
+  item: DeletedPhoto;
   album: string;
 }
 

@@ -2258,6 +2258,13 @@ describe("leave and delete copy", () => {
     expect(detail).toContain("The album and its 3 photos and 2 videos, including");
   });
 
+  test("until the album's list is here, the delete sheet gives no number", () => {
+    const { detail } = deleteSheet({ name: "Trip", items: undefined, others: [] });
+    expect(detail).toBe(
+      "The album and its photos and videos are removed from this phone. This can't be undone.",
+    );
+  });
+
   const head = (photos: number) =>
     `${tail} ${photos === 1 ? "1 photo" : `${photos} photos`}, including the ones other people added, will be removed from every member's phone.`;
   const rest = " This can't be undone. Copies saved outside Justus are not touched.";
@@ -2293,7 +2300,7 @@ describe("leave and delete copy", () => {
       ],
       " Ann, Bo, Cy and Di lose it now. Ed and Flo lose it the next time their phones connect.",
     ],
-  ])("with others, %i items: { photos, videos: 0 }, %j", (photos, others, lose) => {
+  ])("with others, %i photos, %j", (photos, others, lose) => {
     expect(deleteSheet({ name: "Trip", items: { photos, videos: 0 }, others })).toEqual({
       title: "Delete “Trip” for everyone?",
       detail: head(photos) + lose + rest,
@@ -3045,6 +3052,52 @@ describe("the Leave sheet counts only this phone's photos in this album", () => 
     await vi.waitFor(() =>
       expect(galleryViewModel(galleryActor.snapshot(), null).state).toBe("showingPhotos"),
     );
+  });
+});
+
+describe("the Delete sheet before and after the photo list is here", () => {
+  function openSheet() {
+    syncActor.send(
+      statusSeen.create({ status: { ...status, photos: 3 } as unknown as SyncStatus }),
+    );
+    people.open();
+    const host = document.createElement("div");
+    render(albumView("f1"), host);
+    vi.mocked(confirmAction).mockClear();
+    host
+      .querySelector("wa-dropdown")
+      ?.dispatchEvent(new CustomEvent("wa-select", { detail: { item: { value: "delete" } } }));
+  }
+  async function expectDetail(part: string) {
+    await vi.waitFor(() =>
+      expect(confirmAction).toHaveBeenCalledWith(
+        expect.objectContaining({ detail: expect.stringContaining(part) }),
+      ),
+    );
+  }
+  async function listIs(state: string) {
+    await vi.waitFor(() =>
+      expect(galleryViewModel(galleryActor.snapshot(), null).state).toBe(state),
+    );
+  }
+
+  test("a video is never called a photo while the list loads", async () => {
+    let finish: (v: unknown) => void = () => {};
+    vi.mocked(gateway.list).mockReturnValueOnce(new Promise((r) => (finish = r)) as never);
+    gallery.load();
+    await listIs("loadingPhotos");
+    openSheet();
+    await expectDetail("The album and its photos and videos");
+    const video = { bytes: 1, durationMs: 1000 };
+    const photos = [
+      { id: "a", folderId: "f1" },
+      { id: "b", folderId: "f1" },
+      { id: "c", folderId: "f1", video },
+    ];
+    finish([null, { photos }]);
+    await listIs("showingPhotos");
+    openSheet();
+    await expectDetail("The album and its 2 photos and 1 video");
   });
 });
 

@@ -80,7 +80,7 @@ test("Back from the invite page shows Sharing after Ben adds photos", async ({
   await expect(row).toBeVisible({ timeout: 60_000 });
   await row.getByRole("button", { name: /^Let .* add photos and videos$/ }).click();
   await expect(
-    b.getByRole("button", { name: copyText("gallery.add_photos_to", { name: album }) }),
+    b.getByRole("button", { name: copyText("gallery.add_photos_or_videos_to", { name: album }) }),
   ).toBeVisible({
     timeout: 60_000,
   });
