@@ -15,6 +15,7 @@ import android.util.Log
 import android.webkit.WebSettings
 import android.webkit.WebView
 import androidx.activity.OnBackPressedCallback
+import io.justus.app.video.FullscreenVideo
 import androidx.activity.result.ActivityResultLauncher
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -47,6 +48,9 @@ class MainActivity : AppCompatActivity() {
     private lateinit var worklet: Worklet
     private lateinit var ipc: IPC
     private lateinit var webView: WebView
+    private val fullscreen = FullscreenVideo(this).apply {
+        canShow = { !(locked || covered) }
+    }
     private val webViewClient = BareWebViewClient()
     private val hostPlugins = HostPluginRegistry()
     private lateinit var storageDir: File
@@ -164,6 +168,7 @@ class MainActivity : AppCompatActivity() {
         webView.settings.allowFileAccess = false
         webView.settings.allowContentAccess = false
         webView.webViewClient = webViewClient
+        webView.webChromeClient = fullscreen
 
         // Maestro drives WebView content via Chrome DevTools; only meaningful in debug.
         if (BuildConfig.DEBUG) {
@@ -176,6 +181,10 @@ class MainActivity : AppCompatActivity() {
             this,
             object : OnBackPressedCallback(true) {
                 override fun handleOnBackPressed() {
+                    if (fullscreen.showing) {
+                        fullscreen.exit()
+                        return
+                    }
                     if (locked || covered) {
                         moveTaskToBack(true)
                         return
@@ -270,6 +279,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun renderLock() {
         val hidden = locked || covered
+        if (hidden) fullscreen.exit()
         findViewById<View>(R.id.lock_screen).visibility = if (hidden) View.VISIBLE else View.GONE
         webView.visibility = if (hidden) View.INVISIBLE else View.VISIBLE
     }
@@ -404,7 +414,7 @@ class MainActivity : AppCompatActivity() {
                 id,
                 SharedIn.receivedAt(java.time.Instant.now()),
                 sources,
-                { source, dest -> copyShared(Uri.parse(source.uri), dest) },
+                { source, dest, cap -> copyShared(Uri.parse(source.uri), dest, cap) },
                 { original, dir -> SharedCopies.make(original, dir) },
             )
             val skipped = uris.size - (staged?.items ?: 0)
@@ -438,7 +448,7 @@ class MainActivity : AppCompatActivity() {
         }
 
     /** Copies a shared file, stopping at the 50 MB cap. Null when it failed or was too big. */
-    private fun copyShared(uri: Uri, dest: File): Long? =
+    private fun copyShared(uri: Uri, dest: File, cap: Long): Long? =
         try {
             contentResolver.openInputStream(uri)?.use { input ->
                 dest.outputStream().use { output ->
@@ -448,7 +458,7 @@ class MainActivity : AppCompatActivity() {
                         val n = input.read(buf)
                         if (n < 0) break
                         total += n
-                        if (total > SharedIn.MAX_BYTES) return@use total
+                        if (total > cap) return@use total
                         output.write(buf, 0, n)
                     }
                     total
@@ -522,6 +532,7 @@ class MainActivity : AppCompatActivity() {
             pendingToggle = null
             cancel()
         }
+        fullscreen.exit()
         super.onDestroy()
         stagingExecutor.shutdown()
         mainHandler.removeCallbacksAndMessages(null)
