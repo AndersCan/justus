@@ -232,25 +232,24 @@ final class BareNavigationDelegate: NSObject, WKNavigationDelegate {
     decidePolicyFor navigationAction: WKNavigationAction,
     decisionHandler: @escaping (WKNavigationActionPolicy) -> Void
   ) {
-    // Sub-frame / non-main navigations are permitted (e.g. assets, sockets).
-    guard navigationAction.targetFrame?.isMainFrame == true else {
+    let result = navigationRule(
+      url: navigationAction.request.url,
+      isMainFrame: navigationAction.targetFrame?.isMainFrame == true,
+      isNewWindow: navigationAction.targetFrame == nil,
+      isLinkTap: navigationAction.navigationType == .linkActivated,
+      allowedHost: allowedHost,
+      allowedPort: allowedPort
+    )
+    switch result {
+    case .allow:
       decisionHandler(.allow)
-      return
-    }
-    guard let url = navigationAction.request.url else {
+    case .cancel:
       decisionHandler(.cancel)
-      return
-    }
-    let components = URLComponents(url: url, resolvingAgainstBaseURL: false)
-    let host = components?.host ?? ""
-    let port = components?.port ?? (url.scheme == "https" ? 443 : 80)
-    if allowedHost != nil && host == allowedHost && port == allowedPort {
-      decisionHandler(.allow)
-      return
-    }
-    decisionHandler(.cancel)
-    if url.scheme == "http" || url.scheme == "https" {
-      UIApplication.shared.open(url)
+    case .openOutside:
+      decisionHandler(.cancel)
+      if let url = navigationAction.request.url {
+        UIApplication.shared.open(url)
+      }
     }
   }
 }
