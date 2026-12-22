@@ -25,6 +25,7 @@ import { deleteDetail, deletedMessage } from "../utils/holders";
 import { presenceClockActor } from "../machines/presence-clock-machine";
 import type { PresenceClock } from "../utils/presence";
 import { buildPeople } from "../utils/people";
+import { isPageZoomed, resetPageZoom, watchPageZoom } from "../utils/page-zoom";
 import { friendsActor } from "../machines/friends-machine";
 import { syncActor } from "../machines/sync-machine";
 import { photoViewer } from "#design/components/photo-viewer.ts";
@@ -70,7 +71,13 @@ galleryActor.on("change", {
 // click after touchend on the touched element).
 let suppressClickUntil = 0;
 // Module scope: a status update re-renders the body mid-swipe and must not drop the gesture.
-let touchStart: { x: number; y: number } | null = null;
+let touchStart: { x: number; y: number; zoomed: boolean } | undefined;
+// A gesture that ever had a second finger is a pinch, never a swipe.
+let pinched = false;
+// Pinch zoom of the page: while zoomed, a one-finger swipe pans the photo and never steps or closes it.
+function pageZoomed(): boolean {
+  return isPageZoomed(window.visualViewport ?? undefined);
+}
 
 const MENU_OR_DIALOG = "wa-dropdown[open], wa-dialog[open], dialog[open]";
 // A tap that only closes the ⋮ menu must not hide the controls: the menu is still open at pointerdown.
@@ -89,6 +96,7 @@ function tapPhoto() {
 // wire the global key handler where a document exists. The handler no-ops when
 // no photo is open.
 if (typeof document !== "undefined") {
+  watchPageZoom(window.visualViewport ?? undefined, document.documentElement);
   document.addEventListener("keydown", (e) => {
     if (document.querySelector(MENU_OR_DIALOG)) return;
     if (!lightboxActor.snapshot().context.photo) return;
@@ -208,23 +216,34 @@ function lightboxBody(
   now: number,
 ) {
   const adderFill = memberColor(people.find((p) => p.key === photo.member.key)?.color);
-  const onTouchStart = (e: TouchEvent) => {
-    const t = e.touches[0];
-    touchStart = { x: t.clientX, y: t.clientY };
-  };
-  const onTouchEnd = (e: TouchEvent) => {
-    if (!touchStart) return;
-    const t = e.changedTouches[0];
-    const dx = t.clientX - touchStart.x;
-    const dy = t.clientY - touchStart.y;
-    touchStart = null;
-    if (Math.abs(dx) > 48 && Math.abs(dx) > Math.abs(dy) * 1.5) {
+  function onTouchStart(touchEvent: TouchEvent) {
+    pinched = touchEvent.touches.length > 1;
+    const firstTouch = touchEvent.touches[0];
+    touchStart = pinched
+      ? undefined
+      : { x: firstTouch.clientX, y: firstTouch.clientY, zoomed: pageZoomed() };
+  }
+  function onTouchEnd(touchEvent: TouchEvent) {
+    const start = touchStart;
+    const wasPinched = pinched;
+    touchStart = undefined;
+    if (touchEvent.touches.length === 0) pinched = false;
+    // A pinch can end in a click on the photo; the click must not toggle the controls.
+    if (wasPinched) suppressClickUntil = Date.now() + 350;
+    const gestureIgnored = start === undefined || wasPinched || start.zoomed || pageZoomed();
+    if (gestureIgnored) return;
+    const endTouch = touchEvent.changedTouches[0];
+    const deltaX = endTouch.clientX - start.x;
+    const deltaY = endTouch.clientY - start.y;
+    const isHorizontalSwipe = Math.abs(deltaX) > 48 && Math.abs(deltaX) > Math.abs(deltaY) * 1.5;
+    const isDownwardSwipe = deltaY > 80 && deltaY > Math.abs(deltaX);
+    if (isHorizontalSwipe) {
       suppressClickUntil = Date.now() + 350;
-      step(dx < 0 ? 1 : -1);
-    } else if (dy > 80 && dy > Math.abs(dx)) {
+      step(deltaX < 0 ? 1 : -1);
+    } else if (isDownwardSwipe) {
       closeLightbox();
     }
-  };
+  }
   const info = html`
     <div class="flex items-center justify-between gap-3">
       <div class="min-w-0">
@@ -330,7 +349,7 @@ function lightboxBody(
   `;
   return html`
     <div
-      class="fixed inset-0 z-30 touch-pan-y"
+      class="fixed inset-0 z-30"
       data-lightbox
       role="dialog"
       aria-label=${photo.name}
@@ -376,7 +395,11 @@ lightboxActor.on("change", {
     if (!photo && key !== undefined) {
       queueMicrotask(() => focusTile(key));
     }
-    shownKey = photo ? photoKey(photo) : undefined;
+    const nextKey = photo ? photoKey(photo) : undefined;
+    // An open photo that closes or gives way to another leaves the page unzoomed.
+    const photoLeft = key !== undefined && nextKey !== key;
+    if (photoLeft) resetPageZoom(window.visualViewport ?? undefined, { doc: document });
+    shownKey = nextKey;
   },
 });
 
