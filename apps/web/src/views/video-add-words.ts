@@ -17,11 +17,13 @@ const STATES: Readonly<
   waitingForPhotos: () => copy("video_add.waiting_for_photos"),
   waiting: () => copy("video_add.waiting"),
   checking: () => copy("video_add.checking"),
-  shrinking: ({ quality, sizes }) =>
-    sizes === undefined ? copy("video_add.checking") : shrinkingText(sizes, { quality }),
+  shrinking: (row) =>
+    row.sizes === undefined ? copy("video_add.checking") : shrinkingText(row.sizes, row),
   saving: () => copy("video_add.saving"),
-  restarting: ({ quality }) =>
-    quality === "high" ? copy("video_add.restarting_high") : copy("video_add.restarting_default"),
+  restarting: (row) =>
+    row.quality === "high"
+      ? copy("video_add.restarting_high")
+      : copy("video_add.restarting_default"),
   added: () => copy("video_add.added"),
 };
 

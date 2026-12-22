@@ -43,6 +43,13 @@ const rows = () => [...document.querySelectorAll("[data-video-row]")];
 const button = (selector: string) => document.querySelector<HTMLButtonElement>(selector);
 const settle = () => new Promise((resolve) => setTimeout(resolve, 40));
 
+/** What the row says under the video's name, then under High quality. */
+function sizeLines() {
+  return [...document.querySelectorAll("[data-video-row] .text-muted:not([aria-hidden])")].map(
+    ({ textContent }) => textContent,
+  );
+}
+
 function dismissButtons() {
   return [...document.querySelectorAll<HTMLButtonElement>("[data-video-row] button")].filter(
     ({ textContent }) => textContent.trim() === copy("gallery.dismiss"),
@@ -108,16 +115,16 @@ describe("videos being added", () => {
   it("says how large the video is, and what each side of the switch makes of it", async () => {
     start().send({ type: "VIDEOS_PICKED", payload: { videos: [beach] } });
     await settle();
-    expect(rows()[0]?.textContent).toContain("Shrinking from 120 MB to about 24 MB…");
-    expect(button("[role=switch]")?.textContent).toContain(
+    expect(sizeLines()).toEqual([
+      "Shrinking from 120 MB to about 24 MB…",
       "Sharper. Shrinks to about 60 MB instead of 24 MB.",
-    );
+    ]);
     button("[role=switch]")?.click();
     await settle();
-    expect(rows()[0]?.textContent).toContain("Shrinking from 120 MB to about 60 MB…");
-    expect(button("[role=switch]")?.textContent).toContain(
+    expect(sizeLines()).toEqual([
+      "Shrinking from 120 MB to about 60 MB…",
       "Sharper. Turn off to shrink to about 24 MB.",
-    );
+    ]);
   });
 
   it("hides the switch when High is not offered", async () => {

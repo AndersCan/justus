@@ -93,8 +93,10 @@ describe("the sizes the person is told", () => {
     const fake = fakeAddVideo();
     const fits = { ...h264, width: 1280, height: 720, bytes: 20_500_000 };
     await fake.pick("home", [phoneClip("a", fits)]);
-    expect(fake.lastShrink().args.mode).toBe("remux");
-    expect(fake.rows()[0]?.sizes).toEqual({ original: 20_500_000, default: 20_500_000 });
+    expect([fake.lastShrink().args.mode, fake.rows()[0]?.sizes]).toEqual([
+      "remux",
+      { original: 20_500_000, default: 20_500_000 },
+    ]);
   });
 
   test("so does one that is copied only in high quality", async () => {

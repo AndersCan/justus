@@ -214,7 +214,9 @@ function highSwitch(row: VideoRow, addVideo: AddVideo) {
   if (sizes?.high === undefined) {
     return nothing;
   }
-  const isHigh = row.quality === "high";
+  const { quality } = row;
+  const isHigh = quality === "high";
+  const effect = highSwitchText({ ...sizes, high: sizes.high }, { quality });
   return html`<button
     type="button"
     role="switch"
@@ -226,7 +228,7 @@ function highSwitch(row: VideoRow, addVideo: AddVideo) {
   >
     <span>
       <span class="block text-sm font-medium">${t("video_add.high")}</span>
-      <span class="block text-sm text-muted">${highSwitchText({ ...sizes, high: sizes.high }, { quality: row.quality })}</span>
+      <span class="block text-sm text-muted">${effect}</span>
     </span>
     <span aria-hidden="true">${isHigh ? copy("app_lock.on") : copy("app_lock.off")}</span>
   </button>`;
