@@ -11,7 +11,7 @@ export type MediaSource = {
 type FileSystem = Pick<Files, "statSync" | "createReadStream">;
 
 /** The route as it may appear in logs. The last segment is the spool name, which encodes the album key, so it stays out of the uploaded logs. */
-function loggable(route: string): string {
+export function loggable(route: string): string {
   return `${route.slice(0, route.lastIndexOf("/") + 1)}…`;
 }
 

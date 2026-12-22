@@ -52,6 +52,7 @@ import {
   type FlagsPorts,
 } from "./flags/flags";
 import { createLazyMedia } from "./lazy-media";
+import { createVideoMedia } from "./video/video-media";
 import { pumpStream, type PumpWriter } from "./pump";
 import type { Files, Paths } from "./ports/files";
 import type { PeerEvent, PeerNetwork } from "./ports/peer-network";
@@ -69,7 +70,7 @@ import {
 } from "./members/remove-member.ts";
 import { type RespondPorts, respond as respondToRequest } from "./members/respond.ts";
 import { declineRequest } from "./members/answer-request.ts";
-import { spoolNameFor } from "./spool-name";
+import { parseSpoolName, spoolNameFor } from "./spool-name";
 import type { LoopbackServer } from "@ekrooh/bare/runtime";
 import { CoreError, ErrorCode, err, ok } from "@ekrooh/bare/core";
 import { Either } from "@mantaq/utils";
@@ -838,6 +839,8 @@ type StreamSource = {
  * collaborator's drive can carry an oversized "photo"; capping it bounds
  * device-storage use. Mirrors the upload cap in the upload route. */
 const MAX_SPOOL_BYTES = 50 * 1024 * 1024;
+/** The one form a video has on a drive. */
+const VIDEO_EXT = ".mp4";
 
 /** Pumps a source stream into a file, resolving with the byte count. Pass
  * `maxBytes` to fail (and abort) once the stream exceeds it.
@@ -1002,6 +1005,11 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     }
   };
   const lazyMedia = createLazyMedia(deps.server, fs);
+  const videoMedia = createVideoMedia(deps.server);
+  function stopServing(route: string) {
+    lazyMedia.drop(route);
+    videoMedia.drop(route);
+  }
   const network = deps.network;
   const stateFile = path.join(deps.storageDir, STATE_FILE);
 
@@ -3695,6 +3703,8 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       target.notice = { kind: "removed" };
       target.keptUntil = keptUntil;
     }
+    // Playing ends; the next listing serves the videos this phone holds in full again.
+    for (const route of rt.mounted) videoMedia.drop(route);
     await forgetAddAsk(rt);
     await refreshMembersFor(rt);
     armFolderWatchers(rt);
@@ -3735,7 +3745,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       }
     }
     rt.watcherRemoves.clear();
-    for (const route of rt.mounted) lazyMedia.drop(route);
+    for (const route of rt.mounted) stopServing(route);
     rt.mounted.clear();
     // Issue #95: tear down this folder's member-drive swarm joins (and close
     // the drives) on unmount so a folder switch or re-enroll doesn't leak one
@@ -4136,11 +4146,28 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       rt.mounted.add(route);
       return `${origin}${route}`;
     };
+    /** A video is not spooled: its route reads the ranges the player asks for off the drive (see `video/video-media.ts`). */
+    const serveVideo = (drivePath: string, spoolName: string) => {
+      const route = `/photos/${rt.record.id}/${spoolName}`;
+      videoMedia.serve(route, {
+        readRange: (range) => drive.readRange(drivePath, range),
+        isWhole: () => drive.has(drivePath),
+        onWhole: () => {
+          if (driveKey === selfKeyOf(rt)) return;
+          void noteHeld(rt, p.id).catch((e) =>
+            log("error", { where: "noteHeld", err: errText(e) }),
+          );
+        },
+      });
+      rt.mounted.add(route);
+      return `${origin}${route}`;
+    };
+    const displayPath = `${DRIVE_PATH_PHOTOS}/${p.id}${p.ext}`;
     const displayName = spoolNameFor(driveKey, p.id, p.ext);
-    // A video is never copied to the cache as a whole, so it gets no spool route.
-    const url = p.video
-      ? `${origin}/photos/${rt.record.id}/${displayName}`
-      : serve(`${DRIVE_PATH_PHOTOS}/${p.id}${p.ext}`, displayName, p.mime, true);
+    const url =
+      p.ext === VIDEO_EXT
+        ? serveVideo(displayPath, displayName)
+        : serve(displayPath, displayName, p.mime, true);
     if (!p.hasThumb) return { url };
     const thumbUrl = serve(
       `${DRIVE_PATH_THUMBS}/${p.id}${RENDITION_EXT}`,
@@ -4194,6 +4221,8 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
         // no spool dir yet
       }
       const removed = await readRemovedIn(rt.folderDrive);
+      // Before the bytes are cleared: that waits for reads under way.
+      await endDeletedVideos(rt, removed);
       const result = await dropDeleted({
         others,
         selfKey,
@@ -4250,11 +4279,25 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     }
   }
 
+  /** Stops playing videos that were deleted. A video has no cached copy for `dropDeleted` to find it by. */
+  async function endDeletedVideos(
+    rt: FolderRuntime,
+    removed: Readonly<Record<string, unknown>>,
+  ): Promise<void> {
+    for (const route of [...rt.mounted].filter((mounted) => videoMedia.has(mounted))) {
+      const video = parseSpoolName(route.slice(route.lastIndexOf("/") + 1));
+      if (!video) continue;
+      const tomb = removed[`${video.driveKey}:${video.id}`] !== undefined;
+      if (tomb || (await videoMedia.isGone(route)))
+        forgetPhoto(rt, video.driveKey, video.id, video.ext);
+    }
+  }
+
   /** Stop serving a photo's routes; the cached bytes stay. */
   function unservePhoto(rt: FolderRuntime, driveKey: string, id: string, ext: string) {
     for (const name of photoSpoolNames(driveKey, id, ext)) {
       const route = `/photos/${rt.record.id}/${name}`;
-      lazyMedia.drop(route);
+      stopServing(route);
       rt.mounted.delete(route);
     }
   }
@@ -4632,6 +4675,8 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     // Own photo → delete from own drive.
     for (const base of await drivePhotoKeys(selfDrive)) {
       if (base.startsWith(`${id}.`) || base === id) {
+        // A clear that overlaps a read can leave the read waiting: a playing video ends first.
+        unservePhoto(rt, selfKey, id, base.slice(id.length));
         // Clear first: the bytes leave this phone too, not only the entry.
         await selfDrive.clear(`${DRIVE_PATH_PHOTOS}/${base}`);
         await selfDrive.clear(`${DRIVE_PATH_THUMBS}/${id}${RENDITION_EXT}`).catch(() => {});
