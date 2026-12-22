@@ -6,10 +6,10 @@ import {
   type InputVideoTrack,
   type VideoSample,
 } from "mediabunny";
-import { EncoderError } from "../encoder-error";
 import { createFrameCap } from "../picture/frame-cap";
 import type { PaintFrame } from "../picture/frame-painter";
 import type { ShownRange } from "../source/open-source";
+import { readSamples, rethrowEncodeError } from "./codec-errors";
 import { keepPicture, nalLengthBytes } from "./keep-picture";
 import type { TrackSteps } from "./run-together";
 
@@ -25,9 +25,10 @@ export interface EncodePictureOptions {
 }
 
 export async function* encodePictureSteps(options: EncodePictureOptions): TrackSteps {
-  const { source, range, origin } = options;
+  const { track, source, range, origin } = options;
   const canKeep = options.maxFps ? createFrameCap(options.maxFps) : () => true;
-  for await (const sample of readFrames(options)) {
+  const samples = new VideoSampleSink(track).samples(range.start, range.end);
+  for await (const sample of readSamples(samples)) {
     using frame = sample;
     // The frame on screen when the shown part starts may be older than that, and may last long.
     const timestamp = Math.max(frame.timestamp, range.start) - origin;
@@ -52,22 +53,6 @@ export function isHidden(
   return frame.timestamp < start && end < start + MIN_SHOWN_SECONDS;
 }
 
-async function* readFrames(options: EncodePictureOptions): AsyncGenerator<VideoSample> {
-  const { track, range } = options;
-  const samples = new VideoSampleSink(track).samples(range.start, range.end);
-  try {
-    while (true) {
-      const next = await samples.next().catch(rethrowDecodeError);
-      if (next.done) {
-        return;
-      }
-      yield next.value;
-    }
-  } finally {
-    await samples.return(undefined);
-  }
-}
-
 export interface CopyPictureOptions {
   track: InputVideoTrack;
   source: EncodedVideoPacketSource;
@@ -86,28 +71,4 @@ export async function* copyPictureSteps(options: CopyPictureOptions): TrackSteps
     yield timestamp;
   }
   source.close();
-}
-
-function rethrowDecodeError(error: unknown): never {
-  throw isCodecTakenBack(error) ? new EncoderError("interrupted", String(error)) : asRead(error);
-}
-
-function asRead(error: unknown): unknown {
-  const isDecodeError = error instanceof DOMException && error.name === "EncodingError";
-  return isDecodeError ? new EncoderError("unreadable", String(error)) : error;
-}
-
-function rethrowEncodeError(error: unknown): never {
-  if (isCodecTakenBack(error)) {
-    throw new EncoderError("interrupted", String(error));
-  }
-  const isCodecError =
-    error instanceof DOMException &&
-    ["EncodingError", "NotSupportedError", "OperationError"].includes(error.name);
-  throw isCodecError ? new EncoderError("cannot-encode", String(error)) : error;
-}
-
-/** A browser closes the codecs of a page that sat in the background. */
-function isCodecTakenBack(error: unknown): boolean {
-  return error instanceof DOMException && error.name === "QuotaExceededError";
 }

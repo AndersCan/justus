@@ -1,4 +1,5 @@
 import {
+  AudioSampleSink,
   AudioSampleSource,
   EncodedAudioPacketSource,
   EncodedVideoPacketSource,
@@ -9,6 +10,7 @@ import { avcCodecString } from "../picture/avc-level";
 import { checkOutput } from "./check-output";
 import { EncoderError } from "../encoder-error";
 import { clearSizeSlot } from "./clear-size-slot";
+import { rethrowEncodeError } from "./codec-errors";
 import { createFramePainter } from "../picture/frame-painter";
 import { canConvertHdr } from "../picture/hdr-check";
 import { makePoster } from "../picture/make-poster";
@@ -58,7 +60,7 @@ export async function shrinkVideo(job: ShrinkJob, device: ShrinkDevice): Promise
     const origin = await findOrigin(opened, sound);
     const plan: Plan = { job, device, opened, output, sound, origin };
     const encoder = await writeTracks(plan);
-    await output.finalize();
+    await output.finalize().catch(rethrowEncodeError);
     clearSizeSlot(job.writer);
     job.writer.close();
     const finished = await job.readOutput();
@@ -198,5 +200,5 @@ async function addSound(plan: Plan, sound: Exclude<Sound, { kind: "none" }>): Pr
   const samples = (await track.computeDuration()) * sampleRate;
   const maximumPacketCount = Math.ceil(samples / AAC_FRAME_SAMPLES) + PACKET_MARGIN;
   output.addAudioTrack(source, { maximumPacketCount });
-  return encodeSoundSteps({ track, source, range, origin });
+  return encodeSoundSteps({ sink: new AudioSampleSink(track), source, range, origin });
 }

@@ -1,24 +1,33 @@
 import {
-  AudioSampleSink,
   EncodedPacketSink,
   type AudioSample,
+  type AudioSampleSink,
   type AudioSampleSource,
   type EncodedAudioPacketSource,
   type InputAudioTrack,
 } from "mediabunny";
 import type { ShownRange } from "../source/open-source";
+import { readSamples, rethrowEncodeError } from "./codec-errors";
 import type { TrackSteps } from "./run-together";
 
-export interface SoundOptions<Source> {
-  track: InputAudioTrack;
-  source: Source;
+interface SoundTimes {
   range: ShownRange;
   /** Taken off every time, so sound and picture stay together. */
   origin: number;
 }
 
+export interface CopySoundOptions extends SoundTimes {
+  track: InputAudioTrack;
+  source: EncodedAudioPacketSource;
+}
+
+export interface EncodeSoundOptions extends SoundTimes {
+  sink: Pick<AudioSampleSink, "samples">;
+  source: Pick<AudioSampleSource, "add" | "close">;
+}
+
 /** Copies the packets of the shown part. One that starts before it would play hidden sound. */
-export async function* copySoundSteps(options: SoundOptions<EncodedAudioPacketSource>): TrackSteps {
+export async function* copySoundSteps(options: CopySoundOptions): TrackSteps {
   const { track, source, range, origin } = options;
   const decoderConfig = (await track.getDecoderConfig()) ?? undefined;
   const start = Math.max(range.start, origin);
@@ -48,10 +57,10 @@ export function shownFrames(
   return { first: frameAt(range.start), end: frameAt(range.end) };
 }
 
-export async function* encodeSoundSteps(options: SoundOptions<AudioSampleSource>): TrackSteps {
-  const { track, source, range, origin } = options;
+export async function* encodeSoundSteps(options: EncodeSoundOptions): TrackSteps {
+  const { sink, source, range, origin } = options;
   const start = Math.max(range.start, origin);
-  for await (const sample of new AudioSampleSink(track).samples(start, range.end)) {
+  for await (const sample of readSamples(sink.samples(start, range.end))) {
     using sound = sample;
     const { first, end } = shownFrames(sound, { start, end: range.end });
     if (first >= end) {
@@ -60,7 +69,7 @@ export async function* encodeSoundSteps(options: SoundOptions<AudioSampleSource>
     using shown = sound.trim(first, end);
     const timestamp = Math.max(0, shown.timestamp - origin);
     shown.setTimestamp(timestamp);
-    await source.add(shown);
+    await source.add(shown).catch(rethrowEncodeError);
     yield timestamp;
   }
   source.close();
