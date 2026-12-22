@@ -23,6 +23,7 @@ export type Files = Pick<
   | "statfsSync"
   | "unlinkSync"
   | "writeFileSync"
+  | "writeSync"
 >;
 
 export type Paths = Pick<

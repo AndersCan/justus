@@ -1,0 +1,200 @@
+import type { CoreError } from "@ekrooh/bare/core";
+import type { LoopbackRouteHandler, LoopbackServer } from "@ekrooh/bare/runtime";
+import { VIDEO_LIMITS } from "@justus/core";
+import { classifyOrigin } from "../cors";
+import type { PhotoStore } from "../photo-store";
+import type { Files, Paths } from "../ports/files";
+import { PhotoError } from "../photo-error";
+import { MAX_POSTER_BYTES, type VideoClaim } from "./add-video";
+import { refuse, refuseThrown, toCoreError } from "./video-refusal";
+
+export const VIDEO_UPLOAD_ROUTE = "/photos/video";
+
+const STATUS_BY_CODE = new Map<string, 403 | 404 | 409 | 413 | 422 | 500 | 507>([
+  [PhotoError.VIDEO_OFF, 403],
+  [PhotoError.NOT_A_MEMBER, 403],
+  [PhotoError.HANDOVER_REFUSED, 403],
+  [PhotoError.NO_ACTIVE_FOLDER, 404],
+  [PhotoError.VIDEO_DUPLICATE, 409],
+  [PhotoError.ALBUM_NOT_CHANGED, 409],
+  [PhotoError.REQUEST_CANCELLED, 409],
+  [PhotoError.VIDEO_TOO_BIG, 413],
+  [PhotoError.VIDEO_BAD_REQUEST, 422],
+  [PhotoError.VIDEO_BAD_POSTER, 422],
+  [PhotoError.VIDEO_LARGER_THAN_SOURCE, 422],
+  [PhotoError.UNSUPPORTED_FORMAT, 422],
+  [PhotoError.VIDEO_NO_SPACE, 507],
+]);
+
+export interface VideoUploadDeps {
+  server: Pick<LoopbackServer, "registerRoute">;
+  store: Pick<PhotoStore, "addVideo" | "findVideoRefusal">;
+  /** Temporary folder for received uploads. */
+  uploadsDir: string;
+  fs: Pick<Files, "closeSync" | "mkdirSync" | "openSync" | "rmSync" | "writeSync">;
+  path: Pick<Paths, "join">;
+  newId: () => string;
+}
+
+type Request = Parameters<LoopbackRouteHandler>[0];
+type Response = Parameters<LoopbackRouteHandler>[1];
+type Answer = [CoreError, null] | [null, { id: string }];
+
+/**
+ * `POST /photos/video`: the body is the poster (JPEG, `poster` bytes long) and then the MP4. The
+ * query describes the add: `folder`, `quality`, and of the picked file `name`, `sha256`, `size`,
+ * `takenAt`, `codec`; `encoder` says what shrank it. A caller that hangs up cancels the add.
+ */
+export function registerVideoUploadRoute(deps: VideoUploadDeps): void {
+  deps.server.registerRoute("POST", VIDEO_UPLOAD_ROUTE, (req, res) => {
+    void answerUpload(deps, { req, res });
+  });
+}
+
+interface Exchange {
+  req: Request;
+  res: Response;
+}
+
+async function answerUpload(deps: VideoUploadDeps, exchange: Exchange): Promise<void> {
+  const { req, res } = exchange;
+  const rawOrigin = req.headers.origin;
+  const verdict = classifyOrigin(typeof rawOrigin === "string" ? rawOrigin : undefined);
+  const headers = {
+    "Content-Type": "application/json",
+    "Referrer-Policy": "no-referrer",
+    ...(verdict.corsOrigin ? { "Access-Control-Allow-Origin": verdict.corsOrigin } : {}),
+  };
+  if (!verdict.allowed) {
+    res.writeHead(403, headers);
+    res.end(JSON.stringify({ ok: false, error: "cross-origin request forbidden" }));
+    return;
+  }
+  let hasHungUp = false;
+  let isAnswered = false;
+  res.on("close", () => {
+    hasHungUp = !isAnswered;
+  });
+  // A broken connection shows as an error on either stream; the add reads `hasHungUp`.
+  res.on("error", () => {
+    hasHungUp = !isAnswered;
+  });
+  const [refused, added] = await receiveAndAdd(deps, { req, isCancelled: () => hasHungUp }).catch(
+    (thrown: unknown): Answer => [toCoreError(refuseThrown(thrown)), null],
+  );
+  if (hasHungUp) {
+    return;
+  }
+  isAnswered = true;
+  if (refused) {
+    res.writeHead(STATUS_BY_CODE.get(refused.code) ?? 500, headers);
+    res.end(JSON.stringify({ ok: false, code: refused.code, error: refused.message }));
+    // The rest of the body is read and dropped, or the browser reports a network error instead of the answer.
+    req.resume();
+    return;
+  }
+  res.writeHead(200, headers);
+  res.end(JSON.stringify({ ok: true, id: added.id }));
+}
+
+interface Upload {
+  req: Request;
+  isCancelled: () => boolean;
+}
+
+async function receiveAndAdd(deps: VideoUploadDeps, upload: Upload): Promise<Answer> {
+  const query = new URL(upload.req.url ?? "/", "http://localhost").searchParams;
+  const claim = readClaim(query);
+  const folderId = query.get("folder") ?? undefined;
+  const posterBytes = Number(query.get("poster"));
+  if (!Number.isInteger(posterBytes) || posterBytes < 1 || posterBytes > MAX_POSTER_BYTES) {
+    return [toCoreError(refuse("bad-poster")), null];
+  }
+  const bodyBytes = Number(upload.req.headers["content-length"] ?? 0);
+  const limit = posterBytes + VIDEO_LIMITS.bytes;
+  if (bodyBytes > limit) {
+    return [toCoreError(refuse("too-big")), null];
+  }
+  // The body is on the disk twice for a moment: as received, and in the album.
+  const refused = await deps.store.findVideoRefusal(claim, {
+    folderId,
+    neededBytes: bodyBytes * 2,
+  });
+  if (refused) {
+    return [refused, null];
+  }
+  const folder = deps.path.join(deps.uploadsDir, `video-${deps.newId()}`);
+  const poster = deps.path.join(folder, "poster.jpg");
+  const path = deps.path.join(folder, "video.mp4");
+  deps.fs.mkdirSync(folder, { recursive: true });
+  try {
+    const received = await receiveBody(upload.req, { fs: deps.fs, poster, path, posterBytes });
+    if (received === "too-big") {
+      return [toCoreError(refuse("too-big")), null];
+    }
+    const { isCancelled } = upload;
+    return await deps.store.addVideo({ ...claim, path, poster, folderId, isCancelled });
+  } finally {
+    deps.fs.rmSync(folder, { recursive: true, force: true });
+  }
+}
+
+interface BodyFiles {
+  fs: Pick<Files, "closeSync" | "openSync" | "writeSync">;
+  poster: string;
+  path: string;
+  posterBytes: number;
+}
+
+/** Writes the body to its two files as it arrives. Rejects when the caller hangs up. */
+async function receiveBody(req: Request, files: BodyFiles): Promise<"received" | "too-big"> {
+  const { fs, posterBytes } = files;
+  const poster = fs.openSync(files.poster, "w");
+  const video = fs.openSync(files.path, "w");
+  let received = 0;
+  let isTooBig = false;
+  try {
+    // An early `break` would close the connection before the answer is sent.
+    for await (const chunk of req as AsyncIterable<Uint8Array>) {
+      const posterPart = chunk.subarray(0, Math.max(0, posterBytes - received));
+      const videoPart = chunk.subarray(posterPart.byteLength);
+      received += chunk.byteLength;
+      isTooBig ||= received - posterBytes > VIDEO_LIMITS.bytes;
+      if (isTooBig) {
+        continue;
+      }
+      writeAll(fs, { handle: poster, bytes: posterPart });
+      writeAll(fs, { handle: video, bytes: videoPart });
+    }
+  } finally {
+    fs.closeSync(poster);
+    fs.closeSync(video);
+  }
+  return isTooBig ? "too-big" : "received";
+}
+
+interface Piece {
+  handle: number;
+  bytes: Uint8Array;
+}
+
+function writeAll(fs: Pick<Files, "writeSync">, piece: Piece): void {
+  let rest = piece.bytes;
+  while (rest.byteLength > 0) {
+    rest = rest.subarray(fs.writeSync(piece.handle, rest));
+  }
+}
+
+function readClaim(query: URLSearchParams): VideoClaim {
+  return {
+    quality: query.get("quality") ?? "",
+    source: {
+      name: query.get("name") ?? "",
+      sha256: query.get("sha256") ?? "",
+      size: Number(query.get("size")),
+      takenAt: query.get("takenAt") ?? undefined,
+      codec: query.get("codec") ?? undefined,
+      encoder: query.get("encoder") ?? undefined,
+    },
+  };
+}

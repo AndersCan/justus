@@ -1,3 +1,4 @@
+import type { VideoProfileName } from "../video/profiles";
 import { invokeEvent, type EventSpec, type InvokeEnvelope } from "@ekrooh/bare/core";
 import type {
   AskSummary,
@@ -28,6 +29,26 @@ export type AddExtras = {
 
 type AddArgs = { path?: string; name?: string; folderId?: string } & AddExtras;
 
+/** A video the host has shrunk. `name`, `sha256`, `size` and `takenAt` describe the file the person picked. */
+export type AddVideoArgs = {
+  /** The shrunk MP4 and its JPEG poster, both in the app's cache folder; deleted when the add ends. */
+  path: string;
+  poster: string;
+  quality: VideoProfileName;
+  name: string;
+  sha256: string;
+  size: number;
+  takenAt?: string;
+  folderId?: string;
+  /** Names the add for `cancelAddVideo`. */
+  jobId?: string;
+  /** For the log only: codec of the picked file, and what shrank it. */
+  codec?: string;
+  encoder?: string;
+};
+
+/** Checking and storing up to 250 MB. */
+const PHOTOS_ADD_VIDEO_TIMEOUT_MS = 10 * 60_000;
 /** Importing a photo (read + hash + put) can take a while. */
 const PHOTOS_ADD_TIMEOUT_MS = 120_000;
 /** list/status read every member's drive listing — network pulls can be slow. */
@@ -63,6 +84,19 @@ export const photoSpecs = {
     // targets an album; without it the photo goes to the active album.
     args: {} as AddArgs,
     result: {} as Photo,
+  },
+  addVideo: {
+    pluginId: "justus.photos",
+    name: "photos.addVideo",
+    args: {} as AddVideoArgs,
+    result: {} as Photo,
+  },
+  cancelAddVideo: {
+    pluginId: "justus.photos",
+    name: "photos.cancelAddVideo",
+    args: {} as { jobId: string },
+    // false: no such add is under way; an add that already ended must be removed.
+    result: {} as { cancelled: boolean },
   },
   remove: {
     pluginId: "justus.photos",
@@ -356,6 +390,14 @@ export const photoEvents = {
         null,
         PHOTOS_ADD_TIMEOUT_MS,
       );
+    },
+    addVideo(args: AddVideoArgs): InvokeEnvelope<"photos.addVideo", AddVideoArgs, Photo> {
+      return invokeEvent(photoSpecs.addVideo, args, null, PHOTOS_ADD_VIDEO_TIMEOUT_MS);
+    },
+    cancelAddVideo(
+      jobId: string,
+    ): InvokeEnvelope<"photos.cancelAddVideo", { jobId: string }, { cancelled: boolean }> {
+      return invokeEvent(photoSpecs.cancelAddVideo, { jobId }, null, PHOTOS_SHORT_TIMEOUT_MS);
     },
     remove(
       id: string,

@@ -1,4 +1,5 @@
-import type { CoreError } from "@ekrooh/bare/core";
+import { CoreError } from "@ekrooh/bare/core";
+import { errText } from "../p2p-log";
 import { PhotoError } from "../photo-error";
 
 /** Why a video was not added. */
@@ -47,5 +48,15 @@ export function refuse(code: VideoRefusalCode, options: { detail?: string } = {}
 /** The error a caller outside the backend sees. The message ends with the broken rule, when there is one. */
 export function toCoreError(refusal: VideoRefusal): CoreError {
   const message = refusal.detail ?? refusal.code;
-  return { code: WIRE_CODES[refusal.code], message };
+  return new CoreError(WIRE_CODES[refusal.code], message);
+}
+
+/** The refusal for something that threw. */
+export function refuseThrown(thrown: unknown): VideoRefusal {
+  const code = thrown instanceof Error && "code" in thrown ? thrown.code : undefined;
+  if (code === "ENOSPC") {
+    return refuse("no-space");
+  }
+  // A file error's text holds the path, and so the file's name.
+  return refuse("failed", { detail: typeof code === "string" ? code : errText(thrown) });
 }

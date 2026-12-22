@@ -16,7 +16,7 @@ import { SPARE_BYTES } from "../albums/move-space";
 import { errText, type P2pLog } from "../p2p-log";
 import type { Drive } from "../ports/drive-store";
 import type { PhotoMeta } from "../photos/gallery";
-import { refuse, type VideoRefusal } from "./video-refusal";
+import { refuse, refuseThrown, type VideoRefusal } from "./video-refusal";
 
 const VIDEO_EXT = ".mp4";
 const VIDEO_MIME = "video/mp4";
@@ -301,15 +301,6 @@ function toRecord(facts: VideoFacts, options: RecordOptions): VideoRecord {
   const { codec, width, height } = facts;
   const durationMs = Math.max(1, Math.round(facts.durationMs));
   return { codec, durationMs, width, height, quality: options.quality };
-}
-
-function refuseThrown(thrown: unknown): VideoRefusal {
-  const code = thrown instanceof Error && "code" in thrown ? thrown.code : undefined;
-  if (code === "ENOSPC") {
-    return refuse("no-space");
-  }
-  // A file error's text holds the path, and so the file's name.
-  return refuse("failed", { detail: typeof code === "string" ? code : errText(thrown) });
 }
 
 /** Keeps free text out of the log: a codec or an encoder is one short word. */

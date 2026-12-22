@@ -74,7 +74,7 @@ async function addOpened(
   const handle = fs.openSync(deps.video.resolved, "r");
   try {
     const file = readerOf(fs, { handle, size: deps.video.size });
-    const poster = new Uint8Array(fs.readFileSync(deps.posterFile.resolved));
+    const poster = fs.readFileSync(deps.posterFile.resolved) as Uint8Array;
     const result = await addVideo(request, { ...deps, file, poster });
     return result.kind === "added" ? [null, result] : [toCoreError(result), null];
   } finally {

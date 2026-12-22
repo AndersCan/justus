@@ -25,6 +25,7 @@ import { createSeenPlugin } from "./seen-plugin";
 import { createSeenStore } from "./seen-store";
 import { createDevInbox } from "./dev-inbox";
 import { registerUploadRoute } from "./upload-route";
+import { registerVideoUploadRoute } from "./video/video-upload-route";
 import { createLogCollector } from "./log-collector";
 import type { FsLike, PathLike } from "./log-collector";
 import { registerLogRoutes } from "./log-routes";
@@ -184,6 +185,13 @@ registerUploadRoute({
   server: runtime.server,
   store,
   uploadsDir: path.join(cacheDir, "uploads"),
+  ...createBareFiles(),
+});
+registerVideoUploadRoute({
+  server: runtime.server,
+  store,
+  uploadsDir: path.join(cacheDir, "uploads"),
+  newId: () => crypto.randomBytes(8).toString("hex"),
   ...createBareFiles(),
 });
 
