@@ -1,0 +1,54 @@
+/** One output quality. Sizes are in pixels, rates in bits per second. */
+export interface VideoProfile {
+  shortSide: number;
+  longSide: number;
+  framesPerSecond: number;
+  /** At the full shortSide x longSide picture; smaller pictures get a proportional share. */
+  videoBitrate: number;
+  audioBitrate: number;
+  /** Short sides to fall back to when the rate is too low, high to low. */
+  steps: readonly number[];
+  /** Video bits per pixel per frame below which a smaller step is tried. Provisional. */
+  minBitsPerPixel: number;
+}
+
+/** The quality table. Every profile number is written here and nowhere else. */
+export const VIDEO_PROFILES = {
+  default: {
+    shortSide: 720,
+    longSide: 1280,
+    framesPerSecond: 30,
+    videoBitrate: 2_500_000,
+    audioBitrate: 96_000,
+    steps: [720, 540, 480, 360],
+    minBitsPerPixel: 0.045,
+  },
+  high: {
+    shortSide: 1080,
+    longSide: 1920,
+    framesPerSecond: 30,
+    videoBitrate: 5_000_000,
+    audioBitrate: 96_000,
+    steps: [1080, 720, 540, 480, 360],
+    minBitsPerPixel: 0.045,
+  },
+} as const satisfies Record<string, VideoProfile>;
+
+/** Name of a row in VIDEO_PROFILES. */
+export type VideoProfileName = keyof typeof VIDEO_PROFILES;
+
+/** Limits on a clip accepted for upload. */
+export const VIDEO_LIMITS = { durationMs: 10 * 60_000, bytes: 250_000_000 } as const;
+
+/**
+ * The profile a name refers to, or undefined. The name comes from a file as text,
+ * so only the table's own keys count: inherited names such as "toString" give undefined.
+ */
+export function findVideoProfile(name: unknown): VideoProfile | undefined {
+  return isVideoProfileName(name) ? VIDEO_PROFILES[name] : undefined;
+}
+
+/** Whether a value names a row of VIDEO_PROFILES. */
+export function isVideoProfileName(name: unknown): name is VideoProfileName {
+  return typeof name === "string" && Object.hasOwn(VIDEO_PROFILES, name);
+}
