@@ -6,6 +6,7 @@ import type { PhotoStore } from "../photo-store";
 import type { Files, Paths } from "../ports/files";
 import { PhotoError } from "../photo-error";
 import { MAX_POSTER_BYTES, type VideoClaim } from "./add-video";
+import { createCancelSwitch, type CancelSwitch } from "./cancel-switch";
 import { refuse, refuseThrown, toCoreError } from "./video-refusal";
 
 export const VIDEO_UPLOAD_ROUTE = "/photos/video";
@@ -28,27 +29,45 @@ const STATUS_BY_CODE = new Map<string, 403 | 404 | 409 | 413 | 422 | 500 | 507>(
 
 export interface VideoUploadDeps {
   server: Pick<LoopbackServer, "registerRoute">;
-  store: Pick<PhotoStore, "addVideo" | "findVideoRefusal">;
+  store: Pick<PhotoStore, "addVideo" | "findVideoRefusal" | "remove">;
   /** Temporary folder for received uploads. */
   uploadsDir: string;
-  fs: Pick<Files, "closeSync" | "mkdirSync" | "openSync" | "rmSync" | "writeSync">;
+  fs: Pick<
+    Files,
+    "closeSync" | "existsSync" | "mkdirSync" | "openSync" | "readdirSync" | "rmSync" | "writeSync"
+  >;
   path: Pick<Paths, "join">;
   newId: () => string;
 }
 
 type Request = Parameters<LoopbackRouteHandler>[0];
 type Response = Parameters<LoopbackRouteHandler>[1];
-type Answer = [CoreError, null] | [null, { id: string }];
+type Answer = [CoreError, null] | [null, { id: string; folderId?: string }];
+
+/** Names the folder of one upload inside `uploadsDir`. */
+const FOLDER_PREFIX = "video-";
 
 /**
  * `POST /photos/video`: the body is the poster (JPEG, `poster` bytes long) and then the MP4. The
  * query describes the add: `folder`, `quality`, and of the picked file `name`, `sha256`, `size`,
- * `takenAt`, `codec`; `encoder` says what shrank it. A caller that hangs up cancels the add.
+ * `takenAt`, `codec`; `encoder` says what shrank it. A caller that hangs up before the answer cancels the add.
  */
 export function registerVideoUploadRoute(deps: VideoUploadDeps): void {
+  deleteReceived(deps);
   deps.server.registerRoute("POST", VIDEO_UPLOAD_ROUTE, (req, res) => {
     void answerUpload(deps, { req, res });
   });
+}
+
+/** Deletes what a killed app was still receiving: up to a whole video for each upload. */
+function deleteReceived(deps: VideoUploadDeps): void {
+  const { fs, path, uploadsDir } = deps;
+  const names = fs.existsSync(uploadsDir) ? fs.readdirSync(uploadsDir).map(String) : [];
+  for (const name of names) {
+    if (name.startsWith(FOLDER_PREFIX)) {
+      fs.rmSync(path.join(uploadsDir, name), { recursive: true, force: true });
+    }
+  }
 }
 
 interface Exchange {
@@ -70,19 +89,27 @@ async function answerUpload(deps: VideoUploadDeps, exchange: Exchange): Promise<
     res.end(JSON.stringify({ ok: false, error: "cross-origin request forbidden" }));
     return;
   }
+  const cancelSwitch = createCancelSwitch();
   let hasHungUp = false;
   let isAnswered = false;
-  res.on("close", () => {
+  const hangUp = () => {
     hasHungUp = !isAnswered;
-  });
-  // A broken connection shows as an error on either stream; the add reads `hasHungUp`.
-  res.on("error", () => {
-    hasHungUp = !isAnswered;
-  });
-  const [refused, added] = await receiveAndAdd(deps, { req, isCancelled: () => hasHungUp }).catch(
+    if (hasHungUp) {
+      cancelSwitch.cancel();
+    }
+  };
+  // A broken connection can show as a close or as an error, on either stream.
+  res.on("close", hangUp);
+  res.on("error", hangUp);
+  req.on("error", hangUp);
+  const [refused, added] = await receiveAndAdd(deps, { req, cancelSwitch }).catch(
     (thrown: unknown): Answer => [toCoreError(refuseThrown(thrown)), null],
   );
   if (hasHungUp) {
+    // Too late to stop, and nobody hears that it was added: the person cancelled, so it goes.
+    if (added) {
+      await deps.store.remove(added.id, added.folderId);
+    }
     return;
   }
   isAnswered = true;
@@ -99,7 +126,7 @@ async function answerUpload(deps: VideoUploadDeps, exchange: Exchange): Promise<
 
 interface Upload {
   req: Request;
-  isCancelled: () => boolean;
+  cancelSwitch: CancelSwitch;
 }
 
 async function receiveAndAdd(deps: VideoUploadDeps, upload: Upload): Promise<Answer> {
@@ -123,7 +150,7 @@ async function receiveAndAdd(deps: VideoUploadDeps, upload: Upload): Promise<Ans
   if (refused) {
     return [refused, null];
   }
-  const folder = deps.path.join(deps.uploadsDir, `video-${deps.newId()}`);
+  const folder = deps.path.join(deps.uploadsDir, `${FOLDER_PREFIX}${deps.newId()}`);
   const poster = deps.path.join(folder, "poster.jpg");
   const path = deps.path.join(folder, "video.mp4");
   deps.fs.mkdirSync(folder, { recursive: true });
@@ -132,8 +159,8 @@ async function receiveAndAdd(deps: VideoUploadDeps, upload: Upload): Promise<Ans
     if (received === "too-big") {
       return [toCoreError(refuse("too-big")), null];
     }
-    const { isCancelled } = upload;
-    return await deps.store.addVideo({ ...claim, path, poster, folderId, isCancelled });
+    const { cancelSwitch } = upload;
+    return await deps.store.addVideo({ ...claim, path, poster, folderId, cancelSwitch });
   } finally {
     deps.fs.rmSync(folder, { recursive: true, force: true });
   }

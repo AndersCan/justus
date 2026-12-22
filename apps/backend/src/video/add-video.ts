@@ -1,5 +1,4 @@
 import {
-  RENDITION_EXT,
   TAKEN_AT_RE,
   VIDEO_LIMITS,
   findVideoProfile,
@@ -13,12 +12,14 @@ import {
   type VideoSwitch,
 } from "@justus/core";
 import { SPARE_BYTES } from "../albums/move-space";
-import { errText, type P2pLog } from "../p2p-log";
+import type { P2pLog } from "../p2p-log";
 import type { Drive } from "../ports/drive-store";
 import type { PhotoMeta } from "../photos/gallery";
+import type { CancelSwitch } from "./cancel-switch";
+import type { UnfinishedAdds } from "./unfinished-adds";
+import { VIDEO_EXT, eraseVideo, videoPathsOf } from "./video-paths";
 import { refuse, refuseThrown, type VideoRefusal } from "./video-refusal";
 
-const VIDEO_EXT = ".mp4";
 const VIDEO_MIME = "video/mp4";
 /** One storage block, so no block of the album is shorter than it has to be. */
 const PIECE_BYTES = 65_536;
@@ -57,7 +58,8 @@ export interface AddVideoDeps {
   target: VideoTarget;
   file: VideoFile;
   poster: Uint8Array;
-  isCancelled: () => boolean;
+  cancelSwitch: CancelSwitch;
+  unfinished: Pick<UnfinishedAdds, "begin" | "end">;
   freeBytes: () => number | undefined;
   /** Runs work while no one is added to or removed from the album. */
   inTurn: <T>(run: () => Promise<T>) => Promise<T>;
@@ -144,16 +146,48 @@ async function checkAndStore(claim: VideoClaim, deps: AddVideoDeps): Promise<Add
   if (!profile || !isVideoProfileName(claim.quality)) {
     return refuse("bad-request", { detail: "quality" });
   }
-  const checked = await validateVideo(deps.file, { profile });
+  const checked = await validateVideo(untilCancelled(deps), { profile });
+  if (deps.cancelSwitch.isCancelled()) {
+    return refuse("cancelled");
+  }
   if (!checked.ok) {
     return refuse("not-shareable", { detail: checked.reason });
   }
   const video = toRecord(checked.facts, { quality: claim.quality });
-  return deps.inTurn(async () => {
+  return takeTurn(deps, async () => {
     // Waiting for the turn can take long: the album may have changed hands or got the same video.
     const late = await findEarlyRefusal(claim, early);
     return late ?? store({ claim, video }, deps);
   });
+}
+
+/** The file, with nothing more to read after a cancel, so the check of a long video ends at once. */
+function untilCancelled(deps: AddVideoDeps): VideoFile {
+  const { file, cancelSwitch } = deps;
+  return {
+    size: file.size,
+    read: async (offset, length) =>
+      cancelSwitch.isCancelled() ? new Uint8Array(0) : file.read(offset, length),
+  };
+}
+
+/** Runs the work in the album's turn. A cancel while waiting answers at once; the turn then does nothing. */
+async function takeTurn(
+  deps: AddVideoDeps,
+  work: () => Promise<AddVideoResult>,
+): Promise<AddVideoResult> {
+  const { cancelSwitch } = deps;
+  let hasStarted = false;
+  const turn = deps.inTurn(async () => {
+    if (cancelSwitch.isCancelled()) {
+      return refuse("cancelled");
+    }
+    hasStarted = true;
+    return work();
+  });
+  // Work that has started is waited for: it erases what it wrote.
+  const givenUp = cancelSwitch.whenCancelled.then(() => (hasStarted ? turn : refuse("cancelled")));
+  return Promise.race([turn, givenUp]);
 }
 
 interface CheckedVideo {
@@ -162,14 +196,14 @@ interface CheckedVideo {
 }
 
 async function store(checked: CheckedVideo, deps: AddVideoDeps): Promise<AddVideoResult> {
-  if (deps.isCancelled()) {
+  if (deps.cancelSwitch.isCancelled()) {
     return refuse("cancelled");
   }
   const { drive } = deps.target;
   const { source } = checked.claim;
   const id = deps.newId();
-  const videoPath = `/photos/${id}${VIDEO_EXT}`;
-  const posterPath = `/thumbs/${id}${RENDITION_EXT}`;
+  const paths = videoPathsOf(id);
+  const add = { driveKey: drive.key, id };
   const takenAt = source.takenAt;
   const metadata = {
     addedAt: deps.nextAddedAt(),
@@ -182,18 +216,22 @@ async function store(checked: CheckedVideo, deps: AddVideoDeps): Promise<AddVide
   };
   let refusal: VideoRefusal | undefined;
   try {
+    deps.unfinished.begin(add);
     // The poster goes first, so a phone that sees the video can show it.
-    await drive.put(posterPath, deps.poster);
-    refusal = await writeFile({ path: videoPath, metadata }, deps);
+    await drive.put(paths.poster, deps.poster);
+    refusal = await writeFile({ path: paths.video, metadata }, deps);
   } catch (thrown: unknown) {
     refusal = refuseThrown(thrown);
   }
-  if (!refusal && deps.isCancelled()) {
+  if (!refusal && !deps.cancelSwitch.settle()) {
     refusal = refuse("cancelled");
   }
+  const isClean = refusal === undefined || (await eraseVideo(drive, { id, log: deps.log }));
+  // What could not be erased is tried again at the next start.
+  if (isClean) {
+    deps.unfinished.end(add);
+  }
   if (refusal) {
-    await eraseFile(drive, { path: videoPath, log: deps.log });
-    await eraseFile(drive, { path: posterPath, log: deps.log });
     return refusal;
   }
   return { kind: "added", id, ext: VIDEO_EXT, size: deps.file.size, metadata };
@@ -213,7 +251,7 @@ async function writeFile(
   let isStored = false;
   try {
     for (let offset = 0; offset < file.size; offset += PIECE_BYTES) {
-      if (deps.isCancelled()) {
+      if (deps.cancelSwitch.isCancelled()) {
         return refuse("cancelled");
       }
       const length = Math.min(PIECE_BYTES, file.size - offset);
@@ -223,7 +261,9 @@ async function writeFile(
       }
       await writer.write(piece);
     }
-    const refusal = deps.isCancelled() ? refuse("cancelled") : deps.target.findRefusal();
+    const refusal = deps.cancelSwitch.isCancelled()
+      ? refuse("cancelled")
+      : deps.target.findRefusal();
     if (refusal) {
       return refusal;
     }
@@ -233,23 +273,6 @@ async function writeFile(
   } finally {
     if (!isStored) {
       await writer.abort();
-    }
-  }
-}
-
-interface EraseOptions {
-  path: string;
-  log: P2pLog;
-}
-
-/** Deletes the bytes and the entry, if there are any. */
-async function eraseFile(drive: Drive, options: EraseOptions): Promise<void> {
-  // The entry goes even when its bytes could not be cleared.
-  for (const step of [() => drive.clear(options.path), () => drive.del(options.path)]) {
-    try {
-      await step();
-    } catch (thrown: unknown) {
-      options.log("error", { where: "video.erase", err: errText(thrown) });
     }
   }
 }

@@ -11,6 +11,7 @@ import { createHyperDriveStore, type HyperDriveStore } from "../src/adapters/hyp
 import type { Drive } from "../src/ports/drive-store.ts";
 import type { P2pLog } from "../src/p2p-log.ts";
 import { addVideo, type AddedVideo, type VideoClaim } from "../src/video/add-video.ts";
+import { createCancelSwitch } from "../src/video/cancel-switch.ts";
 import { trackTmpPath } from "./tmp-dirs.ts";
 
 const WAIT_MS = 10_000;
@@ -149,7 +150,8 @@ describe("video on an album drive, read with and without the album key", () => {
       target: { drive: adderDrive, findRefusal: () => undefined },
       file,
       poster: POSTER,
-      isCancelled: () => false,
+      cancelSwitch: createCancelSwitch(),
+      unfinished: { begin: () => {}, end: () => {} },
       freeBytes: () => undefined,
       inTurn: (run) => run(),
       newId: () => "e2e-video-1",

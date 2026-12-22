@@ -8,6 +8,7 @@ import {
   type AddedVideo,
   type VideoClaim,
 } from "./add-video";
+import type { CancelSwitch } from "./cancel-switch";
 import { refuse, toCoreError } from "./video-refusal";
 
 /** A finished video and its poster as files the host or the upload route put in the cache folder. */
@@ -17,8 +18,8 @@ export interface VideoRequest extends VideoClaim {
   folderId?: string;
   /** Names the add, so `cancelAddVideo` can stop it. */
   jobId?: string;
-  /** Asked between pieces; true stops the add and removes what was written. */
-  isCancelled?: () => boolean;
+  /** Stops the add and removes what was written. Without it only `cancelAddVideo` can. */
+  cancelSwitch?: CancelSwitch;
 }
 
 /** A file inside a folder the app may import from. */
@@ -27,10 +28,9 @@ export interface ImportFile {
   size: number;
 }
 
-export interface AddVideoFilesDeps extends Omit<AddVideoDeps, "file" | "poster" | "isCancelled"> {
+export interface AddVideoFilesDeps extends Omit<AddVideoDeps, "file" | "poster"> {
   fs: Pick<Files, "closeSync" | "openSync" | "readFileSync" | "readSync" | "unlinkSync">;
   checkImport: (path: string) => [CoreError, null] | [null, ImportFile];
-  isCancelled: () => boolean;
 }
 
 /** Adds the video, then deletes both files whatever came of it: Justus made them for this add alone. */
@@ -91,6 +91,8 @@ function readerOf(fs: Pick<Files, "readSync">, open: OpenFile): VideoFile {
   return {
     size: open.size,
     read: async (offset, length) => {
+      // The read blocks; a pause before each lets a cancel come in between two.
+      await new Promise<void>((resolve) => setImmediate(resolve));
       const piece = Buffer.alloc(length);
       const count = fs.readSync(open.handle, piece, 0, length, offset);
       return piece.subarray(0, count);

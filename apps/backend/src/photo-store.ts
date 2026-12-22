@@ -203,6 +203,7 @@ import { dropDeleted } from "./photos/drop";
 import { freeBytesIn } from "./albums/move-space";
 import { unfinishedMoves } from "./albums/unfinished-moves";
 import type { VideoRequest } from "./video/add-video-files";
+import { createUnfinishedAdds } from "./video/unfinished-adds";
 import { createVideoJobs } from "./video/video-jobs";
 import { findEarlyRefusal, type VideoClaim, type VideoTarget } from "./video/add-video";
 import { refuse, toCoreError } from "./video/video-refusal";
@@ -2022,6 +2023,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
   function armFolderWatchers(rt: FolderRuntime) {
     void dropIn(rt);
     void clearCopiedEarlier(rt);
+    void unfinishedVideos.sweep(rt.selfDrive);
     void startHolding(rt).catch((e) => log("error", { where: "startHolding", err: errText(e) }));
     for (const remove of rt.watcherRemoves) {
       try {
@@ -4391,6 +4393,12 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
   }
 
   const videoJobs = createVideoJobs();
+  const unfinishedVideos = createUnfinishedAdds({
+    dir: path.join(deps.storageDir, "video-adds"),
+    fs,
+    path,
+    log,
+  });
 
   /** The drive this phone writes to now, and why it may not (any more). */
   function videoTargetOf(rt: FolderRuntime): VideoTarget {
@@ -4418,6 +4426,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       videoSwitch: deps.videoSwitch ?? VIDEO_SWITCH,
       target,
       freeBytes: () => freeBytesIn(fs, deps.storageDir),
+      unfinished: unfinishedVideos,
       inTurn: (run) => oneChangePerAlbum(rt.record.id, run),
       newId: () => newId(deps.crypto),
       nextAddedAt,

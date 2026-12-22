@@ -1,32 +1,32 @@
 import type { CoreError } from "@ekrooh/bare/core";
 import type { AddedVideo } from "./add-video";
 import { addVideoFiles, type AddVideoFilesDeps, type VideoRequest } from "./add-video-files";
+import { createCancelSwitch, type CancelSwitch } from "./cancel-switch";
 import { refuse, refuseThrown, toCoreError } from "./video-refusal";
 
-export type VideoJobDeps = Omit<AddVideoFilesDeps, "isCancelled">;
+export type VideoJobDeps = Omit<AddVideoFilesDeps, "cancelSwitch">;
 
 export interface VideoJobs {
   add(request: VideoRequest, deps: VideoJobDeps): Promise<[CoreError, null] | [null, AddedVideo]>;
-  /** False when no such add is under way: it never started, or it has already ended. */
+  /** False when no such add is under way: it never started, or the video is already in the album. */
   cancel(jobId: string): boolean;
 }
 
 /** The video adds under way, by the name their caller gave them. */
 export function createVideoJobs(): VideoJobs {
-  const running = new Map<string, { isCancelled: boolean }>();
+  const running = new Map<string, CancelSwitch>();
   return {
     async add(request, deps) {
       const { jobId } = request;
       if (jobId !== undefined && running.has(jobId)) {
         return [toCoreError(refuse("bad-request", { detail: "jobId" })), null];
       }
-      const job = { isCancelled: false };
+      const cancelSwitch = request.cancelSwitch ?? createCancelSwitch();
       if (jobId !== undefined) {
-        running.set(jobId, job);
+        running.set(jobId, cancelSwitch);
       }
-      const isCancelled = () => job.isCancelled || request.isCancelled?.() === true;
       try {
-        return await addVideoFiles(request, { ...deps, isCancelled });
+        return await addVideoFiles(request, { ...deps, cancelSwitch });
       } catch (thrown: unknown) {
         return [toCoreError(refuseThrown(thrown)), null];
       } finally {
@@ -36,12 +36,7 @@ export function createVideoJobs(): VideoJobs {
       }
     },
     cancel(jobId) {
-      const job = running.get(jobId);
-      if (!job) {
-        return false;
-      }
-      job.isCancelled = true;
-      return true;
+      return running.get(jobId)?.cancel() ?? false;
     },
   };
 }
