@@ -1,5 +1,5 @@
-import { TAKEN_AT_RE } from "@justus/core";
-import type { Photo } from "@justus/core";
+import { TAKEN_AT_RE, parseVideoRecord } from "@justus/core";
+import type { Photo, VideoRecord } from "@justus/core";
 import { guessMime } from "./mime";
 import type { DriveEntry } from "./ports/drive-store";
 
@@ -63,6 +63,8 @@ export interface DerivedPhoto {
   sha256?: string;
   /** The photo has a thumbnail at `/thumbs/<id>.jpg`. */
   hasThumb?: true;
+  /** Set for a video, as the adding phone describes it. */
+  video?: VideoRecord;
   /** Resolved display name for the owning member drive. */
   memberName: string;
 }
@@ -117,6 +119,9 @@ export function deriveGallery(
       // I2/I4: tombstones apply over the registry snapshot, never gated on
       // this device having "seen" the photo first.
       if (removed[`${key}:${id}`]) continue;
+      const video = parseVideoRecord(meta.video);
+      // A video whose record cannot be read is neither a photo nor playable.
+      if (meta.video !== undefined && !video) continue;
       out.push({
         driveKey: key,
         id,
@@ -131,6 +136,7 @@ export function deriveGallery(
           ? { takenAt: meta.takenAt }
           : {}),
         ...(meta.thumb === true ? { hasThumb: true as const } : {}),
+        ...(video ? { video } : {}),
         memberName,
       });
     }

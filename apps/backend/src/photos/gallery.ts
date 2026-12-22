@@ -4,7 +4,7 @@
  * session state and serves the photos.
  */
 import type { Drive } from "../ports/drive-store";
-import { RENDITION_EXT, type Role } from "@justus/core";
+import { RENDITION_EXT, type Role, type VideoRecord } from "@justus/core";
 import { deriveGallery, type DerivedPhoto, type DriveScan } from "../gallery-order";
 import { parseDeviceName, parseRemoved, type RemovedFile } from "../membership/records";
 import { errText, short, type P2pLog } from "../p2p-log.ts";
@@ -45,6 +45,8 @@ export type PhotoMeta = {
   /** The photo has a thumbnail at `/thumbs/<id>.jpg`; unset for photos added
    * before thumbnails existed. */
   thumb?: true;
+  /** Set for a video. */
+  video?: VideoRecord;
 };
 
 export type NewPhoto = {

@@ -6,12 +6,15 @@
  */
 export type Files = Pick<
   typeof import("bare-fs"),
+  | "closeSync"
   | "createReadStream"
   | "createWriteStream"
   | "existsSync"
   | "lstatSync"
   | "mkdirSync"
+  | "openSync"
   | "readFileSync"
+  | "readSync"
   | "readdirSync"
   | "readlinkSync"
   | "renameSync"
@@ -20,6 +23,7 @@ export type Files = Pick<
   | "statfsSync"
   | "unlinkSync"
   | "writeFileSync"
+  | "writeSync"
 >;
 
 export type Paths = Pick<

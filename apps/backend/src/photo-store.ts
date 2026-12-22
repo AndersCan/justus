@@ -32,7 +32,15 @@ import {
   type HeldReport,
 } from "./photos/holders";
 import { fetchThumbs, thumbsToFetch, type ThumbToFetch } from "./photos/thumbs";
-import { RENDITION_EXT, isSha256Hex, readTakenAt, TAKEN_AT_RE } from "@justus/core";
+import {
+  RENDITION_EXT,
+  VIDEO_SWITCH,
+  isSha256Hex,
+  readTakenAt,
+  TAKEN_AT_RE,
+  type VideoRecord,
+  type VideoSwitch,
+} from "@justus/core";
 import type { Flag, FlagReason } from "@justus/core";
 import {
   FLAGS_PATH,
@@ -194,6 +202,13 @@ import {
 import { dropDeleted } from "./photos/drop";
 import { freeBytesIn } from "./albums/move-space";
 import { unfinishedMoves } from "./albums/unfinished-moves";
+import type { VideoRequest } from "./video/add-video-files";
+import { createUnfinishedAdds } from "./video/unfinished-adds";
+import { addVideoFiles, deleteVideoFiles } from "./video/add-video-files";
+import { createVideoJobs, type VideoJobs } from "./video/video-jobs";
+import { findEarlyRefusal, type VideoClaim, type VideoTarget } from "./video/add-video";
+import type { CancelSwitch } from "./video/cancel-switch";
+import { refuse, toCoreError } from "./video/video-refusal";
 import { type CheckedPhoto, createHeldCheck, type HeldCheck } from "./photos/held-check";
 import {
   checkMoveSpace,
@@ -585,6 +600,8 @@ export type AddOptions = {
 };
 
 export type PhotoStoreDeps = {
+  /** Whether videos can be added; `VIDEO_SWITCH` unless a test says otherwise. */
+  videoSwitch?: VideoSwitch;
   storageDir: string;
   cacheDir: string;
   /** Allowed roots for `add(path)` imports (issue #93/#97). The native picker
@@ -643,6 +660,17 @@ export interface PhotoStore {
   ): Promise<EitherResult<Photo>>;
   /** Adds a photo from in-band bytes (browser multi-file picker). */
   addBytes(name: string, bytes: Uint8Array, folderId?: string): Promise<EitherResult<Photo>>;
+  /** Adds a video the device already shrank. Refuses with a `PhotoError` code and leaves nothing behind; both files are deleted either way. */
+  addVideo(request: VideoRequest): Promise<EitherResult<Photo>>;
+  /** What `addVideo` would refuse with before it sees the bytes, or undefined. */
+  findVideoRefusal(
+    claim: VideoClaim,
+    options: { folderId?: string; neededBytes: number },
+  ): Promise<CoreError | undefined>;
+  /** Names an add that starts before `addVideo` is called, such as an upload, so `cancelAddVideo` can stop it. */
+  runVideoJob: VideoJobs["run"];
+  /** Stops the add with this `jobId`, or removes its video when that landed just before. False when there was neither. */
+  cancelAddVideo(jobId: string): Promise<boolean>;
   remove(id: string, folderId?: string): Promise<EitherResult<{ id: string }>>;
   /** `nameHint` is the album name from the invite, used until the Admin's
    * `/folder.json` replicates in. */
@@ -3968,6 +3996,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
         member: { key: d.driveKey, name: d.memberName },
         ...(d.sha256 ? { sha256: d.sha256 } : {}),
         ...(d.takenAt ? { takenAt: d.takenAt } : {}),
+        ...(d.video ? { video: d.video } : {}),
         folderId: rt.record.id,
         mine: d.driveKey === selfKey,
         ...(rt.ownHeldRead === selfKey
@@ -4072,7 +4101,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     rt: FolderRuntime,
     drive: Drive,
     driveKey: string,
-    p: { id: string; ext: string; mime: string; hasThumb?: true },
+    p: { id: string; ext: string; mime: string; hasThumb?: true; video?: VideoRecord },
   ): Promise<{ url: string; thumbUrl?: string }> {
     const origin = await deps.server.origin();
     const serve = (drivePath: string, spoolName: string, mime: string, display = false) => {
@@ -4107,12 +4136,11 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       rt.mounted.add(route);
       return `${origin}${route}`;
     };
-    const url = serve(
-      `${DRIVE_PATH_PHOTOS}/${p.id}${p.ext}`,
-      spoolNameFor(driveKey, p.id, p.ext),
-      p.mime,
-      true,
-    );
+    const displayName = spoolNameFor(driveKey, p.id, p.ext);
+    // A video is never copied to the cache as a whole, so it gets no spool route.
+    const url = p.video
+      ? `${origin}/photos/${rt.record.id}/${displayName}`
+      : serve(`${DRIVE_PATH_PHOTOS}/${p.id}${p.ext}`, displayName, p.mime, true);
     if (!p.hasThumb) return { url };
     const thumbUrl = serve(
       `${DRIVE_PATH_THUMBS}/${p.id}${RENDITION_EXT}`,
@@ -4308,17 +4336,15 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     console.log("[justus] seeded sample photos");
   }
 
-  /** Contain an import path and read it (#93/#97). Normalize `..`/relative
+  /** Contain an import path (#93/#97). Normalize `..`/relative
    * segments (path.resolve) and reject anything that escapes an allowed root
    * (the native picker copies selections into `cacheDir`), then reject any
    * symlink component (which could point outside the root). The symlink walk
    * uses lstat so neither the final entry nor an ancestor is followed. Every
    * check runs before any bytes are read. */
-  function readImport(
+  function checkImport(
     filePath: string,
-  ):
-    | [CoreError, null]
-    | [null, { resolved: string; bytes: import("bare-buffer").Buffer; size: number }] {
+  ): [CoreError, null] | [null, { resolved: string; size: number }] {
     const resolved = path.resolve(filePath);
     const matchedRoot = importRoots.find((root) => isWithinRoot(resolved, root));
     if (!matchedRoot) {
@@ -4338,9 +4364,20 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     if (!stat.isFile()) {
       return err(PhotoError.NOT_FOUND, `Not a file: ${filePath}`);
     }
+    return [null, { resolved, size: stat.size }];
+  }
+
+  /** `checkImport`, and the whole file's bytes. */
+  function readImport(
+    filePath: string,
+  ):
+    | [CoreError, null]
+    | [null, { resolved: string; bytes: import("bare-buffer").Buffer; size: number }] {
+    const [refused, file] = checkImport(filePath);
+    if (refused) return [refused, null];
     try {
-      const bytes = fs.readFileSync(resolved) as unknown as import("bare-buffer").Buffer;
-      return [null, { resolved, bytes, size: stat.size }];
+      const bytes = fs.readFileSync(file.resolved) as unknown as import("bare-buffer").Buffer;
+      return [null, { ...file, bytes }];
     } catch (e) {
       const message = e instanceof Error ? e.message : String(e);
       return err(ErrorCode.HOST_ERROR, `Failed to read file: ${message}`);
@@ -4352,6 +4389,80 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
 
   /** The last stamp this phone gave a photo: adds in one run get strictly increasing stamps. */
   let lastAddedAt = 0;
+
+  function nextAddedAt(): number {
+    lastAddedAt = Math.max(Date.now(), lastAddedAt + 1);
+    return lastAddedAt;
+  }
+
+  const videoJobs = createVideoJobs({
+    async remove({ id, folderId }) {
+      const [failed] = await store.remove(id, folderId);
+      return !failed;
+    },
+  });
+  const unfinishedVideos = createUnfinishedAdds({
+    dir: path.join(deps.storageDir, "video-adds"),
+    fs,
+    path,
+    log,
+  });
+
+  /** The drive this phone writes to now, and why it may not (any more). */
+  function videoTargetOf(rt: FolderRuntime): VideoTarget {
+    const drive = rt.selfDrive;
+    const findRefusal = () => {
+      if (rt.record.role === "reader" || rt.record.notice?.kind === "removed") {
+        return refuse("no-right");
+      }
+      if (rt.record.handover?.written) return refuse("handed-over");
+      const isCurrent = runtimes.get(rt.record.id) === rt && rt.selfDrive === drive;
+      return isCurrent ? undefined : refuse("album-moved");
+    };
+    return { drive, findRefusal };
+  }
+
+  interface VideoAddRequest {
+    request: VideoRequest;
+    cancelSwitch: CancelSwitch;
+  }
+
+  async function addVideoTo(
+    rt: FolderRuntime,
+    options: VideoAddRequest,
+  ): Promise<EitherResult<Photo>> {
+    const { request, cancelSwitch } = options;
+    const selfKey = selfKeyOf(rt);
+    const target = videoTargetOf(rt);
+    const [refused, added] = await addVideoFiles(request, {
+      cancelSwitch,
+      fs,
+      checkImport,
+      videoSwitch: deps.videoSwitch ?? VIDEO_SWITCH,
+      target,
+      freeBytes: () => freeBytesIn(fs, deps.storageDir),
+      unfinished: unfinishedVideos,
+      // The photo lock inside, as everywhere, and before the first byte: a photo that holds it waits for the drive.
+      inTurn: (run) => oneChangePerAlbum(rt.record.id, () => onePhotoChange(rt.record.id, run)),
+      newId: () => newId(deps.crypto),
+      nextAddedAt,
+      now: Date.now,
+      log,
+    });
+    if (refused) return [refused, null];
+    const { id, ext, size, metadata } = added;
+    const { thumb: _, ...shown } = metadata;
+    deps.onChanged({ cause: "add", folderId: rt.record.id, memberKey: selfKey });
+    return ok({
+      id,
+      ...(await servePhoto(rt, target.drive, selfKey, { id, ext, ...shown, hasThumb: true })),
+      ...shown,
+      size,
+      member: { key: selfKey, name: state.name },
+      folderId: rt.record.id,
+      mine: true,
+    });
+  }
 
   async function addFromPath(
     filePath: string,
@@ -4459,8 +4570,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
         typeof opts.takenAt === "string" && TAKEN_AT_RE.test(opts.takenAt)
           ? opts.takenAt
           : readTakenAt(source);
-      const addedAt = Math.max(Date.now(), lastAddedAt + 1);
-      lastAddedAt = addedAt;
+      const addedAt = nextAddedAt();
       const [writeErr, added] = await addPhoto(targetDrive, {
         id,
         addedAt,
@@ -5701,6 +5811,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
         former: [],
       };
       runtimes.set(record.id, rt);
+      void unfinishedVideos.sweep(rt.selfDrive);
       if (isCreator && record.albumKeys?.length) {
         void adminKeyring(record.id).catch(answerErr("keyring"));
       }
@@ -8726,6 +8837,33 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       }
     },
 
+    async addVideo(request) {
+      await readyPromise;
+      const rt = runtimeFor(request.folderId);
+      if (!rt) {
+        deleteVideoFiles(request, { fs, checkImport });
+        return err(PhotoError.NO_ACTIVE_FOLDER, "No album is active");
+      }
+      return videoJobs.run(request, (cancelSwitch) => addVideoTo(rt, { request, cancelSwitch }));
+    },
+
+    async findVideoRefusal(claim, options) {
+      await readyPromise;
+      const rt = runtimeFor(options.folderId);
+      if (!rt) return new CoreError(PhotoError.NO_ACTIVE_FOLDER, "No album is active");
+      const refusal = await findEarlyRefusal(claim, {
+        videoSwitch: deps.videoSwitch ?? VIDEO_SWITCH,
+        target: videoTargetOf(rt),
+        freeBytes: () => freeBytesIn(fs, deps.storageDir),
+        neededBytes: options.neededBytes,
+      });
+      return refusal ? toCoreError(refusal) : undefined;
+    },
+
+    runVideoJob: (job, work) => videoJobs.run(job, work),
+
+    cancelAddVideo: (jobId) => videoJobs.cancel(jobId),
+
     async remove(id, folderId) {
       await readyPromise;
       const rt = runtimeFor(folderId);
@@ -9691,6 +9829,10 @@ function updateRequiredStore(inner: PhotoStore): PhotoStore {
     list: fail,
     add: refuse,
     addBytes: refuse,
+    addVideo: refuse,
+    findVideoRefusal: async () => new CoreError(PhotoError.UPDATE_REQUIRED, UPDATE_REQUIRED_TEXT),
+    runVideoJob: () => Promise.resolve(err(PhotoError.UPDATE_REQUIRED, UPDATE_REQUIRED_TEXT)),
+    cancelAddVideo: () => Promise.resolve(false),
     remove: refuse,
     join: refuse,
     enroll: refuse,

@@ -1,5 +1,5 @@
 import { answerList, createListPages } from "./photos/list-page";
-import { CoreError, definePlugin, type PluginContext } from "@ekrooh/bare/core";
+import { CoreError, definePlugin, ok, type PluginContext } from "@ekrooh/bare/core";
 import { checkPhotoResult, photoSpecs } from "@justus/core";
 import type { PhotoStore } from "./photo-store";
 
@@ -77,6 +77,12 @@ export function createPhotosPlugin(deps: { store: PhotoStore; checkContract?: bo
         }
         return errResult(new Error("photos.add needs a path or file bytes"));
       },
+      addVideo: async (args) => {
+        const { path, poster, quality, folderId, jobId, ...source } = args;
+        return deps.store.addVideo({ path, poster, quality, folderId, jobId, source });
+      },
+      cancelAddVideo: async (args) =>
+        ok({ cancelled: await deps.store.cancelAddVideo(args.jobId) }),
       remove: async (args) => deps.store.remove(args.id, args.folderId),
       join: async (args) => deps.store.join(args.key, args.name),
       enroll: async (args) => deps.store.enroll(args.key, args.name),

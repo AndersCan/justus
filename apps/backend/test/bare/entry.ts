@@ -10,6 +10,8 @@ import { cases as wiredCases } from "../contracts/wired.contract.ts";
 import { cases as filesCases } from "../contracts/files.contract.ts";
 import { cases as lazyMediaCases } from "../contracts/lazy-media.contract.ts";
 import { bareLazyMedia } from "./lazy-media.ts";
+import { cases as videoUploadCases } from "../contracts/video-upload.contract.ts";
+import { bareVideoUpload } from "./video-upload.ts";
 import { createBareFiles } from "../../src/adapters/bare-files.ts";
 import bareFs from "bare-fs";
 import { makeCheck, scenarios } from "../p2p-scenarios.ts";
@@ -123,6 +125,29 @@ for (const c of lazyMediaCases) {
   }
 }
 await Promise.race([lazyMedia.destroy(), new Promise((r) => setTimeout(r, 5_000))]).catch(() => {});
+for (const c of videoUploadCases) {
+  if (only && !c.name.includes(only)) continue;
+  const started = Date.now();
+  let destroy = async () => {};
+  try {
+    const mp4Path = arg("mp4") ?? "";
+    const upload = await bareVideoUpload({ root: `${root}/video-upload-${started}`, mp4Path });
+    destroy = upload.destroy;
+    await Promise.race([
+      c.run(upload.world, makeCheck()),
+      new Promise((_, reject) => {
+        setTimeout(() => reject(new Error("case timed out")), SCENARIO_TIMEOUT_MS);
+      }),
+    ]);
+    console.log(`ok   video-upload: ${c.name} (${Date.now() - started}ms)`);
+  } catch (e) {
+    failed++;
+    console.log(
+      `FAIL video-upload: ${c.name}: ${e instanceof Error ? (e.stack ?? e.message) : String(e)}`,
+    );
+  }
+  await Promise.race([destroy(), new Promise((r) => setTimeout(r, 5_000))]).catch(() => {});
+}
 await Promise.race([worlds.destroy(), new Promise((r) => setTimeout(r, 5_000))]).catch(() => {});
 const peerWorlds = await barePeerWorlds(root);
 for (const c of peerCases) {

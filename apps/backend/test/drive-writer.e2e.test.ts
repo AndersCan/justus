@@ -3,6 +3,7 @@ import Corestore from "corestore";
 import Hyperdrive from "hyperdrive";
 import { afterEach, describe, expect, it } from "vite-plus/test";
 import { openDriveWriter, sweepOpenWrite } from "../src/adapters/drive-writer.ts";
+import { writePoster } from "../src/video/add-video.ts";
 import { makeTmpDir } from "./tmp-dirs.ts";
 
 const BLOCK = 64 * 1024;
@@ -121,6 +122,23 @@ describe("a write that fails", () => {
 
     const again = await restart(opened);
     expect(await sweepOpenWrite(again.drive)).toBe(20);
+    expect(await lostBlocks(again)).toBe(0);
+  });
+
+  it("clears a video's poster at the next start when the app is killed in it", async () => {
+    const opened = await freshDrive();
+    const { drive, core } = opened;
+    // The bytes are in, the entry is not: the moment of the kill.
+    drive.putEntry = () => new Promise(() => {});
+    drive.db.put = () => new Promise(() => {});
+    void writePoster(
+      { writeStream: (path) => openDriveWriter(drive, { path }) },
+      { path: "/thumbs/clip.jpg", bytes: randomBytes(BLOCK * 3) },
+    );
+    await expect.poll(() => core.length).toBe(3);
+
+    const again = await restart(opened);
+    expect(await sweepOpenWrite(again.drive)).toBe(3);
     expect(await lostBlocks(again)).toBe(0);
   });
 

@@ -51,6 +51,12 @@ interface WriteStreamOptions {
   highWaterMark?: number;
 }
 
+interface OpenFile {
+  node: Extract<Node, { kind: "file" }>;
+  /** Where the next read or write without a position lands. */
+  position: number;
+}
+
 interface ReadRangeOptions {
   start?: number;
   end?: number;
@@ -74,6 +80,7 @@ const MESSAGES: Record<string, string> = {
   ENOTEMPTY: "directory not empty",
   EINVAL: "invalid argument",
   ELOOP: "too many symbolic links encountered",
+  EBADF: "bad file descriptor",
 };
 
 function failureError(failure: FsFailure): Error {
@@ -161,6 +168,18 @@ function asFakeFiles(methods: object): FakeFiles {
 
 export function createFakeFiles(): FakeFiles {
   const entries = new Map<string, Node>([["/", dirNode()]]);
+
+  /** Open files by handle. A handle keeps its file, also after the name is unlinked. */
+  const openFiles = new Map<number, OpenFile>();
+  let lastHandle = 2;
+
+  function requireOpen(handle: number, options: SyscallOptions): OpenFile {
+    const open = openFiles.get(handle);
+    if (open === undefined) {
+      unsafeFail({ code: "EBADF", syscall: options.syscall, path: String(handle) });
+    }
+    return open;
+  }
 
   /** Resolves every symlink along `filePath`; the final component is followed only when asked. */
   function resolve(filePath: string, options: ResolveOptions): Resolved {
@@ -318,6 +337,53 @@ export function createFakeFiles(): FakeFiles {
       }
       const bytes = typeof data === "string" ? Buffer.from(data, "utf8") : Buffer.from(data);
       entries.set(key, fileNode(bytes));
+    },
+
+    /** The modes the backend uses: "r" for a file that exists, "w" for a new or emptied one. */
+    openSync(filePath: string, mode: "r" | "w" = "r") {
+      const key = keyOf(filePath, { syscall: "open", followLast: true });
+      const node =
+        mode === "w"
+          ? createEmptyFile(filePath)
+          : requireNode(key, { syscall: "open", path: filePath });
+      if (node.kind !== "file") {
+        unsafeFail({ code: "EISDIR", syscall: "open", path: filePath });
+      }
+      lastHandle += 1;
+      openFiles.set(lastHandle, { node, position: 0 });
+      return lastHandle;
+    },
+
+    closeSync(handle: number) {
+      requireOpen(handle, { syscall: "close" });
+      openFiles.delete(handle);
+    },
+
+    readSync(handle: number, target: Uint8Array, ...range: Array<number | undefined>) {
+      const open = requireOpen(handle, { syscall: "read" });
+      const [offset = 0, length = target.byteLength - offset, position = -1] = range;
+      const start = position < 0 ? open.position : position;
+      const piece = open.node.data.subarray(start, start + length);
+      target.set(piece, offset);
+      if (position < 0) {
+        open.position += piece.byteLength;
+      }
+      return piece.byteLength;
+    },
+
+    writeSync(handle: number, source: Uint8Array, ...range: Array<number | undefined>) {
+      const open = requireOpen(handle, { syscall: "write" });
+      const [offset = 0, length = source.byteLength - offset, position = -1] = range;
+      const start = position < 0 ? open.position : position;
+      const { data } = open.node;
+      const grown = Buffer.alloc(Math.max(data.byteLength, start + length));
+      grown.set(data);
+      grown.set(source.subarray(offset, offset + length), start);
+      open.node.data = grown;
+      if (position < 0) {
+        open.position += length;
+      }
+      return length;
     },
 
     mkdirSync(filePath: string, options: MkdirOptions = {}) {
