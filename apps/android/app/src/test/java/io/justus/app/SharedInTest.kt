@@ -171,7 +171,7 @@ class SharedInTest {
         assertEquals(SharedIn.Staged("id", 1, 0), staged)
         assertEquals(videoLimits.maxBytes, seenCap)
         assertEquals(listOf("0.video", "batch.json"), File(root, "id").list()!!.sorted())
-        assertTrue(File(root, "id/batch.json").readText().contains("{\"file\":\"0.mp4\",\"name\":\"v0.mp4\"}"))
+        assertTrue(File(root, "id/batch.json").readText().contains("{\"file\":\"0.video\",\"name\":\"v0.mp4\"}"))
     }
 
     @Test
@@ -182,7 +182,7 @@ class SharedInTest {
             if (s.uri == "content://x/v0") cap + 1 else null
         }
         val check: (SharedIn.Source) -> VideoError? = { if (it.uri == "content://x/v2") VideoError.TOO_LONG else null }
-        SharedIn.stage(root, "id", "t", listOf(vid(0), vid(1), vid(2)), copy, noCopies, videoLimits, check)
+        SharedIn.stage(root, "id", "t", listOf(vid(0), vid(1), vid(2)), copy, noCopies, videoLimits.copy(maxItems = 3), check)
         val text = File(root, "id/batch.json").readText()
         listOf("too-big", "unreadable", "too-long").forEachIndexed { i, code ->
             assertTrue(text, text.contains("{\"file\":\"$i.video\",\"name\":\"v$i.mp4\",\"error\":\"$code\"}"))

@@ -120,4 +120,16 @@ class VideoFilesTest {
         assertNull(files.find(a.id))
         assertNull(files.find(b.id))
     }
+
+    @Test
+    fun moveInTakesTheFileAwayAndHashesItLikeACopy() {
+        val dir = java.nio.file.Files.createTempDirectory("move-in").toFile()
+        val files = VideoFiles(File(dir, "staging"))
+        val shared = File(dir, "0.video").apply { writeText("waves") }
+        val copied = files.copyIn(shared.inputStream(), files.create().source) { false }
+        val staged = files.create()
+        assertEquals(copied.sha256, files.moveIn(shared, staged.source))
+        assertEquals("waves", staged.source.readText())
+        assertEquals(false, shared.exists())
+    }
 }
