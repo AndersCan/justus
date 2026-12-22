@@ -1,12 +1,7 @@
 import type { LoopbackRouteHandler, LoopbackServer } from "@ekrooh/bare/runtime";
 import { loggable } from "../lazy-media";
 import { askedRange, type AskedRange } from "./byte-range";
-import {
-  createVideoViewer,
-  PIECE_BYTES,
-  type VideoSource,
-  type VideoViewer,
-} from "./video-viewer";
+import { createVideoViewer, PIECE_BYTES, type VideoSource, type VideoViewer } from "./video-viewer";
 
 type Request = Parameters<LoopbackRouteHandler>[0];
 type Response = Parameters<LoopbackRouteHandler>[1];
@@ -85,7 +80,11 @@ function rangeOf(req: Request, size: number): AskedRange {
   return askedRange(headers["if-range"] === undefined ? headers.range : undefined, size);
 }
 
-function writeHead(res: Response, asked: AskedRange, part: { size: number; start: number; end: number }) {
+function writeHead(
+  res: Response,
+  asked: AskedRange,
+  part: { size: number; start: number; end: number },
+) {
   const { size, start, end } = part;
   res.writeHead(asked.kind === "part" ? 206 : 200, {
     "Content-Type": "video/mp4",
@@ -150,8 +149,8 @@ export function createVideoMedia(
     const client = watchClient(res);
     const found = await viewerOf(entry);
     if (client.left()) return;
-    if (served.get(route) !== entry || found.kind === "missing") return refuse(res, 404);
-    if (found.kind === "timedOut") return refuse(res, 503);
+    if (served.get(route) !== entry) return refuse(res, 404);
+    if (found.kind !== "open") return refuse(res, found.kind === "missing" ? 404 : 503);
     const { viewer } = found;
     const { size } = viewer;
     const asked = rangeOf(req, size);
@@ -166,8 +165,12 @@ export function createVideoMedia(
     const reader = viewer.open({ start, end, onEnd: () => res.headersSent && res.destroy() });
     client.onLeave(() => reader.close());
     try {
-      const { source } = entry;
-      let piece = await readPiece({ source, start, end, timeoutMs: waits.firstPieceMs });
+      let piece = await readPiece({
+        source: entry.source,
+        start,
+        end,
+        timeoutMs: waits.firstPieceMs,
+      });
       if (client.left()) return;
       if (viewer.ended() || piece.kind === "missing") return refuse(res, 404);
       if (piece.kind === "late") return refuse(res, 503);
@@ -180,10 +183,17 @@ export function createVideoMedia(
           res.end();
           return;
         }
-        piece = await readPiece({ source, start: piece.next, end, timeoutMs: waits.nextPieceMs });
+        piece = await readPiece({
+          source: entry.source,
+          start: piece.next,
+          end,
+          timeoutMs: waits.nextPieceMs,
+        });
         if (client.left()) return;
       }
-      console.warn(`[justus] ${loggable(route)} stopped: the next bytes did not come (${piece.kind})`);
+      console.warn(
+        `[justus] ${loggable(route)} stopped: the next bytes did not come (${piece.kind})`,
+      );
       res.destroy();
     } finally {
       reader.close();
@@ -223,7 +233,8 @@ export function createVideoMedia(
     async isGone(route) {
       const entry = served.get(route);
       if (!entry?.viewer) return false;
-      return (await readSize(entry.source, waits.firstPieceMs)).kind === "missing";
+      const read = await readSize(entry.source, waits.firstPieceMs).catch(() => undefined);
+      return read?.kind === "missing";
     },
   };
 }
