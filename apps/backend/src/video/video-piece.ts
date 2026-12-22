@@ -18,6 +18,8 @@ export interface ReadSizeOptions {
 }
 
 export interface ReadPieceOptions extends ByteRange {
+  /** Length of the file being answered; one of another length has taken its place, so it is "missing". */
+  size: number;
   timeoutMs: number;
 }
 
@@ -31,12 +33,16 @@ export function readSize(source: VideoSource, options: ReadSizeOptions): Promise
  * is over when this resolves, so an answer the player does not take holds no read open.
  */
 export async function readPiece(source: VideoSource, options: ReadPieceOptions): Promise<Piece> {
-  const { start, timeoutMs } = options;
+  const { start, size, timeoutMs } = options;
   const blockEnd = (Math.floor(start / PIECE_BYTES) + 1) * PIECE_BYTES - 1;
   const end = Math.min(options.end, blockEnd);
   const read = await source.readRange({ start, end, timeoutMs });
   if (read.kind === "timedOut") return { kind: "late" };
   if (read.kind !== "open") return { kind: "missing" };
+  if (read.size !== size) {
+    read.stream.destroy();
+    return { kind: "missing" };
+  }
   const chunks: Uint8Array[] = [];
   try {
     for await (const chunk of read.stream) chunks.push(chunk);

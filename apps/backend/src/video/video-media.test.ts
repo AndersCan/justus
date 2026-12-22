@@ -41,6 +41,43 @@ function fileOf(data: Uint8Array): FakeFile {
   };
 }
 
+describe("a video that changes while it plays", () => {
+  it("cuts the answer when another file takes its place, and then serves the new one", async () => {
+    const file = fileOf(new Uint8Array(200 * BLOCK).fill(1));
+    createVideoMedia(server, WAITS).serve(ROUTE, file);
+    let readOn = () => {};
+    const until = new Promise<void>((resolve) => {
+      readOn = resolve;
+    });
+    const playing = server.get(ROUTE, { pause: { at: BLOCK, until } });
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    file.data = new Uint8Array(300 * BLOCK).fill(2);
+    readOn();
+    const { end, body } = await playing;
+    expect([end, body.includes(2)]).toEqual(["cut", false]);
+    const next = await server.get(ROUTE, { range: "bytes=0-1" });
+    expect([next.status, next.headers["content-range"], [...next.body]]).toEqual([
+      206,
+      `bytes 0-1/${300 * BLOCK}`,
+      [2, 2],
+    ]);
+  });
+});
+
+describe("the log", () => {
+  it("does not get the album's discovery key when the drive closes under a request", async () => {
+    const lines: string[] = [];
+    vi.spyOn(console, "error").mockImplementation((line: string) => void lines.push(line));
+    const topic = "yry8zmd5g5ip1kaf3zgnpfe8ax4x8kapzpozxsqcdkaxn4dbs7ho";
+    const file = fileOf(new Uint8Array(BLOCK));
+    const closed = new Error(`SESSION_CLOSED: closed (discovery key: ${topic})`);
+    file.readRange = () => Promise.reject(Object.assign(closed, { code: "SESSION_CLOSED" }));
+    createVideoMedia(server, WAITS).serve(ROUTE, file);
+    expect((await server.get(ROUTE)).status).toBe(503);
+    expect(lines).toEqual(["[justus] could not send /photos/album/…: SESSION_CLOSED"]);
+  });
+});
+
 describe("held", () => {
   it.each([1, BLOCK, BLOCK + 1, 3 * BLOCK])(
     "a video of %i bytes counts once all of it was fetched",

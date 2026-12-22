@@ -50,6 +50,12 @@ function refuse(response: Response, options: RefuseOptions): void {
   response.end(REFUSALS[status]);
 }
 
+/** The message of a drive error can name the drive's discovery key, which stays out of the uploaded logs; its code does not. */
+function reasonOf(thrown: unknown): string {
+  if (!(thrown instanceof Error)) return String(thrown);
+  return "code" in thrown ? String(thrown.code) : thrown.message;
+}
+
 interface VideoHeadOptions extends ByteRange {
   size: number;
   /** True when the player asked for a range. */
@@ -164,9 +170,10 @@ export function createVideoMedia(
     client.onLeave(() => reader.close());
     try {
       const { firstPieceMs, nextPieceMs } = waits;
-      let piece = await readPiece(entry.source, { start, end, timeoutMs: firstPieceMs });
+      let piece = await readPiece(entry.source, { start, end, size, timeoutMs: firstPieceMs });
       if (client.left()) return;
-      if (viewer.ended() || piece.kind === "missing") return refuse(response, { status: 404 });
+      if (piece.kind === "missing") viewer.end();
+      if (viewer.ended()) return refuse(response, { status: 404 });
       if (piece.kind === "late") return refuse(response, { status: 503 });
       writeVideoHead(response, videoHead);
       while (piece.kind === "bytes") {
@@ -177,10 +184,12 @@ export function createVideoMedia(
           response.end();
           return;
         }
-        const next = { start: piece.next, end, timeoutMs: nextPieceMs };
+        const next = { start: piece.next, end, size, timeoutMs: nextPieceMs };
         piece = await readPiece(entry.source, next);
         if (client.left()) return;
       }
+      // The next request looks the video up again.
+      if (piece.kind === "missing") viewer.end();
       console.warn(`[justus] ${loggable(route)} stopped: the next bytes did not come`);
       response.destroy();
     } finally {
@@ -192,8 +201,7 @@ export function createVideoMedia(
     return (request, response) => {
       answer(route, { request, response }).catch((thrown: unknown) => {
         if (response.destroyed) return;
-        const message = thrown instanceof Error ? thrown.message : String(thrown);
-        console.error(`[justus] could not send ${loggable(route)}: ${message}`);
+        console.error(`[justus] could not send ${loggable(route)}: ${reasonOf(thrown)}`);
         if (response.headersSent) response.destroy();
         else refuse(response, { status: 503 });
       });
