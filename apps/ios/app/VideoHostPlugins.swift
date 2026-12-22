@@ -35,7 +35,9 @@ final class VideoHost {
   }
 
   func pick(limit: Int, respond: @escaping (HostPluginRegistry.HostInvokeOutcome) -> Void) {
-    guard picker == nil, let top = MediaHostPlugins.topViewController() else {
+    // A view on its way out presents nothing, and the picker would never answer.
+    guard picker == nil, let top = MediaHostPlugins.topViewController(), !top.isBeingDismissed
+    else {
       respond(.fail(code: ErrorCodes.hostError, message: "Cannot show the picker now"))
       return
     }
@@ -141,7 +143,11 @@ final class VideoHost {
     if UIApplication.shared.applicationState == .background { job.noteBackground() }
     UIApplication.shared.isIdleTimerDisabled = true
     Task {
-      let result = await job.run()
+      var result = await job.run()
+      let waiting = running?.waiting ?? []
+      running = nil
+      // A cancel that came just as the job finished still removes its files.
+      if !waiting.isEmpty { result = .failure(VideoFailure(.cancelled)) }
       UIApplication.shared.isIdleTimerDisabled = false
       time.end()
       switch result {
@@ -159,8 +165,6 @@ final class VideoHost {
         store.removeOutput(id)
         refuse(failure.code)
       }
-      let waiting = running?.waiting ?? []
-      running = nil
       waiting.forEach { $0() }
     }
   }
