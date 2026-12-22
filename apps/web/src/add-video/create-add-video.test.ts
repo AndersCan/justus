@@ -136,6 +136,21 @@ describe("which copy is made", () => {
       ]);
     });
 
+    test("the row shows shrinking and its progress again, not a full bar", async () => {
+      const fake = await copyIsRefused();
+      expect(fake.rows()).toMatchObject([{ state: "shrinking", percent: 0 }]);
+      fake.report({ id: "a", percent: 40 });
+      expect(fake.rows()).toMatchObject([{ state: "shrinking", percent: 40 }]);
+    });
+
+    test("stopped by the system, that encode starts again by itself and copies nothing", async () => {
+      const fake = await copyIsRefused();
+      fake.lastShrink().answer({ error: "interrupted" });
+      await settle();
+      expect(fake.lines()).toEqual(["a shrinking"]);
+      expect(fake.lastShrink().args.mode).toBe("encode");
+    });
+
     test("an encoded file the backend refuses too is not tried again", async () => {
       const fake = await copyIsRefused();
       fake.lastShrink().answer(madeCopy("a", 13_000_000));
@@ -225,14 +240,14 @@ describe("interruptions", () => {
     ]);
   });
 
-  test("closing the list gives up the retry and releases the file", async () => {
+  test("dismissing it gives up the retry and releases the file", async () => {
     const fake = fakeAddVideo();
     await fake.pick("home", [phoneClip("a")]);
     for (const _ of [1, 2]) {
       fake.lastShrink().answer({ error: "interrupted" });
       await settle();
     }
-    fake.addVideo.dismissEnded();
+    fake.addVideo.dismiss("a");
     expect([fake.lines(), fake.events.at(-1)]).toEqual([[], "release a"]);
   });
 
@@ -435,6 +450,37 @@ test("leaving an album mid-job stops its videos; the other album's go on", async
     "a notAdded addRightLost",
     "c shrinking",
   ]);
+});
+
+test("an album left while its videos are read: they end before any work", async () => {
+  const lost = new Set<string>();
+  const fake = fakeAddVideo({ lost });
+  const picked = fake.pick("home", [phoneClip("a")]);
+  lost.add("home");
+  fake.addVideo.actor.send({ type: "ADD_RIGHT_LOST", payload: { folderId: "home" } });
+  await picked;
+  expect([fake.lines(), fake.events]).toEqual([["a notAdded addRightLost"], ["release a"]]);
+});
+
+describe("the same video twice in one pick", () => {
+  async function pickTwice() {
+    const fake = fakeAddVideo();
+    const twin = { sha256: "same" };
+    await fake.pick("home", [phoneClip("a", twin), phoneClip("b", twin)]);
+    await fake.finishOne();
+    return fake;
+  }
+
+  test("the second is refused before any work, also while the album's list is still old", async () => {
+    const fake = await pickTwice();
+    expect(fake.lines()).toEqual(["a added", "b notAdded alreadyThere"]);
+  });
+
+  test("deleted from the album and picked again, it is added again", async () => {
+    const fake = await pickTwice();
+    await fake.pick("home", [phoneClip("c", { sha256: "same" })]);
+    expect(fake.lines().at(-1)).toBe("c shrinking");
+  });
 });
 
 test("the videos of a mixed pick of twenty wait for the photos, then go in picked order", async () => {

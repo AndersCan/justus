@@ -71,20 +71,17 @@ export function addVideosButton(options: AddVideosButtonOptions) {
 }
 
 function rowItems(rows: VideoRow[], addVideo: AddVideo) {
-  const lastEnded = rows.findLast(hasEnded);
+  const lastAdded = rows.findLast((row) => row.state === "added");
   return repeat(
     rows,
     (row) => row.id,
-    (row) => {
-      const dismiss = row === lastEnded ? dismissItem(addVideo) : nothing;
-      return html`${videoRow(row, addVideo)}${dismiss}`;
-    },
+    (row) => videoRow(row, { addVideo, canDismiss: row.state === "notAdded" || row === lastAdded }),
   );
 }
 
-/** The person ended a cancelled video themselves, and an album that was left has no rows. */
+/** The person ended a cancelled video themselves. */
 export function isWorthShowing(row: VideoRow): boolean {
-  return row.reason !== "cancelled" && row.reason !== "addRightLost";
+  return row.reason !== "cancelled";
 }
 
 function hasEnded(row: VideoRow): boolean {
@@ -100,20 +97,28 @@ function isWaiting(row: VideoRow): boolean {
   return row.state === "waiting" || row.state === "waitingForPhotos";
 }
 
-function videoRow(row: VideoRow, addVideo: AddVideo) {
+interface RowOptions {
+  addVideo: AddVideo;
+  /** Every failed video closes by itself; the last added one closes all that were added. */
+  canDismiss: boolean;
+}
+
+function videoRow(row: VideoRow, options: RowOptions) {
+  const { addVideo, canDismiss } = options;
   const ring = row.state === "notAdded" ? "ring-danger/40" : "ring-line";
   const progress = hasEnded(row) || isWaiting(row) ? nothing : progressBar(row);
   const high = row.canChooseHigh ? highSwitch(row, addVideo) : nothing;
+  const ended = canDismiss ? endedButtons(row, addVideo) : nothing;
   return html`<li class="rounded-2xl bg-surface p-3 ring-1 ${ring}" data-video-row>
     <div class="flex items-center gap-3">
       ${rowPicture(row)}
       <div class="min-w-0 flex-1">
-        <p class="truncate text-sm font-medium text-fg">${row.name}</p>
+        <p id=${nameId(row)} class="truncate text-sm font-medium text-fg">${row.name}</p>
         <p class="text-sm text-muted">${videoStateText(row)}</p>
       </div>
-      ${rowButton(row, addVideo)}
+      ${row.canCancel ? cancelButton(row, addVideo) : nothing}
     </div>
-    ${progress}${high}
+    ${progress}${high}${ended}
   </li>`;
 }
 
@@ -145,26 +150,42 @@ const CAMERA_ICON = html`<svg
   <path d="m15.5 10.5 6-3.5v10l-6-3.5" />
 </svg>`;
 
-function rowButton(row: VideoRow, addVideo: AddVideo) {
-  if (row.canCancel) {
-    return html`<button
-      class="ui-btn-ghost min-h-11 shrink-0"
-      aria-label=${copy("video_add.cancel_name", { name: row.name })}
-      @click=${() => addVideo.cancel(row.id)}
+function nameId(row: VideoRow): string {
+  return `video-name-${row.id}`;
+}
+
+function cancelButton(row: VideoRow, addVideo: AddVideo) {
+  return html`<button
+    class="ui-btn-ghost min-h-11 shrink-0"
+    aria-label=${copy("video_add.cancel_name", { name: row.name })}
+    @click=${() => addVideo.cancel(row.id)}
+  >
+    ${t("video_add.cancel")}
+  </button>`;
+}
+
+function endedButtons(row: VideoRow, addVideo: AddVideo) {
+  const retry = row.canRetry ? retryButton(row, addVideo) : nothing;
+  return html`<div class="mt-2 flex justify-end gap-2">
+    <button
+      class="ui-btn-ghost min-h-11"
+      aria-describedby=${nameId(row)}
+      @click=${() => addVideo.dismiss(row.id)}
     >
-      ${t("video_add.cancel")}
-    </button>`;
-  }
-  if (row.canRetry) {
-    return html`<button
-      class="ui-btn-primary min-h-11 shrink-0"
-      aria-label=${copy("video_add.retry_name", { name: row.name })}
-      @click=${() => addVideo.retry(row.id)}
-    >
-      ${t("gallery.retry")}
-    </button>`;
-  }
-  return nothing;
+      ${t("gallery.dismiss")}
+    </button>
+    ${retry}
+  </div>`;
+}
+
+function retryButton(row: VideoRow, addVideo: AddVideo) {
+  return html`<button
+    class="ui-btn-primary min-h-11"
+    aria-label=${copy("video_add.retry_name", { name: row.name })}
+    @click=${() => addVideo.retry(row.id)}
+  >
+    ${t("gallery.retry")}
+  </button>`;
 }
 
 function progressBar(row: VideoRow) {
@@ -209,13 +230,4 @@ function highSwitch(row: VideoRow, addVideo: AddVideo) {
     </span>
     <span aria-hidden="true">${isHigh ? copy("app_lock.on") : copy("app_lock.off")}</span>
   </button>`;
-}
-
-/** Right under the videos it closes, above those still to come. */
-function dismissItem(addVideo: AddVideo) {
-  return html`<li>
-    <button class="ui-btn-ghost min-h-11" @click=${() => addVideo.dismissEnded()}>
-      ${t("gallery.dismiss")}
-    </button>
-  </li>`;
 }

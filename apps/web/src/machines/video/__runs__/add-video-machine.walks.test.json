@@ -675,6 +675,78 @@
       ]
     },
     {
+      "name": "The album refuses the video as picked, so it is made smaller after all",
+      "end": "nothingToAdd",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "VIDEOS_PICKED",
+          "payload": {
+            "videos": [
+              {
+                "id": "a",
+                "name": "first.mp4",
+                "folderId": "home"
+              }
+            ]
+          }
+        },
+        {
+          "kind": "event",
+          "event": "CHECK_PASSED",
+          "payload": {
+            "sizes": {
+              "default": 20000000,
+              "high": 38000000
+            }
+          }
+        },
+        {
+          "kind": "event",
+          "event": "SHRUNK",
+          "payload": {
+            "file": {
+              "path": "a.tmp",
+              "posterPath": "a.jpg",
+              "isCopy": true
+            }
+          }
+        },
+        {
+          "kind": "event",
+          "event": "COPY_REFUSED",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "PROGRESSED",
+          "payload": {
+            "progress": 0.5
+          }
+        },
+        {
+          "kind": "event",
+          "event": "SHRUNK",
+          "payload": {
+            "file": {
+              "path": "a.tmp",
+              "posterPath": "a.jpg"
+            }
+          }
+        },
+        {
+          "kind": "event",
+          "event": "SAVED",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "CLEANED_UP",
+          "payload": {}
+        }
+      ]
+    },
+    {
       "name": "The person leaves the album while a video is added",
       "end": "nothingToAdd",
       "steps": [

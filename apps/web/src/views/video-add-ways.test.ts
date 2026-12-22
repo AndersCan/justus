@@ -149,6 +149,31 @@ describe("videos picked before an album", () => {
       expect(addedPhotos()).toEqual([]);
     });
 
+    test("photos picked while the videos are read: the sheet holds both", async () => {
+      const photos = [{ kind: "file", file: photo } as const];
+      pickedPhotos.picked(photos);
+      pickedPhotos.picked([], { videos: { items: [phoneClip("party")] } });
+      expect(pickedPhotosActor.snapshot().context).toMatchObject({
+        photos,
+        videos: { items: [{ id: "party" }] },
+      });
+    });
+
+    test("an album that became view-only still shows how its video ended", async () => {
+      const fake = await pickOnPhone();
+      addPickedTo("summer");
+      await settle();
+      fake.addVideo.actor.send({ type: "ADD_RIGHT_LOST", payload: { folderId: "summer" } });
+      const folders = [
+        { ...summer, role: "reader" },
+        { ...summer, id: "trip" },
+      ];
+      render(photosAddRow({ folders, batch: null, busy: false, settled: true } as never), host);
+      expect(host.querySelector("[data-video-row]")?.textContent).toContain(
+        copy("video_add.add_right_lost"),
+      );
+    });
+
     test("Not now deletes what the phone prepared", async () => {
       const fake = await pickOnPhone();
       host.querySelector<HTMLElement>("[data-dismiss]")?.click();
@@ -196,7 +221,7 @@ describe("what is said and shown", () => {
     const row = host.querySelector("[data-video-row]");
     expect(row?.textContent).toContain("party.mp4");
     expect(row?.textContent).toContain(copy("video_add.closed_while_adding"));
-    expect(row?.querySelector("button")).toBeNull();
+    expect(row?.querySelector(".ui-btn-primary")).toBeNull();
     show(fakeAddVideo({ marker }).addVideo);
     await settle();
     expect(host.querySelector("[data-video-row]")).toBeNull();

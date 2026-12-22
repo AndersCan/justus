@@ -67,6 +67,8 @@ export type AddVideoContext = {
   progress: number;
   /** How many times the current video was interrupted while shrinking. */
   interruptions: number;
+  /** The album refused a copy of the current video as picked, so it is encoded from now on. */
+  copyRefused: boolean;
   /** The shrunk copy of the current video, removed when the job ends. */
   temp: ShrunkVideo | undefined;
   /** One entry per video that has ended, until the person dismisses them. */
@@ -83,6 +85,8 @@ export type AddVideoContext = {
 export type ShrinkOptions = {
   video: VideoRef;
   quality: VideoQuality;
+  /** Whether the picked file may be copied as it is, or must be encoded. */
+  copy: "allowed" | "refused";
   progress: (p: number) => void;
   signal: AbortSignal;
 };
@@ -98,8 +102,8 @@ export type SaveOptions = {
   signal: AbortSignal;
 };
 
-/** How a save ended: the entry is in the album, or it is not, for a reason. */
-export type SaveResult = { added: true } | { reason: VideoReason };
+/** How a save ended: the entry is in the album, or it is not, for a reason. A refused copy can still be encoded. */
+export type SaveResult = { added: true } | { copyRefused: true } | { reason: VideoReason };
 
 /** What the cleanup needs: the video, and its shrunk copy when there is one. */
 export type CleanUpOptions = { video: VideoRef; file: ShrunkVideo | undefined };
@@ -152,8 +156,8 @@ const retryPressed = event("RETRY_PRESSED")<{ id: string }>();
 const addRightLost = event("ADD_RIGHT_LOST")<{ folderId: string }>();
 /** The app was killed while this video was being added last time. */
 const markerFound = event("MARKER_FOUND")<{ video: VideoRef }>();
-/** The person closed the list of videos that have ended. */
-const dismissPressed = event("DISMISS_PRESSED")();
+/** The person closed the ended video with this id. */
+const dismissPressed = event("DISMISS_PRESSED")<{ id: string }>();
 /** The person picked a quality for the video with this id; it acts only on the current video. */
 const qualityPicked = event("QUALITY_PICKED")<{ id: string; quality: VideoQuality }>();
 
@@ -171,6 +175,8 @@ const interrupted = event("INTERRUPTED")();
 const shrinkFailed = event("SHRINK_FAILED")<{ reason: VideoReason }>();
 /** The album write finished. */
 const saved = event("SAVED")();
+/** The album refused the video copied as picked. */
+const copyRefused = event("COPY_REFUSED")();
 /** The video was not written to the album, for a reason. */
 const saveFailed = event("SAVE_FAILED")<{ reason: VideoReason }>();
 /** The temporary files were removed. */
@@ -188,6 +194,7 @@ type NotAddedEvent = ReturnType<typeof videoNotAdded.create>;
 const emptyJob = {
   progress: 0,
   interruptions: 0,
+  copyRefused: false,
   temp: undefined,
   restarting: false,
 } as const;
@@ -250,6 +257,18 @@ function requeue(c: AddVideoContext, options: RetryOptions): AddVideoContext {
     outcomes: c.outcomes.filter((o) => o !== retried),
     waiting: [...c.waiting, retried.video],
   };
+}
+
+/** The ended video the person closed. */
+interface DismissOptions {
+  id: string;
+}
+
+/** A failed video is closed alone. Added ones are in the album, so closing one closes them all. */
+function withoutDismissed(c: AddVideoContext, options: DismissOptions): AddVideoContext {
+  const dismissed = c.outcomes.find((o) => o.video.id === options.id);
+  const outcomes = c.outcomes.filter((o) => o !== dismissed && !(dismissed?.added && o.added));
+  return { ...c, outcomes };
 }
 
 /** The album that no longer takes videos. */
@@ -358,6 +377,7 @@ export const addVideoMachine = machine("addVideo", {
         interrupted,
         shrinkFailed,
         saved,
+        copyRefused,
         saveFailed,
         cleanedUp,
       ],
@@ -638,11 +658,12 @@ export const addVideoMachine = machine("addVideo", {
                 return { emit: ended.emit };
               },
             })
-            /** The list of ended videos is closed; what is being added goes on. */
+            /** An ended video is closed; what is being added goes on. */
             .on(dismissPressed, {
               to: [],
-              handler: (_e, handlerOptions) => {
-                handlerOptions.context.set({ ...handlerOptions.context.get(), outcomes: [] });
+              handler: (e, handlerOptions) => {
+                const c = handlerOptions.context.get();
+                handlerOptions.context.set(withoutDismissed(c, e.payload));
                 return {};
               },
             });
@@ -719,7 +740,12 @@ export const addVideoMachine = machine("addVideo", {
             handler: (_e, handlerOptions) => {
               const c = handlerOptions.context.get();
               if (c.interruptions === 0) {
-                handlerOptions.context.set({ ...c, ...emptyJob, interruptions: 1 });
+                handlerOptions.context.set({
+                  ...c,
+                  ...emptyJob,
+                  copyRefused: c.copyRefused,
+                  interruptions: 1,
+                });
                 return { state: checking };
               }
               const ended = endCurrent(c, "interrupted");
@@ -755,6 +781,7 @@ export const addVideoMachine = machine("addVideo", {
                 .shrink({
                   video: c.current,
                   quality: c.quality,
+                  copy: c.copyRefused ? "refused" : "allowed",
                   signal,
                   progress: (p) => {
                     if (!signal.aborted) emit(progressed.create({ progress: p }));
@@ -789,6 +816,19 @@ export const addVideoMachine = machine("addVideo", {
               return { state: cleaningUp, emit: [videoAdded.create({ id: video.id })] };
             },
           })
+          /** The album refused the copy of the picked file: the video is shrunk after all. */
+          .on(copyRefused, {
+            to: [shrinking],
+            handler: (_e, handlerOptions) => {
+              handlerOptions.context.set({
+                ...handlerOptions.context.get(),
+                copyRefused: true,
+                temp: undefined,
+                progress: 0,
+              });
+              return { state: shrinking };
+            },
+          })
           /** Nothing was written: the temporary file is cleaned up and the video is not added. */
           .on(saveFailed, {
             to: [cleaningUp],
@@ -801,7 +841,7 @@ export const addVideoMachine = machine("addVideo", {
           /** Writes the shrunk file to the album in one write; the entry appears last. */
           .effect({
             name: "saving",
-            sends: [saved, saveFailed],
+            sends: [saved, copyRefused, saveFailed],
             fn: ({ signal, emit, context }) => {
               const c = context.get();
               if (!c.current || c.temp === undefined) return;
@@ -810,6 +850,7 @@ export const addVideoMachine = machine("addVideo", {
                 (result) => {
                   if (signal.aborted) return;
                   if ("added" in result) emit(saved.create());
+                  else if ("copyRefused" in result) emit(copyRefused.create());
                   else emit(saveFailed.create({ reason: result.reason }));
                 },
                 () => {

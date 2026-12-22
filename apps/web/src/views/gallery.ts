@@ -1019,7 +1019,7 @@ export function photosAddRow(page: PhotosPage) {
       })}
     </div>
     ${album ? addProgress(page.batch, album) : null}
-    ${videoAddRows([NO_ALBUM_YET, ...addableAlbums(page.folders).map((folder) => folder.id)])}
+    ${videoAddRows([NO_ALBUM_YET, ...page.folders.map((folder) => folder.id)])}
   </div>`;
 }
 

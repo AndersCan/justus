@@ -3,6 +3,7 @@ import { html, render } from "lit-html";
 import { afterEach, beforeEach, describe, expect, it } from "vite-plus/test";
 import { useAddVideo } from "../add-video/current-add-video";
 import type { AddVideo } from "../add-video/create-add-video";
+import { copy } from "../copy/copy";
 import { addVideoMachine, type AddVideoPort } from "../machines/video/add-video-machine";
 import { videoAddRows } from "./video-add-rows";
 import { followVideoRows } from "./video-add-changes";
@@ -30,7 +31,7 @@ function start(port: Partial<AddVideoPort> = {}) {
     readAhead: () => Promise.resolve("nothingPicked"),
     place: () => {},
     drop: () => {},
-    dismissEnded: () => actor.send({ type: "DISMISS_PRESSED" }),
+    dismiss: (id) => actor.send({ type: "DISMISS_PRESSED", payload: { id } }),
   };
   useAddVideo(addVideo);
   followVideoRows(addVideo);
@@ -41,6 +42,16 @@ function start(port: Partial<AddVideoPort> = {}) {
 const rows = () => [...document.querySelectorAll("[data-video-row]")];
 const button = (selector: string) => document.querySelector<HTMLButtonElement>(selector);
 const settle = () => new Promise((resolve) => setTimeout(resolve, 40));
+
+function dismissButtons() {
+  return [...document.querySelectorAll<HTMLButtonElement>("[data-video-row] button")].filter(
+    ({ textContent }) => textContent.trim() === copy("gallery.dismiss"),
+  );
+}
+/** The text that tells a screen reader which video a button is for. */
+function namedBy(element: typeof document.activeElement | undefined) {
+  return document.getElementById(element?.getAttribute("aria-describedby") ?? "")?.textContent;
+}
 
 let host: HTMLElement;
 beforeEach(() => {
@@ -89,6 +100,46 @@ describe("videos being added", () => {
     await settle();
     expect(button(".ui-btn-primary")?.getAttribute("aria-label")).toContain("beach.mov");
     actor.send({ type: "ADD_RIGHT_LOST", payload: { folderId: "home" } });
+    await settle();
+    expect(button(".ui-btn-primary")).toBeNull();
+    expect(rows()[0]?.textContent).toContain(copy("video_add.add_right_lost"));
+  });
+
+  it("says so when the album refuses the finished video", async () => {
+    const actor = start({
+      shrink: () => Promise.resolve({ file: { path: "a.mp4", posterPath: "a.jpg" } }),
+      save: () => Promise.resolve({ reason: "addRightLost" }),
+    });
+    actor.send({ type: "VIDEOS_PICKED", payload: { videos: [beach] } });
+    await settle();
+    expect(rows()[0]?.textContent).toContain(copy("video_add.add_right_lost"));
+  });
+
+  it("dismisses a failed video from its own card, and the focus stays in the list", async () => {
+    const actor = start({ check: () => Promise.resolve({ reason: "soundLost" }) });
+    actor.send({ type: "VIDEOS_PICKED", payload: { videos: [beach, party] } });
+    await settle();
+    const [dismissBeach, ...others] = dismissButtons();
+    expect(others).toHaveLength(1);
+    expect(namedBy(dismissBeach)).toBe("beach.mov");
+    dismissBeach?.focus();
+    dismissBeach?.click();
+    await settle();
+    expect(rows()).toHaveLength(1);
+    expect(namedBy(document.activeElement)).toBe("party.mov");
+  });
+
+  it("dismisses all added videos at once, from the last of their cards", async () => {
+    const actor = start({
+      shrink: () => Promise.resolve({ file: { path: "a.mp4", posterPath: "a.jpg" } }),
+      save: () => Promise.resolve({ added: true }),
+    });
+    actor.send({ type: "VIDEOS_PICKED", payload: { videos: [beach, party] } });
+    await settle();
+    expect(rows()).toHaveLength(2);
+    const [dismiss, ...others] = dismissButtons();
+    expect(others).toHaveLength(0);
+    dismiss?.click();
     await settle();
     expect(rows()).toHaveLength(0);
   });

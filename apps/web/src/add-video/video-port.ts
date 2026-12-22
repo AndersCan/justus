@@ -24,7 +24,7 @@ import type {
 } from "../machines/video/add-video-machine";
 import { ENCODER_REASONS } from "./failure-reasons";
 import type { KillMarker } from "./kill-marker";
-import type { LandedSave, VideoHost } from "./video-host";
+import type { VideoHost } from "./video-host";
 import { offerSizes, planVideo, toShrinkArgs } from "./video-plan";
 
 /** How long a cleanup waits for a cancelled job to stop before the next video starts anyway. */
@@ -41,11 +41,17 @@ export interface AlbumEntry {
   folderId: string;
 }
 
+interface AlbumOptions {
+  folderId: string;
+}
+
 export interface VideoPortOptions {
   host: VideoHost;
   marker: KillMarker;
   /** Whether this file is already in the album, as far as this device knows. */
   isInAlbum(file: AlbumFile): boolean;
+  /** Whether the person can still add to this album. */
+  canAddTo(folderId: string): boolean;
   removeFromAlbum(entry: AlbumEntry): Promise<unknown>;
   wait(ms: number): Promise<void>;
   /** Takes no file name and no album name. */
@@ -64,10 +70,20 @@ export function createVideoPort(options: VideoPortOptions): VideoPort {
   const { host, marker } = options;
   const pickedById = new Map<string, PickedVideoItem>();
   const running = new Map<string, Promise<unknown>>();
+  /** Videos picked before the same file went into the same album, which the album's list may not show yet. */
+  const twinsOfAdded = new Set<string>();
 
   function findReadable(id: string): PickedVideo | undefined {
     const picked = pickedById.get(id);
     return picked && !isVideoEncoderFailure(picked) ? picked : undefined;
+  }
+
+  function noteTwins(added: PickedVideo, options: AlbumOptions) {
+    for (const [id, other] of pickedById) {
+      if (!isVideoEncoderFailure(other) && other.sha256 === added.sha256) {
+        twinsOfAdded.add(`${options.folderId}/${id}`);
+      }
+    }
   }
 
   return {
@@ -88,6 +104,10 @@ export function createVideoPort(options: VideoPortOptions): VideoPort {
     },
     async check(video) {
       marker.write(video);
+      // The album may have been lost while the video was read, before it had a place in the queue.
+      if (!options.canAddTo(video.folderId)) {
+        return { reason: "addRightLost" };
+      }
       const picked = pickedById.get(video.id);
       if (!picked) {
         return { reason: "cannotRead" };
@@ -96,7 +116,9 @@ export function createVideoPort(options: VideoPortOptions): VideoPort {
         options.log(`cannot read: ${picked.error} ${picked.detail}`);
         return { reason: ENCODER_REASONS[picked.error] };
       }
-      if (options.isInAlbum({ folderId: video.folderId, sha256: picked.sha256 })) {
+      const { folderId } = video;
+      const isTwin = twinsOfAdded.has(`${folderId}/${video.id}`);
+      if (isTwin || options.isInAlbum({ folderId, sha256: picked.sha256 })) {
         return { reason: "alreadyThere" };
       }
       const offer = offerSizes(picked);
@@ -111,7 +133,7 @@ export function createVideoPort(options: VideoPortOptions): VideoPort {
       if (!picked) {
         return Promise.resolve({ reason: "cannotRead" });
       }
-      const work = shrinkPicked(options, { ...request, picked, copy: "allowed" });
+      const work = shrinkPicked(options, { ...request, picked });
       running.set(picked.id, work);
       return work;
     },
@@ -122,7 +144,12 @@ export function createVideoPort(options: VideoPortOptions): VideoPort {
       }
       const work = savePicked(options, { ...request, picked });
       running.set(picked.id, work);
-      return work;
+      return work.then((result) => {
+        if ("added" in result) {
+          noteTwins(picked, request.video);
+        }
+        return result;
+      });
     },
     async cleanUp(request) {
       const stopped = Promise.resolve(running.get(request.video.id)).then(
@@ -158,8 +185,6 @@ async function canCopy(host: VideoHost, options: PickedQuality): Promise<boolean
 
 interface ShrinkPickedOptions extends ShrinkOptions {
   picked: PickedVideo;
-  /** A file is not copied a second time once the backend refused its copy. */
-  copy: "allowed" | "refused";
 }
 
 async function shrinkPicked(
@@ -281,32 +306,16 @@ interface SavePickedOptions extends SaveOptions {
   picked: PickedVideo;
 }
 
-/** On a phone only the backend reads the finished file. When it refuses a copy, the video is encoded once instead. */
-async function saveOrEncode(
-  options: VideoPortOptions,
-  request: SavePickedOptions,
-): Promise<LandedSave> {
-  const landed = await options.host.save(request);
-  const isRefusedCopy =
-    request.file.isCopy === true && "reason" in landed && landed.reason === "cannotShrink";
-  if (!isRefusedCopy || request.signal.aborted) {
-    return landed;
-  }
-  const encoded = await shrinkPicked(options, { ...request, copy: "refused", progress: () => {} });
-  if ("file" in encoded) {
-    return options.host.save({ ...request, file: encoded.file });
-  }
-  return "reason" in encoded ? encoded : { reason: "interrupted" };
-}
-
 /** An entry that landed after the save was given up is taken out of the album again. */
 async function savePicked(
   options: VideoPortOptions,
   request: SavePickedOptions,
 ): Promise<SaveResult> {
-  const landed = await saveOrEncode(options, request);
+  const landed = await options.host.save(request);
   if ("reason" in landed) {
-    return landed;
+    // On a phone only the backend reads the finished file, so its refusal is the first word on a copy.
+    const isRefusedCopy = request.file.isCopy === true && landed.reason === "cannotShrink";
+    return isRefusedCopy ? { copyRefused: true } : landed;
   }
   if (!request.signal.aborted) {
     return { added: true };

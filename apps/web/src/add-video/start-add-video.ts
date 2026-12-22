@@ -4,6 +4,7 @@ import { foldersActor } from "../machines/folders-machine";
 import { galleryActor } from "../machines/gallery-machine";
 import { wireAddVideoToFolders, wireAddVideoToGallery } from "../machines/video/wire-add-video";
 import { workletBase } from "../utils/peer";
+import { addTargets } from "../utils/photo-scope";
 import { browserVideoEncoder, clearVideoLeftovers, openVideoFile } from "../video-encoder";
 import { createBrowserHost } from "./browser-host";
 import { type AddVideo, createAddVideo } from "./create-add-video";
@@ -34,6 +35,8 @@ export function startAddVideo(options: StartOptions): AddVideo | undefined {
       const { photos } = galleryActor.snapshot().context;
       return photos.some((p) => p.folderId === file.folderId && p.sha256 === file.sha256);
     },
+    canAddTo: (folderId) =>
+      addTargets(foldersActor.snapshot().context.folders).some(({ id }) => id === folderId),
     removeFromAlbum,
     wait: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
     log,

@@ -287,6 +287,7 @@ test("one interruption restarts the video from checking", async () => {
     current: videoRef("a"),
     progress: 0,
     interruptions: 1,
+    copyRefused: false,
     temp: undefined,
     quality: "default",
     sizes: { default: 100 },
@@ -562,17 +563,18 @@ test("a marker found while busy leaves the current and the waiting video alone",
   expect(calls.check).toHaveLength(1);
 });
 
-test("dismissing clears the ended videos and the current one goes on", async () => {
+test("dismissing closes one failed video and the current one goes on", async () => {
   const { actor, outputs } = harness();
+  actor.send({ type: "MARKER_FOUND", payload: { video: videoRef("w") } });
   actor.send({ type: "MARKER_FOUND", payload: { video: videoRef("x") } });
   actor.send({ type: "VIDEOS_PICKED", payload: { videos: [videoRef("a")] } });
   await tick();
-  actor.send({ type: "DISMISS_PRESSED" });
+  actor.send({ type: "DISMISS_PRESSED", payload: { id: "x" } });
   await tick();
   expect(viewOf(actor, { outputs })).toMatchObject({
     state: "checking",
     current: videoRef("a"),
-    outcomes: [],
+    outcomes: [{ video: videoRef("w"), added: false, reason: "closedWhileAdding" }],
   });
 });
 

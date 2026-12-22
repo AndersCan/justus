@@ -53,6 +53,8 @@ export interface FakeOptions {
   sources?: Map<string, VideoFile>;
   /** Hashes the album holds already, as `folder/hash`. */
   held?: string[];
+  /** Albums that take no more videos. */
+  lost?: ReadonlySet<string>;
   /** Cleanups give up at once. */
   patience?: "none";
 }
@@ -107,6 +109,7 @@ export function fakeAddVideo(options: FakeOptions = {}) {
     host,
     marker,
     isInAlbum: (file) => options.held?.includes(`${file.folderId}/${file.sha256}`) === true,
+    canAddTo: (folderId) => options.lost?.has(folderId) !== true,
     removeFromAlbum(entry) {
       events.push(`remove ${entry.id} from ${entry.folderId}`);
       return Promise.resolve();

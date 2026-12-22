@@ -103,8 +103,8 @@ export function createAddVideo(options: VideoPortOptions) {
     retry: (id: string) => actor.send({ type: "RETRY_PRESSED", payload: { id } }),
     chooseQuality: (choice: QualityChoice) =>
       actor.send({ type: "QUALITY_PICKED", payload: choice }),
-    /** Closes the list of ended videos. An interrupted one can then no longer be tried again. */
-    dismissEnded: () => actor.send({ type: "DISMISS_PRESSED" }),
+    /** Closes an ended video. An interrupted one can then no longer be tried again. */
+    dismiss: (id: string) => actor.send({ type: "DISMISS_PRESSED", payload: { id } }),
   };
 }
 

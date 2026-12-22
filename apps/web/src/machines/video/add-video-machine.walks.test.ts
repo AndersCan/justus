@@ -165,6 +165,20 @@ test("No space left on this phone", async () => {
   });
 });
 
+test("The album refuses the video as picked, so it is made smaller after all", async () => {
+  const actor = make.create();
+  drive(actor, { type: "VIDEOS_PICKED", payload: { videos: [a] } });
+  drive(actor, { type: "CHECK_PASSED", payload: { sizes } });
+  drive(actor, { type: "SHRUNK", payload: { file: { ...aCopy, isCopy: true } } });
+  drive(actor, { type: "COPY_REFUSED" });
+  drive(actor, { type: "PROGRESSED", payload: { progress: 0.5 } });
+  drive(actor, { type: "SHRUNK", payload: { file: aCopy } });
+  drive(actor, { type: "SAVED" });
+  drive(actor, { type: "CLEANED_UP" });
+  await actor.settled();
+  expect(snap(actor)).toEqual({ state: "nothingToAdd", outcomes: [{ video: a, added: true }] });
+});
+
 test("Switched to High while it is made smaller", async () => {
   const actor = make.create();
   drive(actor, { type: "VIDEOS_PICKED", payload: { videos: [a] } });
