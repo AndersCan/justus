@@ -143,6 +143,12 @@ jobs:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
 
+      # A [user] line in a bump file needs an @justus/android bump in the same PR.
+      - name: bump files name android for user-visible changes
+        run: node scripts/check-user-bumps.ts "$BASE_SHA"
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+
       # A version PR's versions must be what `bumpy version` gives on the base
       # branch (docs/release-android.md, Part B). Compares the plan from a base
       # checkout with the PR's package.json files.
