@@ -65,8 +65,8 @@ jobs:
     secrets: inherit
 
   android-production:
-    # Only when both uploads succeeded (needs is all-success by default).
-    needs: [android, ios]
+    # Last: Play goes live fast, and Apple is the likelier of the two to refuse a submission.
+    needs: [android, ios, ios-production]
     if: ${{ inputs.production }}
     uses: ./.github/workflows/promote-android.yml
     with:
@@ -76,7 +76,7 @@ jobs:
     secrets: inherit
 
   ios-production:
-    # Submits to App Review; the build goes live only after Apple approves it.
+    # Only when both uploads succeeded. Submits to App Review; the build goes live once Apple approves it.
     needs: [preflight, android, ios]
     if: ${{ inputs.production }}
     uses: ./.github/workflows/submit-ios.yml

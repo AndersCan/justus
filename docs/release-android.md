@@ -26,8 +26,9 @@ The run does this, in order:
 
 - `preflight` checks the ref and the version.
 - `android` and `ios` upload to Play internal and TestFlight.
-- `android-production` and `ios-production` run only if both uploads succeeded.
-- `tag` creates `v<version>` on that commit.
+- `ios-production` submits to App Review, only if both uploads succeeded.
+- `android-production` promotes on Play, only once Apple has accepted the submission.
+- `tag` creates `v<version>` on that commit once both uploads succeeded.
 
 Do not push the tag by hand for this release. A tag you push yourself starts a
 second upload.
