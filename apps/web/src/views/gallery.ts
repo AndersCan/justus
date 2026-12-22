@@ -32,6 +32,7 @@ import { formatFullDate, formatRelative } from "../utils/time";
 import { videoLength } from "../utils/video-words";
 import { unreachableMember } from "../utils/reach-hint";
 import { backTo, currentPage, open, ownLink } from "../machines/router-machine";
+import { countItems, itemsText } from "../utils/items-text";
 import { photoWait, type PhotoWait } from "../utils/photo-wait";
 import { dotMembers, showsAdderDots, tileAdder, type TileAdder } from "../utils/adder-dot";
 import { memberColor } from "../utils/palette";
@@ -559,7 +560,7 @@ export function scopePhotos(
               ${sortControl(view.sort)}
               ${photoTimeline(photos, view.sort, view.density, members, view.scope.kind)}
               <footer class="pt-6 text-center text-xs text-muted">
-                ${t("gallery.photo", { count: photos.length })}
+                ${itemsText(countItems(photos))}
               </footer>
             `
       }
@@ -1049,15 +1050,15 @@ export function photoWaitLine(w: PhotoWait) {
       ? null
       : waitsFor.phones.length === 1
         ? t("gallery.photos_wait_for_one", {
-            count: waitsFor.count,
+            items: itemsText(waitsFor.count),
             name: waitsFor.phones[0]!.name,
           })
         : t("gallery.photos_wait_for_many", {
-            count: waitsFor.count,
+            items: itemsText(waitsFor.count),
             phones: waitsFor.phones.length,
           });
   return html`<p class="text-sm text-muted" data-photo-wait>
-    ${coming === undefined ? null : t("gallery.photos_coming", { count: coming })}${
+    ${coming === undefined ? null : t("gallery.photos_coming", { items: itemsText(coming) })}${
       coming !== undefined && waits !== null ? html`<span aria-hidden="true"> · </span>` : null
     }${waits}
   </p>`;
@@ -1207,13 +1208,14 @@ function newPhotosLine(input: NewPhotosInput) {
   );
   const from = newPhotosFrom(fresh);
   if (from === null) return undefined;
+  const newItems = itemsText(countItems(fresh));
   const [first, ...next] = from.named;
   return html`<p class="text-sm text-fg break-words" data-new-photos-line>
     ${
       first === undefined
-        ? t("gallery.new_photos_count", { count: from.count })
+        ? t("gallery.new_photos_count", { items: newItems })
         : from.more === undefined && next.length === 0
-          ? t("gallery.new_photos_from_one", { count: first.count, name: first.name })
+          ? t("gallery.new_photos_from_one", { items: newItems, name: first.name })
           : html`${t("gallery.new_from_first", { count: first.count, name: first.name })}${next.map(
               (n) => t("gallery.new_from_next", { count: n.count, name: n.name }),
             )}${from.more === undefined ? null : t("gallery.new_from_more", { count: from.more })}`
@@ -1363,13 +1365,14 @@ export function galleryView(scope: PhotoScope) {
 }
 
 function albumCard(card: AlbumCard, waiting: number, fresh: number) {
-  const { folder, cover, count } = card;
+  const { folder, cover } = card;
+  const albumItems = itemsText(card.count);
   return html`<li>
     <a
       class="ui-focus group block rounded-2xl"
       href="/albums/${folder.id}"
       data-album-card=${folder.id}
-      aria-label=${copy("gallery.photo_2", { name: folder.name, count })}
+      aria-label=${copy("gallery.photo_2", { name: folder.name, items: albumItems })}
     >
       <div class="relative aspect-square overflow-hidden rounded-2xl bg-subtle ring-1 ring-line">
         ${
@@ -1403,7 +1406,7 @@ function albumCard(card: AlbumCard, waiting: number, fresh: number) {
       </div>
       <p class="mt-2 truncate text-sm font-medium text-fg">${folder.name}</p>
       <p class="truncate text-xs text-muted">
-        ${t("gallery.photo", { count })}
+        ${albumItems}
         ${
           folder.pending
             ? html` ·

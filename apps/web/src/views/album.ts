@@ -41,6 +41,7 @@ import {
   memberPhotosLine,
   type MemberHolding,
 } from "../utils/holders";
+import { type ItemCount, countItems, itemsText } from "../utils/items-text";
 import { photosInScope } from "../utils/photo-scope";
 import { formatRelative, linkEndText, linkMadeAtText, linkMadeText } from "../utils/time";
 import { linkKindOf } from "../machines/sharing/invite-link-machine";
@@ -76,7 +77,7 @@ export function leaveDetail(input: {
   if (mine === undefined) return copy("album.it_disappears_from_this_phone", { adminName });
   if (mine.length === 0) return copy("album.leave_no_photos_added") + comeBack;
   const k = mine.length;
-  const count = photoCount(k);
+  const count = itemsText(countItems(mine));
   const base =
     copy("album.leave_takes_your_photos", { count }) +
     copy("album.leave_photos_removed_everywhere", { count });
@@ -98,27 +99,25 @@ export function leaveDetail(input: {
           k,
         });
   const only =
-    holders.sole === 0
+    holders.sole.length === 0
       ? ""
       : copy("album.leave_only_on_your_phone", {
-          count: photoCount(holders.sole),
-          n: holders.sole,
+          count: itemsText(countItems(holders.sole)),
+          n: holders.sole.length,
         });
   return base + nowSays + laterSays + only + comeBack;
 }
 
-const photoCount = (n: number) => (n === 1 ? copy("album.1_photo") : copy("album.photos", { n }));
-
 /** The delete sheet: with others it names who loses the album now and who when their phone connects; alone it is just this phone. "Now" only for an open connection, so a phone closed seconds ago is never "now". */
 interface DeleteSheetOptions {
   name: string;
-  photos: number;
+  items: ItemCount;
   others: readonly Pick<Person, "name" | "connectionOpen">[];
 }
 
 export function deleteSheet(options: DeleteSheetOptions) {
-  const { name, photos, others } = options;
-  const count = photoCount(photos);
+  const { name, items, others } = options;
+  const count = itemsText(items);
   if (others.length === 0) {
     return {
       title: copy("album.delete", { name }),
@@ -281,7 +280,12 @@ async function chooseAlbumAction(value: string, status: Status, people: readonly
   }
   if (value === "delete") {
     const others = people.filter((p) => !p.you);
-    const sheet = deleteSheet({ name, photos: status.photos, others });
+    const gallery = galleryViewModel(galleryActor.snapshot(), null);
+    // The status knows one total, so until the list is here a video counts as a photo.
+    const shared = gallery.settled
+      ? countItems(photosInScope(gallery.photos, { kind: "album", id }))
+      : { photos: status.photos, videos: 0 };
+    const sheet = deleteSheet({ name, items: shared, others });
     const ok = await confirmAction({
       ...sheet,
       confirmLabel: copy("album.delete_album"),
@@ -531,20 +535,20 @@ export function removeDetail(options: RemoveDetailOptions): string {
   const name = oneLine(person.name);
   const own = photos?.filter((p) => p.member?.key === person.key) ?? [];
   const keeps = photos === undefined ? undefined : memberKeeps(photos, person.key);
-  const kept = keeps?.kind === "known" ? keeps.yours + keeps.others + own.length : undefined;
+  const kept = keeps?.kind === "known" ? [...keeps.photos, ...own] : undefined;
   const line1 =
     kept === undefined
       ? copy("album.remove_phone_keeps_unknown", { name })
-      : kept === 0
+      : kept.length === 0
         ? copy("album.remove_phone_keeps_none", { name })
-        : copy("album.remove_phone_keeps", { name, count: photoCount(kept) });
+        : copy("album.remove_phone_keeps", { name, count: itemsText(countItems(kept)) });
   const line2 =
     photos === undefined
       ? copy("album.remove_added_leave_now_unknown", { name })
       : own.length === 0
         ? ""
         : copy("album.remove_added_leave_now", {
-            count: photoCount(own.length),
+            count: itemsText(countItems(own)),
             name,
             a: own.length,
           });

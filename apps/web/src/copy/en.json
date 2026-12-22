@@ -749,28 +749,28 @@
     "screen": ""
   },
   "link_kind.10_minute": {
-    "text": "10\u2011minute",
+    "text": "10‑minute",
     "status": "draft",
     "where": "Album › Invite & members › request card, the kind of link",
     "who": "The Admin, on a request that came through one of the album's links",
     "screen": ""
   },
   "link_kind.1_hour": {
-    "text": "1\u2011hour",
+    "text": "1‑hour",
     "status": "draft",
     "where": "Album › Invite & members › request card, the kind of link",
     "who": "The Admin, on a request that came through one of the album's links",
     "screen": ""
   },
   "link_kind.1_day": {
-    "text": "1\u2011day",
+    "text": "1‑day",
     "status": "draft",
     "where": "Album › Invite & members › request card, the kind of link",
     "who": "The Admin, on a request that came through one of the album's links",
     "screen": ""
   },
   "link_kind.7_day": {
-    "text": "7\u2011day",
+    "text": "7‑day",
     "status": "draft",
     "where": "Album › Invite & members › request card, the kind of link",
     "who": "The Admin, on a request that came through one of the album's links",
@@ -995,20 +995,6 @@
   },
   "album.it_disappears_from_this_phone_2": {
     "text": "It disappears from this phone. To come back you need a new invite from {adminName}.",
-    "status": "draft",
-    "where": "Album › Invite & members › text",
-    "who": "Album members, whenever they open an album's people",
-    "screen": ""
-  },
-  "album.1_photo": {
-    "text": "1 photo",
-    "status": "draft",
-    "where": "Album › Invite & members › text",
-    "who": "Album members, whenever they open an album's people",
-    "screen": ""
-  },
-  "album.photos": {
-    "text": "{n} photos",
     "status": "draft",
     "where": "Album › Invite & members › text",
     "who": "Album members, whenever they open an album's people",
@@ -2834,22 +2820,15 @@
     "who": "Everyone, on the Photos tab and inside an album",
     "screen": ""
   },
-  "gallery.photo": {
-    "text": "{count} photo{count?:s}",
-    "status": "draft",
-    "where": "Photos › text",
-    "who": "Everyone, on the Photos tab and inside an album",
-    "screen": "start-album"
-  },
   "gallery.new_photos_from_one": {
-    "text": "{count} new {count?photo:photos} from {name}",
+    "text": "New from {name}: {items}",
     "status": "draft",
     "where": "Album › Photos › text",
     "who": "Everyone in an album, above the photos",
     "screen": ""
   },
   "gallery.new_photos_count": {
-    "text": "{count} new {count?photo:photos}",
+    "text": "New: {items}",
     "status": "draft",
     "where": "Album › Photos › text",
     "who": "Everyone in an album, above the photos",
@@ -2877,14 +2856,14 @@
     "screen": ""
   },
   "gallery.photos_wait_for_one": {
-    "text": "{count} {count?photo waits:photos wait} for {name}'s phone",
+    "text": "{items} not on {name}'s phone yet",
     "status": "draft",
     "where": "Album › Photos › text",
     "who": "Everyone in an album, under who is connected",
     "screen": ""
   },
   "gallery.photos_wait_for_many": {
-    "text": "{count} {count?photo waits:photos wait} for {phones} phones",
+    "text": "{items} not yet on {phones} people's phones",
     "status": "draft",
     "where": "Album › Photos › text",
     "who": "Everyone in an album, under who is connected",
@@ -2898,7 +2877,7 @@
     "screen": ""
   },
   "gallery.photos_coming": {
-    "text": "{count} {count?photo:photos} coming",
+    "text": "{items} coming",
     "status": "draft",
     "where": "Album › Photos › text",
     "who": "Everyone in an album, under who is connected",
@@ -3318,7 +3297,7 @@
     "screen": "album-photos"
   },
   "gallery.photo_2": {
-    "text": "{name}, {count} photo{count?:s}",
+    "text": "{name}, {items}",
     "status": "draft",
     "where": "Photos › screen reader label",
     "who": "Everyone, on the Photos tab and inside an album",
@@ -5481,21 +5460,21 @@
     "screen": ""
   },
   "deleted_note.deleted_several": {
-    "text": "{name} deleted {n} photos from {album}.",
+    "text": "{name} deleted {items} from {album}.",
     "status": "draft",
     "where": "Toast › a photo was deleted",
     "who": "People in a shared album, when someone else deletes a photo",
     "screen": ""
   },
   "deleted_note.were_deleted_several": {
-    "text": "{n} photos were deleted from {album}.",
+    "text": "{items} deleted from {album}.",
     "status": "draft",
     "where": "Toast › a photo was deleted",
     "who": "People in a shared album, when someone else deletes a photo",
     "screen": ""
   },
   "deleted_note.were_deleted_albums": {
-    "text": "{n} photos were deleted.",
+    "text": "{items} deleted.",
     "status": "draft",
     "where": "Toast › a photo was deleted",
     "who": "People in a shared album, when someone else deletes a photo",
@@ -5520,6 +5499,27 @@
     "status": "draft",
     "where": "Toast › a photo was deleted",
     "who": "People in a shared album, when someone else deletes a photo",
+    "screen": ""
+  },
+  "deleted_note.deleted_one_yours_video": {
+    "text": "{name} deleted your video “{video}” from {album}.",
+    "status": "draft",
+    "where": "Toast › a video was deleted",
+    "who": "People in a shared album, when someone else deletes a video",
+    "screen": ""
+  },
+  "deleted_note.was_deleted_one_video": {
+    "text": "{adder}'s video “{video}” was deleted from {album}.",
+    "status": "draft",
+    "where": "Toast › a video was deleted",
+    "who": "People in a shared album, when someone else deletes a video",
+    "screen": ""
+  },
+  "deleted_note.was_deleted_one_yours_video": {
+    "text": "Your video “{video}” was deleted from {album}.",
+    "status": "draft",
+    "where": "Toast › a video was deleted",
+    "who": "People in a shared album, when someone else deletes a video",
     "screen": ""
   },
   "album.accept_all_sheet_title": {
@@ -6311,6 +6311,27 @@
     "status": "draft",
     "where": "Photos › text",
     "who": "Everyone who can add to the album",
+    "screen": ""
+  },
+  "count.photos": {
+    "text": "{photos} photo{photos?:s}",
+    "status": "draft",
+    "where": "Count of photos, wherever one is shown",
+    "who": "Everyone, on the Photos tab and inside an album",
+    "screen": ""
+  },
+  "count.videos": {
+    "text": "{videos} video{videos?:s}",
+    "status": "draft",
+    "where": "Count of videos, wherever one is shown",
+    "who": "Everyone, on the Photos tab and inside an album",
+    "screen": ""
+  },
+  "count.photos_and_videos": {
+    "text": "{photos} photo{photos?:s} and {videos} video{videos?:s}",
+    "status": "draft",
+    "where": "Count of photos and videos, wherever one is shown",
+    "who": "Everyone, on the Photos tab and inside an album",
     "screen": ""
   }
 }

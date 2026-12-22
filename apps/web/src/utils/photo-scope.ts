@@ -2,6 +2,7 @@ import type { FolderSummary, Photo } from "@justus/core";
 import { formatMonthGroup, sameMonth } from "./time";
 
 import { copy } from "../copy/copy";
+import { type ItemCount, countItems } from "./items-text";
 /** Which slice of the cross-album photo list the Photos page is showing. */
 export type PhotoScope = { kind: "all" } | { kind: "mine" } | { kind: "album"; id: string };
 
@@ -77,13 +78,13 @@ export function takenMonthOf(photos: Photo[]): TakenMonth | undefined {
   return best;
 }
 
-export type AlbumCard = { folder: FolderSummary; cover: Photo | null; count: number };
+export type AlbumCard = { folder: FolderSummary; cover: Photo | null; count: ItemCount };
 
-/** One card per album: its newest photo as the cover, and its photo count. */
+/** One card per album: its newest photo as the cover, and how many photos and videos it has. */
 export function albumCards(folders: FolderSummary[], photos: Photo[]): AlbumCard[] {
   return folders.map((folder) => {
     const own = photos.filter((p) => p.folderId === folder.id);
-    return { folder, cover: own[0] ?? null, count: own.length };
+    return { folder, cover: own[0] ?? null, count: countItems(own) };
   });
 }
 

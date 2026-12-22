@@ -2230,7 +2230,16 @@ describe("leave and delete copy", () => {
     ],
     [1, [], "Delete “Trip”?", `${tail} 1 photo are removed from this phone. This can't be undone.`],
   ])("alone, %i photos", (photos, others, title, detail) => {
-    expect(deleteSheet({ name: "Trip", photos, others })).toEqual({ title, detail });
+    expect(deleteSheet({ name: "Trip", items: { photos, videos: 0 }, others })).toEqual({
+      title,
+      detail,
+    });
+  });
+
+  test("with videos in it, the delete sheet counts them apart", () => {
+    const others = [{ name: "Ben", connectionOpen: true }];
+    const { detail } = deleteSheet({ name: "Trip", items: { photos: 3, videos: 2 }, others });
+    expect(detail).toContain("The album and its 3 photos and 2 videos, including");
   });
 
   const head = (photos: number) =>
@@ -2268,8 +2277,8 @@ describe("leave and delete copy", () => {
       ],
       " Ann, Bo, Cy and Di lose it now. Ed and Flo lose it the next time their phones connect.",
     ],
-  ])("with others, %i photos, %j", (photos, others, lose) => {
-    expect(deleteSheet({ name: "Trip", photos, others })).toEqual({
+  ])("with others, %i items: { photos, videos: 0 }, %j", (photos, others, lose) => {
+    expect(deleteSheet({ name: "Trip", items: { photos, videos: 0 }, others })).toEqual({
       title: "Delete “Trip” for everyone?",
       detail: head(photos) + lose + rest,
     });
