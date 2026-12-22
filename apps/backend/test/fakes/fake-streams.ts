@@ -1,5 +1,5 @@
 import { Readable } from "node:stream";
-import type { ByteRange, DriveWriter, RangeRead } from "../../src/ports/drive-store";
+import type { ByteRange, DriveWriter, RangeRead } from "../../src/ports/drive-store.ts";
 
 /** The size of a block on a real drive, and so of the pieces a read hands out. */
 const PIECE_BYTES = 65_536;

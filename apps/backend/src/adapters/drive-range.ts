@@ -128,9 +128,9 @@ export async function hasFile(raw: any, path: string): Promise<boolean> {
 export async function fetchFile(
   raw: any,
   path: string,
-  options: { timeoutMs: number; entryMs: number },
+  options: { timeoutMs: number; entryMs?: number },
 ): Promise<DownloadResult> {
-  const found = await findBlob(raw, path, options.entryMs);
+  const found = await findBlob(raw, path, options.entryMs ?? options.timeoutMs);
   if (found.kind === "missing") return "missing";
   if (found.kind === "timedOut") return "timedOut";
   const blob = found.blob;

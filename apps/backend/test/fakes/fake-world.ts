@@ -17,8 +17,8 @@ import type {
   OpenResult,
 } from "../../src/ports/drive-store.ts";
 import type { PeerEvent, PeerNetwork } from "../../src/ports/peer-network.ts";
-import { copyFile } from "../../src/drive-copy";
-import { openFakeWriter, readFakeRange } from "./fake-streams";
+import { copyFile } from "../../src/drive-copy.ts";
+import { openFakeWriter, readFakeRange } from "./fake-streams.ts";
 import type { DriveNode, DriveWorld } from "../contracts/drive-store.contract.ts";
 import type { PeerNode, PeerWorld } from "../contracts/peer-network.contract.ts";
 import { PEER_PROTOCOL } from "../../src/versions.ts";
