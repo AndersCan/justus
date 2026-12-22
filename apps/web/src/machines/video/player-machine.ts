@@ -17,11 +17,12 @@ export type VideoPlayerContext = {
   reason: CannotPlayReason | undefined;
 };
 
-/** The facts the viewer starts with: this phone holds the whole video, a holder is connected, and this phone can decode the codec. */
+/** The facts the viewer starts with: this phone holds the whole video, a holder is connected, this build knows the codec, and this phone can decode it. */
 export type VideoPlayerInput = {
   held: boolean;
   holderConnected: boolean;
   codecKnown: boolean;
+  canDecode: boolean;
 };
 
 /** The person pressed play. */
@@ -62,23 +63,36 @@ const nobodyHasIt = state("nobodyHasIt")();
 /** The video cannot play here; the reason says whether the app must be updated or the phone cannot decode it. */
 const cannotPlay = state("cannotPlay")();
 
-/** The starting values: nothing played yet, and a codec this phone cannot read is the update-the-app case. */
+/** Why the video cannot play from the start, if it cannot: an unknown codec needs an app update and wins over a phone that cannot decode. */
+function startingReason(input: VideoPlayerInput): CannotPlayReason | undefined {
+  if (!input.codecKnown) return "updateApp";
+  if (!input.canDecode) return "cannotDecode";
+  return undefined;
+}
+
+/** The starting values: nothing played yet, and the reason the video cannot play, if any. */
 function startingContext(input: VideoPlayerInput): VideoPlayerContext {
   return {
     position: 0,
     held: input.held,
     holderConnected: input.holderConnected,
-    reason: input.codecKnown ? undefined : "updateApp",
+    reason: startingReason(input),
   };
 }
 
 /** One open video in the viewer, drawn before any screen: no fetching, no DOM. */
 export const videoPlayerMachine = machine("videoPlayer", {
-  create: (given: { held?: boolean; holderConnected?: boolean; codecKnown?: boolean }) => {
+  create: (given: {
+    held?: boolean;
+    holderConnected?: boolean;
+    codecKnown?: boolean;
+    canDecode?: boolean;
+  }) => {
     const input: VideoPlayerInput = {
       held: false,
       holderConnected: false,
       codecKnown: true,
+      canDecode: true,
       ...given,
     };
     return Actor({
@@ -98,7 +112,7 @@ export const videoPlayerMachine = machine("videoPlayer", {
       internal: [],
       outputs: [],
       states: [poster, fetchingVideo, playing, paused, holderDropped, nobodyHasIt, cannotPlay],
-      initial: input.codecKnown ? poster : cannotPlay,
+      initial: startingReason(input) === undefined ? poster : cannotPlay,
       context: startingContext(input),
       setup: (m) => {
         for (const at of [

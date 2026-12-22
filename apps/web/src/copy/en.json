@@ -2771,6 +2771,20 @@
     "who": "Everyone, inside an album",
     "screen": ""
   },
+  "gallery.view_video": {
+    "text": "View video {name}, {length}, added by {adder}, {date}",
+    "status": "draft",
+    "where": "Photos › screen reader label",
+    "who": "Everyone, on the Photos tab and inside an album",
+    "screen": "gallery"
+  },
+  "gallery.view_my_video": {
+    "text": "View video {name}, {length}, {date}",
+    "status": "draft",
+    "where": "Photos › screen reader label",
+    "who": "Everyone, on the Photos tab and inside an album",
+    "screen": "gallery"
+  },
   "gallery.sort_by": {
     "text": "Sort by",
     "status": "draft",
@@ -4191,6 +4205,62 @@
     "where": "Invite & join › text",
     "who": "Admins sending invites; people joining by a link",
     "screen": ""
+  },
+  "lightbox.video_name": {
+    "text": "Video, {length}, added by {adder}, {date}",
+    "status": "draft",
+    "where": "Photo viewer › video label",
+    "who": "Everyone who opens a video",
+    "screen": "lightbox"
+  },
+  "lightbox.play_video": {
+    "text": "Play video, {length}, {size}",
+    "status": "draft",
+    "where": "Photo viewer › play button label",
+    "who": "Everyone who opens a video",
+    "screen": "lightbox"
+  },
+  "lightbox.video_loading": {
+    "text": "Loading video",
+    "status": "draft",
+    "where": "Photo viewer › text",
+    "who": "Everyone who opens a video",
+    "screen": "lightbox"
+  },
+  "lightbox.video_waiting": {
+    "text": "Waiting for a phone that has this video",
+    "status": "draft",
+    "where": "Photo viewer › message",
+    "who": "Everyone who opens a video while no connected phone has it",
+    "screen": "lightbox"
+  },
+  "lightbox.video_nobody": {
+    "text": "No phone that has this video is connected",
+    "status": "draft",
+    "where": "Photo viewer › message",
+    "who": "Everyone who opens a video when no phone that has it is connected",
+    "screen": "lightbox"
+  },
+  "lightbox.video_update": {
+    "text": "Update Justus to play this video",
+    "status": "draft",
+    "where": "Photo viewer › message",
+    "who": "Everyone who opens a video on an older Justus",
+    "screen": "lightbox"
+  },
+  "lightbox.video_cannot_play": {
+    "text": "This device can't play this video",
+    "status": "draft",
+    "where": "Photo viewer › message",
+    "who": "Everyone who opens a video this device cannot decode",
+    "screen": "lightbox"
+  },
+  "lightbox.video_linux": {
+    "text": "To play videos, install the GStreamer H.264 and AAC packages on this computer",
+    "status": "draft",
+    "where": "Photo viewer › message",
+    "who": "Linux users who open a video without the codecs",
+    "screen": "lightbox"
   },
   "lightbox.deleted": {
     "text": "Deleted “{name}”.",

@@ -281,3 +281,40 @@ describe("lightbox machine: photo alone", () => {
     expect(path(a)).toBe("noPhotoOpen");
   });
 });
+
+describe("lightbox machine: key use", () => {
+  const key = (a: ReturnType<typeof make>) => a.send(lightboxEvents.keyUsed.create());
+  const path = (a: ReturnType<typeof make>) => a.snapshot().path[0];
+  const ps = [photo("a"), photo("b")];
+
+  test("a key press while the controls are hidden brings them back", () => {
+    const a = make();
+    open(a, ps[0], ps);
+    a.send(lightboxEvents.photoTapped.create());
+    expect(path(a)).toBe("showingPhotoAlone");
+    key(a);
+    expect(path(a)).toBe("showingPhoto");
+    expect(id(a)).toBe("a");
+  });
+
+  test("a key press with the controls shown does nothing", () => {
+    const a = make();
+    open(a, ps[0], ps);
+    key(a);
+    expect(path(a)).toBe("showingPhoto");
+  });
+
+  test("a key press with no photo open does nothing", () => {
+    const a = make();
+    key(a);
+    expect(path(a)).toBe("noPhotoOpen");
+  });
+
+  test("a key press while the sheet is open does nothing", () => {
+    const a = make();
+    open(a, ps[0], ps);
+    a.send(lightboxEvents.holdersOpened.create());
+    key(a);
+    expect(path(a)).toBe("showingWhoHasThisPhoto");
+  });
+});

@@ -54,6 +54,35 @@ describe("photo contract", () => {
     expect(checkPhotoResult("photos.list", holders("x"))).toContain("holders.quiet[0].lastSeenAt");
   });
 
+  it("keeps a photo without a video as it was, and checks a video record when there is one", () => {
+    const photo = {
+      id: "a",
+      url: "u",
+      name: "n",
+      mime: "m",
+      size: 1,
+      addedAt: 0,
+      member: { key: "k", name: "N" },
+    };
+    const video = {
+      codec: "h264",
+      durationMs: 42_000,
+      width: 1920,
+      height: 1080,
+      quality: "default",
+    };
+    expect(checkPhotoResult("photos.list", { photos: [photo] })).toBeNull();
+    expect(checkPhotoResult("photos.list", { photos: [{ ...photo, video }] })).toBeNull();
+    expect(checkPhotoResult("photos.list", { photos: [{ ...photo, video: "h264" }] })).toContain(
+      "photos[0].video: expected a video record",
+    );
+    expect(
+      checkPhotoResult("photos.list", {
+        photos: [{ ...photo, video: { ...video, durationMs: 0 } }],
+      }),
+    ).toContain("video");
+  });
+
   it("checks the presence on a waiting entry", () => {
     const photo = {
       id: "a",
