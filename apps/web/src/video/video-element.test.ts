@@ -1,0 +1,217 @@
+// @vitest-environment happy-dom
+import { afterEach, describe, expect, test, vi } from "vite-plus/test";
+import { videoPlayerEvents, videoPlayerMachine } from "../machines/video/player-machine";
+import { fakeVideo } from "./fake-video";
+import { type AttachedVideo, attachVideo, type FetchPart } from "./video-element";
+
+const URL_OF_VIDEO = "http://phone.test/video";
+
+const opened: AttachedVideo[] = [];
+
+function respond(status: number): Promise<Response> {
+  return Promise.resolve(new Response(undefined, { status }));
+}
+
+/** A video joined to a player whose holder is connected. */
+function attach(answer: FetchPart = () => respond(206)) {
+  const video = fakeVideo(document);
+  const asked: RequestInit[] = [];
+  const actor = videoPlayerMachine.create({ holderConnected: true });
+  const attached = attachVideo({
+    video: video.element,
+    actor,
+    url: URL_OF_VIDEO,
+    fetchPart: (url, init) => {
+      asked.push(init);
+      return answer(url, init);
+    },
+  });
+  opened.push(attached);
+  return { video, asked, actor, attached, state: () => actor.snapshot().path[0] };
+}
+
+/** The same, playing at this many seconds. */
+function attachPlayingAt(seconds: number, fetchPart?: FetchPart) {
+  const player = attach(fetchPart);
+  player.attached.play();
+  player.video.emit("playing");
+  player.video.element.currentTime = seconds;
+  player.video.emit("timeupdate");
+  return player;
+}
+
+afterEach(() => {
+  for (const attached of opened.splice(0)) {
+    attached.detach();
+  }
+});
+
+describe("a video element joined to the player", () => {
+  test("has no source and asks for nothing before play", () => {
+    const { video, asked } = attach();
+    expect(video.element.hasAttribute("src")).toBe(false);
+    expect({ calls: video.calls, asked }).toEqual({ calls: [], asked: [] });
+  });
+
+  test("loads and plays inside the press", () => {
+    const { video, attached } = attach();
+    attached.play();
+    expect(video.calls).toEqual([`src ${URL_OF_VIDEO}`, "play"]);
+  });
+
+  test("goes back to paused when the browser refuses to play without a press", async () => {
+    const { video, attached, state } = attach();
+    video.refusePlayWith("NotAllowedError");
+    attached.play();
+    await vi.waitFor(() => expect(state()).toBe("paused"));
+  });
+
+  test("goes on loading when a newer load cuts the first play off", async () => {
+    const { video, attached, state } = attach();
+    video.refusePlayWith("AbortError");
+    attached.play();
+    await Promise.resolve();
+    expect(state()).toBe("fetchingVideo");
+  });
+
+  test("pauses and plays again without loading again", () => {
+    const { video, attached, actor } = attachPlayingAt(5);
+    actor.send(videoPlayerEvents.playerHidden.create());
+    attached.play();
+    expect(video.calls).toEqual([`src ${URL_OF_VIDEO}`, "play", "pause", "play"]);
+  });
+
+  test("follows the device's own pause and play", () => {
+    const { video, state } = attachPlayingAt(5);
+    video.element.pause();
+    video.emit("pause");
+    expect(state()).toBe("paused");
+    void video.element.play();
+    video.emit("play");
+    video.emit("playing");
+    expect(state()).toBe("playing");
+  });
+
+  test("ignores a pause that is reported late, when it already plays again", () => {
+    const { video, state } = attachPlayingAt(5);
+    video.emit("pause");
+    expect(state()).toBe("playing");
+  });
+
+  test("shows it is fetching when it runs out of video", () => {
+    const { video, state } = attachPlayingAt(5);
+    video.emit("waiting");
+    expect(state()).toBe("fetchingVideo");
+  });
+
+  test("goes on at the same place after a failed fetch, and never reports the reset to 0", () => {
+    const { video, actor, state } = attachPlayingAt(42);
+    video.fail(2);
+    expect(state()).toBe("holderDropped");
+    video.element.currentTime = 0;
+    actor.send(videoPlayerEvents.holdersChanged.create({ connected: true }));
+    video.emit("timeupdate");
+    expect(actor.snapshot().context.position).toBe(42);
+    video.emit("loadedmetadata");
+    expect({ at: video.element.currentTime, calls: video.calls.slice(-2) }).toEqual({
+      at: 42,
+      calls: [`src ${URL_OF_VIDEO}`, "play"],
+    });
+  });
+
+  test("starts from the poster again after its end", () => {
+    const { video, actor, state } = attachPlayingAt(42);
+    video.emit("ended");
+    expect({ state: state(), position: actor.snapshot().context.position }).toEqual({
+      state: "poster",
+      position: 0,
+    });
+  });
+
+  test("leaves full screen at its end", () => {
+    const { video } = attachPlayingAt(42);
+    let exits = 0;
+    Object.defineProperty(document, "fullscreenElement", {
+      configurable: true,
+      value: video.element,
+    });
+    Object.defineProperty(document, "exitFullscreen", {
+      configurable: true,
+      value: () => {
+        exits += 1;
+      },
+    });
+    video.emit("ended");
+    Reflect.deleteProperty(document, "fullscreenElement");
+    Reflect.deleteProperty(document, "exitFullscreen");
+    expect(exits).toBe(1);
+  });
+
+  test("pauses when the page is left", () => {
+    const { state, video } = attachPlayingAt(5);
+    window.dispatchEvent(new Event("pagehide"));
+    expect(state()).toBe("paused");
+    expect(video.element.paused).toBe(true);
+  });
+});
+
+describe("a video that gives an error", () => {
+  test("cannot play when decoding fails", () => {
+    const { video, state } = attachPlayingAt(5);
+    video.fail(3);
+    expect(state()).toBe("cannotPlay");
+  });
+
+  test("cannot play when the source is refused although it is sent", async () => {
+    const { video, attached, asked, state } = attach();
+    attached.play();
+    video.fail(4);
+    await vi.waitFor(() => expect(state()).toBe("cannotPlay"));
+    expect(asked[0].headers).toEqual({ Range: "bytes=0-0" });
+  });
+
+  test("waits when the source is refused because no phone sends it", async () => {
+    const { video, attached, state } = attach(() => respond(503));
+    attached.play();
+    video.fail(4);
+    await vi.waitFor(() => expect(state()).toBe("holderDropped"));
+  });
+
+  test("waits when even one byte cannot be asked for", async () => {
+    const { video, attached, state } = attach(() => Promise.reject(new TypeError("offline")));
+    attached.play();
+    video.fail(4);
+    await vi.waitFor(() => expect(state()).toBe("holderDropped"));
+  });
+
+  test("ignores an answer that comes after the viewer closed", async () => {
+    let sendAnswer = (_answer: Response): void => {};
+    const answer = new Promise<Response>((resolve) => {
+      sendAnswer = resolve;
+    });
+    const { video, attached, state } = attach(() => answer);
+    attached.play();
+    video.fail(4);
+    attached.detach();
+    sendAnswer(new Response(undefined, { status: 206 }));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(state()).toBe("fetchingVideo");
+  });
+});
+
+describe("closing the viewer", () => {
+  test("stops the video and drops its source, once", () => {
+    const { video, attached } = attachPlayingAt(5);
+    attached.detach();
+    attached.detach();
+    expect(video.calls.slice(2)).toEqual(["pause", "load"]);
+    expect(video.element.hasAttribute("src")).toBe(false);
+  });
+
+  test("tells the player nothing more", () => {
+    const { video, attached, state } = attachPlayingAt(5);
+    attached.detach();
+    video.emit("ended");
+    expect(state()).toBe("playing");
+  });
+});
