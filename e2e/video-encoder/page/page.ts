@@ -50,6 +50,8 @@ async function startAdding(): Promise<AddVideo> {
     openFile: web.openVideoFile,
     fetch: (url, init) => fetch(url, init),
     baseUrl: () => "",
+    cancelAddVideo: () => Promise.resolve(),
+    createId: () => crypto.randomUUID(),
   });
   const started = createAddVideo({
     host,
