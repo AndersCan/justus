@@ -282,6 +282,7 @@ test("one interruption restarts the video from checking", async () => {
   await tick();
   expect(actor.snapshot().context).toEqual({
     photosAdding: false,
+    reading: [],
     waiting: [],
     current: videoRef("a"),
     progress: 0,
