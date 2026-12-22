@@ -109,7 +109,9 @@ describe("a video over a slow connection", { timeout: 60_000 }, () => {
       // Playing now, so the rest is being fetched when the viewer jumps.
       await timeTo(server, { range: `bytes=${FIRST_FRAME}-`, leaveAfter: MB / 2 });
       const jump = await timeTo(server, { range: `bytes=${14 * MB}-`, leaveAfter: FIRST_FRAME });
-      console.log(`${mbit} Mbit/s: first byte ${firstByte} ms, then 256 kB ${firstFrame} ms, jump ${jump} ms`);
+      console.log(
+        `${mbit} Mbit/s: first byte ${firstByte} ms, then 256 kB ${firstFrame} ms, jump ${jump} ms`,
+      );
       expect(firstByte + firstFrame).toBeLessThan(2 * targetMs);
       expect(jump).toBeLessThan(2 * targetMs);
     });
@@ -117,7 +119,10 @@ describe("a video over a slow connection", { timeout: 60_000 }, () => {
 
   it("fetches nothing twice when the connection drops midway", async () => {
     const size = 12 * MB;
-    const { server, data, arrived, link, connect, isWhole, whole } = await setup({ size, mbit: 40 });
+    const { server, data, arrived, link, connect, isWhole, whole } = await setup({
+      size,
+      mbit: 40,
+    });
     setTimeout(link.cut, 1_000);
     // The route waits longer for the next bytes than this test does.
     const cut = await server.get(ROUTE, { range: "bytes=0-" });
@@ -134,7 +139,9 @@ describe("a video over a slow connection", { timeout: 60_000 }, () => {
       "held",
     );
     const blocks = Array.from({ length: size / BLOCK }, (_, block) => block);
-    console.log(`cut at ${cut.body.length} of ${size}: ${before} blocks before, ${arrived.length - before} after`);
+    console.log(
+      `cut at ${cut.body.length} of ${size}: ${before} blocks before, ${arrived.length - before} after`,
+    );
     expect(arrived.toSorted((a, b) => a - b)).toEqual(blocks);
   });
 

@@ -182,7 +182,9 @@ export const cases: VideoMediaCase[] = [
       await owner.connect();
       await copy.update();
       // One piece: more would count as playing, which fetches the rest.
-      const piece = await world.get(route, { range: `bytes=${middle + BLOCK}-${middle + 2 * BLOCK - 1}` });
+      const piece = await world.get(route, {
+        range: `bytes=${middle + BLOCK}-${middle + 2 * BLOCK - 1}`,
+      });
       t.eq([piece.status, piece.body.length], [206, BLOCK], "one more block");
       await owner.disconnect();
       t.eq(await blocksHere(copy, { path: PATH, size }), [block, block + 1], "blocks here");
@@ -200,7 +202,10 @@ export const cases: VideoMediaCase[] = [
       const until = new Promise<void>((resolve) => {
         release = resolve;
       });
-      const playing = world.get(route, { range: `bytes=${8 * MB}-`, pause: { at: 2 * BLOCK, until } });
+      const playing = world.get(route, {
+        range: `bytes=${8 * MB}-`,
+        pause: { at: 2 * BLOCK, until },
+      });
       await eventually(
         async () => whole(),
         (times) => times === 1,

@@ -7,6 +7,8 @@ export type NodeRouteServer = {
   origin: string;
   registerRoute(method: string, route: string, handler: LoopbackRouteHandler): void;
   get(route: string, request?: VideoRequest): Promise<VideoAnswer>;
+  /** Connections the server has not closed. */
+  open(): number;
   close(): Promise<void>;
 };
 
@@ -54,12 +56,18 @@ export async function nodeRouteServer(): Promise<NodeRouteServer> {
     res.writeHead(404);
     res.end();
   });
+  let open = 0;
+  server.on("connection", (socket) => {
+    open++;
+    socket.on("close", () => open--);
+  });
   await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
   const origin = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
   return {
     origin,
     registerRoute: (_method, route, handler) => void routes.set(route, handler),
     get: (route, request) => ask(origin + route, request),
+    open: () => open,
     close: async () => {
       server.closeAllConnections();
       await new Promise((done) => server.close(done));

@@ -8,7 +8,7 @@
 import { createHyperPeerNetwork } from "../src/adapters/hyper-peer-network.ts";
 import { createHyperDriveStore, type HyperDriveStore } from "../src/adapters/hyper-drive-store.ts";
 import { createP2pLog, type P2pEvent } from "../src/p2p-log.ts";
-import { createPhotoStore } from "../src/photo-store.ts";
+import { createPhotoStore, type PhotoStoreDeps } from "../src/photo-store.ts";
 import type { PeerEvent } from "../src/ports/peer-network.ts";
 import type { DriveWorld } from "./contracts/drive-store.contract.ts";
 import type { PeerNode, PeerWorld } from "./contracts/peer-network.contract.ts";
@@ -108,6 +108,7 @@ export async function realNet(): Promise<Net> {
       friends?: string[];
       offerReachMs?: number;
       videoSwitch?: "on" | "off";
+      server?: PhotoStoreDeps["server"];
     } = {},
   ): Promise<Peer> {
     const dir = storageDir ?? trackTmpPath(mkdtempSync(join(tmpdir(), `justus-real-${name}-`)));
@@ -138,6 +139,7 @@ export async function realNet(): Promise<Net> {
       isFriend: (identity: string) => opts.friends?.includes(identity) ?? false,
       offerReachMs: opts.offerReachMs,
       videoSwitch: opts.videoSwitch,
+      ...(opts.server ? { server: opts.server } : {}),
       driveOpenTimeoutMs: 10_000,
       log: (e: P2pEvent) => events.push(e),
     });
