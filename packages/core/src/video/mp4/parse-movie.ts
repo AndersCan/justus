@@ -28,6 +28,7 @@ export interface Movie {
   spareRanges: ChunkRange[];
   indexSpare: Uint8Array[];
   tiltedMovie: boolean;
+  headerDurationMs: number;
 }
 
 /** A movie, or the fault that stopped reading it. */
@@ -41,6 +42,7 @@ interface MoovContent {
   foreign: string[];
   indexSpare: Uint8Array[];
   tiltedMovie: boolean;
+  headerDurationMs: number;
 }
 
 interface TopBox {
@@ -119,6 +121,7 @@ export async function parseMovie(file: VideoFile): Promise<MovieResult> {
       spareRanges,
       indexSpare: content.indexSpare,
       tiltedMovie: content.tiltedMovie,
+      headerDurationMs: content.headerDurationMs,
     },
   };
 }
@@ -340,6 +343,7 @@ function parseMoov(payload: Uint8Array): Outcome<MoovContent> {
     foreign: context.foreign,
     indexSpare: context.spare,
     tiltedMovie: header.rotation !== 0,
+    headerDurationMs: header.durationMs,
   };
   return { ok: true, value: content };
 }

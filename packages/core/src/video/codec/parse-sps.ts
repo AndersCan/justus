@@ -4,6 +4,8 @@ import { readU8 } from "../mp4/byte-fields";
 /** Facts from a sequence parameter set. width and height are after cropping. */
 export interface SpsFacts {
   profile: number;
+  /** constraint_set1_flag: a Baseline stream that is also valid Main, so without its rarely decoded tools. */
+  mainCompatible: boolean;
   level: number;
   bitDepth: number;
   chromaFormat: number;
@@ -57,6 +59,7 @@ const NAL_TYPE_MASK = 0x1f;
 const EMULATION_PREVENTION_BYTE = 3;
 const MACROBLOCK_SIDE = 16;
 const MAX_MACROBLOCKS_PER_SIDE = 1024;
+const MAIN_COMPATIBLE_FLAG = 0x40;
 const MAX_PICTURE_SIDE = 16384;
 const MAX_LOG2_MINUS4 = 12;
 const MAX_POC_CYCLE_LENGTH = 255;
@@ -92,7 +95,7 @@ export function parseSps(nal: Uint8Array): SpsFacts | undefined {
   }
   const reader = createBitReader(removeEmulationPrevention(nal));
   const profile = reader.readBits(8);
-  reader.readBits(8);
+  const constraints = reader.readBits(8);
   const level = reader.readBits(8);
   reader.readUnsigned();
   const chroma = readChromaFacts(reader, { profile });
@@ -124,6 +127,7 @@ export function parseSps(nal: Uint8Array): SpsFacts | undefined {
   }
   return {
     profile,
+    mainCompatible: (constraints & MAIN_COMPATIBLE_FLAG) !== 0,
     level,
     bitDepth: chroma.bitDepth,
     chromaFormat: chroma.chromaFormat,

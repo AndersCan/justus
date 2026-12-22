@@ -36,6 +36,12 @@ interface ReadKeyframesOptions {
   samples: number;
 }
 
+interface ShownSpanOptions {
+  composition: RunEntry[];
+}
+
+type ShownSpan = Pick<SampleTable, "firstOffset" | "shownDuration">;
+
 interface LongestKeyframeGapOptions {
   keyframes: number[] | undefined;
   duration: number;
@@ -116,7 +122,7 @@ export function parseSampleTable(boxes: Box[]): SampleTable | undefined {
     samples,
     duration,
     bytes,
-    firstOffset: composition[0]?.perSample ?? 0,
+    ...shownSpan(timeRuns, { composition }),
     longestKeyframeGap: longestKeyframeGap(timeRuns, { keyframes, duration }),
     tables,
   };
@@ -223,6 +229,32 @@ function longestKeyframeGap(runs: RunEntry[], options: LongestKeyframeGapOptions
     previousTime = time;
   }
   return Math.max(longest, options.duration - previousTime);
+}
+
+/**
+ * When the first picture shows and how long all pictures take. Looks at every sample, since one
+ * large offset on the first sample would otherwise pass off a cut as a normal start.
+ */
+function shownSpan(runs: RunEntry[], options: ShownSpanOptions): ShownSpan {
+  let earliest = Infinity;
+  let latest = -Infinity;
+  let time = 0;
+  let offsetIndex = 0;
+  let leftInOffset = options.composition[0]?.count ?? Infinity;
+  for (const run of runs) {
+    for (let index = 0; index < run.count; index += 1) {
+      if (leftInOffset === 0) {
+        offsetIndex += 1;
+        leftInOffset = options.composition[offsetIndex]?.count ?? Infinity;
+      }
+      const shownAt = time + (options.composition[offsetIndex]?.perSample ?? 0);
+      time += run.perSample;
+      leftInOffset -= 1;
+      earliest = Math.min(earliest, shownAt);
+      latest = Math.max(latest, shownAt + run.perSample);
+    }
+  }
+  return { firstOffset: earliest, shownDuration: latest - earliest };
 }
 
 /** Decode time before a 1-based sample. Walks whole runs at once, so the cost is linear in runs plus keyframes. */

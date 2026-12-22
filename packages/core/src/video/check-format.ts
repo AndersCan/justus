@@ -81,8 +81,10 @@ interface ColourTags {
   matrix: number | undefined;
 }
 
-const DELIVERY_PROFILES: readonly number[] = [100];
-const DELIVERY_CHANNELS: readonly number[] = [2];
+const BASELINE_PROFILE = 66;
+/** Main and High. Baseline counts only in its constrained form, which every decoder plays. */
+const DELIVERY_PROFILES: readonly number[] = [77, 100];
+const DELIVERY_CHANNELS: readonly number[] = [1, 2];
 const AAC_LOW_COMPLEXITY = 2;
 const DELIVERY_BIT_DEPTH = 8;
 const DELIVERY_CHROMA = 1;
@@ -201,8 +203,9 @@ function checkChroma(sps: SpsFacts): VideoRejection | undefined {
 }
 
 function checkProfile(sps: SpsFacts): VideoRejection | undefined {
+  const isConstrainedBaseline = sps.profile === BASELINE_PROFILE && sps.mainCompatible;
   const isDelivery = isOneOf(sps.profile, { choices: DELIVERY_PROFILES });
-  return isDelivery ? undefined : "video-profile";
+  return isDelivery || isConstrainedBaseline ? undefined : "video-profile";
 }
 
 function checkLevel(sps: SpsFacts): VideoRejection | undefined {

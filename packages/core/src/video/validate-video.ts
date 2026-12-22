@@ -19,6 +19,9 @@ export interface ValidateOptions {
 /** Boxes that carry metadata such as location or copyright text. */
 const METADATA_BOXES: readonly string[] = ["udta", "meta", "uuid", "ilst"];
 
+/** Room for encoder priming and a late first picture, which some writers leave out of the header. */
+const MAX_LENGTH_DRIFT_MS = 1000;
+
 /** Leading character of iTunes-style metadata boxes. */
 const COPYRIGHT_SIGN = "©";
 
@@ -80,6 +83,10 @@ export async function validateVideo(
   const facts = movieFacts(movie, { picked });
   if (facts === undefined) {
     return reject("rotation");
+  }
+  // Some players show the header's length instead of the one the tracks add up to.
+  if (Math.abs(movie.headerDurationMs - facts.durationMs) > MAX_LENGTH_DRIFT_MS) {
+    return reject("malformed");
   }
   return { ok: true, facts };
 }

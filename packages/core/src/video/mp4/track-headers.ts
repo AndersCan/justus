@@ -9,10 +9,11 @@ export interface TrackHeader {
   height: number;
 }
 
-/** Facts from an mvhd or mdhd box. A zero timescale is never returned. */
+/** Facts from an mvhd box. A zero timescale is never returned. */
 export interface TimedHeader {
   timescale: number;
   rotation: Rotation | undefined;
+  durationMs: number;
 }
 
 /** Time hidden at the start, at the end, and before the first real edit, in milliseconds. */
@@ -22,7 +23,7 @@ export interface TrackEdit {
   emptyMs: number;
 }
 
-/** Sample offset, track duration in media timescale, and both timescales for the edit list. */
+/** When the first picture shows, how long all pictures take in media timescale, and both timescales for the edit list. */
 export interface EditOptions {
   firstOffset: number;
   duration: number;
@@ -125,7 +126,15 @@ export function parseMovieHeader(payload: Uint8Array): TimedHeader | undefined {
   if (timescale === 0) {
     return undefined;
   }
-  return { timescale, rotation: readRotation(payload, { offset: version === 0 ? 36 : 48 }) };
+  const duration = version === 0 ? readU32(payload, 16) : readU64(payload, 24);
+  if (duration === undefined) {
+    return undefined;
+  }
+  return {
+    timescale,
+    rotation: readRotation(payload, { offset: version === 0 ? 36 : 48 }),
+    durationMs: (duration / timescale) * MILLISECONDS,
+  };
 }
 
 /** Reads the timescale of an mdhd box. */
@@ -218,6 +227,6 @@ export function parseEdit(
   const endSeconds =
     (options.duration + options.firstOffset - mediaTime) / options.timescale -
     segment / options.movieTimescale;
-  const endMs = segment === 0 ? 0 : Math.max(0, Math.round(endSeconds * MILLISECONDS));
+  const endMs = Math.max(0, Math.round(endSeconds * MILLISECONDS));
   return { startMs, endMs, emptyMs: Math.round(emptySeconds * MILLISECONDS) };
 }

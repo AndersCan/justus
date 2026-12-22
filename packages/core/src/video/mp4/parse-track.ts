@@ -156,13 +156,18 @@ function readCore(payload: Uint8Array, context: TrackContext): TrackCore | undef
   if (!header || !media) {
     return undefined;
   }
+  // Sample lengths and shown times must tell the same length, or one of them hides pictures.
+  const { duration, shownDuration } = media.table;
+  if (Math.abs(shownDuration - duration) > media.timescale) {
+    return undefined;
+  }
   const editList = findEditList(trak, context);
   if (!editList) {
     return undefined;
   }
   const edit = parseEdit(editList.payload, {
     firstOffset: media.table.firstOffset,
-    duration: media.table.duration,
+    duration: media.table.shownDuration,
     timescale: media.timescale,
     movieTimescale: context.movieTimescale,
   });
