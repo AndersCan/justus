@@ -17,6 +17,8 @@ import type {
   OpenResult,
 } from "../../src/ports/drive-store.ts";
 import type { PeerEvent, PeerNetwork } from "../../src/ports/peer-network.ts";
+import { copyFile } from "../../src/drive-copy.ts";
+import { openFakeWriter, readFakeRange } from "./fake-streams.ts";
 import type { DriveNode, DriveWorld } from "../contracts/drive-store.contract.ts";
 import type { PeerNode, PeerWorld } from "../contracts/peer-network.contract.ts";
 import { PEER_PROTOCOL } from "../../src/versions.ts";
@@ -328,6 +330,21 @@ function makeEntry(options: { hub: FakeHub; node: FakeNode; replica: Replica }):
       if (replica.files.get(path)?.clearedSize === undefined) return "here";
       return "timedOut";
     },
+    async has(path) {
+      assertOpen();
+      const file = replica.files.get(path);
+      return file !== undefined && file.clearedSize === undefined;
+    },
+    async readRange(path, opts) {
+      assertOpen();
+      return readFakeRange(replica.files.get(path), opts);
+    },
+    writeStream(path, opts) {
+      return openFakeWriter((bytes) => drive.put(path, bytes, opts));
+    },
+    async copyTo(path, to, opts) {
+      return copyFile({ from: drive, to, path, timeoutMs: opts.timeoutMs });
+    },
     async readBytes(path) {
       assertOpen();
       const file = replica.files.get(path);
@@ -457,7 +474,7 @@ function makeCopy(options: {
   const readOnly = (): never => {
     throw new Error("read-only copy");
   };
-  return {
+  const copy: Drive = {
     key: live.key,
     discoveryKey: live.discoveryKey,
     async readSmall(path, maxBytes) {
@@ -472,6 +489,13 @@ function makeCopy(options: {
       const file = files.get(path);
       return file && file.clearedSize === undefined ? new Uint8Array(file.bytes) : undefined;
     },
+    async has(path) {
+      const file = files.get(path);
+      return file !== undefined && file.clearedSize === undefined;
+    },
+    readRange: async (path, opts) => readFakeRange(files.get(path), opts),
+    writeStream: () => readOnly(),
+    copyTo: (path, to, opts) => copyFile({ from: copy, to, path, timeoutMs: opts.timeoutMs }),
     put: async () => readOnly(),
     del: async () => readOnly(),
     clear: async () => readOnly(),
@@ -497,6 +521,7 @@ function makeCopy(options: {
     stats: () => ({ length: version, peers: live.stats().peers }),
     async update() {},
   };
+  return copy;
 }
 
 interface FakeDriveStoreDeps {

@@ -1,0 +1,197 @@
+import type { ByteRange, DownloadResult, RangeRead } from "../ports/drive-store";
+
+type Blob = { blockOffset: number; blockLength: number; byteOffset: number; byteLength: number };
+
+type Found =
+  | { kind: "found"; metadata: Record<string, unknown>; blob: Blob | null; blobs: any }
+  | { kind: "missing" }
+  | { kind: "timedOut" };
+
+type Listened = {
+  on(event: string, listener: (...args: any[]) => void): unknown;
+  removeListener(event: string, listener: (...args: any[]) => void): unknown;
+};
+
+const TIMED_OUT = Symbol("timedOut");
+
+/** Resolves with the work's value, or TIMED_OUT when `ms` passes first. */
+function within<T>(work: Promise<T>, ms: number): Promise<T | typeof TIMED_OUT> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<typeof TIMED_OUT>((resolve) => {
+    timer = setTimeout(resolve, ms, TIMED_OUT);
+  });
+  return Promise.race([work, late]).finally(() => clearTimeout(timer));
+}
+
+export function isTimeout(err: unknown): boolean {
+  return (err as { code?: unknown } | null)?.code === "REQUEST_TIMEOUT";
+}
+
+/** Finds the entry and its blobs. Entry and blobs share one time budget. */
+async function findBlob(raw: any, path: string, timeoutMs: number): Promise<Found> {
+  const started = Date.now();
+  let node: any;
+  try {
+    node = await within(raw.entry(path, { timeout: timeoutMs, wait: true }), timeoutMs);
+  } catch (err) {
+    if (isTimeout(err)) return { kind: "timedOut" };
+    throw err;
+  }
+  if (node === TIMED_OUT) return { kind: "timedOut" };
+  if (!node) return { kind: "missing" };
+  const left = Math.max(0, timeoutMs - (Date.now() - started));
+  const blobs = await within(raw.getBlobs(), left);
+  if (blobs === TIMED_OUT) return { kind: "timedOut" };
+  return {
+    kind: "found",
+    metadata: node.value.metadata ?? {},
+    blob: node.value.blob ?? null,
+    blobs,
+  };
+}
+
+/**
+ * Resolves true once the first bytes can be read, false on a request timeout.
+ * Listeners are removed as soon as it settles, so the consumer owns the stream after.
+ */
+function firstBytes(stream: Listened): Promise<boolean> {
+  return new Promise((resolve, reject) => {
+    const detach = () => {
+      stream.removeListener("readable", finish);
+      stream.removeListener("end", finish);
+      stream.removeListener("error", onError);
+    };
+    // Listening for "error" here keeps an early failure from crashing the process.
+    function finish() {
+      detach();
+      resolve(true);
+    }
+    function onError(err: unknown) {
+      detach();
+      if (isTimeout(err)) resolve(false);
+      else reject(err);
+    }
+    stream.on("readable", finish);
+    stream.on("end", finish);
+    stream.on("error", onError);
+  });
+}
+
+export async function openRange(
+  raw: any,
+  path: string,
+  options: ByteRange & { timeoutMs: number },
+): Promise<RangeRead> {
+  const found = await findBlob(raw, path, options.timeoutMs);
+  if (found.kind !== "found") return found;
+  const size = found.blob?.byteLength ?? 0;
+  if (options.start >= size) return { kind: "outside", size, metadata: found.metadata };
+  const start = options.start;
+  const end = Math.min(options.end, size - 1);
+  const stream = found.blobs.createReadStream(found.blob, {
+    start,
+    end,
+    timeout: options.timeoutMs,
+  });
+  // An error between here and the reader's first listener must not end the process.
+  stream.on("error", () => {});
+  let ready: boolean;
+  try {
+    ready = await firstBytes(stream);
+  } catch (err) {
+    stream.destroy();
+    throw err;
+  }
+  if (!ready) {
+    stream.destroy();
+    return { kind: "timedOut" };
+  }
+  return { kind: "open", size, metadata: found.metadata, stream, start, end };
+}
+
+/** True when the file's entry and every block are local. Never waits for a peer. */
+export async function hasFile(raw: any, path: string): Promise<boolean> {
+  try {
+    const node = await raw.entry(path, { wait: false });
+    if (!node) return false;
+    const blob: Blob | null = node.value.blob ?? null;
+    if (!blob || blob.blockLength === 0) return true;
+    // Block 0 names the blob core; without it `getBlobs` waits for a peer.
+    if (!raw.blobs && !(await raw.core.has(0))) return false;
+    const blobs = await raw.getBlobs();
+    return await blobs.core.has(blob.blockOffset, blob.blockOffset + blob.blockLength);
+  } catch {
+    return false;
+  }
+}
+
+export async function fetchFile(
+  raw: any,
+  path: string,
+  options: { timeoutMs: number; entryMs?: number },
+): Promise<DownloadResult> {
+  const found = await findBlob(raw, path, options.entryMs ?? options.timeoutMs);
+  if (found.kind === "missing") return "missing";
+  if (found.kind === "timedOut") return "timedOut";
+  const blob = found.blob;
+  if (!blob || blob.blockLength === 0) return "here";
+  const from = blob.blockOffset;
+  const to = from + blob.blockLength;
+  // Already local: no peer is needed.
+  if (await found.blobs.core.has(from, to)) return "here";
+  return fetchBlocks(found.blobs.core, from, to, options.timeoutMs);
+}
+
+/**
+ * Downloads blocks [from, to). The timer restarts on every block of this file,
+ * so a slow file that keeps arriving never times out; only a stall does.
+ */
+function fetchBlocks(
+  core: any,
+  from: number,
+  to: number,
+  timeoutMs: number,
+): Promise<DownloadResult> {
+  return new Promise((resolve, reject) => {
+    const range = core.download({ start: from, end: to });
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let settled = false;
+
+    const stop = (): boolean => {
+      if (settled) return false;
+      settled = true;
+      clearTimeout(timer);
+      core.removeListener("download", onDownload);
+      core.removeListener("close", onClose);
+      range.destroy();
+      return true;
+    };
+    const done = (result: DownloadResult) => {
+      if (stop()) resolve(result);
+    };
+    const fail = (err: unknown) => {
+      if (stop()) reject(err);
+    };
+    const arm = () => {
+      clearTimeout(timer);
+      timer = setTimeout(done, timeoutMs, "timedOut");
+    };
+    const onDownload = (index: number) => {
+      if (index >= from && index < to) arm();
+    };
+    // A closed core will never deliver the rest, so reject instead of hanging.
+    const onClose = () => fail(new Error("drive core closed while fetching"));
+
+    core.on("download", onDownload);
+    core.on("close", onClose);
+    arm();
+    range
+      .done()
+      .then(async () => {
+        clearTimeout(timer);
+        if (await core.has(from, to)) done("here");
+        else fail(new Error("range fetched but not local"));
+      })
+      .catch(fail);
+  });
+}

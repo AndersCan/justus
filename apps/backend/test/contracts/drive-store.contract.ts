@@ -7,6 +7,7 @@
  */
 import type { Drive, DriveStore } from "../../src/ports/drive-store.ts";
 import { eventually, type Check } from "../p2p-scenarios.ts";
+import { streamCases } from "./drive-streams.contract.ts";
 
 export type DriveNode = {
   /** The current store; replaced by {@link DriveNode.restart}. */
@@ -1452,6 +1453,7 @@ export const cases: DriveCase[] = [
       }
     },
   },
+  ...streamCases(),
 ];
 
 // The fake replicates in one step, so a failing list can only be made on the real adapter.
