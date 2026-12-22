@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vite-plus/test";
-import { createHeldCheck, type CheckedPhoto } from "./held-check.ts";
+import { createHeldCheck, heldRetryDelay, type CheckedPhoto } from "./held-check.ts";
 
 const photo = (id: string, driveKey = "new"): CheckedPhoto => ({ id, ext: ".jpg", driveKey });
 
@@ -17,6 +17,10 @@ function recorder(here: readonly string[]) {
       },
       async unmark(id: string) {
         calls.push(`unmark ${id}`);
+        return true;
+      },
+      failed(thrown: unknown) {
+        calls.push(`failed ${String(thrown)}`);
       },
     },
   };
@@ -52,5 +56,41 @@ describe("createHeldCheck", () => {
     const { calls, io } = recorder([]);
     await createHeldCheck().run({ photos: [photo("a")], marked: new Set(), io });
     expect(calls).toEqual([]);
+  });
+
+  it("looks again at a photo whose mark could not be deleted, only once a retry is due", async () => {
+    const { calls, io } = recorder([]);
+    const marked = new Set(["a"]);
+    const photos = [photo("a")];
+    const check = createHeldCheck();
+    await check.run({ photos, marked, io: { ...io, unmark: async () => false } });
+    expect(check.owes()).toBe(true);
+    await check.run({ photos, marked, io });
+    expect(calls).toEqual(["look new:a"]);
+    check.retryOwed();
+    await check.run({ photos, marked, io });
+    expect(calls).toEqual(["look new:a", "look new:a", "unmark a"]);
+    expect(check.owes()).toBe(false);
+  });
+
+  it("checks the other photos when one look fails, and owes that one", async () => {
+    const { calls, io } = recorder([]);
+    const check = createHeldCheck();
+    async function isHere(looked: CheckedPhoto) {
+      if (looked.id === "bad") throw new Error("disk error");
+      return io.isHere(looked);
+    }
+    const marked = new Set(["bad", "gone"]);
+    await check.run({ photos: [photo("bad"), photo("gone")], marked, io: { ...io, isHere } });
+    expect(calls).toEqual(["failed Error: disk error", "look new:gone", "unmark gone"]);
+    expect(check.owes()).toBe(true);
+  });
+});
+
+describe("heldRetryDelay", () => {
+  it("starts at 2 seconds, doubles, and stays at 5 minutes", () => {
+    expect([0, 1, 2, 8, 5_000].map(heldRetryDelay)).toEqual([
+      2_000, 4_000, 8_000, 300_000, 300_000,
+    ]);
   });
 });

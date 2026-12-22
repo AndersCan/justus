@@ -209,7 +209,12 @@ import { createVideoJobs, type VideoJobs } from "./video/video-jobs";
 import { findEarlyRefusal, type VideoClaim, type VideoTarget } from "./video/add-video";
 import type { CancelSwitch } from "./video/cancel-switch";
 import { refuse, toCoreError } from "./video/video-refusal";
-import { type CheckedPhoto, createHeldCheck, type HeldCheck } from "./photos/held-check";
+import {
+  type CheckedPhoto,
+  createHeldCheck,
+  type HeldCheck,
+  heldRetryDelay,
+} from "./photos/held-check";
 import {
   checkMoveSpace,
   clearMovedPhotos,
@@ -907,6 +912,8 @@ type FolderRuntime = {
   heldBackfilled: boolean;
   /** Keeps this phone's own held marks true when a photo is read from another drive than before. */
   heldCheck?: HeldCheck;
+  /** The next try of held checks that failed: how many came before it, and whether one is waiting. */
+  heldRetry?: { attempt: number; isWaiting: boolean };
   /** What the last listing showed, to spot photos someone else deleted since. */
   listing?: Listing;
   /** Counts listings as they start; the newest one to finish is the one kept. */
@@ -5131,33 +5138,64 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       return (await drive?.has(`${DRIVE_PATH_PHOTOS}/${photo.id}${photo.ext}`)) === true;
     };
     const photos = options.photos.filter((photo) => photo.driveKey !== selfKey);
-    await (rt.heldCheck ??= createHeldCheck()).run({
+    const check = (rt.heldCheck ??= createHeldCheck());
+    await check.run({
       photos,
       marked: own.ids,
       io: {
         isHere,
         mark: (id) => noteHeld(rt, id),
         async unmark(id) {
-          await dropHeldMark(rt, id);
+          if (!(await dropHeldMark(rt, id))) return false;
           // Opened while the mark was being dropped: it holds the photo after all.
           const photo = photos.find((p) => p.id === id);
           if (photo && (await isHere(photo))) await noteHeld(rt, id);
+          return true;
         },
+        failed: (thrown) => log("error", { where: "checkHeldMarks", err: errText(thrown) }),
       },
     });
+    if (check.owes()) retryHeldCheck(rt, check);
+    else if (!rt.heldRetry?.isWaiting) rt.heldRetry = undefined;
   }
 
-  async function dropHeldMark(rt: FolderRuntime, id: string) {
+  /** Lists the album again after a while, for the checks that failed: the listing knows which drive each photo is on by then. */
+  function retryHeldCheck(rt: FolderRuntime, check: HeldCheck) {
+    const id = rt.record.id;
+    const isGone = closed || runtimes.get(id) !== rt;
+    if (isGone || rt.heldRetry?.isWaiting) return;
+    const attempt = rt.heldRetry?.attempt ?? 0;
+    rt.heldRetry = { attempt: attempt + 1, isWaiting: true };
+    const timer = setTimeout(() => {
+      retryTimers.delete(timer);
+      rt.heldRetry = { attempt: attempt + 1, isWaiting: false };
+      check.retryOwed();
+      // An album that was left or archived is not on the screen: its next listing looks again.
+      if (runtimes.get(id) !== rt || !shownFolders().some((f) => f.id === id)) return;
+      void listPhotosIn(rt).catch((e) => {
+        log("error", { where: "retryHeldCheck", err: errText(e) });
+        retryHeldCheck(rt, check);
+      });
+    }, heldRetryDelay(attempt));
+    retryTimers.add(timer);
+  }
+
+  /** False when the mark could not be deleted. */
+  async function dropHeldMark(rt: FolderRuntime, id: string): Promise<boolean> {
     const drive = rt.selfDrive;
     const [err] = await unmarkFull(drive, id);
-    if (err) return log("error", { where: "holding.unmark", err: err.message });
+    if (err) {
+      log("error", { where: "holding.unmark", err: err.message });
+      return false;
+    }
     const now = rt.held.get(drive.key);
-    if (now?.kind !== "reports") return;
+    if (now?.kind !== "reports") return true;
     const ids = new Set(now.ids);
     ids.delete(id);
     rt.held.set(drive.key, { ...now, ids });
     log("holding.dropped", { folder: short(rt.record.id), photo: short(id) });
     deps.onChanged({ cause: "holders", folderId: rt.record.id });
+    return true;
   }
 
   /** The preview of the photo is now on this phone: record it. */
