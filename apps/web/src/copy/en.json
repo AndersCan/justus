@@ -4115,8 +4115,15 @@
     "who": "People joining by a link",
     "screen": ""
   },
+  "invite.update_justus_to_join_unnamed": {
+    "text": "Update Justus to join this album",
+    "status": "draft",
+    "where": "Invite & join › text",
+    "who": "People joining by a link whose album has no name on their phone",
+    "screen": ""
+  },
   "invite.request_reaches_after_update": {
-    "text": "Your request is saved on this phone. It reaches {owner} once both phones have the same Justus.",
+    "text": "Your request isn't sent yet. It's saved on this phone and goes to {owner} after you update Justus and open it.",
     "status": "draft",
     "where": "Invite & join › text",
     "who": "People joining by a link",
@@ -5744,6 +5751,13 @@
     "status": "draft",
     "where": "Your albums › text",
     "who": "Everyone, every time they open Your albums",
+    "screen": ""
+  },
+  "albums.update_justus_to_send": {
+    "text": "Update Justus to send your request",
+    "status": "draft",
+    "where": "Your albums › text",
+    "who": "People whose Justus is older than the inviter's, every time they open Your albums",
     "screen": ""
   },
   "albums.already_with_the_new_admin": {

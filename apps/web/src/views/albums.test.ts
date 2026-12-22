@@ -96,6 +96,12 @@ const offer = {
   ownerName: "Nils",
 };
 
+/** The subtitle of a list row is its text-xs span (see design list-row). */
+function subtitleOf(host: HTMLElement) {
+  const row = host.querySelector("button[aria-label*='Summer trip']");
+  return row?.querySelector("span.text-xs")?.textContent;
+}
+
 async function load(
   ids: string[],
   asks: ReturnType<typeof ask>[] = [],
@@ -332,6 +338,38 @@ describe("pending asks", () => {
       "Waiting for the person who invited you to accept: Album you asked to join",
     );
     expect(row?.textContent).toContain("Album you asked to join");
+  });
+
+  test("a waiting ask the phone is too old to send says update, not waiting", async () => {
+    const host = document.createElement("div");
+    render(albumsPanel(), host);
+    await load(["a"], [{ ...ask("waiting"), whoMustUpdate: "you" } as never]);
+    const row = host.querySelector("button[aria-label*='Summer trip']");
+    const update = copy("albums.update_justus_to_send");
+    expect(row?.getAttribute("aria-label")).toBe(`${update}: Summer trip`);
+    expect(subtitleOf(host)).toBe(update);
+  });
+
+  test("a plain waiting ask keeps the waiting text", async () => {
+    const host = document.createElement("div");
+    render(albumsPanel(), host);
+    await load(["a"], [ask("waiting")]);
+    const row = host.querySelector("button[aria-label*='Summer trip']");
+    const waiting = copy("albums.waiting_for_to_accept", { owner: "Anna" });
+    expect(row?.getAttribute("aria-label")).toBe(`${waiting}: Summer trip`);
+    expect(subtitleOf(host)).toBe(waiting);
+  });
+
+  test.each([
+    ["declined", "albums.not_accepted"],
+    ["linkOff", "albums.link_no_longer_works"],
+  ] as const)("a %s ask keeps its own text even when it says update", async (status, key) => {
+    const host = document.createElement("div");
+    render(albumsPanel(), host);
+    await load(["a"], [{ ...ask(status), whoMustUpdate: "you" } as never]);
+    const row = host.querySelector("button[aria-label*='Summer trip']");
+    expect(row?.getAttribute("aria-label")).toBe(`${copy(key)}: Summer trip`);
+    expect(subtitleOf(host)).toBe(copy(key));
   });
 
   test("the albums panel still lists waiting and declined rows", async () => {
