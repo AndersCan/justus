@@ -18,6 +18,7 @@ final class BareRuntime {
   private var terminated = false
   private let handoffURL: URL
   private var navigationDelegate: BareNavigationDelegate?
+  private let videosURL: URL
 
   // Debug builds get a much longer handoff window so slow cold simulator boots
   // (worklet bundle + worklet boot) don't make the WebView give up before
@@ -36,6 +37,11 @@ final class BareRuntime {
       at: storageDir, withIntermediateDirectories: true
     )
     self.handoffURL = storageDir.appendingPathComponent("handoff.json")
+    // Ephemeral cache dir: kept outside the durable storage dir so the worklet
+    // can treat it as disposable (asset cache, photo spool, temp).
+    let bareCacheDir = documents.appendingPathComponent("bare-cache", isDirectory: true)
+    // Inside the cache dir, so the worklet may import the shrunk videos.
+    self.videosURL = bareCacheDir.appendingPathComponent("videos", isDirectory: true)
 
     // The storage dir holds handoff.json (a bootstrap nonce) and the p2p
     // corestore (Folder keys, photos); keep it out of iCloud/iTunes backups.
@@ -49,9 +55,6 @@ final class BareRuntime {
       BareHostLogger.log("Failed to exclude storage directory from backups")
       return
     }
-    // Ephemeral cache dir: kept outside the durable storage dir so the worklet
-    // can treat it as disposable (asset cache, photo spool, temp).
-    let bareCacheDir = documents.appendingPathComponent("bare-cache", isDirectory: true)
     try? FileManager.default.createDirectory(
       at: bareCacheDir, withIntermediateDirectories: true
     )
@@ -124,11 +127,25 @@ final class BareRuntime {
     registerMediaHostPlugins(hostPlugins)
     registerLockHostPlugins(hostPlugins, lock: lock)
     registerShareHostPlugins(hostPlugins)
+    registerVideos(hostPlugins)
 
     coordinator = HostIpcCoordinator(ipc: ipc, hostPlugins: hostPlugins)
     coordinator?.start()
 
     waitForHandoffAndLoad(webView: webView)
+  }
+
+  private func registerVideos(_ hostPlugins: HostPluginRegistry) {
+    do {
+      let store = try VideoStore.fresh(at: videosURL)
+      let host = MainActor.assumeIsolated {
+        VideoHost(store: store) { [weak self] script in self?.webView?.evaluateJavaScript(script) }
+      }
+      registerVideoHostPlugins(hostPlugins, host: host)
+    } catch {
+      // Without its own folder a video could end up in a backup; photos still work.
+      BareHostLogger.log("Failed to prepare the video folder")
+    }
   }
 
   /// Polls the worklet's `handoff.json` (written once the loopback server is

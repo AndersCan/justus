@@ -25,10 +25,13 @@ jobs:
   simulator:
     name: ios (simulator build + unit tests)
     # Swift unit tests need an iOS Simulator (macOS runner); no physical device is used.
-    # On PRs only with the `ios` label (label, then push or re-run); always on manual dispatch.
-    if: ${{ github.event_name != 'pull_request' || (!github.event.pull_request.draft && contains(github.event.pull_request.labels.*.name, 'ios')) }}
+    # On PRs only with the `ios` label, or `ios-video` to run the video tests too
+    # (label, then push or re-run); everything on manual dispatch.
+    if: ${{ github.event_name != 'pull_request' || (!github.event.pull_request.draft && (contains(github.event.pull_request.labels.*.name, 'ios') || contains(github.event.pull_request.labels.*.name, 'ios-video'))) }}
     runs-on: xcode-27
     timeout-minutes: 45
+    env:
+      WITH_VIDEO: ${{ github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'ios-video') }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
@@ -73,8 +76,30 @@ jobs:
         run: |
           UDID=$(xcrun simctl list devices available -j | jq -r '[.devices | to_entries[] | select(.key | contains("iOS")) | .value[] | select(.name | startswith("iPhone"))][0].udid')
           if [ -z "$UDID" ] || [ "$UDID" = null ]; then echo "No iPhone simulator on this runner"; exit 1; fi
+          echo "UDID=$UDID" >> "$GITHUB_ENV"
           xcodebuild test -project apps/ios/justus.xcodeproj -scheme justus -destination "id=$UDID" \
+            -skip-testing:JustusTests/VideoProbeTests -skip-testing:JustusTests/VideoShrinkTests \
             -derivedDataPath apps/ios/build/dd -resultBundlePath apps/ios/build/tests.xcresult CODE_SIGNING_ALLOWED=NO
+
+      # They make, shrink and read whole clips on a software encoder, which takes minutes.
+      - name: Run the video tests on a simulator
+        if: ${{ env.WITH_VIDEO == 'true' }}
+        timeout-minutes: 25
+        run: |
+          xcodebuild test -project apps/ios/justus.xcodeproj -scheme justus -destination "id=$UDID" \
+            -only-testing:JustusTests/VideoProbeTests -only-testing:JustusTests/VideoShrinkTests \
+            -test-timeouts-enabled YES -default-test-execution-time-allowance 180 \
+            -derivedDataPath apps/ios/build/dd -resultBundlePath apps/ios/build/video-tests.xcresult CODE_SIGNING_ALLOWED=NO
+          xcrun xcresulttool export attachments --path apps/ios/build/video-tests.xcresult --output-path apps/ios/build/attachments
+
+      # The shrunk clip the tests attach is the sample the other players are tested with.
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        if: ${{ env.WITH_VIDEO == 'true' }}
+        with:
+          name: ios-video-fixture
+          path: apps/ios/build/attachments
+          retention-days: 14
+          if-no-files-found: error
 
       # App Store Connect rejects an upload without a privacy manifest in the app bundle.
       - name: Check the privacy manifest ships in the app
@@ -99,5 +124,5 @@ jobs:
         if: ${{ failure() }}
         with:
           name: ios-test-results
-          path: apps/ios/build/tests.xcresult
+          path: apps/ios/build/*.xcresult
           retention-days: 14

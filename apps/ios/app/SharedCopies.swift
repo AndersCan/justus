@@ -12,6 +12,7 @@ import UniformTypeIdentifiers
 enum SharedCopies {
   static let displayEdge = 2560
   static let thumbEdge = 640
+  static let thumbQuality = 0.78
 
   struct Copies {
     let display: URL
@@ -29,7 +30,7 @@ enum SharedCopies {
         quality: 0.85),
       let thumb = encode(
         source, edge: thumbEdge, to: dir.appendingPathComponent("\(stem)-thumb"),
-        quality: 0.78)
+        quality: thumbQuality)
     else { return nil }
     return Copies(display: display, thumb: thumb, takenAt: takenAt(source))
   }
