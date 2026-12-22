@@ -97,6 +97,14 @@ describe("videos being added", () => {
     expect(host.querySelector("p")?.textContent).toBe(text);
   });
 
+  it("tells two small sizes apart", async () => {
+    const small = { default: 800_000, high: 1_300_000 };
+    const actor = start({ check: () => Promise.resolve({ sizes: small }) });
+    actor.send({ type: "VIDEOS_PICKED", payload: { videos: [beach] } });
+    await settle();
+    expect(button("[role=switch]")?.textContent).toContain("about 1.3 MB instead of 0.8 MB");
+  });
+
   it("hides the switch when High is not offered", async () => {
     const actor = start({ check: () => Promise.resolve({ sizes: { default: 24_000_000 } }) });
     actor.send({ type: "VIDEOS_PICKED", payload: { videos: [beach] } });

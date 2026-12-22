@@ -5,10 +5,11 @@ import { repeat } from "lit-html/directives/repeat.js";
 import type { AddVideo } from "../add-video/create-add-video";
 import { currentAddVideo } from "../add-video/current-add-video";
 import { type VideoRow, videoRowsOf } from "../add-video/video-rows";
+import { videoSize } from "../utils/video-words";
 import { copy, t } from "../copy/copy";
 import type { AddVideoContext } from "../machines/video/add-video-machine";
 import { inNativeShell } from "./photo-picker";
-import { megabytes, videoStateText } from "./video-add-words";
+import { videoStateText } from "./video-add-words";
 
 /** The videos picked for these albums, one row each, under the add button. */
 export function videoAddRows(folderIds: readonly string[]) {
@@ -228,8 +229,8 @@ function highSwitch(row: VideoRow, addVideo: AddVideo) {
       <span class="block text-sm font-medium">${t("video_add.high")}</span>
       <span class="block text-sm text-muted"
         >${t("video_add.sizes", {
-          size: megabytes(sizes.default),
-          high: megabytes(sizes.high),
+          size: videoSize(sizes.default),
+          high: videoSize(sizes.high),
         })}</span
       >
     </span>

@@ -1,9 +1,9 @@
 import { VIDEO_LIMITS } from "@justus/core";
 import type { VideoRow, VideoRowState } from "../add-video/video-rows";
 import { copy } from "../copy/copy";
+import { videoSize } from "../utils/video-words";
 import type { VideoQuality, VideoReason } from "../machines/video/add-video-machine";
 
-const BYTES_PER_MB = 1_000_000;
 const MS_PER_MINUTE = 60_000;
 
 /** The longest video an album takes. */
@@ -30,7 +30,7 @@ const REASONS: Readonly<Record<VideoReason, () => string>> = {
   cannotShrink: () => copy("video_add.cannot_shrink"),
   soundLost: () => copy("video_add.sound_lost"),
   tooLong: () => copy("video_add.too_long", { minutes: MAX_VIDEO_MINUTES }),
-  tooBig: () => copy("video_add.too_big", { size: megabytes(VIDEO_LIMITS.bytes) }),
+  tooBig: () => copy("video_add.too_big", { size: videoSize(VIDEO_LIMITS.bytes) }),
   noSpace: () => copy("video_add.no_space"),
   alreadyThere: () => copy("video_add.already_there"),
   writeFailed: () => copy("video_add.write_failed"),
@@ -46,8 +46,4 @@ export function videoStateText(row: Pick<VideoRow, "state" | "reason" | "quality
     return STATES[row.state](row.quality);
   }
   return REASONS[row.reason ?? "writeFailed"]();
-}
-
-export function megabytes(bytes: number): string {
-  return copy("video_add.megabytes", { count: Math.max(1, Math.round(bytes / BYTES_PER_MB)) });
 }

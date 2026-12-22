@@ -6236,13 +6236,6 @@
     "who": "Everyone who can add to the album",
     "screen": ""
   },
-  "video_add.megabytes": {
-    "text": "{count} MB",
-    "status": "draft",
-    "where": "Photos › text",
-    "who": "Everyone who can add to the album",
-    "screen": ""
-  },
   "video_add.add_videos": {
     "text": "Add videos",
     "status": "draft",
