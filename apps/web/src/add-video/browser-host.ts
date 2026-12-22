@@ -149,6 +149,7 @@ function describe(request: SaveRequest, options: BodyOptions): URLSearchParams {
     sha256: picked.sha256,
     size: String(picked.bytes),
     codec: picked.codec,
+    durationMs: String(picked.durationMs),
     ...(picked.takenAt === undefined ? {} : { takenAt: picked.takenAt }),
     ...(file.encoder === undefined ? {} : { encoder: file.encoder }),
   });

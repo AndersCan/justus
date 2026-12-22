@@ -73,9 +73,16 @@ describe("browser", () => {
       sha256: "sha-a",
       size: "120000000",
       codec: "hevc",
+      durationMs: "60000",
       takenAt: "2026-07-01T10:00:00",
       encoder: "fake",
     });
+  });
+
+  test("a file the backend finds damaged is one that cannot be read", async () => {
+    const refusal = { ok: false, code: "justus.photos/video-damaged", error: "truncated" };
+    const host = browserHost(() => Promise.resolve(Response.json(refusal, { status: 422 })));
+    expect(await host.save(saveRequest())).toEqual({ reason: "cannotRead" });
   });
 
   test("a refusal and a lost connection become reasons", async () => {
@@ -168,6 +175,7 @@ describe("phone", () => {
           folderId: "home",
           jobId: "job",
           codec: "hevc",
+          durationMs: 60_000,
           takenAt: "2026-07-01T10:00:00",
           encoder: "fake",
         },

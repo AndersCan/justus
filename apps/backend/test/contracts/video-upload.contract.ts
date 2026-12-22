@@ -160,6 +160,11 @@ export const cases: VideoUploadCase[] = [
         "larger than the picked file",
       );
       t.eq(
+        await refused({ query: { durationMs: "9000" } }),
+        [422, PhotoError.VIDEO_DAMAGED],
+        "shorter than the picked file",
+      );
+      t.eq(
         await refused({ query: { size: "many" } }),
         [422, PhotoError.VIDEO_BAD_REQUEST],
         "a size that is no number",

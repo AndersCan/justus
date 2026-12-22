@@ -24,6 +24,7 @@ const STATUS_BY_CODE = new Map<string, 403 | 404 | 409 | 413 | 422 | 500 | 507>(
   [PhotoError.VIDEO_BAD_POSTER, 422],
   [PhotoError.VIDEO_LARGER_THAN_SOURCE, 422],
   [PhotoError.UNSUPPORTED_FORMAT, 422],
+  [PhotoError.VIDEO_DAMAGED, 422],
   [PhotoError.VIDEO_NO_SPACE, 507],
 ]);
 
@@ -269,12 +270,14 @@ function writeAll(fs: Pick<Files, "writeSync">, piece: Piece): void {
 }
 
 function readClaim(query: URLSearchParams): VideoClaim {
+  const durationMs = query.get("durationMs");
   return {
     quality: query.get("quality") ?? "",
     source: {
       name: query.get("name") ?? "",
       sha256: query.get("sha256") ?? "",
       size: Number(query.get("size")),
+      ...(durationMs === null ? {} : { durationMs: Number(durationMs) }),
       takenAt: query.get("takenAt") ?? undefined,
       codec: query.get("codec") ?? undefined,
       encoder: query.get("encoder") ?? undefined,
