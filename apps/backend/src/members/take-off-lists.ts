@@ -49,6 +49,8 @@ export interface RemovePorts {
   noteFormer(leaving: Leaving | undefined, options: NoteFormerOptions): Promise<void>;
   /** For the rest of this session a request from `key` is not listed. */
   denyForSession(key: string): void;
+  /** Why the phone cannot hold the copy the move makes, or undefined when it can. */
+  checkRoom(): Promise<string | undefined>;
   /** Moves the album to a new key without `key`; resolves to why it failed, or undefined. */
   moveAfterRemove(key: string): Promise<string | undefined>;
   /** Reads the lists again and re-arms the watchers on the members' drives. */
@@ -88,6 +90,9 @@ export async function takeOffLists(
   options: TakeOffOptions,
 ): Promise<EitherResult<{ ok: boolean }>> {
   const { memberKey, isMember, isViewer, owed, removedName, viewers } = options;
+  // Before anything is written: a person half removed is worse than one not removed.
+  const noRoom = await ports.checkRoom();
+  if (noRoom) return err(ErrorCode.HOST_ERROR, `Cannot remove: ${noRoom}`);
   const listed = isMember || isViewer;
   if (listed) ports.markMoveOwed(memberKey);
   const leaving = await ports.leaving(memberKey);

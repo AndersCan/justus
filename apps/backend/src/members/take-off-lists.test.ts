@@ -127,4 +127,15 @@ describe("takeOffLists", () => {
     const result = await takeOffLists(ports, take({ isMember: true, removedName: "Nils" }));
     expect(result).toEqual(err(ErrorCode.HOST_ERROR, "Cannot remove: Album is busy"));
   });
+
+  it("writes nothing when the phone lacks the room for the move", async () => {
+    const { world, ports } = await fakePorts();
+    world.noRoom = "disk full: the copy needs 2 bytes, 1 are free";
+    await seedMembers(ports.folderDrive, { keys: [KEY] });
+    const before = ports.folderDrive.version();
+    const result = await takeOffLists(ports, take({ isMember: true, removedName: "Nils" }));
+    expect(result).toEqual(err(ErrorCode.HOST_ERROR, `Cannot remove: ${world.noRoom}`));
+    expect(ports.folderDrive.version()).toBe(before);
+    expect(world.calls).toEqual([]);
+  });
 });

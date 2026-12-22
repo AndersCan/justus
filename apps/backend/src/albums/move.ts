@@ -16,9 +16,10 @@ import {
 } from "../membership/records";
 import { copyFormer, copyHeld } from "../photos/holders";
 import { COPY_STALL_MS } from "../drive-copy";
+import { missingMoveSpace } from "./move-space";
 import { copyAlbumEntries } from "../rotate-album";
 import type { AlbumPorts, AlbumResult } from "./albums";
-import { errText } from "../p2p-log.ts";
+import { errText, type P2pLog } from "../p2p-log.ts";
 import { readRecord } from "../membership/join.ts";
 import { PHOTO_DIRS } from "./lifecycle";
 
@@ -58,6 +59,35 @@ export interface MoveAlbumOptions {
   newKey?: AlbumKey;
   /** The album's keyring drive key, kept in the new `/folder.json`. */
   keyring?: string;
+  /** Free bytes where the drives are stored. Without it, or when it gives undefined, the move starts unchecked. */
+  freeBytes?: () => number | undefined;
+}
+
+/** The ids `removed` ("<driveKey>:<id>" keys) names on one drive. */
+function removedOn(removed: Readonly<Record<string, unknown>>, driveKey: string): Set<string> {
+  const prefix = `${driveKey}:`;
+  const named = Object.keys(removed).filter((key) => key.startsWith(prefix));
+  return new Set(named.map((key) => key.slice(prefix.length)));
+}
+
+/** "no-space" when the phone lacks the room for the copies {@link moveAlbum} makes. */
+export async function checkMoveSpace(
+  options: Pick<MoveAlbumOptions, "oldDrive" | "earlierAdmins" | "freeBytes"> & { log: P2pLog },
+): Promise<AlbumResult<true>> {
+  const { oldDrive, earlierAdmins = [], freeBytes, log } = options;
+  if (!freeBytes) return [null, true];
+  const removed = parseRemoved(await readRecord(oldDrive, { path: "/removed.json", log }));
+  const missing = await missingMoveSpace({
+    sources: [
+      { drive: oldDrive },
+      ...earlierAdmins.map(({ drive }) => ({ drive, without: removedOn(removed, drive.key) })),
+    ],
+    freeBytes,
+  });
+  if (!missing) return [null, true];
+  // The app shows its "out of space" text for a message that says the disk is full.
+  const message = `disk full: the copy needs ${missing.neededBytes} bytes, ${missing.freeBytes} are free`;
+  return [{ kind: "no-space", message, ...missing }, null];
 }
 
 export async function moveAlbum(
@@ -85,6 +115,8 @@ export async function moveAlbum(
     : `folder/${record.id}/m${moves}`;
   let fresh: Drive | null = null;
   try {
+    const [spaceError] = await checkMoveSpace({ ...options, log });
+    if (spaceError) return [spaceError, null];
     const target = await drives.openOwn(namespace, openKey);
     fresh = target;
     await copyAlbumEntries(oldDrive, target);
@@ -95,12 +127,7 @@ export async function moveAlbum(
     const adminKeys: string[] = [];
     const copies = new Map<string, string>();
     for (const [i, past] of pastAdmins.entries()) {
-      const prefix = `${past.drive.key}:`;
-      const removedIds = new Set(
-        Object.keys(removedAll)
-          .filter((k) => k.startsWith(prefix))
-          .map((k) => k.slice(prefix.length)),
-      );
+      const removedIds = removedOn(removedAll, past.drive.key);
       const copy = await drives.openOwn(`${namespace}/a${i}`, openKey);
       try {
         const [copyErr] = await copyEarlierAdmin(past.drive, copy, removedIds);

@@ -191,7 +191,14 @@ import {
   takeAdminRecords,
 } from "./albums/handover";
 import { dropDeleted } from "./photos/drop";
-import { clearMovedPhotos, copyOwnEntries, countShownPhotos, moveAlbum } from "./albums/move";
+import { freeBytesIn } from "./albums/move-space";
+import {
+  checkMoveSpace,
+  clearMovedPhotos,
+  copyOwnEntries,
+  countShownPhotos,
+  moveAlbum,
+} from "./albums/move";
 import {
   checkAsk,
   fileInviteAsk,
@@ -2900,6 +2907,15 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
         ),
       denyForSession: (key) => {
         deniedRequesters.add(key);
+      },
+      async checkRoom() {
+        const [spaceError] = await checkMoveSpace({
+          oldDrive: rt.folderDrive,
+          earlierAdmins: earlierAdminDrives(rt).map((drive) => ({ drive })),
+          freeBytes: () => freeBytesIn(fs, deps.storageDir),
+          log,
+        });
+        return spaceError?.message;
       },
       moveAfterRemove: (key) => moveAfterRemove(rt, { removedKey: key }),
       refreshMembers: async () => {
@@ -7343,6 +7359,14 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
   /** Move offers a phone has said it saw, by `identity:code`. */
   const moveSeen = new Set<string>();
 
+  /** Drives of the Admins before this phone, whose photos a move copies. */
+  function earlierAdminDrives(rt: FolderRuntime): Drive[] {
+    return pastAdminKeys(rt.record).flatMap((key) => {
+      const drive = rt.memberDrives.get(key) ?? rt.pastAdmins?.find((d) => d.key === key);
+      return drive ? [drive] : [];
+    });
+  }
+
   /** What `moveAfterRemove` is told: the person removed, if anyone was. */
   type MoveAfterRemoveOptions = { removedKey?: string };
 
@@ -7412,10 +7436,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       const identity = presence.identities.get(m.key);
       if (identity && m.key !== removedKey && !moving[identity]) moving[identity] = m;
     }
-    const copiedAdmins = pastAdminKeys(record).flatMap((key) => {
-      const drive = rt.memberDrives.get(key) ?? rt.pastAdmins?.find((d) => d.key === key);
-      return drive ? [drive] : [];
-    });
+    const copiedAdmins = earlierAdminDrives(rt);
     const [moveErr, moved] = await moveAlbum(
       { drives: deps.drives, log },
       {
@@ -7425,6 +7446,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
         removedKey,
         device: (driveKey) => deviceJson(state.name, driveKey),
         inviteCode: newInviteCode(),
+        freeBytes: () => freeBytesIn(fs, deps.storageDir),
         earlierAdmins: copiedAdmins.map((drive) => ({ drive })),
         albumKey: currentKey,
         newKey: nextKey,
