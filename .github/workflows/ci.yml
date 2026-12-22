@@ -392,8 +392,8 @@ jobs:
 
   video-encoder-macos:
     name: video encoder (Google Chrome, macOS)
-    # Chrome has an AAC encoder and an HEVC decoder on macOS and neither on Linux. Runs on main, and
-    # on pull requests with the `macos-video` label, once Linux has passed.
+    # Chrome has an AAC encoder on macOS and none on Linux. Runs on main, and on pull requests
+    # with the `macos-video` label, once Linux has passed.
     needs: video-encoder
     if: ${{ github.event_name != 'pull_request' || (!github.event.pull_request.draft && contains(github.event.pull_request.labels.*.name, 'macos-video')) }}
     runs-on: macos-15-intel

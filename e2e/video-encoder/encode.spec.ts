@@ -125,10 +125,14 @@ test("hevc follows the page decoder", async ({ page }) => {
   }
 });
 
-for (const name of ["opus", "surround"]) {
+// Mono stays mono; six channels become two.
+for (const { name, channels } of [
+  { name: "opus", channels: 1 },
+  { name: "surround", channels: 2 },
+] as const) {
   test(name, async ({ page }) => {
     const aac = await page.evaluate(() => window.encoderPage.canEncodeAac());
-    const out = await outcome(page, { file: clip(`${name}.mp4` as never), name });
+    const out = await outcome(page, { file: clip(`${name}.mp4`), name });
     console.log(name, aac ? "aac path" : "no-aac path", errorOf(out));
     if (!aac) {
       expect(errorOf(out)).toBe("sound-would-be-lost");
@@ -140,6 +144,6 @@ for (const name of ["opus", "surround"]) {
     const audio = probeFile(ok.video).streams.find((s) => s.codec_type === "audio");
     expect(audio?.codec_name).toBe("aac");
     expect(audio?.profile).toBe("LC");
-    expect(audio?.channels).toBe(2);
+    expect(audio?.channels).toBe(channels);
   });
 }
