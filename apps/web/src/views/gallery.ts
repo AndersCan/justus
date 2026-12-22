@@ -644,7 +644,7 @@ export function whoIsIn(status: SyncStatus, friends: Readonly<Record<string, str
  */
 function emptyState(title: string, body: string, actions: unknown, lead: unknown = null) {
   return html`
-    <div class="ui-card mt-4 px-6 py-10 text-center">
+    <div class="ui-card mt-4 px-6 py-6 text-center sm:py-10">
       ${lead}
       ${emptyIllustration(lead === null ? "" : "hidden sm:block")}
       <h2 class="text-xl font-semibold text-fg">${title}</h2>

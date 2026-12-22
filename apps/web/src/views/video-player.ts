@@ -28,6 +28,8 @@ interface PlayerFace {
 }
 
 const PILL = "rounded-full bg-black/70 px-3 py-1 text-center text-sm text-white";
+/** Round ends would cut into the corners of a text of several lines. */
+const NOTE = "rounded-2xl bg-black/70 px-3 py-1 text-center text-sm text-white";
 const COLUMN =
   "pointer-events-none absolute inset-0 flex flex-col items-center justify-center gap-2 p-4";
 
@@ -166,13 +168,13 @@ function messageOf(face: PlayerFace) {
     return html`<span class="sr-only">${t("lightbox.video_loading")}</span>`;
   }
   if (face.state === "holderDropped") {
-    return html`<p class=${PILL}>${t("lightbox.video_waiting")}</p>`;
+    return html`<p class=${NOTE}>${t("lightbox.video_waiting")}</p>`;
   }
   if (face.state === "nobodyHasIt") {
-    return html`<p class=${PILL}>${t("lightbox.video_nobody")}</p>`;
+    return html`<p class=${NOTE}>${t("lightbox.video_nobody")}</p>`;
   }
   if (face.state === "cannotPlay") {
-    return html`<p class=${PILL}>${whyItCannotPlay(face)}</p>`;
+    return html`<p class=${NOTE}>${whyItCannotPlay(face)}</p>`;
   }
   return nothing;
 }

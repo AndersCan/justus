@@ -28,6 +28,6 @@ test("at 320 px the add button names its album in full, and the album card its c
   await page.goto("/albums");
   const countLine = page.locator("[data-album-card]", { hasText: NAME }).locator("p").last();
   // The longest line a card shows, whatever this album holds now.
-  await countLine.evaluate((line) => line.prepend("120 photos and 34 videos"));
+  await countLine.evaluate((line) => line.prepend("120 photos, 34 videos, "));
   expect(await isCut(countLine)).toBe(false);
 });
