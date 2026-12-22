@@ -268,7 +268,7 @@ final class VideoShrinkTests: XCTestCase {
   func testSlowMotionStretchesTheSection() async throws {
     let clip = try await VideoClips.make(ClipSpec(fps: 60, seconds: 3), in: dir)
     let edited = try await VideoClips.edited(clip, in: dir) { comp in
-      comp.scaleTimeRange(
+      comp.scale(
         CMTimeRange(
           start: CMTime(seconds: 1, preferredTimescale: 600),
           duration: CMTime(seconds: 1, preferredTimescale: 600)),

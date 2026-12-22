@@ -55,7 +55,7 @@ final class VideoProbeTests: XCTestCase {
       $0.removeTimeRange(CMTimeRange(start: .zero, duration: second))
     }
     let slowed = try await VideoClips.edited(clip, in: dir) {
-      $0.scaleTimeRange(
+      $0.scale(
         CMTimeRange(start: second, duration: second),
         toDuration: CMTime(value: 4, timescale: 1))
     }
