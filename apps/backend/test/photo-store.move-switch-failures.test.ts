@@ -1,4 +1,4 @@
-/** A Remove whose last step fails: the album stays whole for everyone, and a second Remove works. */
+/** A Remove whose last step fails: the album stays whole for everyone, and a second Remove works. One that cannot delete its note is done: the state was saved before. */
 import { describe, expect, it } from "vite-plus/test";
 import { join } from "node:path";
 import { createPhotoStore } from "../src/photo-store.ts";
@@ -25,11 +25,15 @@ async function until(what: string, check: () => Promise<boolean>) {
 
 describe("a Remove that fails at the switch", () => {
   it.each([
-    { step: "keyring", what: "the old key cannot be replaced" },
-    { step: "unfinished-file", what: "the note of the unfinished move cannot be deleted" },
+    { step: "keyring", what: "the old key cannot be replaced", isRemoved: false },
+    {
+      step: "unfinished-file",
+      what: "the note of the unfinished move cannot be deleted",
+      isRemoved: true,
+    },
   ] as const)(
     "keeps every photo and still sends new ones when $what",
-    async ({ step }) => {
+    async ({ step, isRemoved }) => {
       const hub = createFakeHub();
       let armed = false;
       let failures = 0;
@@ -92,6 +96,7 @@ describe("a Remove that fails at the switch", () => {
       const [failed] = await ada.removeMember(folderId, benKey);
       armed = false;
       expect(failures).toBeGreaterThan(0);
+      expect(failed === null).toBe(isRemoved);
       await add("b.jpg");
       expect(await names(ada)).toEqual(["a.jpg", "b.jpg"]);
       await until(
@@ -106,7 +111,7 @@ describe("a Remove that fails at the switch", () => {
         async () => (await names(cy)).join() === "a.jpg,b.jpg",
       );
 
-      const [again] = await ada.removeMember(folderId, benKey);
+      const again = isRemoved ? null : (await ada.removeMember(folderId, benKey))[0];
       expect(again).toBeNull();
       await add("c.jpg");
       expect(await names(ada)).toEqual(["a.jpg", "b.jpg", "c.jpg"]);

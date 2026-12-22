@@ -162,6 +162,10 @@ async function namesIn(store: PhotoStore): Promise<string[]> {
   return names.sort();
 }
 
+function isNote(name: unknown): boolean {
+  return String(name).includes("unfinished");
+}
+
 const NAMES = ["ada.jpg", "cy.jpg", "zoe.jpg"];
 function settled(): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, 300));
@@ -318,6 +322,31 @@ it("a Remove right after a killed one deletes what the killed one copied", async
   await again.ready();
   await settled();
   for (const key of left) expect(phones.ada.node.replicas.get(key)?.files.size ?? 0).toBe(0);
+  await expectAllPhotos(again, phones.ada);
+  await Promise.all([again.close(), ...stores.map((store) => store.close())]);
+}, 60_000);
+
+it("a start deletes nothing the album uses when the note of a finished move is still there", async () => {
+  const { phones, stores, ada, benKey, albumId, targets, othersOff } = await handedAlbum();
+  othersOff();
+  const unlink = phones.ada.fs.unlinkSync.bind(phones.ada.fs);
+  phones.ada.fs.unlinkSync = (file: string) => {
+    if (file.includes("unfinished")) throw new Error("io error");
+    return unlink(file);
+  };
+  expect((await ada.removeMember(albumId, benKey))[0]).toBeNull();
+  await settled();
+  await ada.close();
+  function notes() {
+    return phones.ada.fs.readdirSync(phones.ada.storageDir).filter(isNote);
+  }
+  expect(notes()).toHaveLength(1);
+  expect(targets.length).toBeGreaterThan(0);
+
+  phones.ada.fs.unlinkSync = unlink;
+  const again = createPhotoStore(restarted(phones.ada));
+  await again.ready();
+  await until(() => notes().length === 0);
   await expectAllPhotos(again, phones.ada);
   await Promise.all([again.close(), ...stores.map((store) => store.close())]);
 }, 60_000);
