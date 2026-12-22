@@ -26,6 +26,13 @@ export function readFakeRange(file: FakeFile | undefined, range: ByteRange): Ran
   return { kind: "open", size, metadata, start: range.start, end, stream };
 }
 
+/** A writer that keeps nothing: the file never reaches the drive. */
+export const lostWriter: DriveWriter = {
+  write: async () => {},
+  end: async () => {},
+  abort: async () => {},
+};
+
 /** `save` stores the whole file; nothing reaches the drive before `end`. */
 export function openFakeWriter(save: (bytes: Uint8Array) => Promise<void>): DriveWriter {
   const pieces: Uint8Array[] = [];

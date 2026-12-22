@@ -3,6 +3,7 @@
  * 1 → 2). Delete this file and `migrateFromV1` in photo-store.ts once no
  * version 1 state is left to open.
  */
+import { COPY_STALL_MS } from "./drive-copy";
 import type { Drive, DriveEntry } from "./ports/drive-store";
 
 const COPIED_DIRS = ["/photos", "/thumbs"];
@@ -21,10 +22,9 @@ export async function copyAlbumEntries(
   for (const dir of COPIED_DIRS) {
     const have = await entriesIn(to, dir);
     for (const entry of (await entriesIn(from, dir)).values()) {
-      const bytes = await from.readBytes(entry.path);
-      if (!bytes) throw new Error(`rotate: cannot read ${entry.path}`);
-      if (have.get(entry.path)?.size !== bytes.byteLength) {
-        await to.put(entry.path, bytes, { metadata: entry.metadata });
+      if (have.get(entry.path)?.size !== entry.size) {
+        const copy = await from.copyTo(entry.path, to, { timeoutMs: COPY_STALL_MS });
+        if (copy !== "copied") throw new Error(`rotate: cannot read ${entry.path}`);
       }
       if (dir === "/photos") counts.photos++;
       else counts.thumbs++;

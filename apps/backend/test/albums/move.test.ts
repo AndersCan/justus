@@ -133,9 +133,9 @@ describe("moveAlbum", () => {
     const drives = phone();
     const old = await oldAlbum(drives);
     const ada = await adaDrive(drives);
-    const real = ada.download.bind(ada);
-    ada.download = async (path, opts) =>
-      path === "/photos/two.jpg" ? "timedOut" : real(path, opts);
+    const real = ada.copyTo.bind(ada);
+    ada.copyTo = async (path, ...rest) =>
+      path === "/photos/two.jpg" ? "timedOut" : real(path, ...rest);
     const [err, moved] = await run(drives, old, {
       record: { id: "f1", name: "Trip", earlier: [{ key: ada.key, name: "Ada" }] },
       earlierAdmins: [{ drive: ada }],

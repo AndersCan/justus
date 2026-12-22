@@ -15,6 +15,7 @@ import {
   type ViewersFile,
 } from "../membership/records";
 import { copyFormer, copyHeld } from "../photos/holders";
+import { COPY_STALL_MS } from "../drive-copy";
 import { copyAlbumEntries } from "../rotate-album";
 import type { AlbumPorts, AlbumResult } from "./albums";
 import { errText } from "../p2p-log.ts";
@@ -183,8 +184,7 @@ export async function moveAlbum(
 
 /**
  * Copies an earlier Admin's photos and thumbnails, except the album's removed ones, onto `to`.
- * Each file is downloaded first, since a read of a missing block waits forever. The first file
- * that is not here makes the copy incomplete.
+ * The first file that stops arriving makes the copy incomplete.
  */
 export async function copyEarlierAdmin(
   from: Drive,
@@ -195,11 +195,8 @@ export async function copyEarlierAdmin(
     for (const dir of ["/photos", "/thumbs"]) {
       for await (const entry of from.list(dir)) {
         if (removedIds.has(idOfPath(entry.path))) continue;
-        const found = await from.download(entry.path, { timeoutMs: EARLIER_ADMIN_COPY_MS });
-        if (found !== "here") return [{ kind: "copy-incomplete", message: entry.path }, null];
-        const bytes = await from.readBytes(entry.path);
-        if (!bytes) return [{ kind: "copy-incomplete", message: entry.path }, null];
-        await to.put(entry.path, bytes, { metadata: entry.metadata });
+        const copy = await from.copyTo(entry.path, to, { timeoutMs: EARLIER_ADMIN_COPY_MS });
+        if (copy !== "copied") return [{ kind: "copy-incomplete", message: entry.path }, null];
       }
     }
     return [null, true];
@@ -269,9 +266,8 @@ export async function copyOwnEntries(
     for await (const entry of from.list(dir)) {
       if (removedIds.has(idOfPath(entry.path))) continue;
       if (have.get(entry.path) === entry.size) continue;
-      const bytes = await from.readBytes(entry.path);
-      if (!bytes) throw new Error(`follow: cannot read ${entry.path}`);
-      await to.put(entry.path, bytes, { metadata: entry.metadata });
+      const copy = await from.copyTo(entry.path, to, { timeoutMs: COPY_STALL_MS });
+      if (copy !== "copied") throw new Error(`follow: cannot read ${entry.path}`);
       if (dir === "/photos") copied++;
     }
   }

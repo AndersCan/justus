@@ -3,6 +3,7 @@ import { describe, it, expect } from "vite-plus/test";
 import { join } from "node:path";
 import { createPhotoStore } from "../src/photo-store.ts";
 import { createFakeHub, addFakeNode, setFakeNodeConnected } from "./fakes/fake-world.ts";
+import { lostWriter } from "./fakes/fake-streams.ts";
 import { FakeLoopbackServer, fakeStoreDeps, restarted } from "./fakes/fake-store-deps.ts";
 
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
@@ -29,11 +30,9 @@ function copyNothing(p: Phone) {
     if (!ns.startsWith("ask/")) return drive;
     return new Proxy(drive, {
       get(target, prop, receiver) {
-        if (prop !== "put") return Reflect.get(target, prop, receiver);
-        return (path: string, ...rest: unknown[]) =>
-          path.startsWith("/photos/")
-            ? Promise.resolve()
-            : (target.put as (...a: unknown[]) => unknown)(path, ...rest);
+        if (prop !== "writeStream") return Reflect.get(target, prop, receiver);
+        return (...args: Parameters<typeof target.writeStream>) =>
+          args[0].startsWith("/photos/") ? lostWriter : target.writeStream(...args);
       },
     });
   }) as typeof drives.openOwn;

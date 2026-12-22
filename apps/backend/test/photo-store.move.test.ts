@@ -5,6 +5,7 @@
  */
 import { describe, it, expect } from "vite-plus/test";
 import { join } from "node:path";
+import { lostWriter } from "./fakes/fake-streams.ts";
 import { createPhotoStore, PhotoError } from "../src/photo-store.ts";
 import { ErrorCode } from "@ekrooh/bare/core";
 import {
@@ -1106,11 +1107,11 @@ describe("the other phones follow the move by themselves", () => {
       if (!ns.startsWith("ask/")) return drive;
       return new Proxy(drive, {
         get(target, prop, receiver) {
-          if (prop !== "put") return Reflect.get(target, prop, receiver);
-          return (path: string, ...rest: unknown[]) =>
-            path.startsWith("/photos/") && !keep(path)
-              ? Promise.resolve()
-              : (target.put as (...a: unknown[]) => unknown)(path, ...rest);
+          if (prop !== "writeStream") return Reflect.get(target, prop, receiver);
+          return (...args: Parameters<typeof target.writeStream>) =>
+            args[0].startsWith("/photos/") && !keep(args[0])
+              ? lostWriter
+              : target.writeStream(...args);
         },
       });
     }) as typeof drives.openOwn;
