@@ -17,7 +17,7 @@ test("the committed Chrome file is what Chrome makes", async ({ page }) => {
   const output = await shrinkFile(page, {
     file: clip("turned-90.mp4"),
     name: "fixture",
-    args: { videoBitrate: 500_000 },
+    args: { width: 360, height: 640, videoBitrate: 450_000 },
   });
   if (process.env.WRITE_FIXTURE) {
     mkdirSync(path.dirname(FIXTURE), { recursive: true });

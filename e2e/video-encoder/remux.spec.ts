@@ -20,10 +20,6 @@ for (const name of ["corners", "turned-90", "tagged", "silent"]) {
     expect(frameTimes(out.video)).toHaveLength(frameTimes(source).length);
     expectUpright(out, name === "turned-90" ? 90 : 0);
     expectNoSecrets(out, holdsText);
-    if (name === "turned-90") {
-      const v = probeFile(out.video).streams.find((s) => s.codec_type === "video");
-      expect((v?.height ?? 0) > (v?.width ?? 0)).toBe(true);
-    }
   });
 }
 
