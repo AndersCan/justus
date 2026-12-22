@@ -1,6 +1,7 @@
 /** Pinch zoom of the whole page, as the visual viewport reports it. */
 
 const ZOOM_THRESHOLD = 1.01;
+const ZOOM_LIMIT = "maximum-scale=1";
 
 type ZoomViewport = { scale: number };
 type WatchedViewport = EventTarget & ZoomViewport;
@@ -42,7 +43,7 @@ export function resetPageZoom(
   const nextFrame = options.nextFrame ?? ((callback) => requestAnimationFrame(callback));
   const original = meta.getAttribute("content") ?? "";
   savedViewportContent = original;
-  meta.setAttribute("content", original ? `${original}, maximum-scale=1` : "maximum-scale=1");
+  meta.setAttribute("content", [original, ZOOM_LIMIT].join(", "));
   nextFrame(() =>
     nextFrame(() => {
       meta.setAttribute("content", original);
