@@ -17,7 +17,8 @@ const hoisted = vi.hoisted(() => ({
 }));
 vi.mock("../gateway", () => ({ gateway: hoisted.gateway }));
 vi.mock("./confirm", () => ({ confirmAction: vi.fn(async () => true) }));
-vi.mock("./toast", () => ({ toast: vi.fn() }));
+const dismissToast = vi.hoisted(() => vi.fn());
+vi.mock("./toast", () => ({ toast: vi.fn(() => dismissToast) }));
 const zoom = vi.hoisted(() => ({ zoomed: false, reset: vi.fn() }));
 vi.mock("../utils/page-zoom", () => ({
   isPageZoomed: () => zoom.zoomed,
@@ -244,6 +245,50 @@ describe("Delete", () => {
     first?.onClose?.();
     await new Promise((r) => setTimeout(r, 20));
     expect(hoisted.gateway.remove).not.toHaveBeenCalled();
+  });
+
+  describe("a deleted photo picked again", () => {
+    const pickAgain = (id: string) => {
+      hoisted.gateway.add.mockResolvedValueOnce([null, photo(id)]);
+      gallery.add(`/${id}.jpg`);
+    };
+    const shown = () =>
+      galleryViewModel(galleryActor.snapshot(), null).photos.map((shownPhoto) => shownPhoto.id);
+
+    it("shows again, its Undo bar goes, and only the other delete is sent", async () => {
+      await reload([a, b]);
+      hoisted.gateway.remove.mockResolvedValue([null, undefined]);
+      await deleteFromLightbox(a);
+      const closeA = vi.mocked(toast).mock.lastCall?.[1]?.onClose;
+      await deleteFromLightbox(b);
+      dismissToast.mockClear();
+      pickAgain("a");
+      await vi.waitFor(() => expect(shown()).toEqual(["a"]));
+      expect(dismissToast).toHaveBeenCalledTimes(1);
+      closeA?.();
+      await closeToast();
+      expect(hoisted.gateway.remove.mock.calls).toEqual([["b", undefined]]);
+      expect(shown()).toEqual(["a"]);
+    });
+
+    it("a window that closes while photos are added sends its delete after them, unless it was picked again", async () => {
+      await reload([a, b]);
+      hoisted.gateway.remove.mockResolvedValue([null, undefined]);
+      let land: (r: [null, Photo]) => void = () => {};
+      hoisted.gateway.add.mockReturnValueOnce(new Promise((r) => (land = r)));
+      await deleteFromLightbox(a);
+      const closeA = vi.mocked(toast).mock.lastCall?.[1]?.onClose;
+      await deleteFromLightbox(b);
+      gallery.add("/a.jpg");
+      closeA?.();
+      await closeToast();
+      expect(hoisted.gateway.remove).not.toHaveBeenCalled();
+      land([null, a]);
+      await vi.waitFor(() => expect(hoisted.gateway.remove).toHaveBeenCalled());
+      await vi.waitFor(() => expect(gallery.state()).toBe("showingPhotos"));
+      expect(hoisted.gateway.remove.mock.calls).toEqual([["b", undefined]]);
+      expect(shown()).toEqual(["a"]);
+    });
   });
 
   it("a window that closes during another delete waits for it, then sends its own", async () => {

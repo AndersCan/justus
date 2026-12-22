@@ -140,6 +140,10 @@ export type IdentitySignature = { publicKey: string; signature: string };
 /** A claim that the identity drive `identityKey` signed `message`. All hex except `message`. */
 export type IdentityProof = IdentitySignature & { identityKey: string; message: Uint8Array };
 
+export interface PurgeOptions {
+  albumKey?: Uint8Array;
+}
+
 export type DriveStore = {
   ready(): Promise<void>;
   /**
@@ -196,8 +200,8 @@ export type DriveStore = {
   ): Promise<OpenResult<Drive>>;
   /** The topic a drive with this key is served on. Known before the drive opens, so a caller can join it first. */
   discoveryKeyOf(key: string): string;
-  /** Deletes this device's copy of the drive with this key and closes every handle to it. Other devices' copies are untouched; opening the key again starts empty and fills from peers. */
-  purge(key: string): Promise<void>;
+  /** Deletes this device's copy of the drive with this key and closes every handle to it. Other devices' copies are untouched; opening the key again starts empty and fills from peers. A drive of an encrypted album that is not open needs `albumKey`: without it the files cannot be found, and stay on the disk. */
+  purge(key: string, options?: PurgeOptions): Promise<void>;
   /** Drops one reference; the drive really closes at zero. */
   release(drive: Drive): Promise<void>;
   close(): Promise<void>;

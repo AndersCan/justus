@@ -1,6 +1,78 @@
 {
   "gallery": [
     {
+      "name": "Anna deletes a photo and picks it again while Undo shows, and the photo stays",
+      "end": "showingPhotos",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "LOAD",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "PHOTOS_LOADED",
+          "payload": {
+            "photos": [
+              {
+                "id": "p1",
+                "name": "beach.jpg",
+                "folderId": "trip"
+              },
+              {
+                "id": "p2",
+                "name": "picnic.jpg",
+                "folderId": "trip"
+              }
+            ]
+          }
+        },
+        {
+          "kind": "event",
+          "event": "HOLD_REMOVE",
+          "payload": {
+            "id": "p1",
+            "folderId": "trip"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "ADD_MANY",
+          "payload": {
+            "sources": [
+              {
+                "kind": "path",
+                "path": "/beach.jpg",
+                "name": "beach.jpg"
+              }
+            ],
+            "folderId": "trip"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "ITEM_ADDED",
+          "payload": {
+            "item": {
+              "id": "p1",
+              "folderId": "trip"
+            },
+            "photo": {
+              "id": "p1",
+              "name": "beach.jpg",
+              "folderId": "trip"
+            },
+            "duplicate": true
+          }
+        },
+        {
+          "kind": "event",
+          "event": "BATCH_DONE",
+          "payload": {}
+        }
+      ]
+    },
+    {
       "name": "Anna deletes a photo someone already deleted, and no Deleted message shows",
       "end": "showingPhotos",
       "steps": [

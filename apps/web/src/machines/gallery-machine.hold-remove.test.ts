@@ -9,14 +9,19 @@ vi.mock("../gateway", () => ({ gateway: hoisted.gateway }));
 const photo = (id: string, name = "beach.jpg", folderId = "f1") => ({ id, name, folderId });
 
 type Ok = Promise<[unknown, unknown]>;
-type Fakes = Partial<{ list: () => Ok; remove: (...args: any[]) => Ok }>;
+type Fakes = Partial<{
+  list: () => Ok;
+  add: (...args: any[]) => Ok;
+  upload: (...args: any[]) => Ok;
+  remove: (...args: any[]) => Ok;
+}>;
 
 /** A gallery actor on a fake port; the same setup as gallery-machine.test.ts. */
 function build(fakes: Fakes = {}) {
   const port = {
     list: vi.fn(fakes.list ?? (async () => [null, { photos: [photo("p1"), photo("p2")] }])),
-    add: vi.fn(async () => [null, photo("p9")]),
-    upload: vi.fn(async () => [null, { id: "u1" }]),
+    add: vi.fn(fakes.add ?? (async () => [null, photo("p9")])),
+    upload: vi.fn(fakes.upload ?? (async () => [null, { id: "u1" }])),
     remove: vi.fn(fakes.remove ?? (async () => [null, undefined])),
   };
   const actor = galleryMachine.create({ gateway: port as any });
@@ -92,4 +97,85 @@ describe("a held delete (Undo window)", () => {
     expect(h.actor.snapshot().context.heldRemoves).toEqual([]);
     expect(h.shown()).toEqual(["p1", "p2"]);
   });
+});
+
+/** An answer the test gives when it wants to. */
+function later() {
+  let land: (answer: [unknown, unknown]) => void = () => {};
+  const answer: Ok = new Promise((resolve) => (land = resolve));
+  return { answer, land: (value: unknown) => land([null, value]) };
+}
+
+describe("a photo picked again while its delete is held", () => {
+  const held = (id: string) => ({ id, folderId: "f1" });
+  const file = new File(["x"], "beach.jpg", { type: "image/jpeg" });
+  const picks = [
+    ["from a phone's picker or a share", { kind: "path", path: "/beach.jpg", name: "beach.jpg" }],
+    ["in a browser", { kind: "file", file }],
+  ] as const;
+
+  test.each(picks)("%s, it shows again and its delete is taken back", async (_name, source) => {
+    const h = build({
+      add: async () => [null, photo("p1")],
+      upload: async () => [null, { id: "p1" }],
+    });
+    await ready(h);
+    h.send("HOLD_REMOVE", held("p1"));
+    h.send("HOLD_REMOVE", held("p2"));
+    h.send("ADD_MANY", { sources: [source], folderId: "f1" });
+    await vi.waitFor(() => expect(h.stateOf()).toBe("showingPhotos"));
+    expect(h.shown()).toEqual(["p1"]);
+    expect(h.actor.snapshot().context.heldRemoves).toEqual([held("p2")]);
+    expect(h.port.remove).not.toHaveBeenCalled();
+  });
+
+  test("a delete that waits for the album's list is not sent", async () => {
+    const list = later();
+    const h = build({ add: async () => [null, photo("p1")] });
+    await ready(h);
+    h.port.list.mockReturnValueOnce(list.answer);
+    h.send("LOAD");
+    h.send("HOLD_REMOVE", held("p1"));
+    h.send("REMOVE", held("p1"));
+    h.send("ADD_MANY", { sources: [picks[0][1]], folderId: "f1" });
+    list.land({ photos: [photo("p1"), photo("p2")] });
+    await vi.waitFor(() => expect(h.stateOf()).toBe("showingPhotos"));
+    expect(h.shown()).toEqual(["p1", "p2"]);
+    expect(h.port.remove).not.toHaveBeenCalled();
+  });
+
+  test("a pick of another photo leaves a waiting delete in place", async () => {
+    const list = later();
+    const h = build();
+    await ready(h);
+    h.port.list.mockReturnValueOnce(list.answer);
+    h.send("LOAD");
+    h.send("HOLD_REMOVE", held("p1"));
+    h.send("REMOVE", held("p1"));
+    h.send("ADD_MANY", { sources: [picks[0][1]], folderId: "f1" });
+    list.land({ photos: [photo("p1"), photo("p2")] });
+    await vi.waitFor(() => expect(h.port.remove).toHaveBeenCalledWith("p1", "f1"));
+    await vi.waitFor(() => expect(h.shown()).toEqual(["p9", "p2"]));
+  });
+
+  const answers = [
+    ["is done", [null, undefined], ["p9", "p2"]],
+    ["fails", [new Error("not allowed"), null], ["p9", "p1", "p2"]],
+  ] as const;
+  test.each(answers)(
+    "a pick while the delete runs is added once that %s",
+    async (_name, answer, shown) => {
+      let finish: (value: [unknown, unknown]) => void = () => {};
+      const h = build({ remove: () => new Promise((resolve) => (finish = resolve)) });
+      await ready(h);
+      h.send("HOLD_REMOVE", held("p1"));
+      h.send("REMOVE", held("p1"));
+      h.send("ADD_MANY", { sources: [picks[0][1]], folderId: "f1" });
+      expect(h.port.add).not.toHaveBeenCalled();
+      finish([...answer]);
+      await vi.waitFor(() => expect(h.shown()).toEqual(shown));
+      expect(h.port.add).toHaveBeenCalledTimes(1);
+      await vi.waitFor(() => expect(h.stateOf()).toBe("showingPhotos"));
+    },
+  );
 });

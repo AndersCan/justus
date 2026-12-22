@@ -189,21 +189,18 @@ export async function deleteFromLightbox(photo: Photo) {
   // The photo leaves the album's list now; the album is told only when the Undo window closes.
   gallery.holdRemove(photo.id, photo.folderId);
   let sent = false;
-  // A later delete of the same photo holds it again, so this toast's own Undo must still stop it.
+  // The hold ends with Undo or a new pick of the photo. A later delete holds it again: this toast's own is over.
   let undone = false;
   closeLightbox();
-  toast(deletedMessage(photo.name, holders, friendsActor.snapshot().context.friends, now, item), {
+  const { friends } = friendsActor.snapshot().context;
+  const dismissToast = toast(deletedMessage(photo.name, holders, friends, now, item), {
     action: {
       label: copy("albums.undo"),
-      run: () => {
-        undone = true;
-        gallery.undoRemove(photo.id, photo.folderId);
-      },
+      run: () => gallery.undoRemove(photo.id, photo.folderId),
     },
     // Undo takes the hold out first, so a window closed after Undo sends nothing.
     onClose: () => {
       if (undone) return;
-      if (!galleryActor.snapshot().context.heldRemoves.some((h) => samePhoto(h, photo))) return;
       // A toast may report its close more than once; the delete goes out once.
       if (sent) return;
       sent = true;
@@ -225,20 +222,38 @@ export async function deleteFromLightbox(photo: Photo) {
       removeWhenFree(photo);
     },
   });
+  const stopWatching = galleryActor.on("change", {
+    fn: () => {
+      if (isHeld(photo)) return;
+      stopWatching();
+      undone = true;
+      dismissToast();
+    },
+  });
 }
 
-/** The album takes one delete at a time: a window that closes while another delete runs waits for it, so its photo is not left hidden. */
+/** Whether the photo's delete is held and not taken back. */
+function isHeld(photo: Photo): boolean {
+  return galleryActor.snapshot().context.heldRemoves.some((held) => samePhoto(held, photo));
+}
+
+/**
+ * The album takes one delete at a time, and none while photos are added: a window that closes meanwhile waits, so
+ * its photo is not left hidden. A photo picked again before then keeps its place, and nothing is sent.
+ */
 function removeWhenFree(photo: Photo) {
   const busy = () =>
-    gallery.state() === "removingPhoto" || galleryActor.snapshot().context.pendingRemove !== null;
+    ["removingPhoto", "addingPhotos"].includes(gallery.state()) ||
+    galleryActor.snapshot().context.pendingRemove !== null;
   if (!busy()) {
     gallery.remove(photo.id, photo.folderId);
     return;
   }
   const off = galleryActor.on("change", {
     fn: () => {
-      if (busy()) return;
+      if (isHeld(photo) && busy()) return;
       off();
+      if (!isHeld(photo)) return;
       gallery.remove(photo.id, photo.folderId);
     },
   });

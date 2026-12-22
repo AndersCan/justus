@@ -772,7 +772,7 @@ export function createHyperDriveStore(dir: string, log: P2pLog = () => {}): Hype
     open: (key, options) => open(key, options),
     openAt: (key, version, options) => openAt(key, { ...options, version }),
     release,
-    async purge(key) {
+    async purge(key, options = {}) {
       const pending = byKey.get(key);
       const entry = pending ? await pending.catch(() => undefined) : undefined;
       if (entry) {
@@ -783,7 +783,9 @@ export function createHyperDriveStore(dir: string, log: P2pLog = () => {}): Hype
         compactor.cleared(bytes);
         return;
       }
-      const raw = new Hyperdrive(corestore.session(), Buffer.from(key, "hex"));
+      const raw = new Hyperdrive(corestore.session(), Buffer.from(key, "hex"), {
+        encryptionKey: options.albumKey,
+      });
       try {
         await raw.ready();
         await raw.purge();

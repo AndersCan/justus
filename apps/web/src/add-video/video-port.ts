@@ -49,6 +49,8 @@ export interface VideoPortOptions {
   host: VideoHost;
   /** Whether this file is already in the album, as far as this device knows. */
   isInAlbum(file: AlbumFile): boolean;
+  /** Keeps a file that was deleted in this album, when the album was not told yet. */
+  takeBackDelete(file: AlbumFile): void;
   /** Whether the person can still add to this album. */
   canAddTo(folderId: string): boolean;
   removeFromAlbum(entry: AlbumEntry): Promise<unknown>;
@@ -130,8 +132,10 @@ export function createVideoPort(options: VideoPortOptions): VideoPort {
         return { reason: ENCODER_REASONS[picked.error] };
       }
       const { folderId } = video;
+      const file = { folderId, sha256: picked.sha256 };
       const isTwin = twinsOfAdded.has(`${folderId}/${video.id}`);
-      if (isTwin || options.isInAlbum({ folderId, sha256: picked.sha256 })) {
+      if (isTwin || options.isInAlbum(file)) {
+        options.takeBackDelete(file);
         return { reason: "alreadyThere" };
       }
       const offer = offerSizes(picked);

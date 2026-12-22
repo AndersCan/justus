@@ -93,4 +93,32 @@ ff -f lavfi -i "testsrc2=size=1920x1080:rate=30:duration=12" \
    -c:v libx264 -pix_fmt yuv420p -preset veryfast -b:v 20M -maxrate 20M \
    -bufsize 40M -g 30 -r 30 "${ENC_A[@]}" noise.mp4
 
+# Text stored inside the frames, beside the picture.
+ff -i corners-0.mp4 -c copy \
+   -bsf:v "h264_metadata=sei_user_data=086f3693-b7b3-4f2c-9653-21492feee5b8+GPS-MARKER-59.9139" \
+   frame-text.mp4
+
+# Two red frames, then green, cut like trimmed.mp4: less than 0.1 s is hidden.
+ff -f lavfi -i "color=c=red:s=640x360:r=30:d=0.0666" \
+   -f lavfi -i "color=c=green:s=640x360:r=30:d=2" \
+   -filter_complex "[0:v][1:v]concat=n=2:v=1:a=0[v]" -map "[v]" \
+   -c:v libx264 -pix_fmt yuv420p -preset veryfast -crf 28 -r 30 -bf 0 \
+   -g 1000 -keyint_min 1000 -sc_threshold 0 .short-src.mp4
+ff -ss 0.066666 -i .short-src.mp4 -c copy short-trim.mp4
+rm -f .short-src.mp4
+
+# Reordered frames. Black and silent, then white with a tone from exactly 1 s.
+ff -f lavfi -i "color=c=black:s=640x360:r=30:d=1" \
+   -f lavfi -i "color=c=white:s=640x360:r=30:d=1" \
+   -f lavfi -i "aevalsrc='if(gte(t,1),0.5*sin(880*PI*t),0)':s=48000:d=2" \
+   -filter_complex "[0:v][1:v]concat=n=2:v=1:a=0[v]" -map "[v]" -map 2:a \
+   -c:v libx264 -pix_fmt yuv420p -preset veryfast -crf 20 -r 30 -g 30 \
+   -bf 3 -x264-params b-adapt=0:scenecut=0 "${ENC_A[@]}" reordered.mp4
+
+# A timed metadata track with places in it, as action cameras write.
+printf 'GPS-MARKER-59.9139' > .places.raw
+ff -i corners-0.mp4 -f data -i .places.raw -map 0 -map 1 -c copy \
+   -tag:d gpmd -strict unofficial -f mov gps-track.mp4
+rm -f .places.raw
+
 ls -l

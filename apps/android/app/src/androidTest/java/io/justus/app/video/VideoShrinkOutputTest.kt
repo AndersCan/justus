@@ -1,5 +1,7 @@
 package io.justus.app.video
 
+import android.graphics.Bitmap
+import android.graphics.Color
 import android.media.MediaFormat
 import android.media.MediaMetadataRetriever
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -18,6 +20,12 @@ import kotlin.math.abs
 
 @RunWith(AndroidJUnit4::class)
 class VideoShrinkOutputTest {
+    private companion object {
+        const val APP1_EXIF_OR_XMP = 0xe1
+        const val APP13_IPTC = 0xed
+        const val COMMENT = 0xfe
+    }
+
     private val bench = ClipBench()
 
     @Before
@@ -137,6 +145,86 @@ class VideoShrinkOutputTest {
             assertNull("$tag location", bench.meta(video, MediaMetadataRetriever.METADATA_KEY_LOCATION))
         }
     }
+
+    @Test
+    fun textStoredInFramesIsLeftOut() {
+        val asset = bench.stage("frame-text.mp4").source
+        assertTrue("source carries the text", bench.containsBytes(asset, "GPS-MARKER"))
+        for ((name, video, _) in encodedAndCopied("frame-text")) {
+            assertFalse("$name carries the text", bench.containsBytes(video, "GPS-MARKER"))
+            assertFalse("$name carries encoder text", bench.containsBytes(video, "x264"))
+            assertEquals("$name quarters", "RGBW", bench.quarterColours(bench.frameAt(video, 1_000_000)))
+            assertEquals("$name frames", 60, bench.frameCount(video))
+        }
+    }
+
+    @Test
+    fun twoHiddenFramesAreNeverShared() {
+        val copyStaged = bench.stage("short-trim.mp4")
+        val copy = bench.shrink(copyStaged, bench.probe(copyStaged, "short-trim"), bench.remuxRequest())
+        bench.log("short-trim-remux", copyStaged.source.length(), copy)
+        assertTrue("remux: $copy", copy is ShrinkOutcome.Failed)
+        assertEquals(VideoError.UNSUPPORTED_SOURCE, (copy as ShrinkOutcome.Failed).error)
+
+        val staged = bench.stage("short-trim.mp4")
+        val source = bench.probe(staged, "short-trim")
+        val encode = bench.shrink(staged, source, bench.request(source))
+        val (video, _) = done(encode, "short-trim", staged.source.length())
+        assertEquals("nothing hidden", false, Mp4Facts.hasTrimEdit(video))
+        assertEquals("frames", 60, bench.frameCount(video))
+        assertEquals("first frame", 'G', bench.dominant(bench.frameAt(video, 0)))
+    }
+
+    @Test
+    fun reorderedFramesStayWithTheirSound() {
+        val original = bench.stage("reordered.mp4").source
+        val sourceSoundMs = bench.soundStartMs(original)
+        for ((name, video, _) in encodedAndCopied("reordered")) {
+            val soundMs = bench.soundStartMs(video)
+            bench.log("VIDEO $name sound source=$sourceSoundMs out=$soundMs")
+            assertTrue("$name is dark before 1 s", isDark(bench.frameAt(video, 967_000)))
+            assertFalse("$name is white at 1 s", isDark(bench.frameAt(video, 1_000_000)))
+            assertTrue("$name sound at $soundMs, was $sourceSoundMs", abs(soundMs - sourceSoundMs) < 33)
+            assertEquals("$name frames", 60, bench.frameCount(video))
+        }
+    }
+
+    @Test
+    fun timedMetadataTrackIsLeftOut() {
+        val asset = bench.stage("gps-track.mp4").source
+        assertTrue("source has the track", bench.containsBytes(asset, "gpmd"))
+        for ((name, video, _) in encodedAndCopied("gps-track")) {
+            for (text in listOf("gpmd", "GPS-MARKER")) assertFalse("$name has $text", bench.containsBytes(video, text))
+            assertEquals("$name tracks", 2, bench.trackMimes(video).size)
+        }
+    }
+
+    @Test
+    fun posterHoldsOnlyAPicture() {
+        for ((name, _, poster) in encodedAndCopied("tagged")) {
+            val parts = bench.jpegParts(poster)
+            bench.log("VIDEO $name poster parts=${parts.map { it.toString(16) }}")
+            for (part in listOf(APP1_EXIF_OR_XMP, APP13_IPTC, COMMENT)) {
+                assertFalse("$name poster part ${part.toString(16)}", part in parts)
+            }
+            for (text in listOf("Exif", "59.9139", "TestPhone-7")) {
+                assertFalse("$name poster has $text", bench.containsBytes(poster, text))
+            }
+        }
+    }
+
+    private data class Shared(val name: String, val video: File, val poster: File)
+
+    private fun encodedAndCopied(clip: String): List<Shared> = listOf("encode", "remux").map { mode ->
+        val staged = bench.stage("$clip.mp4")
+        val name = "$clip-$mode"
+        val source = bench.probe(staged, name)
+        val request = if (mode == "remux") bench.remuxRequest() else bench.request(source)
+        val (video, poster) = done(bench.shrink(staged, source, request), name, staged.source.length())
+        Shared(name, video, poster)
+    }
+
+    private fun isDark(frame: Bitmap): Boolean = Color.red(frame.getPixel(frame.width / 2, frame.height / 2)) < 128
 
     @Test
     fun remuxCopiesCornersWithoutReencoding() {

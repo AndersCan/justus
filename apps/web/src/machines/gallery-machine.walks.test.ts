@@ -64,3 +64,21 @@ test("Anna removes a photo, it fails, and the photo stays", async () => {
   expect(view.state).toBe("couldNotRemovePhoto");
   expect(view.photos).toEqual([beach, picnic]);
 });
+
+test("Anna deletes a photo and picks it again while Undo shows, and the photo stays", async () => {
+  const actor = make.create();
+  actor.send({ type: "LOAD" });
+  actor.inject({ type: "PHOTOS_LOADED", payload: { photos: [beach, picnic] } });
+  await actor.settled();
+  const deleted = { id: beach.id, folderId: beach.folderId };
+  actor.send({ type: "HOLD_REMOVE", payload: deleted });
+  expect(galleryViewModel(actor.snapshot(), null).photos).toEqual([picnic]);
+  const sources = [{ kind: "path" as const, path: "/beach.jpg", name: beach.name }];
+  actor.send({ type: "ADD_MANY", payload: { sources, folderId: beach.folderId } });
+  actor.inject({ type: "ITEM_ADDED", payload: { item: deleted, photo: beach, duplicate: true } });
+  actor.inject({ type: "BATCH_DONE" });
+  await actor.settled();
+  const view = galleryViewModel(actor.snapshot(), null);
+  expect(view.state).toBe("showingPhotos");
+  expect(view.photos).toEqual([beach, picnic]);
+});

@@ -15,9 +15,9 @@ object Mp4Facts {
     const val MAX_BODY_BYTES = 16L * 1024 * 1024
 
     /**
-     * True when a video or sound track is trimmed or cut: more than one media edit,
-     * a media start more than 0.1 s in, or a presentation shorter than the media by
-     * more than 0.1 s. Null when the file is not MP4/MOV or is malformed.
+     * True when a video or sound track is trimmed or cut: more than one media edit, an
+     * edit at another speed, or stored media before or after the edit. A hidden frame
+     * counts; up to 0.1 s of hidden sound is an encoder's padding. Null when the file is not MP4/MOV or is malformed.
      */
     fun hasTrimEdit(file: File): Boolean? = withReader(file) { r ->
         val moov = topLevel(r, "moov") ?: return@withReader null
@@ -60,29 +60,42 @@ object Mp4Facts {
         val handler = r.child(mdia, "hdlr")?.let { r.body(it, 12) } ?: return null
         val kind = String(handler, 8, 4, Charsets.ISO_8859_1)
         if (kind != "vide" && kind != "soun") return false
-        val media = mediaTime(r, mdia) ?: return null
+        val timescale = mediaTimescale(r, mdia) ?: return null
         val edts = r.child(trak, "edts") ?: return false
         val elst = r.child(edts, "elst") ?: return false
         val edits = readEdits(r.body(elst, ELST_HEADER.toLong()) ?: return null) ?: return null
-        return isTrimmed(edits, media, movieTs)
+        // Without sample times, as in a fragmented file, nothing shows that the edit hides nothing.
+        val times = sampleTimes(r, mdia) ?: return true
+        return isTrimmed(edits, Media(timescale, times, isVideo = kind == "vide"), movieTs)
     }
 
-    private class MediaTime(val timescale: Long, val duration: Long?)
+    private class Media(val timescale: Long, val times: SampleTimes, val isVideo: Boolean) {
+        val hiddenAllowedSec: Double
+            get() = if (isVideo) {
+                HIDDEN_FRAME_SHARE * (times.end - times.start) / times.count / timescale
+            } else {
+                SOUND_PADDING_SEC
+            }
+    }
 
-    private fun mediaTime(r: Reader, mdia: Box): MediaTime? {
+    private fun mediaTimescale(r: Reader, mdia: Box): Long? {
         val mdhd = r.child(mdia, "mdhd") ?: return null
         val body = r.body(mdhd, 20) ?: return null
-        val bb = ByteBuffer.wrap(body)
         val v1 = body[0].toInt() == 1
         if (v1 && body.size < 32) return null
-        val timescale = (if (v1) bb.getInt(20) else bb.getInt(12)).toLong() and UINT_MASK
-        val raw = if (v1) bb.getLong(24) else bb.getInt(16).toLong() and UINT_MASK
-        val unknown = raw < 0 || raw == UINT_MASK
-        if (timescale <= 0) return null
-        return MediaTime(timescale, if (unknown) null else raw)
+        val timescale = ByteBuffer.wrap(body).getInt(if (v1) 20 else 12).toLong() and UINT_MASK
+        return timescale.takeIf { it > 0 }
     }
 
-    private class Edit(val duration: Long, val mediaTime: Long)
+    private fun sampleTimes(r: Reader, mdia: Box): SampleTimes? {
+        val minf = r.child(mdia, "minf") ?: return null
+        val stbl = r.child(minf, "stbl") ?: return null
+        val stts = r.child(stbl, "stts")?.let { r.body(it, 8) } ?: return null
+        val ctts = r.child(stbl, "ctts")?.let { r.body(it, 8) ?: return null }
+        return SampleTimes.read(stts, ctts)
+    }
+
+    private class Edit(val duration: Long, val mediaTime: Long, val rate: Int)
 
     /** Null when the entry count does not fit the body. Mediatime -1 is an empty edit. */
     private fun readEdits(body: ByteArray): List<Edit>? {
@@ -95,23 +108,23 @@ object Mp4Facts {
         return List(count.toInt()) { i ->
             val at = ELST_HEADER + i * entrySize
             if (v1) {
-                Edit(bb.getLong(at), bb.getLong(at + 8))
+                Edit(bb.getLong(at), bb.getLong(at + 8), bb.getInt(at + 16))
             } else {
-                Edit(bb.getInt(at).toLong() and UINT_MASK, bb.getInt(at + 4).toLong())
+                Edit(bb.getInt(at).toLong() and UINT_MASK, bb.getInt(at + 4).toLong(), bb.getInt(at + 8))
             }
         }
     }
 
-    private fun isTrimmed(edits: List<Edit>, media: MediaTime, movieTs: Long): Boolean {
-        val mediaEdits = edits.filter { it.mediaTime >= 0 }
+    private fun isTrimmed(edits: List<Edit>, media: Media, movieTs: Long): Boolean {
         // A track with no media edit shows nothing we can keep exactly: treat as trimmed.
-        if (mediaEdits.isEmpty()) return true
-        if (mediaEdits.size > 1) return true
-        if (mediaEdits[0].mediaTime * 10 > media.timescale) return true
-        val duration = media.duration ?: return false
-        val presentationSec = edits.sumOf { it.duration }.toDouble() / movieTs
-        val mediaSec = duration.toDouble() / media.timescale
-        return mediaSec - presentationSec > TRIM_TOLERANCE_SEC
+        val edit = edits.filter { it.mediaTime >= 0 }.singleOrNull() ?: return true
+        if (edit.rate != NORMAL_SPEED) return true
+        val beforeSec = (edit.mediaTime - media.times.start).toDouble() / media.timescale
+        // A length of zero means up to the end of the media.
+        val shownSec = edit.duration.toDouble() / movieTs
+        val storedSec = (media.times.end - edit.mediaTime).toDouble() / media.timescale
+        val afterSec = if (edit.duration == 0L) 0.0 else storedSec - shownSec
+        return maxOf(beforeSec, afterSec) > media.hiddenAllowedSec
     }
 
     private fun <T> withReader(file: File, block: (Reader) -> T?): T? =
@@ -186,6 +199,10 @@ object Mp4Facts {
     private const val MIN_HEADER = 8L
     private const val LARGE_HEADER = 16L
     private const val ELST_HEADER = 8
-    private const val TRIM_TOLERANCE_SEC = 0.1
+    private const val NORMAL_SPEED = 0x10000
+    private const val SOUND_PADDING_SEC = 0.1
+
+    /** Of a frame: a file may round its times, but a whole hidden frame is a trim. */
+    private const val HIDDEN_FRAME_SHARE = 0.9
     private const val UINT_MASK = 0xFFFFFFFFL
 }
