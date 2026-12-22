@@ -31,6 +31,14 @@ export const PhotoError = {
   HANDOVER_MOVE_OPEN: "justus.photos/handover-move-open",
   HANDOVER_PHONE_UNPROVEN: "justus.photos/handover-phone-unproven",
   FLAGS_UNREADABLE: "justus.photos/flags-unreadable",
+  VIDEO_OFF: "justus.photos/video-off",
+  VIDEO_BAD_REQUEST: "justus.photos/video-bad-request",
+  VIDEO_BAD_POSTER: "justus.photos/video-bad-poster",
+  VIDEO_TOO_BIG: "justus.photos/video-too-big",
+  VIDEO_LARGER_THAN_SOURCE: "justus.photos/video-larger-than-source",
+  VIDEO_DUPLICATE: "justus.photos/video-duplicate",
+  VIDEO_NO_SPACE: "justus.photos/video-no-space",
+  VIDEO_FAILED: "justus.photos/video-failed",
 } as const;
 
 /** Success/failure tuple matching the framework's `Either<E, A>` union. */
