@@ -15,11 +15,7 @@ class Staged(val id: String, val dir: File) {
     }
 }
 
-/** Result of [VideoFiles.copyIn]. Too big is a result, not an error: the caller decides what to say. */
-sealed interface CopyResult {
-    data class Copied(val bytes: Long, val sha256: String) : CopyResult
-    object TooBig : CopyResult
-}
+data class Copied(val bytes: Long, val sha256: String)
 
 /**
  * Staging for picked videos, under app storage (not the system temp folder, not
@@ -58,25 +54,19 @@ class VideoFiles(private val root: File) {
 
     /**
      * Streams [input] into [dest] and hashes it as it goes. Checks [stop] before
-     * each chunk; when asked to stop, or when too big, or on any failure, [dest] is
+     * each chunk; when asked to stop, or on any failure, [dest] is
      * deleted so no partial file is left behind.
      */
-    fun copyIn(input: InputStream, dest: File, maxBytes: Long?, stop: () -> Boolean): CopyResult {
-        val copied = try {
-            writeAll(input, dest, maxBytes, stop)
+    fun copyIn(input: InputStream, dest: File, stop: () -> Boolean): Copied =
+        try {
+            writeAll(input, dest, stop)
         } catch (failure: VideoFailure) {
             dest.delete()
             throw failure
         }
-        if (copied == null) {
-            dest.delete()
-            return CopyResult.TooBig
-        }
-        return copied
-    }
 
-    /** Null when the input grew past [maxBytes]. Throws, and the caller deletes [dest]. */
-    private fun writeAll(input: InputStream, dest: File, maxBytes: Long?, stop: () -> Boolean): CopyResult.Copied? {
+    /** Throws, and the caller deletes [dest]. */
+    private fun writeAll(input: InputStream, dest: File, stop: () -> Boolean): Copied {
         val digest = MessageDigest.getInstance(SHA_256)
         val buffer = ByteArray(COPY_BUFFER_BYTES)
         var total = 0L
@@ -86,12 +76,11 @@ class VideoFiles(private val root: File) {
                 val read = readChunk(input, buffer)
                 if (read < 0) break
                 total += read
-                if (maxBytes != null && total > maxBytes) return null
                 writeChunk(out, buffer, read, dest.parentFile)
                 digest.update(buffer, 0, read)
             }
         }
-        return CopyResult.Copied(total, hex(digest.digest()))
+        return Copied(total, hex(digest.digest()))
     }
 
     private fun readChunk(input: InputStream, buffer: ByteArray): Int =

@@ -9,7 +9,7 @@ import java.io.File
 import java.io.IOException
 
 /** One track of a finished output file, as MediaExtractor reports it. */
-internal data class OutputTrack(val mime: String, val durationUs: Long?)
+internal data class OutputTrack(val mime: String)
 
 /**
  * Checks a finished export against what was asked for and what the source had.
@@ -34,15 +34,7 @@ object OutputCheck {
         try {
             extractor.setDataSource(output.path)
             return List(extractor.trackCount) { i ->
-                val format = extractor.getTrackFormat(i)
-                OutputTrack(
-                    mime = format.getString(MediaFormat.KEY_MIME).orEmpty(),
-                    durationUs = if (format.containsKey(MediaFormat.KEY_DURATION)) {
-                        format.getLong(MediaFormat.KEY_DURATION)
-                    } else {
-                        null
-                    },
-                )
+                OutputTrack(extractor.getTrackFormat(i).getString(MediaFormat.KEY_MIME).orEmpty())
             }
         } catch (e: IOException) {
             throw VideoFailure(VideoError.FAILED, cause = e)

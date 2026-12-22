@@ -63,7 +63,7 @@ class VideoJobTest {
         val files = VideoFiles(root)
         val staged = files.create()
         val sha = inst.context.assets.open("video/$asset").use { input ->
-            (files.copyIn(input, staged.source, null) { false } as CopyResult.Copied).sha256
+            files.copyIn(input, staged.source) { false }.sha256
         }
         return Staging(staged, VideoProbe.read(staged.source, staged.id, asset, sha))
     }
@@ -171,7 +171,7 @@ class VideoJobTest {
         val files = VideoFiles(root)
         val staged = files.create()
         val sha = big.inputStream().use {
-            (files.copyIn(it, staged.source, null) { false } as CopyResult.Copied).sha256
+            files.copyIn(it, staged.source) { false }.sha256
         }
         val source = VideoProbe.read(staged.source, staged.id, "big-4k.mp4", sha)
         val shrink = VideoShrink(app)

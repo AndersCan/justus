@@ -6,8 +6,8 @@ import org.junit.Assert.assertNull
 import org.junit.Test
 
 class OutputCheckTest {
-    private val avc = OutputTrack("video/avc", null)
-    private val aac = OutputTrack("audio/mp4a-latm", null)
+    private val avc = OutputTrack("video/avc")
+    private val aac = OutputTrack("audio/mp4a-latm")
     private val transmuxed = ExportResult.CONVERSION_PROCESS_TRANSMUXED
     private val transcoded = ExportResult.CONVERSION_PROCESS_TRANSCODED
     private val notApplicable = ExportResult.CONVERSION_PROCESS_NA
@@ -57,7 +57,7 @@ class OutputCheckTest {
 
     @Test
     fun nonAvcVideoCannotEncode() {
-        assertEquals(VideoError.CANNOT_ENCODE, check(tracks = listOf(OutputTrack("video/hevc", null), aac)))
+        assertEquals(VideoError.CANNOT_ENCODE, check(tracks = listOf(OutputTrack("video/hevc"), aac)))
     }
 
     @Test
@@ -67,7 +67,7 @@ class OutputCheckTest {
 
     @Test
     fun dataTrackFails() {
-        assertEquals(VideoError.FAILED, check(tracks = listOf(avc, aac, OutputTrack("application/x-data", null))))
+        assertEquals(VideoError.FAILED, check(tracks = listOf(avc, aac, OutputTrack("application/x-data"))))
     }
 
     @Test
@@ -84,7 +84,7 @@ class OutputCheckTest {
     fun nonAacAudioCannotEncode() {
         assertEquals(
             VideoError.CANNOT_ENCODE,
-            check(tracks = listOf(avc, OutputTrack("audio/opus", null))),
+            check(tracks = listOf(avc, OutputTrack("audio/opus"))),
         )
     }
 
@@ -92,7 +92,7 @@ class OutputCheckTest {
     fun nonAacAudioInRemuxIsUnsupported() {
         assertEquals(
             VideoError.UNSUPPORTED_SOURCE,
-            check(remux = true, tracks = listOf(avc, OutputTrack("audio/opus", null))),
+            check(remux = true, tracks = listOf(avc, OutputTrack("audio/opus"))),
         )
     }
 }

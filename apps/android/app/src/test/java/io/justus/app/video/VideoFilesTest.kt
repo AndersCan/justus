@@ -63,8 +63,8 @@ class VideoFilesTest {
         val files = files()
         val staged = files.create()
         val data = ByteArray(200_000) { (it * 31 % 251).toByte() }
-        val result = files.copyIn(ByteArrayInputStream(data), staged.source, null, ::noStop)
-        assertEquals(CopyResult.Copied(data.size.toLong(), sha256(data)), result)
+        val result = files.copyIn(ByteArrayInputStream(data), staged.source, ::noStop)
+        assertEquals(Copied(data.size.toLong(), sha256(data)), result)
         assertTrue(data.contentEquals(staged.source.readBytes()))
     }
 
@@ -75,7 +75,7 @@ class VideoFilesTest {
         val data = ByteArray(300_000)
         var checks = 0
         try {
-            files.copyIn(ByteArrayInputStream(data), staged.source, null) { ++checks > 2 }
+            files.copyIn(ByteArrayInputStream(data), staged.source) { ++checks > 2 }
             fail("expected CANCELLED")
         } catch (e: VideoFailure) {
             assertEquals(VideoError.CANCELLED, e.error)
@@ -100,20 +100,11 @@ class VideoFilesTest {
             }
         }
         try {
-            files.copyIn(broken, staged.source, null, ::noStop)
+            files.copyIn(broken, staged.source, ::noStop)
             fail("expected UNREADABLE")
         } catch (e: VideoFailure) {
             assertEquals(VideoError.UNREADABLE, e.error)
         }
-        assertFalse(staged.source.exists())
-    }
-
-    @Test
-    fun over_the_limit_is_too_big_and_leaves_nothing() {
-        val files = files()
-        val staged = files.create()
-        val result = files.copyIn(ByteArrayInputStream(ByteArray(100)), staged.source, 10L, ::noStop)
-        assertEquals(CopyResult.TooBig, result)
         assertFalse(staged.source.exists())
     }
 

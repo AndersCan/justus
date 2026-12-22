@@ -42,10 +42,9 @@ class ClipBench {
     /** Copies asset video/[clip] through VideoFiles.copyIn into a fresh staged directory. */
     fun stage(clip: String): Staged {
         val staged = files.create()
-        val result = instr.context.assets.open("video/$clip").use { input ->
-            files.copyIn(input, staged.source, null) { false }
+        instr.context.assets.open("video/$clip").use { input ->
+            files.copyIn(input, staged.source) { false }
         }
-        check(result is CopyResult.Copied) { "copy $clip gave $result" }
         return staged
     }
 
