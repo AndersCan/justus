@@ -152,7 +152,9 @@ test("creating the first album opens it", async ({ page }) => {
   await page.getByRole("button", { name: copyText("welcome.create_an_album") }).click();
   await expect(page).toHaveURL(/\/albums\/[^/]+$/, { timeout: 20_000 });
   await expect(
-    page.getByRole("button", { name: copyText("gallery.add_photos_to", { name: "Summer" }) }),
+    page.getByRole("button", {
+      name: copyText("gallery.add_photos_or_videos_to", { name: "Summer" }),
+    }),
   ).toBeVisible();
 
   // The layout depends on the width only: the smallest phone the Play emulator runs.

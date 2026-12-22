@@ -1320,8 +1320,8 @@ describe("archived and deleted sections", () => {
     expect(host.querySelector("[aria-label='Restore Album z']")).not.toBeNull();
     const notices = [...host.querySelectorAll("[role=status]")].map((n) => n.textContent?.trim());
     expect(notices).toEqual([
-      "Nils deleted “Newer”. The album and its photos were removed from this phone.",
-      "Nils deleted “Old”. The album and its photos were removed from this phone.",
+      "Nils deleted “Newer”. The album and its photos and videos were removed from this phone.",
+      "Nils deleted “Old”. The album and its photos and videos were removed from this phone.",
     ]);
     expect(host.querySelector("[aria-label='Dismiss notice about Old']")).not.toBeNull();
   });

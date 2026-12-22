@@ -568,10 +568,10 @@ describe("memberPhotosLine", () => {
     const line = (full: number, previews: number, waiting: number) =>
       memberPhotosLine({ full, previews, waiting, total: full + previews + waiting });
     expect(memberPhotosLine(undefined)).toBe("");
-    expect(line(3, 0, 0)).toBe("3 full photos");
-    expect(line(1, 2, 0)).toBe("1 full photo, 2 previews");
-    expect(line(1, 1, 2)).toBe("1 full photo, 1 preview, 2 waiting");
-    expect(line(3, 0, 1)).toBe("3 full photos, 1 waiting");
+    expect(line(3, 0, 0)).toBe("3 full copies");
+    expect(line(1, 2, 0)).toBe("1 full copy, 2 previews");
+    expect(line(1, 1, 2)).toBe("1 full copy, 1 preview, 2 waiting");
+    expect(line(3, 0, 1)).toBe("3 full copies, 1 waiting");
     expect(line(0, 2, 1)).toBe("2 previews, 1 waiting");
     expect(line(0, 1, 0)).toBe("1 preview");
   });
@@ -586,7 +586,7 @@ describe("leaverHolders", () => {
     }) as never;
 
   it("knows an empty list, with nothing only on this phone", () => {
-    expect(leaverHolders([])).toEqual({ kind: "known", keys: new Set(), sole: 0 });
+    expect(leaverHolders([])).toEqual({ kind: "known", keys: new Set(), sole: [] });
   });
   it("is unknown when any photo's list is unset or from a removed phone", () => {
     expect(leaverHolders([ph({}), ph()])).toEqual({ kind: "unknown" });
@@ -598,19 +598,21 @@ describe("leaverHolders", () => {
       ph({ others: [m("A")] }),
       ph({ quiet: [quiet], previews: [m("P")] }),
     ]);
-    expect(got).toEqual({ kind: "known", keys: new Set(["A", "Q", "P"]), sole: 0 });
+    expect(got).toEqual({ kind: "known", keys: new Set(["A", "Q", "P"]), sole: [] });
   });
   it("counts a photo only waiting on others as sole", () => {
-    expect(leaverHolders([ph({ waiting: [m("A")] })])).toMatchObject({ sole: 1 });
+    expect(leaverHolders([ph({ waiting: [m("A")] })])).toMatchObject({
+      sole: [{ holders: { waiting: [m("A")] } }],
+    });
   });
   it("does not count a photo someone is unsure about, or a removed person kept, as sole", () => {
-    expect(leaverHolders([ph({ unsure: [m("A")] })])).toMatchObject({ sole: 0 });
-    expect(leaverHolders([ph({ former: ["Z"] })])).toMatchObject({ sole: 0 });
+    expect(leaverHolders([ph({ unsure: [m("A")] })])).toMatchObject({ sole: [] });
+    expect(leaverHolders([ph({ former: ["Z"] })])).toMatchObject({ sole: [] });
   });
   it("does not count a photo only previewed, or only held by a quiet phone, as sole", () => {
-    expect(leaverHolders([ph({ previews: [m("P")] })])).toMatchObject({ sole: 0 });
+    expect(leaverHolders([ph({ previews: [m("P")] })])).toMatchObject({ sole: [] });
     expect(leaverHolders([ph({ quiet: [{ ...m("Q"), lastSeenAt: 1 }] })])).toMatchObject({
-      sole: 0,
+      sole: [],
     });
   });
 });
@@ -618,7 +620,7 @@ describe("leaverHolders", () => {
 describe("memberKeeps", () => {
   const ph = (id: string, by: string, mine: boolean, holders?: PhotoHolders) =>
     ({ id, mine, member: m(by), holders }) as unknown as Photo;
-  it("counts full copies by whose photo, never previews or the person's own", () => {
+  it("lists full copies, never previews or the person's own", () => {
     const ben = m("Ben");
     const photos = [
       ph("a", "Ada", true, h({ others: [ben] })),
@@ -627,8 +629,11 @@ describe("memberKeeps", () => {
       ph("d", "Cy", false, h({ waiting: [ben] })),
       ph("e", "Ben", false, h({})),
     ];
-    expect(memberKeeps(photos, "Ben")).toEqual({ kind: "known", yours: 1, others: 1 });
-    expect(memberKeeps([], "Ben")).toEqual({ kind: "known", yours: 0, others: 0 });
+    expect(memberKeeps(photos, "Ben")).toEqual({
+      kind: "known",
+      photos: [photos[0], photos[1]],
+    });
+    expect(memberKeeps([], "Ben")).toEqual({ kind: "known", photos: [] });
   });
   it("is unknown when Ben has not said for a photo or a list is missing", () => {
     expect(memberKeeps([ph("a", "Ada", true, h({ unsure: [m("Ben")] }))], "Ben").kind).toBe(
@@ -655,10 +660,10 @@ describe("a video", () => {
       h({ others: [m("Ben")], waiting: [w("Cy"), w("Dan", false)] }),
     ].map((holders) => videoHoldersLine(holders, now).text);
     expect(lines).toEqual([
-      "On Ben's phone. Comes to yours when you play it.",
-      "On Ana's and Ben's phones. Comes to yours when you play it.",
-      "On 2 phones. Comes to yours when you play it.",
-      "Comes to your phone when you play it.",
+      "On Ben's phone. Downloads to yours when you play it.",
+      "On Ana's and Ben's phones. Downloads to yours when you play it.",
+      "On 2 phones. Downloads to yours when you play it.",
+      "Not on your phone yet. It downloads when you play it.",
       "On Ben's and your phone",
     ]);
   });

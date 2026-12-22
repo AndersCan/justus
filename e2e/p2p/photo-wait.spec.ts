@@ -73,9 +73,15 @@ test("Ada's waiting line appears while Ben's phone is paused and goes without a 
   await expect(
     a.locator('[data-copy-id="gallery.photos_wait_for_one"]'),
     "Ada's line while Ben is paused",
-  ).toHaveText(words("gallery.photos_wait_for_one", { count: 3, name: "Ben" }), {
-    timeout: 30_000,
-  });
+  ).toHaveText(
+    words("gallery.photos_wait_for_one", {
+      items: words("count.photos", { photos: 3 }),
+      name: "Ben",
+    }),
+    {
+      timeout: 30_000,
+    },
+  );
 
   // 90 s: Ada's phone needs about 14 s to see Ben is gone and the strip reads him as connected for 30 s more,
   // so the connecting-to-Ben line (first 15 s) never shows; resuming sooner never cuts the link.

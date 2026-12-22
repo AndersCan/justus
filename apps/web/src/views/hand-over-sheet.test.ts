@@ -12,12 +12,12 @@ const choices = [
   { key: "c", name: "Cy" },
 ];
 
-test("one button per Collaborator, each saying they can add photos now", () => {
+test("one button per Collaborator, each saying they can add photos and videos now", () => {
   void chooseNewAdmin("Summer", choices);
   const buttons = [...document.querySelectorAll("[data-new-admin]")];
   expect(buttons.map((b) => b.textContent?.replace(/\s+/g, " ").trim())).toEqual([
-    "Ben Can add photos now",
-    "Cy Can add photos now",
+    "Ben Can add photos and videos now",
+    "Cy Can add photos and videos now",
   ]);
   expect(document.querySelector("h3")?.textContent?.trim()).toBe("Who takes over Summer?");
 });

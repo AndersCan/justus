@@ -89,7 +89,10 @@ describe("shareSheetPanel", () => {
     const lines = Array.from(host.querySelectorAll("li button span.text-xs")).map((s) =>
       s.textContent?.trim(),
     );
-    expect(lines).toEqual(["Yours · Only on your phone", "Can add photos · Goes to 1 phone"]);
+    expect(lines).toEqual([
+      "Yours · Only on your phone",
+      "Can add photos and videos · Goes to 1 phone",
+    ]);
     // The line wraps: cut off, it would not say how many phones.
     expect(host.querySelector("li button span.text-xs")?.classList.contains("truncate")).toBe(
       false,

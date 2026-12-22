@@ -371,7 +371,7 @@
     "screen": ""
   },
   "error.you_can_t_add_photos": {
-    "text": "You can't add photos to this album yet.",
+    "text": "You can't add photos or videos to this album yet.",
     "status": "draft",
     "where": "Error messages › text",
     "who": "Anyone when an action fails",
@@ -385,7 +385,7 @@
     "screen": ""
   },
   "error.they_can_already_add_photos": {
-    "text": "They can already add photos.",
+    "text": "They can already add photos and videos.",
     "status": "draft",
     "where": "Error messages › text",
     "who": "Anyone when an action fails",
@@ -623,14 +623,14 @@
     "screen": ""
   },
   "holders.video_on_names": {
-    "text": "On {names} {n?phone:phones}. Comes to yours when you play it.",
+    "text": "On {names} {n?phone:phones}. Downloads to yours when you play it.",
     "status": "draft",
     "where": "Video viewer › Who has this video › text",
     "who": "People who tap the video's holders",
     "screen": "lightbox"
   },
   "holders.video_comes_when_played": {
-    "text": "Comes to your phone when you play it.",
+    "text": "Not on your phone yet. It downloads when you play it.",
     "status": "draft",
     "where": "Video viewer › Who has this video › text",
     "who": "People who tap the video's holders",
@@ -854,7 +854,7 @@
     "screen": ""
   },
   "add_friend_sheet.add_as_collaborators": {
-    "text": "Add {names}, can add photos",
+    "text": "Add {names}, can add photos and videos",
     "status": "draft",
     "where": "Album › Invite & members › Add a friend",
     "who": "The album's Admin",
@@ -868,7 +868,7 @@
     "screen": ""
   },
   "add_friend_sheet.asked_to_join_as_collaborators": {
-    "text": "Asked {names} to join. They can add photos.",
+    "text": "Asked {names} to join. They can add photos and videos.",
     "status": "draft",
     "where": "Album › Invite & members › Add a friend",
     "who": "The album's Admin",
@@ -889,14 +889,14 @@
     "screen": ""
   },
   "add_friend_sheet.viewer_meaning": {
-    "text": "Looks only. Can't add photos.",
+    "text": "Looks only. Can't add photos or videos.",
     "status": "draft",
     "where": "Album › Invite & members › Add a friend",
     "who": "The album's Admin",
     "screen": ""
   },
   "add_friend_sheet.collaborator_meaning": {
-    "text": "Can add and remove their own photos.",
+    "text": "Can add and remove their own photos and videos.",
     "status": "draft",
     "where": "Album › Invite & members › Add a friend",
     "who": "The album's Admin",
@@ -987,7 +987,7 @@
     "screen": ""
   },
   "album.it_disappears_from_this_phone": {
-    "text": "It disappears from this phone, along with the photos you added to it, and you drop off the people list. To come back you need a new invite from {adminName}.",
+    "text": "It disappears from this phone, along with the photos and videos you added to it, and you drop off the people list. To come back you need a new invite from {adminName}.",
     "status": "draft",
     "where": "Album › Invite & members › text",
     "who": "Album members, whenever they open an album's people",
@@ -995,20 +995,6 @@
   },
   "album.it_disappears_from_this_phone_2": {
     "text": "It disappears from this phone. To come back you need a new invite from {adminName}.",
-    "status": "draft",
-    "where": "Album › Invite & members › text",
-    "who": "Album members, whenever they open an album's people",
-    "screen": ""
-  },
-  "album.1_photo": {
-    "text": "1 photo",
-    "status": "draft",
-    "where": "Album › Invite & members › text",
-    "who": "Album members, whenever they open an album's people",
-    "screen": ""
-  },
-  "album.photos": {
-    "text": "{n} photos",
     "status": "draft",
     "where": "Album › Invite & members › text",
     "who": "Album members, whenever they open an album's people",
@@ -1043,7 +1029,7 @@
     "screen": ""
   },
   "album.the_album_and_its_including": {
-    "text": "The album and its {count}, including the ones other people added, will be removed from every member's phone.{now}{later} This can't be undone. Photos saved to a phone's camera roll are not touched.",
+    "text": "The album and its {count}, including the ones other people added, will be removed from every member's phone.{now}{later} This can't be undone. Copies saved outside Justus are not touched.",
     "status": "draft",
     "where": "Album › Delete dialog",
     "who": "Admins deleting an album for everyone",
@@ -1120,7 +1106,7 @@
     "screen": ""
   },
   "album.you_re_no_longer_in_this": {
-    "text": "You're no longer in this album. Its photos are deleted from this phone, and {adminName} sees that it no longer has them. To come back you need a new invite from {adminName}.",
+    "text": "You're no longer in this album. Its photos and videos are deleted from this phone, and {adminName} sees that it no longer has them. To come back you need a new invite from {adminName}.",
     "status": "draft",
     "where": "Album › dialog",
     "who": "People removed from an album",
@@ -1246,14 +1232,14 @@
     "screen": ""
   },
   "album.1_person_is_in_and_can_add_photos": {
-    "text": "1 person is in and can add photos",
+    "text": "1 person is in and can add photos and videos",
     "status": "draft",
     "where": "Album › Invite & members › text",
     "who": "Album members, whenever they open an album's people",
     "screen": ""
   },
   "album.people_are_in_and_can_add_photos": {
-    "text": "{count} people are in and can add photos",
+    "text": "{count} people are in and can add photos and videos",
     "status": "draft",
     "where": "Album › Invite & members › text",
     "who": "Album members, whenever they open an album's people",
@@ -1274,14 +1260,14 @@
     "screen": "album"
   },
   "album.you_can_add_photos": {
-    "text": "You can add photos.",
+    "text": "You can add photos and videos.",
     "status": "draft",
     "where": "Album › Invite & members › text",
     "who": "Album members, whenever they open an album's people",
     "screen": ""
   },
   "album.you_can_see_every_photo": {
-    "text": "You can see every photo but not add any.",
+    "text": "You can see everything but not add to it.",
     "status": "draft",
     "where": "Album › Invite & members › text",
     "who": "Album members, whenever they open an album's people",
@@ -1309,14 +1295,14 @@
     "screen": ""
   },
   "album.let_add_photos": {
-    "text": "Let {name} add photos",
+    "text": "Let {name} add photos and videos",
     "status": "draft",
     "where": "Album › Invite & members and Photos › album › top › button",
     "who": "The album's Admin, on a Viewer's row or ask card",
     "screen": ""
   },
   "album.row_asked_to_add": {
-    "text": "{name} asked to add photos",
+    "text": "{name} asked to add photos and videos",
     "status": "draft",
     "where": "Album › Invite & members › Viewer row, under the role line",
     "who": "The album's Admin, on a Viewer's row with a waiting ask",
@@ -1330,35 +1316,35 @@
     "screen": ""
   },
   "album.make_a_viewer": {
-    "text": "Stop {name} adding photos",
+    "text": "Stop {name} adding photos and videos",
     "status": "draft",
     "where": "Album › Invite & members › button",
     "who": "Album members, whenever they open an album's people",
     "screen": ""
   },
   "album.make_a_viewer_2": {
-    "text": "Stop {name} adding photos?",
+    "text": "Stop {name} adding photos and videos?",
     "status": "draft",
     "where": "Album › Invite & members › text",
     "who": "Album members, whenever they open an album's people",
     "screen": ""
   },
   "album.keeps_seeing_every_photo_but": {
-    "text": "{name} keeps seeing every photo but can't add more. The photos {name} already added stay in the album.",
+    "text": "{name} keeps seeing everything in the album but can't add more. What {name} already added stays in the album.",
     "status": "draft",
     "where": "Album › Invite & members › text",
     "who": "Album members, whenever they open an album's people",
     "screen": ""
   },
   "album.keep_as_collaborator": {
-    "text": "Keep adding photos",
+    "text": "Keep adding photos and videos",
     "status": "draft",
     "where": "Make Viewer confirm dialog › button that backs out",
     "who": "The Admin making a Collaborator a Viewer",
     "screen": ""
   },
   "album.make_viewer": {
-    "text": "Stop adding photos",
+    "text": "Stop adding photos and videos",
     "status": "draft",
     "where": "Album › Invite & members › text",
     "who": "Album members, whenever they open an album's people",
@@ -1372,14 +1358,14 @@
     "screen": ""
   },
   "album.remove_phone_keeps_none": {
-    "text": "{name}'s phone keeps no photos from this album.",
+    "text": "{name}'s phone keeps nothing from this album.",
     "status": "draft",
     "where": "Album › Invite & members › Remove dialog",
     "who": "The Admin removing someone from an album",
     "screen": ""
   },
   "album.remove_phone_keeps_unknown": {
-    "text": "{name}'s phone keeps the photos it already has.",
+    "text": "{name}'s phone keeps the photos and videos it already has.",
     "status": "draft",
     "where": "Album › Invite & members › Remove dialog",
     "who": "The Admin removing someone from an album",
@@ -1393,7 +1379,7 @@
     "screen": ""
   },
   "album.remove_added_leave_now_unknown": {
-    "text": "The photos {name} added leave this album on your phone now.",
+    "text": "The photos and videos {name} added leave this album on your phone now.",
     "status": "draft",
     "where": "Album › Invite & members › Remove dialog",
     "who": "The Admin removing someone from an album",
@@ -1484,21 +1470,21 @@
     "screen": ""
   },
   "album.sees_every_photo_can_t": {
-    "text": "Looks only. Can't add photos.",
+    "text": "Looks only. Can't add photos or videos.",
     "status": "draft",
     "where": "Album › Invite & members › text",
     "who": "Album members, whenever they open an album's people",
     "screen": ""
   },
   "album.accept_as_collaborator": {
-    "text": "Accept, can add photos",
+    "text": "Accept, can add photos and videos",
     "status": "draft",
     "where": "Album › Invite & members › text",
     "who": "Album members, whenever they open an album's people",
     "screen": ""
   },
   "album.sees_every_photo_and_can": {
-    "text": "Can add and remove their own photos.",
+    "text": "Can add and remove their own photos and videos.",
     "status": "draft",
     "where": "Album › Invite & members › text",
     "who": "Album members, whenever they open an album's people",
@@ -1540,7 +1526,7 @@
     "screen": ""
   },
   "album.accept_all_as_collaborators": {
-    "text": "Accept all {count}, can add photos",
+    "text": "Accept all {count}, can add photos and videos",
     "status": "draft",
     "where": "Album › Invite & members › button",
     "who": "Album members, whenever they open an album's people",
@@ -1575,7 +1561,7 @@
     "screen": "album"
   },
   "album.paste_a_device_s_drive": {
-    "text": "Paste a device's code and a name to let it add photos without asking.",
+    "text": "Paste a device's code and a name to let it add photos and videos without asking.",
     "status": "draft",
     "where": "Album › Invite & members › text",
     "who": "Album members, whenever they open an album's people",
@@ -1659,7 +1645,7 @@
     "screen": ""
   },
   "album.a_one_way_fingerprint_of": {
-    "text": "Devices use this to find each other. It opens no photos, but someone with it can see which devices are syncing this album.",
+    "text": "Devices use this to find each other. It opens no photos or videos, but someone with it can see which devices are syncing this album.",
     "status": "draft",
     "where": "Album › Invite & members › text",
     "who": "Album members, whenever they open an album's people",
@@ -1673,7 +1659,7 @@
     "screen": "album"
   },
   "album.anyone_with_one_of_these": {
-    "text": "Anyone with one of these can see the photos, and they can't be changed.",
+    "text": "Anyone with one of these can see the photos and videos, and they can't be changed.",
     "status": "draft",
     "where": "Album › Invite & members › text",
     "who": "Album members, whenever they open an album's people",
@@ -1687,7 +1673,7 @@
     "screen": ""
   },
   "album.the_album_s_invite_it": {
-    "text": "The album's invite. It opens the whole album: every member's photos and the member list.",
+    "text": "The album's invite. It opens the whole album: every member's photos and videos, and the member list.",
     "status": "draft",
     "where": "Album › Invite & members › text",
     "who": "Album members, whenever they open an album's people",
@@ -1701,7 +1687,7 @@
     "screen": ""
   },
   "album.where_this_device_keeps_the": {
-    "text": "Where this device keeps the photos it added to this album. The Admin needs it to enroll you as a member.",
+    "text": "Where this device keeps the photos and videos it added to this album. The Admin needs it to enroll you as a member.",
     "status": "draft",
     "where": "Album › Invite & members › text",
     "who": "Album members, whenever they open an album's people",
@@ -1757,7 +1743,7 @@
     "screen": "album"
   },
   "album.can_add_photos_now": {
-    "text": "{name} can add photos now",
+    "text": "{name} can add photos and videos now",
     "status": "draft",
     "where": "Album › Invite & members and Photos › album › toast",
     "who": "The album's Admin, after letting a Viewer add photos",
@@ -1806,7 +1792,7 @@
     "screen": ""
   },
   "albums.collaborator": {
-    "text": "Can add photos",
+    "text": "Can add photos and videos",
     "status": "draft",
     "where": "Your albums › text",
     "who": "Everyone, every time they open Your albums",
@@ -1834,14 +1820,14 @@
     "screen": ""
   },
   "albums.verb_ask_to_add": {
-    "text": "ask to add photos to",
+    "text": "ask to add photos and videos to",
     "status": "draft",
     "where": "Your albums › toast",
     "who": "A Viewer whose ask to add photos could not be saved",
     "screen": ""
   },
   "albums.verb_let_add_photos": {
-    "text": "let {name} add photos to",
+    "text": "let {name} add photos and videos to",
     "status": "draft",
     "where": "Photos › album › top › failure toast",
     "who": "The album's Admin, when letting a Viewer add photos failed",
@@ -2373,14 +2359,14 @@
     "screen": ""
   },
   "reports_sheet.photo": {
-    "text": "Photo reported",
+    "text": "Photo or video reported",
     "status": "draft",
     "where": "Reports sheet › each report with a photo",
     "who": "The album's Admin reading reports from members",
     "screen": ""
   },
   "reports_sheet.remove_photo": {
-    "text": "Remove photo",
+    "text": "Remove photo or video",
     "status": "draft",
     "where": "Reports sheet › report actions",
     "who": "The album's Admin reading reports from members",
@@ -2408,7 +2394,7 @@
     "screen": ""
   },
   "reports_sheet.remove_photo_confirm_title": {
-    "text": "Remove this photo from the album?",
+    "text": "Remove this photo or video from the album?",
     "status": "draft",
     "where": "Reports sheet › confirm remove photo",
     "who": "The album's Admin reading reports from members",
@@ -2709,7 +2695,7 @@
     "screen": ""
   },
   "gallery.you_can_add_photos_to": {
-    "text": "You can add photos to “{name}” once {owner} lets you in",
+    "text": "You can add photos and videos to “{name}” once {owner} lets you in",
     "status": "draft",
     "where": "Photos › toast",
     "who": "Everyone, on the Photos tab and inside an album",
@@ -2737,14 +2723,14 @@
     "screen": ""
   },
   "gallery.only_photos_can_be_added": {
-    "text": "Only photos can be added",
+    "text": "Only photos and videos can be added",
     "status": "draft",
     "where": "Photos › toast",
     "who": "Everyone, on the Photos tab and inside an album",
     "screen": ""
   },
   "gallery.open_an_album_to_add": {
-    "text": "Open an album to add photos to it",
+    "text": "Open an album to add photos or videos to it",
     "status": "draft",
     "where": "Photos › toast",
     "who": "Everyone, on the Photos tab and inside an album",
@@ -2834,22 +2820,15 @@
     "who": "Everyone, on the Photos tab and inside an album",
     "screen": ""
   },
-  "gallery.photo": {
-    "text": "{count} photo{count?:s}",
-    "status": "draft",
-    "where": "Photos › text",
-    "who": "Everyone, on the Photos tab and inside an album",
-    "screen": "start-album"
-  },
   "gallery.new_photos_from_one": {
-    "text": "{count} new {count?photo:photos} from {name}",
+    "text": "New from {name}: {items}",
     "status": "draft",
     "where": "Album › Photos › text",
     "who": "Everyone in an album, above the photos",
     "screen": ""
   },
   "gallery.new_photos_count": {
-    "text": "{count} new {count?photo:photos}",
+    "text": "New: {items}",
     "status": "draft",
     "where": "Album › Photos › text",
     "who": "Everyone in an album, above the photos",
@@ -2877,28 +2856,28 @@
     "screen": ""
   },
   "gallery.photos_wait_for_one": {
-    "text": "{count} {count?photo waits:photos wait} for {name}'s phone",
+    "text": "{items} not on {name}'s phone yet",
     "status": "draft",
     "where": "Album › Photos › text",
     "who": "Everyone in an album, under who is connected",
     "screen": ""
   },
   "gallery.photos_wait_for_many": {
-    "text": "{count} {count?photo waits:photos wait} for {phones} phones",
+    "text": "{items} not yet on {phones} people's phones",
     "status": "draft",
     "where": "Album › Photos › text",
     "who": "Everyone in an album, under who is connected",
     "screen": ""
   },
   "gallery.still_to_drop": {
-    "text": "{list} {n?phone still has:phones still have} {photos?a deleted photo:deleted photos}. {n?It drops:They drop} {photos?it:them} when {n?it connects:they connect}.",
+    "text": "{list} {n?phone still has:phones still have} {photos?a deleted photo or video:deleted photos or videos}. {photos?It:They} will be removed when {n?that phone connects:those phones connect}.",
     "status": "draft",
     "where": "Photos › Album › text",
     "who": "Everyone in an album where the Admin deleted a photo a phone that is off still has",
     "screen": ""
   },
   "gallery.photos_coming": {
-    "text": "{count} {count?photo:photos} coming",
+    "text": "{items} coming",
     "status": "draft",
     "where": "Album › Photos › text",
     "who": "Everyone in an album, under who is connected",
@@ -2912,7 +2891,7 @@
     "screen": ""
   },
   "gallery.name_asks_to_add": {
-    "text": "{name} asks to add photos",
+    "text": "{name} asks to add photos and videos",
     "status": "draft",
     "where": "Photos › album › top",
     "who": "The album's Admin, when a Viewer asked to add photos",
@@ -2926,7 +2905,7 @@
     "screen": ""
   },
   "gallery.ask_put_away_toast": {
-    "text": "Put away {name}'s ask. Let {name} add photos from Invite & members whenever you like.",
+    "text": "Put away {name}'s ask. Let {name} add photos and videos from Invite & members whenever you like.",
     "status": "draft",
     "where": "Toast after Not now on an ask",
     "who": "The album's Admin, after Not now",
@@ -3059,21 +3038,21 @@
     "screen": ""
   },
   "gallery.you_re_a_viewer_you": {
-    "text": "You can see every photo but not add any. {who} decides who can add photos.",
+    "text": "You can see everything here but not add to it. {who} decides who can add photos and videos.",
     "status": "draft",
     "where": "Photos › text",
     "who": "Everyone, on the Photos tab and inside an album",
     "screen": ""
   },
   "gallery.ask_admin_to_let_add": {
-    "text": "Ask {who} to let you add photos",
+    "text": "Ask {who} to let you add photos and videos",
     "status": "draft",
     "where": "Photos › album › add row",
     "who": "A Viewer, under the line saying they can't add photos",
     "screen": ""
   },
   "gallery.ask_put_away": {
-    "text": "Your ask to add photos is put away for now.",
+    "text": "Your ask to add photos and videos is put away for now.",
     "status": "draft",
     "where": "Photos › album › add row, under the Viewer's line",
     "who": "A Viewer whose ask to add photos the Admin put away",
@@ -3094,14 +3073,14 @@
     "screen": ""
   },
   "gallery.you_re_no_longer_in": {
-    "text": "You're no longer in {name}. You can still see the photos you have.",
+    "text": "You're no longer in {name}. You can still see the photos and videos you have.",
     "status": "draft",
     "where": "Photos › text",
     "who": "Everyone, on the Photos tab and inside an album",
     "screen": ""
   },
   "gallery.you_can_add_photos_once": {
-    "text": "You can add photos once {owner} lets you in.",
+    "text": "You can add photos and videos once {owner} lets you in.",
     "status": "draft",
     "where": "Photos › text",
     "who": "Everyone, on the Photos tab and inside an album",
@@ -3129,14 +3108,14 @@
     "screen": ""
   },
   "gallery.open_an_album_to_add_2": {
-    "text": "Open an album to add photos",
+    "text": "Open an album to add photos or videos",
     "status": "draft",
     "where": "Photos › text",
     "who": "Everyone, on the Photos tab and inside an album",
     "screen": ""
   },
   "gallery.photos_always_go_into_one": {
-    "text": "Photos always go into one album, so you know who gets them.",
+    "text": "Photos and videos always go into one album, so you know who gets them.",
     "status": "draft",
     "where": "Photos › text",
     "who": "Everyone, on the Photos tab and inside an album",
@@ -3178,21 +3157,21 @@
     "screen": ""
   },
   "gallery.removed_empty_title": {
-    "text": "No photos on this phone",
+    "text": "No photos or videos on this phone",
     "status": "draft",
     "where": "Photos › text",
     "who": "People removed from an album",
     "screen": ""
   },
   "gallery.removed_empty_body": {
-    "text": "The Admin removed you from {name}, so no more photos will arrive. To ask to rejoin, paste a new invite link from the Admin. The Admin decides.",
+    "text": "The Admin removed you from {name}, so nothing new will arrive. To ask to rejoin, paste a new invite link from the Admin. The Admin decides.",
     "status": "draft",
     "where": "Photos › text",
     "who": "People removed from an album",
     "screen": ""
   },
   "gallery.no_photos_in_this_album": {
-    "text": "No photos in this album yet.",
+    "text": "No photos or videos in this album yet.",
     "status": "draft",
     "where": "Photos › text",
     "who": "Everyone, on the Photos tab and inside an album",
@@ -3206,14 +3185,14 @@
     "screen": ""
   },
   "gallery.photos_show_up_here_when": {
-    "text": "Photos show up here when people in the album add them and have Justus open.",
+    "text": "They show up here when people in the album add them and have Justus open.",
     "status": "draft",
     "where": "Photos › text",
     "who": "Everyone, on the Photos tab and inside an album",
     "screen": ""
   },
   "gallery.no_photos_yet": {
-    "text": "No photos yet.",
+    "text": "No photos or videos yet.",
     "status": "draft",
     "where": "Photos › text",
     "who": "Everyone, on the Photos tab and inside an album",
@@ -3241,28 +3220,28 @@
     "screen": ""
   },
   "gallery.you_haven_t_added_any": {
-    "text": "You haven't added any photos yet.",
+    "text": "You haven't added anything yet.",
     "status": "draft",
     "where": "Photos › text",
     "who": "Everyone, on the Photos tab and inside an album",
     "screen": ""
   },
   "gallery.open_an_album_and_add": {
-    "text": "Open an album and add photos there. They show up here too.",
+    "text": "Open an album and add photos or videos there. They show up here too.",
     "status": "draft",
     "where": "Photos › text",
     "who": "Everyone, on the Photos tab and inside an album",
     "screen": ""
   },
   "gallery.open_an_album_to_add_3": {
-    "text": "Open an album to add photos to it. Only the people in that album get them.",
+    "text": "Open an album to add photos or videos to it. Only the people in that album get them.",
     "status": "draft",
     "where": "Photos › text",
     "who": "Everyone, on the Photos tab and inside an album",
     "screen": ""
   },
   "gallery.photos_show_up_here_when_2": {
-    "text": "Photos show up here when people in your albums add them and have Justus open.",
+    "text": "They show up here when people in your albums add them and have Justus open.",
     "status": "draft",
     "where": "Photos › text",
     "who": "Everyone, on the Photos tab and inside an album",
@@ -3318,7 +3297,7 @@
     "screen": "album-photos"
   },
   "gallery.photo_2": {
-    "text": "{name}, {count} photo{count?:s}",
+    "text": "{name}, {items}",
     "status": "draft",
     "where": "Photos › screen reader label",
     "who": "Everyone, on the Photos tab and inside an album",
@@ -3366,6 +3345,20 @@
     "who": "Everyone, on the Photos tab and inside an album",
     "screen": "start-album"
   },
+  "gallery.add_photos_or_videos_to": {
+    "text": "Add photos or videos to {name}",
+    "status": "draft",
+    "where": "Album › Photos › button, browser",
+    "who": "Admins and Collaborators, on the Photos tab",
+    "screen": ""
+  },
+  "gallery.add_photos_or_videos": {
+    "text": "Add photos or videos",
+    "status": "draft",
+    "where": "Photos › All and Added by me › button, browser",
+    "who": "Admins and Collaborators, on the Photos tab",
+    "screen": ""
+  },
   "help.what_is_justus": {
     "text": "What is Justus?",
     "status": "draft",
@@ -3374,21 +3367,21 @@
     "screen": ""
   },
   "help.justus_is_a_photo_sharing": {
-    "text": "Justus is a photo sharing app that shares files peer to peer.",
+    "text": "Justus is an app for sharing photos and videos. It sends them peer to peer.",
     "status": "draft",
     "where": "Help › text",
     "who": "People who open Help from Settings",
     "screen": ""
   },
   "help.what_is_peer_to_peer": {
-    "text": "What is peer to peer? Most photo apps upload your pictures to a company's servers, and everyone else downloads them from there. With peer to peer, there is no server in the middle. Your photos go straight from your phone to the phones of the people you share the album with.",
+    "text": "What is peer to peer? Most photo apps upload your pictures to a company's servers, and everyone else downloads them from there. With peer to peer, there is no server in the middle. Your photos and videos go straight from your phone to the phones of the people you share the album with.",
     "status": "draft",
     "where": "Help › text",
     "who": "People who open Help from Settings",
     "screen": ""
   },
   "help.that_means_no_company_including": {
-    "text": "That means no company, including us, ever gets a copy of your photos. It also means photos only travel while both phones have Justus open and can reach each other. If a friend's phone is off, their new photos show up the next time you both have Justus open.",
+    "text": "That means no company, including us, ever gets a copy of your photos and videos. It also means they only travel while both phones have Justus open and can reach each other. If a friend's phone is off, what they added shows up the next time you both have Justus open.",
     "status": "draft",
     "where": "Help › text",
     "who": "People who open Help from Settings",
@@ -3423,7 +3416,7 @@
     "screen": ""
   },
   "help.photos_only_travel_while_both": {
-    "text": "Photos only travel while both phones have Justus open and can reach each other. If your friend's phone is off or Justus is closed, their new photos will show up the next time you both have Justus open.",
+    "text": "Photos and videos only travel while both phones have Justus open and can reach each other. If your friend's phone is off or Justus is closed, their new photos and videos will show up the next time you both have Justus open.",
     "status": "draft",
     "where": "Help › text",
     "who": "People who open Help from Settings",
@@ -3465,7 +3458,7 @@
     "screen": ""
   },
   "help.your_photos_are_stored_on": {
-    "text": "Your photos are stored on the phones in the album, not in the cloud. A phone only has the photos it has received, so a photo is safe once at least one other phone has received it. Photos that only existed on the lost phone are gone.",
+    "text": "Your photos and videos are stored on the phones in the album, not in the cloud. A photo is safe once at least one other phone has received it. A video is safe once someone else has played all of it. What was only on the lost phone is gone.",
     "status": "draft",
     "where": "Help › text",
     "who": "People who open Help from Settings",
@@ -3479,7 +3472,7 @@
     "screen": ""
   },
   "help.if_the_lost_phone_belonged": {
-    "text": "If the lost phone belonged to the Admin, nobody new can be approved. Everyone already in the album keeps their photos and keeps getting new ones. Passing the Admin role to someone else isn't possible yet.",
+    "text": "If the lost phone belonged to the Admin, nobody new can be approved. Everyone already in the album keeps their photos and videos and keeps getting new ones. Passing the Admin role to someone else isn't possible yet.",
     "status": "draft",
     "where": "Help › text",
     "who": "People who open Help from Settings",
@@ -3493,7 +3486,7 @@
     "screen": ""
   },
   "help.no_justus_shares_photos_between": {
-    "text": "No. Justus shares photos between phones. A photo is safe once at least one other phone has it, but Justus is not made to keep a copy of your whole library. Keep your own backup too.",
+    "text": "No. Justus shares photos and videos between phones. A photo is safe once at least one other phone has it, and a video once someone else has played all of it, but Justus is not made to keep a copy of your whole library. Keep your own backup too.",
     "status": "draft",
     "where": "Help › text",
     "who": "People who open Help from Settings",
@@ -3507,14 +3500,14 @@
     "screen": ""
   },
   "help.only_the_people_in_the": {
-    "text": "Only the people in the album. An invite link on its own shows no photos: the person asks to join, and they see the album's photos, older ones included, only after the Admin accepts them. Links can be set to end, and the Admin can turn off the links they sent.",
+    "text": "Only the people in the album. An invite link on its own shows no photos or videos: the person asks to join, and they see everything in the album, older things included, only after the Admin accepts them. Links can be set to end, and the Admin can turn off the links they sent.",
     "status": "draft",
     "where": "Help › text",
     "who": "People who open Help from Settings",
     "screen": ""
   },
   "help.removing_someone_moves_the_album": {
-    "text": "Removing someone moves the album to new keys, so they get nothing added after it. They keep the photos they already have and see they're no longer in the album.",
+    "text": "Removing someone moves the album to new keys, so they get nothing added after it. They keep the photos and videos they already have and see they're no longer in the album.",
     "status": "draft",
     "where": "Help › text",
     "who": "People who open Help from Settings",
@@ -3528,28 +3521,28 @@
     "screen": ""
   },
   "help.the_admin_is_the_person": {
-    "text": "The Admin is the person who started the album, or who it was handed to. They decide who joins, and they can remove people, and let people who can only look add photos.",
+    "text": "The Admin is the person who started the album, or who it was handed to. They decide who joins, and they can remove people, and let people who can only look add photos and videos.",
     "status": "draft",
     "where": "Help › text",
     "who": "People who open Help from Settings",
     "screen": ""
   },
   "help.they_can_t_see_anything": {
-    "text": "They can't see anything the other members can't. Everyone in an album sees all of its photos, including older ones, and can see who is connected.",
+    "text": "They can't see anything the other members can't. Everyone in an album sees everything in it, older things too, and can see who is connected.",
     "status": "draft",
     "where": "Help › text",
     "who": "People who open Help from Settings",
     "screen": ""
   },
   "help.who_can_add_photos": {
-    "text": "Who can add photos?",
+    "text": "Who can add photos and videos?",
     "status": "draft",
     "where": "Help › text",
     "who": "People who open Help from Settings",
     "screen": ""
   },
   "help.the_admin_chooses_when_they": {
-    "text": "The Admin chooses when they accept someone. Someone who can only look sees every photo in the album, older ones too, and can't add any. Someone who can add photos can add their own too.",
+    "text": "The Admin chooses when they accept someone. Someone who can only look sees everything in the album, older things too, and can't add any. Someone who can add photos and videos can add their own too.",
     "status": "draft",
     "where": "Help › text",
     "who": "People who open Help from Settings",
@@ -3563,28 +3556,28 @@
     "screen": ""
   },
   "help.archive_hides_it_on_this": {
-    "text": "Archive hides it on this phone and you can bring it back from Archived. Leave takes it off your phone and off the people list. The Admin can delete it for everyone, with every photo in it.",
+    "text": "Archive hides it on this phone and you can bring it back from Archived. Leave takes it off your phone and off the people list. The Admin can delete it for everyone, with everything in it.",
     "status": "draft",
     "where": "Help › text",
     "who": "People who open Help from Settings",
     "screen": ""
   },
   "help.who_can_delete_a_photo": {
-    "text": "Who can delete a photo?",
+    "text": "Who can delete a photo or video?",
     "status": "draft",
     "where": "Help › text",
     "who": "People who open Help from Settings",
     "screen": ""
   },
   "help.whoever_added_a_photo_can": {
-    "text": "Whoever added a photo can delete it, and so can the Admin. People who can add photos can't delete other people's photos, and people who can only look can't delete anything.",
+    "text": "Whoever added it can delete it, and so can the Admin. People who can add photos and videos can't delete other people's, and people who can only look can't delete anything.",
     "status": "draft",
     "where": "Help › text",
     "who": "People who open Help from Settings",
     "screen": ""
   },
   "help.deleting_a_photo_takes_it": {
-    "text": "Deleting a photo takes it out of the album for everyone. It's removed from their phones the next time they open Justus. Copies saved outside Justus can't be taken back.",
+    "text": "Deleting takes it out of the album for everyone. It's removed from their phones the next time they open Justus. Copies saved outside Justus can't be taken back.",
     "status": "draft",
     "where": "Help › text",
     "who": "People who open Help from Settings",
@@ -3608,6 +3601,48 @@
     "text": "Frequently asked questions",
     "status": "draft",
     "where": "Help › screen reader label",
+    "who": "People who open Help from Settings",
+    "screen": ""
+  },
+  "help.are_videos_full_size": {
+    "text": "Are videos full size?",
+    "status": "draft",
+    "where": "Help › text",
+    "who": "People who open Help from Settings",
+    "screen": ""
+  },
+  "help.are_videos_full_size_answer": {
+    "text": "No. Justus makes a smaller copy for the album, up to {minutes} minutes long. Your original stays on your phone. High quality looks sharper, and takes more space and data for everyone who plays it.",
+    "status": "draft",
+    "where": "Help › text",
+    "who": "People who open Help from Settings",
+    "screen": ""
+  },
+  "help.when_does_a_video_come": {
+    "text": "When does a video come to my phone?",
+    "status": "draft",
+    "where": "Help › text",
+    "who": "People who open Help from Settings",
+    "screen": ""
+  },
+  "help.when_does_a_video_come_answer": {
+    "text": "When you play it. Photos come by themselves, but a video comes from a phone that has it, while both phones have Justus open. Once you have played all of it, it stays on your phone.",
+    "status": "draft",
+    "where": "Help › text",
+    "who": "People who open Help from Settings",
+    "screen": ""
+  },
+  "help.is_my_video_safe": {
+    "text": "Is my video safe if I lose my phone?",
+    "status": "draft",
+    "where": "Help › text",
+    "who": "People who open Help from Settings",
+    "screen": ""
+  },
+  "help.is_my_video_safe_answer": {
+    "text": "Only if someone else in the album has played all of it. Until then it is only on your phone. Under the video you can see who has it.",
+    "status": "draft",
+    "where": "Help › text",
     "who": "People who open Help from Settings",
     "screen": ""
   },
@@ -3871,7 +3906,7 @@
     "screen": ""
   },
   "invite.send_the_link_to_people": {
-    "text": "People with a link can ask to join “{name}”. Nobody sees a photo until you accept them.",
+    "text": "People with a link can ask to join “{name}”. Nobody sees a photo or video until you accept them.",
     "status": "draft",
     "where": "Invite & join › text",
     "who": "Admins sending invites; people joining by a link",
@@ -4102,7 +4137,7 @@
     "screen": ""
   },
   "invite.will_see_your_name_and": {
-    "text": "{owner} will see your name and can accept or decline. You'll see the photos if they accept.",
+    "text": "{owner} will see your name and can accept or decline. You'll see the album if they accept.",
     "status": "draft",
     "where": "Invite & join › text",
     "who": "Admins sending invites; people joining by a link",
@@ -4228,7 +4263,7 @@
     "screen": ""
   },
   "invite.you_can_look_but_not": {
-    "text": "You can look, but not add photos yet.",
+    "text": "You can look, but not add photos or videos yet.",
     "status": "draft",
     "where": "Invite & join › text",
     "who": "Admins sending invites; people joining by a link",
@@ -4270,14 +4305,14 @@
     "screen": "lightbox"
   },
   "lightbox.video_waiting": {
-    "text": "Waiting for a phone that has this video",
+    "text": "Waiting for a phone that has this video. It plays when one connects.",
     "status": "draft",
     "where": "Photo viewer › message",
     "who": "Everyone who opens a video while no connected phone has it",
     "screen": "lightbox"
   },
   "lightbox.video_nobody": {
-    "text": "No phone that has this video is connected",
+    "text": "No phone that has this video is connected. Ask someone who has it to open Justus.",
     "status": "draft",
     "where": "Photo viewer › message",
     "who": "Everyone who opens a video when no phone that has it is connected",
@@ -4291,14 +4326,14 @@
     "screen": "lightbox"
   },
   "lightbox.video_cannot_play": {
-    "text": "This device can't play this video",
+    "text": "This device can't play this video. Try another phone or a computer.",
     "status": "draft",
     "where": "Photo viewer › message",
     "who": "Everyone who opens a video this device cannot decode",
     "screen": "lightbox"
   },
   "lightbox.video_linux": {
-    "text": "To play videos, install the GStreamer H.264 and AAC packages on this computer",
+    "text": "This computer is missing software to play videos. Installing “GStreamer libav” may help, or play the video on your phone.",
     "status": "draft",
     "where": "Photo viewer › message",
     "who": "Linux users who open a video without the codecs",
@@ -4347,7 +4382,7 @@
     "screen": ""
   },
   "lightbox.who_deletes_viewer": {
-    "text": "You can only look, so you can't delete photos.",
+    "text": "You can only look, so you can't delete anything.",
     "status": "draft",
     "where": "Photo viewer › who can delete",
     "who": "Viewers and Collaborators",
@@ -4382,14 +4417,14 @@
     "screen": ""
   },
   "lightbox.previous_photo": {
-    "text": "Previous photo",
+    "text": "Previous",
     "status": "draft",
     "where": "Photo viewer › screen reader label",
     "who": "Everyone who opens a photo",
     "screen": ""
   },
   "lightbox.next_photo": {
-    "text": "Next photo",
+    "text": "Next",
     "status": "draft",
     "where": "Photo viewer › screen reader label",
     "who": "Everyone who opens a photo",
@@ -4676,7 +4711,7 @@
     "screen": ""
   },
   "notices.deleted_the_album_and_its": {
-    "text": "{admin} deleted “{name}”. The album and its photos were removed from this phone.",
+    "text": "{admin} deleted “{name}”. The album and its photos and videos were removed from this phone.",
     "status": "draft",
     "where": "Banners › text",
     "who": "Everyone, when an album changes or Justus needs an update",
@@ -4865,7 +4900,7 @@
     "screen": "settings"
   },
   "settings.your_name_is_shown_to": {
-    "text": "Your name is shown to others as the member behind the photos you add and the join requests you send. Your picture stays on this device.",
+    "text": "Your name is shown to others as the member behind the photos and videos you add and the join requests you send. Your picture stays on this device.",
     "status": "draft",
     "where": "Settings › text",
     "who": "Everyone who opens Settings",
@@ -5096,7 +5131,7 @@
     "screen": "terms"
   },
   "terms.line_report_block": {
-    "text": "The album's Admin and you can report a photo or a person, and you can block a person on your phone.",
+    "text": "The album's Admin and you can report a photo, a video or a person, and you can block a person on your phone.",
     "status": "draft",
     "where": "Before you start › text",
     "who": "Everyone, once, before the first album (also existing phones after this update)",
@@ -5383,7 +5418,7 @@
     "screen": ""
   },
   "settings_friends.also_remove_hint": {
-    "text": "{name}'s phone keeps the photos it already has and gets nothing new. The photos {name} added leave {n?that album:those albums}, and the invite links you sent for {n?it:them} stop working.",
+    "text": "{name}'s phone keeps the photos and videos it already has and gets nothing new. The photos and videos {name} added leave {n?that album:those albums}, and the invite links you sent for {n?it:them} stop working.",
     "status": "draft",
     "where": "Settings › Friends › dialog checkbox hint",
     "who": "People with saved friends",
@@ -5425,28 +5460,28 @@
     "screen": ""
   },
   "role_toast.made_you_a_viewer": {
-    "text": "{name} stopped you adding photos to {album}",
+    "text": "{name} stopped you adding photos and videos to {album}",
     "status": "draft",
     "where": "Toast › your role changed",
     "who": "Collaborators and Viewers, when the Admin changes their role",
     "screen": ""
   },
   "role_toast.the_admin_made_you_a_viewer": {
-    "text": "The Admin stopped you adding photos to {album}",
+    "text": "The Admin stopped you adding photos and videos to {album}",
     "status": "draft",
     "where": "Toast › your role changed",
     "who": "Collaborators and Viewers, when the Admin changes their role",
     "screen": ""
   },
   "role_toast.made_you_a_collaborator": {
-    "text": "{name} let you add photos to {album}",
+    "text": "{name} let you add photos and videos to {album}",
     "status": "draft",
     "where": "Toast › your role changed",
     "who": "Collaborators and Viewers, when the Admin changes their role",
     "screen": ""
   },
   "role_toast.the_admin_made_you_a_collaborator": {
-    "text": "The Admin let you add photos to {album}",
+    "text": "The Admin let you add photos and videos to {album}",
     "status": "draft",
     "where": "Toast › your role changed",
     "who": "Collaborators and Viewers, when the Admin changes their role",
@@ -5481,21 +5516,21 @@
     "screen": ""
   },
   "deleted_note.deleted_several": {
-    "text": "{name} deleted {n} photos from {album}.",
+    "text": "{name} deleted {items} from {album}.",
     "status": "draft",
     "where": "Toast › a photo was deleted",
     "who": "People in a shared album, when someone else deletes a photo",
     "screen": ""
   },
   "deleted_note.were_deleted_several": {
-    "text": "{n} photos were deleted from {album}.",
+    "text": "{items} deleted from {album}.",
     "status": "draft",
     "where": "Toast › a photo was deleted",
     "who": "People in a shared album, when someone else deletes a photo",
     "screen": ""
   },
   "deleted_note.were_deleted_albums": {
-    "text": "{n} photos were deleted.",
+    "text": "{items} deleted.",
     "status": "draft",
     "where": "Toast › a photo was deleted",
     "who": "People in a shared album, when someone else deletes a photo",
@@ -5522,6 +5557,27 @@
     "who": "People in a shared album, when someone else deletes a photo",
     "screen": ""
   },
+  "deleted_note.deleted_one_yours_video": {
+    "text": "{name} deleted your video “{video}” from {album}.",
+    "status": "draft",
+    "where": "Toast › a video was deleted",
+    "who": "People in a shared album, when someone else deletes a video",
+    "screen": ""
+  },
+  "deleted_note.was_deleted_one_video": {
+    "text": "{adder}'s video “{video}” was deleted from {album}.",
+    "status": "draft",
+    "where": "Toast › a video was deleted",
+    "who": "People in a shared album, when someone else deletes a video",
+    "screen": ""
+  },
+  "deleted_note.was_deleted_one_yours_video": {
+    "text": "Your video “{video}” was deleted from {album}.",
+    "status": "draft",
+    "where": "Toast › a video was deleted",
+    "who": "People in a shared album, when someone else deletes a video",
+    "screen": ""
+  },
   "album.accept_all_sheet_title": {
     "text": "Accept these {count} people? They can only look.",
     "status": "draft",
@@ -5530,7 +5586,7 @@
     "screen": ""
   },
   "album.accept_all_sheet_body": {
-    "text": "They'll see every photo in “{folderName}”, including the ones already there. They can't add or remove photos. Anyone you don't know: cancel, then decline them.",
+    "text": "They'll see everything in “{folderName}”, including what is already there. They can't add or remove anything. Anyone you don't know: cancel, then decline them.",
     "status": "draft",
     "where": "Album › Join requests › Accept all sheet",
     "who": "Admins answering requests",
@@ -5551,21 +5607,21 @@
     "screen": ""
   },
   "album.accept_all_sheet_title_collaborators": {
-    "text": "Accept these {count} people? They can add photos.",
+    "text": "Accept these {count} people? They can add photos and videos.",
     "status": "draft",
     "where": "Album › Join requests › Accept all sheet",
     "who": "Admins answering requests",
     "screen": ""
   },
   "album.accept_all_sheet_body_collaborators": {
-    "text": "They'll see every photo in “{folderName}”, including the ones already there. They can add photos too. Anyone you don't know: cancel, then decline them.",
+    "text": "They'll see everything in “{folderName}”, including what is already there. They can add photos and videos too. Anyone you don't know: cancel, then decline them.",
     "status": "draft",
     "where": "Album › Join requests › Accept all sheet",
     "who": "Admins answering requests",
     "screen": ""
   },
   "album.accept_all_sheet_confirm_collaborators": {
-    "text": "Accept {count}, can add photos",
+    "text": "Accept {count}, can add photos and videos",
     "status": "draft",
     "where": "Album › Join requests › Accept all sheet",
     "who": "Admins answering requests",
@@ -5628,7 +5684,7 @@
     "screen": ""
   },
   "photo_holders.preview_is_a_picture": {
-    "text": "A picture from the video. The video comes when they open it.",
+    "text": "They have a still picture from it. The video downloads to their phone when they play it.",
     "status": "draft",
     "where": "Video viewer › Who has this video › under Has the preview",
     "who": "People who tap the video's holders",
@@ -5726,7 +5782,7 @@
     "screen": ""
   },
   "member.role_collaborator": {
-    "text": "Can add photos",
+    "text": "Can add photos and videos",
     "status": "draft",
     "where": "Album › Invite & members › text",
     "who": "Album members, whenever they open an album's people",
@@ -5740,7 +5796,7 @@
     "screen": ""
   },
   "members.n_in_full": {
-    "text": "{n} full {n?photo:photos}",
+    "text": "{n} full {n?copy:copies}",
     "status": "draft",
     "where": "Album › Invite & members › member row",
     "who": "Album members, whenever they open an album's people",
@@ -5761,14 +5817,14 @@
     "screen": ""
   },
   "members.preview_means": {
-    "text": "A preview is a small copy. Opening the photo on that phone brings the full one.",
+    "text": "A preview is a small copy. Opening the photo or playing the video on that phone brings the full copy.",
     "status": "draft",
     "where": "Album › Invite & members › under the members list, while a row counts previews",
     "who": "Album members, whenever they open an album's people",
     "screen": ""
   },
   "member.invited_can_add_photos": {
-    "text": "Hasn't joined yet · can add photos",
+    "text": "Hasn't joined yet · can add photos and videos",
     "status": "draft",
     "where": "Album › Invite & members › Invited, not in yet › text",
     "who": "Admins sending invites",
@@ -5887,7 +5943,7 @@
     "screen": ""
   },
   "hand_over_sheet.can_add_photos_now": {
-    "text": "Can add photos now",
+    "text": "Can add photos and videos now",
     "status": "draft",
     "where": "Album › Leave album › sheet",
     "who": "Admins who leave an album with several Collaborators",
@@ -5915,7 +5971,7 @@
     "screen": ""
   },
   "album.hand_over_detail": {
-    "text": "{name} becomes the Admin and accepts new people from now on. Old invite links go to {name}. The photos you added stay in {album}: {name}'s phone gets a copy of each first. Then {album} disappears from this phone and you drop off the people list. You can stay Admin until {name}'s phone has them.",
+    "text": "{name} becomes the Admin and accepts new people from now on. Old invite links go to {name}. The photos and videos you added stay in {album}: {name}'s phone gets a copy of each first. Then {album} disappears from this phone and you drop off the people list. You can stay Admin until {name}'s phone has them.",
     "status": "draft",
     "where": "Album › Leave album › dialog",
     "who": "Admins leaving an album",
@@ -5936,7 +5992,7 @@
     "screen": ""
   },
   "album.handing_over": {
-    "text": "Handing {album} to {name}. It finishes once {name}'s phone is on and has your photos.",
+    "text": "Handing {album} to {name}. It finishes once {name}'s phone is on and has your photos and videos.",
     "status": "draft",
     "where": "Album › text",
     "who": "Admins who are handing an album over",
@@ -6048,7 +6104,7 @@
     "screen": ""
   },
   "friend_sheet.block_confirm_detail": {
-    "text": "They won't know. Their photos are hidden on this phone, and they can't ask to join your albums.",
+    "text": "They won't know. Their photos and videos are hidden on this phone, and they can't ask to join your albums.",
     "status": "draft",
     "where": "Friend sheet › block confirm › text",
     "who": "People you can block",
@@ -6097,7 +6153,7 @@
     "screen": ""
   },
   "video_add.waiting": {
-    "text": "Waiting",
+    "text": "Starts after the video above",
     "status": "draft",
     "where": "Photos › text",
     "who": "Everyone who can add to the album",
@@ -6111,7 +6167,7 @@
     "screen": ""
   },
   "video_add.shrinking": {
-    "text": "Making it smaller…",
+    "text": "Making a smaller copy…",
     "status": "draft",
     "where": "Photos › text",
     "who": "Everyone who can add to the album",
@@ -6119,13 +6175,6 @@
   },
   "video_add.saving": {
     "text": "Saving…",
-    "status": "draft",
-    "where": "Photos › text",
-    "who": "Everyone who can add to the album",
-    "screen": ""
-  },
-  "video_add.restarting": {
-    "text": "Starting again…",
     "status": "draft",
     "where": "Photos › text",
     "who": "Everyone who can add to the album",
@@ -6181,14 +6230,7 @@
     "screen": ""
   },
   "video_add.sizes": {
-    "text": "Off: about {size}. On: about {high}.",
-    "status": "draft",
-    "where": "Photos › text",
-    "who": "Everyone who can add to the album",
-    "screen": ""
-  },
-  "video_add.megabytes": {
-    "text": "{count} MB",
+    "text": "Sharper, but takes more space and data on your phone and everyone else's: about {high} instead of {size}.",
     "status": "draft",
     "where": "Photos › text",
     "who": "Everyone who can add to the album",
@@ -6202,70 +6244,70 @@
     "screen": ""
   },
   "video_add.could_not_open": {
-    "text": "Couldn't open your videos. Try again.",
+    "text": "Couldn't open the videos you picked. Pick them again.",
     "status": "draft",
     "where": "Photos › text",
     "who": "Everyone who can add to the album",
     "screen": ""
   },
   "video_add.cannot_read": {
-    "text": "Couldn't read this video. Check that it plays on this device, then pick it again.",
+    "text": "Not added. Justus couldn't read this video. Check that it plays in your photo app, then pick it again.",
     "status": "draft",
     "where": "Photos › text",
     "who": "Everyone who can add to the album",
     "screen": ""
   },
   "video_add.cannot_decode": {
-    "text": "This device can't open this kind of video. Add it from the phone that filmed it.",
+    "text": "Not added. This device can't open this kind of video. Try from the phone that filmed it, or from another phone.",
     "status": "draft",
     "where": "Photos › text",
     "who": "Everyone who can add to the album",
     "screen": ""
   },
   "video_add.cannot_encode": {
-    "text": "This device can't make this video smaller. Add it from another phone or computer.",
+    "text": "Not added. This device can't make a smaller copy of this video. Try from another phone or a computer.",
     "status": "draft",
     "where": "Photos › text",
     "who": "Everyone who can add to the album",
     "screen": ""
   },
   "video_add.cannot_convert_hdr": {
-    "text": "This device can't convert this HDR video. Add it from the phone that filmed it.",
+    "text": "Not added. This device can't make a smaller copy of this kind of video. Try from the phone that filmed it, or from another phone.",
     "status": "draft",
     "where": "Photos › text",
     "who": "Everyone who can add to the album",
     "screen": ""
   },
   "video_add.cannot_shrink": {
-    "text": "Couldn't make this video smaller. Trim it, then add it again.",
+    "text": "Not added. Justus couldn't make a smaller copy of this video. Pick it again, or try from another phone.",
     "status": "draft",
     "where": "Photos › text",
     "who": "Everyone who can add to the album",
     "screen": ""
   },
   "video_add.sound_lost": {
-    "text": "This device would lose the sound. Add it from the phone that filmed it.",
+    "text": "Not added. This device can't copy the sound. The video in your photo app is unchanged. Try from the phone that filmed it, or from another phone.",
     "status": "draft",
     "where": "Photos › text",
     "who": "Everyone who can add to the album",
     "screen": ""
   },
   "video_add.too_long": {
-    "text": "This video is longer than {minutes} minutes. Trim it, then add it again.",
+    "text": "Not added. A video can be up to {minutes} minutes long. Make it shorter in your photo app, then pick it again.",
     "status": "draft",
     "where": "Photos › text",
     "who": "Everyone who can add to the album",
     "screen": ""
   },
   "video_add.too_big": {
-    "text": "This video is larger than {size}, even when made smaller. Trim it, then add it again.",
+    "text": "Not added. Even the smaller copy is over {size}. Make the video shorter in your photo app, then pick it again.",
     "status": "draft",
     "where": "Photos › text",
     "who": "Everyone who can add to the album",
     "screen": ""
   },
   "video_add.no_space": {
-    "text": "Not enough free space. Free some up, then add it again.",
+    "text": "Not added. There isn't enough free space on this device. Make some room, then pick it again.",
     "status": "draft",
     "where": "Photos › text",
     "who": "Everyone who can add to the album",
@@ -6279,14 +6321,14 @@
     "screen": ""
   },
   "video_add.write_failed": {
-    "text": "Couldn't save this video. Pick it again.",
+    "text": "Not added. Justus couldn't save this video. Pick it again.",
     "status": "draft",
     "where": "Photos › text",
     "who": "Everyone who can add to the album",
     "screen": ""
   },
   "video_add.interrupted": {
-    "text": "Adding this video was interrupted. Keep Justus open and retry.",
+    "text": "Not added. It stopped before it was done. Tap Retry and keep Justus open until it's done.",
     "status": "draft",
     "where": "Photos › text",
     "who": "Everyone who can add to the album",
@@ -6300,7 +6342,7 @@
     "screen": ""
   },
   "video_add.closed_while_adding": {
-    "text": "Not added: Justus was closed. Pick it again and keep Justus open.",
+    "text": "Not added, because Justus was closed. Pick it again and keep Justus open until it's done.",
     "status": "draft",
     "where": "Photos › text",
     "who": "Everyone who can add to the album",
@@ -6311,6 +6353,62 @@
     "status": "draft",
     "where": "Photos › text",
     "who": "Everyone who can add to the album",
+    "screen": ""
+  },
+  "video_add.stay_on_phone": {
+    "text": "You can open other pages in Justus, but don't switch to another app until it's done.",
+    "status": "draft",
+    "where": "Photos › videos being added › text, phone apps",
+    "who": "Everyone who can add to the album",
+    "screen": ""
+  },
+  "video_add.keep_open": {
+    "text": "You can open other pages in Justus. Keep it open until it's done.",
+    "status": "draft",
+    "where": "Photos › videos being added › text, browser and computer",
+    "who": "Everyone who can add to the album",
+    "screen": ""
+  },
+  "video_add.restarting_high": {
+    "text": "Starting again in high quality…",
+    "status": "draft",
+    "where": "Photos › text",
+    "who": "Everyone who can add to the album",
+    "screen": ""
+  },
+  "video_add.restarting_default": {
+    "text": "Starting again in normal quality…",
+    "status": "draft",
+    "where": "Photos › text",
+    "who": "Everyone who can add to the album",
+    "screen": ""
+  },
+  "count.photos": {
+    "text": "{photos} photo{photos?:s}",
+    "status": "draft",
+    "where": "Count of photos, wherever one is shown",
+    "who": "Everyone, on the Photos tab and inside an album",
+    "screen": ""
+  },
+  "count.videos": {
+    "text": "{videos} video{videos?:s}",
+    "status": "draft",
+    "where": "Count of videos, wherever one is shown",
+    "who": "Everyone, on the Photos tab and inside an album",
+    "screen": ""
+  },
+  "count.photos_and_videos": {
+    "text": "{photos} photo{photos?:s} and {videos} video{videos?:s}",
+    "status": "draft",
+    "where": "Count of photos and videos, wherever one is shown",
+    "who": "Everyone, on the Photos tab and inside an album",
+    "screen": ""
+  },
+  "count.uncounted": {
+    "text": "photos and videos",
+    "status": "draft",
+    "where": "Album › Delete dialog, in place of the count while the album's list loads",
+    "who": "Admins deleting an album",
     "screen": ""
   }
 }

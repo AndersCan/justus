@@ -57,13 +57,13 @@ describe("updateStoreUrl", () => {
 describe("deletedNoticeText", () => {
   it("names the Admin and the album", () => {
     expect(deletedNoticeText({ id: "f", name: "Hytta 2025", adminName: "Nils" })).toBe(
-      "Nils deleted “Hytta 2025”. The album and its photos were removed from this phone.",
+      "Nils deleted “Hytta 2025”. The album and its photos and videos were removed from this phone.",
     );
   });
 
   it("falls back to the Admin when the name is unknown", () => {
     expect(deletedNoticeText({ id: "f", name: "Hytta", adminName: "" })).toBe(
-      "The Admin deleted “Hytta”. The album and its photos were removed from this phone.",
+      "The Admin deleted “Hytta”. The album and its photos and videos were removed from this phone.",
     );
   });
 });

@@ -1,11 +1,12 @@
 import type { Photo, PhotoMember, SyncMember } from "@justus/core";
+import { type ItemCount, countItems } from "./items-text";
 
 /** What the album page says about previews on their way. A part is unset when it would say nothing. */
 export type PhotoWait = {
   /** Photos whose preview this phone lacks while a phone that has them is connected. */
-  coming?: number;
+  coming?: ItemCount;
   /** Photos this phone has that at least one member's phone said it lacks, and how many phones lack some. */
-  waitsFor?: { count: number; phones: PhotoMember[] };
+  waitsFor?: { count: ItemCount; phones: PhotoMember[] };
 };
 
 /** `photos` are one album's; `members` its status members. */
@@ -14,8 +15,8 @@ export function photoWait(
   members: readonly Pick<SyncMember, "key" | "connected">[],
 ): PhotoWait {
   const connected = new Set(members.filter((m) => m.connected).map((m) => m.key));
-  let coming = 0;
-  let waiting = 0;
+  const coming: Photo[] = [];
+  const waiting: Photo[] = [];
   const phones = new Map<string, PhotoMember>();
   for (const photo of photos) {
     const holders = photo.holders;
@@ -23,18 +24,18 @@ export function photoWait(
       continue;
     if (!holders.here && !holders.previewHere) {
       const sources = [...holders.others, ...holders.previews];
-      if (sources.some((s) => connected.has(s.key))) coming++;
+      if (sources.some((s) => connected.has(s.key))) coming.push(photo);
     } else if (holders.waiting.length > 0) {
-      waiting++;
+      waiting.push(photo);
       for (const m of holders.waiting) phones.set(m.key, m);
     }
   }
   return {
-    ...(coming > 0 ? { coming } : {}),
-    ...(waiting > 0
+    ...(coming.length > 0 ? { coming: countItems(coming) } : {}),
+    ...(waiting.length > 0
       ? {
           waitsFor: {
-            count: waiting,
+            count: countItems(waiting),
             phones: [...phones.values()],
           },
         }

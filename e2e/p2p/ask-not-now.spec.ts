@@ -1,5 +1,5 @@
 /**
- * Two real bare instances: Ben, let in to look, asks to add photos. Ada taps Not now, so Ben reads
+ * Two real bare instances: Ben, let in to look, asks to add photos and videos. Ada taps Not now, so Ben reads
  * that his ask is put away and asks again, and Ada's one card is back. Run: pnpm test:e2e-p2p -g "not now"
  */
 import { copyText } from "../copy.js";

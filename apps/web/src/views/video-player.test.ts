@@ -114,7 +114,9 @@ describe("the video player after play", () => {
     playButton(slot)?.click();
     open.actor.send(videoPlayerEvents.decodeFailed.create());
     await Promise.resolve();
-    expect(status(slot)).toBe("This device can't play this video");
+    expect(status(slot)).toBe(
+      "This device can't play this video. Try another phone or a computer.",
+    );
     expect(document.activeElement?.textContent).toBe("Close");
   });
 
@@ -122,7 +124,9 @@ describe("the video player after play", () => {
     const { slot, open } = draw();
     playButton(slot)?.click();
     open.actor.send(videoPlayerEvents.holdersChanged.create({ connected: false }));
-    expect(status(slot)).toBe("Waiting for a phone that has this video");
+    expect(status(slot)).toBe(
+      "Waiting for a phone that has this video. It plays when one connects.",
+    );
     expect(slot.querySelector("[data-spinner]")).not.toBeNull();
     expect(playButton(slot)).toBeNull();
   });
@@ -140,7 +144,9 @@ describe("a video that cannot start", () => {
   test("says nobody connected has it, and offers play once someone does", () => {
     const { slot, videos, open } = draw({ isFriendConnected: false });
     playButton(slot)?.click();
-    expect(status(slot)).toBe("No phone that has this video is connected");
+    expect(status(slot)).toBe(
+      "No phone that has this video is connected. Ask someone who has it to open Justus.",
+    );
     expect(document.activeElement?.textContent).toBe("Close");
     videos.photoRefreshed({ photo: videoPhoto(), now: 0 });
     expect({ state: open.actor.snapshot().path[0], hasButton: playButton(slot) !== null }).toEqual({
@@ -151,11 +157,11 @@ describe("a video that cannot start", () => {
 
   test.each([
     [{ codec: "av1" }, {}, "Update Justus to play this video"],
-    [{}, { format: "" }, "This device can't play this video"],
+    [{}, { format: "" }, "This device can't play this video. Try another phone or a computer."],
     [
       {},
       { format: "", isLinuxComputer: true },
-      "To play videos, install the GStreamer H.264 and AAC packages on this computer",
+      "This computer is missing software to play videos. Installing “GStreamer libav” may help, or play the video on your phone.",
     ],
   ])("says why, without a play button: %o %o", (facts, device, message) => {
     const { slot } = draw(facts, device);
