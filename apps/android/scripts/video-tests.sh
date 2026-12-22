@@ -1,0 +1,35 @@
+#!/usr/bin/env bash
+# Installs the app and its instrumentation APK, runs the video tests on the
+# connected emulator, and copies their outputs into app/build. Run from
+# apps/android. Exits non-zero unless the run passed.
+set -uo pipefail
+cd "$(dirname "$0")/.." || exit 1
+
+mkdir -p app/build
+rm -f app/build/video-*.txt
+status=0
+
+if ./gradlew :app:installDebug :app:installDebugAndroidTest; then
+  adb logcat -c
+  runner=no.cankode.justus.test/androidx.test.runner.AndroidJUnitRunner
+  # The activity starts the worklet, so its test gets a process of its own.
+  for pick in "-e class io.justus.app.video.FullscreenVideoTest" \
+    "-e package io.justus.app.video -e notClass io.justus.app.video.FullscreenVideoTest"; do
+    # shellcheck disable=SC2086
+    adb shell am instrument -w $pick "$runner" | tee app/build/video-instrument.txt
+    cat app/build/video-instrument.txt >> app/build/video-all.txt
+    # am instrument exits 0 even when tests fail, so read its output.
+    grep -qE 'OK \([1-9]' app/build/video-instrument.txt || status=1
+    grep -qE 'FAILURES|Process crashed' app/build/video-instrument.txt && status=1
+  done
+else
+  status=1
+fi
+
+# Pulled even when tests fail, so a failing run keeps its outputs.
+adb exec-out run-as no.cankode.justus tar c -C files video-outputs \
+  | tar x -C app/build || true
+adb logcat -d -s JUSTUS_ANDROID TestRunner AndroidRuntime DEBUG VideoHost > app/build/video-logcat.txt || true
+grep -E '(^|: )VIDEO ' app/build/video-logcat.txt || true
+
+exit "$status"

@@ -1,6 +1,7 @@
 /**
  * What a screen reader hears of the open confirm sheet, from Chromium's accessibility tree:
  * the dialog's name, the text shown in the sheet, and each button's name and description.
+ * `spokenNames` reads the same tree for any page.
  */
 import type { Page } from "@playwright/test";
 
@@ -48,6 +49,19 @@ export async function spokenSheet(page: Page): Promise<SpokenSheet> {
     if (dialog) walk(dialog);
     const text = await page.locator("wa-dialog[open] p").innerText();
     return { name: dialog?.name?.value ?? "", shown: { text }, buttons };
+  } finally {
+    await cdp.detach();
+  }
+}
+
+/** The name of every element with this role that a screen reader can reach, "" for one without a name. */
+export async function spokenNames(page: Page, role: string): Promise<string[]> {
+  const cdp = await page.context().newCDPSession(page);
+  try {
+    const { nodes }: { nodes: AxNode[] } = await cdp.send("Accessibility.getFullAXTree");
+    return nodes
+      .filter((node) => !node.ignored && node.role?.value === role)
+      .map((node) => node.name?.value ?? "");
   } finally {
     await cdp.detach();
   }

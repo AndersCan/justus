@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { describe, it, expect, afterEach, vi } from "vite-plus/test";
+import { describe, it, expect, afterEach, beforeEach, vi } from "vite-plus/test";
 import { folders, foldersActor } from "../machines/folders-machine";
 import { render } from "lit-html";
 import { openLightbox, closeLightbox, step, deleteFromLightbox, lightboxView } from "./lightbox";
@@ -18,6 +18,12 @@ const hoisted = vi.hoisted(() => ({
 vi.mock("../gateway", () => ({ gateway: hoisted.gateway }));
 vi.mock("./confirm", () => ({ confirmAction: vi.fn(async () => true) }));
 vi.mock("./toast", () => ({ toast: vi.fn() }));
+const zoom = vi.hoisted(() => ({ zoomed: false, reset: vi.fn() }));
+vi.mock("../utils/page-zoom", () => ({
+  isPageZoomed: () => zoom.zoomed,
+  resetPageZoom: zoom.reset,
+  watchPageZoom: () => {},
+}));
 
 function photo(id: string): Photo {
   return {
@@ -711,6 +717,77 @@ describe("tapping the photo", () => {
     touch("touchend", 100);
     tapPhoto(el);
     expect(controls(el)).toBe("shown");
+  });
+});
+
+describe("pinch zoom of the page", () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    zoom.zoomed = false;
+    zoom.reset.mockClear();
+    const photos = [photo("a"), photo("b")];
+    setPhotos(photos);
+    openLightbox(photos[0]);
+    const el = document.createElement("div");
+    document.body.append(el);
+    render(lightboxView(), el);
+  });
+
+  afterEach(() => {
+    closeLightbox();
+    document.body.innerHTML = "";
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  });
+
+  const root = () => document.querySelector("[data-lightbox]") as HTMLElement;
+  const controls = () => root().closest("div")?.querySelector("[data-controls]");
+  const touchesAt = (xs: number[], ys: number[] = xs.map(() => 0)) =>
+    xs.map((clientX, i) => ({ clientX, clientY: ys[i] }));
+  // Each gesture happens later than the 350 ms click suppression of the one before.
+  function dispatchTouch(type: "touchstart" | "touchend", touches: object[], changed: object[]) {
+    vi.setSystemTime(Date.now() + 1000);
+    const event = new Event(type, { bubbles: true });
+    Object.assign(event, { touches, changedTouches: changed });
+    root().dispatchEvent(event);
+  }
+  function swipe(fromX: number, toX: number, fromY = 0, toY = 0) {
+    dispatchTouch("touchstart", touchesAt([fromX], [fromY]), []);
+    dispatchTouch("touchend", [], touchesAt([toX], [toY]));
+  }
+  function pinch(endX: number, endY = 0) {
+    dispatchTouch("touchstart", touchesAt([200, 260]), []);
+    dispatchTouch("touchend", touchesAt([endX]), touchesAt([endX], [endY]));
+  }
+  const tapPhoto = () => (root().querySelector('[data-part="photo"]') as HTMLElement).click();
+
+  it("an ordinary swipe still steps to the next photo", () => {
+    swipe(300, 100);
+    expect(lightboxActor.snapshot().context.photo?.id).toBe("b");
+  });
+
+  it("a two-finger gesture does not step, close or toggle the controls", () => {
+    expect(controls()?.getAttribute("data-controls")).toBe("shown");
+    pinch(100);
+    expect(lightboxActor.snapshot().context.photo?.id).toBe("a");
+    pinch(200, 300);
+    expect(lightboxActor.snapshot().context.photo?.id).toBe("a");
+    tapPhoto();
+    expect(controls()?.getAttribute("data-controls")).toBe("shown");
+  });
+
+  it("a swipe while the page is zoomed neither steps nor closes", () => {
+    zoom.zoomed = true;
+    swipe(300, 100);
+    expect(lightboxActor.snapshot().context.photo?.id).toBe("a");
+    swipe(100, 100, 0, 300);
+    expect(lightboxActor.snapshot().context.photo?.id).toBe("a");
+  });
+
+  it("closing while the page is zoomed resets the page zoom", () => {
+    zoom.zoomed = true;
+    closeLightbox();
+    expect(zoom.reset).toHaveBeenCalled();
   });
 });
 

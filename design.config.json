@@ -21,6 +21,7 @@
     "list-row",
     "card",
     "section-heading",
-    "photo-viewer"
+    "photo-viewer",
+    "photo-tile"
   ]
 }

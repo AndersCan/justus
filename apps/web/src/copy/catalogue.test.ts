@@ -42,6 +42,7 @@ const NOT_COPY = [
   /^wa-dropdown/,
   /^h-full/,
   /^animate-/,
+  /^transition duration-/,
   /^hidden group/,
   /^hidden sm:block$/,
   /^<|^\n\s+@keyframes/,

@@ -21,6 +21,9 @@ object SharedIn {
 
     data class Source(val uri: String, val mime: String?, val displayName: String?)
 
+    /** Video allowance for one batch. Null in [stage] means videos are dropped. */
+    data class VideoShareLimits(val maxItems: Int, val maxBytes: Long)
+
     data class Item(
         val file: String,
         val name: String?,
@@ -50,6 +53,17 @@ object SharedIn {
             "image/gif" -> "gif"
             "image/webp" -> "webp"
             "image/heic", "image/heif" -> "heic"
+            else -> null
+        }
+
+    /** Mirrors the video rows of `SHARED_IN_EXTS`. */
+    fun extForVideoMime(mime: String?): String? =
+        when (mime?.lowercase()) {
+            "video/mp4" -> "mp4"
+            "video/quicktime" -> "mov"
+            "video/webm" -> "webm"
+            "video/3gpp" -> "3gp"
+            "video/x-matroska" -> "mkv"
             else -> null
         }
 
@@ -91,30 +105,45 @@ object SharedIn {
      * Writes one batch into `batchRoot/<id>/`: everything in `.tmp-<id>`, the
      * manifest last, then a rename, so a reader never sees half a batch.
      * `copy` writes a source to the file and returns its size, or null when it
-     * could not (it may leave a partial file). Returns null, leaving nothing
-     * behind, when no source was usable.
+     * could not (it may leave a partial file). `copy` gets the byte cap for
+     * that source and must stop once it passes it. Videos (only with `video`
+     * set) get no copies. Returns null, leaving nothing behind, when no source
+     * was usable.
      */
     fun stage(
         batchRoot: File,
         id: String,
         receivedAt: String,
         sources: List<Source>,
-        copy: (Source, File) -> Long?,
+        copy: (Source, File, Long) -> Long?,
         makeCopies: (File, File) -> SharedCopies.Copies?,
+        video: VideoShareLimits? = null,
     ): Staged? {
         val tmp = File(batchRoot, ".tmp-$id")
         tmp.deleteRecursively()
         if (!tmp.mkdirs()) return null
         val items = mutableListOf<Item>()
+        var videos = 0
         for (source in sources.take(MAX_ITEMS)) {
-            val ext = extForMime(source.mime) ?: continue
+            val isVideo = source.mime?.lowercase()?.startsWith("video/") == true
+            val ext: String
+            val cap: Long
+            if (isVideo) {
+                if (video == null || videos >= video.maxItems) continue
+                ext = extForVideoMime(source.mime) ?: continue
+                cap = video.maxBytes
+            } else {
+                ext = extForMime(source.mime) ?: continue
+                cap = MAX_BYTES
+            }
             val dest = File(tmp, "${items.size}.$ext")
-            val size = copy(source, dest)
-            if (size == null || size > MAX_BYTES) {
+            val size = copy(source, dest, cap)
+            if (size == null || size > cap) {
                 dest.delete()
                 continue
             }
-            val copies = makeCopies(dest, tmp)
+            if (isVideo) videos++
+            val copies = if (isVideo) null else makeCopies(dest, tmp)
             items.add(
                 Item(
                     file = dest.name,

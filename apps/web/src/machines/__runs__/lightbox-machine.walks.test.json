@@ -1,6 +1,69 @@
 {
   "lightbox": [
     {
+      "name": "Anna hides the controls, then a key press brings them back",
+      "end": "showingPhoto",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "OPEN",
+          "payload": {
+            "photo": {
+              "id": "p1",
+              "folderId": "trip",
+              "url": "blob:p1",
+              "name": "beach.jpg",
+              "mime": "image/jpeg",
+              "size": 1,
+              "addedAt": 0,
+              "member": {
+                "key": "anna",
+                "name": "Anna"
+              }
+            },
+            "within": [
+              {
+                "id": "p1",
+                "folderId": "trip",
+                "url": "blob:p1",
+                "name": "beach.jpg",
+                "mime": "image/jpeg",
+                "size": 1,
+                "addedAt": 0,
+                "member": {
+                  "key": "anna",
+                  "name": "Anna"
+                }
+              },
+              {
+                "id": "p2",
+                "folderId": "trip",
+                "url": "blob:p2",
+                "name": "picnic.jpg",
+                "mime": "image/jpeg",
+                "size": 1,
+                "addedAt": 0,
+                "member": {
+                  "key": "anna",
+                  "name": "Anna"
+                }
+              }
+            ]
+          }
+        },
+        {
+          "kind": "event",
+          "event": "TAP_PHOTO",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "KEY_USED",
+          "payload": {}
+        }
+      ]
+    },
+    {
       "name": "Anna opens a photo and steps to the next one",
       "end": "showingPhoto",
       "steps": [

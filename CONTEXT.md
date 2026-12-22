@@ -5,8 +5,16 @@ Justus is a photo-sharing app that lives on many platforms at once (web, Android
 ## Language
 
 **Photo**:
-A single image captured or picked on a device and stored in the folder. Photos enter the app only through the system picker, the camera, or another app's share menu (shared photos wait in the inbox until added to an album); Justus never scans a library.
+An item in an album: a still image, or a **Video**. Photos enter the app only through the system picker, the camera, or another app's share menu (shared photos wait in the inbox until added to an album); Justus never scans a library. A rule about photos holds for videos too, unless it says otherwise.
 _Avoid_: media, file, asset
+
+**Video**:
+A photo that plays: its record has a `video` field with codec, quality, length and size. The adder's device shrinks it, with the default profile or with High, and only the shrunk copy is stored and shared; the original stays where it was. Its bytes reach another phone only after someone there presses play, or when the album moves to new drives. Videos are designed, not yet in the app (`docs/adr/0005-video-format-and-playback.md`).
+_Avoid_: clip, movie, media
+
+**Poster**:
+The still image that stands for a video in the gallery and before it plays. It is made from the shrunk video and stored where a photo's thumbnail is, so it reaches every phone by itself.
+_Avoid_: preview, cover, thumbnail (for a video)
 
 **Folder**:
 The peer-to-peer share unit: the creator's drive (holding the membership registry) plus each member's own single-writer drive. A folder is identified by its share key. Users see this as an **Album** (see _User-facing words_); `Folder` remains the code and storage term.

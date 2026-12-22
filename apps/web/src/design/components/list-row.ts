@@ -31,7 +31,7 @@ const tones: Record<ListRowTone, string> = { neutral: "text-muted", warning: "fo
 
 function target(props: ListRowProps, look: { classes: string; content: TemplateResult }): TemplateResult {
   const label = props.label ?? nothing
-  if (props.href !== undefined && props.href !== "") return html`<a href=${props.href} class="${look.classes} ${focus}" aria-label=${label}>${look.content}</a>`
+  if (props.href !== undefined && props.href.trim() !== "") return html`<a class="${look.classes} ${focus}" href=${props.href} aria-label=${label}>${look.content}</a>`
   if (props.onClick === undefined) return html`<div class=${look.classes}>${look.content}</div>`
   return html`<button
     type="button"
@@ -62,4 +62,6 @@ export const examples: Example[] = [
   { label: "long title · trailing", render: () => listRow({ ...sample, title: "Grandma's eightieth birthday weekend in Lofoten", trailing: open }) },
   { label: "onClick", render: () => listRow({ title: sample.title, subtitle: sample.subtitle, onClick: () => {} }) },
   { label: "no target", render: () => listRow({ title: sample.title, subtitle: sample.subtitle }) },
+  { label: "onClick · trailing", render: () => listRow({ title: sample.title, subtitle: sample.subtitle, onClick: () => {}, trailing: open }) },
+  { label: "no target · trailing", render: () => listRow({ title: sample.title, subtitle: sample.subtitle, trailing: open }) },
 ]

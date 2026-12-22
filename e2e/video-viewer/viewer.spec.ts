@@ -1,0 +1,229 @@
+import { expect, type JSHandle, type Locator, type Page, test } from "@playwright/test";
+import { copyText } from "../copy.ts";
+import { spokenNames, spokenSheet } from "../spoken.ts";
+import { clip, type MediaServer, startMediaServer } from "./media-server.ts";
+import { changePhotoInList } from "./video-in-list.ts";
+
+/** One of the photos the backend adds to a new album; the list says it is a video. */
+const NAME = "peaks.jpg";
+const LENGTH = "0:20";
+const SIZE = copyText("lightbox.video_size", { megabytes: "0.3" });
+
+test.use({ viewport: { width: 390, height: 844 }, hasTouch: true });
+
+let media: MediaServer;
+
+test.beforeEach(async ({ page }) => {
+  media = await startMediaServer();
+  const { durationMs, width, height, bytes } = clip;
+  await changePhotoInList(page, {
+    name: NAME,
+    change: {
+      url: media.url,
+      thumbUrl: media.posterUrl,
+      size: bytes,
+      video: { codec: "h264", durationMs, width, height, quality: "default" },
+    },
+  });
+  await page.goto("/");
+});
+
+test.afterEach(async () => {
+  await media.close();
+});
+
+function tileOf(page: Page): Locator {
+  const label = copyText("gallery.view_my_video", { name: NAME, length: LENGTH, date: "" });
+  return page.getByLabel(label.trim());
+}
+
+function playButton(page: Page): Locator {
+  const label = copyText("lightbox.play_video", { length: LENGTH, size: SIZE });
+  return page.getByRole("button", { name: label, exact: true });
+}
+
+function closeButton(page: Page): Locator {
+  return page.getByRole("button", { name: copyText("add_friend_sheet.close"), exact: true });
+}
+
+/** The element itself, which stays readable after the viewer drops it. */
+function videoOn(page: Page): Promise<JSHandle<HTMLVideoElement>> {
+  return page.locator("video").evaluateHandle((element: HTMLVideoElement) => element);
+}
+
+/** Opens the video and presses play. */
+async function playIt(page: Page): Promise<JSHandle<HTMLVideoElement>> {
+  await tileOf(page).click();
+  await playButton(page).click();
+  const video = await videoOn(page);
+  await expect.poll(() => timeOf(video)).toBeGreaterThan(0.5);
+  return video;
+}
+
+function timeOf(video: JSHandle<HTMLVideoElement>): Promise<number> {
+  return video.evaluate((element) => element.currentTime);
+}
+
+function isPaused(video: JSHandle<HTMLVideoElement>): Promise<boolean> {
+  return video.evaluate((element) => element.paused);
+}
+
+/** Pauses, lets go of the file, and asks for nothing more. */
+async function expectStopped(video: JSHandle<HTMLVideoElement>): Promise<void> {
+  await expect.poll(() => isPaused(video)).toBe(true);
+  const asked = media.starts.length;
+  await video.evaluate(() => new Promise((resolve) => setTimeout(resolve, 1_000)));
+  expect(media.starts).toHaveLength(asked);
+}
+
+async function swipeLeft(page: Page, y: number): Promise<void> {
+  const cdp = await page.context().newCDPSession(page);
+  const touch = (type: "touchStart" | "touchMove" | "touchEnd", x?: number) =>
+    cdp.send("Input.dispatchTouchEvent", { type, touchPoints: x === undefined ? [] : [{ x, y }] });
+  await touch("touchStart", 320);
+  for (const x of [260, 200, 140, 80]) await touch("touchMove", x);
+  await touch("touchEnd");
+  await cdp.detach();
+}
+
+test("the tile and the poster say how long and how large it is, and nothing is fetched before play", async ({
+  page,
+}) => {
+  await expect(tileOf(page)).toContainText(LENGTH);
+  await tileOf(page).click();
+  await expect(playButton(page)).toBeVisible();
+  await expect(page.getByText(`${LENGTH} · ${SIZE}`)).toBeVisible();
+  await page.waitForTimeout(1_000);
+  expect(media.starts).toEqual([]);
+});
+
+test("a press on play plays it with its sound, and it seeks", async ({ page }) => {
+  const video = await playIt(page);
+  const sound = await video.evaluate((element) => ({
+    isMuted: element.muted,
+    volume: element.volume,
+    decoded: Reflect.get(element, "webkitAudioDecodedByteCount") > 0,
+  }));
+  expect(sound).toEqual({ isMuted: false, volume: 1, decoded: true });
+
+  await video.evaluate((element) => {
+    element.currentTime = 15;
+  });
+  await expect.poll(() => timeOf(video)).toBeGreaterThan(15.5);
+  expect(await isPaused(video)).toBe(false);
+});
+
+test("a swipe to the next photo stops it", async ({ page }) => {
+  const video = await playIt(page);
+  const frame = await page.locator("[data-video-frame]").boundingBox();
+  if (frame === null) throw new Error("The video has no place on the page");
+  await swipeLeft(page, frame.y - 40);
+  await expect(page.locator("video")).toHaveCount(0);
+  await expect(closeButton(page)).toBeVisible();
+  await expectStopped(video);
+});
+
+test("closing the viewer stops it", async ({ page }) => {
+  const video = await playIt(page);
+  await closeButton(page).click();
+  await expect(page.locator("video")).toHaveCount(0);
+  await expectStopped(video);
+});
+
+test("leaving the page pauses it at its place", async ({ page }) => {
+  const video = await playIt(page);
+  // Chrome without a window never hides a page, so the page is told that it is hidden.
+  await page.evaluate(() => {
+    Object.defineProperty(document, "visibilityState", { value: "hidden", configurable: true });
+    document.dispatchEvent(new Event("visibilitychange"));
+  });
+  await expect.poll(() => isPaused(video)).toBe(true);
+  expect(await timeOf(video)).toBeGreaterThan(0.5);
+});
+
+test("when the phone with the video goes away it waits, and play goes on from the same place", async ({
+  page,
+}) => {
+  const video = await playIt(page);
+  media.goAway();
+  await expect(page.getByText(copyText("lightbox.video_waiting"))).toBeVisible({ timeout: 30_000 });
+  const place = await timeOf(video);
+  expect(place).toBeGreaterThan(0.5);
+
+  media.comeBack();
+  await playButton(page).click();
+  await expect.poll(() => timeOf(video), { timeout: 15_000 }).toBeGreaterThan(place + 0.5);
+  expect(await isPaused(video)).toBe(false);
+  // Started again from the beginning, it would need as long as before to pass the place.
+  expect(await timeOf(video)).toBeLessThan(place + 5);
+});
+
+test("the keyboard alone opens, plays, pauses, seeks and closes it", async ({ page }) => {
+  await tileOf(page).focus();
+  await page.keyboard.press("Enter");
+  await expect(closeButton(page)).toBeFocused();
+
+  for (let presses = 0; presses < 10; presses++) {
+    if (await playButton(page).evaluate((button) => button === document.activeElement)) break;
+    await page.keyboard.press("Tab");
+  }
+  await expect(playButton(page)).toBeFocused();
+  await page.keyboard.press("Enter");
+  const video = await videoOn(page);
+  await expect(page.locator("video")).toBeFocused();
+  await expect.poll(() => timeOf(video)).toBeGreaterThan(0.5);
+
+  await page.keyboard.press("Space");
+  await expect.poll(() => isPaused(video)).toBe(true);
+  const place = await timeOf(video);
+  // Chrome steps a hundredth of the video, 0.2 seconds, for each press.
+  for (let presses = 0; presses < 10; presses++) await page.keyboard.press("ArrowRight");
+  await expect.poll(() => timeOf(video)).toBeGreaterThan(place + 1);
+  await expect(page.locator("video")).toHaveCount(1);
+
+  await page.keyboard.press("Escape");
+  await expect(page.locator("video")).toHaveCount(0);
+  await expect(tileOf(page)).toBeFocused();
+});
+
+test("a screen reader hears a name for every button and for the video", async ({ page }) => {
+  await tileOf(page).click();
+  await expect(playButton(page)).toBeVisible();
+  const before = await spokenNames(page, "button");
+  expect(before).toContain(copyText("lightbox.play_video", { length: LENGTH, size: SIZE }));
+  expect(before).not.toContain("");
+  expect(await spokenNames(page, "Video")).toEqual([]);
+
+  await playButton(page).click();
+  await expect(page.locator("video")).toBeFocused();
+  // Until the file is asked for, Chrome names any video "Unable to play media".
+  const named = [expect.stringContaining(LENGTH)];
+  await expect.poll(() => spokenNames(page, "Video")).toEqual(named);
+});
+
+/** Last: the photo is gone from the album after it. */
+test("Delete in the viewer stops the video and takes it out of the album", async ({ page }) => {
+  const tiles = page.locator("figure");
+  await expect(tileOf(page)).toBeVisible();
+  const count = await tiles.count();
+  const video = await playIt(page);
+
+  await page.getByRole("button", { name: copyText("album.more_options") }).click();
+  await page.getByRole("menuitem", { name: copyText("lightbox.delete_2") }).click();
+  const title = copyText("lightbox.delete", { name: NAME });
+  await expect(page.getByRole("dialog", { name: title })).toBeVisible();
+  expect((await spokenSheet(page)).name).toBe(title);
+  await page.getByRole("button", { name: copyText("lightbox.delete_2"), exact: true }).click();
+
+  await expect(page.locator("video")).toHaveCount(0);
+  await expectStopped(video);
+  await expect(tiles).toHaveCount(count - 1);
+
+  // The album is told when the time to undo is over.
+  await expect(page.getByRole("button", { name: copyText("albums.undo") })).toHaveCount(0, {
+    timeout: 15_000,
+  });
+  await page.reload();
+  await expect(tiles).toHaveCount(count - 1);
+  await expect(tileOf(page)).toHaveCount(0);
+});

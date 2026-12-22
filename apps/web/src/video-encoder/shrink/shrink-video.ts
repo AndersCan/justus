@@ -8,6 +8,7 @@ import {
 import { avcCodecString } from "../picture/avc-level";
 import { checkOutput } from "./check-output";
 import { EncoderError } from "../encoder-error";
+import { clearSizeSlot } from "./clear-size-slot";
 import { createFramePainter } from "../picture/frame-painter";
 import { canConvertHdr } from "../picture/hdr-check";
 import { makePoster } from "../picture/make-poster";
@@ -58,6 +59,7 @@ export async function shrinkVideo(job: ShrinkJob, device: ShrinkDevice): Promise
     const plan: Plan = { job, device, opened, output, sound, origin };
     const encoder = await writeTracks(plan);
     await output.finalize();
+    clearSizeSlot(job.writer);
     job.writer.close();
     const finished = await job.readOutput();
     await checkOutput(finished, {

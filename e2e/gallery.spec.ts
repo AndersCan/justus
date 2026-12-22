@@ -455,6 +455,98 @@ test.describe("photo alone", () => {
   });
 });
 
+test.describe("photo pinch zoom", () => {
+  test.use({ hasTouch: true, isMobile: true, viewport: { width: 390, height: 844 } });
+  test.skip(({ browserName }) => browserName !== "chromium", "touch pinch needs CDP");
+  test("a pinch zooms the photo, a drag pans it without turning the page, Escape resets the zoom", async ({
+    page,
+  }) => {
+    await page.goto("/");
+    const tile = page.locator("figure").first();
+    await expect(tile).toBeAttached({ timeout: 20_000 });
+    await tile.click();
+    const viewer = page.getByRole("dialog");
+    const photoImage = viewer.getByRole("img").first();
+    const moreButton = page.getByRole("button", { name: copyText("album.more_options") });
+    await expect(moreButton).toBeVisible({ timeout: 20_000 });
+    const src = await photoImage.getAttribute("src");
+    const box = await photoImage.boundingBox();
+    if (!box) throw new Error("the open photo has no box");
+    const centreX = box.x + box.width / 2;
+    const centreY = box.y + box.height / 2;
+    function visualScale() {
+      return page.evaluate(() => window.visualViewport?.scale ?? 0);
+    }
+
+    // A tall page behind the viewer, so a pan that leaks through would scroll it.
+    await page.addStyleTag({ content: "body { min-height: 3000px; }" });
+    const cdp = await page.context().newCDPSession(page);
+    interface TouchOptions {
+      type: "touchStart" | "touchMove" | "touchEnd";
+      touchPoints: { x: number; y: number; id: number }[];
+    }
+    async function touch(options: TouchOptions) {
+      await cdp.send("Input.dispatchTouchEvent", options);
+    }
+    function fingers(spread: number): TouchOptions["touchPoints"] {
+      return [
+        { x: centreX - spread, y: centreY, id: 0 },
+        { x: centreX + spread, y: centreY, id: 1 },
+      ];
+    }
+    interface DragOptions {
+      x: number;
+      y: number;
+    }
+    async function drag(options: DragOptions) {
+      await touch({ type: "touchStart", touchPoints: [{ x: centreX, y: centreY, id: 0 }] });
+      for (let part = 0.1; part <= 1; part += 0.1) {
+        const x = centreX + options.x * part;
+        const y = centreY + options.y * part;
+        await touch({ type: "touchMove", touchPoints: [{ x, y, id: 0 }] });
+      }
+      await touch({ type: "touchEnd", touchPoints: [] });
+    }
+
+    // While the photo opens, the view transition takes the touches instead of the viewer.
+    await expect
+      .poll(() =>
+        page.evaluate(
+          (point) =>
+            document.elementFromPoint(point.x, point.y)?.closest('[data-part="photo"]') !== null,
+          { x: centreX, y: centreY },
+        ),
+      )
+      .toBe(true);
+    await touch({ type: "touchStart", touchPoints: fingers(40) });
+    for (let spread = 45; spread <= 100; spread += 5) {
+      await touch({ type: "touchMove", touchPoints: fingers(spread) });
+    }
+    await touch({ type: "touchEnd", touchPoints: [] });
+    await expect.poll(visualScale, { timeout: 10_000 }).toBeGreaterThan(1.5);
+    await expect(viewer).toBeVisible();
+    await expect(moreButton).toBeVisible();
+
+    const leftBefore = await page.evaluate(() => window.visualViewport?.offsetLeft ?? 0);
+    await drag({ x: -120, y: 0 });
+    await expect
+      .poll(() => page.evaluate(() => window.visualViewport?.offsetLeft ?? 0))
+      .toBeGreaterThan(leftBefore + 10);
+    const topBefore = await page.evaluate(() => window.visualViewport?.offsetTop ?? 0);
+    for (let pull = 0; pull < 5; pull += 1) {
+      await drag({ x: 0, y: -300 });
+    }
+    await expect(viewer).toBeVisible();
+    await expect(photoImage).toHaveAttribute("src", src ?? "");
+    const topAfter = await page.evaluate(() => window.visualViewport?.offsetTop ?? 0);
+    expect(topAfter).toBeGreaterThan(topBefore + 10);
+    expect(await page.evaluate(() => window.scrollY)).toBe(0);
+
+    await page.keyboard.press("Escape");
+    await expect.poll(visualScale, { timeout: 10_000 }).toBeLessThan(1.02);
+  });
+});
+
 test.describe("dark", () => {
   test.use({ colorScheme: "dark" });
   test("the delete dialog follows the dark surface", async ({ page }) => {

@@ -22,6 +22,7 @@ import type {
   SyncMember,
   SyncStatus,
 } from "./types";
+import { type VideoRecord, parseVideoRecord } from "../video/video-record";
 
 export interface Schema<T> {
   /** Returns a message naming the first offending path, or null when valid. */
@@ -156,6 +157,13 @@ export const flagSchema = s.object({
   at: s.number,
 });
 
+/** A video record is checked by the same reader the app uses, so a photo's record and the parsed one agree. */
+const videoRecordSchema: Schema<VideoRecord> = {
+  check(v, path) {
+    return parseVideoRecord(v) === undefined ? `${path}: expected a video record` : null;
+  },
+};
+
 export const photoSchema = s.object({
   id: s.string,
   url: s.string,
@@ -170,6 +178,7 @@ export const photoSchema = s.object({
   folderId: s.optional(s.string),
   mine: s.optional(s.boolean),
   holders: s.optional(photoHoldersSchema),
+  video: s.optional(videoRecordSchema),
 });
 
 export const syncMemberSchema = s.object({

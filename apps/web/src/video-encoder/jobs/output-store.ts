@@ -4,6 +4,7 @@ import { ROOT_FOLDER } from "./session-folder";
 /** Workers have this in every target browser; the page type list leaves it out. */
 interface SyncFile {
   write(data: Uint8Array, options: { at: number }): number;
+  read(target: Uint8Array, options: { at: number }): number;
   truncate(size: number): void;
   flush(): void;
   close(): void;
@@ -24,6 +25,7 @@ export interface StorageEstimateLike {
 /** Matches the writer the shrink job takes. Writes are synchronous (sync access handle). */
 export interface OutputWriter {
   write(data: Uint8Array, position: number): void;
+  read(position: number, length: number): Uint8Array;
   close(): void;
 }
 
@@ -82,6 +84,10 @@ async function openWriter(
   return {
     write(data, position) {
       writeAll(access, data, position);
+    },
+    read(position, length) {
+      const target = new Uint8Array(length);
+      return target.subarray(0, access.read(target, { at: position }));
     },
     close() {
       if (closed) return;

@@ -19,6 +19,9 @@ const photoListChanged = event("PHOTO_LIST_CHANGED")<{ photos: Photo[] }>();
 /** The photo itself was tapped: its controls hide, or come back. */
 const photoTapped = event("TAP_PHOTO")();
 
+/** A key was pressed or focus moved inside the viewer: while the controls are hidden, they come back. */
+const keyUsed = event("KEY_USED")();
+
 /** The "Who has this photo" sheet was opened over the photo. */
 const holdersOpened = event("OPEN_HOLDERS")();
 /** The "Who has this photo" sheet was closed. */
@@ -44,6 +47,7 @@ export const lightboxMachine = machine("lightbox", {
         holdersOpened,
         holdersClosed,
         photoTapped,
+        keyUsed,
       ],
       internal: [],
       outputs: [],
@@ -71,6 +75,11 @@ export const lightboxMachine = machine("lightbox", {
         m.state(showingPhotoAlone)
           /** A tap on the photo alone brings its controls back. */
           .on(photoTapped, {
+            to: [showingPhoto],
+            handler: () => ({ state: showingPhoto }),
+          })
+          /** A key press alone brings its controls back, so a keyboard user can find them. */
+          .on(keyUsed, {
             to: [showingPhoto],
             handler: () => ({ state: showingPhoto }),
           });
@@ -150,4 +159,5 @@ export const lightboxEvents = {
   holdersOpened,
   holdersClosed,
   photoTapped,
+  keyUsed,
 };

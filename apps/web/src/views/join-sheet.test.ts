@@ -337,7 +337,7 @@ describe("renderJoinSheet picks the start or mid form for every owner line", () 
     ["declinedByAdmin", `${C} didn't accept your request.`, `You can ask ${P} again.`],
     ["sendingRequestAgain", `${C} didn't accept your request.`, `You can ask ${P} again.`],
     ["waitingForAdminToAccept", `Keep Justus open until ${P} lets you in.`, ""],
-    ["waitingForYouToUpdate", `It reaches ${P} once both phones`, ""],
+    ["waitingForYouToUpdate", `goes to ${P} after you update Justus`, ""],
     ["linkExpired", `Ask ${P} for a new one.`, ""],
   ] as const)("%s reads %j and %j", (state, first, second) => {
     const text = textOf(state);
@@ -378,9 +378,17 @@ describe("renderJoinSheet names", () => {
     );
   });
 
-  test("the update title without an album name names the album as the one asked for", () => {
-    expect(drawUnnamed("waitingForYouToUpdate").querySelector("h3")?.textContent).toBe(
-      copy("invite.update_justus_to_join", { album: copy("albums.album_you_asked_to_join") }),
+  test("the update title without an album name is unquoted and names no stand-in", () => {
+    const title = drawUnnamed("waitingForYouToUpdate").querySelector("h3")?.textContent ?? "";
+    const unnamedText = copy("invite.update_justus_to_join_unnamed");
+    // Splitting on the curly quotes leaves one piece only when neither quote is present.
+    expect(title.split(/[“”]/)).toEqual([unnamedText]);
+    expect(title).toBe(unnamedText);
+  });
+
+  test("the update title with an album name keeps the quoted album name", () => {
+    expect(draw("waitingForYouToUpdate").querySelector("h3")?.textContent).toBe(
+      copy("invite.update_justus_to_join", { album: invite.album }),
     );
   });
 

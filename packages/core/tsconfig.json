@@ -5,6 +5,7 @@
     "moduleResolution": "bundler",
     "target": "es2023",
     "lib": ["ES2023"],
+    "types": ["node"],
     "strict": true,
     "skipLibCheck": true,
     "verbatimModuleSyntax": true,

@@ -496,6 +496,13 @@
     "who": "People who tap the photo's holders",
     "screen": ""
   },
+  "holders.can_t_tell_who_has_video": {
+    "text": "Can't tell who has this video yet",
+    "status": "draft",
+    "where": "Video viewer › Who has this video › text",
+    "who": "People who tap the video's holders",
+    "screen": "lightbox"
+  },
   "holders.on_your_phone": {
     "text": "On your phone",
     "status": "draft",
@@ -614,6 +621,20 @@
     "where": "Photo viewer › Who has this photo › text",
     "who": "People who tap the photo's holders",
     "screen": ""
+  },
+  "holders.video_on_names": {
+    "text": "On {names} {n?phone:phones}. Comes to yours when you play it.",
+    "status": "draft",
+    "where": "Video viewer › Who has this video › text",
+    "who": "People who tap the video's holders",
+    "screen": "lightbox"
+  },
+  "holders.video_comes_when_played": {
+    "text": "Comes to your phone when you play it.",
+    "status": "draft",
+    "where": "Video viewer › Who has this video › text",
+    "who": "People who tap the video's holders",
+    "screen": "lightbox"
   },
   "invite_link.the_person_who_invited_you": {
     "text": "the person who invited you",
@@ -2771,6 +2792,20 @@
     "who": "Everyone, inside an album",
     "screen": ""
   },
+  "gallery.view_video": {
+    "text": "View video {name}, {length}, added by {adder}, {date}",
+    "status": "draft",
+    "where": "Photos › screen reader label",
+    "who": "Everyone, on the Photos tab and inside an album",
+    "screen": "gallery"
+  },
+  "gallery.view_my_video": {
+    "text": "View video {name}, {length}, {date}",
+    "status": "draft",
+    "where": "Photos › screen reader label",
+    "who": "Everyone, on the Photos tab and inside an album",
+    "screen": "gallery"
+  },
   "gallery.sort_by": {
     "text": "Sort by",
     "status": "draft",
@@ -4115,8 +4150,15 @@
     "who": "People joining by a link",
     "screen": ""
   },
+  "invite.update_justus_to_join_unnamed": {
+    "text": "Update Justus to join this album",
+    "status": "draft",
+    "where": "Invite & join › text",
+    "who": "People joining by a link whose album has no name on their phone",
+    "screen": ""
+  },
   "invite.request_reaches_after_update": {
-    "text": "Your request is saved on this phone. It reaches {owner} once both phones have the same Justus.",
+    "text": "Your request isn't sent yet. It's saved on this phone and goes to {owner} after you update Justus and open it.",
     "status": "draft",
     "where": "Invite & join › text",
     "who": "People joining by a link",
@@ -4191,6 +4233,69 @@
     "where": "Invite & join › text",
     "who": "Admins sending invites; people joining by a link",
     "screen": ""
+  },
+  "lightbox.video_name": {
+    "text": "Video, {length}, added by {adder}, {date}",
+    "status": "draft",
+    "where": "Photo viewer › video label",
+    "who": "Everyone who opens a video",
+    "screen": "lightbox"
+  },
+  "lightbox.play_video": {
+    "text": "Play video, {length}, {size}",
+    "status": "draft",
+    "where": "Photo viewer › play button label",
+    "who": "Everyone who opens a video",
+    "screen": "lightbox"
+  },
+  "lightbox.video_size": {
+    "text": "{megabytes} MB",
+    "status": "draft",
+    "where": "Photo viewer › size under the play button",
+    "who": "Everyone who opens a video",
+    "screen": "lightbox"
+  },
+  "lightbox.video_loading": {
+    "text": "Loading video",
+    "status": "draft",
+    "where": "Photo viewer › text",
+    "who": "Everyone who opens a video",
+    "screen": "lightbox"
+  },
+  "lightbox.video_waiting": {
+    "text": "Waiting for a phone that has this video",
+    "status": "draft",
+    "where": "Photo viewer › message",
+    "who": "Everyone who opens a video while no connected phone has it",
+    "screen": "lightbox"
+  },
+  "lightbox.video_nobody": {
+    "text": "No phone that has this video is connected",
+    "status": "draft",
+    "where": "Photo viewer › message",
+    "who": "Everyone who opens a video when no phone that has it is connected",
+    "screen": "lightbox"
+  },
+  "lightbox.video_update": {
+    "text": "Update Justus to play this video",
+    "status": "draft",
+    "where": "Photo viewer › message",
+    "who": "Everyone who opens a video on an older Justus",
+    "screen": "lightbox"
+  },
+  "lightbox.video_cannot_play": {
+    "text": "This device can't play this video",
+    "status": "draft",
+    "where": "Photo viewer › message",
+    "who": "Everyone who opens a video this device cannot decode",
+    "screen": "lightbox"
+  },
+  "lightbox.video_linux": {
+    "text": "To play videos, install the GStreamer H.264 and AAC packages on this computer",
+    "status": "draft",
+    "where": "Photo viewer › message",
+    "who": "Linux users who open a video without the codecs",
+    "screen": "lightbox"
   },
   "lightbox.deleted": {
     "text": "Deleted “{name}”.",
@@ -4577,12 +4682,26 @@
     "who": "People who tap the photo's holders",
     "screen": ""
   },
+  "photo_holders.show_who_has_this_video": {
+    "text": "{text}, show who has this video",
+    "status": "draft",
+    "where": "Video viewer › Who has this video › screen reader label",
+    "who": "People who tap the video's holders",
+    "screen": "lightbox"
+  },
   "photo_holders.who_has_this_photo": {
     "text": "Who has this photo",
     "status": "draft",
     "where": "Photo viewer › Who has this photo › screen reader label",
     "who": "People who tap the photo's holders",
     "screen": ""
+  },
+  "photo_holders.who_has_this_video": {
+    "text": "Who has this video",
+    "status": "draft",
+    "where": "Video viewer › Who has this video › screen reader label",
+    "who": "People who tap the video's holders",
+    "screen": "lightbox"
   },
   "photo_holders.you": {
     "text": "You",
@@ -4597,6 +4716,13 @@
     "where": "Photo viewer › Who has this photo › text",
     "who": "People who tap the photo's holders",
     "screen": ""
+  },
+  "photo_holders.when_you_play_it": {
+    "text": "When you play it",
+    "status": "draft",
+    "where": "Video viewer › Who has this video › beside You",
+    "who": "People who tap the video's holders",
+    "screen": "lightbox"
   },
   "photo_holders.hasn_t_said_yet": {
     "text": "Hasn't said yet",
@@ -4646,6 +4772,13 @@
     "where": "Photo viewer › Who has this photo › heading",
     "who": "People who tap the photo's holders",
     "screen": ""
+  },
+  "photo_holders.last_had_full_video": {
+    "text": "Last had the full video",
+    "status": "draft",
+    "where": "Video viewer › Who has this video › heading",
+    "who": "People who tap the video's holders",
+    "screen": "lightbox"
   },
   "photo_holders.last_confirmed": {
     "text": "Last confirmed {when}",
@@ -5438,6 +5571,13 @@
     "who": "People who tap the photo's holders or delete a photo",
     "screen": ""
   },
+  "full_photo.has_video": {
+    "text": "Has the full video",
+    "status": "draft",
+    "where": "Video viewer › Who has this video › heading",
+    "who": "People who tap the video's holders",
+    "screen": "lightbox"
+  },
   "full_photo.lacks": {
     "text": "Doesn't have the full photo",
     "status": "draft",
@@ -5445,12 +5585,26 @@
     "who": "People who tap the photo's holders or delete a photo",
     "screen": ""
   },
+  "full_photo.lacks_video": {
+    "text": "Doesn't have the full video",
+    "status": "draft",
+    "where": "Video viewer › Who has this video › heading",
+    "who": "People who tap the video's holders",
+    "screen": "lightbox"
+  },
   "full_photo.names_have": {
     "text": "{list} {n?has:have} the full photo.",
     "status": "draft",
     "where": "Photo viewer › Delete › text, Deleted toast",
     "who": "People who tap the photo's holders or delete a photo",
     "screen": ""
+  },
+  "full_photo.names_have_video": {
+    "text": "{list} {n?has:have} the full video.",
+    "status": "draft",
+    "where": "Video viewer › Deleted toast",
+    "who": "People who delete a video",
+    "screen": "lightbox"
   },
   "full_photo.only_preview": {
     "text": "Has the preview",
@@ -5466,12 +5620,26 @@
     "who": "People who tap the photo's holders",
     "screen": ""
   },
+  "photo_holders.preview_is_a_picture": {
+    "text": "A picture from the video. The video comes when they open it.",
+    "status": "draft",
+    "where": "Video viewer › Who has this video › under Has the preview",
+    "who": "People who tap the video's holders",
+    "screen": "lightbox"
+  },
   "photo_holders.removed_your_photo": {
     "text": "{who} removed you from “{album}”, so {whose} phone no longer shows this photo there.",
     "status": "draft",
     "where": "Photo viewer › Who has this photo › under the list, on a photo you added",
     "who": "People removed from an album who open a photo they kept",
     "screen": ""
+  },
+  "photo_holders.removed_your_video": {
+    "text": "{who} removed you from “{album}”, so {whose} phone no longer shows this video there.",
+    "status": "draft",
+    "where": "Video viewer › Who has this video › under the list, on a photo you added",
+    "who": "People removed from an album who open a video they kept",
+    "screen": "lightbox"
   },
   "photo_holders.removed_other_photo": {
     "text": "{who} removed you from “{album}”. This list shows only your phone now.",
@@ -5487,12 +5655,26 @@
     "who": "People who tap the photo's holders or delete a photo",
     "screen": ""
   },
+  "full_photo.names_preview_video": {
+    "text": "The video no longer shows for {list}.",
+    "status": "draft",
+    "where": "Video viewer › Deleted toast",
+    "who": "People who delete a video",
+    "screen": "lightbox"
+  },
   "full_photo.names_lack": {
     "text": "{list} {n?doesn't:don't} have the full photo.",
     "status": "draft",
     "where": "Photo viewer › Delete › text, Deleted toast",
     "who": "People who tap the photo's holders or delete a photo",
     "screen": ""
+  },
+  "full_photo.names_lack_video": {
+    "text": "{list} {n?doesn't:don't} have the full video.",
+    "status": "draft",
+    "where": "Video viewer › Delete › text, Deleted toast",
+    "who": "People who delete a video",
+    "screen": "lightbox"
   },
   "full_photo.name_removed_keeps": {
     "text": "{name} was removed and keeps a copy on their phone.",
@@ -5514,6 +5696,13 @@
     "where": "Photo viewer › Who has this photo › text",
     "who": "People who tap the photo's holders",
     "screen": ""
+  },
+  "photo_holders.has_the_full_video_from": {
+    "text": "Has the full video from before they were removed.",
+    "status": "draft",
+    "where": "Video viewer › Who has this video › text",
+    "who": "People who tap the video's holders",
+    "screen": "lightbox"
   },
   "member.role_admin": {
     "text": "Started this album",
@@ -5744,6 +5933,13 @@
     "status": "draft",
     "where": "Your albums › text",
     "who": "Everyone, every time they open Your albums",
+    "screen": ""
+  },
+  "albums.update_justus_to_send": {
+    "text": "Update Justus to send your request",
+    "status": "draft",
+    "where": "Your albums › text",
+    "who": "People whose Justus is older than the inviter's, every time they open Your albums",
     "screen": ""
   },
   "albums.already_with_the_new_admin": {

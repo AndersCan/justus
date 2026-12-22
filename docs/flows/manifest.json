@@ -22,7 +22,9 @@
     "apps/web/src/machines/shared-photos-machine.ts",
     "apps/web/src/machines/picked-photos-machine.ts",
     "apps/web/src/machines/report-machine.ts",
-    "apps/web/src/machines/flags-machine.ts"
+    "apps/web/src/machines/flags-machine.ts",
+    "apps/web/src/machines/video/add-video-machine.ts",
+    "apps/web/src/machines/video/player-machine.ts"
   ],
   "internals": [
     "apps/web/src/machines/router-machine.ts",

@@ -66,6 +66,8 @@ export interface SavedOutput {
   /** On this machine's disk. */
   video: string;
   poster: string;
+  /** `ok`, or why the backend would refuse the file. */
+  verdict: string;
 }
 
 /** Picks, shrinks and copies the output here. Throws when any step is refused. */
@@ -92,7 +94,11 @@ export async function shrinkFile(
       { path: result.posterPath, name: poster },
     ],
   );
+  const verdict = await page.evaluate(async (path) => {
+    const answer = await window.encoderPage.validate(path);
+    return answer.ok ? "ok" : answer.reason;
+  }, result.path);
   const { bytes, encoder, elapsedMs } = result;
   const saved = { video: path.join(SAVED, video), poster: path.join(SAVED, poster) };
-  return { item, args, bytes, encoder, elapsedMs, ...saved };
+  return { item, args, bytes, encoder, elapsedMs, verdict, ...saved };
 }

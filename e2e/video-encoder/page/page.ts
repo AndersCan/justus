@@ -1,4 +1,10 @@
-import type { VideoEncoder, VideoProgress } from "@justus/core";
+import {
+  VIDEO_PROFILES,
+  validateVideo,
+  type ValidateResult,
+  type VideoEncoder,
+  type VideoProgress,
+} from "@justus/core";
 
 /** What the specs call through `page.evaluate`. */
 export interface EncoderPage {
@@ -7,6 +13,8 @@ export interface EncoderPage {
   progress: Array<VideoProgress & { at: number }>;
   /** Streams a staged file to the test server, which writes it to disk. */
   save(path: string, name: string): Promise<void>;
+  /** What the backend will say when this file is added to an album. */
+  validate(path: string): Promise<ValidateResult>;
   canEncodeAac(): Promise<boolean>;
 }
 
@@ -39,6 +47,13 @@ window.encoderPage = {
     if (!response.ok) {
       throw new Error(`saving answered ${response.status}`);
     }
+  },
+  async validate(path) {
+    const { openVideoFile } = await import("../../../apps/web/src/video-encoder/index");
+    const file = await openVideoFile(path);
+    const read = async (offset: number, length: number) =>
+      new Uint8Array(await file.slice(offset, offset + length).arrayBuffer());
+    return validateVideo({ size: file.size, read }, { profile: VIDEO_PROFILES.default });
   },
   async canEncodeAac() {
     const { supported } = await AudioEncoder.isConfigSupported({

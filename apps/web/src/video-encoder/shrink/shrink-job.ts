@@ -2,6 +2,8 @@ import type { PickedVideo, ShrinkVideoArgs } from "@justus/core";
 
 export interface JobWriter {
   write(data: Uint8Array, position: number): void;
+  /** What was written before. Fewer bytes at the end of the file. */
+  read(position: number, length: number): Uint8Array;
   close(): void;
 }
 

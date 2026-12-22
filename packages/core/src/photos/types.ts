@@ -1,3 +1,5 @@
+import type { VideoRecord } from "../video/video-record";
+
 export type Role = "creator" | "member" | "reader";
 
 /** Provenance of a photo: the member drive it lives in + the device name from
@@ -87,6 +89,8 @@ export type Photo = {
   mine?: boolean;
   /** Unset when this phone cannot tell yet. */
   holders?: PhotoHolders;
+  /** Set for a video: its codec, length, size and quality as the adding phone describes them. `url` then serves the mp4. */
+  video?: VideoRecord;
 };
 
 export type SyncMember = {

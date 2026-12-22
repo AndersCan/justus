@@ -25,10 +25,15 @@ import { deleteDetail, deletedMessage } from "../utils/holders";
 import { presenceClockActor } from "../machines/presence-clock-machine";
 import type { PresenceClock } from "../utils/presence";
 import { buildPeople } from "../utils/people";
+import { isPageZoomed, resetPageZoom, watchPageZoom } from "../utils/page-zoom";
 import { friendsActor } from "../machines/friends-machine";
 import { syncActor } from "../machines/sync-machine";
 import { photoViewer } from "#design/components/photo-viewer.ts";
 import { knownAdminName } from "./invite";
+import { isVideoPhoto, videoPlayer } from "./video-player";
+import { openVideos } from "../video/open-video";
+import { closeButton } from "../video/player-focus";
+import { isLinuxComputer, videoBrowser } from "../video/this-browser";
 import { holdersRow, holdersSheet, closeHolders } from "./photo-holders";
 
 import { copy, t } from "../copy/copy";
@@ -66,11 +71,37 @@ galleryActor.on("change", {
   },
 });
 
+const videos = openVideos(videoBrowser(() => document));
+
+// Closing, stepping, deleting and a photo deleted elsewhere all end here: the open video stops with its photo.
+let videoKey: string | undefined;
+lightboxActor.on("change", {
+  fn: (s) => {
+    const photo = s.context.photo;
+    const key = photo && photoKey(photo);
+    if (key !== videoKey) videos.closeVideo();
+    videoKey = key;
+    if (photo) videos.photoRefreshed({ photo, now: Date.now() });
+  },
+});
+presenceClockActor.on("change", {
+  fn: (clock) => {
+    const photo = lightboxActor.snapshot().context.photo;
+    if (photo) videos.photoRefreshed({ photo, now: clock.context.now });
+  },
+});
+
 // A swipe must not also fire the photo's click (browsers synthesize a
 // click after touchend on the touched element).
 let suppressClickUntil = 0;
 // Module scope: a status update re-renders the body mid-swipe and must not drop the gesture.
-let touchStart: { x: number; y: number } | null = null;
+let touchStart: { x: number; y: number; zoomed: boolean } | undefined;
+// A gesture that ever had a second finger is a pinch, never a swipe.
+let pinched = false;
+// Pinch zoom of the page: while zoomed, a one-finger swipe pans the photo and never steps or closes it.
+function pageZoomed(): boolean {
+  return isPageZoomed(window.visualViewport ?? undefined);
+}
 
 const MENU_OR_DIALOG = "wa-dropdown[open], wa-dialog[open], dialog[open]";
 // A tap that only closes the ⋮ menu must not hide the controls: the menu is still open at pointerdown.
@@ -85,20 +116,31 @@ function tapPhoto() {
   lightboxActor.send(lightboxEvents.photoTapped.create());
 }
 
+/** Hidden controls cannot take focus, so using the keyboard brings them back. */
+function useKeyboard() {
+  lightboxActor.send(lightboxEvents.keyUsed.create());
+}
+
+function pressEscape() {
+  if (document.querySelector(MENU_OR_DIALOG)) return;
+  if (lightboxActor.snapshot().path[0] === "showingWhoHasThisPhoto") closeHolders();
+  else closeLightbox();
+}
+
 // The web unit suite runs in node (no DOM) and must stay import-safe, so only
 // wire the global key handler where a document exists. The handler no-ops when
 // no photo is open.
 if (typeof document !== "undefined") {
+  watchPageZoom(window.visualViewport ?? undefined, document.documentElement);
   document.addEventListener("keydown", (e) => {
     if (document.querySelector(MENU_OR_DIALOG)) return;
     if (!lightboxActor.snapshot().context.photo) return;
-    if (lightboxActor.snapshot().path[0] === "showingWhoHasThisPhoto") {
-      if (e.key === "Escape") closeHolders();
-      return;
-    }
-    if (e.key === "Escape") closeLightbox();
-    if (e.key === "ArrowLeft") step(-1);
-    if (e.key === "ArrowRight") step(1);
+    if (e.key === "Escape") return pressEscape();
+    if (lightboxActor.snapshot().path[0] === "showingWhoHasThisPhoto") return;
+    // The arrows step without bringing hidden controls back.
+    if (e.key === "ArrowLeft") return step(-1);
+    if (e.key === "ArrowRight") return step(1);
+    useKeyboard();
   });
 }
 
@@ -133,9 +175,10 @@ export async function deleteFromLightbox(photo: Photo) {
   // A delete confirmed during a reload is already waiting: a second would replace it.
 
   if (galleryActor.snapshot().context.pendingRemove) return;
+  const item = isVideoPhoto(photo) ? "video" : "photo";
   const ok = await confirmAction({
     title: copy("lightbox.delete", { name: photo.name }),
-    detail: deleteDetail(photo.holders),
+    detail: deleteDetail(photo.holders, item),
     confirmLabel: copy("lightbox.delete_2"),
     tone: "danger",
   });
@@ -149,7 +192,7 @@ export async function deleteFromLightbox(photo: Photo) {
   // A later delete of the same photo holds it again, so this toast's own Undo must still stop it.
   let undone = false;
   closeLightbox();
-  toast(deletedMessage(photo.name, holders, friendsActor.snapshot().context.friends, now), {
+  toast(deletedMessage(photo.name, holders, friendsActor.snapshot().context.friends, now, item), {
     action: {
       label: copy("albums.undo"),
       run: () => {
@@ -208,23 +251,34 @@ function lightboxBody(
   now: number,
 ) {
   const adderFill = memberColor(people.find((p) => p.key === photo.member.key)?.color);
-  const onTouchStart = (e: TouchEvent) => {
-    const t = e.touches[0];
-    touchStart = { x: t.clientX, y: t.clientY };
-  };
-  const onTouchEnd = (e: TouchEvent) => {
-    if (!touchStart) return;
-    const t = e.changedTouches[0];
-    const dx = t.clientX - touchStart.x;
-    const dy = t.clientY - touchStart.y;
-    touchStart = null;
-    if (Math.abs(dx) > 48 && Math.abs(dx) > Math.abs(dy) * 1.5) {
+  function onTouchStart(touchEvent: TouchEvent) {
+    pinched = touchEvent.touches.length > 1;
+    const firstTouch = touchEvent.touches[0];
+    touchStart = pinched
+      ? undefined
+      : { x: firstTouch.clientX, y: firstTouch.clientY, zoomed: pageZoomed() };
+  }
+  function onTouchEnd(touchEvent: TouchEvent) {
+    const start = touchStart;
+    const wasPinched = pinched;
+    touchStart = undefined;
+    if (touchEvent.touches.length === 0) pinched = false;
+    // A pinch can end in a click on the photo; the click must not toggle the controls.
+    if (wasPinched) suppressClickUntil = Date.now() + 350;
+    const gestureIgnored = start === undefined || wasPinched || start.zoomed || pageZoomed();
+    if (gestureIgnored) return;
+    const endTouch = touchEvent.changedTouches[0];
+    const deltaX = endTouch.clientX - start.x;
+    const deltaY = endTouch.clientY - start.y;
+    const isHorizontalSwipe = Math.abs(deltaX) > 48 && Math.abs(deltaX) > Math.abs(deltaY) * 1.5;
+    const isDownwardSwipe = deltaY > 80 && deltaY > Math.abs(deltaX);
+    if (isHorizontalSwipe) {
       suppressClickUntil = Date.now() + 350;
-      step(dx < 0 ? 1 : -1);
-    } else if (dy > 80 && dy > Math.abs(dx)) {
+      step(deltaX < 0 ? 1 : -1);
+    } else if (isDownwardSwipe) {
       closeLightbox();
     }
-  };
+  }
   const info = html`
     <div class="flex items-center justify-between gap-3">
       <div class="min-w-0">
@@ -328,27 +382,38 @@ function lightboxBody(
     </div>
     ${holdersRow(photo, now)}
   `;
+  const player = isVideoPhoto(photo)
+    ? videoPlayer(photo, {
+        open: videos.openVideoFor({ photo, now }),
+        onEscape: pressEscape,
+        isLinuxComputer: isLinuxComputer(navigator.userAgent),
+      })
+    : undefined;
+  // Nothing covers a video, so its controls never need to hide.
+  const controls = hidden && player === undefined ? "hidden" : "shown";
   return html`
     <div
-      class="fixed inset-0 z-30 touch-pan-y"
+      class="fixed inset-0 z-30"
       data-lightbox
       role="dialog"
       aria-label=${photo.name}
       @pointerdown=${notePress}
       @touchstart=${onTouchStart}
       @touchend=${onTouchEnd}
+      @focusin=${useKeyboard}
     >
       ${photoViewer({
         src: photo.url,
         placeholder: photo.thumbUrl,
         alt: photo.name,
-        controls: hidden ? "hidden" : "shown",
+        controls,
         closeLabel: copy("lightbox.close"),
         onClose: () => closeLightbox(),
         previous: { label: copy("lightbox.previous_photo"), onClick: () => step(-1) },
         next: { label: copy("lightbox.next_photo"), onClick: () => step(1) },
         info,
         onPhotoTap: tapPhoto,
+        player,
       })}
     </div>
   `;
@@ -369,14 +434,16 @@ lightboxActor.on("change", {
     const photo = s.context.photo;
     const key = shownKey;
     if (photo && key === undefined) {
-      queueMicrotask(() =>
-        document.querySelector("[data-part=top]")?.querySelector("button")?.focus(),
-      );
+      queueMicrotask(() => closeButton(document)?.focus());
     }
     if (!photo && key !== undefined) {
       queueMicrotask(() => focusTile(key));
     }
-    shownKey = photo ? photoKey(photo) : undefined;
+    const nextKey = photo ? photoKey(photo) : undefined;
+    // An open photo that closes or gives way to another leaves the page unzoomed.
+    const photoLeft = key !== undefined && nextKey !== key;
+    if (photoLeft) resetPageZoom(window.visualViewport ?? undefined, { doc: document });
+    shownKey = nextKey;
   },
 });
 

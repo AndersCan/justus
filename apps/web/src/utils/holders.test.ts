@@ -4,6 +4,7 @@ import { copy } from "../copy/copy";
 import {
   deleteDetail,
   deletedMessage,
+  videoHoldersLine,
   hasFullPhoto,
   holdersLine as holdersLineAt,
   holdersSheetRows,
@@ -637,6 +638,36 @@ describe("memberKeeps", () => {
     expect(memberKeeps([ph("a", "Ben", false)], "Ben").kind).toBe("unknown");
     expect(memberKeeps([ph("a", "Ada", true, { kind: "removed", here: true })], "Ben").kind).toBe(
       "unknown",
+    );
+  });
+});
+
+describe("a video", () => {
+  const now = 1_000_000;
+
+  it("comes to this phone when it is played, and is on its way to nobody by itself", () => {
+    const away = { here: false, previewHere: true };
+    const lines = [
+      h({ ...away, others: [m("Ben")] }),
+      h({ ...away, others: [m("Ana"), m("Ben")] }),
+      h({ ...away, others: [m("Ben")], former: ["Eve"] }),
+      h(away),
+      h({ others: [m("Ben")], waiting: [w("Cy"), w("Dan", false)] }),
+    ].map((holders) => videoHoldersLine(holders, now).text);
+    expect(lines).toEqual([
+      "On Ben's phone. Comes to yours when you play it.",
+      "On Ana's and Ben's phones. Comes to yours when you play it.",
+      "On 2 phones. Comes to yours when you play it.",
+      "Comes to your phone when you play it.",
+      "On Ben's and your phone",
+    ]);
+  });
+
+  it("is called a video when it is deleted", () => {
+    const holders = h({ others: [m("Ben")], previews: [m("Ana")], waiting: [w("Cy")] });
+    expect(deleteDetail(holders, "video")).toContain("Cy doesn't have the full video.");
+    expect(deletedMessage("Sunset", holders, {}, now, "video")).toBe(
+      "Deleted “Sunset”. Ben has the full video. The video no longer shows for Ana. Cy doesn't have the full video.",
     );
   });
 });

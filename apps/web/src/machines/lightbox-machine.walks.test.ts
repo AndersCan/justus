@@ -62,3 +62,14 @@ test("Anna taps the photo to see it alone, then taps again for its controls", as
   await actor.settled();
   expect(actor.state.name).toBe("showingPhoto");
 });
+
+test("Anna hides the controls, then a key press brings them back", async () => {
+  const actor = make.create();
+  actor.send({ type: "OPEN", payload: { photo: beach, within: photos } });
+  actor.send({ type: "TAP_PHOTO" });
+  await actor.settled();
+  expect(actor.state.name).toBe("showingPhotoAlone");
+  actor.send({ type: "KEY_USED" });
+  await actor.settled();
+  expect(actor.state.name).toBe("showingPhoto");
+});

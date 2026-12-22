@@ -57,6 +57,7 @@ export function expectSameTimes(actual: number[], wanted: number[]) {
  * colour range, size, bytes and key frame spacing.
  */
 export function expectDelivery(output: SavedOutput, { remux = false } = {}) {
+  expect(output.verdict).toBe("ok");
   const probe = probeFile(output.video);
   const videos = probe.streams.filter((s) => s.codec_type === "video");
   const audios = probe.streams.filter((s) => s.codec_type === "audio");
