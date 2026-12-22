@@ -2,15 +2,18 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vite-plus/test";
-import { createHyperDriveStore, type HyperDriveStore } from "../src/adapters/hyper-drive-store.ts";
-import type { Drive } from "../src/ports/drive-store.ts";
+import Corestore from "corestore";
+import Hyperdrive from "hyperdrive";
+import { hasFile, openRange } from "../src/adapters/drive-range.ts";
+import { openDriveWriter } from "../src/adapters/drive-writer.ts";
 import { createVideoMedia } from "../src/video/video-media.ts";
-import { same, videoBytes, writeVideo } from "./contracts/video-media.contract.ts";
+import { same, videoBytes } from "./contracts/video-media.contract.ts";
 import { nodeRouteServer, type NodeRouteServer } from "./node-video-client.ts";
 import { slowLink, type SlowLink } from "./slow-link.ts";
 import { eventually } from "./p2p-scenarios.ts";
 
 const MB = 1024 * 1024;
+const BLOCK = 64 * 1024;
 const PATH = "/photos/clip.mp4";
 const ROUTE = "/photos/album/clip";
 /** Enough for a player to show the first frame: the index of a minute of video, and a keyframe. */
@@ -22,10 +25,9 @@ afterEach(async () => {
   for (const step of undo.splice(0).reverse()) await step();
 });
 
-async function newStore(): Promise<HyperDriveStore> {
+function newStore(): any {
   const dir = mkdtempSync(join(tmpdir(), "justus-slow-"));
-  const store = createHyperDriveStore(dir);
-  await store.ready();
+  const store: any = new Corestore(dir);
   undo.push(async () => {
     await store.close();
     rmSync(dir, { recursive: true, force: true });
@@ -36,46 +38,55 @@ async function newStore(): Promise<HyperDriveStore> {
 type Setup = {
   server: NodeRouteServer;
   data: Uint8Array;
-  copy: Drive;
   link: SlowLink;
   connect(): SlowLink;
+  /** The number of each block that arrived, in order. */
+  arrived: number[];
+  isWhole(): Promise<boolean>;
   whole(): number;
 };
 
 async function setup(options: { size: number; mbit: number }): Promise<Setup> {
-  const owner = await newStore();
-  const viewer = await newStore();
-  const own = await owner.openOwn("folder/video");
+  const owner = newStore();
+  const viewer = newStore();
+  const own: any = new Hyperdrive(owner.session());
+  await own.ready();
   const data = videoBytes(options.size);
-  await writeVideo(own, { path: PATH, data });
+  const writer = openDriveWriter(own, { path: PATH, metadata: {} });
+  for (let at = 0; at < data.length; at += BLOCK) await writer.write(data.subarray(at, at + BLOCK));
+  await writer.end();
   const connect = () => {
     const link = slowLink(owner, viewer, { mbit: options.mbit, delayMs: 40 });
     undo.push(link.cut);
     return link;
   };
-  const [error, copy] = await viewer.open(own.key, { timeoutMs: 5_000 });
-  if (error) throw error;
+  const copy: any = new Hyperdrive(viewer.session(), own.key);
+  await copy.ready();
   const link = connect();
   await eventually(
     async () => {
       await copy.update();
-      return copy.stats().length;
+      return copy.core.length;
     },
-    (length) => length === own.stats().length,
+    (length) => length === own.core.length,
     "the file index",
   );
-  await copy.fetchIndex({ timeoutMs: 5_000 });
+  await copy.entry(PATH);
+  const arrived: number[] = [];
+  const blobs = await copy.getBlobs();
+  blobs.core.on("download", (index: number) => arrived.push(index));
   const server = await nodeRouteServer();
   undo.push(server.close);
   const media = createVideoMedia(server);
   undo.push(() => media.drop(ROUTE));
   let whole = 0;
+  const isWhole = () => hasFile(copy, PATH);
   media.serve(ROUTE, {
-    readRange: (range) => copy.readRange(PATH, range),
-    isWhole: () => copy.has(PATH),
+    readRange: (range) => openRange(copy, PATH, range),
+    isWhole,
     onWhole: () => void whole++,
   });
-  return { server, data, copy, link, connect, whole: () => whole };
+  return { server, data, link, connect, arrived, isWhole, whole: () => whole };
 }
 
 /** How long until `leaveAfter` bytes from `range` are here. */
@@ -106,15 +117,15 @@ describe("a video over a slow connection", { timeout: 60_000 }, () => {
 
   it("fetches nothing twice when the connection drops midway", async () => {
     const size = 12 * MB;
-    const { server, data, copy, link, connect, whole } = await setup({ size, mbit: 40 });
-    const before = link.carried();
+    const { server, data, arrived, link, connect, isWhole, whole } = await setup({ size, mbit: 40 });
     setTimeout(link.cut, 1_000);
     // The route waits longer for the next bytes than this test does.
     const cut = await server.get(ROUTE, { range: "bytes=0-" });
     expect(cut.end).toBe("cut");
     expect(cut.body.length).toBeLessThan(size);
-    expect([await copy.has(PATH), whole()]).toEqual([false, 0]);
-    const second = connect();
+    expect([await isWhole(), whole()]).toEqual([false, 0]);
+    const before = arrived.length;
+    connect();
     const rest = await server.get(ROUTE, { range: `bytes=${cut.body.length}-` });
     expect(same(rest.body, data.subarray(cut.body.length))).toBe(true);
     await eventually(
@@ -122,14 +133,13 @@ describe("a video over a slow connection", { timeout: 60_000 }, () => {
       (times) => times === 1,
       "held",
     );
-    const carried = link.carried() - before + second.carried();
-    console.log(`cut at ${cut.body.length} of ${size}: ${carried} bytes carried`);
-    // Encryption and proofs cost a little; a repeated block costs 65536.
-    expect(carried).toBeLessThan(size * 1.03);
+    const blocks = Array.from({ length: size / BLOCK }, (_, block) => block);
+    console.log(`cut at ${cut.body.length} of ${size}: ${before} blocks before, ${arrived.length - before} after`);
+    expect(arrived.toSorted((a, b) => a - b)).toEqual(blocks);
   });
 
   it("stops fetching when the viewer closes", async () => {
-    const { server, copy, link } = await setup({ size: 20 * MB, mbit: 10 });
+    const { server, link, isWhole } = await setup({ size: 20 * MB, mbit: 10 });
     await server.get(ROUTE, { range: "bytes=0-", leaveAfter: MB / 2 });
     const left = link.carried();
     await sleep(4_000);
@@ -139,7 +149,7 @@ describe("a video over a slow connection", { timeout: 60_000 }, () => {
     await sleep(1_500);
     expect(open - left).toBeGreaterThan(3 * MB);
     expect(link.carried() - closed).toBeLessThan(64 * 1024);
-    expect(await copy.has(PATH)).toBe(false);
+    expect(await isWhole()).toBe(false);
   });
 
   it("holds little in memory for a player that does not read on", async () => {

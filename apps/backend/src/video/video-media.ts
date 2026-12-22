@@ -203,6 +203,7 @@ export function createVideoMedia(
   function handle(route: string): LoopbackRouteHandler {
     return (req, res) => {
       answer(route, req, res).catch((thrown: unknown) => {
+        if (res.destroyed) return;
         const message = thrown instanceof Error ? thrown.message : String(thrown);
         console.error(`[justus] could not send ${loggable(route)}: ${message}`);
         if (res.headersSent) res.destroy();

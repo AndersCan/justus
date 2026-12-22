@@ -40,22 +40,22 @@ export type VideoViewerOptions = {
   onClosed(): void;
 };
 
-/** What is fetched at a time. Small, so a seek or a delete waits little for what is under way. */
-export const STEP_BYTES = 256 * 1024;
+/** What is fetched at a time. */
+const STEP_BYTES = 128 * 1024;
+/** Steps under way at once. Few, because what was asked for arrives before the bytes of a jump: 384 kB takes a second at 3 Mbit/s. */
+const STEPS_AT_ONCE = 3;
 /** How far ahead of the player bytes are fetched. */
-export const AHEAD_BYTES = 1024 * 1024;
+const AHEAD_BYTES = 1024 * 1024;
 /** What an answer reads and sends at a time: the size of a stored block. */
 export const PIECE_BYTES = 64 * 1024;
 /** How much a player takes past the first piece before it counts as playing. A look at the first or last bytes stays below it. */
 const PLAYING_BYTES = PIECE_BYTES;
-/** Parts of the rest of the video fetched at once. */
-const REST_AT_ONCE = 2;
-const STEP_TIMEOUT_MS = 30_000;
+const STEP_TIMEOUT_MS = 10_000;
 /** Wait after a failed fetch, so an unreachable phone is not asked without a pause. */
 const RETRY_MS = 2_000;
 
 type Place = { at: number; end: number; onEnd(): void };
-type Fetch = { cancelled: boolean; stream?: RangeStream };
+type Fetch = { stream?: RangeStream };
 
 /**
  * Decides what is fetched for one open video. The player only asks for bytes, so its requests
@@ -81,60 +81,40 @@ export function createVideoViewer(options: VideoViewerOptions): VideoViewer {
   let closeTimer: ReturnType<typeof setTimeout> | undefined;
   let retryTimer: ReturnType<typeof setTimeout> | undefined;
 
-  /** The missing parts the open answers need next. */
-  function stepsAhead(): Set<number> {
-    const ahead = new Set<number>();
-    for (const { at, end } of places) {
-      if (at > end) continue;
-      const last = Math.floor(Math.min(end, at + AHEAD_BYTES) / STEP_BYTES);
-      for (let step = Math.floor(at / STEP_BYTES); step <= last; step++) {
-        if (!fetched.has(step)) ahead.add(step);
+  /** The missing steps in the order they are needed: first what the open answers send next, then the rest. */
+  function* stepsToFetch(): Generator<number> {
+    for (const { at, end: last } of places) {
+      if (at > last) continue;
+      const until = Math.min(last, at + AHEAD_BYTES);
+      for (let step = Math.floor(at / STEP_BYTES); step * STEP_BYTES <= until; step++) {
+        if (!fetched.has(step)) yield step;
       }
     }
-    return ahead;
-  }
-
-  /** The next missing parts of the rest, besides `ahead`. */
-  function stepsOfRest(ahead: ReadonlySet<number>): Set<number> {
-    const rest = new Set<number>();
-    if (!playing) return rest;
+    if (!playing) return;
     const from = Math.floor(restFrom / STEP_BYTES);
-    for (let i = 0; i < steps && rest.size < REST_AT_ONCE; i++) {
+    for (let i = 0; i < steps; i++) {
       const step = (from + i) % steps;
-      if (!fetched.has(step) && !ahead.has(step)) rest.add(step);
+      if (!fetched.has(step)) yield step;
     }
-    return rest;
   }
 
-  function cancel(step: number, fetch: Fetch): void {
-    fetch.cancelled = true;
-    fetching.delete(step);
-    fetch.stream?.destroy();
-  }
-
+  /** Starts what is needed next. A step under way is left to finish after a jump: its bytes are already on their way. */
   function plan(): void {
-    if (whole || ended) return;
-    const ahead = stepsAhead();
-    const rest = stepsOfRest(ahead);
-    for (const [step, fetch] of fetching) {
-      if (!ahead.has(step) && !rest.has(step)) cancel(step, fetch);
+    if (whole || ended || retryTimer) return;
+    for (const step of stepsToFetch()) {
+      if (fetching.size >= STEPS_AT_ONCE) return;
+      if (!fetching.has(step)) start(step);
     }
-    if (retryTimer) return;
-    for (const step of ahead) start(step);
-    // The rest waits until the player has what it needs next.
-    if (ahead.size > 0) return;
-    for (const step of rest) start(step);
   }
 
   function start(step: number): void {
-    if (fetching.has(step)) return;
-    const fetch: Fetch = { cancelled: false };
+    const fetch: Fetch = {};
     fetching.set(step, fetch);
     void fetchStep(step, fetch)
       .catch(() => false)
       .then((arrived) => {
-        if (fetch.cancelled) return;
         fetching.delete(step);
+        if (ended) return;
         if (arrived) fetched.add(step);
         else waitBeforeRetry();
         if (fetched.size === steps) void checkWhole();
@@ -148,11 +128,8 @@ export function createVideoViewer(options: VideoViewerOptions): VideoViewer {
     const last = Math.min(size, first + STEP_BYTES) - 1;
     const read = await source.readRange({ start: first, end: last, timeoutMs: STEP_TIMEOUT_MS });
     if (read.kind !== "open") return false;
-    if (fetch.cancelled) {
-      read.stream.destroy();
-      return false;
-    }
     fetch.stream = read.stream;
+    if (ended) read.stream.destroy();
     let bytes = 0;
     for await (const chunk of read.stream) bytes += chunk.byteLength;
     return bytes === last - first + 1;
@@ -177,7 +154,7 @@ export function createVideoViewer(options: VideoViewerOptions): VideoViewer {
     ended = true;
     clearTimeout(closeTimer);
     clearTimeout(retryTimer);
-    for (const [step, fetch] of fetching) cancel(step, fetch);
+    for (const fetch of fetching.values()) fetch.stream?.destroy();
     for (const place of places) place.onEnd();
     places.clear();
     options.onClosed();
