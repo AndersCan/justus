@@ -2,4 +2,4 @@
 "@justus/android": patch
 ---
 
-[user]: Read the terms now opens on iPhone.
+iOS: a link that opens a new window, such as Read the terms, opens in the browser instead of doing nothing.
