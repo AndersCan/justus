@@ -1,18 +1,21 @@
 import { VIDEO_LIMITS } from "@justus/core";
 import type { VideoRow, VideoRowState } from "../add-video/video-rows";
 import { copy } from "../copy/copy";
-import type { VideoReason } from "../machines/video/add-video-machine";
+import type { VideoQuality, VideoReason } from "../machines/video/add-video-machine";
 
 const BYTES_PER_MB = 1_000_000;
 const MS_PER_MINUTE = 60_000;
 
-const STATES: Readonly<Record<Exclude<VideoRowState, "notAdded">, () => string>> = {
+const STATES: Readonly<
+  Record<Exclude<VideoRowState, "notAdded">, (quality: VideoQuality) => string>
+> = {
   waitingForPhotos: () => copy("video_add.waiting_for_photos"),
   waiting: () => copy("video_add.waiting"),
   checking: () => copy("video_add.checking"),
   shrinking: () => copy("video_add.shrinking"),
   saving: () => copy("video_add.saving"),
-  restarting: () => copy("video_add.restarting"),
+  restarting: (quality) =>
+    quality === "high" ? copy("video_add.restarting_high") : copy("video_add.restarting_default"),
   added: () => copy("video_add.added"),
 };
 
@@ -35,9 +38,9 @@ const REASONS: Readonly<Record<VideoReason, () => string>> = {
 };
 
 /** What the video is doing, or why it was not added and what to do next. */
-export function videoStateText(row: Pick<VideoRow, "state" | "reason">): string {
+export function videoStateText(row: Pick<VideoRow, "state" | "reason" | "quality">): string {
   if (row.state !== "notAdded") {
-    return STATES[row.state]();
+    return STATES[row.state](row.quality);
   }
   return REASONS[row.reason ?? "writeFailed"]();
 }

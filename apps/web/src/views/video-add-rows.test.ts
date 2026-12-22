@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { html, render } from "lit-html";
-import { afterEach, beforeEach, describe, expect, it } from "vite-plus/test";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import { useAddVideo } from "../add-video/current-add-video";
 import type { AddVideo } from "../add-video/create-add-video";
 import { copy } from "../copy/copy";
@@ -62,6 +62,7 @@ afterEach(() => {
   render(null, host);
   host.remove();
   useAddVideo(undefined);
+  vi.unstubAllGlobals();
 });
 
 describe("videos being added", () => {
@@ -84,6 +85,16 @@ describe("videos being added", () => {
     await settle();
     expect(rows()).toHaveLength(1);
     expect(button("[role=switch]")?.getAttribute("aria-checked")).toBe("false");
+  });
+
+  it.each([
+    [false, "You can open other pages in Justus. Keep it open until it's done."],
+    [true, "You can open other pages in Justus, but don't switch to another app until it's done."],
+  ])("says how to keep the app open, in a phone app: %s", async (isPhoneApp, text) => {
+    vi.stubGlobal("BareShell", isPhoneApp);
+    start().send({ type: "VIDEOS_PICKED", payload: { videos: [beach] } });
+    await settle();
+    expect(host.querySelector("p")?.textContent).toBe(text);
   });
 
   it("hides the switch when High is not offered", async () => {

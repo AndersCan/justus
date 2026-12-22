@@ -70,6 +70,7 @@ import {
   pickVideosAhead,
   pickerInput,
   startAdd,
+  picksVideosWithPhotos,
 } from "./photo-picker";
 import { ownerShown } from "../utils/invite-link";
 import { joinActor, joinedNow } from "../machines/sharing/join-request";
@@ -667,9 +668,19 @@ function addButton(page: PhotosPage, album: FolderSummary) {
     ${
       thisAlbum && page.batch
         ? copy("gallery.adding", { current: page.batch.done + 1, total: page.batch.total })
-        : copy("gallery.add_photos_to", { name: album.name })
+        : addToAlbumLabel(album.name)
     }
   </wa-button>`;
+}
+
+function addToAlbumLabel(name: string): string {
+  return picksVideosWithPhotos()
+    ? copy("gallery.add_photos_or_videos_to", { name })
+    : copy("gallery.add_photos_to", { name });
+}
+
+function addLabel() {
+  return picksVideosWithPhotos() ? t("gallery.add_photos_or_videos") : t("gallery.add_photos");
 }
 
 /** Native shell only: snap a photo straight into the album. */
@@ -1011,7 +1022,7 @@ export function photosAddRow(page: PhotosPage) {
       ${
         running && page.batch
           ? copy("gallery.adding", { current: page.batch.done + 1, total: page.batch.total })
-          : t("gallery.add_photos")
+          : addLabel()
       }
     </wa-button>
       ${addVideosButton({

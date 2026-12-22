@@ -25,7 +25,7 @@ export function videoAddRows(folderIds: readonly string[]) {
       return nothing;
     }
     const keepOpen = rows.some(isBusy)
-      ? html`<p class="mb-2 text-sm text-muted">${copy("gallery.you_can_leave_this_page")}</p>`
+      ? html`<p class="mb-2 text-sm text-muted">${keepOpenText()}</p>`
       : nothing;
     return html`<div class="my-3 max-w-xl">
       ${reading}${keepOpen}
@@ -34,6 +34,11 @@ export function videoAddRows(folderIds: readonly string[]) {
       </ul>
     </div>`;
   });
+}
+
+/** A phone may stop the app once another one is in front; a browser tab or a computer window keeps going. */
+function keepOpenText(): string {
+  return inNativeShell() ? copy("video_add.stay_on_phone") : copy("video_add.keep_open");
 }
 
 /** Long files take seconds to read, and no row exists yet. */

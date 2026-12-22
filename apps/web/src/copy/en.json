@@ -3345,6 +3345,20 @@
     "who": "Everyone, on the Photos tab and inside an album",
     "screen": "start-album"
   },
+  "gallery.add_photos_or_videos_to": {
+    "text": "Add photos or videos to {name}",
+    "status": "draft",
+    "where": "Album › Photos › button, browser",
+    "who": "Admins and Collaborators, on the Photos tab",
+    "screen": ""
+  },
+  "gallery.add_photos_or_videos": {
+    "text": "Add photos or videos",
+    "status": "draft",
+    "where": "Photos › All and Added by me › button, browser",
+    "who": "Admins and Collaborators, on the Photos tab",
+    "screen": ""
+  },
   "help.what_is_justus": {
     "text": "What is Justus?",
     "status": "draft",
@@ -6124,13 +6138,6 @@
     "who": "Everyone who can add to the album",
     "screen": ""
   },
-  "video_add.restarting": {
-    "text": "Starting again…",
-    "status": "draft",
-    "where": "Photos › text",
-    "who": "Everyone who can add to the album",
-    "screen": ""
-  },
   "video_add.added": {
     "text": "Added",
     "status": "draft",
@@ -6308,6 +6315,34 @@
   },
   "video_add.add_right_lost": {
     "text": "You can no longer add to this album.",
+    "status": "draft",
+    "where": "Photos › text",
+    "who": "Everyone who can add to the album",
+    "screen": ""
+  },
+  "video_add.stay_on_phone": {
+    "text": "You can open other pages in Justus, but don't switch to another app until it's done.",
+    "status": "draft",
+    "where": "Photos › videos being added › text, phone apps",
+    "who": "Everyone who can add to the album",
+    "screen": ""
+  },
+  "video_add.keep_open": {
+    "text": "You can open other pages in Justus. Keep it open until it's done.",
+    "status": "draft",
+    "where": "Photos › videos being added › text, browser and computer",
+    "who": "Everyone who can add to the album",
+    "screen": ""
+  },
+  "video_add.restarting_high": {
+    "text": "Starting again in high quality…",
+    "status": "draft",
+    "where": "Photos › text",
+    "who": "Everyone who can add to the album",
+    "screen": ""
+  },
+  "video_add.restarting_default": {
+    "text": "Starting again in normal quality…",
     "status": "draft",
     "where": "Photos › text",
     "who": "Everyone who can add to the album",
