@@ -1,0 +1,274 @@
+/** After a Remove that did not go well, and a restart with every other phone off, the Admin's phone still has the bytes of every photo. */
+import { expect, it } from "vite-plus/test";
+import { PhotoError } from "../src/photo-error.ts";
+import { join } from "node:path";
+import type { P2pEvent } from "../src/p2p-log.ts";
+import { createPhotoStore } from "../src/photo-store.ts";
+import type { PhotoStore } from "../src/photo-store.ts";
+import type { Drive } from "../src/ports/drive-store.ts";
+import { addFakeNode, createFakeHub, setFakeNodeConnected } from "./fakes/fake-world.ts";
+import {
+  FakeLoopbackServer,
+  fakeStoreDeps,
+  joinAsMember,
+  restarted,
+} from "./fakes/fake-store-deps.ts";
+
+type Phone = ReturnType<typeof fakeStoreDeps>;
+
+interface SomeoneListed {
+  name: string;
+  key: string;
+  identity?: string;
+}
+
+interface AddPhotoOptions {
+  store: PhotoStore;
+  phone: Phone;
+  name: string;
+}
+
+function full(): Error {
+  return new Error("ENOSPC: no space left on device");
+}
+
+async function until(isDone: () => boolean | Promise<boolean>): Promise<void> {
+  await expect.poll(isDone, { timeout: 10_000, interval: 5 }).toBe(true);
+}
+
+async function albumIdOf(store: PhotoStore): Promise<string> {
+  return (await store.folders()).folders[0]?.id ?? "";
+}
+
+function isPhotoOf(path: string, id: string): boolean {
+  return path.startsWith(`/photos/${id}`);
+}
+
+/** The album's photos without bytes on the drive they are listed on. */
+async function photosWithoutBytes(store: PhotoStore, phone: Phone): Promise<string[]> {
+  const missing: string[] = [];
+  for (const photo of await store.list()) {
+    const files = phone.node.replicas.get(photo.member.key)?.files ?? new Map();
+    const file = [...files].find(([path]) => isPhotoOf(path, photo.id))?.[1];
+    if (!file || file.clearedSize !== undefined) missing.push(photo.name);
+  }
+  return missing;
+}
+
+function photoBytesOn(phone: Phone, key: string): number {
+  const files = phone.node.replicas.get(key)?.files ?? new Map();
+  return [...files].filter(
+    ([path, file]) => path.startsWith("/photos/") && file.clearedSize === undefined,
+  ).length;
+}
+
+/** Makes every save of the phone's state fail while `isFull` says so for the text of the save. */
+function failSaves(phone: Phone, isFull: (text: string) => boolean): void {
+  const write = phone.fs.writeFileSync.bind(phone.fs);
+  phone.fs.writeFileSync = (...args: Parameters<typeof write>) => {
+    if (String(args[0]).includes("justus.json") && isFull(String(args[1]))) throw full();
+    return write(...args);
+  };
+}
+
+/** Zoe made the album and handed it to Ada; Ben and Cy are in it. Zoe, Ada and Cy each added a photo. */
+async function handedAlbum() {
+  const hub = createFakeHub();
+  function phone(deviceName: string): Phone {
+    const node = addFakeNode(hub);
+    setFakeNodeConnected({ hub, node, connected: true });
+    return fakeStoreDeps({
+      hub,
+      node,
+      deviceName,
+      server: new FakeLoopbackServer(),
+      log: ({ event, fields }: P2pEvent) => {
+        if (deviceName === "Cy" && event === "move.cleared") clearedByCy.push(fields?.drive);
+      },
+    });
+  }
+  /** The drives whose photos Cy's phone cleared. */
+  const clearedByCy: unknown[] = [];
+  const phones = { zoe: phone("Zoe"), ada: phone("Ada"), ben: phone("Ben"), cy: phone("Cy") };
+  const zoe = createPhotoStore(phones.zoe);
+  const ada = createPhotoStore(phones.ada);
+  const ben = createPhotoStore(phones.ben);
+  const cy = createPhotoStore(phones.cy);
+  const stores = [zoe, ada, ben, cy];
+  await Promise.all(stores.map((store) => store.ready()));
+  let added = 0;
+  async function addPhoto(options: AddPhotoOptions) {
+    added++;
+    const file = join(options.phone.cacheDir, options.name);
+    options.phone.fs.writeFileSync(file, new Uint8Array([1, 2, added]));
+    const [error] = await options.store.add(file, options.name, await albumIdOf(options.store));
+    expect(error).toBeNull();
+  }
+  const { id: zoeAlbum, shareKey } = (await zoe.createFolder("Trip"))[1]!.folder;
+  await addPhoto({ store: zoe, phone: phones.zoe, name: "zoe.jpg" });
+  const adaKey = await joinAsMember(zoe, zoeAlbum, ada, shareKey);
+  expect((await zoe.handOver(zoeAlbum, adaKey))[0]).toBeNull();
+  await until(async () => (await ada.folders()).folders[0]?.role === "creator");
+  const folder = (await ada.folders()).folders[0]!;
+  const benKey = await joinAsMember(ada, folder.id, ben, folder.shareKey);
+  await joinAsMember(ada, folder.id, cy, folder.shareKey);
+  await addPhoto({ store: ada, phone: phones.ada, name: "ada.jpg" });
+  await addPhoto({ store: cy, phone: phones.cy, name: "cy.jpg" });
+  await until(async () => (await ada.list()).length === 3);
+  await until(async () => (await photosWithoutBytes(ada, phones.ada)).length === 0);
+  await until(async () =>
+    (await ada.status()).members.every((member: SomeoneListed) => member.identity !== undefined),
+  );
+  /** The drives a move fills on Ada's phone. */
+  const targets: Drive[] = [];
+  const openOwn = phones.ada.drives.openOwn.bind(phones.ada.drives);
+  phones.ada.drives.openOwn = async (...args: Parameters<typeof openOwn>) => {
+    const drive = await openOwn(...args);
+    if (String(args[0]).includes("/m1-")) targets.push(drive);
+    return drive;
+  };
+  function othersOff(): void {
+    for (const { node } of [phones.zoe, phones.ben, phones.cy]) {
+      setFakeNodeConnected({ hub, node, connected: false });
+    }
+  }
+  return {
+    hub,
+    phones,
+    clearedByCy,
+    stores,
+    ada,
+    cy,
+    benKey,
+    albumId: folder.id,
+    targets,
+    othersOff,
+  };
+}
+
+const NAMES = ["ada.jpg", "cy.jpg", "zoe.jpg"];
+function settled(): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, 300));
+}
+
+async function expectAllPhotos(store: PhotoStore, phone: Phone): Promise<void> {
+  expect((await store.list()).map((photo) => photo.name).sort()).toEqual(NAMES);
+  expect(await photosWithoutBytes(store, phone)).toEqual([]);
+}
+
+it("keeps an earlier Admin's photos when they could not be copied, and clears them once a later Remove copied them", async () => {
+  const { phones, stores, ada, benKey, albumId, othersOff } = await handedAlbum();
+  othersOff();
+  const zoeDrive = (await ada.list()).find((photo) => photo.name === "zoe.jpg")!.member.key;
+  const openOwn = phones.ada.drives.openOwn;
+  phones.ada.drives.openOwn = async (...args: Parameters<typeof openOwn>) => {
+    const drive = await openOwn(...args);
+    if (!String(args[0]).endsWith("/a0")) return drive;
+    function refuse(): Promise<never> {
+      return Promise.reject(full());
+    }
+    return Object.assign(drive, { put: refuse, putStream: refuse });
+  };
+  expect((await ada.removeMember(albumId, benKey))[0]).toBeNull();
+  await settled();
+  await expectAllPhotos(ada, phones.ada);
+  await ada.close();
+
+  phones.ada.drives.openOwn = openOwn;
+  const again = createPhotoStore(restarted(phones.ada));
+  await again.ready();
+  await settled();
+  await expectAllPhotos(again, phones.ada);
+  expect(photoBytesOn(phones.ada, zoeDrive)).toBe(1);
+
+  const cyKey = (await again.status()).members.find(
+    (member: SomeoneListed) => member.name === "Cy",
+  )!.key;
+  expect((await again.removeMember(albumId, cyKey))[0]).toBeNull();
+  await until(() => photoBytesOn(phones.ada, zoeDrive) === 0);
+  expect(await photosWithoutBytes(again, phones.ada)).toEqual([]);
+  await Promise.all([again.close(), ...stores.map((store) => store.close())]);
+}, 60_000);
+
+it("changes nothing when the move cannot be saved, and the next Remove works", async () => {
+  const { phones, stores, ada, benKey, albumId, targets, othersOff } = await handedAlbum();
+  othersOff();
+  let isFull = true;
+  failSaves(phones.ada, (text) => isFull && targets.some((drive) => text.includes(drive.key)));
+  expect((await ada.removeMember(albumId, benKey))[0]).not.toBeNull();
+  await settled();
+  await expectAllPhotos(ada, phones.ada);
+  expect(targets.length).toBeGreaterThan(0);
+  for (const drive of targets) expect(photoBytesOn(phones.ada, drive.key)).toBe(0);
+  await ada.close();
+
+  isFull = false;
+  const again = createPhotoStore(restarted(phones.ada));
+  await again.ready();
+  await settled();
+  await expectAllPhotos(again, phones.ada);
+  expect((await again.removeMember(albumId, benKey))[0]).toBeNull();
+  await settled();
+  await expectAllPhotos(again, phones.ada);
+  await Promise.all([again.close(), ...stores.map((store) => store.close())]);
+}, 60_000);
+
+it("a Collaborator who follows the move clears nothing until that can be saved", async () => {
+  const { hub, phones, clearedByCy, stores, ada, cy, benKey, albumId, othersOff } =
+    await handedAlbum();
+  const cyDrive = (await cy.list()).find((photo) => photo.name === "cy.jpg")!.member.key;
+  let isFull = true;
+  failSaves(phones.cy, () => isFull);
+  expect((await ada.removeMember(albumId, benKey))[0]).toBeNull();
+  await until(async () =>
+    (await cy.list()).some((photo) => photo.name === "cy.jpg" && photo.member.key !== cyDrive),
+  );
+  await settled();
+  expect(clearedByCy).toEqual([]);
+  await cy.close();
+
+  isFull = false;
+  othersOff();
+  setFakeNodeConnected({ hub, node: phones.ada.node, connected: false });
+  const again = createPhotoStore(restarted(phones.cy));
+  await again.ready();
+  await settled();
+  await expectAllPhotos(again, phones.cy);
+  await Promise.all([again.close(), ...stores.map((store) => store.close())]);
+}, 60_000);
+
+it("a Remove right after a killed one deletes what the killed one copied", async () => {
+  const { phones, stores, ada, benKey, albumId, targets, othersOff } = await handedAlbum();
+  othersOff();
+  const openOwn = phones.ada.drives.openOwn;
+  const killed = new Promise<void>((resolve) => {
+    phones.ada.drives.openOwn = async (...args: Parameters<typeof openOwn>) => {
+      const drive = await openOwn(...args);
+      const put = drive.put.bind(drive);
+      drive.put = (...file: Parameters<typeof put>) => {
+        if (file[0] !== "/device.json") return put(...file);
+        resolve();
+        return new Promise<void>(() => {});
+      };
+      return drive;
+    };
+  });
+  void ada.removeMember(albumId, benKey);
+  await killed;
+  const left = targets.map((drive) => drive.key);
+
+  phones.ada.drives.openOwn = openOwn;
+  const again = createPhotoStore(restarted(phones.ada));
+  void again.ready();
+  // Tapped as soon as the album is open: before the start-up cleaning had its turn.
+  await until(async () => {
+    const [error] = await again.removeMember(albumId, benKey);
+    expect([undefined, PhotoError.FOLDER_NOT_FOUND]).toContain(error?.code);
+    return !error;
+  });
+  await again.ready();
+  await settled();
+  for (const key of left) expect(phones.ada.node.replicas.get(key)?.files.size ?? 0).toBe(0);
+  await expectAllPhotos(again, phones.ada);
+  await Promise.all([again.close(), ...stores.map((store) => store.close())]);
+}, 60_000);

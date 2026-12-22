@@ -1,7 +1,7 @@
 /**
  * Remembers, in a small file per album next to the saved state, the drives a move is filling. The
- * file goes just before the album is switched to them, so a drive it names was never used:
- * a move cut short by a kill leaves the file, and its drives can be deleted at the next start.
+ * file goes once the move ended and the drives the album does not use are deleted. A move cut short
+ * by a kill leaves the file, so the next start deletes them; the saved state says which are in use.
  */
 import type { Files } from "../ports/files";
 
@@ -32,7 +32,7 @@ export interface UnfinishedMoves {
   targetsOf(albumId: string): MoveTarget[];
   /** Names more drives for the album. Throws when that cannot be saved: do not open them then. */
   add(albumId: string, options: { targets: readonly MoveTarget[] }): void;
-  /** The album is about to use the drives, or they are deleted. Throws when the file is still there. */
+  /** The album uses the drives, or they are deleted. Throws when the file is still there. */
   forget(albumId: string): void;
 }
 

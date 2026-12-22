@@ -329,7 +329,7 @@ describe("clearing a pre-#195 album off the identity drive", () => {
   });
 });
 
-const noMark = { resume: false, markPending: () => {} };
+const noMark = { resume: false, markPending: () => true };
 
 async function seededIdentity(): Promise<{ identity: Drive; deps: ReturnType<typeof realDeps> }> {
   const storageDir = makeTmpDir("justus-legacy-");
@@ -340,6 +340,17 @@ async function seededIdentity(): Promise<{ identity: Drive; deps: ReturnType<typ
 }
 
 describe("a clear that stops partway is finished next time", () => {
+  it("deletes nothing when the mark cannot be saved", async () => {
+    const { identity } = await seededIdentity();
+    const before = await pathsOf(identity);
+    const [err] = await clearOldAlbumOffIdentity(identity, {
+      resume: false,
+      markPending: () => false,
+    });
+    expect(err).not.toBeNull();
+    expect(await pathsOf(identity)).toEqual(before);
+  });
+
   it("a delete that throws leaves the work to do when resume is set", async () => {
     const { identity } = await seededIdentity();
     let calls = 0;
@@ -351,12 +362,15 @@ describe("a clear that stops partway is finished next time", () => {
     let marked = 0;
     const [err] = await clearOldAlbumOffIdentity(flaky, {
       resume: false,
-      markPending: () => marked++,
+      markPending: () => {
+        marked++;
+        return true;
+      },
     });
     expect(err?.message).toBe("killed");
     expect(marked).toBe(1);
     expect(
-      await clearOldAlbumOffIdentity(identity, { resume: true, markPending: () => {} }),
+      await clearOldAlbumOffIdentity(identity, { resume: true, markPending: () => true }),
     ).toEqual([null, "cleared"]);
     expect(await pathsOf(identity)).toEqual(["/device.json", "/requests.json"]);
   });
@@ -369,7 +383,7 @@ describe("a clear that stops partway is finished next time", () => {
     expect(err?.message).toBe("disk full");
     expect(await pathsOf(identity)).toEqual(["/device.json", "/requests.json"]);
     expect(
-      await clearOldAlbumOffIdentity(identity, { resume: true, markPending: () => {} }),
+      await clearOldAlbumOffIdentity(identity, { resume: true, markPending: () => true }),
     ).toEqual([null, "cleared"]);
   });
 
@@ -388,7 +402,7 @@ describe("a clear that stops partway is finished next time", () => {
     await clearOldAlbumOffIdentity(identity, noMark);
     expect(await clearOldAlbumOffIdentity(identity, noMark)).toEqual([null, "nothing"]);
     expect(
-      await clearOldAlbumOffIdentity(identity, { resume: true, markPending: () => {} }),
+      await clearOldAlbumOffIdentity(identity, { resume: true, markPending: () => true }),
     ).toEqual([null, "cleared"]);
   });
 });

@@ -81,6 +81,12 @@ const DEVICE = "/device.json";
 const FOLDER = "/folder.json";
 const REQUESTS = "/requests.json";
 
+interface PendingClear {
+  resume: boolean;
+  /** Saves that the clear started; false when that could not be saved. */
+  markPending: () => boolean;
+}
+
 /**
  * The identity drive held a pre-#195 album: delete every file but /device.json
  * and the phone's own /requests.json outbox, then keep only /device.json so no
@@ -92,7 +98,7 @@ const REQUESTS = "/requests.json";
  */
 export async function clearOldAlbumOffIdentity(
   identity: Drive,
-  pending: { resume: boolean; markPending: () => void },
+  pending: PendingClear,
 ): Promise<[Error, null] | [null, "nothing" | "cleared"]> {
   let requests: Uint8Array | undefined;
   let deleted = false;
@@ -102,7 +108,8 @@ export async function clearOldAlbumOffIdentity(
     const device = await identity.readBytes(DEVICE);
     if (!device) return [new Error("clear: cannot read /device.json"), null];
     requests = paths.includes(REQUESTS) ? await identity.readBytes(REQUESTS) : undefined;
-    pending.markPending();
+    // Without that save the file may still name the album on this drive: the next start tries again.
+    if (!pending.markPending()) return [new Error("clear: the state is not saved"), null];
     deleted = true;
     for (const path of paths) {
       if (path !== DEVICE) await identity.del(path);

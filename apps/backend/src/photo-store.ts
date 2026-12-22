@@ -209,6 +209,7 @@ import { createVideoJobs, type VideoJobs } from "./video/video-jobs";
 import { findEarlyRefusal, type VideoClaim, type VideoTarget } from "./video/add-video";
 import type { CancelSwitch } from "./video/cancel-switch";
 import { refuse, toCoreError } from "./video/video-refusal";
+import { writeJsonFile } from "./json-file";
 import {
   type CheckedPhoto,
   createHeldCheck,
@@ -1645,15 +1646,22 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     return out;
   }
 
-  function saveState() {
-    if (tooNew) return;
+  /** The last save failed, so the file still names what this phone used before: nothing that file names may be deleted. */
+  let isSaveOwed = false;
+
+  /** Saves the state; false when it could not be written, and the file is then as it was. */
+  function saveState(): boolean {
+    if (tooNew) return false;
     try {
       const file = migrating ? state : { version: STATE_VERSION, ...state };
-      fs.writeFileSync(stateFile, JSON.stringify(file));
+      writeJsonFile(fs, path.dirname(stateFile), stateFile, file);
+      isSaveOwed = false;
     } catch (e) {
+      isSaveOwed = true;
       const message = errMsg(e);
       console.error(`[justus] failed to persist state: ${message}`);
     }
+    return !isSaveOwed;
   }
 
   /**
@@ -3316,7 +3324,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     runtimes.delete(id);
   }
 
-  /** Deletes this device's copy of an old drive's photo bytes (everything, or what `copiedTo` holds too). Logged, never thrown; true when the clear succeeded. */
+  /** Deletes this device's copy of an old drive's photo bytes (everything, or what `copiedTo` holds too), but only while the saved state is up to date: a restart from an older one would go back to these bytes. Logged, never thrown; true when the clear succeeded. */
   async function clearOldDrive(
     drive: Drive,
     options: {
@@ -3326,6 +3334,15 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     },
   ): Promise<boolean> {
     const { folderId } = options;
+    if (isSaveOwed && !saveState()) {
+      log("error", {
+        where: "move.clear",
+        folder: short(folderId),
+        drive: short(drive.key),
+        err: "the state is not saved",
+      });
+      return false;
+    }
     const [err, cleared] = await clearMovedPhotos(drive, { copiedTo: options.copiedTo });
     if (err) {
       log("error", {
@@ -3380,18 +3397,14 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     saveState();
   }
 
-  /** This phone follows the album to its new key: the old album's drives are
-   * released (never purged) and its record is replaced by the one the join
-   * makes under the same local id. */
+  /** This phone follows the album to its new key: its record is replaced by the
+   * one the join makes under the same local id. The caller clears the old album's
+   * drive with `clearRetiredDrive` once that record is saved. */
   async function retireMovedAlbum(rt: FolderRuntime): Promise<void> {
     const id = rt.record.id;
     try {
       await unmountRuntime(rt);
       leaveTopic(hex(topicOf(rt.folderDrive)));
-      const old = rt.folderDrive;
-      void clearOldDrive(old, { folderId: id, why: "followed" }).finally(() => {
-        void deps.drives.release(old).catch(() => {});
-      });
     } catch (e) {
       log("error", { where: "retireMovedAlbum", folder: short(id), err: errText(e) });
     }
@@ -3404,6 +3417,16 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     runtimes.delete(id);
     lifecycles.delete(id);
     log("move.followed", { folder: short(id) });
+  }
+
+  interface ClearRetiredDriveOptions {
+    folderId: string;
+  }
+
+  /** The drive of an album this phone followed to its new key: its bytes are cleared, then it is released (never purged). */
+  async function clearRetiredDrive(old: Drive, options: ClearRetiredDriveOptions): Promise<void> {
+    await clearOldDrive(old, { folderId: options.folderId, why: "followed" });
+    await deps.drives.release(old).catch(() => {});
   }
 
   /** Moves an album from the saved list to the gone records. */
@@ -5697,7 +5720,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       resume: state.identityClearPending === true,
       markPending: () => {
         state.identityClearPending = true;
-        saveState();
+        return saveState();
       },
     });
     if (err) {
@@ -5860,7 +5883,8 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
         joinTopic(topicOf(pastDrive), { server: true });
         rediscover(topicOf(pastDrive), pastDrive);
         if (handedDrive) pastAdmins.push(pastDrive);
-        else {
+        // A Remove that could not copy all of an earlier Admin's photos keeps his drive in the album: it is in use until a later Remove copies it.
+        else if (!record.earlierAdmins?.includes(past)) {
           for (const to of [fd, ...adminCopies]) {
             void clearOldDrive(pastDrive, { folderId: record.id, why: "start", copiedTo: to });
           }
@@ -7771,12 +7795,12 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     }
   }
 
-  /** Deletes the drives of a move that never switched the album to them; does nothing after one that did. A drive that cannot be deleted stays named for the next start. Runs inside `oneChangePerAlbum`. Never rejects. */
+  /** Deletes the drives named for the album's moves that the album does not use: those of a move that failed or was killed, not those it switched to. A drive that cannot be deleted stays named for the next start. Runs inside `oneChangePerAlbum`. Never rejects. */
   async function clearUnfinishedMove(albumId: string): Promise<void> {
     try {
       const saved = JSON.stringify(state);
       for (const { driveKey, albumKey } of moveTargets.targetsOf(albumId)) {
-        // Never expected: a drive the saved state names is in use, whatever the file says.
+        // The album switched to this one.
         if (saved.includes(driveKey)) continue;
         // Opened with its key first: only then does the drive know where its photos are.
         const [openErr] = await deps.drives.open(driveKey, {
@@ -8025,21 +8049,26 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
         earlierAdmins: moved.earlierAdmins.length > 0 ? moved.earlierAdmins : undefined,
         adminChain: undefined,
       };
-      // From here on the drives are the album's. Forgotten before the state is saved, so a kill in between leaves unused drives, never deletes used ones.
-      try {
-        moveTargets.forget(record.id);
-      } catch (thrown: unknown) {
-        return errText(thrown);
-      }
       const persisted = state.folders.find((f) => f.id === record.id);
-      for (const target of persisted ? [record, persisted] : [record]) Object.assign(target, patch);
+      if (!persisted) return "the album is no longer on this phone";
+      const before = { ...persisted };
+      const recordBefore = { ...record };
+      Object.assign(record, patch);
+      Object.assign(persisted, patch);
+      // Saved before anything else changes: until then the old drives are the album's, and `clearUnfinishedMove` deletes the new ones.
+      if (!saveState()) {
+        for (const field of Object.keys(patch)) {
+          Object.assign(record, { [field]: Reflect.get(recordBefore, field) });
+          Object.assign(persisted, { [field]: Reflect.get(before, field) });
+        }
+        return "the move could not be saved";
+      }
       // The next listing serves them from the new drives; the old one is cleared below.
       endVideos(rt);
       rt.folderDrive = fresh;
       rt.selfDrive = fresh;
       rt.viewers = {};
       for (const copy of carryOver.copies) copiedDrives.set(copy.from, copy.to);
-      saveState();
       return undefined;
     };
     const switchFailed = catchUpErr
@@ -8773,26 +8802,32 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       former: [],
     };
     runtimes.set(folderId, rt);
-    if (unreadDrives.length > 0) {
-      void clearUnreadDrives(rt.record, drive).catch(answerErr("clearUnreadDrives"));
-    }
-    if (catchUp) {
-      const { from, removedIds, own } = catchUp;
-      void copyHeld(from, selfDrive, { previewsOnly: true })
-        .then(async () => {
-          // The album's photos are on new drives now: a mark is kept once the bytes are found there.
-          const before = await readHeld(from, { timeoutMs: 2_000, log });
-          if (before.kind === "reports") {
-            (rt.heldCheck ??= createHeldCheck()).addEarlier(before.ids);
-            deps.onChanged({ cause: "holders", folderId });
-          }
-          if (!own) return;
-          await copyOwnEntries(from, selfDrive, removedIds);
-          await clearOldDrive(from, { folderId, why: "own", copiedTo: selfDrive });
-        })
-        .catch((e) =>
-          log("error", { where: "move.caughtup", folder: short(folderId), err: errText(e) }),
-        );
+    /** Clears what the album's new drives replace. Only once the new record is saved: the saved one names the old drives until then. */
+    function clearReplacedDrives(): void {
+      if (old) {
+        void clearRetiredDrive(old.folderDrive, { folderId }).catch(answerErr("clearRetiredDrive"));
+      }
+      if (unreadDrives.length > 0) {
+        void clearUnreadDrives(rt.record, drive).catch(answerErr("clearUnreadDrives"));
+      }
+      if (catchUp) {
+        const { from, removedIds, own } = catchUp;
+        void copyHeld(from, selfDrive, { previewsOnly: true })
+          .then(async () => {
+            // The album's photos are on new drives now: a mark is kept once the bytes are found there.
+            const before = await readHeld(from, { timeoutMs: 2_000, log });
+            if (before.kind === "reports") {
+              (rt.heldCheck ??= createHeldCheck()).addEarlier(before.ids);
+              deps.onChanged({ cause: "holders", folderId });
+            }
+            if (!own) return;
+            await copyOwnEntries(from, selfDrive, removedIds);
+            await clearOldDrive(from, { folderId, why: "own", copiedTo: selfDrive });
+          })
+          .catch((e) =>
+            log("error", { where: "move.caughtup", folder: short(folderId), err: errText(e) }),
+          );
+      }
     }
 
     if (!enrolled) {
@@ -8806,6 +8841,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       state.folders.push(rt.record);
       state.activeFolderId = folderId;
       saveState();
+      clearReplacedDrives();
       await refreshMembersFor(rt);
       // Watch the folder (creator) drive so replication updates — including
       // the creator's approval that flips this device reader → member — reach
@@ -8826,6 +8862,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     state.folders.push(rt.record);
     state.activeFolderId = folderId;
     saveState();
+    clearReplacedDrives();
     await refreshMembersFor(rt);
     watchDrive(drive, folderId, drive.key, "add");
     // The Admin's drive may have replicated in while we joined, before the
