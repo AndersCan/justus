@@ -79,11 +79,14 @@ function wordingMatches(source: string, catalogue: Catalogue): string[] {
   return messages;
 }
 
+/** Folders whose specs never look at the app's text. */
+const WORDLESS = ["hub", "device", "video-encoder"];
+
 function e2eFiles(dir: string): string[] {
   return readdirSync(dir).flatMap((name) => {
     const path = join(dir, name);
     if (statSync(path).isDirectory()) {
-      return name === "hub" || name === "device" ? [] : e2eFiles(path);
+      return WORDLESS.includes(name) ? [] : e2eFiles(path);
     }
     return /\.(ts|mjs)$/.test(name) ? [path] : [];
   });

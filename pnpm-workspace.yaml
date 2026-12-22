@@ -35,6 +35,8 @@ catalog:
   pngjs: 7.0.0
   sodium-native: 5.1.0
   "@noble/post-quantum": 0.8.0
+  mediabunny: ^1.66.8
+  "@noble/hashes": ^2.5.0
 
 catalogMode: prefer
 overrides:

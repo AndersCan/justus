@@ -354,6 +354,94 @@ jobs:
       - name: Two instances launch, the webview redeems each nonce, no orphans
         run: node apps/desktop/scripts/smoke.ts
 
+  video-encoder:
+    name: video encoder (Google Chrome, Linux)
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      - name: Install pnpm
+        uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
+        with:
+          version: 11.22.0
+      - name: Install Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "22.18"
+          cache: pnpm
+      - name: Install ffmpeg
+        run: sudo apt-get update && sudo apt-get install -y ffmpeg
+      - run: pnpm install --frozen-lockfile
+      # Playwright's own Chromium has no H.264 and no AAC.
+      - name: Install Google Chrome
+        run: pnpm exec playwright install --with-deps chrome
+      - name: Shrink videos in Chrome, check them with ffprobe
+        run: pnpm test:video
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        if: ${{ failure() }}
+        with:
+          name: video-encoder-linux
+          path: |
+            test-results/video-traces/
+            test-results/video-out/
+          retention-days: 14
+
+  video-encoder-macos:
+    name: video encoder (Google Chrome, macOS)
+    # Chrome has an AAC encoder on macOS and none on Linux. Runs on main, and on pull requests
+    # with the `macos-video` label, once Linux has passed.
+    needs: video-encoder
+    if: ${{ github.event_name != 'pull_request' || (!github.event.pull_request.draft && contains(github.event.pull_request.labels.*.name, 'macos-video')) }}
+    runs-on: macos-15-intel
+    timeout-minutes: 30
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      - name: Install pnpm
+        uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
+        with:
+          version: 11.22.0
+      - name: Install Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "22.18"
+          cache: pnpm
+      # Homebrew has no ready-made ffmpeg for this runner and compiles it for half an hour.
+      - name: Install ffmpeg
+        run: |
+          for tool in ffmpeg ffprobe; do
+            curl -fsSL -o "$RUNNER_TEMP/$tool.zip" "https://evermeet.cx/ffmpeg/$tool-8.1.zip"
+          done
+          cd "$RUNNER_TEMP"
+          shasum -a 256 -c <<'SUMS'
+          d67db25908eff64b7d0eaa73784f0c55728d9e036a96931095fcf8e8968eefab  ffmpeg.zip
+          b6e9bf4f4ab2992dace205498d99d9e2ede684e3e8ae89485cadd3b91711ea04  ffprobe.zip
+          SUMS
+          mkdir ffmpeg-bin
+          unzip -q ffmpeg.zip -d ffmpeg-bin
+          unzip -q ffprobe.zip -d ffmpeg-bin
+          echo "$RUNNER_TEMP/ffmpeg-bin" >> "$GITHUB_PATH"
+      - run: pnpm install --frozen-lockfile
+      # Playwright's own Chromium has no H.264 and no AAC.
+      - name: Install Google Chrome
+        run: pnpm exec playwright install --with-deps chrome
+      - name: Shrink videos in Chrome, check them with ffprobe
+        run: pnpm test:video
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        if: ${{ failure() }}
+        with:
+          name: video-encoder-macos
+          path: |
+            test-results/video-traces/
+            test-results/video-out/
+          retention-days: 14
+
   desktop-linux:
     name: desktop (Linux tarball smoke)
     # Oldest supported glibc: binaries built here run on newer distros.
