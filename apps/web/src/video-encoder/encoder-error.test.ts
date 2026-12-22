@@ -62,6 +62,6 @@ describe("toFailure", () => {
   });
 
   it("limits the detail to 200 characters", () => {
-    expect(toFailure(new Error("x".repeat(300))).detail.length).toBe(200);
+    expect(toFailure(new Error("x".repeat(300))).detail?.length).toBe(200);
   });
 });

@@ -4,7 +4,7 @@ import { hashBlob } from "./hash-file";
 
 const SLICE_BYTES = 4 * 1024 * 1024;
 
-function pattern(length: number): Uint8Array {
+function pattern(length: number): Uint8Array<ArrayBuffer> {
   return Uint8Array.from({ length }, (_, index) => index % 251);
 }
 
