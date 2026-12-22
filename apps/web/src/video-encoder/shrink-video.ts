@@ -13,6 +13,7 @@ import { canConvertHdr } from "./hdr-check";
 import { makePoster } from "./make-poster";
 import {
   chooseSound,
+  decodeFirstColor,
   openSource,
   shownRange,
   type OpenSource,
@@ -85,7 +86,7 @@ async function planSound(
 }
 
 async function requireHdrConversion(opened: OpenSource, device: ShrinkDevice): Promise<void> {
-  const colorSpace = await opened.picture.getColorSpace();
+  const colorSpace = await decodeFirstColor(opened.picture);
   if (!canConvertHdr(colorSpace, device)) {
     throw new EncoderError("cannot-convert-hdr");
   }

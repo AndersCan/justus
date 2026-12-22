@@ -1,5 +1,19 @@
-/** Files of one encoder session live in a folder named after the session, in app storage. */
-const ROOT_FOLDER = "video-work";
+import { EncoderError } from "./encoder-error";
+import { ROOT_FOLDER } from "./session-folder";
+
+/** Workers have this in every target browser; the page type list leaves it out. */
+interface SyncFile {
+  write(data: Uint8Array, options: { at: number }): number;
+  truncate(size: number): void;
+  flush(): void;
+  close(): void;
+}
+
+declare global {
+  interface FileSystemFileHandle {
+    createSyncAccessHandle(): Promise<SyncFile>;
+  }
+}
 
 export interface StorageEstimateLike {
   quota?: number;
@@ -7,10 +21,6 @@ export interface StorageEstimateLike {
 }
 
 /** Holds a named lock until the release function is called. Undefined when `wait` is false and it is taken. */
-export interface LockPort {
-  acquire(name: string, options: { wait: boolean }): Promise<(() => void) | undefined>;
-}
-
 /** Matches the writer the shrink job takes. Writes are synchronous (sync access handle). */
 export interface OutputWriter {
   write(data: Uint8Array, position: number): void;
@@ -19,7 +29,6 @@ export interface OutputWriter {
 
 export interface OutputStoreOptions {
   getRoot: () => Promise<FileSystemDirectoryHandle>;
-  locks: LockPort;
   sessionId: string;
   estimate: () => Promise<StorageEstimateLike>;
 }
@@ -34,14 +43,6 @@ export interface OutputStore {
   remove(id: string): Promise<void>;
   /** Undefined when the browser does not say. */
   freeBytes(): Promise<number | undefined>;
-}
-
-export function sessionLockName(sessionId: string): string {
-  return `${ROOT_FOLDER}-${sessionId}`;
-}
-
-export function rootFolderName(): string {
-  return ROOT_FOLDER;
 }
 
 export function createOutputStore(options: OutputStoreOptions): OutputStore {
@@ -92,12 +93,22 @@ async function openWriter(
 }
 
 /** A sync write may store fewer bytes than asked, so keep going until all are stored. */
-function writeAll(access: FileSystemSyncAccessHandle, data: Uint8Array, position: number): void {
+function writeAll(access: SyncFile, data: Uint8Array, position: number): void {
   let written = 0;
   while (written < data.byteLength) {
-    const count = access.write(data.subarray(written), { at: position + written });
-    if (count <= 0) throw new Error("storage stored no bytes");
+    const count = storePiece(access, { data: data.subarray(written), at: position + written });
+    if (count <= 0) {
+      throw new EncoderError("no-space", "storage stored no bytes");
+    }
     written += count;
+  }
+}
+
+function storePiece(access: SyncFile, piece: { data: Uint8Array; at: number }): number {
+  try {
+    return access.write(piece.data, { at: piece.at });
+  } catch (error) {
+    throw hasName(error, "QuotaExceededError") ? new EncoderError("no-space") : error;
   }
 }
 

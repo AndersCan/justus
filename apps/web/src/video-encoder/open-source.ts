@@ -1,8 +1,21 @@
-import { ALL_FORMATS, BlobSource, Input, type InputTrack, type InputVideoTrack } from "mediabunny";
+import {
+  BlobSource,
+  Input,
+  MATROSKA,
+  MP4,
+  QTFF,
+  VideoSampleSink,
+  WEBM,
+  type InputAudioTrack,
+  type InputTrack,
+  type InputVideoTrack,
+} from "mediabunny";
 import { chooseAudio, type AudioChoice, type AudioTrackFacts } from "./choose-audio";
 import { EncoderError } from "./encoder-error";
 import { readTrim, type TrackTrim } from "./read-trim";
-import type { InputAudioTrack } from "mediabunny";
+
+/** What phones, cameras and screen recorders write. Each further format adds to the download. */
+const FORMATS = [MP4, QTFF, WEBM, MATROSKA];
 
 export interface SoundTrack extends AudioTrackFacts {
   track: InputAudioTrack;
@@ -21,7 +34,7 @@ export interface OpenSource {
 }
 
 export function openInput(file: Blob): Input {
-  return new Input({ source: new BlobSource(file), formats: ALL_FORMATS });
+  return new Input({ source: new BlobSource(file), formats: FORMATS });
 }
 
 /** The caller disposes `input`. */
@@ -35,6 +48,21 @@ export async function openSource(file: Blob): Promise<OpenSource> {
   const readBytes = async (start: number, length: number) =>
     new Uint8Array(await file.slice(start, start + length).arrayBuffer());
   return { input, picture, trims: await readTrim(readBytes, { size: file.size }) };
+}
+
+/** Decodes the first frame: an answer from the browser that it can decode is not proof. */
+export async function decodeFirstColor(track: InputVideoTrack): Promise<VideoColorSpaceInit> {
+  using first = await new VideoSampleSink(track).getSample(await track.getFirstTimestamp());
+  if (!first) {
+    throw new EncoderError("unsupported-source", "no frame");
+  }
+  const declared = await track.getColorSpace();
+  // Some files say it is HDR only inside the video stream.
+  return isHdr(declared) ? declared : first.colorSpace.toJSON();
+}
+
+export function isHdr(color: VideoColorSpaceInit): boolean {
+  return ["pq", "hlg"].includes(String(color.transfer));
 }
 
 export async function chooseSound(
