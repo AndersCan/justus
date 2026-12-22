@@ -26,7 +26,7 @@ test("a video is checked, shrunk, saved and released", async () => {
       folderId: "home",
       state: "shrinking",
       percent: 42,
-      sizes: { default: 19_470_000, high: 38_220_000 },
+      sizes: { original: 120_000_000, default: 19_470_000, high: 38_220_000 },
       canChooseHigh: true,
       quality: "default",
       canCancel: true,
@@ -84,6 +84,39 @@ test("High is not offered when the device cannot encode it", async () => {
   fake.addVideo.chooseQuality({ id: "a", quality: "high" });
   const [row] = fake.rows();
   expect([row?.canChooseHigh, row?.quality]).toEqual([false, "default"]);
+});
+
+describe("the sizes the person is told", () => {
+  const h264 = { codec: "h264", audioChannels: 2, keyframeGapMs: 2000 };
+
+  test("a file copied as it is keeps its size, also when it is over the planned rate", async () => {
+    const fake = fakeAddVideo();
+    const fits = { ...h264, width: 1280, height: 720, bytes: 20_500_000 };
+    await fake.pick("home", [phoneClip("a", fits)]);
+    expect(fake.lastShrink().args.mode).toBe("remux");
+    expect(fake.rows()[0]?.sizes).toEqual({ original: 20_500_000, default: 20_500_000 });
+  });
+
+  test("so does one that is copied only in high quality", async () => {
+    const fake = fakeAddVideo();
+    await fake.pick("home", [phoneClip("a", { ...h264, bytes: 40_000_000 })]);
+    expect(fake.rows()[0]?.sizes).toEqual({
+      original: 40_000_000,
+      default: 19_470_000,
+      high: 40_000_000,
+    });
+  });
+
+  test.each([1000, 100_001, 3_000_000, 19_470_001, 38_220_001, 300_000_000])(
+    "no copy is said to be larger than a picked file of %d bytes",
+    async (bytes) => {
+      const fake = fakeAddVideo();
+      await fake.pick("home", [phoneClip("a", { bytes })]);
+      const sizes = fake.rows()[0]?.sizes;
+      expect(sizes?.original).toBe(bytes);
+      expect(Math.max(sizes?.default ?? Infinity, sizes?.high ?? 0)).toBeLessThanOrEqual(bytes);
+    },
+  );
 });
 
 describe("which copy is made", () => {

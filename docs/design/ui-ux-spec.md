@@ -182,8 +182,8 @@ photos) carries the color; chrome stays quiet.
   hover for pointer devices. Detail and Delete live in the photo's full view (More options).
 - **Video:** its tile shows the poster with the length. The full view shows the poster and a
   play button with the length and size; nothing is fetched before play. Videos being added show
-  as rows under Add photos: poster, progress, Cancel or Retry, and a High quality switch with
-  both sizes when High is offered.
+  as rows under Add photos: poster, the size of the picked file and of the copy, progress,
+  Cancel or Retry, and a High quality switch that says the size it would give when High is offered.
 - **Software by others** is listed at the end of Help, one closed row for each library.
 - **Theme:** follows the system by default; a header/rail toggle cycles
   Auto → Light → Dark and persists to `localStorage` (`utils/theme.ts`, applied

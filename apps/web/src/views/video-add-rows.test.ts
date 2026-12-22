@@ -10,7 +10,7 @@ import { followVideoRows } from "./video-add-changes";
 
 const beach = { id: "a", name: "beach.mov", folderId: "home" };
 const party = { id: "b", name: "party.mov", folderId: "home" };
-const sizes = { default: 24_000_000, high: 60_000_000 };
+const sizes = { original: 120_000_000, default: 24_000_000, high: 60_000_000 };
 
 function start(port: Partial<AddVideoPort> = {}) {
   const actor = addVideoMachine.create({
@@ -98,15 +98,32 @@ describe("videos being added", () => {
   });
 
   it("tells two small sizes apart", async () => {
-    const small = { default: 800_000, high: 1_300_000 };
+    const small = { original: 3_000_000, default: 800_000, high: 1_300_000 };
     const actor = start({ check: () => Promise.resolve({ sizes: small }) });
     actor.send({ type: "VIDEOS_PICKED", payload: { videos: [beach] } });
     await settle();
     expect(button("[role=switch]")?.textContent).toContain("about 1.3 MB instead of 0.8 MB");
   });
 
+  it("says how large the video is, and what each side of the switch makes of it", async () => {
+    start().send({ type: "VIDEOS_PICKED", payload: { videos: [beach] } });
+    await settle();
+    expect(rows()[0]?.textContent).toContain("Shrinking from 120 MB to about 24 MB…");
+    expect(button("[role=switch]")?.textContent).toContain(
+      "Sharper. Shrinks to about 60 MB instead of 24 MB.",
+    );
+    button("[role=switch]")?.click();
+    await settle();
+    expect(rows()[0]?.textContent).toContain("Shrinking from 120 MB to about 60 MB…");
+    expect(button("[role=switch]")?.textContent).toContain(
+      "Sharper. Turn off to shrink to about 24 MB.",
+    );
+  });
+
   it("hides the switch when High is not offered", async () => {
-    const actor = start({ check: () => Promise.resolve({ sizes: { default: 24_000_000 } }) });
+    const actor = start({
+      check: () => Promise.resolve({ sizes: { original: 120_000_000, default: 24_000_000 } }),
+    });
     actor.send({ type: "VIDEOS_PICKED", payload: { videos: [beach] } });
     await settle();
     expect(rows()).toHaveLength(1);

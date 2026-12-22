@@ -11,7 +11,7 @@ const aCopy = { path: "a.tmp", posterPath: "a.jpg" };
 const bCopy = { path: "b.tmp", posterPath: "b.jpg" };
 
 /** The expected size of each choice, in bytes. */
-const sizes = { default: 20_000_000, high: 38_000_000 };
+const sizes = { original: 120_000_000, default: 20_000_000, high: 38_000_000 };
 
 interface SentEvent {
   type: string;
