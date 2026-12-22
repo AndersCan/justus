@@ -190,9 +190,9 @@ export function renderJoinSheet(
       : html`<p class="mt-1 text-sm text-muted">${t("invite.close_keeps_request")}</p>`;
     const unnamed = invite.album === "";
     const title = update
-      ? copy("invite.update_justus_to_join", {
-          album: unnamed ? copy("albums.album_you_asked_to_join") : invite.album,
-        })
+      ? unnamed
+        ? copy("invite.update_justus_to_join_unnamed")
+        : copy("invite.update_justus_to_join", { album: invite.album })
       : copy("invite.waiting_for_to_let_you_in", { owner });
     const warn = !update && linkNamedOtherAlbum(invite.linkAlbum, invite.album);
     return sheet(

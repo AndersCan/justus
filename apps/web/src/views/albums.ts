@@ -333,7 +333,9 @@ function askRow(ask: AskSummary) {
       ? copy("albums.not_accepted")
       : ask.status === "linkOff"
         ? copy("albums.link_no_longer_works")
-        : copy("albums.waiting_for_to_accept", { owner: ownerShown(ask.ownerName, "mid") });
+        : ask.whoMustUpdate === "you"
+          ? copy("albums.update_justus_to_send")
+          : copy("albums.waiting_for_to_accept", { owner: ownerShown(ask.ownerName, "mid") });
   const tone = ask.status === "waiting" ? "warning" : "neutral";
   const row = listRow({
     title,
