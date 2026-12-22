@@ -2,6 +2,9 @@
 import { focusOnArrival } from "./arrival-focus";
 import { afterEach, beforeEach, describe, expect, onTestFinished, test, vi } from "vite-plus/test";
 import { html, render } from "lit-html";
+import type { AddVideo } from "../add-video/create-add-video";
+import { useAddVideo } from "../add-video/current-add-video";
+import { addVideoMachine } from "../machines/video/add-video-machine";
 import type { DeclinedAsk, JoinRequest, Photo, PhotoHolders, SyncStatus } from "@justus/core";
 import { copy } from "../copy/copy";
 import { fakePhoneClock } from "../utils/phone-clock.fake";
@@ -3139,6 +3142,17 @@ describe("Add photos on the album page", () => {
     const host = mountWith("creator");
     document.body.append(host);
     await vi.waitFor(() => expect(document.activeElement).toBe(host.querySelector("h1")));
+  });
+
+  test("in a browser that takes videos too, it says so", () => {
+    const never = () => new Promise<never>(() => {});
+    const port = { check: never, shrink: never, save: never, cleanUp: never };
+    const actor = addVideoMachine.create({ port });
+    useAddVideo({ actor } as unknown as AddVideo);
+    const host = mountWith("creator");
+    useAddVideo(undefined);
+    expect(buttonNamed(host, /^Add photos or videos$/)).toBeDefined();
+    expect(buttonNamed(host, /^Add photos$/)).toBeUndefined();
   });
 
   test("a Collaborator gets it too", () => {

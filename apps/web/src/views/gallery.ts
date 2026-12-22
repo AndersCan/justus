@@ -1416,7 +1416,7 @@ function albumCard(card: AlbumCard, waiting: number, fresh: number) {
         }
       </div>
       <p class="mt-2 truncate text-sm font-medium text-fg">${folder.name}</p>
-      <p class="truncate text-xs text-muted">
+      <p class="text-xs text-muted" data-album-items>
         ${albumItems}
         ${
           folder.pending

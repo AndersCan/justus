@@ -115,9 +115,9 @@ function videoRow(row: VideoRow, options: RowOptions) {
   const high = row.canChooseHigh ? highSwitch(row, addVideo) : nothing;
   const ended = canDismiss ? endedButtons(row, addVideo) : nothing;
   return html`<li class="rounded-2xl bg-surface p-3 ring-1 ${ring}" data-video-row>
-    <div class="flex items-center gap-3">
+    <div class="flex flex-wrap items-center gap-3">
       ${rowPicture(row)}
-      <div class="min-w-0 flex-1">
+      <div class="min-w-0 flex-1 basis-[8ch]">
         <p id=${nameId(row)} class="truncate text-sm font-medium text-fg">${row.name}</p>
         <p class="text-sm text-muted">${videoStateText(row)}</p>
       </div>
@@ -161,7 +161,7 @@ function nameId(row: VideoRow): string {
 
 function cancelButton(row: VideoRow, addVideo: AddVideo) {
   return html`<button
-    class="ui-btn-ghost min-h-11 shrink-0"
+    class="ui-btn-ghost ml-auto min-h-11 shrink-0"
     aria-label=${copy("video_add.cancel_name", { name: row.name })}
     @click=${() => addVideo.cancel(row.id)}
   >

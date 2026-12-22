@@ -50,12 +50,22 @@
   --wa-panel-border-radius: 1rem;
 }
 
-/* Long album names inside "Add photos to …". */
+/* Long album names inside "Add photos or videos to …": two lines, then an ellipsis. */
+wa-button::part(base) {
+  height: auto;
+  min-height: var(--wa-form-control-height);
+  padding-block: 0.5rem;
+}
 wa-button::part(label) {
+  display: -webkit-box;
   min-width: 0;
   overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
+  line-height: 1.375;
+  text-align: center;
+  white-space: normal;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
 }
 
 wa-dialog::part(title) {

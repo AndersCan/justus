@@ -57,7 +57,7 @@ import { addFriendSheetView } from "./add-friend-sheet";
 import { friendSheetView, rememberFocus } from "./friend-sheet";
 import { acceptAllSheetView } from "./accept-all-sheet";
 import { toast } from "./toast";
-import { addVideos, pickerInput, startAdd } from "./photo-picker";
+import { addVideos, pickerInput, picksVideosWithPhotos, startAdd } from "./photo-picker";
 import { addVideosButton, videoReadingLine } from "./video-add-rows";
 import { planAdd } from "../utils/add-photos";
 import { gridMotion } from "./grid-motion";
@@ -1378,7 +1378,7 @@ function addPhotosButton(id: string) {
       ?disabled=${!vm.settled}
       @click=${() => void startAdd(id, "library", after)}
     >
-      ${t("album.add_photos")}
+      ${picksVideosWithPhotos() ? t("gallery.add_photos_or_videos") : t("album.add_photos")}
     </button>`;
   })}${addVideosButton({
     press: () => void addVideos(id).then((isAdding) => isAdding && after()),

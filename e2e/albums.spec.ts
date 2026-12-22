@@ -53,9 +53,11 @@ test("a new album made in Sharing opens its invite page; All shows every photo; 
     page.getByRole("link", { name: copyText("album.see_photos_in_this_album") }),
   ).toBeVisible();
   expect(await page.evaluate(() => (window as any).__sawFallback)).toBe(false);
-  await expect(page.getByRole("button", { name: copyText("album.add_photos") })).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: copyText("gallery.add_photos_or_videos") }),
+  ).toBeVisible();
   const chooser = page.waitForEvent("filechooser");
-  await page.getByRole("button", { name: copyText("album.add_photos") }).click();
+  await page.getByRole("button", { name: copyText("gallery.add_photos_or_videos") }).click();
   expect((await chooser).isMultiple()).toBe(true);
   await pickPhotos(page, {
     name: "trip.png",
