@@ -1,0 +1,219 @@
+{
+  "videoPlayer": [
+    {
+      "name": "A video plays to the end",
+      "end": "poster",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "PLAY_PRESSED",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "HOLDERS_CHANGED",
+          "payload": {
+            "connected": true
+          }
+        },
+        {
+          "kind": "event",
+          "event": "PLAY_PRESSED",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "playbackBegan",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "POSITION_CHANGED",
+          "payload": {
+            "seconds": 30
+          }
+        },
+        {
+          "kind": "event",
+          "event": "ENDED",
+          "payload": {}
+        }
+      ]
+    },
+    {
+      "name": "Nobody connected has the video, then someone connects",
+      "end": "fetchingVideo",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "PLAY_PRESSED",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "HOLDERS_CHANGED",
+          "payload": {
+            "connected": true
+          }
+        },
+        {
+          "kind": "event",
+          "event": "PLAY_PRESSED",
+          "payload": {}
+        }
+      ]
+    },
+    {
+      "name": "The app goes to the background while a video plays",
+      "end": "fetchingVideo",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "HOLDERS_CHANGED",
+          "payload": {
+            "connected": true
+          }
+        },
+        {
+          "kind": "event",
+          "event": "PLAY_PRESSED",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "playbackBegan",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "PLAYER_HIDDEN",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "PLAY_PRESSED",
+          "payload": {}
+        }
+      ]
+    },
+    {
+      "name": "The phone with the video drops off, then comes back at the same place",
+      "end": "playing",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "HOLDERS_CHANGED",
+          "payload": {
+            "connected": true
+          }
+        },
+        {
+          "kind": "event",
+          "event": "PLAY_PRESSED",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "playbackBegan",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "POSITION_CHANGED",
+          "payload": {
+            "seconds": 42
+          }
+        },
+        {
+          "kind": "event",
+          "event": "HOLDERS_CHANGED",
+          "payload": {
+            "connected": false
+          }
+        },
+        {
+          "kind": "event",
+          "event": "HOLDERS_CHANGED",
+          "payload": {
+            "connected": true
+          }
+        },
+        {
+          "kind": "event",
+          "event": "playbackBegan",
+          "payload": {}
+        }
+      ]
+    },
+    {
+      "name": "The whole video has arrived, so it plays on when the other phone leaves",
+      "end": "playing",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "HOLDERS_CHANGED",
+          "payload": {
+            "connected": true
+          }
+        },
+        {
+          "kind": "event",
+          "event": "PLAY_PRESSED",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "playbackBegan",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "HOLDERS_CHANGED",
+          "payload": {
+            "connected": false
+          }
+        },
+        {
+          "kind": "event",
+          "event": "WHOLE_VIDEO_ARRIVED",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "playbackBegan",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "HOLDERS_CHANGED",
+          "payload": {
+            "connected": false
+          }
+        }
+      ]
+    },
+    {
+      "name": "This phone cannot play the video",
+      "end": "cannotPlay",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "HOLDERS_CHANGED",
+          "payload": {
+            "connected": true
+          }
+        },
+        {
+          "kind": "event",
+          "event": "PLAY_PRESSED",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "DECODE_FAILED",
+          "payload": {}
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,557 @@
+{
+  "addVideo": [
+    {
+      "name": "Cancelled while it is made smaller",
+      "end": "nothingToAdd",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "VIDEOS_PICKED",
+          "payload": {
+            "videos": [
+              {
+                "id": "a",
+                "name": "first.mp4"
+              }
+            ]
+          }
+        },
+        {
+          "kind": "event",
+          "event": "CHECK_PASSED",
+          "payload": {
+            "sizes": {
+              "default": 20000000,
+              "high": 38000000
+            }
+          }
+        },
+        {
+          "kind": "event",
+          "event": "PROGRESSED",
+          "payload": {
+            "progress": 0.5
+          }
+        },
+        {
+          "kind": "event",
+          "event": "CANCEL_PRESSED",
+          "payload": {
+            "id": "a"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "CLEANED_UP",
+          "payload": {}
+        }
+      ]
+    },
+    {
+      "name": "Interrupted once, then added",
+      "end": "nothingToAdd",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "VIDEOS_PICKED",
+          "payload": {
+            "videos": [
+              {
+                "id": "a",
+                "name": "first.mp4"
+              }
+            ]
+          }
+        },
+        {
+          "kind": "event",
+          "event": "CHECK_PASSED",
+          "payload": {
+            "sizes": {
+              "default": 20000000,
+              "high": 38000000
+            }
+          }
+        },
+        {
+          "kind": "event",
+          "event": "INTERRUPTED",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "CHECK_PASSED",
+          "payload": {
+            "sizes": {
+              "default": 20000000,
+              "high": 38000000
+            }
+          }
+        },
+        {
+          "kind": "event",
+          "event": "SHRUNK",
+          "payload": {
+            "file": "a.tmp"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "SAVED",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "CLEANED_UP",
+          "payload": {}
+        }
+      ]
+    },
+    {
+      "name": "Interrupted twice, then tried again",
+      "end": "nothingToAdd",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "VIDEOS_PICKED",
+          "payload": {
+            "videos": [
+              {
+                "id": "a",
+                "name": "first.mp4"
+              }
+            ]
+          }
+        },
+        {
+          "kind": "event",
+          "event": "CHECK_PASSED",
+          "payload": {
+            "sizes": {
+              "default": 20000000,
+              "high": 38000000
+            }
+          }
+        },
+        {
+          "kind": "event",
+          "event": "INTERRUPTED",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "CHECK_PASSED",
+          "payload": {
+            "sizes": {
+              "default": 20000000,
+              "high": 38000000
+            }
+          }
+        },
+        {
+          "kind": "event",
+          "event": "INTERRUPTED",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "RETRY_PRESSED",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "CHECK_PASSED",
+          "payload": {
+            "sizes": {
+              "default": 20000000,
+              "high": 38000000
+            }
+          }
+        },
+        {
+          "kind": "event",
+          "event": "SHRUNK",
+          "payload": {
+            "file": "a.tmp"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "SAVED",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "CLEANED_UP",
+          "payload": {}
+        }
+      ]
+    },
+    {
+      "name": "Justus was closed while a video was added",
+      "end": "nothingToAdd",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "MARKER_FOUND",
+          "payload": {
+            "id": "a"
+          }
+        }
+      ]
+    },
+    {
+      "name": "No space left on this phone",
+      "end": "nothingToAdd",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "VIDEOS_PICKED",
+          "payload": {
+            "videos": [
+              {
+                "id": "a",
+                "name": "first.mp4"
+              }
+            ]
+          }
+        },
+        {
+          "kind": "event",
+          "event": "CHECK_FAILED",
+          "payload": {
+            "reason": "noSpace"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "CLEANED_UP",
+          "payload": {}
+        }
+      ]
+    },
+    {
+      "name": "One video would lose its sound, the next is still added",
+      "end": "nothingToAdd",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "VIDEOS_PICKED",
+          "payload": {
+            "videos": [
+              {
+                "id": "a",
+                "name": "first.mp4"
+              },
+              {
+                "id": "b",
+                "name": "second.mp4"
+              }
+            ]
+          }
+        },
+        {
+          "kind": "event",
+          "event": "CHECK_FAILED",
+          "payload": {
+            "reason": "soundLost"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "CLEANED_UP",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "CHECK_PASSED",
+          "payload": {
+            "sizes": {
+              "default": 20000000,
+              "high": 38000000
+            }
+          }
+        },
+        {
+          "kind": "event",
+          "event": "SHRUNK",
+          "payload": {
+            "file": "b.tmp"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "SAVED",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "CLEANED_UP",
+          "payload": {}
+        }
+      ]
+    },
+    {
+      "name": "Switched to High while it is made smaller",
+      "end": "nothingToAdd",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "VIDEOS_PICKED",
+          "payload": {
+            "videos": [
+              {
+                "id": "a",
+                "name": "first.mp4"
+              }
+            ]
+          }
+        },
+        {
+          "kind": "event",
+          "event": "CHECK_PASSED",
+          "payload": {
+            "sizes": {
+              "default": 20000000,
+              "high": 38000000
+            }
+          }
+        },
+        {
+          "kind": "event",
+          "event": "PROGRESSED",
+          "payload": {
+            "progress": 0.4
+          }
+        },
+        {
+          "kind": "event",
+          "event": "QUALITY_PICKED",
+          "payload": {
+            "id": "a",
+            "quality": "high"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "CLEANED_UP",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "SHRUNK",
+          "payload": {
+            "file": "a.tmp"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "SAVED",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "CLEANED_UP",
+          "payload": {}
+        }
+      ]
+    },
+    {
+      "name": "Switched to High, and the next video starts with the default",
+      "end": "shrinking",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "VIDEOS_PICKED",
+          "payload": {
+            "videos": [
+              {
+                "id": "a",
+                "name": "first.mp4"
+              },
+              {
+                "id": "b",
+                "name": "second.mp4"
+              }
+            ]
+          }
+        },
+        {
+          "kind": "event",
+          "event": "CHECK_PASSED",
+          "payload": {
+            "sizes": {
+              "default": 20000000,
+              "high": 38000000
+            }
+          }
+        },
+        {
+          "kind": "event",
+          "event": "QUALITY_PICKED",
+          "payload": {
+            "id": "a",
+            "quality": "high"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "CLEANED_UP",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "SHRUNK",
+          "payload": {
+            "file": "a.tmp"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "SAVED",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "CLEANED_UP",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "CHECK_PASSED",
+          "payload": {
+            "sizes": {
+              "default": 20000000,
+              "high": 38000000
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "The person leaves the album while a video is added",
+      "end": "nothingToAdd",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "VIDEOS_PICKED",
+          "payload": {
+            "videos": [
+              {
+                "id": "a",
+                "name": "first.mp4"
+              },
+              {
+                "id": "b",
+                "name": "second.mp4"
+              }
+            ]
+          }
+        },
+        {
+          "kind": "event",
+          "event": "CHECK_PASSED",
+          "payload": {
+            "sizes": {
+              "default": 20000000,
+              "high": 38000000
+            }
+          }
+        },
+        {
+          "kind": "event",
+          "event": "SHRUNK",
+          "payload": {
+            "file": "a.tmp"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "ADD_RIGHT_LOST",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "CLEANED_UP",
+          "payload": {}
+        }
+      ]
+    },
+    {
+      "name": "Two videos are added, one after the other",
+      "end": "nothingToAdd",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "VIDEOS_PICKED",
+          "payload": {
+            "videos": [
+              {
+                "id": "a",
+                "name": "first.mp4"
+              },
+              {
+                "id": "b",
+                "name": "second.mp4"
+              }
+            ]
+          }
+        },
+        {
+          "kind": "event",
+          "event": "CHECK_PASSED",
+          "payload": {
+            "sizes": {
+              "default": 20000000,
+              "high": 38000000
+            }
+          }
+        },
+        {
+          "kind": "event",
+          "event": "SHRUNK",
+          "payload": {
+            "file": "a.tmp"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "SAVED",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "CLEANED_UP",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "CHECK_PASSED",
+          "payload": {
+            "sizes": {
+              "default": 20000000,
+              "high": 38000000
+            }
+          }
+        },
+        {
+          "kind": "event",
+          "event": "SHRUNK",
+          "payload": {
+            "file": "b.tmp"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "SAVED",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "CLEANED_UP",
+          "payload": {}
+        }
+      ]
+    }
+  ]
+}

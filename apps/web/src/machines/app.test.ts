@@ -11,6 +11,11 @@ import { reopenRequest } from "./sharing/join-request-machine";
 
 const here = dirname(fileURLToPath(import.meta.url));
 
+/** Drawn before the app uses them (docs/adr/0005); the change that wires them in removes this. */
+const notWiredYet = ["add-video-machine.ts", "player-machine.ts"].map((name) =>
+  join(here, "video", name),
+);
+
 function machineFiles(dir: string): string[] {
   return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
     const path = join(dir, entry.name);
@@ -21,7 +26,8 @@ function machineFiles(dir: string): string[] {
 
 test("the factory returns every machine the app has, the router as its actor", () => {
   const made = justusMachine.create({ clock: VirtualClock() });
-  const created = machineFiles(here).flatMap(
+  const wiredFiles = machineFiles(here).filter((file) => !notWiredYet.includes(file));
+  const created = wiredFiles.flatMap(
     (file) => readFileSync(file, "utf8").match(/export const \w+Machine = machine\(/g) ?? [],
   );
   expect(Object.keys(made).filter((name) => name !== "actor")).toHaveLength(created.length - 1);
