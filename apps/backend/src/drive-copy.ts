@@ -1,3 +1,4 @@
+import { isTimeout } from "./adapters/drive-range";
 import type { CopyResult, Drive } from "./ports/drive-store";
 
 export interface CopyFileOptions {
@@ -6,10 +7,6 @@ export interface CopyFileOptions {
   path: string;
   /** The longest wait for a next part of the file. */
   timeoutMs: number;
-}
-
-function isTimeout(thrown: unknown): boolean {
-  return (thrown as { code?: unknown } | null)?.code === "REQUEST_TIMEOUT";
 }
 
 /** Copies one file with its metadata, a piece at a time. Anything but "copied" leaves nothing on `to`. */

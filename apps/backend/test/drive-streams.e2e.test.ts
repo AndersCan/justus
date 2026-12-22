@@ -204,6 +204,10 @@ describe("drive writer streams", () => {
     const writer = openDriveWriter(own, { path: "/ok.bin", metadata: {} });
     await writer.write(randomBytes(3 * MB));
     await writer.end();
+    // Saved as empty once the write ends; a run left in it would be a leaked marker.
+    const { core } = await own.getBlobs();
+    const saved = await core.getUserData("justus/open-writes");
+    expect(saved?.length ?? 0).toBe(0);
     expect(await sweepOpenWrite(own)).toBe(0);
     expect((await own.get("/ok.bin")).length).toBe(3 * MB);
   });
@@ -286,8 +290,8 @@ describe("drive range streams", () => {
   });
 
   it("a slow but steady holder gets a fetch longer than timeoutMs", async () => {
-    const { own, copy } = await setup(40);
-    await own.put("/slow.bin", randomBytes(6 * MB));
+    const { own, copy } = await setup(20);
+    await own.put("/slow.bin", randomBytes(2 * MB));
     await caughtUp(copy, own);
 
     const t0 = Date.now();

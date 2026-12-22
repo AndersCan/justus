@@ -23,7 +23,7 @@ function within<T>(work: Promise<T>, ms: number): Promise<T | typeof TIMED_OUT> 
   return Promise.race([work, late]).finally(() => clearTimeout(timer));
 }
 
-function isTimeout(err: unknown): boolean {
+export function isTimeout(err: unknown): boolean {
   return (err as { code?: unknown } | null)?.code === "REQUEST_TIMEOUT";
 }
 
