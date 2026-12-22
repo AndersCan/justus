@@ -50,7 +50,7 @@ final class VideoShrinkJob {
   private var reader: AVAssetReader?
   private var problem: VideoFailure?
 
-  /// `folder` holds the output, the poster and the writer's own temporary files.
+  /// `folder` holds the output and the poster, and temporary files while the job runs.
   init(source: URL, folder: URL, request: Request, onPercent: @escaping (Int) -> Void) {
     self.source = source
     self.folder = folder
@@ -77,9 +77,13 @@ final class VideoShrinkJob {
     let started = Date()
     let file = folder.appendingPathComponent("output.mp4")
     let poster = folder.appendingPathComponent("poster.jpg")
+    // A stopped writer leaves its own temporary file behind, so it gets a folder to empty.
+    let scratch = folder.appendingPathComponent("scratch", isDirectory: true)
+    defer { try? FileManager.default.removeItem(at: scratch) }
     do {
       try? FileManager.default.removeItem(at: file)
-      try await write(to: file)
+      try FileManager.default.createDirectory(at: scratch, withIntermediateDirectories: true)
+      try await write(to: file, scratch: scratch)
       try checkStopped()
       try await VideoPoster.write(from: file, to: poster)
       try checkStopped()
@@ -115,7 +119,7 @@ final class VideoShrinkJob {
 
   // MARK: - Setting up
 
-  private func write(to file: URL) async throws {
+  private func write(to file: URL, scratch: URL) async throws {
     let asset = AVURLAsset(
       url: source, options: [AVURLAssetPreferPreciseDurationAndTimingKey: true])
     let reader: AVAssetReader
@@ -138,7 +142,7 @@ final class VideoShrinkJob {
 
     let writer = try AVAssetWriter(url: file, fileType: .mp4)
     writer.shouldOptimizeForNetworkUse = true
-    writer.directoryForTemporaryFiles = folder
+    writer.directoryForTemporaryFiles = scratch
     let plan = request.mode == .remux
       ? try await remuxPlan(video: video, sound: sound)
       : try await encodePlan(video: video, sound: sound, duration: duration, writer: writer)

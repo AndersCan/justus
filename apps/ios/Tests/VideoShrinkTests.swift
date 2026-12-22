@@ -184,12 +184,41 @@ final class VideoShrinkTests: XCTestCase {
 
     let slow = try await VideoClips.make(ClipSpec(fps: 24, seconds: 2), in: dir)
     let slowOut = try await shrink(slow, VideoShrinkTests.defaultRequest)
+    try await measureTiming("24 fps source", slow)
+    try await measureTiming("24 fps shrunk", slowOut.file)
     let slowTimes = try await VideoReading.frameTimes(slowOut.file)
     let slowSource = try await VideoReading.frameTimes(slow)
     XCTAssertEqual(slowTimes.count, slowSource.count)
     for (a, b) in zip(slowTimes, slowSource) {
       XCTAssertLessThanOrEqual(abs(a - b), 0.002)
     }
+  }
+
+  private func measureTiming(_ name: String, _ file: URL) async throws {
+    let asset = AVURLAsset(url: file)
+    let tracks = try await asset.loadTracks(withMediaType: .video)
+    let track = try XCTUnwrap(tracks.first)
+    let segments = try await track.load(.segments).map { segment -> String in
+      let map = segment.timeMapping
+      return "\(map.source.start.seconds)+\(map.source.duration.seconds)>\(map.target.start.seconds)"
+    }
+    let raw = try await VideoReading.frameTimes(file)
+    let reader = try AVAssetReader(asset: asset)
+    let decoded = AVAssetReaderTrackOutput(
+      track: track,
+      outputSettings: [
+        kCVPixelBufferPixelFormatTypeKey as String:
+          kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange
+      ])
+    reader.add(decoded)
+    XCTAssertTrue(reader.startReading())
+    var shown: [Double] = []
+    while let sample = decoded.copyNextSampleBuffer() {
+      shown.append(CMSampleBufferGetPresentationTimeStamp(sample).seconds)
+    }
+    print("MEASURE timing \(name): segments \(segments)")
+    print("MEASURE timing \(name): raw \(raw.count) \(raw.prefix(3)) \(raw.suffix(2))")
+    print("MEASURE timing \(name): decoded \(shown.count) \(shown.prefix(3)) \(shown.suffix(2))")
   }
 
   func testHlgSourceComesOutSdrH264() async throws {

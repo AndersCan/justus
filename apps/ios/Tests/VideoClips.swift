@@ -134,36 +134,13 @@ enum VideoClips {
     return url
   }
 
-  /// Passthrough copy of the clip with `change` applied to the composition (edit list).
-  static func edited(_ clip: URL, in dir: URL, _ change: (AVMutableComposition) -> Void) async throws -> URL {
-    let asset = AVURLAsset(url: clip)
-    let comp = AVMutableComposition()
-    for kind in [AVMediaType.video, AVMediaType.audio] {
-      for src in try await asset.loadTracks(withMediaType: kind) {
-        guard let dst = comp.addMutableTrack(withMediaType: kind, preferredTrackID: kCMPersistentTrackID_Invalid) else {
-          continue
-        }
-        let range = try await src.load(.timeRange)
-        try dst.insertTimeRange(range, of: src, at: .zero)
-        if kind == .video {
-          dst.preferredTransform = try await src.load(.preferredTransform)
-        }
-      }
-    }
-    change(comp)
-
+  /// Only the movie header is rewritten: the samples all stay and the edit list hides or slows them.
+  static func edited(_ clip: URL, in dir: URL, _ change: (AVMutableMovie) -> Void) async throws -> URL {
     let out = dir.appendingPathComponent("edited-\(UUID().uuidString).mov")
-    guard let session = AVAssetExportSession(asset: comp, presetName: AVAssetExportPresetPassthrough) else {
-      throw fail("no export session")
-    }
-    session.outputURL = out
-    session.outputFileType = .mov
-    await withCheckedContinuation { (k: CheckedContinuation<Void, Never>) in
-      session.exportAsynchronously { k.resume() }
-    }
-    guard session.status == .completed else {
-      throw session.error ?? fail("export status \(session.status.rawValue)")
-    }
+    try FileManager.default.copyItem(at: clip, to: out)
+    let movie = try AVMutableMovie(url: out, options: nil, error: ())
+    change(movie)
+    try movie.writeHeader(to: out, fileType: .mov, options: .addMovieHeaderToDestination)
     return out
   }
 
