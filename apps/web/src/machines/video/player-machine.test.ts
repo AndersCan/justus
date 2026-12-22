@@ -19,6 +19,18 @@ function stateOf(player: ReturnType<typeof make>) {
   return player.snapshot().path[0];
 }
 
+function positionOf(player: ReturnType<typeof make>) {
+  return player.snapshot().context.position;
+}
+
+/** A player that is playing, given these facts. */
+function playingFrom(facts: PlayerFacts) {
+  const player = make(facts);
+  player.send(ev.playPressed.create());
+  player.send(ev.started.create());
+  return player;
+}
+
 describe("video player machine", () => {
   test("starts in the poster and never plays by itself", () => {
     const player = make({ held: true, holderConnected: true });
@@ -132,17 +144,88 @@ describe("video player machine", () => {
     expect(flags).toEqual([true, false]);
   });
 
-  test("losing the only holder while fetchingVideo or playing goes to holderDropped", () => {
-    const fetchingVideo = make({ holderConnected: true });
-    fetchingVideo.send(ev.playPressed.create());
-    fetchingVideo.send(ev.holdersChanged.create({ connected: false }));
-    expect(stateOf(fetchingVideo)).toBe("holderDropped");
+  test("losing the only holder while fetchingVideo goes to holderDropped", () => {
+    const player = make({ holderConnected: true });
+    player.send(ev.playPressed.create());
+    player.send(ev.holdersChanged.create({ connected: false }));
+    expect(stateOf(player)).toBe("holderDropped");
+  });
 
-    const playing = make({ holderConnected: true });
-    playing.send(ev.playPressed.create());
-    playing.send(ev.started.create());
-    playing.send(ev.holdersChanged.create({ connected: false }));
-    expect(stateOf(playing)).toBe("holderDropped");
+  test("losing the only holder while playing plays on until the fetched part ends", () => {
+    const player = playingFrom({ holderConnected: true });
+    player.send(ev.holdersChanged.create({ connected: false }));
+    const afterDrop = stateOf(player);
+    player.send(ev.positionChanged.create({ seconds: 20 }));
+    player.send(ev.stalled.create());
+    expect({ afterDrop, state: stateOf(player), position: positionOf(player) }).toEqual({
+      afterDrop: "playing",
+      state: "holderDropped",
+      position: 20,
+    });
+  });
+
+  test("a stall with a holder connected fetches, then plays on", () => {
+    const player = playingFrom({ holderConnected: true });
+    player.send(ev.stalled.create());
+    const stalledState = stateOf(player);
+    player.send(ev.started.create());
+    expect([stalledState, stateOf(player)]).toEqual(["fetchingVideo", "playing"]);
+  });
+
+  test("the holder dropping during a jump keeps the position jumped to", () => {
+    const player = playingFrom({ holderConnected: true });
+    player.send(ev.stalled.create());
+    player.send(ev.positionChanged.create({ seconds: 300 }));
+    player.send(ev.holdersChanged.create({ connected: false }));
+    player.send(ev.holdersChanged.create({ connected: true }));
+    expect({ state: stateOf(player), position: positionOf(player) }).toEqual({
+      state: "fetchingVideo",
+      position: 300,
+    });
+  });
+
+  test("a jump while paused or waiting is kept, and waiting plays a fetched part", () => {
+    const player = playingFrom({ holderConnected: true });
+    player.send(ev.pausePressed.create());
+    player.send(ev.positionChanged.create({ seconds: 60 }));
+    const paused = positionOf(player);
+    player.send(ev.holdersChanged.create({ connected: false }));
+    player.send(ev.playPressed.create());
+    player.send(ev.positionChanged.create({ seconds: 10 }));
+    player.send(ev.started.create());
+    expect({ paused, state: stateOf(player), position: positionOf(player) }).toEqual({
+      paused: 60,
+      state: "playing",
+      position: 10,
+    });
+  });
+
+  test("a failed fetch waits although a holder seems connected, and play tries again", () => {
+    const player = make({ holderConnected: true });
+    player.send(ev.playPressed.create());
+    player.send(ev.fetchFailed.create());
+    const failed = stateOf(player);
+    player.send(ev.playPressed.create());
+    expect([failed, stateOf(player)]).toEqual(["holderDropped", "fetchingVideo"]);
+  });
+
+  test("play in holderDropped without a holder keeps waiting", () => {
+    const player = make({ holderConnected: true });
+    player.send(ev.playPressed.create());
+    player.send(ev.holdersChanged.create({ connected: false }));
+    player.send(ev.playPressed.create());
+    expect(stateOf(player)).toBe("holderDropped");
+  });
+
+  test("a pause reported just before the end still ends at the poster", () => {
+    const player = playingFrom({ held: true });
+    player.send(ev.positionChanged.create({ seconds: 99 }));
+    player.send(ev.pausePressed.create());
+    player.send(ev.ended.create());
+    expect({ state: stateOf(player), position: positionOf(player) }).toEqual({
+      state: "poster",
+      position: 0,
+    });
   });
 
   test("a holder connecting in holderDropped resumes fetchingVideo at the same position", () => {
@@ -151,6 +234,7 @@ describe("video player machine", () => {
     player.send(ev.started.create());
     player.send(ev.positionChanged.create({ seconds: 12 }));
     player.send(ev.holdersChanged.create({ connected: false }));
+    player.send(ev.stalled.create());
     player.send(ev.holdersChanged.create({ connected: true }));
     expect({ state: stateOf(player), position: player.snapshot().context.position }).toEqual({
       state: "fetchingVideo",

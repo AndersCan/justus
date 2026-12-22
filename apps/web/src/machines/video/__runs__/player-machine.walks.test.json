@@ -1,6 +1,39 @@
 {
   "videoPlayer": [
     {
+      "name": "A part could not be fetched, and play is pressed again",
+      "end": "playing",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "HOLDERS_CHANGED",
+          "payload": {
+            "connected": true
+          }
+        },
+        {
+          "kind": "event",
+          "event": "PLAY_PRESSED",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "FETCH_FAILED",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "PLAY_PRESSED",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "PLAYBACK_BEGAN",
+          "payload": {}
+        }
+      ]
+    },
+    {
       "name": "A video plays to the end",
       "end": "poster",
       "steps": [
@@ -23,7 +56,7 @@
         },
         {
           "kind": "event",
-          "event": "playbackBegan",
+          "event": "PLAYBACK_BEGAN",
           "payload": {}
         },
         {
@@ -81,7 +114,7 @@
         },
         {
           "kind": "event",
-          "event": "playbackBegan",
+          "event": "PLAYBACK_BEGAN",
           "payload": {}
         },
         {
@@ -92,6 +125,60 @@
         {
           "kind": "event",
           "event": "PLAY_PRESSED",
+          "payload": {}
+        }
+      ]
+    },
+    {
+      "name": "The phone with the video drops off while jumping ahead",
+      "end": "playing",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "HOLDERS_CHANGED",
+          "payload": {
+            "connected": true
+          }
+        },
+        {
+          "kind": "event",
+          "event": "PLAY_PRESSED",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "PLAYBACK_BEGAN",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "STALLED",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "POSITION_CHANGED",
+          "payload": {
+            "seconds": 300
+          }
+        },
+        {
+          "kind": "event",
+          "event": "HOLDERS_CHANGED",
+          "payload": {
+            "connected": false
+          }
+        },
+        {
+          "kind": "event",
+          "event": "HOLDERS_CHANGED",
+          "payload": {
+            "connected": true
+          }
+        },
+        {
+          "kind": "event",
+          "event": "PLAYBACK_BEGAN",
           "payload": {}
         }
       ]
@@ -114,7 +201,7 @@
         },
         {
           "kind": "event",
-          "event": "playbackBegan",
+          "event": "PLAYBACK_BEGAN",
           "payload": {}
         },
         {
@@ -133,6 +220,11 @@
         },
         {
           "kind": "event",
+          "event": "STALLED",
+          "payload": {}
+        },
+        {
+          "kind": "event",
           "event": "HOLDERS_CHANGED",
           "payload": {
             "connected": true
@@ -140,7 +232,7 @@
         },
         {
           "kind": "event",
-          "event": "playbackBegan",
+          "event": "PLAYBACK_BEGAN",
           "payload": {}
         }
       ]
@@ -163,24 +255,12 @@
         },
         {
           "kind": "event",
-          "event": "playbackBegan",
+          "event": "PLAYBACK_BEGAN",
           "payload": {}
-        },
-        {
-          "kind": "event",
-          "event": "HOLDERS_CHANGED",
-          "payload": {
-            "connected": false
-          }
         },
         {
           "kind": "event",
           "event": "WHOLE_VIDEO_ARRIVED",
-          "payload": {}
-        },
-        {
-          "kind": "event",
-          "event": "playbackBegan",
           "payload": {}
         },
         {

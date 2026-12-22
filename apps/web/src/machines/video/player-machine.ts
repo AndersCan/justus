@@ -26,11 +26,15 @@ export type VideoPlayerInput = {
 
 /** The person pressed play. */
 const playPressed = event("PLAY_PRESSED")();
-/** The video started to play after fetchingVideo. */
-const started = event("playbackBegan")();
+/** The picture and sound started to run. */
+const started = event("PLAYBACK_BEGAN")();
+/** Playback ran out of fetched video, or jumped to a part that is not fetched yet. */
+const stalled = event("STALLED")();
+/** A part of the video could not be fetched, also when a phone that has it seemed connected. */
+const fetchFailed = event("FETCH_FAILED")();
 /** The person pressed pause. */
 const pausePressed = event("PAUSE_PRESSED")();
-/** The play position moved to a new number of seconds. */
+/** The play position moved to a new number of seconds, by playing or by a jump. Never sent for the reset to 0 when the video is loaded again. */
 const positionChanged = event("POSITION_CHANGED")<{ seconds: number }>();
 /** The video reached its end. */
 const ended = event("ENDED")();
@@ -51,14 +55,13 @@ const fetchingVideo = state("fetchingVideo")();
 const playing = state("playing")();
 /** The video is paused at its position. */
 const paused = state("paused")();
-/** The phone that has the video dropped; play waits for one to connect. */
+/** The video cannot be fetched now, mostly because the phone that has it dropped; play waits for one to connect. */
 const holderDropped = state("holderDropped")();
 /** Nobody has this video, so there is nothing to wait for; no spinner is shown. */
 const nobodyHasIt = state("nobodyHasIt")();
 /** The video cannot play here; the reason says whether the app must be updated or the phone cannot decode it. */
 const cannotPlay = state("cannotPlay")();
 
-/** One open video in the viewer, drawn before any screen: no fetching, no DOM. */
 /** The starting values: nothing played yet, and a codec this phone cannot read is the update-the-app case. */
 function startingContext(input: VideoPlayerInput): VideoPlayerContext {
   return {
@@ -69,6 +72,7 @@ function startingContext(input: VideoPlayerInput): VideoPlayerContext {
   };
 }
 
+/** One open video in the viewer, drawn before any screen: no fetching, no DOM. */
 export const videoPlayerMachine = machine("videoPlayer", {
   create: (given: { held?: boolean; holderConnected?: boolean; codecKnown?: boolean }) => {
     const input: VideoPlayerInput = {
@@ -81,6 +85,8 @@ export const videoPlayerMachine = machine("videoPlayer", {
       inputs: [
         playPressed,
         started,
+        stalled,
+        fetchFailed,
         pausePressed,
         positionChanged,
         ended,
@@ -105,14 +111,14 @@ export const videoPlayerMachine = machine("videoPlayer", {
           cannotPlay,
         ]) {
           m.state(at)
-            /** The phones that hold the video changed: the connected flag is kept in every state, and the state may follow it. */
+            /** The phones that hold the video changed: the connected flag is kept in every state, and the state may follow it. A playing video goes on with what it has fetched. */
             .on(holdersChanged, {
               to: [fetchingVideo, holderDropped, poster],
               handler: (e, options) => {
                 const c = options.context.get();
                 options.context.set({ ...c, holderConnected: e.payload.connected });
                 const reachable = c.held || e.payload.connected;
-                if (at === fetchingVideo || at === playing) {
+                if (at === fetchingVideo) {
                   return reachable ? {} : { state: holderDropped };
                 }
                 if (at === holderDropped) {
@@ -124,7 +130,7 @@ export const videoPlayerMachine = machine("videoPlayer", {
                 return {};
               },
             })
-            /** The whole video arrived: this phone holds it from now on. A holderDropped viewer starts fetchingVideo; nobody-has-it becomes the poster. */
+            /** The whole video arrived: this phone holds it from now on. A waiting viewer fetches it from this phone; nobody-has-it becomes the poster. */
             .on(wholeVideoArrived, {
               to: [fetchingVideo, poster],
               handler: (_e, options) => {
@@ -132,6 +138,44 @@ export const videoPlayerMachine = machine("videoPlayer", {
                 if (at === holderDropped) return { state: fetchingVideo };
                 if (at === nobodyHasIt) return { state: poster };
                 return {};
+              },
+            });
+        }
+        for (const at of [fetchingVideo, playing, paused, holderDropped]) {
+          m.state(at)
+            /** The play position moved, by playing or by a jump: play goes on from there after a pause or a wait. */
+            .on(positionChanged, {
+              to: [],
+              handler: (e, options) => {
+                options.context.set({ ...options.context.get(), position: e.payload.seconds });
+                return {};
+              },
+            })
+            /** The phone could not decode the video. */
+            .on(decodeFailed, {
+              to: [cannotPlay],
+              handler: (_e, options) => {
+                options.context.set({ ...options.context.get(), reason: "cannotDecode" });
+                return { state: cannotPlay };
+              },
+            });
+        }
+        for (const at of [fetchingVideo, playing]) {
+          m.state(at)
+            /** A part could not be fetched: play waits. */
+            .on(fetchFailed, {
+              to: [holderDropped],
+              handler: () => ({ state: holderDropped }),
+            });
+        }
+        for (const at of [playing, paused]) {
+          m.state(at)
+            /** The video reached its end: back to the poster at the start. A player reports a pause just before its end, so this also counts while paused. */
+            .on(ended, {
+              to: [poster],
+              handler: (_e, options) => {
+                options.context.set({ ...options.context.get(), position: 0 });
+                return { state: poster };
               },
             });
         }
@@ -152,31 +196,23 @@ export const videoPlayerMachine = machine("videoPlayer", {
             to: [playing],
             handler: () => ({ state: playing }),
           })
-          /** Pause pressed while fetchingVideo: the video is paused at its position. */
+          /** Pause pressed while the video is fetched: the video is paused at its position. */
           .on(pausePressed, {
             to: [paused],
             handler: () => ({ state: paused }),
           })
-          /** The viewer was hidden while fetchingVideo: it pauses. */
+          /** The viewer was hidden while the video is fetched: it pauses. */
           .on(playerHidden, {
             to: [paused],
             handler: () => ({ state: paused }),
-          })
-          /** The phone could not decode the video while fetchingVideo. */
-          .on(decodeFailed, {
-            to: [cannotPlay],
-            handler: (_e, options) => {
-              options.context.set({ ...options.context.get(), reason: "cannotDecode" });
-              return { state: cannotPlay };
-            },
           });
         m.state(playing)
-          /** The play position moved: it is kept for a later pause or resume. */
-          .on(positionChanged, {
-            to: [],
-            handler: (e, options) => {
-              options.context.set({ ...options.context.get(), position: e.payload.seconds });
-              return {};
+          /** Nothing is left to play: the next part is fetched, or play waits when no phone with it is connected. */
+          .on(stalled, {
+            to: [fetchingVideo, holderDropped],
+            handler: (_e, options) => {
+              const c = options.context.get();
+              return { state: c.held || c.holderConnected ? fetchingVideo : holderDropped };
             },
           })
           /** Pause pressed: the video is paused at its position. */
@@ -184,26 +220,10 @@ export const videoPlayerMachine = machine("videoPlayer", {
             to: [paused],
             handler: () => ({ state: paused }),
           })
-          /** The video reached its end: back to the poster at the start. */
-          .on(ended, {
-            to: [poster],
-            handler: (_e, options) => {
-              options.context.set({ ...options.context.get(), position: 0 });
-              return { state: poster };
-            },
-          })
           /** The viewer was hidden while playing: it pauses. */
           .on(playerHidden, {
             to: [paused],
             handler: () => ({ state: paused }),
-          })
-          /** The phone could not decode the video while playing. */
-          .on(decodeFailed, {
-            to: [cannotPlay],
-            handler: (_e, options) => {
-              options.context.set({ ...options.context.get(), reason: "cannotDecode" });
-              return { state: cannotPlay };
-            },
           });
         m.state(paused)
           /** Play pressed again: with a source it loads at the kept position; without one it waits. */
@@ -217,12 +237,25 @@ export const videoPlayerMachine = machine("videoPlayer", {
             },
           });
         m.state(holderDropped)
-          /** Pause pressed while holderDropped: the video is paused at its position. */
+          /** Play pressed: the fetch is tried again when a phone with the video seems connected. */
+          .on(playPressed, {
+            to: [fetchingVideo],
+            handler: (_e, options) => {
+              const c = options.context.get();
+              return c.held || c.holderConnected ? { state: fetchingVideo } : {};
+            },
+          })
+          /** A jump back to a part that was already fetched plays without a holder. */
+          .on(started, {
+            to: [playing],
+            handler: () => ({ state: playing }),
+          })
+          /** Pause pressed while it waits: the video is paused at its position. */
           .on(pausePressed, {
             to: [paused],
             handler: () => ({ state: paused }),
           })
-          /** The viewer was hidden while holderDropped: it pauses. */
+          /** The viewer was hidden while it waits: it pauses. */
           .on(playerHidden, {
             to: [paused],
             handler: () => ({ state: paused }),
@@ -236,6 +269,8 @@ export const videoPlayerMachine = machine("videoPlayer", {
 export const videoPlayerEvents = {
   playPressed,
   started,
+  stalled,
+  fetchFailed,
   pausePressed,
   positionChanged,
   ended,
