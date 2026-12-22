@@ -87,37 +87,53 @@ interface UploadAnswer {
   code?: string;
 }
 
-/** A cancel ends the upload and names the add to the backend, which removes a video that had just landed. */
+/**
+ * Without an answer the video may be in the album all the same, so before this ends the backend is
+ * told to stop the add, or to remove what had just landed.
+ */
 async function upload(options: BrowserHostOptions, request: SaveRequest): Promise<LandedSave> {
   const { file, signal } = request;
   const poster = await options.openFile(file.posterPath);
   const video = await options.openFile(file.path);
-  const hangUp = new AbortController();
-  const jobId = options.createId();
-  function onAbort() {
-    void options.cancelAddVideo(jobId);
-    hangUp.abort();
-  }
-  signal.addEventListener("abort", onAbort);
   if (signal.aborted) {
     return { reason: "cancelled" };
   }
+  const jobId = options.createId();
   const query = describe(request, { jobId, posterBytes: poster.size });
+  // Both files are on disk, so the browser sends them piece by piece.
+  const body = new Blob([poster, video]);
+  const answer = await send(options, { query, body, signal }).catch(() => "none" as const);
+  if (answer === "none") {
+    await options.cancelAddVideo(jobId);
+    return { reason: signal.aborted ? "cancelled" : "writeFailed" };
+  }
+  return answer.id === undefined ? { reason: saveReason(answer.code) } : { id: answer.id };
+}
+
+interface SendRequest {
+  query: URLSearchParams;
+  body: Blob;
+  signal: AbortSignal;
+}
+
+/** A cancel hangs up until the backend has answered; from then on the answer is read to its end. */
+async function send(options: BrowserHostOptions, request: SendRequest): Promise<UploadAnswer> {
+  const { query, body, signal } = request;
+  const hangUp = new AbortController();
+  function onAbort() {
+    hangUp.abort();
+  }
+  signal.addEventListener("abort", onAbort);
   const baseUrl = options.baseUrl();
   const response = await options
     .fetch(`${baseUrl}/photos/video?${query}`, {
       method: "POST",
       headers: { "Content-Type": "application/octet-stream" },
-      // Both files are on disk, so the browser sends them piece by piece.
-      body: new Blob([poster, video]),
+      body,
       signal: hangUp.signal,
     })
     .finally(() => signal.removeEventListener("abort", onAbort));
-  const answer: UploadAnswer = await response.json();
-  if (response.ok && answer.id !== undefined) {
-    return { id: answer.id };
-  }
-  return { reason: saveReason(answer.code) };
+  return response.json();
 }
 
 interface BodyOptions {

@@ -37,6 +37,13 @@ function browserHost(answer: typeof fetch, options: Partial<BrowserHostOptions> 
   });
 }
 
+/** Never answered; it ends when the page hangs up. */
+function endlessUpload(_url: unknown, init?: RequestInit): Promise<Response> {
+  return new Promise((_resolve, reject) => {
+    init?.signal?.addEventListener("abort", () => reject(new Error("hung up")));
+  });
+}
+
 describe("browser", () => {
   test("the page can read a picked file until it is released", async () => {
     const host = browserHost(fetch);
@@ -84,26 +91,31 @@ describe("browser", () => {
   test("a cancel names the upload to the backend, which may hold the video already", async () => {
     const cancelled: string[] = [];
     const page = new AbortController();
-    const host = browserHost(() => new Promise(() => {}), {
+    const host = browserHost(endlessUpload, {
       cancelAddVideo(jobId) {
         cancelled.push(jobId);
         return Promise.resolve();
       },
     });
-    void host.save(saveRequest(page.signal));
+    const save = host.save(saveRequest(page.signal));
     await settle();
     page.abort();
-    expect(cancelled).toEqual(["job"]);
+    expect([await save, cancelled]).toEqual([{ reason: "cancelled" }, ["job"]]);
+  });
+
+  test("an upload whose answer never came is cancelled before it is called failed", async () => {
+    const steps: string[] = [];
+    const host = browserHost(() => Promise.reject(new Error("connection lost")), {
+      cancelAddVideo: (jobId) => Promise.resolve().then(() => steps.push(`cancelled ${jobId}`)),
+    });
+    const { signal } = new AbortController();
+    const landed = await host.save(saveRequest(signal));
+    expect([steps, landed]).toEqual([["cancelled job"], { reason: "writeFailed" }]);
   });
 
   test("a cancel hangs up before the answer; after it, the id is still read", async () => {
     const early = new AbortController();
-    const hangsUp = browserHost(
-      (_url, init) =>
-        new Promise((_resolve, reject) => {
-          init?.signal?.addEventListener("abort", () => reject(new Error("hung up")));
-        }),
-    );
+    const hangsUp = browserHost(endlessUpload);
     const cancelled = hangsUp.save(saveRequest(early.signal));
     await settle();
     early.abort();
