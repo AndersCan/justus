@@ -2307,6 +2307,36 @@
         "updateNeeded": false,
         "peersBehind": []
       }
+    ],
+    "photos.addVideo": [
+      {
+        "id": "mxz3q9fo-a6332853",
+        "url": "http://localhost:0/photos/mxz3q9fc-ffa71121/MDlkYmQ0ODQyZGYyMDk5YjFmYmZiNjczNmQ3YWU5M2RjYmI4NDZmYWEwM2ZlNTlhM2NkOGVmNTZmYjdhOTQzYzpteHozcTlmby1hNjMzMjg1MzoubXA0",
+        "thumbUrl": "http://localhost:0/photos/mxz3q9fc-ffa71121/MDlkYmQ0ODQyZGYyMDk5YjFmYmZiNjczNmQ3YWU5M2RjYmI4NDZmYWEwM2ZlNTlhM2NkOGVmNTZmYjdhOTQzYzpteHozcTlmby1hNjMzMjg1Mzp0aHVtYi5qcGc",
+        "addedAt": 1700000000000,
+        "name": "Beach.mov",
+        "mime": "video/mp4",
+        "sha256": "1414141414141414141414141414141414141414141414141414141414141414",
+        "video": {
+          "codec": "h264",
+          "durationMs": 2500,
+          "width": 160,
+          "height": 90,
+          "quality": "default"
+        },
+        "size": 16666,
+        "member": {
+          "key": "1515151515151515151515151515151515151515151515151515151515151515",
+          "name": "Watcher"
+        },
+        "folderId": "mxz3q9fc-ffa71121",
+        "mine": true
+      }
+    ],
+    "photos.cancelAddVideo": [
+      {
+        "cancelled": true
+      }
     ]
   },
   "pushes": [

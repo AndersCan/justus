@@ -6,7 +6,8 @@
  * `JUSTUS_UPDATE_FIXTURES=1 vp test run apps/backend/test/contract.e2e.test.ts`.
  */
 import { afterEach, describe, expect, it } from "vite-plus/test";
-import { readFileSync, writeFileSync } from "node:fs";
+import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
   checkPhotoChanged,
@@ -17,6 +18,9 @@ import { createPhotosPlugin } from "../src/photos-plugin.ts";
 import type { PhotoStore } from "../src/photo-store.ts";
 import { eventually, realNet } from "./real-peers.ts";
 
+const CLIP = fileURLToPath(
+  new URL("../../../packages/core/fixtures/video/clean.mp4", import.meta.url),
+);
 const FIXTURE = fileURLToPath(
   new URL("../../../packages/core/fixtures/backend-payloads.json", import.meta.url),
 );
@@ -63,7 +67,7 @@ describe("backend -> web contract, from real backend output", () => {
     const admin = await net.peer("Phone");
     const joiner = await net.peer("Desktop");
     const asker = await net.peer("Tablet");
-    const watcher = await net.peer("Watcher");
+    const watcher = await net.peer("Watcher", undefined, { videoSwitch: "on" });
 
     const captured: Captured = {};
     const plugin = (store: PhotoStore) => {
@@ -331,6 +335,24 @@ describe("backend -> web contract, from real backend output", () => {
     // The share-key join is the old protocol: a phone that taps it still gets a
     // result the web reads, even though the album key only comes from the ask.
     await w("photos.join", { key: folder.shareKey, name: "From invite" });
+
+    const [, own] = await watcher.store.createFolder("Videos");
+    const cache = join(watcher.storageDir, "cache");
+    mkdirSync(cache, { recursive: true });
+    copyFileSync(CLIP, join(cache, "clip.mp4"));
+    writeFileSync(join(cache, "clip.jpg"), Buffer.from("ffd8ffe0", "hex"));
+    await w("photos.addVideo", {
+      path: join(cache, "clip.mp4"),
+      poster: join(cache, "clip.jpg"),
+      folderId: own?.folder.id,
+      jobId: "clip",
+      quality: "default",
+      name: "Beach.mov",
+      sha256: "ab".repeat(32),
+      size: 9_000_000,
+    });
+    await w("photos.cancelAddVideo", { jobId: "clip" });
+
     // Every result the web reads was exercised, except the legacy direct enroll.
     const untested = Object.keys(photoResultSchemas).filter((n) => !captured[n]);
     expect(untested).toEqual(["photos.enroll"]);
