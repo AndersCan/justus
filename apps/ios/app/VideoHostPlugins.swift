@@ -1,0 +1,301 @@
+import BareHost
+import Foundation
+import PhotosUI
+import UIKit
+import UniformTypeIdentifiers
+
+/// The video calls of the `justus.media` plugin: pick, shrink, cancel, release.
+/// The host probes and obeys; which size and rate to use is decided by the web layer.
+///
+/// The bridge has no push from the host, so progress goes to the page as a
+/// `justus:videoProgress` event with `{id, percent}`.
+@MainActor
+final class VideoHost {
+  private struct Running {
+    let id: String
+    let job: VideoShrinkJob
+    /// Called once the job has ended and its files are settled.
+    var waiting: [() -> Void] = []
+  }
+
+  private let store: VideoStore
+  private let emit: (String) -> Void
+  private var running: Running?
+  private var picker: VideoPicker?
+
+  /// `emit` runs a script in the page.
+  init(store: VideoStore, emit: @escaping (String) -> Void) {
+    self.store = store
+    self.emit = emit
+    NotificationCenter.default.addObserver(
+      forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: .main
+    ) { [weak self] _ in
+      MainActor.assumeIsolated { self?.running?.job.noteBackground() }
+    }
+  }
+
+  func pick(limit: Int, respond: @escaping (HostPluginRegistry.HostInvokeOutcome) -> Void) {
+    guard picker == nil, let top = MediaHostPlugins.topViewController() else {
+      respond(.fail(code: ErrorCodes.hostError, message: "Cannot show the picker now"))
+      return
+    }
+    // No photo library is named, so the system asks for no permission.
+    var config = PHPickerConfiguration()
+    config.filter = .videos
+    config.selectionLimit = limit
+    config.selection = .ordered
+    // The file as it is: otherwise the system may convert it first.
+    config.preferredAssetRepresentationMode = .current
+    let controller = PHPickerViewController(configuration: config)
+    let picker = VideoPicker { [weak self] results in
+      guard let self else { return }
+      self.picker = nil
+      Task {
+        let time = BackgroundTime(named: "stage videos") {}
+        var items: [[String: Any]] = []
+        // One at a time: each may be several GB and is checked against the space left.
+        for result in results { items.append(await self.stage(result.itemProvider)) }
+        time.end()
+        respond(.ok(["items": items]))
+      }
+    }
+    controller.delegate = picker
+    controller.presentationController?.delegate = picker
+    self.picker = picker
+    top.present(controller, animated: true)
+  }
+
+  private func stage(_ provider: NSItemProvider) async -> [String: Any] {
+    let id = UUID().uuidString
+    var item: [String: Any] = ["id": id, "name": provider.suggestedName ?? ""]
+    do {
+      let file = try await load(provider, id: id)
+      let facts = try await VideoProbe.facts(of: file)
+      item.merge(Self.json(facts)) { _, new in new }
+    } catch {
+      let failure = VideoFailure.from(error, fallback: .unreadable)
+      BareHostLogger.log("Video pick: \(failure.code.rawValue) \(failure.detail)")
+      store.release(id)
+      item["error"] = failure.code.rawValue
+    }
+    return item
+  }
+
+  private func load(_ provider: NSItemProvider, id: String) async throws -> URL {
+    var watch: NSKeyValueObservation?
+    defer { watch?.invalidate() }
+    let steps = ProgressRelay { [weak self] percent in self?.report(id, percent) }
+    let store = self.store
+    return try await withCheckedThrowingContinuation { done in
+      let progress = provider.loadFileRepresentation(
+        forTypeIdentifier: UTType.movie.identifier
+      ) { url, error in
+        // The system deletes the file when this returns, so it is taken here.
+        guard let url else {
+          done.resume(throwing: VideoFailure.from(error, fallback: .unreadable))
+          return
+        }
+        done.resume(with: Result { try store.stage(url, id: id) })
+      }
+      watch = progress.observe(\.fractionCompleted) { progress, _ in
+        steps.send(progress.fractionCompleted)
+      }
+    }
+  }
+
+  private static func json(_ facts: VideoFacts) -> [String: Any] {
+    var out: [String: Any] = [
+      "bytes": facts.bytes, "sha256": facts.sha256, "durationMs": facts.durationMs,
+      "width": facts.width, "height": facts.height, "rotation": facts.rotation,
+      "codec": facts.codec, "bitrate": facts.bitrate, "hdr": facts.hdr,
+      "hasTrimEdit": facts.hasTrimEdit,
+      "canEncode": [
+        "short720": VideoProbe.canEncode.short720, "short1080": VideoProbe.canEncode.short1080,
+      ],
+    ]
+    if facts.fps > 0 { out["fps"] = facts.fps }
+    if let value = facts.takenAt { out["takenAt"] = value }
+    if let value = facts.audioCodec { out["audioCodec"] = value }
+    if let value = facts.audioChannels { out["audioChannels"] = value }
+    if let value = facts.keyframeGapMs { out["keyframeGapMs"] = value }
+    return out
+  }
+
+  func shrink(
+    id: String, request: VideoShrinkJob.Request,
+    respond: @escaping (HostPluginRegistry.HostInvokeOutcome) -> Void
+  ) {
+    func refuse(_ code: VideoFailure.Code) { respond(.ok(["error": code.rawValue])) }
+    guard running == nil else { return refuse(.busy) }
+    guard let folder = store.folder(for: id), let source = store.source(for: id) else {
+      return refuse(.unreadable)
+    }
+    store.removeOutput(id)
+    let job = VideoShrinkJob(source: source, folder: folder, request: request) {
+      [weak self] percent in
+      DispatchQueue.main.async { self?.report(id, percent) }
+    }
+    running = Running(id: id, job: job)
+    // Short jobs finish after the app is left; one that runs out of time stops here.
+    let time = BackgroundTime(named: "shrink video") { job.stop(.interrupted) }
+    if UIApplication.shared.applicationState == .background { job.noteBackground() }
+    UIApplication.shared.isIdleTimerDisabled = true
+    Task {
+      let result = await job.run()
+      UIApplication.shared.isIdleTimerDisabled = false
+      time.end()
+      switch result {
+      case .success(let output):
+        BareHostLogger.log(
+          "Video shrunk: \(output.encoder) \(output.bytes) bytes in \(output.elapsedMs) ms")
+        report(id, 100)
+        respond(
+          .ok([
+            "path": output.file.path, "posterPath": output.poster.path, "bytes": output.bytes,
+            "encoder": output.encoder, "elapsedMs": output.elapsedMs,
+          ]))
+      case .failure(let failure):
+        BareHostLogger.log("Video not shrunk: \(failure.code.rawValue) \(failure.detail)")
+        store.removeOutput(id)
+        refuse(failure.code)
+      }
+      let waiting = running?.waiting ?? []
+      running = nil
+      waiting.forEach { $0() }
+    }
+  }
+
+  /// Answers once the job has let go of its files, so a new shrink can start at once.
+  func cancel(_ id: String, then done: @escaping () -> Void) {
+    let finish = { [store] in
+      store.removeOutput(id)
+      done()
+    }
+    guard running?.id == id else { return finish() }
+    running?.waiting.append(finish)
+    running?.job.stop(.cancelled)
+  }
+
+  func release(_ id: String, then done: @escaping () -> Void) {
+    cancel(id) { [store] in
+      store.release(id)
+      done()
+    }
+  }
+
+  private func report(_ id: String, _ percent: Int) {
+    emit(
+      "window.dispatchEvent(new CustomEvent('justus:videoProgress',{detail:{id:\(jsString(id)),percent:\(percent)}}))"
+    )
+  }
+}
+
+/// Asks the system for time to finish after the app is left. When it runs out,
+/// `onExpired` stops the work; the system ends the app if the time is not given back.
+@MainActor
+private final class BackgroundTime {
+  private var task = UIBackgroundTaskIdentifier.invalid
+
+  init(named name: String, onExpired: @escaping () -> Void) {
+    task = UIApplication.shared.beginBackgroundTask(withName: name) { [weak self] in
+      onExpired()
+      self?.end()
+    }
+  }
+
+  func end() {
+    guard task != .invalid else { return }
+    UIApplication.shared.endBackgroundTask(task)
+    task = .invalid
+  }
+}
+
+/// Passes on the picker's own progress, which arrives on any thread.
+private final class ProgressRelay {
+  private let lock = NSLock()
+  private var steps = PercentSteps()
+  private let send: @MainActor (Int) -> Void
+
+  init(_ send: @escaping @MainActor (Int) -> Void) { self.send = send }
+
+  func send(_ fraction: Double) {
+    lock.lock()
+    let percent = steps.next(fraction: fraction, at: ProcessInfo.processInfo.systemUptime)
+    lock.unlock()
+    guard let percent else { return }
+    Task { @MainActor in send(percent) }
+  }
+}
+
+/// Answers once, with no results when the picker is cancelled or swiped away.
+@MainActor
+private final class VideoPicker: NSObject, PHPickerViewControllerDelegate,
+  UIAdaptivePresentationControllerDelegate
+{
+  private var onPicked: (([PHPickerResult]) -> Void)?
+
+  init(_ onPicked: @escaping ([PHPickerResult]) -> Void) { self.onPicked = onPicked }
+
+  func picker(_ picker: PHPickerViewController, didFinishPicking results: [PHPickerResult]) {
+    picker.dismiss(animated: true)
+    answer(results)
+  }
+
+  func presentationControllerDidDismiss(_ presentationController: UIPresentationController) {
+    answer([])
+  }
+
+  private func answer(_ results: [PHPickerResult]) {
+    let onPicked = self.onPicked
+    self.onPicked = nil
+    onPicked?(results)
+  }
+}
+
+/// How long a call may take before the bridge gives up on it: a cloud download
+/// or a ten-minute 4K source takes far longer than its 30 s default.
+private let videoTimeout: TimeInterval = 60 * 60
+
+func registerVideoHostPlugins(_ registry: HostPluginRegistry, host: VideoHost) {
+  func on(
+    _ event: String,
+    _ handle: @escaping @MainActor (
+      [String: Any], @escaping (HostPluginRegistry.HostInvokeOutcome) -> Void
+    ) -> Void
+  ) {
+    registry.register(pluginId: "justus.media", event: event, timeout: videoTimeout) {
+      args, _, respond in
+      Task { @MainActor in handle(args ?? [:], respond) }
+    }
+  }
+  on("media.pickVideos") { args, respond in
+    let limit = (args["limit"] as? NSNumber)?.intValue ?? MediaHostPlugins.maxPick
+    host.pick(limit: min(max(limit, 1), MediaHostPlugins.maxPick), respond: respond)
+  }
+  on("media.shrinkVideo") { args, respond in
+    guard let id = args["id"] as? String, let request = shrinkRequest(args) else {
+      respond(.fail(code: ErrorCodes.hostError, message: "Bad shrinkVideo arguments"))
+      return
+    }
+    host.shrink(id: id, request: request, respond: respond)
+  }
+  on("media.cancelVideo") { args, respond in
+    host.cancel(args["id"] as? String ?? "") { respond(.ok([:])) }
+  }
+  on("media.releaseVideo") { args, respond in
+    host.release(args["id"] as? String ?? "") { respond(.ok([:])) }
+  }
+}
+
+private func shrinkRequest(_ args: [String: Any]) -> VideoShrinkJob.Request? {
+  func number(_ key: String) -> Double? { (args[key] as? NSNumber)?.doubleValue }
+  func whole(_ key: String) -> Int? { number(key).flatMap { Int(exactly: $0.rounded()) } }
+  guard let mode = (args["mode"] as? String).flatMap(VideoShrinkJob.Request.Mode.init),
+    let width = whole("width"), let height = whole("height"),
+    let videoBitrate = whole("videoBitrate"), let audioBitrate = whole("audioBitrate"),
+    let maxFps = number("maxFps"), let keyframeSeconds = number("keyframeSeconds")
+  else { return nil }
+  return VideoShrinkJob.Request(
+    mode: mode, width: width, height: height, videoBitrate: videoBitrate,
+    audioBitrate: audioBitrate, maxFps: maxFps, keyframeSeconds: keyframeSeconds)
+}

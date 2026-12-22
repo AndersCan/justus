@@ -140,7 +140,8 @@ function exitOnError(result: { ok: true } | { ok: false; error: string }): void 
   }
 }
 
-// `app/Logic` is Foundation-only and is compiled into the JustusTests bundle too.
+// `app/Logic`, `app/Video` and `app/SharedCopies.swift` need neither UIKit nor BareHost,
+// so they are compiled into the JustusTests bundle too.
 /** Everything the xcodeproj needs, freshly resolved so addon version bumps in
  * apps/backend's dependency graph cannot silently break the app build. */
 function generateProjectYml(): string {
@@ -214,6 +215,8 @@ ${addonsBlock}
     sources:
       - path: Tests
       - path: app/Logic
+      - path: app/Video
+      - path: app/SharedCopies.swift
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: ${bundleId}.tests
