@@ -1,0 +1,11 @@
+Mediabunny 1.66.8 reads and writes videos in the browser and in the desktop apps.
+Copyright (c) 2026-present, Vanilagy and contributors
+
+Mediabunny is under the Mozilla Public License, version 2.0. Read the license at:
+https://mozilla.org/MPL/2.0/
+
+Justus uses Mediabunny unchanged. Its source code is free to download, in the src folder of:
+https://registry.npmjs.org/mediabunny/-/mediabunny-1.66.8.tgz
+
+It is also at:
+https://github.com/Vanilagy/mediabunny
