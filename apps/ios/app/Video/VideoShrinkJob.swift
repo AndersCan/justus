@@ -60,19 +60,17 @@ final class VideoShrinkJob {
 
   /// Ends the job with `reason`. The first reason wins; safe to call at any time.
   func stop(_ reason: VideoFailure.Code) {
-    lock.lock()
-    stopped = stopped ?? reason
-    let reader = self.reader
-    lock.unlock()
+    let reader = lock.withLock {
+      stopped = stopped ?? reason
+      return self.reader
+    }
     reader?.cancelReading()
   }
 
   /// The system takes the encoder and the GPU from an app in the background,
   /// under many error codes. A failure after this counts as an interruption.
   func noteBackground() {
-    lock.lock()
-    wentToBackground = true
-    lock.unlock()
+    lock.withLock { wentToBackground = true }
   }
 
   func run() async -> Result<Output, VideoFailure> {
@@ -314,10 +312,10 @@ final class VideoShrinkJob {
       writer.cancelWriting()
       throw VideoFailure.from(error, fallback: .unsupportedSource)
     }
-    lock.lock()
-    self.reader = reader
-    let stoppedEarly = stopped != nil
-    lock.unlock()
+    let stoppedEarly = lock.withLock {
+      self.reader = reader
+      return stopped != nil
+    }
     // A stop that came before `reader` was set could not reach it.
     if stoppedEarly { reader.cancelReading() }
     writer.startSession(atSourceTime: .zero)
@@ -335,10 +333,10 @@ final class VideoShrinkJob {
     async let sounds = pump(plan.audio, reader: reader, writer: writer) { _ in true }
     let (pictureCount, soundCount) = await (pictures, sounds)
 
-    lock.lock()
-    self.reader = nil
-    let problem = self.problem
-    lock.unlock()
+    let problem = lock.withLock {
+      self.reader = nil
+      return self.problem
+    }
     do {
       try checkStopped()
       if let problem { throw problem }
@@ -407,9 +405,7 @@ final class VideoShrinkJob {
   }
 
   private func fail(_ failure: VideoFailure, _ reader: AVAssetReader) {
-    lock.lock()
-    problem = problem ?? failure
-    lock.unlock()
+    lock.withLock { problem = problem ?? failure }
     reader.cancelReading()
   }
 }
