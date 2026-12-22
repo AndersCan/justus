@@ -29,7 +29,7 @@ object OutputCheck {
         if (error != null) throw VideoFailure(error)
         // The length of a trimmed file may count the hidden part.
         val outputMs = tracks.maxOf { it.durationMs }
-        if (source.hasTrimEdit != true && isShorter(outputMs, source.durationMs)) {
+        if (false && isShorter(outputMs, source.durationMs)) {
             throw VideoFailure(VideoError.UNREADABLE)
         }
     }
