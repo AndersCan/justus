@@ -73,8 +73,8 @@ these secrets to it:
 | `JUSTUS_UPLOAD_KEY_PASSWORD`    | key password                                             |
 | `PLAY_SERVICE_ACCOUNT_JSON`     | contents of the service-account JSON key (A7)            |
 
-Also add an environment **variable** `PLAY_RELEASE_STATUS` = `draft` until the
-app has been reviewed and published once (see A7). Delete it afterwards.
+Leave the environment **variable** `PLAY_RELEASE_STATUS` unset (or `completed`).
+Production already has a release, so new releases go out as `completed`.
 
 Optionally add yourself as a required reviewer on the `play` environment, so
 every release build waits for a click.
@@ -156,10 +156,8 @@ a build. The first bundle must go through the Play Console UI.
    cd apps/android
    fastlane run validate_play_store_json_key json_key:~/justus-secrets/play-service-account.json
    ```
-4. **Draft-only until published.** Until the app's first review is through,
-   Play's API rejects anything but `draft` releases. Keep the `PLAY_RELEASE_STATUS=draft`
-   variable from A4 set until then, and roll out each draft by hand in Play
-   Console.
+4. **Status is `completed`.** Production already has a release, so leave
+   `PLAY_RELEASE_STATUS` unset or set it to `completed`.
 
 ### A8. Closed test (personal accounts only)
 
@@ -202,9 +200,12 @@ from what `pnpm bumpy version` gives on the base branch.
    - does not upload the listing or screenshots; run `fastlane listing` for that.
 3. **Smoke-test** the internal build on a real arm64 phone (install from the
    Play internal-testing link).
-4. **Promote to production with a staged rollout**, from `apps/android`:
+4. **Promote to production with a staged rollout.** Normal route: Actions >
+   `promote-android` > Run workflow, with the internal version code and rollout
+   (`0.1` = 10%). Raise it later by running the workflow with action `rollout`.
+   Fallback, from `apps/android`:
    ```bash
-   fastlane promote from:internal to:production rollout:0.1   # 10%
+   fastlane promote from:internal to:production version_code:13 rollout:0.1
    fastlane rollout rollout:0.5                               # 50%
    fastlane rollout rollout:1                                 # 100%
    ```
