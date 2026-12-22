@@ -25,7 +25,7 @@ const MAX_DURATION_MS = 86_400_000;
  * whether it plays.
  */
 export function parseVideoRecord(value: unknown): VideoRecord | undefined {
-  if (!(value instanceof Object)) {
+  if (typeof value !== "object" || value === null) {
     return undefined;
   }
   const fields = new Map(Object.entries(value));
