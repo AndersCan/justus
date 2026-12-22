@@ -27,7 +27,7 @@ class VideoJobTest {
     private val root = File(app.filesDir, "video-job-test")
     private val tag = "JUSTUS_ANDROID"
     private val waitSec = 300L
-    private val freeSize = 1_200_000_000L
+    private val extraBytes = 1_200_000_000L
 
     @After
     fun tearDown() {
@@ -184,15 +184,19 @@ class VideoJobTest {
     }
 
     private fun buildBig(src: File, dst: File) {
-        val moov = topLevelBoxes(src).last()
+        val boxes = topLevelBoxes(src)
+        val moov = boxes.last()
+        val mdat = boxes.first { it.type == "mdat" }
         assertEquals("moov", moov.type)
+        assertEquals("mdat ends where moov starts", mdat.offset + mdat.size, moov.offset)
+        val newMdatSize = mdat.size + extraBytes
+        require(newMdatSize <= 0xFFFFFFFFL) { "mdat needs a 64-bit header" }
         RandomAccessFile(src, "r").use { input ->
             RandomAccessFile(dst, "rw").use { out ->
                 copyRange(input, 0L, moov.offset, out)
-                val freeStart = out.filePointer
-                out.writeInt(freeSize.toInt())
-                out.write("free".toByteArray(Charsets.US_ASCII))
-                out.setLength(freeStart + freeSize)
+                out.setLength(moov.offset + extraBytes)
+                out.seek(mdat.offset)
+                out.writeInt(newMdatSize.toInt())
                 out.seek(out.length())
                 copyRange(input, moov.offset, moov.size, out)
             }

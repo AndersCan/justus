@@ -9,6 +9,8 @@ import android.media.MediaMetadataRetriever
 import android.util.Log
 import androidx.test.platform.app.InstrumentationRegistry
 import java.io.File
+import java.io.RandomAccessFile
+import java.nio.ByteBuffer
 import java.util.Collections
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
@@ -102,6 +104,28 @@ class ClipBench {
         File(done.path).copyTo(video, overwrite = true)
         File(done.posterPath).copyTo(poster, overwrite = true)
         return video to poster
+    }
+
+    /** Fails when a top-level `free` box over 1000 bytes is left in [file]. */
+    fun assertNoBigFree(file: File) {
+        RandomAccessFile(file, "r").use { raf ->
+            var at = 0L
+            val head = ByteArray(16)
+            while (at + 8 <= raf.length()) {
+                raf.seek(at)
+                raf.readFully(head, 0, 8)
+                val size32 = ByteBuffer.wrap(head, 0, 8).int.toLong() and 0xFFFFFFFFL
+                val type = String(head, 4, 4, Charsets.ISO_8859_1)
+                val size = when (size32) {
+                    0L -> raf.length() - at
+                    1L -> { raf.readFully(head, 8, 8); ByteBuffer.wrap(head, 8, 8).long }
+                    else -> size32
+                }
+                if (type == "free" && size > 1000) throw AssertionError("free box of $size bytes at $at in ${file.name}")
+                if (size < 8) break
+                at += size
+            }
+        }
     }
 
     fun log(line: String) {

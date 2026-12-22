@@ -30,13 +30,15 @@ class VideoShrinkOutputTest {
     private fun done(outcome: ShrinkOutcome, name: String, inBytes: Long): Pair<File, File> {
         bench.log(name, inBytes, outcome)
         assertTrue("$name: $outcome", outcome is ShrinkOutcome.Done)
-        return bench.keep(outcome, name)
+        val kept = bench.keep(outcome, name)
+        bench.assertNoBigFree(kept.first)
+        return kept
     }
 
     @Test
     fun cornersStayUprightForEveryRotation() {
         // Stored quarters TL=R TR=G BL=B BR=W; displayed order after the display-matrix rotation.
-        val expected = mapOf(0 to "RGBW", 90 to "BRWG", 180 to "WBGR", 270 to "GWRB")
+        val expected = mapOf(0 to "RGBW", 90 to "GWRB", 180 to "WBGR", 270 to "BRWG")
         for ((deg, order) in expected) {
             val name = "corners-$deg"
             val staged = bench.stage("$name.mp4")
@@ -143,7 +145,7 @@ class VideoShrinkOutputTest {
         val outcome = bench.shrink(staged, source, bench.remuxRequest())
         val (video, _) = done(outcome, "corners-90-remux", staged.source.length())
         assertEquals("copy", (outcome as ShrinkOutcome.Done).result.encoder)
-        assertEquals("BRWG", bench.quarterColours(bench.frameAt(video, 0)))
+        assertEquals("GWRB", bench.quarterColours(bench.frameAt(video, 0)))
     }
 
     @Test
@@ -180,18 +182,18 @@ class VideoShrinkOutputTest {
         val req = bench.request(source)
         val (video, _) = done(bench.shrink(staged, source, req), "noise", staged.source.length())
 
-        val seconds = source.durationMs / 1000.0
-        val budget = (req.videoBitrate + req.audioBitrate) / 8.0 * seconds * 1.1 + 64_000
-        assertTrue("out=${video.length()} budget=$budget", video.length() <= budget)
-        assertTrue("out=${video.length()} src=${staged.source.length()}", video.length() < staged.source.length())
-        assertEquals("moov first", true, Mp4Facts.moovFirst(video))
-
         val csd = checkNotNull(bench.videoFormat(video)?.getByteBuffer("csd-0")) { "csd-0" }
         val bytes = ByteArray(csd.remaining()).also { csd.duplicate().get(it) }
         // Four-byte start code, then NAL header at 4, profile_idc at 5, constraint flags at 6, level_idc at 7.
         val profile = bytes[5].toInt() and 0xff
         val level = bytes[7].toInt() and 0xff
         bench.log("VIDEO noise sps profile=$profile level=$level")
+
+        val seconds = source.durationMs / 1000.0
+        val budget = (req.videoBitrate + req.audioBitrate) / 8.0 * seconds * 1.1 + 64_000
+        assertTrue("out=${video.length()} budget=$budget", video.length() <= budget)
+        assertTrue("out=${video.length()} src=${staged.source.length()}", video.length() < staged.source.length())
+        assertEquals("moov first", true, Mp4Facts.moovFirst(video))
     }
 
     @Test

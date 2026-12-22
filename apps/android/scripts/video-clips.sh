@@ -87,8 +87,8 @@ ff -f lavfi -i "testsrc2=size=3840x2160:rate=30:duration=2" \
    -g 30 -r 30 "${ENC_A[@]}" big-4k.mp4
 
 # Detailed moving content at about 20 Mbit/s for the size budget.
-ff -f lavfi -i "testsrc2=size=1920x1080:rate=30:duration=4" \
-   -f lavfi -i "sine=frequency=440:sample_rate=48000:duration=4" \
+ff -f lavfi -i "testsrc2=size=1920x1080:rate=30:duration=12" \
+   -f lavfi -i "sine=frequency=440:sample_rate=48000:duration=12" \
    -map 0:v -map 1:a -vf "noise=alls=25:allf=t" \
    -c:v libx264 -pix_fmt yuv420p -preset veryfast -b:v 20M -maxrate 20M \
    -bufsize 40M -g 30 -r 30 "${ENC_A[@]}" noise.mp4
