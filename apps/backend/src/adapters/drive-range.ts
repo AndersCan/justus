@@ -1,3 +1,4 @@
+import { BLOCK_BYTES } from "./drive-writer";
 import type { ByteRange, DownloadResult, RangeRead } from "../ports/drive-store";
 
 type Blob = { blockOffset: number; blockLength: number; byteOffset: number; byteLength: number };
@@ -107,6 +108,13 @@ export async function openRange(
     return { kind: "timedOut" };
   }
   return { kind: "open", size, metadata: found.metadata, stream, start, end };
+}
+
+/** Bytes of the blocks in [from, to) that are on this device. */
+export async function localBytes(core: any, range: { from: number; to: number }): Promise<number> {
+  let blocks = 0;
+  for (let index = range.from; index < range.to; index++) if (await core.has(index)) blocks++;
+  return blocks * BLOCK_BYTES;
 }
 
 /** True when the file's entry and every block are local. Never waits for a peer. */
