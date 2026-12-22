@@ -89,3 +89,6 @@ apps/android/store-captures/
 # iOS release output (`fastlane build`) and fastlane reports
 apps/ios/fastlane/report.xml
 apps/ios/fastlane/README.md
+
+# Generated video test clips (apps/android/scripts/video-clips.sh)
+apps/android/app/src/androidTest/assets/video/

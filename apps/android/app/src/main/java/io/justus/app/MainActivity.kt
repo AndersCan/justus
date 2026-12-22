@@ -16,6 +16,7 @@ import android.webkit.WebSettings
 import android.webkit.WebView
 import androidx.activity.OnBackPressedCallback
 import io.justus.app.video.FullscreenVideo
+import io.justus.app.video.VideoHost
 import androidx.activity.result.ActivityResultLauncher
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -53,6 +54,7 @@ class MainActivity : AppCompatActivity() {
     }
     private val webViewClient = BareWebViewClient()
     private val hostPlugins = HostPluginRegistry()
+    private var videoHost: VideoHost? = null
     private lateinit var storageDir: File
     private lateinit var webappDir: File
     private val mainHandler = Handler(Looper.getMainLooper())
@@ -533,6 +535,7 @@ class MainActivity : AppCompatActivity() {
             cancel()
         }
         fullscreen.exit()
+        videoHost?.close()
         super.onDestroy()
         stagingExecutor.shutdown()
         mainHandler.removeCallbacksAndMessages(null)
@@ -543,6 +546,11 @@ class MainActivity : AppCompatActivity() {
     /** vendor.media host handlers: pick/capture natively, return a filesystem
      * path the worklet serves over loopback. */
     private fun registerMediaHostPlugins(registry: HostPluginRegistry) {
+        videoHost = VideoHost(
+            this,
+            pageScript = { js -> if (pageLoaded) webView.evaluateJavascript(js, null) },
+            beforeOwnScreen = { ownScreenOpen = true },
+        ).also { it.register(registry) }
         pickLauncher = registerForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
             val respond = pendingMedia ?: return@registerForActivityResult
             pendingMedia = null
