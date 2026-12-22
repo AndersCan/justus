@@ -164,7 +164,7 @@ async function addPicture(plan: Plan): Promise<{ steps: TrackSteps; encoder: str
     paint: createFramePainter(device, { width, height }),
     ...(isFaster ? { maxFps } : {}),
   });
-  return { steps, encoder: `webcodecs ${codec}` };
+  return { steps, encoder: `webcodecs-${codec}` };
 }
 
 async function requireCopyable(plan: Plan): Promise<void> {
