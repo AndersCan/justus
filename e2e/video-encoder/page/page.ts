@@ -63,6 +63,7 @@ async function startAdding(): Promise<AddVideo> {
     cancelAddVideo: () => Promise.resolve(),
     createId: () => crypto.randomUUID(),
     isInAlbum: () => false,
+    takeBackDelete: () => {},
     canAddTo: () => true,
     removeFromAlbum: (entry) => fetch(`/photos/${entry.id}`, { method: "DELETE" }),
     wait: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),

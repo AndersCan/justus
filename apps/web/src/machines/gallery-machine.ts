@@ -75,6 +75,16 @@ export function galleryViewModel(s: Snapshot<GalleryContext>, status: SyncStatus
   };
 }
 
+/** Whether the album is being told to delete this photo right now; that can no longer be taken back. */
+export function isBeingRemoved(snapshot: Snapshot<GalleryContext>, photo: HeldRemove): boolean {
+  const { pendingRemove } = snapshot.context;
+  return (
+    nameOf(snapshot) === "removingPhoto" &&
+    pendingRemove !== null &&
+    samePhoto(pendingRemove, photo)
+  );
+}
+
 /** The photos the screens draw: a delete held in its Undo window is already gone from them. */
 export function shownPhotos(c: Pick<GalleryContext, "photos" | "heldRemoves">): Photo[] {
   return c.photos.filter((p) => !c.heldRemoves.some((h) => samePhoto(h, p)));
@@ -118,7 +128,11 @@ const loadFailed = event("LOAD_FAILED")<{ message: string }>();
 /** The person picks photos to add to an album. */
 const addMany = event("ADD_MANY")<{ sources: AddSource[]; folderId?: string }>();
 /** One photo finished adding, or was already in the album. */
-const itemAdded = event("ITEM_ADDED")<{ photo: Photo | null; duplicate: boolean }>();
+const itemAdded = event("ITEM_ADDED")<{
+  item: HeldRemove;
+  photo: Photo | null;
+  duplicate: boolean;
+}>();
 /** One photo could not be added. */
 const itemFailed = event("ITEM_FAILED")<{ source: AddSource; message: string }>();
 /** Every picked photo has been tried. */
@@ -131,7 +145,7 @@ const dismissBatch = event("DISMISS_BATCH")();
 export const remove = event("REMOVE")<{ id: string; folderId?: string }>();
 /** The person deletes a photo; it leaves the list while an Undo window is open. */
 export const holdRemove = event("HOLD_REMOVE")<{ id: string; folderId?: string }>();
-/** The person takes back a delete held in the Undo window; the photo shows again. */
+/** The person takes back a delete that is not sent yet, with Undo or by picking the item again; it shows again. */
 const undoRemove = event("UNDO_REMOVE")<{ id: string; folderId?: string }>();
 /** The photo was removed. */
 const removed = event("REMOVED")<{ id: string; folderId?: string; alreadyGone: boolean }>();
@@ -167,6 +181,22 @@ type GalleryPort = Pick<typeof gateway, "list" | "upload" | "add" | "remove">;
 /** The held list without this photo: its delete is sent, failed, or taken back. */
 const withoutHold = (held: HeldRemove[], photo: HeldRemove | null): HeldRemove[] =>
   photo ? held.filter((h) => !samePhoto(h, photo)) : held;
+
+/** The photo stays: its delete is no longer held, nor waiting for the list or an add to end. */
+function withDeleteTakenBack(context: GalleryContext, photo: HeldRemove): GalleryContext {
+  const { heldRemoves, pendingRemove } = context;
+  return {
+    ...context,
+    heldRemoves: withoutHold(heldRemoves, photo),
+    pendingRemove: pendingRemove && samePhoto(pendingRemove, photo) ? null : pendingRemove,
+  };
+}
+
+/** Photos picked while a delete ran, kept to be added after it. */
+function queuedAdd(context: GalleryContext): Partial<GalleryContext> {
+  const { pendingAdd, reloadAfterAdd } = context;
+  return pendingAdd ? { pendingAdd, reloadAfterAdd } : {};
+}
 
 /** Back to idle: the pending work is cleared, the photos, the add summary and the error stay. */
 const idleContext = (c: GalleryContext, change: Partial<GalleryContext> = {}): GalleryContext => ({
@@ -248,11 +278,10 @@ export const galleryMachine = machine("gallery", {
               return {};
             },
           })
-          /** Undo puts the photo back in the list; nothing was sent to the album. */
+          /** Undo, or picking the same video again, puts it back in the list; nothing was sent to the album. */
           .on(undoRemove, {
             handler: (e, opts) => {
-              const c = opts.context.get();
-              opts.context.set({ ...c, heldRemoves: withoutHold(c.heldRemoves, e.payload) });
+              opts.context.set(withDeleteTakenBack(opts.context.get(), e.payload));
               return {};
             },
           });
@@ -410,14 +439,18 @@ export const galleryMachine = machine("gallery", {
         }
         // A `photos.changed` push reloads the list often (every sync). Photos
         // picked meanwhile must not be dropped: queue them, shown as adding, and
-        // start once the list is in.
-        for (const at of [photosNotLoaded, loadingPhotos]) {
+        // start once the list is in. The same goes for a delete that runs.
+        for (const at of [photosNotLoaded, loadingPhotos, removingPhoto]) {
           m.state(at)
-            /** Photos picked while the list is still loading are queued and start once it arrives. */
+            /** Photos picked while the list is loading or a photo is being removed are queued and start after it. */
             .on(addMany, {
               handler: (e, opts) => {
-                if (opts.context.get().pendingAdd) return {};
-                queueBatch(e.payload.sources, e.payload.folderId, opts);
+                const { pendingAdd, pendingRemove, reloadAfterAdd } = opts.context.get();
+                if (pendingAdd) return {};
+                queueBatch(e.payload.sources, e.payload.folderId, opts, {
+                  pendingRemove,
+                  reloadAfterAdd,
+                });
                 return {};
               },
             });
@@ -486,12 +519,13 @@ export const galleryMachine = machine("gallery", {
                         emit(itemFailed.create({ source, message: "add returned no photo" }));
                         return;
                       }
-                      const id = key(r.id, r.folderId ?? batch.folderId);
+                      const item = { id: r.id, folderId: r.folderId ?? batch.folderId };
+                      const id = key(item.id, item.folderId);
                       const duplicate = held.has(id);
                       held.add(id);
                       // A path add answers with the photo; an upload with its id only.
                       const photo = source.kind === "path" ? (r as Photo) : null;
-                      emit(itemAdded.create({ photo, duplicate }));
+                      emit(itemAdded.create({ item, photo, duplicate }));
                     },
                     (message) => emit(itemFailed.create({ source, message })),
                   );
@@ -513,10 +547,11 @@ export const galleryMachine = machine("gallery", {
           });
         };
         m.state(addingPhotos)
-          /** A photo is added to the top of the list (the last picked first), or counted as already in the album. */
+          /** A photo is added to the top of the list (the last picked first), or counted as already in the album; a delete of it that is not sent yet is taken back. */
           .on(itemAdded, {
             handler: (e, opts) => {
-              const { photo, duplicate } = e.payload;
+              const { item, photo, duplicate } = e.payload;
+              opts.context.set(withDeleteTakenBack(opts.context.get(), item));
               tally(
                 opts,
                 (b) => (duplicate ? { duplicates: b.duplicates + 1 } : { added: b.added + 1 }),
@@ -612,43 +647,46 @@ export const galleryMachine = machine("gallery", {
               );
             },
           })
-          /** The photo disappears from the list. */
+          /** The photo disappears from the list; photos picked meanwhile start adding now. */
           .on(removed, {
-            to: [showingPhotos, loadingPhotos],
+            to: [showingPhotos, loadingPhotos, addingPhotos],
             handler: (e, opts) => {
               const c = opts.context.get();
               // A push that arrived while the delete waited names photos this list predates.
               const next = c.reloadAfterAdd ? loadingPhotos : showingPhotos;
               opts.context.set(
                 idleContext(c, {
+                  ...queuedAdd(c),
                   error: null,
                   photos: c.photos.filter((p) => !samePhoto(p, e.payload)),
                   heldRemoves: withoutHold(c.heldRemoves, e.payload),
                 }),
               );
               return {
-                state: next,
+                state: c.pendingAdd ? addingPhotos : next,
                 emit: e.payload.alreadyGone
                   ? []
                   : [photoDeleted.create({ id: e.payload.id, folderId: e.payload.folderId })],
               };
             },
           })
-          /** Removing failed: the photo stays and the person sees why; a pending reload still runs. */
+          /** Removing failed: the photo stays and the person sees why; a pending reload still runs, and photos picked meanwhile start adding now. */
           .on(removeFailed, {
-            to: [couldNotRemovePhoto, loadingPhotos],
+            to: [couldNotRemovePhoto, loadingPhotos, addingPhotos],
             handler: (e, opts) => {
               const c = opts.context.get();
               const pending = c.pendingRemove;
+              const next = c.reloadAfterAdd ? loadingPhotos : couldNotRemovePhoto;
               // A failed delete shows the photo again.
               opts.context.set(
                 idleContext(c, {
+                  ...queuedAdd(c),
                   error: e.payload.message,
                   heldRemoves: withoutHold(c.heldRemoves, pending),
                 }),
               );
               return {
-                state: c.reloadAfterAdd ? loadingPhotos : couldNotRemovePhoto,
+                state: c.pendingAdd ? addingPhotos : next,
                 emit: pending ? [photoNotDeleted.create({ ...pending })] : [],
               };
             },
