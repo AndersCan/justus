@@ -93,11 +93,11 @@ export const sharedPhotosMachine = machine("sharedPhotos", {
           context: { get(): SharedPhotosContext; set(c: SharedPhotosContext): void };
         }
         /** The shown batches are done with; a share that came meanwhile gets its own sheet. */
-        function askNext(options: HandlerOptions) {
-          const before = options.context.get();
+        function askNext(handled: HandlerOptions) {
+          const before = handled.context.get();
           const next = { ...before, waiting: without(before.waiting, before.shown), shown: [] };
-          if (next.canAsk && next.waiting.length > 0) return ask(next, options);
-          options.context.set(next);
+          if (next.canAsk && next.waiting.length > 0) return ask(next, handled);
+          handled.context.set(next);
           return { state: noSharedPhotos };
         }
 
@@ -187,7 +187,7 @@ export const sharedPhotosMachine = machine("sharedPhotos", {
           /** The batches left the inbox; a share that came meanwhile gets its own sheet. */
           .on(inboxCleared, {
             to: [choosingAlbumForSharedPhotos, noSharedPhotos],
-            handler: (_e, options) => askNext(options),
+            handler: (_e, handled) => askNext(handled),
           })
           /** The batches could not be removed; the next start offers them again. */
           .on(inboxClearFailed, {
