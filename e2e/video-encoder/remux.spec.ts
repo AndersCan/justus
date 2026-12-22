@@ -2,7 +2,7 @@ import { expect, test } from "@playwright/test";
 import { clip } from "./clips.ts";
 import { shrinkFile } from "./encoder-page.ts";
 import { errorOf, expectDelivery, expectNoSecrets, expectUpright, outcome } from "./delivery.ts";
-import { frameTimes, holdsText, probeFile } from "./probe-file.ts";
+import { frameTimes, holdsText } from "./probe-file.ts";
 
 test.beforeEach(async ({ page }) => {
   await page.goto("/");
@@ -20,6 +20,9 @@ for (const name of ["corners", "turned-90", "tagged", "silent"]) {
     expect(frameTimes(out.video)).toHaveLength(frameTimes(source).length);
     expectUpright(out, name === "turned-90" ? 90 : 0);
     expectNoSecrets(out, holdsText);
+    // The source encoder writes its settings as text between the pictures.
+    expect(holdsText(source, "x264 - core")).toBe(true);
+    expect(holdsText(out.video, "x264 - core")).toBe(false);
   });
 }
 

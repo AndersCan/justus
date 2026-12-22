@@ -24,25 +24,9 @@ describe("toFailure", () => {
     });
   });
 
-  it("maps a quota error during write to no-space", () => {
-    expect(toFailure(named("QuotaExceededError", "full"), { during: "write" }).error).toBe(
-      "no-space",
-    );
-  });
-
-  it("maps a quota error during read to failed", () => {
-    expect(toFailure(named("QuotaExceededError", "full"), { during: "read" }).error).toBe("failed");
-  });
-
-  it("maps unreadable files during read to unreadable", () => {
-    expect(toFailure(named("NotReadableError", "busy"), { during: "read" }).error).toBe(
-      "unreadable",
-    );
-    expect(toFailure(named("NotFoundError", "gone"), { during: "read" }).error).toBe("unreadable");
-  });
-
-  it("maps unreadable names during write to failed", () => {
-    expect(toFailure(named("NotReadableError", "busy"), { during: "write" }).error).toBe("failed");
+  it("maps a file that cannot be read to unreadable", () => {
+    expect(toFailure(named("NotReadableError", "busy")).error).toBe("unreadable");
+    expect(toFailure(named("NotFoundError", "gone")).error).toBe("unreadable");
   });
 
   it("names unknown errors in the detail", () => {

@@ -1,5 +1,10 @@
 import type { PickedVideo, PickedVideoItem } from "@justus/core";
-import { EncodedPacketSink, UnsupportedInputFormatError, type InputVideoTrack } from "mediabunny";
+import {
+  EncodedPacketSink,
+  UnsupportedInputFormatError,
+  type InputTrack,
+  type InputVideoTrack,
+} from "mediabunny";
 import { EncoderError, toFailure } from "../encoder-error";
 import { hashBlob } from "./hash-file";
 import { decodeFirstColor, isHdr, openSource, shownRange, type OpenSource } from "./open-source";
@@ -15,8 +20,10 @@ export interface PickedFile {
 }
 
 const MS_PER_SECOND = 1000;
-/** Hidden sound or picture shorter than this is encoder padding, not a trim. */
+/** Hidden sound shorter than this is encoder padding, not a trim. */
 const MAX_PADDING_SECONDS = 0.1;
+/** Of a frame: a file may round its times, but a whole hidden frame is a trim. */
+const MAX_HIDDEN_FRAME = 0.9;
 const LONG_SIDE_SHARE = 16 / 9;
 
 /** Reads the file itself, not its name or type: it must open and its first frame must decode. */
@@ -28,7 +35,7 @@ export async function probeSource(
   try {
     return await probe(picked, device);
   } catch (error) {
-    return { id, name: file.name, ...toFailure(error, { during: "read", fileName: file.name }) };
+    return { id, name: file.name, ...toFailure(error, { fileName: file.name }) };
   }
 }
 
@@ -56,7 +63,7 @@ async function probe({ id, file }: PickedFile, device: ProbeDevice): Promise<Pic
       hdr,
       ...(await soundFacts(opened)),
       keyframeGapMs: Math.round((await longestKeyframeGap(track)) * MS_PER_SECOND),
-      hasTrimEdit: await isTrimmed(opened),
+      hasTrimEdit: await isTrimmed(opened, MAX_HIDDEN_FRAME / stats.averagePacketRate),
       canEncode: {
         short720: await device.canEncodeVideo(scaledTo({ width, height }, 720)),
         short1080: await device.canEncodeVideo(scaledTo({ width, height }, 1080)),
@@ -125,14 +132,17 @@ async function longestKeyframeGap(track: InputVideoTrack): Promise<number> {
   return longest;
 }
 
-async function isTrimmed(opened: OpenSource): Promise<boolean> {
-  const tracks = [opened.picture, ...(await opened.input.getAudioTracks())];
-  const hidden = tracks.map(async (track) => {
+async function isTrimmed(opened: OpenSource, maxHiddenPicture: number): Promise<boolean> {
+  const hiddenSeconds = async (track: InputTrack) => {
     const range = shownRange(track, opened.trims);
     const atStart = range.start - (await track.getFirstTimestamp());
     return Math.max(atStart, (await track.computeDuration()) - range.end);
-  });
-  return Math.max(...(await Promise.all(hidden))) > MAX_PADDING_SECONDS;
+  };
+  if ((await hiddenSeconds(opened.picture)) > maxHiddenPicture) {
+    return true;
+  }
+  const sounds = await Promise.all((await opened.input.getAudioTracks()).map(hiddenSeconds));
+  return sounds.some((seconds) => seconds > MAX_PADDING_SECONDS);
 }
 
 /** The even size with this short side, in the shape of the source, never larger than it. */

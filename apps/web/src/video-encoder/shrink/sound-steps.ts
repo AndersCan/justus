@@ -1,6 +1,7 @@
 import {
   AudioSampleSink,
   EncodedPacketSink,
+  type AudioSample,
   type AudioSampleSource,
   type EncodedAudioPacketSource,
   type InputAudioTrack,
@@ -35,14 +36,31 @@ export async function* copySoundSteps(options: SoundOptions<EncodedAudioPacketSo
   source.close();
 }
 
+/** Which frames of a decoded piece lie in the shown part: a piece can stick out at both ends. */
+export function shownFrames(
+  sound: Pick<AudioSample, "timestamp" | "sampleRate" | "numberOfFrames">,
+  range: ShownRange,
+): { first: number; end: number } {
+  const frameAt = (seconds: number) => {
+    const frame = Math.round((seconds - sound.timestamp) * sound.sampleRate);
+    return Math.min(sound.numberOfFrames, Math.max(0, frame));
+  };
+  return { first: frameAt(range.start), end: frameAt(range.end) };
+}
+
 export async function* encodeSoundSteps(options: SoundOptions<AudioSampleSource>): TrackSteps {
   const { track, source, range, origin } = options;
   const start = Math.max(range.start, origin);
   for await (const sample of new AudioSampleSink(track).samples(start, range.end)) {
     using sound = sample;
-    const timestamp = Math.max(0, sound.timestamp - origin);
-    sound.setTimestamp(timestamp);
-    await source.add(sound);
+    const { first, end } = shownFrames(sound, { start, end: range.end });
+    if (first >= end) {
+      continue;
+    }
+    using shown = sound.trim(first, end);
+    const timestamp = Math.max(0, shown.timestamp - origin);
+    shown.setTimestamp(timestamp);
+    await source.add(shown);
     yield timestamp;
   }
   source.close();
