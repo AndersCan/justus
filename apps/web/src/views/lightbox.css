@@ -1,0 +1,15 @@
+/* One-finger swipes belong to the app until the page is zoomed; then they pan the zoomed photo. */
+[data-lightbox],
+[data-lightbox] [data-part="photo"] {
+  touch-action: pinch-zoom;
+}
+
+[data-page-zoomed] [data-lightbox],
+[data-page-zoomed] [data-lightbox] [data-part="photo"] {
+  touch-action: pan-x pan-y pinch-zoom;
+}
+
+/* Panning past the edge of a zoomed photo must not scroll the gallery behind it. */
+html[data-page-zoomed]:has([data-lightbox]) {
+  overflow: hidden;
+}

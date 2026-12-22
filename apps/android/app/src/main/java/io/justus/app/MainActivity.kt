@@ -163,6 +163,10 @@ class MainActivity : AppCompatActivity() {
         // content:// access, so a hostile document cannot reach them either.
         webView.settings.allowFileAccess = false
         webView.settings.allowContentAccess = false
+        // Pinch zoom as in a browser, without the old +/- buttons.
+        webView.settings.setSupportZoom(true)
+        webView.settings.builtInZoomControls = true
+        webView.settings.displayZoomControls = false
         webView.webViewClient = webViewClient
 
         // Maestro drives WebView content via Chrome DevTools; only meaningful in debug.
