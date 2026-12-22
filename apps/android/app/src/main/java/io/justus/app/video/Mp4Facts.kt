@@ -63,7 +63,7 @@ object Mp4Facts {
         val media = mediaTime(r, mdia) ?: return null
         val edts = r.child(trak, "edts") ?: return false
         val elst = r.child(edts, "elst") ?: return false
-        val edits = readEdits(r.body(elst, MAX_BODY_BYTES) ?: return null) ?: return null
+        val edits = readEdits(r.body(elst, ELST_HEADER.toLong()) ?: return null) ?: return null
         return isTrimmed(edits, media, movieTs)
     }
 
@@ -71,9 +71,10 @@ object Mp4Facts {
 
     private fun mediaTime(r: Reader, mdia: Box): MediaTime? {
         val mdhd = r.child(mdia, "mdhd") ?: return null
-        val body = r.body(mdhd, 32) ?: return null
+        val body = r.body(mdhd, 20) ?: return null
         val bb = ByteBuffer.wrap(body)
         val v1 = body[0].toInt() == 1
+        if (v1 && body.size < 32) return null
         val timescale = (if (v1) bb.getInt(20) else bb.getInt(12)).toLong() and UINT_MASK
         val raw = if (v1) bb.getLong(24) else bb.getInt(16).toLong() and UINT_MASK
         val unknown = raw < 0 || raw == UINT_MASK
@@ -141,10 +142,14 @@ object Mp4Facts {
 
         fun child(parent: Box, type: String): Box? = children(parent)?.firstOrNull { it.type == type }
 
-        /** The body bytes, or null when it is larger than [max] or cannot be read. */
-        fun body(box: Box, max: Long): ByteArray? {
+        /**
+         * The body bytes, or null when it is shorter than [min], larger than [max], or
+         * cannot be read. [min] is the fewest bytes the caller reads, so a short box
+         * is null, not an index error.
+         */
+        fun body(box: Box, min: Long, max: Long = MAX_BODY_BYTES): ByteArray? {
             val size = box.end - box.bodyStart
-            if (size < 0 || size > max) return null
+            if (size < min || size > max) return null
             raf.seek(box.bodyStart)
             val out = ByteArray(size.toInt())
             raf.readFully(out)

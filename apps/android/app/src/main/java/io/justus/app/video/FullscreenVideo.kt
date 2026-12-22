@@ -71,7 +71,7 @@ class FullscreenVideo(private val activity: Activity) : WebChromeClient() {
         if (shown) {
             controller.show(WindowInsetsCompat.Type.systemBars())
         } else {
-            controller.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BY_SWIPE
+            controller.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
             controller.hide(WindowInsetsCompat.Type.systemBars())
         }
     }
