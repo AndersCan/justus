@@ -7,7 +7,7 @@
  *   pnpm test:e2e-p2p e2e/p2p/link-only.spec.ts
  */
 import { copyText } from "../copy.js";
-import { readFileSync, readdirSync, statSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
 import type { Page } from "@playwright/test";
 import { expect, test } from "../hub/fixtures.ts";
@@ -457,6 +457,8 @@ interface PhotosOfOptions {
 function photosOf(inst: HubInstance, options: PhotosOfOptions): { name: string; bytes: Buffer }[] {
   const { id } = options;
   const dir = join(inst.storageDir, "cache", "photos", id);
+  // The folder is made with the first file, which can be after the page shows the photo.
+  if (!existsSync(dir)) return [];
   return readdirSync(dir).map((name) => ({ name, bytes: readFileSync(join(dir, name)) }));
 }
 
