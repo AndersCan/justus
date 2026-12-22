@@ -10,8 +10,6 @@ import {
   topBoxes,
 } from "./probe-file.ts";
 
-export const CORNERS: CornerName[] = ["red", "green", "blue", "yellow"];
-
 /** What a phone writes about itself and the place. None of it may reach an output. */
 export const SECRETS = [
   "SecretMake",
@@ -29,8 +27,8 @@ interface OutcomeOptions {
 }
 
 /** The error of an outcome, or "none" when the job produced files. */
-export function errorOf(result: SavedOutput | { error: string }): string {
-  return "error" in result ? result.error : "none";
+export function errorOf(result: object): string {
+  return "error" in result ? String(result.error) : "none";
 }
 
 /** Like shrinkFile, but a refused step comes back as its error name. */

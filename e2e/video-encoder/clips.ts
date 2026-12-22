@@ -37,10 +37,22 @@ const h264 = ["-c:v", "libx264", "-preset", "veryfast", "-pix_fmt", "yuv420p", "
 const aac = ["-c:a", "aac", "-b:a", "128k", "-ac", "2"];
 /** What a phone writes about itself and the place. None of it may reach an output. */
 const phoneTags = [
-  ...["-metadata", "location=+59.9139+010.7522/", "-metadata", "make=SecretMake"],
-  ...["-metadata", "model=SecretModel", "-metadata", "title=SecretTitle"],
-  ...["-metadata:s:v", "handler_name=SecretHandler", "-metadata:s:a", "handler_name=SecretSound"],
-  ...["-metadata", "creation_time=2025-06-01T10:11:12Z", "-movflags", "use_metadata_tags"],
+  "-metadata",
+  "location=+59.9139+010.7522/",
+  "-metadata",
+  "make=SecretMake",
+  "-metadata",
+  "model=SecretModel",
+  "-metadata",
+  "title=SecretTitle",
+  "-metadata:s:v",
+  "handler_name=SecretHandler",
+  "-metadata:s:a",
+  "handler_name=SecretSound",
+  "-metadata",
+  "creation_time=2025-06-01T10:11:12Z",
+  "-movflags",
+  "use_metadata_tags",
 ];
 
 function turned(degrees: number): Clip {
@@ -123,9 +135,25 @@ export function largeClip(megabytes: number): string {
   const noise = `testsrc2=size=3840x2160:rate=30:duration=${seconds},noise=alls=60:allf=t`;
   const constant = `nal-hrd=cbr:filler=1:force-cfr=1`;
   return makeOnce(`large-${megabytes}.mp4`, [
-    ...["-f", "lavfi", "-i", noise, ...tone(seconds), ...h264, "-preset", "ultrafast"],
-    ...["-b:v", `${rate}M`, "-minrate", `${rate}M`, "-maxrate", `${rate}M`],
-    ...["-bufsize", `${rate}M`, "-x264-params", constant, ...aac],
+    "-f",
+    "lavfi",
+    "-i",
+    noise,
+    ...tone(seconds),
+    ...h264,
+    "-preset",
+    "ultrafast",
+    "-b:v",
+    `${rate}M`,
+    "-minrate",
+    `${rate}M`,
+    "-maxrate",
+    `${rate}M`,
+    "-bufsize",
+    `${rate}M`,
+    "-x264-params",
+    constant,
+    ...aac,
   ]);
 }
 

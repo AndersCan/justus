@@ -15,9 +15,26 @@ const run = (options: ToolRun): string =>
   }).toString();
 
 /** ffprobe JSON with packet counts, stream side data and tags. */
+/** One track, as ffprobe names its fields. */
+export interface ProbedStream {
+  codec_type: string;
+  codec_name: string;
+  profile: string;
+  level: number;
+  pix_fmt: string;
+  color_transfer?: string;
+  color_range?: string;
+  width: number;
+  height: number;
+  channels?: number;
+  sample_aspect_ratio?: string;
+  side_data_list?: { rotation?: number }[];
+  tags?: Record<string, string>;
+}
+
 export interface Probe {
-  streams: Record<string, unknown>[];
-  format: Record<string, unknown>;
+  streams: ProbedStream[];
+  format: { duration: string; tags?: Record<string, string> };
 }
 
 export const probeFile = (path: string): Probe =>

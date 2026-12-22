@@ -1,0 +1,7 @@
+{
+  "extends": "../../../apps/web/tsconfig.json",
+  "compilerOptions": {
+    "paths": { "@justus/core": ["../../../packages/core/src/index.ts"] }
+  },
+  "include": ["page.ts"]
+}

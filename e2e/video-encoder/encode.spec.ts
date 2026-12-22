@@ -11,8 +11,13 @@ import {
 } from "./delivery.ts";
 import { decodedFrames, frameTimes, holdsText, meanLuma, probeFile } from "./probe-file.ts";
 
-const videoOf = (path: string) =>
-  probeFile(path).streams.find((s) => s.codec_type === "video") ?? {};
+const videoOf = (path: string) => {
+  const picture = probeFile(path).streams.find((stream) => stream.codec_type === "video");
+  if (!picture) {
+    throw new Error(`no picture in ${path}`);
+  }
+  return picture;
+};
 
 test.beforeEach(async ({ page }) => {
   await page.goto("/");

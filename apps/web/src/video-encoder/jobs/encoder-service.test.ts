@@ -2,7 +2,11 @@ import { describe, expect, it } from "vite-plus/test";
 import type { PickedVideoItem, ShrinkVideoArgs, VideoProgress } from "@justus/core";
 import { EncoderError } from "../encoder-error";
 import type { FinishedJob, ShrinkJob } from "../shrink/shrink-job";
-import { createEncoderService, type EncoderService, type EncoderServiceOptions } from "./encoder-service";
+import {
+  createEncoderService,
+  type EncoderService,
+  type EncoderServiceOptions,
+} from "./encoder-service";
 import type { OutputStore } from "./output-store";
 
 const flush = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
