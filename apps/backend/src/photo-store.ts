@@ -3829,7 +3829,13 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       photos: new Map(
         gallery.photos.map((d) => [
           `${d.driveKey}:${d.id}`,
-          { id: d.id, driveKey: d.driveKey, name: d.name, adderName: d.memberName },
+          {
+            id: d.id,
+            driveKey: d.driveKey,
+            name: d.name,
+            adderName: d.memberName,
+            ...(d.video ? { video: true as const } : {}),
+          },
         ]),
       ),
     };

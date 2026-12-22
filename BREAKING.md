@@ -8,6 +8,10 @@ already in a release tag, raise `PEER_PROTOCOL` and start a new first section
 `## Unreleased · peer protocol N+1`. `node scripts/check-peer-protocol.ts`
 checks this.
 
+## Unreleased · peer protocol 7
+
+- **People can add videos to an album** (a video is a new kind of entry on an album drive: an `.mp4` original, its poster, and metadata that gains `video`). Who: anyone whose phone is on protocol 6 or older: it and an updated phone stop syncing, photos too, and both say which one needs the update. Do: update Justus on every phone; what was added meanwhile then arrives. Nothing is lost.
+
 ## Protocol 6 (v0.6.0)
 
 - **Phones publish a post-quantum key for album keys** (`/device.json` on each identity drive gains `xwingKey`: 2432 hex). Who: testers on a protocol-5 build from before this change: their phone does not publish the key, so an updated Admin cannot seal an album key to it. Do: update Justus.

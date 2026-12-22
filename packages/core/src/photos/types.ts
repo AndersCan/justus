@@ -373,6 +373,8 @@ export type DeletedPhoto = {
   held?: boolean;
   /** Set only with held false: this phone showed the photo's preview (its thumbnail was loaded here). */
   preview?: true;
+  /** It was a video. Unset for a photo. */
+  video?: true;
 };
 
 /** For cause "deleted": one album's photos deleted by someone else since this phone last listed it. */
