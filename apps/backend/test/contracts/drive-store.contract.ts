@@ -750,6 +750,20 @@ export const cases: DriveCase[] = [
     },
   },
   {
+    name: "D21b purge of a released encrypted drive needs its key, and empties it",
+    async run(world, t) {
+      const node = await world.node();
+      const albumKey = new Uint8Array(32).fill(7);
+      const doomed = await node.store.openOwn("album/keyed", { albumKey });
+      await doomed.put("/a", bytes("1"));
+      await node.store.release(doomed);
+      await node.store.purge(doomed.key, { albumKey });
+      const store = await node.restart();
+      const again = await store.openOwn("album/keyed", { albumKey });
+      t.eq(await paths(again), [], "emptied");
+    },
+  },
+  {
     name: "D22 a copy at version v hides a file put after v, and refuses writes",
     async run(world, t) {
       const { store } = await world.node();
