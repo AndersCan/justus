@@ -33,6 +33,7 @@ const started = event("PLAYBACK_BEGAN")();
 const stalled = event("STALLED")();
 /** A part of the video could not be fetched, also when a phone that has it seemed connected. */
 const fetchFailed = event("FETCH_FAILED")();
+const retryDue = event("RETRY_DUE")();
 /** The person pressed pause. */
 const pausePressed = event("PAUSE_PRESSED")();
 /** The play position moved to a new number of seconds, by playing or by a jump. Never sent for the reset to 0 when the video is loaded again. */
@@ -101,6 +102,7 @@ export const videoPlayerMachine = machine("videoPlayer", {
         started,
         stalled,
         fetchFailed,
+        retryDue,
         pausePressed,
         positionChanged,
         ended,
@@ -259,6 +261,14 @@ export const videoPlayerMachine = machine("videoPlayer", {
               return c.held || c.holderConnected ? { state: fetchingVideo } : {};
             },
           })
+          /** Some time after a failed fetch: it is tried again when a phone with the video seems connected. */
+          .on(retryDue, {
+            to: [fetchingVideo],
+            handler: (_e, options) => {
+              const c = options.context.get();
+              return c.held || c.holderConnected ? { state: fetchingVideo } : {};
+            },
+          })
           /** A jump back to a part that was already fetched plays without a holder. */
           .on(started, {
             to: [playing],
@@ -285,6 +295,7 @@ export const videoPlayerEvents = {
   started,
   stalled,
   fetchFailed,
+  retryDue,
   pausePressed,
   positionChanged,
   ended,

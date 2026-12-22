@@ -33,6 +33,9 @@ const SOURCE_ERROR = 4;
 /** One refusal can be a phone that came back just after the load failed; the next load has the video to read. */
 const REFUSALS_TO_GIVE_UP = 2;
 
+/** A slow link can miss the backend's time limit while its phone stays connected, so no news of a holder comes. After the last wait the person has to press play. */
+const RETRY_WAITS_MS = [1_000, 2_000, 4_000, 8_000, 16_000, 30_000];
+
 const FIRST_BYTE = { method: "GET", headers: { Range: "bytes=0-0" } };
 
 /** What the joined video keeps between events. */
@@ -44,6 +47,8 @@ interface VideoLink extends AttachVideoOptions {
   lastFetchFailed: boolean;
   /** How often in a row the video would not open although it is sent. */
   refusals: number;
+  /** Fetches tried again without a press since the video last played. */
+  retries: number;
   /** Where to go on once the video that was loaded again knows its length. */
   resumeAt: number | undefined;
 }
@@ -57,6 +62,7 @@ export function attachVideo(options: AttachVideoOptions): AttachedVideo {
     loads: 0,
     lastFetchFailed: false,
     refusals: 0,
+    retries: 0,
     resumeAt: undefined,
   };
   const stopWatching = link.actor.on("change", { fn: () => followState(link) });
@@ -72,6 +78,7 @@ export function attachVideo(options: AttachVideoOptions): AttachedVideo {
 }
 
 function pressPlay(link: VideoLink): void {
+  link.retries = 0;
   link.actor.send(videoPlayerEvents.playPressed.create());
 }
 
@@ -193,6 +200,7 @@ function playSeen(link: VideoLink): void {
 
 function playingSeen(link: VideoLink): void {
   if (!link.video.paused) {
+    link.retries = 0;
     link.actor.send(videoPlayerEvents.started.create());
   }
 }
@@ -276,6 +284,22 @@ function fetchFailed(link: VideoLink): void {
   link.lastFetchFailed = true;
   link.refusals = 0;
   link.actor.send(videoPlayerEvents.fetchFailed.create());
+  retryLater(link);
+}
+
+function retryLater(link: VideoLink): void {
+  const wait = RETRY_WAITS_MS[link.retries];
+  if (wait === undefined) {
+    return;
+  }
+  link.retries += 1;
+  const { loads, listening } = link;
+  setTimeout(() => {
+    // A newer load has its own answer.
+    if (!listening.signal.aborted && loads === link.loads) {
+      link.actor.send(videoPlayerEvents.retryDue.create());
+    }
+  }, wait);
 }
 
 function leaveFullScreen(video: PhoneVideo): void {

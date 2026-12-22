@@ -230,6 +230,23 @@ describe("video player machine", () => {
     expect([failed, stateOf(player)]).toEqual(["holderDropped", "fetchingVideo"]);
   });
 
+  test("a due retry fetches again only while a holder seems connected, and never starts a paused video", () => {
+    const outcomes = [true, false].map((holderConnected) => {
+      const player = make({ holderConnected: true });
+      player.send(ev.playPressed.create());
+      player.send(ev.fetchFailed.create());
+      player.send(ev.holdersChanged.create({ connected: holderConnected }));
+      if (holderConnected) player.send(ev.fetchFailed.create());
+      player.send(ev.retryDue.create());
+      return stateOf(player);
+    });
+    const paused = make({ holderConnected: true });
+    paused.send(ev.playPressed.create());
+    paused.send(ev.pausePressed.create());
+    paused.send(ev.retryDue.create());
+    expect([...outcomes, stateOf(paused)]).toEqual(["fetchingVideo", "holderDropped", "paused"]);
+  });
+
   test("play in holderDropped without a holder keeps waiting", () => {
     const player = make({ holderConnected: true });
     player.send(ev.playPressed.create());

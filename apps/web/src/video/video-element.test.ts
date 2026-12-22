@@ -108,6 +108,29 @@ describe("a video element joined to the player", () => {
     expect(state()).toBe("fetchingVideo");
   });
 
+  test("tries a failed fetch again by itself a few times, at the same place", () => {
+    vi.useFakeTimers();
+    const { video, actor, state } = attachPlayingAt(42);
+    actor.send(videoPlayerEvents.holdersChanged.create({ connected: true }));
+    const before = loadsOf(video);
+    video.fail(2);
+    expect(state()).toBe("holderDropped");
+    vi.advanceTimersByTime(1_000);
+    expect({ state: state(), at: actor.snapshot().context.position }).toEqual({
+      state: "fetchingVideo",
+      at: 42,
+    });
+    for (let count = 0; count < 20; count += 1) {
+      if (state() === "fetchingVideo") video.fail(2);
+      vi.advanceTimersByTime(30_000);
+    }
+    expect({ state: state(), loads: loadsOf(video) - before }).toEqual({
+      state: "holderDropped",
+      loads: 6,
+    });
+    vi.useRealTimers();
+  });
+
   test("goes on at the same place after a failed fetch, and never reports the reset to 0", () => {
     const { video, actor, state } = attachPlayingAt(42);
     video.fail(2);
