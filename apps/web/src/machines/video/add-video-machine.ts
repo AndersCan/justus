@@ -420,7 +420,7 @@ export const addVideoMachine = machine("addVideo", {
           cleaningUp,
         ]) {
           m.state(at)
-            /** Photos are being added: the next video waits for them, and one that already runs goes on. */
+            /** A pick for an album is being read: the album says so, and what is being added goes on. */
             .on(readingStarted, {
               to: [],
               handler: (e, handlerOptions) => {
@@ -429,6 +429,7 @@ export const addVideoMachine = machine("addVideo", {
                 return {};
               },
             })
+            /** The pick is read, so the album no longer says that it is. Its videos arrive with VIDEOS_PICKED. */
             .on(readingEnded, {
               to: [],
               handler: (e, handlerOptions) => {
@@ -437,6 +438,7 @@ export const addVideoMachine = machine("addVideo", {
                 return {};
               },
             })
+            /** Photos are being added: the next video waits for them, and one that already runs goes on. */
             .on(photosStarted, {
               to: [],
               handler: (_e, handlerOptions) => {

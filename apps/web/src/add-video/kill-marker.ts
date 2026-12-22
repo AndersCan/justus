@@ -30,7 +30,8 @@ export interface KillMarkerOptions {
 
 export function createKillMarker(options: KillMarkerOptions): KillMarker {
   const { getStorage, locks } = options;
-  const ownKey = `${KEY_PREFIX}${options.createId()}`;
+  const pageId = options.createId();
+  const ownKey = `${KEY_PREFIX}${pageId}`;
   let written = "";
   locks.request(ownKey, () => new Promise<never>(() => {})).catch(() => {});
 
@@ -95,7 +96,9 @@ function parseMarkedVideo(value: unknown): MarkedVideo[] {
     return [];
   }
   const { id, name, folderId, sha256, jobId } = Object.fromEntries(Object.entries(value));
-  if (typeof id !== "string" || typeof name !== "string" || typeof folderId !== "string") {
+  const isNamed =
+    typeof id === "string" && typeof name === "string" && typeof folderId === "string";
+  if (!isNamed) {
     return [];
   }
   return [
