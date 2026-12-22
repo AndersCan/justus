@@ -23,7 +23,8 @@ video does not allow.
 2. **Two profiles in one table.** Picture size, frame rate, bitrates, size limits
    and the longest video live in one table in `packages/core`, with a row for the
    default and a row for High. Each call to an encoder carries its row. The numbers
-   may still change, so read them there; no host and no document repeats them.
+   may still change, so read them there; no host repeats them, and the measurements
+   below name the rates they were made at.
    The copy is never larger than the source, whatever the source's codec. When that
    leaves too few bits for the picture, the short side steps down.
 3. **A quality switch per video.** Shrinking starts at once with the default. The
@@ -43,7 +44,8 @@ video does not allow.
    anything is shared. The original is never sent.
 6. **Clean output, then a validator.** The host builds the file anew from the
    samples of one video track and at most one audio track, so GPS tracks, location
-   boxes, device names and footage hidden by a trim do not come along. A read-only
+   boxes, device names and footage hidden by a trim do not come along (see the limits below for a copied
+   video). A read-only
    validator in `packages/core` then rejects any other codec, extra track, location
    box, HDR transfer, rotation other than a quarter turn, or file over the profile.
    It never rewrites a file.
@@ -63,7 +65,14 @@ video does not allow.
   a video stands out by its size. We accept this and do not pad.
 - The poster, name, length and size sit inside the encrypted drive. The swarm topic
   and the peer messages carry nothing new.
-- The date taken stays in the record, as for photos. People in the album see it.
+- The date taken stays in the record, as for photos. People in the album see it. So
+  does the SHA-256 of the original file, which finds the same video added twice:
+  someone who has the original can tell that it was added.
+- A video that already fits is copied, not encoded again. Text that another app hid in
+  its AAC sound is not looked for on any platform. Text between its picture frames is
+  left out on every platform.
+- The original stays in the adder's own gallery, location and all. Justus neither
+  changes nor deletes it.
 - While a video is being shrunk, its temporary files are plain files in app storage,
   protected only by the OS. They are kept out of OS backups and removed when the
   job ends and when the app starts.
@@ -85,12 +94,42 @@ video does not allow.
 ## Consequences
 
 The peer protocol goes up to 7, in the same last change that makes video visible.
-Until then nothing writes a video entry and the protocol stays at 6, so any release
-before it is safe. After it, a phone on 6 and a phone on 7 should list nothing new from
-each other, photos included, until both are updated. That change has to prove it:
-replication starts before the versions are compared, so some blocks may cross first. Album moves and handover must stream files instead of
-reading them whole. A phone that cannot shrink a video can still play one. Until a
-second phone has fetched all of a video, only the adder's phone can serve it whole.
-Caption tracks in the source are dropped.
+Releases before it never write a video entry. After it, a phone on 6 and a phone on 7
+list nothing new from each other, photos included, until both are updated. Checked once
+with v0.6.0 beside protocol 7: both phones said which one needs the update, the old one
+listed neither the new video nor the new photo, and after the update both listed
+everything. Not shown: what happens when blocks cross before the versions are compared.
+An old phone that does get a video entry lists it like a photo. Album moves and
+handover must stream files instead of reading them whole. A phone that cannot shrink a
+video can still play one. Until a second phone has fetched all of a video, only the
+adder's phone can serve it whole. Caption tracks in the source are dropped.
+
+## Measured
+
+- **Quality:** four 20-second clips, 1080p at 30 frames a second, encoded with x264 as a
+  stand-in for a phone's encoder and scored with VMAF at 1080p. 720p at 2.5 Mbit/s
+  averaged 78 and 19 MB a minute; 1080p at 5 Mbit/s averaged 87 and 38 MB a minute. The
+  gap was large for two clips and about 3 points for the other two. No phone encoder has
+  been scored.
+- **Playing:** two backends on one computer over a slowed link. The first frame came
+  after 413 ms at 10 Mbit/s and 599 ms at 3 Mbit/s; a seek took 1.5 s and 3.1 s. A file
+  with its index at the end started after 877 ms at 10 Mbit/s.
+- **Memory:** shrinking a 4K video in Chrome without a graphics card took about 950 MB,
+  whatever the size of the file.
+
+## Tested where
+
+| Where                | Shrinking                                                   | Playing                    |
+| -------------------- | ----------------------------------------------------------- | -------------------------- |
+| Chrome on Linux      | In CI, each file checked with ffprobe; no AAC encoder there | In CI, from a real backend |
+| Chrome on macOS      | In CI, on `main` or with the `macos-video` label            | Not tested                 |
+| Android              | In CI on an emulator; no phone                              | Not tested                 |
+| iOS                  | In CI on a simulator, with the `ios-video` label; no phone  | Not tested                 |
+| Safari and Firefox   | Not tested                                                  | Not tested                 |
+| macOS and Linux apps | Not tested                                                  | Not tested                 |
+
+Still to try on real phones: hardware encoders, HDR and Dolby Vision, slow motion, videos
+that are only in the cloud, heat and time for a long video, leaving the app during a job,
+and an old Android WebView.
 
 The flows are drawn in `apps/web/src/machines/video/`.

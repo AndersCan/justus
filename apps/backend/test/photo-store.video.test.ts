@@ -192,8 +192,8 @@ describe("a refused video leaves nothing behind", () => {
     await phone.store.close();
   });
 
-  it("switched off, which is how the app ships", async () => {
-    const phone = await phoneWithAlbum({ videoSwitch: undefined });
+  it("switched off", async () => {
+    const phone = await phoneWithAlbum({ videoSwitch: "off" });
     const result = await phone.store.addVideo(requestOn(phone.deps));
     expectRefused(phone, result, { code: PhotoError.VIDEO_OFF });
     await phone.store.close();

@@ -2,6 +2,8 @@ import { html } from "lit-html";
 import { pathFor } from "../machines/router-machine";
 
 import { copy, t } from "../copy/copy";
+import { BUNDLED_SOFTWARE, type BundledSoftware } from "../software/bundled-software";
+
 export const HELP_QA: { q: string; a: string[] }[] = [
   {
     q: copy("help.what_is_justus"),
@@ -78,6 +80,24 @@ export function helpView() {
           </details>`,
         )}
       </section>
+
+      ${softwareList()}
     </div>
   `;
+}
+
+function softwareList() {
+  const rows = BUNDLED_SOFTWARE.map(softwareRow);
+  return html`<div data-software>${rows}</div>`;
+}
+
+function softwareRow(software: BundledSoftware) {
+  return html`<details class="text-xs text-muted">
+    <summary class="ui-focus cursor-pointer select-none py-3.5">
+      ${software.name} · ${software.license}
+    </summary>
+    <pre
+      class="mb-3 whitespace-pre-wrap font-sans text-fg [overflow-wrap:anywhere]"
+    >${software.text}</pre>
+  </details>`;
 }

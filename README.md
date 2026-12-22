@@ -1,6 +1,6 @@
 # Justus
 
-One soul, many platforms. A peer-to-peer, encrypted photo-sharing app built on
+One soul, many platforms. A peer-to-peer, encrypted app for photos and videos, built on
 [`@ekrooh/bare`](https://github.com/AndersCan/ekrooh) — the same app, state, and
 photos on Android, iOS, web, and desktop. Justus is also the consumer app that
 validates the ekrooh framework's beta (findings are filed as ekrooh issues).
@@ -9,6 +9,9 @@ validates the ekrooh framework's beta (findings are filed as ekrooh issues).
   single-writer drive (multi-writer v1 via a creator-mediated registry).
 - **Sync** — folders replicate peer-to-peer over Hyperswarm (hyperdrive +
   corestore per app).
+- **Videos** — the adding device shrinks a video to H.264 MP4 before it is stored;
+  other phones fetch it when someone presses play
+  ([ADR 0005](docs/adr/0005-video-format-and-playback.md)).
 - **State** — every state machine is a mantaq actor; views read actor
   state through `@mantaq/lit` (lit-html + UnoCSS).
 
@@ -18,8 +21,10 @@ validates the ekrooh framework's beta (findings are filed as ekrooh issues).
 apps/web       Gallery UI (lit-html + mantaq + UnoCSS)
 apps/backend   Bare worklet: photo store (corestore+hyperdrive+hyperswarm),
                the justus.photos plugin, loopback serving, dev inbox
-apps/android   Android host (WebView + Bare worklet + media pick/capture)
-packages/core  Shared justus.photos events + types (@justus/core)
+apps/android   Android host (WebView + Bare worklet + media pick/capture, Media3 video encoder)
+apps/ios       iOS host (WebView + Bare worklet + media pick/capture, AVFoundation video encoder)
+apps/desktop   macOS and Linux host (system WebView + bare)
+packages/core  Shared justus.photos events + types, video limits and MP4 validator (@justus/core)
 ```
 
 The web layer talks to the worklet over a framed WebSocket (binary protocol);
@@ -77,6 +82,12 @@ sudo apt-get update && sudo apt-get install -y libatomic1
 The e2e server fails fast with this hint if the worklet can't boot for a missing
 system library (`scripts/e2e-server.ts`). Any CI image that runs `pnpm test:e2e`
 must include `libatomic1` (or use a base image that already provides it).
+
+## Software by others
+
+The licenses of the code that videos brought into the app are printed at the end of
+Help in the app, from `apps/web/src/software/`. A new library that ships in the app
+gets a text file there and a row in `bundled-software.ts`.
 
 ## Status and roadmap
 
