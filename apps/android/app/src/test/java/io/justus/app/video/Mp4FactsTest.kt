@@ -87,13 +87,30 @@ class Mp4FactsTest {
         mediaDuration: Long = 5000,
         mediaV1: Boolean = false,
         mdhdBody: ByteArray? = null,
+        stbl: ByteArray = stbl(stts(125L to 40L)),
     ): ByteArray {
         val mdhdBox = mdhdBody?.let { box("mdhd", it) } ?: mdhd(mediaTimescale, mediaDuration, mediaV1)
-        val mdia = box("mdia", mdhdBox, hdlr(kind))
+        val mdia = box("mdia", mdhdBox, hdlr(kind), box("minf", stbl))
         return if (elst == null) mdia else cat(box("edts", elst), mdia)
     }
 
     private fun trak(kind: String, elst: ByteArray? = null): ByteArray = box("trak", trakBody(kind, elst))
+
+    private fun stbl(vararg parts: ByteArray): ByteArray = box("stbl", *parts)
+
+    private fun stts(vararg runs: Pair<Long, Long>): ByteArray = runTable("stts", *runs)
+
+    private fun ctts(vararg runs: Pair<Long, Long>): ByteArray = runTable("ctts", *runs)
+
+    /** (sample count, value) runs, as `stts` and `ctts` store them. */
+    private fun runTable(type: String, vararg runs: Pair<Long, Long>): ByteArray =
+        fullBox(
+            type, 0, be32(runs.size.toLong()),
+            *runs.map { cat(be32(it.first), be32(it.second)) }.toTypedArray(),
+        )
+
+    private fun trimOf(elst: ByteArray, stbl: ByteArray): Boolean? =
+        trim(moov(mvhd(1000), box("trak", trakBody("vide", elst, stbl = stbl))))
 
     private fun moov(vararg parts: ByteArray): ByteArray = box("moov", *parts)
 
@@ -135,6 +152,54 @@ class Mp4FactsTest {
     fun trim_at_end_is_a_trim() {
         // Presentation is 3 s of a 5 s track.
         assertEquals(true, trim(moov(mvhd(1000), trak("vide", elst0(3000L to 0L)))))
+    }
+
+    @Test
+    fun one_hidden_frame_at_the_start_is_a_trim() {
+        assertEquals(true, trim(moov(mvhd(1000), trak("vide", elst0(4960L to 40L)))))
+    }
+
+    @Test
+    fun one_hidden_frame_at_the_end_is_a_trim() {
+        assertEquals(true, trim(moov(mvhd(1000), trak("vide", elst0(4960L to 0L)))))
+    }
+
+    @Test
+    fun rounded_times_are_not_a_trim() {
+        assertEquals(false, trim(moov(mvhd(1000), trak("vide", elst0(4990L to 10L)))))
+    }
+
+    @Test
+    fun sound_padding_is_not_a_trim() {
+        assertEquals(false, trim(moov(mvhd(1000), trak("soun", elst0(4940L to 40L)))))
+    }
+
+    @Test
+    fun shift_for_reordered_frames_is_not_a_trim() {
+        val reordered = stbl(stts(125L to 40L), ctts(1L to 80L, 1L to 200L, 1L to 80L, 1L to 0L, 121L to 80L))
+        assertEquals(false, trimOf(elst0(5000L to 80L), reordered))
+    }
+
+    @Test
+    fun frame_hidden_beyond_the_shift_for_reordered_frames_is_a_trim() {
+        val reordered = stbl(stts(125L to 40L), ctts(125L to 80L))
+        assertEquals(true, trimOf(elst0(4960L to 120L), reordered))
+    }
+
+    @Test
+    fun hidden_end_behind_a_leading_empty_edit_is_a_trim() {
+        assertEquals(true, trim(moov(mvhd(1000), trak("vide", elst0(2000L to -1L, 3000L to 0L)))))
+    }
+
+    @Test
+    fun edit_at_another_speed_is_a_trim() {
+        val half = fullBox("elst", 0, be32(1), be32(5000), be32(0), be32(0x8000))
+        assertEquals(true, trim(moov(mvhd(1000), trak("vide", half))))
+    }
+
+    @Test
+    fun edit_without_sample_times_is_a_trim() {
+        assertEquals(true, trimOf(elst0(5000L to 0L), stbl(stts())))
     }
 
     @Test
