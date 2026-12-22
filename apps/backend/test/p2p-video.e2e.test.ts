@@ -168,4 +168,24 @@ describe("a video in a shared album", { timeout: 60_000 }, () => {
     expect(error).toBeFalsy();
     expect(await playing.closed()).toBe("cut");
   });
+
+  it("ends when the album moves, and plays from the new drive", async () => {
+    const { admin, joiner, folderId, shareKey } = await sharedAlbum(net);
+    const size = 40 * MB;
+    await putVideo(admin, { driveKey: shareKey, id: "clip", size });
+    const before = await listed(admin, "clip");
+    const playing = await play("Phone", before.url);
+    const [addError, added] = await joiner.store.addBytes("b.jpg", new Uint8Array([9, 9, 9]));
+    if (addError) throw addError;
+    const key = (await listed(admin, added.id)).member?.key ?? "";
+    const [error] = await admin.store.removeMember(folderId, key);
+    expect(error).toBeFalsy();
+    expect(await playing.closed()).toBe("cut");
+    const after = await listed(admin, "clip");
+    expect(after.url).not.toBe(before.url);
+    const server = servers.get("Phone");
+    const old = await server?.get(routeOf(before.url), { range: "bytes=0-1" });
+    const moved = await server?.get(routeOf(after.url));
+    expect([old?.status, moved?.status, moved?.body.length]).toEqual([404, 200, size]);
+  });
 });

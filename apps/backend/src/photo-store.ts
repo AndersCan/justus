@@ -3703,8 +3703,8 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       target.notice = { kind: "removed" };
       target.keptUntil = keptUntil;
     }
-    // Playing ends; the next listing serves the videos this phone holds in full again.
-    for (const route of rt.mounted) videoMedia.drop(route);
+    // The next listing serves the videos this phone holds in full again.
+    endVideos(rt);
     await forgetAddAsk(rt);
     await refreshMembersFor(rt);
     armFolderWatchers(rt);
@@ -4277,6 +4277,11 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     } catch (e) {
       log("error", { where: "dropDeleted", folder: short(rt.record.id), err: errText(e) });
     }
+  }
+
+  /** Stops playing every video of the album. */
+  function endVideos(rt: FolderRuntime): void {
+    for (const route of rt.mounted) videoMedia.drop(route);
   }
 
   /** Stops playing videos that were deleted. A video has no cached copy for `dropDeleted` to find it by. */
@@ -7991,6 +7996,8 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       }
       const persisted = state.folders.find((f) => f.id === record.id);
       for (const target of persisted ? [record, persisted] : [record]) Object.assign(target, patch);
+      // The next listing serves them from the new drives; the old one is cleared below.
+      endVideos(rt);
       rt.folderDrive = fresh;
       rt.selfDrive = fresh;
       rt.viewers = {};
