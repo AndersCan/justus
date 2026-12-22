@@ -164,7 +164,8 @@ export const cases: VideoMediaCase[] = [
       }
       for (const range of [`bytes=${size}-`, "bytes=-0", "bytes=99999999999999999999999-"]) {
         const got = await world.get(route, { range });
-        t.eq([got.status, got.headers["content-range"]], [416, `bytes */${size}`], range);
+        const { "content-range": have, "accept-ranges": unit } = got.headers;
+        t.eq([got.status, have, unit], [416, `bytes */${size}`, "bytes"], range);
       }
       media.drop(route);
       t.eq((await world.get(route)).status, 404, "a video no longer served");

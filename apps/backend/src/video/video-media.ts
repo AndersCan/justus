@@ -142,7 +142,7 @@ export function createVideoMedia(
     const { size } = viewer;
     const asked = requestedRange(request, { size });
     if (asked.kind === "outside") {
-      const headers = { "Content-Range": `bytes */${size}` };
+      const headers = { "Accept-Ranges": "bytes", "Content-Range": `bytes */${size}` };
       return refuse(response, { status: 416, headers });
     }
     const part = asked.kind === "part";
