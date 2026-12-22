@@ -82,7 +82,12 @@ export function keepHeldRemoves(actor: GalleryActor, options: KeepHeldOptions): 
 
   actor.on("change", {
     fn: () => {
-      writeHeld(store, { held: actor.snapshot().context.heldRemoves });
+      const { heldRemoves } = actor.snapshot().context;
+      writeHeld(store, { held: heldRemoves });
+      // One taken back is over: a later delete of the same photo has its own Undo window.
+      for (const held of left) {
+        if (!heldRemoves.some((h) => samePhoto(h, held))) sent.add(photoKey(held));
+      }
       sendNext();
     },
   });

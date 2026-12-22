@@ -132,6 +132,24 @@ describe("a delete held when the page reloads (#1224)", () => {
     expect(after.port.remove).not.toHaveBeenCalled();
   });
 
+  test("a photo kept after the reload and deleted later gets its Undo window again", async () => {
+    const store = memoryStore();
+    const before = pageLoad(store);
+    await loaded(before);
+    before.send("HOLD_REMOVE", { id: "p1", folderId: "f1" });
+
+    const after = pageLoad(store);
+    after.port.add.mockResolvedValue([null, photo("p1")]);
+    after.send("LOAD");
+    after.send("ADD_MANY", { sources: [{ kind: "path", path: "/p1.jpg" }], folderId: "f1" });
+    await vi.waitFor(() => expect(after.stateOf()).toBe("showingPhotos"));
+    expect(after.shown()).toEqual(["p1", "p2"]);
+    after.send("HOLD_REMOVE", { id: "p1", folderId: "f1" });
+    await new Promise((r) => setTimeout(r, 10));
+    expect(after.port.remove).not.toHaveBeenCalled();
+    expect(after.shown()).toEqual(["p2"]);
+  });
+
   test("a stored list that does not parse is ignored", async () => {
     const store = memoryStore();
     store.setItem("justus:held-removes", "{not json");
