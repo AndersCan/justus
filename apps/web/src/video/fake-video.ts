@@ -1,3 +1,5 @@
+import type { Photo } from "@justus/core";
+
 /** What a test sets on a video element that no browser plays. */
 export interface FakeVideo {
   element: HTMLVideoElement;
@@ -53,5 +55,48 @@ export function fakeVideo(page: Document): FakeVideo {
       element.dispatchEvent(new Event("error"));
     },
     emit: (name) => void element.dispatchEvent(new Event(name)),
+  };
+}
+
+/** What a test says about a shared video; the rest is Ben's 0:42 portrait video, with Ben's phone connected. */
+export interface VideoFacts {
+  id?: string;
+  codec?: string;
+  mine?: boolean;
+  here?: boolean;
+  isFriendConnected?: boolean;
+}
+
+export function videoPhoto(facts: VideoFacts = {}): Photo {
+  const id = facts.id ?? "a";
+  const friend = { key: "b", name: "Ben", connected: facts.isFriendConnected ?? true };
+  return {
+    id,
+    url: `http://phone.test/${id}`,
+    name: "beach.mp4",
+    mime: "video/mp4",
+    size: 12_000_000,
+    addedAt: 0,
+    mine: facts.mine,
+    member: { key: "b", name: "Ben" },
+    video: {
+      codec: facts.codec ?? "h264",
+      durationMs: 42_000,
+      width: 720,
+      height: 1280,
+      quality: "default",
+    },
+    holders: {
+      kind: "inAlbum",
+      here: facts.here ?? false,
+      previewHere: true,
+      others: [friend],
+      quiet: [],
+      unsure: [],
+      waiting: [],
+      previews: [],
+      former: [],
+      left: [],
+    },
   };
 }
