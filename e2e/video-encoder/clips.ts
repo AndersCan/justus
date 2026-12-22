@@ -112,6 +112,16 @@ const CLIPS = {
   "tagged.mp4": { args: [...picture(), ...tone(), ...h264, ...aac, ...phoneTags] },
   // A copy from the middle of a keyframe group: the file holds more than a player shows.
   "trimmed.mp4": { from: "corners.mp4", input: ["-ss", "0.7"], args: ["-t", "1.5", "-c", "copy"] },
+  // One picture stays for two seconds, and the shown part starts in the middle of it. The sound
+  // cannot be copied, so where the browser can encode it, it is cut as well.
+  "trimmed-still.mp4": {
+    from: "still.mp4",
+    input: ["-ss", "1"],
+    args: ["-c", "copy"],
+  },
+  "still.mp4": {
+    args: [...picture(), "-vf", "select='eq(n,0)+gte(t,2)'", "-fps_mode", "vfr", ...h264],
+  },
   "fade-in.mp4": { args: [...picture(), "-vf", "fade=in:st=0.5:d=0.2", ...h264] },
   "hlg.webm": hdr("arib-std-b67"),
   "pq.webm": hdr("smpte2084"),

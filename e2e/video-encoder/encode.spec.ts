@@ -89,6 +89,14 @@ test("trimmed.mp4", async ({ page }) => {
   ).toBeLessThanOrEqual(1);
 });
 
+test("a long picture that the trim cuts in two stays from the start", async ({ page }) => {
+  const out = await shrinkFile(page, { file: clip("trimmed-still.mp4"), name: "trimmed-still" });
+  expectDelivery(out);
+  const [first = NaN, second = NaN] = frameTimes(out.video);
+  expect(first).toBeCloseTo(0, 2);
+  expect(second).toBeCloseTo(1, 1);
+});
+
 test("fade-in poster is not black", async ({ page }) => {
   const out = await shrinkFile(page, { file: clip("fade-in.mp4"), name: "fade-in" });
   expectDelivery(out);
