@@ -1,5 +1,5 @@
 import type { Either, InvokeEnvelope } from "@ekrooh/bare/core";
-import { justusMediaEvents, type VideoProfileName, type VideoProgress } from "@justus/core";
+import { type AddVideoArgs, justusMediaEvents, type VideoProgress } from "@justus/core";
 import { saveReason } from "./failure-reasons";
 import type { LandedSave, SaveRequest, VideoHost } from "./video-host";
 
@@ -8,24 +8,9 @@ interface CallError {
   code: string;
 }
 
-/** What `photos.addVideo` takes. The size, hash and date are those of the picked file. */
-export interface AddVideoCall {
-  path: string;
-  poster: string;
-  quality: VideoProfileName;
-  name: string;
-  sha256: string;
-  size: number;
-  takenAt?: string;
-  folderId: string;
-  jobId: string;
-  codec: string;
-  encoder?: string;
-}
-
 /** The backend's two calls for videos. */
 export interface VideoAlbumCalls {
-  addVideo(args: AddVideoCall): Promise<Either<CallError, { id: string }>>;
+  addVideo(args: AddVideoArgs): Promise<Either<CallError, { id: string }>>;
   /** Answers `cancelled: false` when the video is already in the album, or never got there. */
   cancelAddVideo(jobId: string): Promise<Either<CallError, { cancelled: boolean }>>;
 }
