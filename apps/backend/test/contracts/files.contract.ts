@@ -195,4 +195,25 @@ export const cases: FilesCase[] = [
       t.ok(e instanceof Error && e.message.includes("too large"), "oversize rejected");
     },
   },
+  {
+    name: "F10 an open file is read and written in pieces, also after its name is gone",
+    async run({ fs, path, dir }, t) {
+      const p = path.join(dir, "pieces.bin");
+      const writer = fs.openSync(p, "w");
+      t.eq(fs.writeSync(writer, Buffer.from("01234")), 5, "bytes written");
+      fs.writeSync(writer, Buffer.from("56789"));
+      fs.closeSync(writer);
+      t.eq(fs.statSync(p).size, 10, "a write lands after the one before");
+
+      const reader = fs.openSync(p, "r");
+      fs.unlinkSync(p);
+      const piece = new Uint8Array(4);
+      t.eq(fs.readSync(reader, piece, 0, 4, 3), 4, "a whole piece");
+      t.eq(text(piece), "3456", "the bytes at the position asked for");
+      t.eq(fs.readSync(reader, piece, 0, 4, 8), 2, "the end of the file cuts a piece short");
+      t.eq(fs.readSync(reader, piece, 0, 4, 10), 0, "nothing past the end");
+      fs.closeSync(reader);
+      t.ok(errorOf(() => fs.openSync(p, "r")) !== undefined, "opening a missing file throws");
+    },
+  },
 ];
