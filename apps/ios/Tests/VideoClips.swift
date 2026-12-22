@@ -226,10 +226,10 @@ enum VideoClips {
   private static func metadata(_ spec: ClipSpec) -> [AVMetadataItem] {
     var items: [AVMetadataItem] = []
     if spec.location {
-      items.append(meta(AVMetadataKey.quickTimeMetadataLocationISO6709, "+59.9139+010.7522/"))
+      items.append(meta(AVMetadataKey.quickTimeMetadataKeyLocationISO6709, "+59.9139+010.7522/"))
     }
     if let when = spec.takenAt {
-      items.append(meta(AVMetadataKey.quickTimeMetadataCreationDate, when))
+      items.append(meta(AVMetadataKey.quickTimeMetadataKeyCreationDate, when))
     }
     return items
   }
