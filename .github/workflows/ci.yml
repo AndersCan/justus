@@ -323,11 +323,12 @@ jobs:
   video-encoder:
     name: video encoder (Google Chrome, ${{ matrix.os }})
     if: github.event_name != 'pull_request' || !github.event.pull_request.draft
-    # Chrome has an AAC encoder and an HEVC decoder on macOS and neither on Linux.
+    # Chrome has an AAC encoder and an HEVC decoder on macOS and neither on Linux. macOS runs on
+    # main, and on pull requests with the `macos` label.
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-24.04, macos-latest]
+        os: ${{ fromJSON((github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'macos')) && '["ubuntu-24.04","macos-latest"]' || '["ubuntu-24.04"]') }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     steps:
