@@ -11,10 +11,12 @@ import {
 import {
   MAX_EARLIER,
   clearMovedPhotos,
+  copyEarlierAdmin,
   copyOwnEntries,
   countShownPhotos,
   moveAlbum,
 } from "../../src/albums/move.ts";
+import { copyAlbumEntries } from "../../src/rotate-album.ts";
 import { ensureHoldingMarker, markHeld } from "../../src/photos/holders.ts";
 import { type AlbumKey, parseEarlier } from "../../src/membership/records.ts";
 
@@ -616,5 +618,29 @@ describe("moveAlbum under a new album key", () => {
     expect(second.shareKey).not.toBe(first.shareKey);
     expect(hub.writerAlbumKeys.get(first.shareKey)).toBe(firstKey.key);
     expect(hub.writerAlbumKeys.get(second.shareKey)).toBe(secondKey.key);
+  });
+});
+
+describe("moving whole files", () => {
+  /** A drive that fails when a caller asks for a file as one array. */
+  function withoutWholeReads(drive: Drive): Drive {
+    drive.readBytes = () => Promise.reject(new Error("read a whole file into memory"));
+    return drive;
+  }
+
+  it("copies an album, a follower's photos and an earlier Admin's photos without one", async () => {
+    const drives = phone();
+    const from = withoutWholeReads(await drives.openOwn("folder/from"));
+    await from.put("/photos/a.mp4", new Uint8Array(200_000).fill(7), { metadata: { name: "a" } });
+    const copies: Record<string, (to: Drive) => Promise<unknown>> = {
+      album: (to) => copyAlbumEntries(from, to),
+      follower: (to) => copyOwnEntries(from, to, new Set()),
+      earlier: (to) => copyEarlierAdmin(from, to, new Set()),
+    };
+    for (const [name, copy] of Object.entries(copies)) {
+      const to = await drives.openOwn(`folder/${name}`);
+      await copy(to);
+      expect((await to.readBytes("/photos/a.mp4"))?.length).toBe(200_000);
+    }
   });
 });
