@@ -147,6 +147,8 @@ export function streamCases(): DriveCase[] {
         t.eq(await own.copyTo("/empty", target, { timeoutMs: 2_000 }), "copied", "copied");
         t.eq((await target.readBytes("/empty"))?.length, 0, "copy is empty");
         t.eq((await entryOf(target, "/empty"))?.size, 0, "copy size 0");
+        t.eq(await own.has("/empty"), true, "has an empty file");
+        t.eq(await own.download("/empty", { timeoutMs: 2_000 }), "here", "download of empty file");
       },
     },
     {
@@ -246,6 +248,7 @@ export function streamCases(): DriveCase[] {
           threw = true;
         }
         t.ok(threw, "writeStream throws on openAt copy");
+        t.eq(await copy.has("/o"), true, "has on openAt copy");
         const r = await copy.readRange("/o", { start: 0, end: 6, timeoutMs: 2_000 });
         t.eq(r.kind, "open", "readRange works");
         if (r.kind === "open") t.ok(same(await collect(r.stream), bytes("version")), "range bytes");
