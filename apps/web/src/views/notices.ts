@@ -1,4 +1,4 @@
-import { html } from "lit-html";
+import { html, nothing } from "lit-html";
 import { repeat } from "lit-html/directives/repeat.js";
 import type { AdminChange, DeletedAlbum, FolderSummary, SyncStatus } from "@justus/core";
 
@@ -81,13 +81,25 @@ export function joinedNotice(albumName: string) {
   </p>`;
 }
 
-export function updateBanner(lines: string[]) {
+/** The store link for the update banner: only when this phone is the one that must update. */
+export function updateStoreUrl(
+  status: Pick<SyncStatus, "updateNeeded" | "peersBehind"> | null,
+  storeUrl: string | undefined,
+): string | undefined {
+  return status?.updateNeeded === true ? storeUrl : undefined;
+}
+
+export function updateBanner(lines: string[], storeUrl?: string) {
   if (lines.length === 0) return null;
+  const storeLink = storeUrl
+    ? html`<a class="ui-link" href=${storeUrl}>${copy("invite.update_justus_button")}</a>`
+    : nothing;
   return html`<div
     class="mb-4 space-y-1 rounded-xl bg-subtle px-4 py-2.5 text-sm text-fg ring-1 ring-trust-amber/40"
     role="status"
   >
     ${lines.map((line) => html`<p>${line}</p>`)}
+    ${storeLink}
   </div>`;
 }
 

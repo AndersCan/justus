@@ -4157,6 +4157,13 @@
     "who": "People joining by a link whose album has no name on their phone",
     "screen": ""
   },
+  "invite.update_justus_button": {
+    "text": "Update Justus",
+    "status": "draft",
+    "where": "Invite & join › button, Banners › button",
+    "who": "Anyone whose Justus is too old to sync, on the join sheet and the banner",
+    "screen": ""
+  },
   "invite.request_reaches_after_update": {
     "text": "Your request isn't sent yet. It's saved on this phone and goes to {owner} after you update Justus and open it.",
     "status": "draft",
