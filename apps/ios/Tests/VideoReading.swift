@@ -11,7 +11,13 @@ enum VideoReading {
       throw fail("no video track")
     }
     let reader = try AVAssetReader(asset: asset)
-    let out = AVAssetReaderTrackOutput(track: track, outputSettings: nil)
+    // Decoded: untouched samples carry the stored times, not the ones a player shows.
+    let out = AVAssetReaderTrackOutput(
+      track: track,
+      outputSettings: [
+        kCVPixelBufferPixelFormatTypeKey as String:
+          kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange
+      ])
     reader.add(out)
     guard reader.startReading() else { throw reader.error ?? fail("reader did not start") }
 

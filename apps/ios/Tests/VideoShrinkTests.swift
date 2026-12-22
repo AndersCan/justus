@@ -184,41 +184,12 @@ final class VideoShrinkTests: XCTestCase {
 
     let slow = try await VideoClips.make(ClipSpec(fps: 24, seconds: 2), in: dir)
     let slowOut = try await shrink(slow, VideoShrinkTests.defaultRequest)
-    try await measureTiming("24 fps source", slow)
-    try await measureTiming("24 fps shrunk", slowOut.file)
     let slowTimes = try await VideoReading.frameTimes(slowOut.file)
     let slowSource = try await VideoReading.frameTimes(slow)
     XCTAssertEqual(slowTimes.count, slowSource.count)
     for (a, b) in zip(slowTimes, slowSource) {
       XCTAssertLessThanOrEqual(abs(a - b), 0.002)
     }
-  }
-
-  private func measureTiming(_ name: String, _ file: URL) async throws {
-    let asset = AVURLAsset(url: file)
-    let tracks = try await asset.loadTracks(withMediaType: .video)
-    let track = try XCTUnwrap(tracks.first)
-    let segments = try await track.load(.segments).map { segment -> String in
-      let map = segment.timeMapping
-      return "\(map.source.start.seconds)+\(map.source.duration.seconds)>\(map.target.start.seconds)"
-    }
-    let raw = try await VideoReading.frameTimes(file)
-    let reader = try AVAssetReader(asset: asset)
-    let decoded = AVAssetReaderTrackOutput(
-      track: track,
-      outputSettings: [
-        kCVPixelBufferPixelFormatTypeKey as String:
-          kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange
-      ])
-    reader.add(decoded)
-    XCTAssertTrue(reader.startReading())
-    var shown: [Double] = []
-    while let sample = decoded.copyNextSampleBuffer() {
-      shown.append(CMSampleBufferGetPresentationTimeStamp(sample).seconds)
-    }
-    print("MEASURE timing \(name): segments \(segments)")
-    print("MEASURE timing \(name): raw \(raw.count) \(raw.prefix(3)) \(raw.suffix(2))")
-    print("MEASURE timing \(name): decoded \(shown.count) \(shown.prefix(3)) \(shown.suffix(2))")
   }
 
   func testHlgSourceComesOutSdrH264() async throws {
@@ -356,6 +327,60 @@ final class VideoShrinkTests: XCTestCase {
     }
   }
 
+  /// Reordered frames are stored with later times than they are shown at.
+  func testRemuxKeepsPictureAndSoundTogether() async throws {
+    let clip = try await VideoClips.make(ClipSpec(fps: 24, seconds: 3), in: dir)
+    let source = try await shrink(clip, VideoShrinkTests.defaultRequest).file
+    let kept = dir.appendingPathComponent("reordered.mp4")
+    try FileManager.default.copyItem(at: source, to: kept)
+    var request = VideoShrinkTests.defaultRequest
+    request.mode = .remux
+    let out = try await shrink(kept, request).file
+    for (name, file) in [("source", kept), ("remuxed", out)] {
+      let asset = AVURLAsset(url: file)
+      for track in try await asset.load(.tracks) {
+        let maps = try await track.load(.segments).map { $0.timeMapping }
+        let text = maps.map { "\($0.source.start.seconds)>\($0.target.start.seconds)" }
+        print("MEASURE \(name) \(track.mediaType.rawValue) segments \(text)")
+      }
+    }
+    let before = try await VideoReading.frameTimes(kept)
+    let after = try await VideoReading.frameTimes(out)
+    XCTAssertEqual(before.count, after.count)
+    for (a, b) in zip(before, after) { XCTAssertEqual(a, b, accuracy: 0.002) }
+    let soundBefore = try await soundStart(kept)
+    let soundAfter = try await soundStart(out)
+    print("MEASURE sound starts \(soundBefore) then \(soundAfter)")
+    XCTAssertEqual(soundBefore, soundAfter, accuracy: 0.003)
+  }
+
+  /// When the tone is first heard, on the timeline a player follows.
+  private func soundStart(_ file: URL) async throws -> Double {
+    let asset = AVURLAsset(url: file)
+    let tracks = try await asset.loadTracks(withMediaType: .audio)
+    let reader = try AVAssetReader(asset: asset)
+    let output = AVAssetReaderAudioMixOutput(
+      audioTracks: tracks,
+      audioSettings: [
+        AVFormatIDKey: kAudioFormatLinearPCM, AVSampleRateKey: 48_000,
+        AVNumberOfChannelsKey: 1, AVLinearPCMBitDepthKey: 16, AVLinearPCMIsFloatKey: false,
+        AVLinearPCMIsBigEndianKey: false, AVLinearPCMIsNonInterleaved: false,
+      ])
+    reader.add(output)
+    XCTAssertTrue(reader.startReading())
+    while let sample = output.copyNextSampleBuffer() {
+      guard let block = CMSampleBufferGetDataBuffer(sample) else { continue }
+      let data = try block.dataBytes()
+      let loud = data.withUnsafeBytes { bytes in
+        bytes.bindMemory(to: Int16.self).firstIndex { abs(Int($0)) > 1000 }
+      }
+      if let loud {
+        return CMSampleBufferGetPresentationTimeStamp(sample).seconds + Double(loud) / 48_000
+      }
+    }
+    return -1
+  }
+
   func testRemuxKeepsFramesRotationAndCleanBoxes() async throws {
     let clip = try await VideoClips.make(
       ClipSpec(turn: 90, location: true, takenAt: "2023-05-01T12:34:56+0200"), in: dir)
@@ -421,8 +446,12 @@ final class VideoShrinkTests: XCTestCase {
     let base = VideoReading.footprint()
     let peak = PeakBox(base)
     let sampler = Task {
+      var ticks = 0
       while !Task.isCancelled {
-        peak.record(VideoReading.footprint())
+        let now = VideoReading.footprint()
+        peak.record(now)
+        if ticks % 50 == 0 { print("MEASURE memory at \(ticks / 10) s: \((now - base) / 1_048_576) MB") }
+        ticks += 1
         try? await Task.sleep(nanoseconds: 100_000_000)
       }
     }
