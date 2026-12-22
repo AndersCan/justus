@@ -8,6 +8,8 @@ enum class VideoError(val code: String) {
     CANNOT_CONVERT_HDR("cannot-convert-hdr"),
     SOUND_WOULD_BE_LOST("sound-would-be-lost"),
     NO_SPACE("no-space"),
+    TOO_LONG("too-long"),
+    TOO_BIG("too-big"),
     INTERRUPTED("interrupted"),
     CANCELLED("cancelled"),
     BUSY("busy"),

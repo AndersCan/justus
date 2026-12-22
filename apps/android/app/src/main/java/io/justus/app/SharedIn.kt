@@ -1,5 +1,7 @@
 package io.justus.app
 
+import io.justus.app.video.VideoError
+import io.justus.app.video.VideoFiles
 import java.io.File
 
 /**
@@ -21,8 +23,25 @@ object SharedIn {
 
     data class Source(val uri: String, val mime: String?, val displayName: String?)
 
-    /** Video allowance for one batch. Null in [stage] means videos are dropped. */
-    data class VideoShareLimits(val maxItems: Int, val maxBytes: Long)
+    /** Mirrors `SHARED_IN_VIDEO_EXT`. The format is read from the file, not from what the sender says. */
+    const val VIDEO_EXT = "video"
+
+    /** What the sharing app tells about a video before it is copied; null where it does not say. */
+    data class VideoFacts(val bytes: Long?, val durationMs: Long?)
+
+    /** Video allowance for one batch. */
+    data class VideoShareLimits(val maxItems: Int, val maxBytes: Long, val maxDurationMs: Long) {
+        /** Why this video is not even copied, or null when it may be. */
+        fun refusal(facts: VideoFacts, freeBytes: Long): VideoError? = when {
+            (facts.durationMs ?: 0) > maxDurationMs -> VideoError.TOO_LONG
+            (facts.bytes ?: 0) > maxBytes -> VideoError.TOO_BIG
+            (facts.bytes ?: 0) + VideoFiles.RESERVE_BYTES > freeBytes -> VideoError.NO_SPACE
+            else -> null
+        }
+    }
+
+    /** The size and length mirror `VIDEO_LIMITS` in packages/core/src/video/profiles.ts, the count `VIDEO_PICK_LIMIT` in the web layer. */
+    val VIDEO_LIMITS = VideoShareLimits(maxItems = 10, maxBytes = 250_000_000, maxDurationMs = 10 * 60_000)
 
     data class Item(
         val file: String,
@@ -30,6 +49,7 @@ object SharedIn {
         val display: String?,
         val thumb: String?,
         val takenAt: String?,
+        val error: String? = null,
     )
 
     data class Staged(val id: String, val items: Int, val dropped: Int)
@@ -56,17 +76,6 @@ object SharedIn {
             else -> null
         }
 
-    /** Mirrors the video rows of `SHARED_IN_EXTS`. */
-    fun extForVideoMime(mime: String?): String? =
-        when (mime?.lowercase()) {
-            "video/mp4" -> "mp4"
-            "video/quicktime" -> "mov"
-            "video/webm" -> "webm"
-            "video/3gpp" -> "3gp"
-            "video/x-matroska" -> "mkv"
-            else -> null
-        }
-
     /** Drops `/`, `\` and control characters, cuts to 255. Null when nothing is left. */
     fun cleanName(raw: String?): String? {
         val kept = raw?.filter { it != '/' && it != '\\' && !it.isISOControl() }?.take(255)
@@ -82,6 +91,7 @@ object SharedIn {
                 item.display?.let { add("\"display\":${quote(it)}") }
                 item.thumb?.let { add("\"thumb\":${quote(it)}") }
                 item.takenAt?.let { add("\"takenAt\":${quote(it)}") }
+                item.error?.let { add("\"error\":${quote(it)}") }
             }
             "{${fields.joinToString(",")}}"
         }
@@ -106,9 +116,10 @@ object SharedIn {
      * manifest last, then a rename, so a reader never sees half a batch.
      * `copy` writes a source to the file and returns its size, or null when it
      * could not (it may leave a partial file). `copy` gets the byte cap for
-     * that source and must stop once it passes it. Videos (only with `video`
-     * set) get no copies. Returns null, leaving nothing behind, when no source
-     * was usable.
+     * that source and must stop once it passes it. Videos get no copies, and
+     * one that [checkVideo] refuses or that cannot be copied stays in the batch
+     * as an empty file with its error, so the person reads why. Returns null,
+     * leaving nothing behind, when no source was usable.
      */
     fun stage(
         batchRoot: File,
@@ -117,7 +128,8 @@ object SharedIn {
         sources: List<Source>,
         copy: (Source, File, Long) -> Long?,
         makeCopies: (File, File) -> SharedCopies.Copies?,
-        video: VideoShareLimits? = null,
+        limits: VideoShareLimits = VIDEO_LIMITS,
+        checkVideo: (Source) -> VideoError? = { null },
     ): Staged? {
         val tmp = File(batchRoot, ".tmp-$id")
         tmp.deleteRecursively()
@@ -125,25 +137,22 @@ object SharedIn {
         val items = mutableListOf<Item>()
         var videos = 0
         for (source in sources.take(MAX_ITEMS)) {
-            val isVideo = source.mime?.lowercase()?.startsWith("video/") == true
-            val ext: String
-            val cap: Long
-            if (isVideo) {
-                if (video == null || videos >= video.maxItems) continue
-                ext = extForVideoMime(source.mime) ?: continue
-                cap = video.maxBytes
-            } else {
-                ext = extForMime(source.mime) ?: continue
-                cap = MAX_BYTES
+            if (source.mime?.lowercase()?.startsWith("video/") == true) {
+                if (videos++ >= limits.maxItems) continue
+                val dest = File(tmp, "${items.size}.$VIDEO_EXT")
+                val error = checkVideo(source) ?: copyVideo(source, dest, limits.maxBytes, copy)
+                if (error != null) dest.writeBytes(ByteArray(0))
+                items.add(Item(dest.name, cleanName(source.displayName), null, null, null, error?.code))
+                continue
             }
+            val ext = extForMime(source.mime) ?: continue
             val dest = File(tmp, "${items.size}.$ext")
-            val size = copy(source, dest, cap)
-            if (size == null || size > cap) {
+            val size = copy(source, dest, MAX_BYTES)
+            if (size == null || size > MAX_BYTES) {
                 dest.delete()
                 continue
             }
-            if (isVideo) videos++
-            val copies = if (isVideo) null else makeCopies(dest, tmp)
+            val copies = makeCopies(dest, tmp)
             items.add(
                 Item(
                     file = dest.name,
@@ -164,5 +173,10 @@ object SharedIn {
             return null
         }
         return Staged(id, items.size, sources.size - items.size)
+    }
+
+    private fun copyVideo(source: Source, dest: File, cap: Long, copy: (Source, File, Long) -> Long?): VideoError? {
+        val size = copy(source, dest, cap) ?: return VideoError.UNREADABLE
+        return if (size > cap) VideoError.TOO_BIG else null
     }
 }

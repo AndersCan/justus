@@ -51,6 +51,7 @@ class VideoHost(
     private val activity: AppCompatActivity,
     private val pageScript: (String) -> Unit,
     private val beforeOwnScreen: () -> Unit,
+    private val sharedInDir: File,
 ) {
     private val main = Handler(Looper.getMainLooper())
     private val worker = Executors.newSingleThreadExecutor()
@@ -136,6 +137,10 @@ class VideoHost(
         if (pickReply != null) return reply(fail(VideoError.BUSY))
         pickLimit = (args?.optInt(LIMIT_KEY, MAX_PICK) ?: MAX_PICK).coerceIn(1, MAX_PICK)
         pickReply = reply
+        args?.optJSONArray(SHARED_KEY)?.let { ids ->
+            val batches = (0 until ids.length()).map { ids.optString(it) }
+            return stageAll(reply) { sharedVideos(sharedInDir, batches).map { takeShared(it) } }
+        }
         beforeOwnScreen()
         try {
             pickLauncher.launch(pickLimit)
@@ -149,8 +154,12 @@ class VideoHost(
         val reply = pickReply ?: return // closed, or the page restarted
         if (uris.isEmpty()) return finishPick(reply, emptyList())
         val chosen = uris.take(pickLimit)
+        stageAll(reply) { chosen.map { stagePicked(it) } }
+    }
+
+    private fun stageAll(reply: VideoReply, stage: () -> List<PickedItem>) {
         worker.execute {
-            val picked = chosen.map { stageOne(it) }
+            val picked = stage()
             // Closed while copying: release here, since the worker may be shut down by now.
             if (closed) picked.forEach { files.release(it.json.getString("id")) } else main.post { finishPick(reply, picked) }
         }
@@ -167,10 +176,23 @@ class VideoHost(
         reply(ok(JSONObject().put("items", items)))
     }
 
-    /** Runs on the worker. Failures become `{id, name, error}` items. */
-    private fun stageOne(uri: Uri): PickedItem {
-        val info = displayInfo(uri)
-        val name = info.first?.takeIf { it.isNotBlank() } ?: FALLBACK_NAME
+    private fun stagePicked(uri: Uri): PickedItem {
+        val (name, size) = displayInfo(uri)
+        return stageOne(name) { staged -> copyIn(uri, staged, size) }
+    }
+
+    /** Takes a shared video out of the inbox. A refused one leaves too, once the page has its reason. */
+    private fun takeShared(video: SharedVideo): PickedItem = stageOne(video.name) { staged ->
+        if (video.error != null) {
+            video.file.delete()
+            throw VideoFailure(video.error, "shared")
+        }
+        files.moveIn(video.file, staged.source)
+    }
+
+    /** Runs on the worker. [fill] puts the video in place and answers its sha256. Failures become `{id, name, error}` items. */
+    private fun stageOne(givenName: String?, fill: (Staged) -> String): PickedItem {
+        val name = givenName?.takeIf { it.isNotBlank() } ?: FALLBACK_NAME
         val staged = try {
             files.create()
         } catch (e: VideoFailure) {
@@ -178,7 +200,7 @@ class VideoHost(
             return PickedItem(json.put("error", e.error.code), null)
         }
         return try {
-            val source = copyAndProbe(uri, staged, name, info.second)
+            val source = VideoProbe.read(staged.source, staged.id, name, fill(staged))
             PickedItem(source.toJson(), source)
         } catch (e: VideoFailure) {
             failedItem(staged, name, e.error, e.detail)
@@ -187,12 +209,12 @@ class VideoHost(
         }
     }
 
-    private fun copyAndProbe(uri: Uri, staged: Staged, name: String, size: Long?): VideoSource {
+    private fun copyIn(uri: Uri, staged: Staged, size: Long?): String {
         size?.let { files.requireSpace(staged.dir, it) }
         val copied = activity.contentResolver.openInputStream(uri)?.use { input ->
             files.copyIn(input, staged.source) { closed }
         } ?: throw VideoFailure(VideoError.UNREADABLE)
-        return VideoProbe.read(staged.source, staged.id, name, copied.sha256)
+        return copied.sha256
     }
 
     private fun failedItem(staged: Staged, name: String, error: VideoError, detail: String?): PickedItem {
@@ -319,6 +341,7 @@ class VideoHost(
         private const val RELEASE_METHOD = "media.releaseVideo"
         private const val STAGING_DIR = "video-staging"
         private const val LIMIT_KEY = "limit"
+        private const val SHARED_KEY = "shared"
         private const val FALLBACK_NAME = "video"
         private const val PICK_TIMEOUT_MS = 30L * 60 * 1000
         private const val SHRINK_TIMEOUT_MS = 3L * 60 * 60 * 1000

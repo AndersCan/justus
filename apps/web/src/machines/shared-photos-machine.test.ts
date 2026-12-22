@@ -110,11 +110,11 @@ describe("sharedPhotos", () => {
     actor.send(started);
     actor.send(ended(1));
     await actor.settled();
-    expect(sharedPhotosViewOf(actor.snapshot())).toEqual({ asking: false, batches: [], count: 0 });
+    expect(sharedPhotosViewOf(actor.snapshot())).toEqual({ asking: false, batches: [], count: 0, videos: 0 });
     actor.send(listed([batch("a", 3)]));
     actor.send(notNow);
     await actor.settled();
-    expect(sharedPhotosViewOf(actor.snapshot())).toEqual({ asking: false, batches: [], count: 0 });
+    expect(sharedPhotosViewOf(actor.snapshot())).toEqual({ asking: false, batches: [], count: 0, videos: 0 });
   });
 
   test("a page shown while no welcome is up opens nothing when nothing waits", async () => {
@@ -148,7 +148,7 @@ describe("sharedPhotos errors", () => {
     await actor.settled();
     expect(warn).toHaveBeenCalledWith("justus:share-in.remove-failed", "boom");
     expect(actor.state.name).toBe("noSharedPhotos");
-    expect(sharedPhotosViewOf(actor.snapshot())).toEqual({ asking: false, batches: [], count: 0 });
+    expect(sharedPhotosViewOf(actor.snapshot())).toEqual({ asking: false, batches: [], count: 0, videos: 0 });
     warn.mockRestore();
   });
 

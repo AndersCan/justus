@@ -15,6 +15,7 @@ const mocks = vi.hoisted(() => ({
 vi.mock("./photo-picker", () => ({
   addableAlbum: mocks.addableAlbum,
   addPicked: mocks.addPicked,
+  addSharedVideos: vi.fn(),
 }));
 vi.mock("./start-album", () => ({ startAlbum: mocks.startAlbum }));
 vi.mock("../machines/router-machine", async (importOriginal) => ({
@@ -24,7 +25,7 @@ vi.mock("../machines/router-machine", async (importOriginal) => ({
 vi.mock("../machines/shared-photos-machine", () => ({
   sharedPhotos: { addStarted: mocks.addStarted, notNow: mocks.notNow },
   sharedPhotosActor: { snapshot: () => ({}) },
-  sharedPhotosViewOf: () => ({ asking: true, batches: mocks.batches, count: 3 }),
+  sharedPhotosViewOf: () => ({ asking: true, batches: mocks.batches, count: 3, videos: 0 }),
 }));
 
 import { addableAlbums, addToAlbum, createAndAdd, shareSheetPanel } from "./share-to-album";
@@ -176,7 +177,7 @@ describe("the live sheet's actions", () => {
       thumb: "/t/a.jpg",
       takenAt: "2026-01-05",
     });
-    expect(mocks.addStarted).toHaveBeenCalledWith("f1");
+    expect(mocks.addStarted).toHaveBeenCalledWith("f1", 1);
     expect(mocks.open).toHaveBeenCalledWith("/albums/f1");
   });
 
@@ -188,7 +189,7 @@ describe("the live sheet's actions", () => {
     expect(mocks.startAlbum.mock.calls[0]![0]).toBe(
       "Start one per trip, family or event. The 3 photos go into it.",
     );
-    expect(mocks.addStarted).toHaveBeenCalledWith("new-id");
+    expect(mocks.addStarted).toHaveBeenCalledWith("new-id", 1);
     vi.clearAllMocks();
     mocks.startAlbum.mockResolvedValueOnce(null);
     await createAndAdd();

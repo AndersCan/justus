@@ -4,6 +4,7 @@ import android.annotation.SuppressLint
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.graphics.Bitmap
+import android.media.MediaMetadataRetriever
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -429,7 +430,7 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    /** Copies photos another app shared into the inbox, then nudges the page. */
+    /** Copies photos and videos another app shared into the inbox, then nudges the page. */
     private fun stageShared(intent: Intent?) {
         if (intent == null || intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0) return
         val uris = shareUris(intent)
@@ -447,6 +448,7 @@ class MainActivity : AppCompatActivity() {
                 sources,
                 { source, dest, cap -> copyShared(Uri.parse(source.uri), dest, cap) },
                 { original, dir -> SharedCopies.make(original, dir) },
+                checkVideo = { SharedIn.VIDEO_LIMITS.refusal(videoFacts(Uri.parse(it.uri)), sharedInDir.usableSpace) },
             )
             val skipped = uris.size - (staged?.items ?: 0)
             Log.i("JUSTUS_ANDROID", "share-in staged id=${staged?.id} items=${staged?.items ?: 0} dropped=$skipped")
@@ -469,6 +471,27 @@ class MainActivity : AppCompatActivity() {
             else -> emptyList()
         }
 
+    /** Length and size of a shared video, before anything is copied. */
+    private fun videoFacts(uri: Uri): SharedIn.VideoFacts {
+        val durationMs = try {
+            val reader = MediaMetadataRetriever()
+            try {
+                reader.setDataSource(this, uri)
+                reader.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull()
+            } finally {
+                reader.release()
+            }
+        } catch (e: Exception) {
+            null
+        }
+        val bytes = try {
+            contentResolver.openAssetFileDescriptor(uri, "r")?.use { it.length }?.takeIf { it >= 0 }
+        } catch (e: Exception) {
+            null
+        }
+        return SharedIn.VideoFacts(bytes, durationMs)
+    }
+
     private fun displayNameOf(uri: Uri): String? =
         try {
             contentResolver
@@ -478,7 +501,7 @@ class MainActivity : AppCompatActivity() {
             null
         }
 
-    /** Copies a shared file, stopping at the 50 MB cap. Null when it failed or was too big. */
+    /** Copies a shared file, stopping at the cap. Null when it failed or was too big. */
     private fun copyShared(uri: Uri, dest: File, cap: Long): Long? =
         try {
             contentResolver.openInputStream(uri)?.use { input ->
@@ -496,7 +519,7 @@ class MainActivity : AppCompatActivity() {
                 }
             }
         } catch (e: Exception) {
-            Log.e("JUSTUS_ANDROID", "Failed to copy shared photo", e)
+            Log.e("JUSTUS_ANDROID", "Failed to copy shared file", e)
             null
         }
 
@@ -579,6 +602,7 @@ class MainActivity : AppCompatActivity() {
             this,
             pageScript = { js -> if (pageLoaded) webView.evaluateJavascript(js, null) },
             beforeOwnScreen = { ownScreenOpen = true },
+            sharedInDir = sharedInDir,
         ).also { it.register(registry) }
         pickLauncher = registerForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
             val respond = pendingMedia ?: return@registerForActivityResult

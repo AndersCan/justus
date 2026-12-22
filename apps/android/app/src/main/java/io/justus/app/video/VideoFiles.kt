@@ -83,6 +83,21 @@ class VideoFiles(private val root: File) {
         return Copied(total, hex(digest.digest()))
     }
 
+    /** Moves [file], from another folder of this app, to [dest] and answers its sha256. A second copy would take the space twice. */
+    fun moveIn(file: File, dest: File): String {
+        if (!file.renameTo(dest)) throw VideoFailure(VideoError.UNREADABLE, "move")
+        val digest = MessageDigest.getInstance(SHA_256)
+        val buffer = ByteArray(COPY_BUFFER_BYTES)
+        dest.inputStream().use { input ->
+            while (true) {
+                val read = readChunk(input, buffer)
+                if (read < 0) break
+                digest.update(buffer, 0, read)
+            }
+        }
+        return hex(digest.digest())
+    }
+
     private fun readChunk(input: InputStream, buffer: ByteArray): Int =
         try {
             input.read(buffer)

@@ -1,5 +1,6 @@
 package io.justus.app
 
+import io.justus.app.video.VideoError
 import java.io.File
 import java.nio.file.Files
 import org.junit.Assert.assertEquals
@@ -153,27 +154,9 @@ class SharedInTest {
         )
     }
 
-    private val videoLimits = SharedIn.VideoShareLimits(maxItems = 2, maxBytes = 100L * 1024 * 1024)
+    private val videoLimits = SharedIn.VideoShareLimits(maxItems = 2, maxBytes = 100L * 1024 * 1024, maxDurationMs = 60_000)
     private val mb60 = 60L * 1024 * 1024
     private fun vid(i: Int, mime: String = "video/mp4") = SharedIn.Source("content://x/v$i", mime, "v$i.mp4")
-
-    @Test
-    fun extForVideoMime() {
-        assertEquals("mp4", SharedIn.extForVideoMime("video/mp4"))
-        assertEquals("mov", SharedIn.extForVideoMime("video/quicktime"))
-        assertEquals("webm", SharedIn.extForVideoMime("VIDEO/WEBM"))
-        assertEquals("3gp", SharedIn.extForVideoMime("video/3gpp"))
-        assertEquals("mkv", SharedIn.extForVideoMime("video/x-matroska"))
-        assertNull(SharedIn.extForVideoMime("video/avi"))
-        assertNull(SharedIn.extForVideoMime("image/jpeg"))
-    }
-
-    @Test
-    fun videosAreDroppedWhenLimitsAreNull() {
-        val root = tempDir()
-        assertNull(SharedIn.stage(root, "id", "t", listOf(vid(0)), writeBytes, noCopies))
-        assertEquals(0, root.list()!!.size)
-    }
 
     @Test
     fun videoOf60MbIsAllowedUnderVideoLimits() {
@@ -187,26 +170,43 @@ class SharedInTest {
         val staged = SharedIn.stage(root, "id", "t", listOf(vid(0)), copy, noCopies, videoLimits)
         assertEquals(SharedIn.Staged("id", 1, 0), staged)
         assertEquals(videoLimits.maxBytes, seenCap)
-        assertEquals(listOf("0.mp4", "batch.json"), File(root, "id").list()!!.sorted())
+        assertEquals(listOf("0.video", "batch.json"), File(root, "id").list()!!.sorted())
         assertTrue(File(root, "id/batch.json").readText().contains("{\"file\":\"0.mp4\",\"name\":\"v0.mp4\"}"))
     }
 
     @Test
-    fun videoOverTheVideoCapIsDroppedAndRemoved() {
+    fun aVideoThatCannotBeCopiedStaysAsAnEmptyFileWithItsReason() {
         val root = tempDir()
-        val limits = SharedIn.VideoShareLimits(maxItems = 2, maxBytes = mb60)
-        val copy: (SharedIn.Source, File, Long) -> Long? = { _, f, _ ->
-            f.writeText("x")
-            mb60 + 1
+        val copy: (SharedIn.Source, File, Long) -> Long? = { s, f, cap ->
+            f.writeText("part")
+            if (s.uri == "content://x/v0") cap + 1 else null
         }
-        assertNull(SharedIn.stage(root, "id", "t", listOf(vid(0)), copy, noCopies, limits))
-        assertEquals(0, root.list()!!.size)
+        val check: (SharedIn.Source) -> VideoError? = { if (it.uri == "content://x/v2") VideoError.TOO_LONG else null }
+        SharedIn.stage(root, "id", "t", listOf(vid(0), vid(1), vid(2)), copy, noCopies, videoLimits, check)
+        val text = File(root, "id/batch.json").readText()
+        listOf("too-big", "unreadable", "too-long").forEachIndexed { i, code ->
+            assertTrue(text, text.contains("{\"file\":\"$i.video\",\"name\":\"v$i.mp4\",\"error\":\"$code\"}"))
+            assertEquals(0L, File(root, "id/$i.video").length())
+        }
+    }
+
+    @Test
+    fun aVideoOverTheLimitsIsNeverCopied() {
+        val free = 1L shl 40
+        val limits = SharedIn.VIDEO_LIMITS
+        fun refusal(bytes: Long?, durationMs: Long?, freeBytes: Long = free) =
+            limits.refusal(SharedIn.VideoFacts(bytes, durationMs), freeBytes)
+        assertNull(refusal(250_000_000, 600_000))
+        assertNull(refusal(null, null))
+        assertEquals(VideoError.TOO_LONG, refusal(1, 600_001))
+        assertEquals(VideoError.TOO_BIG, refusal(250_000_001, 1))
+        assertEquals(VideoError.NO_SPACE, refusal(1_000, 1, freeBytes = 1_000))
     }
 
     @Test
     fun videoCountIsCappedByMaxItems() {
         val root = tempDir()
-        val limits = SharedIn.VideoShareLimits(maxItems = 1, maxBytes = videoLimits.maxBytes)
+        val limits = videoLimits.copy(maxItems = 1)
         val staged = SharedIn.stage(root, "id", "t", listOf(vid(0), vid(1, "video/webm")), writeBytes, noCopies, limits)
         assertEquals(SharedIn.Staged("id", 1, 1), staged)
     }
@@ -232,7 +232,7 @@ class SharedInTest {
         )
         val staged = SharedIn.stage(root, "id", "t", sources, copy, noCopies, videoLimits)
         assertEquals(SharedIn.Staged("id", 3, 1), staged)
-        assertEquals(listOf("0.jpeg", "1.mp4", "2.png", "batch.json"), File(root, "id").list()!!.sorted())
+        assertEquals(listOf("0.jpeg", "1.video", "2.png", "batch.json"), File(root, "id").list()!!.sorted())
         assertEquals(
             listOf(
                 "content://x/p0" to SharedIn.MAX_BYTES,
@@ -255,6 +255,6 @@ class SharedInTest {
         val sources = listOf(src(0), vid(0))
         assertNotNull(SharedIn.stage(root, "id", "t", sources, writeBytes, make, videoLimits))
         assertEquals(1, makeCalls)
-        assertTrue(File(root, "id/batch.json").readText().contains("{\"file\":\"1.mp4\",\"name\":\"v0.mp4\"}"))
+        assertTrue(File(root, "id/batch.json").readText().contains("{\"file\":\"1.video\",\"name\":\"v0.mp4\"}"))
     }
 }

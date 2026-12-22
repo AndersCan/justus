@@ -12,9 +12,11 @@ status=0
 if ./gradlew :app:installDebug :app:installDebugAndroidTest; then
   adb logcat -c
   runner=no.cankode.justus.test/androidx.test.runner.AndroidJUnitRunner
-  # The activity starts the worklet, so its test gets a process of its own.
-  for pick in "-e class io.justus.app.video.FullscreenVideoTest" \
-    "-e package io.justus.app.video -e notClass io.justus.app.video.FullscreenVideoTest"; do
+  # The activity starts the worklet, so each test that opens it gets a process of its own.
+  fullscreen=io.justus.app.video.FullscreenVideoTest
+  shared=io.justus.app.video.SharedVideoTest
+  for pick in "-e class $fullscreen" "-e class $shared" \
+    "-e package io.justus.app.video -e notClass $fullscreen,$shared"; do
     # shellcheck disable=SC2086
     adb shell am instrument -w $pick "$runner" | tee app/build/video-instrument.txt
     cat app/build/video-instrument.txt >> app/build/video-all.txt
