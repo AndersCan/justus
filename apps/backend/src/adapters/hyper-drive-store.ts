@@ -1,6 +1,10 @@
 import { Either } from "@mantaq/utils";
 import { short, type P2pLog } from "../p2p-log";
+import { copyFile } from "../drive-copy";
+import { fetchFile, hasFile, openRange } from "./drive-range";
+import { openDriveWriter, sweepOpenWrite } from "./drive-writer";
 import type {
+  ByteRange,
   Drive,
   DownloadResult,
   DriveEntry,
@@ -8,6 +12,7 @@ import type {
   IdentityProof,
   IdentitySignature,
   OpenResult,
+  RangeRead,
 } from "../ports/drive-store";
 import Corestore from "corestore";
 import Hypercore from "hypercore";
@@ -281,17 +286,25 @@ function wrap(
   }
 
   async function downloadNow(path: string, timeoutMs: number): Promise<DownloadResult> {
-    try {
-      const started = Date.now();
-      const from = await readFrom(timeoutMs);
-      const node = await from.entry(path, { timeout: left({ timeoutMs, started }) });
-      if (!node) return "missing";
-      await from.get(path, { timeout: timeoutMs });
-      return "here";
-    } catch (e: unknown) {
-      if ((e as { code?: string })?.code === "REQUEST_TIMEOUT") return "timedOut";
-      throw e;
-    }
+    const started = Date.now();
+    const from = await readFrom(timeoutMs);
+    return fetchFile(from, path, { timeoutMs, entryMs: left({ timeoutMs, started }) });
+  }
+
+  /** Counts as a read under way until the stream closes, so `clearDeleted` waits for it. */
+  function readRangeNow(path: string, opts: ByteRange & { timeoutMs: number }): Promise<RangeRead> {
+    return new Promise((resolve, reject) => {
+      whileReading(async () => {
+        const from = await readFrom(opts.timeoutMs);
+        const read = await openRange(from, path, opts);
+        const closed =
+          read.kind === "open"
+            ? new Promise<void>((done) => read.stream.on("close", () => done()))
+            : undefined;
+        resolve(read);
+        await closed;
+      }).catch(reject);
+    });
   }
 
   async function keepPath(path: string): Promise<OpenResult<{ olderVersionsCleared: boolean }>> {
@@ -340,6 +353,17 @@ function wrap(
       if (readOnly) readOnlyCopy();
       await raw.put(path, Buffer.from(bytes), opts?.metadata ? { metadata: opts.metadata } : {});
     },
+    async has(path) {
+      if (await hasFile(raw, path)) return true;
+      // Behind the newest version the entry is readable only in the version reads go through.
+      return behind !== undefined && (await hasFile(await behind.ready, path));
+    },
+    readRange: readRangeNow,
+    writeStream(path, opts) {
+      if (readOnly) readOnlyCopy();
+      return openDriveWriter(raw, { path, metadata: opts?.metadata });
+    },
+    copyTo: (path, to, opts) => copyFile({ from: drive, to, path, timeoutMs: opts.timeoutMs }),
     async del(path) {
       if (readOnly) readOnlyCopy();
       await raw.del(path);
@@ -612,6 +636,9 @@ export function createHyperDriveStore(dir: string, log: P2pLog = () => {}): Hype
           encryptionKey: options?.albumKey,
         });
         await raw.ready();
+        await sweepOpenWrite(raw).catch((e: unknown) => {
+          log("error", { where: "drive.sweep", drive: short(toHex(raw.key)), err: errText(e) });
+        });
         return track(raw, { albumKey });
       }
     },

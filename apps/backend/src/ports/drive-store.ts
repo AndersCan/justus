@@ -12,7 +12,7 @@ export type DriveEntry = {
 };
 
 export type ByteStream = {
-  on(event: "data" | "end" | "error", listener: (...args: any[]) => void): unknown;
+  on(event: "data" | "end" | "error" | "close", listener: (...args: any[]) => void): unknown;
 };
 
 /** Bytes of one file. `destroy` ends it early and stops fetching what is still missing. */
