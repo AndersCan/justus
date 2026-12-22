@@ -98,6 +98,15 @@ const CLIPS = {
       ...aac,
     ],
   },
+  // As a phone's share sheet or a website sends it: the index comes first.
+  "index-first.mp4": {
+    args: [...picture({ seconds: 10 }), ...tone(10), ...h264, ...aac, "-movflags", "+faststart"],
+  },
+  "index-last.mp4": { args: [...picture({ seconds: 10 }), ...tone(10), ...h264, ...aac] },
+  "short-sound.mp4": { args: [...picture({ seconds: 10 }), ...tone(7), ...h264, ...aac] },
+  "ten-seconds.webm": {
+    args: [...picture({ size: "640x360", seconds: 10 }), "-c:v", "libvpx-vp9", "-cpu-used", "8"],
+  },
   "corners.mp4": { args: [...picture(), ...tone(), ...h264, ...aac] },
   "turned-0.mp4": turned(0),
   "turned-90.mp4": turned(90),

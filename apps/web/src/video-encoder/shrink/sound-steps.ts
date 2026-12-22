@@ -7,6 +7,7 @@ import {
   type InputAudioTrack,
 } from "mediabunny";
 import type { ShownRange } from "../source/open-source";
+import { EncoderError } from "../encoder-error";
 import { readSamples, rethrowEncodeError } from "./codec-errors";
 import type { TrackSteps } from "./run-together";
 
@@ -37,6 +38,9 @@ export async function* copySoundSteps(options: CopySoundOptions): TrackSteps {
     }
     if (packet.timestamp < start) {
       continue;
+    }
+    if (packet.data.every((byte) => byte === 0)) {
+      throw new EncoderError("unreadable", "a hole in the sound");
     }
     const timestamp = packet.timestamp - origin;
     await source.add(packet.clone({ timestamp }), { decoderConfig });

@@ -18,6 +18,12 @@ test("a frame that is cut off is refused", () => {
   expect(() => keepPicture(frame, 2)).toThrow("cut off");
 });
 
+test("a picture with a hole of zeros is refused", () => {
+  const picture = Uint8Array.from([2, 60, 0x65, ...Array.from({ length: 571 }, () => 7)]);
+  expect(keepPicture(picture, 2)).toBe(picture);
+  expect(() => keepPicture(picture.fill(0, 40, 560), 2)).toThrow("hole");
+});
+
 test("the setup record says how long a length is", () => {
   expect(nalLengthBytes(Uint8Array.from([1, 100, 0, 31, 0xff]))).toBe(4);
   expect(() => nalLengthBytes(undefined)).toThrow("setup record");

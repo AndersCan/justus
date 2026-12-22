@@ -240,3 +240,21 @@ export const topBoxes = (path: string): string[] => {
 /** True when the file's bytes contain this text, as metadata would store it. */
 export const holdsText = (path: string, text: string): boolean =>
   readFileSync(path).includes(Buffer.from(text, "utf8"));
+
+export interface StoredPacket {
+  position: number;
+  size: number;
+  isKey: boolean;
+}
+
+/** Where each packet of the picture (`v`) or the sound (`a`) lies in the file. */
+export const packets = (path: string, track: "v" | "a"): StoredPacket[] => {
+  const entries = ["-select_streams", track, "-show_entries", "packet=pos,size,flags"];
+  const list = run({ name: "ffprobe", args: [...entries, "-of", "json", path] });
+  const stored = JSON.parse(list).packets as { pos: string; size: string; flags: string }[];
+  return stored.map(({ pos, size, flags }) => ({
+    position: Number(pos),
+    size: Number(size),
+    isKey: flags.includes("K"),
+  }));
+};

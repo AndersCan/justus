@@ -6,12 +6,32 @@ import {
   type InputVideoTrack,
   type VideoSample,
 } from "mediabunny";
+import { EncoderError } from "../encoder-error";
 import { createFrameCap } from "../picture/frame-cap";
 import type { PaintFrame } from "../picture/frame-painter";
 import type { ShownRange } from "../source/open-source";
 import { readSamples, rethrowEncodeError } from "./codec-errors";
-import { keepPicture, nalLengthBytes } from "./keep-picture";
+import { hasHole, keepPicture, nalLengthBytes } from "./keep-picture";
 import type { TrackSteps } from "./run-together";
+
+/** Codecs whose data never holds a run of zeros. */
+const ZERO_FREE_CODECS = ["avc", "hevc"];
+
+/** A decoder may paint over a hole in a picture without a word, so the data is looked at first. */
+export async function requireWholePictures(
+  track: InputVideoTrack,
+  signal: AbortSignal,
+): Promise<void> {
+  if (!ZERO_FREE_CODECS.includes(String(await track.getCodec()))) {
+    return;
+  }
+  for await (const packet of new EncodedPacketSink(track).packets()) {
+    signal.throwIfAborted();
+    if (hasHole(packet.data)) {
+      throw new EncoderError("unreadable", "a hole in a picture");
+    }
+  }
+}
 
 export interface EncodePictureOptions {
   track: InputVideoTrack;

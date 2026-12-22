@@ -2,6 +2,8 @@ import { EncoderError } from "../encoder-error";
 
 /** H.264 unit types that a decoder needs: slices, parameter sets and the start of a picture. */
 const PICTURE_UNITS: ReadonlySet<number> = new Set([1, 2, 3, 4, 5, 7, 8, 9]);
+/** Coded pictures never hold more than two zero bytes in a row, but some cameras pad their end. */
+const HOLE_BYTES = 512;
 const TYPE_BITS = 0x1f;
 /** Where the `avcC` record says how long the length before each unit is. */
 const LENGTH_SIZE_AT = 4;
@@ -31,6 +33,9 @@ export function keepPicture(frame: Uint8Array, lengthBytes: number): Uint8Array 
     if (start > frame.length || end > frame.length) {
       throw new EncoderError("unreadable", "a frame is cut off");
     }
+    if (hasHole(frame.subarray(start, end))) {
+      throw new EncoderError("unreadable", "a hole in a picture");
+    }
     if (size > 0 && PICTURE_UNITS.has(frame[start]! & TYPE_BITS)) {
       kept.push(frame.subarray(at, end));
       keptBytes += end - at;
@@ -47,4 +52,27 @@ export function keepPicture(frame: Uint8Array, lengthBytes: number): Uint8Array 
     position += unit.length;
   }
   return result;
+}
+
+/** Whether zeros stand where data was lost, as after a broken download or on a bad memory card. */
+export function hasHole(data: Uint8Array): boolean {
+  // Every run this long covers one of the places looked at.
+  for (let at = HOLE_BYTES - 1; at < data.length; at += HOLE_BYTES) {
+    if (data[at] === 0 && zerosAround(data, at) >= HOLE_BYTES) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function zerosAround(data: Uint8Array, at: number): number {
+  let start = at;
+  while (start > 0 && data[start - 1] === 0) {
+    start -= 1;
+  }
+  let end = at + 1;
+  while (end < data.length && data[end] === 0) {
+    end += 1;
+  }
+  return end - start;
 }
