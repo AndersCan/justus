@@ -14,12 +14,20 @@ function isCut(element: Locator): Promise<boolean> {
   });
 }
 
-test("at 320 px the add button names its album in full, and the album card its count", async ({
+test("at 320 px the heading and the add button name the album in full, and its card the whole count", async ({
   page,
 }) => {
   await page.goto("/sharing");
   await page.getByLabel(copyText("albums.album_name")).fill(NAME);
   await page.getByRole("button", { name: copyText("albums.create_album") }).click();
+  await expect(page).toHaveURL(/\/sharing\/[^/]+$/);
+  const heading = page.getByRole("heading", { level: 1 });
+  // The longest role: the album page of someone who may add.
+  await heading.evaluate((name, role) => {
+    const badge = name.nextElementSibling ?? name.parentElement?.querySelector("span");
+    if (badge) badge.textContent = role;
+  }, copyText("member.role_collaborator"));
+  expect(await isCut(heading)).toBe(false);
   await page.getByRole("link", { name: copyText("album.see_photos_in_this_album") }).click();
   const add = page.locator("[data-add-photos]");
   await expect(add).toContainText(copyText("gallery.add_photos_or_videos_to", { name: NAME }));
