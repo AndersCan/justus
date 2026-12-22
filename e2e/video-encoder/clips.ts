@@ -59,6 +59,12 @@ function turned(degrees: number): Clip {
   return { from: "corners.mp4", input: ["-display_rotation", `${degrees}`], args: ["-c", "copy"] };
 }
 
+/** The picture of a clip, with a last frame that stays for three seconds. */
+function stillEnd(from: string, options: { lastFrame: number }): Clip {
+  const duration = `duration=if(eq(N\\,${options.lastFrame})\\,3/TB\\,DURATION)`;
+  return { from, args: ["-an", "-c", "copy", "-bsf:v", `setts=${duration}`] };
+}
+
 /** 10-bit VP9, which Chrome decodes everywhere, with an HDR transfer curve. */
 function hdr(transfer: "arib-std-b67" | "smpte2084"): Clip {
   const color = `setparams=color_primaries=bt2020:color_trc=${transfer}:colorspace=bt2020nc`;
@@ -103,6 +109,9 @@ const CLIPS = {
     args: [...picture({ seconds: 10 }), ...tone(10), ...h264, ...aac, "-movflags", "+faststart"],
   },
   "index-last.mp4": { args: [...picture({ seconds: 10 }), ...tone(10), ...h264, ...aac] },
+  // A screen recording gets no new frames while nothing moves, so its last one stays long.
+  "still-end.mp4": stillEnd("fps60.mp4", { lastFrame: 179 }),
+  "still-end.webm": stillEnd("ten-seconds.webm", { lastFrame: 299 }),
   "short-sound.mp4": { args: [...picture({ seconds: 10 }), ...tone(7), ...h264, ...aac] },
   "ten-seconds.webm": {
     args: [...picture({ size: "640x360", seconds: 10 }), "-c:v", "libvpx-vp9", "-cpu-used", "8"],

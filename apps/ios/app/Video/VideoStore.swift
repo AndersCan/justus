@@ -95,8 +95,7 @@ struct VideoStore {
       // Zero: the box runs to the end of the file. One: a longer size follows the name.
       if length == 0 { return false }
       if length == 1 {
-        guard bytes.count == 16 else { return true }
-        length = number(8..<16)
+        length = bytes.count == 16 ? number(8..<16) : .max
       }
       guard length >= 8 else { return false }
       if length > size - at {

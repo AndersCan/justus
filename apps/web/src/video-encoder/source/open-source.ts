@@ -12,6 +12,7 @@ import {
 } from "mediabunny";
 import { chooseAudio, type AudioChoice, type AudioTrackFacts } from "./choose-audio";
 import { EncoderError } from "../encoder-error";
+import { isCutWebm } from "./is-cut-webm";
 import { readTrim, type TrackTrim } from "./read-trim";
 
 /** What phones, cameras and screen recorders write. Each further format adds to the download. */
@@ -43,6 +44,9 @@ export async function openSource(file: Blob): Promise<OpenSource> {
   const readBytes = async (start: number, length: number) =>
     new Uint8Array(await file.slice(start, start + length).arrayBuffer());
   try {
+    if (await isCutWebm(readBytes, { size: file.size })) {
+      throw new EncoderError("unreadable", "the file ends early");
+    }
     const picture = await input.getPrimaryVideoTrack();
     if (!picture) {
       throw new EncoderError("unsupported-source", "no video track");

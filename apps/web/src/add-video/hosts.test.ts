@@ -73,7 +73,6 @@ describe("browser", () => {
       sha256: "sha-a",
       size: "120000000",
       codec: "hevc",
-      durationMs: "60000",
       takenAt: "2026-07-01T10:00:00",
       encoder: "fake",
     });
@@ -175,7 +174,6 @@ describe("phone", () => {
           folderId: "home",
           jobId: "job",
           codec: "hevc",
-          durationMs: 60_000,
           takenAt: "2026-07-01T10:00:00",
           encoder: "fake",
         },

@@ -17,7 +17,7 @@ internal data class OutputTrack(val mime: String, val durationMs: Long = 0)
  */
 object OutputCheck {
     @OptIn(UnstableApi::class)
-    fun verify(output: File, source: VideoSource, request: ShrinkRequest, export: ExportResult) {
+    fun verify(output: File, staged: File, source: VideoSource, request: ShrinkRequest, export: ExportResult) {
         val tracks = readTracks(output)
         val error = decide(
             remux = request.remux,
@@ -29,7 +29,8 @@ object OutputCheck {
         if (error != null) throw VideoFailure(error)
         // The length of a trimmed file may count the hidden part.
         val outputMs = tracks.maxOf { it.durationMs }
-        if (source.hasTrimEdit != true && isShorter(outputMs, source.durationMs)) {
+        val promisedMs = source.durationMs - Mp4Facts.lastFrameMs(staged)
+        if (source.hasTrimEdit != true && isShorter(outputMs, promisedMs)) {
             throw VideoFailure(VideoError.UNREADABLE)
         }
     }

@@ -419,6 +419,20 @@ final class VideoShrinkTests: XCTestCase {
     }
   }
 
+  func testLastFrameThatStaysLongIsNoLostEnd() async throws {
+    let clip = try await VideoClips.make(
+      ClipSpec(seconds: 2, soundSeconds: 2, lastFrameSeconds: 3), in: dir)
+    let source = try await VideoProbe.facts(of: clip)
+    XCTAssertGreaterThan(source.durationMs, 4_500)
+    for mode in [VideoShrinkJob.Request.Mode.encode, .remux] {
+      var request = VideoShrinkTests.defaultRequest
+      request.mode = mode
+      let out = try await shrink(clip, request)
+      let seconds = try await AVURLAsset(url: out.file).load(.duration).seconds
+      XCTAssertGreaterThan(seconds, 1.9)
+    }
+  }
+
   func testSoundThatEndsBeforeThePictureIsKept() async throws {
     let clip = try await VideoClips.make(ClipSpec(seconds: 4, soundSeconds: 2), in: dir)
     let out = try await shrink(clip, VideoShrinkTests.defaultRequest)

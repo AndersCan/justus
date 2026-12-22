@@ -38,8 +38,6 @@ export type AddVideoArgs = {
   name: string;
   sha256: string;
   size: number;
-  /** What a player shows of the picked file, so a copy that lost its end is refused. */
-  durationMs?: number;
   takenAt?: string;
   folderId?: string;
   /** Names the add for `cancelAddVideo`. */

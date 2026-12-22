@@ -14,20 +14,22 @@ import { readSamples, rethrowEncodeError } from "./codec-errors";
 import { hasHole, keepPicture, nalLengthBytes } from "./keep-picture";
 import type { TrackSteps } from "./run-together";
 
-/** Codecs whose data never holds a run of zeros. */
-const ZERO_FREE_CODECS = ["avc", "hevc"];
-
 /** A decoder may paint over a hole in a picture without a word, so the data is looked at first. */
 export async function requireWholePictures(
   track: InputVideoTrack,
   signal: AbortSignal,
 ): Promise<void> {
-  if (!ZERO_FREE_CODECS.includes(String(await track.getCodec()))) {
+  const codec = await track.getCodec();
+  const description = (await track.getDecoderConfig())?.description;
+  // The data of other codecs may well hold a run of zeros.
+  const hasUnits = codec === "avc" || codec === "hevc";
+  if (!hasUnits || !description) {
     return;
   }
+  const format = { lengthBytes: nalLengthBytes(description, codec), codec };
   for await (const packet of new EncodedPacketSink(track).packets()) {
     signal.throwIfAborted();
-    if (hasHole(packet.data)) {
+    if (hasHole(packet.data, format)) {
       throw new EncoderError("unreadable", "a hole in a picture");
     }
   }

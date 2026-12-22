@@ -1,7 +1,6 @@
-import { isShorter, type PickedVideo, type PickedVideoItem } from "@justus/core";
+import type { PickedVideo, PickedVideoItem } from "@justus/core";
 import {
   EncodedPacketSink,
-  MatroskaInputFormat,
   UnsupportedInputFormatError,
   type InputTrack,
   type InputVideoTrack,
@@ -44,7 +43,6 @@ async function probe({ id, file }: PickedFile, device: ProbeDevice): Promise<Pic
   const opened = await openSource(file).catch(rethrowUnreadable);
   try {
     const track = opened.picture;
-    await requireWhole(opened);
     const { codec, hdr } = await requireDecodable(track);
     const width = await track.getDisplayWidth();
     const height = await track.getDisplayHeight();
@@ -85,22 +83,6 @@ function rethrowUnreadable(error: unknown): never {
   // An intact file in a format we do not open, such as AVI.
   const isForeign = error instanceof UnsupportedInputFormatError;
   throw new EncoderError(isForeign ? "unsupported-source" : "unreadable", String(error));
-}
-
-/** A cut WebM still opens; its header has the whole length. A cut MP4 was refused when it was opened. */
-async function requireWhole(opened: OpenSource): Promise<void> {
-  const { input } = opened;
-  if (!((await input.getFormat()) instanceof MatroskaInputFormat)) {
-    return;
-  }
-  const promised = await input.getDurationFromMetadata();
-  if (promised === null) {
-    return;
-  }
-  const durationMs = (await input.computeDuration()) * MS_PER_SECOND;
-  if (isShorter(durationMs, { promisedMs: promised * MS_PER_SECOND })) {
-    throw new EncoderError("unreadable", "the file ends early");
-  }
 }
 
 async function requireDecodable(

@@ -17,6 +17,7 @@ struct ClipSpec {
   var takenAt: String? = nil          // quickTimeMetadataCreationDate
   var indexFirst = false              // opens although its end is missing
   var soundSeconds: Double? = nil     // sound that ends before the picture
+  var lastFrameSeconds: Double? = nil // a last frame that stays, as in a screen recording
   var noisy = false                   // random blocks every frame
 }
 
@@ -130,6 +131,10 @@ enum VideoClips {
       let err = failure(writer, hlg: spec.hlg)
       writer.cancelWriting()
       throw err
+    }
+    if let stays = spec.lastFrameSeconds {
+      let end = Double(frames - 1) / spec.fps + stays
+      writer.endSession(atSourceTime: CMTime(seconds: end, preferredTimescale: 90000))
     }
     await withCheckedContinuation { (k: CheckedContinuation<Void, Never>) in
       writer.finishWriting { k.resume() }

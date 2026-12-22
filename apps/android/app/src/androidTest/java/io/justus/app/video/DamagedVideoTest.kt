@@ -57,6 +57,14 @@ class DamagedVideoTest {
     }
 
     @Test
+    fun lastFrameThatStaysLongIsNoLostEnd() {
+        for (remux in listOf(false, true)) {
+            val fate = fate("still-end.mp4", remux) {}
+            assertTrue("remux=$remux: $fate", "became" in fate)
+        }
+    }
+
+    @Test
     fun soundThatEndsBeforeThePictureIsKept() {
         for (remux in listOf(false, true)) {
             val staged = bench.stage("short-sound.mp4")

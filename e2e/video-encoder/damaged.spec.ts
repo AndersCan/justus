@@ -80,6 +80,18 @@ for (const mode of MODES) {
   });
 }
 
+for (const [name, seconds] of [
+  ["still-end.mp4", 3],
+  ["still-end.webm", 10],
+] as const) {
+  test(`a last frame that stays long is no lost end: ${name}`, async ({ page }) => {
+    const out = await outcome(page, { file: clip(name), name });
+    expect(errorOf(out)).toBe("none");
+    const { video } = out as { video: string };
+    expect(Number(probeFile(video).format.duration)).toBeGreaterThan(seconds - 0.1);
+  });
+}
+
 test("a cut WebM is refused", async ({ page }) => {
   const file = damage("ten-seconds.webm", cutAt(0.5));
   expect(errorOf(await outcome(page, { file, name: "damaged" }))).toBe("unreadable");

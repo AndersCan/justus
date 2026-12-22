@@ -3,7 +3,6 @@ import {
   VIDEO_LIMITS,
   findVideoProfile,
   isSha256Hex,
-  isShorter,
   isVideoProfileName,
   validateVideo,
   type VideoFacts,
@@ -36,8 +35,6 @@ export interface VideoSourceClaim {
   /** Of the picked file, so picking it again is caught although the copy differs. */
   sha256: string;
   size: number;
-  /** What a player shows of the picked file. Absent when the device cannot tell. */
-  durationMs?: number;
   takenAt?: string;
   /** For the log line only. */
   codec?: string;
@@ -164,10 +161,6 @@ async function checkAndStore(claim: VideoClaim, deps: AddVideoDeps): Promise<Add
   if (!checked.ok) {
     const code = checked.reason === "truncated" ? "damaged" : "not-shareable";
     return refuse(code, { detail: checked.reason });
-  }
-  const promisedMs = claim.source.durationMs;
-  if (promisedMs !== undefined && isShorter(checked.facts.durationMs, { promisedMs })) {
-    return refuse("damaged", { detail: "ends-early" });
   }
   const video = toRecord(checked.facts, { quality: claim.quality });
   return takeTurn(deps, async () => {
@@ -324,9 +317,6 @@ function findClaimProblem(claim: VideoClaim): VideoRefusal | undefined {
   }
   if (!Number.isSafeInteger(source.size) || source.size < 1) {
     return refuse("bad-request", { detail: "size" });
-  }
-  if (source.durationMs !== undefined && !(source.durationMs > 0)) {
-    return refuse("bad-request", { detail: "duration" });
   }
   if (!isVideoProfileName(claim.quality)) {
     return refuse("bad-request", { detail: "quality" });

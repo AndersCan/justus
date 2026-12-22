@@ -59,30 +59,16 @@ interface Wanted extends Partial<Omit<VideoRequest, "source">> {
   posterBytes?: Uint8Array;
   sha256?: string;
   size?: number;
-  durationMs?: number;
 }
 
 /** Puts the two files in the cache folder, as the host does, and describes them. */
 function requestOn(deps: FakeStoreDeps, wanted: Wanted = {}): VideoRequest {
-  const {
-    bytes = CLEAN,
-    posterBytes = POSTER,
-    sha256 = SHA256,
-    size,
-    durationMs,
-    ...rest
-  } = wanted;
+  const { bytes = CLEAN, posterBytes = POSTER, sha256 = SHA256, size, ...rest } = wanted;
   const path = join(deps.cacheDir, "shrunk.mp4");
   const poster = join(deps.cacheDir, "shrunk.jpg");
   deps.fs.writeFileSync(path, bytes);
   deps.fs.writeFileSync(poster, posterBytes);
-  const source = {
-    name: " Beach.mov ",
-    sha256,
-    size: size ?? 9_000_000,
-    takenAt: "2026-07-01",
-    ...(durationMs === undefined ? {} : { durationMs }),
-  };
+  const source = { name: " Beach.mov ", sha256, size: size ?? 9_000_000, takenAt: "2026-07-01" };
   return { path, poster, quality: "default", source, ...rest };
 }
 
@@ -172,13 +158,6 @@ describe("adding a video", () => {
   });
 });
 
-it("keeps a video that only lost its last frame", async () => {
-  const phone = await phoneWithAlbum();
-  const [error] = await phone.store.addVideo(requestOn(phone.deps, { durationMs: 2_600 }));
-  expect(error).toBeNull();
-  await phone.store.close();
-});
-
 describe("a refused video leaves nothing behind", () => {
   const cases: Array<{ why: string; wanted: Wanted; code: string }> = [
     {
@@ -200,16 +179,6 @@ describe("a refused video leaves nothing behind", () => {
       why: "cut off, with an index that points past its end",
       wanted: { bytes: CLEAN.subarray(0, CLEAN.length / 2) },
       code: PhotoError.VIDEO_DAMAGED,
-    },
-    {
-      why: "shorter than what the person picked",
-      wanted: { durationMs: 5_000 },
-      code: PhotoError.VIDEO_DAMAGED,
-    },
-    {
-      why: "a length that is no number",
-      wanted: { durationMs: Number.NaN },
-      code: PhotoError.VIDEO_BAD_REQUEST,
     },
     {
       why: "a poster that is no JPEG",

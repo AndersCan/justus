@@ -159,7 +159,8 @@ final class VideoShrinkJob {
       writer.add(track.input)
     }
     try await copy(plan, from: reader, to: writer, seconds: duration.seconds)
-    try await Self.requireLength(duration.seconds, of: file)
+    try await Self.requireLength(
+      duration.seconds - VideoProbe.lastFrameSeconds(of: video), of: file)
   }
 
   /// The reader can end early without an error. The same rule as `isShorter`

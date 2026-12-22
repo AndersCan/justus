@@ -268,6 +268,14 @@ class Mp4FactsTest {
     }
 
     @Test
+    fun last_frame_that_stays_long_is_known() {
+        val still = box("trak", trakBody("vide", stbl = stbl(stts(60L to 40L, 1L to 3000L))))
+        val clip = cat(ftyp(), moov(mvhd(1000), trak("soun"), still), mdat())
+        assertEquals(3000L, Mp4Facts.lastFrameMs(write(clip)))
+        assertEquals(0L, Mp4Facts.lastFrameMs(write(ascii("not a video at all"))))
+    }
+
+    @Test
     fun bytes_after_the_last_box_are_not_a_cut() {
         val whole = cat(ftyp(), mdat(), moov(mvhd(1000)))
         assertEquals(false, Mp4Facts.isCutOff(write(cat(whole, ascii("camera trailer")))))

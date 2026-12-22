@@ -98,8 +98,6 @@ async function saveFromDisk(options: PhoneHostOptions, request: SaveRequest): Pr
       folderId: video.folderId,
       jobId,
       codec: picked.codec,
-      // The length of a trimmed file may count the hidden part.
-      ...(picked.hasTrimEdit ? {} : { durationMs: picked.durationMs }),
       ...(picked.takenAt === undefined ? {} : { takenAt: picked.takenAt }),
       ...(file.encoder === undefined ? {} : { encoder: file.encoder }),
     })

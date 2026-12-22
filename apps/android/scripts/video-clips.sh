@@ -123,6 +123,12 @@ ff -f lavfi -i "testsrc2=size=640x360:rate=30:duration=10" \
    -f lavfi -i "sine=frequency=440:sample_rate=48000:duration=7" \
    -map 0:v -map 1:a "${ENC_V[@]}" "${ENC_A[@]}" short-sound.mp4
 
+# A screen recording gets no new frames while nothing moves, so its last one stays long.
+ff -f lavfi -i "testsrc2=size=640x360:rate=30:duration=2" "${ENC_V[@]}" .still-src.mp4
+ff -i .still-src.mp4 -c copy \
+   -bsf:v 'setts=duration=if(eq(N\,59)\,3/TB\,DURATION)' still-end.mp4
+rm -f .still-src.mp4
+
 # A timed metadata track with places in it, as action cameras write.
 printf 'GPS-MARKER-59.9139' > .places.raw
 ff -i corners-0.mp4 -f data -i .places.raw -map 0 -map 1 -c copy \

@@ -39,7 +39,7 @@ export async function* copySoundSteps(options: CopySoundOptions): TrackSteps {
     if (packet.timestamp < start) {
       continue;
     }
-    if (packet.data.every((byte) => byte === 0)) {
+    if (packet.data.length > 0 && packet.data.every((byte) => byte === 0)) {
       throw new EncoderError("unreadable", "a hole in the sound");
     }
     const timestamp = packet.timestamp - origin;

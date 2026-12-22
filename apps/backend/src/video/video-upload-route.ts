@@ -270,14 +270,12 @@ function writeAll(fs: Pick<Files, "writeSync">, piece: Piece): void {
 }
 
 function readClaim(query: URLSearchParams): VideoClaim {
-  const durationMs = query.get("durationMs");
   return {
     quality: query.get("quality") ?? "",
     source: {
       name: query.get("name") ?? "",
       sha256: query.get("sha256") ?? "",
       size: Number(query.get("size")),
-      ...(durationMs === null ? {} : { durationMs: Number(durationMs) }),
       takenAt: query.get("takenAt") ?? undefined,
       codec: query.get("codec") ?? undefined,
       encoder: query.get("encoder") ?? undefined,

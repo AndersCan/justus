@@ -47,6 +47,22 @@ object Mp4Facts {
      */
     fun isCutOff(file: File): Boolean = withReader(file) { it.isCutOff() } ?: false
 
+    /**
+     * How long the last frame stays. A screen recording gets no new frames while nothing
+     * moves, and a muxer may not keep that time. Zero when the file does not say.
+     */
+    fun lastFrameMs(file: File): Long = withReader(file) { r ->
+        val moov = topLevel(r, "moov") ?: return@withReader null
+        val mdia = r.children(moov)?.filter { it.type == "trak" }
+            ?.mapNotNull { r.child(it, "mdia") }
+            ?.firstOrNull { kindOf(r, it) == "vide" } ?: return@withReader null
+        val timescale = mediaTimescale(r, mdia) ?: return@withReader null
+        sampleTimes(r, mdia)?.let { (it.end - it.lastFrom) * 1000 / timescale }
+    } ?: 0
+
+    private fun kindOf(r: Reader, mdia: Box): String? =
+        r.child(mdia, "hdlr")?.let { r.body(it, 12) }?.let { String(it, 8, 4, Charsets.ISO_8859_1) }
+
     private fun topLevel(r: Reader, type: String): Box? {
         val top = r.boxes(0, r.length) ?: return null
         return top.firstOrNull { it.type == type }
@@ -63,8 +79,7 @@ object Mp4Facts {
     /** One track's verdict. A track that is neither video nor sound never counts as trimmed. */
     private fun trackTrim(r: Reader, trak: Box, movieTs: Long): Boolean? {
         val mdia = r.child(trak, "mdia") ?: return null
-        val handler = r.child(mdia, "hdlr")?.let { r.body(it, 12) } ?: return null
-        val kind = String(handler, 8, 4, Charsets.ISO_8859_1)
+        val kind = kindOf(r, mdia) ?: return null
         if (kind != "vide" && kind != "soun") return false
         val timescale = mediaTimescale(r, mdia) ?: return null
         val edts = r.child(trak, "edts") ?: return false
