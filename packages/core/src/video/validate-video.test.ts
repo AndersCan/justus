@@ -147,10 +147,8 @@ describe("validateVideo on fixtures", () => {
     ["trimmed.mp4", "trimmed"],
     ["fragmented.mp4", "fragmented"],
     ["sixty-fps.mp4", "frame-rate"],
-    ["mono.mp4", "audio-channels"],
     ["too-tall.mp4", "picture-size"],
     ["long-gap.mp4", "keyframe-gap"],
-    ["main-profile.mp4", "video-profile"],
     ["not-square.mp4", "pixel-shape"],
     ["truncated.mp4", "truncated"],
   ])("rejects %s as %s", async (name, reason) => {

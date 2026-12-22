@@ -61,8 +61,28 @@ function visualHeader(width: number, height: number): number[] {
   return [...zeros(24), ...u16(width), ...u16(height), ...zeros(50)];
 }
 
-function avcConfig(spsCount: number, nal: number[]): number[] {
-  return [1, 0x64, 0, 0x1f, 0xff, 0xe0 | spsCount, ...u16(nal.length), ...nal];
+const PPS_NAL = hexBytes("68ee3c80");
+
+interface AvcConfigOptions {
+  nal: number[];
+}
+
+/** An avcC box with its header, the SPS and one PPS, and no High profile extension bytes. */
+function avcConfig(spsCount: number, options: AvcConfigOptions): number[] {
+  const { nal } = options;
+  return [
+    1,
+    0x64,
+    0,
+    0x1f,
+    0xff,
+    0xe0 | spsCount,
+    ...u16(nal.length),
+    ...nal,
+    1,
+    ...u16(PPS_NAL.length),
+    ...PPS_NAL,
+  ];
 }
 
 const NCLX_COLOUR = boxBytes("colr", [...ascii("nclx"), ...u16(9), ...u16(1), ...u16(9), 0]);
@@ -114,7 +134,7 @@ const EXPECTED_AAC = parseEsds(toBytes(hexBytes(ESDS_HEX)));
 describe("parseVideoEntry", () => {
   it("reads a full avc1 entry", () => {
     const result = parseVideoEntry(
-      videoEntry(avcConfig(1, SPS_NAL), extras(NCLX_COLOUR)),
+      videoEntry(avcConfig(1, { nal: SPS_NAL }), extras(NCLX_COLOUR)),
       makeContext(),
     );
     expect(result).toEqual(EXPECTED_VIDEO);
@@ -139,25 +159,28 @@ describe("parseVideoEntry", () => {
   });
 
   it("is undefined when avcC repeats", () => {
-    const avc = boxBytes("avcC", avcConfig(1, SPS_NAL));
+    const avc = boxBytes("avcC", avcConfig(1, { nal: SPS_NAL }));
     const entry = makeBox("avc1", [...visualHeader(1280, 720), ...avc, ...avc]);
     expect(parseVideoEntry(entry, makeContext())).toBeUndefined();
   });
 
   it("is undefined when colr repeats", () => {
-    const entry = videoEntry(avcConfig(1, SPS_NAL), extras([...NCLX_COLOUR, ...NCLX_COLOUR]));
+    const entry = videoEntry(
+      avcConfig(1, { nal: SPS_NAL }),
+      extras([...NCLX_COLOUR, ...NCLX_COLOUR]),
+    );
     expect(parseVideoEntry(entry, makeContext())).toBeUndefined();
   });
 
   it("is undefined when pasp repeats", () => {
     const pasp = boxBytes("pasp", [...u32(1), ...u32(1)]);
-    const entry = videoEntry(avcConfig(1, SPS_NAL), [...extras(NCLX_COLOUR), ...pasp]);
+    const entry = videoEntry(avcConfig(1, { nal: SPS_NAL }), [...extras(NCLX_COLOUR), ...pasp]);
     expect(parseVideoEntry(entry, makeContext())).toBeUndefined();
   });
 
   it("keeps the entry but sets sps undefined when the SPS count is 0", () => {
     const result = parseVideoEntry(
-      videoEntry(avcConfig(0, SPS_NAL), extras(NCLX_COLOUR)),
+      videoEntry(avcConfig(0, { nal: SPS_NAL }), extras(NCLX_COLOUR)),
       makeContext(),
     );
     expect(result).toEqual({ ...EXPECTED_VIDEO, sps: undefined });
@@ -165,7 +188,7 @@ describe("parseVideoEntry", () => {
 
   it("keeps the entry but sets sps undefined when the SPS count is 2", () => {
     const result = parseVideoEntry(
-      videoEntry(avcConfig(2, SPS_NAL), extras(NCLX_COLOUR)),
+      videoEntry(avcConfig(2, { nal: SPS_NAL }), extras(NCLX_COLOUR)),
       makeContext(),
     );
     expect(result).toEqual({ ...EXPECTED_VIDEO, sps: undefined });
@@ -174,7 +197,10 @@ describe("parseVideoEntry", () => {
   it("sends an unknown colr type to foreign and leaves colour undefined", () => {
     const context = makeContext();
     const profColour = boxBytes("colr", [...ascii("prof"), 0, 0, 0, 0]);
-    const result = parseVideoEntry(videoEntry(avcConfig(1, SPS_NAL), extras(profColour)), context);
+    const result = parseVideoEntry(
+      videoEntry(avcConfig(1, { nal: SPS_NAL }), extras(profColour)),
+      context,
+    );
     expect(result).toEqual({ ...EXPECTED_VIDEO, colour: undefined });
     expect(context.foreign).toEqual(["colr"]);
   });
@@ -182,7 +208,7 @@ describe("parseVideoEntry", () => {
   it("sends free to spare and an unknown child to foreign", () => {
     const context = makeContext();
     const body = extras(NCLX_COLOUR);
-    const entry = videoEntry(avcConfig(1, SPS_NAL), [
+    const entry = videoEntry(avcConfig(1, { nal: SPS_NAL }), [
       ...body,
       ...boxBytes("free", [7, 8]),
       ...boxBytes("udta", [1]),
@@ -193,7 +219,7 @@ describe("parseVideoEntry", () => {
   });
 
   it("sets sps undefined when avcC version is not 1", () => {
-    const badVersion = avcConfig(1, SPS_NAL);
+    const badVersion = avcConfig(1, { nal: SPS_NAL });
     badVersion[0] = 2;
     const result = parseVideoEntry(videoEntry(badVersion, extras(NCLX_COLOUR)), makeContext());
     expect(result).toEqual({ ...EXPECTED_VIDEO, sps: undefined });

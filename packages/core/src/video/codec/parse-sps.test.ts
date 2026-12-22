@@ -46,6 +46,7 @@ describe("parseSps", () => {
   it("reads the baseline 720p SPS", () => {
     expect(parseSps(hexToBytes(SPS_FIXTURES.high720))).toEqual<SpsFacts>({
       profile: 100,
+      mainCompatible: false,
       level: 31,
       bitDepth: 8,
       chromaFormat: 1,
@@ -63,6 +64,7 @@ describe("parseSps", () => {
   it("applies the frame crop to 1080p", () => {
     expect(parseSps(hexToBytes(SPS_FIXTURES.crop1080))).toEqual<SpsFacts>({
       profile: 100,
+      mainCompatible: false,
       level: 40,
       bitDepth: 8,
       chromaFormat: 1,
@@ -80,6 +82,7 @@ describe("parseSps", () => {
   it("reads 10-bit High profile depth", () => {
     expect(parseSps(hexToBytes(SPS_FIXTURES.high10))).toEqual<SpsFacts>({
       profile: 110,
+      mainCompatible: false,
       level: 31,
       bitDepth: 10,
       chromaFormat: 1,
@@ -97,6 +100,7 @@ describe("parseSps", () => {
   it("reads 4:2:2 chroma format", () => {
     expect(parseSps(hexToBytes(SPS_FIXTURES.yuv422))).toEqual<SpsFacts>({
       profile: 122,
+      mainCompatible: false,
       level: 31,
       bitDepth: 8,
       chromaFormat: 2,
@@ -114,6 +118,7 @@ describe("parseSps", () => {
   it("reports interlaced coding with the field-doubled crop units", () => {
     expect(parseSps(hexToBytes(SPS_FIXTURES.interlaced))).toEqual<SpsFacts>({
       profile: 100,
+      mainCompatible: false,
       level: 32,
       bitDepth: 8,
       chromaFormat: 1,
@@ -136,6 +141,7 @@ describe("parseSps", () => {
   it("reads the HDR colour description", () => {
     expect(parseSps(hexToBytes(SPS_FIXTURES.hdr))).toEqual<SpsFacts>({
       profile: 110,
+      mainCompatible: false,
       level: 31,
       bitDepth: 10,
       chromaFormat: 1,

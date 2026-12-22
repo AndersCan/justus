@@ -100,6 +100,7 @@ function tkhd(version: number, changes: Partial<Cells> = {}): Uint8Array {
 interface Timed {
   version: number;
   timescale: number;
+  duration?: number;
   changes?: Partial<Cells>;
 }
 
@@ -108,6 +109,9 @@ function mvhd(build: Timed): Uint8Array {
   return fill(isVersionZero ? 100 : 112, {
     0: [build.version],
     [isVersionZero ? 12 : 20]: u32(build.timescale),
+    [isVersionZero ? 16 : 24]: isVersionZero
+      ? u32(build.duration ?? 0)
+      : word64(build.duration ?? 0),
     [isVersionZero ? 36 : 48]: matrix(build.changes ?? {}),
   });
 }
@@ -168,13 +172,13 @@ describe("track header", () => {
 
 describe("movie and media headers", () => {
   it("reads timescale and rotation in versions 0 and 1", () => {
-    expect(parseMovieHeader(mvhd({ version: 0, timescale: 1000, changes: ROT90 }))).toEqual({
-      timescale: 1000,
-      rotation: 90,
-    });
-    expect(parseMovieHeader(mvhd({ version: 1, timescale: 600 }))).toEqual({
+    expect(
+      parseMovieHeader(mvhd({ version: 0, timescale: 1000, duration: 2000, changes: ROT90 })),
+    ).toEqual({ timescale: 1000, rotation: 90, durationMs: 2000 });
+    expect(parseMovieHeader(mvhd({ version: 1, timescale: 600, duration: 1200 }))).toEqual({
       timescale: 600,
       rotation: 0,
+      durationMs: 2000,
     });
     expect(parseMediaTimescale(mdhd({ version: 0, timescale: 48000 }))).toBe(48000);
     expect(parseMediaTimescale(mdhd({ version: 1, timescale: 90000 }))).toBe(90000);
@@ -257,8 +261,12 @@ describe("edit list", () => {
       emptyMs: 0,
     });
   });
-  it("segment 0 gives no end trim", () => {
-    expect(parseEdit(elst(0, [[0, 500]]), OPTIONS)).toEqual({ startMs: 500, endMs: 0, emptyMs: 0 });
+  it("segment 0 hides the track end to its full length", () => {
+    expect(parseEdit(elst(0, [[0, 500]]), OPTIONS)).toEqual({
+      startMs: 500,
+      endMs: 1500,
+      emptyMs: 0,
+    });
   });
   it("negative first offset shifts start and clamps end at 0", () => {
     expect(parseEdit(elst(0, [[2000, 0]]), { ...OPTIONS, firstOffset: -500 })).toEqual({

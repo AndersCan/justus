@@ -45,6 +45,8 @@ const REMUX_CASES: [string, RemuxDecision][] = [
   ["udta-location.mp4", remuxed(160, 90, 2500, 0, "aac", "moov-first")],
   ["gps-track.mp4", remuxed(160, 90, 2500, 0, "aac", "moov-first")],
   ["quicktime.mov", remuxed(160, 90, 2500, 0, "aac", "moov-last")],
+  ["mono.mp4", remuxed(160, 90, 2500, 0, "aac", "moov-first")],
+  ["main-profile.mp4", remuxed(160, 90, 2500, 0, "aac", "moov-first")],
 ];
 
 const ENCODE_CASES: [string, string][] = [
@@ -54,10 +56,8 @@ const ENCODE_CASES: [string, string][] = [
   ["trimmed.mp4", "trimmed"],
   ["fragmented.mp4", "fragmented"],
   ["sixty-fps.mp4", "frame-rate"],
-  ["mono.mp4", "audio-channels"],
   ["too-tall.mp4", "picture-size"],
   ["long-gap.mp4", "keyframe-gap"],
-  ["main-profile.mp4", "video-profile"],
   ["not-square.mp4", "pixel-shape"],
   ["truncated.mp4", "truncated"],
 ];
