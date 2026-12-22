@@ -6,6 +6,9 @@ import type { VideoQuality, VideoReason } from "../machines/video/add-video-mach
 const BYTES_PER_MB = 1_000_000;
 const MS_PER_MINUTE = 60_000;
 
+/** The longest video an album takes. */
+export const MAX_VIDEO_MINUTES = VIDEO_LIMITS.durationMs / MS_PER_MINUTE;
+
 const STATES: Readonly<
   Record<Exclude<VideoRowState, "notAdded">, (quality: VideoQuality) => string>
 > = {
@@ -26,7 +29,7 @@ const REASONS: Readonly<Record<VideoReason, () => string>> = {
   cannotConvertHdr: () => copy("video_add.cannot_convert_hdr"),
   cannotShrink: () => copy("video_add.cannot_shrink"),
   soundLost: () => copy("video_add.sound_lost"),
-  tooLong: () => copy("video_add.too_long", { minutes: VIDEO_LIMITS.durationMs / MS_PER_MINUTE }),
+  tooLong: () => copy("video_add.too_long", { minutes: MAX_VIDEO_MINUTES }),
   tooBig: () => copy("video_add.too_big", { size: megabytes(VIDEO_LIMITS.bytes) }),
   noSpace: () => copy("video_add.no_space"),
   alreadyThere: () => copy("video_add.already_there"),
