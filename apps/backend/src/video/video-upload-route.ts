@@ -5,7 +5,7 @@ import { classifyOrigin } from "../cors";
 import type { PhotoStore } from "../photo-store.ts";
 import type { Files, Paths } from "../ports/files.ts";
 import { PhotoError } from "../photo-error.ts";
-import { MAX_POSTER_BYTES, type VideoClaim } from "./add-video.ts";
+import type { VideoClaim } from "./add-video.ts";
 import { createCancelSwitch, type CancelSwitch } from "./cancel-switch.ts";
 import { refuse, toCoreError } from "./video-refusal.ts";
 
@@ -40,6 +40,8 @@ export interface VideoUploadDeps {
   newId: () => string;
   /** An upload that sends nothing for this long is ended; a minute when left out. */
   quietMs?: number;
+  /** The most bytes a video may have; the app's limit when left out. */
+  videoBytes?: number;
 }
 
 type Request = Parameters<LoopbackRouteHandler>[0];
@@ -49,6 +51,9 @@ type Answer = [CoreError, null] | [null, { id: string; folderId?: string }];
 const QUIET_MS = 60_000;
 /** Looks before the time is up, so one late look after the phone slept does not end an upload. */
 const QUIET_LOOKS = 4;
+
+/** How long a caller that never said how much it sends has to read a refusal, before it is cut off. */
+const LAST_WORD_MS = 1_000;
 
 /** Names the folder of one upload inside `uploadsDir`. */
 const FOLDER_PREFIX = "video-";
@@ -125,6 +130,11 @@ async function answerUpload(deps: VideoUploadDeps, exchange: Exchange): Promise<
     res.end(JSON.stringify({ ok: false, code: refused.code, error: refused.message }));
     // The rest of the body is read and dropped, or the browser reports a network error instead of the answer.
     req.resume();
+    if (req.headers["content-length"] === undefined) {
+      const lastWord = setTimeout(() => req.destroy(), LAST_WORD_MS);
+      // Once it is all here, the connection may already serve another request.
+      req.once("close", () => clearTimeout(lastWord));
+    }
     return;
   }
   res.writeHead(200, headers);
@@ -145,12 +155,14 @@ async function receiveAndAdd(deps: VideoUploadDeps, upload: Upload): Promise<Ans
   const claim = readClaim(query);
   const folderId = query.get("folder") ?? undefined;
   const posterBytes = Number(query.get("poster"));
-  if (!Number.isInteger(posterBytes) || posterBytes < 1 || posterBytes > MAX_POSTER_BYTES) {
+  const isPosterSize =
+    Number.isInteger(posterBytes) && posterBytes >= 1 && posterBytes <= VIDEO_LIMITS.posterBytes;
+  if (!isPosterSize) {
     return [toCoreError(refuse("bad-poster")), null];
   }
   const bodyBytes = Number(upload.req.headers["content-length"] ?? 0);
-  const limit = posterBytes + VIDEO_LIMITS.bytes;
-  if (bodyBytes > limit) {
+  const videoBytes = deps.videoBytes ?? VIDEO_LIMITS.bytes;
+  if (bodyBytes > posterBytes + videoBytes) {
     return [toCoreError(refuse("too-big")), null];
   }
   // The body is on the disk twice for a moment: as received, and in the album.
@@ -168,7 +180,7 @@ async function receiveAndAdd(deps: VideoUploadDeps, upload: Upload): Promise<Ans
   try {
     const { cancelSwitch } = upload;
     const quietMs = deps.quietMs ?? QUIET_MS;
-    const body = { fs: deps.fs, poster, path, posterBytes, cancelSwitch, quietMs };
+    const body = { fs: deps.fs, poster, path, posterBytes, videoBytes, cancelSwitch, quietMs };
     const received = await receiveBody(upload.req, body);
     if (received === "quiet") {
       return [toCoreError(refuse("failed", { detail: "the upload stopped" })), null];
@@ -187,6 +199,7 @@ interface BodyFiles {
   poster: string;
   path: string;
   posterBytes: number;
+  videoBytes: number;
   cancelSwitch: CancelSwitch;
   quietMs: number;
 }
@@ -217,28 +230,36 @@ function watchQuiet(quietMs: number) {
 
 /** Writes the body to its two files as it arrives. Rejects when the caller hangs up. */
 async function receiveBody(req: Request, files: BodyFiles): Promise<Received> {
-  const { fs, posterBytes, cancelSwitch } = files;
+  const { fs, posterBytes, videoBytes, cancelSwitch } = files;
   const poster = fs.openSync(files.poster, "w");
   const video = fs.openSync(files.path, "w");
   const quiet = watchQuiet(files.quietMs);
+  let isTooBig = false;
+  let announceTooBig = () => {};
+  const tooBig = new Promise<Received>((resolve) => {
+    announceTooBig = () => resolve("too-big");
+  });
   async function writeBody(): Promise<Received> {
     let received = 0;
-    let isTooBig = false;
     // An early `break` would close the connection before the answer is sent.
     for await (const chunk of req as AsyncIterable<Uint8Array>) {
       quiet.heard();
       const posterPart = chunk.subarray(0, Math.max(0, posterBytes - received));
       const videoPart = chunk.subarray(posterPart.byteLength);
       received += chunk.byteLength;
-      isTooBig ||= received - posterBytes > VIDEO_LIMITS.bytes;
-      // After a cancel the files are closed.
+      if (received - posterBytes > videoBytes) {
+        // The answer does not wait for the rest, which may never end.
+        isTooBig = true;
+        announceTooBig();
+      }
+      // The files are closed by then.
       if (isTooBig || cancelSwitch.isCancelled()) {
         continue;
       }
       writeAll(fs, { handle: poster, bytes: posterPart });
       writeAll(fs, { handle: video, bytes: videoPart });
     }
-    return isTooBig ? "too-big" : "received";
+    return "received";
   }
   // A cancel by name does not wait for the caller, who may have stopped sending.
   const cancelled = cancelSwitch.whenCancelled.then(() => "cancelled" as const);
@@ -248,7 +269,7 @@ async function receiveBody(req: Request, files: BodyFiles): Promise<Received> {
     return "quiet" as const;
   });
   try {
-    return await Promise.race([writeBody(), cancelled, stopped]);
+    return await Promise.race([tooBig, writeBody(), cancelled, stopped]);
   } finally {
     quiet.stop();
     fs.closeSync(poster);
