@@ -496,6 +496,13 @@
     "who": "People who tap the photo's holders",
     "screen": ""
   },
+  "holders.can_t_tell_who_has_video": {
+    "text": "Can't tell who has this video yet",
+    "status": "draft",
+    "where": "Video viewer › Who has this video › text",
+    "who": "People who tap the video's holders",
+    "screen": "lightbox"
+  },
   "holders.on_your_phone": {
     "text": "On your phone",
     "status": "draft",
@@ -4654,12 +4661,26 @@
     "who": "People who tap the photo's holders",
     "screen": ""
   },
+  "photo_holders.show_who_has_this_video": {
+    "text": "{text}, show who has this video",
+    "status": "draft",
+    "where": "Video viewer › Who has this video › screen reader label",
+    "who": "People who tap the video's holders",
+    "screen": "lightbox"
+  },
   "photo_holders.who_has_this_photo": {
     "text": "Who has this photo",
     "status": "draft",
     "where": "Photo viewer › Who has this photo › screen reader label",
     "who": "People who tap the photo's holders",
     "screen": ""
+  },
+  "photo_holders.who_has_this_video": {
+    "text": "Who has this video",
+    "status": "draft",
+    "where": "Video viewer › Who has this video › screen reader label",
+    "who": "People who tap the video's holders",
+    "screen": "lightbox"
   },
   "photo_holders.you": {
     "text": "You",
@@ -4723,6 +4744,13 @@
     "where": "Photo viewer › Who has this photo › heading",
     "who": "People who tap the photo's holders",
     "screen": ""
+  },
+  "photo_holders.last_had_full_video": {
+    "text": "Last had the full video",
+    "status": "draft",
+    "where": "Video viewer › Who has this video › heading",
+    "who": "People who tap the video's holders",
+    "screen": "lightbox"
   },
   "photo_holders.last_confirmed": {
     "text": "Last confirmed {when}",
@@ -5515,6 +5543,13 @@
     "who": "People who tap the photo's holders or delete a photo",
     "screen": ""
   },
+  "full_photo.has_video": {
+    "text": "Has the full video",
+    "status": "draft",
+    "where": "Video viewer › Who has this video › heading",
+    "who": "People who tap the video's holders",
+    "screen": "lightbox"
+  },
   "full_photo.lacks": {
     "text": "Doesn't have the full photo",
     "status": "draft",
@@ -5543,12 +5578,26 @@
     "who": "People who tap the photo's holders",
     "screen": ""
   },
+  "photo_holders.preview_is_a_picture": {
+    "text": "A picture from the video. The video comes when they open it.",
+    "status": "draft",
+    "where": "Video viewer › Who has this video › under Has the preview",
+    "who": "People who tap the video's holders",
+    "screen": "lightbox"
+  },
   "photo_holders.removed_your_photo": {
     "text": "{who} removed you from “{album}”, so {whose} phone no longer shows this photo there.",
     "status": "draft",
     "where": "Photo viewer › Who has this photo › under the list, on a photo you added",
     "who": "People removed from an album who open a photo they kept",
     "screen": ""
+  },
+  "photo_holders.removed_your_video": {
+    "text": "{who} removed you from “{album}”, so {whose} phone no longer shows this video there.",
+    "status": "draft",
+    "where": "Video viewer › Who has this video › under the list, on a photo you added",
+    "who": "People removed from an album who open a video they kept",
+    "screen": "lightbox"
   },
   "photo_holders.removed_other_photo": {
     "text": "{who} removed you from “{album}”. This list shows only your phone now.",
@@ -5591,6 +5640,13 @@
     "where": "Photo viewer › Who has this photo › text",
     "who": "People who tap the photo's holders",
     "screen": ""
+  },
+  "photo_holders.has_the_full_video_from": {
+    "text": "Has the full video from before they were removed.",
+    "status": "draft",
+    "where": "Video viewer › Who has this video › text",
+    "who": "People who tap the video's holders",
+    "screen": "lightbox"
   },
   "member.role_admin": {
     "text": "Started this album",

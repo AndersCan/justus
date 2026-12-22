@@ -30,6 +30,9 @@ const NETWORK_ERROR = 2;
 const DECODE_ERROR = 3;
 const SOURCE_ERROR = 4;
 
+/** One refusal can be a phone that came back just after the load failed; the next load has the video to read. */
+const REFUSALS_TO_GIVE_UP = 2;
+
 const FIRST_BYTE = { method: "GET", headers: { Range: "bytes=0-0" } };
 
 /** What the joined video keeps between events. */
@@ -39,6 +42,8 @@ interface VideoLink extends AttachVideoOptions {
   /** Counts the loads, so an answer about an earlier load is ignored. */
   loads: number;
   lastFetchFailed: boolean;
+  /** How often in a row the video would not open although it is sent. */
+  refusals: number;
   /** Where to go on once the video that was loaded again knows its length. */
   resumeAt: number | undefined;
 }
@@ -51,6 +56,7 @@ export function attachVideo(options: AttachVideoOptions): AttachedVideo {
     lastState: options.actor.snapshot().path[0],
     loads: 0,
     lastFetchFailed: false,
+    refusals: 0,
     resumeAt: undefined,
   };
   const stopWatching = link.actor.on("change", { fn: () => followState(link) });
@@ -89,7 +95,7 @@ function listenToVideo(link: VideoLink): void {
     pause: () => pauseSeen(link),
     timeupdate: () => sendPosition(link),
     seeked: () => sendPosition(link),
-    loadedmetadata: () => resume(link),
+    loadedmetadata: () => opened(link),
     ended: () => link.actor.send(videoPlayerEvents.ended.create()),
     error: () => void errorSeen(link),
   };
@@ -150,6 +156,11 @@ function loadVideo(link: VideoLink): void {
   link.lastFetchFailed = false;
   link.resumeAt = position > 0 ? position : undefined;
   link.video.src = link.url;
+}
+
+function opened(link: VideoLink): void {
+  link.refusals = 0;
+  resume(link);
 }
 
 function resume(link: VideoLink): void {
@@ -230,10 +241,24 @@ async function explainSourceError(link: VideoLink): Promise<void> {
     return;
   }
   if (isSent) {
-    link.actor.send(videoPlayerEvents.decodeFailed.create());
+    refusedThoughSent(link);
     return;
   }
   fetchFailed(link);
+}
+
+/** The video is there to read, so it is opened once more before this device is said not to decode it. */
+function refusedThoughSent(link: VideoLink): void {
+  link.refusals += 1;
+  if (link.refusals >= REFUSALS_TO_GIVE_UP) {
+    link.actor.send(videoPlayerEvents.decodeFailed.create());
+    return;
+  }
+  if (link.lastState === "fetchingVideo") {
+    startFetching(link);
+    return;
+  }
+  link.actor.send(videoPlayerEvents.stalled.create());
 }
 
 function isVideoSent(link: VideoLink): Promise<boolean> {
@@ -249,6 +274,7 @@ function isVideoSent(link: VideoLink): Promise<boolean> {
 
 function fetchFailed(link: VideoLink): void {
   link.lastFetchFailed = true;
+  link.refusals = 0;
   link.actor.send(videoPlayerEvents.fetchFailed.create());
 }
 

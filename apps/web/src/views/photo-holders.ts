@@ -23,9 +23,17 @@ export function closeHolders(): void {
   lightboxActor.send(lightboxEvents.holdersClosed.create());
 }
 
+/** The row's words: a video whose holders are not known yet is not called a photo. */
+function rowLine(photo: Photo, now: number): ReturnType<typeof holdersLine> {
+  if (photo.video && !photo.holders) {
+    return { text: copy("holders.can_t_tell_who_has_video"), tappable: false };
+  }
+  return holdersLine(photo.holders, now);
+}
+
 /** A row at least 44px tall; long lines wrap rather than get cut. */
 export function holdersRow(photo: Photo, now: number) {
-  const { text, tappable } = holdersLine(photo.holders, now);
+  const { text, tappable } = rowLine(photo, now);
   const label = html`<span
     class="justus-holders-text min-w-0 flex-1 text-left text-xs ${
       tappable ? "text-fg" : "text-muted"
@@ -41,7 +49,11 @@ export function holdersRow(photo: Photo, now: number) {
   return html`<button
     class="ui-focus -mx-2 mt-3 flex min-h-11 w-[calc(100%+1rem)] items-center gap-2 rounded-lg border-t border-line px-2 py-1 hover:bg-subtle"
     data-holders-row
-    aria-label=${copy("photo_holders.show_who_has_this_photo", { text })}
+    aria-label=${
+      photo.video
+        ? copy("photo_holders.show_who_has_this_video", { text })
+        : copy("photo_holders.show_who_has_this_photo", { text })
+    }
     @click=${openHolders}
   >
     ${body}<span class="text-muted" aria-hidden="true">›</span>
@@ -76,21 +88,44 @@ function removedNote(photo: Photo, who: HoldersSheetViewer) {
   if (photo.holders?.kind !== "removed" || who.album === "") return undefined;
   const adminInSentence = who.admin || copy("gallery.the_admin");
   const whose = `${adminInSentence}'s`;
+  const remover = who.admin || copy("gallery.the_admin_2");
+  const yourNote = photo.video
+    ? t("photo_holders.removed_your_video", { who: remover, album: who.album, whose })
+    : t("photo_holders.removed_your_photo", { who: remover, album: who.album, whose });
   const note = photo.mine
-    ? t("photo_holders.removed_your_photo", {
-        who: who.admin || copy("gallery.the_admin_2"),
-        album: who.album,
-        whose,
-      })
+    ? yourNote
     : t("photo_holders.removed_other_photo", {
-        who: who.admin || copy("gallery.the_admin_2"),
+        who: remover,
         album: who.album,
       });
   return html`<p class="mt-2 break-words text-xs text-muted">${note}</p>`;
 }
 
+/** The sheet's words that name what it lists. */
+function sheetWords(photo: Photo) {
+  if (photo.video) {
+    return {
+      label: copy("photo_holders.who_has_this_video"),
+      title: t("photo_holders.who_has_this_video"),
+      has: t("full_photo.has_video"),
+      lastHad: t("photo_holders.last_had_full_video"),
+      preview: t("photo_holders.preview_is_a_picture"),
+      former: copy("photo_holders.has_the_full_video_from"),
+    };
+  }
+  return {
+    label: copy("photo_holders.who_has_this_photo"),
+    title: t("photo_holders.who_has_this_photo"),
+    has: t("full_photo.has"),
+    lastHad: t("photo_holders.last_had_full_photo"),
+    preview: t("photo_holders.preview_is_a_small_copy"),
+    former: copy("photo_holders.has_the_full_photo_from"),
+  };
+}
+
 export function holdersSheet(photo: Photo, who: HoldersSheetViewer, now = Date.now()) {
   const rows = holdersSheetRows(photo.holders);
+  const words = sheetWords(photo);
   const resolve = (m: HolderMember) => {
     const name = shownName(m, who.friends);
     return { name, badge: memberBadge(name, m.color) };
@@ -109,15 +144,15 @@ export function holdersSheet(photo: Photo, who: HoldersSheetViewer, now = Date.n
   ];
   return html`<dialog
     class="ui-sheet-dialog"
-    aria-label=${copy("photo_holders.who_has_this_photo")}
+    aria-label=${words.label}
     ${ref(holdersModal)}
   >
     <div class="justus-sheet ui-sheet">
-      <h3 class="text-base font-semibold text-fg">${t("photo_holders.who_has_this_photo")}</h3>
+      <h3 class="text-base font-semibold text-fg">${words.title}</h3>
       <div class="max-h-[60vh] overflow-y-auto">
         ${
           !rows.youArriving || others.length > 0
-            ? html`<h4 class="ui-label">${t("full_photo.has")}</h4>
+            ? html`<h4 class="ui-label">${words.has}</h4>
                 <ul>
                   ${rows.youArriving ? null : personRow(youName, youBadge)}
                   ${others.map((r) => personRow(r.name, r.badge))}
@@ -126,7 +161,7 @@ export function holdersSheet(photo: Photo, who: HoldersSheetViewer, now = Date.n
         }
         ${
           quiet.length > 0
-            ? html`<h4 class="ui-label mt-4">${t("photo_holders.last_had_full_photo")}</h4>
+            ? html`<h4 class="ui-label mt-4">${words.lastHad}</h4>
                 <ul>
                   ${quiet.map((r) =>
                     personRow(
@@ -147,7 +182,7 @@ export function holdersSheet(photo: Photo, who: HoldersSheetViewer, now = Date.n
                 <ul>
                   ${previews.map((r) => personRow(r.name, r.badge))}
                 </ul>
-                <p class="text-xs text-muted">${t("photo_holders.preview_is_a_small_copy")}</p>`
+                <p class="text-xs text-muted">${words.preview}</p>`
             : null
         }
         ${
@@ -184,11 +219,7 @@ export function holdersSheet(photo: Photo, who: HoldersSheetViewer, now = Date.n
             ? html`<h4 class="ui-label mt-4">${t("photo_holders.no_longer_in_this_album")}</h4>
                 <ul>
                   ${rows.former.map((name) =>
-                    personRow(
-                      name,
-                      memberBadge(name, undefined),
-                      copy("photo_holders.has_the_full_photo_from"),
-                    ),
+                    personRow(name, memberBadge(name, undefined), words.former),
                   )}
                   ${rows.left.map((name) =>
                     personRow(

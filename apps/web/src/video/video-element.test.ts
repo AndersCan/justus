@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, test, vi } from "vite-plus/test";
 import { videoPlayerEvents, videoPlayerMachine } from "../machines/video/player-machine";
-import { fakeVideo } from "./fake-video";
+import { type FakeVideo, fakeVideo } from "./fake-video";
 import { type AttachedVideo, attachVideo, type FetchPart } from "./video-element";
 
 const URL_OF_VIDEO = "http://phone.test/video";
@@ -38,6 +38,10 @@ function attachPlayingAt(seconds: number, fetchPart?: FetchPart) {
   player.video.element.currentTime = seconds;
   player.video.emit("timeupdate");
   return player;
+}
+
+function loadsOf(video: FakeVideo): number {
+  return video.calls.filter((call) => call.startsWith("src")).length;
 }
 
 afterEach(() => {
@@ -162,12 +166,53 @@ describe("a video that gives an error", () => {
     expect(state()).toBe("cannotPlay");
   });
 
-  test("cannot play when the source is refused although it is sent", async () => {
+  test("cannot play when the source is refused twice although it is sent", async () => {
     const { video, attached, asked, state } = attach();
     attached.play();
     video.fail(4);
-    await vi.waitFor(() => expect(state()).toBe("cannotPlay"));
+    await vi.waitFor(() => expect(loadsOf(video)).toBe(2));
+    expect(state()).toBe("fetchingVideo");
     expect(asked[0].headers).toEqual({ Range: "bytes=0-0" });
+    video.fail(4);
+    await vi.waitFor(() => expect(state()).toBe("cannotPlay"));
+  });
+
+  test("goes on when the phone is back just after the load failed", async () => {
+    const { video, state } = attachPlayingAt(12);
+    video.fail(4);
+    await vi.waitFor(() => expect(loadsOf(video)).toBe(2));
+    video.emit("loadedmetadata");
+    video.emit("playing");
+    expect(state()).toBe("playing");
+    expect(video.element.currentTime).toBe(12);
+  });
+
+  test("counts refusals anew once the video opened or no phone sent it", async () => {
+    const answers = [206, 503, 206, 206];
+    const { video, attached, actor, state } = attach(() => respond(answers.shift() ?? 206));
+    attached.play();
+    video.fail(4);
+    await vi.waitFor(() => expect(loadsOf(video)).toBe(2));
+    video.fail(4);
+    await vi.waitFor(() => expect(state()).toBe("holderDropped"));
+    actor.send(videoPlayerEvents.holdersChanged.create({ connected: true }));
+    video.fail(4);
+    await vi.waitFor(() => expect(loadsOf(video)).toBe(4));
+    video.emit("loadedmetadata");
+    video.fail(4);
+    await vi.waitFor(() => expect(loadsOf(video)).toBe(5));
+    expect(state()).toBe("fetchingVideo");
+  });
+
+  test("stays paused when the refusal is explained after a pause", async () => {
+    const { video, attached, actor, asked, state } = attach();
+    attached.play();
+    video.fail(4);
+    actor.send(videoPlayerEvents.pausePressed.create());
+    await vi.waitFor(() => expect(asked).toHaveLength(1));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(state()).toBe("paused");
+    expect(loadsOf(video)).toBe(1);
   });
 
   test("waits when the source is refused because no phone sends it", async () => {
