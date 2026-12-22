@@ -87,6 +87,7 @@ export function fakeAddVideo(options: FakeOptions = {}) {
       },
     },
     openSource: (id) => options.sources?.get(id),
+    readPoster: (path) => Promise.resolve(`data:${path}`),
     save: (args) =>
       new Promise((answer) => {
         events.push(`save ${args.video.id} ${args.quality} to ${args.video.folderId}`);

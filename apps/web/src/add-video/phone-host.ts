@@ -75,6 +75,7 @@ export function createPhoneHost(options: PhoneHostOptions): VideoHost {
     },
     // The page cannot read a phone's file, so a video that already fits is encoded again.
     openSource: () => undefined,
+    readPoster: () => Promise.resolve(undefined),
     save: (request) => saveFromDisk(options, request),
   };
 }

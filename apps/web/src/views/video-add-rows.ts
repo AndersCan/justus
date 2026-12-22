@@ -21,18 +21,31 @@ export function videoAddRows(folderIds: readonly string[]) {
     if (rows.length === 0 && !isReading) {
       return nothing;
     }
-    return html`<div class="mt-3 max-w-xl">
-      ${isReading ? html`<p class="text-sm text-muted" role="status">${t("video_add.reading")}</p>` : nothing}
+    const reading = isReading
+      ? html`<p class="mb-2 text-sm text-muted" role="status">${t("video_add.reading")}</p>`
+      : nothing;
+    const keepOpen = rows.some(isBusy)
+      ? html`<p class="mb-2 text-sm text-muted">${copy("gallery.you_can_leave_this_page")}</p>`
+      : nothing;
+    return html`<div class="my-3 max-w-xl">
+      ${reading}${keepOpen}
       <ul class="flex flex-col gap-2" aria-label=${copy("video_add.list")}>
-        ${repeat(
-          rows,
-          (row) => row.id,
-          (row) => videoRow(row, addVideo),
-        )}
+        ${rowItems(rows, addVideo)}
       </ul>
-      ${rows.some(hasEnded) ? dismissButton(addVideo) : nothing}
     </div>`;
   });
+}
+
+function rowItems(rows: VideoRow[], addVideo: AddVideo) {
+  const lastEnded = rows.findLast(hasEnded);
+  return repeat(
+    rows,
+    (row) => row.id,
+    (row) => {
+      const dismiss = row === lastEnded ? dismissItem(addVideo) : nothing;
+      return html`${videoRow(row, addVideo)}${dismiss}`;
+    },
+  );
 }
 
 /** The person ended a cancelled video themselves, and an album that was left has no rows. */
@@ -44,23 +57,59 @@ function hasEnded(row: VideoRow): boolean {
   return row.state === "added" || row.state === "notAdded";
 }
 
+/** While photos go in, their own progress already says to keep the app open. */
+function isBusy(row: VideoRow): boolean {
+  return !hasEnded(row) && row.state !== "waitingForPhotos";
+}
+
+function isWaiting(row: VideoRow): boolean {
+  return row.state === "waiting" || row.state === "waitingForPhotos";
+}
+
 function videoRow(row: VideoRow, addVideo: AddVideo) {
-  const isFailed = row.state === "notAdded";
-  return html`<li
-    data-video-row
-    class="rounded-2xl bg-surface p-3 ring-1 ${isFailed ? "ring-danger/40" : "ring-line"}"
-  >
-    <div class="flex items-center justify-between gap-3">
-      <div class="min-w-0">
+  const ring = row.state === "notAdded" ? "ring-danger/40" : "ring-line";
+  const progress = hasEnded(row) || isWaiting(row) ? nothing : progressBar(row);
+  const high = row.canChooseHigh ? highSwitch(row, addVideo) : nothing;
+  return html`<li class="rounded-2xl bg-surface p-3 ring-1 ${ring}" data-video-row>
+    <div class="flex items-center gap-3">
+      ${rowPicture(row)}
+      <div class="min-w-0 flex-1">
         <p class="truncate text-sm font-medium text-fg">${row.name}</p>
         <p class="text-sm text-muted">${videoStateText(row)}</p>
       </div>
       ${rowButton(row, addVideo)}
     </div>
-    ${hasEnded(row) ? nothing : progressBar(row)}
-    ${row.canChooseHigh ? highSwitch(row, addVideo) : nothing}
+    ${progress}${high}
   </li>`;
 }
+
+/** The poster once there is one. The place is kept from the start, so nothing moves when it comes. */
+function rowPicture(row: VideoRow) {
+  const picture =
+    row.poster === undefined
+      ? CAMERA_ICON
+      : html`<img class="size-full object-cover" src=${row.poster} alt="" />`;
+  return html`<div
+    class="flex size-12 shrink-0 items-center justify-center self-start overflow-hidden rounded-xl bg-subtle text-muted"
+    aria-hidden="true"
+  >
+    ${picture}
+  </div>`;
+}
+
+const CAMERA_ICON = html`<svg
+  width="22"
+  height="22"
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="1.8"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <path d="M5 6h8a2.5 2.5 0 0 1 2.5 2.5v7A2.5 2.5 0 0 1 13 18H5a2.5 2.5 0 0 1-2.5-2.5v-7A2.5 2.5 0 0 1 5 6z" />
+  <path d="m15.5 10.5 6-3.5v10l-6-3.5" />
+</svg>`;
 
 function rowButton(row: VideoRow, addVideo: AddVideo) {
   if (row.canCancel) {
@@ -128,8 +177,11 @@ function highSwitch(row: VideoRow, addVideo: AddVideo) {
   </button>`;
 }
 
-function dismissButton(addVideo: AddVideo) {
-  return html`<button class="ui-btn-ghost mt-2 min-h-11" @click=${() => addVideo.dismissEnded()}>
-    ${t("gallery.dismiss")}
-  </button>`;
+/** Right under the videos it closes, above those still to come. */
+function dismissItem(addVideo: AddVideo) {
+  return html`<li>
+    <button class="ui-btn-ghost min-h-11" @click=${() => addVideo.dismissEnded()}>
+      ${t("gallery.dismiss")}
+    </button>
+  </li>`;
 }

@@ -755,8 +755,6 @@ function askToAdd(page: PhotosPage, album: FolderSummary) {
   return html`<div class="mt-2" role="status" data-ask-line>${line}</div>${button}`;
 }
 
-/** The album's add row: the picker and the camera, then Copy/Send while the Admin is alone.
- * Or, when this device can't add here, why not. */
 /** Phones only: the app's own picker for videos. A browser takes them with the photos. */
 function videoButton(album: FolderSummary) {
   if (!inNativeShell() || !currentAddVideo()) return null;
@@ -765,6 +763,8 @@ function videoButton(album: FolderSummary) {
   </button>`;
 }
 
+/** The album's add row: the picker and the camera, then Copy/Send while the Admin is alone.
+ * Or, when this device can't add here, why not. */
 export function albumAddRow(page: PhotosPage, album: FolderSummary) {
   // The status region is the same element in every state, so the removed line is announced as it arrives.
   const removed = album.notice?.kind === "removed";

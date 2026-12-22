@@ -35,6 +35,8 @@ export interface VideoHost {
   encoder: Omit<VideoEncoder, "pickVideos">;
   /** The picked file, on a host that lets the page read it. */
   openSource(id: string): VideoFile | undefined;
+  /** The poster as an image address the page can draw, on a host that lets the page read its files. Never rejects. */
+  readPoster(path: string): Promise<string | undefined>;
   /** Answers the id even when the entry landed after the signal aborted. Never rejects. */
   save(request: SaveRequest): Promise<LandedSave>;
 }

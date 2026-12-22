@@ -40,6 +40,8 @@ export interface VideoRow {
   quality: VideoQuality;
   canCancel: boolean;
   canRetry: boolean;
+  /** Its picture as an image address: from the save on, and only in a browser. */
+  poster: string | undefined;
   /** Set when the state is "notAdded". */
   reason: VideoReason | undefined;
 }
@@ -66,6 +68,7 @@ function emptyRow(video: VideoRef) {
     quality: "default",
     canCancel: false,
     canRetry: false,
+    poster: undefined,
     reason: undefined,
   } satisfies Omit<VideoRow, "state">;
 }
@@ -73,13 +76,13 @@ function emptyRow(video: VideoRef) {
 function endedRow(outcome: VideoOutcome): VideoRow {
   const row = emptyRow(outcome.video);
   if (outcome.added) {
-    return { ...row, state: "added", percent: 100 };
+    return { ...row, state: "added", percent: 100, poster: outcome.poster };
   }
   return { ...row, state: "notAdded", canRetry: canRetry(outcome), reason: outcome.reason };
 }
 
 function runningRows(snapshot: Snapshot<AddVideoContext>): VideoRow[] {
-  const { current, progress, sizes, quality } = snapshot.context;
+  const { current, progress, sizes, quality, temp } = snapshot.context;
   if (!current || !isRunning(snapshot)) {
     return [];
   }
@@ -92,6 +95,7 @@ function runningRows(snapshot: Snapshot<AddVideoContext>): VideoRow[] {
       sizes,
       canChooseHigh: sizes?.high !== undefined,
       quality,
+      poster: temp?.poster,
       canCancel: true,
     },
   ];

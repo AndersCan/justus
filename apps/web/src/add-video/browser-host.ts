@@ -46,6 +46,11 @@ export function createBrowserHost(options: BrowserHostOptions): VideoHost {
       const file = filesById.get(id);
       return file && toVideoFile(file);
     },
+    readPoster: (path) =>
+      options
+        .openFile(path)
+        .then(toImageAddress)
+        .catch(() => undefined),
     save: (request) =>
       upload(options, request).catch(
         (): LandedSave => ({ reason: request.signal.aborted ? "cancelled" : "writeFailed" }),
@@ -61,6 +66,17 @@ function toVideoFile(file: File): VideoFile {
       return new Uint8Array(await part.arrayBuffer());
     },
   };
+}
+
+/** The app's policy allows `data:` images but no `blob:` ones. A poster is as small as a photo's thumbnail. */
+function toImageAddress(file: Blob): Promise<string | undefined> {
+  return new Promise((resolve) => {
+    const reader = new FileReader();
+    reader.addEventListener("loadend", () => {
+      resolve(typeof reader.result === "string" ? reader.result : undefined);
+    });
+    reader.readAsDataURL(file);
+  });
 }
 
 interface UploadAnswer {

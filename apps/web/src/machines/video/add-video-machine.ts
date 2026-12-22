@@ -28,12 +28,20 @@ export type VideoReason =
   | "addRightLost";
 
 /** How one video ended; the page shows its name. */
-export type VideoOutcome = { video: VideoRef; added: boolean; reason?: VideoReason };
+export type VideoOutcome = {
+  video: VideoRef;
+  added: boolean;
+  reason?: VideoReason;
+  /** The picture of an added video, on a host that can show it. */
+  poster?: string;
+};
 
 /** The shrunk copy and its poster, both temporary files. */
 export type ShrunkVideo = {
   path: string;
   posterPath: string;
+  /** The poster as an image address the page can draw. Absent on a phone, whose files the page cannot read. */
+  poster?: string;
   /** What made the copy, for the log. */
   encoder?: string;
 };
@@ -215,6 +223,10 @@ function withoutOne(c: AddVideoContext, ended: { folderId: string }): string[] {
 
 function withoutCurrent(c: AddVideoContext): AddVideoContext {
   return { ...c, ...emptyJob, current: undefined };
+}
+
+function posterOf(file: ShrunkVideo | undefined): { poster?: string } {
+  return file?.poster === undefined ? {} : { poster: file.poster };
 }
 
 /** Whether an ended video can be tried again: only when it was interrupted twice. Its picked file is kept for that. */
@@ -770,7 +782,7 @@ export const addVideoMachine = machine("addVideo", {
               if (!video) return { state: cleaningUp };
               handlerOptions.context.set({
                 ...c,
-                outcomes: [...c.outcomes, { video, added: true }],
+                outcomes: [...c.outcomes, { video, added: true, ...posterOf(c.temp) }],
               });
               return { state: cleaningUp, emit: [videoAdded.create({ id: video.id })] };
             },

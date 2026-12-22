@@ -19,11 +19,19 @@ export default defineConfig({
     browserName: "chromium",
     ...(chromePath ? { launchOptions: { executablePath: chromePath } } : { channel: "chrome" }),
   },
-  webServer: {
-    command:
-      "pnpm exec vp build --config e2e/video-encoder/page/vite.config.ts e2e/video-encoder/page && node e2e/video-encoder/serve.ts",
-    url: "http://127.0.0.1:8096/",
-    reuseExistingServer: false,
-    timeout: 90_000,
-  },
+  webServer: [
+    {
+      command:
+        "pnpm exec vp build --config e2e/video-encoder/page/vite.config.ts e2e/video-encoder/page && node e2e/video-encoder/serve.ts",
+      url: "http://127.0.0.1:8096/",
+      reuseExistingServer: false,
+      timeout: 90_000,
+    },
+    {
+      command: "node e2e/video-encoder/app/serve.ts",
+      url: "http://127.0.0.1:8097/index.html",
+      reuseExistingServer: false,
+      timeout: 120_000,
+    },
+  ],
 });

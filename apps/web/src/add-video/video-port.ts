@@ -17,6 +17,7 @@ import type {
   SaveResult,
   ShrinkOptions,
   ShrinkResult,
+  ShrunkVideo,
   VideoQuality,
   VideoReason,
 } from "../machines/video/add-video-machine";
@@ -176,11 +177,17 @@ async function shrinkPicked(
   signal.addEventListener("abort", cancel);
   try {
     const copied = await copyPicked(host, request);
-    return copied ?? (await encodePicked(host, request));
+    const result = copied ?? (await encodePicked(host, request));
+    return "file" in result ? { file: await withPoster(host, result.file) } : result;
   } finally {
     signal.removeEventListener("abort", cancel);
     stopListening();
   }
+}
+
+async function withPoster(host: VideoHost, file: ShrunkVideo): Promise<ShrunkVideo> {
+  const poster = await host.readPoster(file.posterPath);
+  return poster === undefined ? file : { ...file, poster };
 }
 
 /** Undefined when the file must be encoded: it does not fit as it is, or the copy did not work out. */
