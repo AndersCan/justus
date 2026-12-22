@@ -64,7 +64,10 @@ export interface MoveAlbumOptions {
 }
 
 /** The ids `removed` ("<driveKey>:<id>" keys) names on one drive. */
-function removedOn(removed: Readonly<Record<string, unknown>>, driveKey: string): Set<string> {
+export function removedOn(
+  removed: Readonly<Record<string, unknown>>,
+  driveKey: string,
+): Set<string> {
   const prefix = `${driveKey}:`;
   const named = Object.keys(removed).filter((key) => key.startsWith(prefix));
   return new Set(named.map((key) => key.slice(prefix.length)));
@@ -271,7 +274,7 @@ export async function clearMovedPhotos(
 }
 
 /** The id a photo path carries: `/photos/<id>.<ext>` or `/thumbs/<id>.jpg`. */
-function idOfPath(path: string): string {
+export function idOfPath(path: string): string {
   const base = path.slice(path.lastIndexOf("/") + 1);
   const dot = base.lastIndexOf(".");
   return dot > 0 ? base.slice(0, dot) : base;

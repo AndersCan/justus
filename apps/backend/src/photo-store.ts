@@ -201,6 +201,7 @@ import {
   countShownPhotos,
   moveAlbum,
 } from "./albums/move";
+import { carryOverChanges, catchUpChanges } from "./albums/move-changes";
 import {
   checkAsk,
   fileInviteAsk,
@@ -4415,86 +4416,181 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     // matching sha256 on *another* member's drive must NOT be adopted (issue
     // #49): that would leave the "added" photo unowned and unremovable for us, so
     // we fall through and write a local copy below.
-    const selfKey = selfKeyOf(rt);
-    // A creator writes to the folder's own drive; a member writes to its drive
-    // for this album only (#195), never one another album also reads.
-    const targetDrive = rt.selfDrive;
-    const ownIdx = contentIndex
-      .get(sha256)
-      ?.find((e) => e.driveKey === selfKey && e.folderId === rt.record.id);
-    if (ownIdx) {
-      // Serve the same route the original add did, so the re-add's URL matches
-      // what `listPhotosIn` derives (issues #81/#83/#87).
-      return ok({
-        id: ownIdx.id,
-        ...(await servePhoto(rt, targetDrive, selfKey, {
+    const albumId = rt.record.id;
+    return onePhotoChange(albumId, async (): Promise<EitherResult<Photo>> => {
+      // Read again: the album may have moved, been handed over or been left while this add waited.
+      const rt = runtimeFor(albumId);
+      if (!rt) return err(PhotoError.NO_ACTIVE_FOLDER, "The album is no longer on this phone");
+      if (rt.record.handover?.written)
+        return err(PhotoError.HANDOVER_REFUSED, "The album has been handed over");
+      const selfKey = selfKeyOf(rt);
+      // A creator writes to the folder's own drive; a member writes to its drive
+      // for this album only (#195), never one another album also reads.
+      const targetDrive = rt.selfDrive;
+      const ownIdx = contentIndex
+        .get(sha256)
+        ?.find((e) => e.driveKey === selfKey && e.folderId === rt.record.id);
+      if (ownIdx) {
+        // Serve the same route the original add did, so the re-add's URL matches
+        // what `listPhotosIn` derives (issues #81/#83/#87).
+        return ok({
           id: ownIdx.id,
-          ext: ownIdx.ext,
+          ...(await servePhoto(rt, targetDrive, selfKey, {
+            id: ownIdx.id,
+            ext: ownIdx.ext,
+            mime: ownIdx.mime,
+            ...(ownIdx.hasThumb ? { hasThumb: true as const } : {}),
+          })),
+          name: ownIdx.name,
           mime: ownIdx.mime,
-          ...(ownIdx.hasThumb ? { hasThumb: true as const } : {}),
+          size: ownIdx.size,
+          addedAt: ownIdx.addedAt,
+          member: { key: ownIdx.driveKey, name: state.name },
+          ...(ownIdx.sha256 ? { sha256: ownIdx.sha256 } : {}),
+          folderId: rt.record.id,
+          mine: true,
+        });
+      }
+      const id = newId(deps.crypto);
+      // Re-encoding drops EXIF, so the date comes from the original: as the host
+      // read it (it can parse HEIC), else from the bytes we hold.
+      const takenAt =
+        typeof opts.takenAt === "string" && TAKEN_AT_RE.test(opts.takenAt)
+          ? opts.takenAt
+          : readTakenAt(source);
+      const addedAt = Math.max(Date.now(), lastAddedAt + 1);
+      lastAddedAt = addedAt;
+      const [writeErr, added] = await addPhoto(targetDrive, {
+        id,
+        addedAt,
+        ext,
+        bytes: display.bytes,
+        ...(thumb ? { thumb } : {}),
+        name,
+        mime,
+        sha256,
+        ...(takenAt ? { takenAt } : {}),
+      });
+      if (writeErr)
+        return err(ErrorCode.PLUGIN_ERROR, `Failed to store photo: ${writeErr.message}`);
+      // Record the new content in the index so a later re-add dedupes even if this
+      // drive is momentarily unreachable at that moment (issue #43).
+      indexPhoto({
+        id,
+        driveKey: selfKey,
+        folderId: rt.record.id,
+        name,
+        mime,
+        size: display.size,
+        addedAt: added.addedAt,
+        sha256,
+        ext,
+        ...(thumb ? { hasThumb: true as const } : {}),
+      });
+      deps.onChanged({ cause: "add", folderId: rt.record.id, memberKey: selfKey });
+      return ok({
+        id,
+        ...(await servePhoto(rt, targetDrive, selfKey, {
+          id,
+          ext,
+          mime,
+          ...(thumb ? { hasThumb: true as const } : {}),
         })),
-        name: ownIdx.name,
-        mime: ownIdx.mime,
-        size: ownIdx.size,
-        addedAt: ownIdx.addedAt,
-        member: { key: ownIdx.driveKey, name: state.name },
-        ...(ownIdx.sha256 ? { sha256: ownIdx.sha256 } : {}),
+        name,
+        mime,
+        size: display.size,
+        addedAt: added.addedAt,
+        ...(takenAt ? { takenAt } : {}),
+        member: { key: selfKey, name: state.name },
         folderId: rt.record.id,
         mine: true,
       });
+    });
+  }
+
+  /** Deletes one of this phone's own photos; undefined when `id` is not one. Runs inside `onePhotoChange`. */
+  async function removeOwnPhoto(
+    albumId: string,
+    id: string,
+  ): Promise<EitherResult<{ id: string }> | undefined> {
+    const rt = runtimeFor(albumId);
+    if (!rt) return undefined;
+    const role = rt.record.role;
+    const selfKey = selfKeyOf(rt);
+    const selfDrive = rt.selfDrive;
+    // Own photo → delete from own drive.
+    for (const base of await drivePhotoKeys(selfDrive)) {
+      if (base.startsWith(`${id}.`) || base === id) {
+        // Clear first: the bytes leave this phone too, not only the entry.
+        await selfDrive.clear(`${DRIVE_PATH_PHOTOS}/${base}`);
+        await selfDrive.clear(`${DRIVE_PATH_THUMBS}/${id}${RENDITION_EXT}`).catch(() => {});
+        await selfDrive.del(`${DRIVE_PATH_PHOTOS}/${base}`);
+        await selfDrive.del(`${DRIVE_PATH_THUMBS}/${id}${RENDITION_EXT}`);
+        forgetPhoto(rt, selfKey, id, base.slice(id.length));
+        pruneIndex(id, selfKey);
+        if (role !== "creator") {
+          // A Collaborator's own delete is recorded on his drive, so other phones can tell it from a photo that left with him.
+          const [e] = await markDeleted(selfDrive, id);
+          if (e) log("error", { where: "remove.ownDelete", err: e.message });
+          else {
+            const mine = ownDeletesOf(rt);
+            mine.set(selfKey, new Set([...(mine.get(selfKey) ?? []), id]));
+          }
+        }
+        if (role === "creator") {
+          // The Admin's own delete is listed too, so other phones can tell it from a photo that left with its adder.
+          rt.deletedHere.add(`${selfKey}:${id}`);
+          try {
+            const removed = await readRemovedIn(rt.folderDrive);
+            removed[`${selfKey}:${id}`] = { memberKey: selfKey, removedAt: Date.now() };
+            await rt.folderDrive.put(
+              DRIVE_PATH_REMOVED,
+              Buffer.from(JSON.stringify({ version: 1, removed })),
+            );
+          } catch (e) {
+            log("error", { where: "remove.tombstone", err: errText(e) });
+          }
+        }
+        deps.onChanged({ cause: "remove", folderId: rt.record.id, memberKey: selfKey });
+        return ok({ id });
+      }
     }
-    const id = newId(deps.crypto);
-    // Re-encoding drops EXIF, so the date comes from the original: as the host
-    // read it (it can parse HEIC), else from the bytes we hold.
-    const takenAt =
-      typeof opts.takenAt === "string" && TAKEN_AT_RE.test(opts.takenAt)
-        ? opts.takenAt
-        : readTakenAt(source);
-    const addedAt = Math.max(Date.now(), lastAddedAt + 1);
-    lastAddedAt = addedAt;
-    const [writeErr, added] = await addPhoto(targetDrive, {
-      id,
-      addedAt,
-      ext,
-      bytes: display.bytes,
-      ...(thumb ? { thumb } : {}),
-      name,
-      mime,
-      sha256,
-      ...(takenAt ? { takenAt } : {}),
-    });
-    if (writeErr) return err(ErrorCode.PLUGIN_ERROR, `Failed to store photo: ${writeErr.message}`);
-    // Record the new content in the index so a later re-add dedupes even if this
-    // drive is momentarily unreachable at that moment (issue #43).
-    indexPhoto({
-      id,
-      driveKey: selfKey,
-      folderId: rt.record.id,
-      name,
-      mime,
-      size: display.size,
-      addedAt: added.addedAt,
-      sha256,
-      ext,
-      ...(thumb ? { hasThumb: true as const } : {}),
-    });
-    deps.onChanged({ cause: "add", folderId: rt.record.id, memberKey: selfKey });
-    return ok({
-      id,
-      ...(await servePhoto(rt, targetDrive, selfKey, {
-        id,
-        ext,
-        mime,
-        ...(thumb ? { hasThumb: true as const } : {}),
-      })),
-      name,
-      mime,
-      size: display.size,
-      addedAt: added.addedAt,
-      ...(takenAt ? { takenAt } : {}),
-      member: { key: selfKey, name: state.name },
-      folderId: rt.record.id,
-      mine: true,
+    return undefined;
+  }
+
+  /** Admin: hides another person's photo for everyone, by listing it in `/removed.json`. */
+  async function removeMemberPhoto(
+    albumId: string,
+    id: string,
+  ): Promise<EitherResult<{ id: string }>> {
+    const notFound = err(PhotoError.NOT_FOUND, `No photo ${id}`);
+    const rt = runtimeFor(albumId);
+    if (!rt || rt.record.role !== "creator") return notFound;
+    // Listed before the lock is taken: another phone's drive may have to be waited for.
+    const found: Array<{ key: string; ext: string }> = [];
+    for (const [key, drive] of rt.memberDrives) {
+      for (const base of await drivePhotoKeys(drive)) {
+        if (base.startsWith(`${id}.`) || base === id)
+          found.push({ key, ext: base.slice(id.length) });
+      }
+    }
+    if (found.length === 0) return notFound;
+    return onePhotoChange(albumId, async () => {
+      const removed = await readRemovedIn(rt.folderDrive);
+      for (const { key, ext } of found) {
+        // The album may have moved since: it then lists the copy of an earlier Admin's drive.
+        const listedKey = copiedDrives.get(key) ?? key;
+        rt.deletedHere.add(`${listedKey}:${id}`);
+        removed[`${listedKey}:${id}`] = { memberKey: listedKey, removedAt: Date.now() };
+        forgetPhoto(rt, key, id, ext);
+        pruneIndex(id, key);
+      }
+      await rt.folderDrive.put(
+        DRIVE_PATH_REMOVED,
+        Buffer.from(JSON.stringify({ version: 1, removed })),
+      );
+      deps.onChanged({ cause: "remove", folderId: albumId });
+      return ok({ id });
     });
   }
 
@@ -7212,46 +7308,53 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
         fromName: state.name,
         chains: handover.chains,
       });
-      const own = await listsDigest(rt.folderDrive, hashText, {
-        without: handover.to.key,
-        leaving: {
-          key: rt.folderDrive.key,
-          name: admin?.fromName ?? state.name,
-          ...(rt.record.albumKeys?.[0] ? { keyId: rt.record.albumKeys[0].id } : {}),
-        },
-      });
       const copy = rt.memberDrives.get(handover.to.key);
       const reached = copy !== undefined && (await listsReach(copy, message.digest));
-      const verdict = readyVerdict({
-        sender,
-        chosen: handover.to.identity,
-        digest: message.digest,
-        own,
-        theirs: reached ? message.digest : undefined,
-        package: admin ? JSON.stringify(admin) : undefined,
-        sent: handoverSent.get(rt.record.id),
-        photos: await photosDigest(rt.folderDrive, hashText),
-        theirPhotos: message.photos,
+      // No photo is added or deleted between the check of both copies and the handover.
+      await onePhotoChange(rt.record.id, async () => {
+        const own = await listsDigest(rt.folderDrive, hashText, {
+          without: handover.to.key,
+          leaving: {
+            key: rt.folderDrive.key,
+            name: admin?.fromName ?? state.name,
+            ...(rt.record.albumKeys?.[0] ? { keyId: rt.record.albumKeys[0].id } : {}),
+          },
+        });
+        const verdict = readyVerdict({
+          sender,
+          chosen: handover.to.identity,
+          digest: message.digest,
+          own,
+          theirs: reached ? message.digest : undefined,
+          package: admin ? JSON.stringify(admin) : undefined,
+          sent: handoverSent.get(rt.record.id),
+          photos: await photosDigest(rt.folderDrive, hashText),
+          theirPhotos: message.photos,
+        });
+        if (verdict !== "write") {
+          log("handover.stale", { folder: short(rt.record.id), reason: verdict });
+          if (verdict !== "sender") void deliverHandover(rt).catch(answerErr("handover"));
+          return;
+        }
+        await rt.folderDrive.put(
+          DRIVE_PATH_ADMIN,
+          Buffer.from(
+            JSON.stringify({
+              version: 1,
+              next: {
+                key: handover.to.key,
+                identity: handover.to.identity,
+                name: handover.to.name,
+              },
+              at: Date.now(),
+            }),
+          ),
+        );
+        patchRecord(rt, { handover: { ...handover, written: true } });
+        for (const code of handoverCodes(rt.record)) leaveTopic(hex(inviteTopic(code, crypto)));
+        log("handover.written", { folder: short(rt.record.id), to: short(handover.to.identity) });
+        deps.onChanged({ cause: "enroll", folderId: rt.record.id });
       });
-      if (verdict !== "write") {
-        log("handover.stale", { folder: short(rt.record.id), reason: verdict });
-        if (verdict !== "sender") void deliverHandover(rt).catch(answerErr("handover"));
-        return;
-      }
-      await rt.folderDrive.put(
-        DRIVE_PATH_ADMIN,
-        Buffer.from(
-          JSON.stringify({
-            version: 1,
-            next: { key: handover.to.key, identity: handover.to.identity, name: handover.to.name },
-            at: Date.now(),
-          }),
-        ),
-      );
-      patchRecord(rt, { handover: { ...handover, written: true } });
-      for (const code of handoverCodes(rt.record)) leaveTopic(hex(inviteTopic(code, crypto)));
-      log("handover.written", { folder: short(rt.record.id), to: short(handover.to.identity) });
-      deps.onChanged({ cause: "enroll", folderId: rt.record.id });
     });
   }
 
@@ -7441,6 +7544,10 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
   /** Accept, Decline and Remove for one album run one at a time, so a move never works from a member list an Accept is changing (or the reverse). Nothing run inside may await store.respond or store.removeMember: that would wait on itself. */
   const oneChangePerAlbum = oneAtATime();
   const oneHandoverFetch = oneAtATime();
+  /** Adding or deleting a photo, and the moment an album changes drives or hands: one at a time per album, so a photo never lands on, or is deleted from, a drive the album has just left. Held only for short work on this phone, never while a peer is waited for or an album is copied. Taken after `oneChangePerAlbum` when both are needed; nothing run inside may take either. */
+  const onePhotoChange = oneAtATime();
+  /** The copy an album lists now, by the key of the earlier Admin's drive a move copied it from. */
+  const copiedDrives = new Map<string, string>();
   /** Accept or Decline tapped and waiting for its turn, as folderId:requesterKey. */
   const answering = new Set<string>();
 
@@ -7559,6 +7666,16 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     for (const [identity, answer] of Object.entries(record.answers ?? {})) {
       if (answer === "declined") answers[identity] = answer;
     }
+    const carryOver = {
+      from: rt.folderDrive,
+      to: fresh,
+      earlier: moved.earlier,
+      copies: copiedAdmins.flatMap(({ key }, position) => {
+        const copyKey = moved.earlierAdmins[position];
+        return copyKey === undefined || copyKey === key ? [] : [{ from: key, to: copyKey }];
+      }),
+      albumKey: Buffer.from(nextKey.key, "hex"),
+    };
     const newKey = nextKey;
     const stayingIds = Object.keys(moving).filter((identity) => identity !== removedIdentity);
     const staying = new Map(
@@ -7566,93 +7683,112 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
         stayingIds.map(async (identity) => [identity, await peerXwingKey(identity)] as const),
       ),
     );
-    const [rotateErr, rotated] = await rotateKeyring(
-      { keyring, drives: deps.drives },
-      {
-        keys: nextKeys,
-        staying,
-        removed: new Set(removedIdentity ? [removedIdentity] : []),
-      },
-    );
-    if (rotateErr) {
-      log("error", { where: "move.keyring", folder: short(record.id), err: rotateErr.message });
-      await deps.drives.release(fresh).catch(() => {});
-      return rotateErr.message;
-    }
-    /** A staying person with no entry yet (an album from before keys had none to rotate) gets a first one; a failed seal waits for that person's accepted answer. */
-    const resealedIds = new Set(rotated.resealed.map((identity) => identity.toLowerCase()));
-    const firstSeals: Array<[string, string]> = [];
-    for (const [identity, xwingKey] of staying) {
-      if (xwingKey && !resealedIds.has(identity.toLowerCase())) {
-        firstSeals.push([identity, xwingKey]);
-      }
-    }
-    const firstSealed = await Promise.all(
-      firstSeals.map(async ([identity, xwingKey]) => {
-        const [sealErr] = await writeKeyEntry(
-          { keyring, drives: deps.drives },
-          { identity, xwingKey, keys: nextKeys },
-        );
-        return sealErr ? undefined : identity;
-      }),
-    );
-    const sealedIds = [
-      ...rotated.resealed,
-      ...firstSealed.filter((identity): identity is string => identity !== undefined),
-    ];
-    log("albumKey.rotated", {
-      folder: short(record.id),
-      resealed: rotated.resealed.length,
-      deleted: rotated.deleted.length,
-      kept: rotated.kept.length,
-      sealed: sealedIds.length,
-    });
-    noteKeyEntries(record, {
-      sealed: Object.fromEntries(sealedIds.map((identity) => [identity, newKey.id])),
-      dropped: [...rotated.deleted, ...rotated.kept],
-    });
-    const pastKeys = [
-      ...new Set([rt.folderDrive.key, record.shareKey, ...(record.pastKeys ?? [])]),
-    ].slice(0, MAX_PAST_KEYS);
-    /** Each drive still in the album is named by the key it opens with: a drive from before keys is plain. */
-    const pastKeyIds: Record<string, string> = Object.fromEntries(
-      pastKeys.map((key) => [key, record.pastKeyIds?.[key] ?? currentKey?.id ?? PLAIN_KEY_ID]),
-    );
-    for (const [position, past] of copiedAdmins.entries()) {
-      if (moved.earlierAdmins[position] !== past.key) continue;
-      const entry = record.earlier?.find((e) => e.key === past.key);
-      // An earlier entry without a key id is a drive from before keys.
-      const before = entry ? (entry.keyId ?? PLAIN_KEY_ID) : (currentKey?.id ?? PLAIN_KEY_ID);
-      pastKeyIds[past.key] = record.pastKeyIds?.[past.key] ?? before;
-    }
-    const patch: Partial<FolderRecord> = {
-      shareKey: moved.shareKey,
-      driveKey: moved.driveKey,
-      pastKeys,
-      pastKeyIds,
-      albumKeys: nextKeys,
-      moves: moved.moves,
-      invite: moved.invite,
-      retiredInvites: oldInvite
-        ? [oldInvite, ...(record.retiredInvites ?? [])]
-        : record.retiredInvites,
-      retiredWhy: oldInvite ? { ...record.retiredWhy, [oldInvite]: "replaced" } : record.retiredWhy,
-      answers,
-      heldAsks: Object.keys(held).length > 0 ? held : undefined,
-      moving: Object.keys(moving).length > 0 ? moving : undefined,
-      movingUnknown: Object.keys(unknown).length > 0 ? unknown : undefined,
-      moveOwed: undefined,
-      earlier: moved.earlier,
-      earlierAdmins: moved.earlierAdmins.length > 0 ? moved.earlierAdmins : undefined,
-      adminChain: undefined,
-    };
-    const persisted = state.folders.find((f) => f.id === record.id);
-    for (const target of persisted ? [record, persisted] : [record]) Object.assign(target, patch);
+    const ports = { drives: deps.drives, log };
+    // The long part of the copy runs while photos are still added and deleted; they wait only for the last pass and the switch.
+    const [catchUpErr] = await catchUpChanges(ports, carryOver);
     const oldDrive = rt.folderDrive;
-    rt.folderDrive = fresh;
-    rt.selfDrive = fresh;
-    rt.viewers = {};
-    saveState();
+    /** The last pass, the new key for everyone who stays, and the switch to the new drives. */
+    const switchDrives = async (): Promise<string | undefined> => {
+      const [carryErr] = await carryOverChanges(ports, carryOver);
+      if (carryErr) return carryErr.message;
+      const [rotateErr, rotated] = await rotateKeyring(
+        { keyring, drives: deps.drives },
+        {
+          keys: nextKeys,
+          staying,
+          removed: new Set(removedIdentity ? [removedIdentity] : []),
+        },
+      );
+      if (rotateErr) {
+        log("error", { where: "move.keyring", folder: short(record.id), err: rotateErr.message });
+        return rotateErr.message;
+      }
+      /** A staying person with no entry yet (an album from before keys had none to rotate) gets a first one; a failed seal waits for that person's accepted answer. */
+      const resealedIds = new Set(rotated.resealed.map((identity) => identity.toLowerCase()));
+      const firstSeals: Array<[string, string]> = [];
+      for (const [identity, xwingKey] of staying) {
+        if (xwingKey && !resealedIds.has(identity.toLowerCase())) {
+          firstSeals.push([identity, xwingKey]);
+        }
+      }
+      const firstSealed = await Promise.all(
+        firstSeals.map(async ([identity, xwingKey]) => {
+          const [sealErr] = await writeKeyEntry(
+            { keyring, drives: deps.drives },
+            { identity, xwingKey, keys: nextKeys },
+          );
+          return sealErr ? undefined : identity;
+        }),
+      );
+      const sealedIds = [
+        ...rotated.resealed,
+        ...firstSealed.filter((identity): identity is string => identity !== undefined),
+      ];
+      log("albumKey.rotated", {
+        folder: short(record.id),
+        resealed: rotated.resealed.length,
+        deleted: rotated.deleted.length,
+        kept: rotated.kept.length,
+        sealed: sealedIds.length,
+      });
+      noteKeyEntries(record, {
+        sealed: Object.fromEntries(sealedIds.map((identity) => [identity, newKey.id])),
+        dropped: [...rotated.deleted, ...rotated.kept],
+      });
+      const pastKeys = [
+        ...new Set([rt.folderDrive.key, record.shareKey, ...(record.pastKeys ?? [])]),
+      ].slice(0, MAX_PAST_KEYS);
+      /** Each drive still in the album is named by the key it opens with: a drive from before keys is plain. */
+      const pastKeyIds: Record<string, string> = Object.fromEntries(
+        pastKeys.map((key) => [key, record.pastKeyIds?.[key] ?? currentKey?.id ?? PLAIN_KEY_ID]),
+      );
+      for (const [position, past] of copiedAdmins.entries()) {
+        if (moved.earlierAdmins[position] !== past.key) continue;
+        const entry = record.earlier?.find((e) => e.key === past.key);
+        // An earlier entry without a key id is a drive from before keys.
+        const before = entry ? (entry.keyId ?? PLAIN_KEY_ID) : (currentKey?.id ?? PLAIN_KEY_ID);
+        pastKeyIds[past.key] = record.pastKeyIds?.[past.key] ?? before;
+      }
+      const patch: Partial<FolderRecord> = {
+        shareKey: moved.shareKey,
+        driveKey: moved.driveKey,
+        pastKeys,
+        pastKeyIds,
+        albumKeys: nextKeys,
+        moves: moved.moves,
+        invite: moved.invite,
+        retiredInvites: oldInvite
+          ? [oldInvite, ...(record.retiredInvites ?? [])]
+          : record.retiredInvites,
+        retiredWhy: oldInvite
+          ? { ...record.retiredWhy, [oldInvite]: "replaced" }
+          : record.retiredWhy,
+        answers,
+        heldAsks: Object.keys(held).length > 0 ? held : undefined,
+        moving: Object.keys(moving).length > 0 ? moving : undefined,
+        movingUnknown: Object.keys(unknown).length > 0 ? unknown : undefined,
+        moveOwed: undefined,
+        earlier: moved.earlier,
+        earlierAdmins: moved.earlierAdmins.length > 0 ? moved.earlierAdmins : undefined,
+        adminChain: undefined,
+      };
+      const persisted = state.folders.find((f) => f.id === record.id);
+      for (const target of persisted ? [record, persisted] : [record]) Object.assign(target, patch);
+      rt.folderDrive = fresh;
+      rt.selfDrive = fresh;
+      rt.viewers = {};
+      for (const copy of carryOver.copies) copiedDrives.set(copy.from, copy.to);
+      saveState();
+      return undefined;
+    };
+    const switchFailed = catchUpErr
+      ? catchUpErr.message
+      : await onePhotoChange(record.id, switchDrives);
+    if (switchFailed) {
+      log("error", { where: "move.failed", folder: short(record.id), err: switchFailed });
+      await deps.drives.release(fresh).catch(() => {});
+      return switchFailed;
+    }
     // The moved album's /folder.json names the keyring too.
     if (record.albumKeys?.length) await publishOwnKeyring(record, fresh);
     void clearOldDrive(oldDrive, { folderId: record.id, why: "moved", copiedTo: fresh });
@@ -8532,71 +8668,9 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       await readyPromise;
       const rt = runtimeFor(folderId);
       if (!rt) return err(PhotoError.NO_ACTIVE_FOLDER, "No album is active");
-      const role = rt.record.role;
-      const selfKey = selfKeyOf(rt);
-      const selfDrive = rt.selfDrive;
-      // Own photo → delete from own drive.
-      for (const base of await drivePhotoKeys(selfDrive)) {
-        if (base.startsWith(`${id}.`) || base === id) {
-          // Clear first: the bytes leave this phone too, not only the entry.
-          await selfDrive.clear(`${DRIVE_PATH_PHOTOS}/${base}`);
-          await selfDrive.clear(`${DRIVE_PATH_THUMBS}/${id}${RENDITION_EXT}`).catch(() => {});
-          await selfDrive.del(`${DRIVE_PATH_PHOTOS}/${base}`);
-          await selfDrive.del(`${DRIVE_PATH_THUMBS}/${id}${RENDITION_EXT}`);
-          forgetPhoto(rt, selfKey, id, base.slice(id.length));
-          pruneIndex(id, selfKey);
-          if (role !== "creator") {
-            // A Collaborator's own delete is recorded on his drive, so other phones can tell it from a photo that left with him.
-            const [e] = await markDeleted(selfDrive, id);
-            if (e) log("error", { where: "remove.ownDelete", err: e.message });
-            else {
-              const mine = ownDeletesOf(rt);
-              mine.set(selfKey, new Set([...(mine.get(selfKey) ?? []), id]));
-            }
-          }
-          if (role === "creator") {
-            // The Admin's own delete is listed too, so other phones can tell it from a photo that left with its adder.
-            rt.deletedHere.add(`${selfKey}:${id}`);
-            try {
-              const removed = await readRemovedIn(rt.folderDrive);
-              removed[`${selfKey}:${id}`] = { memberKey: selfKey, removedAt: Date.now() };
-              await rt.folderDrive.put(
-                DRIVE_PATH_REMOVED,
-                Buffer.from(JSON.stringify({ version: 1, removed })),
-              );
-            } catch (e) {
-              log("error", { where: "remove.tombstone", err: errText(e) });
-            }
-          }
-          deps.onChanged({ cause: "remove", folderId: rt.record.id, memberKey: selfKey });
-          return ok({ id });
-        }
-      }
-      // Creator → tombstone another member's photo out of the derived view.
-      if (role === "creator") {
-        let removed = await readRemovedIn(rt.folderDrive);
-        let tombstoned = false;
-        for (const [key, drive] of rt.memberDrives) {
-          for (const base of await drivePhotoKeys(drive)) {
-            if (base.startsWith(`${id}.`) || base === id) {
-              rt.deletedHere.add(`${key}:${id}`);
-              removed[`${key}:${id}`] = { memberKey: key, removedAt: Date.now() };
-              forgetPhoto(rt, key, id, base.slice(id.length));
-              pruneIndex(id, key);
-              tombstoned = true;
-            }
-          }
-        }
-        if (tombstoned) {
-          await rt.folderDrive.put(
-            DRIVE_PATH_REMOVED,
-            Buffer.from(JSON.stringify({ version: 1, removed })),
-          );
-          deps.onChanged({ cause: "remove", folderId: rt.record.id });
-          return ok({ id });
-        }
-      }
-      return err(PhotoError.NOT_FOUND, `No photo ${id}`);
+      const albumId = rt.record.id;
+      const own = await onePhotoChange(albumId, () => removeOwnPhoto(albumId, id));
+      return own ?? removeMemberPhoto(albumId, id);
     },
 
     async join(key, nameHint) {

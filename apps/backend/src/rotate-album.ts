@@ -8,24 +8,56 @@ import type { Drive, DriveEntry } from "./ports/drive-store";
 
 const COPIED_DIRS = ["/photos", "/thumbs"];
 
-async function entriesIn(drive: Drive, dir: string): Promise<Map<string, DriveEntry>> {
+export async function entriesIn(drive: Drive, dir: string): Promise<Map<string, DriveEntry>> {
   const out = new Map<string, DriveEntry>();
   for await (const entry of drive.list(dir)) out.set(entry.path, entry);
   return out;
 }
 
+/** The two drives of `copyListed`. */
+export interface CopyListedOptions {
+  from: Drive;
+  to: Drive;
+}
+
+/**
+ * Copies one listed file, or gives "deleted" when it was deleted since it was listed: its bytes
+ * go first, so the copy may fail or time out on it rather than find it missing.
+ */
+export async function copyListed(
+  entry: DriveEntry,
+  options: CopyListedOptions,
+): Promise<"copied" | "deleted"> {
+  const { from, to } = options;
+  const { path } = entry;
+  let failure: unknown;
+  try {
+    const copy = await from.copyTo(path, to, { timeoutMs: COPY_STALL_MS });
+    if (copy === "copied") return "copied";
+    failure = new Error(`rotate: cannot read ${path}`);
+  } catch (thrown: unknown) {
+    failure = thrown;
+  }
+  const dir = path.slice(0, path.lastIndexOf("/"));
+  if ((await entriesIn(from, dir)).has(path)) throw failure;
+  return "deleted";
+}
+
+/** Copies the photos and thumbnails `from` lists now. Files added or deleted while it runs do not fail it. */
 export async function copyAlbumEntries(
   from: Drive,
   to: Drive,
 ): Promise<{ photos: number; thumbs: number }> {
   const counts = { photos: 0, thumbs: 0 };
+  const listed = new Set<string>();
   for (const dir of COPIED_DIRS) {
     const have = await entriesIn(to, dir);
     for (const entry of (await entriesIn(from, dir)).values()) {
       if (have.get(entry.path)?.size !== entry.size) {
-        const copy = await from.copyTo(entry.path, to, { timeoutMs: COPY_STALL_MS });
-        if (copy !== "copied") throw new Error(`rotate: cannot read ${entry.path}`);
+        const copy = await copyListed(entry, { from, to });
+        if (copy === "deleted") continue;
       }
+      listed.add(entry.path);
       if (dir === "/photos") counts.photos++;
       else counts.thumbs++;
     }
@@ -33,6 +65,7 @@ export async function copyAlbumEntries(
   const copied = await entriesIn(to, "/photos");
   const missing: string[] = [];
   for (const a of (await entriesIn(from, "/photos")).values()) {
+    if (!listed.has(a.path)) continue;
     const b = copied.get(a.path);
     const wantHash = a.metadata.sha256;
     const sameHash = wantHash === undefined || b?.metadata.sha256 === wantHash;
