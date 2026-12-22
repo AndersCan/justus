@@ -115,6 +115,11 @@ export function pattern(id: string): RegExp {
 /** Ada may keep a friend from an earlier test (the old Ben saved as "Sam"); a saved friend hides the same-name line. */
 export async function removeAllFriends(page: Page) {
   await page.goto("/settings");
+  // The friends card shows only once the saved friends are read; a count before that is always 0.
+  await expect(
+    page.getByRole("heading", { name: words("settings_friends.friends"), exact: true }),
+    "the saved friends are read",
+  ).toBeVisible();
   const remove = page.getByRole("button", {
     name: new RegExp(`^${pattern("settings_friends.remove_label").source}$`),
   });
