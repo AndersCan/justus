@@ -43,6 +43,7 @@ import { startWebLogCapture } from "./log-capture";
 import { wordmark } from "./views/wordmark";
 import { statusRegion } from "./views/announce";
 import { startPresenceAnnouncements } from "./views/presence-changes";
+import { isAppStart } from "./utils/app-start";
 import { inviteLinkFromAddress } from "./utils/invite-link";
 import { join } from "./machines/sharing/join-request";
 import { landOnLastAlbum } from "./views/landing";
@@ -56,7 +57,7 @@ const copyEditOn = import.meta.env.DEV && import.meta.env.VITE_COPY_EDIT === "1"
 if (copyEditOn) void loadCopyEditor();
 // The Android/iOS shells serve the app from a path ending in index.html —
 // normalize to the gallery route so first load never lands on "Not found".
-const appStart = window.location.pathname.endsWith("/index.html");
+const appStart = isAppStart(window.location.pathname);
 if (appStart) {
   open("/", { replace: true });
 }

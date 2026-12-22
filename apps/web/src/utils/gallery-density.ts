@@ -1,3 +1,5 @@
+import { keepOnPhone } from "./device-prefs";
+
 export type Density = "comfortable" | "compact";
 
 const STORAGE_KEY = "justus:gallery-density";
@@ -27,4 +29,5 @@ export function writeDensity(density: Density): void {
   } catch {
     // storage unavailable (private mode / non-browser) — ignore
   }
+  keepOnPhone({ key: "gallery-density", value: density });
 }

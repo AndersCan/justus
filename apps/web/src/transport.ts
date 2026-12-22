@@ -18,6 +18,8 @@ const mockReplies: Record<string, unknown> = {
   "photos.flags": { flags: [] },
   "seen.read": { seen: emptySeen() },
   "seen.write": {},
+  "prefs.read": { values: {} },
+  "prefs.write": {},
 };
 
 export function withMockReplies(inner: MessageTransport): MessageTransport {

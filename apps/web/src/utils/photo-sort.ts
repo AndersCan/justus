@@ -1,3 +1,4 @@
+import { keepOnPhone } from "./device-prefs";
 import type { PhotoSort } from "./photo-scope";
 
 const STORAGE_KEY = "justus:photo-sort";
@@ -20,4 +21,5 @@ export function writePhotoSort(sort: PhotoSort): void {
   } catch {
     // storage unavailable (private mode / non-browser) — ignore
   }
+  keepOnPhone({ key: "photo-sort", value: sort });
 }

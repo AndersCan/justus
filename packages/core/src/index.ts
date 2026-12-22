@@ -15,6 +15,8 @@ export * from "./blocks/types";
 export * from "./blocks/events";
 export * from "./seen/types";
 export * from "./seen/events";
+export * from "./prefs/types";
+export * from "./prefs/events";
 export * from "./video/profiles";
 export * from "./video/video-switch";
 export * from "./video/encode-target";
