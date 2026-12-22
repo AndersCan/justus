@@ -4,26 +4,11 @@ import { VIDEO_PROFILES } from "../../packages/core/src/video/profiles.ts";
 import { validateVideo } from "../../packages/core/src/video/validate-video.ts";
 import { openAlbum, pngOf, runColour } from "../add-photos.ts";
 import { copyText } from "../copy.ts";
+import { rowOf, seenApp } from "./app/screen.ts";
 import { clip } from "./clips.ts";
 
 /** The app itself in Chrome, with videos switched on. Only the answer to a video's upload is made up. */
-const APP = "http://127.0.0.1:8097";
-
-test.use({
-  baseURL: APP,
-  storageState: {
-    cookies: [],
-    origins: [
-      {
-        origin: APP,
-        localStorage: [
-          { name: "justus:welcome-seen", value: "1" },
-          { name: "justus:terms-accepted", value: "1" },
-        ],
-      },
-    ],
-  },
-});
+test.use(seenApp);
 
 interface Upload {
   query: Record<string, string>;
@@ -49,14 +34,6 @@ async function takeUploads(page: Page): Promise<Upload[]> {
     },
   );
   return uploads;
-}
-
-interface NamedVideo {
-  name: string;
-}
-
-function rowOf(page: Page, options: NamedVideo) {
-  return page.getByRole("listitem").filter({ hasText: options.name });
 }
 
 /** A browser that takes its encoder back while the page is out of sight, for the first two tries. */
