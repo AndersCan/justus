@@ -37,6 +37,8 @@ export type AlbumError =
   | { kind: "rotate-failed"; message: string }
   | { kind: "clear-failed"; message: string }
   | { kind: "copy-incomplete"; message: string }
+  /** The phone lacks the room for a second copy of the album's photos. */
+  | { kind: "no-space"; message: string; neededBytes: number; freeBytes: number }
   | { kind: "photo-missing"; message: string };
 /** The repo's error tuple (ADR 0002 decision 8). */
 export type AlbumResult<T> = [AlbumError, null] | [null, T];

@@ -267,6 +267,20 @@ export function createFakeFiles(): FakeFiles {
   }
 
   const fakeFiles = {
+    /** A roomy disk; a test that wants a full one replaces this. */
+    statfsSync(_filePath: string) {
+      return {
+        type: 0,
+        bsize: 4096,
+        blocks: 2 ** 28,
+        bfree: 2 ** 27,
+        bavail: 2 ** 27,
+        files: 0,
+        ffree: 0,
+        frsize: 4096,
+      };
+    },
+
     statSync(filePath: string) {
       const site = { syscall: "stat", path: filePath };
       return statOf(requireNode(keyOf(filePath, { syscall: "stat", followLast: true }), site));

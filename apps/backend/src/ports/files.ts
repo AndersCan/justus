@@ -17,6 +17,7 @@ export type Files = Pick<
   | "renameSync"
   | "rmSync"
   | "statSync"
+  | "statfsSync"
   | "unlinkSync"
   | "writeFileSync"
 >;

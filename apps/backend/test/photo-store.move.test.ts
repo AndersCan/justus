@@ -1653,6 +1653,24 @@ describe("the removed phone sees the album turn read-only", () => {
     for (const p of [s.admin, s.nils, s.vera]) await p.store.close();
   }, 40_000);
 
+  it("Remove changes nothing and says the phone is full when a second copy does not fit, and works once it does", async () => {
+    const s = await album();
+    await s.admin.store.addBytes("mine.jpg", new Uint8Array([1, 2, 3]), s.folderId);
+    const before = s.record();
+    const real = s.admin.deps.fs.statfsSync;
+    s.admin.deps.fs.statfsSync = (dir: string) => ({ ...real(dir), bavail: 1 });
+    const listed = (await s.admin.store.status()).members;
+    const [error] = await s.admin.store.removeMember(s.folderId, s.keys.ben);
+    expect(error?.code).toBe(ErrorCode.HOST_ERROR);
+    expect(error?.message).toMatch(/disk full/);
+    expect(s.record().shareKey).toBe(before.shareKey);
+    expect((await s.admin.store.status()).members).toEqual(listed);
+    s.admin.deps.fs.statfsSync = real;
+    expect((await s.admin.store.removeMember(s.folderId, s.keys.ben))[0]).toBeNull();
+    expect(s.record().shareKey).not.toBe(before.shareKey);
+    await s.close();
+  }, 40_000);
+
   it("Remove fails with HOST_ERROR when the note cannot be written, and a retry succeeds", async () => {
     const s = await album();
     const drive = await oldDriveOf(s, s.record().shareKey);
