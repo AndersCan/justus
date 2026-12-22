@@ -118,8 +118,8 @@ describe("albumCards", () => {
       ],
     );
     expect(cards.map((c) => [c.folder.id, c.cover?.id ?? null, c.count])).toEqual([
-      ["wedding", "w2", 2],
-      ["empty", null, 0],
+      ["wedding", "w2", { photos: 2, videos: 0 }],
+      ["empty", null, { photos: 0, videos: 0 }],
     ]);
   });
 });

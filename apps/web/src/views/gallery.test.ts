@@ -270,12 +270,13 @@ describe("viewerLine", () => {
 
   test("names the Admin of the album on screen", () => {
     expect(viewerLine({ status }, { id: "f1" })).toBe(
-      "You can see every photo but not add any. Maya decides who can add photos.",
+      "You can see everything here but not add to it. Maya decides who can add photos and videos.",
     );
   });
 
   test("says The Admin when the status is for another album or missing", () => {
-    const line = "You can see every photo but not add any. The Admin decides who can add photos.";
+    const line =
+      "You can see everything here but not add to it. The Admin decides who can add photos and videos.";
     expect(viewerLine({ status }, { id: "f2" })).toBe(line);
     expect(viewerLine({ status: null }, { id: "f1" })).toBe(line);
   });
@@ -293,7 +294,7 @@ describe("albumAddRow for a removed album", () => {
     };
     render(albumAddRow({ status: null, folders: [album] } as never, album as never), host);
     expect(host.textContent?.replace(/\s+/g, " ").trim()).toBe(
-      "You're no longer in Trip. You can still see the photos you have.",
+      "You're no longer in Trip. You can still see the photos and videos you have.",
     );
     expect(host.querySelector("button")).toBeNull();
   });
@@ -307,7 +308,7 @@ describe("scopeEmptyState for an album", () => {
   };
   test("a removed album says how to come back, with no button", () => {
     const host = draw({ id: "f1", name: "Trip", role: "reader", notice: { kind: "removed" } });
-    expect(host.querySelector("h2")?.textContent).toBe("No photos on this phone");
+    expect(host.querySelector("h2")?.textContent).toBe("No photos or videos on this phone");
     expect(host.querySelector("p")?.textContent).toBe(
       copy("gallery.removed_empty_body", { name: "Trip" }),
     );
@@ -315,8 +316,8 @@ describe("scopeEmptyState for an album", () => {
   });
   test("a reader who was not removed keeps the usual text", () => {
     const host = draw({ id: "f1", name: "Trip", role: "reader" });
-    expect(host.querySelector("h2")?.textContent).toBe("No photos in this album yet.");
-    expect(host.querySelector("p")?.textContent).toContain("Photos show up here");
+    expect(host.querySelector("h2")?.textContent).toBe("No photos or videos in this album yet.");
+    expect(host.querySelector("p")?.textContent).toContain("They show up here");
   });
 });
 
@@ -407,7 +408,9 @@ describe("albumHeader for a removed album", () => {
     expect(host.querySelector("[data-who-is-in]")).toBeNull();
     expect(text).not.toContain("updated");
     expect(host.querySelector("[data-presence-dots]")).toBeNull();
-    expect(text).toContain("You're no longer in Trip. You can still see the photos you have.");
+    expect(text).toContain(
+      "You're no longer in Trip. You can still see the photos and videos you have.",
+    );
   });
 
   test("still shows who is connected while in the album", () => {
@@ -447,7 +450,7 @@ describe("albumAddRow for a reader whose role is not known yet", () => {
       ],
     };
     expect(row(status).text).toBe(
-      "You can see every photo but not add any. Maya decides who can add photos. Ask Maya to let you add photos",
+      "You can see everything here but not add to it. Maya decides who can add photos and videos. Ask Maya to let you add photos and videos",
     );
   });
 });
@@ -462,12 +465,14 @@ describe("albumAddRow for a pending album", () => {
 
   test("names the Admin once the member list has them", () => {
     const status = { folder: { id: "f1" }, members: [{ name: "Ada", admin: true }] };
-    expect(text(status)).toBe("You can add photos once Ada lets you in.");
+    expect(text(status)).toBe("You can add photos and videos once Ada lets you in.");
   });
 
   test("names the person who invited you when the status is for another album", () => {
     const status = { folder: { id: "f2" }, members: [{ name: "Ada", admin: true }] };
-    expect(text(status)).toBe("You can add photos once the person who invited you lets you in.");
+    expect(text(status)).toBe(
+      "You can add photos and videos once the person who invited you lets you in.",
+    );
   });
 });
 
@@ -608,7 +613,7 @@ describe("scopeEmptyState for a solo Admin's empty album", () => {
       scopeEmptyState({ folders: [a], status, photos: [] } as never, {} as never, a as never),
       host,
     );
-    expect(host.querySelector("h2")?.textContent).toBe("No photos in this album yet.");
+    expect(host.querySelector("h2")?.textContent).toBe("No photos or videos in this album yet.");
     expect([...host.querySelectorAll("p")].map((p) => p.textContent)).toContain(
       copy("gallery.add_the_first_one_with"),
     );

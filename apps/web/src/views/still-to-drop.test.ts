@@ -22,19 +22,21 @@ const text = (status: never) => {
 describe("stillToDropLine", () => {
   test("one person, one photo: the release sentence", () => {
     expect(text(statusOf(member("k1", "Ben", false, ["p1"])))).toBe(
-      "Ben's phone still has a deleted photo. It drops it when it connects.",
+      "Ben's phone still has a deleted photo or video. It will be removed when that phone connects.",
     );
   });
 
   test("two people sharing one photo", () => {
     expect(
       text(statusOf(member("k1", "Ben", false, ["p1"]), member("k2", "Cy", false, ["p1"]))),
-    ).toBe("Ben's and Cy's phones still have a deleted photo. They drop it when they connect.");
+    ).toBe(
+      "Ben's and Cy's phones still have a deleted photo or video. It will be removed when those phones connect.",
+    );
   });
 
   test("one person with three photos", () => {
     expect(text(statusOf(member("k1", "Ben", false, ["p1", "p2", "p3"])))).toBe(
-      "Ben's phone still has deleted photos. It drops them when it connects.",
+      "Ben's phone still has deleted photos or videos. They will be removed when that phone connects.",
     );
   });
 

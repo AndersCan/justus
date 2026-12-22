@@ -862,10 +862,10 @@ describe("the viewer's buttons", () => {
 
   it("Next steps forward and Previous steps back", () => {
     const el = mount();
-    press(el, "Next photo");
+    press(el, "Next");
     expect(lightboxActor.snapshot().context.photo?.id).toBe("b");
-    press(el, "Previous photo");
-    press(el, "Previous photo");
+    press(el, "Previous");
+    press(el, "Previous");
     expect(lightboxActor.snapshot().context.photo?.id).toBe("c");
   });
 });

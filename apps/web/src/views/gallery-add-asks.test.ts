@@ -61,12 +61,12 @@ afterEach(() => {
   document.body.replaceChildren();
 });
 
-describe("album page: a Viewer asks to add photos", () => {
+describe("album page: a Viewer asks to add photos and videos", () => {
   test("one card per asker, in member order, each with a secondary button naming them", () => {
     const host = draw();
     expect([...host.querySelectorAll("[data-add-ask]")].map(words)).toEqual([
-      "Ben asks to add photos Let Ben add photos Not now",
-      "Cy asks to add photos Let Cy add photos Not now",
+      "Ben asks to add photos and videos Let Ben add photos and videos Not now",
+      "Cy asks to add photos and videos Let Cy add photos and videos Not now",
     ]);
     expect(host.querySelector("[data-add-ask]")?.getAttribute("data-add-ask")).toBe("k1");
     expect(button(host).className).toContain("ui-btn-ghost");
@@ -81,7 +81,7 @@ describe("album page: a Viewer asks to add photos", () => {
     } as never);
     const members = [status.members[0], { ...status.members[1], identity: "idb" }];
     expect(words(draw({ status: { ...status, members } }).querySelector("[data-add-ask]"))).toBe(
-      "Benny asks to add photos Let Benny add photos Not now",
+      "Benny asks to add photos and videos Let Benny add photos and videos Not now",
     );
   });
 
@@ -104,7 +104,9 @@ describe("album page: a Viewer asks to add photos", () => {
     expect(putAskAway).toHaveBeenCalledWith("f1", { memberKey: "k1", askedAt: 2 });
     await vi.waitFor(() =>
       expect(vi.mocked(toast).mock.calls).toEqual([
-        ["Put away Ben's ask. Let Ben add photos from Invite & members whenever you like."],
+        [
+          "Put away Ben's ask. Let Ben add photos and videos from Invite & members whenever you like.",
+        ],
       ]),
     );
   });
@@ -158,7 +160,7 @@ describe("album page: a Viewer asks to add photos", () => {
     button(draw()).click();
     await vi.waitFor(() =>
       expect(vi.mocked(toast).mock.calls).toEqual([
-        ["Couldn't let Ben add photos to “Summer”. Try again."],
+        ["Couldn't let Ben add photos and videos to “Summer”. Try again."],
       ]),
     );
   });

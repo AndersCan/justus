@@ -35,21 +35,21 @@ describe("photoWait", () => {
   it("counts photos a member's phone lacks, once per photo", () => {
     const photos = [base(h({ waiting: [w("Ben"), w("Cara")] })), base(h({ waiting: [w("Ben")] }))];
     expect(photoWait(photos, members("Ada"))).toEqual({
-      waitsFor: { count: 2, phones: [w("Ben"), w("Cara")] },
+      waitsFor: { count: { photos: 2, videos: 0 }, phones: [w("Ben"), w("Cara")] },
     });
   });
   it("counts a missing preview only while a phone that has it is connected", () => {
     const lacking = base(h({ here: false, others: [m("Ada")] }));
-    expect(photoWait([lacking], members("Ada"))).toEqual({ coming: 1 });
+    expect(photoWait([lacking], members("Ada"))).toEqual({ coming: { photos: 1, videos: 0 } });
     expect(photoWait([lacking], members("Cara"))).toEqual({});
     const previewHeld = base(h({ here: false, others: [], previews: [m("Cara")] }));
-    expect(photoWait([previewHeld], members("Cara"))).toEqual({ coming: 1 });
+    expect(photoWait([previewHeld], members("Cara"))).toEqual({ coming: { photos: 1, videos: 0 } });
   });
   it("says both parts", () => {
     const photos = [base(h({ here: false, others: [m("Ada")] })), base(h({ waiting: [w("Ben")] }))];
     expect(photoWait(photos, members("Ada"))).toEqual({
-      coming: 1,
-      waitsFor: { count: 1, phones: [w("Ben")] },
+      coming: { photos: 1, videos: 0 },
+      waitsFor: { count: { photos: 1, videos: 0 }, phones: [w("Ben")] },
     });
   });
   it("ignores phones that have not said, show previews, were removed or left", () => {
@@ -68,7 +68,7 @@ describe("photoWait", () => {
   });
   it("a photo this phone lacks never says it waits for another phone", () => {
     const lacking = base(h({ here: false, others: [m("Ada")], waiting: [w("Cara")] }));
-    expect(photoWait([lacking], members("Ada"))).toEqual({ coming: 1 });
+    expect(photoWait([lacking], members("Ada"))).toEqual({ coming: { photos: 1, videos: 0 } });
   });
   it("a preview this phone has adds nothing to coming", () => {
     expect(photoWait([base(h({ here: false, previewHere: true }))], members("Ada"))).toEqual({});

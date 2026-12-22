@@ -183,6 +183,11 @@ export async function startAdd(
   fileInputRef.value?.click();
 }
 
+/** Outside the phone apps one button takes both kinds; there videos have their own button. */
+export function picksVideosWithPhotos(): boolean {
+  return !inNativeShell() && currentAddVideo() !== undefined;
+}
+
 function acceptedFiles(): string {
   return currentAddVideo() ? "image/*,video/*" : "image/*";
 }

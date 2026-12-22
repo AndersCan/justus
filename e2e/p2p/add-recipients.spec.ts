@@ -13,7 +13,7 @@ async function openSheet(a: Page) {
   await a.goto("/");
   const [chooser] = await Promise.all([
     a.waitForEvent("filechooser"),
-    a.getByRole("button", { name: words("gallery.add_photos"), exact: true }).click(),
+    a.getByRole("button", { name: words("gallery.add_photos_or_videos"), exact: true }).click(),
   ]);
   await chooser.setFiles({
     name: "recipients-add.png",

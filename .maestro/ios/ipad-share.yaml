@@ -40,7 +40,7 @@ appId: no.cankode.justus
 - inputText: "M"
 - pressKey: Enter
 - extendedWaitUntil:
-    visible: "No photos in this album yet."
+    visible: "No photos or videos in this album yet."
     timeout: 20000
 - tapOn:
     text: "Invite & members"

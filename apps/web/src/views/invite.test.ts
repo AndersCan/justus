@@ -401,7 +401,7 @@ describe("invited friends list", () => {
       host
         .querySelector('[data-copy-id="member.invited_can_add_photos"]')
         ?.parentElement?.textContent?.trim(),
-    ).toBe("Hasn't joined yet · can add photos");
+    ).toBe("Hasn't joined yet · can add photos and videos");
   });
 
   test("a friend without a saved name is Someone you invited", () => {
