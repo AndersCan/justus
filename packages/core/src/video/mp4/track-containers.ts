@@ -1,34 +1,14 @@
 import { readU32 } from "./byte-fields";
 import { childBoxes } from "./child-boxes";
 import type { Box, BoxBudget } from "./child-boxes";
+import { type BoxTypeOptions, countBoxes, findBox } from "./track-context";
 
 const FULL_BOX_HEADER_BYTES = 8;
 const SELF_CONTAINED_FLAG = 1;
 
-interface CountBoxesOptions {
-  type: string;
-}
-
-interface OnlyBoxOptions {
-  type: string;
-}
-
-/** How many boxes of this type sit in the list. */
-export function countBoxes(boxes: Box[], options: CountBoxesOptions): number {
-  let count = 0;
-  for (const box of boxes) {
-    if (box.type === options.type) {
-      count += 1;
-    }
-  }
-  return count;
-}
-
 /** The box of this type when it appears exactly once. Missing and repeated both give undefined. */
-export function onlyBox(boxes: Box[], options: OnlyBoxOptions): Box | undefined {
-  return countBoxes(boxes, options) === 1
-    ? boxes.find((box) => box.type === options.type)
-    : undefined;
+export function onlyBox(boxes: Box[], options: BoxTypeOptions): Box | undefined {
+  return countBoxes(boxes, options) === 1 ? findBox(boxes, options) : undefined;
 }
 
 /** A full box holding a count of 1 and then one box: the shape of stsd and dref. */

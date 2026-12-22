@@ -92,10 +92,10 @@ export function parseVideoEntry(box: Box, context: TrackContext): VideoEntry | u
   if (children === undefined || hasRepeatedBox(children)) {
     return undefined;
   }
-  const avcBox = findBox(children, { boxType: "avcC" });
-  const paspBox = findBox(children, { boxType: "pasp" });
-  const colourBox = findBox(children, { boxType: "colr" });
-  const fielBox = findBox(children, { boxType: "fiel" });
+  const avcBox = findBox(children, { type: "avcC" });
+  const paspBox = findBox(children, { type: "pasp" });
+  const colourBox = findBox(children, { type: "colr" });
+  const fielBox = findBox(children, { type: "fiel" });
   return {
     entry: box.type,
     width: readU16(box.payload, WIDTH_OFFSET),
@@ -122,8 +122,8 @@ function neutralVideoEntry(entry: string): VideoEntry {
 }
 
 function hasRepeatedBox(children: Box[]): boolean {
-  for (const boxType of NO_REPEAT_TYPES) {
-    if (countBoxes(children, { boxType }) > 1) {
+  for (const type of NO_REPEAT_TYPES) {
+    if (countBoxes(children, { type }) > 1) {
       return true;
     }
   }
@@ -131,8 +131,8 @@ function hasRepeatedBox(children: Box[]): boolean {
 }
 
 function hasAnyBox(children: Box[], options: AnyBoxOptions): boolean {
-  for (const boxType of options.boxTypes) {
-    if (countBoxes(children, { boxType }) > 0) {
+  for (const type of options.boxTypes) {
+    if (countBoxes(children, { type }) > 0) {
       return true;
     }
   }

@@ -2,6 +2,7 @@ import { checkFinishedSize, maxOutputBytes } from "./encode-target";
 import type { AacFacts } from "./codec/parse-aac-config";
 import type { SpsFacts } from "./codec/parse-sps";
 import type { Movie, MovieFault } from "./mp4/parse-movie";
+import { pictureTimes } from "./mp4/sample-table";
 import type { AudioTrack, Rotation, Track, TrackEdit, VideoTrack } from "./mp4/parse-track";
 import type { VideoProfile } from "./profiles";
 import { VIDEO_LIMITS } from "./profiles";
@@ -97,6 +98,10 @@ const MAX_EMPTY_MS = 1000;
 const MAX_KEYFRAME_GAP_MS = 5000;
 const FRAME_RATE_TOLERANCE = 1.02;
 const FRAME_RATE_SLACK = 1;
+/** Pictures closer than this share one refresh of a 120 Hz screen, so one of them is never seen. */
+const MIN_PICTURE_GAP_MS = 8;
+/** Least time one second's worth of pictures may take. Phone clips that speed up to 60 fps pass. */
+const MIN_BURST_MS = 400;
 const MS_PER_SECOND = 1000;
 
 /** True when the value is present and one of the choices. */
@@ -262,7 +267,9 @@ function checkTiming(video: VideoTrack, options: FormatOptions): VideoRejection 
     checkTrim(video, options) ??
     checkKeyframeGap(video, options) ??
     checkFrameRate(video, options) ??
-    checkLength(video, options)
+    checkLength(video, options) ??
+    // Last: the checks above bound how many pictures there are to sort.
+    checkPacing(video, options)
   );
 }
 
@@ -299,6 +306,21 @@ function checkFrameRate(video: VideoTrack, options: FormatOptions): VideoRejecti
   const allowedSamples =
     options.profile.framesPerSecond * seconds * FRAME_RATE_TOLERANCE + FRAME_RATE_SLACK;
   return video.table.samples > allowedSamples ? "frame-rate" : undefined;
+}
+
+/** Pictures packed into a moment keep the average rate and the length, but nobody sees them. */
+function checkPacing(video: VideoTrack, options: FormatOptions): VideoRejection | undefined {
+  const times = pictureTimes(video.table);
+  const msPerUnit = video.durationMs / video.table.duration;
+  const burst = options.profile.framesPerSecond;
+  for (const [index, time] of times.entries()) {
+    const gapMs = (time - (times[index - 1] ?? -Infinity)) * msPerUnit;
+    const burstMs = (time - (times[index - burst] ?? -Infinity)) * msPerUnit;
+    if (gapMs < MIN_PICTURE_GAP_MS || burstMs < MIN_BURST_MS) {
+      return "frame-rate";
+    }
+  }
+  return undefined;
 }
 
 function checkLength(video: VideoTrack, options: FormatOptions): VideoRejection | undefined {

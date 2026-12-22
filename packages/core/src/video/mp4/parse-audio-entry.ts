@@ -46,8 +46,8 @@ export function parseAudioEntry(box: Box, context: TrackContext): AudioEntry | u
     return undefined;
   }
   const esdsBox = esdsBoxes[0];
-  const hasChannelBox = countBoxes(children, { boxType: "chan" }) > 0;
-  const hasWaveBox = countBoxes(children, { boxType: "wave" }) > 0;
+  const hasChannelBox = countBoxes(children, { type: "chan" }) > 0;
+  const hasWaveBox = countBoxes(children, { type: "wave" }) > 0;
   const isOldVersion = version !== 0;
   return {
     entry: box.type,
@@ -72,11 +72,11 @@ function childStartOffset(version: number): number | undefined {
 /** esds boxes directly in the entry, plus those inside wave. undefined when a wave layout is broken. */
 function findEsdsBoxes(options: FindEsdsOptions): Box[] | undefined {
   const found: Box[] = [];
-  const direct = findBox(options.children, { boxType: "esds" });
+  const direct = findBox(options.children, { type: "esds" });
   if (direct !== undefined) {
     found.push(direct);
   }
-  const waveBox = findBox(options.children, { boxType: "wave" });
+  const waveBox = findBox(options.children, { type: "wave" });
   if (waveBox === undefined) {
     return found;
   }
@@ -84,7 +84,7 @@ function findEsdsBoxes(options: FindEsdsOptions): Box[] | undefined {
   if (waveChildren === undefined) {
     return undefined;
   }
-  const waveEsds = findBox(waveChildren, { boxType: "esds" });
+  const waveEsds = findBox(waveChildren, { type: "esds" });
   if (waveEsds !== undefined) {
     found.push(waveEsds);
   }

@@ -5,14 +5,14 @@ import { parseSampleTable } from "./sample-table";
 import type { SampleTable } from "./sample-table-types";
 import type { SpsFacts } from "../codec/parse-sps";
 import type { AacFacts } from "../codec/parse-aac-config";
-import { collectBoxes } from "./track-context";
+import { collectBoxes, countBoxes } from "./track-context";
 import type { TrackContext } from "./track-context";
 import { parseVideoEntry } from "./parse-video-entry";
 import type { Colour } from "./parse-video-entry";
 import { parseAudioEntry } from "./parse-audio-entry";
 import { parseEdit, parseMediaTimescale, parseTrackHeader } from "./track-headers";
 import type { Rotation, TrackEdit, TrackHeader } from "./track-headers";
-import { countBoxes, onlyBox, readDref, readSingleEntry } from "./track-containers";
+import { onlyBox, readDref, readSingleEntry } from "./track-containers";
 
 export type { Rotation, TrackEdit } from "./track-headers";
 export type { TrackContext } from "./track-context";

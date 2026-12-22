@@ -56,14 +56,10 @@ export function createBitReader(bytes: Uint8Array): BitReader {
     return decodedBits;
   }
 
-  function hasRunPastEnd(): boolean {
-    return position > totalBits;
-  }
-
   function readUnsigned(): number {
     let leadingZeros = 0;
     while (readOneBit() === 0) {
-      if (hasRunPastEnd()) {
+      if (position > totalBits) {
         return 0;
       }
       leadingZeros += 1;
@@ -73,7 +69,7 @@ export function createBitReader(bytes: Uint8Array): BitReader {
       }
     }
     const suffix = readBits(leadingZeros);
-    if (hasRunPastEnd()) {
+    if (position > totalBits) {
       return 0;
     }
     return 2 ** leadingZeros - 1 + suffix;
@@ -90,9 +86,5 @@ export function createBitReader(bytes: Uint8Array): BitReader {
     return Math.max(0, totalBits - position);
   }
 
-  function hasOverran(): boolean {
-    return overrunFlag;
-  }
-
-  return { readBits, readUnsigned, readSigned, bitsLeft, overran: hasOverran };
+  return { readBits, readUnsigned, readSigned, bitsLeft, overran: () => overrunFlag };
 }

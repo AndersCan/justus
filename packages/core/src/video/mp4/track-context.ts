@@ -16,7 +16,7 @@ export interface CollectOptions {
 
 /** The box type to look for. */
 export interface BoxTypeOptions {
-  boxType: string;
+  type: string;
 }
 
 const SPARE_BOX_TYPES = ["free", "skip"];
@@ -43,7 +43,7 @@ export function collectBoxes(payload: Uint8Array, options: CollectOptions): Box[
 /** The first box of a type, or undefined. Repeats are checked by the caller. */
 export function findBox(boxes: Box[], options: BoxTypeOptions): Box | undefined {
   for (const box of boxes) {
-    if (box.type === options.boxType) {
+    if (box.type === options.type) {
       return box;
     }
   }
@@ -54,7 +54,7 @@ export function findBox(boxes: Box[], options: BoxTypeOptions): Box | undefined 
 export function countBoxes(boxes: Box[], options: BoxTypeOptions): number {
   let count = 0;
   for (const box of boxes) {
-    if (box.type === options.boxType) {
+    if (box.type === options.type) {
       count += 1;
     }
   }

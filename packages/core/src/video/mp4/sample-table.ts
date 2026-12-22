@@ -40,6 +40,11 @@ interface ShownSpanOptions {
   composition: RunEntry[];
 }
 
+interface WalkPicturesOptions extends ShownSpanOptions {
+  /** Called once per sample, in decode order, with when it shows and how long it lasts. */
+  visit: (shownAt: number, length: number) => void;
+}
+
 type ShownSpan = Pick<SampleTable, "firstOffset" | "shownDuration">;
 
 interface LongestKeyframeGapOptions {
@@ -238,6 +243,36 @@ function longestKeyframeGap(runs: RunEntry[], options: LongestKeyframeGapOptions
 function shownSpan(runs: RunEntry[], options: ShownSpanOptions): ShownSpan {
   let earliest = Infinity;
   let latest = -Infinity;
+  walkPictures(runs, {
+    composition: options.composition,
+    visit: (shownAt, length) => {
+      earliest = Math.min(earliest, shownAt);
+      latest = Math.max(latest, shownAt + length);
+    },
+  });
+  return { firstOffset: earliest, shownDuration: latest - earliest };
+}
+
+/** When each picture of a parsed table shows, in track units, first to last. */
+export function pictureTimes(table: SampleTable): Float64Array {
+  const { samples, tables } = table;
+  const timing = tables.get("stts");
+  const composition = tables.get("ctts");
+  const runs = timing && readRunTable(timing, { samples, signed: false });
+  const offsets = composition && readRunTable(composition, { samples, signed: true });
+  const times = new Float64Array(samples);
+  let index = 0;
+  walkPictures(runs ?? [], {
+    composition: offsets ?? [],
+    visit: (shownAt) => {
+      times[index] = shownAt;
+      index += 1;
+    },
+  });
+  return times.sort();
+}
+
+function walkPictures(runs: RunEntry[], options: WalkPicturesOptions): void {
   let time = 0;
   let offsetIndex = 0;
   let leftInOffset = options.composition[0]?.count ?? Infinity;
@@ -247,14 +282,11 @@ function shownSpan(runs: RunEntry[], options: ShownSpanOptions): ShownSpan {
         offsetIndex += 1;
         leftInOffset = options.composition[offsetIndex]?.count ?? Infinity;
       }
-      const shownAt = time + (options.composition[offsetIndex]?.perSample ?? 0);
+      options.visit(time + (options.composition[offsetIndex]?.perSample ?? 0), run.perSample);
       time += run.perSample;
       leftInOffset -= 1;
-      earliest = Math.min(earliest, shownAt);
-      latest = Math.max(latest, shownAt + run.perSample);
     }
   }
-  return { firstOffset: earliest, shownDuration: latest - earliest };
 }
 
 /** Decode time before a 1-based sample. Walks whole runs at once, so the cost is linear in runs plus keyframes. */

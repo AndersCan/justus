@@ -1,10 +1,4 @@
-import {
-  checkBeforeWork,
-  type EncodeTarget,
-  estimateBytes,
-  planEncode,
-  type VideoSource,
-} from "./encode-target";
+import { checkBeforeWork, estimateBytes, planEncode, type VideoSource } from "./encode-target";
 import { VIDEO_PROFILES, type VideoProfileName } from "./profiles";
 
 /** A clip as the host reads it. Sizes are as displayed; any number may be unusable. */
@@ -28,15 +22,6 @@ export interface ProfileOffer {
   high: "offered" | "hidden";
 }
 
-/** Inputs to the High decision, computed once by offerProfiles. */
-interface HighCheck {
-  defaultTarget: EncodeTarget;
-  source: SourceClip;
-  options: OfferOptions;
-  highTarget: EncodeTarget;
-  sourceRate: number | undefined;
-}
-
 /**
  * Estimated output size per profile and whether High is offered. High needs a
  * device that can encode it, a source taller than the default row, a source
@@ -54,13 +39,21 @@ export function offerProfiles(source: SourceClip, options: OfferOptions): Profil
   const durationMs = source.durationMs;
   const defaultTarget = planEncode(videoSource, { profile: VIDEO_PROFILES.default });
   const highTarget = planEncode(videoSource, { profile: VIDEO_PROFILES.high });
-  const highCheck: HighCheck = { source, options, defaultTarget, highTarget, sourceRate };
+  const canEncodeHigh = options.highEncoding === "supported";
+  const isAboveDefault = shortSide(source) > VIDEO_PROFILES.default.shortSide;
+  // A source with a low rate steps High down to the default's picture: nothing to choose then.
+  const isSharper = shortSide(highTarget) > shortSide(defaultTarget);
+  // The planned rate is itself capped at the source rate, so an equal rate means no headroom.
+  const highRate = highTarget.videoBitrate + highTarget.audioBitrate;
+  const hasHeadroom = sourceRate !== undefined && highRate < Math.floor(sourceRate);
+  const isWorthwhile = isAboveDefault && isSharper && hasHeadroom;
+  const passesLimits = checkBeforeWork(highTarget, { durationMs }) === undefined;
   return {
     estimates: {
       default: estimateBytes(defaultTarget, { durationMs }),
       high: estimateBytes(highTarget, { durationMs }),
     },
-    high: isHighOffered(highCheck) ? "offered" : "hidden",
+    high: canEncodeHigh && isWorthwhile && passesLimits ? "offered" : "hidden",
   };
 }
 
@@ -75,34 +68,6 @@ function clipBitrate(source: SourceClip): number | undefined {
 
 function isPositiveFinite(value: number): boolean {
   return value > 0 && value < Infinity;
-}
-
-function isHighOffered(check: HighCheck): boolean {
-  const deviceCanEncode = check.options.highEncoding === "supported";
-  const sourceAboveDefault = shortSide(check.source) > VIDEO_PROFILES.default.shortSide;
-  const sourceRateAboveHigh = isRateAboveHigh(check);
-  const passesLimits = fitsUploadLimits(check);
-  // A source with a low rate steps High down to the default's picture: nothing to choose then.
-  const isSharper = shortSide(check.highTarget) > shortSide(check.defaultTarget);
-  const isWorthwhile = sourceAboveDefault && sourceRateAboveHigh && isSharper;
-  return deviceCanEncode && isWorthwhile && passesLimits;
-}
-
-/**
- * Planned High rate (video plus audio) strictly below the source's whole-number rate.
- * The planned rate is itself capped at the source rate, so equal means no headroom.
- */
-function isRateAboveHigh(check: HighCheck): boolean {
-  if (check.sourceRate === undefined) {
-    return false;
-  }
-  const plannedRate = check.highTarget.videoBitrate + check.highTarget.audioBitrate;
-  return plannedRate < Math.floor(check.sourceRate);
-}
-
-function fitsUploadLimits(check: HighCheck): boolean {
-  const problem = checkBeforeWork(check.highTarget, { durationMs: check.source.durationMs });
-  return problem === undefined;
 }
 
 interface ShortSideSource {
