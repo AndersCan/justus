@@ -20,7 +20,11 @@ vi.mock("../machines/shared-photos-machine", () => ({
   sharedPhotosActor: m.actor,
   sharedPhotosViewOf: () => m.view,
 }));
-vi.mock("./photo-picker", () => ({ addableAlbum: m.addableAlbum, addPicked: m.addPicked }));
+vi.mock("./photo-picker", () => ({
+  addableAlbum: m.addableAlbum,
+  addPicked: m.addPicked,
+  dropVideos: () => {},
+}));
 vi.mock("./start-album", () => ({ startAlbum: m.startAlbum }));
 
 import { copy } from "../copy/copy";

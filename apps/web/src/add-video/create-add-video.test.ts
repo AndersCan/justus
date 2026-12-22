@@ -31,6 +31,7 @@ test("a video is checked, shrunk, saved and released", async () => {
       quality: "default",
       canCancel: true,
       canRetry: false,
+      poster: undefined,
       reason: undefined,
     },
   ]);
@@ -47,6 +48,7 @@ test("a video is checked, shrunk, saved and released", async () => {
       quality: "default",
       canCancel: false,
       canRetry: false,
+      poster: "data:a.jpg",
       reason: undefined,
     },
   ]);
@@ -92,6 +94,66 @@ describe("which copy is made", () => {
     await settle();
     const { mode, width, height } = fake.lastShrink().args;
     expect({ mode, width, height }).toEqual({ mode: "remux", width: 320, height: 240 });
+  });
+
+  describe("on a phone, which keeps the file to itself", () => {
+    const fits = {
+      codec: "h264",
+      width: 1280,
+      height: 720,
+      bytes: 15_000_000,
+      audioChannels: 2,
+      keyframeGapMs: 2000,
+    };
+
+    async function copyIsRefused() {
+      const fake = fakeAddVideo();
+      await fake.pick("home", [phoneClip("a", fits)]);
+      expect(fake.lastShrink().args.mode).toBe("remux");
+      fake.lastShrink().answer(madeCopy("a", 14_000_000));
+      await settle();
+      fake.lastSave().answer({ reason: "cannotShrink" });
+      await settle();
+      expect(fake.lastShrink().args.mode).toBe("encode");
+      return fake;
+    }
+
+    test("a copy the backend refuses is encoded once and saved", async () => {
+      const fake = await copyIsRefused();
+      fake.lastShrink().answer(madeCopy("a", 13_000_000));
+      await settle();
+      fake.lastSave().answer({ id: "entry" });
+      await settle();
+      expect([fake.lines(), fake.events]).toEqual([
+        ["a added"],
+        [
+          "shrink a 720",
+          "save a default to home",
+          "shrink a 720",
+          "save a default to home",
+          "release a",
+        ],
+      ]);
+    });
+
+    test("an encoded file the backend refuses too is not tried again", async () => {
+      const fake = await copyIsRefused();
+      fake.lastShrink().answer(madeCopy("a", 13_000_000));
+      await settle();
+      fake.lastSave().answer({ reason: "cannotShrink" });
+      await settle();
+      expect(fake.lines()).toEqual(["a notAdded cannotShrink"]);
+    });
+
+    test("a cancel during that encode stops it", async () => {
+      const fake = await copyIsRefused();
+      fake.addVideo.cancel("a");
+      await settle();
+      fake.lastShrink().answer({ error: "cancelled" });
+      await settle();
+      expect(fake.events.slice(-2)).toEqual(["stop a", "release a"]);
+      expect(fake.lines()).toEqual(["a notAdded cancelled"]);
+    });
   });
 
   test("a copy that does not work out is encoded instead", async () => {

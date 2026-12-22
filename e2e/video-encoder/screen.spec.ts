@@ -1,5 +1,4 @@
-import { readFileSync, writeFileSync } from "node:fs";
-import path from "node:path";
+import { writeFileSync } from "node:fs";
 import { expect, type Page, test } from "@playwright/test";
 import { VIDEO_PROFILES } from "../../packages/core/src/video/profiles.ts";
 import { validateVideo } from "../../packages/core/src/video/validate-video.ts";
@@ -93,11 +92,27 @@ function check(upload: Upload, options: CheckOptions) {
   return validateVideo(file, { profile: VIDEO_PROFILES[options.quality] });
 }
 
+/** What the page's own policy blocked, in the page and in its workers' requests. */
+function watchBlocked(page: Page): string[] {
+  const blocked: string[] = [];
+  page.on("console", (message) => {
+    if (message.text().includes("Content Security Policy")) {
+      blocked.push(message.text());
+    }
+  });
+  return blocked;
+}
+
 test("a photo and two videos in one pick: the photo first, High on one, the other cancelled", async ({
   page,
 }) => {
+  const blocked = watchBlocked(page);
   const uploads = await takeUploads(page);
   await openAlbum(page);
+  const policy = (await page.request.get("/index.html")).headers()["content-security-policy"];
+  expect(policy).toContain("default-src 'self'; script-src 'self';");
+  expect(policy).toContain("img-src 'self' data:;");
+  const worker = page.waitForEvent("worker");
   const photos = page.locator("figure img");
   const before = await photos.count();
   const photo = test.info().outputPath("with-videos.png");
@@ -106,6 +121,7 @@ test("a photo and two videos in one pick: the photo first, High on one, the othe
     .locator("input[type=file]")
     .setInputFiles([photo, clip("full-hd.mp4"), clip("fps60.mp4")]);
 
+  expect((await worker).url()).toContain("video-worker");
   const cancelled = rowOf(page, { name: "fps60.mp4" });
   await cancelled.getByRole("button").click();
   await expect(cancelled).toHaveCount(0);
@@ -129,6 +145,8 @@ test("a photo and two videos in one pick: the photo first, High on one, the othe
     facts: { width: 1920, height: 1080 },
   });
   expect(upload?.poster.readUInt16BE(0)).toBe(0xffd8);
+
+  expect(blocked).toEqual([]);
 
   await page.getByRole("button", { name: copyText("gallery.dismiss") }).click();
   await expect(page.locator("[data-video-row]")).toHaveCount(0);

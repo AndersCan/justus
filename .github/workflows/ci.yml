@@ -373,8 +373,9 @@ jobs:
         with:
           node-version: "22.18"
           cache: pnpm
-      - name: Install ffmpeg
-        run: sudo apt-get update && sudo apt-get install -y ffmpeg
+      # libatomic: the bare runtime that serves the app links it.
+      - name: Install ffmpeg and libatomic
+        run: sudo apt-get update && sudo apt-get install -y ffmpeg libatomic1
       - run: pnpm install --frozen-lockfile
       # Playwright's own Chromium has no H.264 and no AAC.
       - name: Install Google Chrome

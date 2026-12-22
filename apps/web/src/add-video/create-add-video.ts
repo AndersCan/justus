@@ -1,3 +1,4 @@
+import type { PickedVideoItem } from "@justus/core";
 import type { Snapshot } from "@mantaq/core";
 import {
   type AddVideoContext,
@@ -16,6 +17,18 @@ export interface PickOptions {
 }
 
 export type PickOutcome = "picked" | "nothingPicked" | "pickFailed";
+
+/** Videos already read, waiting for the person to choose their album. */
+export interface ReadVideos {
+  items: PickedVideoItem[];
+}
+
+export interface PlaceOptions extends ReadVideos {
+  folderId: string;
+}
+
+/** Stands in the reading list for videos picked before their album is chosen. */
+export const NO_ALBUM_YET = "";
 
 interface QualityChoice {
   id: string;
@@ -45,27 +58,46 @@ export function createAddVideo(options: VideoPortOptions) {
   }
   actor.on("change", { fn: tidy });
 
+  async function read(request: PickOptions): Promise<ReadVideos | Exclude<PickOutcome, "picked">> {
+    const { folderId, limit, files } = request;
+    actor.send({ type: "READING_STARTED", payload: { folderId } });
+    const result = await host
+      .pick({ limit, files })
+      .finally(() => actor.send({ type: "READING_ENDED", payload: { folderId } }));
+    if ("failure" in result) {
+      log(`pick failed: ${result.failure}`);
+      return "pickFailed";
+    }
+    return result.items.length === 0 ? "nothingPicked" : { items: result.items };
+  }
+
+  /** Adds videos read before, by `readAhead`. */
+  function place(chosen: PlaceOptions): void {
+    const { folderId, items } = chosen;
+    port.accept(items);
+    const videos = items.map(({ id, name }) => ({ id, name, folderId }));
+    actor.send({ type: "VIDEOS_PICKED", payload: { videos } });
+  }
+
   return {
     actor,
     /** Reading long files takes a while; the videos show up once this answers. Send the photos of a mixed pick first. */
     async pick(request: PickOptions): Promise<PickOutcome> {
-      const { folderId, limit, files } = request;
-      actor.send({ type: "READING_STARTED", payload: { folderId } });
-      const result = await host
-        .pick({ limit, files })
-        .finally(() => actor.send({ type: "READING_ENDED", payload: { folderId } }));
-      if ("failure" in result) {
-        log(`pick failed: ${result.failure}`);
-        return "pickFailed";
+      const result = await read(request);
+      if (typeof result === "string") {
+        return result;
       }
-      const picked = result.items;
-      if (picked.length === 0) {
-        return "nothingPicked";
-      }
-      port.accept(picked);
-      const videos = picked.map(({ id, name }) => ({ id, name, folderId }));
-      actor.send({ type: "VIDEOS_PICKED", payload: { videos } });
+      place({ folderId: request.folderId, items: result.items });
       return "picked";
+    },
+    /** A phone's pick before an album is chosen. End it with `place` or `drop`. */
+    readAhead: (request: Pick<PickOptions, "limit">) =>
+      read({ ...request, folderId: NO_ALBUM_YET }),
+    place,
+    /** The person chose no album: the files the phone made for these videos are deleted. */
+    drop(unused: ReadVideos): void {
+      port.accept(unused.items);
+      tidy();
     },
     cancel: (id: string) => actor.send({ type: "CANCEL_PRESSED", payload: { id } }),
     retry: (id: string) => actor.send({ type: "RETRY_PRESSED", payload: { id } }),

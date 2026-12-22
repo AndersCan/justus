@@ -1,3 +1,4 @@
+import type { Snapshot } from "@mantaq/core";
 import { watch } from "@mantaq/lit";
 import { html, nothing } from "lit-html";
 import { repeat } from "lit-html/directives/repeat.js";
@@ -5,6 +6,8 @@ import type { AddVideo } from "../add-video/create-add-video";
 import { currentAddVideo } from "../add-video/current-add-video";
 import { type VideoRow, videoRowsOf } from "../add-video/video-rows";
 import { copy, t } from "../copy/copy";
+import type { AddVideoContext } from "../machines/video/add-video-machine";
+import { inNativeShell } from "./photo-picker";
 import { megabytes, videoStateText } from "./video-add-words";
 
 /** The videos picked for these albums, one row each, under the add button. */
@@ -14,16 +17,13 @@ export function videoAddRows(folderIds: readonly string[]) {
     return nothing;
   }
   return watch(addVideo.actor, (snapshot) => {
-    const isReading = snapshot.context.reading.some((id) => folderIds.includes(id));
     const rows = videoRowsOf(snapshot).filter(
       (row) => folderIds.includes(row.folderId) && isWorthShowing(row),
     );
-    if (rows.length === 0 && !isReading) {
+    const reading = readingLine(snapshot, folderIds);
+    if (rows.length === 0 && reading === nothing) {
       return nothing;
     }
-    const reading = isReading
-      ? html`<p class="mb-2 text-sm text-muted" role="status">${t("video_add.reading")}</p>`
-      : nothing;
     const keepOpen = rows.some(isBusy)
       ? html`<p class="mb-2 text-sm text-muted">${copy("gallery.you_can_leave_this_page")}</p>`
       : nothing;
@@ -34,6 +34,40 @@ export function videoAddRows(folderIds: readonly string[]) {
       </ul>
     </div>`;
   });
+}
+
+/** Long files take seconds to read, and no row exists yet. */
+function readingLine(snapshot: Snapshot<AddVideoContext>, folderIds: readonly string[]) {
+  return snapshot.context.reading.some((id) => folderIds.includes(id))
+    ? html`<p class="mb-2 text-sm text-muted" role="status">${t("video_add.reading")}</p>`
+    : nothing;
+}
+
+/** Only the wait while picked videos are read, for a page that shows no rows. */
+export function videoReadingLine(folderId: string) {
+  const addVideo = currentAddVideo();
+  return addVideo
+    ? watch(addVideo.actor, (snapshot) => readingLine(snapshot, [folderId]))
+    : nothing;
+}
+
+interface AddVideosButtonOptions {
+  press(): void;
+  busy?: boolean;
+}
+
+/** Phones only: the app's own picker for videos. A browser takes them with the photos. */
+export function addVideosButton(options: AddVideosButtonOptions) {
+  if (!inNativeShell() || !currentAddVideo()) {
+    return nothing;
+  }
+  return html`<button
+    class="ui-btn-ghost min-h-11 shrink-0"
+    ?disabled=${options.busy ?? false}
+    @click=${() => options.press()}
+  >
+    ${t("video_add.add_videos")}
+  </button>`;
 }
 
 function rowItems(rows: VideoRow[], addVideo: AddVideo) {

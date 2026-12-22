@@ -24,6 +24,7 @@ export * from "./video/encode-target";
 export * from "./video/profile-offer";
 export * from "./video/video-record";
 export * from "./video/validate-video";
+export * from "./video/check-picked";
 export * from "./video/check-remux";
 export type { VideoFacts, VideoRejection } from "./video/check-format";
 export type { ReadBytes, VideoFile } from "./video/mp4/read-exactly";

@@ -1,4 +1,5 @@
 import { Actor, event, machine, state, type Snapshot } from "@mantaq/core";
+import type { PickedVideoItem } from "@justus/core";
 import type { AddSource } from "./gallery-machine";
 
 /**
@@ -6,21 +7,29 @@ import type { AddSource } from "./gallery-machine";
  * until she taps an album on the sheet. Cancelling drops them.
  */
 
-export type PickedPhotosContext = { photos: AddSource[] };
+/** A browser's files, or what the phone app read when its own picker closed. */
+export type HeldVideos = { files: File[] } | { items: PickedVideoItem[] };
+
+export type PickedPhotosContext = { photos: AddSource[]; videos?: HeldVideos };
 
 /** No photos are held; no sheet. */
 const noPickedPhotos = state("noPickedPhotos")();
 /** The sheet "Add 5 photos to" is open over Photos, holding the photos in picked order. */
 const choosingAlbumForPickedPhotos = state("choosingAlbumForPickedPhotos")();
 
-/** She picked photos on Photos > All or Added by me. */
-const photosPicked = event("PHOTOS_PICKED")<{ photos: AddSource[] }>();
+/** She picked photos, videos or both on Photos > All or Added by me. */
+const photosPicked = event("PHOTOS_PICKED")<PickedPhotosContext>();
 /** The album she tapped took them; the gallery's batch holds them now. */
 const addStarted = event("ADD_STARTED")();
 /** She closed the sheet: Not now, Escape, Back or a tap outside. */
 const cancelled = event("CANCEL")();
 
 const initialContext: PickedPhotosContext = { photos: [] };
+
+function videoCount(videos: HeldVideos | undefined): number {
+  if (!videos) return 0;
+  return "files" in videos ? videos.files.length : videos.items.length;
+}
 
 export const pickedPhotosMachine = machine("pickedPhotos", {
   create: () => {
@@ -37,8 +46,8 @@ export const pickedPhotosMachine = machine("pickedPhotos", {
           .on(photosPicked, {
             to: [choosingAlbumForPickedPhotos],
             handler: (e, opts) => {
-              if (e.payload.photos.length === 0) return {};
-              opts.context.set({ photos: e.payload.photos });
+              if (e.payload.photos.length + videoCount(e.payload.videos) === 0) return {};
+              opts.context.set(e.payload);
               return { state: choosingAlbumForPickedPhotos };
             },
           });
@@ -61,18 +70,21 @@ export const pickedPhotosMachine = machine("pickedPhotos", {
 export const pickedPhotosActor = pickedPhotosMachine.create();
 
 export const pickedPhotos = {
-  picked: (photos: AddSource[]) => pickedPhotosActor.send(photosPicked.create({ photos })),
+  picked: (photos: AddSource[], options: Pick<PickedPhotosContext, "videos"> = {}) =>
+    pickedPhotosActor.send(photosPicked.create({ photos, ...options })),
   addStarted: () => pickedPhotosActor.send(addStarted.create()),
   cancel: () => pickedPhotosActor.send(cancelled.create()),
 };
 
-/** What the sheet reads: open or not, and how many photos it holds. */
+/** What the sheet reads: open or not, and how many photos and videos it holds. */
 export function pickedPhotosViewOf(s: Snapshot<PickedPhotosContext>): {
   asking: boolean;
   count: number;
+  videos: number;
 } {
   return {
     asking: s.path[0] === "choosingAlbumForPickedPhotos",
     count: s.context.photos.length,
+    videos: videoCount(s.context.videos),
   };
 }

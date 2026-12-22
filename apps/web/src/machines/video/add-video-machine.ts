@@ -42,6 +42,8 @@ export type ShrunkVideo = {
   posterPath: string;
   /** The poster as an image address the page can draw. Absent on a phone, whose files the page cannot read. */
   poster?: string;
+  /** The streams were copied from the picked file, not encoded again. */
+  isCopy?: true;
   /** What made the copy, for the log. */
   encoder?: string;
 };

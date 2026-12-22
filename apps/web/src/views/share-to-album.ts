@@ -20,7 +20,7 @@ import {
 import { planAdd } from "../utils/add-photos";
 import { roleLabel } from "./albums";
 import { modalDialog } from "./modal-dialog";
-import { addPicked, addableAlbum } from "./photo-picker";
+import { addPicked, dropVideos, placeVideos, addableAlbum } from "./photo-picker";
 import { startAlbum } from "./start-album";
 
 /** The albums shared photos can go into: the same rule as Add photos, minus albums she was removed from. */
@@ -31,7 +31,9 @@ export function addableAlbums(folders: FolderSummary[]): FolderSummary[] {
 }
 
 export type ShareSheetView = {
+  /** Photos. */
   count: number;
+  videos?: number;
   /** "loading": the album list has not arrived; "failed": it could not be read. */
   albums: "loading" | "failed" | FolderSummary[];
 };
@@ -43,7 +45,21 @@ export type ShareSheetActions = {
 
 const sheetModal = modalDialog();
 
-function albumRow(count: number, folder: FolderSummary, first: boolean, on: ShareSheetActions) {
+/** "Add 5 photos to", for photos, videos or both. */
+function sheetTitle(v: ShareSheetView): string {
+  const { count, videos = 0 } = v;
+  if (videos === 0) return copy("share_to_album.add_photos_to", { count });
+  if (count === 0) return copy("share_to_album.add_videos_to", { videos });
+  return copy("share_to_album.add_photos_and_videos_to", { count, videos });
+}
+
+function rowLabel(view: ShareSheetView, folder: FolderSummary): string {
+  return view.videos
+    ? `${sheetTitle(view)} ${folder.name}`
+    : copy("share_to_album.add_photos_to_album", { count: view.count, name: folder.name });
+}
+
+function albumRow(v: ShareSheetView, folder: FolderSummary, first: boolean, on: ShareSheetActions) {
   // `members` includes this phone.
   const others = folder.members - 1;
   const goesTo =
@@ -53,7 +69,7 @@ function albumRow(count: number, folder: FolderSummary, first: boolean, on: Shar
   const row = listRow({
     title: folder.name,
     subtitle: `${roleLabel(folder.role)} · ${goesTo}`,
-    label: copy("share_to_album.add_photos_to_album", { count, name: folder.name }),
+    label: rowLabel(v, folder),
     onClick: () => on.add(folder.id),
     autofocus: first,
   });
@@ -62,7 +78,7 @@ function albumRow(count: number, folder: FolderSummary, first: boolean, on: Shar
 
 /** The sheet's panel, from plain values (tested in happy-dom). */
 export function shareSheetPanel(v: ShareSheetView, on: ShareSheetActions): TemplateResult {
-  const title = copy("share_to_album.add_photos_to", { count: v.count });
+  const title = sheetTitle(v);
   const { albums } = v;
   const noRows = Array.isArray(albums) && albums.length === 0;
   let body: unknown;
@@ -76,7 +92,7 @@ export function shareSheetPanel(v: ShareSheetView, on: ShareSheetActions): Templ
     </p>`;
   } else {
     body = html`<ul class="mt-3 flex flex-col gap-2" aria-label=${title}>
-      ${albums.map((f, i) => albumRow(v.count, f, i === 0, on))}
+      ${albums.map((f, i) => albumRow(v, f, i === 0, on))}
     </ul>`;
   }
   return html`<dialog class="ui-sheet-dialog" aria-label=${title} ${ref(sheetModal)}>
@@ -160,33 +176,46 @@ export function sharedPhotosSheet(): unknown {
 export function addPickedTo(albumId: string) {
   const folderId = addableAlbum(albumId);
   if (!folderId) return;
-  if (!addPicked(folderId, pickedPhotosActor.snapshot().context.photos, "library")) return;
+  const { photos, videos } = pickedPhotosActor.snapshot().context;
+  // The photos go in first; the videos then wait for them.
+  if (photos.length > 0 && !addPicked(folderId, photos, "library")) return;
+  if (videos) placeVideos(folderId, videos);
   sheetModal();
   pickedPhotos.addStarted();
 }
 
-function pickedPhotosSheet(count: number): unknown {
+interface PickedCounts {
+  count: number;
+  videos: number;
+}
+
+function pickedPhotosSheet(picked: PickedCounts): unknown {
+  const { count, videos } = picked;
+  const nextStep =
+    videos === 0
+      ? copy("share_to_album.start_one_for_them", { count })
+      : copy("share_to_album.start_one_for_your_pick");
   const actions: ShareSheetActions = {
     add: addPickedTo,
     create: () =>
-      void startAlbum(
-        copy("share_to_album.start_one_for_them", { count }),
-        copy("start_album.create_album"),
-      ).then((id) => id && addPickedTo(id)),
+      void startAlbum(nextStep, copy("start_album.create_album")).then(
+        (id) => id && addPickedTo(id),
+      ),
     notNow: () => {
       sheetModal();
+      dropVideos(pickedPhotosActor.snapshot().context.videos);
       pickedPhotos.cancel();
     },
   };
-  return watch(foldersActor, (f) => shareSheetPanel({ count, albums: albumsOf(f) }, actions));
+  return watch(foldersActor, (f) =>
+    shareSheetPanel({ count, videos, albums: albumsOf(f) }, actions),
+  );
 }
 
 /** The one album sheet, rendered once in main.ts: photos she just picked first; photos shared from another app wait until it closes. */
 export function albumSheet(): unknown {
   return watch(pickedPhotosActor, (p) => {
     const v = pickedPhotosViewOf(p);
-    return v.asking
-      ? keyed("picked", pickedPhotosSheet(v.count))
-      : keyed("shared", sharedPhotosSheet());
+    return v.asking ? keyed("picked", pickedPhotosSheet(v)) : keyed("shared", sharedPhotosSheet());
   });
 }

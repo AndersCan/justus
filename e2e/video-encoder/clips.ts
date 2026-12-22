@@ -88,6 +88,16 @@ const multichannel = "[1:a]pan=5.1|c0=c0|c1=c0|c2=c0|c3=c0|c4=c0|c5=c0[a]";
 
 const CLIPS = {
   "landscape.mp4": { args: [...picture({ size: "1920x1080" }), ...tone(), ...h264, ...aac] },
+  "full-hd.mp4": {
+    args: [
+      ...picture({ size: "1920x1080", seconds: 8 }),
+      ...tone(8),
+      ...h264,
+      "-b:v",
+      "16M",
+      ...aac,
+    ],
+  },
   "corners.mp4": { args: [...picture(), ...tone(), ...h264, ...aac] },
   "turned-0.mp4": turned(0),
   "turned-90.mp4": turned(90),

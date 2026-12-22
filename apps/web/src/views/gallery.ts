@@ -53,8 +53,8 @@ import { presenceDots } from "./presence-dots";
 import { clashFriend, shownName } from "../utils/people";
 import { errorBanner } from "./error-banner";
 import { startAlbum } from "./start-album";
-import { currentAddVideo } from "../add-video/current-add-video";
-import { videoAddRows } from "./video-add-rows";
+import { NO_ALBUM_YET } from "../add-video/create-add-video";
+import { addVideosButton, videoAddRows } from "./video-add-rows";
 import { batchSummary, imageFiles, planAdd } from "../utils/add-photos";
 import { toast } from "./toast";
 import {
@@ -66,6 +66,7 @@ import {
   pickedVia,
   pickedPhotosInput,
   pickPhotos,
+  pickVideosAhead,
   pickerInput,
   startAdd,
 } from "./photo-picker";
@@ -755,14 +756,6 @@ function askToAdd(page: PhotosPage, album: FolderSummary) {
   return html`<div class="mt-2" role="status" data-ask-line>${line}</div>${button}`;
 }
 
-/** Phones only: the app's own picker for videos. A browser takes them with the photos. */
-function videoButton(album: FolderSummary) {
-  if (!inNativeShell() || !currentAddVideo()) return null;
-  return html`<button class="ui-btn-ghost min-h-11 shrink-0" @click=${() => void addVideos(album.id)}>
-    ${t("video_add.add_videos")}
-  </button>`;
-}
-
 /** The album's add row: the picker and the camera, then Copy/Send while the Admin is alone.
  * Or, when this device can't add here, why not. */
 export function albumAddRow(page: PhotosPage, album: FolderSummary) {
@@ -799,7 +792,7 @@ function albumAddBody(page: PhotosPage, album: FolderSummary) {
     <div class="flex min-w-0 max-w-full gap-2">
       ${cameraButton(page, album)} ${addButton(page, album)}
     </div>
-    ${videoButton(album)}
+    ${addVideosButton({ press: () => void addVideos(album.id) })}
   </div>`;
   const progress = html`${addProgress(page.batch, album)}${videoAddRows([album.id])}`;
   const solo = soloInviteStatus(page, album);
@@ -1006,6 +999,7 @@ export function photosAddRow(page: PhotosPage) {
   const album = addRowBatchAlbum(page.folders, page.batch);
   return html`<div class="mt-3">
     ${pickedPhotosInput(pickedPhotos.picked)}
+    <div class="flex flex-wrap items-center gap-2">
     <wa-button
       variant="brand"
       class="min-w-0 max-w-full"
@@ -1019,8 +1013,13 @@ export function photosAddRow(page: PhotosPage) {
           : t("gallery.add_photos")
       }
     </wa-button>
+      ${addVideosButton({
+        busy: page.busy || !page.settled,
+        press: () => void pickVideosAhead(pickedPhotos.picked),
+      })}
+    </div>
     ${album ? addProgress(page.batch, album) : null}
-    ${videoAddRows(addableAlbums(page.folders).map((folder) => folder.id))}
+    ${videoAddRows([NO_ALBUM_YET, ...addableAlbums(page.folders).map((folder) => folder.id)])}
   </div>`;
 }
 

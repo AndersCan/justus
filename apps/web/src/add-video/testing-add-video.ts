@@ -66,7 +66,10 @@ export function fakeAddVideo(options: FakeOptions = {}) {
   let picks: PickedVideoItem[] = [];
 
   const host: VideoHost = {
-    pick: () => Promise.resolve({ items: picks }),
+    pick: (request) =>
+      Promise.resolve({
+        items: request.files?.map(({ name }) => phoneClip(name, { name })) ?? picks,
+      }),
     encoder: {
       shrinkVideo: (args) =>
         new Promise((answer) => {
@@ -123,6 +126,10 @@ export function fakeAddVideo(options: FakeOptions = {}) {
     rows: () => videoRowsOf(addVideo.actor.snapshot()),
     /** `name state reason` of each row. */
     lines: () => videoRowsOf(addVideo.actor.snapshot()).map(lineOf),
+    /** What the phone's own picker answers from now on. */
+    offer(items: PickedVideoItem[]) {
+      picks = items;
+    },
     async pick(folderId: string, items: PickedVideoItem[]) {
       picks = items;
       const outcome = await addVideo.pick({ folderId, limit: 50 });

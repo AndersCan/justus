@@ -27,6 +27,9 @@ function start(port: Partial<AddVideoPort> = {}) {
     cancel: (id) => actor.send({ type: "CANCEL_PRESSED", payload: { id } }),
     retry: (id) => actor.send({ type: "RETRY_PRESSED", payload: { id } }),
     chooseQuality: (choice) => actor.send({ type: "QUALITY_PICKED", payload: choice }),
+    readAhead: () => Promise.resolve("nothingPicked"),
+    place: () => {},
+    drop: () => {},
     dismissEnded: () => actor.send({ type: "DISMISS_PRESSED" }),
   };
   useAddVideo(addVideo);

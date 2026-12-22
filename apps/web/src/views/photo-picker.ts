@@ -3,6 +3,7 @@ import { createRef, ref } from "lit-html/directives/ref.js";
 import { gateway } from "../gateway";
 import { foldersActor } from "../machines/folders-machine";
 import { gallery, galleryActor, type AddSource } from "../machines/gallery-machine";
+import type { HeldVideos } from "../machines/picked-photos-machine";
 import { syncActor } from "../machines/sync-machine";
 import { currentAddVideo } from "../add-video/current-add-video";
 import { imageFiles, planAdd, videoFiles } from "../utils/add-photos";
@@ -65,12 +66,41 @@ export function addableVideos(files: Parameters<typeof videoFiles>[0]): File[] {
   return currentAddVideo() ? videoFiles(files) : [];
 }
 
-/** Adds these videos to the album. Without files the phone opens its own picker. */
-export async function addVideos(folderId: string, files?: File[]): Promise<void> {
+/** Adds these videos to the album, and answers whether there were any. Without files the phone opens its own picker. */
+export async function addVideos(folderId: string, files?: File[]): Promise<boolean> {
   const limit = files?.length ?? VIDEO_PICK_LIMIT;
   const outcome = await currentAddVideo()?.pick({ folderId, limit, files });
   if (outcome === "pickFailed") {
     toast(copy("video_add.could_not_open"));
+  }
+  return outcome === "picked";
+}
+
+type PickedListener = (photos: AddSource[], options?: { videos: HeldVideos }) => void;
+
+/** A phone's videos picked on Photos before an album is chosen; `onPicked` gets them once they are read. */
+export async function pickVideosAhead(onPicked: PickedListener): Promise<void> {
+  const videos = await currentAddVideo()?.readAhead({ limit: VIDEO_PICK_LIMIT });
+  if (videos === "pickFailed") {
+    toast(copy("video_add.could_not_open"));
+  } else if (videos && videos !== "nothingPicked") {
+    onPicked([], { videos });
+  }
+}
+
+/** Puts the videos held for the album sheet into the album. */
+export function placeVideos(folderId: string, videos: HeldVideos): void {
+  if ("files" in videos) {
+    void addVideos(folderId, videos.files);
+  } else {
+    currentAddVideo()?.place({ folderId, items: videos.items });
+  }
+}
+
+/** The album sheet was closed without an album. A browser's files need no cleaning up. */
+export function dropVideos(videos: HeldVideos | undefined): void {
+  if (videos && "items" in videos) {
+    currentAddVideo()?.drop(videos);
   }
 }
 
@@ -136,12 +166,16 @@ export async function startAdd(
   fileInputRef.value?.click();
 }
 
+function acceptedFiles(): string {
+  return currentAddVideo() ? "image/*,video/*" : "image/*";
+}
+
 /** The hidden file input the page renders; `onAdding` runs once a batch started. */
 export function pickerInput(albumId: string, onAdding?: () => void) {
   return html`<input
     ${ref(fileInputRef)}
     type="file"
-    accept=${currentAddVideo() ? "image/*,video/*" : "image/*"}
+    accept=${acceptedFiles()}
     multiple
     class="hidden"
     @change=${(e: Event) => {
@@ -164,22 +198,25 @@ export async function pickPhotos(onPicked: (photos: AddSource[]) => void): Promi
 }
 
 /** The hidden file input behind `pickPhotos` in a browser. */
-export function pickedPhotosInput(onPicked: (photos: AddSource[]) => void) {
+export function pickedPhotosInput(onPicked: PickedListener) {
   return html`<input
     ${ref(pickedInputRef)}
     type="file"
-    accept="image/*"
+    accept=${acceptedFiles()}
     multiple
     class="hidden"
     @change=${(e: Event) => {
       const input = e.target as HTMLInputElement;
-      const files = imageFiles(input.files);
+      const images = imageFiles(input.files);
+      const videos = addableVideos(input.files);
       input.value = "";
-      if (files.length === 0) {
+      if (images.length + videos.length === 0) {
         toast(copy("gallery.only_photos_can_be_added"));
         return;
       }
-      onPicked(files.map((file): AddSource => ({ kind: "file", file })));
+      const photos = images.map((file): AddSource => ({ kind: "file", file }));
+      if (videos.length === 0) onPicked(photos);
+      else onPicked(photos, { videos: { files: videos } });
     }}
   />`;
 }

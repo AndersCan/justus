@@ -73,7 +73,7 @@ export function createPhoneHost(options: PhoneHostOptions): VideoHost {
         return () => options.page.removeEventListener(PHONE_PROGRESS_EVENT, onEvent);
       },
     },
-    // The page cannot read a phone's file, so a video that already fits is encoded again.
+    // The page cannot read a phone's file, so what the phone reported at the pick decides whether to copy it.
     openSource: () => undefined,
     readPoster: () => Promise.resolve(undefined),
     save: (request) => saveFromDisk(options, request),

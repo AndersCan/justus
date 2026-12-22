@@ -4,6 +4,7 @@ import {
   type EncodeVerdict,
   isVideoEncoderFailure,
   judgeEncode,
+  looksCopyable,
   type PickedVideo,
   type PickedVideoItem,
   type ShrinkVideoArgs,
@@ -23,7 +24,7 @@ import type {
 } from "../machines/video/add-video-machine";
 import { ENCODER_REASONS } from "./failure-reasons";
 import type { KillMarker } from "./kill-marker";
-import type { VideoHost } from "./video-host";
+import type { LandedSave, VideoHost } from "./video-host";
 import { offerSizes, planVideo, toShrinkArgs } from "./video-plan";
 
 /** How long a cleanup waits for a cancelled job to stop before the next video starts anyway. */
@@ -110,7 +111,7 @@ export function createVideoPort(options: VideoPortOptions): VideoPort {
       if (!picked) {
         return Promise.resolve({ reason: "cannotRead" });
       }
-      const work = shrinkPicked(options, { ...request, picked });
+      const work = shrinkPicked(options, { ...request, picked, copy: "allowed" });
       running.set(picked.id, work);
       return work;
     },
@@ -144,18 +145,21 @@ interface PickedQuality {
   quality: VideoQuality;
 }
 
-/** Whether the picked file can be copied without encoding it again. Unknown on a host that keeps the file to itself. */
+/** Whether to copy the picked file without encoding it again. Where the page cannot read the file, the phone's facts decide. */
 async function canCopy(host: VideoHost, options: PickedQuality): Promise<boolean> {
+  const profile = VIDEO_PROFILES[options.quality];
   const source = host.openSource(options.picked.id);
   if (!source) {
-    return false;
+    return looksCopyable(options.picked, { profile });
   }
-  const { action } = await checkRemux(source, { profile: VIDEO_PROFILES[options.quality] });
+  const { action } = await checkRemux(source, { profile });
   return action === "remux";
 }
 
 interface ShrinkPickedOptions extends ShrinkOptions {
   picked: PickedVideo;
+  /** A file is not copied a second time once the backend refused its copy. */
+  copy: "allowed" | "refused";
 }
 
 async function shrinkPicked(
@@ -176,7 +180,7 @@ async function shrinkPicked(
   }
   signal.addEventListener("abort", cancel);
   try {
-    const copied = await copyPicked(host, request);
+    const copied = request.copy === "allowed" ? await copyPicked(host, request) : undefined;
     const result = copied ?? (await encodePicked(host, request));
     return "file" in result ? { file: await withPoster(host, result.file) } : result;
   } finally {
@@ -208,7 +212,7 @@ async function copyPicked(
     const isFinal = signal.aborted || result.error === "interrupted" || result.error === "no-space";
     return isFinal ? toShrinkResult(result) : undefined;
   }
-  return result.bytes <= picked.bytes ? { file: result } : undefined;
+  return result.bytes <= picked.bytes ? { file: { ...result, isCopy: true } } : undefined;
 }
 
 function copyOf(picked: PickedVideo) {
@@ -277,12 +281,30 @@ interface SavePickedOptions extends SaveOptions {
   picked: PickedVideo;
 }
 
+/** On a phone only the backend reads the finished file. When it refuses a copy, the video is encoded once instead. */
+async function saveOrEncode(
+  options: VideoPortOptions,
+  request: SavePickedOptions,
+): Promise<LandedSave> {
+  const landed = await options.host.save(request);
+  const isRefusedCopy =
+    request.file.isCopy === true && "reason" in landed && landed.reason === "cannotShrink";
+  if (!isRefusedCopy || request.signal.aborted) {
+    return landed;
+  }
+  const encoded = await shrinkPicked(options, { ...request, copy: "refused", progress: () => {} });
+  if ("file" in encoded) {
+    return options.host.save({ ...request, file: encoded.file });
+  }
+  return "reason" in encoded ? encoded : { reason: "interrupted" };
+}
+
 /** An entry that landed after the save was given up is taken out of the album again. */
 async function savePicked(
   options: VideoPortOptions,
   request: SavePickedOptions,
 ): Promise<SaveResult> {
-  const landed = await options.host.save(request);
+  const landed = await saveOrEncode(options, request);
   if ("reason" in landed) {
     return landed;
   }

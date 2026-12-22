@@ -5816,6 +5816,13 @@
     "who": "People opening an invite link",
     "screen": ""
   },
+  "share_to_album.add_photos_and_videos_to": {
+    "text": "Add {count} photo{count?:s} and {videos} video{videos?:s} to",
+    "status": "draft",
+    "where": "Add photos › choose an album",
+    "who": "Someone who picked videos on All or Added by me",
+    "screen": ""
+  },
   "share_to_album.add_photos_to": {
     "text": "Add {count} photo{count?:s} to",
     "status": "draft",
@@ -5828,6 +5835,13 @@
     "status": "draft",
     "where": "Add shared photos › text",
     "who": "Everyone, right after sharing photos to Justus from another app",
+    "screen": ""
+  },
+  "share_to_album.add_videos_to": {
+    "text": "Add {videos} video{videos?:s} to",
+    "status": "draft",
+    "where": "Add photos › choose an album",
+    "who": "Someone who picked videos on All or Added by me",
     "screen": ""
   },
   "share_to_album.no_album_you_can_add_to": {
@@ -5856,6 +5870,13 @@
     "status": "draft",
     "where": "Add shared photos › text",
     "who": "Everyone, right after sharing photos to Justus from another app",
+    "screen": ""
+  },
+  "share_to_album.start_one_for_your_pick": {
+    "text": "Start one per trip, family or event. What you picked goes into it.",
+    "status": "draft",
+    "where": "Add photos › choose an album",
+    "who": "Someone who picked videos on All or Added by me",
     "screen": ""
   },
   "hand_over_sheet.who_takes_over": {
