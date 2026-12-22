@@ -57,6 +57,7 @@ async function startAdding(): Promise<AddVideo> {
     host,
     marker: createKillMarker(() => localStorage),
     isInAlbum: () => false,
+    canAddTo: () => true,
     removeFromAlbum: (entry) => fetch(`/photos/${entry.id}`, { method: "DELETE" }),
     wait: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
     log: (message) => console.warn(message),
