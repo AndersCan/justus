@@ -290,8 +290,8 @@ describe("drive range streams", () => {
   });
 
   it("a slow but steady holder gets a fetch longer than timeoutMs", async () => {
-    const { own, copy } = await setup(20);
-    await own.put("/slow.bin", randomBytes(2 * MB));
+    const { own, copy } = await setup(40);
+    await own.put("/slow.bin", randomBytes(6 * MB));
     await caughtUp(copy, own);
 
     const t0 = Date.now();
