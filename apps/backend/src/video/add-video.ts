@@ -16,6 +16,7 @@ import type { P2pLog } from "../p2p-log";
 import type { Drive } from "../ports/drive-store.ts";
 import type { PhotoMeta } from "../photos/gallery";
 import type { CancelSwitch } from "./cancel-switch.ts";
+import { hasPrivateMetadata } from "./poster-privacy.ts";
 import type { UnfinishedAdds } from "./unfinished-adds.ts";
 import { VIDEO_EXT, eraseVideo, videoPathsOf } from "./video-paths.ts";
 import { refuse, refuseThrown, type VideoRefusal } from "./video-refusal.ts";
@@ -140,6 +141,9 @@ async function checkAndStore(claim: VideoClaim, deps: AddVideoDeps): Promise<Add
   if (!isPoster(deps.poster)) {
     return refuse("bad-poster");
   }
+  if (hasPrivateMetadata(deps.poster)) {
+    return refuse("bad-poster", { detail: "metadata" });
+  }
   if (deps.file.size > VIDEO_LIMITS.bytes) {
     return refuse("too-big");
   }
@@ -222,7 +226,7 @@ async function store(checked: CheckedVideo, deps: AddVideoDeps): Promise<AddVide
   try {
     deps.unfinished.begin(add);
     // The poster goes first, so a phone that sees the video can show it.
-    await drive.put(paths.poster, deps.poster);
+    await writePoster(drive, { path: paths.poster, bytes: deps.poster });
     refusal = await writeFile({ path: paths.video, metadata }, deps);
   } catch (thrown: unknown) {
     refusal = refuseThrown(thrown);
@@ -236,6 +240,25 @@ async function store(checked: CheckedVideo, deps: AddVideoDeps): Promise<AddVide
     return refusal;
   }
   return { kind: "added", id, ext: VIDEO_EXT, size: deps.file.size, metadata };
+}
+
+interface PosterFile {
+  path: string;
+  bytes: Uint8Array;
+}
+
+/** Streamed although it is small: when the app is killed in it, the drive clears the bytes at the next start. */
+export async function writePoster(
+  drive: Pick<Drive, "writeStream">,
+  poster: PosterFile,
+): Promise<void> {
+  const writer = drive.writeStream(poster.path);
+  try {
+    await writer.write(poster.bytes);
+    await writer.end();
+  } finally {
+    await writer.abort();
+  }
 }
 
 interface TargetFile {

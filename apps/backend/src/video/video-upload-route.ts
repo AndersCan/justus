@@ -38,11 +38,17 @@ export interface VideoUploadDeps {
   >;
   path: Pick<Paths, "join">;
   newId: () => string;
+  /** An upload that sends nothing for this long is ended; a minute when left out. */
+  quietMs?: number;
 }
 
 type Request = Parameters<LoopbackRouteHandler>[0];
 type Response = Parameters<LoopbackRouteHandler>[1];
 type Answer = [CoreError, null] | [null, { id: string; folderId?: string }];
+
+const QUIET_MS = 60_000;
+/** Looks before the time is up, so one late look after the phone slept does not end an upload. */
+const QUIET_LOOKS = 4;
 
 /** Names the folder of one upload inside `uploadsDir`. */
 const FOLDER_PREFIX = "video-";
@@ -161,8 +167,12 @@ async function receiveAndAdd(deps: VideoUploadDeps, upload: Upload): Promise<Ans
   deps.fs.mkdirSync(folder, { recursive: true });
   try {
     const { cancelSwitch } = upload;
-    const body = { fs: deps.fs, poster, path, posterBytes, cancelSwitch };
+    const quietMs = deps.quietMs ?? QUIET_MS;
+    const body = { fs: deps.fs, poster, path, posterBytes, cancelSwitch, quietMs };
     const received = await receiveBody(upload.req, body);
+    if (received === "quiet") {
+      return [toCoreError(refuse("failed", { detail: "the upload stopped" })), null];
+    }
     if (received !== "received") {
       return [toCoreError(refuse(received)), null];
     }
@@ -178,20 +188,45 @@ interface BodyFiles {
   path: string;
   posterBytes: number;
   cancelSwitch: CancelSwitch;
+  quietMs: number;
 }
 
-type Received = "received" | "too-big" | "cancelled";
+type Received = "received" | "too-big" | "cancelled" | "quiet";
+
+/** Resolves once `heard` was not called for `quietMs`. */
+function watchQuiet(quietMs: number) {
+  let looks = 0;
+  let announce = () => {};
+  const whenQuiet = new Promise<void>((resolve) => {
+    announce = resolve;
+  });
+  const timer = setInterval(() => {
+    looks += 1;
+    if (looks > QUIET_LOOKS) {
+      announce();
+    }
+  }, quietMs / QUIET_LOOKS);
+  return {
+    whenQuiet,
+    heard() {
+      looks = 0;
+    },
+    stop: () => clearInterval(timer),
+  };
+}
 
 /** Writes the body to its two files as it arrives. Rejects when the caller hangs up. */
 async function receiveBody(req: Request, files: BodyFiles): Promise<Received> {
   const { fs, posterBytes, cancelSwitch } = files;
   const poster = fs.openSync(files.poster, "w");
   const video = fs.openSync(files.path, "w");
+  const quiet = watchQuiet(files.quietMs);
   async function writeBody(): Promise<Received> {
     let received = 0;
     let isTooBig = false;
     // An early `break` would close the connection before the answer is sent.
     for await (const chunk of req as AsyncIterable<Uint8Array>) {
+      quiet.heard();
       const posterPart = chunk.subarray(0, Math.max(0, posterBytes - received));
       const videoPart = chunk.subarray(posterPart.byteLength);
       received += chunk.byteLength;
@@ -207,9 +242,15 @@ async function receiveBody(req: Request, files: BodyFiles): Promise<Received> {
   }
   // A cancel by name does not wait for the caller, who may have stopped sending.
   const cancelled = cancelSwitch.whenCancelled.then(() => "cancelled" as const);
+  const stopped = quiet.whenQuiet.then(() => {
+    // What still comes in is dropped.
+    cancelSwitch.cancel();
+    return "quiet" as const;
+  });
   try {
-    return await Promise.race([writeBody(), cancelled]);
+    return await Promise.race([writeBody(), cancelled, stopped]);
   } finally {
+    quiet.stop();
     fs.closeSync(poster);
     fs.closeSync(video);
   }

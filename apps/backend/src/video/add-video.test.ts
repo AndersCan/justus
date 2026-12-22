@@ -48,12 +48,22 @@ function altered(drive: Drive, calls: Partial<Drive>): Drive {
   return Object.assign(Object.create(drive), calls);
 }
 
-/** The drive, with the calls of its next streamed write replaced. */
-function withWriter(drive: Drive, change: (writer: DriveWriter) => Partial<DriveWriter>): Drive {
+interface WriterOptions {
+  /** Ending of the one file whose writes change. */
+  of?: string;
+}
+
+/** The drive, with the calls that write the video, or the file named in `options`, replaced. */
+function withWriter(
+  drive: Drive,
+  change: (writer: DriveWriter) => Partial<DriveWriter>,
+  options: WriterOptions = {},
+): Drive {
+  const { of = ".mp4" } = options;
   return altered(drive, {
-    writeStream: (...file) => {
-      const writer = drive.writeStream(...file);
-      return { ...writer, ...change(writer) };
+    writeStream: (path, file) => {
+      const writer = drive.writeStream(path, file);
+      return path.endsWith(of) ? { ...writer, ...change(writer) } : writer;
     },
   });
 }
@@ -136,6 +146,18 @@ describe("addVideo", () => {
     expect(await pathsIn(drive)).toEqual([]);
   });
 
+  it("refuses a poster that carries more than the picture, and writes nothing", async () => {
+    const { deps, drive } = await setUp();
+    const xmp = Buffer.from("http://ns.adobe.com/xap/1.0/\0<x/>");
+    deps.poster = Buffer.concat([
+      Buffer.from("ffd8ffe1", "hex"),
+      Buffer.from([0, xmp.length + 2]),
+      xmp,
+    ]);
+    expect(await addVideo(CLAIM, deps)).toEqual(refuse("bad-poster", { detail: "metadata" }));
+    expect(await pathsIn(drive)).toEqual([]);
+  });
+
   it("removes the poster when the disk fills up, and says so", async () => {
     const { deps, drive, underWay } = await setUp();
     const full = Object.assign(new Error("ENOSPC: /private/name.mp4"), { code: "ENOSPC" });
@@ -165,12 +187,16 @@ describe("addVideo", () => {
       },
     };
     deps.target = {
-      drive: altered(drive, {
-        put: async (...args) => {
-          await drive.put(...args);
-          hasMoved = true;
-        },
-      }),
+      drive: withWriter(
+        drive,
+        (writer) => ({
+          end: async () => {
+            await writer.end();
+            hasMoved = true;
+          },
+        }),
+        { of: ".jpg" },
+      ),
       findRefusal: () => (hasMoved ? refuse("album-moved") : undefined),
     };
     expect(await addVideo(CLAIM, deps)).toEqual(refuse("album-moved"));

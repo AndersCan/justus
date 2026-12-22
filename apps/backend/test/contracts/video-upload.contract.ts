@@ -56,8 +56,14 @@ interface Upload extends Omit<PostOptions, "body"> {
   query?: Record<string, string>;
 }
 
-/** Registers the route on an album of its own. `addVideo` may stand in for the store's. */
-async function open(world: VideoUploadWorld, addVideo?: PhotoStore["addVideo"]) {
+interface OpenOptions extends Pick<VideoUploadDeps, "quietMs"> {
+  /** Stands in for the store's. */
+  addVideo?: PhotoStore["addVideo"];
+}
+
+/** Registers the route on an album of its own. */
+async function open(world: VideoUploadWorld, options: OpenOptions = {}) {
+  const { addVideo, quietMs } = options;
   const { fs, path, dir, server, store } = world;
   const [failure] = await store.createFolder("Trip");
   if (failure) throw failure;
@@ -67,6 +73,7 @@ async function open(world: VideoUploadWorld, addVideo?: PhotoStore["addVideo"]) 
     path,
     server,
     uploadsDir: dir,
+    quietMs,
     newId: () => String((count += 1)),
     store: {
       addVideo: addVideo ?? ((request) => store.addVideo(request)),
@@ -211,7 +218,7 @@ export const cases: VideoUploadCase[] = [
       let hangUp = gate();
       let isAfter = false;
       let isAdded = false;
-      const upload = await open(world, async (request) => {
+      const addVideo: PhotoStore["addVideo"] = async (request) => {
         if (isAfter) {
           const added = await store.addVideo(request);
           isAdded = added[0] === null;
@@ -222,7 +229,8 @@ export const cases: VideoUploadCase[] = [
         hangUp.resolve();
         await new Promise((resolve) => setTimeout(resolve, 300));
         return store.addVideo(request);
-      });
+      };
+      const upload = await open(world, { addVideo });
       t.eq((await upload({ hangUp: hangUp.promise })).status, 0, "no answer before");
       t.eq(await settled(world, 0), [0, []], "what is left");
       hangUp = gate();
@@ -269,6 +277,16 @@ export const cases: VideoUploadCase[] = [
       t.eq((await upload({ query: { job: "stalled" } })).status, 200, "the same video again");
       t.eq(await world.store.cancelAddVideo("stalled"), true, "removed after it landed");
       t.eq(await settled(world, 0), [0, []], "what is left after it landed");
+    },
+  },
+  {
+    name: "V7 an upload that stops sending is ended though nobody cancels it",
+    async run(world, t) {
+      const upload = await open(world, { quietMs: 400 });
+      const stopped = await upload({ stopAfter: 9_000 });
+      t.eq([stopped.status, stopped.code], [500, PhotoError.VIDEO_FAILED], "the answer");
+      t.eq(await settled(world, 0), [0, []], "what is left");
+      t.eq((await upload()).status, 200, "the same video again");
     },
   },
 ];

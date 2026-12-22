@@ -37,7 +37,7 @@ async function phoneWithAlbum(overrides: Partial<PhotoStoreDeps> = {}): Promise<
   return phone;
 }
 
-/** Drives whose streamed writes never finish while `stall.isOn`, as when the app is killed in one. */
+/** Drives whose streamed video writes never finish while `stall.isOn`, as when the app is killed in one. */
 function withStalledWrites(drives: DriveStore, stall: { isOn: boolean }): DriveStore {
   const stalled: DriveStore = Object.create(drives);
   stalled.openOwn = async (...args) => {
@@ -45,7 +45,9 @@ function withStalledWrites(drives: DriveStore, stall: { isOn: boolean }): DriveS
     const slow: typeof drive = Object.create(drive);
     slow.writeStream = (...file) => {
       const writer = drive.writeStream(...file);
-      return stall.isOn ? { ...writer, write: () => new Promise(() => {}) } : writer;
+      return stall.isOn && file[0].endsWith(".mp4")
+        ? { ...writer, write: () => new Promise(() => {}) }
+        : writer;
     };
     return slow;
   };
