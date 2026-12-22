@@ -6,7 +6,6 @@
 set -euo pipefail
 
 out="${1:?usage: video-clips.sh <out dir>}"
-fixtures="$(cd "$(dirname "$0")/../../../packages/core/fixtures/video" && pwd)"
 mkdir -p "$out"
 cd "$out"
 
@@ -116,7 +115,10 @@ ff -f lavfi -i "color=c=black:s=640x360:r=30:d=1" \
    -c:v libx264 -pix_fmt yuv420p -preset veryfast -crf 20 -r 30 -g 30 \
    -bf 3 -x264-params b-adapt=0:scenecut=0 "${ENC_A[@]}" reordered.mp4
 
-# A timed metadata track with places in it.
-cp "$fixtures/gps-track.mp4" gps-track.mp4
+# A timed metadata track with places in it, as action cameras write.
+printf 'GPS-MARKER-59.9139' > .places.raw
+ff -i corners-0.mp4 -f data -i .places.raw -map 0 -map 1 -c copy \
+   -tag:d gpmd -strict unofficial -f mov gps-track.mp4
+rm -f .places.raw
 
 ls -l

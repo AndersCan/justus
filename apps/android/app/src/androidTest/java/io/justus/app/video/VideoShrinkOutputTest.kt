@@ -194,7 +194,7 @@ class VideoShrinkOutputTest {
         val asset = bench.stage("gps-track.mp4").source
         assertTrue("source has the track", bench.containsBytes(asset, "gpmd"))
         for ((name, video, _) in encodedAndCopied("gps-track")) {
-            assertFalse("$name has the track", bench.containsBytes(video, "gpmd"))
+            for (text in listOf("gpmd", "GPS-MARKER")) assertFalse("$name has $text", bench.containsBytes(video, text))
             assertEquals("$name tracks", 2, bench.trackMimes(video).size)
         }
     }
