@@ -22,7 +22,10 @@ final class FrameCapTests: XCTestCase {
   }
 
   func testJitterAroundTheRateKeepsEveryFrame() {
-    let times = (0..<300).map { Double($0) / 30 + ($0 % 2 == 0 ? 0.003 : -0.003) }
+    let times = (0..<300).map { (index: Int) -> Double in
+      let drift: Double = index % 2 == 0 ? 0.003 : -0.003
+      return Double(index) / 30 + drift
+    }
     XCTAssertEqual(kept(maxFps: 30, times).count, 300)
   }
 
