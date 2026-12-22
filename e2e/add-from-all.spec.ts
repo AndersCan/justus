@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, type Locator, test } from "@playwright/test";
 import { pngOf, runColour } from "./add-photos.js";
 import { words } from "./p2p/steps.js";
 
@@ -50,14 +50,23 @@ test("Ada adds 5 photos from All into a chosen album, in picked order", async ({
   await expect(toast).toBeVisible({ timeout: 60_000 });
   const views = order.map((name) => words("gallery.view", { name }));
   const tiles = page.locator("[data-photo-tile]");
-  await expect(tiles.nth(4)).toBeAttached();
-  expect(await tiles.evaluateAll((els) => els.slice(0, 5).map((e) => e.ariaLabel))).toEqual(views);
+  // The first five tiles' labels, read at the moment of the call.
+  function firstFiveLabels(list: Locator) {
+    return list.evaluateAll((els) => {
+      const first = els.slice(0, 5);
+      return first.map((e) => e.ariaLabel);
+    });
+  }
+  await expect(async () => {
+    expect(await firstFiveLabels(tiles)).toEqual(views);
+  }).toPass({ timeout: 20_000 });
 
   await toast.getByRole("button", { name: words("add_photos.open_album", { album }) }).click();
   await expect(page).toHaveURL((u) => u.pathname === albumUrl);
   await expect(page.getByRole("heading", { name: album })).toBeVisible({ timeout: 20_000 });
-  await expect(tiles.nth(4)).toBeAttached({ timeout: 20_000 });
-  expect(await tiles.evaluateAll((els) => els.slice(0, 5).map((e) => e.ariaLabel))).toEqual(views);
+  await expect(async () => {
+    expect(await firstFiveLabels(tiles)).toEqual(views);
+  }).toPass({ timeout: 20_000 });
 
   // Archive it: albums.spec, next in order, counts one album and the seed photos on All.
   await page.getByRole("link", { name: words("gallery.invite_members") }).click();
