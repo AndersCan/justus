@@ -237,7 +237,7 @@ enum VideoClips {
   private static func meta(_ key: AVMetadataKey, _ value: String) -> AVMetadataItem {
     let item = AVMutableMetadataItem()
     item.keySpace = .quickTimeMetadata
-    item.key = key as NSString
+    item.key = key.rawValue as NSString
     item.value = value as NSString
     return item
   }
