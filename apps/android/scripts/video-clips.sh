@@ -104,7 +104,7 @@ ff -f lavfi -i "color=c=red:s=640x360:r=30:d=0.0666" \
    -filter_complex "[0:v][1:v]concat=n=2:v=1:a=0[v]" -map "[v]" \
    -c:v libx264 -pix_fmt yuv420p -preset veryfast -crf 28 -r 30 -bf 0 \
    -g 1000 -keyint_min 1000 -sc_threshold 0 .short-src.mp4
-ff -ss 0.0667 -i .short-src.mp4 -c copy short-trim.mp4
+ff -ss 0.066666 -i .short-src.mp4 -c copy short-trim.mp4
 rm -f .short-src.mp4
 
 # Reordered frames. Black and silent, then white with a tone from exactly 1 s.
