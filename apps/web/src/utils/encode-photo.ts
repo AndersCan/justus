@@ -1,6 +1,7 @@
 import { DISPLAY_EDGE, RENDITION_EXT, THUMB_EDGE, fitWithin, readTakenAt } from "@justus/core";
 
 import { copy } from "../copy/copy";
+import { THUMB_QUALITY } from "./thumb-quality";
 /**
  * Makes the copies an album shares from a photo picked in the browser (drag
  * and drop, paste, the desktop app). The native hosts do the same natively;
@@ -8,7 +9,6 @@ import { copy } from "../copy/copy";
  */
 
 const DISPLAY_QUALITY = 0.85;
-const THUMB_QUALITY = 0.78;
 
 /** `IMG_1234.HEIC` → `IMG_1234.jpg`. */
 export function renamed(name: string, ext: string): string {

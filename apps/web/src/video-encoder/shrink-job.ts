@@ -1,0 +1,28 @@
+import type { PickedVideo, ShrinkVideoArgs } from "@justus/core";
+
+export interface JobWriter {
+  write(data: Uint8Array, position: number): void;
+  close(): void;
+}
+
+export interface ShrinkJob {
+  file: Blob;
+  item: PickedVideo;
+  args: ShrinkVideoArgs;
+  writer: JobWriter;
+  /** The finished file, still on disk. */
+  readOutput(): Promise<Blob>;
+  signal: AbortSignal;
+  /** From 0 to 1. */
+  onProgress(fraction: number): void;
+}
+
+export interface ShrinkDevice {
+  createCanvas(width: number, height: number): OffscreenCanvas;
+  canEncodeAudio(): Promise<boolean>;
+}
+
+export interface FinishedJob {
+  encoder: string;
+  poster: Blob;
+}
