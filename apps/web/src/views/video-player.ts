@@ -1,0 +1,186 @@
+import type { Photo, VideoRecord } from "@justus/core";
+import { watch } from "@mantaq/lit";
+import { html, nothing, type TemplateResult } from "lit-html";
+import { keyed } from "lit-html/directives/keyed.js";
+import { ref } from "lit-html/directives/ref.js";
+import { copy, t } from "../copy/copy";
+import type { VideoPlayerContext } from "../machines/video/player-machine";
+import { formatFullDate } from "../utils/time";
+import { videoLength, videoSize } from "../utils/video-words";
+import type { OpenVideo } from "../video/open-video";
+import { hasControls } from "../video/player-focus";
+
+/** A photo record that carries a video. */
+export type VideoPhoto = Photo & { video: VideoRecord };
+
+export interface VideoPlayerOptions {
+  open: OpenVideo;
+  /** Escape was pressed on the player while nothing is full screen. */
+  onEscape: () => void;
+  isLinuxComputer: boolean;
+}
+
+/** What the player shows over the picture. */
+interface PlayerFace {
+  state: string;
+  context: VideoPlayerContext;
+  options: VideoPlayerOptions;
+}
+
+const PILL = "rounded-full bg-black/70 px-3 py-1 text-center text-sm text-white";
+const COLUMN =
+  "pointer-events-none absolute inset-0 flex flex-col items-center justify-center gap-2 p-4";
+
+const playIcon = html`<svg
+  width="28"
+  height="28"
+  viewBox="0 0 24 24"
+  fill="currentColor"
+  aria-hidden="true"
+>
+  <path d="M7 4v16l13-8z" />
+</svg>`;
+
+const spinner = html`<span
+  class="inline-block h-8 w-8 animate-spin rounded-full border-3 border-solid border-white border-t-transparent motion-reduce:animate-none"
+  data-spinner
+  aria-hidden="true"
+></span>`;
+
+export function isVideoPhoto(photo: Photo): photo is VideoPhoto {
+  return photo.video !== undefined;
+}
+
+/** The open video for the viewer's player slot. The frame is as large as the picture, so a swipe beside it still steps. */
+export function videoPlayer(photo: VideoPhoto, options: VideoPlayerOptions): TemplateResult {
+  const { open } = options;
+  return html`<div
+    class="pointer-events-none grid h-full w-full place-items-center"
+    style="container-type:size"
+  >
+    ${keyed(open, videoFrame(photo, options))}
+  </div>`;
+}
+
+function videoFrame(photo: VideoPhoto, options: VideoPlayerOptions): TemplateResult {
+  const { width, height } = photo.video;
+  const { open, onEscape } = options;
+  function keyPressed(event: KeyboardEvent): void {
+    const isFullScreen = Boolean(document.fullscreenElement);
+    if (event.key === "Escape" && !isFullScreen) {
+      onEscape();
+    }
+  }
+  function draw(player: ReturnType<OpenVideo["actor"]["snapshot"]>): TemplateResult {
+    const face = { state: player.path[0], context: player.context, options };
+    return html`${videoElement(photo, face)}${posterPicture(photo, face)}${overPicture(photo, face)}`;
+  }
+  return html`<div
+    class="pointer-events-auto relative"
+    data-video-frame
+    style="aspect-ratio:${width}/${height};width:100%;width:min(100cqw, calc(100cqh * ${width} / ${height}))"
+    @keydown=${keyPressed}
+  >
+    ${watch(open.actor, draw)}
+  </div>`;
+}
+
+function videoElement(photo: VideoPhoto, face: PlayerFace): TemplateResult {
+  const isUsable = hasControls(face.state);
+  const poster = photo.thumbUrl ?? nothing;
+  const hiddenValue = isUsable ? nothing : "true";
+  const tabIndex = isUsable ? "0" : "-1";
+  const label = copy("lightbox.video_name", {
+    length: videoLength(photo.video.durationMs),
+    adder: photo.member.name,
+    date: formatFullDate(photo.addedAt),
+  });
+  return html`<video
+    class="block h-full w-full"
+    playsinline
+    disablepictureinpicture
+    preload="none"
+    poster=${poster}
+    aria-label=${label}
+    aria-hidden=${hiddenValue}
+    tabindex=${tabIndex}
+    ?controls=${isUsable}
+    ${ref(face.options.open.joinElement)}
+  ></video>`;
+}
+
+/** The element keeps its last frame after the end, so the poster is drawn over it. */
+function posterPicture(photo: VideoPhoto, face: PlayerFace) {
+  if (hasControls(face.state) || photo.thumbUrl === undefined) {
+    return nothing;
+  }
+  return html`<img
+    class="absolute inset-0 h-full w-full object-contain"
+    src=${photo.thumbUrl}
+    alt=""
+    referrerpolicy="no-referrer"
+    draggable="false"
+  />`;
+}
+
+function overPicture(photo: VideoPhoto, face: PlayerFace): TemplateResult {
+  return html`<div class=${COLUMN}>
+    ${playOrSpinner(photo, face)}
+    <div role="status">${messageOf(face)}</div>
+  </div>`;
+}
+
+function playOrSpinner(photo: VideoPhoto, face: PlayerFace) {
+  if (canPressPlay(face)) {
+    return playButton(photo, face.options);
+  }
+  const isWaiting = face.state === "fetchingVideo" || face.state === "holderDropped";
+  return isWaiting ? spinner : nothing;
+}
+
+/** Play is offered at the start, and again after a failed fetch when a phone with the video seems connected. */
+function canPressPlay(face: PlayerFace): boolean {
+  const hasSource = face.context.held || face.context.holderConnected;
+  return face.state === "poster" || (face.state === "holderDropped" && hasSource);
+}
+
+function playButton(photo: VideoPhoto, options: VideoPlayerOptions): TemplateResult {
+  const length = videoLength(photo.video.durationMs);
+  const size = videoSize(photo.size);
+  return html`<button
+      class="pointer-events-auto grid h-16 w-16 place-items-center rounded-full bg-black/70 text-white focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-white"
+      data-play-video
+      aria-label=${copy("lightbox.play_video", { length, size })}
+      @click=${options.open.play}
+    >
+      ${playIcon}
+    </button>
+    <span class="${PILL} tabular-nums" aria-hidden="true">${length} · ${size}</span>`;
+}
+
+/** One live region for every state, so a new message is read out. */
+function messageOf(face: PlayerFace) {
+  if (face.state === "fetchingVideo") {
+    return html`<span class="sr-only">${t("lightbox.video_loading")}</span>`;
+  }
+  if (face.state === "holderDropped") {
+    return html`<p class=${PILL}>${t("lightbox.video_waiting")}</p>`;
+  }
+  if (face.state === "nobodyHasIt") {
+    return html`<p class=${PILL}>${t("lightbox.video_nobody")}</p>`;
+  }
+  if (face.state === "cannotPlay") {
+    return html`<p class=${PILL}>${whyItCannotPlay(face)}</p>`;
+  }
+  return nothing;
+}
+
+function whyItCannotPlay(face: PlayerFace): TemplateResult {
+  if (face.context.reason === "updateApp") {
+    return t("lightbox.video_update");
+  }
+  if (face.options.isLinuxComputer) {
+    return t("lightbox.video_linux");
+  }
+  return t("lightbox.video_cannot_play");
+}

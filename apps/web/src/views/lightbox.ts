@@ -30,6 +30,10 @@ import { friendsActor } from "../machines/friends-machine";
 import { syncActor } from "../machines/sync-machine";
 import { photoViewer } from "#design/components/photo-viewer.ts";
 import { knownAdminName } from "./invite";
+import { isVideoPhoto, videoPlayer } from "./video-player";
+import { openVideos } from "../video/open-video";
+import { closeButton } from "../video/player-focus";
+import { isLinuxComputer, videoBrowser } from "../video/this-browser";
 import { holdersRow, holdersSheet, closeHolders } from "./photo-holders";
 
 import { copy, t } from "../copy/copy";
@@ -67,6 +71,26 @@ galleryActor.on("change", {
   },
 });
 
+const videos = openVideos(videoBrowser(() => document));
+
+// Closing, stepping, deleting and a photo deleted elsewhere all end here: the open video stops with its photo.
+let videoKey: string | undefined;
+lightboxActor.on("change", {
+  fn: (s) => {
+    const photo = s.context.photo;
+    const key = photo && photoKey(photo);
+    if (key !== videoKey) videos.closeVideo();
+    videoKey = key;
+    if (photo) videos.photoRefreshed({ photo, now: Date.now() });
+  },
+});
+presenceClockActor.on("change", {
+  fn: (clock) => {
+    const photo = lightboxActor.snapshot().context.photo;
+    if (photo) videos.photoRefreshed({ photo, now: clock.context.now });
+  },
+});
+
 // A swipe must not also fire the photo's click (browsers synthesize a
 // click after touchend on the touched element).
 let suppressClickUntil = 0;
@@ -92,6 +116,17 @@ function tapPhoto() {
   lightboxActor.send(lightboxEvents.photoTapped.create());
 }
 
+/** Hidden controls cannot take focus, so using the keyboard brings them back. */
+function useKeyboard() {
+  lightboxActor.send(lightboxEvents.keyUsed.create());
+}
+
+function pressEscape() {
+  if (document.querySelector(MENU_OR_DIALOG)) return;
+  if (lightboxActor.snapshot().path[0] === "showingWhoHasThisPhoto") closeHolders();
+  else closeLightbox();
+}
+
 // The web unit suite runs in node (no DOM) and must stay import-safe, so only
 // wire the global key handler where a document exists. The handler no-ops when
 // no photo is open.
@@ -100,13 +135,12 @@ if (typeof document !== "undefined") {
   document.addEventListener("keydown", (e) => {
     if (document.querySelector(MENU_OR_DIALOG)) return;
     if (!lightboxActor.snapshot().context.photo) return;
-    if (lightboxActor.snapshot().path[0] === "showingWhoHasThisPhoto") {
-      if (e.key === "Escape") closeHolders();
-      return;
-    }
-    if (e.key === "Escape") closeLightbox();
-    if (e.key === "ArrowLeft") step(-1);
-    if (e.key === "ArrowRight") step(1);
+    if (e.key === "Escape") return pressEscape();
+    if (lightboxActor.snapshot().path[0] === "showingWhoHasThisPhoto") return;
+    // The arrows step without bringing hidden controls back.
+    if (e.key === "ArrowLeft") return step(-1);
+    if (e.key === "ArrowRight") return step(1);
+    useKeyboard();
   });
 }
 
@@ -347,6 +381,15 @@ function lightboxBody(
     </div>
     ${holdersRow(photo, now)}
   `;
+  const player = isVideoPhoto(photo)
+    ? videoPlayer(photo, {
+        open: videos.openVideoFor({ photo, now }),
+        onEscape: pressEscape,
+        isLinuxComputer: isLinuxComputer(navigator.userAgent),
+      })
+    : undefined;
+  // Nothing covers a video, so its controls never need to hide.
+  const controls = hidden && player === undefined ? "hidden" : "shown";
   return html`
     <div
       class="fixed inset-0 z-30"
@@ -356,18 +399,20 @@ function lightboxBody(
       @pointerdown=${notePress}
       @touchstart=${onTouchStart}
       @touchend=${onTouchEnd}
+      @focusin=${useKeyboard}
     >
       ${photoViewer({
         src: photo.url,
         placeholder: photo.thumbUrl,
         alt: photo.name,
-        controls: hidden ? "hidden" : "shown",
+        controls,
         closeLabel: copy("lightbox.close"),
         onClose: () => closeLightbox(),
         previous: { label: copy("lightbox.previous_photo"), onClick: () => step(-1) },
         next: { label: copy("lightbox.next_photo"), onClick: () => step(1) },
         info,
         onPhotoTap: tapPhoto,
+        player,
       })}
     </div>
   `;
@@ -388,9 +433,7 @@ lightboxActor.on("change", {
     const photo = s.context.photo;
     const key = shownKey;
     if (photo && key === undefined) {
-      queueMicrotask(() =>
-        document.querySelector("[data-part=top]")?.querySelector("button")?.focus(),
-      );
+      queueMicrotask(() => closeButton(document)?.focus());
     }
     if (!photo && key !== undefined) {
       queueMicrotask(() => focusTile(key));

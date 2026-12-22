@@ -100,3 +100,16 @@ export function videoPhoto(facts: VideoFacts = {}): Photo {
     },
   };
 }
+
+export interface FindOptions {
+  selector: string;
+}
+
+/** The first element for this selector; the test fails when there is none. */
+export function find(host: ParentNode, options: FindOptions): HTMLElement {
+  const element = host.querySelector<HTMLElement>(options.selector);
+  if (!element) {
+    throw new Error(`nothing matches ${options.selector}`);
+  }
+  return element;
+}

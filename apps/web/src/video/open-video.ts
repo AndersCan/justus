@@ -2,6 +2,7 @@ import { canPlayRecord, type Photo } from "@justus/core";
 import { photoKey } from "../machines/gallery-machine";
 import { videoPlayerEvents, videoPlayerMachine } from "../machines/video/player-machine";
 import { isHeldHere, isHolderConnected } from "../utils/video-words";
+import { focusAfterPress, keepFocusInViewer } from "./player-focus";
 import { type AttachedVideo, attachVideo, type FetchPart, type VideoPlayer } from "./video-element";
 
 /** The one format videos are shared in: H.264 High 4.1 with AAC sound. */
@@ -42,6 +43,12 @@ interface CurrentVideo extends OpenVideo {
   letGo: () => void;
 }
 
+interface JoinedVideo {
+  attached: AttachedVideo;
+  video: HTMLVideoElement;
+  stopFocus: () => void;
+}
+
 /** Keeps at most one open video, so two never play at once. */
 export function openVideos(browser: VideoBrowser): OpenVideos {
   let current: CurrentVideo | undefined;
@@ -79,23 +86,31 @@ function newVideo(moment: PhotoMoment, options: NewVideoOptions): CurrentVideo {
     codecKnown: photo.video !== undefined && canPlayRecord(photo.video),
     canDecode: browser.canPlayType(SHARED_FORMAT) !== "",
   });
-  let attached: AttachedVideo | undefined;
+  let joined: JoinedVideo | undefined;
   function letGo(): void {
-    attached?.detach();
-    attached = undefined;
+    joined?.stopFocus();
+    joined?.attached.detach();
+    joined = undefined;
   }
   function joinElement(element: Element | undefined): void {
     letGo();
     if (element instanceof HTMLVideoElement) {
-      attached = attachVideo({
+      const { fetchPart } = browser;
+      const attached = attachVideo({ video: element, actor, url: photo.url, fetchPart });
+      joined = {
+        attached,
         video: element,
-        actor,
-        url: photo.url,
-        fetchPart: browser.fetchPart,
-      });
+        stopFocus: keepFocusInViewer({ video: element, actor }),
+      };
     }
   }
-  return { key: photoKey(photo), actor, isHeld, joinElement, letGo, play: () => attached?.play() };
+  function play(): void {
+    if (joined !== undefined) {
+      joined.attached.play();
+      focusAfterPress({ video: joined.video, actor });
+    }
+  }
+  return { key: photoKey(photo), actor, isHeld, joinElement, letGo, play };
 }
 
 /** A connected holder is told each time, so a wait after a failed fetch tries again. */
