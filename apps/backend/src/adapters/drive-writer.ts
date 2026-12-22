@@ -1,26 +1,42 @@
 import type { DriveWriter } from "../ports/drive-store";
+import {
+  claimRun,
+  forgetRuns,
+  leftRuns,
+  type MarkerCore,
+  releaseWriter,
+  type Run,
+} from "./open-writes";
 
 // Hyperdrive cuts a file into blocks of this size; only the last block is shorter.
 const BLOCK_BYTES = 65536;
-// Local-only marker holding where an open write's blob starts. Empty means no marker.
-const MARKER_KEY = "justus/open-write";
 
 type WriteFile = { path: string; metadata?: Record<string, unknown> };
 type Listener = (value?: unknown) => void;
 type WaitOptions = { stream: BlockStream; event: string };
-type Run = { start: number; end: number };
 
 export type BlobId = { blockOffset: number; blockLength: number; byteLength: number };
 
-export type BlobCore = {
-  length: number;
-  has(index: number): Promise<boolean>;
-  clear(start: number, end: number): Promise<unknown>;
-  setUserData(key: string, value: Uint8Array): Promise<unknown>;
-  getUserData(key: string): Promise<Uint8Array | undefined>;
+// The parts of a hypercore a blob write stream uses.
+type AppendCore = {
+  readonly length: number;
+  readonly byteLength: number;
+  ready(): Promise<unknown>;
+  /** Resolves with the core's length right after these blocks. */
+  append(blocks: Uint8Array[]): Promise<{ length: number }>;
 };
 
-// The parts of a streamx writable this module uses.
+export type BlobCore = MarkerCore &
+  AppendCore & {
+    has(index: number): Promise<boolean>;
+    clear(start: number, end: number): Promise<unknown>;
+  };
+
+/**
+ * The parts of a streamx writable this module uses. It holds the drive's blob lock from its first
+ * write until it is destroyed, and it destroys itself after "finish" and after an error: the lock is
+ * already free when the entry is written, so nothing here may count on it after that.
+ */
 export type BlockStream = {
   id: BlobId;
   write(block: Uint8Array): boolean;
@@ -33,7 +49,7 @@ export type BlockStream = {
 export type DriveHandle = {
   getBlobs(): Promise<{
     core: BlobCore;
-    createWriteStream(options: { autoDestroy: boolean }): BlockStream;
+    createWriteStream(options: { core: AppendCore }): BlockStream;
   }>;
   put(
     path: string,
@@ -48,18 +64,22 @@ export type DriveHandle = {
 };
 
 type Session = { core: BlobCore; stream: BlockStream };
+type ForgetWriterOptions = { core: BlobCore; left?: Run };
+type RunsOptions = { runs: Run[] };
+type NamedOptions = { named: Run[] };
 
 export function openDriveWriter(raw: DriveHandle, file: WriteFile): DriveWriter {
+  // Names this writer among the open writes of its drive.
+  const writer = {};
   // Ops run one after another so a write never overlaps the end or the abort.
   let chain: Promise<unknown> = Promise.resolve();
   let pending = Buffer.alloc(0);
   let session: Session | undefined;
-  let start = -1;
-  let markerSet = false;
+  // Exactly the blocks this writer appended.
+  let own: Run | undefined;
   let released = false;
   let ended = false;
   let failed = false;
-  let streamFailed = false;
   let failure: unknown;
   // Set at call time, so writes issued after end or abort are rejected at once.
   let closing = false;
@@ -74,12 +94,34 @@ export function openDriveWriter(raw: DriveHandle, file: WriteFile): DriveWriter 
     if (failed) throw failure;
   }
 
+  /**
+   * The stream appends through this, so `own` comes from the appends themselves and another
+   * write's blocks can never be taken for this one's.
+   */
+  function recordAppends(core: BlobCore): AppendCore {
+    return {
+      get length() {
+        return core.length;
+      },
+      get byteLength() {
+        return core.byteLength;
+      },
+      ready: () => core.ready(),
+      async append(blocks) {
+        const from = own?.start ?? core.length;
+        await claimRun(core, { writer, run: { start: from, end: core.length + blocks.length } });
+        const appended = await core.append(blocks);
+        own = { start: own?.start ?? appended.length - blocks.length, end: appended.length };
+        return appended;
+      },
+    };
+  }
+
   async function openSession(): Promise<Session> {
     const blobs = await raw.getBlobs();
-    const stream = blobs.createWriteStream({ autoDestroy: false });
+    const stream = blobs.createWriteStream({ core: recordAppends(blobs.core) });
     // A listener keeps a stream error from going unhandled; the first one is kept.
     stream.on("error", (error?: unknown) => {
-      streamFailed = true;
       if (!failed) {
         failed = true;
         failure = error;
@@ -88,43 +130,38 @@ export function openDriveWriter(raw: DriveHandle, file: WriteFile): DriveWriter 
     return { core: blobs.core, stream };
   }
 
-  // The default buffer is smaller than one block, so every write waits for "drain": no append is
-  // under way between two calls, and an abort never races one.
+  /**
+   * The default buffer is smaller than one block, so every full block waits for "drain": no append
+   * is under way between two calls.
+   */
   async function sendBlock(block: Uint8Array): Promise<void> {
     throwIfFailed();
-    if (session === undefined) {
-      const opening = await openSession();
-      session = opening;
-      // The blob start is known only once "open" fires, and the marker must be saved before the first append.
-      const opened = waitFor({ stream: opening.stream, event: "open" });
-      if (!opening.stream.write(block)) await waitFor({ stream: opening.stream, event: "drain" });
-      await opened;
-      start = opening.stream.id.blockOffset;
-      // A marker still there is from a write that failed: its blocks are swept at the next open.
-      if ((await readMarker(opening.core)) !== undefined) return;
-      await setMarker({ core: opening.core, offset: start });
-      markerSet = true;
-      return;
-    }
-    if (!session.stream.write(block)) await waitFor({ stream: session.stream, event: "drain" });
+    session ??= await openSession();
+    const { stream } = session;
+    if (!stream.write(block)) await waitFor({ stream, event: "drain" });
   }
 
-  // Drops what this writer wrote if asked, removes the marker, and frees the lock.
-  async function release(dropBlocks: boolean): Promise<void> {
+  // Frees the lock first, whatever happens next, then clears what this writer wrote.
+  async function drop(): Promise<void> {
     if (session === undefined || released) return;
     released = true;
-    // A failed stream has let go of the lock, so blocks past `start` can be another write's.
-    // The marker stays: the next open of the drive clears what no entry names.
-    if (streamFailed) return;
     const { core, stream } = session;
-    // Clear while the stream still holds the blob lock, then destroy it.
-    const hasBlocks = start >= 0 && core.length > start;
-    if (dropBlocks && hasBlocks) await core.clear(start, core.length);
-    if (markerSet) {
-      await removeMarker(core);
-      markerSet = false;
-    }
     stream.destroy();
+    let left = own;
+    try {
+      if (own) await clearUnnamed(raw, { runs: [own] });
+      left = undefined;
+    } finally {
+      await forgetWriter({ core, left });
+    }
+  }
+
+  /**
+   * A marker that cannot be updated does no harm: the next open of the drive clears only blocks no
+   * entry names.
+   */
+  async function forgetWriter(options: ForgetWriterOptions): Promise<void> {
+    await releaseWriter(options.core, { writer, left: options.left }).catch(() => undefined);
   }
 
   async function fail(error: unknown): Promise<never> {
@@ -133,7 +170,7 @@ export function openDriveWriter(raw: DriveHandle, file: WriteFile): DriveWriter 
       failure = error;
     }
     // The first error is the one reported, so a cleanup error is dropped.
-    await release(true).catch(() => undefined);
+    await drop().catch(() => undefined);
     throw failure;
   }
 
@@ -161,12 +198,13 @@ export function openDriveWriter(raw: DriveHandle, file: WriteFile): DriveWriter 
       await raw.put(file.path, Buffer.alloc(0), { metadata: file.metadata });
       return;
     }
-    const { stream } = session;
+    const { core, stream } = session;
     const finished = waitFor({ stream, event: "finish" });
     stream.end();
     await finished;
     await raw.putEntry(file.path, { blob: stream.id, metadata: file.metadata });
-    await release(false);
+    released = true;
+    await forgetWriter({ core });
   }
 
   return {
@@ -191,28 +229,36 @@ export function openDriveWriter(raw: DriveHandle, file: WriteFile): DriveWriter 
       closing = true;
       return run(async () => {
         if (ended) return;
-        await release(true);
+        await drop();
       });
     },
   };
 }
 
-// Clears blocks left behind by a writer that never ended, e.g. after a crash.
+/** Clears blocks left behind by writers that never ended, e.g. after a crash. Resolves with how many. */
 export async function sweepOpenWrite(raw: DriveHandle): Promise<number> {
   const { core } = await raw.getBlobs();
-  const from = await readMarker(core);
-  if (from === undefined) return 0;
-
-  const live = await liveRanges(raw);
-  const orphans: number[] = [];
-  for (let index = from; index < core.length; index++) {
-    if (!isLive(live, { index })) orphans.push(index);
-  }
-  const present = await Promise.all(orphans.map((index) => core.has(index)));
-  const cleared = present.filter(Boolean).length;
-  await Promise.all(groupRuns(orphans).map((run) => core.clear(run.start, run.end)));
-  await removeMarker(core);
+  const left = await leftRuns(core);
+  if (left.length === 0) return 0;
+  const cleared = await clearUnnamed(raw, { runs: left });
+  await forgetRuns(core, { runs: left });
   return cleared;
+}
+
+// Clears the blocks of `runs` that no entry names. Resolves with how many were here.
+async function clearUnnamed(raw: DriveHandle, options: RunsOptions): Promise<number> {
+  const { core } = await raw.getBlobs();
+  const named = await namedRuns(raw);
+  const unnamed = options.runs.flatMap((run) => withoutNamed(run, { named }));
+  const cleared = await Promise.all(unnamed.map((run) => clearRun(core, run)));
+  return cleared.reduce((sum, blocks) => sum + blocks, 0);
+}
+
+async function clearRun(core: BlobCore, run: Run): Promise<number> {
+  const indexes = Array.from({ length: run.end - run.start }, (_, at) => run.start + at);
+  const here = await Promise.all(indexes.map((index) => core.has(index)));
+  await core.clear(run.start, run.end);
+  return here.filter(Boolean).length;
 }
 
 function waitFor(options: WaitOptions): Promise<void> {
@@ -233,46 +279,24 @@ function waitFor(options: WaitOptions): Promise<void> {
   });
 }
 
-type IsLiveOptions = { index: number };
-
-function isLive(live: Array<[number, number]>, options: IsLiveOptions): boolean {
-  return live.some(([first, after]) => options.index >= first && options.index < after);
-}
-
-function groupRuns(indexes: number[]): Run[] {
-  const runs: Run[] = [];
-  for (const index of indexes) {
-    const last = runs.at(-1);
-    if (last && last.end === index) {
-      last.end = index + 1;
-    } else {
-      runs.push({ start: index, end: index + 1 });
-    }
+/** The parts of `run` outside `options.named`, which is sorted by start. */
+function withoutNamed(run: Run, options: NamedOptions): Run[] {
+  const parts: Run[] = [];
+  let at = run.start;
+  for (const { start, end } of options.named) {
+    if (start >= run.end) break;
+    if (start > at) parts.push({ start: at, end: start });
+    at = Math.max(at, end);
   }
-  return runs;
+  if (at < run.end) parts.push({ start: at, end: run.end });
+  return parts;
 }
 
-async function liveRanges(raw: DriveHandle): Promise<Array<[number, number]>> {
-  const ranges: Array<[number, number]> = [];
+async function namedRuns(raw: DriveHandle): Promise<Run[]> {
+  const runs: Run[] = [];
   for await (const entry of raw.list("/")) {
     const blob = entry.value.blob;
-    if (blob) ranges.push([blob.blockOffset, blob.blockOffset + blob.blockLength]);
+    if (blob) runs.push({ start: blob.blockOffset, end: blob.blockOffset + blob.blockLength });
   }
-  return ranges;
-}
-
-type SetMarkerOptions = { core: BlobCore; offset: number };
-
-async function setMarker(options: SetMarkerOptions): Promise<void> {
-  await options.core.setUserData(MARKER_KEY, Buffer.from(String(options.offset)));
-}
-
-async function removeMarker(core: BlobCore): Promise<void> {
-  await core.setUserData(MARKER_KEY, Buffer.alloc(0));
-}
-
-async function readMarker(core: BlobCore): Promise<number | undefined> {
-  const value = await core.getUserData(MARKER_KEY);
-  if (!value || value.length === 0) return undefined;
-  return Number(Buffer.from(value).toString());
+  return runs.sort((a, b) => a.start - b.start);
 }

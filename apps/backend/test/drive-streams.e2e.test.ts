@@ -164,7 +164,7 @@ describe("drive writer streams", () => {
     expect(await sweepOpenWrite(own2)).toBe(0);
   });
 
-  it("a failing append rejects the write, spares a waiting put, and the leftovers are swept", async () => {
+  it("a failing append rejects the write, spares a waiting put, and leaves nothing to sweep", async () => {
     const d = tmp();
     const store: any = new Corestore(d);
     const drive: any = new Hyperdrive(store.session());
@@ -193,7 +193,8 @@ describe("drive writer streams", () => {
     const again: any = new Corestore(d);
     const back: any = new Hyperdrive(again.session());
     await back.ready();
-    expect(await sweepOpenWrite(back)).toBeGreaterThan(0);
+    expect(await sweepOpenWrite(back)).toBe(0);
+    expect(await countLocal(back)).toBe((MB + 3 * MB) / BLOCK);
     expect((await back.get("/waiting", { timeout: 500 })).equals(bytes)).toBe(true);
     await again.close();
   });
