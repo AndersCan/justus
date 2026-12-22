@@ -78,6 +78,13 @@ rm -f gps.raw
 # H.264 Main profile (8-bit), keyframe every 2 s.
 "$FF" $RUN $SV $SA $VB -profile:v main -pix_fmt yuv420p $AB $BE -movflags +faststart $MP4 main-profile.mp4
 
+# H.264 Constrained Baseline, keyframe every 2 s.
+"$FF" $RUN $SV $SA $VB -profile:v baseline -pix_fmt yuv420p $AB $BE -movflags +faststart $MP4 constrained-baseline.mp4
+
+# Uneven frame times as from a phone: 20 fps, 60 fps from 1.0 s to 1.4 s, each up to 3 ms early or late. No sound.
+VFR="select='if(between(t,1,1.4),1,not(mod(n,3)))',setpts='PTS+0.003*sin(N*N)/TB'"
+"$FF" $RUN -f lavfi -i testsrc=size=160x90:rate=60:duration=2.5,settb=1/90000 -vf "$VFR" -fps_mode vfr -enc_time_base 1/90000 -c:v libx264 -level:v 4.1 -g 60 -keyint_min 60 -sc_threshold 0 -crf 40 -preset slow -profile:v high -pix_fmt yuv420p $BE -video_track_timescale 90000 -movflags +faststart $MP4 variable-rate.mp4
+
 # first 60% of moov-last.mp4 by bytes: moov atom is cut off.
 SIZE=$(wc -c < moov-last.mp4)
 head -c $((SIZE * 60 / 100)) moov-last.mp4 > truncated.mp4

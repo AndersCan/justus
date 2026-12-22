@@ -97,6 +97,18 @@ describe("validateVideo on fixtures", () => {
       },
     ],
     [
+      "constrained-baseline.mp4",
+      {
+        codec: "h264",
+        width: 160,
+        height: 90,
+        durationMs: 2500,
+        rotation: 0,
+        audio: "aac",
+        layout: "moov-first",
+      },
+    ],
+    [
       "rotated-90.mp4",
       {
         codec: "h264",

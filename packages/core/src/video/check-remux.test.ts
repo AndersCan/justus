@@ -47,6 +47,7 @@ const REMUX_CASES: [string, RemuxDecision][] = [
   ["quicktime.mov", remuxed(160, 90, 2500, 0, "aac", "moov-last")],
   ["mono.mp4", remuxed(160, 90, 2500, 0, "aac", "moov-first")],
   ["main-profile.mp4", remuxed(160, 90, 2500, 0, "aac", "moov-first")],
+  ["constrained-baseline.mp4", remuxed(160, 90, 2500, 0, "aac", "moov-first")],
 ];
 
 const ENCODE_CASES: [string, string][] = [
