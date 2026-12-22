@@ -76,6 +76,18 @@ jobs:
           xcodebuild test -project apps/ios/justus.xcodeproj -scheme justus -destination "id=$UDID" \
             -derivedDataPath apps/ios/build/dd -resultBundlePath apps/ios/build/tests.xcresult CODE_SIGNING_ALLOWED=NO
 
+      - name: Export test attachments
+        run: |
+          xcrun xcresulttool export attachments --path apps/ios/build/tests.xcresult --output-path apps/ios/build/attachments
+
+      # The shrunk clip the tests attach is the sample the other players are tested with.
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: ios-video-fixture
+          path: apps/ios/build/attachments
+          retention-days: 14
+          if-no-files-found: error
+
       # App Store Connect rejects an upload without a privacy manifest in the app bundle.
       - name: Check the privacy manifest ships in the app
         run: |
