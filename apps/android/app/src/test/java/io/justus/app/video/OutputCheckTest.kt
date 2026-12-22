@@ -89,6 +89,14 @@ class OutputCheckTest {
     }
 
     @Test
+    fun onlyALostEndCountsAsShorter() {
+        assertEquals(false, isShorter(outputMs = 9_967, sourceMs = 10_000))
+        assertEquals(true, isShorter(outputMs = 5_000, sourceMs = 10_000))
+        assertEquals(false, isShorter(outputMs = 98_500, sourceMs = 100_000))
+        assertEquals(false, isShorter(outputMs = 40_000, sourceMs = 10_000))
+    }
+
+    @Test
     fun nonAacAudioInRemuxIsUnsupported() {
         assertEquals(
             VideoError.UNSUPPORTED_SOURCE,

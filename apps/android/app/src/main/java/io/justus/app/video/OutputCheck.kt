@@ -9,7 +9,7 @@ import java.io.File
 import java.io.IOException
 
 /** One track of a finished output file, as MediaExtractor reports it. */
-internal data class OutputTrack(val mime: String)
+internal data class OutputTrack(val mime: String, val durationMs: Long = 0)
 
 /**
  * Checks a finished export against what was asked for and what the source had.
@@ -25,8 +25,13 @@ object OutputCheck {
             audioProcess = export.audioConversionProcess,
             sourceHasAudio = source.audioCodec != null,
             tracks = tracks,
-        ) ?: return
-        throw VideoFailure(error)
+        )
+        if (error != null) throw VideoFailure(error)
+        // The length of a trimmed file may count the hidden part.
+        val outputMs = tracks.maxOf { it.durationMs }
+        if (source.hasTrimEdit != true && isShorter(outputMs, source.durationMs)) {
+            throw VideoFailure(VideoError.UNREADABLE)
+        }
     }
 
     private fun readTracks(output: File): List<OutputTrack> {
@@ -34,7 +39,10 @@ object OutputCheck {
         try {
             extractor.setDataSource(output.path)
             return List(extractor.trackCount) { i ->
-                OutputTrack(extractor.getTrackFormat(i).getString(MediaFormat.KEY_MIME).orEmpty())
+                val format = extractor.getTrackFormat(i)
+                val hasLength = format.containsKey(MediaFormat.KEY_DURATION)
+                val durationUs = if (hasLength) format.getLong(MediaFormat.KEY_DURATION) else 0
+                OutputTrack(format.getString(MediaFormat.KEY_MIME).orEmpty(), durationUs / 1000)
             }
         } catch (e: IOException) {
             throw VideoFailure(VideoError.FAILED, cause = e)
@@ -43,6 +51,12 @@ object OutputCheck {
         }
     }
 }
+
+private const val MIN_SHORTFALL_MS = 500L
+
+/** Whether footage was lost on the way. The same rule as `isShorter` in `@justus/core`. */
+internal fun isShorter(outputMs: Long, sourceMs: Long): Boolean =
+    sourceMs - outputMs > maxOf(MIN_SHORTFALL_MS, sourceMs / 50)
 
 /** Pure decision over the output's tracks. Returns the error to throw, or null when the output is fine. */
 @OptIn(UnstableApi::class)

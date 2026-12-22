@@ -41,6 +41,12 @@ object Mp4Facts {
         }
     }
 
+    /**
+     * True when the file ends inside a box that holds the video. The index in front may
+     * still promise the whole length, and a player then stops early without an error.
+     */
+    fun isCutOff(file: File): Boolean = withReader(file) { it.isCutOff() } ?: false
+
     private fun topLevel(r: Reader, type: String): Box? {
         val top = r.boxes(0, r.length) ?: return null
         return top.firstOrNull { it.type == type }
@@ -151,6 +157,18 @@ object Mp4Facts {
             return out
         }
 
+        fun isCutOff(): Boolean {
+            var at = 0L
+            while (length - at >= MIN_HEADER) {
+                val box = header(at, Long.MAX_VALUE) ?: return false
+                // The end is open: the box runs to the end of the file.
+                if (box.end == Long.MAX_VALUE) return false
+                if (box.end > length) return box.type in FOOTAGE_BOXES
+                at = box.end
+            }
+            return false
+        }
+
         fun children(parent: Box): List<Box>? = boxes(parent.bodyStart, parent.end)
 
         fun child(parent: Box, type: String): Box? = children(parent)?.firstOrNull { it.type == type }
@@ -196,6 +214,7 @@ object Mp4Facts {
         }
     }
 
+    private val FOOTAGE_BOXES = setOf("moov", "mdat", "moof")
     private const val MIN_HEADER = 8L
     private const val LARGE_HEADER = 16L
     private const val ELST_HEADER = 8

@@ -181,7 +181,7 @@ export const cases: VideoUploadCase[] = [
       );
       t.eq(
         await refused({ query: { poster: String(POSTER.length + mp4.length + 1) } }),
-        [422, PhotoError.UNSUPPORTED_FORMAT],
+        [422, PhotoError.VIDEO_DAMAGED],
         "a poster size larger than the body",
       );
       t.eq(

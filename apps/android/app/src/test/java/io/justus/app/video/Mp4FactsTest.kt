@@ -260,6 +260,23 @@ class Mp4FactsTest {
     // moovFirst
 
     @Test
+    fun file_that_ends_inside_its_media_is_cut_off() {
+        val whole = cat(ftyp(), moov(mvhd(1000)), mdat())
+        assertEquals(false, Mp4Facts.isCutOff(write(whole)))
+        assertEquals(true, Mp4Facts.isCutOff(write(whole.copyOf(whole.size - 1))))
+        assertEquals(true, Mp4Facts.isCutOff(write(cat(ftyp(), mdat()).copyOf(60))))
+    }
+
+    @Test
+    fun bytes_after_the_last_box_are_not_a_cut() {
+        val whole = cat(ftyp(), mdat(), moov(mvhd(1000)))
+        assertEquals(false, Mp4Facts.isCutOff(write(cat(whole, ascii("camera trailer")))))
+        assertEquals(false, Mp4Facts.isCutOff(write(cat(whole, box("free", zeros(50)).copyOf(20)))))
+        assertEquals(false, Mp4Facts.isCutOff(write(cat(ftyp(), be32(0), ascii("mdat"), zeros(9)))))
+        assertEquals(false, Mp4Facts.isCutOff(write(ascii("not a video at all"))))
+    }
+
+    @Test
     fun moov_before_mdat_is_first() {
         assertEquals(true, Mp4Facts.moovFirst(write(cat(ftyp(), moov(mvhd(1000)), mdat()))))
     }
