@@ -7126,6 +7126,12 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     return { digest: held.digest, photoIds: fetched };
   }
 
+  /** False once this phone is leaving the album, or has left it. */
+  function staysInAlbum(runtime: FolderRuntime): boolean {
+    const { id, lifecycle } = runtime.record;
+    return runtimes.get(id) === runtime && lifecycle !== "leaving";
+  }
+
   /** New Admin: the Admin's package arrived. Copies the lists onto this phone's own drive and says so. */
   async function onHandover(
     connId: number,
@@ -7148,10 +7154,17 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       log("handover.waiting", { folder: short(rt.record.id), from: short(sender) });
     // Fetched before the album's change lock is taken: it can take minutes, and leaving the album must not wait for it.
     const here = await oneHandoverFetch(rt.record.id, () => fetchForHandover(rt, message));
+    // Leaving does not wait for the fetch or the lock, so it is asked again after every wait: an answer from a phone without the album would leave it with no Admin.
+    function left(): void {
+      log("handover.refused", { from: short(sender), reason: "left" });
+    }
+    if (!staysInAlbum(rt)) return left();
     if (!here) return waiting();
     await oneChangePerAlbum(rt.record.id, async () => {
+      if (!staysInAlbum(rt)) return left();
       if (rt.record.role !== "member") return;
       if (!(await listsReach(rt.folderDrive, message.digest))) return waiting();
+      if (!staysInAlbum(rt)) return left();
       await Promise.all(
         [...here.photoIds].map((id) =>
           noteHeld(rt, id).catch((e) => log("error", { where: "noteHeld", err: errText(e) })),
@@ -7166,6 +7179,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
         },
         hash: hashText,
       });
+      if (!staysInAlbum(rt)) return left();
       if (takeErr) return log("error", { where: "handover.take", err: takeErr.message });
       patchRecord(rt, {
         takingOver: { from: sender, fromName: message.admin.fromName, admin: message.admin },
@@ -7178,6 +7192,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       });
       log("handover.ready", { folder: short(rt.record.id) });
     });
+    if (!staysInAlbum(rt)) return;
     void advanceAdmin(rt).catch(answerErr("advance"));
   }
 
