@@ -281,6 +281,7 @@ test("one interruption restarts the video from checking", async () => {
   last(calls.shrink).pending.resolve({ interrupted: true });
   await tick();
   expect(actor.snapshot().context).toEqual({
+    photosAdding: false,
     waiting: [],
     current: videoRef("a"),
     progress: 0,
@@ -309,56 +310,185 @@ test("one interruption restarts the video from checking", async () => {
   });
 });
 
-test("a second interruption stops the job; retry starts again and cancel is recorded", async () => {
-  const { actor, calls, outputs } = harness();
-  actor.send({ type: "VIDEOS_PICKED", payload: { videos: [videoRef("a")] } });
-  await tick();
-  last(calls.check).pending.resolve(PASS);
-  await tick();
-  last(calls.shrink).pending.resolve({ interrupted: true });
-  await tick();
-  last(calls.check).pending.resolve(PASS);
-  await tick();
-  last(calls.shrink).pending.resolve({ interrupted: true });
-  await tick();
-  expect(actor.state.name).toBe("stopped");
-  actor.send({ type: "RETRY_PRESSED" });
-  await tick();
-  expect({
+/** The queue by video id, for short whole-object checks. */
+function queueOf(actor: Actor) {
+  const { current, waiting, outcomes } = actor.snapshot().context;
+  return {
     state: actor.state.name,
-    interruptions: actor.snapshot().context.interruptions,
-    checks: calls.check.length,
-  }).toEqual({ state: "checking", interruptions: 0, checks: 3 });
-  actor.send({ type: "CANCEL_PRESSED", payload: { id: "a" } });
+    current: current?.id,
+    waiting: waiting.map((v) => v.id),
+    ended: outcomes.map(({ video, reason = "added" }) => `${video.id}: ${reason}`),
+  };
+}
+
+/** Answers the running video's check and shrink with "interrupted", twice. */
+async function interruptTwice(calls: ReturnType<typeof harness>["calls"]) {
+  for (const _ of [1, 2]) {
+    last(calls.check).pending.resolve(PASS);
+    await tick();
+    last(calls.shrink).pending.resolve({ interrupted: true });
+    await tick();
+  }
+}
+
+test("a video interrupted twice ends with that reason and the next one starts", async () => {
+  const { actor, calls, outputs } = harness();
+  const [a, b] = [videoRef("a"), videoRef("b")];
+  actor.send({ type: "VIDEOS_PICKED", payload: { videos: [a, b] } });
   await tick();
+  await interruptTwice(calls);
+  expect(actor.state.name).toBe("cleaningUp");
   last(calls.cleanUp).pending.resolve();
   await tick();
   expect(viewOf(actor, { outputs })).toEqual({
-    state: "nothingToAdd",
-    current: undefined,
+    state: "checking",
+    current: b,
     waiting: [],
-    outcomes: [{ video: videoRef("a"), added: false, reason: "cancelled" }],
-    outputs: [{ type: "VIDEO_NOT_ADDED", payload: { id: "a", reason: "cancelled" } }],
+    outcomes: [{ video: a, added: false, reason: "interrupted" }],
+    outputs: [{ type: "VIDEO_NOT_ADDED", payload: { id: "a", reason: "interrupted" } }],
   });
 });
 
-test("cancelling a stopped video records cancelled", async () => {
-  const { actor, calls, outputs } = harness();
+test("retry puts an interrupted video at the back of the queue with a fresh count", async () => {
+  const { actor, calls } = harness();
+  const [a, b] = [videoRef("a"), videoRef("b")];
+  actor.send({ type: "VIDEOS_PICKED", payload: { videos: [a, b] } });
+  await tick();
+  await interruptTwice(calls);
+  actor.send({ type: "RETRY_PRESSED", payload: { id: "a" } });
+  expect(queueOf(actor)).toEqual({
+    state: "cleaningUp",
+    current: "a",
+    waiting: ["b", "a"],
+    ended: [],
+  });
+  last(calls.cleanUp).pending.resolve();
+  await tick();
+  actor.send({ type: "CANCEL_PRESSED", payload: { id: "b" } });
+  await tick();
+  last(calls.cleanUp).pending.resolve();
+  await tick();
+  expect({ ...queueOf(actor), interruptions: actor.snapshot().context.interruptions }).toEqual({
+    state: "checking",
+    current: "a",
+    waiting: [],
+    ended: ["b: cancelled"],
+    interruptions: 0,
+  });
+});
+
+test("retry with nothing running starts the video at once; any other ended video stays ended", async () => {
+  const { actor, calls } = harness();
   actor.send({ type: "VIDEOS_PICKED", payload: { videos: [videoRef("a")] } });
   await tick();
-  last(calls.check).pending.resolve(PASS);
+  await interruptTwice(calls);
+  last(calls.cleanUp).pending.resolve();
   await tick();
-  last(calls.shrink).pending.resolve({ interrupted: true });
+  actor.send({ type: "MARKER_FOUND", payload: { video: videoRef("old") } });
+  actor.send({ type: "RETRY_PRESSED", payload: { id: "old" } });
+  expect(queueOf(actor)).toEqual({
+    state: "nothingToAdd",
+    current: undefined,
+    waiting: [],
+    ended: ["a: interrupted", "old: closedWhileAdding"],
+  });
+  actor.send({ type: "RETRY_PRESSED", payload: { id: "a" } });
+  expect(queueOf(actor)).toEqual({
+    state: "checking",
+    current: "a",
+    waiting: [],
+    ended: ["old: closedWhileAdding"],
+  });
+});
+
+test("an interrupted video cannot be tried again once its album is lost", async () => {
+  const { actor, calls } = harness();
+  actor.send({ type: "VIDEOS_PICKED", payload: { videos: [videoRef("a")] } });
   await tick();
-  last(calls.check).pending.resolve(PASS);
+  await interruptTwice(calls);
+  last(calls.cleanUp).pending.resolve();
   await tick();
-  last(calls.shrink).pending.resolve({ interrupted: true });
+  actor.send({ type: "ADD_RIGHT_LOST", payload: { folderId: "home" } });
+  actor.send({ type: "RETRY_PRESSED", payload: { id: "a" } });
+  expect(queueOf(actor)).toEqual({
+    state: "nothingToAdd",
+    current: undefined,
+    waiting: [],
+    ended: ["a: addRightLost"],
+  });
+});
+
+test("videos wait while photos are added, can be cancelled, and start in picked order", async () => {
+  const { actor, calls } = harness();
+  const [a, b, c] = [videoRef("a"), videoRef("b"), videoRef("c")];
+  actor.send({ type: "PHOTOS_STARTED" });
+  actor.send({ type: "VIDEOS_PICKED", payload: { videos: [a, b] } });
+  actor.send({ type: "VIDEOS_PICKED", payload: { videos: [c] } });
   await tick();
+  expect({ ...queueOf(actor), checks: calls.check.length }).toEqual({
+    state: "waitingForPhotos",
+    current: undefined,
+    waiting: ["a", "b", "c"],
+    ended: [],
+    checks: 0,
+  });
   actor.send({ type: "CANCEL_PRESSED", payload: { id: "a" } });
+  actor.send({ type: "PHOTOS_ENDED" });
   await tick();
-  expect({ state: actor.state.name, outputs }).toEqual({
-    state: "cleaningUp",
-    outputs: [{ type: "VIDEO_NOT_ADDED", payload: { id: "a", reason: "cancelled" } }],
+  expect(queueOf(actor)).toEqual({
+    state: "checking",
+    current: "b",
+    waiting: ["c"],
+    ended: ["a: cancelled"],
+  });
+});
+
+test("cancelling or losing the last held video leaves nothing to add", () => {
+  const endings = [
+    { event: { type: "CANCEL_PRESSED", payload: { id: "a" } }, reason: "cancelled" },
+    { event: { type: "ADD_RIGHT_LOST", payload: { folderId: "home" } }, reason: "addRightLost" },
+  ] as const;
+  for (const { event, reason } of endings) {
+    const { actor } = harness();
+    actor.send({ type: "PHOTOS_STARTED" });
+    actor.send({ type: "VIDEOS_PICKED", payload: { videos: [videoRef("a")] } });
+    actor.send(event);
+    expect(queueOf(actor)).toEqual({
+      state: "nothingToAdd",
+      current: undefined,
+      waiting: [],
+      ended: [`a: ${reason}`],
+    });
+  }
+});
+
+test("photos added while a video runs hold back only the next one", async () => {
+  const { actor, calls } = harness();
+  const [a, b] = [videoRef("a"), videoRef("b")];
+  actor.send({ type: "VIDEOS_PICKED", payload: { videos: [a, b] } });
+  await tick();
+  actor.send({ type: "PHOTOS_STARTED" });
+  last(calls.check).pending.resolve(PASS);
+  await tick();
+  expect(actor.state.name).toBe("shrinking");
+  last(calls.shrink).pending.resolve({ file: copyOf("a.tmp") });
+  await tick();
+  last(calls.save).pending.resolve({ added: true });
+  await tick();
+  last(calls.cleanUp).pending.resolve();
+  await tick();
+  expect(queueOf(actor)).toEqual({
+    state: "waitingForPhotos",
+    current: undefined,
+    waiting: ["b"],
+    ended: ["a: added"],
+  });
+  actor.send({ type: "PHOTOS_ENDED" });
+  expect(queueOf(actor)).toEqual({
+    state: "checking",
+    current: "b",
+    waiting: [],
+    ended: ["a: added"],
   });
 });
 
@@ -535,17 +665,9 @@ const bringTo = {
     last(run.calls.shrink).pending.resolve({ file: copyOf("a.tmp") });
     await tick();
   },
-  stopped: async (run: Run) => {
-    last(run.calls.shrink).pending.resolve({ interrupted: true });
-    await tick();
-    last(run.calls.check).pending.resolve(PASS_HIGH);
-    await tick();
-    last(run.calls.shrink).pending.resolve({ interrupted: true });
-    await tick();
-  },
 };
 
-test.each(["shrinking", "saving", "stopped"] as const)(
+test.each(["shrinking", "saving"] as const)(
   "a quality switch while %s cleans up the old file, then shrinks the same video at the new quality",
   async (at) => {
     const run = await startFirst();

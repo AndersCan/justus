@@ -1,8 +1,9 @@
 import { Actor, type Clock, event, machine, type Snapshot, state } from "@mantaq/core";
 
 /**
- * Videos picked for an album are checked, shrunk and saved one at a time. Photos were already
- * added before this starts. Each video ends added, or not added with a reason.
+ * Videos picked for an album are checked, shrunk and saved one at a time, for the whole app.
+ * No video starts while photos are being added. Each video ends added, or not added with a
+ * reason, and the next one starts by itself.
  */
 
 /** A picked video, by its id and file name, and the album it goes into. The queue can hold videos for several albums. */
@@ -21,6 +22,7 @@ export type VideoReason =
   | "noSpace"
   | "alreadyThere"
   | "writeFailed"
+  | "interrupted"
   | "cancelled"
   | "closedWhileAdding"
   | "addRightLost";
@@ -38,6 +40,8 @@ export type VideoQuality = "default" | "high";
 export type VideoSizes = { default: number; high?: number };
 
 export type AddVideoContext = {
+  /** True while photos are being added: no waiting video starts, and one that already runs goes on. */
+  photosAdding: boolean;
   /** Videos picked and not started yet, in picked order. */
   waiting: VideoRef[];
   /** The video being added now, if any. */
@@ -86,11 +90,11 @@ export type CleanUpOptions = { video: VideoRef; file: ShrunkVideo | undefined };
 /**
  * The work the device does. Each call may reject; a rejection is a failure of that step.
  * Without a port the job waits forever, so nothing is written.
- * The picked file is not removed here, because a restart needs it: it can go once
- * the video has ended (VIDEO_ADDED or VIDEO_NOT_ADDED) and nothing runs for it.
+ * The picked file is not removed here, because a restart or a retry needs it: it can go once
+ * the video has ended, nothing runs for it, and it cannot be tried again (see canRetry).
  */
 export type AddVideoPort = {
-  /** Checks the device can read, shrink and keep the sound of the video, that the album does not hold it yet, and that it fits the length, size and free space. Resolves with the expected sizes when it can be added, or with the reason it cannot. */
+  /** Checks the device can read, shrink and keep the sound of the video, that the album does not hold it yet, and that it fits the length and size. Resolves with the expected sizes when it can be added, or with the reason it cannot. */
   check: (video: VideoRef) => Promise<{ sizes: VideoSizes } | { reason: VideoReason }>;
   /** Shrinks the video at the given quality into a temporary file, reporting progress from 0 to 1. The copy is never larger than the source, and one that cannot be made smaller is refused with cannotShrink. It answers `interrupted` only when the app is in front again, since the video is then tried again at once. */
   shrink: (options: ShrinkOptions) => Promise<ShrinkResult>;
@@ -102,6 +106,8 @@ export type AddVideoPort = {
 
 /** No video is being added. */
 const nothingToAdd = state("nothingToAdd")();
+/** Videos are picked, and the first one starts when the photos have been added. */
+const waitingForPhotos = state("waitingForPhotos")();
 /** The current video is being checked. */
 const checking = state("checking")();
 /** The current video is being shrunk; progress is shown. */
@@ -110,15 +116,17 @@ const shrinking = state("shrinking")();
 const saving = state("saving")();
 /** The temporary files of the current video are removed; a restart at a new quality follows when restarting is set. */
 const cleaningUp = state("cleaningUp")();
-/** The current video was interrupted twice; the person can retry or cancel. */
-const stopped = state("stopped")();
 
 /** Videos were picked; they join the queue. */
 const videosPicked = event("VIDEOS_PICKED")<{ videos: VideoRef[] }>();
+/** Photos are being added to an album. */
+const photosStarted = event("PHOTOS_STARTED")();
+/** The photos have been added, or their batch ended another way. */
+const photosEnded = event("PHOTOS_ENDED")();
 /** The person cancelled the video with this id. */
 const cancelPressed = event("CANCEL_PRESSED")<{ id: string }>();
-/** The person pressed Retry after the job stopped. */
-const retryPressed = event("RETRY_PRESSED")();
+/** The person pressed Retry on the video with this id, which ended because it was interrupted twice. */
+const retryPressed = event("RETRY_PRESSED")<{ id: string }>();
 /** The person can no longer add to this album: they left it, were removed, or it was deleted. */
 const addRightLost = event("ADD_RIGHT_LOST")<{ folderId: string }>();
 /** The app was killed while this video was being added last time. */
@@ -176,10 +184,56 @@ function startNext(c: AddVideoContext): AddVideoContext {
   };
 }
 
-/** The next waiting video starts by itself; the job rests in nothingToAdd only when none waits. */
-function afterCurrent(c: AddVideoContext) {
-  if (c.waiting.length > 0) return { state: checking, context: startNext(c) };
-  return { state: nothingToAdd, context: { ...c, ...emptyJob, current: undefined } };
+/** With no video running, the next waiting one starts by itself, unless photos are being added; the job rests in nothingToAdd only when none waits. */
+function takeNext(c: AddVideoContext) {
+  if (c.waiting.length > 0) return startOrHold(c);
+  return { state: nothingToAdd, context: withoutCurrent(c) };
+}
+
+/** Starts the first waiting video, or holds them all while photos are being added. */
+function startOrHold(c: AddVideoContext) {
+  if (c.photosAdding) return { state: waitingForPhotos, context: withoutCurrent(c) };
+  return { state: checking, context: startNext(c) };
+}
+
+function withoutCurrent(c: AddVideoContext): AddVideoContext {
+  return { ...c, ...emptyJob, current: undefined };
+}
+
+/** Whether an ended video can be tried again: only when it was interrupted twice. Its picked file is kept for that. */
+export function canRetry(outcome: VideoOutcome): boolean {
+  return outcome.reason === "interrupted";
+}
+
+/** The ended video the person wants to try again. */
+interface RetryOptions {
+  id: string;
+}
+
+/** Moves an ended video that can be tried again to the back of the queue. The context comes back unchanged when there is none with this id. */
+function requeue(c: AddVideoContext, options: RetryOptions): AddVideoContext {
+  const retried = c.outcomes.find((o) => o.video.id === options.id && canRetry(o));
+  if (!retried) return c;
+  return {
+    ...c,
+    outcomes: c.outcomes.filter((o) => o !== retried),
+    waiting: [...c.waiting, retried.video],
+  };
+}
+
+/** The album that no longer takes videos. */
+interface LostAlbumOptions {
+  folderId: string;
+}
+
+/** Ended videos of an album that no longer takes them cannot be tried again. */
+function withoutRetries(c: AddVideoContext, options: LostAlbumOptions): AddVideoContext {
+  const outcomes = c.outcomes.map((o) =>
+    o.video.folderId === options.folderId && canRetry(o)
+      ? { ...o, reason: "addRightLost" as const }
+      : o,
+  );
+  return { ...c, outcomes };
 }
 
 /** A quality the person picked for the video with this id. */
@@ -231,6 +285,7 @@ function leaveQueue(options: LeaveQueueOptions): Ended {
 }
 
 const addVideoInitialContext: AddVideoContext = {
+  photosAdding: false,
   waiting: [],
   current: undefined,
   ...emptyJob,
@@ -252,6 +307,8 @@ export const addVideoMachine = machine("addVideo", {
     return Actor({
       inputs: [
         videosPicked,
+        photosStarted,
+        photosEnded,
         cancelPressed,
         retryPressed,
         addRightLost,
@@ -271,25 +328,132 @@ export const addVideoMachine = machine("addVideo", {
         cleanedUp,
       ],
       outputs: [videoAdded, videoNotAdded],
-      states: [nothingToAdd, checking, shrinking, saving, cleaningUp, stopped],
+      states: [nothingToAdd, waitingForPhotos, checking, shrinking, saving, cleaningUp],
       initial: nothingToAdd,
       context: addVideoInitialContext,
       setup: (m) => {
         m.state(nothingToAdd)
-          /** Picked videos start at once with the first one; an empty pick does nothing. */
+          /** Picked videos start at once with the first one, or wait until the photos are added; an empty pick does nothing. */
           .on(videosPicked, {
-            to: [checking],
+            to: [checking, waitingForPhotos],
             handler: (e, handlerOptions) => {
               if (e.payload.videos.length === 0) return {};
-              handlerOptions.context.set(
-                startNext({ ...handlerOptions.context.get(), waiting: e.payload.videos }),
-              );
-              return { state: checking };
+              const c = handlerOptions.context.get();
+              const next = startOrHold({ ...c, waiting: e.payload.videos });
+              handlerOptions.context.set(next.context);
+              return { state: next.state };
+            },
+          })
+          /** Retry starts an interrupted video again with a fresh count, or lets it wait until the photos are added. */
+          .on(retryPressed, {
+            to: [checking, waitingForPhotos],
+            handler: (e, handlerOptions) => {
+              const c = handlerOptions.context.get();
+              const queued = requeue(c, e.payload);
+              if (queued === c) return {};
+              const next = startOrHold(queued);
+              handlerOptions.context.set(next.context);
+              return { state: next.state };
             },
           });
 
-        for (const at of [checking, shrinking, saving, cleaningUp, stopped]) {
+        for (const at of [
+          nothingToAdd,
+          waitingForPhotos,
+          checking,
+          shrinking,
+          saving,
+          cleaningUp,
+        ]) {
           m.state(at)
+            /** Photos are being added: the next video waits for them, and one that already runs goes on. */
+            .on(photosStarted, {
+              to: [],
+              handler: (_e, handlerOptions) => {
+                handlerOptions.context.set({ ...handlerOptions.context.get(), photosAdding: true });
+                return {};
+              },
+            });
+        }
+
+        for (const at of [nothingToAdd, checking, shrinking, saving, cleaningUp]) {
+          m.state(at)
+            /** The photos are added: the next video need not wait for them. */
+            .on(photosEnded, {
+              to: [],
+              handler: (_e, handlerOptions) => {
+                handlerOptions.context.set({
+                  ...handlerOptions.context.get(),
+                  photosAdding: false,
+                });
+                return {};
+              },
+            });
+        }
+
+        m.state(waitingForPhotos)
+          /** The photos are added: the first waiting video starts. */
+          .on(photosEnded, {
+            to: [checking],
+            handler: (_e, handlerOptions) => {
+              const c = handlerOptions.context.get();
+              handlerOptions.context.set(startNext({ ...c, photosAdding: false }));
+              return { state: checking };
+            },
+          })
+          /** Cancelling takes that video out of the queue; with no other left, there is nothing to add. */
+          .on(cancelPressed, {
+            to: [nothingToAdd],
+            handler: (e, handlerOptions) => {
+              const left = leaveQueue({
+                context: handlerOptions.context.get(),
+                leaves: (v) => v.id === e.payload.id,
+                reason: "cancelled",
+              });
+              handlerOptions.context.set(left.context);
+              return left.context.waiting.length === 0
+                ? { state: nothingToAdd, emit: left.emit }
+                : { emit: left.emit };
+            },
+          })
+          /** The right to add to one album was lost: its videos leave the queue; with no other left, there is nothing to add. */
+          .on(addRightLost, {
+            to: [nothingToAdd],
+            handler: (e, handlerOptions) => {
+              const { folderId } = e.payload;
+              const left = leaveQueue({
+                context: withoutRetries(handlerOptions.context.get(), e.payload),
+                leaves: (v) => v.folderId === folderId,
+                reason: "addRightLost",
+              });
+              handlerOptions.context.set(left.context);
+              return left.context.waiting.length === 0
+                ? { state: nothingToAdd, emit: left.emit }
+                : { emit: left.emit };
+            },
+          });
+
+        m.state(nothingToAdd)
+          /** The right to add to one album was lost: its interrupted videos can no longer be tried again. */
+          .on(addRightLost, {
+            to: [],
+            handler: (e, handlerOptions) => {
+              const c = handlerOptions.context.get();
+              handlerOptions.context.set(withoutRetries(c, e.payload));
+              return {};
+            },
+          });
+
+        for (const at of [waitingForPhotos, checking, shrinking, saving, cleaningUp]) {
+          m.state(at)
+            /** Retry puts an interrupted video at the back of the queue. */
+            .on(retryPressed, {
+              to: [],
+              handler: (e, handlerOptions) => {
+                handlerOptions.context.set(requeue(handlerOptions.context.get(), e.payload));
+                return {};
+              },
+            })
             /** Picking never waits: the videos join the queue behind the others. */
             .on(videosPicked, {
               to: [],
@@ -301,7 +465,7 @@ export const addVideoMachine = machine("addVideo", {
             });
         }
 
-        for (const at of [checking, shrinking, saving, stopped]) {
+        for (const at of [checking, shrinking, saving]) {
           m.state(at)
             /** Cancelling the current video ends it and sends it to cleaning up; a waiting one just leaves the queue. */
             .on(cancelPressed, {
@@ -324,7 +488,7 @@ export const addVideoMachine = machine("addVideo", {
             });
         }
 
-        for (const at of [shrinking, saving, stopped]) {
+        for (const at of [shrinking, saving]) {
           m.state(at)
             /** A quality switch on the current video cleans up its temporary file and shrinks it again at the new quality; no outcome is recorded. */
             .on(qualityPicked, {
@@ -376,14 +540,14 @@ export const addVideoMachine = machine("addVideo", {
             },
           });
 
-        for (const at of [checking, shrinking, saving, cleaningUp, stopped]) {
+        for (const at of [checking, shrinking, saving, cleaningUp]) {
           m.state(at)
             /** The right to add to one album was lost: its waiting videos are not added, and the current one is cleaned up when it was for that album. Videos for other albums go on. */
             .on(addRightLost, {
               to: [cleaningUp],
               handler: (e, handlerOptions) => {
-                const c = handlerOptions.context.get();
                 const { folderId } = e.payload;
+                const c = withoutRetries(handlerOptions.context.get(), e.payload);
                 const left = leaveQueue({
                   context: c,
                   leaves: (v) => v.folderId === folderId,
@@ -403,7 +567,14 @@ export const addVideoMachine = machine("addVideo", {
             });
         }
 
-        for (const at of [nothingToAdd, checking, shrinking, saving, cleaningUp, stopped]) {
+        for (const at of [
+          nothingToAdd,
+          waitingForPhotos,
+          checking,
+          shrinking,
+          saving,
+          cleaningUp,
+        ]) {
           m.state(at)
             /** A marker from the last run means that video was open when the app was killed: it is recorded as not added, and nothing starts. */
             .on(markerFound, {
@@ -492,17 +663,18 @@ export const addVideoMachine = machine("addVideo", {
               return {};
             },
           })
-          /** The first interruption starts the same video again from the check, keeping its quality; a second one stops the job. */
+          /** The first interruption starts the same video again from the check, keeping its quality. After a second one it is not added, the person can retry it, and the next video starts. */
           .on(interrupted, {
-            to: [checking, stopped],
+            to: [checking, cleaningUp],
             handler: (_e, handlerOptions) => {
               const c = handlerOptions.context.get();
               if (c.interruptions === 0) {
                 handlerOptions.context.set({ ...c, ...emptyJob, interruptions: 1 });
                 return { state: checking };
               }
-              handlerOptions.context.set({ ...c, interruptions: 2 });
-              return { state: stopped };
+              const ended = endCurrent(c, "interrupted");
+              handlerOptions.context.set(ended.context);
+              return { state: cleaningUp, emit: ended.emit };
             },
           })
           /** The shrink finished: its file is saved next. */
@@ -600,14 +772,14 @@ export const addVideoMachine = machine("addVideo", {
         m.state(cleaningUp)
           /** The temporary files are gone: a restart shrinks the same video again at its new quality; otherwise the next video starts, or the job rests. */
           .on(cleanedUp, {
-            to: [checking, nothingToAdd, shrinking],
+            to: [checking, nothingToAdd, shrinking, waitingForPhotos],
             handler: (_e, handlerOptions) => {
               const c = handlerOptions.context.get();
               if (c.restarting) {
                 handlerOptions.context.set({ ...c, temp: undefined, restarting: false });
                 return { state: shrinking };
               }
-              const next = afterCurrent(c);
+              const next = takeNext(c);
               handlerOptions.context.set(next.context);
               return { state: next.state };
             },
@@ -625,31 +797,14 @@ export const addVideoMachine = machine("addVideo", {
               port.cleanUp({ video, file }).then(done, done);
             },
           });
-
-        m.state(stopped)
-          /** Retry starts the current video again with a fresh count; its quality is kept, or falls back to "default" when the new check no longer offers High. */
-          .on(retryPressed, {
-            to: [checking],
-            handler: (_e, handlerOptions) => {
-              handlerOptions.context.set({ ...handlerOptions.context.get(), ...emptyJob });
-              return { state: checking };
-            },
-          });
       },
     });
   },
 });
 
-/** What the page reads: one row per video, with the progress and the quality switch of the current one. */
-export function addVideoViewOf(snapshot: Snapshot<AddVideoContext>): {
-  state: string;
-  current: VideoRef | undefined;
-  waiting: VideoRef[];
-  progress: number;
-  quality: VideoQuality;
-  sizes: VideoSizes | undefined;
-  outcomes: VideoOutcome[];
-} {
-  const { current, waiting, progress, quality, sizes, outcomes } = snapshot.context;
-  return { state: snapshot.path[0], current, waiting, progress, quality, sizes, outcomes };
+/** Whether work still runs for the current video. While it is cleaned up it has already ended, unless it restarts. */
+export function isRunning(snapshot: Snapshot<AddVideoContext>): boolean {
+  const { current, restarting } = snapshot.context;
+  if (!current) return false;
+  return restarting || snapshot.path[0] !== cleaningUp.name;
 }

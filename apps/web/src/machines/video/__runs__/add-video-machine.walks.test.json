@@ -113,6 +113,95 @@
       ]
     },
     {
+      "name": "Interrupted twice, and the next video is still added",
+      "end": "nothingToAdd",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "VIDEOS_PICKED",
+          "payload": {
+            "videos": [
+              {
+                "id": "a",
+                "name": "first.mp4",
+                "folderId": "home"
+              },
+              {
+                "id": "b",
+                "name": "second.mp4",
+                "folderId": "home"
+              }
+            ]
+          }
+        },
+        {
+          "kind": "event",
+          "event": "CHECK_PASSED",
+          "payload": {
+            "sizes": {
+              "default": 20000000,
+              "high": 38000000
+            }
+          }
+        },
+        {
+          "kind": "event",
+          "event": "INTERRUPTED",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "CHECK_PASSED",
+          "payload": {
+            "sizes": {
+              "default": 20000000,
+              "high": 38000000
+            }
+          }
+        },
+        {
+          "kind": "event",
+          "event": "INTERRUPTED",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "CLEANED_UP",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "CHECK_PASSED",
+          "payload": {
+            "sizes": {
+              "default": 20000000,
+              "high": 38000000
+            }
+          }
+        },
+        {
+          "kind": "event",
+          "event": "SHRUNK",
+          "payload": {
+            "file": {
+              "path": "b.tmp",
+              "posterPath": "b.jpg"
+            }
+          }
+        },
+        {
+          "kind": "event",
+          "event": "SAVED",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "CLEANED_UP",
+          "payload": {}
+        }
+      ]
+    },
+    {
       "name": "Interrupted twice, then tried again",
       "end": "nothingToAdd",
       "steps": [
@@ -161,8 +250,15 @@
         },
         {
           "kind": "event",
-          "event": "RETRY_PRESSED",
+          "event": "CLEANED_UP",
           "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "RETRY_PRESSED",
+          "payload": {
+            "id": "a"
+          }
         },
         {
           "kind": "event",
@@ -327,6 +423,77 @@
         {
           "kind": "event",
           "event": "CLEANED_UP",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "CHECK_PASSED",
+          "payload": {
+            "sizes": {
+              "default": 20000000,
+              "high": 38000000
+            }
+          }
+        },
+        {
+          "kind": "event",
+          "event": "SHRUNK",
+          "payload": {
+            "file": {
+              "path": "b.tmp",
+              "posterPath": "b.jpg"
+            }
+          }
+        },
+        {
+          "kind": "event",
+          "event": "SAVED",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "CLEANED_UP",
+          "payload": {}
+        }
+      ]
+    },
+    {
+      "name": "Photos are added first; one of the two waiting videos is cancelled",
+      "end": "nothingToAdd",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "PHOTOS_STARTED",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "VIDEOS_PICKED",
+          "payload": {
+            "videos": [
+              {
+                "id": "a",
+                "name": "first.mp4",
+                "folderId": "home"
+              },
+              {
+                "id": "b",
+                "name": "second.mp4",
+                "folderId": "home"
+              }
+            ]
+          }
+        },
+        {
+          "kind": "event",
+          "event": "CANCEL_PRESSED",
+          "payload": {
+            "id": "a"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "PHOTOS_ENDED",
           "payload": {}
         },
         {
