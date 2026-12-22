@@ -7545,7 +7545,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
   /** Accept, Decline and Remove for one album run one at a time, so a move never works from a member list an Accept is changing (or the reverse). Nothing run inside may await store.respond or store.removeMember: that would wait on itself. */
   const oneChangePerAlbum = oneAtATime();
   const oneHandoverFetch = oneAtATime();
-  /** Adding or deleting a photo, and the moment an album changes drives or hands: one at a time per album, so a photo never lands on, or is deleted from, a drive the album has just left. Held only for short work on this phone, never while a peer is waited for or an album is copied. Taken after `oneChangePerAlbum` when both are needed; nothing run inside may take either. */
+  /** Adding or deleting a photo, and an album's change of drives: one at a time per album, so no photo lands on a drive it has left. Short work only; a move's switch may wait on a peer's copy. Taken after `oneChangePerAlbum`. */
   const onePhotoChange = oneAtATime();
   /** The copy an album lists now, by the key of the earlier Admin's drive a move copied it from. */
   const copiedDrives = new Map<string, string>();
