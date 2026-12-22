@@ -1,5 +1,6 @@
 package io.justus.app.video
 
+import android.content.ActivityNotFoundException
 import android.net.Uri
 import android.os.Handler
 import android.os.Looper
@@ -17,6 +18,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import to.holepunch.bare.android.HostPluginRegistry
 import java.io.File
+import java.util.UUID
 import java.util.concurrent.Executors
 
 private typealias VideoReply = (HostPluginRegistry.HostInvokeOutcome) -> Unit
@@ -107,7 +109,12 @@ class VideoHost(
         pickLimit = (args?.optInt(LIMIT_KEY, MAX_PICK) ?: MAX_PICK).coerceIn(1, MAX_PICK)
         pickReply = reply
         beforeOwnScreen()
-        pickLauncher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly))
+        try {
+            pickLauncher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly))
+        } catch (e: ActivityNotFoundException) {
+            pickReply = null
+            reply(fail(VideoError.FAILED))
+        }
     }
 
     private fun onPicked(uris: List<Uri>) {
@@ -136,7 +143,12 @@ class VideoHost(
     private fun stageOne(uri: Uri): PickedItem {
         val info = displayInfo(uri)
         val name = info.first?.takeIf { it.isNotBlank() } ?: FALLBACK_NAME
-        val staged = files.create()
+        val staged = try {
+            files.create()
+        } catch (e: VideoFailure) {
+            val json = JSONObject().put("id", UUID.randomUUID().toString()).put("name", name)
+            return PickedItem(json.put("error", e.error.code), null)
+        }
         return try {
             val source = copyAndProbe(uri, staged, name, info.second)
             PickedItem(source.toJson(), source)

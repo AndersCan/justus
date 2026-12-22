@@ -201,6 +201,8 @@ class VideoShrink(private val context: Context) {
 
     private fun listener(job: Job) = object : Transformer.Listener {
         override fun onCompleted(composition: Composition, exportResult: ExportResult) {
+            // Cancelled or closed with this callback already queued.
+            if (job.finished) return discard(job)
             worker.execute { verifyAndPost(job, exportResult) }
         }
 
