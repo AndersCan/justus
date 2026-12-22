@@ -9,19 +9,9 @@ import java.util.UUID
 /** One picked or shared video, in its own directory under the staging root. */
 class Staged(val id: String, val dir: File) {
     val source: File get() = File(dir, SOURCE_NAME)
-    val output: File get() = File(dir, OUTPUT_NAME)
-    val poster: File get() = File(dir, POSTER_NAME)
-
-    /** Drops the shrunk video and its poster. The source stays, so the job can run again. */
-    fun removeOutput() {
-        output.delete()
-        poster.delete()
-    }
 
     companion object {
         const val SOURCE_NAME = "source"
-        const val OUTPUT_NAME = "video.mp4"
-        const val POSTER_NAME = "poster.jpg"
     }
 }
 

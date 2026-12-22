@@ -31,6 +31,7 @@ import androidx.media3.transformer.ExportResult
 import androidx.media3.transformer.ProgressHolder
 import androidx.media3.transformer.Transformer
 import androidx.media3.transformer.VideoEncoderSettings
+import java.io.File
 import java.util.concurrent.Executors
 import kotlin.math.min
 
@@ -48,7 +49,12 @@ class VideoShrink(private val context: Context) {
         val onProgress: (Int) -> Unit,
         val onDone: (ShrinkOutcome) -> Unit,
         val startedAt: Long,
+        attempt: Int,
     ) {
+        // Named per attempt: a cancelled attempt may still be cleaning up when
+        // the same video is shrunk again.
+        val output = File(staged.dir, "video-$attempt.mp4")
+        val poster = File(staged.dir, "poster-$attempt.jpg")
         var transformer: Transformer? = null
         var poll: Runnable? = null
         var lastPercent = 0
@@ -58,6 +64,7 @@ class VideoShrink(private val context: Context) {
     private val main = Handler(Looper.getMainLooper())
     private val worker = Executors.newSingleThreadExecutor()
     private var current: Job? = null
+    private var attempts = 0
 
     val running: Boolean get() = current != null
 
@@ -72,7 +79,7 @@ class VideoShrink(private val context: Context) {
             main.post { onDone(ShrinkOutcome.Failed(VideoError.BUSY, null)) }
             return
         }
-        val job = Job(staged, source, request, onProgress, onDone, SystemClock.elapsedRealtime())
+        val job = Job(staged, source, request, onProgress, onDone, SystemClock.elapsedRealtime(), ++attempts)
         current = job
         main.post { begin(job) }
     }
@@ -105,7 +112,7 @@ class VideoShrink(private val context: Context) {
             val composition = if (job.request.remux) remuxComposition(job) else encodeComposition(job)
             val poll = Runnable { poll(job) }
             job.poll = poll
-            transformer.start(composition, job.staged.output.absolutePath)
+            transformer.start(composition, job.output.absolutePath)
             main.postDelayed(poll, POLL_MS)
         } catch (e: VideoFailure) {
             finish(job, ShrinkOutcome.Failed(e.error, e.detail))
@@ -161,25 +168,24 @@ class VideoShrink(private val context: Context) {
             .setFlattenForSlowMotion(true)
             .setEffects(effects)
             .build()
-        val sequence = if (hasAudio) {
-            EditedMediaItemSequence.withAudioAndVideoFrom(listOf(item))
-        } else {
-            EditedMediaItemSequence.withVideoFrom(listOf(item))
-        }
-        return Composition.Builder(sequence)
+        return Composition.Builder(sequenceOf(item))
             .setHdrMode(Composition.HDR_MODE_TONE_MAP_HDR_TO_SDR_USING_OPEN_GL)
             .build()
     }
 
     private fun remuxComposition(job: Job): Composition {
         val item = EditedMediaItem.Builder(MediaItem.fromUri(Uri.fromFile(job.staged.source))).build()
-        val sequence = if (job.source.audioCodec != null) {
-            EditedMediaItemSequence.withAudioAndVideoFrom(listOf(item))
-        } else {
-            EditedMediaItemSequence.withVideoFrom(listOf(item))
-        }
-        return Composition.Builder(sequence).build()
+        return Composition.Builder(sequenceOf(item)).build()
     }
+
+    /**
+     * The builder that names no track types. With named types Media3 writes
+     * silence for a sound track it cannot decode; here the track goes missing
+     * instead, and [OutputCheck] refuses the result.
+     */
+    @Suppress("DEPRECATION")
+    private fun sequenceOf(item: EditedMediaItem): EditedMediaItemSequence =
+        EditedMediaItemSequence.Builder(item).build()
 
     /** Drops location, model and dates from the output. */
     private fun muxerFactory(): InAppMp4Muxer.Factory =
@@ -211,8 +217,8 @@ class VideoShrink(private val context: Context) {
     /** Runs on the worker thread. Posts the outcome back to main. */
     private fun verifyAndPost(job: Job, export: ExportResult) {
         try {
-            OutputCheck.verify(job.staged.output, job.source, job.request, export)
-            VideoPoster.write(job.staged.output, job.staged.poster)
+            OutputCheck.verify(job.output, job.source, job.request, export)
+            VideoPoster.write(job.output, job.poster)
             val encoder = export.videoEncoderName ?: "copy"
             main.post {
                 if (current === job && !job.finished) {
@@ -221,29 +227,34 @@ class VideoShrink(private val context: Context) {
                         job,
                         ShrinkOutcome.Done(
                             ShrinkResult(
-                                path = job.staged.output.absolutePath,
-                                posterPath = job.staged.poster.absolutePath,
-                                bytes = job.staged.output.length(),
+                                path = job.output.absolutePath,
+                                posterPath = job.poster.absolutePath,
+                                bytes = job.output.length(),
                                 encoder = encoder,
                                 elapsedMs = SystemClock.elapsedRealtime() - job.startedAt,
                             ),
                         ),
                     )
                 } else {
-                    discard(job.staged)
+                    discard(job)
                 }
             }
         } catch (e: VideoFailure) {
-            main.post { if (current === job) finish(job, ShrinkOutcome.Failed(e.error, e.detail)) else discard(job.staged) }
+            postFailure(job, e.error, e.detail)
         } catch (e: Exception) {
-            val error = if (job.source.hdr) VideoError.CANNOT_CONVERT_HDR else VideoError.FAILED
-            main.post { if (current === job) finish(job, ShrinkOutcome.Failed(error, e.javaClass.simpleName)) else discard(job.staged) }
+            postFailure(job, VideoError.FAILED, e.javaClass.simpleName)
         }
     }
 
-    private fun discard(staged: Staged) {
-        staged.removeOutput()
-        staged.poster.delete()
+    private fun postFailure(job: Job, error: VideoError, detail: String?) {
+        main.post {
+            if (current === job) finish(job, ShrinkOutcome.Failed(error, detail)) else discard(job)
+        }
+    }
+
+    private fun discard(job: Job) {
+        job.output.delete()
+        job.poster.delete()
     }
 
     private fun poll(job: Job) {
@@ -264,7 +275,7 @@ class VideoShrink(private val context: Context) {
         job.finished = true
         job.poll?.let { main.removeCallbacks(it) }
         if (current === job) current = null
-        if (outcome is ShrinkOutcome.Failed) job.staged.removeOutput()
+        if (outcome is ShrinkOutcome.Failed) discard(job)
         job.onDone(outcome)
     }
 

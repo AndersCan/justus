@@ -63,9 +63,9 @@ class VideoFilesTest {
         val files = files()
         val staged = files.create()
         val data = ByteArray(200_000) { (it * 31 % 251).toByte() }
-        val result = files.copyIn(ByteArrayInputStream(data), staged.output, null, ::noStop)
+        val result = files.copyIn(ByteArrayInputStream(data), staged.source, null, ::noStop)
         assertEquals(CopyResult.Copied(data.size.toLong(), sha256(data)), result)
-        assertTrue(data.contentEquals(staged.output.readBytes()))
+        assertTrue(data.contentEquals(staged.source.readBytes()))
     }
 
     @Test
@@ -75,12 +75,12 @@ class VideoFilesTest {
         val data = ByteArray(300_000)
         var checks = 0
         try {
-            files.copyIn(ByteArrayInputStream(data), staged.output, null) { ++checks > 2 }
+            files.copyIn(ByteArrayInputStream(data), staged.source, null) { ++checks > 2 }
             fail("expected CANCELLED")
         } catch (e: VideoFailure) {
             assertEquals(VideoError.CANCELLED, e.error)
         }
-        assertFalse(staged.output.exists())
+        assertFalse(staged.source.exists())
     }
 
     @Test
@@ -100,21 +100,21 @@ class VideoFilesTest {
             }
         }
         try {
-            files.copyIn(broken, staged.output, null, ::noStop)
+            files.copyIn(broken, staged.source, null, ::noStop)
             fail("expected UNREADABLE")
         } catch (e: VideoFailure) {
             assertEquals(VideoError.UNREADABLE, e.error)
         }
-        assertFalse(staged.output.exists())
+        assertFalse(staged.source.exists())
     }
 
     @Test
     fun over_the_limit_is_too_big_and_leaves_nothing() {
         val files = files()
         val staged = files.create()
-        val result = files.copyIn(ByteArrayInputStream(ByteArray(100)), staged.output, 10L, ::noStop)
+        val result = files.copyIn(ByteArrayInputStream(ByteArray(100)), staged.source, 10L, ::noStop)
         assertEquals(CopyResult.TooBig, result)
-        assertFalse(staged.output.exists())
+        assertFalse(staged.source.exists())
     }
 
     @Test
