@@ -8,8 +8,9 @@ import { addTargets } from "../utils/photo-scope";
 import { browserVideoEncoder, clearVideoLeftovers, openVideoFile } from "../video-encoder";
 import { createBrowserHost } from "./browser-host";
 import { type AddVideo, createAddVideo } from "./create-add-video";
-import { createKillMarker } from "./kill-marker";
+import { createKillMarker, type KillMarker } from "./kill-marker";
 import { createPhoneHost, type VideoAlbumCalls } from "./phone-host";
+import { createPhoneKillMarker } from "./phone-kill-marker";
 import type { VideoHost } from "./video-host";
 import type { AlbumEntry, AlbumFile } from "./video-port";
 
@@ -30,11 +31,7 @@ export function startAddVideo(options: StartOptions): AddVideo | undefined {
   const host = createHost(options);
   const addVideo = createAddVideo({
     host,
-    marker: createKillMarker({
-      getStorage: () => localStorage,
-      locks: navigator.locks,
-      createId: () => crypto.randomUUID(),
-    }),
+    marker: options.shell === "phone" ? phoneMarker() : browserMarker(),
     readAlbums,
     cancelAddVideo: (jobId) => options.album.cancelAddVideo(jobId),
     createId: () => crypto.randomUUID(),
@@ -53,6 +50,33 @@ export function startAddVideo(options: StartOptions): AddVideo | undefined {
   wireAddVideoToGallery(addVideo.actor, galleryActor);
   wireAddVideoToFolders(addVideo.actor, foldersActor);
   return addVideo;
+}
+
+function browserMarker(): KillMarker {
+  return createKillMarker({
+    getStorage: () => localStorage,
+    locks: navigator.locks,
+    createId: () => crypto.randomUUID(),
+  });
+}
+
+function phoneMarker(): KillMarker {
+  return createPhoneKillMarker({
+    async read() {
+      const [failure, saved] = await gateway.prefs.read();
+      if (failure) {
+        throw failure;
+      }
+      return saved.values["adding-video"];
+    },
+    async save(note) {
+      const [failure] = await gateway.prefs.write({ key: "adding-video", value: note });
+      if (failure) {
+        log(`the note for a closed app was not kept: ${failure.message}`);
+        throw failure;
+      }
+    },
+  });
 }
 
 /** The album's entries of this file, but for one the album is being told to delete. */

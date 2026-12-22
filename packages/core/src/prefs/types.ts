@@ -1,4 +1,7 @@
-/** The choices this phone keeps for itself. Each is the web's `localStorage` key without `justus:`. */
+/**
+ * What this phone keeps for itself. Each is the web's `localStorage` key without `justus:`.
+ * `adding-video` is no choice: it names the videos a kill of the app would lose now.
+ */
 export const DEVICE_PREF_KEYS = [
   "terms-accepted",
   "welcome-seen",
@@ -6,6 +9,7 @@ export const DEVICE_PREF_KEYS = [
   "photo-sort",
   "gallery-density",
   "profile-picture",
+  "adding-video",
 ] as const;
 
 export type DevicePrefKey = (typeof DEVICE_PREF_KEYS)[number];

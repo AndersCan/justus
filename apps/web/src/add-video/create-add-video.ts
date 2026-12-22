@@ -37,7 +37,7 @@ interface QualityChoice {
   quality: VideoQuality;
 }
 
-export interface AddVideoOptions extends VideoPortOptions {
+export interface AddVideoOptions extends Omit<VideoPortOptions, "keepNote"> {
   marker: KillMarker;
   /** Every photo and video of the albums. Rejects when they cannot be read. */
   readAlbums(): Promise<AlbumFile[]>;
@@ -50,13 +50,17 @@ export type AddVideo = ReturnType<typeof createAddVideo>;
 /** The one add-video job of the app. Create it once, when the app starts. */
 export function createAddVideo(options: AddVideoOptions) {
   const { host, marker, log } = options;
-  const port = createVideoPort(options);
+  const port = createVideoPort({ ...options, keepNote });
   const actor = addVideoMachine.create({ port });
 
+  function keepNote(): Promise<void> {
+    const videos = unfinished(actor.snapshot());
+    return marker.write(videos.map((video) => ({ ...video, ...port.traceOf(video.id) })));
+  }
+
   function tidy() {
-    const snapshot = actor.snapshot();
-    marker.write(unfinished(snapshot).map((video) => ({ ...video, ...port.traceOf(video.id) })));
-    port.releaseAllBut(neededIds(snapshot));
+    void keepNote();
+    port.releaseAllBut(neededIds(actor.snapshot()));
   }
 
   /** Names the videos a closed page did not add. One that landed as the page closed is in its album, and gets no word. */

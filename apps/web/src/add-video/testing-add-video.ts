@@ -104,7 +104,10 @@ export function fakeAddVideo(options: FakeOptions = {}) {
   };
   let marked: MarkedVideo[] = [];
   const marker: KillMarker = options.marker ?? {
-    write: (videos) => void (marked = videos),
+    write(videos) {
+      marked = videos;
+      return Promise.resolve();
+    },
     reportClosed: () => Promise.resolve(),
   };
   let jobs = 0;

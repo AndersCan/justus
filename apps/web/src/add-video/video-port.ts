@@ -54,6 +54,8 @@ export interface VideoPortOptions {
   /** Whether the person can still add to this album. */
   canAddTo(folderId: string): boolean;
   removeFromAlbum(entry: AlbumEntry): Promise<unknown>;
+  /** Remembers the videos still to be added in case the app is killed. Never rejects. */
+  keepNote(): Promise<void>;
   wait(ms: number): Promise<void>;
   /** Names a save, so it can be cancelled. */
   createId(): string;
@@ -150,7 +152,8 @@ export function createVideoPort(options: VideoPortOptions): VideoPort {
       if (!picked) {
         return Promise.resolve({ reason: "cannotRead" });
       }
-      const work = shrinkPicked(options, { ...request, picked });
+      // Shrinking takes the longest, so the app is most likely killed here: the note comes first.
+      const work = options.keepNote().then(() => shrinkPicked(options, { ...request, picked }));
       running.set(picked.id, work);
       return work;
     },
@@ -161,7 +164,10 @@ export function createVideoPort(options: VideoPortOptions): VideoPort {
       }
       const jobId = options.createId();
       jobIds.set(picked.id, jobId);
-      const work = savePicked(options, { ...request, picked, jobId });
+      // On a phone the save can outlive the page, which stops it by the name in the note.
+      const work = options
+        .keepNote()
+        .then(() => savePicked(options, { ...request, picked, jobId }));
       running.set(picked.id, work);
       return work.then((result) => {
         if ("added" in result) {

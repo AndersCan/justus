@@ -12,8 +12,8 @@ export interface MarkedVideo extends VideoRef {
 
 /** Remembers which videos were still to be added, so a later start can say that the app closed meanwhile. */
 export interface KillMarker {
-  /** Replaces what is remembered for this page. */
-  write(videos: MarkedVideo[]): void;
+  /** Replaces what is remembered for this page. Resolves once it outlives a kill, or cannot be kept. */
+  write(videos: MarkedVideo[]): Promise<void>;
   /** Hands over what each closed page left, and forgets it once `report` has ended well. Never rejects. */
   reportClosed(report: (videos: MarkedVideo[]) => Promise<void>): Promise<void>;
 }
@@ -28,6 +28,7 @@ export interface KillMarkerOptions {
   createId(): string;
 }
 
+/** For pages that keep their storage when the app closes: a browser, and the desktop app. */
 export function createKillMarker(options: KillMarkerOptions): KillMarker {
   const { getStorage, locks } = options;
   const pageId = options.createId();
@@ -44,7 +45,7 @@ export function createKillMarker(options: KillMarkerOptions): KillMarker {
   }
 
   return {
-    write(videos) {
+    async write(videos) {
       const text = videos.length === 0 ? "" : JSON.stringify(videos);
       if (text === written) {
         return;
@@ -82,7 +83,8 @@ function otherPages(options: KillMarkerOptions, ownKey: string): string[] {
   }
 }
 
-function parseMarkedVideos(text: string | null): MarkedVideo[] {
+/** Drops what is not a marked video. */
+export function parseMarkedVideos(text: string | null | undefined): MarkedVideo[] {
   try {
     const value: unknown = JSON.parse(text ?? "[]");
     return Array.isArray(value) ? value.flatMap(parseMarkedVideo) : [];
