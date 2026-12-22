@@ -121,6 +121,7 @@ export function fakeAddVideo(options: FakeOptions = {}) {
       return Promise.resolve();
     },
     isInAlbum: (file) => options.held?.includes(`${file.folderId}/${file.sha256}`) === true,
+    takeBackDelete: () => {},
     canAddTo: (folderId) => options.lost?.has(folderId) !== true,
     removeFromAlbum(entry) {
       events.push(`remove ${entry.id} from ${entry.folderId}`);

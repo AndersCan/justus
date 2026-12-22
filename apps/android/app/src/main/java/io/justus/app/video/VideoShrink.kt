@@ -21,6 +21,7 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.effect.Presentation
 import androidx.media3.transformer.InAppMp4Muxer
 import androidx.media3.container.Mp4TimestampData
+import androidx.media3.muxer.Muxer
 import androidx.media3.transformer.AudioEncoderSettings
 import androidx.media3.transformer.Composition
 import androidx.media3.transformer.DefaultEncoderFactory
@@ -101,7 +102,7 @@ class VideoShrink(private val context: Context) {
     private fun begin(job: Job) {
         if (job.finished) return
         try {
-            if (job.request.remux && job.source.hasTrimEdit == true) {
+            if (job.request.remux && job.source.hasTrimEdit != false) {
                 throw VideoFailure(VideoError.UNSUPPORTED_SOURCE)
             }
             if (!job.request.remux && (job.source.audioChannels ?: 0) > 6) {
@@ -194,12 +195,14 @@ class VideoShrink(private val context: Context) {
     private fun sequenceOf(item: EditedMediaItem): EditedMediaItemSequence =
         EditedMediaItemSequence.Builder(item).build()
 
-    /** Drops location, model and dates from the output. */
-    private fun muxerFactory(): InAppMp4Muxer.Factory =
-        InAppMp4Muxer.Factory(InAppMp4Muxer.MetadataProvider { entries: MutableSet<Metadata.Entry> ->
-            entries.clear()
-            entries.add(Mp4TimestampData(0, 0))
-        })
+    /** Drops location, model and dates from the output, and text stored inside the frames. */
+    private fun muxerFactory(): Muxer.Factory =
+        PictureOnlyMuxer.Factory(
+            InAppMp4Muxer.Factory(InAppMp4Muxer.MetadataProvider { entries: MutableSet<Metadata.Entry> ->
+                entries.clear()
+                entries.add(Mp4TimestampData(0, 0))
+            }),
+        )
 
     private fun listener(job: Job) = object : Transformer.Listener {
         override fun onCompleted(composition: Composition, exportResult: ExportResult) {

@@ -3315,7 +3315,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     for (const past of rt.pastAdmins ?? []) keys.delete(past.key);
     for (const key of keys) {
       try {
-        await deps.drives.purge(key);
+        await deps.drives.purge(key, { albumKey: driveAlbumKey(rt.record, key) });
       } catch (e) {
         log("error", { where: "removeAlbumCopy.purge", drive: short(key), err: errText(e) });
       }
@@ -4504,6 +4504,11 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
         return refuse("no-right");
       }
       if (rt.record.handover?.written) return refuse("handed-over");
+      // The album waits for the drive to leave or be deleted, so the video gives way.
+      const albumState = lifecycles.get(rt.record.id)?.state.name ?? "shownInYourAlbums";
+      if (albumState !== "shownInYourAlbums" && albumState !== "archived") {
+        return refuse("no-right");
+      }
       const isCurrent = runtimes.get(rt.record.id) === rt && rt.selfDrive === drive;
       return isCurrent ? undefined : refuse("album-moved");
     };
@@ -6000,7 +6005,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
           }
           if (!keep) {
             if (![...runtimes.values()].some((r) => r.record.shareKey === gone.shareKey)) {
-              await deps.drives.purge(gone.shareKey);
+              await deps.drives.purge(gone.shareKey, { albumKey: goneAlbumKey(gone) });
             }
             state.gone = gone.dismissed
               ? state.gone.filter((g) => g !== gone)

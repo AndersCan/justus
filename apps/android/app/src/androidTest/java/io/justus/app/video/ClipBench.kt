@@ -3,6 +3,7 @@ package io.justus.app.video
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Color
+import android.media.MediaCodec
 import android.media.MediaExtractor
 import android.media.MediaFormat
 import android.media.MediaMetadataRetriever
@@ -11,9 +12,11 @@ import androidx.test.platform.app.InstrumentationRegistry
 import java.io.File
 import java.io.RandomAccessFile
 import java.nio.ByteBuffer
+import java.nio.ByteOrder
 import java.util.Collections
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
@@ -211,6 +214,58 @@ class ClipBench {
         return false
     }
 
+    /** When the sound first gets loud, in ms, as an ordinary decoder plays it. */
+    fun soundStartMs(file: File): Long {
+        val extractor = MediaExtractor()
+        extractor.setDataSource(file.absolutePath)
+        val track = (0 until extractor.trackCount).first {
+            extractor.getTrackFormat(it).getString(MediaFormat.KEY_MIME).orEmpty().startsWith("audio/")
+        }
+        val format = extractor.getTrackFormat(track)
+        extractor.selectTrack(track)
+        val codec = MediaCodec.createDecoderByType(checkNotNull(format.getString(MediaFormat.KEY_MIME)))
+        try {
+            codec.configure(format, null, null, 0)
+            codec.start()
+            val info = MediaCodec.BufferInfo()
+            while (info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM == 0) {
+                val input = codec.dequeueInputBuffer(1_000)
+                if (input >= 0) {
+                    val size = extractor.readSampleData(checkNotNull(codec.getInputBuffer(input)), 0)
+                    val end = if (size < 0) MediaCodec.BUFFER_FLAG_END_OF_STREAM else 0
+                    codec.queueInputBuffer(input, 0, maxOf(size, 0), maxOf(extractor.sampleTime, 0), end)
+                    extractor.advance()
+                }
+                val output = codec.dequeueOutputBuffer(info, 1_000)
+                if (output < 0) continue
+                val sound = checkNotNull(codec.getOutputBuffer(output)).order(ByteOrder.nativeOrder()).asShortBuffer()
+                val loud = (0 until info.size / 2).firstOrNull { abs(sound.get(it).toInt()) > 4_000 }
+                if (loud != null) {
+                    val rate = codec.outputFormat.getInteger(MediaFormat.KEY_SAMPLE_RATE)
+                    val channels = codec.outputFormat.getInteger(MediaFormat.KEY_CHANNEL_COUNT)
+                    return (info.presentationTimeUs + loud / channels * 1_000_000L / rate) / 1000
+                }
+                codec.releaseOutputBuffer(output, false)
+            }
+            error("no sound in ${file.name}")
+        } finally {
+            codec.release()
+            extractor.release()
+        }
+    }
+
+    /** The marker bytes of the parts before the picture data of a JPEG. */
+    fun jpegParts(file: File): List<Int> {
+        val bytes = file.readBytes()
+        val parts = mutableListOf<Int>()
+        var at = 2
+        while (bytes[at + 1] != START_OF_SCAN) {
+            parts += bytes[at + 1].toInt() and 0xff
+            at += 2 + ((bytes[at + 2].toInt() and 0xff) shl 8) + (bytes[at + 3].toInt() and 0xff)
+        }
+        return parts
+    }
+
     fun decodePoster(file: File): Bitmap = checkNotNull(BitmapFactory.decodeFile(file.absolutePath)) {
         "poster ${file.name} does not decode"
     }
@@ -272,6 +327,7 @@ class ClipBench {
         const val TAG = "JUSTUS_ANDROID"
         private const val GRID = 5
         private const val TOLERANCE = 170.0
+        private const val START_OF_SCAN: Byte = 0xda.toByte()
         private val REFERENCE = listOf(
             'R' to intArrayOf(255, 0, 0),
             'G' to intArrayOf(0, 255, 0),

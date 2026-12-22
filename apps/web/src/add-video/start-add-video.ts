@@ -1,7 +1,7 @@
 import { VIDEO_SWITCH, type VideoSwitch } from "@justus/core";
 import { bus, gateway } from "../gateway";
 import { foldersActor } from "../machines/folders-machine";
-import { galleryActor } from "../machines/gallery-machine";
+import { gallery, galleryActor, isBeingRemoved } from "../machines/gallery-machine";
 import { wireAddVideoToFolders, wireAddVideoToGallery } from "../machines/video/wire-add-video";
 import { workletBase } from "../utils/peer";
 import { addTargets } from "../utils/photo-scope";
@@ -38,9 +38,11 @@ export function startAddVideo(options: StartOptions): AddVideo | undefined {
     readAlbums,
     cancelAddVideo: (jobId) => options.album.cancelAddVideo(jobId),
     createId: () => crypto.randomUUID(),
-    isInAlbum(file) {
-      const { photos } = galleryActor.snapshot().context;
-      return photos.some((p) => p.folderId === file.folderId && p.sha256 === file.sha256);
+    isInAlbum: (file) => findStaying(file).length > 0,
+    takeBackDelete(file) {
+      for (const { id, folderId } of findStaying(file)) {
+        gallery.undoRemove(id, folderId);
+      }
     },
     canAddTo: (folderId) =>
       addTargets(foldersActor.snapshot().context.folders).some(({ id }) => id === folderId),
@@ -51,6 +53,17 @@ export function startAddVideo(options: StartOptions): AddVideo | undefined {
   wireAddVideoToGallery(addVideo.actor, galleryActor);
   wireAddVideoToFolders(addVideo.actor, foldersActor);
   return addVideo;
+}
+
+/** The album's entries of this file, but for one the album is being told to delete. */
+function findStaying(file: AlbumFile) {
+  const snapshot = galleryActor.snapshot();
+  return snapshot.context.photos.filter(
+    (photo) =>
+      photo.folderId === file.folderId &&
+      photo.sha256 === file.sha256 &&
+      !isBeingRemoved(snapshot, photo),
+  );
 }
 
 function log(message: string) {

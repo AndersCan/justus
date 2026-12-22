@@ -9,7 +9,7 @@ const hoisted = vi.hoisted(() => ({
 }));
 vi.mock("../gateway", () => ({ gateway: hoisted.gateway }));
 vi.mock("./confirm", () => ({ confirmAction: vi.fn(async () => true) }));
-vi.mock("./toast", () => ({ toast: vi.fn() }));
+vi.mock("./toast", () => ({ toast: vi.fn(() => () => {}) }));
 
 const photo = (id: string): Photo =>
   ({

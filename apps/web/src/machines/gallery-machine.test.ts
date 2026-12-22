@@ -511,7 +511,7 @@ describe("a delete waiting on a load, with other work", () => {
 
   test("a delete queued next to an add runs after the add", async () => {
     const g = gated(() => [[photo("p1")]]);
-    const h = build({ list: g.list });
+    const h = build({ list: g.list, add: async () => [null, photo("p9")] });
     await ready(h);
     h.send("LOAD");
     h.send("ADD_MANY", { sources: [path("a.jpg")], folderId: "f1" });
