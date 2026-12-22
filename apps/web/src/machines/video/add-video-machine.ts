@@ -31,7 +31,12 @@ export type VideoReason =
 export type VideoOutcome = { video: VideoRef; added: boolean; reason?: VideoReason };
 
 /** The shrunk copy and its poster, both temporary files. */
-export type ShrunkVideo = { path: string; posterPath: string };
+export type ShrunkVideo = {
+  path: string;
+  posterPath: string;
+  /** What made the copy, for the log. */
+  encoder?: string;
+};
 
 /** The quality a video is shrunk to: "default" unless the person switches that one video to "high". */
 export type VideoQuality = "default" | "high";

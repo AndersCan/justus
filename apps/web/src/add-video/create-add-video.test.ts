@@ -1,0 +1,396 @@
+import { readFileSync } from "node:fs";
+import { VIDEO_PROFILES, type VideoFile } from "@justus/core";
+import { describe, expect, test } from "vite-plus/test";
+import type { VideoRef } from "../machines/video/add-video-machine";
+import { fakeAddVideo, madeCopy, phoneClip, settle } from "./testing-add-video";
+
+/** An H.264 clip that already fits the default quality. */
+function cleanFile(): VideoFile {
+  const path = "../../../../packages/core/fixtures/video/clean.mp4";
+  const bytes = new Uint8Array(readFileSync(new URL(path, import.meta.url)));
+  return {
+    size: bytes.length,
+    read: (...[offset, length]) => Promise.resolve(bytes.subarray(offset, offset + length)),
+  };
+}
+
+test("a video is checked, shrunk, saved and released", async () => {
+  const fake = fakeAddVideo();
+  expect(await fake.pick("home", [phoneClip("a")])).toBe("picked");
+  fake.report({ id: "a", percent: 42 });
+  fake.report({ id: "someone-else", percent: 90 });
+  expect(fake.rows()).toEqual([
+    {
+      id: "a",
+      name: "a.mov",
+      folderId: "home",
+      state: "shrinking",
+      percent: 42,
+      sizes: { default: 19_470_000, high: 38_220_000 },
+      canChooseHigh: true,
+      quality: "default",
+      canCancel: true,
+      canRetry: false,
+      reason: undefined,
+    },
+  ]);
+  await fake.finishOne();
+  expect(fake.rows()).toEqual([
+    {
+      id: "a",
+      name: "a.mov",
+      folderId: "home",
+      state: "added",
+      percent: 100,
+      sizes: undefined,
+      canChooseHigh: false,
+      quality: "default",
+      canCancel: false,
+      canRetry: false,
+      reason: undefined,
+    },
+  ]);
+  expect(fake.events).toEqual(["shrink a 720", "save a default to home", "release a"]);
+});
+
+test("an empty pick adds nothing", async () => {
+  const fake = fakeAddVideo();
+  expect([await fake.pick("home", []), fake.lines()]).toEqual(["nothingPicked", []]);
+});
+
+describe("what the check refuses", () => {
+  const cases = [
+    ["an unreadable file", { id: "a", name: "a.mov", error: "unreadable" }, "cannotRead"],
+    ["a video over ten minutes", phoneClip("a", { durationMs: 600_001 }), "tooLong"],
+    ["a video the album holds", phoneClip("a", { sha256: "held" }), "alreadyThere"],
+    [
+      "a device without an encoder",
+      phoneClip("a", { canEncode: { short720: false, short1080: false } }),
+      "cannotEncode",
+    ],
+  ] as const;
+  test.each(cases)("%s", async (_name, picked, reason) => {
+    const fake = fakeAddVideo({ held: ["home/held"] });
+    await fake.pick("home", [picked]);
+    expect([fake.lines(), fake.events]).toEqual([[`a notAdded ${reason}`], ["release a"]]);
+  });
+});
+
+test("High is not offered when the device cannot encode it", async () => {
+  const fake = fakeAddVideo();
+  await fake.pick("home", [phoneClip("a", { canEncode: { short720: true, short1080: false } })]);
+  fake.addVideo.chooseQuality({ id: "a", quality: "high" });
+  const [row] = fake.rows();
+  expect([row?.canChooseHigh, row?.quality]).toEqual([false, "default"]);
+});
+
+describe("which copy is made", () => {
+  test("a file that already fits is copied, also on a device without an encoder", async () => {
+    const fake = fakeAddVideo({ sources: new Map([["a", cleanFile()]]) });
+    const canEncode = { short720: false, short1080: false };
+    await fake.pick("home", [phoneClip("a", { width: 320, height: 240, canEncode })]);
+    await settle();
+    const { mode, width, height } = fake.lastShrink().args;
+    expect({ mode, width, height }).toEqual({ mode: "remux", width: 320, height: 240 });
+  });
+
+  test("a copy that does not work out is encoded instead", async () => {
+    const fake = fakeAddVideo({ sources: new Map([["a", cleanFile()]]) });
+    await fake.pick("home", [phoneClip("a")]);
+    await settle();
+    fake.lastShrink().answer({ error: "unsupported-source" });
+    await settle();
+    expect([fake.lastShrink().args.mode, fake.lines()]).toEqual(["encode", ["a shrinking"]]);
+  });
+
+  test("a result larger than the source is made once more, one step smaller, then refused", async () => {
+    const fake = fakeAddVideo();
+    await fake.pick("home", [phoneClip("a")]);
+    fake.lastShrink().answer(madeCopy("a", 130_000_000));
+    await settle();
+    fake.lastShrink().answer(madeCopy("a", 125_000_000));
+    await settle();
+    expect([fake.events, fake.lines()]).toEqual([
+      ["shrink a 720", "shrink a 540", "release a"],
+      ["a notAdded cannotShrink"],
+    ]);
+  });
+
+  test("the numbers of a job are those of the core table", async () => {
+    const fake = fakeAddVideo();
+    await fake.pick("home", [phoneClip("a")]);
+    const { videoBitrate, audioBitrate, framesPerSecond } = VIDEO_PROFILES.default;
+    expect(fake.lastShrink().args).toEqual({
+      id: "a",
+      mode: "encode",
+      width: 1280,
+      height: 720,
+      videoBitrate,
+      audioBitrate,
+      maxFps: framesPerSecond,
+      keyframeSeconds: 2,
+    });
+  });
+});
+
+describe("interruptions", () => {
+  test("the app is in the background and the system stops the job: it starts once more by itself", async () => {
+    const fake = fakeAddVideo();
+    await fake.pick("home", [phoneClip("a")]);
+    fake.lastShrink().answer({ error: "interrupted" });
+    await settle();
+    await fake.finishOne();
+    expect(fake.lines()).toEqual(["a added"]);
+  });
+
+  test("stopped twice, it ends with a retry, the next one goes on, and the file is kept", async () => {
+    const fake = fakeAddVideo();
+    await fake.pick("home", [phoneClip("a"), phoneClip("b")]);
+    for (const _ of [1, 2]) {
+      fake.lastShrink().answer({ error: "interrupted" });
+      await settle();
+    }
+    expect([fake.lines(), fake.rows()[0]?.canRetry]).toEqual([
+      ["a notAdded interrupted", "b shrinking"],
+      true,
+    ]);
+    fake.addVideo.retry("a");
+    await fake.finishOne();
+    await fake.finishOne();
+    expect([fake.lines(), fake.events.filter((e) => e.startsWith("release"))]).toEqual([
+      ["b added", "a added"],
+      ["release b", "release a"],
+    ]);
+  });
+
+  test("closing the list gives up the retry and releases the file", async () => {
+    const fake = fakeAddVideo();
+    await fake.pick("home", [phoneClip("a")]);
+    for (const _ of [1, 2]) {
+      fake.lastShrink().answer({ error: "interrupted" });
+      await settle();
+    }
+    fake.addVideo.dismissEnded();
+    expect([fake.lines(), fake.events.at(-1)]).toEqual([[], "release a"]);
+  });
+
+  test("a call or a locked screen only slows it down: progress stops and goes on", async () => {
+    const fake = fakeAddVideo();
+    await fake.pick("home", [phoneClip("a")]);
+    fake.report({ id: "a", percent: 30 });
+    await settle();
+    fake.report({ id: "a", percent: 31 });
+    await fake.finishOne();
+    expect(fake.lines()).toEqual(["a added"]);
+  });
+
+  test("no space, before or during the shrink or while saving", async () => {
+    const fake = fakeAddVideo();
+    await fake.pick("home", [phoneClip("a"), phoneClip("b")]);
+    fake.lastShrink().answer({ error: "no-space" });
+    await settle();
+    fake.lastShrink().answer(madeCopy("b"));
+    await settle();
+    fake.lastSave().answer({ reason: "noSpace" });
+    await settle();
+    expect([fake.lines(), fake.events.filter((e) => e.startsWith("release"))]).toEqual([
+      ["a notAdded noSpace", "b notAdded noSpace"],
+      ["release a", "release b"],
+    ]);
+  });
+});
+
+describe("the app is closed while a video is added", () => {
+  function memoryMarker(start?: VideoRef) {
+    const kept = { video: start };
+    return {
+      kept,
+      read: () => kept.video,
+      write: (video: VideoRef) => void (kept.video = video),
+      clear: () => void (kept.video = undefined),
+    };
+  }
+
+  test("the mark is there from the check until the video has ended", async () => {
+    const marker = memoryMarker();
+    const fake = fakeAddVideo({ marker });
+    await fake.pick("home", [phoneClip("a")]);
+    const during = marker.kept.video;
+    await fake.finishOne();
+    expect([during, marker.kept.video]).toEqual([
+      { id: "a", name: "a.mov", folderId: "home" },
+      undefined,
+    ]);
+  });
+
+  test("the next start names the video once and starts nothing", () => {
+    const marker = memoryMarker({ id: "a", name: "a.mov", folderId: "home" });
+    const fake = fakeAddVideo({ marker });
+    expect([fake.lines(), fake.events, marker.kept.video]).toEqual([
+      ["a notAdded closedWhileAdding"],
+      [],
+      undefined,
+    ]);
+    expect(fake.rows()[0]?.canRetry).toBe(false);
+  });
+});
+
+/** Brings video a to each state in which it is still being added. */
+const states = ["shrinking", "saving", "restarting"] as const;
+async function bringTo(state: (typeof states)[number]) {
+  const fake = fakeAddVideo();
+  await fake.pick("home", [phoneClip("a"), phoneClip("b")]);
+  if (state === "saving") {
+    fake.lastShrink().answer(madeCopy("a"));
+    await settle();
+  }
+  if (state === "restarting") {
+    fake.addVideo.chooseQuality({ id: "a", quality: "high" });
+    await settle();
+  }
+  expect(fake.lines()).toEqual([`a ${state}`, "b waiting"]);
+  return fake;
+}
+
+describe("High", () => {
+  test("pressed while shrinking: the job stops, then runs again at High", async () => {
+    const fake = await bringTo("shrinking");
+    const first = fake.lastShrink();
+    fake.addVideo.chooseQuality({ id: "a", quality: "high" });
+    await settle();
+    expect(fake.lines()).toEqual(["a restarting", "b waiting"]);
+    first.answer({ error: "cancelled" });
+    await settle();
+    await fake.finishOne();
+    expect(fake.events.slice(0, 5)).toEqual([
+      "shrink a 720",
+      "stop a",
+      "shrink a 1080",
+      "save a high to home",
+      "release a",
+    ]);
+  });
+
+  test("pressed while saving, and the save lands anyway: the entry is removed before High starts", async () => {
+    const fake = await bringTo("saving");
+    fake.addVideo.chooseQuality({ id: "a", quality: "high" });
+    await settle();
+    fake.lastSave().answer({ id: "entry-a" });
+    await settle();
+    expect(fake.events.slice(2)).toEqual(["remove entry-a from home", "shrink a 1080"]);
+  });
+
+  test("pressed while waiting or after the end: nothing changes", async () => {
+    const fake = await bringTo("shrinking");
+    fake.addVideo.chooseQuality({ id: "b", quality: "high" });
+    await fake.finishOne();
+    fake.addVideo.chooseQuality({ id: "a", quality: "high" });
+    await settle();
+    expect(fake.rows().map((row) => `${row.id} ${row.state} ${row.quality}`)).toEqual([
+      "a added default",
+      "b shrinking default",
+    ]);
+  });
+
+  test("back to the default while it restarts", async () => {
+    const fake = await bringTo("restarting");
+    fake.addVideo.chooseQuality({ id: "a", quality: "default" });
+    fake.lastShrink().answer({ error: "cancelled" });
+    await settle();
+    expect(fake.events).toEqual(["shrink a 720", "stop a", "shrink a 720"]);
+  });
+});
+
+describe("cancel", () => {
+  test.each(states)("while %s: it is released and the next one starts", async (state) => {
+    const fake = await bringTo(state);
+    fake.addVideo.cancel("a");
+    if (state === "saving") {
+      fake.lastSave().answer({ reason: "cancelled" });
+    } else {
+      fake.lastShrink().answer({ error: "cancelled" });
+    }
+    await settle();
+    expect([fake.lines(), fake.events.includes("release a")]).toEqual([
+      ["a notAdded cancelled", "b shrinking"],
+      true,
+    ]);
+  });
+
+  test("a save that lands after the cancel is removed before the next video starts", async () => {
+    const fake = await bringTo("saving");
+    fake.addVideo.cancel("a");
+    await settle();
+    expect(fake.lines()).toEqual(["a notAdded cancelled", "b waiting"]);
+    fake.lastSave().answer({ id: "entry-a" });
+    await settle();
+    expect(fake.events.slice(2)).toEqual(["remove entry-a from home", "release a", "shrink b 720"]);
+  });
+
+  test("a job that never stops does not hold up the next video", async () => {
+    const fake = fakeAddVideo({ patience: "none" });
+    await fake.pick("home", [phoneClip("a"), phoneClip("b")]);
+    fake.addVideo.cancel("a");
+    await settle();
+    expect(fake.lines()).toEqual(["a notAdded cancelled", "b shrinking"]);
+  });
+
+  test("a waiting video leaves the queue and is released", async () => {
+    const fake = await bringTo("shrinking");
+    fake.addVideo.cancel("b");
+    expect([fake.lines(), fake.events.at(-1)]).toEqual([
+      ["b notAdded cancelled", "a shrinking"],
+      "release b",
+    ]);
+  });
+});
+
+test("two albums at once: one video at a time, each into its own album", async () => {
+  const fake = fakeAddVideo();
+  await fake.pick("home", [phoneClip("a")]);
+  await fake.pick("trip", [phoneClip("b")]);
+  await fake.finishOne();
+  await fake.finishOne();
+  expect(fake.events).toEqual([
+    "shrink a 720",
+    "save a default to home",
+    "release a",
+    "shrink b 720",
+    "save b default to trip",
+    "release b",
+  ]);
+});
+
+test("leaving an album mid-job stops its videos; the other album's go on", async () => {
+  const fake = fakeAddVideo();
+  await fake.pick("home", [phoneClip("a"), phoneClip("b")]);
+  await fake.pick("trip", [phoneClip("c")]);
+  fake.addVideo.actor.send({ type: "ADD_RIGHT_LOST", payload: { folderId: "home" } });
+  fake.lastShrink().answer({ error: "cancelled" });
+  await settle();
+  expect(fake.lines()).toEqual([
+    "b notAdded addRightLost",
+    "a notAdded addRightLost",
+    "c shrinking",
+  ]);
+});
+
+test("the videos of a mixed pick of twenty wait for the photos, then go in picked order", async () => {
+  const ids = Array.from({ length: 8 }, (_, index) => `v${index}`);
+  const fake = fakeAddVideo();
+  const { actor } = fake.addVideo;
+  actor.send({ type: "PHOTOS_STARTED" });
+  await fake.pick(
+    "home",
+    ids.map((id) => phoneClip(id)),
+  );
+  expect([fake.lines(), fake.events]).toEqual([ids.map((id) => `${id} waitingForPhotos`), []]);
+  fake.addVideo.cancel("v3");
+  actor.send({ type: "PHOTOS_ENDED" });
+  await settle();
+  const kept = ids.filter((id) => id !== "v3");
+  for (const _ of kept) {
+    await fake.finishOne();
+  }
+  expect(fake.lines()).toEqual(["v3 notAdded cancelled", ...kept.map((id) => `${id} added`)]);
+});

@@ -1,4 +1,5 @@
-import { checkBeforeWork, estimateBytes, planEncode, type VideoSource } from "./encode-target";
+import { checkBeforeWork, estimateBytes, planEncode } from "./encode-target";
+import type { EncodeTarget, ProfileOptions, VideoSource } from "./encode-target";
 import { VIDEO_PROFILES, type VideoProfileName } from "./profiles";
 
 /** A clip as the host reads it. Sizes are as displayed; any number may be unusable. */
@@ -29,16 +30,9 @@ export interface ProfileOffer {
  */
 export function offerProfiles(source: SourceClip, options: OfferOptions): ProfileOffer {
   const sourceRate = clipBitrate(source);
-  const videoSource: VideoSource = {
-    width: source.width,
-    height: source.height,
-    framesPerSecond: source.framesPerSecond,
-    bitrate: sourceRate,
-    audio: source.audio,
-  };
   const durationMs = source.durationMs;
-  const defaultTarget = planEncode(videoSource, { profile: VIDEO_PROFILES.default });
-  const highTarget = planEncode(videoSource, { profile: VIDEO_PROFILES.high });
+  const defaultTarget = planClip(source, { profile: VIDEO_PROFILES.default });
+  const highTarget = planClip(source, { profile: VIDEO_PROFILES.high });
   const canEncodeHigh = options.highEncoding === "supported";
   const isAboveDefault = shortSide(source) > VIDEO_PROFILES.default.shortSide;
   // A source with a low rate steps High down to the default's picture: nothing to choose then.
@@ -55,6 +49,18 @@ export function offerProfiles(source: SourceClip, options: OfferOptions): Profil
     },
     high: canEncodeHigh && isWorthwhile && passesLimits ? "offered" : "hidden",
   };
+}
+
+/** What to encode a clip to for one profile. The offer's estimates are made from the same targets. */
+export function planClip(source: SourceClip, options: ProfileOptions): EncodeTarget {
+  const videoSource: VideoSource = {
+    width: source.width,
+    height: source.height,
+    framesPerSecond: source.framesPerSecond,
+    bitrate: clipBitrate(source),
+    audio: source.audio,
+  };
+  return planEncode(videoSource, options);
 }
 
 /** Average rate of the whole file in bits per second, or undefined when bytes or length is not a finite positive number. */

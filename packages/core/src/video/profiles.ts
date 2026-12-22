@@ -40,6 +40,9 @@ export type VideoProfileName = keyof typeof VIDEO_PROFILES;
 /** Limits on a clip accepted for upload. */
 export const VIDEO_LIMITS = { durationMs: 10 * 60_000, bytes: 250_000_000 } as const;
 
+/** Time between two keyframes that every encode asks for. */
+export const VIDEO_KEYFRAME_SECONDS = 2;
+
 /**
  * The profile a name refers to, or undefined. The name comes from a file as text,
  * so only the table's own keys count: inherited names such as "toString" give undefined.
