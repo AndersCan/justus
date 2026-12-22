@@ -10,6 +10,8 @@ export interface PickRequest {
   limit: number;
   /** Files the page already has. Browsers need them; a phone opens its own picker. */
   files?: File[];
+  /** Batches another app shared: a phone takes their videos and opens no picker. */
+  shared?: string[];
 }
 
 /** The picker or the reading failed as a whole. A single file that cannot be read is an item of the result. */

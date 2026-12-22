@@ -4,6 +4,7 @@ import {
   SHARED_IN_EXTS,
   SHARED_IN_MANIFEST,
   SHARED_IN_VERSION,
+  SHARED_IN_VIDEO_EXT,
   TAKEN_AT_RE,
   type SharedBatch,
   type SharedPhoto,
@@ -78,13 +79,22 @@ export function listSharedIn({
     const { id, receivedAt } = manifest;
     const photos: SharedPhoto[] = [];
     const originals: string[] = [];
+    let videos = 0;
     manifest.items.slice(0, MAX_PICK).forEach((item, index) => {
+      if (isVideoItem(item)) {
+        // The phone moves the file away when it takes the video.
+        if (isRegular(files, paths.join(batchDir, item.file))) videos += 1;
+        return;
+      }
       const read = readItem({ files, paths, batchDir, id, item, index });
       if (typeof read === "string") return skip(id, read);
       photos.push(read.photo);
       originals.push(read.original);
     });
-    if (photos.length > 0) listings.push({ batch: { id, receivedAt, photos }, originals });
+    if (photos.length + videos > 0) {
+      const batch = { id, receivedAt, photos, ...(videos > 0 ? { videos } : {}) };
+      listings.push({ batch, originals });
+    }
   }
 
   listings.sort(
@@ -134,6 +144,16 @@ function readManifest(files: Files, file: string) {
     return undefined;
   }
   return parsed as { id: unknown; receivedAt: unknown; items: unknown[] };
+}
+
+/** Videos are only counted here: the phone reads and shrinks them. */
+function isVideoItem(item: unknown): item is { file: string } {
+  return (
+    isObject(item) &&
+    typeof item.file === "string" &&
+    FILE_RE.test(item.file) &&
+    item.file.endsWith(`.${SHARED_IN_VIDEO_EXT}`)
+  );
 }
 
 /** A regular file (not a symlink) at `file`. */

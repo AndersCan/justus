@@ -11,6 +11,8 @@ export const VIDEO_ENCODER_ERRORS = [
   "cannot-convert-hdr",
   "sound-would-be-lost",
   "no-space",
+  "too-long",
+  "too-big",
   "interrupted",
   "cancelled",
   "busy",
@@ -70,6 +72,8 @@ export type PickedVideoItem = PickedVideo | UnreadableVideo;
 
 export type PickVideosArgs = {
   limit: number;
+  /** Take the videos of these shared batches out of the inbox instead of opening the picker. */
+  shared?: string[];
 };
 
 export interface PickVideosResult {

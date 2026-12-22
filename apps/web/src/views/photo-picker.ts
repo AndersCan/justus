@@ -5,6 +5,7 @@ import { foldersActor } from "../machines/folders-machine";
 import { gallery, galleryActor, type AddSource } from "../machines/gallery-machine";
 import type { HeldVideos } from "../machines/picked-photos-machine";
 import { syncActor } from "../machines/sync-machine";
+import type { PickOptions } from "../add-video/create-add-video";
 import { currentAddVideo } from "../add-video/current-add-video";
 import { imageFiles, planAdd, videoFiles } from "../utils/add-photos";
 import { ownerShown } from "../utils/invite-link";
@@ -66,14 +67,23 @@ export function addableVideos(files: Parameters<typeof videoFiles>[0]): File[] {
   return currentAddVideo() ? videoFiles(files) : [];
 }
 
-/** Adds these videos to the album, and answers whether there were any. Without files the phone opens its own picker. */
-export async function addVideos(folderId: string, files?: File[]): Promise<boolean> {
-  const limit = files?.length ?? VIDEO_PICK_LIMIT;
-  const outcome = await currentAddVideo()?.pick({ folderId, limit, files });
+async function readAndAdd(request: PickOptions) {
+  const outcome = await currentAddVideo()?.pick(request);
   if (outcome === "pickFailed") {
     toast(copy("video_add.could_not_open"));
   }
-  return outcome === "picked";
+  return outcome;
+}
+
+/** Adds these videos to the album, and answers whether there were any. Without files the phone opens its own picker. */
+export async function addVideos(folderId: string, files?: File[]): Promise<boolean> {
+  const limit = files?.length ?? VIDEO_PICK_LIMIT;
+  return (await readAndAdd({ folderId, limit, files })) === "picked";
+}
+
+/** Adds the videos of these shared batches. Answers false when the phone could not take them out of the inbox. */
+export async function addSharedVideos(folderId: string, shared: string[]): Promise<boolean> {
+  return (await readAndAdd({ folderId, limit: VIDEO_PICK_LIMIT, shared })) !== "pickFailed";
 }
 
 type PickedListener = (photos: AddSource[], options?: { videos: HeldVideos }) => void;

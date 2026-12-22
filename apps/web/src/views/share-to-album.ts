@@ -20,7 +20,7 @@ import {
 import { planAdd } from "../utils/add-photos";
 import { roleLabel } from "./albums";
 import { modalDialog } from "./modal-dialog";
-import { addPicked, dropVideos, placeVideos, addableAlbum } from "./photo-picker";
+import { addPicked, addSharedVideos, dropVideos, placeVideos, addableAlbum } from "./photo-picker";
 import { startAlbum } from "./start-album";
 
 /** The albums shared photos can go into: the same rule as Add photos, minus albums she was removed from. */
@@ -125,22 +125,35 @@ export function shareSheetPanel(v: ShareSheetView, on: ShareSheetActions): Templ
   </dialog>`;
 }
 
-/** Every photo of every shown batch goes into the album; she lands in it to watch the add. */
+/** Every photo and video of every shown batch goes into the album; she lands in it to watch the add. */
 export function addToAlbum(albumId: string) {
   const folderId = addableAlbum(albumId);
   if (!folderId) return;
-  const sources = sharedPhotosViewOf(sharedPhotosActor.snapshot())
-    .batches.flatMap((b) => b.photos)
-    .map((p) => ({ kind: "path" as const, ...p }));
-  if (!addPicked(folderId, sources, "shared")) return;
-  sharedPhotos.addStarted(folderId);
+  const { batches, videos } = sharedPhotosViewOf(sharedPhotosActor.snapshot());
+  const sources = batches.flatMap((b) => b.photos).map((p) => ({ kind: "path" as const, ...p }));
+  const hasPhotos = sources.length > 0;
+  if (hasPhotos && !addPicked(folderId, sources, "shared")) return;
+  sharedPhotos.addStarted(folderId, hasPhotos && videos > 0 ? 2 : 1);
   open("/albums/" + folderId);
+  if (videos === 0) return;
+  const ids = batches.map((b) => b.id);
+  void addSharedVideos(folderId, ids).then((taken) => sharedPhotos.addEnded(taken ? 0 : videos));
+}
+
+interface PickedCounts {
+  count: number;
+  videos: number;
+}
+
+function nextStep({ count, videos }: PickedCounts): string {
+  return videos === 0
+    ? copy("share_to_album.start_one_for_them", { count })
+    : copy("share_to_album.start_one_for_your_pick");
 }
 
 export async function createAndAdd() {
-  const { count } = sharedPhotosViewOf(sharedPhotosActor.snapshot());
   const id = await startAlbum(
-    copy("share_to_album.start_one_for_them", { count }),
+    nextStep(sharedPhotosViewOf(sharedPhotosActor.snapshot())),
     copy("start_album.create_album"),
   );
   if (id) addToAlbum(id);
@@ -167,7 +180,7 @@ export function sharedPhotosSheet(): unknown {
     const v = sharedPhotosViewOf(s);
     if (!v.asking) return null;
     return watch(foldersActor, (f) =>
-      shareSheetPanel({ count: v.count, albums: albumsOf(f) }, actions),
+      shareSheetPanel({ count: v.count, videos: v.videos, albums: albumsOf(f) }, actions),
     );
   });
 }
@@ -184,21 +197,12 @@ export function addPickedTo(albumId: string) {
   pickedPhotos.addStarted();
 }
 
-interface PickedCounts {
-  count: number;
-  videos: number;
-}
-
 function pickedPhotosSheet(picked: PickedCounts): unknown {
   const { count, videos } = picked;
-  const nextStep =
-    videos === 0
-      ? copy("share_to_album.start_one_for_them", { count })
-      : copy("share_to_album.start_one_for_your_pick");
   const actions: ShareSheetActions = {
     add: addPickedTo,
     create: () =>
-      void startAlbum(nextStep, copy("start_album.create_album")).then(
+      void startAlbum(nextStep(picked), copy("start_album.create_album")).then(
         (id) => id && addPickedTo(id),
       ),
     notNow: () => {

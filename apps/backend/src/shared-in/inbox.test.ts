@@ -362,3 +362,33 @@ describe("removeSharedIn", () => {
     expect(e?.message).toBe("Cannot remove the shared photos: Error: denied");
   });
 });
+
+describe("shared videos", () => {
+  const items = [
+    { file: "0.jpeg" },
+    { file: "1.video", name: "Waves.mp4" },
+    { file: "2.video", error: "too-long" },
+  ];
+
+  test("are counted beside the photos, refused ones too", () => {
+    batch(ID, manifest({ items }), ["0.jpeg", "1.video", "2.video"]);
+    const [listing] = list();
+    expect(listing?.batch.videos).toBe(2);
+    expect(listing?.batch.photos.map((p) => p.name)).toEqual(["0.jpeg"]);
+  });
+
+  test("a batch of videos alone is listed", () => {
+    batch(ID, manifest({ items: items.slice(1) }), ["1.video", "2.video"]);
+    expect(list().map((l) => l.batch)).toEqual([
+      { id: ID, receivedAt: fixture.receivedAt, photos: [], videos: 2 },
+    ]);
+  });
+
+  test("a video the phone has already taken no longer waits", () => {
+    batch(ID, manifest({ items }), ["0.jpeg"]);
+    expect(list()[0]?.batch).not.toHaveProperty("videos");
+    batch(ID, manifest({ items: items.slice(1) }));
+    files.rmSync(nodePath.join(dir, ID, "0.jpeg"));
+    expect(list()).toEqual([]);
+  });
+});

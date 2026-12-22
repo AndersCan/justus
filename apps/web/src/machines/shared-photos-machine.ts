@@ -17,6 +17,10 @@ export type SharedPhotosContext = {
   waiting: SharedBatch[];
   /** The batches on the open sheet, then being added or removed. */
   shown: SharedBatch[];
+  /** Photos and videos are added apart: how many of the two still run. */
+  partsLeft: number;
+  /** How many did not go in so far. */
+  failed: number;
   /** False while the first-run welcome is on screen. */
   canAsk: boolean;
 };
@@ -36,16 +40,22 @@ const sharedPhotosListed = event("SHARED_PHOTOS_LISTED")<{ batches: SharedBatch[
 const pageShown = event("PAGE_SHOWN")<{ welcome: boolean }>();
 /** She closed the sheet: Not now, Escape or a tap outside. */
 const notNowTapped = event("NOT_NOW")();
-/** The album she tapped took the photos and the add started. */
-const addStarted = event("ADD_STARTED")<{ folderId: string }>();
-/** The add batch ended; `failed` photos did not go in. */
+/** The album she tapped took them and the add started; `parts` is 2 when both photos and videos are added. */
+const addStarted = event("ADD_STARTED")<{ folderId: string; parts?: number }>();
+/** The photos were added, or the phone took the videos out of the inbox; `failed` of them were not. */
 const addEnded = event("ADD_ENDED")<{ failed: number }>();
 /** The shown batches left the inbox. */
 const inboxCleared = event("INBOX_CLEARED")();
 /** The shown batches could not be removed from the inbox. */
 const inboxClearFailed = event("INBOX_CLEAR_FAILED")<{ message: string }>();
 
-const initialContext: SharedPhotosContext = { waiting: [], shown: [], canAsk: true };
+const initialContext: SharedPhotosContext = {
+  waiting: [],
+  shown: [],
+  partsLeft: 0,
+  failed: 0,
+  canAsk: true,
+};
 
 /** Batches in `from` whose id is not in `gone`. */
 function without(from: SharedBatch[], gone: SharedBatch[]): SharedBatch[] {
@@ -128,17 +138,25 @@ export const sharedPhotosMachine = machine("sharedPhotos", {
           /** An album took the photos and the add started. */
           .on(addStarted, {
             to: [addingSharedPhotos],
-            handler: () => ({ state: addingSharedPhotos }),
+            handler: (e, opts) => {
+              const { parts = 1 } = e.payload;
+              opts.context.set({ ...opts.context.get(), partsLeft: parts, failed: 0 });
+              return { state: addingSharedPhotos };
+            },
           });
         m.state(addingSharedPhotos)
-          /** Every photo went in: the shared copies are removed. */
+          /** Photos and videos all went in: the shared copies are removed. */
           .on(addEnded, {
             to: [clearingSharedPhotos, noSharedPhotos],
             handler: (e, opts) => {
-              if (e.payload.failed === 0) return { state: clearingSharedPhotos };
+              const before = opts.context.get();
+              const partsLeft = before.partsLeft - 1;
+              const ctx = { ...before, partsLeft, failed: before.failed + e.payload.failed };
+              opts.context.set(ctx);
+              if (partsLeft > 0) return {};
+              if (ctx.failed === 0) return { state: clearingSharedPhotos };
               // The inbox keeps them; the next start offers what is left.
-              console.warn("justus:share-in.add-failed", e.payload.failed);
-              const ctx = opts.context.get();
+              console.warn("justus:share-in.add-failed", ctx.failed);
               opts.context.set({ ...ctx, waiting: without(ctx.waiting, ctx.shown), shown: [] });
               return { state: noSharedPhotos };
             },
@@ -189,7 +207,8 @@ export const sharedPhotos = {
     sharedPhotosActor.send(sharedPhotosListed.create({ batches })),
   pageShown: (welcome: boolean) => sharedPhotosActor.send(pageShown.create({ welcome })),
   notNow: () => sharedPhotosActor.send(notNowTapped.create()),
-  addStarted: (folderId: string) => sharedPhotosActor.send(addStarted.create({ folderId })),
+  addStarted: (folderId: string, parts: number) =>
+    sharedPhotosActor.send(addStarted.create({ folderId, parts })),
   addEnded: (failed: number) => sharedPhotosActor.send(addEnded.create({ failed })),
 };
 
@@ -198,11 +217,13 @@ export function sharedPhotosViewOf(s: Snapshot<SharedPhotosContext>): {
   asking: boolean;
   batches: SharedBatch[];
   count: number;
+  videos: number;
 } {
   const batches = s.context.shown;
   return {
     asking: s.path[0] === "choosingAlbumForSharedPhotos",
     batches,
     count: batches.reduce((n, b) => n + b.photos.length, 0),
+    videos: batches.reduce((n, b) => n + (b.videos ?? 0), 0),
   };
 }
