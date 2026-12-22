@@ -2413,11 +2413,15 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     }
   }
 
-  /** On a phone that is not the Admin's: reads the Admin's list of earlier
-   * drives. True when it changed. */
+  /** Reads the Admin's list of earlier drives, on her own phone too: a saved
+   * list that lost an entry gets it back. True when it changed. */
   async function refreshEarlier(rt: FolderRuntime): Promise<boolean> {
-    if (rt.record.role === "creator") return false;
-    const text = await readText(rt.folderDrive, DRIVE_PATH_EARLIER);
+    const { folderDrive } = rt;
+    const text = await readText(folderDrive, DRIVE_PATH_EARLIER);
+    // The album changed drives during the read: the old list would drop the photos only the new one names.
+    if (rt.folderDrive !== folderDrive) return refreshEarlier(rt);
+    // The Admin's phone wrote the list itself: no answer never means an empty one.
+    if (text === null && rt.record.role === "creator") return false;
     const earlier = parseEarlier(text, () => log("earlier.unsupported", {}));
     const before = JSON.stringify(rt.record.earlier ?? []);
     if (JSON.stringify(earlier) === before) return false;
@@ -2606,9 +2610,9 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       const registry = await readRegistryIn(rt.folderDrive);
       for (const e of rt.record.earlier ?? []) {
         if (e.keptVersion !== undefined || rt.record.formerSelf?.includes(e.key)) continue;
-        const next = successorOf(rt, registry.members, e);
+        const next = successorOf(rt, withAdmin(rt, registry.members), e);
         const oldDrive = rt.memberDrives.get(e.key);
-        const newDrive = next && rt.memberDrives.get(next.key);
+        const newDrive = next && currentDrive(rt, next.key);
         if (!oldDrive || !newDrive || rt.keptAt.has(e.key)) continue;
         await clearOldDrive(oldDrive, { folderId: id, why: "copied", copiedTo: newDrive });
       }
@@ -2621,38 +2625,40 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
 
   const droppingEarlier = new Set<string>();
 
-  /** Admin: a Collaborator whose new drive is enrolled and lists at least as
-   * many photos as their old one no longer needs the old one as a source. Drops
-   * it from the album's earlier list. True when something was dropped. */
+  /** Admin: a person whose new drive is in the album and lists at least as
+   * many photos as their old one no longer needs the old one as a source. That
+   * includes this phone's own old drive, when a handover came before the last
+   * Admin dropped it. Drops it from the album's earlier list. True when
+   * something was dropped. */
   async function dropCaughtUpEarlier(rt: FolderRuntime): Promise<boolean> {
     const earlier = rt.record.earlier ?? [];
     if (rt.record.role !== "creator" || earlier.length === 0) return false;
     if (droppingEarlier.has(rt.record.id)) return false;
     droppingEarlier.add(rt.record.id);
+    const { folderDrive } = rt;
     try {
-      const registry = await readRegistryIn(rt.folderDrive);
-      const removed = Object.keys(await readRemovedIn(rt.folderDrive));
+      const registry = await readRegistryIn(folderDrive);
+      const people = withAdmin(rt, registry.members);
+      const removed = Object.keys(await readRemovedIn(folderDrive));
       const removedIds = (key: string) =>
         new Set(removed.filter((k) => k.startsWith(`${key}:`)).map((k) => k.slice(key.length + 1)));
       const done = new Set<string>();
       for (const e of earlier) {
         if (e.keptVersion !== undefined || pastAdminKeys(rt.record).includes(e.key)) continue;
         const oldDrive = rt.memberDrives.get(e.key);
-        const identity = presence.identities.get(e.key);
-        if (!oldDrive || !identity) continue;
-        const next = Object.values(registry.members).find(
-          (m) => m.key !== e.key && presence.identities.get(m.key) === identity,
-        );
-        const newDrive = next && rt.memberDrives.get(next.key);
-        if (!next || !newDrive) continue;
+        const next = provenSuccessorOf(rt, people, e);
+        const newDrive = next && currentDrive(rt, next.key);
+        if (!oldDrive || !newDrive) continue;
         const have = await countShownPhotos(newDrive, removedIds(next.key));
         const had = await countShownPhotos(oldDrive, removedIds(e.key));
         if (have >= had) done.add(e.key);
       }
       if (done.size === 0) return false;
+      // A Remove or a refresh changed the list meanwhile: the next pass works from the new one.
+      if (rt.folderDrive !== folderDrive || rt.record.earlier !== earlier) return false;
       const rest = earlier.filter((e) => !done.has(e.key));
       const file: EarlierFile = { version: 1, earlier: rest };
-      await rt.folderDrive.put(DRIVE_PATH_EARLIER, Buffer.from(JSON.stringify(file)));
+      await folderDrive.put(DRIVE_PATH_EARLIER, Buffer.from(JSON.stringify(file)));
       const persisted = state.folders.find((f) => f.id === rt.record.id);
       for (const target of persisted ? [rt.record, persisted] : [rt.record]) {
         target.earlier = rest.length > 0 ? rest : undefined;
@@ -3878,22 +3884,34 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     })().catch((e) => log("error", { where: "deletedSince", err: errText(e) }));
   }
 
-  /** The drive that replaced a Collaborator's earlier drive: this phone's own current drive for its own, else the same identity, or the same name while the new drive's identity is unknown. */
-  function successorOf(
-    rt: FolderRuntime,
-    members: Record<string, { key: string; name: string }>,
-    e: { key: string; name: string },
-  ): { key: string; name: string } | undefined {
+  type Person = { key: string; name: string };
+
+  /** The Collaborators and the Admin, who is never in her own list. Her name is left out: only her identity proves an old drive was hers. */
+  function withAdmin(rt: FolderRuntime, members: Readonly<Record<string, Person>>): Person[] {
+    return [...Object.values(members), { key: adminKeyOf(rt), name: "" }];
+  }
+
+  /** The open drive a person in the album has now. */
+  function currentDrive(rt: FolderRuntime, key: string): Drive | undefined {
+    return key === rt.folderDrive.key ? rt.folderDrive : rt.memberDrives.get(key);
+  }
+
+  /** The person whose drive replaced an earlier one: this phone's own current drive for its own, else the same identity. */
+  function provenSuccessorOf(rt: FolderRuntime, people: Person[], e: Person): Person | undefined {
+    const others = people.filter((m) => m.key !== e.key);
+    if (rt.record.formerSelf?.includes(e.key)) return others.find((m) => m.key === selfKeyOf(rt));
     const identity = presence.identities.get(e.key);
-    const mine = rt.record.formerSelf?.includes(e.key) === true;
-    return Object.values(members).find(
+    if (identity === undefined) return undefined;
+    return others.find((m) => presence.identities.get(m.key) === identity);
+  }
+
+  /** As `provenSuccessorOf`, or the same name while the new drive's identity is unknown: it is learned a moment after the drive enrols. */
+  function successorOf(rt: FolderRuntime, people: Person[], e: Person): Person | undefined {
+    const proven = provenSuccessorOf(rt, people, e);
+    if (proven || rt.record.formerSelf?.includes(e.key)) return proven;
+    return people.find(
       (m) =>
-        m.key !== e.key &&
-        (mine
-          ? m.key === selfKeyOf(rt)
-          : (identity !== undefined && presence.identities.get(m.key) === identity) ||
-            // The new drive's identity is learned a moment after it enrols: until then the name stands in.
-            (!presence.identities.has(m.key) && m.name === e.name)),
+        m.key !== e.key && m.name !== "" && m.name === e.name && !presence.identities.has(m.key),
     );
   }
 
@@ -3905,7 +3923,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
   ): P[] {
     const hidden = new Map<string, Set<string>>();
     for (const e of rt.record.earlier ?? []) {
-      const next = successorOf(rt, members, e);
+      const next = successorOf(rt, withAdmin(rt, members), e);
       if (!next) continue;
       const have = new Set<string>();
       for (const p of photos) if (p.driveKey === next.key && p.sha256) have.add(p.sha256);
@@ -7426,7 +7444,8 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     const pastAdmins = pastAdminKeys(rt.record);
     for (const e of parseEarlier(await readText(rt.folderDrive, DRIVE_PATH_EARLIER))) {
       if (e.keptVersion !== undefined) continue;
-      if (successorOf(rt, listed.members, e) && !pastAdmins.includes(e.key)) continue;
+      if (successorOf(rt, Object.values(listed.members), e) && !pastAdmins.includes(e.key))
+        continue;
       if (!holdsEarlierKey(rt.record, e.keyId)) continue;
       const past =
         rt.memberDrives.get(e.key) ??
