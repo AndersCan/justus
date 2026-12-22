@@ -1,5 +1,6 @@
 import type { Photo } from "@justus/core";
 
+import { copy } from "../copy/copy";
 import { presenceOf } from "./presence";
 
 const BYTES_PER_MEGABYTE = 1_000_000;
@@ -35,10 +36,10 @@ export function videoSize(bytes: number): string {
     const tenths = Math.max(1, Math.round(megabytes * 10));
     const whole = Math.floor(tenths / 10);
     const decimal = tenths % 10;
-    return `${whole}.${decimal} MB`;
+    return copy("lightbox.video_size", { megabytes: `${whole}.${decimal}` });
   }
   const rounded = Math.round(megabytes);
-  return `${rounded} MB`;
+  return copy("lightbox.video_size", { megabytes: rounded });
 }
 
 /** True when a phone that has the full video is connected now, or when the list of holders is not known yet (the playing attempt tells). */

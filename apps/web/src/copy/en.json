@@ -4220,6 +4220,13 @@
     "who": "Everyone who opens a video",
     "screen": "lightbox"
   },
+  "lightbox.video_size": {
+    "text": "{megabytes} MB",
+    "status": "draft",
+    "where": "Photo viewer › size under the play button",
+    "who": "Everyone who opens a video",
+    "screen": "lightbox"
+  },
   "lightbox.video_loading": {
     "text": "Loading video",
     "status": "draft",
