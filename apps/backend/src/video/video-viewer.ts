@@ -142,7 +142,9 @@ export function createVideoViewer(options: VideoViewerOptions): VideoViewer {
   async function checkWhole(): Promise<void> {
     if (whole) return;
     const isWhole = await source.isWhole().catch(() => false);
-    if (!isWhole || ended) return;
+    // It can end, or another check can finish, during that wait.
+    const isSettled = whole || ended;
+    if (isSettled || !isWhole) return;
     whole = true;
     source.onWhole();
   }
@@ -193,7 +195,11 @@ export function createVideoViewer(options: VideoViewerOptions): VideoViewer {
         },
         close() {
           if (!places.delete(place) || ended) return;
-          if (places.size === 0) closedSoon();
+          if (places.size === 0) {
+            closedSoon();
+            // The answers can have brought every byte without a step: a video of one piece has none.
+            void checkWhole();
+          }
           plan();
         },
       };
