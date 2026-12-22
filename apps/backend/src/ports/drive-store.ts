@@ -15,6 +15,43 @@ export type ByteStream = {
   on(event: "data" | "end" | "error", listener: (...args: any[]) => void): unknown;
 };
 
+/** Bytes of one file. `destroy` ends it early and stops fetching what is still missing. */
+export type RangeStream = ByteStream &
+  AsyncIterable<Uint8Array> & {
+    destroy(): void;
+  };
+
+export type ByteRange = {
+  /** First byte wanted. */
+  start: number;
+  /** Last byte wanted, inclusive as in an HTTP range; past the end means the last byte. */
+  end: number;
+};
+
+/** What `Drive.readRange` found. "outside": the file has no byte at `start`. "timedOut": the entry or the first bytes did not arrive in time. */
+export type RangeRead =
+  | { kind: "missing" }
+  | { kind: "timedOut" }
+  | { kind: "outside"; size: number; metadata: Record<string, unknown> }
+  | ({
+      kind: "open";
+      size: number;
+      metadata: Record<string, unknown>;
+      stream: RangeStream;
+    } & ByteRange);
+
+/** One file being written piece by piece. The file does not exist, and an older one at its path stays, until `end` resolves. */
+export type DriveWriter = {
+  /** Resolves when the drive takes more. The caller may reuse `chunk` then. */
+  write(chunk: Uint8Array): Promise<void>;
+  end(): Promise<void>;
+  /** Gives up and deletes what was written. Does nothing after `end` resolved. Safe to call again. */
+  abort(): Promise<void>;
+};
+
+/** What `Drive.copyTo` did. Nothing is left on the target unless "copied". */
+export type CopyResult = "copied" | "missing" | "timedOut";
+
 /** What `Drive.download` found. */
 export type DownloadResult = "here" | "missing" | "timedOut";
 
@@ -30,10 +67,26 @@ export type Drive = {
   readBytes(path: string): Promise<Uint8Array | undefined>;
   /**
    * Makes sure this device has the bytes of `path`, fetching them from a peer if needed; returns no bytes.
-   * "missing": the latest version has no such file. "timedOut": the entry or the bytes did not arrive
-   * within `timeoutMs`. Other failures throw.
+   * "missing": the latest version has no such file. "timedOut": the entry did not arrive
+   * within `timeoutMs`, or no new part of the file did for that long: a slow file that keeps
+   * coming never times out. Other failures throw.
    */
   download(path: string, opts: { timeoutMs: number }): Promise<DownloadResult>;
+  /** True when every byte of `path` is on this device. Never waits for a peer. */
+  has(path: string): Promise<boolean>;
+  /**
+   * Opens part of a file once its first bytes are on this device, never holding the whole file.
+   * The stream gives an error when a later part takes longer than `timeoutMs`.
+   * It counts as a read under way until it ends or is destroyed.
+   */
+  readRange(path: string, opts: ByteRange & { timeoutMs: number }): Promise<RangeRead>;
+  /**
+   * Writes a file piece by piece, never holding the whole file. Other writes of file bytes to
+   * this drive wait until `end` or `abort`, so open it only when the bytes are at hand.
+   */
+  writeStream(path: string, opts?: { metadata?: Record<string, unknown> }): DriveWriter;
+  /** Copies a file with its metadata onto `to`, piece by piece. `timeoutMs`: the longest wait for a next part. */
+  copyTo(path: string, to: Drive, opts: { timeoutMs: number }): Promise<CopyResult>;
   put(
     path: string,
     bytes: Uint8Array,
