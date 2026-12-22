@@ -1,6 +1,7 @@
 package io.justus.app
 
 import android.annotation.SuppressLint
+import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.graphics.Bitmap
 import android.net.Uri
@@ -13,6 +14,7 @@ import android.provider.OpenableColumns
 import android.view.View
 import android.view.WindowManager
 import android.util.Log
+import android.webkit.WebResourceRequest
 import android.webkit.WebSettings
 import android.webkit.WebView
 import androidx.activity.OnBackPressedCallback
@@ -57,6 +59,23 @@ class MainActivity : AppCompatActivity() {
         override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
             super.onPageStarted(view, url, favicon)
             videoHost?.pageRestarted()
+        }
+
+        override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
+            val uri = request?.url
+            if (request != null && uri != null &&
+                opensMailApp(uri.scheme, request.isForMainFrame, request.hasGesture())
+            ) {
+                try {
+                    this@MainActivity.startActivity(
+                        Intent(Intent.ACTION_SENDTO, uri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    )
+                } catch (e: ActivityNotFoundException) {
+                    // No mail app installed: nothing to open.
+                }
+                return true
+            }
+            return super.shouldOverrideUrlLoading(view, request)
         }
     }
     private val hostPlugins = HostPluginRegistry()
