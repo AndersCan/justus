@@ -61,7 +61,11 @@ export interface AddVideoDeps {
   cancelSwitch: CancelSwitch;
   unfinished: Pick<UnfinishedAdds, "begin" | "end">;
   freeBytes: () => number | undefined;
-  /** Runs work while no one is added to or removed from the album. */
+  /**
+   * Runs work while the album keeps its people and its drives. Any lock it takes is held from the
+   * first byte written: a drive takes one file at a time, so a photo that held a lock this add
+   * asked for later would wait for the video, and the video for the photo.
+   */
   inTurn: <T>(run: () => Promise<T>) => Promise<T>;
   newId: () => string;
   nextAddedAt: () => number;
@@ -223,9 +227,6 @@ async function store(checked: CheckedVideo, deps: AddVideoDeps): Promise<AddVide
   } catch (thrown: unknown) {
     refusal = refuseThrown(thrown);
   }
-  if (!refusal && !deps.cancelSwitch.settle()) {
-    refusal = refuse("cancelled");
-  }
   const isClean = refusal === undefined || (await eraseVideo(drive, { id, log: deps.log }));
   // What could not be erased is tried again at the next start.
   if (isClean) {
@@ -251,8 +252,9 @@ async function writeFile(
   let isStored = false;
   try {
     for (let offset = 0; offset < file.size; offset += PIECE_BYTES) {
-      if (deps.cancelSwitch.isCancelled()) {
-        return refuse("cancelled");
+      const refusal = findStop(deps);
+      if (refusal) {
+        return refusal;
       }
       const length = Math.min(PIECE_BYTES, file.size - offset);
       const piece = await file.read(offset, length);
@@ -261,20 +263,23 @@ async function writeFile(
       }
       await writer.write(piece);
     }
-    const refusal = deps.cancelSwitch.isCancelled()
-      ? refuse("cancelled")
-      : deps.target.findRefusal();
+    const refusal = findStop(deps);
     if (refusal) {
       return refusal;
     }
     await writer.end();
     isStored = true;
-    return undefined;
+    return deps.cancelSwitch.settle() ? undefined : refuse("cancelled");
   } finally {
     if (!isStored) {
       await writer.abort();
     }
   }
+}
+
+/** Why the add must stop here: it was cancelled, or the album is no longer this phone's to write. */
+function findStop(deps: AddVideoDeps): VideoRefusal | undefined {
+  return deps.cancelSwitch.isCancelled() ? refuse("cancelled") : deps.target.findRefusal();
 }
 
 function findClaimProblem(claim: VideoClaim): VideoRefusal | undefined {

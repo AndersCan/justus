@@ -72,6 +72,7 @@ async function open(world: VideoUploadWorld, addVideo?: PhotoStore["addVideo"]) 
       addVideo: addVideo ?? ((request) => store.addVideo(request)),
       findVideoRefusal: (claim, options) => store.findVideoRefusal(claim, options),
       remove: (id, folderId) => store.remove(id, folderId),
+      runVideoJob: store.runVideoJob,
     },
   });
   return async (upload: Upload = {}) => {
@@ -251,6 +252,23 @@ export const cases: VideoUploadCase[] = [
         "the same one twice",
       );
       t.eq(await settled(world, 3), [3, []], "what is left");
+    },
+  },
+  {
+    name: "V6 a cancel by name ends an upload whose caller stopped sending",
+    async run(world, t) {
+      const upload = await open(world);
+      const cut = upload({ query: { job: "stalled" }, stopAfter: 9_000 });
+      const deadline = Date.now() + 5_000;
+      while (world.fs.readdirSync(world.dir).length === 0 && Date.now() < deadline) {
+        await new Promise((resolve) => setTimeout(resolve, 20));
+      }
+      t.eq(await world.store.cancelAddVideo("stalled"), true, "stopped");
+      t.eq((await cut).status, 409, "the answer");
+      t.eq(await settled(world, 0), [0, []], "what is left");
+      t.eq((await upload({ query: { job: "stalled" } })).status, 200, "the same video again");
+      t.eq(await world.store.cancelAddVideo("stalled"), true, "removed after it landed");
+      t.eq(await settled(world, 0), [0, []], "what is left after it landed");
     },
   },
 ];

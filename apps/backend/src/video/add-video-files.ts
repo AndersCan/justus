@@ -52,10 +52,19 @@ export async function addVideoFiles(
     }
     return await addOpened(request, { ...deps, video, posterFile: poster });
   } finally {
-    for (const file of [video, poster]) {
-      if (file) {
-        deleteQuietly(deps.fs, { path: file.resolved });
-      }
+    deleteVideoFiles(request, deps);
+  }
+}
+
+/** Deletes the two files, each only when it is in a folder the app may import from. */
+export function deleteVideoFiles(
+  request: Pick<VideoRequest, "path" | "poster">,
+  deps: Pick<AddVideoFilesDeps, "checkImport"> & { fs: Pick<Files, "unlinkSync"> },
+): void {
+  for (const path of [request.path, request.poster]) {
+    const [, file] = deps.checkImport(path);
+    if (file) {
+      deleteQuietly(deps.fs, { path: file.resolved });
     }
   }
 }

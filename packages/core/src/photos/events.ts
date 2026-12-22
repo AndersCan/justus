@@ -95,7 +95,7 @@ export const photoSpecs = {
     pluginId: "justus.photos",
     name: "photos.cancelAddVideo",
     args: {} as { jobId: string },
-    // false: no such add is under way; an add that already ended must be removed.
+    // Also removes a video that landed just before. false: there was nothing to stop or to remove.
     result: {} as { cancelled: boolean },
   },
   remove: {

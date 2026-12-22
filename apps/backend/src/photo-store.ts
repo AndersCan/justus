@@ -204,8 +204,10 @@ import { freeBytesIn } from "./albums/move-space";
 import { unfinishedMoves } from "./albums/unfinished-moves";
 import type { VideoRequest } from "./video/add-video-files";
 import { createUnfinishedAdds } from "./video/unfinished-adds";
-import { createVideoJobs } from "./video/video-jobs";
+import { addVideoFiles, deleteVideoFiles } from "./video/add-video-files";
+import { createVideoJobs, type VideoJobs } from "./video/video-jobs";
 import { findEarlyRefusal, type VideoClaim, type VideoTarget } from "./video/add-video";
+import type { CancelSwitch } from "./video/cancel-switch";
 import { refuse, toCoreError } from "./video/video-refusal";
 import { type CheckedPhoto, createHeldCheck, type HeldCheck } from "./photos/held-check";
 import {
@@ -665,8 +667,10 @@ export interface PhotoStore {
     claim: VideoClaim,
     options: { folderId?: string; neededBytes: number },
   ): Promise<CoreError | undefined>;
-  /** Stops the add with this `jobId`. False when it is not under way (any more): remove the video instead. */
-  cancelAddVideo(jobId: string): boolean;
+  /** Names an add that starts before `addVideo` is called, such as an upload, so `cancelAddVideo` can stop it. */
+  runVideoJob: VideoJobs["run"];
+  /** Stops the add with this `jobId`, or removes its video when that landed just before. False when there was neither. */
+  cancelAddVideo(jobId: string): Promise<boolean>;
   remove(id: string, folderId?: string): Promise<EitherResult<{ id: string }>>;
   /** `nameHint` is the album name from the invite, used until the Admin's
    * `/folder.json` replicates in. */
@@ -4391,7 +4395,12 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     return lastAddedAt;
   }
 
-  const videoJobs = createVideoJobs();
+  const videoJobs = createVideoJobs({
+    async remove({ id, folderId }) {
+      const [failed] = await store.remove(id, folderId);
+      return !failed;
+    },
+  });
   const unfinishedVideos = createUnfinishedAdds({
     dir: path.join(deps.storageDir, "video-adds"),
     fs,
@@ -4413,13 +4422,20 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     return { drive, findRefusal };
   }
 
+  interface VideoAddRequest {
+    request: VideoRequest;
+    cancelSwitch: CancelSwitch;
+  }
+
   async function addVideoTo(
     rt: FolderRuntime,
-    request: VideoRequest,
+    options: VideoAddRequest,
   ): Promise<EitherResult<Photo>> {
+    const { request, cancelSwitch } = options;
     const selfKey = selfKeyOf(rt);
     const target = videoTargetOf(rt);
-    const [refused, added] = await videoJobs.add(request, {
+    const [refused, added] = await addVideoFiles(request, {
+      cancelSwitch,
       fs,
       checkImport,
       videoSwitch: deps.videoSwitch ?? VIDEO_SWITCH,
@@ -8823,8 +8839,11 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     async addVideo(request) {
       await readyPromise;
       const rt = runtimeFor(request.folderId);
-      if (!rt) return err(PhotoError.NO_ACTIVE_FOLDER, "No album is active");
-      return addVideoTo(rt, request);
+      if (!rt) {
+        deleteVideoFiles(request, { fs, checkImport });
+        return err(PhotoError.NO_ACTIVE_FOLDER, "No album is active");
+      }
+      return videoJobs.run(request, (cancelSwitch) => addVideoTo(rt, { request, cancelSwitch }));
     },
 
     async findVideoRefusal(claim, options) {
@@ -8839,6 +8858,8 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       });
       return refusal ? toCoreError(refusal) : undefined;
     },
+
+    runVideoJob: (job, work) => videoJobs.run(job, work),
 
     cancelAddVideo: (jobId) => videoJobs.cancel(jobId),
 
@@ -9809,7 +9830,8 @@ function updateRequiredStore(inner: PhotoStore): PhotoStore {
     addBytes: refuse,
     addVideo: refuse,
     findVideoRefusal: async () => new CoreError(PhotoError.UPDATE_REQUIRED, UPDATE_REQUIRED_TEXT),
-    cancelAddVideo: () => false,
+    runVideoJob: () => Promise.resolve(err(PhotoError.UPDATE_REQUIRED, UPDATE_REQUIRED_TEXT)),
+    cancelAddVideo: () => Promise.resolve(false),
     remove: refuse,
     join: refuse,
     enroll: refuse,

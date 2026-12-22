@@ -81,7 +81,8 @@ export function createPhotosPlugin(deps: { store: PhotoStore; checkContract?: bo
         const { path, poster, quality, folderId, jobId, ...source } = args;
         return deps.store.addVideo({ path, poster, quality, folderId, jobId, source });
       },
-      cancelAddVideo: async (args) => ok({ cancelled: deps.store.cancelAddVideo(args.jobId) }),
+      cancelAddVideo: async (args) =>
+        ok({ cancelled: await deps.store.cancelAddVideo(args.jobId) }),
       remove: async (args) => deps.store.remove(args.id, args.folderId),
       join: async (args) => deps.store.join(args.key, args.name),
       enroll: async (args) => deps.store.enroll(args.key, args.name),

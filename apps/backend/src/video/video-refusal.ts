@@ -54,7 +54,8 @@ export function toCoreError(refusal: VideoRefusal): CoreError {
 /** The refusal for something that threw. */
 export function refuseThrown(thrown: unknown): VideoRefusal {
   const code = thrown instanceof Error && "code" in thrown ? thrown.code : undefined;
-  if (code === "ENOSPC") {
+  // The database under the drives gives no code, only the system's text.
+  if (code === "ENOSPC" || /no space left/i.test(errText(thrown))) {
     return refuse("no-space");
   }
   // A file error's text holds the path, and so the file's name.

@@ -277,7 +277,7 @@ describe("an add that does not get to its end", () => {
     const countReads = (...args: Parameters<typeof readSync>) => {
       reads += 1;
       if (reads === 2) {
-        setImmediate(() => phone.store.cancelAddVideo("job"));
+        setImmediate(() => void phone.store.cancelAddVideo("job"));
       }
       return readSync(...args);
     };
@@ -285,7 +285,27 @@ describe("an add that does not get to its end", () => {
     const result = await phone.store.addVideo(requestOn(phone.deps, { jobId: "job" }));
     expectRefused(phone, result, { code: PhotoError.REQUEST_CANCELLED });
     expect(reads, "reads after the cancel").toBeLessThan(5);
-    expect(phone.store.cancelAddVideo("job"), "nothing left to stop").toBe(false);
+    expect(await phone.store.cancelAddVideo("job"), "nothing left to stop").toBe(false);
+    await phone.store.close();
+  });
+
+  it("deletes the host's files when the album is not on this phone", async () => {
+    const phone = await phoneWithAlbum();
+    const request = requestOn(phone.deps, { folderId: "elsewhere" });
+    const [failure] = await phone.store.addVideo(request);
+    expect(failure?.code).toBe(PhotoError.NO_ACTIVE_FOLDER);
+    expect([request.path, request.poster].filter((path) => phone.deps.fs.existsSync(path))).toEqual(
+      [],
+    );
+    await phone.store.close();
+  });
+
+  it("leaves the album again when its cancel arrives just after it landed", async () => {
+    const phone = await phoneWithAlbum();
+    const [failure] = await phone.store.addVideo(requestOn(phone.deps, { jobId: "job" }));
+    expect(failure).toBe(null);
+    expect(await phone.store.cancelAddVideo("job")).toBe(true);
+    expect(mediaOn(phone.deps)).toEqual([]);
     await phone.store.close();
   });
 

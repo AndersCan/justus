@@ -145,6 +145,39 @@ describe("addVideo", () => {
     expect([...underWay]).toEqual([]);
   });
 
+  it("says that the disk is full when only the text of the error does", async () => {
+    const { deps, drive } = await setUp();
+    const full = new Error("IO error: No space left on device: /private/000012.log");
+    deps.target.drive = withWriter(drive, () => ({ write: () => Promise.reject(full) }));
+    expect(await addVideo(CLAIM, deps)).toEqual(refuse("no-space"));
+  });
+
+  it("stops at the first piece after the album is no longer this phone's to write", async () => {
+    const { deps, drive } = await setUp();
+    let reads = 0;
+    let hasMoved = false;
+    const { file } = deps;
+    deps.file = {
+      size: file.size,
+      read: (offset, length) => {
+        reads += hasMoved ? 1 : 0;
+        return file.read(offset, length);
+      },
+    };
+    deps.target = {
+      drive: altered(drive, {
+        put: async (...args) => {
+          await drive.put(...args);
+          hasMoved = true;
+        },
+      }),
+      findRefusal: () => (hasMoved ? refuse("album-moved") : undefined),
+    };
+    expect(await addVideo(CLAIM, deps)).toEqual(refuse("album-moved"));
+    expect(reads).toBe(0);
+    expect(await pathsIn(drive)).toEqual([]);
+  });
+
   it("keeps its note for the next start when what it wrote cannot be erased", async () => {
     const { deps, drive, underWay } = await setUp();
     const broken = () => Promise.reject(new Error("the drive is closed"));

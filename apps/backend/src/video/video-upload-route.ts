@@ -7,7 +7,7 @@ import type { Files, Paths } from "../ports/files.ts";
 import { PhotoError } from "../photo-error.ts";
 import { MAX_POSTER_BYTES, type VideoClaim } from "./add-video.ts";
 import { createCancelSwitch, type CancelSwitch } from "./cancel-switch.ts";
-import { refuse, refuseThrown, toCoreError } from "./video-refusal.ts";
+import { refuse, toCoreError } from "./video-refusal.ts";
 
 export const VIDEO_UPLOAD_ROUTE = "/photos/video";
 
@@ -29,7 +29,7 @@ const STATUS_BY_CODE = new Map<string, 403 | 404 | 409 | 413 | 422 | 500 | 507>(
 
 export interface VideoUploadDeps {
   server: Pick<LoopbackServer, "registerRoute">;
-  store: Pick<PhotoStore, "addVideo" | "findVideoRefusal" | "remove">;
+  store: Pick<PhotoStore, "addVideo" | "findVideoRefusal" | "remove" | "runVideoJob">;
   /** Temporary folder for received uploads. */
   uploadsDir: string;
   fs: Pick<
@@ -50,7 +50,7 @@ const FOLDER_PREFIX = "video-";
 /**
  * `POST /photos/video`: the body is the poster (JPEG, `poster` bytes long) and then the MP4. The
  * query describes the add: `folder`, `quality`, and of the picked file `name`, `sha256`, `size`,
- * `takenAt`, `codec`; `encoder` says what shrank it. A caller that hangs up before the answer cancels the add.
+ * `takenAt`, `codec`; `encoder` says what shrank it; `job` names the add for `photos.cancelAddVideo`. A caller that hangs up before the answer cancels the add.
  */
 export function registerVideoUploadRoute(deps: VideoUploadDeps): void {
   deleteReceived(deps);
@@ -102,8 +102,9 @@ async function answerUpload(deps: VideoUploadDeps, exchange: Exchange): Promise<
   res.on("close", hangUp);
   res.on("error", hangUp);
   req.on("error", hangUp);
-  const [refused, added] = await receiveAndAdd(deps, { req, cancelSwitch }).catch(
-    (thrown: unknown): Answer => [toCoreError(refuseThrown(thrown)), null],
+  const jobId = readQuery(req).get("job") ?? undefined;
+  const [refused, added] = await deps.store.runVideoJob({ jobId, cancelSwitch }, () =>
+    receiveAndAdd(deps, { req, cancelSwitch }),
   );
   if (hasHungUp) {
     // Too late to stop, and nobody hears that it was added: the person cancelled, so it goes.
@@ -129,8 +130,12 @@ interface Upload {
   cancelSwitch: CancelSwitch;
 }
 
+function readQuery(req: Request): URLSearchParams {
+  return new URL(req.url ?? "/", "http://localhost").searchParams;
+}
+
 async function receiveAndAdd(deps: VideoUploadDeps, upload: Upload): Promise<Answer> {
-  const query = new URL(upload.req.url ?? "/", "http://localhost").searchParams;
+  const query = readQuery(upload.req);
   const claim = readClaim(query);
   const folderId = query.get("folder") ?? undefined;
   const posterBytes = Number(query.get("poster"));
@@ -155,11 +160,12 @@ async function receiveAndAdd(deps: VideoUploadDeps, upload: Upload): Promise<Ans
   const path = deps.path.join(folder, "video.mp4");
   deps.fs.mkdirSync(folder, { recursive: true });
   try {
-    const received = await receiveBody(upload.req, { fs: deps.fs, poster, path, posterBytes });
-    if (received === "too-big") {
-      return [toCoreError(refuse("too-big")), null];
-    }
     const { cancelSwitch } = upload;
+    const body = { fs: deps.fs, poster, path, posterBytes, cancelSwitch };
+    const received = await receiveBody(upload.req, body);
+    if (received !== "received") {
+      return [toCoreError(refuse(received)), null];
+    }
     return await deps.store.addVideo({ ...claim, path, poster, folderId, cancelSwitch });
   } finally {
     deps.fs.rmSync(folder, { recursive: true, force: true });
@@ -171,33 +177,42 @@ interface BodyFiles {
   poster: string;
   path: string;
   posterBytes: number;
+  cancelSwitch: CancelSwitch;
 }
 
+type Received = "received" | "too-big" | "cancelled";
+
 /** Writes the body to its two files as it arrives. Rejects when the caller hangs up. */
-async function receiveBody(req: Request, files: BodyFiles): Promise<"received" | "too-big"> {
-  const { fs, posterBytes } = files;
+async function receiveBody(req: Request, files: BodyFiles): Promise<Received> {
+  const { fs, posterBytes, cancelSwitch } = files;
   const poster = fs.openSync(files.poster, "w");
   const video = fs.openSync(files.path, "w");
-  let received = 0;
-  let isTooBig = false;
-  try {
+  async function writeBody(): Promise<Received> {
+    let received = 0;
+    let isTooBig = false;
     // An early `break` would close the connection before the answer is sent.
     for await (const chunk of req as AsyncIterable<Uint8Array>) {
       const posterPart = chunk.subarray(0, Math.max(0, posterBytes - received));
       const videoPart = chunk.subarray(posterPart.byteLength);
       received += chunk.byteLength;
       isTooBig ||= received - posterBytes > VIDEO_LIMITS.bytes;
-      if (isTooBig) {
+      // After a cancel the files are closed.
+      if (isTooBig || cancelSwitch.isCancelled()) {
         continue;
       }
       writeAll(fs, { handle: poster, bytes: posterPart });
       writeAll(fs, { handle: video, bytes: videoPart });
     }
+    return isTooBig ? "too-big" : "received";
+  }
+  // A cancel by name does not wait for the caller, who may have stopped sending.
+  const cancelled = cancelSwitch.whenCancelled.then(() => "cancelled" as const);
+  try {
+    return await Promise.race([writeBody(), cancelled]);
   } finally {
     fs.closeSync(poster);
     fs.closeSync(video);
   }
-  return isTooBig ? "too-big" : "received";
 }
 
 interface Piece {

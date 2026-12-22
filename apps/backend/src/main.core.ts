@@ -112,7 +112,12 @@ const store: PhotoStore = createPhotoStore({
   // rejects it as FORBIDDEN (issue #157, introduced by the #118 root
   // containment). The upload route stages under `cacheDir/uploads`, which is
   // already covered by the default `[cacheDir]` root.
-  importRoots: config.inbox ? [cacheDir, config.inbox] : [cacheDir],
+  // Android puts shrunk videos next to `storageDir`, in app storage: the system may empty the cache.
+  importRoots: [
+    cacheDir,
+    path.join(path.dirname(storageDir), "video-staging"),
+    ...(config.inbox ? [config.inbox] : []),
+  ],
   server: runtime.server,
   deviceName: `Device-${Math.floor(Math.random() * 100000)}`,
   onChanged: pushChange,
