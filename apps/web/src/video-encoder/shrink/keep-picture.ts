@@ -58,14 +58,19 @@ export function keepPicture(frame: Uint8Array, lengthBytes: number): Uint8Array 
 export function hasHole(data: Uint8Array): boolean {
   // Every run this long covers one of the places looked at.
   for (let at = HOLE_BYTES - 1; at < data.length; at += HOLE_BYTES) {
-    if (data[at] === 0 && zerosAround(data, at) >= HOLE_BYTES) {
+    if (data[at] === 0 && zerosAround(data, { at }) >= HOLE_BYTES) {
       return true;
     }
   }
   return false;
 }
 
-function zerosAround(data: Uint8Array, at: number): number {
+interface ZerosAroundOptions {
+  at: number;
+}
+
+function zerosAround(data: Uint8Array, options: ZerosAroundOptions): number {
+  const { at } = options;
   let start = at;
   while (start > 0 && data[start - 1] === 0) {
     start -= 1;

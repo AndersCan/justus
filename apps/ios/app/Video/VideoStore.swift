@@ -78,6 +78,35 @@ struct VideoStore {
     guard free >= bytes + 50_000_000 else { throw VideoFailure(.noSpace, "needs \(bytes)") }
   }
 
+  /// Whether the file ends inside a box that holds the video. The index in
+  /// front may still promise the whole length, and a reader then stops early
+  /// without an error. Only box headers are read.
+  static func isCutOff(_ file: URL) throws -> Bool {
+    let handle = try FileHandle(forReadingFrom: file)
+    defer { try? handle.close() }
+    let size = UInt64(max(0, self.size(of: file)))
+    var at: UInt64 = 0
+    while size >= at + 8 {
+      try handle.seek(toOffset: at)
+      guard let head = try handle.read(upToCount: 16), head.count >= 8 else { return false }
+      let bytes = [UInt8](head)
+      func number(_ range: Range<Int>) -> UInt64 { bytes[range].reduce(0) { $0 << 8 | UInt64($1) } }
+      var length = number(0..<4)
+      // Zero: the box runs to the end of the file. One: a longer size follows the name.
+      if length == 0 { return false }
+      if length == 1 {
+        guard bytes.count == 16 else { return true }
+        length = number(8..<16)
+      }
+      guard length >= 8 else { return false }
+      if length > size - at {
+        return ["moov", "mdat", "moof"].contains(String(decoding: bytes[4..<8], as: UTF8.self))
+      }
+      at += length
+    }
+    return false
+  }
+
   /// Read in pieces: a source can be several GB.
   static func sha256(of file: URL) throws -> String {
     let handle = try FileHandle(forReadingFrom: file)

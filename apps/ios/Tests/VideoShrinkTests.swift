@@ -390,6 +390,42 @@ final class VideoShrinkTests: XCTestCase {
     }
   }
 
+  func testCutFilesAreUnreadable() async throws {
+    let clip = try await VideoClips.make(ClipSpec(seconds: 4, indexFirst: true), in: dir)
+    let whole = try Data(contentsOf: clip)
+    let head = try XCTUnwrap(whole.range(of: Data("moov".utf8)))
+    XCTAssertLessThan(head.lowerBound, try XCTUnwrap(whole.range(of: Data("mdat".utf8))).lowerBound)
+    XCTAssertFalse(try VideoStore.isCutOff(clip))
+    for share in [0.5, 0.95, 0.995] {
+      let cut = dir.appendingPathComponent("cut-\(share).mov")
+      try whole.prefix(Int(Double(whole.count) * share)).write(to: cut)
+      do {
+        let facts = try await VideoProbe.facts(of: cut)
+        XCTFail("cut at \(share) was read as \(facts.durationMs) ms")
+      } catch let failure as VideoFailure {
+        XCTAssertEqual(failure.code, .unreadable, failure.detail)
+      }
+      for mode in [VideoShrinkJob.Request.Mode.encode, .remux] {
+        var request = VideoShrinkTests.defaultRequest
+        request.mode = mode
+        do {
+          let out = try await shrink(cut, request)
+          let seconds = try await AVURLAsset(url: out.file).load(.duration).seconds
+          XCTFail("cut at \(share) came out as \(seconds) s")
+        } catch let failure as VideoFailure {
+          XCTAssertEqual(failure.code, .unreadable, failure.detail)
+        }
+      }
+    }
+  }
+
+  func testSoundThatEndsBeforeThePictureIsKept() async throws {
+    let clip = try await VideoClips.make(ClipSpec(seconds: 4, soundSeconds: 2), in: dir)
+    let out = try await shrink(clip, VideoShrinkTests.defaultRequest)
+    let seconds = try await AVURLAsset(url: out.file).load(.duration).seconds
+    XCTAssertEqual(seconds, 4, accuracy: 0.1)
+  }
+
   func testBrokenInputsFailCleanly() async throws {
     let noise = dir.appendingPathComponent("noise.mov")
     try Data((0..<50_000).map { _ in UInt8.random(in: 0...255) }).write(to: noise)
@@ -401,15 +437,6 @@ final class VideoShrinkTests: XCTestCase {
     }
 
     let clip = try await VideoClips.make(ClipSpec(seconds: 2), in: dir)
-    let whole = try Data(contentsOf: clip)
-    let cut = dir.appendingPathComponent("cut.mov")
-    try whole.prefix(whole.count * 6 / 10).write(to: cut)
-    do {
-      let out = try await shrink(cut, VideoShrinkTests.defaultRequest)
-      XCTAssertTrue(FileManager.default.fileExists(atPath: out.file.path))
-    } catch let failure as VideoFailure {
-      print("MEASURE cut clip: \(failure.code.rawValue)")
-    }
 
     let refused: [(inout VideoShrinkJob.Request) -> Void] = [
       { $0.width = 1279 }, { $0.height = 0 }, { $0.videoBitrate = 0 }, { $0.maxFps = 0 },

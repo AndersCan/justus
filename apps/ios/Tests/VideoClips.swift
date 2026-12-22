@@ -15,6 +15,8 @@ struct ClipSpec {
   var quietSeconds = 0.0              // no tone at the start
   var location = false                // quickTimeMetadataLocationISO6709 "+59.9139+010.7522/"
   var takenAt: String? = nil          // quickTimeMetadataCreationDate
+  var indexFirst = false              // opens although its end is missing
+  var soundSeconds: Double? = nil     // sound that ends before the picture
   var noisy = false                   // random blocks every frame
 }
 
@@ -28,10 +30,11 @@ enum VideoClips {
   static func make(_ spec: ClipSpec, in dir: URL) async throws -> URL {
     let url = dir.appendingPathComponent("clip-\(UUID().uuidString).mov")
     let writer = try AVAssetWriter(outputURL: url, fileType: .mov)
+    writer.shouldOptimizeForNetworkUse = spec.indexFirst
     let w = spec.width, h = spec.height
     let c = Coder(hlg: spec.hlg)
     let frames = Int((spec.seconds * spec.fps).rounded())
-    let audioTotal = Int((spec.seconds * Double(audioRate)).rounded())
+    let audioTotal = Int(((spec.soundSeconds ?? spec.seconds) * Double(audioRate)).rounded())
 
     let vSettings = videoSettings(spec)
     guard writer.canApply(outputSettings: vSettings, forMediaType: .video) else {

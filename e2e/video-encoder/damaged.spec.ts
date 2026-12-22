@@ -16,7 +16,9 @@ function damage(name: ClipName, change: (bytes: Buffer) => Uint8Array): string {
   return file;
 }
 
-const cutAt = (share: number) => (bytes: Buffer) => bytes.subarray(0, bytes.length * share);
+function cutAt(share: number) {
+  return (bytes: Buffer) => bytes.subarray(0, bytes.length * share);
+}
 
 /** Zeros where a download or a memory card lost a part. */
 function holeAt(share: number) {
@@ -28,13 +30,16 @@ function holeAt(share: number) {
 
 /** Zeros inside one picture, so every length in the file still adds up. */
 function holeInPicture(bytes: Buffer): Buffer {
-  const key = packets(clip("index-first.mp4"), "v").filter((packet) => packet.isKey)[2];
+  const key = packets(clip("index-first.mp4"), { track: "v" }).filter((packet) => packet.isKey)[2];
   const start = (key?.position ?? Number.NaN) + 6000;
   return bytes.fill(0, start, start + 4096);
 }
 
 function holeInSound(bytes: Buffer): Buffer {
-  for (const { position, size } of packets(clip("index-first.mp4"), "a").slice(100, 200)) {
+  for (const { position, size } of packets(clip("index-first.mp4"), { track: "a" }).slice(
+    100,
+    200,
+  )) {
     bytes.fill(0, position, position + size);
   }
   return bytes;

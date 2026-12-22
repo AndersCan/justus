@@ -33,6 +33,7 @@ enum VideoProbe {
   }
 
   private static func read(_ file: URL) async throws -> VideoFacts {
+    guard try !VideoStore.isCutOff(file) else { throw VideoFailure(.unreadable, "cut off") }
     let asset = AVURLAsset(
       url: file, options: [AVURLAssetPreferPreciseDurationAndTimingKey: true])
     guard let video = try await asset.loadTracks(withMediaType: .video).first else {

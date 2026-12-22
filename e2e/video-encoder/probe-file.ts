@@ -247,9 +247,13 @@ export interface StoredPacket {
   isKey: boolean;
 }
 
+interface PacketsOptions {
+  track: "v" | "a";
+}
+
 /** Where each packet of the picture (`v`) or the sound (`a`) lies in the file. */
-export const packets = (path: string, track: "v" | "a"): StoredPacket[] => {
-  const entries = ["-select_streams", track, "-show_entries", "packet=pos,size,flags"];
+export function packets(path: string, options: PacketsOptions): StoredPacket[] {
+  const entries = ["-select_streams", options.track, "-show_entries", "packet=pos,size,flags"];
   const list = run({ name: "ffprobe", args: [...entries, "-of", "json", path] });
   const stored = JSON.parse(list).packets as { pos: string; size: string; flags: string }[];
   return stored.map(({ pos, size, flags }) => ({
@@ -257,4 +261,4 @@ export const packets = (path: string, track: "v" | "a"): StoredPacket[] => {
     size: Number(size),
     isKey: flags.includes("K"),
   }));
-};
+

@@ -88,7 +88,8 @@ function rethrowUnreadable(error: unknown): never {
 }
 
 /** A cut WebM still opens; its header has the whole length. A cut MP4 was refused when it was opened. */
-async function requireWhole({ input }: OpenSource): Promise<void> {
+async function requireWhole(opened: OpenSource): Promise<void> {
+  const { input } = opened;
   if (!((await input.getFormat()) instanceof MatroskaInputFormat)) {
     return;
   }

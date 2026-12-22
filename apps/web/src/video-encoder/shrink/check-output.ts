@@ -30,18 +30,22 @@ export async function checkOutput(file: Blob, expected: ExpectedOutput): Promise
       throw new EncoderError("sound-would-be-lost", "the sound track is empty");
     }
     // Each on its own: whole sound must not hide a picture that broke off.
-    await requireReaches(picture, expected.lastPicture);
+    await requireReaches(picture, { seconds: expected.lastPicture });
     if (sound && expected.lastSound !== undefined) {
-      await requireReaches(sound, expected.lastSound);
+      await requireReaches(sound, { seconds: expected.lastSound });
     }
   } finally {
     input.dispose();
   }
 }
 
-async function requireReaches(track: InputTrack, seconds: number): Promise<void> {
+interface RequireReachesOptions {
+  seconds: number;
+}
+
+async function requireReaches(track: InputTrack, options: RequireReachesOptions): Promise<void> {
   const durationMs = (await track.computeDuration()) * MS_PER_SECOND;
-  if (isShorter(durationMs, { promisedMs: seconds * MS_PER_SECOND })) {
+  if (isShorter(durationMs, { promisedMs: options.seconds * MS_PER_SECOND })) {
     throw new EncoderError("unreadable", `the ${track.type} ends early`);
   }
 }
