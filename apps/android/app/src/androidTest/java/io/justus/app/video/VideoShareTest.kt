@@ -4,8 +4,10 @@ import android.content.ComponentName
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.pm.ResolveInfo
+import android.provider.MediaStore
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -32,6 +34,19 @@ class VideoShareTest {
         assertFalse(packageListed(Intent.ACTION_SEND, "video/mp4"))
         assertFalse(packageListed(Intent.ACTION_SEND_MULTIPLE, "video/mp4"))
         assertTrue(packageListed(Intent.ACTION_SEND, "image/jpeg"))
+    }
+
+    @Test
+    fun videoLibraryAddsNoPermission() {
+        val asked = pm.getPackageInfo(pkg, PackageManager.GET_PERMISSIONS).requestedPermissions.orEmpty()
+        assertFalse(asked.contains(android.Manifest.permission.WAKE_LOCK))
+    }
+
+    @Test
+    fun pickerOffersNoMoreThanTheLimit() {
+        fun most(limit: Int) = PickVideos().createIntent(app, limit).getIntExtra(MediaStore.EXTRA_PICK_IMAGES_MAX, 1)
+        assertEquals(1, most(1))
+        assertEquals(5, most(5))
     }
 
     @Test
