@@ -1,5 +1,5 @@
 import type { PickedVideo, PickedVideoItem } from "@justus/core";
-import { EncodedPacketSink, type InputVideoTrack } from "mediabunny";
+import { EncodedPacketSink, UnsupportedInputFormatError, type InputVideoTrack } from "mediabunny";
 import { EncoderError, toFailure } from "../encoder-error";
 import { hashBlob } from "./hash-file";
 import { decodeFirstColor, isHdr, openSource, shownRange, type OpenSource } from "./open-source";
@@ -70,7 +70,12 @@ async function probe({ id, file }: PickedFile, device: ProbeDevice): Promise<Pic
 }
 
 function rethrowUnreadable(error: unknown): never {
-  throw error instanceof EncoderError ? error : new EncoderError("unreadable", String(error));
+  if (error instanceof EncoderError) {
+    throw error;
+  }
+  // An intact file in a format we do not open, such as AVI.
+  const isForeign = error instanceof UnsupportedInputFormatError;
+  throw new EncoderError(isForeign ? "unsupported-source" : "unreadable", String(error));
 }
 
 async function requireDecodable(
