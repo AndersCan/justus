@@ -33,6 +33,7 @@ const started = event("PLAYBACK_BEGAN")();
 const stalled = event("STALLED")();
 /** A part of the video could not be fetched, also when a phone that has it seemed connected. */
 const fetchFailed = event("FETCH_FAILED")();
+/** The wait after a failed fetch is over. */
 const retryDue = event("RETRY_DUE")();
 /** The person pressed pause. */
 const pausePressed = event("PAUSE_PRESSED")();
