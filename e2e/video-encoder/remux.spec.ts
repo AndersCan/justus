@@ -11,10 +11,14 @@ test.beforeEach(async ({ page }) => {
 for (const name of ["corners", "turned-90", "tagged", "silent"]) {
   test(`remux ${name}`, async ({ page }) => {
     const source = clip(`${name}.mp4` as never);
-    const out = await shrinkFile(page, { file: source, name: `remux-${name}`, args: { mode: "remux" } });
+    const out = await shrinkFile(page, {
+      file: source,
+      name: `remux-${name}`,
+      args: { mode: "remux" },
+    });
     expectDelivery(out, { remux: true });
     expect(frameTimes(out.video)).toHaveLength(frameTimes(source).length);
-    expectUpright(out);
+    expectUpright(out, name === "turned-90" ? 90 : 0);
     expectNoSecrets(out, holdsText);
     if (name === "turned-90") {
       const v = probeFile(out.video).streams.find((s) => s.codec_type === "video");

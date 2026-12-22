@@ -10,15 +10,21 @@ function tags(raw?: Record<string, string>, creationTime?: Date): MetadataTags {
 
 describe("filmedAt", () => {
   it("reads local time with a +0200 zone", () => {
-    expect(filmedAt(tags({ [LOCAL_KEY]: "2026-05-01T10:20:30+0200" }))).toBe("2026-05-01T10:20:30+02:00");
+    expect(filmedAt(tags({ [LOCAL_KEY]: "2026-05-01T10:20:30+0200" }))).toBe(
+      "2026-05-01T10:20:30+02:00",
+    );
   });
 
   it("reads local time with a +02:00 zone", () => {
-    expect(filmedAt(tags({ [LOCAL_KEY]: "2026-05-01T10:20:30+02:00" }))).toBe("2026-05-01T10:20:30+02:00");
+    expect(filmedAt(tags({ [LOCAL_KEY]: "2026-05-01T10:20:30+02:00" }))).toBe(
+      "2026-05-01T10:20:30+02:00",
+    );
   });
 
   it("falls back to a UTC creation time", () => {
-    expect(filmedAt(tags(undefined, new Date("2026-05-01T10:20:30.000Z")))).toBe("2026-05-01T10:20:30+00:00");
+    expect(filmedAt(tags(undefined, new Date("2026-05-01T10:20:30.000Z")))).toBe(
+      "2026-05-01T10:20:30+00:00",
+    );
   });
 
   it("drops a 1904 creation time", () => {
@@ -31,6 +37,8 @@ describe("filmedAt", () => {
 
   it("prefers the local time over the UTC creation time", () => {
     const created = new Date("2026-05-01T08:20:30.000Z");
-    expect(filmedAt(tags({ [LOCAL_KEY]: "2026-05-01T10:20:30+0200" }, created))).toBe("2026-05-01T10:20:30+02:00");
+    expect(filmedAt(tags({ [LOCAL_KEY]: "2026-05-01T10:20:30+0200" }, created))).toBe(
+      "2026-05-01T10:20:30+02:00",
+    );
   });
 });

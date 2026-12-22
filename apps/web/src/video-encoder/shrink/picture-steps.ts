@@ -6,10 +6,10 @@ import {
   type InputVideoTrack,
   type VideoSample,
 } from "mediabunny";
-import { EncoderError } from "./encoder-error";
-import { createFrameCap } from "./frame-cap";
-import type { PaintFrame } from "./frame-painter";
-import type { ShownRange } from "./open-source";
+import { EncoderError } from "../encoder-error";
+import { createFrameCap } from "../picture/frame-cap";
+import type { PaintFrame } from "../picture/frame-painter";
+import type { ShownRange } from "../source/open-source";
 import type { TrackSteps } from "./run-together";
 
 export interface EncodePictureOptions {

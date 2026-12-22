@@ -1,6 +1,6 @@
 import type { PickedVideo, PickedVideoItem } from "@justus/core";
 import { EncodedPacketSink, type InputVideoTrack } from "mediabunny";
-import { EncoderError, toFailure } from "./encoder-error";
+import { EncoderError, toFailure } from "../encoder-error";
 import { hashBlob } from "./hash-file";
 import { decodeFirstColor, isHdr, openSource, shownRange, type OpenSource } from "./open-source";
 import { filmedAt } from "./filmed-at";

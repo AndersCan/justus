@@ -1,4 +1,4 @@
-import { EncoderError } from "./encoder-error";
+import { EncoderError } from "../encoder-error";
 
 /** Copies or encodes one piece at a time and yields how far it is, in seconds. */
 export type TrackSteps = AsyncGenerator<number, void, void>;

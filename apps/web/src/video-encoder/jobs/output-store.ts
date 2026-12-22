@@ -1,4 +1,4 @@
-import { EncoderError } from "./encoder-error";
+import { EncoderError } from "../encoder-error";
 import { ROOT_FOLDER } from "./session-folder";
 
 /** Workers have this in every target browser; the page type list leaves it out. */

@@ -7,9 +7,9 @@ import type {
   VideoProgress,
 } from "@justus/core";
 import { isVideoEncoderFailure } from "@justus/core";
-import { EncoderError, toFailure } from "./encoder-error";
+import { EncoderError, toFailure } from "../encoder-error";
 import type { OutputStore } from "./output-store";
-import type { FinishedJob, ShrinkJob } from "./shrink-job";
+import type { FinishedJob, ShrinkJob } from "../shrink/shrink-job";
 import { createProgressReporter } from "./progress-reporter";
 
 export interface EncoderServiceOptions {

@@ -1,4 +1,4 @@
-import { EncoderError } from "./encoder-error";
+import { EncoderError } from "../encoder-error";
 
 interface AvcLevel {
   /** As written in the codec string. */

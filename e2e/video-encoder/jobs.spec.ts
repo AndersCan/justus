@@ -99,5 +99,8 @@ test("encoder module loads lazily", async ({ page }) => {
   await page.reload();
   expect(urls.filter((u) => u.includes("video-worker"))).toEqual([]);
   await pickReadable(page, clip("corners.mp4"));
-  console.log("video-worker requests after first pick", urls.filter((u) => u.includes("video-worker")).length);
+  console.log(
+    "video-worker requests after first pick",
+    urls.filter((u) => u.includes("video-worker")).length,
+  );
 });

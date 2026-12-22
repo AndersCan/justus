@@ -1,5 +1,5 @@
-import { EncoderError } from "./encoder-error";
-import { openInput } from "./open-source";
+import { EncoderError } from "../encoder-error";
+import { openInput } from "../source/open-source";
 
 export interface ExpectedOutput {
   hasSound: boolean;

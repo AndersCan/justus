@@ -1,4 +1,4 @@
-import type { ShrinkDevice } from "./shrink-job";
+import type { ShrinkDevice } from "../shrink/shrink-job";
 
 const EDGE = 64;
 const TEN_BIT_BLACK = 64;

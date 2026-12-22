@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vite-plus/test";
 import { runTogether, type TrackSteps } from "./run-together";
-import { EncoderError } from "./encoder-error";
+import { EncoderError } from "../encoder-error";
 
 async function* track(name: string, log: string[], values: number[], failAt = -1): TrackSteps {
   try {
@@ -16,7 +16,10 @@ async function* track(name: string, log: string[], values: number[], failAt = -1
   }
 }
 
-function options(controller = new AbortController(), onSeconds: (seconds: number) => void = () => {}) {
+function options(
+  controller = new AbortController(),
+  onSeconds: (seconds: number) => void = () => {},
+) {
   return { signal: controller.signal, onSeconds };
 }
 
@@ -36,14 +39,25 @@ describe("runTogether", () => {
       [track("a", log, [1, 2, 3]), track("b", log, [0.5, 1.5, 2.5, 3.5])],
       options(),
     );
-    expect(log.filter((name) => !name.startsWith("closed:"))).toEqual(["a", "b", "b", "a", "b", "a", "b"]);
+    expect(log.filter((name) => !name.startsWith("closed:"))).toEqual([
+      "a",
+      "b",
+      "b",
+      "a",
+      "b",
+      "a",
+      "b",
+    ]);
   });
 
   it("aborts with cancelled once the signal is aborted", async () => {
     const log: string[] = [];
     const controller = new AbortController();
     const error = await errorOf(
-      runTogether([track("a", log, [1, 2, 3])], options(controller, () => controller.abort())),
+      runTogether(
+        [track("a", log, [1, 2, 3])],
+        options(controller, () => controller.abort()),
+      ),
     );
     expect(error).toBeInstanceOf(EncoderError);
     expect(error).toMatchObject({ code: "cancelled" });

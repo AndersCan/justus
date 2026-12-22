@@ -1,9 +1,9 @@
 import { THUMB_EDGE, fitWithin } from "@justus/core";
 import { VideoSampleSink, type VideoSample } from "mediabunny";
-import { THUMB_QUALITY } from "../utils/thumb-quality";
-import { EncoderError } from "./encoder-error";
-import { openInput } from "./open-source";
-import type { ShrinkDevice } from "./shrink-job";
+import { THUMB_QUALITY } from "../../utils/thumb-quality";
+import { EncoderError } from "../encoder-error";
+import { openInput } from "../source/open-source";
+import type { ShrinkDevice } from "../shrink/shrink-job";
 
 /** A clip that fades in from black gets a later frame, from this long at most. */
 const SEARCH_SECONDS = 1;

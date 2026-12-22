@@ -27,7 +27,9 @@ describe("createFrameCap", () => {
   });
 
   it("drops nothing at 30 fps with +-8 ms jitter", () => {
-    const timestamps = evenly(30, 60).map((time, index) => time + (index % 2 === 0 ? 0.008 : -0.008));
+    const timestamps = evenly(30, 60).map(
+      (time, index) => time + (index % 2 === 0 ? 0.008 : -0.008),
+    );
     expect(countKept(30, timestamps)).toBe(60);
   });
 

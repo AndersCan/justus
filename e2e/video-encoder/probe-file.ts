@@ -16,14 +16,7 @@ export interface Probe {
 
 export function probeFile(path: string): Probe {
   return JSON.parse(
-    run("ffprobe", [
-      "-count_packets",
-      "-show_streams",
-      "-show_format",
-      "-of",
-      "json",
-      path,
-    ]),
+    run("ffprobe", ["-count_packets", "-show_streams", "-show_format", "-of", "json", path]),
   );
 }
 

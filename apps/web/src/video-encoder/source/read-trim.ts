@@ -1,4 +1,4 @@
-import { EncoderError } from "./encoder-error";
+import { EncoderError } from "../encoder-error";
 
 export interface TrimRange {
   /** Where the shown footage starts, in media time. */

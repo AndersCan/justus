@@ -11,7 +11,7 @@ import {
   type InputVideoTrack,
 } from "mediabunny";
 import { chooseAudio, type AudioChoice, type AudioTrackFacts } from "./choose-audio";
-import { EncoderError } from "./encoder-error";
+import { EncoderError } from "../encoder-error";
 import { readTrim, type TrackTrim } from "./read-trim";
 
 /** What phones, cameras and screen recorders write. Each further format adds to the download. */

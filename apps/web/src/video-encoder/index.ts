@@ -1,8 +1,8 @@
 import type { VideoEncoder } from "@justus/core";
 import { createVideoEncoder, type VideoEncoderOptions } from "./create-video-encoder";
-import { readStagedFile } from "./output-store";
+import { readStagedFile } from "./jobs/output-store";
 import { keepScreenAwake } from "./screen-wake";
-import { removeVideoLeftovers } from "./video-leftovers";
+import { removeVideoLeftovers } from "./jobs/video-leftovers";
 
 const getRoot = () => navigator.storage.getDirectory();
 

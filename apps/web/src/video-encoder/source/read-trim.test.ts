@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vite-plus/test";
-import { EncoderError } from "./encoder-error";
+import { EncoderError } from "../encoder-error";
 import { readTrim, type ReadBytes, type TrackTrim } from "./read-trim";
 
 const MEDIA_TIMESCALE = 1000;
@@ -166,7 +166,9 @@ describe("readTrim", () => {
   it("throws unsupported-source for a truncated file", async () => {
     const full = concat(ftyp, moov(trimmedTrack()));
     const truncated = full.slice(0, full.length - 10);
-    const error = await errorOf(readTrim(readerFor(truncated).readBytes, { size: truncated.length }));
+    const error = await errorOf(
+      readTrim(readerFor(truncated).readBytes, { size: truncated.length }),
+    );
     expect(error).toBeInstanceOf(EncoderError);
     expect(error).toMatchObject({ code: "unsupported-source" });
   });

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vite-plus/test";
 import { avcCodecString } from "./avc-level";
-import { EncoderError } from "./encoder-error";
+import { EncoderError } from "../encoder-error";
 
 const picture = (width: number, height: number, framesPerSecond: number, bitrate = 5_000_000) => ({
   width,

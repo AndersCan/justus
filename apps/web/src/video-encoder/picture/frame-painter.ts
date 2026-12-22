@@ -1,6 +1,6 @@
 import { VideoSample } from "mediabunny";
-import { EncoderError } from "./encoder-error";
-import type { ShrinkDevice } from "./shrink-job";
+import { EncoderError } from "../encoder-error";
+import type { ShrinkDevice } from "../shrink/shrink-job";
 import { VIDEO_COLOR, i420Bytes, rgbaToI420 } from "./video-yuv";
 
 export interface PictureSize {

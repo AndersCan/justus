@@ -2,7 +2,11 @@ import { describe, expect, it } from "vite-plus/test";
 import { i420Bytes, rgbaToI420 } from "./video-yuv";
 
 function image(width: number, height: number, pixels: [number, number, number][]) {
-  return { data: Uint8ClampedArray.from(pixels.flatMap(([r, g, b]) => [r, g, b, 255])), width, height };
+  return {
+    data: Uint8ClampedArray.from(pixels.flatMap(([r, g, b]) => [r, g, b, 255])),
+    width,
+    height,
+  };
 }
 
 function convert(width: number, height: number, pixels: [number, number, number][]): number[] {

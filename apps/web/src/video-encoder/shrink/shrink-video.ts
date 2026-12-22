@@ -5,12 +5,12 @@ import {
   VideoSampleSource,
   type Output,
 } from "mediabunny";
-import { avcCodecString } from "./avc-level";
+import { avcCodecString } from "../picture/avc-level";
 import { checkOutput } from "./check-output";
-import { EncoderError } from "./encoder-error";
-import { createFramePainter } from "./frame-painter";
-import { canConvertHdr } from "./hdr-check";
-import { makePoster } from "./make-poster";
+import { EncoderError } from "../encoder-error";
+import { createFramePainter } from "../picture/frame-painter";
+import { canConvertHdr } from "../picture/hdr-check";
+import { makePoster } from "../picture/make-poster";
 import {
   chooseSound,
   decodeFirstColor,
@@ -19,7 +19,7 @@ import {
   type OpenSource,
   type ShownRange,
   type SoundTrack,
-} from "./open-source";
+} from "../source/open-source";
 import { copyPictureSteps, encodePictureSteps } from "./picture-steps";
 import { runTogether, type TrackSteps } from "./run-together";
 import type { FinishedJob, ShrinkDevice, ShrinkJob } from "./shrink-job";

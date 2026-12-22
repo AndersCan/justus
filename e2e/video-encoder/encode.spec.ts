@@ -1,20 +1,31 @@
 import { expect, test } from "@playwright/test";
 import { clip } from "./clips.ts";
 import { type SavedOutput, shrinkFile } from "./encoder-page.ts";
-import { errorOf, expectDelivery, expectNoSecrets, expectSameTimes, expectUpright, outcome } from "./delivery.ts";
+import {
+  errorOf,
+  expectDelivery,
+  expectNoSecrets,
+  expectSameTimes,
+  expectUpright,
+  outcome,
+} from "./delivery.ts";
 import { decodedFrames, frameTimes, holdsText, meanLuma, probeFile } from "./probe-file.ts";
 
-const videoOf = (path: string) => probeFile(path).streams.find((s) => s.codec_type === "video") ?? {};
+const videoOf = (path: string) =>
+  probeFile(path).streams.find((s) => s.codec_type === "video") ?? {};
 
 test.beforeEach(async ({ page }) => {
   await page.goto("/");
 });
 
-for (const degrees of [0, 90, 180, 270]) {
+for (const degrees of [0, 90, 180, 270] as const) {
   test(`turned-${degrees}`, async ({ page }) => {
-    const out = await shrinkFile(page, { file: clip(`turned-${degrees}.mp4`), name: `turned-${degrees}` });
+    const out = await shrinkFile(page, {
+      file: clip(`turned-${degrees}.mp4`),
+      name: `turned-${degrees}`,
+    });
     expectDelivery(out);
-    expectUpright(out);
+    expectUpright(out, degrees);
     const v = videoOf(out.video);
     expect(v.height > v.width).toBe(degrees % 180 !== 0);
   });
@@ -68,7 +79,9 @@ test("trimmed.mp4", async ({ page }) => {
   expect(out.item.hasTrimEdit).toBe(true);
   const ms = Number(probeFile(out.video).format.duration) * 1000;
   expect(Math.abs(ms - out.item.durationMs)).toBeLessThanOrEqual(50);
-  expect(Math.abs(frameTimes(out.video).length - decodedFrames(clip("trimmed.mp4")))).toBeLessThanOrEqual(1);
+  expect(
+    Math.abs(frameTimes(out.video).length - decodedFrames(clip("trimmed.mp4"))),
+  ).toBeLessThanOrEqual(1);
 });
 
 test("fade-in poster is not black", async ({ page }) => {
@@ -94,7 +107,8 @@ for (const name of ["hlg", "pq"]) {
 
 test("hevc follows the page decoder", async ({ page }) => {
   const decodes = await page.evaluate(
-    async () => (await VideoDecoder.isConfigSupported({ codec: "hvc1.1.6.L93.B0" })).supported === true,
+    async () =>
+      (await VideoDecoder.isConfigSupported({ codec: "hvc1.1.6.L93.B0" })).supported === true,
   );
   const out = await outcome(page, { file: clip("hevc.mp4"), name: "hevc" });
   console.log("hevc decoder", decodes ? "yes" : "no", "result", errorOf(out));

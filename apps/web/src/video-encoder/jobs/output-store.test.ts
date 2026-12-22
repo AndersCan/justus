@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vite-plus/test";
-import { EncoderError } from "./encoder-error";
+import { EncoderError } from "../encoder-error";
 import { createOutputStore } from "./output-store";
 import { ROOT_FOLDER } from "./session-folder";
 

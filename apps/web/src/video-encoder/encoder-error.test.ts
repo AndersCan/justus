@@ -25,7 +25,9 @@ describe("toFailure", () => {
   });
 
   it("maps a quota error during write to no-space", () => {
-    expect(toFailure(named("QuotaExceededError", "full"), { during: "write" }).error).toBe("no-space");
+    expect(toFailure(named("QuotaExceededError", "full"), { during: "write" }).error).toBe(
+      "no-space",
+    );
   });
 
   it("maps a quota error during read to failed", () => {
@@ -33,7 +35,9 @@ describe("toFailure", () => {
   });
 
   it("maps unreadable files during read to unreadable", () => {
-    expect(toFailure(named("NotReadableError", "busy"), { during: "read" }).error).toBe("unreadable");
+    expect(toFailure(named("NotReadableError", "busy"), { during: "read" }).error).toBe(
+      "unreadable",
+    );
     expect(toFailure(named("NotFoundError", "gone"), { during: "read" }).error).toBe("unreadable");
   });
 
@@ -42,7 +46,10 @@ describe("toFailure", () => {
   });
 
   it("names unknown errors in the detail", () => {
-    expect(toFailure(named("TypeError", "bad"))).toEqual({ error: "failed", detail: "TypeError: bad" });
+    expect(toFailure(named("TypeError", "bad"))).toEqual({
+      error: "failed",
+      detail: "TypeError: bad",
+    });
   });
 
   it("names non-Error values as UnknownError", () => {

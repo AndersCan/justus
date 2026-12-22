@@ -1,12 +1,26 @@
 import { readFileSync, statSync } from "node:fs";
 import { type Page, expect } from "@playwright/test";
 import { type SavedOutput, shrinkFile } from "./encoder-page.ts";
-import { type CornerName, cornerColours, frameTimes, keyTimes, probeFile, topBoxes } from "./probe-file.ts";
+import {
+  type CornerName,
+  cornerColours,
+  frameTimes,
+  keyTimes,
+  probeFile,
+  topBoxes,
+} from "./probe-file.ts";
 
 export const CORNERS: CornerName[] = ["red", "green", "blue", "yellow"];
 
 /** What a phone writes about itself and the place. None of it may reach an output. */
-export const SECRETS = ["SecretMake", "SecretModel", "SecretTitle", "SecretHandler", "SecretSound", "59.9139"];
+export const SECRETS = [
+  "SecretMake",
+  "SecretModel",
+  "SecretTitle",
+  "SecretHandler",
+  "SecretSound",
+  "59.9139",
+];
 
 interface OutcomeOptions {
   file: string;
@@ -20,7 +34,10 @@ export function errorOf(result: SavedOutput | { error: string }): string {
 }
 
 /** Like shrinkFile, but a refused step comes back as its error name. */
-export async function outcome(page: Page, options: OutcomeOptions): Promise<SavedOutput | { error: string }> {
+export async function outcome(
+  page: Page,
+  options: OutcomeOptions,
+): Promise<SavedOutput | { error: string }> {
   try {
     return await shrinkFile(page, options as Parameters<typeof shrinkFile>[1]);
   } catch (cause) {
@@ -65,7 +82,9 @@ export function expectDelivery(output: SavedOutput, { remux = false } = {}) {
   if (v.sample_aspect_ratio && v.sample_aspect_ratio !== "N/A") {
     expect(v.sample_aspect_ratio).toBe("1:1");
   }
-  const side = (v.side_data_list ?? []).find((d: { rotation?: number }) => d.rotation !== undefined);
+  const side = (v.side_data_list ?? []).find(
+    (d: { rotation?: number }) => d.rotation !== undefined,
+  );
   const turn = (((side?.rotation ?? 0) % 360) + 360) % 360;
   expect([0, 90, 180, 270]).toContain(turn);
 
@@ -105,12 +124,23 @@ export function expectDelivery(output: SavedOutput, { remux = false } = {}) {
 }
 
 /** Video and poster both read upright: red, green, blue, yellow clockwise from the top left. */
-export function expectUpright(output: SavedOutput) {
-  expect(cornerColours(output.video)).toEqual(CORNERS);
-  expect(cornerColours(output.poster)).toEqual(CORNERS);
+/** Clockwise from the top left, for each turn that ffmpeg writes into a file. */
+const CORNERS = {
+  0: ["red", "green", "blue", "yellow"],
+  90: ["green", "blue", "yellow", "red"],
+  180: ["blue", "yellow", "red", "green"],
+  270: ["yellow", "red", "green", "blue"],
+} as const;
+
+export function expectUpright(out: SavedOutput, turn: keyof typeof CORNERS = 0): void {
+  expect(cornerColours(out.video)).toEqual(CORNERS[turn]);
+  expect(cornerColours(out.poster)).toEqual(CORNERS[turn]);
 }
 
-export function expectNoSecrets(output: SavedOutput, holds: (path: string, text: string) => boolean) {
+export function expectNoSecrets(
+  output: SavedOutput,
+  holds: (path: string, text: string) => boolean,
+) {
   for (const path of [output.video, output.poster]) {
     for (const secret of SECRETS) {
       expect(holds(path, secret), `${secret} in ${path}`).toBe(false);

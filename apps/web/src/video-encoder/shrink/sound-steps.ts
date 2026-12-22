@@ -5,7 +5,7 @@ import {
   type EncodedAudioPacketSource,
   type InputAudioTrack,
 } from "mediabunny";
-import type { ShownRange } from "./open-source";
+import type { ShownRange } from "../source/open-source";
 import type { TrackSteps } from "./run-together";
 
 export interface SoundOptions<Source> {

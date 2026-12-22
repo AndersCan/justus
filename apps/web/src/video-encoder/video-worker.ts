@@ -1,12 +1,12 @@
 import type { ShrinkVideoArgs } from "@justus/core";
 import { canEncodeAudio } from "mediabunny";
-import { avcCodecString } from "./avc-level";
-import { createEncoderService, type EncoderService } from "./encoder-service";
-import { createOutputStore } from "./output-store";
-import { probeSource } from "./probe-source";
-import { sessionLockName } from "./session-folder";
-import type { ShrinkDevice } from "./shrink-job";
-import { shrinkVideo } from "./shrink-video";
+import { avcCodecString } from "./picture/avc-level";
+import { createEncoderService, type EncoderService } from "./jobs/encoder-service";
+import { createOutputStore } from "./jobs/output-store";
+import { probeSource } from "./source/probe-source";
+import { sessionLockName } from "./jobs/session-folder";
+import type { ShrinkDevice } from "./shrink/shrink-job";
+import { shrinkVideo } from "./shrink/shrink-video";
 import type { WorkerReply, WorkerRequest } from "./worker-messages";
 
 const PROBE_BITRATE = 5_000_000;
