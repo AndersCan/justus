@@ -164,6 +164,40 @@ describe("drive writer streams", () => {
     expect(await sweepOpenWrite(own2)).toBe(0);
   });
 
+  it("a failing append rejects the write, spares a waiting put, and the leftovers are swept", async () => {
+    const d = tmp();
+    const store: any = new Corestore(d);
+    const drive: any = new Hyperdrive(store.session());
+    await drive.ready();
+    await drive.put("/old", randomBytes(MB));
+    const core = (await drive.getBlobs()).core;
+    const append = core.append.bind(core);
+    let n = 0;
+    core.append = (...a: any[]) =>
+      ++n === 3 ? Promise.reject(new Error("disk full")) : append(...a);
+    const writer = openDriveWriter(drive, { path: "/clip" });
+    const work = (async () => {
+      for (let i = 0; i < 6; i++) await writer.write(randomBytes(MB));
+      await writer.end();
+    })();
+    work.catch(() => {});
+    await sleep(1);
+    const bytes = randomBytes(3 * MB);
+    const put = drive.put("/waiting", bytes);
+    await expect(work).rejects.toThrow("disk full");
+    await writer.abort();
+    await put;
+    expect((await drive.get("/waiting")).equals(bytes)).toBe(true);
+    expect(await drive.entry("/clip")).toBe(null);
+    await store.close();
+    const again: any = new Corestore(d);
+    const back: any = new Hyperdrive(again.session());
+    await back.ready();
+    expect(await sweepOpenWrite(back)).toBeGreaterThan(0);
+    expect((await back.get("/waiting", { timeout: 500 })).equals(bytes)).toBe(true);
+    await again.close();
+  });
+
   it("a normal end leaves no marker", async () => {
     const { own } = await setup();
     const writer = openDriveWriter(own, { path: "/ok.bin", metadata: {} });
