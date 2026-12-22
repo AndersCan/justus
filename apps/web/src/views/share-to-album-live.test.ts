@@ -266,7 +266,7 @@ describe("videos from another app", () => {
     m.addSharedVideos.mockResolvedValue(true);
     addToAlbum("s");
     expect(m.addStarted).toHaveBeenCalledWith("s", 2);
-    expect(m.addSharedVideos).toHaveBeenCalledWith("s", ["b1"]);
+    expect(m.addSharedVideos).toHaveBeenCalledWith("s", { batchIds: ["b1"], count: 2 });
     await tick();
     expect(m.addEnded).toHaveBeenCalledWith(0);
   });

@@ -367,7 +367,7 @@ describe("shared videos", () => {
   const items = [
     { file: "0.jpeg" },
     { file: "1.video", name: "Waves.mp4" },
-    { file: "2.video", error: "too-long" },
+    { file: "2.video", error: "no-space" },
   ];
 
   test("are counted beside the photos, refused ones too", () => {

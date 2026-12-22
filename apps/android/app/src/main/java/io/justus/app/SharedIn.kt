@@ -1,8 +1,8 @@
 package io.justus.app
 
 import io.justus.app.video.VideoError
-import io.justus.app.video.VideoFiles
 import java.io.File
+import java.io.IOException
 
 /**
  * Photos another app shares to Justus wait in `<worklet cache>/shared-in/<id>/`
@@ -14,34 +14,18 @@ object SharedIn {
     /** Mirrors `SHARED_IN_DIR`. */
     const val DIR = "shared-in"
     const val MANIFEST = "batch.json"
+    private const val TMP_PREFIX = ".tmp-"
 
-    /** Mirrors `MAX_PICK` in packages/core/src/media/events.ts. */
+    /** Photos and videos together. Mirrors `MAX_PICK` in packages/core/src/media/events.ts. */
     const val MAX_ITEMS = 50
 
-    /** Mirrors `MAX_UPLOAD_BYTES` in apps/backend/src/upload-route.ts. */
+    /** Of a photo. Mirrors `MAX_UPLOAD_BYTES` in apps/backend/src/upload-route.ts. */
     const val MAX_BYTES = 50L * 1024 * 1024
 
     data class Source(val uri: String, val mime: String?, val displayName: String?)
 
     /** Mirrors `SHARED_IN_VIDEO_EXT`. The format is read from the file, not from what the sender says. */
     const val VIDEO_EXT = "video"
-
-    /** What the sharing app tells about a video before it is copied; null where it does not say. */
-    data class VideoFacts(val bytes: Long?, val durationMs: Long?)
-
-    /** Video allowance for one batch. */
-    data class VideoShareLimits(val maxItems: Int, val maxBytes: Long, val maxDurationMs: Long) {
-        /** Why this video is not even copied, or null when it may be. */
-        fun refusal(facts: VideoFacts, freeBytes: Long): VideoError? = when {
-            (facts.durationMs ?: 0) > maxDurationMs -> VideoError.TOO_LONG
-            (facts.bytes ?: 0) > maxBytes -> VideoError.TOO_BIG
-            (facts.bytes ?: 0) + VideoFiles.RESERVE_BYTES > freeBytes -> VideoError.NO_SPACE
-            else -> null
-        }
-    }
-
-    /** The size and length mirror `VIDEO_LIMITS` in packages/core/src/video/profiles.ts, the count `VIDEO_PICK_LIMIT` in the web layer. */
-    val VIDEO_LIMITS = VideoShareLimits(maxItems = 10, maxBytes = 250_000_000, maxDurationMs = 10 * 60_000)
 
     data class Item(
         val file: String,
@@ -115,39 +99,63 @@ object SharedIn {
      * Writes one batch into `batchRoot/<id>/`: everything in `.tmp-<id>`, the
      * manifest last, then a rename, so a reader never sees half a batch.
      * `copy` writes a source to the file and returns its size, or null when it
-     * could not (it may leave a partial file). `copy` gets the byte cap for
-     * that source and must stop once it passes it. Videos get no copies, and
-     * one that [checkVideo] refuses or that cannot be copied stays in the batch
-     * as an empty file with its error, so the person reads why. Returns null,
-     * leaving nothing behind, when no source was usable.
+     * could not (it may leave a partial file), and must stop once it passes
+     * [MAX_BYTES]. Videos go through [copyVideo] and get no copies; one it
+     * refuses stays in the batch as an empty file with its error, so the person
+     * reads why. Returns null, leaving nothing behind, when no source was usable
+     * or the batch could not be written.
      */
     fun stage(
         batchRoot: File,
         id: String,
         receivedAt: String,
         sources: List<Source>,
-        copy: (Source, File, Long) -> Long?,
+        copy: (Source, File) -> Long?,
         makeCopies: (File, File) -> SharedCopies.Copies?,
-        limits: VideoShareLimits = VIDEO_LIMITS,
-        checkVideo: (Source) -> VideoError? = { null },
+        copyVideo: (Source, File) -> VideoError?,
     ): Staged? {
-        val tmp = File(batchRoot, ".tmp-$id")
+        val tmp = File(batchRoot, "$TMP_PREFIX$id")
         tmp.deleteRecursively()
         if (!tmp.mkdirs()) return null
+        val items = try {
+            writeBatch(tmp, id, receivedAt, sources, copy, makeCopies, copyVideo)
+        } catch (e: IOException) {
+            0
+        }
+        if (items == 0 || !tmp.renameTo(File(batchRoot, id))) {
+            tmp.deleteRecursively()
+            return null
+        }
+        return Staged(id, items, sources.size - items)
+    }
+
+    /** Removes what a copy left that never ended because the app was killed. Never call it while [stage] runs. */
+    fun removeUnfinished(batchRoot: File) {
+        batchRoot.listFiles { f -> f.name.startsWith(TMP_PREFIX) }?.forEach { it.deleteRecursively() }
+    }
+
+    /** Answers how many items the batch in [tmp] holds. */
+    private fun writeBatch(
+        tmp: File,
+        id: String,
+        receivedAt: String,
+        sources: List<Source>,
+        copy: (Source, File) -> Long?,
+        makeCopies: (File, File) -> SharedCopies.Copies?,
+        copyVideo: (Source, File) -> VideoError?,
+    ): Int {
         val items = mutableListOf<Item>()
-        var videos = 0
         for (source in sources.take(MAX_ITEMS)) {
             if (source.mime?.lowercase()?.startsWith("video/") == true) {
-                if (videos++ >= limits.maxItems) continue
                 val dest = File(tmp, "${items.size}.$VIDEO_EXT")
-                val error = checkVideo(source) ?: copyVideo(source, dest, limits.maxBytes, copy)
+                val error = copyVideo(source, dest)
                 if (error != null) dest.writeBytes(ByteArray(0))
                 items.add(Item(dest.name, cleanName(source.displayName), null, null, null, error?.code))
                 continue
             }
             val ext = extForMime(source.mime) ?: continue
             val dest = File(tmp, "${items.size}.$ext")
-            val size = copy(source, dest, MAX_BYTES)
+            val size = copy(source, dest)
             if (size == null || size > MAX_BYTES) {
                 dest.delete()
                 continue
@@ -163,20 +171,7 @@ object SharedIn {
                 ),
             )
         }
-        if (items.isEmpty()) {
-            tmp.deleteRecursively()
-            return null
-        }
-        File(tmp, MANIFEST).writeText(manifestJson(id, receivedAt, items))
-        if (!tmp.renameTo(File(batchRoot, id))) {
-            tmp.deleteRecursively()
-            return null
-        }
-        return Staged(id, items.size, sources.size - items.size)
-    }
-
-    private fun copyVideo(source: Source, dest: File, cap: Long, copy: (Source, File, Long) -> Long?): VideoError? {
-        val size = copy(source, dest, cap) ?: return VideoError.UNREADABLE
-        return if (size > cap) VideoError.TOO_BIG else null
+        if (items.isNotEmpty()) File(tmp, MANIFEST).writeText(manifestJson(id, receivedAt, items))
+        return items.size
     }
 }

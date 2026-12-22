@@ -128,8 +128,94 @@ class VideoFilesTest {
         val shared = File(dir, "0.video").apply { writeText("waves") }
         val copied = files.copyIn(shared.inputStream(), files.create().source) { false }
         val staged = files.create()
-        assertEquals(copied.sha256, files.moveIn(shared, staged.source))
+        assertEquals(copied.sha256, files.moveIn(shared, staged))
         assertEquals("waves", staged.source.readText())
         assertEquals(false, shared.exists())
+    }
+
+    /** A folder on a disk with [free] bytes left. */
+    private fun folderWith(free: Long): File {
+        val dir = tmp.newFolder()
+        return object : File(dir.path) {
+            override fun getUsableSpace(): Long = free
+            override fun getAbsoluteFile(): File = this
+        }
+    }
+
+    private fun fileIn(folder: File): File = object : File(folder, "0.video") {
+        override fun getParentFile(): File = folder
+        override fun getAbsoluteFile(): File = this
+    }
+
+    private val gb = 1_000_000_000L
+
+    private fun clip(bytes: Long?) = OutsideVideo("clip.mp4", bytes) { ByteArrayInputStream(ByteArray(1000)) }
+
+    @Test
+    fun aVideoOfAnySizeIsCopiedWhenItFits() {
+        val dest = fileIn(folderWith(free = 6 * gb))
+        assertEquals(1000L, files().copyFrom(clip(bytes = 5 * gb), dest, ::noStop).bytes)
+        assertEquals(1000L, dest.length())
+    }
+
+    private fun errorOf(work: () -> Unit): VideoError? = try {
+        work()
+        null
+    } catch (e: VideoFailure) {
+        e.error
+    }
+
+    @Test
+    fun aVideoThatWouldFillThePhoneIsNotOpened() {
+        val dest = fileIn(folderWith(free = 5 * gb))
+        val video = OutsideVideo(null, 5 * gb) { error("must not be opened") }
+        assertEquals(VideoError.NO_SPACE, errorOf { files().copyFrom(video, dest, ::noStop) })
+    }
+
+    @Test
+    fun aCopyOfUnknownSizeStopsAtTheReserveAndLeavesNothing() {
+        val dest = fileIn(folderWith(free = VideoFiles.RESERVE_BYTES - 1))
+        assertEquals(VideoError.NO_SPACE, errorOf { files().copyFrom(clip(bytes = null), dest, ::noStop) })
+        assertFalse(dest.exists())
+    }
+
+    private fun waitingVideo(): File {
+        val batch = tmp.newFolder("batch")
+        return File(batch, "0.video").apply { writeText("waves") }
+    }
+
+    @Test
+    fun aSharedVideoGoesBackToItsBatchWhenTheAppWasKilledBeforeItWasAdded() {
+        val video = waitingVideo()
+        val files = files()
+        files.moveIn(video, files.create())
+        files.create().source.writeText("picked")
+        assertTrue(files().clear())
+        assertEquals("waves", video.readText())
+        assertFalse(File(tmp.root, "staging").exists())
+    }
+
+    @Test
+    fun aSharedVideoIsRemovedWhenItsBatchIsGone() {
+        val video = waitingVideo()
+        val files = files()
+        files.moveIn(video, files.create())
+        video.parentFile!!.deleteRecursively()
+        assertFalse(files().clear())
+        assertFalse(video.exists())
+        assertFalse(File(tmp.root, "staging").exists())
+    }
+
+    @Test
+    fun givingBackReturnsASharedVideoAndRemovesAPickedOne() {
+        val video = waitingVideo()
+        val files = files()
+        val shared = files.create()
+        files.moveIn(video, shared)
+        val picked = files.create().apply { source.writeText("picked") }
+        files.giveBack(shared.id)
+        files.giveBack(picked.id)
+        assertTrue(video.exists())
+        assertFalse(shared.dir.exists() || picked.dir.exists())
     }
 }

@@ -136,8 +136,10 @@ export function addToAlbum(albumId: string) {
   sharedPhotos.addStarted(folderId, hasPhotos && videos > 0 ? 2 : 1);
   open("/albums/" + folderId);
   if (videos === 0) return;
-  const ids = batches.map((b) => b.id);
-  void addSharedVideos(folderId, ids).then((taken) => sharedPhotos.addEnded(taken ? 0 : videos));
+  const batchIds = batches.map((b) => b.id);
+  void addSharedVideos(folderId, { batchIds, count: videos }).then((taken) =>
+    sharedPhotos.addEnded(taken ? 0 : videos),
+  );
 }
 
 interface PickedCounts {

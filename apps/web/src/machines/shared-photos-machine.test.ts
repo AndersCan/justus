@@ -167,6 +167,18 @@ describe("sharedPhotos errors", () => {
     warn.mockRestore();
   });
 
+  test("a share that came during a failed add is asked about", async () => {
+    const { actor, remove } = setup();
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    actor.send(listed([batch("a", 3)]));
+    actor.send(started);
+    actor.send(listed([batch("a", 3), batch("b", 2)]));
+    actor.send(ended(1));
+    await actor.settled();
+    expect(remove).not.toHaveBeenCalled();
+    expect(sharedPhotosViewOf(actor.snapshot())).toMatchObject({ asking: true, count: 2 });
+  });
+
   test("a failed add warns with the count", async () => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     const { actor } = setup();

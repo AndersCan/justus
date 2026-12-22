@@ -81,9 +81,16 @@ export async function addVideos(folderId: string, files?: File[]): Promise<boole
   return (await readAndAdd({ folderId, limit, files })) === "picked";
 }
 
-/** Adds the videos of these shared batches. Answers false when the phone could not take them out of the inbox. */
-export async function addSharedVideos(folderId: string, shared: string[]): Promise<boolean> {
-  return (await readAndAdd({ folderId, limit: VIDEO_PICK_LIMIT, shared })) !== "pickFailed";
+interface SharedVideos {
+  batchIds: string[];
+  /** How many videos wait in these batches. */
+  count: number;
+}
+
+/** Adds every video of these shared batches. Answers false when the phone could not take them out of the inbox. */
+export async function addSharedVideos(folderId: string, videos: SharedVideos): Promise<boolean> {
+  const { batchIds: shared, count: limit } = videos;
+  return (await readAndAdd({ folderId, limit, shared })) !== "pickFailed";
 }
 
 type PickedListener = (photos: AddSource[], options?: { videos: HeldVideos }) => void;

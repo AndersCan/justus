@@ -1,11 +1,6 @@
 import type { LimitProblem, VideoEncoderErrorCode } from "@justus/core";
 import type { VideoReason } from "../machines/video/add-video-machine";
 
-export const LIMIT_REASONS: Readonly<Record<LimitProblem, VideoReason>> = {
-  "too-long": "tooLong",
-  "too-big": "tooBig",
-};
-
 /** Why a video was not added, for each way the encoder can fail. */
 export const ENCODER_REASONS: Readonly<Record<VideoEncoderErrorCode, VideoReason>> = {
   unreadable: "cannotRead",
@@ -19,7 +14,11 @@ export const ENCODER_REASONS: Readonly<Record<VideoEncoderErrorCode, VideoReason
   // A job that would not stop in time still holds the encoder; trying again later works.
   busy: "interrupted",
   failed: "cannotShrink",
-  ...LIMIT_REASONS,
+};
+
+export const LIMIT_REASONS: Readonly<Record<LimitProblem, VideoReason>> = {
+  "too-long": "tooLong",
+  "too-big": "tooBig",
 };
 
 const SAVE_REASONS = new Map<string, VideoReason>([

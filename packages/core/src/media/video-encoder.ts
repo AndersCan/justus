@@ -11,8 +11,6 @@ export const VIDEO_ENCODER_ERRORS = [
   "cannot-convert-hdr",
   "sound-would-be-lost",
   "no-space",
-  "too-long",
-  "too-big",
   "interrupted",
   "cancelled",
   "busy",
