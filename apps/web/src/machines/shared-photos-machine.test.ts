@@ -115,6 +115,7 @@ describe("sharedPhotos", () => {
       batches: [],
       count: 0,
       videos: 0,
+      isCut: false,
     });
     actor.send(listed([batch("a", 3)]));
     actor.send(notNow);
@@ -124,6 +125,7 @@ describe("sharedPhotos", () => {
       batches: [],
       count: 0,
       videos: 0,
+      isCut: false,
     });
   });
 
@@ -163,6 +165,7 @@ describe("sharedPhotos errors", () => {
       batches: [],
       count: 0,
       videos: 0,
+      isCut: false,
     });
     warn.mockRestore();
   });
@@ -189,6 +192,15 @@ describe("sharedPhotos errors", () => {
     expect(warn).toHaveBeenCalledWith("justus:share-in.add-failed", 2);
     warn.mockRestore();
   });
+});
+
+test("the sheet knows when any of its shares had more files than the phone takes", () => {
+  const whole = setup().actor;
+  whole.send(listed([batch("a", 2)]));
+  expect(sharedPhotosViewOf(whole.snapshot()).isCut).toBe(false);
+  const cut = setup().actor;
+  cut.send(listed([batch("a", 2), { ...batch("b", 50), leftOut: 4 }]));
+  expect(sharedPhotosViewOf(cut.snapshot()).isCut).toBe(true);
 });
 
 describe("a share with videos", () => {

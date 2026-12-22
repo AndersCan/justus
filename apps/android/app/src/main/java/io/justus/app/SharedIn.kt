@@ -66,8 +66,11 @@ object SharedIn {
         return kept?.takeIf { it.isNotEmpty() }
     }
 
-    /** Compact JSON in the fixture's key order (packages/core/fixtures/shared-in-batch.v1.json). */
-    fun manifestJson(id: String, receivedAt: String, items: List<Item>): String {
+    /**
+     * Compact JSON in the fixture's key order (packages/core/fixtures/shared-in-batch.v1.json).
+     * [leftOut] counts the files past [MAX_ITEMS], so the person reads that they did not come along.
+     */
+    fun manifestJson(id: String, receivedAt: String, items: List<Item>, leftOut: Int = 0): String {
         val entries = items.joinToString(",") { item ->
             val fields = buildList {
                 add("\"file\":${quote(item.file)}")
@@ -79,7 +82,8 @@ object SharedIn {
             }
             "{${fields.joinToString(",")}}"
         }
-        return "{\"version\":1,\"id\":${quote(id)},\"receivedAt\":${quote(receivedAt)},\"items\":[$entries]}"
+        val rest = if (leftOut > 0) ",\"leftOut\":$leftOut" else ""
+        return "{\"version\":1,\"id\":${quote(id)},\"receivedAt\":${quote(receivedAt)},\"items\":[$entries]$rest}"
     }
 
     private fun quote(s: String): String {
@@ -171,7 +175,9 @@ object SharedIn {
                 ),
             )
         }
-        if (items.isNotEmpty()) File(tmp, MANIFEST).writeText(manifestJson(id, receivedAt, items))
+        if (items.isNotEmpty()) {
+            File(tmp, MANIFEST).writeText(manifestJson(id, receivedAt, items, sources.size - MAX_ITEMS))
+        }
         return items.size
     }
 }

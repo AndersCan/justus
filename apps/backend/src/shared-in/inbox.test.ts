@@ -276,6 +276,16 @@ describe("listSharedIn", () => {
     expect(photos.at(-1)?.url).toBe(`/shared-in/${ID}/49`);
   });
 
+  test("a batch says how many files its share had past the limit", () => {
+    batch(ID, manifest({ leftOut: 3 }), fixtureFiles);
+    expect(list()[0]?.batch.leftOut).toBe(3);
+  });
+
+  test.each([undefined, 0, -1, 1.5, "3", null])("a left-out count of %j is no count", (leftOut) => {
+    batch(ID, manifest({ leftOut }), fixtureFiles);
+    expect(list()[0]?.batch).not.toHaveProperty("leftOut");
+  });
+
   test("a batch whose items are all dropped is not listed", () => {
     batch(ID, manifest({ items: [{ file: "0.svg" }] }), ["0.svg"]);
     expect(list()).toEqual([]);

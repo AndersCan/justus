@@ -26,15 +26,21 @@ export type SharedInManifest = {
   id: string;
   receivedAt: string;
   items: SharedInFile[];
+  /** How many files the share had past `MAX_PICK`. Absent when all fitted. */
+  leftOut?: number;
 };
 
 /** What the web gets: the same shape `media.pickMany` returns, plus the original's type and a URL serving its bytes. */
 export type SharedPhoto = PickedMedia & { type: string; url: string };
 
-/** `videos` counts the videos the phone has not taken yet with `media.pickVideos`; absent when there are none. */
+/**
+ * `videos` counts the videos the phone has not taken yet with `media.pickVideos`; absent when there are none.
+ * `leftOut` counts the files past the `MAX_PICK` a share may have; absent when all fitted.
+ */
 export type SharedBatch = {
   id: string;
   receivedAt: string;
   photos: SharedPhoto[];
   videos?: number;
+  leftOut?: number;
 };

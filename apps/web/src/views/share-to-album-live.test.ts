@@ -3,7 +3,7 @@ import { afterEach, describe, expect, test, vi } from "vite-plus/test";
 import { render } from "lit-html";
 
 const m = vi.hoisted(() => ({
-  view: { asking: true, batches: [] as unknown[], count: 2, videos: 0 },
+  view: { asking: true, batches: [] as unknown[], count: 2, videos: 0, isCut: false },
   vm: { state: "showingAlbums", fatal: false as unknown, folders: [] as unknown[] },
   notNow: vi.fn(),
   addableAlbum: vi.fn(),
@@ -44,7 +44,7 @@ import {
 afterEach(() => {
   pickedPhotos.cancel();
   vi.clearAllMocks();
-  m.view = { asking: true, batches: [], count: 2, videos: 0 };
+  m.view = { asking: true, batches: [], count: 2, videos: 0, isCut: false };
   m.vm = { state: "showingAlbums", fatal: false, folders: [] };
 });
 
@@ -251,6 +251,15 @@ describe("the live sheet", () => {
 describe("videos from another app", () => {
   const photo = { path: "/in/0.jpeg", name: "0.jpeg" };
 
+  test("a share over the limit says to share the rest again, where the album is chosen", () => {
+    m.view = { ...m.view, isCut: true };
+    m.vm = { ...m.vm, folders: [folder] };
+    const line = "Only the first 50 were taken. Share the rest again.";
+    expect(draw().querySelector("dialog")?.textContent).toContain(line);
+    m.view = { ...m.view, isCut: false };
+    expect(draw().querySelector("dialog")?.textContent).not.toContain("Only the first");
+  });
+
   test("the row names photos and videos", () => {
     m.view = { ...m.view, videos: 1 };
     m.vm = { ...m.vm, folders: [folder] };
@@ -260,7 +269,13 @@ describe("videos from another app", () => {
   });
 
   test("the phone takes the videos of the shown batches once an album is chosen", async () => {
-    m.view = { asking: true, batches: [{ id: "b1", photos: [photo] }], count: 1, videos: 2 };
+    m.view = {
+      asking: true,
+      batches: [{ id: "b1", photos: [photo] }],
+      count: 1,
+      videos: 2,
+      isCut: false,
+    };
     m.addableAlbum.mockReturnValue("s");
     m.addPicked.mockReturnValue(true);
     m.addSharedVideos.mockResolvedValue(true);
@@ -272,7 +287,13 @@ describe("videos from another app", () => {
   });
 
   test("videos alone start no photo batch, and stay shared when the phone could not take them", async () => {
-    m.view = { asking: true, batches: [{ id: "b1", photos: [] }], count: 0, videos: 2 };
+    m.view = {
+      asking: true,
+      batches: [{ id: "b1", photos: [] }],
+      count: 0,
+      videos: 2,
+      isCut: false,
+    };
     m.addableAlbum.mockReturnValue("s");
     m.addSharedVideos.mockResolvedValue(false);
     addToAlbum("s");

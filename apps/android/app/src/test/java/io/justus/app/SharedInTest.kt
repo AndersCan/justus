@@ -104,6 +104,15 @@ class SharedInTest {
         assertEquals(50, staged?.items)
         assertEquals(1, staged?.dropped)
         assertEquals(51, File(root, "id").list()!!.size)
+        val text = File(root, "id/batch.json").readText()
+        assertTrue(text, text.endsWith("],\"leftOut\":1}"))
+    }
+
+    @Test
+    fun aFileThatCouldNotBeCopiedIsNotPastTheLimit() {
+        val root = tempDir()
+        SharedIn.stage(root, "id", "t", listOf(src(0), src(1, "image/svg+xml")), writeBytes, noCopies, writeVideo)
+        assertFalse(File(root, "id/batch.json").readText().contains("leftOut"))
     }
 
     @Test

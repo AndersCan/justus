@@ -76,7 +76,7 @@ export function listSharedIn({
       skip(logId, "bad-manifest");
       continue;
     }
-    const { id, receivedAt } = manifest;
+    const { id, receivedAt, leftOut } = manifest;
     const photos: SharedPhoto[] = [];
     const originals: string[] = [];
     let videos = 0;
@@ -92,7 +92,13 @@ export function listSharedIn({
       originals.push(read.original);
     });
     if (photos.length + videos > 0) {
-      const batch = { id, receivedAt, photos, ...(videos > 0 ? { videos } : {}) };
+      const batch = {
+        id,
+        receivedAt,
+        photos,
+        ...(videos > 0 ? { videos } : {}),
+        ...(isCount(leftOut) ? { leftOut } : {}),
+      };
       listings.push({ batch, originals });
     }
   }
@@ -143,7 +149,11 @@ function readManifest(files: Files, file: string) {
   if (!isObject(parsed) || parsed.version !== SHARED_IN_VERSION || !Array.isArray(parsed.items)) {
     return undefined;
   }
-  return parsed as { id: unknown; receivedAt: unknown; items: unknown[] };
+  return parsed as { id: unknown; receivedAt: unknown; items: unknown[]; leftOut?: unknown };
+}
+
+function isCount(value: unknown): value is number {
+  return Number.isInteger(value) && Number(value) > 0;
 }
 
 /** Videos are only counted here: the phone reads and shrinks them. */

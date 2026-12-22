@@ -1,9 +1,9 @@
 import { listRow } from "#design/components/list-row.ts";
-import { html, type TemplateResult } from "lit-html";
+import { html, nothing, type TemplateResult } from "lit-html";
 import { keyed } from "lit-html/directives/keyed.js";
 import { ref } from "lit-html/directives/ref.js";
 import { watch } from "@mantaq/lit";
-import type { FolderSummary } from "@justus/core";
+import { type FolderSummary, MAX_PICK } from "@justus/core";
 import { copy } from "../copy/copy";
 import { foldersActor, foldersViewModel } from "../machines/folders-machine";
 import {
@@ -34,6 +34,8 @@ export type ShareSheetView = {
   /** Photos. */
   count: number;
   videos?: number;
+  /** The share had more files than the phone takes at once. */
+  isCut?: boolean;
   /** "loading": the album list has not arrived; "failed": it could not be read. */
   albums: "loading" | "failed" | FolderSummary[];
 };
@@ -76,10 +78,17 @@ function albumRow(v: ShareSheetView, folder: FolderSummary, first: boolean, on: 
   return html`<li>${row}</li>`;
 }
 
+function cutLine(): TemplateResult {
+  return html`<p class="mt-1 text-sm text-muted">
+    ${copy("share_to_album.only_first_taken", { count: MAX_PICK })}
+  </p>`;
+}
+
 /** The sheet's panel, from plain values (tested in happy-dom). */
 export function shareSheetPanel(v: ShareSheetView, on: ShareSheetActions): TemplateResult {
   const title = sheetTitle(v);
   const { albums } = v;
+  const limitNote = v.isCut ? cutLine() : nothing;
   const noRows = Array.isArray(albums) && albums.length === 0;
   let body: unknown;
   if (albums === "loading") {
@@ -98,6 +107,7 @@ export function shareSheetPanel(v: ShareSheetView, on: ShareSheetActions): Templ
   return html`<dialog class="ui-sheet-dialog" aria-label=${title} ${ref(sheetModal)}>
     <div class="justus-sheet ui-sheet">
       <h3 class="text-base font-semibold text-fg">${title}</h3>
+      ${limitNote}
       ${body}
       <div class="mt-4 flex justify-end gap-2">
         <button
@@ -181,8 +191,9 @@ export function sharedPhotosSheet(): unknown {
   return watch(sharedPhotosActor, (s) => {
     const v = sharedPhotosViewOf(s);
     if (!v.asking) return null;
+    const { count, videos, isCut } = v;
     return watch(foldersActor, (f) =>
-      shareSheetPanel({ count: v.count, videos: v.videos, albums: albumsOf(f) }, actions),
+      shareSheetPanel({ count, videos, isCut, albums: albumsOf(f) }, actions),
     );
   });
 }

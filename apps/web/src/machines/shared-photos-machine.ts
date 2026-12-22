@@ -220,6 +220,8 @@ export function sharedPhotosViewOf(s: Snapshot<SharedPhotosContext>): {
   batches: SharedBatch[];
   count: number;
   videos: number;
+  /** Some files of a share were past the limit and did not come along. */
+  isCut: boolean;
 } {
   const batches = s.context.shown;
   return {
@@ -227,5 +229,6 @@ export function sharedPhotosViewOf(s: Snapshot<SharedPhotosContext>): {
     batches,
     count: batches.reduce((n, b) => n + b.photos.length, 0),
     videos: batches.reduce((n, b) => n + (b.videos ?? 0), 0),
+    isCut: batches.some((batch) => batch.leftOut !== undefined),
   };
 }

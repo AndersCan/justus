@@ -5914,6 +5914,13 @@
     "who": "Everyone, right after sharing photos to Justus from another app",
     "screen": ""
   },
+  "share_to_album.only_first_taken": {
+    "text": "Only the first {count} were taken. Share the rest again.",
+    "status": "draft",
+    "where": "Add shared photos › text",
+    "who": "Someone who shared more than 50 photos and videos to Justus at once",
+    "screen": ""
+  },
   "share_to_album.not_now": {
     "text": "Not now",
     "status": "draft",
