@@ -326,7 +326,7 @@ final class VideoShrinkJob {
     async let pictures = pump(plan.video, reader: reader, writer: writer) { [onPercent] sample in
       let time = CMSampleBufferGetPresentationTimeStamp(sample).seconds
       if let percent = progress.next(
-        fraction: time / seconds, at: ProcessInfo.processInfo.systemUptime)
+        fraction: time / seconds, at: Double(DispatchTime.now().uptimeNanoseconds) / 1e9)
       {
         onPercent(percent)
       }

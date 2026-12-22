@@ -220,7 +220,7 @@ private final class ProgressRelay {
 
   func send(_ fraction: Double) {
     lock.lock()
-    let percent = steps.next(fraction: fraction, at: ProcessInfo.processInfo.systemUptime)
+    let percent = steps.next(fraction: fraction, at: Double(DispatchTime.now().uptimeNanoseconds) / 1e9)
     lock.unlock()
     guard let percent else { return }
     Task { @MainActor in send(percent) }
