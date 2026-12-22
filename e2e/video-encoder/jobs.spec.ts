@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { clip } from "./clips.ts";
-import { defaultArgs, pickFiles, pickReadable, shrink, shrinkFile } from "./encoder-page.ts";
+import { defaultArgs, pickReadable, shrink, shrinkFile } from "./encoder-page.ts";
 import { errorOf } from "./delivery.ts";
 
 const LONG = () => clip("long.mp4");
@@ -77,11 +77,7 @@ test("progress is whole, rising, spaced, ends at 100", async ({ page }) => {
 
 test("no-space when the quota is small before start", async ({ page }) => {
   await setQuota(page, 1_000_000);
-  const [item] = await pickFiles(page, [LONG()]);
-  if (!item || "error" in item) {
-    expect((item as { error?: string } | undefined)?.error).toBe("no-space");
-    return;
-  }
+  const item = await pickReadable(page, LONG());
   expect(errorOf(await shrink(page, defaultArgs(item)))).toBe("no-space");
 });
 
