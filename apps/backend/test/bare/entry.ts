@@ -27,7 +27,8 @@ if (!root) {
   Bare.exit(2);
 }
 const only = arg("only");
-const SCENARIO_TIMEOUT_MS = 60_000;
+// Longer than the longest single wait a scenario makes (60s in `move:` scenarios), so a slow runner fails on that wait's message, not here.
+const SCENARIO_TIMEOUT_MS = 180_000;
 
 let failed = 0;
 for (const s of scenarios) {
