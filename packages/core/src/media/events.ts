@@ -1,4 +1,11 @@
 import { invokeEvent, type EventSpec, type InvokeEnvelope } from "@ekrooh/bare/core";
+import type {
+  PickVideosArgs,
+  PickVideosResult,
+  ShrinkVideoArgs,
+  ShrinkVideoResult,
+  VideoIdArgs,
+} from "./video-encoder";
 
 /** One file the native host picked or captured, staged where the worklet may
  * import it (`photos.add(path)`); `name` is the original display name.
@@ -16,6 +23,12 @@ export type PickedMedia = {
 
 /** Pickers wait on the user; give them as long as ekrooh's `vendor.media`. */
 const MEDIA_TIMEOUT_MS = 300_000;
+
+/** A long video on a slow phone takes many minutes; the person can cancel it any time. */
+const SHRINK_TIMEOUT_MS = 7_200_000;
+
+/** Pushed by the host while a video shrinks; the payload is a `VideoProgress`. */
+export const VIDEO_PROGRESS_EVENT = "media.videoProgress";
 
 /** Most photos one pick may return (each is staged on the device first). */
 export const MAX_PICK = 50;
@@ -39,6 +52,30 @@ export const mediaSpecs = {
     args: {} as { kind?: "image" | "video" },
     result: {} as PickedMedia,
   },
+  pickVideos: {
+    pluginId: "justus.media",
+    name: "media.pickVideos",
+    args: {} as PickVideosArgs,
+    result: {} as PickVideosResult,
+  },
+  shrinkVideo: {
+    pluginId: "justus.media",
+    name: "media.shrinkVideo",
+    args: {} as ShrinkVideoArgs,
+    result: {} as ShrinkVideoResult,
+  },
+  cancelVideo: {
+    pluginId: "justus.media",
+    name: "media.cancelVideo",
+    args: {} as VideoIdArgs,
+    result: undefined as void,
+  },
+  releaseVideo: {
+    pluginId: "justus.media",
+    name: "media.releaseVideo",
+    args: {} as VideoIdArgs,
+    result: undefined as void,
+  },
 } as const satisfies Record<string, EventSpec<any, any>>;
 
 export const justusMediaEvents = {
@@ -54,6 +91,22 @@ export const justusMediaEvents = {
     },
     capture(): InvokeEnvelope<"media.capture", { kind?: "image" | "video" }, PickedMedia> {
       return invokeEvent(mediaSpecs.capture, { kind: "image" }, null, MEDIA_TIMEOUT_MS);
+    },
+    pickVideos(
+      args: PickVideosArgs,
+    ): InvokeEnvelope<"media.pickVideos", PickVideosArgs, PickVideosResult> {
+      return invokeEvent(mediaSpecs.pickVideos, args, null, MEDIA_TIMEOUT_MS);
+    },
+    shrinkVideo(
+      args: ShrinkVideoArgs,
+    ): InvokeEnvelope<"media.shrinkVideo", ShrinkVideoArgs, ShrinkVideoResult> {
+      return invokeEvent(mediaSpecs.shrinkVideo, args, null, SHRINK_TIMEOUT_MS);
+    },
+    cancelVideo(args: VideoIdArgs): InvokeEnvelope<"media.cancelVideo", VideoIdArgs, void> {
+      return invokeEvent(mediaSpecs.cancelVideo, args);
+    },
+    releaseVideo(args: VideoIdArgs): InvokeEnvelope<"media.releaseVideo", VideoIdArgs, void> {
+      return invokeEvent(mediaSpecs.releaseVideo, args);
     },
   },
 };

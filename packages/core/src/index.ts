@@ -6,6 +6,7 @@ export * from "./photos/renditions";
 export * from "./logging/types";
 export * from "./logging/events";
 export * from "./media/events";
+export * from "./media/video-encoder";
 export * from "./lock/events";
 export * from "./share/events";
 export * from "./share/inbox";

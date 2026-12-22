@@ -20,7 +20,9 @@
     "@mantaq/core": "catalog:",
     "@mantaq/lit": "catalog:",
     "@mantaq/sugar": "catalog:",
+    "@noble/hashes": "catalog:",
     "lit-html": "^3.3.2",
+    "mediabunny": "catalog:",
     "qrcode-generator": "catalog:",
     "unocss": "^66.0.0"
   },
