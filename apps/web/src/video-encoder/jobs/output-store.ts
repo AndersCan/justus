@@ -21,7 +21,6 @@ export interface StorageEstimateLike {
   usage?: number;
 }
 
-/** Holds a named lock until the release function is called. Undefined when `wait` is false and it is taken. */
 /** Matches the writer the shrink job takes. Writes are synchronous (sync access handle). */
 export interface OutputWriter {
   write(data: Uint8Array, position: number): void;
@@ -92,8 +91,12 @@ async function openWriter(
     close() {
       if (closed) return;
       closed = true;
-      access.flush();
-      access.close();
+      try {
+        access.flush();
+      } finally {
+        // A file left open can be neither removed nor written again.
+        access.close();
+      }
     },
   };
 }
@@ -137,8 +140,13 @@ async function removeFolder(
 ): Promise<void> {
   const parentSegments = segments.slice(0, -1);
   const name = segments[segments.length - 1] ?? "";
+  const root = await getRoot().catch(() => undefined);
+  if (!root) {
+    // Storage is closed, as in some private windows, so nothing was ever stored.
+    return;
+  }
   try {
-    const parent = await directoryAt(getRoot, parentSegments, { create: false });
+    const parent = await directoryAt(async () => root, parentSegments, { create: false });
     await parent.removeEntry(name, { recursive: true });
   } catch (error) {
     if (!hasName(error, "NotFoundError")) throw error;

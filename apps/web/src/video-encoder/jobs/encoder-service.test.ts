@@ -165,12 +165,13 @@ describe("encoder service", () => {
     expect(await service.shrink(args(id))).toMatchObject({ error: "unreadable" });
   });
 
-  it("cancel while idle leaves a finished output in place", async () => {
+  it("cancel just after the job ended removes the output and keeps the source", async () => {
     const { service, files } = makeService();
     const [id] = await pickIds(service, ["a.mov"]);
     await service.shrink(args(id));
     await service.cancel(id);
-    expect(outputsOf(files, id)).toHaveLength(2);
+    expect(outputsOf(files, id)).toHaveLength(0);
+    expect(await service.shrink(args(id))).toMatchObject({ encoder: "fake" });
   });
 
   it("gives no-space before shrink is called", async () => {

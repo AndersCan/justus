@@ -89,6 +89,8 @@ export function createEncoderService(options: EncoderServiceOptions): EncoderSer
     },
     async cancel(id) {
       await stop(id);
+      // The job may have ended just before the call came in.
+      await options.store.remove(id);
     },
     async release(id) {
       sources.delete(id);
@@ -119,7 +121,7 @@ async function runJob(
     if (request.signal.aborted) {
       return { error: "cancelled" };
     }
-    return toFailure(error, { during: "read", fileName: request.source.file.name });
+    return toFailure(error, { fileName: request.source.file.name });
   }
 }
 

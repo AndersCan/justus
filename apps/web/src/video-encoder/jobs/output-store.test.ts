@@ -4,11 +4,13 @@ import { createOutputStore } from "./output-store";
 import { ROOT_FOLDER } from "./session-folder";
 
 interface Policy {
+  flushFails?: boolean;
   maxWrite: number;
   quota: boolean;
 }
 
 class FakeFile {
+  isOpen = false;
   data = new Uint8Array(0);
   readonly name: string;
   readonly policy: Policy;
@@ -24,6 +26,7 @@ class FakeFile {
 
   async createSyncAccessHandle() {
     const file = this;
+    file.isOpen = true;
     return {
       write(data: Uint8Array, { at }: { at: number }): number {
         if (file.policy.quota) throw new DOMException("full", "QuotaExceededError");
@@ -37,8 +40,12 @@ class FakeFile {
       truncate(size: number) {
         file.data = file.data.slice(0, size);
       },
-      flush() {},
-      close() {},
+      flush() {
+        if (file.policy.flushFails) throw new DOMException("full", "QuotaExceededError");
+      },
+      close() {
+        file.isOpen = false;
+      },
     };
   }
 }
@@ -101,6 +108,23 @@ async function text(file: Promise<File>): Promise<string> {
 }
 
 describe("createOutputStore", () => {
+  it("closes the file when the last flush fails", async () => {
+    const { root, store } = setup({ maxWrite: Infinity, quota: false, flushFails: true });
+    const writer = await store.openWriter(store.pathOf("id1", "video.mp4"));
+    expect(() => writer.close()).toThrow();
+    const folder = root.dirs.get(ROOT_FOLDER)?.dirs.get("s1")?.dirs.get("id1");
+    expect(folder?.files.get("video.mp4")?.isOpen).toBe(false);
+  });
+
+  it("removes nothing, without an error, when storage is closed", async () => {
+    const store = createOutputStore({
+      getRoot: () => Promise.reject(new DOMException("private", "SecurityError")),
+      sessionId: "s1",
+      estimate: async () => ({}),
+    });
+    await expect(store.remove("id1")).resolves.toBeUndefined();
+  });
+
   it("builds paths under the root, session and id", () => {
     const { store } = setup();
     expect(store.pathOf("id1", "video.mp4")).toBe(`${ROOT_FOLDER}/s1/id1/video.mp4`);

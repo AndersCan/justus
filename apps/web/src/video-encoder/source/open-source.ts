@@ -40,14 +40,18 @@ export function openInput(file: Blob): Input {
 /** The caller disposes `input`. */
 export async function openSource(file: Blob): Promise<OpenSource> {
   const input = openInput(file);
-  const picture = await input.getPrimaryVideoTrack();
-  if (!picture) {
-    input.dispose();
-    throw new EncoderError("unsupported-source", "no video track");
-  }
   const readBytes = async (start: number, length: number) =>
     new Uint8Array(await file.slice(start, start + length).arrayBuffer());
-  return { input, picture, trims: await readTrim(readBytes, { size: file.size }) };
+  try {
+    const picture = await input.getPrimaryVideoTrack();
+    if (!picture) {
+      throw new EncoderError("unsupported-source", "no video track");
+    }
+    return { input, picture, trims: await readTrim(readBytes, { size: file.size }) };
+  } catch (error) {
+    input.dispose();
+    throw error;
+  }
 }
 
 /** Decodes the first frame: an answer from the browser that it can decode is not proof. */

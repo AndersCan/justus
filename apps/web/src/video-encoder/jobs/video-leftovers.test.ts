@@ -2,7 +2,7 @@ import { describe, expect, it } from "vite-plus/test";
 import { ROOT_FOLDER, sessionLockName } from "./session-folder";
 import { removeVideoLeftovers } from "./video-leftovers";
 
-function fakeRoot(sessions: string[], hasFolder = true) {
+function fakeRoot(sessions: string[], hasFolder = true, stuck?: string) {
   const names = new Set(sessions);
   const removed: string[] = [];
   const folder = {
@@ -10,6 +10,7 @@ function fakeRoot(sessions: string[], hasFolder = true) {
       for (const name of [...names]) yield name;
     },
     async removeEntry(name: string) {
+      if (name === stuck) throw new DOMException(name, "NoModificationAllowedError");
       removed.push(name);
       names.delete(name);
     },
@@ -50,6 +51,18 @@ describe("removeVideoLeftovers", () => {
         ifAvailable: true,
       })),
     );
+  });
+
+  it("removes the others when one cannot go", async () => {
+    const root = fakeRoot(["a", "b"], true, "a");
+    await removeVideoLeftovers({ getRoot: async () => root.root, locks: fakeLocks([]).locks });
+    expect(root.removed).toEqual(["b"]);
+  });
+
+  it("does nothing when storage is closed", async () => {
+    const getRoot = () => Promise.reject(new DOMException("private", "SecurityError"));
+    const { locks } = fakeLocks([]);
+    await expect(removeVideoLeftovers({ getRoot, locks })).resolves.toBeUndefined();
   });
 
   it("does nothing when there is no video folder", async () => {
