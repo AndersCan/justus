@@ -1,51 +1,110 @@
 import type { VideoRef } from "../machines/video/add-video-machine";
 
-const STORAGE_KEY = "justus:adding-video";
+const KEY_PREFIX = "justus:adding-video:";
 
-/** Remembers which video was being added, so the next start can say that the app closed meanwhile. */
-export interface KillMarker {
-  read(): VideoRef | undefined;
-  write(video: VideoRef): void;
-  clear(): void;
+/** A video this page still has to add, with what tells later whether it landed all the same. */
+export interface MarkedVideo extends VideoRef {
+  /** Of the picked file. */
+  sha256?: string;
+  /** The name of its save, once that has begun. */
+  jobId?: string;
 }
 
-export type MarkerStorage = Pick<Storage, "getItem" | "setItem" | "removeItem">;
+/** Remembers which videos were still to be added, so a later start can say that the app closed meanwhile. */
+export interface KillMarker {
+  /** Replaces what is remembered for this page. */
+  write(videos: MarkedVideo[]): void;
+  /** Hands over what each closed page left, and forgets it once `report` has ended well. Never rejects. */
+  reportClosed(report: (videos: MarkedVideo[]) => Promise<void>): Promise<void>;
+}
 
-/** Kept in the page's own getStorage(). Storage that refuses only loses the message. */
-export function createKillMarker(getStorage: () => MarkerStorage): KillMarker {
+export type MarkerStorage = Pick<Storage, "getItem" | "setItem" | "removeItem" | "key" | "length">;
+
+export interface KillMarkerOptions {
+  /** Storage that refuses only loses the message. */
+  getStorage(): MarkerStorage;
+  /** Held by each page for as long as it lives, so other tabs leave its videos alone. */
+  locks: Pick<LockManager, "request">;
+  createId(): string;
+}
+
+export function createKillMarker(options: KillMarkerOptions): KillMarker {
+  const { getStorage, locks } = options;
+  const ownKey = `${KEY_PREFIX}${options.createId()}`;
+  let written = "";
+  locks.request(ownKey, () => new Promise<never>(() => {})).catch(() => {});
+
+  async function reportPage(key: string, report: (videos: MarkedVideo[]) => Promise<void>) {
+    const videos = parseMarkedVideos(getStorage().getItem(key));
+    if (videos.length > 0) {
+      await report(videos);
+    }
+    getStorage().removeItem(key);
+  }
+
   return {
-    read() {
+    write(videos) {
+      const text = videos.length === 0 ? "" : JSON.stringify(videos);
+      if (text === written) {
+        return;
+      }
+      written = text;
       try {
-        return parseVideoRef(JSON.parse(getStorage().getItem(STORAGE_KEY) ?? "null"));
+        if (text === "") {
+          getStorage().removeItem(ownKey);
+        } else {
+          getStorage().setItem(ownKey, text);
+        }
       } catch {
-        return undefined;
+        // Full or blocked storage: the videos are still added.
       }
     },
-    write(video) {
-      const { id, name, folderId } = video;
-      try {
-        getStorage().setItem(STORAGE_KEY, JSON.stringify({ id, name, folderId }));
-      } catch {
-        // Full or blocked storage: the video is still added.
-      }
-    },
-    clear() {
-      try {
-        getStorage().removeItem(STORAGE_KEY);
-      } catch {
-        // Blocked storage holds no marker either.
+    async reportClosed(report) {
+      for (const key of otherPages(options, ownKey)) {
+        // A failed report leaves the videos for the next start.
+        await locks
+          .request(key, { ifAvailable: true }, (lock) => lock && reportPage(key, report))
+          .catch(() => {});
       }
     },
   };
 }
 
-function parseVideoRef(value: unknown): VideoRef | undefined {
+function otherPages(options: KillMarkerOptions, ownKey: string): string[] {
+  try {
+    const storage = options.getStorage();
+    return Array.from({ length: storage.length }, (_, index) => storage.key(index)).filter(
+      (key): key is string => key?.startsWith(KEY_PREFIX) === true && key !== ownKey,
+    );
+  } catch {
+    return [];
+  }
+}
+
+function parseMarkedVideos(text: string | null): MarkedVideo[] {
+  try {
+    const value: unknown = JSON.parse(text ?? "[]");
+    return Array.isArray(value) ? value.flatMap(parseMarkedVideo) : [];
+  } catch {
+    return [];
+  }
+}
+
+function parseMarkedVideo(value: unknown): MarkedVideo[] {
   if (!(value instanceof Object)) {
-    return undefined;
+    return [];
   }
-  const { id, name, folderId } = Object.fromEntries(Object.entries(value));
+  const { id, name, folderId, sha256, jobId } = Object.fromEntries(Object.entries(value));
   if (typeof id !== "string" || typeof name !== "string" || typeof folderId !== "string") {
-    return undefined;
+    return [];
   }
-  return { id, name, folderId };
+  return [
+    {
+      id,
+      name,
+      folderId,
+      ...(typeof sha256 === "string" ? { sha256 } : {}),
+      ...(typeof jobId === "string" ? { jobId } : {}),
+    },
+  ];
 }

@@ -22,7 +22,6 @@ export interface PhoneHostOptions {
   album: VideoAlbumCalls;
   /** The phone reports progress as events on the page. */
   page: Pick<EventTarget, "addEventListener" | "removeEventListener">;
-  createId(): string;
 }
 
 /** Fired on the page by the Android and iOS apps, with a `VideoProgress` as its detail. */
@@ -79,11 +78,10 @@ function parseProgress(detail: unknown): VideoProgress | undefined {
 
 async function saveFromDisk(options: PhoneHostOptions, request: SaveRequest): Promise<LandedSave> {
   const { album } = options;
-  const { video, picked, file, quality, signal } = request;
+  const { video, picked, file, quality, signal, jobId } = request;
   if (signal.aborted) {
     return { reason: "cancelled" };
   }
-  const jobId = options.createId();
   // Too late to stop it: the add then answers with its id, and the caller removes it.
   function cancel() {
     void album.cancelAddVideo(jobId);

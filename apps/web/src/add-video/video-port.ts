@@ -23,7 +23,7 @@ import type {
   VideoReason,
 } from "../machines/video/add-video-machine";
 import { ENCODER_REASONS } from "./failure-reasons";
-import type { KillMarker } from "./kill-marker";
+import type { MarkedVideo } from "./kill-marker";
 import type { VideoHost } from "./video-host";
 import { offerSizes, planVideo, toShrinkArgs } from "./video-plan";
 
@@ -47,13 +47,14 @@ interface AlbumOptions {
 
 export interface VideoPortOptions {
   host: VideoHost;
-  marker: KillMarker;
   /** Whether this file is already in the album, as far as this device knows. */
   isInAlbum(file: AlbumFile): boolean;
   /** Whether the person can still add to this album. */
   canAddTo(folderId: string): boolean;
   removeFromAlbum(entry: AlbumEntry): Promise<unknown>;
   wait(ms: number): Promise<void>;
+  /** Names a save, so it can be cancelled. */
+  createId(): string;
   /** Takes no file name and no album name. */
   log(message: string): void;
 }
@@ -61,15 +62,19 @@ export interface VideoPortOptions {
 export interface VideoPort extends AddVideoPort {
   /** Keeps what the pick found out about each video. Call before the videos join the queue. */
   accept(items: PickedVideoItem[]): void;
+  /** What tells later whether this video landed. */
+  traceOf(id: string): Pick<MarkedVideo, "sha256" | "jobId">;
   /** Deletes the files of every picked video whose id is not in `ids`. */
   releaseAllBut(ids: ReadonlySet<string>): void;
 }
 
 /** Does the machine's work on one host. What to make of each video is decided by the core package. */
 export function createVideoPort(options: VideoPortOptions): VideoPort {
-  const { host, marker } = options;
+  const { host } = options;
   const pickedById = new Map<string, PickedVideoItem>();
   const running = new Map<string, Promise<unknown>>();
+  /** The name of the last save of each video. */
+  const jobIds = new Map<string, string>();
   /** Videos picked before the same file went into the same album, which the album's list may not show yet. */
   const twinsOfAdded = new Set<string>();
 
@@ -92,18 +97,26 @@ export function createVideoPort(options: VideoPortOptions): VideoPort {
         pickedById.set(video.id, video);
       }
     },
+    traceOf(id) {
+      const sha256 = findReadable(id)?.sha256;
+      const jobId = jobIds.get(id);
+      return {
+        ...(sha256 === undefined ? {} : { sha256 }),
+        ...(jobId === undefined ? {} : { jobId }),
+      };
+    },
     releaseAllBut(ids) {
       const unused = [...pickedById.keys()].filter((id) => !ids.has(id));
       for (const id of unused) {
         pickedById.delete(id);
         running.delete(id);
+        jobIds.delete(id);
         host.encoder
           .releaseVideo({ id })
           .catch((error: unknown) => options.log(`release failed: ${String(error)}`));
       }
     },
     async check(video) {
-      marker.write(video);
       // The album may have been lost while the video was read, before it had a place in the queue.
       if (!options.canAddTo(video.folderId)) {
         return { reason: "addRightLost" };
@@ -142,7 +155,9 @@ export function createVideoPort(options: VideoPortOptions): VideoPort {
       if (!picked) {
         return Promise.resolve({ reason: "cannotRead" });
       }
-      const work = savePicked(options, { ...request, picked });
+      const jobId = options.createId();
+      jobIds.set(picked.id, jobId);
+      const work = savePicked(options, { ...request, picked, jobId });
       running.set(picked.id, work);
       return work.then((result) => {
         if ("added" in result) {
@@ -304,6 +319,7 @@ function toShrinkResult(failure: VideoEncoderFailure): ShrinkResult {
 
 interface SavePickedOptions extends SaveOptions {
   picked: PickedVideo;
+  jobId: string;
 }
 
 /** An entry that landed after the save was given up is taken out of the album again. */

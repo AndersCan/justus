@@ -22,6 +22,8 @@ export interface SaveRequest {
   picked: PickedVideo;
   file: ShrunkVideo;
   quality: VideoQuality;
+  /** Names this save for the backend. */
+  jobId: string;
   /** Aborts when the video is no longer wanted. The save then stops if it still can. */
   signal: AbortSignal;
 }

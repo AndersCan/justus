@@ -11,7 +11,7 @@ import { type AddVideo, createAddVideo } from "./create-add-video";
 import { createKillMarker } from "./kill-marker";
 import { createPhoneHost, type VideoAlbumCalls } from "./phone-host";
 import type { VideoHost } from "./video-host";
-import type { AlbumEntry } from "./video-port";
+import type { AlbumEntry, AlbumFile } from "./video-port";
 
 export interface StartOptions {
   /** `phone`: the page runs inside the Android or iOS app, which picks and shrinks. */
@@ -30,7 +30,14 @@ export function startAddVideo(options: StartOptions): AddVideo | undefined {
   const host = createHost(options);
   const addVideo = createAddVideo({
     host,
-    marker: createKillMarker(() => localStorage),
+    marker: createKillMarker({
+      getStorage: () => localStorage,
+      locks: navigator.locks,
+      createId: () => crypto.randomUUID(),
+    }),
+    readAlbums,
+    cancelAddVideo: (jobId) => options.album.cancelAddVideo(jobId),
+    createId: () => crypto.randomUUID(),
     isInAlbum(file) {
       const { photos } = galleryActor.snapshot().context;
       return photos.some((p) => p.folderId === file.folderId && p.sha256 === file.sha256);
@@ -48,6 +55,16 @@ export function startAddVideo(options: StartOptions): AddVideo | undefined {
 
 function log(message: string) {
   console.warn(`add video: ${message}`);
+}
+
+async function readAlbums(): Promise<AlbumFile[]> {
+  const [failure, list] = await gateway.list();
+  if (failure) {
+    throw failure;
+  }
+  return list.photos.flatMap(({ folderId, sha256 }) =>
+    folderId === undefined || sha256 === undefined ? [] : [{ folderId, sha256 }],
+  );
 }
 
 async function removeFromAlbum(entry: AlbumEntry) {
@@ -72,7 +89,6 @@ function browserHost(album: VideoAlbumCalls): VideoHost {
     fetch: (input, init) => fetch(input, init),
     baseUrl: workletBase,
     cancelAddVideo: (jobId) => album.cancelAddVideo(jobId),
-    createId: () => crypto.randomUUID(),
   });
 }
 
@@ -81,6 +97,5 @@ function phoneHost(album: VideoAlbumCalls): VideoHost {
     invoke: (envelope) => bus.invoke(envelope),
     album,
     page: window,
-    createId: () => crypto.randomUUID(),
   });
 }

@@ -11,6 +11,7 @@ function saveRequest(signal = new AbortController().signal): SaveRequest {
     picked: phoneClip("a", { takenAt: "2026-07-01T10:00:00" }),
     file: { path: "a.mp4", posterPath: "a.jpg", encoder: "fake" },
     quality: "high",
+    jobId: "job",
     signal,
   };
 }
@@ -32,7 +33,6 @@ function browserHost(answer: typeof fetch, options: Partial<BrowserHostOptions> 
     fetch: answer,
     baseUrl: () => "http://here",
     cancelAddVideo: () => Promise.resolve(),
-    createId: () => "job",
     ...options,
   });
 }
@@ -142,7 +142,6 @@ function phoneHost(album: VideoAlbumCalls, page = new EventTarget()) {
     invoke: () => Promise.resolve([{ code: "TIMEOUT" }, null]),
     album,
     page,
-    createId: () => "job",
   });
 }
 

@@ -7,7 +7,8 @@ import type {
   VideoProgress,
 } from "@justus/core";
 import { createAddVideo } from "./create-add-video";
-import type { KillMarker } from "./kill-marker";
+import type { KillMarker, MarkedVideo } from "./kill-marker";
+import type { AlbumFile } from "./video-port";
 import type { LandedSave, SaveRequest, VideoHost } from "./video-host";
 import { type VideoRow, videoRowsOf } from "./video-rows";
 
@@ -50,6 +51,8 @@ export function settle(): Promise<void> {
 
 export interface FakeOptions {
   marker?: KillMarker;
+  /** What the albums hold when the app starts; `unreadable` when the backend does not answer. */
+  albums?: AlbumFile[] | "unreadable";
   sources?: Map<string, VideoFile>;
   /** Hashes the album holds already, as `folder/hash`. */
   held?: string[];
@@ -99,15 +102,24 @@ export function fakeAddVideo(options: FakeOptions = {}) {
         saves.push({ args, answer });
       }),
   };
-  const markers: string[] = [];
+  let marked: MarkedVideo[] = [];
   const marker: KillMarker = options.marker ?? {
-    read: () => undefined,
-    write: (video) => void markers.splice(0, 1, video.id),
-    clear: () => void markers.splice(0),
+    write: (videos) => void (marked = videos),
+    reportClosed: () => Promise.resolve(),
   };
+  let jobs = 0;
   const addVideo = createAddVideo({
     host,
     marker,
+    createId: () => `job-${++jobs}`,
+    readAlbums: () =>
+      options.albums === "unreadable"
+        ? Promise.reject(new Error("no answer"))
+        : Promise.resolve(options.albums ?? []),
+    cancelAddVideo(jobId) {
+      events.push(`cancel ${jobId}`);
+      return Promise.resolve();
+    },
     isInAlbum: (file) => options.held?.includes(`${file.folderId}/${file.sha256}`) === true,
     canAddTo: (folderId) => options.lost?.has(folderId) !== true,
     removeFromAlbum(entry) {
@@ -122,7 +134,8 @@ export function fakeAddVideo(options: FakeOptions = {}) {
     addVideo,
     /** What reached the host and the album, in order. */
     events,
-    markers,
+    /** The videos a kill would lose now. */
+    marked: () => marked,
     lastShrink: () => lastOf(shrinks),
     lastSave: () => lastOf(saves),
     report: (progress: VideoProgress) => listeners.forEach((listener) => listener(progress)),

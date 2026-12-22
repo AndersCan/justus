@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vite-plus/tes
 import type { AddVideo } from "../add-video/create-add-video";
 import { useAddVideo } from "../add-video/current-add-video";
 import { fakeAddVideo, phoneClip, settle } from "../add-video/testing-add-video";
+import { fakeBrowser } from "../add-video/testing-kill-marker";
 import { copy } from "../copy/copy";
 import { foldersActor } from "../machines/folders-machine";
 import { gallery } from "../machines/gallery-machine";
@@ -211,18 +212,17 @@ describe("what is said and shown", () => {
   });
 
   test("a video cut off when the app closed is named at the next start, and only then", async () => {
-    let kept: { id: string; name: string; folderId: string } | undefined = {
-      id: "old",
-      name: "party.mp4",
-      folderId: "summer",
-    };
-    const marker = { read: () => kept, write: () => {}, clear: () => (kept = undefined) };
-    show(fakeAddVideo({ marker }).addVideo);
+    const browser = fakeBrowser();
+    const closed = browser.openPage();
+    closed.marker.write([{ id: "old", name: "party.mp4", folderId: "summer" }]);
+    closed.close();
+    show(fakeAddVideo({ marker: browser.openPage().marker }).addVideo);
+    await settle();
     const row = host.querySelector("[data-video-row]");
     expect(row?.textContent).toContain("party.mp4");
     expect(row?.textContent).toContain(copy("video_add.closed_while_adding"));
     expect(row?.querySelector(".ui-btn-primary")).toBeNull();
-    show(fakeAddVideo({ marker }).addVideo);
+    show(fakeAddVideo({ marker: browser.openPage().marker }).addVideo);
     await settle();
     expect(host.querySelector("[data-video-row]")).toBeNull();
   });

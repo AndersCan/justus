@@ -6,8 +6,10 @@ import {
   canRetry,
   isRunning,
   type VideoQuality,
+  type VideoRef,
 } from "../machines/video/add-video-machine";
-import { createVideoPort, type VideoPortOptions } from "./video-port";
+import type { KillMarker, MarkedVideo } from "./kill-marker";
+import { type AlbumFile, createVideoPort, type VideoPortOptions } from "./video-port";
 
 export interface PickOptions {
   folderId: string;
@@ -35,28 +37,45 @@ interface QualityChoice {
   quality: VideoQuality;
 }
 
+export interface AddVideoOptions extends VideoPortOptions {
+  marker: KillMarker;
+  /** Every photo and video of the albums. Rejects when they cannot be read. */
+  readAlbums(): Promise<AlbumFile[]>;
+  /** Stops the save with this name, or removes its video when that landed just before. */
+  cancelAddVideo(jobId: string): Promise<unknown>;
+}
+
 export type AddVideo = ReturnType<typeof createAddVideo>;
 
 /** The one add-video job of the app. Create it once, when the app starts. */
-export function createAddVideo(options: VideoPortOptions) {
+export function createAddVideo(options: AddVideoOptions) {
   const { host, marker, log } = options;
   const port = createVideoPort(options);
   const actor = addVideoMachine.create({ port });
 
   function tidy() {
     const snapshot = actor.snapshot();
-    if (!isRunning(snapshot)) {
-      marker.clear();
-    }
+    marker.write(unfinished(snapshot).map((video) => ({ ...video, ...port.traceOf(video.id) })));
     port.releaseAllBut(neededIds(snapshot));
   }
 
-  const interruptedLastTime = marker.read();
-  if (interruptedLastTime) {
-    actor.send({ type: "MARKER_FOUND", payload: { video: interruptedLastTime } });
-    marker.clear();
+  /** Names the videos a closed page did not add. One that landed as the page closed is in its album, and gets no word. */
+  async function reportClosed(videos: MarkedVideo[]) {
+    const files = await options.readAlbums();
+    for (const { sha256, jobId, ...video } of videos) {
+      if (files.some((file) => file.folderId === video.folderId && file.sha256 === sha256)) {
+        continue;
+      }
+      if (jobId !== undefined) {
+        // On a phone the save can outlive the page. Nothing may land once the person has read that it did not.
+        await options.cancelAddVideo(jobId);
+      }
+      actor.send({ type: "MARKER_FOUND", payload: { video } });
+    }
   }
+
   actor.on("change", { fn: tidy });
+  void marker.reportClosed(reportClosed);
 
   async function read(request: PickOptions): Promise<ReadVideos | Exclude<PickOutcome, "picked">> {
     const { folderId, limit, files } = request;
@@ -106,6 +125,12 @@ export function createAddVideo(options: VideoPortOptions) {
     /** Closes an ended video. An interrupted one can then no longer be tried again. */
     dismiss: (id: string) => actor.send({ type: "DISMISS_PRESSED", payload: { id } }),
   };
+}
+
+/** Videos that are lost when the app closes now, the running one first. */
+function unfinished(snapshot: Snapshot<AddVideoContext>): VideoRef[] {
+  const { current, waiting } = snapshot.context;
+  return current && isRunning(snapshot) ? [current, ...waiting] : waiting;
 }
 
 /** Videos whose picked file is still needed: those that wait, the one that runs, and those that can be tried again. */

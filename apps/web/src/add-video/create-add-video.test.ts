@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { VIDEO_PROFILES, type VideoFile } from "@justus/core";
 import { describe, expect, test } from "vite-plus/test";
-import type { VideoRef } from "../machines/video/add-video-machine";
+import { fakeBrowser } from "./testing-kill-marker";
 import { fakeAddVideo, madeCopy, phoneClip, settle } from "./testing-add-video";
 
 /** An H.264 clip that already fits the default quality. */
@@ -277,38 +277,89 @@ describe("interruptions", () => {
   });
 });
 
-describe("the app is closed while a video is added", () => {
-  function memoryMarker(start?: VideoRef) {
-    const kept = { video: start };
-    return {
-      kept,
-      read: () => kept.video,
-      write: (video: VideoRef) => void (kept.video = video),
-      clear: () => (kept.video = undefined),
-    };
+describe("the app is closed while videos are added", () => {
+  /** A page that adds a and b to the album home, up to the save of a. */
+  async function addTwo() {
+    const browser = fakeBrowser();
+    const page = browser.openPage();
+    const fake = fakeAddVideo({ marker: page.marker });
+    await fake.pick("home", [phoneClip("a"), phoneClip("b")]);
+    fake.lastShrink().answer(madeCopy("a"));
+    await settle();
+    return { browser, page, fake };
   }
 
-  test("the mark is there from the check until the video has ended", async () => {
-    const marker = memoryMarker();
-    const fake = fakeAddVideo({ marker });
-    await fake.pick("home", [phoneClip("a")]);
-    const during = marker.kept.video;
-    await fake.finishOne();
-    expect([during, marker.kept.video]).toEqual([
-      { id: "a", name: "a.mov", folderId: "home" },
-      undefined,
+  test("the next start names the running video and the waiting one, once, and starts nothing", async () => {
+    const { browser, page } = await addTwo();
+    page.close();
+    const next = fakeAddVideo({ marker: browser.openPage().marker });
+    await settle();
+    const later = fakeAddVideo({ marker: browser.openPage().marker });
+    await settle();
+    expect([next.lines(), later.lines(), next.rows()[0]?.canRetry]).toEqual([
+      ["a notAdded closedWhileAdding", "b notAdded closedWhileAdding"],
+      [],
+      false,
     ]);
   });
 
-  test("the next start names the video once and starts nothing", () => {
-    const marker = memoryMarker({ id: "a", name: "a.mov", folderId: "home" });
-    const fake = fakeAddVideo({ marker });
-    expect([fake.lines(), fake.events, marker.kept.video]).toEqual([
-      ["a notAdded closedWhileAdding"],
-      [],
-      undefined,
+  test("a video that landed as the app was closed gets no word, and its save is left alone", async () => {
+    const { browser, page } = await addTwo();
+    page.close();
+    const next = fakeAddVideo({
+      marker: browser.openPage().marker,
+      albums: [{ folderId: "home", sha256: "sha-a" }],
+    });
+    await settle();
+    expect([next.lines(), next.events]).toEqual([["b notAdded closedWhileAdding"], []]);
+  });
+
+  test("the same file in another album does not count, and a save that still runs is stopped before the word", async () => {
+    const { browser, page } = await addTwo();
+    page.close();
+    const next = fakeAddVideo({
+      marker: browser.openPage().marker,
+      albums: [{ folderId: "work", sha256: "sha-a" }],
+    });
+    await settle();
+    expect([next.lines()[0], next.events]).toEqual([
+      "a notAdded closedWhileAdding",
+      ["cancel job-1"],
     ]);
-    expect(fake.rows()[0]?.canRetry).toBe(false);
+  });
+
+  test("a second tab says nothing about videos that the first one still adds", async () => {
+    const { browser, page, fake } = await addTwo();
+    const second = fakeAddVideo({ marker: browser.openPage().marker });
+    await settle();
+    page.close();
+    const third = fakeAddVideo({ marker: browser.openPage().marker });
+    await settle();
+    expect([second.lines(), fake.lines(), third.lines().length]).toEqual([
+      [],
+      ["a saving", "b waiting"],
+      2,
+    ]);
+  });
+
+  test("albums that cannot be read leave the videos for the start after", async () => {
+    const { browser, page } = await addTwo();
+    page.close();
+    const unsure = fakeAddVideo({ marker: browser.openPage().marker, albums: "unreadable" });
+    await settle();
+    const next = fakeAddVideo({ marker: browser.openPage().marker });
+    await settle();
+    expect([unsure.lines(), next.lines().length]).toEqual([[], 2]);
+  });
+
+  test("nothing is remembered of videos that have ended", async () => {
+    const { browser, fake } = await addTwo();
+    const during = browser.stored.size;
+    fake.lastSave().answer({ id: "entry-a" });
+    await settle();
+    fake.addVideo.cancel("b");
+    await settle();
+    expect([during, browser.stored.size]).toEqual([1, 0]);
   });
 });
 

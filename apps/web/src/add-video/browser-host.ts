@@ -12,7 +12,6 @@ export interface BrowserHostOptions {
   baseUrl(): string;
   /** Stops the add with this name, or removes its video when that landed just before. */
   cancelAddVideo(jobId: string): Promise<unknown>;
-  createId(): string;
 }
 
 /** Shrinks in a worker of this page and sends the result to the backend over HTTP. */
@@ -92,14 +91,13 @@ interface UploadAnswer {
  * told to stop the add, or to remove what had just landed.
  */
 async function upload(options: BrowserHostOptions, request: SaveRequest): Promise<LandedSave> {
-  const { file, signal } = request;
+  const { file, signal, jobId } = request;
   const poster = await options.openFile(file.posterPath);
   const video = await options.openFile(file.path);
   if (signal.aborted) {
     return { reason: "cancelled" };
   }
-  const jobId = options.createId();
-  const query = describe(request, { jobId, posterBytes: poster.size });
+  const query = describe(request, { posterBytes: poster.size });
   // Both files are on disk, so the browser sends them piece by piece.
   const body = new Blob([poster, video]);
   const answer = await send(options, { query, body, signal }).catch(() => "none" as const);
@@ -137,7 +135,6 @@ async function send(options: BrowserHostOptions, request: SendRequest): Promise<
 }
 
 interface BodyOptions {
-  jobId: string;
   posterBytes: number;
 }
 
@@ -145,7 +142,7 @@ function describe(request: SaveRequest, options: BodyOptions): URLSearchParams {
   const { video, picked, file, quality } = request;
   return new URLSearchParams({
     folder: video.folderId,
-    job: options.jobId,
+    job: request.jobId,
     poster: String(options.posterBytes),
     quality,
     name: picked.name,

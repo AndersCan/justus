@@ -51,11 +51,17 @@ async function startAdding(): Promise<AddVideo> {
     fetch: (url, init) => fetch(url, init),
     baseUrl: () => "",
     cancelAddVideo: () => Promise.resolve(),
-    createId: () => crypto.randomUUID(),
   });
   const started = createAddVideo({
     host,
-    marker: createKillMarker(() => localStorage),
+    marker: createKillMarker({
+      getStorage: () => localStorage,
+      locks: navigator.locks,
+      createId: () => crypto.randomUUID(),
+    }),
+    readAlbums: () => Promise.resolve([]),
+    cancelAddVideo: () => Promise.resolve(),
+    createId: () => crypto.randomUUID(),
     isInAlbum: () => false,
     canAddTo: () => true,
     removeFromAlbum: (entry) => fetch(`/photos/${entry.id}`, { method: "DELETE" }),
