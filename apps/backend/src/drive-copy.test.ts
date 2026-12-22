@@ -31,6 +31,7 @@ function source(options: SourceOptions) {
   const chunks = options.chunks ?? 2;
   const stream = {
     destroyed: false,
+    on: () => stream,
     destroy() {
       this.destroyed = true;
     },
