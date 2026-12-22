@@ -1,6 +1,5 @@
 ---
 "@justus/android": minor
-"@justus/ios": minor
 "@justus/desktop": minor
 "@justus/web": minor
 "@justus/backend": minor
