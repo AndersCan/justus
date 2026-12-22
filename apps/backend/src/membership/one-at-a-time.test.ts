@@ -27,6 +27,24 @@ describe("oneAtATime", () => {
     expect(log).toEqual(["a start", "a end", "b start"]);
   });
 
+  it("runs for different keys do not wait for each other", async () => {
+    const run = oneAtATime();
+    const log: string[] = [];
+    const first = deferred();
+    const a = run("album-1", async () => {
+      log.push("1 start");
+      await first.promise;
+    });
+    const b = run("album-2", () => {
+      log.push("2 start");
+      return Promise.resolve();
+    });
+    await b;
+    expect(log).toEqual(["1 start", "2 start"]);
+    first.done();
+    await a;
+  });
+
   it("lets the next run go after a rejection, and the caller sees it", async () => {
     const run = oneAtATime();
     const a = run("k", () => Promise.reject(new Error("boom")));

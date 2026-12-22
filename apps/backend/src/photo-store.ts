@@ -7083,10 +7083,8 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     await oneChangePerAlbum(rt.record.id, async () => {
       if (rt.record.role !== "member") return;
       if (!(await listsReach(rt.folderDrive, message.digest))) return waiting();
-      const held = await fetchForHandover(rt, message);
-      if (!held) return waiting();
       await Promise.all(
-        [...held.photoIds].map((id) =>
+        [...here.photoIds].map((id) =>
           noteHeld(rt, id).catch((e) => log("error", { where: "noteHeld", err: errText(e) })),
         ),
       );
@@ -7107,7 +7105,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
         kind: "handoverReady",
         album: message.album,
         digest: taken.digest,
-        photos: held.digest,
+        photos: here.digest,
       });
       log("handover.ready", { folder: short(rt.record.id) });
     });

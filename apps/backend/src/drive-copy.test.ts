@@ -107,10 +107,43 @@ describe("copyFile", () => {
     expect(log).toEqual({ writes: 2, ended: false, aborted: true });
   });
 
-  it("a missing source returns missing and touches no target", async () => {
+  it("a missing source returns missing and never opens the target", async () => {
     const { log, to } = target();
-    const result = await copyFile(copyCase({ from: source({ missing: true }).from, to }));
+    const opened = { count: 0 };
+    const result = await copyFile(
+      copyCase({
+        from: source({ missing: true }).from,
+        to: { writeStream: () => (opened.count++, to.writeStream()) },
+      }),
+    );
     expect(result).toBe("missing");
+    expect(opened.count).toBe(0);
     expect(log).toEqual({ writes: 0, ended: false, aborted: false });
+  });
+
+  it("a read that times out returns timedOut and never opens the target", async () => {
+    const { log, to } = target();
+    const opened = { count: 0 };
+    const from = { readRange: () => Promise.resolve({ kind: "timedOut" as const }) };
+    const result = await copyFile(
+      copyCase({
+        from,
+        to: { writeStream: () => (opened.count++, to.writeStream()) },
+      }),
+    );
+    expect(result).toBe("timedOut");
+    expect(opened.count).toBe(0);
+    expect(log).toEqual({ writes: 0, ended: false, aborted: false });
+  });
+
+  it("a target that cannot open rethrows and destroys the source stream", async () => {
+    const src = source({ chunks: 1, size: BYTES });
+    const to = {
+      writeStream: () => {
+        throw new Error("no space");
+      },
+    };
+    await expect(copyFile(copyCase({ from: src.from, to }))).rejects.toThrow("no space");
+    expect(src.stream.destroyed).toBe(true);
   });
 });

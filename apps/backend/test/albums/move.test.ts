@@ -644,3 +644,38 @@ describe("moving whole files", () => {
     }
   });
 });
+
+describe("a file that cannot be copied stops the move", () => {
+  /** A drive whose copies of files come back as `result`, as a read that failed or timed out. */
+  async function unreadableSource(result: "missing" | "timedOut") {
+    const drives = phone();
+    const from = await drives.openOwn(`folder/unreadable-${result}`);
+    await from.put("/photos/a.jpg", Buffer.from("photo-a"));
+    await from.put("/thumbs/a.jpg", Buffer.from("thumb-a"));
+    from.copyTo = () => Promise.resolve(result);
+    const to = await drives.openOwn(`folder/unreadable-${result}-to`);
+    return { from, to };
+  }
+
+  it("follow names the file it could not copy", async () => {
+    await Promise.all(
+      (["missing", "timedOut"] as const).map(async (result) => {
+        const { from, to } = await unreadableSource(result);
+        await expect(copyOwnEntries(from, to, new Set())).rejects.toThrow(
+          "follow: cannot read /photos/a.jpg",
+        );
+      }),
+    );
+  });
+
+  it("rotate names the file it could not copy", async () => {
+    await Promise.all(
+      (["missing", "timedOut"] as const).map(async (result) => {
+        const { from, to } = await unreadableSource(result);
+        await expect(copyAlbumEntries(from, to)).rejects.toThrow(
+          "rotate: cannot read /photos/a.jpg",
+        );
+      }),
+    );
+  });
+});
