@@ -109,8 +109,12 @@ test("Interrupted twice, then tried again", async () => {
   drive(actor, { type: "INTERRUPTED" });
   drive(actor, { type: "CHECK_PASSED", payload: { sizes } });
   drive(actor, { type: "INTERRUPTED" });
-  expect(actor.state.name).toBe("stopped");
-  drive(actor, { type: "RETRY_PRESSED" });
+  drive(actor, { type: "CLEANED_UP" });
+  expect(snap(actor)).toEqual({
+    state: "nothingToAdd",
+    outcomes: [{ video: a, added: false, reason: "interrupted" }],
+  });
+  drive(actor, { type: "RETRY_PRESSED", payload: { id: "a" } });
   drive(actor, { type: "CHECK_PASSED", payload: { sizes } });
   drive(actor, { type: "SHRUNK", payload: { file: aCopy } });
   drive(actor, { type: "SAVED" });
@@ -161,6 +165,20 @@ test("No space left on this phone", async () => {
   });
 });
 
+test("The album refuses the video as picked, so it is made smaller after all", async () => {
+  const actor = make.create();
+  drive(actor, { type: "VIDEOS_PICKED", payload: { videos: [a] } });
+  drive(actor, { type: "CHECK_PASSED", payload: { sizes } });
+  drive(actor, { type: "SHRUNK", payload: { file: { ...aCopy, isCopy: true } } });
+  drive(actor, { type: "COPY_REFUSED" });
+  drive(actor, { type: "PROGRESSED", payload: { progress: 0.5 } });
+  drive(actor, { type: "SHRUNK", payload: { file: aCopy } });
+  drive(actor, { type: "SAVED" });
+  drive(actor, { type: "CLEANED_UP" });
+  await actor.settled();
+  expect(snap(actor)).toEqual({ state: "nothingToAdd", outcomes: [{ video: a, added: true }] });
+});
+
 test("Switched to High while it is made smaller", async () => {
   const actor = make.create();
   drive(actor, { type: "VIDEOS_PICKED", payload: { videos: [a] } });
@@ -205,5 +223,48 @@ test("No space left while the video is written to the album", async () => {
   expect(snap(actor)).toEqual({
     state: "nothingToAdd",
     outcomes: [{ video: a, added: false, reason: "noSpace" }],
+  });
+});
+
+test("Interrupted twice, and the next video is still added", async () => {
+  const actor = make.create();
+  drive(actor, { type: "VIDEOS_PICKED", payload: { videos: [a, b] } });
+  for (const _ of [1, 2]) {
+    drive(actor, { type: "CHECK_PASSED", payload: { sizes } });
+    drive(actor, { type: "INTERRUPTED" });
+  }
+  drive(actor, { type: "CLEANED_UP" });
+  drive(actor, { type: "CHECK_PASSED", payload: { sizes } });
+  drive(actor, { type: "SHRUNK", payload: { file: bCopy } });
+  drive(actor, { type: "SAVED" });
+  drive(actor, { type: "CLEANED_UP" });
+  await actor.settled();
+  expect(snap(actor)).toEqual({
+    state: "nothingToAdd",
+    outcomes: [
+      { video: a, added: false, reason: "interrupted" },
+      { video: b, added: true },
+    ],
+  });
+});
+
+test("Photos are added first; one of the two waiting videos is cancelled", async () => {
+  const actor = make.create();
+  drive(actor, { type: "PHOTOS_STARTED" });
+  drive(actor, { type: "VIDEOS_PICKED", payload: { videos: [a, b] } });
+  expect(actor.state.name).toBe("waitingForPhotos");
+  drive(actor, { type: "CANCEL_PRESSED", payload: { id: "a" } });
+  drive(actor, { type: "PHOTOS_ENDED" });
+  drive(actor, { type: "CHECK_PASSED", payload: { sizes } });
+  drive(actor, { type: "SHRUNK", payload: { file: bCopy } });
+  drive(actor, { type: "SAVED" });
+  drive(actor, { type: "CLEANED_UP" });
+  await actor.settled();
+  expect(snap(actor)).toEqual({
+    state: "nothingToAdd",
+    outcomes: [
+      { video: a, added: false, reason: "cancelled" },
+      { video: b, added: true },
+    ],
   });
 });

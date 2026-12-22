@@ -217,6 +217,34 @@ describe("sizes and limits", () => {
     expect(checkFinishedSize(Number.POSITIVE_INFINITY)).toBe("too-big");
   });
 
+  it("allows a tenth over the planned rate and 256 KiB, so a short noisy clip passes", () => {
+    const second = maxOutputBytes({ width: 1280, height: 720, durationMs: 1000 }, options);
+    const tenSeconds = maxOutputBytes({ width: 1280, height: 720, durationMs: 10_000 }, options);
+    const { videoBitrate, audioBitrate } = VIDEO_PROFILES.default;
+    const plannedBytes = (videoBitrate + audioBitrate) / 8;
+    expect([second, tenSeconds]).toEqual([
+      Math.floor(plannedBytes * 1.1 + 262_144),
+      Math.floor(plannedBytes * 11 + 262_144),
+    ]);
+  });
+
+  it("still refuses a copy one byte larger than its source, whatever the allowance", () => {
+    const target = planEncode(
+      { width: 640, height: 360, framesPerSecond: 30, bitrate: 400_000, audio: "none" },
+      { profile: VIDEO_PROFILES.default },
+    );
+    const finished = {
+      target,
+      outputBytes: 50_001,
+      sourceBytes: 50_000,
+      attempt: "retry",
+    } as const;
+    expect(judgeEncode(finished, { profile: VIDEO_PROFILES.default })).toEqual({
+      action: "refuse",
+      reason: "larger-than-source",
+    });
+  });
+
   it("bounds one full-size minute of the default row", () => {
     const bytes = maxOutputBytes({ width: 1280, height: 720, durationMs: 60_000 }, options);
     expect(bytes).toBeLessThanOrEqual(24_000_000);

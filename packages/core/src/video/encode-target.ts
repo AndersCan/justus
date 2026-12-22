@@ -74,7 +74,8 @@ interface PlanContext extends ProfileOptions {
 }
 
 const MAX_SIDE = 16_384;
-const CONTAINER_OVERHEAD_BYTES = 65_536;
+/** Room for the index and for a short, noisy clip whose encoder needs a moment to settle on its rate. */
+const FIXED_ALLOWANCE_BYTES = 262_144;
 const SIZE_SAFETY_FACTOR = 1.1;
 
 /**
@@ -105,13 +106,13 @@ export function scaledVideoBitrate(picture: Picture, options: ProfileOptions): n
 
 /**
  * Upper bound on a clip's output size at this profile: video and audio rate over
- * its length, with a 10% margin and container overhead. An unusable length is
+ * its length, with a 10% margin and a fixed allowance. An unusable length is
  * budgeted as the longest clip the limits allow.
  */
 export function maxOutputBytes(clip: Clip, options: ProfileOptions): number {
   const seconds = knownDuration(clip.durationMs) / 1000;
   const totalRate = scaledVideoBitrate(clip, options) + options.profile.audioBitrate;
-  return Math.floor(((totalRate * seconds) / 8) * SIZE_SAFETY_FACTOR + CONTAINER_OVERHEAD_BYTES);
+  return Math.floor(((totalRate * seconds) / 8) * SIZE_SAFETY_FACTOR + FIXED_ALLOWANCE_BYTES);
 }
 
 /** Estimated output size of a target over a clip length, rounded up. */

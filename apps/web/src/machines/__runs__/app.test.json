@@ -293,6 +293,72 @@
           "actor": {
             "region": "requests"
           }
+        },
+        {
+          "kind": "event",
+          "event": "ADD_MANY",
+          "payload": {
+            "sources": [
+              {
+                "kind": "path",
+                "path": "/p.jpg"
+              }
+            ],
+            "folderId": "f1"
+          },
+          "actor": {
+            "region": "gallery"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "PHOTOS_STARTED",
+          "payload": {},
+          "actor": {
+            "region": "addVideo"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "REFRESH",
+          "payload": {},
+          "actor": {
+            "region": "folders"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "ALBUMS_LOADED",
+          "payload": {
+            "folders": [],
+            "asks": [],
+            "offers": [],
+            "activeId": null
+          },
+          "actor": {
+            "region": "folders"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "whoMustUpdateChanged",
+          "payload": {
+            "code": "c1",
+            "who": "nobody"
+          },
+          "actor": {
+            "region": "join"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "ADD_RIGHT_LOST",
+          "payload": {
+            "folderId": "f1"
+          },
+          "actor": {
+            "region": "addVideo"
+          }
         }
       ]
     }

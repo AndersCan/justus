@@ -1,0 +1,113 @@
+import type { Snapshot } from "@mantaq/core";
+import {
+  type AddVideoContext,
+  canRetry,
+  isRunning,
+  type VideoOutcome,
+  type VideoQuality,
+  type VideoReason,
+  type VideoRef,
+  type VideoSizes,
+} from "../machines/video/add-video-machine";
+
+/** What one video is doing. */
+export type VideoRowState =
+  /** Held back until the photos have been added. */
+  | "waitingForPhotos"
+  /** Behind another video. */
+  | "waiting"
+  | "checking"
+  | "shrinking"
+  | "saving"
+  /** The person switched quality; the old copy is removed before the video is shrunk again. */
+  | "restarting"
+  | "added"
+  | "notAdded";
+
+/** Everything a screen needs to show one picked video. */
+export interface VideoRow {
+  id: string;
+  name: string;
+  folderId: string;
+  state: VideoRowState;
+  /** How far the shrink has got, a whole number from 0 to 100; 100 once it is saved. */
+  percent: number;
+  /** Estimated bytes of each quality. Unset until the video is checked, and once it has ended. */
+  sizes: VideoSizes | undefined;
+  /** Whether the person can choose High now. */
+  canChooseHigh: boolean;
+  /** The chosen quality. */
+  quality: VideoQuality;
+  canCancel: boolean;
+  canRetry: boolean;
+  /** Its picture as an image address: from the save on, and only in a browser. */
+  poster: string | undefined;
+  /** Set when the state is "notAdded". */
+  reason: VideoReason | undefined;
+}
+
+/** One row per video: first those that have ended, then the running one, then those that wait. */
+export function videoRowsOf(snapshot: Snapshot<AddVideoContext>): VideoRow[] {
+  const { outcomes, waiting, photosAdding } = snapshot.context;
+  const state = photosAdding ? "waitingForPhotos" : "waiting";
+  return [
+    ...outcomes.map(endedRow),
+    ...runningRows(snapshot),
+    ...waiting.map((video): VideoRow => ({ ...emptyRow(video), state, canCancel: true })),
+  ];
+}
+
+function emptyRow(video: VideoRef) {
+  return {
+    id: video.id,
+    name: video.name,
+    folderId: video.folderId,
+    percent: 0,
+    sizes: undefined,
+    canChooseHigh: false,
+    quality: "default",
+    canCancel: false,
+    canRetry: false,
+    poster: undefined,
+    reason: undefined,
+  } satisfies Omit<VideoRow, "state">;
+}
+
+function endedRow(outcome: VideoOutcome): VideoRow {
+  const row = emptyRow(outcome.video);
+  if (outcome.added) {
+    return { ...row, state: "added", percent: 100, poster: outcome.poster };
+  }
+  return { ...row, state: "notAdded", canRetry: canRetry(outcome), reason: outcome.reason };
+}
+
+function runningRows(snapshot: Snapshot<AddVideoContext>): VideoRow[] {
+  const { current, progress, sizes, quality, temp } = snapshot.context;
+  if (!current || !isRunning(snapshot)) {
+    return [];
+  }
+  const state = runningState(snapshot.path[0]);
+  return [
+    {
+      ...emptyRow(current),
+      state,
+      percent: state === "saving" ? 100 : Math.round(progress * 100),
+      sizes,
+      canChooseHigh: sizes?.high !== undefined,
+      quality,
+      poster: temp?.poster,
+      canCancel: true,
+    },
+  ];
+}
+
+/** The running video's state by the machine's; the cleanup before a restart is the only other one. */
+const RUNNING_STATES = new Map<string, VideoRowState>([
+  ["checking", "checking"],
+  ["shrinking", "shrinking"],
+  ["saving", "saving"],
+]);
+
+function runningState(name: string): VideoRowState {
+  return RUNNING_STATES.get(name) ?? "restarting";
+}

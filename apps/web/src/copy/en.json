@@ -5816,6 +5816,13 @@
     "who": "People opening an invite link",
     "screen": ""
   },
+  "share_to_album.add_photos_and_videos_to": {
+    "text": "Add {count} photo{count?:s} and {videos} video{videos?:s} to",
+    "status": "draft",
+    "where": "Add photos › choose an album",
+    "who": "Someone who picked videos on All or Added by me",
+    "screen": ""
+  },
   "share_to_album.add_photos_to": {
     "text": "Add {count} photo{count?:s} to",
     "status": "draft",
@@ -5828,6 +5835,13 @@
     "status": "draft",
     "where": "Add shared photos › text",
     "who": "Everyone, right after sharing photos to Justus from another app",
+    "screen": ""
+  },
+  "share_to_album.add_videos_to": {
+    "text": "Add {videos} video{videos?:s} to",
+    "status": "draft",
+    "where": "Add photos › choose an album",
+    "who": "Someone who picked videos on All or Added by me",
     "screen": ""
   },
   "share_to_album.no_album_you_can_add_to": {
@@ -5856,6 +5870,13 @@
     "status": "draft",
     "where": "Add shared photos › text",
     "who": "Everyone, right after sharing photos to Justus from another app",
+    "screen": ""
+  },
+  "share_to_album.start_one_for_your_pick": {
+    "text": "Start one per trip, family or event. What you picked goes into it.",
+    "status": "draft",
+    "where": "Add photos › choose an album",
+    "who": "Someone who picked videos on All or Added by me",
     "screen": ""
   },
   "hand_over_sheet.who_takes_over": {
@@ -6052,6 +6073,244 @@
     "status": "draft",
     "where": "Settings › Blocked people › button label",
     "who": "People you can block",
+    "screen": ""
+  },
+  "video_add.reading": {
+    "text": "Reading your videos…",
+    "status": "draft",
+    "where": "Photos › text",
+    "who": "Everyone who can add to the album",
+    "screen": ""
+  },
+  "video_add.list": {
+    "text": "Videos being added",
+    "status": "draft",
+    "where": "Photos › screen reader label",
+    "who": "Everyone who can add to the album",
+    "screen": ""
+  },
+  "video_add.waiting_for_photos": {
+    "text": "Starts after your photos",
+    "status": "draft",
+    "where": "Photos › text",
+    "who": "Everyone who can add to the album",
+    "screen": ""
+  },
+  "video_add.waiting": {
+    "text": "Waiting",
+    "status": "draft",
+    "where": "Photos › text",
+    "who": "Everyone who can add to the album",
+    "screen": ""
+  },
+  "video_add.checking": {
+    "text": "Checking…",
+    "status": "draft",
+    "where": "Photos › text",
+    "who": "Everyone who can add to the album",
+    "screen": ""
+  },
+  "video_add.shrinking": {
+    "text": "Making it smaller…",
+    "status": "draft",
+    "where": "Photos › text",
+    "who": "Everyone who can add to the album",
+    "screen": ""
+  },
+  "video_add.saving": {
+    "text": "Saving…",
+    "status": "draft",
+    "where": "Photos › text",
+    "who": "Everyone who can add to the album",
+    "screen": ""
+  },
+  "video_add.restarting": {
+    "text": "Starting again…",
+    "status": "draft",
+    "where": "Photos › text",
+    "who": "Everyone who can add to the album",
+    "screen": ""
+  },
+  "video_add.added": {
+    "text": "Added",
+    "status": "draft",
+    "where": "Photos › text",
+    "who": "Everyone who can add to the album",
+    "screen": ""
+  },
+  "video_add.cancel": {
+    "text": "Cancel",
+    "status": "draft",
+    "where": "Photos › button",
+    "who": "Everyone who can add to the album",
+    "screen": ""
+  },
+  "video_add.cancel_name": {
+    "text": "Cancel {name}",
+    "status": "draft",
+    "where": "Photos › screen reader label",
+    "who": "Everyone who can add to the album",
+    "screen": ""
+  },
+  "video_add.retry_name": {
+    "text": "Retry {name}",
+    "status": "draft",
+    "where": "Photos › screen reader label",
+    "who": "Everyone who can add to the album",
+    "screen": ""
+  },
+  "video_add.adding_name": {
+    "text": "Adding {name}",
+    "status": "draft",
+    "where": "Photos › screen reader label",
+    "who": "Everyone who can add to the album",
+    "screen": ""
+  },
+  "video_add.name_state": {
+    "text": "{name}: {state}",
+    "status": "draft",
+    "where": "Photos › screen reader label",
+    "who": "Everyone who can add to the album",
+    "screen": ""
+  },
+  "video_add.high": {
+    "text": "High quality",
+    "status": "draft",
+    "where": "Photos › button",
+    "who": "Everyone who can add to the album",
+    "screen": ""
+  },
+  "video_add.sizes": {
+    "text": "Off: about {size}. On: about {high}.",
+    "status": "draft",
+    "where": "Photos › text",
+    "who": "Everyone who can add to the album",
+    "screen": ""
+  },
+  "video_add.megabytes": {
+    "text": "{count} MB",
+    "status": "draft",
+    "where": "Photos › text",
+    "who": "Everyone who can add to the album",
+    "screen": ""
+  },
+  "video_add.add_videos": {
+    "text": "Add videos",
+    "status": "draft",
+    "where": "Photos › button",
+    "who": "Everyone who can add to the album",
+    "screen": ""
+  },
+  "video_add.could_not_open": {
+    "text": "Couldn't open your videos. Try again.",
+    "status": "draft",
+    "where": "Photos › text",
+    "who": "Everyone who can add to the album",
+    "screen": ""
+  },
+  "video_add.cannot_read": {
+    "text": "Couldn't read this video. Check that it plays on this device, then pick it again.",
+    "status": "draft",
+    "where": "Photos › text",
+    "who": "Everyone who can add to the album",
+    "screen": ""
+  },
+  "video_add.cannot_decode": {
+    "text": "This device can't open this kind of video. Add it from the phone that filmed it.",
+    "status": "draft",
+    "where": "Photos › text",
+    "who": "Everyone who can add to the album",
+    "screen": ""
+  },
+  "video_add.cannot_encode": {
+    "text": "This device can't make this video smaller. Add it from another phone or computer.",
+    "status": "draft",
+    "where": "Photos › text",
+    "who": "Everyone who can add to the album",
+    "screen": ""
+  },
+  "video_add.cannot_convert_hdr": {
+    "text": "This device can't convert this HDR video. Add it from the phone that filmed it.",
+    "status": "draft",
+    "where": "Photos › text",
+    "who": "Everyone who can add to the album",
+    "screen": ""
+  },
+  "video_add.cannot_shrink": {
+    "text": "Couldn't make this video smaller. Trim it, then add it again.",
+    "status": "draft",
+    "where": "Photos › text",
+    "who": "Everyone who can add to the album",
+    "screen": ""
+  },
+  "video_add.sound_lost": {
+    "text": "This device would lose the sound. Add it from the phone that filmed it.",
+    "status": "draft",
+    "where": "Photos › text",
+    "who": "Everyone who can add to the album",
+    "screen": ""
+  },
+  "video_add.too_long": {
+    "text": "This video is longer than {minutes} minutes. Trim it, then add it again.",
+    "status": "draft",
+    "where": "Photos › text",
+    "who": "Everyone who can add to the album",
+    "screen": ""
+  },
+  "video_add.too_big": {
+    "text": "This video is larger than {size}, even when made smaller. Trim it, then add it again.",
+    "status": "draft",
+    "where": "Photos › text",
+    "who": "Everyone who can add to the album",
+    "screen": ""
+  },
+  "video_add.no_space": {
+    "text": "Not enough free space. Free some up, then add it again.",
+    "status": "draft",
+    "where": "Photos › text",
+    "who": "Everyone who can add to the album",
+    "screen": ""
+  },
+  "video_add.already_there": {
+    "text": "This video is already in the album.",
+    "status": "draft",
+    "where": "Photos › text",
+    "who": "Everyone who can add to the album",
+    "screen": ""
+  },
+  "video_add.write_failed": {
+    "text": "Couldn't save this video. Pick it again.",
+    "status": "draft",
+    "where": "Photos › text",
+    "who": "Everyone who can add to the album",
+    "screen": ""
+  },
+  "video_add.interrupted": {
+    "text": "Adding this video was interrupted. Keep Justus open and retry.",
+    "status": "draft",
+    "where": "Photos › text",
+    "who": "Everyone who can add to the album",
+    "screen": ""
+  },
+  "video_add.cancelled": {
+    "text": "You cancelled this video.",
+    "status": "draft",
+    "where": "Photos › text",
+    "who": "Everyone who can add to the album",
+    "screen": ""
+  },
+  "video_add.closed_while_adding": {
+    "text": "Not added: Justus was closed. Pick it again and keep Justus open.",
+    "status": "draft",
+    "where": "Photos › text",
+    "who": "Everyone who can add to the album",
+    "screen": ""
+  },
+  "video_add.add_right_lost": {
+    "text": "You can no longer add to this album.",
+    "status": "draft",
+    "where": "Photos › text",
+    "who": "Everyone who can add to the album",
     "screen": ""
   }
 }

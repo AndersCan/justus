@@ -53,15 +53,20 @@ import { presenceDots } from "./presence-dots";
 import { clashFriend, shownName } from "../utils/people";
 import { errorBanner } from "./error-banner";
 import { startAlbum } from "./start-album";
+import { NO_ALBUM_YET } from "../add-video/create-add-video";
+import { addVideosButton, videoAddRows } from "./video-add-rows";
 import { batchSummary, imageFiles, planAdd } from "../utils/add-photos";
 import { toast } from "./toast";
 import {
   addableAlbum,
-  addPicked,
+  addableVideos,
+  addFiles,
+  addVideos,
   inNativeShell,
   pickedVia,
   pickedPhotosInput,
   pickPhotos,
+  pickVideosAhead,
   pickerInput,
   startAdd,
 } from "./photo-picker";
@@ -129,7 +134,8 @@ function allAlbumsLink() {
  * and only into the album on screen. */
 function addDropped(scope: PhotoScope, files: FileList | File[] | null | undefined) {
   const images = imageFiles(files);
-  if (images.length === 0) {
+  const videos = addableVideos(files);
+  if (images.length + videos.length === 0) {
     toast(copy("gallery.only_photos_can_be_added"));
     return;
   }
@@ -141,11 +147,7 @@ function addDropped(scope: PhotoScope, files: FileList | File[] | null | undefin
   }
   const folderId = addableAlbum(scope.id);
   if (!folderId) return;
-  addPicked(
-    folderId,
-    images.map((file) => ({ kind: "file", file })),
-    "library",
-  );
+  addFiles(folderId, { images, videos });
 }
 
 const hasFiles = (e: DragEvent) => e.dataTransfer?.types.includes("Files") ?? false;
@@ -201,7 +203,8 @@ if (typeof document !== "undefined" && !inNativeShell()) {
     const scope = routeScope();
     const target = e.target as HTMLElement | null;
     if (!scope || target?.closest("input, textarea, [contenteditable]")) return;
-    const files = imageFiles(e.clipboardData?.files);
+    const pasted = e.clipboardData?.files;
+    const files = [...imageFiles(pasted), ...addableVideos(pasted)];
     if (files.length === 0) return;
     e.preventDefault();
     addDropped(scope, files);
@@ -657,6 +660,7 @@ function addButton(page: PhotosPage, album: FolderSummary) {
     variant="brand"
     class="min-w-0 max-w-full"
     ?disabled=${page.busy || !page.settled || running}
+    data-add-photos
     @click=${() => void startAdd(album.id)}
   >
     ${
@@ -788,8 +792,9 @@ function albumAddBody(page: PhotosPage, album: FolderSummary) {
     <div class="flex min-w-0 max-w-full gap-2">
       ${cameraButton(page, album)} ${addButton(page, album)}
     </div>
+    ${addVideosButton({ press: () => void addVideos(album.id) })}
   </div>`;
-  const progress = addProgress(page.batch, album);
+  const progress = html`${addProgress(page.batch, album)}${videoAddRows([album.id])}`;
   const solo = soloInviteStatus(page, album);
   // An empty album shows the solo invite above its empty state instead (scopeEmptyState).
   if (solo === undefined || isEmptyAlbum(page, album)) return html`${row}${progress}`;
@@ -994,10 +999,12 @@ export function photosAddRow(page: PhotosPage) {
   const album = addRowBatchAlbum(page.folders, page.batch);
   return html`<div class="mt-3">
     ${pickedPhotosInput(pickedPhotos.picked)}
+    <div class="flex flex-wrap items-center gap-2">
     <wa-button
       variant="brand"
       class="min-w-0 max-w-full"
       ?disabled=${page.busy || !page.settled || running}
+      data-add-photos
       @click=${() => void pickPhotos(pickedPhotos.picked)}
     >
       ${
@@ -1006,7 +1013,13 @@ export function photosAddRow(page: PhotosPage) {
           : t("gallery.add_photos")
       }
     </wa-button>
+      ${addVideosButton({
+        busy: page.busy || !page.settled,
+        press: () => void pickVideosAhead(pickedPhotos.picked),
+      })}
+    </div>
     ${album ? addProgress(page.batch, album) : null}
+    ${videoAddRows([NO_ALBUM_YET, ...page.folders.map((folder) => folder.id)])}
   </div>`;
 }
 

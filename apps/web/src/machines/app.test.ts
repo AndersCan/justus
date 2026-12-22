@@ -12,9 +12,7 @@ import { reopenRequest } from "./sharing/join-request-machine";
 const here = dirname(fileURLToPath(import.meta.url));
 
 /** Drawn before the app uses them (docs/adr/0005); the change that wires them in removes this. */
-const notWiredYet = ["add-video-machine.ts", "player-machine.ts"].map((name) =>
-  join(here, "video", name),
-);
+const notWiredYet = [join(here, "video", "player-machine.ts")];
 
 function machineFiles(dir: string): string[] {
   return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
@@ -34,7 +32,7 @@ test("the factory returns every machine the app has, the router as its actor", (
   expect(made.actor.snapshot().context).toHaveProperty("page");
 });
 
-test("fuzzing finds exactly the nine wires between the app's machines", async () => {
+test("fuzzing finds exactly the eleven wires between the app's machines", async () => {
   const loaded = await inspectFile(join(here, "app.ts"));
   const machine = loaded.machines.find((m) => m.id === "justus");
   expect(machine).toBeDefined();
@@ -43,8 +41,10 @@ test("fuzzing finds exactly the nine wires between the app's machines", async ()
   );
   // One pair per wire in app.ts; a new wire needs a step in the walk below.
   expect([...wires].toSorted()).toEqual([
+    "folders → addVideo",
     "folders → join",
     "folders → sync",
+    "gallery → addVideo",
     "gallery → presenceClock",
     "onboarding → folders",
     "people → requests",
@@ -53,7 +53,7 @@ test("fuzzing finds exactly the nine wires between the app's machines", async ()
     "sync → reach",
     "sync → requests",
   ]);
-  expect(machine!.regions).toHaveLength(23);
+  expect(machine!.regions).toHaveLength(24);
 }, 60_000);
 
 const recorded = recordRuns(justusMachine);
@@ -117,9 +117,19 @@ test("a saved name, an opened album, a sync status, a waiting request and an ope
     },
   } as never);
   made.people.send({ type: "OPEN" } as never);
+  made.gallery.send({
+    type: "ADD_MANY",
+    payload: { sources: [{ kind: "path", path: "/p.jpg" }], folderId: "f1" },
+  } as never);
+  expect(made.addVideo.snapshot().context.photosAdding).toBe(true);
+  made.folders.send({ type: "REFRESH" });
+  made.folders.inject({
+    type: "ALBUMS_LOADED",
+    payload: { folders: [], asks: [], offers: [], activeId: null },
+  } as never);
 });
 
-test("the whole-app walk names who sent each of its nine messages, in order", async () => {
+test("the whole-app walk names who sent each of its messages, in order", async () => {
   const loaded = await inspectFile(join(here, "app.ts"), { fuzz: false });
   const run = loaded.machines.find((m) => m.id === "justus")?.runs[0];
   expect(run).toBeDefined();
@@ -154,6 +164,9 @@ test("the whole-app walk names who sent each of its nine messages, in order", as
     ["sync", "MEMBERS_SEEN", "requests"],
     ["gallery", "MEMBERS_CHANGED", "presenceClock"],
     ["people", "REFRESH", "requests"],
+    ["gallery", "PHOTOS_STARTED", "addVideo"],
+    ["folders", "whoMustUpdateChanged", "join"],
+    ["folders", "ADD_RIGHT_LOST", "addVideo"],
   ]);
   expect(dropped).toEqual([]);
 }, 60_000);

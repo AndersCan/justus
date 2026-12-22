@@ -1,5 +1,5 @@
 import { createReadStream, createWriteStream, existsSync } from "node:fs";
-import { mkdir } from "node:fs/promises";
+import { mkdir, writeFile } from "node:fs/promises";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import path from "node:path";
 import { pipeline } from "node:stream/promises";
@@ -33,6 +33,10 @@ async function answer(request: IncomingMessage, response: ServerResponse): Promi
     response.writeHead(204).end();
     return;
   }
+  if (request.method === "POST" && pathname === "/photos/video") {
+    await receiveVideo(request, response);
+    return;
+  }
   const file = path.join(ROOT, pathname === "/" ? "index.html" : pathname);
   if (!existsSync(file)) {
     response.writeHead(404).end();
@@ -41,4 +45,21 @@ async function answer(request: IncomingMessage, response: ServerResponse): Promi
   response.setHeader("content-type", TYPES[path.extname(file)] ?? "application/octet-stream");
   response.setHeader("content-security-policy", POLICY);
   await pipeline(createReadStream(file), response);
+}
+
+/** Stands in for the backend's upload route: the poster's bytes first, then the MP4. */
+async function receiveVideo(request: IncomingMessage, response: ServerResponse): Promise<void> {
+  const { searchParams } = new URL(request.url ?? "/", "http://127.0.0.1");
+  const parts: Buffer[] = [];
+  for await (const part of request) {
+    parts.push(part);
+  }
+  const body = Buffer.concat(parts);
+  const posterBytes = Number(searchParams.get("poster"));
+  const id = `${searchParams.get("folder")}-${searchParams.get("name")}`;
+  await writeFile(path.join(SAVED, `${id}.jpg`), body.subarray(0, posterBytes));
+  await writeFile(path.join(SAVED, `${id}.mp4`), body.subarray(posterBytes));
+  await writeFile(path.join(SAVED, `${id}.json`), JSON.stringify(Object.fromEntries(searchParams)));
+  response.setHeader("content-type", "application/json");
+  response.end(JSON.stringify({ ok: true, id }));
 }

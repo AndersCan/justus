@@ -24,9 +24,11 @@ import { inviteLinkMachine } from "./sharing/invite-link-machine";
 import { joinRequestMachine } from "./sharing/join-request-machine";
 import { wireAsksToJoin } from "./sharing/join-request";
 import { syncMachine } from "./sync-machine";
+import { addVideoMachine } from "./video/add-video-machine";
+import { wireAddVideoToFolders, wireAddVideoToGallery } from "./video/wire-add-video";
 
 /** Every machine in the app, wired as the app wires them, so one board draws the whole app.
- * The router is the root; the other twenty sit beside it by name. */
+ * The router is the root; the others sit beside it by name. */
 export const justusMachine = machine("justus", {
   create: ({ clock }) => {
     const folders = foldersMachine.create();
@@ -45,6 +47,9 @@ export const justusMachine = machine("justus", {
     wireRequestsToSync(requests, sync);
     wirePeopleToRequests(people, { refresh: () => requests.send(refresh.create()) });
     wireAsksToJoin(folders, join);
+    const addVideo = addVideoMachine.create({ clock });
+    wireAddVideoToGallery(addVideo, gallery);
+    wireAddVideoToFolders(addVideo, folders);
     return {
       actor: routerMachine.create(),
       appLock: appLockMachine.create(),
@@ -70,6 +75,7 @@ export const justusMachine = machine("justus", {
       friendOffer: friendOfferMachine.create({ clock }),
       inviteLink: inviteLinkMachine.create({ clock }),
       join,
+      addVideo,
     };
   },
 });

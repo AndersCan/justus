@@ -36,6 +36,10 @@ export function imageFiles(files: Iterable<File> | ArrayLike<File> | null | unde
   return files ? Array.from(files).filter((f) => f.type.startsWith("image/")) : [];
 }
 
+export function videoFiles(files: Iterable<File> | ArrayLike<File> | null | undefined): File[] {
+  return files ? Array.from(files).filter((f) => f.type.startsWith("video/")) : [];
+}
+
 /** The line shown when a batch finishes. */
 export function batchSummary(
   batch: { added: number; duplicates: number; failed: unknown[] },

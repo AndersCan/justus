@@ -95,8 +95,8 @@ const HDR_TRANSFERS: readonly number[] = [14, 15, 16, 18];
 const HDR_MATRIXES: readonly number[] = [9, 10];
 const MAX_HIDDEN_EDIT_MS = 100;
 const MAX_EMPTY_MS = 1000;
-const MAX_KEYFRAME_GAP_MS = 5000;
-const FRAME_RATE_TOLERANCE = 1.02;
+export const MAX_KEYFRAME_GAP_MS = 5000;
+export const FRAME_RATE_TOLERANCE = 1.02;
 const FRAME_RATE_SLACK = 1;
 /** Pictures closer than this share one refresh of a 120 Hz screen, so one of them is never seen. */
 const MIN_PICTURE_GAP_MS = 8;

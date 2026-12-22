@@ -56,7 +56,8 @@ import { addFriendSheetView } from "./add-friend-sheet";
 import { friendSheetView, rememberFocus } from "./friend-sheet";
 import { acceptAllSheetView } from "./accept-all-sheet";
 import { toast } from "./toast";
-import { pickerInput, startAdd } from "./photo-picker";
+import { addVideos, pickerInput, startAdd } from "./photo-picker";
+import { addVideosButton, videoReadingLine } from "./video-add-rows";
 import { planAdd } from "../utils/add-photos";
 import { gridMotion } from "./grid-motion";
 
@@ -1374,7 +1375,9 @@ function addPhotosButton(id: string) {
     >
       ${t("album.add_photos")}
     </button>`;
-  })}`;
+  })}${addVideosButton({
+    press: () => void addVideos(id).then((isAdding) => isAdding && after()),
+  })}${videoReadingLine(id)}`;
 }
 
 /** Leaving the page with the Accept all sheet open closes it, so no other album is left with disabled buttons. */
