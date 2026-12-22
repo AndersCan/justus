@@ -144,12 +144,17 @@ final class VideoHost {
     UIApplication.shared.isIdleTimerDisabled = true
     Task {
       var result = await job.run()
+      UIApplication.shared.isIdleTimerDisabled = false
+      time.end()
+      // The caller tries again at once, which only helps with the app in front.
+      // The job counts as running until then, so a cancel still reaches it.
+      if case .failure(let failure) = result, failure.code == .interrupted {
+        await Self.appInFront()
+      }
       let waiting = running?.waiting ?? []
       running = nil
       // A cancel that came just as the job finished still removes its files.
       if !waiting.isEmpty { result = .failure(VideoFailure(.cancelled)) }
-      UIApplication.shared.isIdleTimerDisabled = false
-      time.end()
       switch result {
       case .success(let output):
         BareHostLogger.log(
@@ -166,6 +171,21 @@ final class VideoHost {
         refuse(failure.code)
       }
       waiting.forEach { $0() }
+    }
+  }
+
+  private static func appInFront() async {
+    guard UIApplication.shared.applicationState != .active else { return }
+    await withCheckedContinuation { (done: CheckedContinuation<Void, Never>) in
+      var token: NSObjectProtocol?
+      token = NotificationCenter.default.addObserver(
+        forName: UIApplication.didBecomeActiveNotification, object: nil, queue: .main
+      ) { _ in
+        guard let seen = token else { return }
+        token = nil
+        NotificationCenter.default.removeObserver(seen)
+        done.resume()
+      }
     }
   }
 
@@ -262,12 +282,12 @@ private let videoTimeout: TimeInterval = 60 * 60
 
 func registerVideoHostPlugins(_ registry: HostPluginRegistry, host: VideoHost) {
   func on(
-    _ event: String,
+    _ event: String, timeout: TimeInterval = videoTimeout,
     _ handle: @escaping @MainActor (
       [String: Any], @escaping (HostPluginRegistry.HostInvokeOutcome) -> Void
     ) -> Void
   ) {
-    registry.register(pluginId: "justus.media", event: event, timeout: videoTimeout) {
+    registry.register(pluginId: "justus.media", event: event, timeout: timeout) {
       args, _, respond in
       Task { @MainActor in handle(args ?? [:], respond) }
     }
@@ -276,7 +296,8 @@ func registerVideoHostPlugins(_ registry: HostPluginRegistry, host: VideoHost) {
     let limit = (args["limit"] as? NSNumber)?.intValue ?? MediaHostPlugins.maxPick
     host.pick(limit: min(max(limit, 1), MediaHostPlugins.maxPick), respond: respond)
   }
-  on("media.shrinkVideo") { args, respond in
+  // An interrupted job answers when the app is opened again, which can take hours.
+  on("media.shrinkVideo", timeout: HostPluginRegistry.maxInvokeTimeout) { args, respond in
     guard let id = args["id"] as? String, let request = shrinkRequest(args) else {
       respond(.fail(code: ErrorCodes.hostError, message: "Bad shrinkVideo arguments"))
       return
