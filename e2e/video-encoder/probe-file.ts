@@ -261,4 +261,4 @@ export function packets(path: string, options: PacketsOptions): StoredPacket[] {
     size: Number(size),
     isKey: flags.includes("K"),
   }));
-
+}
