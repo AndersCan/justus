@@ -79,7 +79,7 @@ function wordingMatches(source: string, catalogue: Catalogue): string[] {
   return messages;
 }
 
-/** Folders whose specs never look at the app's text. */
+/** Folders whose specs never look for the app's text by its words. */
 const WORDLESS = ["hub", "device", "video-encoder"];
 
 function e2eFiles(dir: string): string[] {
