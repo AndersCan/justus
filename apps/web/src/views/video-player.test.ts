@@ -1,0 +1,183 @@
+// @vitest-environment happy-dom
+import { render } from "lit-html";
+import { afterEach, describe, expect, test } from "vite-plus/test";
+import { videoPlayerEvents } from "../machines/video/player-machine";
+import { find, type VideoFacts, videoPhoto } from "../video/fake-video";
+import { openVideos } from "../video/open-video";
+import { isVideoPhoto, videoPlayer } from "./video-player";
+
+interface Device {
+  format?: string;
+  isLinuxComputer?: boolean;
+}
+
+/** The player drawn beside a Close button, as in the viewer. */
+function draw(facts: VideoFacts = {}, device: Device = {}) {
+  const escapes: string[] = [];
+  const photo = { ...videoPhoto(facts), thumbUrl: "http://phone.test/poster" };
+  const videos = openVideos({
+    canPlayType: () => device.format ?? "probably",
+    fetchPart: () => Promise.reject(new TypeError("offline")),
+  });
+  const open = videos.openVideoFor({ photo, now: 0 });
+  const host = document.createElement("div");
+  host.innerHTML = `<div data-part="top"><button>Close</button></div><main></main>`;
+  document.body.append(host);
+  const slot = find(host, { selector: "main" });
+  if (isVideoPhoto(photo)) {
+    const isLinuxComputer = device.isLinuxComputer ?? false;
+    const options = { open, isLinuxComputer, onEscape: () => escapes.push("escape") };
+    render(videoPlayer(photo, options), slot);
+  }
+  const video = find(slot, { selector: "video" });
+  Object.assign(video, { play: () => Promise.resolve() });
+  return { open, slot, video, escapes, videos, photo };
+}
+
+function playButton(slot: HTMLElement) {
+  return slot.querySelector<HTMLButtonElement>("[data-play-video]");
+}
+
+function status(slot: HTMLElement) {
+  return slot.querySelector("[role=status]")?.textContent?.trim();
+}
+
+function controlsOf(video: HTMLElement) {
+  return {
+    controls: video.hasAttribute("controls"),
+    isHidden: video.getAttribute("aria-hidden") === "true",
+    tabindex: video.getAttribute("tabindex"),
+  };
+}
+
+afterEach(() => {
+  document.body.innerHTML = "";
+});
+
+describe("the video player before play", () => {
+  test("offers play with the length and size, and has no source", () => {
+    const { slot, video } = draw();
+    expect({
+      label: playButton(slot)?.getAttribute("aria-label"),
+      text: slot.textContent?.trim(),
+      hasSource: video.hasAttribute("src"),
+      ...controlsOf(video),
+    }).toEqual({
+      label: "Play video, 0:42, 12 MB",
+      text: "0:42 · 12 MB",
+      hasSource: false,
+      controls: false,
+      isHidden: true,
+      tabindex: "-1",
+    });
+  });
+
+  test("never mutes the video or starts it by itself", () => {
+    const { video } = draw();
+    expect(video.hasAttribute("muted") || video.hasAttribute("autoplay")).toBe(false);
+  });
+});
+
+describe("the video player after play", () => {
+  test("shows the device's controls on the video and puts focus there", () => {
+    const { slot, video } = draw();
+    playButton(slot)?.click();
+    expect(controlsOf(video)).toEqual({ controls: true, isHidden: false, tabindex: "0" });
+    expect(document.activeElement).toBe(video);
+    expect(status(slot)).toBe("Loading video");
+  });
+
+  test("shows nothing over a playing video", () => {
+    const { slot, open } = draw();
+    playButton(slot)?.click();
+    open.actor.send(videoPlayerEvents.started.create());
+    expect({
+      status: status(slot),
+      spinners: slot.querySelectorAll("[data-spinner]").length,
+    }).toEqual({
+      status: "",
+      spinners: 0,
+    });
+  });
+
+  test("puts focus back on play when the video ends", async () => {
+    const { slot, open } = draw();
+    playButton(slot)?.click();
+    open.actor.send(videoPlayerEvents.started.create());
+    open.actor.send(videoPlayerEvents.ended.create());
+    await Promise.resolve();
+    expect(document.activeElement).toBe(playButton(slot));
+  });
+
+  test("puts focus on Close when the video turns out not to play", async () => {
+    const { slot, open } = draw();
+    playButton(slot)?.click();
+    open.actor.send(videoPlayerEvents.decodeFailed.create());
+    await Promise.resolve();
+    expect(status(slot)).toBe("This device can't play this video");
+    expect(document.activeElement?.textContent).toBe("Close");
+  });
+
+  test("waits with a spinner when the phone with it leaves", () => {
+    const { slot, open } = draw();
+    playButton(slot)?.click();
+    open.actor.send(videoPlayerEvents.holdersChanged.create({ connected: false }));
+    expect(status(slot)).toBe("Waiting for a phone that has this video");
+    expect(slot.querySelector("[data-spinner]")).not.toBeNull();
+    expect(playButton(slot)).toBeNull();
+  });
+
+  test("offers play again after a failed fetch while a phone with it is connected", () => {
+    const { slot, open } = draw();
+    playButton(slot)?.click();
+    open.actor.send(videoPlayerEvents.fetchFailed.create());
+    playButton(slot)?.click();
+    expect(open.actor.snapshot().path[0]).toBe("fetchingVideo");
+  });
+});
+
+describe("a video that cannot start", () => {
+  test("says nobody connected has it, and offers play once someone does", () => {
+    const { slot, videos, open } = draw({ isFriendConnected: false });
+    playButton(slot)?.click();
+    expect(status(slot)).toBe("No phone that has this video is connected");
+    expect(document.activeElement?.textContent).toBe("Close");
+    videos.photoRefreshed({ photo: videoPhoto(), now: 0 });
+    expect({ state: open.actor.snapshot().path[0], hasButton: playButton(slot) !== null }).toEqual({
+      state: "poster",
+      hasButton: true,
+    });
+  });
+
+  test.each([
+    [{ codec: "av1" }, {}, "Update Justus to play this video"],
+    [{}, { format: "" }, "This device can't play this video"],
+    [
+      {},
+      { format: "", isLinuxComputer: true },
+      "To play videos, install the GStreamer H.264 and AAC packages on this computer",
+    ],
+  ])("says why, without a play button: %o %o", (facts, device, message) => {
+    const { slot } = draw(facts, device);
+    expect({ status: status(slot), hasButton: playButton(slot) !== null }).toEqual({
+      status: message,
+      hasButton: false,
+    });
+  });
+});
+
+describe("keys on the player", () => {
+  test("Escape closes the viewer", () => {
+    const { video, escapes } = draw();
+    video.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    expect(escapes).toEqual(["escape"]);
+  });
+
+  test("Escape in full screen only leaves full screen", () => {
+    const { video, escapes } = draw();
+    Object.defineProperty(document, "fullscreenElement", { configurable: true, value: video });
+    video.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    Reflect.deleteProperty(document, "fullscreenElement");
+    expect(escapes).toEqual([]);
+  });
+});

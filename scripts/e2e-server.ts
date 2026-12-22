@@ -20,9 +20,9 @@ const webDist = join(root, "apps/web/dist");
 const workletBundle = join(root, "apps/backend/dist/main.core.gen.js");
 // Not the dev port (8080): a leftover dev tab reconnects to whatever worklet
 // holds 8080 and steals the single protocol socket from the test page.
-const PORT = 8090;
+const PORT = Number(process.env.JUSTUS_E2E_PORT ?? 8090);
 // A second worklet with no sample album, for the first-run specs: a phone that has an album skips the intro.
-const EMPTY_PORT = 8091;
+const EMPTY_PORT = PORT + 1;
 const emptyDir = join(e2eDir, "empty");
 
 function log(message: string): void {

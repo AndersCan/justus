@@ -431,3 +431,36 @@ describe("holdersRow change", () => {
     expect(after).not.toBe(before);
   });
 });
+
+describe("a video's holders", () => {
+  const video = {
+    codec: "h264",
+    durationMs: 42_000,
+    width: 720,
+    height: 1280,
+    quality: "default" as const,
+  };
+
+  it("never calls it a photo in the row", () => {
+    expect(draw(holdersRow({ ...photo(undefined), video }, 0)).textContent).toContain(
+      "Can't tell who has this video yet",
+    );
+    const row = draw(holdersRow({ ...photo(h({})), video }, 0)).querySelector("button");
+    expect(row?.getAttribute("aria-label")).toBe("Only on your phone, show who has this video");
+  });
+
+  it("never calls it a photo in the sheet", () => {
+    const quiet = [{ ...m("Cy"), lastSeenAt: 1 }];
+    const holders = h({ others: [m("Ada")], quiet, previews: [m("Dan")], former: ["Eve"] });
+    const inAlbum = draw(holdersSheet({ ...photo(holders), video }, nobody));
+    const removed = h({ kind: "removed" });
+    const kept = draw(holdersSheet({ ...photo(removed), video, mine: true }, removedBen));
+    const notHere = h({ here: false, others: [m("Ada")], waiting: [m("Dan")] });
+    const elsewhere = draw(holdersSheet({ ...photo(notHere), video }, nobody));
+    expect(elsewhere.textContent).toContain("When you play it");
+    for (const sheet of [inAlbum, kept, elsewhere]) {
+      expect(sheet.textContent).toContain("Who has this video");
+      expect(sheet.innerHTML).not.toMatch(/photo(?![-_.])/i);
+    }
+  });
+});

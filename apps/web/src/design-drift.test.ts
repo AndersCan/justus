@@ -27,6 +27,7 @@ const KNOWN_HAND_DRAWN: Record<string, { count: number; what: string }> = {
     what: "sort switch, album tile link, add-photos tile",
   },
   "views/photo-holders.ts": { count: 1, what: "holders row button" },
+  "views/video-player.ts": { count: 1, what: "round play button over a video, 64px" },
 };
 
 const HINT =

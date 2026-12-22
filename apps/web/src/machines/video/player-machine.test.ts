@@ -5,6 +5,7 @@ interface PlayerFacts {
   held?: boolean;
   holderConnected?: boolean;
   codecKnown?: boolean;
+  canDecode?: boolean;
 }
 
 function make(facts: PlayerFacts = {}) {
@@ -12,6 +13,7 @@ function make(facts: PlayerFacts = {}) {
     held: facts.held ?? false,
     holderConnected: facts.holderConnected ?? false,
     codecKnown: facts.codecKnown ?? true,
+    canDecode: facts.canDecode ?? true,
   });
 }
 
@@ -43,6 +45,25 @@ describe("video player machine", () => {
       state: "cannotPlay",
       reason: "updateApp",
     });
+  });
+
+  test("starts in cannotPlay with cannotDecode when this phone cannot decode the video", () => {
+    const player = make({ held: true, canDecode: false });
+    expect({ state: stateOf(player), reason: player.snapshot().context.reason }).toEqual({
+      state: "cannotPlay",
+      reason: "cannotDecode",
+    });
+  });
+
+  test("asks for an app update when the codec is not known, also on a phone that cannot decode", () => {
+    const player = make({ codecKnown: false, canDecode: false });
+    expect(player.snapshot().context.reason).toBe("updateApp");
+  });
+
+  test("play does nothing on a phone that cannot decode the video", () => {
+    const player = make({ held: true, canDecode: false });
+    player.send(ev.playPressed.create());
+    expect(stateOf(player)).toBe("cannotPlay");
   });
 
   test("play from the poster loads when this phone holds the video", () => {

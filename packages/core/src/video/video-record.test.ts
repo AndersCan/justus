@@ -18,6 +18,11 @@ describe("parseVideoRecord", () => {
     expect(parseVideoRecord({ ...good, extra: 1, title: "x" })).toStrictEqual(good);
   });
 
+  it("reads a record without a prototype, as the message channel delivers it", () => {
+    const delivered: unknown = Object.assign(Object.create(null), good);
+    expect(parseVideoRecord(delivered)).toStrictEqual(good);
+  });
+
   it("keeps a known quality and reads any other as default", () => {
     expect(withOverrides({ quality: "high" })).toStrictEqual({ ...good, quality: "high" });
     for (const quality of ["ultra", "toString", "", 7, undefined]) {

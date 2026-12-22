@@ -17,6 +17,7 @@ import {
   type AddBatch,
 } from "../machines/gallery-machine";
 import { connectionGivenUp, reachActor } from "../machines/reach-hint-machine";
+import { photoTile as pictureTile } from "#design/components/photo-tile.ts";
 import { presenceDotClass } from "#design/components/presence-dot.ts";
 import { syncActor } from "../machines/sync-machine";
 import { folders, foldersActor, foldersViewModel } from "../machines/folders-machine";
@@ -27,7 +28,8 @@ import { presenceClockActor } from "../machines/presence-clock-machine";
 import { presenceOf, type PresenceClock } from "../utils/presence";
 import { requestsActor } from "../machines/requests-machine";
 import { prefs, prefsActor } from "../machines/prefs-machine";
-import { formatRelative } from "../utils/time";
+import { formatFullDate, formatRelative } from "../utils/time";
+import { videoLength } from "../utils/video-words";
 import { unreachableMember } from "../utils/reach-hint";
 import { backTo, currentPage, open, ownLink } from "../machines/router-machine";
 import { photoWait, type PhotoWait } from "../utils/photo-wait";
@@ -371,6 +373,46 @@ function adderDot(adder: TileAdder) {
   ></span>`;
 }
 
+interface TileNameOptions {
+  adder: TileAdder | undefined;
+}
+
+/** What a screen reader says for a tile; a video also names its length and date. */
+function tileName(photo: Photo, options: TileNameOptions): string {
+  const { name, video } = photo;
+  const { adder } = options;
+  if (video === undefined) {
+    return adder === undefined
+      ? copy("gallery.view", { name })
+      : copy("gallery.view_added_by", { name, adder: adder.name });
+  }
+  const length = videoLength(video.durationMs);
+  const date = formatFullDate(photo.addedAt);
+  return adder === undefined
+    ? copy("gallery.view_my_video", { name, length, date })
+    : copy("gallery.view_video", { name, length, date, adder: adder.name });
+}
+
+/** The tile's picture. A video shows its poster only: its own address is the whole video. */
+function tilePicture(photo: Photo): TemplateResult {
+  if (photo.video !== undefined) {
+    return pictureTile({
+      src: photo.thumbUrl ?? "",
+      alt: "",
+      length: videoLength(photo.video.durationMs),
+      class: "transition duration-200 group-hover:brightness-90",
+    });
+  }
+  const src = photo.thumbUrl ?? photo.url;
+  return html`<img
+    class="aspect-square w-full object-cover transition duration-200 group-hover:brightness-90"
+    src="${src}"
+    alt="${photo.name}"
+    referrerpolicy="no-referrer"
+    loading="lazy"
+  />`;
+}
+
 /** One grid tile. `within` is the grid it sits in (the lightbox steps through
  * it). With `adder` it shows who added the photo. Only an album page's tiles
  * (`scope` "album") count looks. */
@@ -387,11 +429,7 @@ export function photoTile(
       class="group relative m-0 cursor-pointer overflow-hidden bg-black focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60 focus-visible:ring-inset"
       role="button"
       tabindex="0"
-      aria-label=${
-        adder === undefined
-          ? copy("gallery.view", { name: photo.name })
-          : copy("gallery.view_added_by", { name: photo.name, adder: adder.name })
-      }
+      aria-label=${tileName(photo, { adder })}
       ${scope === "album" ? lookedAt(photo) : nothing}
       @click=${() => openLightbox(photo, within)}
       @keydown=${(e: KeyboardEvent) => {
@@ -401,13 +439,7 @@ export function photoTile(
         }
       }}
     >
-      <img
-        class="aspect-square w-full object-cover transition duration-200 group-hover:brightness-90"
-        src="${photo.thumbUrl ?? photo.url}"
-        alt="${photo.name}"
-        referrerpolicy="no-referrer"
-        loading="lazy"
-      />
+      ${tilePicture(photo)}
       ${adder === undefined ? nothing : adderDot(adder)}
       ${watch(seenActor, (s) =>
         isNewPhoto(s.context, photo)

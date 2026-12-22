@@ -1,0 +1,289 @@
+import { videoPlayerEvents, type videoPlayerMachine } from "../machines/video/player-machine";
+
+export type VideoPlayer = ReturnType<typeof videoPlayerMachine.create>;
+
+/** Asks for a part of the video, to tell a file this device cannot decode from one nobody can send. */
+export type FetchPart = (url: string, init: RequestInit) => Promise<Response>;
+
+export interface AttachVideoOptions {
+  video: HTMLVideoElement;
+  actor: VideoPlayer;
+  url: string;
+  fetchPart: FetchPart;
+}
+
+export interface AttachedVideo {
+  /** Play was pressed. Call it inside the click handler: iOS starts sound only from there. */
+  play(): void;
+  /** Stops the video and its fetching for good. */
+  detach(): void;
+}
+
+/** Safari on iPhone has its own full screen for a video. */
+interface PhoneVideo extends HTMLVideoElement {
+  webkitDisplayingFullscreen?: boolean;
+  webkitExitFullscreen?: () => void;
+}
+
+/** The video element's error codes; named here because the constants need a DOM. */
+const NETWORK_ERROR = 2;
+const DECODE_ERROR = 3;
+const SOURCE_ERROR = 4;
+
+/** One refusal can be a phone that came back just after the load failed; the next load has the video to read. */
+const REFUSALS_TO_GIVE_UP = 2;
+
+const FIRST_BYTE = { method: "GET", headers: { Range: "bytes=0-0" } };
+
+/** What the joined video keeps between events. */
+interface VideoLink extends AttachVideoOptions {
+  listening: AbortController;
+  lastState: string;
+  /** Counts the loads, so an answer about an earlier load is ignored. */
+  loads: number;
+  lastFetchFailed: boolean;
+  /** How often in a row the video would not open although it is sent. */
+  refusals: number;
+  /** Where to go on once the video that was loaded again knows its length. */
+  resumeAt: number | undefined;
+}
+
+/** Joins a video element to the player machine. Nothing is fetched before the first play. */
+export function attachVideo(options: AttachVideoOptions): AttachedVideo {
+  const link: VideoLink = {
+    ...options,
+    listening: new AbortController(),
+    lastState: options.actor.snapshot().path[0],
+    loads: 0,
+    lastFetchFailed: false,
+    refusals: 0,
+    resumeAt: undefined,
+  };
+  const stopWatching = link.actor.on("change", { fn: () => followState(link) });
+  listenToVideo(link);
+  pauseWhenHidden(link);
+  return {
+    play: () => pressPlay(link),
+    detach: () => {
+      stopWatching();
+      detachVideo(link);
+    },
+  };
+}
+
+function pressPlay(link: VideoLink): void {
+  link.actor.send(videoPlayerEvents.playPressed.create());
+}
+
+/** Without a source the element drops its connection, so nothing more is fetched. */
+function detachVideo(link: VideoLink): void {
+  if (link.listening.signal.aborted) {
+    return;
+  }
+  link.listening.abort();
+  link.video.pause();
+  link.video.removeAttribute("src");
+  link.video.load();
+}
+
+function listenToVideo(link: VideoLink): void {
+  const { signal } = link.listening;
+  const listeners: Record<string, () => void> = {
+    play: () => playSeen(link),
+    playing: () => playingSeen(link),
+    waiting: () => waitingSeen(link),
+    pause: () => pauseSeen(link),
+    timeupdate: () => sendPosition(link),
+    seeked: () => sendPosition(link),
+    loadedmetadata: () => opened(link),
+    ended: () => link.actor.send(videoPlayerEvents.ended.create()),
+    error: () => void errorSeen(link),
+  };
+  for (const [name, listener] of Object.entries(listeners)) {
+    link.video.addEventListener(name, listener, { signal });
+  }
+}
+
+function pauseWhenHidden(link: VideoLink): void {
+  const page = link.video.ownerDocument;
+  const { signal } = link.listening;
+  function hide(): void {
+    link.actor.send(videoPlayerEvents.playerHidden.create());
+  }
+  function hideWithPage(): void {
+    if (page.visibilityState === "hidden") {
+      hide();
+    }
+  }
+  page.addEventListener("visibilitychange", hideWithPage, { signal });
+  page.defaultView?.addEventListener("pagehide", hide, { signal });
+}
+
+function followState(link: VideoLink): void {
+  const state = link.actor.snapshot().path[0];
+  if (state === link.lastState) {
+    return;
+  }
+  link.lastState = state;
+  if (state === "fetchingVideo") {
+    startFetching(link);
+  }
+  if (state === "paused") {
+    link.video.pause();
+  }
+  if (state === "poster" || state === "cannotPlay") {
+    leaveFullScreen(link.video);
+  }
+}
+
+function startFetching(link: VideoLink): void {
+  if (needsLoad(link)) {
+    loadVideo(link);
+  }
+  if (link.video.paused) {
+    link.video.play().catch((error: unknown) => playRefused(link, { error }));
+  }
+}
+
+function needsLoad(link: VideoLink): boolean {
+  return !link.video.hasAttribute("src") || link.video.error !== null || link.lastFetchFailed;
+}
+
+/** A load starts at 0, so the place to go on from is kept until the video can jump to it. */
+function loadVideo(link: VideoLink): void {
+  const { position } = link.actor.snapshot().context;
+  link.loads += 1;
+  link.lastFetchFailed = false;
+  link.resumeAt = position > 0 ? position : undefined;
+  link.video.src = link.url;
+}
+
+function opened(link: VideoLink): void {
+  link.refusals = 0;
+  resume(link);
+}
+
+function resume(link: VideoLink): void {
+  if (link.resumeAt === undefined) {
+    return;
+  }
+  link.video.currentTime = link.resumeAt;
+  link.resumeAt = undefined;
+}
+
+interface PlayRefusal {
+  error: unknown;
+}
+
+/** The browser wants a press first. Other refusals also arrive as an error event, or mean a newer load or pause. */
+function playRefused(link: VideoLink, refusal: PlayRefusal): void {
+  const { error } = refusal;
+  if (error instanceof DOMException && error.name === "NotAllowedError") {
+    link.actor.send(videoPlayerEvents.pausePressed.create());
+  }
+}
+
+/** The device's own controls started the video. */
+function playSeen(link: VideoLink): void {
+  const canPress = link.lastState === "paused" || link.lastState === "holderDropped";
+  if (canPress && !link.video.paused) {
+    pressPlay(link);
+  }
+}
+
+function playingSeen(link: VideoLink): void {
+  if (!link.video.paused) {
+    link.actor.send(videoPlayerEvents.started.create());
+  }
+}
+
+function waitingSeen(link: VideoLink): void {
+  if (link.lastState === "playing") {
+    link.actor.send(videoPlayerEvents.stalled.create());
+  }
+}
+
+/** The element also reports a pause at its end, after an error, and late, when it already plays again. */
+function pauseSeen(link: VideoLink): void {
+  const { video } = link;
+  const isPersonPause = video.paused && !video.ended && video.error === null;
+  if (isPersonPause) {
+    link.actor.send(videoPlayerEvents.pausePressed.create());
+  }
+}
+
+function sendPosition(link: VideoLink): void {
+  if (link.resumeAt !== undefined || link.video.error !== null) {
+    return;
+  }
+  const seconds = link.video.currentTime;
+  link.actor.send(videoPlayerEvents.positionChanged.create({ seconds }));
+}
+
+async function errorSeen(link: VideoLink): Promise<void> {
+  const code = link.video.error?.code;
+  if (code === NETWORK_ERROR) {
+    fetchFailed(link);
+  }
+  if (code === DECODE_ERROR) {
+    link.actor.send(videoPlayerEvents.decodeFailed.create());
+  }
+  if (code === SOURCE_ERROR) {
+    await explainSourceError(link);
+  }
+}
+
+/** A video that cannot be sent and one that cannot be decoded give the same error; asking for one byte tells them apart. */
+async function explainSourceError(link: VideoLink): Promise<void> {
+  const load = link.loads;
+  const isSent = await isVideoSent(link);
+  if (link.listening.signal.aborted || load !== link.loads) {
+    return;
+  }
+  if (isSent) {
+    refusedThoughSent(link);
+    return;
+  }
+  fetchFailed(link);
+}
+
+/** The video is there to read, so it is opened once more before this device is said not to decode it. */
+function refusedThoughSent(link: VideoLink): void {
+  link.refusals += 1;
+  if (link.refusals >= REFUSALS_TO_GIVE_UP) {
+    link.actor.send(videoPlayerEvents.decodeFailed.create());
+    return;
+  }
+  if (link.lastState === "fetchingVideo") {
+    startFetching(link);
+    return;
+  }
+  link.actor.send(videoPlayerEvents.stalled.create());
+}
+
+function isVideoSent(link: VideoLink): Promise<boolean> {
+  const { signal } = link.listening;
+  return link.fetchPart(link.url, { ...FIRST_BYTE, signal }).then(
+    (response) => {
+      void response.body?.cancel();
+      return response.ok;
+    },
+    () => false,
+  );
+}
+
+function fetchFailed(link: VideoLink): void {
+  link.lastFetchFailed = true;
+  link.refusals = 0;
+  link.actor.send(videoPlayerEvents.fetchFailed.create());
+}
+
+function leaveFullScreen(video: PhoneVideo): void {
+  const page = video.ownerDocument;
+  if (page.fullscreenElement === video) {
+    void page.exitFullscreen();
+  }
+  if (video.webkitDisplayingFullscreen === true) {
+    video.webkitExitFullscreen?.();
+  }
+}

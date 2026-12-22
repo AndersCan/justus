@@ -12,6 +12,7 @@
     "check:unit-test-io": "node scripts/check-unit-test-io.ts",
     "test": "vp test run scripts",
     "test:e2e": "playwright test",
+    "test:viewer": "playwright test --config playwright.viewer.config.ts",
     "test:bare": "pnpm --filter @justus/backend run test:bare",
     "test:e2e-hub": "vitest run --config e2e/hub/vitest.config.ts",
     "test:e2e-p2p": "playwright test --config playwright.hub.config.ts",
