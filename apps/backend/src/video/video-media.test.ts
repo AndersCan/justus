@@ -34,6 +34,7 @@ function fileOf(data: Uint8Array): FakeFile {
       const stream = Readable.from([this.data.subarray(start, last + 1)]) as never;
       return Promise.resolve({ kind: "open", size, metadata: {}, stream, start, end: last });
     },
+    maySend: () => Promise.resolve(true),
     isWhole: () => Promise.resolve(true),
     onWhole() {
       this.whole++;

@@ -202,6 +202,29 @@ export async function hasFile(raw: any, path: string): Promise<boolean> {
   }
 }
 
+/** Bytes of `path` whose blocks are on this device. A file of smaller blocks than ours counts too low, never too high. */
+export async function countBytesHere(raw: any, path: string): Promise<number> {
+  try {
+    const node = await raw.entry(path, { wait: false });
+    const blob: Blob | null = node?.value.blob ?? null;
+    // As in `hasFile`: without block 0 `getBlobs` waits for a peer.
+    if (!blob) return 0;
+    if (!raw.blobs && !(await raw.core.has(0))) return 0;
+    const { core } = await raw.getBlobs();
+    const { blockOffset, blockLength, byteLength } = blob;
+    if (blockLength > 0 && (await core.has(blockOffset, blockOffset + blockLength))) {
+      return byteLength;
+    }
+    // The entry is another phone's word: its length in blocks is not trusted to end this loop.
+    const blocks = Math.min(blockLength, Math.ceil(byteLength / BLOCK_BYTES));
+    let here = 0;
+    for (let i = 0; i < blocks; i++) if (await core.has(blockOffset + i)) here++;
+    return Math.min(byteLength, here * BLOCK_BYTES);
+  } catch {
+    return 0;
+  }
+}
+
 export async function fetchFile(
   raw: any,
   path: string,

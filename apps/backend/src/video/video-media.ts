@@ -32,7 +32,9 @@ export type VideoMedia = {
 };
 
 type Served = { source: VideoSource; viewer?: Promise<ViewerFound> };
-type ViewerFound = { kind: "open"; viewer: VideoViewer } | { kind: "missing" | "timedOut" };
+type ViewerFound =
+  | { kind: "open"; viewer: VideoViewer }
+  | { kind: "missing" | "timedOut" | "refused" };
 
 interface RefuseOptions {
   status: 404 | 416 | 503;
@@ -86,7 +88,7 @@ interface Exchange {
 /**
  * Video routes, answered straight from the album drive in the ranges a player asks for: a video
  * is too large to copy to the cache first, as `lazy-media.ts` does. The first piece is read before
- * the status is sent, so a video no connected phone has gives a 503.
+ * the status is sent, so a video no connected phone has gives a 503, and so does one its source refuses.
  */
 export function createVideoMedia(
   server: Pick<LoopbackServer, "registerRoute">,
@@ -98,10 +100,12 @@ export function createVideoMedia(
   async function openViewer(entry: Served): Promise<ViewerFound> {
     const read = await readSize(entry.source, { timeoutMs: waits.firstPieceMs });
     if (read.kind === "missing" || read.kind === "timedOut") return read;
+    if (!(await entry.source.maySend(read.size))) return { kind: "refused" };
     const viewer = createVideoViewer({
       // Looked up per call: an album change can open the drive again.
       source: {
         readRange: (range) => entry.source.readRange(range),
+        maySend: (size) => entry.source.maySend(size),
         isWhole: () => entry.source.isWhole(),
         onWhole: () => entry.source.onWhole(),
       },

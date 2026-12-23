@@ -344,6 +344,11 @@ function makeEntry(options: { hub: FakeHub; node: FakeNode; replica: Replica }):
       const file = replica.files.get(path);
       return file !== undefined && file.clearedSize === undefined;
     },
+    async bytesHere(path) {
+      assertOpen();
+      const file = replica.files.get(path);
+      return file !== undefined && file.clearedSize === undefined ? file.bytes.byteLength : 0;
+    },
     async readRange(path, opts) {
       assertOpen();
       return readFakeRange(replica.files.get(path), opts);
@@ -526,6 +531,10 @@ function makeCopy(options: {
     async has(path) {
       const file = files.get(path);
       return file !== undefined && file.clearedSize === undefined;
+    },
+    async bytesHere(path) {
+      const file = files.get(path);
+      return file !== undefined && file.clearedSize === undefined ? file.bytes.byteLength : 0;
     },
     readRange: async (path, opts) => readFakeRange(files.get(path), opts),
     writeStream: () => readOnly(),
