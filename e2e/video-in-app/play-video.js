@@ -1,0 +1,179 @@
+/**
+ * Plays an album's video in the app's own page, for a test that owns the web view around it.
+ *
+ * Load it once in the page, then call `videoCheck.step()` until it answers `done <facts>`. It
+ * answers `press <x> <y>` where a person must press play, because some web views start sound only
+ * after a real touch, and anything else while it waits. A fault in the playback keeps it from
+ * `done`; the last answer then names the fault. The clip must be too large to be fetched before the
+ * jump, and its picture must change all the time. Plain JavaScript: Android, iOS and desktop all
+ * load this file as it is.
+ */
+window.videoCheck = (() => {
+  /** How far into the video the jump goes. Not a round part, or a clip made of repeats lands on a picture it already had. */
+  const JUMP_TO = 0.73;
+  /** Of the 32 x 18 points compared, how many must change before it counts as another picture. */
+  const CHANGED_POINTS = 10;
+  let jump;
+  /** The poster was found over the video before play, so not finding it later means that it is gone. */
+  let wasPosterSeen = false;
+
+  const isShown = (element) => element.getClientRects().length > 0;
+  const nameOf = (element) =>
+    (element.getAttribute("aria-label") || element.textContent || "").trim();
+  const button = (name) =>
+    [...document.querySelectorAll("button, wa-button")].find(
+      (element) => isShown(element) && name.test(nameOf(element)),
+    );
+  /** What a person can read: the viewer when it is open, else the page. */
+  function pageText() {
+    const open = document.querySelector("[role=dialog]") ?? document.body;
+    return `${location.pathname} ${open.innerText.slice(0, 600)}`;
+  }
+
+  /** Goes through the first screens to a first album; answers "in album" once there. */
+  function openAlbum() {
+    const next = button(/^(Agree|Skip)$/);
+    if (next) {
+      next.click();
+      return "first screens";
+    }
+    const field = [...document.querySelectorAll("input")].find(isShown);
+    if (location.pathname === "/welcome" && field?.form) {
+      field.value = "Summer";
+      field.dispatchEvent(new Event("input", { bubbles: true }));
+      field.form.requestSubmit();
+      return "typed";
+    }
+    return location.pathname.startsWith("/albums/") ? "in album" : pageText();
+  }
+
+  const bytesOf = (base64) => Uint8Array.from(atob(base64), (char) => char.charCodeAt(0));
+
+  /** Sends a finished video to the app's own backend, as the app does after shrinking. */
+  async function upload({ video, poster, name }) {
+    const [movie, picture] = [bytesOf(video), bytesOf(poster)];
+    const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", movie));
+    const query = new URLSearchParams({
+      quality: "default",
+      name,
+      sha256: [...digest].map((byte) => byte.toString(16).padStart(2, "0")).join(""),
+      size: String(movie.length),
+      takenAt: String(Date.now()),
+      codec: "h264",
+      encoder: "test",
+      poster: String(picture.length),
+    });
+    const answer = await fetch(`/photos/video?${query}`, {
+      method: "POST",
+      body: new Blob([picture, movie]),
+    });
+    return `${answer.status} ${await answer.text()}`;
+  }
+
+  const isBuffered = (video, seconds) =>
+    [...Array(video.buffered.length).keys()].some(
+      (at) => video.buffered.start(at) <= seconds && seconds <= video.buffered.end(at),
+    );
+
+  /** Asks for bytes near the end, as a player does for a jump. */
+  async function askForPart(video) {
+    const part = await fetch(video.currentSrc, { headers: { Range: "bytes=1000-1999" } });
+    jump.part = `${part.status} ${(await part.arrayBuffer()).byteLength}`;
+  }
+
+  /** The page's own small copy of the frame that shows now. */
+  function pictureOf(video) {
+    const canvas = document.createElement("canvas");
+    [canvas.width, canvas.height] = [32, 18];
+    const pen = canvas.getContext("2d");
+    pen.drawImage(video, 0, 0, 32, 18);
+    return pen.getImageData(0, 0, 32, 18).data;
+  }
+
+  /** A decoder that fails can leave the frame one flat colour. */
+  function coloursIn(picture) {
+    return new Set(new Uint32Array(picture.buffer)).size;
+  }
+
+  /** False for two copies of a frozen frame. */
+  function isOtherPicture(one, other) {
+    const changed = new Set();
+    for (const [at, shade] of one.entries()) {
+      if (Math.abs(shade - other[at]) > 16) changed.add(at >> 2);
+    }
+    return changed.size >= CHANGED_POINTS;
+  }
+
+  function isPosterShown() {
+    return Boolean(document.querySelector("[data-video-frame] img"));
+  }
+
+  /** Chrome counts decoded sound; WebKit lists the tracks. */
+  const hasSound = (video) =>
+    (video.webkitAudioDecodedByteCount ?? 0) > 0 || (video.audioTracks?.length ?? 0) > 0;
+
+  /** What is wrong with the playback after the jump. Sound and the clock go on over a frozen or covered picture. */
+  function faultsOf(video, now) {
+    const checks = [
+      [video.videoWidth > 0 && video.videoHeight > 0, "the picture has no size"],
+      [coloursIn(now) > 1, "the picture is one flat colour"],
+      [isOtherPicture(jump.before, now), "the picture is the one from before the jump"],
+      [isOtherPicture(jump.landed, now), "the picture stands still after the jump"],
+      [wasPosterSeen, "the poster was never found"],
+      [!isPosterShown(), "the poster still covers the video"],
+      [!jump.wasBuffered, "the jump went to a part that was already fetched"],
+    ];
+    return checks.filter(([isGood]) => !isGood).map(([, fault]) => fault);
+  }
+
+  function follow(video) {
+    const { currentTime, duration, videoWidth, videoHeight } = video;
+    const now = pictureOf(video);
+    if (!jump) {
+      const isPlaying = currentTime >= 0.3 && !video.paused && coloursIn(now) > 1;
+      if (!isPlaying) return `starting at ${currentTime}, ${coloursIn(now)} colours`;
+      const to = duration * JUMP_TO;
+      jump = { to, before: now, wasBuffered: isBuffered(video, to) };
+      video.currentTime = to;
+      void askForPart(video).catch((error) => (jump.part = String(error)));
+      return "jumped";
+    }
+    const isPast = currentTime > jump.to + 0.2 && !video.seeking;
+    if (!isPast || !jump.part) return `after the jump at ${currentTime} of ${duration}`;
+    jump.landed ??= now;
+    const facts = {
+      width: videoWidth,
+      height: videoHeight,
+      duration,
+      at: currentTime,
+      colours: coloursIn(now),
+      sound: hasSound(video),
+      part: jump.part,
+      wasBuffered: jump.wasBuffered,
+      agent: navigator.userAgent,
+    };
+    const faults = faultsOf(video, now);
+    const verdict = faults.length > 0 ? `not yet: ${faults.join(", ")}` : "done";
+    return `${verdict} ${JSON.stringify(facts)}`;
+  }
+
+  /** One step towards a playing video. */
+  function step() {
+    const video = document.querySelector("video");
+    if (video?.currentSrc) return follow(video);
+    const play = document.querySelector("[data-play-video]");
+    if (play) {
+      wasPosterSeen ||= isPosterShown();
+      const { left, top, width, height } = play.getBoundingClientRect();
+      return `press ${left + width / 2} ${top + height / 2}`;
+    }
+    const tile = document.querySelector('[aria-label^="View video "]');
+    if (!document.querySelector("[role=dialog]") && tile) {
+      tile.click();
+      return "opened";
+    }
+    return pageText();
+  }
+
+  return { openAlbum, upload, step };
+})();

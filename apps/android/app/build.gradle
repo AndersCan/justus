@@ -81,6 +81,8 @@ android {
     androidTest {
       // The sample photos the store-listing screenshots are taken with.
       assets.srcDirs += rootProject.file("../../assets/sample-photos")
+      // The page script that plays an album's video, shared with the other apps' tests.
+      assets.srcDirs += rootProject.file("../../e2e/video-in-app")
     }
   }
 

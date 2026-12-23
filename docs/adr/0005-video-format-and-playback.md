@@ -104,8 +104,14 @@ Releases before it never write a video entry. After it, a phone on 6 and a phone
 list nothing new from each other, photos included, until both are updated. Checked once
 with v0.6.0 beside protocol 7: both phones said which one needs the update, the old one
 listed neither the new video nor the new photo, and after the update both listed
-everything. Not shown: what happens when blocks cross before the versions are compared.
-An old phone that does get a video entry lists it like a photo. Album moves and
+everything. When both phones held their version number back for six seconds, blocks did
+cross first. An old phone that gets a video entry that way, or by going back to v0.6.0 on
+storage that has videos, lists it like a photo, with its poster and no length. Opened, it
+fetches the whole file, shows the poster with a broken picture's name over it, and never
+plays. Its Delete deletes the video for everyone. Moving the album after a removal and
+handing it over, both run on v0.6.0, kept the bytes and the `video` field, and after the
+update the videos were videos again. That was a 0.3 MB file; a large one was not tried,
+and v0.6.0 reads each file into memory to move it. Album moves and
 handover must stream files instead of reading them whole. A phone that cannot shrink a
 video can still play one. Until a second phone has fetched all of a video, only the
 adder's phone can serve it whole. Caption tracks in the source are dropped.
@@ -280,7 +286,7 @@ the time runs out first; at High the size does.
 | -------------------- | ----------------------------------------------------------- | -------------------------- |
 | Chrome on Linux      | In CI, each file checked with ffprobe; no AAC encoder there | In CI, from a real backend |
 | Chrome on macOS      | In CI, on `main` or with the `macos-video` label            | Not tested                 |
-| Android              | In CI on an emulator; no phone                              | Not tested                 |
+| Android              | In CI on an emulator; no phone                              | In CI on an emulator       |
 | iOS                  | In CI on a simulator, with the `ios-video` label; no phone  | Not tested                 |
 | Safari and Firefox   | Not tested                                                  | Not tested                 |
 | macOS and Linux apps | Not tested                                                  | Not tested                 |

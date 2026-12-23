@@ -5,14 +5,19 @@ import android.content.Intent
 import android.net.Uri
 import android.os.SystemClock
 import android.provider.MediaStore
+import android.util.Log
 import android.webkit.WebView
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import androidx.test.uiautomator.UiDevice
 import io.justus.app.MainActivity
 import io.justus.app.R
 import io.justus.app.SharedIn
+import org.json.JSONObject
+import org.json.JSONTokener
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -30,9 +35,9 @@ class SharedVideoTest {
 
     // One launch only: a second launch of the activity in the same process crashes in native code.
     @Test
-    fun aSharedVideoLargerThanAnUploadLandsInTheChosenAlbum() {
+    fun aSharedVideoLargerThanAnUploadLandsInTheChosenAlbumAndPlays() {
         inbox.deleteRecursively()
-        val video = galleryVideo("video/big-4k.mp4")
+        val video = galleryVideo("video/long.mp4")
         val share = Intent(app, MainActivity::class.java)
             .setAction(Intent.ACTION_SEND)
             .setType("video/mp4")
@@ -46,16 +51,57 @@ class SharedVideoTest {
                 assertTrue(waiting.file.length() > PADDING_BYTES)
 
                 waitFor("no album was chosen") { scenario.run(CHOOSE_ALBUM) }
-                waitFor("the video did not land") { scenario.run(FIND_VIDEO) }
+                waitFor("the video did not land", seconds = 240) { scenario.run(FIND_VIDEO) }
                 waitFor("files were left behind") {
                     val left = batches() + staging.listFiles().orEmpty()
                     if (left.isEmpty()) DONE else left.joinToString()
                 }
+                assertPlaysAndJumps(scenario.playVideo())
             }
         } finally {
             app.contentResolver.delete(video, null, null)
             inbox.deleteRecursively()
         }
+    }
+
+    /** Plays the album's video in the app's own page and jumps ahead; answers what the page saw. */
+    private fun ActivityScenario<MainActivity>.playVideo(): JSONObject {
+        run(inst.context.assets.open("play-video.js").bufferedReader().use { it.readText() })
+        var facts = ""
+        waitFor("the video did not play") {
+            val answer = run("videoCheck.step()")
+            if (answer.startsWith("press ")) {
+                val (x, y) = answer.removePrefix("press ").split(" ").map { it.toFloat() }
+                touch(x, y)
+            }
+            facts = answer.removePrefix("$DONE ")
+            if (facts == answer) answer else DONE
+        }
+        Log.i("JUSTUS_ANDROID", "VIDEO PLAYS $facts")
+        return JSONObject(facts)
+    }
+
+    private fun assertPlaysAndJumps(facts: JSONObject) {
+        assertEquals(1280, facts.getInt("width"))
+        assertEquals(720, facts.getInt("height"))
+        assertTrue("$facts", facts.getInt("colours") > 8)
+        assertTrue("$facts", facts.getBoolean("sound"))
+        assertEquals("206 1000", facts.getString("part"))
+        // The jump went to a part that the page had not fetched yet.
+        assertFalse("$facts", facts.getBoolean("wasBuffered"))
+    }
+
+    /** A real touch at a place in the page: the web view starts sound only after one. */
+    private fun ActivityScenario<MainActivity>.touch(x: Float, y: Float) {
+        val corner = IntArray(2)
+        var density = 1f
+        onActivity { activity ->
+            activity.findViewById<WebView>(R.id.webview).getLocationOnScreen(corner)
+            density = activity.resources.displayMetrics.density
+        }
+        UiDevice.getInstance(inst).click(corner[0] + (x * density).toInt(), corner[1] + (y * density).toInt())
+        // Long enough for the page to change, so the same button is not pressed twice.
+        SystemClock.sleep(1_000)
     }
 
     private fun batches(): List<File> = inbox.listFiles { f -> !f.name.startsWith(".") }.orEmpty().toList()
@@ -83,8 +129,8 @@ class SharedVideoTest {
     }
 
     /** Runs [step] until it answers [DONE]; the last other answer is in the failure. */
-    private fun waitFor(message: String, step: () -> String) {
-        val deadline = SystemClock.elapsedRealtime() + 60_000
+    private fun waitFor(message: String, seconds: Int = 60, step: () -> String) {
+        val deadline = SystemClock.elapsedRealtime() + seconds * 1_000L
         var last = step()
         while (last != DONE) {
             if (SystemClock.elapsedRealtime() > deadline) throw AssertionError("$message: $last")
@@ -97,7 +143,9 @@ class SharedVideoTest {
     private fun ActivityScenario<MainActivity>.run(script: String): String {
         val answer = AtomicReference("no answer")
         onActivity { activity ->
-            activity.findViewById<WebView>(R.id.webview).evaluateJavascript(script) { answer.set(it.trim('"')) }
+            activity.findViewById<WebView>(R.id.webview).evaluateJavascript(script) {
+                answer.set(JSONTokener(it).nextValue().toString())
+            }
         }
         SystemClock.sleep(200)
         return answer.get()
