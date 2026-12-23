@@ -1,12 +1,11 @@
 import type { Photo, PhotoMember, SyncMember } from "@justus/core";
-import { type ItemCount, countItems } from "./items-text";
 
 /** What the album page says about photos on their way. Videos are left out: a video comes only when a person plays it, so it is on its way to nobody by itself. A part is unset when it would say nothing. */
 export type PhotoWait = {
   /** Photos whose preview this phone lacks while a phone that has them is connected. */
-  coming?: ItemCount;
+  coming?: number;
   /** Photos this phone has that at least one member's phone said it lacks, and how many phones lack some. */
-  waitsFor?: { count: ItemCount; phones: PhotoMember[] };
+  waitsFor?: { count: number; phones: PhotoMember[] };
 };
 
 /** `photos` are one album's; `members` its status members. */
@@ -15,8 +14,8 @@ export function photoWait(
   members: readonly Pick<SyncMember, "key" | "connected">[],
 ): PhotoWait {
   const connected = new Set(members.filter((m) => m.connected).map((m) => m.key));
-  const coming: Photo[] = [];
-  const waiting: Photo[] = [];
+  let coming = 0;
+  let waiting = 0;
   const phones = new Map<string, PhotoMember>();
   for (const photo of photos) {
     if (photo.video !== undefined) continue;
@@ -25,18 +24,18 @@ export function photoWait(
       continue;
     if (!holders.here && !holders.previewHere) {
       const sources = [...holders.others, ...holders.previews];
-      if (sources.some((s) => connected.has(s.key))) coming.push(photo);
+      if (sources.some((s) => connected.has(s.key))) coming++;
     } else if (holders.waiting.length > 0) {
-      waiting.push(photo);
+      waiting++;
       for (const m of holders.waiting) phones.set(m.key, m);
     }
   }
   return {
-    ...(coming.length > 0 ? { coming: countItems(coming) } : {}),
-    ...(waiting.length > 0
+    ...(coming > 0 ? { coming } : {}),
+    ...(waiting > 0
       ? {
           waitsFor: {
-            count: countItems(waiting),
+            count: waiting,
             phones: [...phones.values()],
           },
         }

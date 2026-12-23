@@ -2821,15 +2821,15 @@
     "screen": ""
   },
   "gallery.photos_wait_for_one": {
-    "text": "{items} not on {name}'s phone yet",
-    "status": "draft",
+    "text": "{count} {count?photo waits:photos wait} for {name}'s phone",
+    "status": "approved",
     "where": "Album › Photos › text",
     "who": "Everyone in an album, under who is connected",
     "screen": ""
   },
   "gallery.photos_wait_for_many": {
-    "text": "{items} not yet on {phones} people's phones",
-    "status": "draft",
+    "text": "{count} {count?photo waits:photos wait} for {phones} phones",
+    "status": "approved",
     "where": "Album › Photos › text",
     "who": "Everyone in an album, under who is connected",
     "screen": ""
@@ -2842,8 +2842,8 @@
     "screen": ""
   },
   "gallery.photos_coming": {
-    "text": "{items} coming",
-    "status": "draft",
+    "text": "{count} {count?photo:photos} coming",
+    "status": "approved",
     "where": "Album › Photos › text",
     "who": "Everyone in an album, under who is connected",
     "screen": ""
