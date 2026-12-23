@@ -6,6 +6,8 @@ import type { IdentityProof, IdentitySignature, OpenResult } from "../ports/driv
 export const PROOF_PROTOCOL = "justus/identity-proof/v1";
 
 const PROOF_CONTEXT = "justus-connection-identity/v1";
+/** How long a peer may keep us waiting for its proof. */
+const PROOF_TIMEOUT_MS = 30_000;
 const KEY_BYTES = 32;
 const SIGNATURE_BYTES = 64;
 
@@ -27,7 +29,12 @@ export interface ProofHandlers {
   onSettled(identity: string | undefined): void;
   /** The peer sent a proof that does not hold. The connection is already closed. */
   onInvalid?(): void;
+  /** The peer neither proved nor refused in time. The connection is already closed. */
+  onSilent?(): void;
+  /** We could not sign. The connection is already closed: the next one tries again. */
   onSignError?(error: Error): void;
+  /** Tests wait less than the default of 30 s. */
+  timeoutMs?: number;
 }
 
 function toHex(bytes: Uint8Array): string {
@@ -72,25 +79,35 @@ function provenIdentity(
 }
 
 /**
- * Proves our identity on an open connection and checks the peer's proof.
- *
- * A peer that does not know this protocol refuses the channel, and one that cannot
- * sign closes it: both settle as undefined. A proof that does not hold closes the connection.
+ * Proves our identity on an open connection and checks the peer's proof. A peer that does not know this protocol refuses the channel: that settles as undefined.
+ * A proof that does not hold, a peer that stays silent and a failed signature of our own
+ * close the connection, and the swarm opens a new one.
  */
 export function provePeer(conn: NoiseConnection, handlers: ProofHandlers): void {
   let settled = false;
-  const settle = (identity: string | undefined) => {
-    if (settled) return;
+  /** True for the first outcome only. */
+  function isFirst(): boolean {
+    if (settled) return false;
     settled = true;
-    handlers.onSettled(identity);
-  };
+    clearTimeout(timer);
+    return true;
+  }
+  function settle(identity: string | undefined): void {
+    if (isFirst()) handlers.onSettled(identity);
+  }
+  function giveUp(report: (() => void) | undefined): void {
+    if (!isFirst()) return;
+    conn.destroy();
+    report?.();
+  }
+  const timer = setTimeout(() => giveUp(handlers.onSilent), handlers.timeoutMs ?? PROOF_TIMEOUT_MS);
   const channel = Protomux.from(conn).createChannel({
     protocol: PROOF_PROTOCOL,
     unique: true,
     onclose: () => settle(undefined),
   });
   // Already open on this connection.
-  if (!channel) return;
+  if (!channel) return clearTimeout(timer);
   const message = channel.addMessage({
     encoding: c.buffer,
     onmessage: (bytes: Uint8Array | null) => {
@@ -100,15 +117,15 @@ export function provePeer(conn: NoiseConnection, handlers: ProofHandlers): void 
         verify: handlers.verify,
       });
       if (identity !== undefined) return settle(identity);
-      settled = true;
-      conn.destroy();
-      handlers.onInvalid?.();
+      giveUp(handlers.onInvalid);
     },
   });
   channel.open();
   void handlers.sign(proofMessage(conn, "us")).then(([error, signed]) => {
     if (!error) return message.send(encodeProof(handlers.ownIdentity, signed));
+    // The peer may have proven itself already, so this closes also after the outcome.
+    clearTimeout(timer);
+    conn.destroy();
     handlers.onSignError?.(error);
-    channel.close();
   });
 }
