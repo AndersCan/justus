@@ -15,6 +15,8 @@ async function albums(metadata: DriveEntry["metadata"] = METADATA) {
   const to = await drives.openOwn("to");
   await from.put(SMALL, Buffer.from("small"));
   await from.put(PHOTO, Buffer.from("video"), { metadata });
+  /** Copies being written. */
+  const notes = new Set<string>();
   const options: CopyOwnPhotoOptions = {
     from,
     to,
@@ -22,8 +24,13 @@ async function albums(metadata: DriveEntry["metadata"] = METADATA) {
     newId: () => "p2",
     nextAddedAt: () => 50,
     hasRoom: () => true,
+    unfinished: {
+      begin: ({ id }) => notes.add(id),
+      end: ({ id }) => notes.delete(id),
+    },
+    log: () => {},
   };
-  return { from, to, options };
+  return { from, to, options, notes };
 }
 
 async function pathsOn(drive: Drive): Promise<string[]> {
@@ -68,7 +75,7 @@ describe("copyOwnPhoto", () => {
   });
 
   it("takes the small copy back when the photo itself cannot be written", async () => {
-    const { to, options } = await albums();
+    const { to, options, notes } = await albums();
     const full: Drive = Object.create(to);
     full.writeStream = (path, file) => {
       if (path.startsWith("/photos/")) throw new Error("no space left");
@@ -79,5 +86,6 @@ describe("copyOwnPhoto", () => {
       reason: "photo: no space left",
     });
     expect(await pathsOn(to)).toEqual([]);
+    expect([...notes]).toEqual([]);
   });
 });

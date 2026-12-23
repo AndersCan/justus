@@ -2,6 +2,7 @@ import { html, nothing } from "lit-html";
 import { when } from "lit-html/directives/when.js";
 import { watch } from "@mantaq/lit";
 import { copyPhotos } from "../machines/copy-photos/copy-photos";
+import { photosToCopy } from "./copy-photos-sheet";
 import type { Photo, SyncStatus } from "@justus/core";
 import {
   gallery,
@@ -380,7 +381,7 @@ function lightboxBody(
                   if (e.detail.item.value === "delete") void deleteFromLightbox(photo);
                   if (e.detail.item.value === "report") reportPhoto(photo);
                   if (e.detail.item.value === "copy" && copyable) {
-                    copyPhotos.start({ fromFolderId: folderId, ids: [photo.id] });
+                    copyPhotos.start(photosToCopy([photo], { folderId }));
                   }
                 }}
               >

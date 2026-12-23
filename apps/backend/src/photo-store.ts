@@ -4855,6 +4855,8 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
             const free = freeBytesIn(fs, deps.storageDir);
             return free === undefined || free >= bytes + SPARE_BYTES;
           },
+          unfinished: unfinishedVideos,
+          log,
         });
         log("photo.copied", { folder: short(toFolderId), photo: short(id), outcome: copy.kind });
         switch (copy.kind) {

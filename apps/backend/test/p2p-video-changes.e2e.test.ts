@@ -221,6 +221,30 @@ it("videos stay whole for who stays after a Remove, and the removed phone gets n
   );
 }, 60_000);
 
+it("a video copied from another album plays from the new one, also on a phone that is only in that one", async () => {
+  const { admin, joiner, folderId } = await albumOfThree();
+  const [albumFailed, own] = await admin.store.createFolder("Ada's own");
+  if (albumFailed) throw albumFailed;
+  const fromFolderId = own.folder.id;
+  const [addFailed, video] = await admin.store.addVideo(
+    videoOn(admin, { name: "First.mov", folderId: fromFolderId }),
+  );
+  if (addFailed) throw addFailed;
+
+  const copied = await admin.store.copyTo(video.id, { fromFolderId, toFolderId: folderId });
+  expect(copied).toEqual([null, { copied: true }]);
+  // Gone from the first album: what plays now can only be the copy.
+  await admin.store.remove(video.id, fromFolderId);
+
+  await untilLists(joiner, ["First.mov", "a.jpg"]);
+  expect(await playable(joiner)).toMatchObject([{ name: "First.mov", isWhole: true }]);
+  await untilLists(admin, ["First.mov", "a.jpg"]);
+  expect(await playable(admin)).toMatchObject([{ name: "First.mov", isWhole: true }]);
+  const [seen] = (await joiner.store.list({ all: true })).filter((photo) => photo.video);
+  const poster = await servers.get(joiner.name)?.get(new URL(seen?.thumbUrl ?? "").pathname);
+  expect(poster?.body.subarray(0, 4)).toEqual(Buffer.from("ffd8ffe0", "hex"));
+}, 60_000);
+
 it.each([
   { first: "the third phone", last: "the Admin" },
   { first: "the Admin", last: "the third phone" },

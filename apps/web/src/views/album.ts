@@ -8,7 +8,8 @@ import { ref } from "lit-html/directives/ref.js";
 import { keyed } from "lit-html/directives/keyed.js";
 import { watch } from "@mantaq/lit";
 import { copyPhotos } from "../machines/copy-photos/copy-photos";
-import { ownPhotoIds } from "./copy-photos-sheet";
+import type { PhotosToCopy } from "../machines/copy-photos/copy-photos-machine";
+import { ownPhotosToCopy } from "./copy-photos-sheet";
 import { blocksActor } from "../machines/blocks-machine";
 import { onOutput } from "@mantaq/sugar";
 import { friends, friendsActor } from "../machines/friends-machine";
@@ -201,15 +202,15 @@ const refocusMenu = ref((el) => {
   if (el instanceof HTMLElement) queueMicrotask(() => tryRefocus(el));
 });
 
-function ownPhotosIn(folderId: string) {
+function ownPhotosIn(folderId: string): PhotosToCopy {
   const { photos } = galleryViewModel(galleryActor.snapshot(), null);
-  return ownPhotoIds(photos, { folderId });
+  return ownPhotosToCopy(photos, { folderId });
 }
 
 async function chooseAlbumAction(value: string, status: Status, people: readonly Person[]) {
   const { id, name, role } = status.folder;
   if (value === "copyPhotos") {
-    copyPhotos.start({ fromFolderId: id, ids: ownPhotosIn(id) });
+    copyPhotos.start(ownPhotosIn(id));
     return;
   }
   if (value === "archive") {
@@ -281,16 +282,18 @@ interface AlbumMenuOptions {
   blocked: Record<string, string>;
   busy: boolean;
   archived: boolean;
-  /** Whether this phone added photos to the album: only those can be copied. */
-  hasOwnPhotos: boolean;
+  /** The photos and videos this phone added to the album: only those can be copied. */
+  own: PhotosToCopy;
 }
 
 function albumMenu(status: Status, options: AlbumMenuOptions) {
-  const { people, blocked, busy, archived, hasOwnPhotos } = options;
-  const canCopy = hasOwnPhotos && !archived && !status.folder.pending;
+  const { people, blocked, busy, archived, own } = options;
+  const canCopy = own.ids.length > 0 && !archived && !status.folder.pending;
   const copyItem = {
     value: "copyPhotos",
-    label: copy("copy_photos.your_photos"),
+    label: own.videoIds?.length
+      ? copy("copy_photos.what_you_added")
+      : copy("copy_photos.your_photos"),
     hint: undefined,
     danger: false,
   };
@@ -1229,8 +1232,7 @@ function albumBody(
               blocked: bs.context.blocked,
               busy: !menuReady(foldersViewModel(fs)),
               archived: foldersViewModel(fs).archived.some((f) => f.id === id),
-              hasOwnPhotos:
-                ownPhotoIds(galleryViewModel(g, null).photos, { folderId: id }).length > 0,
+              own: ownPhotosToCopy(galleryViewModel(g, null).photos, { folderId: id }),
             }),
           ),
         ),

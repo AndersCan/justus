@@ -9,7 +9,7 @@ vi.mock("./toast", () => ({ toast: hoisted.toast }));
 
 import { folders } from "../machines/folders-machine";
 import { copyPhotos } from "../machines/copy-photos/copy-photos";
-import { copyPhotosSheet, ownPhotoIds, sayWhatWasCopied } from "./copy-photos-sheet";
+import { copyPhotosSheet, ownPhotosToCopy, sayWhatWasCopied } from "./copy-photos-sheet";
 
 afterEach(() => {
   document.body.innerHTML = "";
@@ -18,12 +18,16 @@ afterEach(() => {
 
 test("only the photos this phone added to the album can be copied, oldest first", () => {
   const photos = [
-    { id: "newest", mine: true, folderId: "hytta", addedAt: 30 },
+    { id: "newest", mine: true, folderId: "hytta", addedAt: 30, video: {} },
     { id: "nils", mine: false, folderId: "hytta", addedAt: 20 },
     { id: "elsewhere", mine: true, folderId: "family", addedAt: 15 },
     { id: "oldest", mine: true, folderId: "hytta", addedAt: 10 },
   ] as Photo[];
-  expect(ownPhotoIds(photos, { folderId: "hytta" })).toEqual(["oldest", "newest"]);
+  expect(ownPhotosToCopy(photos, { folderId: "hytta" })).toEqual({
+    fromFolderId: "hytta",
+    ids: ["oldest", "newest"],
+    videoIds: ["newest"],
+  });
 });
 
 function album(id: string, name: string) {
@@ -60,6 +64,17 @@ test("the sheet lists the other albums, and a tap copies each photo there", asyn
   expect(host.querySelector("dialog")).toBeNull();
 });
 
+test("the heading names the videos among what is copied", async () => {
+  const host = document.createElement("div");
+  document.body.append(host);
+  render(copyPhotosSheet(), host);
+  copyPhotos.start({ fromFolderId: "hytta", ids: ["lake", "fire"], videoIds: ["fire"] });
+  await vi.waitFor(() =>
+    expect(host.querySelector("h3")?.textContent).toBe("Copy 1 photo and 1 video to"),
+  );
+  copyPhotos.cancel();
+});
+
 test("Stop closes the sheet at once, and the photo on its way is told when it lands", async () => {
   let land = () => {};
   hoisted.copyTo.mockReturnValue(
@@ -84,9 +99,12 @@ test("Stop closes the sheet at once, and the photo on its way is told when it la
   expect(hoisted.copyTo).toHaveBeenCalledTimes(1);
 });
 
+const none = { copied: 0, copiedVideos: 0, alreadyThere: 0, videosThere: 0, failures: [] };
+
 test.each([
   [
     {
+      ...none,
       copied: 1,
       alreadyThere: 1,
       failures: ["The photo has no small copy", "disk full: no room for the copy"],
@@ -97,11 +115,11 @@ test.each([
       "This phone is out of space.",
     ],
   ],
-  [{ copied: 0, alreadyThere: 2, failures: [] }, ["Your photos are already in Family."]],
-  [
-    { copied: 0, alreadyThere: 0, failures: ["disk full: a", "disk full: b"] },
-    ["This phone is out of space."],
-  ],
+  [{ ...none, alreadyThere: 2 }, ["Your photos are already in Family."]],
+  [{ ...none, failures: ["disk full: a", "disk full: b"] }, ["This phone is out of space."]],
+  [{ ...none, copied: 1, copiedVideos: 1 }, ["Copied 1 video to Family."]],
+  [{ ...none, copied: 3, copiedVideos: 1 }, ["Copied 2 photos and 1 video to Family."]],
+  [{ ...none, alreadyThere: 1, videosThere: 1 }, ["Already in Family."]],
 ])("says what happened: %j", (tally, said) => {
   sayWhatWasCopied({ name: "Family", ...tally });
   expect(hoisted.toast.mock.calls.flat()).toEqual(said);

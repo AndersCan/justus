@@ -6361,5 +6361,33 @@
     "where": "Album › •••",
     "who": "Everyone, about photos they added",
     "screen": ""
+  },
+  "copy_photos.already_there_videos": {
+    "text": "Already in {album}.",
+    "status": "draft",
+    "where": "Album or photo › ••• › Copy to another album",
+    "who": "Everyone, about photos and videos they added",
+    "screen": ""
+  },
+  "copy_photos.copied_with_videos": {
+    "text": "Copied {items} to {album}.",
+    "status": "draft",
+    "where": "Album or photo › ••• › Copy to another album",
+    "who": "Everyone, about photos and videos they added",
+    "screen": ""
+  },
+  "copy_photos.title_with_videos": {
+    "text": "Copy {items} to",
+    "status": "draft",
+    "where": "Album or photo › ••• › Copy to another album",
+    "who": "Everyone, about photos and videos they added",
+    "screen": ""
+  },
+  "copy_photos.what_you_added": {
+    "text": "Copy what you added to another album",
+    "status": "draft",
+    "where": "Album › •••, when a video is among it",
+    "who": "Everyone, about photos and videos they added",
+    "screen": ""
   }
 }

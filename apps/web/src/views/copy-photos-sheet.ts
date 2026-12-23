@@ -6,6 +6,7 @@ import type { Photo } from "@justus/core";
 import { copy, t } from "../copy/copy";
 import { foldersActor, foldersViewModel } from "../machines/folders-machine";
 import { friendlyError } from "../utils/friendly-error";
+import { itemsText, type ItemCount } from "../utils/items-text";
 import { modalDialog } from "./modal-dialog";
 import { albumsOf, shareSheetPanel, type ShareSheetView } from "./share-to-album";
 import { startAlbum } from "./start-album";
@@ -15,6 +16,7 @@ import {
   lastCopyStillRuns,
   photosCopied,
   type CopyTally,
+  type PhotosToCopy,
 } from "../machines/copy-photos/copy-photos-machine";
 
 const copyingModal = modalDialog();
@@ -23,18 +25,51 @@ interface AlbumOptions {
   folderId: string;
 }
 
-/** The photos of one album this phone added, oldest first, so copies keep the album's order. Only these can be copied. */
-export function ownPhotoIds(photos: readonly Photo[], options: AlbumOptions): string[] {
+/** The photos and videos of one album this phone added, oldest first, so copies keep the album's order. Only these can be copied. */
+export function ownPhotosToCopy(photos: readonly Photo[], options: AlbumOptions): PhotosToCopy {
   const { folderId } = options;
   const own = photos.filter((photo) => photo.mine && photo.folderId === folderId);
   own.sort((a, b) => a.addedAt - b.addedAt);
-  return own.map(({ id }) => id);
+  return photosToCopy(own, { folderId });
+}
+
+/** What the copying needs to know of `photos`, which are all in one album. */
+export function photosToCopy(photos: readonly Photo[], options: AlbumOptions): PhotosToCopy {
+  const videos = photos.filter((photo) => photo.video !== undefined);
+  return {
+    fromFolderId: options.folderId,
+    ids: photos.map(({ id }) => id),
+    videoIds: videos.map(({ id }) => id),
+  };
+}
+
+function sheetTitle(count: ItemCount): string {
+  const { photos, videos } = count;
+  return videos === 0
+    ? copy("copy_photos.title", { count: photos })
+    : copy("copy_photos.title_with_videos", { items: itemsText(count) });
+}
+
+function copiedText(count: ItemCount, options: { album: string }): string {
+  const { album } = options;
+  const { photos, videos } = count;
+  return videos === 0
+    ? copy("copy_photos.copied", { count: photos, album })
+    : copy("copy_photos.copied_with_videos", { items: itemsText(count), album });
 }
 
 export function sayWhatWasCopied(ended: CopyTally & { name: string }) {
-  const { name: album, copied, alreadyThere, failures } = ended;
-  if (copied > 0) toast(copy("copy_photos.copied", { count: copied, album }));
-  if (copied === 0 && alreadyThere > 0) toast(copy("copy_photos.already_there", { album }));
+  const { name: album, copied, copiedVideos, alreadyThere, videosThere, failures } = ended;
+  if (copied > 0) {
+    toast(copiedText({ photos: copied - copiedVideos, videos: copiedVideos }, { album }));
+  }
+  if (copied === 0 && alreadyThere > 0) {
+    toast(
+      videosThere > 0
+        ? copy("copy_photos.already_there_videos", { album })
+        : copy("copy_photos.already_there", { album }),
+    );
+  }
   const others = failures.filter((message) => !/small copy/.test(message));
   const unprepared = failures.length - others.length;
   if (unprepared > 0) toast(copy("copy_photos.add_it_again", { count: unprepared }));
@@ -58,7 +93,7 @@ async function copyToNewAlbum() {
 }
 
 interface ChooseAlbumOptions {
-  count: number;
+  count: ItemCount;
   fromFolderId: string;
 }
 
@@ -67,7 +102,7 @@ function chooseAlbum(options: ChooseAlbumOptions) {
   return watch(foldersActor, (snapshot) => {
     const all = albumsOf(snapshot);
     const albums = Array.isArray(all) ? all.filter((album) => album.id !== fromFolderId) : all;
-    const view: ShareSheetView = { count, albums, title: copy("copy_photos.title", { count }) };
+    const view: ShareSheetView = { count: count.photos, albums, title: sheetTitle(count) };
     return shareSheetPanel(view, {
       add(folderId) {
         const album = Array.isArray(albums) ? albums.find((a) => a.id === folderId) : undefined;
@@ -112,9 +147,13 @@ function copying(options: CopyingOptions): TemplateResult {
 /** The sheet for copying your own photos to another album, rendered once in main.ts. */
 export function copyPhotosSheet() {
   return watch(copyPhotosActor, (snapshot) => {
-    const { ids, fromFolderId, copied, alreadyThere, failures, isStopping } = snapshot.context;
+    const { ids, videoIds, fromFolderId, copied, alreadyThere, failures, isStopping } =
+      snapshot.context;
     const count = ids.length;
-    if (snapshot.path[0] === "choosingAlbumToCopyTo") return chooseAlbum({ count, fromFolderId });
+    if (snapshot.path[0] === "choosingAlbumToCopyTo") {
+      const videos = videoIds.length;
+      return chooseAlbum({ count: { photos: count - videos, videos }, fromFolderId });
+    }
     // Stopped: the photo on its way may take minutes, so the sheet goes now and the toast follows.
     if (snapshot.path[0] !== "copyingPhotos" || isStopping) return undefined;
     const current = Math.min(copied + alreadyThere + failures.length + 1, count);

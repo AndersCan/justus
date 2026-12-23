@@ -5,8 +5,10 @@
  */
 import { RENDITION_EXT } from "@justus/core";
 import { copyFile } from "../drive-copy.ts";
-import { errText } from "../p2p-log";
+import { errText, type P2pLog } from "../p2p-log";
 import type { CopyResult, Drive, DriveEntry } from "../ports/drive-store.ts";
+import type { UnfinishedAdds } from "../video/unfinished-adds.ts";
+import { eraseVideo, VIDEO_EXT } from "../video/video-paths.ts";
 import { DRIVE_PATH_PHOTOS, DRIVE_PATH_THUMBS } from "./gallery.ts";
 
 /** The longest wait for a next part of a file. Both drives are on this phone. */
@@ -22,6 +24,9 @@ export interface CopyOwnPhotoOptions {
   nextAddedAt: () => number;
   /** Whether the disk has room for a file this big. */
   hasRoom: (bytes: number) => boolean;
+  /** Videos being written. One the app is killed in is erased at the next start. */
+  unfinished: Pick<UnfinishedAdds, "begin" | "end">;
+  log: P2pLog;
 }
 
 export type OwnPhotoCopy =
@@ -45,6 +50,32 @@ export async function copyOwnPhoto(options: CopyOwnPhotoOptions): Promise<OwnPho
 
   const copyId = options.newId();
   const ext = source.path.slice(`${DRIVE_PATH_PHOTOS}/${id}`.length);
+  const files: PhotoFiles = { source, copyId, ext };
+  return ext === VIDEO_EXT ? writeVideo(files, options) : writeCopy(files, options);
+}
+
+interface PhotoFiles {
+  source: DriveEntry;
+  copyId: string;
+  ext: string;
+}
+
+/** A video takes long to write, so the app can be killed in it: what is there then is erased at the next start. */
+async function writeVideo(files: PhotoFiles, options: CopyOwnPhotoOptions): Promise<OwnPhotoCopy> {
+  const { to, unfinished, log } = options;
+  const add = { driveKey: to.key, id: files.copyId };
+  unfinished.begin(add);
+  const copy = await writeCopy(files, options);
+  const isClean = copy.kind === "copied" || (await eraseVideo(to, { id: add.id, log }));
+  if (isClean) {
+    unfinished.end(add);
+  }
+  return copy;
+}
+
+async function writeCopy(files: PhotoFiles, options: CopyOwnPhotoOptions): Promise<OwnPhotoCopy> {
+  const { from, to, id } = options;
+  const { source, copyId, ext } = files;
   const metadata = { ...source.metadata, addedAt: options.nextAddedAt() };
   const smallCopy = smallCopyPath(copyId);
   const drives = { from, to, timeoutMs: COPY_WAIT_MS };

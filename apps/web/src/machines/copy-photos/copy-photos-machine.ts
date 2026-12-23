@@ -6,7 +6,12 @@ import { Actor, event, machine, state } from "@mantaq/core";
  */
 
 /** The album the photos are in, and which of them to copy, the first to add first. */
-export type PhotosToCopy = { fromFolderId: string; ids: string[] };
+export type PhotosToCopy = {
+  fromFolderId: string;
+  ids: string[];
+  /** Which of `ids` are videos, so the app names what it copied; none when unset. */
+  videoIds?: string[];
+};
 
 /** The album the photos go to. */
 export type CopyTarget = { folderId: string; name: string };
@@ -18,16 +23,18 @@ export type CopyPhotosPort = {
 
 const examplePort: CopyPhotosPort = { copyPhoto: () => Promise.resolve({ copied: true }) };
 
-/** How each photo ended up. */
+/** How each photo ended up. A video counts as one, and `copiedVideos` and `videosThere` say how many were videos. */
 export type CopyTally = {
   copied: number;
+  copiedVideos: number;
   alreadyThere: number;
+  videosThere: number;
   /** Why each photo that could not be copied was left out. */
   failures: string[];
 };
 
 /** `isStopping`: no photo after the one on its way is copied. */
-type CopyPhotosContext = PhotosToCopy & CopyTally & { isStopping: boolean };
+type CopyPhotosContext = Required<PhotosToCopy> & CopyTally & { isStopping: boolean };
 
 /** No photos are being copied. */
 const notCopying = state("notCopying")();
@@ -43,7 +50,7 @@ export const copyTo = event("COPY_TO")<CopyTarget>();
 /** The person closes the sheet; while photos are copied, this stops after the current one. */
 export const cancel = event("CANCEL")();
 /** One photo is in the other album, now or from before. */
-const photoCopied = event("PHOTO_COPIED")<{ copied: boolean }>();
+const photoCopied = event("PHOTO_COPIED")<{ copied: boolean; isVideo: boolean }>();
 /** One photo could not be copied; the rest still are. */
 const photoFailed = event("PHOTO_FAILED")<{ message: string }>();
 /** Every photo had its turn, or the copying was stopped. */
@@ -58,15 +65,18 @@ export const lastCopyStillRuns = event("LAST_COPY_STILL_RUNS")<{ name: string }>
 const nothing: CopyPhotosContext = {
   fromFolderId: "",
   ids: [],
+  videoIds: [],
   copied: 0,
+  copiedVideos: 0,
   alreadyThere: 0,
+  videosThere: 0,
   failures: [],
   isStopping: false,
 };
 
 function tallyOf(tally: CopyTally): CopyTally {
-  const { copied, alreadyThere, failures } = tally;
-  return { copied, alreadyThere, failures };
+  const { copied, copiedVideos, alreadyThere, videosThere, failures } = tally;
+  return { copied, copiedVideos, alreadyThere, videosThere, failures };
 }
 
 /** The port is injected so tests and the flow page can drive the machine. */
@@ -105,15 +115,19 @@ export const copyPhotosMachine = machine("copyPhotos", {
             name: "copyingPhotos",
             sends: [photoCopied, photoFailed, allTried],
             fn: async ({ signal, emit, context, state: current }) => {
-              const { fromFolderId, ids } = context.get();
+              const { fromFolderId, ids, videoIds } = context.get();
               for (const id of ids) {
                 if (signal.aborted || context.get().isStopping) break;
+                const isVideo = videoIds.includes(id);
                 const ended = await port
                   .copyPhoto({ id, from: fromFolderId, to: current.payload.folderId })
-                  .then(photoCopied.create, (error: unknown) => {
-                    const message = error instanceof Error ? error.message : String(error);
-                    return photoFailed.create({ message });
-                  });
+                  .then(
+                    ({ copied }) => photoCopied.create({ copied, isVideo }),
+                    (error: unknown) => {
+                      const message = error instanceof Error ? error.message : String(error);
+                      return photoFailed.create({ message });
+                    },
+                  );
                 if (!signal.aborted) emit(ended);
               }
               if (!signal.aborted) emit(allTried.create());
@@ -123,10 +137,15 @@ export const copyPhotosMachine = machine("copyPhotos", {
           .on(photoCopied, {
             handler: (e, { context }) => {
               const now = context.get();
+              const videos = e.payload.isVideo ? 1 : 0;
               context.set(
                 e.payload.copied
-                  ? { ...now, copied: now.copied + 1 }
-                  : { ...now, alreadyThere: now.alreadyThere + 1 },
+                  ? { ...now, copied: now.copied + 1, copiedVideos: now.copiedVideos + videos }
+                  : {
+                      ...now,
+                      alreadyThere: now.alreadyThere + 1,
+                      videosThere: now.videosThere + videos,
+                    },
               );
               return {};
             },
