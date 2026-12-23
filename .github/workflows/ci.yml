@@ -486,24 +486,13 @@ jobs:
       # As on a fresh Ubuntu: the web view is there, its H.264 and AAC decoders are not.
       - name: Without the codecs, the viewer names what to install
         run: |
-          dpkg-query -W -f '${Status} ${Package} ${Version}\n' 'gstreamer1.0*' 'libwebkit2gtk*' | grep '^install ok'
           if dpkg-query -W -f '${Status}' gstreamer1.0-libav 2>/dev/null | grep -q '^install ok'; then exit 1; fi
           xvfb-run -a -s "-screen 0 1280x1024x24" node apps/desktop/scripts/play-video.ts no-codecs
-          xvfb-run -a -s "-screen 0 1280x1024x24" node apps/desktop/scripts/play-video.ts add
-      - name: With the codecs, a video plays and jumps
-        if: ${{ !cancelled() }}
+      - name: With the codecs, a video plays and jumps; a picked video is refused
         run: |
           sudo apt-get install -y --no-install-recommends gstreamer1.0-libav
           xvfb-run -a -s "-screen 0 1280x1024x24" node apps/desktop/scripts/play-video.ts plays
-          xvfb-run -a -s "-screen 0 1280x1024x24" node apps/desktop/scripts/play-video.ts add
-      - name: TEMPORARY tries
-        if: ${{ !cancelled() }}
-        run: |
-          try() { xvfb-run -a -s "-screen 0 1280x1024x24" node apps/desktop/scripts/play-video.ts add || true; cp test-results/desktop-video/add.png test-results/desktop-video/$1.png; }
-          sudo apt-get install -y --no-install-recommends gstreamer1.0-plugins-ugly; echo "### ugly"; try ugly
-          sudo apt-get install -y --no-install-recommends gstreamer1.0-plugins-bad; echo "### bad"; try bad
-          node -e 'import("./e2e/video-in-app/long-clip.ts").then((m)=>{m.writeFullHdClip("tmp-try");m.writeLongClip("tmp-try")})'
-          docker run --rm --privileged -v "$PWD:/repo" fedora:45 bash /repo/tmp-try/fedora.sh || true
+          xvfb-run -a -s "-screen 0 1280x1024x24" node apps/desktop/scripts/play-video.ts refuses-to-add
       - uses: actions/upload-artifact@v4
         if: ${{ always() }}
         with:

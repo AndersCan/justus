@@ -34,10 +34,20 @@ interface UploadOptions {
 /** Puts a finished video into the open album, from the page itself. */
 async function upload(page: Page, options: UploadOptions): Promise<string> {
   await page.route("**/long-clip.mp4", (route) => route.fulfill({ path: options.clip }));
-  return page.evaluate(async (poster) => {
-    const video = await (await fetch("/long-clip.mp4")).arrayBuffer();
-    return window.videoCheck.upload({ video, poster, name: "waves.mp4" });
-  }, readFileSync(POSTER).toString("base64"));
+  const poster = readFileSync(POSTER).toString("base64");
+  return page.evaluate(
+    async ({ poster, name }) => {
+      const video = await (await fetch("/long-clip.mp4")).arrayBuffer();
+      return window.videoCheck.upload({ video, poster, name });
+    },
+    { poster, name: options.name },
+  );
+}
+
+/** Both browsers use one album, so each brings files and names of its own. */
+function ownVideo() {
+  const { project, outputDir } = test.info();
+  return { browser: project.name, folder: outputDir, seed: project.name === "firefox" ? 1 : 2 };
 }
 
 /** Goes on until the video has played after a jump, and presses play where a person would. */
@@ -69,26 +79,28 @@ test("a video from the backend plays, and goes on after a jump over bytes not fe
     FORMAT,
   );
   expect(canPlay).toBe("probably");
-  const clip = writeLongClip(test.info().outputDir);
-  // Both browsers use one album.
-  const name = `${test.info().project.name}.mp4`;
-  expect(await upload(page, { clip, name })).toMatch(/^200 /);
+  const { browser, ...options } = ownVideo();
+  const name = `${browser}-long.mp4`;
+  expect(await upload(page, { clip: writeLongClip(options), name })).toMatch(/^200 /);
   await tileOf(page, { name }).click();
   const facts = await play(page);
-  console.log(JSON.stringify(facts));
+  console.log(browser, JSON.stringify(facts));
   expect(facts).toMatchObject({ width: 1280, height: 720, sound: true, part: "206 1000" });
   expect(facts.colours).toBeGreaterThan(8);
   expect(facts.wasBuffered).toBe(false);
 });
 
-test("a picked video is shrunk and plays, or the app says why it cannot", async ({ page }) => {
-  await page.locator("input[type=file]").setInputFiles(writeFullHdClip(test.info().outputDir));
-  const added = tileOf(page, { name: "full-hd.mp4" });
-  const refused = rowOf(page, { name: "full-hd.mp4" }).getByText(
-    copyText("video_add.cannot_encode"),
-  );
-  await expect(added.or(refused)).toBeVisible(SLOW);
-  console.log(await rowOf(page, { name: "full-hd.mp4" }).allInnerTexts());
+test("a picked video is shrunk by the browser itself, and plays", async ({ page }) => {
+  const { browser, ...options } = ownVideo();
+  const name = `${browser}-picked.mp4`;
+  const file = { name, mimeType: "video/mp4", buffer: readFileSync(writeFullHdClip(options)) };
+  await page.locator("input[type=file]").setInputFiles(file);
+  await expect(rowOf(page, { name })).toContainText(copyText("video_add.added"), SLOW);
+  await tileOf(page, { name }).click();
+  const facts = await play(page);
+  console.log(browser, JSON.stringify(facts));
+  expect(facts).toMatchObject({ width: 1280, height: 720, part: "206 1000" });
+  expect(facts.colours).toBeGreaterThan(8);
 });
 
 declare global {

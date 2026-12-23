@@ -3,17 +3,20 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { tool } from "../video-encoder/clips.ts";
 
-const TEN_SECONDS = [
-  "-f",
-  "lavfi",
-  "-i",
-  // Noise, because a plain test picture shrinks to a file that a player fetches whole at once.
-  "testsrc2=size=1280x720:rate=30:duration=10,noise=alls=24:allf=t",
-  "-f",
-  "lavfi",
-  "-i",
-  "sine=frequency=440:duration=10",
-];
+interface ClipOptions {
+  folder: string;
+  /** Another number gives another file: an album holds each file once. */
+  seed: number;
+}
+
+/** A moving picture under noise, since a plain one shrinks to a file that a player fetches whole at once. */
+function picture(options: { size: string; seconds: number; seed: number }): string[] {
+  const { size, seconds, seed } = options;
+  const source = `testsrc2=size=${size}:rate=30:duration=${seconds}`;
+  return ["-f", "lavfi", "-i", `${source},noise=alls=24:allf=t:all_seed=${seed}`];
+}
+
+const TONE = "-f lavfi -i sine=frequency=440:duration=10".split(" ");
 const SHARED_FORMAT = [
   ..."-c:v libx264 -preset veryfast -profile:v high -pix_fmt yuv420p -g 60".split(" "),
   ..."-b:v 2300k -maxrate 2300k -bufsize 2300k -c:a aac -b:a 96k -ac 2".split(" "),
@@ -24,24 +27,26 @@ const CLEAN = [
   ..."-fflags +bitexact -movflags +faststart".split(" "),
 ];
 
-/** Four minutes at the default quality, about 70 MB: too much for a player to fetch before a jump. */
-export function writeLongClip(folder: string): string {
+/** Four minutes at the default quality, about 70 MB. */
+export function writeLongClip(options: ClipOptions): string {
+  const { folder, seed } = options;
   mkdirSync(folder, { recursive: true });
   const part = path.join(folder, "ten-seconds.mp4");
   const clip = path.join(folder, "long-clip.mp4");
-  runFfmpeg([...TEN_SECONDS, ...SHARED_FORMAT, part]);
+  const seen = picture({ size: "1280x720", seconds: 10, seed });
+  runFfmpeg([...seen, ...TONE, ...SHARED_FORMAT, part]);
   runFfmpeg(["-stream_loop", "23", "-i", part, ...CLEAN, clip]);
   blankTags(clip);
   return clip;
 }
 
-/** A clip of three seconds that is larger than the default quality allows, so it must be encoded again. */
-export function writeFullHdClip(folder: string): string {
+/** Three seconds at a larger size than the default quality has, so it must be encoded again. */
+export function writeFullHdClip(options: ClipOptions): string {
+  const { folder, seed } = options;
   mkdirSync(folder, { recursive: true });
   const clip = path.join(folder, "full-hd.mp4");
-  const picture = "testsrc2=size=1920x1080:rate=30:duration=3,noise=alls=40:allf=t";
   const video = "-c:v libx264 -preset veryfast -pix_fmt yuv420p -g 60 -b:v 12M".split(" ");
-  runFfmpeg(["-f", "lavfi", "-i", picture, ...video, clip]);
+  runFfmpeg([...picture({ size: "1920x1080", seconds: 3, seed }), ...video, clip]);
   return clip;
 }
 

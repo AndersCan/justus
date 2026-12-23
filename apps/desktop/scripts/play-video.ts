@@ -1,9 +1,9 @@
 #!/usr/bin/env node
 /**
  * Plays a video in the built Linux app's own web view (`node scripts/build.ts` first). Only the web
- * assets are a copy, with a script and clips added. Needs ffmpeg and xdotool.
+ * assets are a copy, with a script and clips added. Needs ffmpeg, xdotool, and sudo for `tc`.
  *
- * Usage: node apps/desktop/scripts/play-video.ts <plays|no-codecs|add>
+ * Usage: node apps/desktop/scripts/play-video.ts <plays|no-codecs|refuses-to-add>
  */
 import { execFileSync, spawn } from "node:child_process";
 import {
@@ -21,7 +21,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { copyText } from "../../../e2e/copy.ts";
 import { tool } from "../../../e2e/video-encoder/clips.ts";
-import { writeFullHdClip, writeLongClip } from "../../../e2e/video-in-app/long-clip.ts";
+import { writeLongClip } from "../../../e2e/video-in-app/long-clip.ts";
 
 const root = path.resolve(import.meta.dirname, "../../..");
 const fixtures = path.join(root, "e2e/fixtures/video");
@@ -47,12 +47,11 @@ const cases: Record<string, Case> = {
     isPassed: (said) => said.includes(copyText("lightbox.video_linux")),
     isFailed: (said) => said.startsWith("done "),
   },
-  // The app shrinks a picked video itself and plays it, or says why it cannot.
-  add: {
+  // The web view has no file storage to shrink a video in, so the app offers photos only.
+  "refuses-to-add": {
     add: "pick",
-    isPassed: (said) =>
-      said.startsWith("done ") || said.includes(copyText("video_add.cannot_encode")),
-    isFailed: (said) => said.startsWith("row ") && said.includes("Not added"),
+    isPassed: (said) => said === "refused, offered image/*",
+    isFailed: (said) => said === "taken",
   },
 };
 
@@ -88,18 +87,27 @@ function copyResources(folder: string, options: CopyOptions): string {
     symlinkSync(path.join(from, name), path.join(copy, name));
   }
   cpSync(path.join(from, "WebAssets"), web, { recursive: true });
-  const write = options.add === "upload" ? writeLongClip : writeFullHdClip;
-  write(web);
+  writeLongClip({ folder: web, seed: 1 });
   copyFileSync(path.join(fixtures, "poster.jpg"), path.join(web, "poster.jpg"));
   const parts = ["play-video.js", "desktop-page.js"].map((name) =>
     readFileSync(path.join(scripts, name), "utf8"),
   );
-  const settings = `window.videoCheckOptions = ${JSON.stringify(options)};`;
+  const settings = `window.videoCheckOptions = ${JSON.stringify({ ...options, refusal: copyText("video_add.not_on_this_computer") })};`;
   writeFileSync(path.join(web, "video-check.js"), [settings, ...parts].join("\n"));
   const index = path.join(web, "index.html");
   const html = readFileSync(index, "utf8");
   writeFileSync(index, html.replace("</body>", '<script src="/video-check.js"></script></body>'));
   return copy;
+}
+
+/** Slows this computer's own network, since the web view otherwise has the whole video before the jump. */
+function slowNetwork(): void {
+  const limit = "tc qdisc replace dev lo root tbf rate 20mbit burst 128kb latency 100ms".split(" ");
+  execFileSync("sudo", limit, { stdio: "inherit" });
+}
+
+function restoreNetwork(): void {
+  execFileSync("sudo", ["tc", "qdisc", "del", "dev", "lo", "root"], { stdio: "inherit" });
 }
 
 /** A real press at a place in the app's window: the web view starts sound only after one. */
@@ -135,8 +143,13 @@ async function listen(hear: (said: string) => void): Promise<number> {
 async function run(name: string, wanted: Case): Promise<void> {
   const folder = mkdtempSync(path.join(tmpdir(), "justus-play-video-"));
   const ended = Promise.withResolvers<string>();
+  let isSlow = false;
   const port = await listen((said) => {
     console.log("page:", said.replaceAll("\n", " "));
+    if (name === "plays" && said.startsWith("upload ")) {
+      slowNetwork();
+      isSlow = true;
+    }
     if (said.startsWith("press ")) {
       press(said.slice("press ".length));
     }
@@ -147,7 +160,7 @@ async function run(name: string, wanted: Case): Promise<void> {
     }
   });
   const resources = copyResources(folder, { add: wanted.add, port });
-  const args = ["--storage", path.join(folder, "storage"), "--resources", resources, "--debug"];
+  const args = ["--storage", path.join(folder, "storage"), "--resources", resources];
   // The web view keeps "the first screens were seen" for this person, so each run is a new person.
   const env = {
     ...process.env,
@@ -158,6 +171,9 @@ async function run(name: string, wanted: Case): Promise<void> {
   const timer = setTimeout(() => ended.resolve(`nothing after ${timeoutMs} ms`), timeoutMs);
   const problem = await ended.promise;
   clearTimeout(timer);
+  if (isSlow) {
+    restoreNetwork();
+  }
   takeScreenshot(name);
   app.kill("SIGKILL");
   rmSync(folder, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
