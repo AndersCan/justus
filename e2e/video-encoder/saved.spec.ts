@@ -42,17 +42,8 @@ test.beforeEach(async ({ page }) => {
   await openAlbum(page);
 });
 
-/** What the page itself saw of a video that played, jumped ahead and played on. */
-interface Played {
-  sound: boolean;
-  /** Status and length of a part asked for by its bytes. */
-  part: string;
-  /** Whether the bytes the jump went to were there before it. */
-  wasBuffered: boolean;
-}
-
-/** Follows the playing video through a jump, with the script that the apps are tested with. */
-async function playOn(page: Page): Promise<Played> {
+/** Follows the playing video through a jump, with the script that the apps are tested with. Returns what the page saw. */
+async function playOn(page: Page): Promise<unknown> {
   await page.evaluate(PLAY_VIDEO);
   let answer = "";
   await expect
@@ -61,7 +52,7 @@ async function playOn(page: Page): Promise<Played> {
       intervals: [100],
     })
     .toMatch(/^done /);
-  return JSON.parse(answer.slice("done ".length)) as Played;
+  return JSON.parse(answer.slice("done ".length));
 }
 
 /** Plays the video from the album, then reads the file it played. */

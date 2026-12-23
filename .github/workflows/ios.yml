@@ -5,6 +5,7 @@ on:
     types: [opened, synchronize, reopened, ready_for_review]
     paths:
       - "apps/ios/**"
+      - "e2e/video-in-app/**"
       - "apps/web/**"
       - "apps/backend/**"
       - "packages/**"
@@ -78,7 +79,7 @@ jobs:
           if [ -z "$UDID" ] || [ "$UDID" = null ]; then echo "No iPhone simulator on this runner"; exit 1; fi
           echo "UDID=$UDID" >> "$GITHUB_ENV"
           xcodebuild test -project apps/ios/justus.xcodeproj -scheme justus -destination "id=$UDID" \
-            -skip-testing:JustusTests/VideoProbeTests -skip-testing:JustusTests/VideoShrinkTests \
+            -skip-testing:JustusAppTests -skip-testing:JustusTests/VideoProbeTests -skip-testing:JustusTests/VideoShrinkTests \
             -derivedDataPath apps/ios/build/dd -resultBundlePath apps/ios/build/tests.xcresult CODE_SIGNING_ALLOWED=NO
 
       # They make, shrink and read whole clips on a software encoder, which takes minutes.
@@ -91,6 +92,16 @@ jobs:
             -test-timeouts-enabled YES -default-test-execution-time-allowance 180 \
             -derivedDataPath apps/ios/build/dd -resultBundlePath apps/ios/build/video-tests.xcresult CODE_SIGNING_ALLOWED=NO
           xcrun xcresulttool export attachments --path apps/ios/build/video-tests.xcresult --output-path apps/ios/build/attachments
+
+      # Inside the app: its own page plays a video that its own backend serves.
+      - name: Play a video in the app on a simulator
+        if: ${{ env.WITH_VIDEO == 'true' }}
+        timeout-minutes: 15
+        run: |
+          xcodebuild test -project apps/ios/justus.xcodeproj -scheme justus -destination "id=$UDID" \
+            -only-testing:JustusAppTests \
+            -test-timeouts-enabled YES -default-test-execution-time-allowance 480 \
+            -derivedDataPath apps/ios/build/dd -resultBundlePath apps/ios/build/play-tests.xcresult CODE_SIGNING_ALLOWED=NO
 
       # The shrunk clip the tests attach is the sample the other players are tested with.
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
