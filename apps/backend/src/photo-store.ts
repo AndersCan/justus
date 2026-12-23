@@ -8484,12 +8484,13 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     await oneChangePerAlbum(album.record.id, async () => {
       if (closed || !signsNotes(album)) return;
       const { members } = await readRegistryIn(album.folderDrive);
-      const isBack = [...Object.values(members), ...Object.values(album.viewers)].some(
+      const listed = [...Object.values(members), ...Object.values(album.viewers)];
+      const place = listed.find(
         ({ key, addedAt }) =>
           presence.identities.get(key) === identity &&
           !wasRemoved(album.record.removals, { identity, addedAt }),
       );
-      if (isBack) await forgetFormer(album, identity);
+      if (place) await forgetFormer(album, { key: place.key, identity });
     });
   }
 
