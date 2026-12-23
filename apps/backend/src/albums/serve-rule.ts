@@ -32,6 +32,12 @@ export type ServeReason =
 
 export type ServeDecision = { isServed: boolean; reason: ServeReason };
 
+interface MayBeInOptions {
+  album: AlbumServing;
+  /** The album lists somebody whose identity this phone does not know. */
+  isSomebodyUnknown: boolean;
+}
+
 function refuse(reason: ServeReason): ServeDecision {
   return { isServed: false, reason };
 }
@@ -47,6 +53,16 @@ function isRemoved(identity: string, album: AlbumServing): boolean {
   if (!album.removed.has(identity)) return false;
   const listedAt = album.removed.get(identity);
   return !note || listedAt === undefined || note.counter <= listedAt;
+}
+
+/**
+ * Whether to show `identity` this phone's own "in" note: they are in the album, or may be,
+ * because somebody listed is not known yet. It gives no drive, so unread lists do not matter.
+ */
+export function mayBeInAlbum(identity: string, options: MayBeInOptions): boolean {
+  const { album, isSomebodyUnknown } = options;
+  if (isRemoved(identity, album)) return false;
+  return isSomebodyUnknown || album.notes[identity]?.state === "in" || album.holders.has(identity);
 }
 
 /** Everybody who gets the album's drives now, for a phone that puts the album away and keeps no list of it. */

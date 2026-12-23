@@ -46,11 +46,11 @@ export function videoOn(peer: Peer, wanted: WantedVideo): VideoRequest {
   return { path, poster, folderId, quality: "default", source: picked };
 }
 
-/** An album of Ada's with Ben and Cy in it, all with videos on. */
-export async function albumOfThree(prepare: (peer: Peer) => void = () => {}) {
+/** Phones with videos on that `closeAlbums` turns off, each run through `prepare` when it starts. */
+export async function albumNet(prepare: (peer: Peer) => void = () => {}): Promise<Net> {
   const real = await realNet();
   nets.push(real);
-  const net: Net = {
+  return {
     ...real,
     async peer(name, storageDir) {
       const routes = await nodeRouteServer();
@@ -64,6 +64,11 @@ export async function albumOfThree(prepare: (peer: Peer) => void = () => {}) {
       return peer;
     },
   };
+}
+
+/** An album of Ada's with Ben and Cy in it, all with videos on. */
+export async function albumOfThree(prepare: (peer: Peer) => void = () => {}) {
+  const net = await albumNet(prepare);
   const { admin, joiner, folderId, joinerFolderId } = await sharedAlbum(net, "Ada", "Ben");
   const { peer: third, folderId: thirdFolderId } = await joinAlbum({ net, admin, name: "Cy" });
   return { net, admin, joiner, third, folderId, joinerFolderId, thirdFolderId };
