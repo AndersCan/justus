@@ -187,7 +187,7 @@ the time runs out first; at High the size does.
 | -------------------- | ----------------------------------------------------------- | -------------------------- |
 | Chrome on Linux      | In CI, each file checked with ffprobe; no AAC encoder there | In CI, from a real backend |
 | Chrome on macOS      | In CI, on `main` or with the `macos-video` label            | Not tested                 |
-| Android              | In CI on an emulator; no phone                              | Not tested                 |
+| Android              | In CI on an emulator; no phone                              | In CI on an emulator       |
 | iOS                  | In CI on a simulator, with the `ios-video` label; no phone  | Not tested                 |
 | Safari and Firefox   | Not tested                                                  | Not tested                 |
 | macOS and Linux apps | Not tested                                                  | Not tested                 |
