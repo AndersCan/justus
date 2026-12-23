@@ -671,7 +671,12 @@ export const scenarios: Scenario[] = [
         "the joiner becomes a member",
       );
       t.eq(album?.invite?.code, invite.code, "the album remembers the code it came through");
-      t.eq((await joiner.store.folders()).asks, [], "the ask is gone");
+      // The album shows a moment before the join is done with its ask.
+      await eventually(
+        () => joiner.store.folders(),
+        (f) => f.asks.length === 0,
+        "the ask is gone",
+      );
       await eventually(
         () => joiner.store.list({ all: true }),
         (l) => l.some((p) => p.name === "a.jpg"),
@@ -1607,7 +1612,7 @@ export const scenarios: Scenario[] = [
     },
   },
   {
-    name: "leave: after the Admin drops a Member, the old invite link starts a fresh ask the Admin can accept",
+    name: "leave: after the Admin drops a Member, the new invite link starts a fresh ask the Admin can accept",
     async run(net, t) {
       const { admin, joiner, folderId, shareKey, invite, adminIdentity } = await askedAlbum(net);
       const first = await eventually(
@@ -1635,22 +1640,29 @@ export const scenarios: Scenario[] = [
         (n) => n === 0,
         "the Admin takes back the answer",
       );
+      // A leave moves the album to a new key, and the old link ends with the old one.
+      const moved = await eventually(
+        () => admin.store.folders(),
+        (f) => f.folders.find((x) => x.id === folderId)?.invite?.code !== invite.code,
+        "a new link after the leave",
+      );
+      const now = moved.folders.find((x) => x.id === folderId)!;
       t.noErr(
-        await joiner.store.ask({ code: invite.code, owner: adminIdentity }),
-        "the old link is used again",
+        await joiner.store.ask({ code: now.invite!.code, owner: adminIdentity }),
+        "the new link is used",
       );
       const again = await eventually(
         () => admin.store.requests(),
         (r) => r.requests.length === 1,
         "a fresh ask on the Admin",
       );
-      t.eq(again.requests[0].viaInvite, true, "the fresh ask came through the old link");
+      t.eq(again.requests[0].viaInvite, true, "the fresh ask came through the new link");
       t.noErr(
         await admin.store.respond(folderId, again.requests[0].requesterKey, true),
         "accept again",
       );
       await eventually(
-        () => albumIn(joiner.store, shareKey),
+        () => albumIn(joiner.store, now.shareKey),
         (f) => f?.role === "member" && !f.pending,
         "the joiner is a Member again",
       );
@@ -1664,7 +1676,7 @@ export const scenarios: Scenario[] = [
   {
     name: "leave: a Member who leaves while the Admin's phone is off is dropped when it comes back",
     async run(net, t) {
-      const { admin, joiner, shareKey, joinerFolderId } = await sharedAlbum(net);
+      const { admin, joiner, folderId, shareKey, joinerFolderId } = await sharedAlbum(net);
       const joinerDrive = (await albumIn(joiner.store, shareKey))!.driveKey;
       await eventually(
         () => joiner.store.list({ all: true }),
@@ -1702,14 +1714,11 @@ export const scenarios: Scenario[] = [
         "the Member forgets the album",
       );
       const whoLeftOf = async (p: typeof adminBack) =>
-        (await p.store.folders()).folders.find((f) => f.shareKey === shareKey)?.whoLeft;
+        (await p.store.folders()).folders.find((f) => f.id === folderId)?.whoLeft;
       t.eq(await whoLeftOf(adminBack), ["Desktop"], "the Admin's phone names who left");
       await adminBack.stop();
       const adminAgain = await net.peer("Phone", adminDir);
       t.eq(await whoLeftOf(adminAgain), ["Desktop"], "who left survives a restart");
-      const folderId = (await adminAgain.store.folders()).folders.find(
-        (f) => f.shareKey === shareKey,
-      )!.id;
       t.noErr(await adminAgain.store.dismissWhoLeft(folderId), "dismissWhoLeft");
       await adminAgain.stop();
       const adminThird = await net.peer("Phone", adminDir);

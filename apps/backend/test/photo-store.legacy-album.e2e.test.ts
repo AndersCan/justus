@@ -406,3 +406,276 @@ describe("a clear that stops partway is finished next time", () => {
     ).toEqual([null, "cleared"]);
   });
 });
+
+const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+
+async function waitFor(check: () => boolean, ms: number): Promise<void> {
+  const end = Date.now() + ms;
+  while (!check()) {
+    if (Date.now() > end) throw new Error("timed out");
+    await sleep(20);
+  }
+}
+
+/** Counts the network's starts and joins, and retries the identity drive fast. */
+function withNetworkSpy(deps: ReturnType<typeof realDeps>) {
+  const seen = { starts: 0, joins: [] as string[] };
+  const inner = deps.network;
+  return {
+    seen,
+    deps: {
+      ...deps,
+      identityRetryMs: 20,
+      network: {
+        ...inner,
+        start: (...args: Parameters<typeof inner.start>) => {
+          seen.starts++;
+          return inner.start(...args);
+        },
+        join: (topic: string, opts: Parameters<typeof inner.join>[1]) => {
+          seen.joins.push(topic);
+          return inner.join(topic, opts);
+        },
+      },
+    },
+  };
+}
+
+type Traps = Partial<Record<"copyTo" | "del", (orig: (...a: any[]) => any, args: any[]) => any>>;
+
+/** The drive with some methods trapped; the others pass through. */
+function trapped(drive: Drive, traps: Traps): Drive {
+  return new Proxy(drive, {
+    get(target, prop) {
+      const value = Reflect.get(target, prop);
+      if (typeof value !== "function") return value;
+      const trap = traps[prop as keyof Traps];
+      return (...args: any[]) =>
+        trap ? trap(value.bind(target), args) : value.apply(target, args);
+    },
+  });
+}
+
+/** The deps whose identity drive (openOwn) is wrapped. */
+function ownWith(deps: ReturnType<typeof realDeps>, traps: Traps) {
+  const openOwn = deps.drives.openOwn.bind(deps.drives);
+  return {
+    ...deps,
+    drives: {
+      ...deps.drives,
+      openOwn: async (...args: Parameters<typeof openOwn>) =>
+        trapped(await openOwn(...args), traps),
+    },
+  } as typeof deps;
+}
+
+function writeV1(storageDir: string, identityKey: string) {
+  writeFileSync(
+    join(storageDir, "justus.json"),
+    JSON.stringify({
+      version: 1,
+      name: "Nils",
+      activeFolderId: "legacy-1",
+      folders: [album(identityKey, identityKey)],
+    }),
+    "utf8",
+  );
+}
+
+describe("the identity drive stays off the network until it is clean", () => {
+  it("a failed move keeps the network down and the album listed", async () => {
+    const storageDir = makeTmpDir("justus-legacy-");
+    const identityKey = await seedIdentity(storageDir, true);
+    writeV1(storageDir, identityKey);
+    const base = realDeps(storageDir);
+    const spy = withNetworkSpy(
+      ownWith(base, {
+        copyTo: () => {
+          throw new Error("move failed");
+        },
+      }),
+    );
+    const store = createPhotoStore(spy.deps);
+    await withTimeout(store.ready(), 15_000);
+    expect((await store.folders()).folders.map((f) => f.id)).toEqual(["legacy-1"]);
+    await sleep(200);
+    expect(spy.seen.starts).toBe(0);
+    expect(spy.seen.joins).not.toContain(base.drives.discoveryKeyOf(identityKey));
+    // The identity drive is served on every topic: while it is dirty, nothing at all is asked of the network.
+    expect(spy.seen.joins).toEqual([]);
+    await store.close();
+  }, 30_000);
+
+  it("a failed move asks the network for nothing, not even for another album", async () => {
+    const storageDir = makeTmpDir("justus-legacy-");
+    const identityKey = await seedIdentity(storageDir, true);
+    const otherKey = "ab".repeat(32);
+    writeFileSync(
+      join(storageDir, "justus.json"),
+      JSON.stringify({
+        version: 1,
+        name: "Nils",
+        activeFolderId: "legacy-1",
+        folders: [
+          album(identityKey, identityKey),
+          { ...album(identityKey, otherKey), id: "other-1", name: "Other", role: "member" },
+        ],
+      }),
+      "utf8",
+    );
+    const base = realDeps(storageDir);
+    const spy = withNetworkSpy(
+      ownWith(base, {
+        copyTo: () => {
+          throw new Error("move failed");
+        },
+      }),
+    );
+    const store = createPhotoStore(spy.deps);
+    await withTimeout(store.ready(), 15_000);
+    await sleep(300);
+    expect(spy.seen.starts).toBe(0);
+    expect(spy.seen.joins).toEqual([]);
+    await store.close();
+  }, 30_000);
+
+  it("a clear stopped partway keeps the network down across restarts until it finishes", async () => {
+    const storageDir = makeTmpDir("justus-legacy-");
+    const identityKey = await seedIdentity(storageDir, true);
+    writeFileSync(
+      join(storageDir, "justus.json"),
+      JSON.stringify({ version: 2, name: "Nils", folders: [] }),
+      "utf8",
+    );
+    const stoppedPartway = (deps: ReturnType<typeof realDeps>) => {
+      let dels = 0;
+      return ownWith(deps, {
+        del: (orig, args) => {
+          dels++;
+          if (dels >= 2) throw new Error("stopped partway");
+          return orig(...args);
+        },
+      });
+    };
+    const first = withNetworkSpy(stoppedPartway(realDeps(storageDir)));
+    const s1 = createPhotoStore(first.deps);
+    await withTimeout(s1.ready(), 15_000);
+    await sleep(100);
+    expect(first.seen.starts).toBe(0);
+    await s1.close();
+
+    const second = withNetworkSpy(stoppedPartway(realDeps(storageDir)));
+    const s2 = createPhotoStore(second.deps);
+    await withTimeout(s2.ready(), 15_000);
+    await sleep(100);
+    expect(second.seen.starts).toBe(0);
+    await s2.close();
+
+    const third = withNetworkSpy(realDeps(storageDir));
+    const s3 = createPhotoStore(third.deps);
+    await withTimeout(s3.ready(), 15_000);
+    expect(third.seen.starts).toBe(1);
+    expect(third.seen.joins).toContain(third.deps.drives.discoveryKeyOf(identityKey));
+    await s3.close();
+  }, 60_000);
+
+  it("a move that fails once is retried in the session, then the network starts and the identity topic is joined", async () => {
+    const storageDir = makeTmpDir("justus-legacy-");
+    const identityKey = await seedIdentity(storageDir, true);
+    writeV1(storageDir, identityKey);
+    let failures = 1;
+    const spy = withNetworkSpy(
+      ownWith(realDeps(storageDir), {
+        copyTo: (orig, args) => {
+          if (failures > 0) {
+            failures--;
+            throw new Error("move failed once");
+          }
+          return orig(...args);
+        },
+      }),
+    );
+    const store = createPhotoStore(spy.deps);
+    await withTimeout(store.ready(), 15_000);
+    await waitFor(() => spy.seen.starts === 1, 10_000);
+    expect(spy.seen.joins).toContain(spy.deps.drives.discoveryKeyOf(identityKey));
+    expect((await store.folders()).folders[0]!.shareKey).not.toBe(identityKey);
+    await store.close();
+  }, 30_000);
+
+  it("a normal phone starts the network and joins the identity topic at boot", async () => {
+    const storageDir = makeTmpDir("justus-legacy-");
+    const spy = withNetworkSpy(realDeps(storageDir));
+    const store = createPhotoStore(spy.deps);
+    await withTimeout(store.ready(), 15_000);
+    const own = await spy.deps.drives.openOwn();
+    expect(spy.seen.starts).toBe(1);
+    expect(spy.seen.joins).toContain(spy.deps.drives.discoveryKeyOf(own.key));
+    await store.close();
+  });
+});
+
+describe("an album on the identity drive this phone no longer owns", () => {
+  it("copies this phone's photos to its own drive, clears the identity drive, and starts the network", async () => {
+    const storageDir = makeTmpDir("justus-legacy-");
+    const identityKey = await seedIdentity(storageDir, true);
+    const selfNs = "member/handed";
+    writeFileSync(
+      join(storageDir, "justus.json"),
+      JSON.stringify({
+        version: 2,
+        name: "Nils",
+        activeFolderId: "legacy-1",
+        folders: [{ ...album(identityKey, identityKey), role: "member", selfNs }],
+      }),
+      "utf8",
+    );
+    const spy = withNetworkSpy(realDeps(storageDir));
+    const store = createPhotoStore(spy.deps);
+    await withTimeout(store.ready(), 15_000);
+    await waitFor(() => spy.seen.starts === 1, 10_000);
+    await store.close();
+
+    const check = realDeps(storageDir);
+    const identity = await check.drives.openOwn();
+    expect(await pathsOf(identity)).not.toContain("/photos/p1.jpg");
+    const self = await check.drives.openOwn(selfNs);
+    expect(await self.readBytes("/photos/p1.jpg")).toEqual(Buffer.from("photo-bytes"));
+    expect(await self.readBytes("/folder.json")).toBeUndefined();
+    expect(await self.readBytes("/members.json")).toBeUndefined();
+  }, 30_000);
+
+  it("a gone record on the identity drive is cleared without copying, and the network starts", async () => {
+    const storageDir = makeTmpDir("justus-legacy-");
+    const identityKey = await seedIdentity(storageDir, true);
+    writeFileSync(
+      join(storageDir, "justus.json"),
+      JSON.stringify({
+        version: 2,
+        name: "Nils",
+        folders: [],
+        gone: [
+          {
+            id: "gone-1",
+            name: "My Photos",
+            shareKey: identityKey,
+            kind: "deletedForEveryone",
+            selfNs: "member/gone",
+          },
+        ],
+      }),
+      "utf8",
+    );
+    const spy = withNetworkSpy(realDeps(storageDir));
+    const store = createPhotoStore(spy.deps);
+    await withTimeout(store.ready(), 15_000);
+    await waitFor(() => spy.seen.starts === 1, 10_000);
+    await store.close();
+
+    const check = realDeps(storageDir);
+    const identity = await check.drives.openOwn();
+    expect(await pathsOf(identity)).not.toContain("/photos/p1.jpg");
+    const self = await check.drives.openOwn("member/gone");
+    expect(await self.readBytes("/photos/p1.jpg")).toBeUndefined();
+  }, 30_000);
+});

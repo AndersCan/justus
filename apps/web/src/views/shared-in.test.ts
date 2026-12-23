@@ -1,8 +1,11 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, test, vi } from "vite-plus/test";
 import type { SharedBatch } from "@justus/core";
+import { copy } from "../copy/copy";
 
 const list = vi.fn();
+const toast = vi.hoisted(() => vi.fn());
+vi.mock("./toast", () => ({ toast }));
 vi.mock("../gateway", () => ({ gateway: { sharedIn: { list: () => list() } } }));
 
 const batch = (id: string): SharedBatch => ({
@@ -72,6 +75,26 @@ describe("listenForSharedPhotos", () => {
     await tick();
     expect(list).toHaveBeenCalledTimes(2);
     expect(peak).toBe(1);
+  });
+
+  test("a batch that left photos out is toasted once, when it first arrives", async () => {
+    toast.mockClear();
+    list.mockResolvedValue([null, { batches: [{ ...batch("a"), skipped: 2 }, batch("b")] }]);
+    (await load())(() => {});
+    await tick();
+    window.dispatchEvent(new Event("justus:shared"));
+    await tick();
+    expect(list).toHaveBeenCalledTimes(2);
+    expect(toast).toHaveBeenCalledTimes(1);
+    expect(toast).toHaveBeenCalledWith(copy("add_photos.photos_couldn_t_be_added", { failed: 2 }));
+  });
+
+  test("a batch with nothing left out is not toasted", async () => {
+    toast.mockClear();
+    list.mockResolvedValue([null, { batches: [batch("a")] }]);
+    (await load())(() => {});
+    await tick();
+    expect(toast).not.toHaveBeenCalled();
   });
 
   test("a list error delivers nothing and warns", async () => {

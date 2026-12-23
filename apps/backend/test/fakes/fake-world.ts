@@ -189,6 +189,15 @@ function notifyLater(replica: Replica): void {
   });
 }
 
+/** True when `path` is a file or thumbnail of one of `ids`: `/photos/<id>.`, `/photos/<id>/`, and the same under `/thumbs`. */
+function photoOf(path: string, ids: readonly string[]): boolean {
+  return ids.some((id) =>
+    ["/photos/", "/thumbs/"].some(
+      (dir) => path.startsWith(`${dir}${id}.`) || path.startsWith(`${dir}${id}/`),
+    ),
+  );
+}
+
 function clearedCopy(file: StoredFile): StoredFile {
   return {
     bytes: new Uint8Array(),
@@ -397,6 +406,31 @@ function makeEntry(options: { hub: FakeHub; node: FakeNode; replica: Replica }):
       );
       return [null, { paths: new Set(live.keys()) }];
     },
+    async clearEveryVersion(ids): Promise<OpenResult<{ cleared: number }>> {
+      assertOpen();
+      if (replica.writable) return [new Error("this device writes the drive"), null];
+      if (replica.length === 0) return [new Error("the drive has not synced yet"), null];
+      if (hub.options.unreachable?.(key)) return [new Error("fake drive unreachable"), null];
+      const current = [...replica.files]
+        .filter(([p, f]) => f.clearedSize === undefined && !photoOf(p, ids))
+        .map(([, f]) => f);
+      const usedByLive = (file: StoredFile) =>
+        current.some((f) => f === file || Buffer.from(f.bytes).equals(Buffer.from(file.bytes)));
+      let cleared = 0;
+      replica.history = replica.history.map(
+        (files) =>
+          new Map(
+            [...files].map(([p, file]): [string, StoredFile] => {
+              if (!photoOf(p, ids) || file.clearedSize !== undefined || usedByLive(file)) {
+                return [p, file];
+              }
+              cleared += file.bytes.length;
+              return [p, clearedCopy(file)];
+            }),
+          ),
+      );
+      return [null, { cleared }];
+    },
     async *list(dir) {
       assertOpen();
       if (hub.options.unreachable?.(key)) throw new Error("fake drive unreachable");
@@ -501,6 +535,7 @@ function makeCopy(options: {
     clear: async () => readOnly(),
     keepOnly: async () => readOnly(),
     clearDeleted: async () => [new Error("read-only copy"), null],
+    clearEveryVersion: async () => [new Error("read-only copy"), null],
     async *list(dir) {
       const prefix = dir.endsWith("/") ? dir : `${dir}/`;
       const paths = [...files.keys()].sort((x, y) =>

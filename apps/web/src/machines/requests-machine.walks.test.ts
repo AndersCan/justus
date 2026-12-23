@@ -93,7 +93,12 @@ test("Three wedding guests ask, and Nils accepts all of them as Collaborators at
   actor.inject({ type: "REQUESTS_LOADED", payload: { requests: guests, declined: [] } });
   actor.send({
     type: "ACCEPT_ALL",
-    payload: { folderId: "f1", requesterKeys: acceptAllKeys(guests, "f1"), role: "member" },
+    payload: {
+      folderId: "f1",
+      requesterKeys: acceptAllKeys(guests, "f1"),
+      askedBy: {},
+      role: "member",
+    },
   });
   actor.send({ type: "CONFIRM_ACCEPT_ALL" });
   for (const guest of guests) {
@@ -118,7 +123,12 @@ test("Nils's family asks to look, and he accepts all three as Viewers", async ()
   actor.inject({ type: "REQUESTS_LOADED", payload: { requests: family, declined: [] } });
   actor.send({
     type: "ACCEPT_ALL",
-    payload: { folderId: "f1", requesterKeys: acceptAllKeys(family, "f1"), role: "reader" },
+    payload: {
+      folderId: "f1",
+      requesterKeys: acceptAllKeys(family, "f1"),
+      askedBy: {},
+      role: "reader",
+    },
   });
   actor.send({ type: "CONFIRM_ACCEPT_ALL" });
   for (const person of family) {
@@ -141,7 +151,12 @@ test("Nils taps Accept all for the family, spots someone he doesn't know and can
   actor.inject({ type: "REQUESTS_LOADED", payload: { requests: family, declined: [] } });
   actor.send({
     type: "ACCEPT_ALL",
-    payload: { folderId: "f1", requesterKeys: acceptAllKeys(family, "f1"), role: "reader" },
+    payload: {
+      folderId: "f1",
+      requesterKeys: acceptAllKeys(family, "f1"),
+      askedBy: {},
+      role: "reader",
+    },
   });
   actor.send({ type: "CANCEL_ACCEPT_ALL" });
   actor.inject({ type: "REQUESTS_LOADED", payload: { requests: family, declined: [] } });

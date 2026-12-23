@@ -16,10 +16,24 @@ import { copy } from "../copy/copy";
 export type AcceptAllRole = "reader" | "member";
 
 /** Accept all in progress: `next` is being sent now, `after` waits its turn, `sent` are already in. */
-type Batch = { folderId: string; role: AcceptAllRole; next: string; after: string[]; sent: number };
+type Batch = {
+  folderId: string;
+  role: AcceptAllRole;
+  next: string;
+  after: string[];
+  sent: number;
+  /** The identity each person's row showed when it was tapped. */
+  askedBy: Record<string, string | undefined>;
+};
 
 /** The people the Accept all sheet names, and the role they get. */
-export type AcceptAllSheet = { folderId: string; requesterKeys: string[]; role: AcceptAllRole };
+export type AcceptAllSheet = {
+  folderId: string;
+  requesterKeys: string[];
+  role: AcceptAllRole;
+  /** The identity each person's row showed when it was tapped. */
+  askedBy: Record<string, string | undefined>;
+};
 
 const REQUESTS_STATES = [
   "requestsNotLoaded",
@@ -83,6 +97,8 @@ const respond = event("RESPOND")<{
   requesterKey: string;
   approve: boolean;
   role: "reader" | "member";
+  /** The identity the tapped row showed. */
+  requesterIdentity?: string;
 }>();
 /** The answer was sent. */
 const responded = event("RESPONDED")<{ folderId: string; requesterKey: string }>();
@@ -139,6 +155,7 @@ type RequestsContext = {
     requesterKey: string;
     approve: boolean;
     role: "reader" | "member";
+    requesterIdentity?: string;
   } | null;
   requests: JoinRequest[];
   /** A list has been loaded at least once, so a later new ask is news. */
@@ -470,6 +487,7 @@ export const requestsMachine = machine("requests", {
                     requesterKey: e.payload.requesterKey,
                     approve: e.payload.approve,
                     role: e.payload.role,
+                    requesterIdentity: e.payload.requesterIdentity,
                   },
                 });
                 return { state: sendingAnswer };
@@ -492,6 +510,7 @@ export const requestsMachine = machine("requests", {
                     folderId: e.payload.folderId,
                     requesterKeys: keys,
                     role: e.payload.role,
+                    askedBy: Object.fromEntries(keys.map((k) => [k, e.payload.askedBy[k]])),
                   }),
                 };
               },
@@ -511,11 +530,19 @@ export const requestsMachine = machine("requests", {
         m.state(confirmingAcceptAll)
           /** Accept on the sheet: the listed people are answered one by one. */
           .on(confirmAcceptAll, {
-            to: [sendingAnswersToAll],
+            to: [sendingAnswersToAll, showingRequests],
             handler: (_e, opts) => {
-              const { folderId, requesterKeys, role } = opts.state.payload;
+              const { folderId, role, askedBy } = opts.state.payload;
+              /** Only rows still on screen are answered; a row that left the list meanwhile is skipped. */
+              const shown = opts.context
+                .get()
+                .requests.filter((r) => r.folderId === folderId)
+                .map((r) => r.requesterKey);
+              const requesterKeys = opts.state.payload.requesterKeys.filter((k) =>
+                shown.includes(k),
+              );
               const [next, ...after] = requesterKeys;
-              if (next === undefined) return {};
+              if (next === undefined) return { state: showingRequests };
               return {
                 state: sendingAnswersToAll.create({
                   folderId,
@@ -523,6 +550,7 @@ export const requestsMachine = machine("requests", {
                   next,
                   after,
                   sent: 0,
+                  askedBy,
                 }),
               };
             },
@@ -640,6 +668,7 @@ export const requestsMachine = machine("requests", {
                     requesterKey,
                     pending.approve,
                     pending.role,
+                    pending.requesterIdentity,
                   );
                   if (signal.aborted) return;
                   if (!error) emit(responded.create({ folderId, requesterKey }));
@@ -742,8 +771,8 @@ export const requestsMachine = machine("requests", {
             name: "sendingAnswersToAll",
             sends: [responded, respondFailed, requestWasCancelled],
             fn: ({ signal, emit, state }) => {
-              const { folderId, next, role } = state.payload;
-              return port.respond(folderId, next, true, role).then(
+              const { folderId, next, role, askedBy } = state.payload;
+              return port.respond(folderId, next, true, role, askedBy[next]).then(
                 ([error]) => {
                   if (signal.aborted) return;
                   if (!error) emit(responded.create({ folderId, requesterKey: next }));
@@ -821,6 +850,7 @@ export const requestsMachine = machine("requests", {
                   requesterKey: p.next,
                   approve: true,
                   role: p.role,
+                  requesterIdentity: p.askedBy[p.next],
                 },
               });
               return { state: couldNotSendAnswer };
@@ -871,7 +901,11 @@ export const requests = {
     requesterKey: string,
     approve: boolean,
     role: "reader" | "member" = "member",
-  ) => requestsActor.send(respond.create({ folderId, requesterKey, approve, role })),
+    requesterIdentity?: string,
+  ) =>
+    requestsActor.send(
+      respond.create({ folderId, requesterKey, approve, role, requesterIdentity }),
+    ),
   retry: () => requestsActor.send(retry.create()),
   forgetAccepted: () => requestsActor.send(forgetAccepted.create()),
   /** Decline leaves the card at once; the No is sent by `sendDecline` once the toast closes. */
@@ -883,9 +917,15 @@ export const requests = {
   sendDecline: async (folderId: string, requesterKey: string) => {
     const held = requestsActor
       .snapshot()
-      .context.heldDeclines.some((h) => sameKey(h.request, { folderId, requesterKey }));
+      .context.heldDeclines.find((h) => sameKey(h.request, { folderId, requesterKey }));
     if (!held) return;
-    const [error] = await gateway.respond(folderId, requesterKey, false);
+    const [error] = await gateway.respond(
+      folderId,
+      requesterKey,
+      false,
+      undefined,
+      held.request.requesterIdentity,
+    );
     if (error && codeOf(error) !== REQUEST_CANCELLED_CODE) {
       requestsActor.send(declineFailed.create({ folderId, requesterKey }));
       return;

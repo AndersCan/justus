@@ -440,6 +440,13 @@
     "who": "Anyone when an action fails",
     "screen": ""
   },
+  "error.this_album_is_changing": {
+    "text": "This album is changing. Try again in a moment.",
+    "status": "draft",
+    "where": "Error messages › text",
+    "who": "Anyone when an action fails",
+    "screen": ""
+  },
   "error.couldn_t_reach_justus_on": {
     "text": "Couldn't reach Justus on this phone. Reload and try again.",
     "status": "draft",

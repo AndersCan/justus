@@ -21,9 +21,17 @@ export type SharedInManifest = {
   id: string;
   receivedAt: string;
   items: SharedInFile[];
+  /** Photos the host left out of the batch. */
+  skipped?: number;
 };
 
 /** What the web gets: the same shape `media.pickMany` returns, plus the original's type and a URL serving its bytes. */
 export type SharedPhoto = PickedMedia & { type: string; url: string };
 
-export type SharedBatch = { id: string; receivedAt: string; photos: SharedPhoto[] };
+export type SharedBatch = {
+  id: string;
+  receivedAt: string;
+  photos: SharedPhoto[];
+  /** Photos the host left out of the batch because it could not prepare them. */
+  skipped?: number;
+};

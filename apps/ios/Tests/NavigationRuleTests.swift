@@ -19,9 +19,13 @@ final class NavigationRuleTests: XCTestCase {
     )
   }
 
-  func testSubFrameAllowed() {
-    XCTAssertEqual(rule("https://cdn.example/x.js", main: false), .allow)
-    XCTAssertEqual(rule(nil, main: false), .allow)
+  func testSubFrameOwnOriginAllowed() {
+    XCTAssertEqual(rule("http://127.0.0.1:5000/assets/app.js", main: false), .allow)
+  }
+
+  func testSubFrameOtherOriginCancelled() {
+    XCTAssertEqual(rule("https://cdn.example/x.js", main: false), .cancel)
+    XCTAssertEqual(rule(nil, main: false), .cancel)
   }
 
   func testNilURLCancelled() {
