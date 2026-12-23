@@ -17,6 +17,7 @@ import { BLOCK_BYTES, openDriveWriter, sweepOpenWrite } from "./drive-writer";
 import { createIdleCompactor } from "./idle-compactor";
 import { outside } from "./outside-range";
 import { createPlacedCores } from "./placed-cores";
+import { keepUsedCoresOpen } from "./used-cores";
 import {
   type Need,
   createReadableVersions,
@@ -726,6 +727,7 @@ function wrap(raw: any, wrapOpts: WrapOptions = {}): { drive: Drive; closeReads(
 
 export function createHyperDriveStore(dir: string, log: P2pLog = () => {}): HyperDriveStore {
   const corestore = new Corestore(dir);
+  keepUsedCoresOpen(corestore);
   const compactor = createIdleCompactor({
     compact: () => corestore.storage.compact(),
     minBytes: COMPACT_MIN_BYTES,
@@ -835,23 +837,7 @@ export function createHyperDriveStore(dir: string, log: P2pLog = () => {}): Hype
     return [null, copy];
   }
 
-  /**
-   * Corestore 7.12.0 closes a core some seconds after it was idle. A stream that opens while a drive is
-   * just taking the core up marks it idle too, and then the core closes under the open drive. Asking for
-   * the core once more, now that the drive has it, takes that mark away.
-   */
-  function keepOpen(core: { key: Uint8Array }): void {
-    const session: any = corestore.get({ key: core.key, active: false });
-    session
-      .ready()
-      .then(() => session.close())
-      .catch((thrown: unknown) => log("error", { where: "core.keepOpen", err: errText(thrown) }));
-  }
-
   function track(raw: any, options: TrackOptions): Entry {
-    keepOpen(raw.core);
-    if (raw.blobs) keepOpen(raw.blobs.core);
-    else raw.once("blobs", (blobs: { core: { key: Uint8Array } }) => keepOpen(blobs.core));
     const { drive, closeReads } = wrap(raw, {
       onCleared: (bytes) => compactor.cleared(bytes),
       onUsed: () => compactor.used(),
