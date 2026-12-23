@@ -2,23 +2,28 @@ import { VIDEO_LIMITS } from "@justus/core";
 import type { VideoRow, VideoRowState } from "../add-video/video-rows";
 import { copy } from "../copy/copy";
 import { videoSize } from "../utils/video-words";
-import type { VideoQuality, VideoReason } from "../machines/video/add-video-machine";
+import type { VideoQuality, VideoReason, VideoSizes } from "../machines/video/add-video-machine";
 
 const MS_PER_MINUTE = 60_000;
 
 /** The longest video an album takes. */
 export const MAX_VIDEO_MINUTES = VIDEO_LIMITS.durationMs / MS_PER_MINUTE;
 
+type RowFacts = Pick<VideoRow, "state" | "reason" | "quality" | "sizes">;
+
 const STATES: Readonly<
-  Record<Exclude<VideoRowState, "notAdded">, (quality: VideoQuality) => string>
+  Record<Exclude<VideoRowState, "notAdded">, (row: Pick<RowFacts, "quality" | "sizes">) => string>
 > = {
   waitingForPhotos: () => copy("video_add.waiting_for_photos"),
   waiting: () => copy("video_add.waiting"),
   checking: () => copy("video_add.checking"),
-  shrinking: () => copy("video_add.shrinking"),
+  shrinking: (row) =>
+    row.sizes === undefined ? copy("video_add.checking") : shrinkingText(row.sizes, row),
   saving: () => copy("video_add.saving"),
-  restarting: (quality) =>
-    quality === "high" ? copy("video_add.restarting_high") : copy("video_add.restarting_default"),
+  restarting: (row) =>
+    row.quality === "high"
+      ? copy("video_add.restarting_high")
+      : copy("video_add.restarting_default"),
   added: () => copy("video_add.added"),
 };
 
@@ -44,9 +49,33 @@ const REASONS: Readonly<Record<VideoReason, () => string>> = {
 };
 
 /** What the video is doing, or why it was not added and what to do next. */
-export function videoStateText(row: Pick<VideoRow, "state" | "reason" | "quality">): string {
+export function videoStateText(row: RowFacts): string {
   if (row.state !== "notAdded") {
-    return STATES[row.state](row.quality);
+    return STATES[row.state](row);
   }
   return REASONS[row.reason ?? "writeFailed"]();
+}
+
+interface QualityOptions {
+  quality: VideoQuality;
+}
+
+/** From the picked file's size to the copy's, so that nobody takes the copy for a larger file. */
+function shrinkingText(sizes: VideoSizes, options: QualityOptions): string {
+  const original = videoSize(sizes.original);
+  const size = videoSize(
+    options.quality === "high" ? (sizes.high ?? sizes.default) : sizes.default,
+  );
+  return size === original
+    ? copy("video_add.copying", { size })
+    : copy("video_add.shrinking", { original, size });
+}
+
+/** What pressing the High quality switch does to the copy. */
+export function highSwitchText(sizes: Required<VideoSizes>, options: QualityOptions): string {
+  const size = videoSize(sizes.default);
+  const high = videoSize(sizes.high);
+  return options.quality === "high"
+    ? copy("video_add.high_on", { size, high })
+    : copy("video_add.high_off", { size, high });
 }

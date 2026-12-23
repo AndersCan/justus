@@ -10,7 +10,7 @@ import { followVideoRows } from "./video-add-changes";
 
 const beach = { id: "a", name: "beach.mov", folderId: "home" };
 const party = { id: "b", name: "party.mov", folderId: "home" };
-const sizes = { default: 24_000_000, high: 60_000_000 };
+const sizes = { original: 120_000_000, default: 24_000_000, high: 60_000_000 };
 
 function start(port: Partial<AddVideoPort> = {}) {
   const actor = addVideoMachine.create({
@@ -42,6 +42,13 @@ function start(port: Partial<AddVideoPort> = {}) {
 const rows = () => [...document.querySelectorAll("[data-video-row]")];
 const button = (selector: string) => document.querySelector<HTMLButtonElement>(selector);
 const settle = () => new Promise((resolve) => setTimeout(resolve, 40));
+
+/** What the row says under the video's name, then under High quality. */
+function sizeLines() {
+  return [...document.querySelectorAll("[data-video-row] .text-muted:not([aria-hidden])")].map(
+    ({ textContent }) => textContent,
+  );
+}
 
 function dismissButtons() {
   return [...document.querySelectorAll<HTMLButtonElement>("[data-video-row] button")].filter(
@@ -98,15 +105,44 @@ describe("videos being added", () => {
   });
 
   it("tells two small sizes apart", async () => {
-    const small = { default: 800_000, high: 1_300_000 };
+    const small = { original: 3_000_000, default: 800_000, high: 1_300_000 };
     const actor = start({ check: () => Promise.resolve({ sizes: small }) });
     actor.send({ type: "VIDEOS_PICKED", payload: { videos: [beach] } });
     await settle();
     expect(button("[role=switch]")?.textContent).toContain("about 1.3 MB instead of 0.8 MB");
   });
 
+  it("says how large the video is, and what each side of the switch makes of it", async () => {
+    start().send({ type: "VIDEOS_PICKED", payload: { videos: [beach] } });
+    await settle();
+    expect(sizeLines()).toEqual([
+      "Shrinking from 120 MB to about 24 MB…",
+      "Turn on for a sharper copy: about 60 MB instead of 24 MB.",
+    ]);
+    button("[role=switch]")?.click();
+    await settle();
+    expect(sizeLines()).toEqual([
+      "Shrinking from 120 MB to about 60 MB…",
+      "Turn off for a smaller copy: about 24 MB instead of 60 MB.",
+    ]);
+  });
+
+  it("reads the switch as its name, and the sizes after it", async () => {
+    start().send({ type: "VIDEOS_PICKED", payload: { videos: [beach] } });
+    await settle();
+    const toggle = button("[role=switch]");
+    const textOf = (attribute: string) =>
+      document.getElementById(toggle?.getAttribute(attribute) ?? "")?.textContent;
+    expect([textOf("aria-labelledby"), textOf("aria-describedby")]).toEqual([
+      "High quality",
+      "Turn on for a sharper copy: about 60 MB instead of 24 MB.",
+    ]);
+  });
+
   it("hides the switch when High is not offered", async () => {
-    const actor = start({ check: () => Promise.resolve({ sizes: { default: 24_000_000 } }) });
+    const actor = start({
+      check: () => Promise.resolve({ sizes: { original: 120_000_000, default: 24_000_000 } }),
+    });
     actor.send({ type: "VIDEOS_PICKED", payload: { videos: [beach] } });
     await settle();
     expect(rows()).toHaveLength(1);
