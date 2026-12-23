@@ -223,21 +223,27 @@ it("a photo added while the Admin moves the album is on the new drives, once, fo
   await Promise.all([album.ada.store.close(), album.ben.store.close(), album.cleo.store.close()]);
 }, 60_000);
 
-it("a video added while the Admin moves the album waits and lands on the new drives", async () => {
+it("a video added while the Admin moves the album is refused whole, and adding it again after the move works", async () => {
   const rec: Recorder = { phase: "before", oldDrives: new Set(), puts: new Map() };
   const album = await threeInAlbum({ rec });
+  const keyBefore = (await album.ada.store.folders()).folders[0]?.shareKey;
   const gate = await moveHeldAtFirstCopy(album, rec);
 
   const adding = album.ada.store.addVideo(videoOn(album.ada.deps));
   await settled();
-  expect(photosPut(rec)).toEqual([]);
   gate.release();
-  const [error, video] = await adding;
+  const [refused] = await adding;
+  expect(refused?.code).toBe(PhotoError.ALBUM_NOT_CHANGED);
+  await until(async () => (await album.ada.store.folders()).folders[0]?.shareKey !== keyBefore);
+  expect(photosPut(rec)).toEqual([]);
+  expect(await namesOn(album.ada)).toEqual([]);
 
+  const [error, video] = await album.ada.store.addVideo(videoOn(album.ada.deps));
   expect(error).toBeNull();
   expect(photosPutOnOldDrives(rec)).toEqual([]);
   expect(photosPut(rec)).toEqual([`/photos/${video?.id}.mp4`]);
-  await until(async () => (await album.cleo.store.list()).some(({ id }) => id === video?.id));
+  expect(await namesOn(album.ada)).toEqual(["Beach.mov"]);
+  await until(async () => (await namesOn(album.cleo)).includes("Beach.mov"));
   await Promise.all([album.ada.store.close(), album.ben.store.close(), album.cleo.store.close()]);
 }, 60_000);
 

@@ -630,45 +630,42 @@ describe("an answer that names a kept album", () => {
 
   it("still replaces the kept album when the phone restarts before the join finishes", async () => {
     const { s, carl, owner, kept, now, carlFolders } = await removedCarl();
-    const drives = carl.deps.drives;
-    const real = drives.open.bind(drives);
-    let offline = false;
-    drives.open = (async (...args: Parameters<typeof drives.open>) => {
-      if (offline && args[0] === now.shareKey) throw new Error("offline");
-      return real(...args);
-    }) as typeof drives.open;
-    expect(
-      (
-        await carl.store.ask({
-          code: now.invite!.code,
-          owner,
-        })
-      )[0],
-    ).toBeNull();
-    offline = true;
+    const code = now.invite?.code ?? "";
+    expect((await carl.store.ask({ code, owner }))[0]).toBeNull();
     await until(async () => (await s.admin.store.requests()).requests.length > 0, 10_000);
+    // The answer reaches Carl's phone, the lists that name him again do not.
+    setFakeNodeConnected({ hub: s.hub, node: carl.deps.node, connected: false });
     const again = (await s.admin.store.requests()).requests[0]!.requesterKey;
     expect((await s.admin.store.respond(s.folderId, again, true))[0]).toBeNull();
-    function savedAsks(): { status: string; replaces?: string }[] {
-      const saved: { asks: { status: string; replaces?: string }[] } = JSON.parse(
+    function savedAsks(): { status: string }[] {
+      const saved: { asks: { status: string }[] } = JSON.parse(
         carl.deps.fs.readFileSync(join(carl.deps.storageDir, "justus.json"), "utf8"),
       );
       return saved.asks;
     }
     await until(() => savedAsks().some((a) => a.status === "accepted"), 15_000);
-    expect(savedAsks().map((a) => a.replaces)).toEqual([kept.id]);
-    expect(await carlFolders()).toHaveLength(1);
+    expect((await carlFolders()).map((f) => f.notice?.kind)).toEqual(["removed"]);
     await carl.store.close();
+    setFakeNodeConnected({ hub: s.hub, node: carl.deps.node, connected: true });
     const reopened = createPhotoStore(restarted(carl.deps));
     await reopened.ready();
     await until(async () => (await reopened.folders()).folders[0]?.notice === undefined, 15_000);
     const folders = (await reopened.folders()).folders;
-    expect(folders.map((f) => f.id)).toEqual([kept.id]);
-    expect(folders[0]!.shareKey).toBe(now.shareKey);
-    expect(folders[0]!.notice).toBeUndefined();
+    expect(folders.map((f) => [f.id, f.shareKey, f.role])).toEqual([
+      [kept.id, now.shareKey, "member"],
+    ]);
+    expect(savedAsks()).toEqual([]);
+    // He is in again for real: what he adds reaches the Admin.
+    await reopened.setActive(kept.id);
+    expect((await reopened.addBytes("back.jpg", new Uint8Array([9, 8, 7])))[0]).toBeNull();
+    await s.admin.store.setActive(s.folderId);
+    await until(
+      async () => (await s.admin.store.list()).some((photo) => photo.name === "back.jpg"),
+      15_000,
+    );
     await reopened.close();
     await s.close();
-  }, 40_000);
+  }, 60_000);
 });
 
 describe("someone who asked through the invite link before a Remove", () => {

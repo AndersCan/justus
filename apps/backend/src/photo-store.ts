@@ -8473,11 +8473,32 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     });
   }
 
+  interface FinishReturnOptions {
+    identity: string;
+  }
+
+  /** Admin: ends letting somebody back in when the app closed after the accept was saved, but before the note of their removal was cleared. While that note is there this phone gives them nothing. */
+  async function finishReturn(album: FolderRuntime, options: FinishReturnOptions): Promise<void> {
+    const { identity } = options;
+    if (!album.record.removals?.[identity]) return;
+    await oneChangePerAlbum(album.record.id, async () => {
+      if (closed || !signsNotes(album)) return;
+      const { members } = await readRegistryIn(album.folderDrive);
+      const isBack = [...Object.values(members), ...Object.values(album.viewers)].some(
+        ({ key, addedAt }) =>
+          presence.identities.get(key) === identity &&
+          !wasRemoved(album.record.removals, { identity, addedAt }),
+      );
+      if (isBack) await forgetFormer(album, identity);
+    });
+  }
+
   /** Admin: signs an "in" for everybody listed who has none, in every album. */
   async function writeListedNotes(): Promise<void> {
     if (closed || !setupDone) return;
     for (const rt of [...runtimes.values()].filter(signsNotes)) {
       for (const identity of await listedIdentities(rt)) {
+        await finishReturn(rt, { identity });
         const [, note] = await writeNote(rt, (album) => {
           const listed = [identity];
           const now = Date.now();
