@@ -34,6 +34,7 @@ const createFakeStore = (freeBytes: number | undefined) => {
           files.set(path, next);
         },
         read: () => new Uint8Array(),
+        truncate: () => undefined,
         close: () => undefined,
       };
     },

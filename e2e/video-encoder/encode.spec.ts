@@ -118,6 +118,11 @@ for (const name of ["hlg", "pq"]) {
   });
 }
 
+test("a protected video is named as one", async ({ page }) => {
+  const out = await outcome(page, { file: clip("protected.mp4"), name: "protected" });
+  expect(errorOf(out)).toBe("copy-protected");
+});
+
 test("hevc follows the page decoder", async ({ page }) => {
   const decodes = await page.evaluate(
     async () =>

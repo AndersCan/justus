@@ -51,6 +51,10 @@ export const HELP_QA: { q: string; a: string[] }[] = [
     a: [copy("help.is_my_video_safe_answer")],
   },
   {
+    q: copy("help.can_i_save_out"),
+    a: [copy("help.can_i_save_out_answer")],
+  },
+  {
     q: copy("help.who_can_see_an_album"),
     a: [copy("help.only_the_people_in_the"), copy("help.removing_someone_moves_the_album")],
   },

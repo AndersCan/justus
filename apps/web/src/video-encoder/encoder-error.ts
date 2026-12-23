@@ -16,7 +16,8 @@ export interface FailureContext {
 }
 
 const DETAIL_LIMIT = 200;
-const UNREADABLE_NAMES: readonly string[] = ["NotReadableError", "NotFoundError"];
+/** What a browser says about a file it may not read, that is gone, or that is stored online only. It does not tell these apart. */
+const NO_ACCESS_NAMES: readonly string[] = ["NotReadableError", "NotFoundError", "NotAllowedError"];
 
 export function toFailure(error: unknown, context: FailureContext = {}): VideoEncoderFailure {
   if (error instanceof EncoderError) {
@@ -29,7 +30,12 @@ export function toFailure(error: unknown, context: FailureContext = {}): VideoEn
 }
 
 function codeFor(name: string): VideoEncoderErrorCode {
-  return UNREADABLE_NAMES.includes(name) ? "unreadable" : "failed";
+  return NO_ACCESS_NAMES.includes(name) ? "no-access" : "failed";
+}
+
+/** Whether the browser refused to hand over the file, whatever is in it. */
+export function isWithoutAccess(error: unknown): boolean {
+  return error instanceof Error && codeFor(error.name) === "no-access";
 }
 
 function redact(text: string, context: FailureContext): string {

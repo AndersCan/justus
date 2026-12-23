@@ -276,18 +276,20 @@ function copyOf(picked: PickedVideo) {
 }
 
 async function encodePicked(host: VideoHost, request: ShrinkPickedOptions): Promise<ShrinkResult> {
-  const first = planVideo(request.picked, { quality: request.quality });
-  const outcome = await encodeOnce(host, { ...request, target: first, attempt: "first" });
-  if (!("lower" in outcome)) {
-    return outcome;
+  let target = planVideo(request.picked, { quality: request.quality });
+  for (let attempt = 1; ; attempt += 1) {
+    const outcome = await encodeOnce(host, { ...request, target, attempt });
+    if (!("lower" in outcome)) {
+      return outcome;
+    }
+    target = outcome.lower;
   }
-  const second = await encodeOnce(host, { ...request, target: outcome.lower, attempt: "retry" });
-  return "lower" in second ? { reason: "cannotShrink" } : second;
 }
 
 interface EncodeOnceOptions extends ShrinkPickedOptions {
   target: EncodeTarget;
-  attempt: "first" | "retry";
+  /** Counts from 1. */
+  attempt: number;
 }
 
 /** `lower` is the smaller target to try when the copy came out larger than the source. */

@@ -166,6 +166,15 @@ class VideoFilesTest {
     }
 
     @Test
+    fun aVideoTheOtherAppDoesNotHandOverIsNamed() {
+        val dest = fileIn(folderWith(free = 5 * gb))
+        val refused = OutsideVideo(null, null) { throw SecurityException() }
+        val offline = OutsideVideo(null, null, isStoredOnline = true) { throw IOException() }
+        assertEquals(VideoError.NO_ACCESS, errorOf { files().copyFrom(refused, dest, ::noStop) })
+        assertEquals(VideoError.NOT_DOWNLOADED, errorOf { files().copyFrom(offline, dest, ::noStop) })
+    }
+
+    @Test
     fun aVideoThatWouldFillThePhoneIsNotOpened() {
         val dest = fileIn(folderWith(free = 5 * gb))
         val video = OutsideVideo(null, 5 * gb) { error("must not be opened") }

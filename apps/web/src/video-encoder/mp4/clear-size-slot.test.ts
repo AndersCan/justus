@@ -1,6 +1,6 @@
 import { expect, test } from "vite-plus/test";
 import { clearSizeSlot } from "./clear-size-slot";
-import type { JobWriter } from "./shrink-job";
+import type { JobWriter } from "../shrink/shrink-job";
 
 function box(type: string, options: { size: number; payload: number[] }): number[] {
   const size = [24, 16, 8, 0].map((shift) => (options.size >>> shift) & 0xff);
@@ -13,6 +13,7 @@ function memoryFile(content: number[]): JobWriter & { bytes: Uint8Array } {
     bytes,
     read: (position, length) => bytes.slice(position, position + length),
     write: (data, position) => bytes.set(data, position),
+    truncate: () => undefined,
     close: () => undefined,
   };
 }

@@ -25,6 +25,7 @@ import { deleteDetail, deletedMessage } from "../utils/holders";
 import { presenceClockActor } from "../machines/presence-clock-machine";
 import type { PresenceClock } from "../utils/presence";
 import { buildPeople } from "../utils/people";
+import { videoSize } from "../utils/video-words";
 import { isPageZoomed, resetPageZoom, watchPageZoom } from "../utils/page-zoom";
 import { friendsActor } from "../machines/friends-machine";
 import { syncActor } from "../machines/sync-machine";
@@ -259,6 +260,17 @@ function removeWhenFree(photo: Photo) {
   });
 }
 
+/** A video comes only when it is played, so its size counts. High is named, since it is why a video is larger than others. */
+function videoSizeLine(photo: Photo) {
+  if (!isVideoPhoto(photo)) {
+    return nothing;
+  }
+  const size = videoSize(photo.size);
+  const isHigh = photo.video.quality === "high";
+  const line = isHigh ? t("lightbox.size_high", { size }) : t("lightbox.size", { size });
+  return html`<div class="mt-0.5 text-xs text-muted" data-video-size>${line}</div>`;
+}
+
 function lightboxBody(
   photo: Photo,
   people: ReturnType<typeof peopleIn>,
@@ -319,6 +331,7 @@ function lightboxBody(
               </div>`
             : null
         }
+        ${videoSizeLine(photo)}
         ${watch(foldersActor, (f) => {
           const why = whyNoDelete(
             photo,

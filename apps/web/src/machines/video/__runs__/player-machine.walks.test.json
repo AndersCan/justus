@@ -130,6 +130,49 @@
       ]
     },
     {
+      "name": "The link drops without an error, and the video goes on by itself",
+      "end": "playing",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "HOLDERS_CHANGED",
+          "payload": {
+            "connected": true
+          }
+        },
+        {
+          "kind": "event",
+          "event": "PLAY_PRESSED",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "FETCH_FAILED",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "RETRY_DUE",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "FETCH_FAILED",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "RETRY_DUE",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "PLAYBACK_BEGAN",
+          "payload": {}
+        }
+      ]
+    },
+    {
       "name": "The phone with the video drops off while jumping ahead",
       "end": "playing",
       "steps": [

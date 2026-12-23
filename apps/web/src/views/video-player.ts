@@ -43,10 +43,12 @@ const playIcon = html`<svg
   <path d="M7 4v16l13-8z" />
 </svg>`;
 
-const spinner = html`<span
-  class="inline-block h-8 w-8 animate-spin rounded-full border-3 border-solid border-white border-t-transparent motion-reduce:animate-none"
-  data-spinner
-  aria-hidden="true"
+/** As high as the play button, so the message under them stays in place while they take turns. */
+const spinner = html`<span class="grid h-16 w-16 place-items-center" aria-hidden="true"
+  ><span
+    class="inline-block h-8 w-8 animate-spin rounded-full border-3 border-solid border-white border-t-transparent motion-reduce:animate-none"
+    data-spinner
+  ></span
 ></span>`;
 
 export function isVideoPhoto(photo: Photo): photo is VideoPhoto {
@@ -142,8 +144,18 @@ function playOrSpinner(photo: VideoPhoto, face: PlayerFace) {
 
 /** Play is offered at the start, and again after a failed fetch when a phone with the video seems connected. */
 function canPressPlay(face: PlayerFace): boolean {
-  const hasSource = face.context.held || face.context.holderConnected;
-  return face.state === "poster" || (face.state === "holderDropped" && hasSource);
+  return face.state === "poster" || (face.state === "holderDropped" && hasSource(face));
+}
+
+/** This phone or a connected one has the whole video. */
+function hasSource(face: PlayerFace): boolean {
+  return face.context.held || face.context.holderConnected;
+}
+
+/** The video should come, but does not or hardly does. Each new try looks the same, so the message stands still. */
+function isSlowToCome(face: PlayerFace): boolean {
+  const isWaiting = face.state === "fetchingVideo" || face.state === "holderDropped";
+  return isWaiting && face.context.isSlow && hasSource(face);
 }
 
 function playButton(photo: VideoPhoto, face: PlayerFace): TemplateResult {
@@ -164,6 +176,9 @@ function playButton(photo: VideoPhoto, face: PlayerFace): TemplateResult {
 
 /** One live region for every state, so a new message is read out. */
 function messageOf(face: PlayerFace) {
+  if (isSlowToCome(face)) {
+    return html`<p class=${NOTE}>${t("lightbox.video_slow")}</p>`;
+  }
   if (face.state === "fetchingVideo") {
     return html`<span class="sr-only">${t("lightbox.video_loading")}</span>`;
   }
