@@ -734,7 +734,7 @@ describe("an answer that names a kept album", () => {
   }, 40_000);
 });
 
-describe("someone who asked with the link the Remove replaced", () => {
+describe("someone who asked through the invite link before a Remove", () => {
   async function waiting(opts: { declineFirst?: boolean; remove?: boolean } = {}) {
     const s = await album();
     const kim = phone(s.hub, "Kim");
@@ -766,94 +766,64 @@ describe("someone who asked with the link the Remove replaced", () => {
     }
     if (opts.remove !== false)
       expect((await s.admin.store.removeMember(s.folderId, s.keys.ben))[0]).toBeNull();
-    const kimAsk = async () => (await kim.store.folders()).asks?.[0];
-    return { ...s, kim, key, kimAsk, folder };
+    return { ...s, kim, key, folder };
   }
 
-  const replaced = { status: "linkOff", why: "replaced" };
+  /** Kim's ask is still listed, and Accept lets her into the same album. */
+  async function acceptLetsIn(
+    s: { folderId: string; folder: { shareKey: string } },
+    { admin, kim }: Record<"admin" | "kim", ReturnType<typeof createPhotoStore>>,
+  ) {
+    await until(async () => (await admin.requests()).requests.length > 0, 10_000);
+    const { requests } = await admin.requests();
+    expect(requests).toHaveLength(1);
+    expect((await kim.folders()).asks?.[0]?.status).not.toBe("linkOff");
+    const { requesterKey } = requests[0]!;
+    expect((await admin.respond(s.folderId, requesterKey, true, "reader"))[0]).toBeNull();
+    await until(async () => (await kim.folders()).folders.length > 0, 10_000);
+    const joined = (await kim.folders()).folders.map(({ shareKey, role }) => ({ shareKey, role }));
+    expect(joined).toEqual([{ shareKey: s.folder.shareKey, role: "reader" }]);
+  }
 
-  it("leaves the Admin's list and hears the link was replaced", async () => {
-    const s = await waiting();
-    await until(async () => (await s.kimAsk())?.status === "linkOff");
-    await until(async () => (await s.admin.store.requests()).requests.length === 0);
-    expect((await s.admin.store.requests()).requests).toHaveLength(0);
-    expect(await s.kimAsk()).toMatchObject(replaced);
-    expect(s.record().heldAsks).toBeUndefined();
+  it.each([
+    ["an ask", false],
+    ["an ask again after a Decline", true],
+  ])(
+    "%s stays listed, and Accept lets them in",
+    async (_, declineFirst) => {
+      const s = await waiting({ declineFirst });
+      await acceptLetsIn(s, { admin: s.admin.store, kim: s.kim.store });
+      await s.kim.store.close();
+      await s.close();
+    },
+    30_000,
+  );
+
+  it("Kim's phone off at the Remove is let in when back", async () => {
+    const s = await waiting({ remove: false });
     await s.kim.store.close();
-    await s.close();
-  });
-
-  it("a re-ask after a Decline also leaves", async () => {
-    const s = await waiting({ declineFirst: true });
-    await until(async () => (await s.kimAsk())?.status === "linkOff");
-    await until(async () => (await s.admin.store.requests()).requests.length === 0);
-    expect((await s.admin.store.requests()).requests).toHaveLength(0);
-    expect(await s.kimAsk()).toMatchObject(replaced);
-    await s.kim.store.close();
-    await s.close();
-  });
-
-  it("an Accept after the Remove does not let them in", async () => {
-    const s = await waiting();
-    await until(async () => (await s.kimAsk())?.status === "linkOff");
-    const [error] = await s.admin.store.respond(s.folderId, s.key, true, "reader");
-    expect(error).not.toBeNull();
-    await sleep(300);
-    const newKey = s.record().shareKey;
-    expect((await s.kim.store.folders()).folders.some((f) => f.shareKey === newKey)).toBe(false);
-    await s.kim.store.close();
-    await s.close();
-  });
-
-  it("Kim's phone off at the Remove hears it when back", async () => {
-    const s = await album();
-    const kim = phone(s.hub, "Kim");
-    await kim.store.ready();
-    const folder = (await s.admin.store.folders()).folders.find((f) => f.id === s.folderId)!;
-    expect(
-      (
-        await kim.store.ask({
-          code: folder.invite!.code,
-          owner: identityOf(s.admin),
-        })
-      )[0],
-    ).toBeNull();
-    await until(async () => (await s.admin.store.requests()).requests.length === 1);
-    await kim.store.close();
     expect((await s.admin.store.removeMember(s.folderId, s.keys.ben))[0]).toBeNull();
-    expect((await s.admin.store.requests()).requests).toHaveLength(0);
-    const back = createPhotoStore(restarted(kim.deps));
-    await back.ready();
-    await until(async () => (await back.folders()).asks?.[0]?.status === "linkOff", 10_000);
-    expect((await back.folders()).asks?.[0]).toMatchObject(replaced);
-    await back.close();
+    const kim = createPhotoStore(restarted(s.kim.deps));
+    await kim.ready();
+    await acceptLetsIn(s, { admin: s.admin.store, kim });
+    await kim.close();
     await s.close();
-  });
+  }, 30_000);
 
-  it("Anna's phone off when Kim asked: never listed after the Remove", async () => {
+  it("Anna's phone off when Kim asked: listed after the Remove, and Accept lets her in", async () => {
     const s = await album();
     const kim = phone(s.hub, "Kim");
     await kim.store.ready();
     const folder = (await s.admin.store.folders()).folders.find((f) => f.id === s.folderId)!;
-    const owner = identityOf(s.admin);
+    const ask = { code: folder.invite!.code, owner: identityOf(s.admin) };
     await s.admin.store.close();
-    expect(
-      (
-        await kim.store.ask({
-          code: folder.invite!.code,
-          owner,
-        })
-      )[0],
-    ).toBeNull();
+    expect((await kim.store.ask(ask))[0]).toBeNull();
     const admin = createPhotoStore(restarted(s.admin.deps));
     await admin.ready();
     expect((await admin.removeMember(s.folderId, s.keys.ben))[0]).toBeNull();
-    expect((await admin.requests()).requests).toHaveLength(0);
-    await until(async () => (await kim.store.folders()).asks?.[0]?.status === "linkOff", 10_000);
-    expect((await kim.store.folders()).asks?.[0]).toMatchObject(replaced);
+    await acceptLetsIn({ ...s, folder }, { admin, kim: kim.store });
     await admin.close();
-    await kim.store.close();
-    for (const p of [s.nils, s.ben, s.vera]) await p.store.close();
+    for (const p of [kim, s.nils, s.ben, s.vera]) await p.store.close();
   }, 30_000);
 
   it("an Accept tapped with an upper-case key during the Remove still lets them in", async () => {
