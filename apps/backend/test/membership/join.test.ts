@@ -758,8 +758,19 @@ describe("pendingJoinRequests after a decline", () => {
       expect(listed({ linkEnd: OLD_LINK.to, identity: "j" })).toHaveLength(1);
     });
 
-    it("does not list one that names no link, or was held, or came without a link", () => {
-      expect(listed({})).toEqual([]);
+    it("judges one that names no link by the links that worked when it was made", () => {
+      expect(listed({}, { linkTimes: [OLD_LINK] })).toEqual([]);
+      expect(listed({})).toHaveLength(1);
+    });
+
+    it("judges one in an album without link times by its own time", () => {
+      const albumWithout = { linkTimes: undefined };
+      expect(listed({}, albumWithout)).toHaveLength(1);
+      const early = { removals: { i: { ...removal, at: 8_000_000 } } };
+      expect(listed({}, { ...albumWithout, ...early })).toEqual([]);
+    });
+
+    it("does not list one that was held or came without a link", () => {
       expect(listed({ linkEnd: NEW_LINK.to, held: true })).toEqual([]);
       expect(listed({ viaInvite: false })).toEqual([]);
     });

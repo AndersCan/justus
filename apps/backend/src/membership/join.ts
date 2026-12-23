@@ -465,8 +465,17 @@ export function isRefusedReturn(
   const removal =
     options.removals?.[f.identity] ?? options.unknownRemovals?.[f.request.requesterKey];
   if (!removal || options.invited?.has(f.identity)) return false;
-  const link = f.viaInvite && !f.held ? linkOf(f, options.linkTimes) : undefined;
-  return link === undefined || link.madeAt <= removal.at;
+  const { requestedAt } = f.request;
+  if (!f.viaInvite || f.held || requestedAt <= removal.at) return true;
+  const links = options.linkTimes ?? [];
+  if (f.linkEnd !== undefined) {
+    const link = linkOf(f, links);
+    return link === undefined || link.madeAt <= removal.at;
+  }
+  // An older app names no link: some link from after the Remove must have worked when it asked. An album without link times has only the time of the ask.
+  const newer = links.filter((link) => link.from > removal.at);
+  if (links.length === 0) return false;
+  return newer.length === 0 || askLinkState(newer, { at: requestedAt }) !== "works";
 }
 
 interface DeclinesShownOptions {

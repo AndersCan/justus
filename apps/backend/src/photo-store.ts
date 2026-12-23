@@ -2025,6 +2025,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
           // Best-effort background upgrade; never block the watcher. Guard the
           // promise so a rejection (e.g. registry read failing) can't become an
           // unhandled rejection that crashes the process.
+          void resumeReturn(rt).catch(answerErr("return"));
           void upgradePendingRole(rt).catch((e) =>
             log("error", { where: "upgradePendingRole", folder: short(folderId), err: errText(e) }),
           );
@@ -3025,6 +3026,15 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       log("removed.identityLearned", { folder: short(rt.record.id), identity: short(identity) });
       servingMayHaveChanged(identity);
     }
+  }
+
+  /** This phone was removed and an accept has arrived, but the lists here did not name it then: tries again. */
+  async function resumeReturn(rt: FolderRuntime): Promise<void> {
+    if (rt.record.notice?.kind !== "removed") return;
+    const ask = state.asks.find(
+      (each) => each.status === "accepted" && each.shareKey === rt.record.shareKey,
+    );
+    if (ask) await completeAccepted(ask);
   }
 
   /** This phone was removed and the Admin let it in again: the album stops being a read-only copy. False until the lists that arrived here name it. */
