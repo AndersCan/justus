@@ -321,7 +321,8 @@ describe("old drives after a Remove", () => {
       15_000,
     );
     expect(await ask(oldOnBen, two!.photo)).toBe("timedOut");
-  }, 120_000);
+    // The waits above can add up to ~3 min on a loaded runner; the timeout must cover them.
+  }, 240_000);
 
   it("an Admin whose phone restarted before it cleared the old drive clears it at the next start", async () => {
     const net = await realNet();

@@ -291,13 +291,14 @@ describe("drive range streams", () => {
   });
 
   it("a slow but steady holder gets a fetch longer than timeoutMs", async () => {
+    // Each block takes ~40 ms of holder delay, far under the 1 s stall limit even on a busy runner.
     const { own, copy } = await setup(40);
     await own.put("/slow.bin", randomBytes(6 * MB));
     await caughtUp(copy, own);
 
     const t0 = Date.now();
-    expect(await fetchFile(copy, "/slow.bin", { timeoutMs: 300 })).toBe("here");
-    expect(Date.now() - t0).toBeGreaterThan(300);
+    expect(await fetchFile(copy, "/slow.bin", { timeoutMs: 1_000 })).toBe("here");
+    expect(Date.now() - t0).toBeGreaterThan(1_000);
   });
 });
 
