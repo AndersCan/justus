@@ -508,7 +508,7 @@ describe("who has each photo", () => {
     await s.anna.store.close();
   });
 
-  it("keeps a phone's record after Remove moves the album", async () => {
+  it("keeps a phone's record after somebody else is removed", async () => {
     const hub = createFakeHub();
     const anna = phone(hub, "Anna");
     const nils = phone(hub, "Nils");
@@ -529,13 +529,9 @@ describe("who has each photo", () => {
     await until(async () => (await anna.store.list())[0].holders!.others.length === 1);
 
     expect((await anna.store.removeMember(folderId, benKey))[0]).toBeNull();
-    await until(async () => {
-      const now = (await anna.store.folders()).folders.find((f) => f.id === folderId)!;
-      return now.shareKey !== shareKey;
-    });
-    await until(async () => (await anna.store.list(folderId))[0]?.holders?.others.length === 1);
-    const holders = (await anna.store.list(folderId))[0].holders!;
-    expect(holders.others).toHaveLength(1);
+    await until(async () => (await anna.store.status()).members.length === 2);
+    const { others } = (await anna.store.list(folderId))[0].holders!;
+    expect(others.map((o: { name: string }) => o.name)).toEqual(["Nils"]);
     for (const p of [anna, nils, ben]) await p.store.close();
   });
 
