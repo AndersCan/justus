@@ -58,6 +58,7 @@ class VideoHost(
     private val shrink = VideoShrink(activity)
     private val sources = HashMap<String, VideoSource>()
     private var pickLimit = MAX_PICK
+    private var maxLengthMs = Long.MAX_VALUE
     private var pickReply: VideoReply? = null
     private var jobId: String? = null
     private var jobReply: VideoReply? = null
@@ -140,10 +141,12 @@ class VideoHost(
         if (closed) return
         if (pickReply != null) return reply(fail(VideoError.BUSY))
         pickLimit = (args?.optInt(LIMIT_KEY, MAX_PICK) ?: MAX_PICK).coerceIn(1, MAX_PICK)
+        maxLengthMs = args?.optLong(MAX_LENGTH_KEY)?.takeIf { it > 0 } ?: Long.MAX_VALUE
         pickReply = reply
         args?.optJSONArray(SHARED_KEY)?.let { ids ->
             val batches = (0 until ids.length()).map { ids.optString(it) }
-            return stageAll(reply) { sharedVideos(sharedInDir, batches).map { takeShared(it) } }
+            val longest = maxLengthMs
+            return stageAll(reply) { sharedVideos(sharedInDir, batches).map { takeShared(it, longest) } }
         }
         beforeOwnScreen()
         try {
@@ -158,7 +161,8 @@ class VideoHost(
         val reply = pickReply ?: return // closed, or the page restarted
         if (uris.isEmpty()) return finishPick(reply, emptyList())
         val chosen = uris.take(pickLimit)
-        stageAll(reply) { chosen.map { stagePicked(it) } }
+        val longest = maxLengthMs
+        stageAll(reply) { chosen.map { stagePicked(it, longest) } }
     }
 
     private fun stageAll(reply: VideoReply, stage: () -> List<PickedItem>) {
@@ -180,16 +184,19 @@ class VideoHost(
         reply(ok(JSONObject().put("items", items)))
     }
 
-    private fun stagePicked(uri: Uri): PickedItem {
+    private fun stagePicked(uri: Uri, longest: Long): PickedItem {
         val video = activity.contentResolver.outsideVideo(uri)
-        return stageOne(video.name) { staged -> files.copyFrom(video, staged.source) { closed }.sha256 }
+        return stageOne(video.name) { staged -> files.copyFrom(video, staged.source, { closed }, longest).sha256 }
     }
 
     /** Takes a shared video out of the inbox. A refused one leaves too, once the page has its reason. */
-    private fun takeShared(video: SharedVideo): PickedItem = stageOne(video.name) { staged ->
-        if (video.error != null) {
+    private fun takeShared(video: SharedVideo, longest: Long): PickedItem = stageOne(video.name) { staged ->
+        try {
+            if (video.error != null) throw VideoFailure(video.error, "shared")
+            files.requireLength(lengthMsOf(video.file), longest)
+        } catch (refused: VideoFailure) {
             video.file.delete()
-            throw VideoFailure(video.error, "shared")
+            throw refused
         }
         files.moveIn(video.file, staged)
     }
@@ -323,6 +330,7 @@ class VideoHost(
         private const val RELEASE_METHOD = "media.releaseVideo"
         private const val STAGING_DIR = "video-staging"
         private const val LIMIT_KEY = "limit"
+        private const val MAX_LENGTH_KEY = "maxDurationMs"
         private const val SHARED_KEY = "shared"
         private const val FALLBACK_NAME = "video"
 

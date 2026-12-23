@@ -21,21 +21,21 @@ const album = {
 };
 
 describe("adding to an album whose role is not known yet", () => {
-  test("a drop says Getting your access…, not that you cannot add", () => {
+  test("a drop says Opening the album…, not that you cannot add", () => {
     const host = document.createElement("div");
     render(
       dropOverlay({ folders: [album], status: null } as never, { kind: "album", id: "f1" }),
       host,
     );
     const text = host.textContent?.replace(/\s+/g, " ").trim();
-    expect(text).toBe("Getting your access…");
+    expect(text).toBe("Opening the album…");
     expect(text).not.toMatch(/can't add|Ask the admin/i);
   });
 
-  test("a picker or drop attempt toasts Getting your access…, not the Viewer message", () => {
+  test("a picker or drop attempt toasts Opening the album…, not the Viewer message", () => {
     vi.spyOn(foldersActor, "snapshot").mockReturnValue({ context: { folders: [album] } } as never);
     expect(addableAlbum("f1")).toBeNull();
     expect(hoisted.toast).toHaveBeenCalledTimes(1);
-    expect(hoisted.toast).toHaveBeenCalledWith("Getting your access…");
+    expect(hoisted.toast).toHaveBeenCalledWith("Opening the album…");
   });
 });

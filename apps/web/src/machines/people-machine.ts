@@ -42,7 +42,7 @@ const couldNotLetViewerAddPhotos = state("couldNotLetViewerAddPhotos")();
 const makingViewer = state("makingViewer")();
 /** It could not be saved; the person stays a Collaborator and the sheet says why. */
 const couldNotMakeViewer = state("couldNotMakeViewer")();
-/** Taking back a friend's invite; the Take back buttons wait. */
+/** Taking back a friend's invite; the Cancel invite buttons wait. */
 const takingBackInvite = state("takingBackInvite")();
 /** The invite could not be taken back; the Invite card says why and the friend stays invited. */
 const couldNotTakeBackInvite = state("couldNotTakeBackInvite")();
@@ -330,7 +330,7 @@ export const peopleMachine = machine("people", {
         }
         for (const at of [peopleSheetClosed, showingPeople, couldNotTakeBackInvite]) {
           m.state(at)
-            /** The Invite card is on the album page whether or not the sheet is open, so Take back works from a closed sheet too; the machine shows that the invite is being taken back. */
+            /** The Invite card is on the album page whether or not the sheet is open, so Cancel invite works from a closed sheet too; the machine shows that the invite is being taken back. */
             .on(takeBackInvite, {
               to: [takingBackInvite],
               handler: (e, opts) => {

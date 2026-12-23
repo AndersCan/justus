@@ -5,7 +5,7 @@ import { galleryActor, type GalleryActor } from "./gallery-machine";
 import { syncActor, type SyncActor } from "./sync-machine";
 
 /**
- * The clock behind "Phone off, last seen ...": while some friend's phone is not connected it
+ * The clock behind "last seen ...": while some friend's phone is not connected it
  * moves `now` on every 15 seconds, so the words and the 30 second off rule stay true.
  */
 

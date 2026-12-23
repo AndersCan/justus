@@ -110,7 +110,7 @@ test("ask to add: Ben asks while Ada's phone is stopped, Ada lets him, his photo
 
     // Ada stops Ben adding photos: he can ask again, and her card comes back.
     await a
-      .getByRole("link", { name: /Invite & members/ })
+      .getByRole("link", { name: /People/ })
       .first()
       .click();
     await a.getByRole("button", { name: benOrSam("album.make_a_viewer") }).click();

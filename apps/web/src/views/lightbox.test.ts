@@ -167,15 +167,13 @@ describe("Delete", () => {
     expect(confirmAction).toHaveBeenCalledTimes(2);
     expect(confirmAction).toHaveBeenCalledWith({
       title: "Delete “a”?",
-      detail:
-        "It will be gone from the album for everyone. Copies saved outside Justus can't be taken back.",
+      detail: "It will be deleted for everyone. Copies saved outside Justus stay.",
       confirmLabel: "Delete",
       tone: "danger",
     });
     expect(confirmAction).toHaveBeenCalledWith({
       title: "Delete “b”?",
-      detail:
-        "It will be gone from the album for everyone. Copies saved outside Justus can't be taken back.",
+      detail: "It will be deleted for everyone. Copies saved outside Justus stay.",
       confirmLabel: "Delete",
       tone: "danger",
     });
@@ -201,7 +199,7 @@ describe("Delete", () => {
     expect(confirmAction).toHaveBeenCalledWith(
       expect.objectContaining({
         detail:
-          "It will be gone from the album for everyone. Nils's phone stops showing it and drops its copy once it's connected. Copies saved outside Justus can't be taken back.",
+          "It will be deleted for everyone. Nils's phone deletes its copy once it's connected. Copies saved outside Justus stay.",
       }),
     );
   });

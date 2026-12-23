@@ -487,7 +487,7 @@ class MainActivity : AppCompatActivity() {
     /** The same copy as for a picked video, so the same files are taken. Null when it went well. */
     private fun copySharedVideo(uri: Uri, dest: File): VideoError? =
         try {
-            VideoFiles(sharedInDir).copyFrom(contentResolver.outsideVideo(uri), dest) { false }
+            VideoFiles(sharedInDir).copyFrom(contentResolver.outsideVideo(uri), dest, { false })
             null
         } catch (e: Exception) {
             Log.w("JUSTUS_ANDROID", "Failed to copy shared video", e)
@@ -681,12 +681,20 @@ class MainActivity : AppCompatActivity() {
         registry.register("vendor.media", "media.capture") { args, _, respond ->
             launchCapture(args?.optString("kind") ?: "image", respond, named = false)
         }
-        registry.register("justus.media", "media.pickMany") { _, _, respond ->
+        registry.register(
+            "justus.media",
+            "media.pickMany",
+            HostPluginRegistry.INTERACTIVE_TIMEOUT_MS,
+        ) { _, _, respond ->
             pendingMedia = respond
             val request = PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
             mainHandler.post { ownScreenOpen = true; pickManyLauncher.launch(request) }
         }
-        registry.register("justus.media", "media.capture") { args, _, respond ->
+        registry.register(
+            "justus.media",
+            "media.capture",
+            HostPluginRegistry.INTERACTIVE_TIMEOUT_MS,
+        ) { args, _, respond ->
             launchCapture(args?.optString("kind") ?: "image", respond, named = true)
         }
     }

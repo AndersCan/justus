@@ -23,9 +23,7 @@ describe("presenceChanges", () => {
     expect(out).toEqual([
       copy("people.presence_changed", {
         name: "Ben",
-        presence: copy("people.phone_off_last_seen", {
-          when: copy("people.last_seen", { when: copy("time.min_ago", { min: 1 }) }),
-        }),
+        presence: copy("people.last_seen", { when: copy("time.min_ago", { min: 1 }) }),
       }),
     ]);
     expect(out[0]).toContain("Ben, ");

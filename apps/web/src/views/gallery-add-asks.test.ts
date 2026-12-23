@@ -41,7 +41,6 @@ const draw = (over: { status?: unknown; album?: object } = {}) => {
     folders: [shown],
     requests: [],
     photos: [],
-    lastSync: Date.now(),
   };
   render(albumHeader(page as never, shown as never), host);
   return host;
@@ -104,9 +103,7 @@ describe("album page: a Viewer asks to add photos and videos", () => {
     expect(putAskAway).toHaveBeenCalledWith("f1", { memberKey: "k1", askedAt: 2 });
     await vi.waitFor(() =>
       expect(vi.mocked(toast).mock.calls).toEqual([
-        [
-          "Put away Ben's ask. Let Ben add photos and videos from Invite & members whenever you like.",
-        ],
+        ["Ben still can't add photos or videos. You can change that in People."],
       ]),
     );
   });
@@ -130,7 +127,7 @@ describe("album page: a Viewer asks to add photos and videos", () => {
     const host = draw();
     (document.querySelector('[data-ask-not-now="k1"]') as HTMLButtonElement).click();
     await vi.waitFor(() =>
-      expect(vi.mocked(toast).mock.calls).toEqual([["Couldn't put away Ben's ask. Try again."]]),
+      expect(vi.mocked(toast).mock.calls).toEqual([["Couldn't answer Ben. Try again."]]),
     );
     expect(host.querySelector('[data-add-ask="k1"]')).not.toBeNull();
   });

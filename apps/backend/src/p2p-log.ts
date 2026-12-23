@@ -76,6 +76,15 @@ export function createP2pLog(sink: P2pLogSink = consoleSink): P2pLog {
   };
 }
 
+/**
+ * Why something failed, for the log. The text of a file or drive error can hold a path, a file
+ * name or the drive's keys; its code does not.
+ */
+export function errCode(thrown: unknown): string {
+  const code = thrown instanceof Error && "code" in thrown ? thrown.code : undefined;
+  return typeof code === "string" ? code : errText(thrown);
+}
+
 export function errText(e: unknown): string {
   return e instanceof Error ? e.message : String(e);
 }

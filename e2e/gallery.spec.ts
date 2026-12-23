@@ -189,10 +189,12 @@ test("the Compact grid setting shrinks the photo tiles", async ({ page }) => {
 test("an album page offers the invite at once and keeps the QR behind a tap", async ({ page }) => {
   await page.goto("/sharing");
   await page
-    .getByRole("link", { name: /^Invite & members of / })
+    .getByRole("link", { name: /^People in / })
     .first()
     .click();
-  await expect(page.getByRole("heading", { name: copyText("album.members") })).toBeVisible({
+  await expect(
+    page.getByRole("heading", { name: copyText("album.members"), exact: true }),
+  ).toBeVisible({
     timeout: 20_000,
   });
   await expect(
@@ -230,10 +232,12 @@ test("an album page offers the invite at once and keeps the QR behind a tap", as
 async function openInvitePanel(page: Page) {
   await page.goto("/sharing");
   await page
-    .getByRole("link", { name: /^Invite & members of / })
+    .getByRole("link", { name: /^People in / })
     .first()
     .click();
-  await expect(page.getByRole("heading", { name: copyText("album.members") })).toBeVisible({
+  await expect(
+    page.getByRole("heading", { name: copyText("album.members"), exact: true }),
+  ).toBeVisible({
     timeout: 20_000,
   });
 }
@@ -564,7 +568,7 @@ test.describe("dark", () => {
   });
 });
 
-test("Albums shows loading tiles, not Start an album, until the album list arrives", async ({
+test("Albums shows loading tiles, not New album, until the album list arrives", async ({
   page,
 }) => {
   let release = () => {};

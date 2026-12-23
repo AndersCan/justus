@@ -49,7 +49,7 @@ const stubClipboard = () => {
 
 const copyButton = (host: HTMLElement) =>
   [...host.querySelectorAll("button")].find((b) =>
-    /^(Copy invite link|Copy link)$/.test(b.textContent?.trim() ?? ""),
+    /^(Copy invite link|Copy invite link)$/.test(b.textContent?.trim() ?? ""),
   );
 
 afterEach(() => {

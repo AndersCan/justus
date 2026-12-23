@@ -71,7 +71,7 @@ function shrinkingText(sizes: VideoSizes, options: QualityOptions): string {
     : copy("video_add.shrinking", { original, size });
 }
 
-/** What pressing the High quality switch does to the copy, with its sizes once the video is checked. */
+/** What pressing the High quality switch does to the copy, with its sizes and who pays for them once the video is checked. */
 export function highSwitchText(sizes: VideoSizes | undefined, options: QualityOptions): string {
   if (sizes?.high === undefined) {
     return options.quality === "high"
@@ -80,7 +80,9 @@ export function highSwitchText(sizes: VideoSizes | undefined, options: QualityOp
   }
   const size = videoSize(sizes.default);
   const high = videoSize(sizes.high);
-  return options.quality === "high"
-    ? copy("video_add.high_on", { size, high })
-    : copy("video_add.high_off", { size, high });
+  const effect =
+    options.quality === "high"
+      ? copy("video_add.high_on", { size, high })
+      : copy("video_add.high_off", { size, high });
+  return `${effect} ${copy("video_add.high_cost")}`;
 }

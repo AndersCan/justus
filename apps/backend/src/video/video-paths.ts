@@ -1,5 +1,5 @@
 import { RENDITION_EXT } from "@justus/core";
-import { errText, type P2pLog } from "../p2p-log";
+import { errCode, type P2pLog } from "../p2p-log";
 import type { Drive } from "../ports/drive-store.ts";
 
 export const VIDEO_EXT = ".mp4";
@@ -35,7 +35,7 @@ export async function eraseVideo(drive: Drive, options: EraseOptions): Promise<b
       await step();
     } catch (thrown: unknown) {
       isErased = false;
-      options.log("error", { where: "video.erase", err: errText(thrown) });
+      options.log("error", { where: "video.erase", err: errCode(thrown) });
     }
   }
   return isErased;

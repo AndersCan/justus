@@ -116,7 +116,10 @@ async function scene(options: { holdDone?: boolean } = {}) {
     return m.length === 3 && m.every((x: { identity?: string }) => x.identity !== undefined);
   });
   const read = async (p: Phone, key: string, path: string) => {
-    const albumKey = albumKeyFor(p.deps, { driveKey: key });
+    // Without the album's id, a drive its record does not name yet would open with no key.
+    const { folders } = await p.store.folders();
+    const folderId = folders.find((f) => f.name === "Trip")?.id;
+    const albumKey = albumKeyFor(p.deps, { driveKey: key, folderId });
     const [openErr, drive] = await p.deps.drives.open(key, { timeoutMs: 5_000, albumKey });
     if (openErr) throw openErr;
     return (await drive.readSmall(path, 1 << 20, { timeoutMs: 2_000 })) ?? null;
@@ -128,6 +131,14 @@ async function scene(options: { holdDone?: boolean } = {}) {
 }
 
 describe("handing an album to a Collaborator", () => {
+  it("Cy's phone reads Ben's drive before its record names Ben", async () => {
+    const s = await scene();
+    expect(debugOf(s.cy).folders[0]!.adminChain).toBeUndefined();
+    const device = JSON.parse((await s.read(s.cy, s.benKey, "/device.json"))!);
+    expect(device).toMatchObject({ name: "Ben" });
+    await s.close();
+  });
+
   it("makes their phone the Admin once it has the lists", async () => {
     const s = await scene();
     expect((await s.ada.store.handOver(s.folderId, s.benKey))[0]).toBeNull();
