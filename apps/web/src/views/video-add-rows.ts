@@ -25,9 +25,11 @@ export function videoAddRows(folderIds: readonly string[]) {
     if (rows.length === 0 && reading === nothing) {
       return nothing;
     }
-    const keepOpen = rows.some(isBusy)
-      ? html`<p class="mb-2 text-sm text-muted">${keepOpenText()}</p>`
-      : nothing;
+    const busyCount = rows.filter(isBusy).length;
+    const keepOpen =
+      busyCount > 0
+        ? html`<p class="mb-2 text-sm text-muted">${keepOpenText(busyCount)}</p>`
+        : nothing;
     return html`<div class="my-3 max-w-xl">
       ${reading}${keepOpen}
       <ul class="flex flex-col gap-2" aria-label=${copy("video_add.list")}>
@@ -38,8 +40,10 @@ export function videoAddRows(folderIds: readonly string[]) {
 }
 
 /** A phone may stop the app once another one is in front; a browser tab or a computer window keeps going. */
-function keepOpenText(): string {
-  return inNativeShell() ? copy("video_add.stay_on_phone") : copy("video_add.keep_open");
+function keepOpenText(count: number): string {
+  return inNativeShell()
+    ? copy("video_add.stay_on_phone", { n: count })
+    : copy("video_add.keep_open", { n: count });
 }
 
 /** Long files take seconds to read, and no row exists yet. */

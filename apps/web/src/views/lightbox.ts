@@ -21,7 +21,7 @@ import { openReportSheet } from "./report-sheet";
 import { foldersActor } from "../machines/folders-machine";
 import { canRemove, roleFor, whyNoDelete } from "../utils/can-remove";
 import { toast } from "./toast";
-import { deleteDetail, deletedMessage } from "../utils/holders";
+import { deleteDetail, deletedMessage, videoDeleteDetail } from "../utils/holders";
 import { presenceClockActor } from "../machines/presence-clock-machine";
 import type { PresenceClock } from "../utils/presence";
 import { buildPeople } from "../utils/people";
@@ -83,13 +83,7 @@ lightboxActor.on("change", {
     const key = photo && photoKey(photo);
     if (key !== videoKey) videos.closeVideo();
     videoKey = key;
-    if (photo) videos.photoRefreshed({ photo, now: Date.now() });
-  },
-});
-presenceClockActor.on("change", {
-  fn: (clock) => {
-    const photo = lightboxActor.snapshot().context.photo;
-    if (photo) videos.photoRefreshed({ photo, now: clock.context.now });
+    if (photo) videos.photoRefreshed(photo);
   },
 });
 
@@ -207,7 +201,7 @@ export async function deleteFromLightbox(photo: Photo) {
   const item = isVideoPhoto(photo) ? "video" : "photo";
   const ok = await confirmAction({
     title: copy("lightbox.delete", { name: photo.name }),
-    detail: deleteDetail(photo.holders, item),
+    detail: isVideoPhoto(photo) ? videoDeleteDetail(photo) : deleteDetail(photo.holders),
     confirmLabel: copy("lightbox.delete_2"),
     tone: "danger",
   });
@@ -440,7 +434,7 @@ function lightboxBody(
   `;
   const player = isVideoPhoto(photo)
     ? videoPlayer(photo, {
-        open: videos.openVideoFor({ photo, now }),
+        open: videos.openVideoFor(photo),
         onEscape: pressEscape,
         isLinuxComputer: isLinuxComputer(navigator.userAgent),
       })

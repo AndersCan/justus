@@ -148,11 +148,24 @@ describe("videos being added", () => {
   });
 
   it.each([
-    [false, "You can open other pages in Justus. Keep it open until it's done."],
-    [true, "You can open other pages in Justus, but don't switch to another app until it's done."],
-  ])("says how to keep the app open, in a phone app: %s", async (isPhoneApp, text) => {
+    [
+      false,
+      [beach],
+      "You can open other pages in Justus. If you close Justus before it's done, the video isn't added. Then pick it again. Your original is safe.",
+    ],
+    [
+      true,
+      [beach],
+      "You can open other pages in Justus. If you leave Justus before it's done, the video may not be added. Then pick it again. Your original is safe.",
+    ],
+    [
+      true,
+      [beach, party],
+      "You can open other pages in Justus. If you leave Justus before they're done, the rest may not be added. Then pick them again. Your originals are safe.",
+    ],
+  ])("says what closing the app does, in a phone app: %s", async (isPhoneApp, videos, text) => {
     vi.stubGlobal("BareShell", isPhoneApp);
-    start().send({ type: "VIDEOS_PICKED", payload: { videos: [beach] } });
+    start().send({ type: "VIDEOS_PICKED", payload: { videos } });
     await settle();
     expect(host.querySelector("p")?.textContent).toBe(text);
   });

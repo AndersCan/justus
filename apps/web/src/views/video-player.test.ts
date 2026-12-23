@@ -21,7 +21,7 @@ function draw(facts: VideoFacts = {}, device: Device = {}) {
     canPlayType: () => device.format ?? "probably",
     fetchPart: () => Promise.reject(new TypeError("offline")),
   });
-  const open = videos.openVideoFor({ photo, now: 0 });
+  const open = videos.openVideoFor(photo);
   const host = document.createElement("div");
   host.innerHTML = `<div data-part="top"><button>Close</button></div><main></main>`;
   document.body.append(host);
@@ -65,13 +65,21 @@ describe("the video player before play", () => {
       hasSource: video.hasAttribute("src"),
       ...controlsOf(video),
     }).toEqual({
-      label: "Play video, 0:42, 12 MB",
-      text: "0:42 · 12 MB",
+      label: "Play video, 0:42, uses 12 MB of data",
+      text: "0:42 · uses 12 MB of data",
       hasSource: false,
       controls: false,
       isHidden: true,
       tabindex: "-1",
     });
+  });
+
+  test("says nothing of data for a video this phone has", () => {
+    const { slot } = draw({ here: true });
+    expect([playButton(slot)?.getAttribute("aria-label"), slot.textContent?.trim()]).toEqual([
+      "Play video, 0:42, 12 MB",
+      "0:42",
+    ]);
   });
 
   test("never mutes the video or starts it by itself", () => {
@@ -127,7 +135,7 @@ describe("the video player after play", () => {
     playButton(slot)?.click();
     open.actor.send(videoPlayerEvents.holdersChanged.create({ connected: false }));
     expect(status(slot)).toBe(
-      "Waiting for a phone that has this video. It plays when one connects.",
+      "Can't reach Ben's phone right now. The video plays when it connects.",
     );
     expect(slot.querySelector("[data-spinner]")).not.toBeNull();
     expect(playButton(slot)).toBeNull();
@@ -153,7 +161,7 @@ describe("a video that cannot start", () => {
     expect([status(slot), slot.querySelector("[role=status] p") === line]).toEqual([SLOW, true]);
     open.actor.send(videoPlayerEvents.holdersChanged.create({ connected: false }));
     expect(status(slot)).toBe(
-      "Waiting for a phone that has this video. It plays when one connects.",
+      "Can't reach Ben's phone right now. The video plays when it connects.",
     );
   });
 
@@ -164,7 +172,7 @@ describe("a video that cannot start", () => {
       "No phone that has this video is connected. Ask someone who has it to open Justus.",
     );
     expect(document.activeElement?.textContent).toBe("Close");
-    videos.photoRefreshed({ photo: videoPhoto(), now: 0 });
+    videos.photoRefreshed(videoPhoto());
     expect({ state: open.actor.snapshot().path[0], hasButton: playButton(slot) !== null }).toEqual({
       state: "poster",
       hasButton: true,

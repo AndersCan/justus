@@ -14,6 +14,7 @@ import {
   memberKeeps,
   memberPhotosLine,
   previewOnly,
+  videoDeleteDetail,
 } from "./holders";
 
 const m = (name: string) => ({ key: name, name, connected: true });
@@ -660,19 +661,54 @@ describe("a video", () => {
       h({ others: [m("Ben")], waiting: [w("Cy"), w("Dan", false)] }),
     ].map((holders) => videoHoldersLine(holders, now).text);
     expect(lines).toEqual([
-      "On Ben's phone. Downloads to yours when you play it.",
-      "On Ana's and Ben's phones. Downloads to yours when you play it.",
-      "On 2 phones. Downloads to yours when you play it.",
+      "On Ben's phone. Playing it downloads it to yours. On Wi-Fi, that uses no mobile data.",
+      "On Ana's and Ben's phones. Playing it downloads it to yours. On Wi-Fi, that uses no mobile data.",
+      "On 2 phones. Playing it downloads it to yours. On Wi-Fi, that uses no mobile data.",
       "Not on your phone yet. It downloads when you play it.",
       "On Ben's and your phone",
     ]);
   });
 
-  it("is called a video when it is deleted", () => {
-    const holders = h({ others: [m("Ben")], previews: [m("Ana")], waiting: [w("Cy")] });
-    expect(deleteDetail(holders, "video")).toContain("Cy doesn't have the full video.");
+  it("is only on this phone until someone else plays it, when nobody else has it", () => {
+    const quiet = [{ ...m("Ben"), lastSeenAt: now }];
+    const texts = [
+      h({ previews: [m("Ana")], waiting: [w("Cy")] }),
+      h({}),
+      h({ previews: [m("Ana")], unsure: [m("Cy")] }),
+      h({ former: ["Eve"], previews: [m("Ana")] }),
+      h({ quiet, previews: [m("Ana")] }),
+    ].map((holders) => videoHoldersLine(holders, now).text);
+    expect(texts.map((text) => text === copy("holders.video_only_here"))).toEqual([
+      true,
+      false,
+      false,
+      false,
+      false,
+    ]);
+  });
+
+  it("says what its deletion takes from this phone and from others", () => {
+    const others = [m("Ana"), m("Ben")];
+    const back = "Copies saved outside Justus can't be taken back.";
+    const gone = "It will be gone from the album for everyone";
+    const details = [
+      { mine: true, holders: h({ waiting: [w("Cy")] }) },
+      { mine: true, holders: h({ others: [m("Ben")] }) },
+      { mine: false, holders: h({ others }) },
+      { mine: false, holders: h({ here: false, others: [m("Ben")] }) },
+    ].map((video) => videoDeleteDetail(video));
+    expect(details).toEqual([
+      `${gone}, and from Justus on this phone. Your original video isn't touched. ${back}`,
+      `${gone}, and from Justus on this phone. Your original video isn't touched. Ben's phone deletes its copy too, as soon as it's connected. ${back}`,
+      `${gone}, and from Justus on this phone. Ana's and Ben's phones delete their copies too, as soon as they're connected. ${back}`,
+      `${gone}. Ben's phone deletes its copy too, as soon as it's connected. ${back}`,
+    ]);
+  });
+
+  it("does not say who had it once it is deleted", () => {
+    const holders = h({ others: [w("Ben", false)], previews: [m("Ana")], waiting: [w("Cy")] });
     expect(deletedMessage("Sunset", holders, {}, now, "video")).toBe(
-      "Deleted “Sunset”. Ben has the full video. The video no longer shows for Ana. Cy doesn't have the full video.",
+      "Deleted “Sunset”. Ben will see it's gone when connected.",
     );
   });
 });
