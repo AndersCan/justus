@@ -35,15 +35,6 @@ describe("photoWaitLine", () => {
       "2 photos coming · 1 photo not on Ben's phone yet",
     );
   });
-  it("names videos apart from photos", () => {
-    const el = text({
-      coming: { photos: 0, videos: 1 },
-      waitsFor: { count: { photos: 3, videos: 2 }, phones: [ben] },
-    });
-    expect(el.textContent?.replace(/\s+/g, " ").trim()).toBe(
-      "1 video coming · 3 photos and 2 videos not on Ben's phone yet",
-    );
-  });
   it("shows coming alone without a separator", () => {
     const el = text({ coming: { photos: 1, videos: 0 } });
     expect(el.textContent?.trim()).toBe("1 photo coming");
@@ -97,6 +88,13 @@ describe("albumHeader photo wait line", () => {
     expect(draw({ id: "f1", name: "Trip", role: "member" }, [photo, other]).textContent).toContain(
       "1 photo not on Ada's phone yet",
     );
+  });
+  it("does not say a video waits for a phone, since it comes when a person plays it", () => {
+    const video = { ...photo, id: "v", video: { codec: "h264", durationMs: 1000 } };
+    const album = { id: "f1", name: "Trip", role: "member" };
+    expect(draw(album, [video]).querySelector("[data-photo-wait]")).toBeNull();
+    const line = draw(album, [photo, video]).querySelector("[data-photo-wait]");
+    expect(line?.textContent?.trim()).toBe("1 photo not on Ada's phone yet");
   });
   it("shows nothing for an album with a notice", () => {
     const album = { id: "f1", name: "Trip", role: "member", notice: { kind: "moved" } };
