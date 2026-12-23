@@ -1,4 +1,4 @@
-/** An Admin whose phone was off through the handover and a Remove still leaves the album when it comes back. */
+/** An Admin whose phone was off through the handover, a Remove and the move still leaves the album when it comes back. */
 import { describe, it, expect } from "vite-plus/test";
 import { createPhotoStore } from "../src/photo-store.ts";
 import { createFakeHub, addFakeNode, setFakeNodeConnected } from "./fakes/fake-world.ts";
@@ -9,6 +9,7 @@ import {
   restarted,
 } from "./fakes/fake-store-deps.ts";
 import { handOver, holdsDone } from "./fakes/handed-over-album.ts";
+import { moveAlbum } from "./fakes/move-album.ts";
 
 type Ev = { event: string; fields: Record<string, unknown> };
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
@@ -27,7 +28,7 @@ function phone(hub: ReturnType<typeof createFakeHub>, deviceName: string, logs: 
 type Phone = ReturnType<typeof phone>;
 const trip = async (p: Phone) => (await p.store.folders()).folders.find((f) => f.name === "Trip");
 
-describe("an Admin whose phone was off through the handover and a Remove", () => {
+describe("an Admin whose phone was off through the handover, a Remove and the move", () => {
   it("leaves the album when it comes back, holding none of its photos", async () => {
     const hub = createFakeHub();
     const ada = phone(hub, "Ada");
@@ -56,9 +57,9 @@ describe("an Admin whose phone was off through the handover and a Remove", () =>
     await ada.store.close();
     setFakeNodeConnected({ hub, node: ada.node, connected: false });
     held.on = false;
-    Object.assign(ben, { makesKeys: true });
     expect((await ben.store.removeMember(benFolder, cyKey))[0]).toBeNull();
-    await until(async () => (await trip(ben))?.shareKey !== shareKey);
+    expect((await trip(ben))?.shareKey).toBe(shareKey);
+    expect(await moveAlbum(ben, { folderId: benFolder })).not.toBe(shareKey);
 
     setFakeNodeConnected({ hub, node: ada.node, connected: true });
     const back = createPhotoStore(restarted(ada.deps));

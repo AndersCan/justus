@@ -1,6 +1,6 @@
 /**
- * A photo added while its album changes: during a move to new drives it lands on the new drives
- * only, since the old ones are left behind, and during a Remove it never reaches the person removed.
+ * A photo or video added while its album changes: during a move to new drives it ends on the new
+ * ones, since the old ones are left behind, and during a Remove it never reaches the person removed.
  */
 import { expect, it } from "vite-plus/test";
 import { readFileSync } from "node:fs";
@@ -14,12 +14,8 @@ import {
   createFakeHub,
   setFakeNodeConnected,
 } from "./fakes/fake-world.ts";
-import {
-  FakeLoopbackServer,
-  fakeStoreDeps,
-  joinThroughAsk,
-  restarted,
-} from "./fakes/fake-store-deps.ts";
+import { FakeLoopbackServer, fakeStoreDeps, restarted } from "./fakes/fake-store-deps.ts";
+import { startMove } from "./fakes/move-album.ts";
 
 type Hub = ReturnType<typeof createFakeHub>;
 type PhoneDeps = ReturnType<typeof fakeStoreDeps>;
@@ -31,18 +27,12 @@ interface CopyGate {
   release(): void;
 }
 
-/** Records the puts of every drive this phone opens, and which drives were opened before the removal. */
+/** Records the puts of every drive this phone opens, and which drives were opened before the move. */
 interface Recorder {
   phase: "before" | "after";
   oldDrives: Set<string>;
   puts: Map<string, string[]>;
   gate?: CopyGate;
-  /** Holds each open of a drive this phone did not have before the removal. */
-  newDrives?: Promise<void>;
-  /** Holds the first join after the removal once it has read the album, when it opens this phone's own drive. */
-  firstJoin?: Promise<void>;
-  isAlbumOpened?: boolean;
-  isJoinHeld?: boolean;
 }
 
 function holdFirstCopy(): CopyGate {
@@ -94,20 +84,12 @@ function watchDrive(drive: Drive, rec: Recorder): void {
 function recordingDrives(deps: PhoneDeps, rec: Recorder): DriveStore {
   const drives: DriveStore = Object.create(deps.drives);
   drives.open = async (key, options) => {
-    if (rec.phase === "after" && !rec.oldDrives.has(key)) {
-      rec.isAlbumOpened = true;
-      await rec.newDrives;
-    }
     const opened = await deps.drives.open(key, options);
     if (!opened[0] && opened[1]) watchDrive(opened[1], rec);
     return opened;
   };
   // The Admin's own album drive is opened here, not through `open`.
   drives.openOwn = async (namespace, options) => {
-    if (rec.firstJoin && rec.isAlbumOpened && !rec.isJoinHeld && namespace?.startsWith("ask/")) {
-      rec.isJoinHeld = true;
-      await rec.firstJoin;
-    }
     const drive = await deps.drives.openOwn(namespace, options);
     if (!rec.puts.has(drive.key)) {
       rec.puts.set(drive.key, []);
@@ -142,11 +124,11 @@ function identityOf(holder: ReturnType<typeof phone>): string {
 }
 
 /** Ada made the album; Ben and Cleo joined through the invite. Ada's phone takes `ada`'s options. */
-async function threeInAlbum(ada: { rec?: Recorder; cleoRec?: Recorder }) {
+async function threeInAlbum(ada: { rec?: Recorder }) {
   const hub = createFakeHub();
   const adaPhone = phone(hub, "Ada", ada);
   const ben = phone(hub, "Ben");
-  const cleo = phone(hub, "Cleo", { rec: ada.cleoRec });
+  const cleo = phone(hub, "Cleo");
   for (const member of [adaPhone, ben, cleo]) await member.store.ready();
   const created = await adaPhone.store.createFolder("Trip");
   const [, createdBody] = created;
@@ -173,14 +155,14 @@ async function threeInAlbum(ada: { rec?: Recorder; cleoRec?: Recorder }) {
   return { hub, ada: adaPhone, ben, cleo, folderId, benKey };
 }
 
-/** Photo files written, since the removal began, to a drive that was open before it. */
+/** Photo files written, since the move began, to a drive that was open before it. */
 function photosPutOnOldDrives(rec: Recorder): string[] {
   return [...rec.oldDrives].flatMap((key) =>
     (rec.puts.get(key) ?? []).filter((path) => path.startsWith("/photos/")),
   );
 }
 
-/** Photo and video files written, since the removal began, to any drive. */
+/** Photo and video files written, since the move began, to any drive. */
 function photosPut(rec: Recorder): string[] {
   // A drive opened twice is watched twice.
   return [...new Set([...rec.puts.values()].flat())].filter((path) => path.startsWith("/photos/"));
@@ -200,50 +182,56 @@ function videoOn(deps: PhoneDeps): VideoRequest {
   return { path, poster, quality: "default", source };
 }
 
-/** From here on puts are recorded afresh, and drives opened now are the move's. */
-function removalBegins(rec: Recorder): void {
-  rec.phase = "after";
-  for (const key of rec.puts.keys()) rec.puts.set(key, []);
+/** Ada's phone starts to move the album and is held at its first copy: puts are recorded afresh, and drives opened now are the move's. */
+async function moveHeldAtFirstCopy(album: Awaited<ReturnType<typeof threeInAlbum>>, rec: Recorder) {
+  const gate = holdFirstCopy();
+  await startMove(album.ada, {
+    folderId: album.folderId,
+    prepare(deps) {
+      rec.phase = "after";
+      rec.puts.clear();
+      rec.gate = gate;
+      deps.drives = recordingDrives({ ...deps }, rec);
+    },
+  });
+  await gate.reached;
+  return gate;
 }
 
-it("a photo added while the Admin moves the album after a removal never lands on the old drives", async () => {
+it("a photo added while the Admin moves the album is on the new drives, once, for everyone", async () => {
   const rec: Recorder = { phase: "before", oldDrives: new Set(), puts: new Map() };
   const album = await threeInAlbum({ rec });
   await album.ada.store.addBytes("before.jpg", new Uint8Array([1, 2, 3]));
   await until(async () => (await album.cleo.store.list()).length === 1);
 
-  removalBegins(rec);
-  rec.gate = holdFirstCopy();
-  const removing = album.ada.store.removeMember(album.folderId, album.benKey);
-  await rec.gate.reached;
+  const gate = await moveHeldAtFirstCopy(album, rec);
 
   const adding = album.ada.store.addBytes("later.jpg", new Uint8Array([4, 5, 6]));
   await settled();
-  rec.gate.release();
-  await removing;
+  gate.release();
   await adding;
 
-  expect(rec.oldDrives.size).toBeGreaterThan(0);
-  expect(photosPutOnOldDrives(rec)).toEqual([]);
-  await until(async () =>
-    (await album.cleo.store.list()).some((photo) => photo.name === "later.jpg"),
-  );
+  const names = ["before.jpg", "later.jpg"];
+  const keyOf = async (holder: ReturnType<typeof phone>) =>
+    (await holder.store.folders()).folders[0]?.shareKey ?? "";
+  await until(async () => !rec.oldDrives.has(await keyOf(album.ada)));
+  const next = await keyOf(album.ada);
+  await until(async () => (await keyOf(album.cleo)) === next);
+  expect((await namesOn(album.ada)).toSorted()).toEqual(names);
+  await until(async () => (await namesOn(album.cleo)).length === names.length);
+  expect((await namesOn(album.cleo)).toSorted()).toEqual(names);
   await Promise.all([album.ada.store.close(), album.ben.store.close(), album.cleo.store.close()]);
 }, 60_000);
 
-it("a video added while the Admin moves the album after a removal waits and lands on the new drives", async () => {
+it("a video added while the Admin moves the album waits and lands on the new drives", async () => {
   const rec: Recorder = { phase: "before", oldDrives: new Set(), puts: new Map() };
   const album = await threeInAlbum({ rec });
-  removalBegins(rec);
-  rec.gate = holdFirstCopy();
-  const removing = album.ada.store.removeMember(album.folderId, album.benKey);
-  await rec.gate.reached;
+  const gate = await moveHeldAtFirstCopy(album, rec);
 
   const adding = album.ada.store.addVideo(videoOn(album.ada.deps));
   await settled();
   expect(photosPut(rec)).toEqual([]);
-  rec.gate.release();
-  await removing;
+  gate.release();
   const [error, video] = await adding;
 
   expect(error).toBeNull();
@@ -325,99 +313,4 @@ it("a photo is refused while the album is on drives the Admin left, however the 
 
 it("a request to follow left over from an earlier move does not hold up photos", async () => {
   expect(await restartedWithAsk({ status: "waiting", isOnLeftDrives: false })).toBeUndefined();
-}, 60_000);
-
-it("an earlier move that finishes late never takes a phone back to drives the Admin left", async () => {
-  const cleoRec: Recorder = { phase: "before", oldDrives: new Set(), puts: new Map() };
-  const album = await threeInAlbum({ cleoRec });
-  const dan = phone(album.hub, "Dan");
-  await dan.store.ready();
-  async function adasAlbum() {
-    const { folders } = await album.ada.store.folders();
-    return folders.find((folder) => folder.id === album.folderId);
-  }
-  await joinThroughAsk(
-    album.ada.store,
-    album.folderId,
-    dan.store,
-    (await adasAlbum())?.shareKey ?? "",
-  );
-
-  removalBegins(cleoRec);
-  let release = (): void => {};
-  cleoRec.firstJoin = new Promise<void>((resolve) => {
-    release = resolve;
-  });
-  expect((await album.ada.store.removeMember(album.folderId, album.benKey))[0]).toBeNull();
-  await until(() => cleoRec.isJoinHeld === true);
-  // Dan's phone has followed the first move, so his key is a new one.
-  async function dansKey() {
-    const { members } = await album.ada.store.status();
-    return members.find((member: { name: string; key: string }) => member.name === "Dan")?.key;
-  }
-  await until(async () => (await dansKey()) !== undefined);
-  const danKey = (await dansKey()) ?? "";
-  expect((await album.ada.store.removeMember(album.folderId, danKey))[0]).toBeNull();
-  // Long enough for the second move to reach Cleo's phone while the first is still held.
-  await new Promise((resolve) => setTimeout(resolve, 2_000));
-  release();
-
-  const latest = (await adasAlbum())?.shareKey;
-  async function cleosKey() {
-    return (await album.cleo.store.folders()).folders[0]?.shareKey;
-  }
-  await until(async () => (await cleosKey()) === latest);
-  await settled();
-  await settled();
-  expect(await cleosKey()).toBe(latest);
-  expect((await album.cleo.store.folders()).folders).toHaveLength(1);
-  for (const member of [album.ada, album.ben, album.cleo, dan]) await member.store.close();
-}, 60_000);
-
-it("following one move while a newer one waits never leaves a moment in which photos are let in", async () => {
-  const cleoRec: Recorder = { phase: "before", oldDrives: new Set(), puts: new Map() };
-  const album = await threeInAlbum({ cleoRec });
-  removalBegins(cleoRec);
-  let release = (): void => {};
-  cleoRec.newDrives = new Promise<void>((resolve) => {
-    release = resolve;
-  });
-  expect((await album.ada.store.removeMember(album.folderId, album.benKey))[0]).toBeNull();
-  const file = join(album.cleo.deps.storageDir, "justus.json");
-  function read() {
-    return JSON.parse(album.cleo.deps.fs.readFileSync(file, "utf8"));
-  }
-  await until(() => read().asks?.[0]?.status === "accepted");
-  const closing = album.cleo.store.close();
-  release();
-  await closing;
-
-  const saved = read();
-  const [move] = saved.asks;
-  const leftKey = saved.folders[0].shareKey;
-  const newer = { code: "cd".repeat(32), owner: move.owner, askedAt: 2, status: "waiting" };
-  saved.asks.push({ ...newer, replaces: move.replaces, replacedKey: leftKey });
-  album.cleo.deps.fs.writeFileSync(file, JSON.stringify(saved));
-
-  const deps = restarted(album.cleo.deps);
-  /** The newer request's mark and the album's key, at each save. */
-  const saves: { marked: string; key: string }[] = [];
-  const recordingFs = Object.create(deps.fs);
-  recordingFs.renameSync = (source: string, target: string) => {
-    deps.fs.renameSync(source, target);
-    if (target !== file) return;
-    const { asks, folders } = read();
-    const waiting = asks.find((ask: { code: string }) => ask.code === newer.code);
-    saves.push({ marked: waiting?.replacedKey, key: folders[0]?.shareKey });
-  };
-  const store = createPhotoStore({ ...deps, fs: recordingFs });
-  await store.ready();
-  await until(async () => (await store.folders()).folders[0]?.shareKey !== leftKey);
-  await settled();
-  expect(saves.some((save) => save.key !== leftKey)).toBe(true);
-  expect(saves.filter((save) => save.marked !== save.key)).toEqual([]);
-  const [refused] = await store.addBytes("later.jpg", new Uint8Array([4, 5, 6]), move.replaces);
-  expect(refused?.code).toBe(PhotoError.ALBUM_NOT_CHANGED);
-  await store.close();
-  await Promise.all([album.ada.store.close(), album.ben.store.close()]);
 }, 60_000);

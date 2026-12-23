@@ -4,6 +4,7 @@ import { createPhotoStore } from "../src/photo-store.ts";
 import { createFakeHub, addFakeNode, setFakeNodeConnected } from "./fakes/fake-world.ts";
 import { FakeLoopbackServer, fakeStoreDeps } from "./fakes/fake-store-deps.ts";
 import { handOver } from "./fakes/handed-over-album.ts";
+import { moveAlbum } from "./fakes/move-album.ts";
 import type { Drive } from "../src/ports/drive-store.ts";
 
 type Ev = { event: string; fields: Record<string, unknown> };
@@ -92,9 +93,8 @@ describe("a Viewer who has not followed the handover yet", () => {
     held.on = false;
 
     const benFolder = (await trip(ben))!.id;
-    Object.assign(ben, { makesKeys: true });
     expect((await ben.store.removeMember(benFolder, keys.cy!))[0]).toBeNull();
-    const newKey = (await trip(ben))!.shareKey;
+    const newKey = await moveAlbum(ben, { folderId: benFolder });
     expect(newKey).not.toBe(shareKey);
     await until(async () => (await trip(eve))?.shareKey === newKey, 20_000);
     expect((await trip(eve))?.role).toBe("reader");
@@ -145,9 +145,8 @@ describe("a Viewer who has not followed the handover yet", () => {
     setTimeout(open, 14_000);
 
     const benFolder = (await trip(ben))!.id;
-    Object.assign(ben, { makesKeys: true });
     expect((await ben.store.removeMember(benFolder, keys.cy!))[0]).toBeNull();
-    const newKey = (await trip(ben))!.shareKey;
+    const newKey = await moveAlbum(ben, { folderId: benFolder });
     expect(newKey).not.toBe(shareKey);
     await until(async () => (await trip(eve))?.shareKey === newKey, 30_000);
     expect((await trip(eve))?.role).toBe("reader");

@@ -14,6 +14,7 @@ import {
   restarted,
 } from "./fakes/fake-store-deps.ts";
 import { handOver } from "./fakes/handed-over-album.ts";
+import { moveAlbum } from "./fakes/move-album.ts";
 
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 async function until(check: () => boolean | Promise<boolean>, ms = 12_000) {
@@ -30,7 +31,7 @@ function phone(hub: ReturnType<typeof createFakeHub>, deviceName: string) {
 type Phone = ReturnType<typeof phone>;
 const trip = async (p: Phone) => (await p.store.folders()).folders.find((f) => f.name === "Trip")!;
 
-describe("a handed Admin who removes someone", () => {
+describe("a handed Admin who removes someone and whose album then moves", () => {
   it("still has the bytes of its own photos after a restart", async () => {
     const hub = createFakeHub();
     const ada = phone(hub, "Ada");
@@ -51,20 +52,21 @@ describe("a handed Admin who removes someone", () => {
     const [addErr] = await ben.store.addBytes("b.jpg", new Uint8Array([1, 2, 3, 4]), benFolder);
     expect(addErr).toBeNull();
     await handOver({ from: ada, to: ben, folderId });
-    Object.assign(ben, { makesKeys: true });
     await until(async () => (await trip(ben)).role === "creator");
     await sleep(500);
     // Nobody else holds Ben's drive from here on (Ada left, Cy is removed, followers clear on follow).
     setFakeNodeConnected({ hub, node: ada.node, connected: false });
     setFakeNodeConnected({ hub, node: cy.node, connected: false });
     expect((await ben.store.removeMember(benFolder, cyKey))[0]).toBeNull();
+    expect((await trip(ben)).shareKey).toBe(shareKey);
+    await moveAlbum(ben, { folderId: benFolder });
     await sleep(1500);
     const [, adaNow] = await ben.deps.drives.open(shareKey, {
       timeoutMs: 2_000,
       albumKey: albumKeyFor(ben.deps, { driveKey: shareKey }),
     });
     for await (const e of adaNow!.list("/photos", { wait: false })) {
-      expect(await adaNow!.download(e.path, { timeoutMs: 300 }), "cleared at the Remove").not.toBe(
+      expect(await adaNow!.download(e.path, { timeoutMs: 300 }), "cleared at the move").not.toBe(
         "here",
       );
     }
