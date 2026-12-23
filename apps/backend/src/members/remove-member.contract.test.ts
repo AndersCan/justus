@@ -152,7 +152,7 @@ describe("removeMember contract", () => {
     expect(world.calls).toEqual(["refreshViewers", "readRegistry"]);
   });
 
-  it("takes off a key that is still being moved to the album's new key", async () => {
+  it("takes off a key that is still being moved to the album's new key, with their open invitations", async () => {
     const { world, ports } = await fakePorts();
     world.moving = [KEY];
     const result = await removeMember(ports, {
@@ -165,6 +165,8 @@ describe("removeMember contract", () => {
       "refreshViewers",
       "readRegistry",
       `leaving:${KEY}`,
+      `identityOf:${KEY}`,
+      "clearAnswer:none",
       `denyForSession:${KEY}`,
       `moveAfterRemove:${KEY}`,
       "refreshMembers",
