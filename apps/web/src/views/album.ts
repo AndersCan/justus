@@ -53,6 +53,8 @@ import { errorBanner } from "./error-banner";
 import { adminName, copyInviteLink, invitePanel } from "./invite";
 import { albumNotice } from "./notices";
 import { addFriendSheetView } from "./add-friend-sheet";
+import { albumFromAlbum } from "../machines/sharing/album-from-album";
+import { albumFromAlbumSheetView, peopleToAsk } from "./album-from-album-sheet";
 import { friendSheetView, rememberFocus } from "./friend-sheet";
 import { acceptAllSheetView } from "./accept-all-sheet";
 import { toast } from "./toast";
@@ -159,8 +161,9 @@ export function albumMenuItems(
   handover: { handing: boolean; collaborators: number } = { handing: false, collaborators: 0 },
   archived = false,
   name = "",
+  others = 0,
 ): {
-  value: "archive" | "leave" | "delete" | "restore";
+  value: "archive" | "leave" | "delete" | "restore" | "newAlbum";
   label: string;
   hint?: string;
   danger: boolean;
@@ -173,15 +176,21 @@ export function albumMenuItems(
     danger: false,
   } as const;
   if (pending) return [archive];
+  const newAlbum = {
+    value: "newAlbum",
+    label: copy("album_from_album.menu"),
+    danger: false,
+  } as const;
+  const starts = others > 0 && !removed ? [archive, newAlbum] : [archive];
   if (role === "creator") {
     if (handover.handing) return [archive];
     const del = { value: "delete", label: copy("album.delete_album"), danger: true } as const;
-    if (handover.collaborators === 0) return [archive, del];
-    return [archive, { value: "leave", label: copy("album.leave_album"), danger: false }, del];
+    if (handover.collaborators === 0) return [...starts, del];
+    return [...starts, { value: "leave", label: copy("album.leave_album"), danger: false }, del];
   }
   if (removed)
     return [archive, { value: "leave", label: copy("album.delete_from_this_phone"), danger: true }];
-  return [archive, { value: "leave", label: copy("album.leave_album"), danger: true }];
+  return [...starts, { value: "leave", label: copy("album.leave_album"), danger: true }];
 }
 
 /** The people an Admin can hand the album to: Collaborators other than themselves. */
@@ -241,6 +250,10 @@ async function chooseAlbumAction(value: string, status: Status, people: readonly
   const { id, name, role } = status.folder;
   if (value === "archive") {
     folders.archive(id, name);
+    return;
+  }
+  if (value === "newAlbum") {
+    albumFromAlbum.start({ name, people: peopleToAsk(people) });
     return;
   }
   if (value === "restore") {
@@ -308,6 +321,7 @@ function albumMenu(status: Status, people: readonly Person[], busy: boolean, arc
     },
     archived,
     status.folder.name,
+    peopleToAsk(people).length,
   );
   return html`<wa-dropdown
     placement="bottom-end"
@@ -317,6 +331,7 @@ function albumMenu(status: Status, people: readonly Person[], busy: boolean, arc
     <button
       slot="trigger"
       class="ui-icon-btn"
+      data-album-menu
       aria-label=${copy("album.more_options")}
       ${refocusMenu}
     >
@@ -1327,7 +1342,7 @@ function albumBody(
       </div>`,
       members: html`${removed ? null : watch(galleryActor, (g) => membersSection(vm, id, memberHoldings(photosInScope(galleryViewModel(g, null).photos, { kind: "album", id }), vm.people)))}`,
       advanced: html`${advancedSection(status, settled, busy)}`,
-      sheets: html`${friendSheetView()} ${addFriendSheetView()}
+      sheets: html`${friendSheetView()} ${addFriendSheetView()} ${albumFromAlbumSheetView()}
       ${acceptAllSheetView(vm.requests, id, reqVm.acceptAllSheet)}
       ${watch(flagsActor, reportsSheetSlot)}`,
     })}

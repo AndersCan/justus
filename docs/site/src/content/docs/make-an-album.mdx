@@ -23,3 +23,15 @@ import Machine from "@mantaq/inspect/astro/Machine.astro";
 | The list of albums could not be loaded | `folders.couldNotLoadAlbums`  |
 
 <Machine src="apps/web/src/machines/folders-machine.ts" />
+
+## Start a new album from an album
+
+Anyone in an album can tap "New album with these people" in its ••• menu and becomes the new album's Admin. The old album stays as it is, and no photos are copied: each person adds their own. The new album opens at once; someone whose phone is off is asked when both have Justus open.
+
+- [Maya starts a new album with everyone from Hytta and they are all asked](?machine=albumFromAlbum&run=Maya%20starts%20a%20new%20album%20with%20everyone%20from%20Hytta%20and%20they%20are%20all%20asked)
+- [Maya leaves Nils out of the new album](?machine=albumFromAlbum&run=Maya%20leaves%20Nils%20out%20of%20the%20new%20album)
+- [Ben's phone is off, and the new album opens without waiting for him](?machine=albumFromAlbum&run=Ben's%20phone%20is%20off%2C%20and%20the%20new%20album%20opens%20without%20waiting%20for%20him)
+- [The album cannot be made, nobody is asked, and Maya tries again](?machine=albumFromAlbum&run=The%20album%20cannot%20be%20made%2C%20nobody%20is%20asked%2C%20and%20Maya%20tries%20again)
+- [Maya changes her mind and nothing is made](?machine=albumFromAlbum&run=Maya%20changes%20her%20mind%20and%20nothing%20is%20made)
+
+<Machine src="apps/web/src/machines/sharing/album-from-album-machine.ts" />
