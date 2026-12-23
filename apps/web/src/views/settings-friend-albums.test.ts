@@ -135,7 +135,7 @@ describe("Settings › Friends, wired to the app", () => {
     button("Remove Ben from friends").click();
     await vi.waitFor(() => expect(hoisted.confirmWithCheckbox).toHaveBeenCalledTimes(1));
     expect(hoisted.confirmWithCheckbox.mock.calls[0][0].checkboxHint).toContain(
-      "leave those albums, and the invite links you sent for them",
+      "leaves those albums, and the invite links you sent for them",
     );
     hoisted.folders.mockResolvedValue([
       null,
@@ -144,7 +144,7 @@ describe("Settings › Friends, wired to the app", () => {
     button("Remove Ben from friends").click();
     await vi.waitFor(() => expect(hoisted.confirmWithCheckbox).toHaveBeenCalledTimes(2));
     expect(hoisted.confirmWithCheckbox.mock.calls[1][0].checkboxHint).toContain(
-      "leave that album, and the invite links you sent for it",
+      "leaves that album, and the invite links you sent for it",
     );
   });
 });

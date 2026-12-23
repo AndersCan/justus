@@ -183,13 +183,13 @@ describe("videos being added", () => {
     await settle();
     expect(sizeLines()).toEqual([
       "Shrinking from 120 MB to about 24 MB…",
-      "Turn on for a sharper copy: about 60 MB instead of 24 MB. Everyone who plays the video downloads the copy too, so it also uses their data and storage.",
+      "Turn on for a sharper copy: about 60 MB instead of 24 MB. Everyone who plays it downloads it too, using their own data and storage.",
     ]);
     button("[role=switch]")?.click();
     await settle();
     expect(sizeLines()).toEqual([
       "Shrinking from 120 MB to about 60 MB…",
-      "Turn off for a smaller copy: about 24 MB instead of 60 MB. Everyone who plays the video downloads the copy too, so it also uses their data and storage.",
+      "Turn off for a smaller copy: about 24 MB instead of 60 MB. Everyone who plays it downloads it too, using their own data and storage.",
     ]);
   });
 
@@ -201,7 +201,7 @@ describe("videos being added", () => {
       document.getElementById(toggle?.getAttribute(attribute) ?? "")?.textContent;
     expect([textOf("aria-labelledby"), textOf("aria-describedby")]).toEqual([
       "High quality",
-      "Turn on for a sharper copy: about 60 MB instead of 24 MB. Everyone who plays the video downloads the copy too, so it also uses their data and storage.",
+      "Turn on for a sharper copy: about 60 MB instead of 24 MB. Everyone who plays it downloads it too, using their own data and storage.",
     ]);
   });
 
