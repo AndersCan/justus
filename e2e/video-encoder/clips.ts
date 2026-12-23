@@ -111,7 +111,6 @@ const CLIPS = {
   "index-last.mp4": { args: [...picture({ seconds: 10 }), ...tone(10), ...h264, ...aac] },
   // A screen recording gets no new frames while nothing moves, so its last one stays long.
   "still-end.mp4": stillEnd("fps60.mp4", { lastFrame: 179 }),
-  "still-end.webm": stillEnd("ten-seconds.webm", { lastFrame: 299 }),
   "short-sound.mp4": { args: [...picture({ seconds: 10 }), ...tone(7), ...h264, ...aac] },
   "ten-seconds.webm": {
     args: [...picture({ size: "640x360", seconds: 10 }), "-c:v", "libvpx-vp9", "-cpu-used", "8"],
