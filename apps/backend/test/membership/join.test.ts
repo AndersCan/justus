@@ -1,4 +1,4 @@
-import type { FoundJoinRequest } from "../../src/membership/join";
+import type { FoundJoinRequest } from "../../src/membership/join.ts";
 import { describe, expect, it, vi } from "vite-plus/test";
 import type { Drive, OpenResult } from "../../src/ports/drive-store.ts";
 import {
