@@ -48,8 +48,6 @@
 	<string>Justus uses Face ID to keep your albums locked while you are away.</string>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>Justus sends photos and videos straight to the phones in your albums when they are on the same WiFi.</string>
-	<key>NSMicrophoneUsageDescription</key>
-	<string>Captured video may include audio.</string>
 	<key>UIRequiredDeviceCapabilities</key>
 	<array>
 		<string>arm64</string>

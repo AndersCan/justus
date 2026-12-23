@@ -1370,7 +1370,7 @@ describe("album join requests", () => {
         ?.textContent,
     }).toEqual({
       title: "Accept these 2 people? They can add photos and videos.",
-      body: "They'll see everything in “Trip”, older things too. They can add photos and videos. Anyone you don't know: cancel, then decline them.",
+      body: "They'll see everything in “Trip”, including what's already there. They can add photos and videos. Anyone you don't know: cancel, then decline them.",
     });
     button(host, "Accept 2, can add photos and videos")?.click();
     await vi.waitFor(() =>
@@ -2688,7 +2688,7 @@ describe("the Remove sheet", () => {
   test("Ben holds nothing: one line says no photos", () => {
     const previewOnly = [photo(true, "k0", holders({ previews: [hm("k1")] }))];
     expect(removeDetail({ person: ben, photos: previewOnly, people })).toBe(
-      "Ben's phone keeps nothing from this album.",
+      "Ben's phone keeps no photos or videos from this album.",
     );
   });
 

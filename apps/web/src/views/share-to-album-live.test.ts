@@ -252,7 +252,7 @@ describe("videos from another app", () => {
   test("a share over the limit says to share the rest again, where the album is chosen", () => {
     m.view = { ...m.view, isCut: true };
     m.vm = { ...m.vm, folders: [folder] };
-    const line = "Only the first 50 were taken. Share the rest again.";
+    const line = "You can add 50 at a time. Share the rest again.";
     expect(draw().querySelector("dialog")?.textContent).toContain(line);
     m.view = { ...m.view, isCut: false };
     expect(draw().querySelector("dialog")?.textContent).not.toContain("Only the first");
