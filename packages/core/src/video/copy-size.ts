@@ -4,12 +4,13 @@ import { VIDEO_LIMITS } from "./profiles";
 export const COPY_ENCODER = "copy";
 
 /**
- * A copy has the same pictures and sound as its source but an index of its own, of about 13 bytes for
- * each picture and each piece of sound: up to 1 kB a second. The index in the source can be smaller,
- * as in Matroska. A hundredth covers that for a video of 0.8 Mbit/s and up, the fixed part a short one.
+ * A copy has the same pictures and sound as its source but an index of its own, and the one in the
+ * source can be smaller: by 2 kB for two minutes of a compact MP4, and by 9 kB for half a minute of
+ * Matroska, which Android copies too. That is 300 bytes a second, so a two-hundredth covers a video of
+ * 0.5 Mbit/s and up, and the fixed part a short one.
  */
-const INDEX_SHARE = 0.01;
-const INDEX_BYTES = 16_384;
+const INDEX_SHARE = 0.005;
+const INDEX_BYTES = 4096;
 
 export interface CopySource {
   sourceBytes: number;
