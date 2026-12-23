@@ -27,6 +27,7 @@ function album(serving: Partial<AlbumServing> = {}, options: AlbumOptions = {}):
     id,
     drives: new Set(drives),
     unknownHolders: new Set(unknownHolders),
+    openToUnknown: new Set(unknownHolders),
     serving: {
       isOurs: true,
       areListsRead: true,

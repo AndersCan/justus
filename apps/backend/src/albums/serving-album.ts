@@ -132,6 +132,7 @@ function acceptedBy(record: ServingRecord): string[] {
 
 export function servingAlbumOf(record: ServingRecord, options: ServingAlbumOptions): ServingAlbum {
   const { lists, adminDrive, selfDrive, identityOf } = options;
+  const isAdmin = record.role === "creator";
   const holders = new Set<string>();
   const unknownHolders = new Set<string>();
   const waiting = Object.values(record.movingUnknown ?? {}).map(({ key }) => key);
@@ -146,6 +147,8 @@ export function servingAlbumOf(record: ServingRecord, options: ServingAlbumOptio
     id: record.id,
     drives: drivesOf(record, options),
     unknownHolders,
+    // Only somebody the Admin added by their drive's key: everybody else brings a note.
+    openToUnknown: isAdmin ? unknownHolders : new Set(),
     serving: {
       isOurs: options.isOurs,
       areListsRead: lists !== undefined,

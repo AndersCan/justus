@@ -14,6 +14,8 @@ export type ServingAlbum = {
   drives: ReadonlySet<string>;
   /** Drives on the album's lists whose holder's identity is not known yet. */
   unknownHolders: ReadonlySet<string>;
+  /** Those of them that any proven identity may exchange with this phone, so that their holder can be learned. */
+  openToUnknown: ReadonlySet<string>;
   serving: AlbumServing;
 };
 
@@ -102,10 +104,10 @@ export function createServing(ports: ServingPorts): Serving {
     const ids = albumsOfDrive.get(drive);
     const holding = albums.filter(({ id }) => ids?.has(id));
     if (holding.length === 0) return true;
-    const decisions = holding.map(({ serving, unknownHolders }): ServeDecision => {
+    const decisions = holding.map(({ serving, openToUnknown }): ServeDecision => {
       return decideServing(identity, {
         album: serving,
-        isHolderUnknown: unknownHolders.has(drive),
+        isHolderUnknown: openToUnknown.has(drive),
       });
     });
     return decisions.some(({ isServed }) => isServed);

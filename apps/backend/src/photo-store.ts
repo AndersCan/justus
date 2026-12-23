@@ -1950,9 +1950,9 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     const held = state.folders.map((saved) => {
       const rt = runtimes.get(saved.id);
       const record = rt?.record ?? saved;
-      const isLeaving = record.lifecycle === "leaving" || record.lifecycle === "deleting";
       return servingAlbumOf(record, {
-        isOurs: !rt?.locked && !record.moved && !freezesAlbum(record) && !isLeaving,
+        // The drives an album moved away from: people follow from there, and their lists are not kept.
+        isOurs: !record.moved,
         lists: rt?.servingLists,
         openDrives: [...(rt?.memberDrives.keys() ?? [])],
         adminDrive: rt && adminKeyOf(rt),

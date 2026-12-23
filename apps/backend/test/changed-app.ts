@@ -79,7 +79,7 @@ interface AskSlowlyOptions {
 
 async function askSlowly(core: any, options: AskSlowlyOptions): Promise<void> {
   const { pauseMs, isClosed } = options;
-  for (let index = 0; !isClosed(); ) {
+  for (let index = 0; !isClosed();) {
     const block = await core.get(index, { timeout: 1_000 }).catch(() => null);
     if (block !== null) index += 1;
     await new Promise((resolve) => setTimeout(resolve, pauseMs));

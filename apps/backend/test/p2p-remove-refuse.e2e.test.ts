@@ -123,7 +123,11 @@ it.each([
     // Until Ben has read the new list, Cy's drive is one whose holder he does not know, and any proven identity gets that one drive.
     await eventually(
       () => ben.store.status(),
-      ({ members }) => members.every(({ name, admin: isAdmin }) => isAdmin || name === "Ben"),
+      ({ members }) =>
+        members.every(
+          ({ name, admin: isAdmin }: { name: string; admin?: boolean }) =>
+            isAdmin || name === "Ben",
+        ),
       "Ben lists Cy no more",
     );
     await pause(3_000);

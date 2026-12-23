@@ -47,6 +47,12 @@ describe("what this phone knows of an album", () => {
     expect([...unknownHolders]).toEqual([CYS_DRIVE]);
   });
 
+  it("exchanges a drive of an unknown holder with anybody only on the Admin's phone", () => {
+    expect([...servingAlbumOf(record(), known()).openToUnknown]).toEqual([]);
+    const onAdmins = servingAlbumOf(record({ role: "creator" }), known());
+    expect([...onAdmins.openToUnknown]).toContain(CYS_DRIVE);
+  });
+
   it("does not count the holder of an earlier drive as in the album", () => {
     const album = servingAlbumOf(
       record({ earlier: [{ key: BENS_DRIVE }] }),
