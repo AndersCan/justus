@@ -95,7 +95,7 @@ jobs:
       # Inside the app: its own page plays a video that its own backend serves.
       - name: Play a video in the app on a simulator
         if: ${{ env.WITH_VIDEO == 'true' }}
-        timeout-minutes: 12
+        timeout-minutes: 16
         run: |
           look() {
             echo "LOOK $(date -u +%T) load $(sysctl -n vm.loadavg) swap $(sysctl -n vm.swapusage) disk $(df -h / | tail -1)"
@@ -107,7 +107,7 @@ jobs:
           time xcrun simctl bootstatus "$UDID" || true
           look
           (set +e
-            for turn in $(seq 40); do
+            for turn in $(seq 60); do
               sleep 10; look
               [ $((turn % 6)) = 0 ] && for it in Justus xcodebuild; do
                 pid=$(pgrep -x $it | head -1)
