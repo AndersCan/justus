@@ -164,8 +164,7 @@ describe("Stop adding photos and videos", () => {
     await vi.waitFor(() =>
       expect(confirmAction).toHaveBeenCalledWith({
         title: "Stop Nils adding photos and videos?",
-        detail:
-          "Nils keeps seeing everything in the album but can't add more. What Nils already added stays in the album.",
+        detail: "Nils keeps seeing the album but can't add more. What Nils already added stays.",
         confirmLabel: "Stop adding photos and videos",
         cancelLabel: "Keep adding photos and videos",
       }),
@@ -1392,7 +1391,7 @@ describe("album join requests", () => {
         ?.textContent,
     }).toEqual({
       title: "Accept these 2 people? They can add photos and videos.",
-      body: "They'll see everything in “Trip”, including what is already there. They can add photos and videos too. Anyone you don't know: cancel, then decline them.",
+      body: "They'll see everything in “Trip”, older things too. They can add photos and videos. Anyone you don't know: cancel, then decline them.",
     });
     button(host, "Accept 2, can add photos and videos")?.click();
     await vi.waitFor(() =>
@@ -2702,8 +2701,8 @@ describe("the Remove sheet", () => {
   test("an unloaded photo list still says his photos leave", () => {
     expect(removeDetail({ person: ben, photos: undefined, people })).toBe(
       lines(
-        "Ben's phone keeps the photos and videos it already has.",
-        "The photos and videos Ben added leave this album on your phone now.",
+        "Ben's phone keeps what it already has.",
+        "What Ben added leaves this album on your phone now.",
       ),
     );
   });
@@ -2715,7 +2714,7 @@ describe("the Remove sheet", () => {
     ];
     expect(removeDetail({ person: ben, photos, people })).toBe(
       lines(
-        "Ben's phone keeps the photos and videos it already has.",
+        "Ben's phone keeps what it already has.",
         "The 1 photo Ben added leaves this album on your phone now.",
       ),
     );

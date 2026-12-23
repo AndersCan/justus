@@ -18,11 +18,9 @@ it("names the quality a video starts again in", () => {
 it("does not promise a smaller copy when the size stays the same", () => {
   const sizes = { original: 8_020_000, default: 4_000_000, high: 7_990_000 };
   const row = { state: "shrinking", reason: undefined, sizes } as const;
-  expect(videoStateText({ ...row, quality: "high" })).toBe(
-    "Making a copy that stays about 8.0 MB…",
-  );
+  expect(videoStateText({ ...row, quality: "high" })).toBe("Making a copy, about 8.0 MB…");
   expect(highSwitchText(sizes, { quality: "default" })).toBe(
-    "Turn on for a sharper copy: about 8.0 MB instead of 4.0 MB. Everyone who plays the video downloads the copy too, so it also uses their data and storage.",
+    "Turn on for a sharper copy: about 8.0 MB instead of 4.0 MB. Everyone who plays it downloads it too, using their own data and storage.",
   );
 });
 
@@ -32,8 +30,8 @@ it("tells a person what to do about a file that Justus did not get", () => {
     videoStateText({ state: "notAdded", reason, quality: "default", sizes: undefined }),
   );
   expect(texts).toEqual([
-    "Not added. This video is stored online, and this device couldn't download it. Check your internet connection, then pick it again.",
-    "Not added. This device didn't let Justus open the video. If it's stored online, download it to this device first. Then pick it again.",
-    "Not added. This video is protected against copying, so no device can add it.",
+    "Not added. The video isn't on this phone and didn't download. Check your internet, then pick it again.",
+    "Not added. Your phone didn't let Justus open the video. If it isn't on this phone yet, download it first, then pick it again.",
+    "Not added. This video is protected against copying, so no phone can add it.",
   ]);
 });
