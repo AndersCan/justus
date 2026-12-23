@@ -74,7 +74,7 @@ object SharedIn {
     }
 
     /** Compact JSON in the fixture's key order (packages/core/fixtures/shared-in-batch.v1.json). */
-    fun manifestJson(id: String, receivedAt: String, items: List<Item>): String {
+    fun manifestJson(id: String, receivedAt: String, items: List<Item>, skipped: Int = 0): String {
         val entries = items.joinToString(",") { item ->
             val fields = buildList {
                 add("\"file\":${quote(item.file)}")
@@ -85,7 +85,8 @@ object SharedIn {
             }
             "{${fields.joinToString(",")}}"
         }
-        return "{\"version\":1,\"id\":${quote(id)},\"receivedAt\":${quote(receivedAt)},\"items\":[$entries]}"
+        val left = if (skipped > 0) ",\"skipped\":$skipped" else ""
+        return "{\"version\":1,\"id\":${quote(id)},\"receivedAt\":${quote(receivedAt)},\"items\":[$entries]$left}"
     }
 
     private fun quote(s: String): String {
@@ -163,7 +164,7 @@ object SharedIn {
             tmp.deleteRecursively()
             return null
         }
-        File(tmp, MANIFEST).writeText(manifestJson(id, receivedAt, items))
+        File(tmp, MANIFEST).writeText(manifestJson(id, receivedAt, items, sources.size - items.size))
         if (!tmp.renameTo(File(batchRoot, id))) {
             tmp.deleteRecursively()
             return null

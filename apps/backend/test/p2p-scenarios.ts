@@ -671,7 +671,12 @@ export const scenarios: Scenario[] = [
         "the joiner becomes a member",
       );
       t.eq(album?.invite?.code, invite.code, "the album remembers the code it came through");
-      t.eq((await joiner.store.folders()).asks, [], "the ask is gone");
+      // The album shows a moment before the join is done with its ask.
+      await eventually(
+        () => joiner.store.folders(),
+        (f) => f.asks.length === 0,
+        "the ask is gone",
+      );
       await eventually(
         () => joiner.store.list({ all: true }),
         (l) => l.some((p) => p.name === "a.jpg"),

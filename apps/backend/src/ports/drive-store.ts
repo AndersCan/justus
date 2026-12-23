@@ -118,9 +118,8 @@ export type Drive = {
   /**
    * Optional. Deletes this device's copy of the bytes of every version of the photos `ids` name
    * (`/photos/<id>.` or `/photos/<id>/`, and the same under `/thumbs`), except bytes a live entry
-   * of another id uses. A named id's entry keeps nothing, even where this version lists it.
-   * Walks only versions not walked before. Returns bytes cleared; an error value, clearing
-   * nothing, as `clearDeleted`. Writes nothing to the drive.
+   * of another id uses. When part of the drive's index is on no phone that answers it clears what
+   * it can find, and the next call looks for the rest. Returns bytes cleared.
    */
   clearEveryVersion?(
     ids: readonly string[],

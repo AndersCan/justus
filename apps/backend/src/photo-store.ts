@@ -872,22 +872,6 @@ type StreamSource = {
 const MAX_SPOOL_BYTES = 50 * 1024 * 1024;
 /** The one form a video has on a drive. */
 const VIDEO_EXT = ".mp4";
-const STILL_PICTURE_EXTS: ReadonlySet<string> = new Set([
-  ".jpg",
-  ".jpeg",
-  ".png",
-  ".gif",
-  ".webp",
-  ".heic",
-  ".heif",
-]);
-
-/** True for a file name a still picture carries. The entry points use it to
- * refuse a picture that arrives without its shareable copy. */
-export function isStillPicture(filePath: string): boolean {
-  const ext = /\.[^./\\]*$/.exec(filePath)?.[0].toLowerCase() ?? "";
-  return STILL_PICTURE_EXTS.has(ext);
-}
 
 /** Pumps a source stream into a file, resolving with the byte count. Pass
  * `maxBytes` to fail (and abort) once the stream exceeds it.
@@ -2766,7 +2750,10 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
         if (!oldDrive || !newDrive) continue;
         const have = await countShownPhotos(newDrive, removedIds(next.key));
         const had = await countShownPhotos(oldDrive, removedIds(e.key));
-        if (have >= had) done.add(e.key);
+        if (have < had) continue;
+        // Cleared first: once off the list nothing visits this drive again, and a removed person's phone could still ask for its photos.
+        const why = { folderId: rt.record.id, why: "copied" } as const;
+        if (await clearOldDrive(oldDrive, why)) done.add(e.key);
       }
       if (done.size === 0) return false;
       // A Remove or a refresh changed the list meanwhile: the next pass works from the new one.
@@ -3262,7 +3249,9 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     }
     // Runs inside the album's lock already (membershipPort.markLeft); the move must not take it again.
     // A failed move keeps the owed mark, and the leave itself still counts.
-    const moveErr = await moveAfterRemove(rt, { removedKey: key });
+    const moveErr = needsOwedMove(rt.record)
+      ? await moveAfterRemove(rt, { removedKey: key })
+      : undefined;
     if (moveErr) {
       log("error", { where: "move.afterLeave", folder: short(rt.record.id), err: moveErr });
       scheduleOwedMove(rt, 0);
@@ -4733,8 +4722,9 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     }
   }
 
-  function moveOwedRefusal(): EitherResult<never> {
-    return err(PhotoError.ALBUM_NOT_CHANGED, "The album is being changed");
+  function moveOwedRefusal(folderId: string): EitherResult<never> {
+    const why = owedFailures.get(folderId) ?? "The album is being changed";
+    return err(PhotoError.ALBUM_NOT_CHANGED, why);
   }
 
   async function addVideoTo(
@@ -4754,7 +4744,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     }
     if (isBeingMoved(rt.record)) {
       deleteVideoFiles(request, { fs, checkImport });
-      return moveOwedRefusal();
+      return moveOwedRefusal(rt.record.id);
     }
     const selfKey = selfKeyOf(rt);
     const target = videoTargetOf(rt);
@@ -4859,7 +4849,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     // we fall through and write a local copy below.
     const albumId = rt.record.id;
     await finishMove(albumId);
-    if (isBeingMoved(rt.record)) return moveOwedRefusal();
+    if (isBeingMoved(rt.record)) return moveOwedRefusal(rt.record.id);
     return onePhotoChange(albumId, async (): Promise<EitherResult<Photo>> => {
       // Read again: the album may have moved, been handed over or been left while this add waited.
       const rt = runtimeFor(albumId);
@@ -4868,7 +4858,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
         return err(PhotoError.HANDOVER_REFUSED, "The album has been handed over");
       // Rights can change while this add waits for the lock: refuse before anything is written.
       if (lacksAddRight(rt)) return err(PhotoError.NOT_A_MEMBER, "Readers cannot add photos");
-      if (isBeingMoved(rt.record)) return moveOwedRefusal();
+      if (isBeingMoved(rt.record)) return moveOwedRefusal(rt.record.id);
       const selfKey = selfKeyOf(rt);
       // A creator writes to the folder's own drive; a member writes to its drive
       // for this album only (#195), never one another album also reads.
@@ -8279,6 +8269,11 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     rt: FolderRuntime,
     options: MoveAfterRemoveOptions,
   ): Promise<string | undefined> {
+    // The next Admin was offered the drives this leaves: taking them over would make a second album.
+    if (rt.record.handover) {
+      patchRecord(rt, { handover: undefined });
+      log("handover.cancelled", { folder: short(rt.record.id) });
+    }
     try {
       return await moveToNewDrives(rt, options);
     } finally {
@@ -8659,6 +8654,8 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     );
   }
 
+  /** Why an album's owed move did not go through the last time, such as a full disk. */
+  const owedFailures = new Map<string, string>();
   /** Albums with an owed move waiting for its timer: one timer per album. */
   const owedWaiting = new Set<string>();
 
@@ -8685,7 +8682,14 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       }
       // A locked album reads as empty: moving it would leave its photos behind.
       if (runtime.locked) return undefined;
+      // Someone on the lists is in the album: their Remove was cut off before it took them off, or they were let back in.
+      await refreshViewers(runtime);
+      const { members } = await readRegistryIn(runtime.folderDrive);
+      for (const key of runtime.record.moveOwed ?? []) {
+        if (key in members || key in runtime.viewers) setMoveOwed(runtime, { key, owed: false });
+      }
       const [removedKey] = runtime.record.moveOwed ?? [];
+      if (removedKey === undefined) return undefined;
       const moveErr = await moveAfterRemove(runtime, { removedKey });
       if (moveErr) return moveErr;
       await refreshMembersFor(runtime);
@@ -8694,6 +8698,8 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       log("move.owedDone", { folder: short(runtime.record.id) });
       return undefined;
     }).catch((thrown: unknown) => errText(thrown));
+    if (failed) owedFailures.set(runtime.record.id, failed);
+    else owedFailures.delete(runtime.record.id);
     if (failed) {
       log("move.owedFailed", { folder: short(runtime.record.id), err: failed });
       scheduleOwedMove(runtime, attempt + 1);
@@ -9264,8 +9270,13 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     }
     // A move is followed only when the drive is proven to be the Admin who sent the offer.
     if (via?.replaces) {
-      const proven = await identityOfDrive(drive).catch(() => undefined);
-      if (!proven || proven !== via.invite.owner) {
+      const { owner } = via.invite;
+      let proven = await identityOfDrive(drive).catch(() => undefined);
+      // They handed the album on since: each hop was checked from their own drive on.
+      if (proven !== owner && !said && followed.hops.length > 0) {
+        proven = await identityOfDrive(album.folderDrive).catch(() => undefined);
+      }
+      if (!proven || proven !== owner) {
         log("move.ignored", {
           sender: short(via.invite.owner),
           reason: proven ? "not-admin" : "unproven",
@@ -9836,7 +9847,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
             if (approve && rt.locked) return lockedRefusal();
             // Letting anyone in now could seal the old key to them, or lose the owed change of a person let in again.
             if (approve && needsOwedMove(rt.record)) {
-              return moveOwedRefusal();
+              return moveOwedRefusal(rt.record.id);
             }
             return respondToRequest(respondPorts(rt), {
               requesterKey,

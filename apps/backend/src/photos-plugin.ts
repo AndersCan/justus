@@ -1,21 +1,15 @@
 import { answerList, createListPages } from "./photos/list-page";
-import { CoreError, definePlugin, ok, type PluginContext } from "@ekrooh/bare/core";
+import { CoreError, definePlugin, ok } from "@ekrooh/bare/core";
 import { checkPhotoResult, photoSpecs } from "@justus/core";
-import { isStillPicture, PhotoError, type PhotoStore } from "./photo-store";
+import { PhotoError, type PhotoStore } from "./photo-store";
 
-/** The refusal for a still picture that came without its shareable copy. */
+/** The refusal for a photo that came without its shareable copy. */
 function refusedUnshared(): [CoreError, null] {
   return [
     new CoreError(PhotoError.UNSUPPORTED_FORMAT, "A photo must come with its shareable copy"),
     null,
   ];
 }
-
-// Mirror the upload route's cap (upload-route.ts MAX_UPLOAD_BYTES): the in-band
-// add path writes the payload to a temp file and then reads it fully into
-// memory, so an unbounded picker payload is a memory/disk DoS. The native
-// picker path (`args.path`) is already a file on the device and is not capped.
-const MAX_INBAND_ADD_BYTES = 50 * 1024 * 1024;
 
 function errResult(error: unknown): [CoreError, null] {
   const message = error instanceof Error ? error.message : String(error);
@@ -59,40 +53,19 @@ export function createPhotosPlugin(deps: { store: PhotoStore; checkContract?: bo
         answerList(args, { pages: listPages, read: (all) => deps.store.list({ all }) }).catch(
           errResult,
         ),
-      add: async (args, context: PluginContext) => {
-        // Two add flows share one invoke: a host-picked file already on disk
-        // (`path`), or bytes uploaded in-band as the invoke payload from the
-        // browser multi-file picker (`name` + payload).
-        // A host that encoded the shared copies passes them alongside.
-        // A still picture is shared only with its copy: without `thumb` the path
-        // is the raw original, so it is refused and its staged file removed.
+      add: async (args) => {
+        // Without `thumb` the file is the original, with the place it was taken in it, whatever its name says.
         const str = (v: unknown) => (typeof v === "string" && v ? v : undefined);
-        const name = str(args.name);
-        if (args.path) {
-          if (!str(args.thumb) && isStillPicture(name ?? args.path)) {
-            deps.store.discardStaged(args.path);
-            return refusedUnshared();
-          }
-          return deps.store.add(args.path, args.name, args.folderId, {
-            thumb: str(args.thumb),
-            original: str(args.original),
-            takenAt: str(args.takenAt),
-          });
+        const thumb = str(args.thumb);
+        if (!args.path || !thumb) {
+          if (args.path) deps.store.discardStaged(args.path);
+          return refusedUnshared();
         }
-        const payload = context?.payload;
-        // No app code sends photos this way any more: they add by path and the
-        // copy (see the shared-copy checks). Kept for the browser picker's bytes.
-        if (payload && payload.byteLength > 0) {
-          if (payload.byteLength > MAX_INBAND_ADD_BYTES) {
-            return errResult(new Error("photos.add payload exceeds size limit"));
-          }
-          const name =
-            typeof args.name === "string" && args.name.trim()
-              ? args.name
-              : `photo-${Date.now()}.jpg`;
-          return deps.store.addBytes(name, payload, args.folderId);
-        }
-        return errResult(new Error("photos.add needs a path or file bytes"));
+        return deps.store.add(args.path, args.name, args.folderId, {
+          thumb,
+          original: str(args.original),
+          takenAt: str(args.takenAt),
+        });
       },
       addVideo: async (args) => {
         const { path, poster, quality, folderId, jobId, ...source } = args;

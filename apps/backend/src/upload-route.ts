@@ -1,5 +1,5 @@
 import type { LoopbackRouteHandler, LoopbackServer } from "@ekrooh/bare/runtime";
-import { isStillPicture, pumpToFile } from "./photo-store";
+import { pumpToFile } from "./photo-store";
 import type { AddOptions, PhotoStore } from "./photo-store";
 import { RENDITION_EXT } from "@justus/core";
 import { classifyOrigin } from "./cors";
@@ -90,30 +90,25 @@ function handleUpload(deps: UploadRouteDeps): LoopbackRouteHandler {
           send(400, { ok: false, error: "empty upload" });
           return;
         }
-        /** A still picture is shared only with its copy; without one this is the raw
-         * original. Refused here, and the request's upload dir is removed below. */
-        if (thumbBytes === 0 && isStillPicture(name)) {
+        // Without its copy this is the original. The request's upload dir is removed below.
+        if (!(thumbBytes > 0)) {
           send(422, { ok: false, error: "A photo must come with its shareable copy" });
           return;
         }
-        let opts: AddOptions | undefined;
-        let displayName: string | undefined;
-        if (thumbBytes > 0) {
-          if (!Number.isInteger(thumbBytes) || thumbBytes >= bytes) {
-            send(400, { ok: false, error: "bad thumbnail" });
-            return;
-          }
-          const body = fs.readFileSync(filePath) as unknown as Uint8Array;
-          const thumbPath = `${filePath}.thumb${RENDITION_EXT}`;
-          fs.writeFileSync(thumbPath, body.subarray(0, thumbBytes));
-          fs.writeFileSync(filePath, body.subarray(thumbBytes));
-          displayName = query.get("name")?.slice(0, 255) || undefined;
-          opts = {
-            thumb: thumbPath,
-            sha256: query.get("sha256") ?? undefined,
-            takenAt: query.get("takenAt") ?? undefined,
-          };
+        if (!Number.isInteger(thumbBytes) || thumbBytes >= bytes) {
+          send(400, { ok: false, error: "bad thumbnail" });
+          return;
         }
+        const body = fs.readFileSync(filePath) as unknown as Uint8Array;
+        const thumbPath = `${filePath}.thumb${RENDITION_EXT}`;
+        fs.writeFileSync(thumbPath, body.subarray(0, thumbBytes));
+        fs.writeFileSync(filePath, body.subarray(thumbBytes));
+        const displayName = query.get("name")?.slice(0, 255) || undefined;
+        const opts: AddOptions = {
+          thumb: thumbPath,
+          sha256: query.get("sha256") ?? undefined,
+          takenAt: query.get("takenAt") ?? undefined,
+        };
         const [err, photo] = await deps.store.add(filePath, displayName, folderId, opts);
         if (err) {
           send(500, { ok: false, error: err.message });

@@ -25,8 +25,7 @@ object SharedCopies {
 
     data class Copies(val display: File, val thumb: File, val takenAt: String?)
 
-    /** Null when the photo can't be decoded here; the caller then shares the
-     * original as it is. */
+    /** Null when the photo can't be decoded here; the caller leaves it out. */
     fun make(original: File, dir: File): Copies? {
         return try {
             val stem = "copy-${original.nameWithoutExtension}"

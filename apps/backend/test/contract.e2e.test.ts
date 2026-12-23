@@ -94,11 +94,17 @@ describe("backend -> web contract, from real backend output", () => {
     const { folder } = await a("photos.createFolder", { name: "Contract" });
     await a("photos.setActive", { folderId: folder.id });
     await a("photos.setName", { name: "Phone" });
-    const photo = await a(
-      "photos.add",
-      { name: "a.jpg", folderId: folder.id },
-      new Uint8Array([211, 2, 3]),
-    );
+    const adminCache = join(admin.storageDir, "cache");
+    mkdirSync(adminCache, { recursive: true });
+    const [picture, thumb] = [join(adminCache, "a.jpg"), join(adminCache, "a-thumb.jpg")];
+    writeFileSync(picture, new Uint8Array([211, 2, 3]));
+    writeFileSync(thumb, new Uint8Array([211, 2]));
+    const photo = await a("photos.add", {
+      path: picture,
+      thumb,
+      name: "a.jpg",
+      folderId: folder.id,
+    });
     await a("photos.list", { all: true });
     await a("photos.status");
     await a("photos.folders");

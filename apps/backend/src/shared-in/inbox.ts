@@ -84,7 +84,11 @@ export function listSharedIn({
       photos.push(read.photo);
       originals.push(read.original);
     });
-    if (photos.length > 0) listings.push({ batch: { id, receivedAt, photos }, originals });
+    const { skipped } = manifest;
+    const batch: SharedBatch = { id, receivedAt, photos };
+    if (typeof skipped === "number" && Number.isInteger(skipped) && skipped > 0)
+      batch.skipped = skipped;
+    if (photos.length > 0) listings.push({ batch, originals });
   }
 
   listings.sort(
@@ -133,7 +137,7 @@ function readManifest(files: Files, file: string) {
   if (!isObject(parsed) || parsed.version !== SHARED_IN_VERSION || !Array.isArray(parsed.items)) {
     return undefined;
   }
-  return parsed as { id: unknown; receivedAt: unknown; items: unknown[] };
+  return parsed as { id: unknown; receivedAt: unknown; items: unknown[]; skipped?: unknown };
 }
 
 /** A regular file (not a symlink) at `file`. */

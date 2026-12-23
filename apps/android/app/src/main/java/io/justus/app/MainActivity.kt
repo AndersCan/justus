@@ -636,7 +636,11 @@ class MainActivity : AppCompatActivity() {
                     // Answer on the main thread, where the picker callback started.
                     val reply = { o: HostPluginRegistry.HostInvokeOutcome -> mainHandler.post { respond(o) } }
                     val items = JSONArray()
-                    for (uri in uris) copyUriToCache(uri)?.withCopies()?.let { items.put(it.toJson()) }
+                    var skipped = 0
+                    for (uri in uris) {
+                        val item = copyUriToCache(uri)?.withCopies()
+                        if (item != null) items.put(item.toJson()) else skipped++
+                    }
                     if (items.length() == 0) {
                         reply(
                             HostPluginRegistry.HostInvokeOutcome.Fail(
@@ -645,7 +649,9 @@ class MainActivity : AppCompatActivity() {
                             ),
                         )
                     } else {
-                        reply(HostPluginRegistry.HostInvokeOutcome.Ok(JSONObject().put("items", items)))
+                        val ok = JSONObject().put("items", items)
+                        if (skipped > 0) ok.put("skipped", skipped)
+                        reply(HostPluginRegistry.HostInvokeOutcome.Ok(ok))
                     }
                 }
             }

@@ -268,12 +268,15 @@ private final class MediaPickerController: NSObject, PHPickerViewControllerDeleg
     group.notify(queue: .global(qos: .userInitiated)) { [weak self] in
       guard let self else { return }
       let items = staged.compactMap { $0 }.compactMap { self.item($0.url, name: $0.name) }
+      let skipped = results.count - items.count
       DispatchQueue.main.async {
         if items.isEmpty {
           self.abort("Failed to stage picked files")
           return
         }
-        self.respond(.ok(["items": items]))
+        var payload: [String: Any] = ["items": items]
+        if skipped > 0 { payload["skipped"] = skipped }
+        self.respond(.ok(payload))
         MediaHostPlugins.release(self)
       }
     }
