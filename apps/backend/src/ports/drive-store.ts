@@ -57,6 +57,8 @@ export type CopyResult = "copied" | "missing" | "timedOut";
 /** What `Drive.download` found. */
 export type DownloadResult = "here" | "missing" | "timedOut";
 
+export type ListOptions = { wait?: boolean; older?: false } | { wait: false; older: true };
+
 export type Drive = {
   key: string;
   discoveryKey: string;
@@ -138,8 +140,11 @@ export type Drive = {
     ids: readonly string[],
     opts: { timeoutMs: number },
   ): Promise<OpenResult<{ cleared: number }>>;
-  /** `wait: false` throws for an entry whose block is not on this device instead of waiting for a peer. */
-  list(dir: string, opts?: { wait?: boolean }): AsyncIterable<DriveEntry>;
+  /**
+   * `wait: false` throws for an entry whose block is not on this device instead of waiting for a peer.
+   * With `older` it then lists the newest version whose list is all on this device, if there is one.
+   */
+  list(dir: string, opts?: ListOptions): AsyncIterable<DriveEntry>;
   /**
    * Fetches the parts of the file index that peers have and this device lacks, up to the length
    * known now. "nothing": none were missing, or this is an `openAt` copy. "fetched": all arrived.
