@@ -160,3 +160,16 @@ test("A jump never lands, and the video goes on at the place it went to", async 
     position: 175,
   });
 });
+
+test("The phone is nearly full, and play is pressed again once there is room", async () => {
+  const actor = make.create();
+  actor.send({ type: "HOLDERS_CHANGED", payload: { connected: true } });
+  actor.send({ type: "PLAY_PRESSED" });
+  actor.send({ type: "NO_SPACE_FOUND" });
+  await actor.settled();
+  const stopped = actor.state.name;
+  actor.send({ type: "PLAY_PRESSED" });
+  actor.send({ type: "PLAYBACK_BEGAN" });
+  await actor.settled();
+  expect([stopped, actor.state.name]).toEqual(["noSpace", "playing"]);
+});

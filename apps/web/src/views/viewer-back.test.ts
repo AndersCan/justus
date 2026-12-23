@@ -1,35 +1,66 @@
 import { describe, expect, test } from "vite-plus/test";
 import { viewerBack } from "./viewer-back";
 
-/** A history that, like a browser's, lands a step later than it was asked for. */
-function fakeBrowser() {
+interface FakeBrowserOptions {
+  /** The viewer is still open when the step that closes it lands. */
+  isCloseAnimated?: boolean;
+}
+
+/**
+ * A history that, like a browser's, lands a step later than it was asked for, keeps a scroll
+ * restoration per entry, and on "auto" scrolls to where the entry was left, right after popstate.
+ */
+function fakeBrowser(options: FakeBrowserOptions = {}) {
   const entries: unknown[] = [{ from: "/albums" }];
+  const restorations: ScrollRestoration[] = ["auto"];
+  const leftAt: number[] = [0];
+  let scrollY = 0;
   let index = 0;
   let isOpen = false;
   const layers: string[] = [];
   const steps: number[] = [];
+  const later: (() => void)[] = [];
   const back = viewerBack({
     history: {
       get state() {
         return entries[index];
       },
+      get scrollRestoration() {
+        return restorations[index] ?? "auto";
+      },
+      set scrollRestoration(mode: ScrollRestoration) {
+        restorations[index] = mode;
+      },
       pushState: (state: unknown) => {
+        leftAt[index] = scrollY;
         entries.splice(index + 1, entries.length, state);
+        restorations.splice(index + 1, restorations.length, restorations[index] ?? "auto");
         index += 1;
       },
       go: (delta = 0) => void steps.push(delta),
     },
     isViewerOpen: () => isOpen,
-    closeViewer: () => setOpen(false),
+    closeViewer: () => {
+      if (!options.isCloseAnimated) setOpen(false);
+    },
     closeTopLayer: () => layers.pop() !== undefined,
+    afterMove: (run) => void later.push(run),
   });
   function setOpen(next: boolean) {
     isOpen = next;
     back.matchHistory();
   }
   function move(delta: number) {
+    leftAt[index] = scrollY;
     index += delta;
     back.historyMoved();
+    if (restorations[index] === "auto") scrollY = leftAt[index] ?? 0;
+    runLater();
+  }
+  function runLater() {
+    for (const run of later.splice(0)) {
+      run();
+    }
   }
   /** Lands the steps the module asked for. */
   function land() {
@@ -39,13 +70,21 @@ function fakeBrowser() {
   }
   return {
     layers,
-    setOpen,
+    setOpen: (next: boolean) => {
+      setOpen(next);
+      runLater();
+    },
     move,
     land,
     isOpen: () => isOpen,
     at: () => index,
     length: () => entries.length,
     state: () => entries[index],
+    scrollTo: (y: number) => {
+      scrollY = y;
+    },
+    scrolledTo: () => scrollY,
+    restoration: () => restorations[index],
   };
 }
 
@@ -103,4 +142,49 @@ test("Forward onto a closed viewer's entry comes back to the page", () => {
   browser.land();
   expect(browser.isOpen()).toBe(false);
   expect(browser.at()).toBe(0);
+});
+
+describe("the page under the viewer keeps its place when photos landed meanwhile", () => {
+  test("closed by its button or Escape", () => {
+    const browser = fakeBrowser();
+    browser.setOpen(true);
+    browser.scrollTo(4350);
+    browser.setOpen(false);
+    browser.land();
+    expect(browser.scrolledTo()).toBe(4350);
+  });
+
+  test("closed by Back, also after Back closed a sheet", () => {
+    const browser = fakeBrowser();
+    browser.setOpen(true);
+    browser.layers.push("sheet");
+    browser.scrollTo(4350);
+    browser.move(-1);
+    browser.land();
+    expect(browser.scrolledTo()).toBe(4350);
+    browser.move(-1);
+    expect(browser.isOpen()).toBe(false);
+    expect(browser.scrolledTo()).toBe(4350);
+  });
+
+  test("and the browser places the page again on later visits", () => {
+    const browser = fakeBrowser();
+    browser.setOpen(true);
+    expect(browser.restoration()).toBe("auto");
+    browser.setOpen(false);
+    browser.land();
+    expect(browser.restoration()).toBe("auto");
+  });
+
+  test("also when the viewer is still shrinking into its tile as Back lands", () => {
+    const browser = fakeBrowser({ isCloseAnimated: true });
+    browser.setOpen(true);
+    browser.scrollTo(4350);
+    browser.move(-1);
+    expect(browser.isOpen()).toBe(true);
+    browser.setOpen(false);
+    expect(browser.scrolledTo()).toBe(4350);
+    expect(browser.at()).toBe(0);
+    expect(browser.restoration()).toBe("auto");
+  });
 });

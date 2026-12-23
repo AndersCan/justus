@@ -365,7 +365,7 @@ describe("a video element joined to the player", () => {
     // The clock is read itself, so a browser that reports it late is left alone too.
     const unsaid = attachLandedAt(175);
     unsaid.video.element.currentTime = 194;
-    vi.advanceTimersByTime(20_000);
+    vi.advanceTimersByTime(60_000);
     expect(loadsOf(unsaid.video)).toBe(1);
     vi.useRealTimers();
   });
@@ -491,6 +491,48 @@ describe("a video that gives an error", () => {
     attached.play();
     video.fail(4);
     await vi.waitFor(() => expect(state()).toBe("holderDropped"));
+  });
+
+  test("stops when there is no space for it, tries nothing by itself, and loads again on play", async () => {
+    vi.useFakeTimers();
+    let status = 507;
+    const { video, attached, asked, state } = attach(() => respond(status));
+    attached.play();
+    video.fail(4);
+    await vi.waitFor(() => expect(state()).toBe("noSpace"));
+    vi.advanceTimersByTime(120_000);
+    expect([state(), loadsOf(video), asked.length]).toEqual(["noSpace", 1, 1]);
+    attached.play();
+    video.fail(4);
+    await vi.waitFor(() => expect(asked).toHaveLength(2));
+    await vi.waitFor(() => expect(state()).toBe("noSpace"));
+    status = 206;
+    attached.play();
+    video.emit("loadedmetadata");
+    video.emit("playing");
+    expect([state(), loadsOf(video)]).toEqual(["playing", 3]);
+    vi.useRealTimers();
+  });
+
+  test("stops when the space runs out halfway, and goes on at the same place", async () => {
+    const { video, attached, state } = attachPlayingAt(12, () => respond(507));
+    video.fail(2);
+    await vi.waitFor(() => expect(state()).toBe("noSpace"));
+    expect(loadsOf(video)).toBe(1);
+    attached.play();
+    video.emit("loadedmetadata");
+    video.emit("playing");
+    expect([state(), video.element.currentTime]).toEqual(["playing", 12]);
+  });
+
+  test("is silent when no data comes, without an error, because there is no space", async () => {
+    vi.useFakeTimers();
+    const { video, attached, state } = attach(() => respond(507));
+    attached.play();
+    vi.advanceTimersByTime(20_000);
+    await vi.waitFor(() => expect(state()).toBe("noSpace"));
+    expect(video.element.paused).toBe(true);
+    vi.useRealTimers();
   });
 
   test("waits when even one byte cannot be asked for", async () => {

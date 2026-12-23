@@ -34,6 +34,7 @@ function fileOf(data: Uint8Array): FakeFile {
       const stream = Readable.from([this.data.subarray(start, last + 1)]) as never;
       return Promise.resolve({ kind: "open", size, metadata: {}, stream, start, end: last });
     },
+    whyNotSend: () => Promise.resolve(undefined),
     isWhole: () => Promise.resolve(true),
     onWhole() {
       this.whole++;
@@ -61,6 +62,52 @@ describe("a video that changes while it plays", () => {
       `bytes 0-1/${300 * BLOCK}`,
       [2, 2],
     ]);
+  });
+});
+
+describe("a video its source does not send", () => {
+  it("says when the phone has no space for it, and serves it once there is room", async () => {
+    const file = fileOf(new Uint8Array(BLOCK));
+    createVideoMedia(server, WAITS).serve(ROUTE, file);
+    const statuses: number[] = [];
+    for (const whyNot of ["noSpace", "tooLarge", undefined] as const) {
+      file.whyNotSend = () => Promise.resolve(whyNot);
+      statuses.push((await server.get(ROUTE)).status);
+    }
+    expect(statuses).toEqual([507, 503, 200]);
+  });
+
+  it("says so too when the space runs out while it plays", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    const file = fileOf(new Uint8Array(4 * BLOCK));
+    const readRange = file.readRange.bind(file);
+    file.isWhole = () => Promise.resolve(false);
+    createVideoMedia(server, WAITS).serve(ROUTE, file);
+    file.readRange = (range) => {
+      const isStored = range.start < BLOCK || range.start >= 4 * BLOCK;
+      return isStored ? readRange(range) : Promise.reject(new Error("ENOSPC"));
+    };
+    file.whyNotSend = () => Promise.resolve(undefined);
+    const before = await server.get(ROUTE, { range: "bytes=0-1" });
+    file.whyNotSend = () => Promise.resolve("noSpace");
+    const playing = await server.get(ROUTE);
+    const after = await server.get(ROUTE, { range: "bytes=0-1" });
+    expect([before.status, playing.end, after.status]).toEqual([206, "cut", 507]);
+  });
+
+  it("keeps the general answer when the bytes do not come and there is space", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const file = fileOf(new Uint8Array(4 * BLOCK));
+    const readRange = file.readRange.bind(file);
+    file.readRange = (range) =>
+      range.start >= 4 * BLOCK ? readRange(range) : Promise.resolve({ kind: "timedOut" });
+    createVideoMedia(server, WAITS).serve(ROUTE, file);
+    const late = await server.get(ROUTE);
+    // The viewer is still open, so only the failed read can tell.
+    file.whyNotSend = () => Promise.resolve("noSpace");
+    const full = await server.get(ROUTE);
+    expect([late.status, full.status]).toEqual([503, 507]);
   });
 });
 

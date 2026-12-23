@@ -243,7 +243,7 @@ test("B asks to join A's album by link, A accepts, B sees the photo", async ({ i
   });
   await expect(
     b.getByRole("button", {
-      name: copyText("friend_sheet.add_to_album_label", { name: "photos", albumName: ALBUM }),
+      name: copyText("gallery.add_photos_or_videos_to", { name: ALBUM }),
     }),
   ).toBeVisible({
     timeout: 60_000,
@@ -391,7 +391,7 @@ test("A accepts B as a Viewer: B sees the photo, has no Add photos button, A's M
   await expect(bImg).toBeAttached({ timeout: 60_000 });
   await expect(
     b.getByRole("button", {
-      name: copyText("friend_sheet.add_to_album_label", { name: "photos", albumName: album }),
+      name: copyText("gallery.add_photos_or_videos_to", { name: album }),
     }),
   ).toHaveCount(0);
   const bToasts = await recordToasts(b);
@@ -406,7 +406,7 @@ test("A accepts B as a Viewer: B sees the photo, has no Add photos button, A's M
   await row.getByRole("button", { name: /^Let .* add photos and videos$/ }).click();
   await expect(
     b.getByRole("button", {
-      name: copyText("friend_sheet.add_to_album_label", { name: "photos", albumName: album }),
+      name: copyText("gallery.add_photos_or_videos_to", { name: album }),
     }),
   ).toBeVisible({
     timeout: 60_000,
@@ -446,7 +446,7 @@ test("A makes B a Viewer: B loses Add photos, B's photo stays on both phones; A 
   await expect(b).toHaveURL(/\/albums\/[^/]+$/, { timeout: 60_000 });
   await expect(
     b.getByRole("button", {
-      name: copyText("friend_sheet.add_to_album_label", { name: "photos", albumName: album }),
+      name: copyText("gallery.add_photos_or_videos_to", { name: album }),
     }),
   ).toBeVisible({
     timeout: 60_000,
@@ -483,7 +483,7 @@ test("A makes B a Viewer: B loses Add photos, B's photo stays on both phones; A 
 
   await expect(
     b.getByRole("button", {
-      name: copyText("friend_sheet.add_to_album_label", { name: "photos", albumName: album }),
+      name: copyText("gallery.add_photos_or_videos_to", { name: album }),
     }),
   ).toHaveCount(0, {
     timeout: 60_000,
@@ -514,7 +514,7 @@ test("A makes B a Viewer: B loses Add photos, B's photo stays on both phones; A 
   ).toBeVisible({ timeout: 60_000 });
   await expect(
     b.getByRole("button", {
-      name: copyText("friend_sheet.add_to_album_label", { name: "photos", albumName: album }),
+      name: copyText("gallery.add_photos_or_videos_to", { name: album }),
     }),
   ).toHaveCount(0);
 
@@ -551,7 +551,7 @@ test("A makes B a Viewer: B loses Add photos, B's photo stays on both phones; A 
   await expect(b.locator("[data-presence-dots]")).toHaveCount(0);
   await expect(
     b.getByRole("button", {
-      name: copyText("friend_sheet.add_to_album_label", { name: "photos", albumName: album }),
+      name: copyText("gallery.add_photos_or_videos_to", { name: album }),
     }),
   ).toHaveCount(0);
   await expect(
@@ -614,7 +614,7 @@ test("Back trip: A removes B while C waits on the same link; C is told the link 
     .click();
   await expect(
     b.getByRole("button", {
-      name: copyText("friend_sheet.add_to_album_label", { name: "photos", albumName: album }),
+      name: copyText("gallery.add_photos_or_videos_to", { name: album }),
     }),
   ).toBeVisible({
     timeout: 60_000,
@@ -1199,7 +1199,7 @@ test("A adds friend B to a new album without a link; B joins and sees the photo"
     .toBeGreaterThan(0);
   await expect(
     b.getByRole("button", {
-      name: copyText("friend_sheet.add_to_album_label", { name: "photos", albumName: lisbon }),
+      name: copyText("gallery.add_photos_or_videos_to", { name: lisbon }),
     }),
   ).toHaveCount(0);
   await b.goto("/");
@@ -1274,7 +1274,7 @@ test("A accepts B and C in one tap as Viewers: both land, A's waiting list is em
     await expect(p).toHaveURL(/\/albums\/[^/]+$/, { timeout: 60_000 });
     await expect(
       p.getByRole("button", {
-        name: copyText("friend_sheet.add_to_album_label", { name: "photos", albumName: album }),
+        name: copyText("gallery.add_photos_or_videos_to", { name: album }),
       }),
     ).toHaveCount(0);
   }

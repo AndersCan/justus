@@ -1,0 +1,261 @@
+/**
+ * Someone can be in an album under two drives. Removing them takes out both, so
+ * neither one brings them back with the album's new key.
+ */
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { expect, it } from "vite-plus/test";
+import { createPhotoStore } from "../src/photo-store.ts";
+import { addFakeNode, createFakeHub, setFakeNodeConnected } from "./fakes/fake-world.ts";
+import { FakeLoopbackServer, fakeStoreDeps, restarted } from "./fakes/fake-store-deps.ts";
+
+const MP4 = readFileSync(
+  fileURLToPath(new URL("../../../packages/core/fixtures/video/clean.mp4", import.meta.url)),
+);
+const POSTER = Buffer.concat([Buffer.from("ffd8ff", "hex"), Buffer.alloc(320, 0x61)]);
+
+interface PhoneOptions {
+  deviceName: string;
+}
+
+interface SavedAlbumOptions {
+  folderId: string;
+}
+
+interface SavedAlbum {
+  id: string;
+  albumKeys?: { id: string }[];
+  moveOwed?: string[];
+  whoLeft?: string[];
+}
+
+type Hub = ReturnType<typeof createFakeHub>;
+type Phone = ReturnType<typeof phone>;
+
+function phone(hub: Hub, options: PhoneOptions) {
+  const node = addFakeNode(hub);
+  setFakeNodeConnected({ hub, node, connected: true });
+  const deps = fakeStoreDeps({
+    hub,
+    node,
+    deviceName: options.deviceName,
+    server: new FakeLoopbackServer(),
+    videoSwitch: "on",
+  });
+  return { deps, store: createPhotoStore(deps) };
+}
+
+async function until(done: () => boolean | Promise<boolean>): Promise<void> {
+  await expect.poll(done, { timeout: 15_000, interval: 20 }).toBe(true);
+}
+
+function settled(): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, 300));
+}
+
+/** The album as the phone saved it. */
+function savedAlbum(saver: Phone, options: SavedAlbumOptions): SavedAlbum {
+  const saved: { folders: SavedAlbum[] } = JSON.parse(
+    saver.deps.fs.readFileSync(join(saver.deps.storageDir, "justus.json"), "utf8"),
+  );
+  const album = saved.folders.find((folder) => folder.id === options.folderId);
+  if (!album) throw new Error("album not saved");
+  return album;
+}
+
+interface AddBothOptions {
+  name: string;
+  /** Any number no other call uses: the same photo or video is not added twice. */
+  seed: number;
+}
+
+/** Adds a photo and a video, each called `name`, to the album that is open. */
+async function addBoth(adder: Phone, options: AddBothOptions): Promise<void> {
+  const { name, seed } = options;
+  const { store, deps } = adder;
+  expect((await store.addBytes(`${name}.jpg`, new Uint8Array([seed, 5, 6])))[0]).toBeNull();
+  const path = join(deps.cacheDir, "shrunk.mp4");
+  const poster = join(deps.cacheDir, "shrunk.jpg");
+  deps.fs.writeFileSync(path, MP4);
+  deps.fs.writeFileSync(poster, POSTER);
+  const sha256 = seed.toString(16).padStart(2, "0").repeat(32);
+  const source = { name: `${name}.mov`, sha256, size: 9_000_000, takenAt: "2026-07-01" };
+  expect((await store.addVideo({ path, poster, quality: "default", source }))[0]).toBeNull();
+}
+
+async function namesOn(viewer: Phone): Promise<string[]> {
+  const names = (await viewer.store.list()).map((photo) => photo.name);
+  return names.toSorted((one, other) => one.localeCompare(other));
+}
+
+function identityOf(holder: Phone): string {
+  return (holder.store.debugState() as { identityDrive: string }).identityDrive;
+}
+
+/** Anna made the album; Nils and Cleo joined through the invite. */
+async function threeInAlbum() {
+  const hub = createFakeHub();
+  const anna = phone(hub, { deviceName: "Anna" });
+  const nils = phone(hub, { deviceName: "Nils" });
+  const cleo = phone(hub, { deviceName: "Cleo" });
+  for (const member of [anna, nils, cleo]) await member.store.ready();
+  const created = await anna.store.createFolder("Trip");
+  const [, createdBody] = created;
+  if (!createdBody) throw new Error("album not created");
+  const folderId = createdBody.folder.id;
+  const inviteCode = createdBody.folder.invite?.code;
+  if (inviteCode === undefined) throw new Error("no invite");
+  for (const joiner of [nils, cleo]) {
+    await joiner.store.ask({ code: inviteCode, owner: identityOf(anna) });
+    let requesterKey = "";
+    await until(async () => {
+      requesterKey = (await anna.store.requests()).requests[0]?.requesterKey ?? "";
+      return requesterKey !== "";
+    });
+    expect((await anna.store.respond(folderId, requesterKey, true, "member"))[0]).toBeNull();
+    await until(async () => (await joiner.store.folders()).folders.length === 1);
+  }
+  const cleoFolders = await cleo.store.folders();
+  const cleoId = cleoFolders.folders[0]?.id ?? "";
+  await anna.store.setActive(folderId);
+  await cleo.store.setActive(cleoId);
+  await nils.store.setActive((await nils.store.folders()).folders[0]?.id ?? "");
+  return { anna, nils, cleo, folderId, cleoId, inviteCode };
+}
+
+type SavedState = { folders: object[]; asks: object[] };
+
+interface StartedWithOptions {
+  change: (saved: SavedState) => SavedState;
+}
+
+/** The phone started again after `change` rewrote what it saved. */
+async function startedWith(stopped: Phone, options: StartedWithOptions): Promise<Phone> {
+  await stopped.store.close();
+  const file = join(stopped.deps.storageDir, "justus.json");
+  const saved: SavedState = JSON.parse(stopped.deps.fs.readFileSync(file, "utf8"));
+  stopped.deps.fs.writeFileSync(file, JSON.stringify(options.change(saved)));
+  const deps = restarted(stopped.deps);
+  const started = { deps, store: createPhotoStore(deps) };
+  await started.store.ready();
+  return started;
+}
+
+/** The drive keys Anna's phone lists Cleo under. */
+async function cleosPlaces(anna: Phone): Promise<string[]> {
+  const { members } = await anna.store.status();
+  return members
+    .filter((member: { name: string }) => member.name === "Cleo")
+    .map((member: { key: string }) => member.key);
+}
+
+/** Cleo is let in a second time, under another drive; `first` is her first place. */
+async function letCleoInTwice(s: Awaited<ReturnType<typeof threeInAlbum>>) {
+  const [first = ""] = await cleosPlaces(s.anna);
+  const [, turnedOff] = await s.anna.store.turnOffInvite(s.folderId);
+  const code = turnedOff?.invite.code ?? "";
+  // Anna's album is from before the app kept its answers, so a new ask of someone in it is shown to her.
+  const anna = await startedWith(s.anna, {
+    change: (saved) => ({
+      ...saved,
+      folders: saved.folders.map((folder) => ({ ...folder, answers: undefined })),
+    }),
+  });
+  // Cleo's phone forgets the album without telling anyone, and asks again through the newer link.
+  const cleo = await startedWith(s.cleo, {
+    change: (saved) => ({ ...saved, folders: [], asks: [] }),
+  });
+  await anna.store.setActive(s.folderId);
+  await cleo.store.ask({ code, owner: identityOf(anna) });
+  await until(async () => (await anna.store.requests()).requests.length === 1);
+  const [request] = (await anna.store.requests()).requests;
+  const second = request?.requesterKey ?? "";
+  expect((await anna.store.respond(s.folderId, second, true, "member"))[0]).toBeNull();
+  await until(async () => (await cleo.store.folders()).folders.length === 1);
+  await until(async () => (await cleosPlaces(anna)).length === 2);
+  await cleo.store.setActive((await cleo.store.folders()).folders[0]?.id ?? "");
+
+  return { anna, cleo, first };
+}
+
+it("removing a person who is in the album twice takes both places, so the new key is not theirs", async () => {
+  const s = await threeInAlbum();
+  const { anna, cleo, first } = await letCleoInTwice(s);
+
+  expect((await anna.store.removeMember(s.folderId, first))[0]).toBeNull();
+  await until(() => savedAlbum(anna, { folderId: s.folderId }).moveOwed === undefined);
+  await anna.store.addBytes("after.jpg", new Uint8Array([4, 5, 6]));
+  await until(async () => (await s.nils.store.list()).some((photo) => photo.name === "after.jpg"));
+  await new Promise((resolve) => setTimeout(resolve, 8_000));
+  expect((await cleo.store.list()).map((photo) => photo.name)).not.toContain("after.jpg");
+  expect(await cleosPlaces(anna)).toEqual([]);
+  await Promise.all([anna.store.close(), s.nils.store.close(), cleo.store.close()]);
+}, 90_000);
+
+it("the videos of a person who is in the album twice go with their photos, and no new video reaches them", async () => {
+  const s = await threeInAlbum();
+  await addBoth(s.cleo, { name: "first", seed: 11 });
+  await until(async () => (await namesOn(s.anna)).length === 2);
+  const { anna, cleo, first } = await letCleoInTwice(s);
+  await addBoth(cleo, { name: "second", seed: 12 });
+  await addBoth(s.nils, { name: "nils", seed: 13 });
+  const everything = ["first", "nils", "second"].flatMap((name) => [`${name}.jpg`, `${name}.mov`]);
+  await expect.poll(() => namesOn(anna), { timeout: 15_000 }).toEqual(everything);
+
+  expect((await anna.store.removeMember(s.folderId, first))[0]).toBeNull();
+  await until(() => savedAlbum(anna, { folderId: s.folderId }).moveOwed === undefined);
+  await addBoth(anna, { name: "after", seed: 14 });
+  const staying = ["after.jpg", "after.mov", "nils.jpg", "nils.mov"];
+  await expect.poll(() => namesOn(s.nils), { timeout: 15_000 }).toEqual(staying);
+  await expect.poll(() => namesOn(anna), { timeout: 15_000 }).toEqual(staying);
+  const after = (await anna.store.list()).find((photo) => photo.name === "after.mov");
+  await new Promise((resolve) => setTimeout(resolve, 8_000));
+  expect(await namesOn(cleo)).not.toContain("after.mov");
+  const [nilsHas, cleoHas] = [s.nils, cleo].map(({ deps }) =>
+    [...deps.node.replicas.values()].flatMap((replica) =>
+      [...replica.files.keys()].filter((path) => path.includes(after?.id ?? "no id")),
+    ),
+  );
+  expect(nilsHas).toEqual(
+    expect.arrayContaining([`/photos/${after?.id}.mp4`, `/thumbs/${after?.id}.jpg`]),
+  );
+  expect(cleoHas).toEqual([]);
+  await Promise.all([anna.store.close(), s.nils.store.close(), cleo.store.close()]);
+}, 90_000);
+
+it("a person let back in moves along, also when the note of their removal was left behind", async () => {
+  const s = await threeInAlbum();
+  const [cleosKey] = await cleosPlaces(s.anna);
+  expect((await s.anna.store.removeMember(s.folderId, cleosKey ?? ""))[0]).toBeNull();
+  const removals = { [identityOf(s.cleo)]: { name: "Cleo", at: Date.now() } };
+  const code = (await s.anna.store.folders()).folders[0]?.invite?.code ?? "";
+  await s.cleo.store.ask({ code, owner: identityOf(s.anna) });
+  await until(async () => (await s.anna.store.requests()).requests.length === 1);
+  const [request] = (await s.anna.store.requests()).requests;
+  const asked = request?.requesterKey ?? "";
+  expect((await s.anna.store.respond(s.folderId, asked, true, "member"))[0]).toBeNull();
+  await until(async () => (await cleosPlaces(s.anna)).length === 1);
+  const { shareKey } = (await s.anna.store.folders()).folders[0] ?? {};
+  async function albumAgain() {
+    const { folders } = await s.cleo.store.folders();
+    return folders.find((folder) => folder.role === "member" && folder.shareKey === shareKey);
+  }
+  await until(async () => (await albumAgain()) !== undefined);
+  await s.cleo.store.setActive((await albumAgain())?.id ?? "");
+  // Anna's app closed before it cleared the note.
+  const anna = await startedWith(s.anna, {
+    change: (saved) => ({
+      ...saved,
+      folders: saved.folders.map((folder) => ({ ...folder, removals })),
+    }),
+  });
+  await anna.store.setActive(s.folderId);
+  const { members } = await anna.store.status();
+  const nilsKey = members.find((member: { name: string }) => member.name === "Nils")?.key ?? "";
+
+  expect((await anna.store.removeMember(s.folderId, nilsKey))[0]).toBeNull();
+  await anna.store.addBytes("after.jpg", new Uint8Array([4, 5, 6]));
+  await until(async () => (await s.cleo.store.list()).some((photo) => photo.name === "after.jpg"));
+  await Promise.all([anna.store.close(), s.nils.store.close(), s.cleo.store.close()]);
+}, 90_000);

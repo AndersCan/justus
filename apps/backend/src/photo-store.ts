@@ -52,6 +52,7 @@ import {
   type FlagsPorts,
 } from "./flags/flags";
 import { createLazyMedia } from "./lazy-media";
+import { whyNotFetchVideo } from "./video/fetch-room";
 import { createVideoMedia } from "./video/video-media";
 import { pumpStream, type PumpWriter } from "./pump";
 import { nextDriveChange } from "./drive-change.ts";
@@ -72,6 +73,7 @@ import {
 } from "./members/remove-member.ts";
 import { type RespondPorts, respond as respondToRequest } from "./members/respond.ts";
 import { declineRequest } from "./members/answer-request.ts";
+import { wasRemoved } from "./members/was-removed.ts";
 import { parseSpoolName, spoolNameFor } from "./spool-name";
 import type { LoopbackServer } from "@ekrooh/bare/runtime";
 import { CoreError, ErrorCode, err, ok } from "@ekrooh/bare/core";
@@ -614,6 +616,8 @@ export type AddOptions = {
 export type PhotoStoreDeps = {
   /** Whether videos can be added; `VIDEO_SWITCH` unless a test says otherwise. */
   videoSwitch?: VideoSwitch;
+  /** The largest video fetched from another phone; unset: the limit for adding one. */
+  videoFetchBytes?: number;
   storageDir: string;
   cacheDir: string;
   /** Allowed roots for `add(path)` imports (issue #93/#97). The native picker
@@ -4381,6 +4385,17 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       const route = `/photos/${rt.record.id}/${options.spoolName}`;
       videoMedia.serve(route, {
         readRange: (range) => drive.readRange(drivePath, range),
+        whyNotSend(size) {
+          if (driveKey === selfKeyOf(rt)) return Promise.resolve(undefined);
+          return whyNotFetchVideo({
+            drive,
+            path: drivePath,
+            size,
+            limitBytes: deps.videoFetchBytes,
+            freeBytes: () => freeBytesIn(fs, deps.storageDir),
+            log,
+          });
+        },
         isWhole: () => drive.has(drivePath),
         onWhole: () => {
           if (driveKey === selfKeyOf(rt)) return;
@@ -5361,6 +5376,11 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
 
   /** The identity behind a person's drive key: who is connected, else their drive's verified device file. */
   async function identityOfMember(rt: FolderRuntime, key: string): Promise<string | undefined> {
+    // Someone on their way to the new drives is on no list, but their entry names them.
+    const onTheirWay = Object.entries(rt.record.moving ?? {}).find(
+      ([, moved]) => moved.key === key,
+    );
+    if (onTheirWay) return onTheirWay[0];
     const gone = rt.memberDrives.get(key) ?? viewerDeviceDrives.get(key)?.drive;
     return presence.identities.get(key) ?? (gone ? await identityOfDrive(gone) : undefined);
   }
@@ -8094,8 +8114,17 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     await resolveSwarmKeys().catch(() => false);
     const people = new Map<string, MovingEntry>();
     const unknownNow: MovingEntry[] = [];
-    for (const m of Object.values(registry.members)) {
-      if (m.key === removedKey) continue;
+    // Someone can be listed under two drives: once removed, neither moves along.
+    const isGone = ({ key, addedAt }: { key: string; addedAt?: number }) =>
+      key === removedKey ||
+      wasRemoved(record.removals, { identity: presence.identities.get(key), addedAt });
+    const members = Object.fromEntries(
+      Object.entries(registry.members).filter(([, member]) => !isGone(member)),
+    );
+    const viewers = Object.fromEntries(
+      Object.entries(rt.viewers).filter(([, viewer]) => !isGone(viewer)),
+    );
+    for (const m of Object.values(members)) {
       const identity = presence.identities.get(m.key);
       const entry: MovingEntry = {
         role: "member",
@@ -8107,8 +8136,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       if (identity) people.set(identity, entry);
       else unknownNow.push(entry);
     }
-    for (const v of Object.values(rt.viewers)) {
-      if (v.key === removedKey) continue;
+    for (const v of Object.values(viewers)) {
       const identity = presence.identities.get(v.key);
       const entry: MovingEntry = {
         role: "reader",
@@ -8123,19 +8151,21 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     const moving: Record<string, MovingEntry> = {};
     const owed = record.moveOwed ?? [];
     for (const [identity, m] of Object.entries(record.moving ?? {})) {
-      if (m.key !== removedKey && !owed.includes(m.key)) moving[identity] = m;
+      const isLeftOut =
+        m.key === removedKey || wasRemoved(record.removals, { identity, addedAt: m.addedAt });
+      if (!isLeftOut && !owed.includes(m.key)) moving[identity] = m;
     }
     for (const [identity, m] of people) moving[identity] = m;
     const unknown: Record<string, MovingEntry> = {};
     for (const m of [...Object.values(record.movingUnknown ?? {}), ...unknownNow]) {
-      if (m.key === removedKey) continue;
+      if (isGone(m)) continue;
       if (owed.includes(m.key) && !unknownNow.includes(m)) continue;
       unknown[m.key] = m;
     }
     for (const m of Object.values(record.movingUnknown ?? {})) {
       if (owed.includes(m.key)) continue;
       const identity = presence.identities.get(m.key);
-      if (identity && m.key !== removedKey && !moving[identity]) moving[identity] = m;
+      if (identity && !isGone(m) && !moving[identity]) moving[identity] = m;
     }
     const copiedAdmins = earlierAdminDrives(rt);
     const [moveErr, moved] = await moveAlbum(
@@ -8143,7 +8173,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       {
         record,
         oldDrive: rt.folderDrive,
-        remaining: { members: registry.members, viewers: rt.viewers },
+        remaining: { members, viewers },
         removedKey,
         device: (driveKey) => deviceJson(state.name, driveKey),
         inviteCode: newInviteCode(),
@@ -8498,6 +8528,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
    * Returns the identities that were added. */
   function claimUnknownMoving(): string[] {
     const claimed: string[] = [];
+    let hasChanged = false;
     for (const rt of runtimes.values()) {
       if (rt.record.role !== "creator") continue;
       const waiting = Object.values(rt.record.movingUnknown ?? {});
@@ -8505,16 +8536,21 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       for (const entry of waiting) {
         const identity = presence.identities.get(entry.key);
         if (!identity) continue;
+        const isRemoved = wasRemoved(rt.record.removals, { identity, addedAt: entry.addedAt });
+        hasChanged = true;
         for (const target of persisted ? [rt.record, persisted] : [rt.record]) {
-          if (!target.moving?.[identity]) target.moving = { ...target.moving, [identity]: entry };
+          if (!isRemoved && !target.moving?.[identity]) {
+            target.moving = { ...target.moving, [identity]: entry };
+          }
           const { [entry.key]: _claimed, ...rest } = target.movingUnknown ?? {};
           target.movingUnknown = Object.keys(rest).length > 0 ? rest : undefined;
         }
+        if (isRemoved) continue;
         log("move.unknown.claimed", { folder: short(rt.record.id), identity: short(identity) });
         claimed.push(identity);
       }
     }
-    if (claimed.length > 0) saveState();
+    if (hasChanged) saveState();
     return claimed;
   }
 

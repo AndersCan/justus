@@ -50,6 +50,20 @@ export function writeFullHdClip(options: ClipOptions): string {
   return clip;
 }
 
+/** Forty seconds at a larger size, with sound: once shrunk, still too long to be fetched before a jump. */
+export function writeClipToShrink(options: ClipOptions): string {
+  const { folder, seed } = options;
+  mkdirSync(folder, { recursive: true });
+  const part = path.join(folder, "ten-seconds.mp4");
+  const clip = path.join(folder, "clip-to-shrink.mp4");
+  const video = "-c:v libx264 -preset veryfast -pix_fmt yuv420p -g 60 -b:v 12M".split(" ");
+  const sound = "-c:a aac -b:a 128k -ac 2".split(" ");
+  const seen = picture({ size: "1920x1080", seconds: 10, seed });
+  runFfmpeg([...seen, ...TONE, ...video, ...sound, part]);
+  runFfmpeg(["-stream_loop", "3", "-i", part, "-c", "copy", clip]);
+  return clip;
+}
+
 function runFfmpeg(args: string[]): void {
   execFileSync(tool("ffmpeg"), [..."-v error -y".split(" "), ...args], { stdio: "inherit" });
 }

@@ -3012,6 +3012,43 @@ describe("the Delete sheet before and after the photo list is here", () => {
     openSheet();
     await expectDetail("The album and its 2 photos and 1 video");
   });
+
+  test("a reload of a list already shown keeps its count: 1 photo", async () => {
+    vi.mocked(gateway.list).mockResolvedValueOnce([
+      null,
+      { photos: [{ id: "a", folderId: "f1" }] },
+    ] as never);
+    await gallery.load();
+    await listIs("showingPhotos");
+    let finish: (v: unknown) => void = () => {};
+    vi.mocked(gateway.list).mockReturnValueOnce(new Promise((r) => (finish = r)) as never);
+    gallery.load();
+    await listIs("loadingPhotos");
+    openSheet();
+    await expectDetail("The album and its 1 photo");
+    finish([null, { photos: [{ id: "a", folderId: "f1" }] }]);
+    await listIs("showingPhotos");
+  });
+
+  test("a reload of 2 photos and 1 video keeps both counts apart", async () => {
+    const video = { bytes: 1, durationMs: 1000 };
+    const shown = [
+      { id: "a", folderId: "f1" },
+      { id: "b", folderId: "f1" },
+      { id: "c", folderId: "f1", video },
+    ];
+    vi.mocked(gateway.list).mockResolvedValueOnce([null, { photos: shown }] as never);
+    await gallery.load();
+    await listIs("showingPhotos");
+    let finish: (v: unknown) => void = () => {};
+    vi.mocked(gateway.list).mockReturnValueOnce(new Promise((r) => (finish = r)) as never);
+    gallery.load();
+    await listIs("loadingPhotos");
+    openSheet();
+    await expectDetail("The album and its 2 photos and 1 video");
+    finish([null, { photos: shown }]);
+    await listIs("showingPhotos");
+  });
 });
 
 describe("Add photos on the album page", () => {

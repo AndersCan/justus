@@ -1,9 +1,9 @@
 Justus has no account and no server. Photos go directly between the phones in an album, so trying it needs two devices.
 
 1. Device A: open Justus, enter a name, then Create album.
-2. Device A: Invite & members, then Send invite link (or "With them now? Show a QR code").
+2. Device A: People, then Send invite link (or "With them now? Show a QR code").
 3. Device B: open the link or scan the code, then Ask to join.
-4. Device A: Accept, can add photos.
+4. Device A: Accept, can add photos and videos.
 5. Add photos on either device. They show on the other within seconds while both have Justus open.
 
 Both devices need internet. If two devices on mobile data do not connect, put one on WiFi.

@@ -192,9 +192,12 @@ export function streamCases(): DriveCase[] {
         const own = await a.store.openOwn("folder/alone");
         await own.put("/h", bytes("here"));
         t.eq(await own.has("/h"), true, "own file");
+        t.eq(await own.bytesHere("/h"), 4, "bytes of an own file");
+        t.eq(await own.bytesHere("/none"), 0, "bytes of a missing file");
         t.eq(await own.has("/none"), false, "missing file");
         await own.clear("/h");
         t.eq(await own.has("/h"), false, "after clear");
+        t.eq(await own.bytesHere("/h"), 0, "bytes after clear");
       },
     },
     {
