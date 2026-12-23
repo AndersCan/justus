@@ -98,6 +98,7 @@ export function createVideoMedia(
   waits: VideoWaits = WAITS,
 ): VideoMedia {
   const served = new Map<string, Served>();
+  let hits = 0;
   const registered = new Set<string>();
 
   async function openViewer(entry: Served): Promise<ViewerFound> {
@@ -136,7 +137,9 @@ export function createVideoMedia(
   async function answer(route: string, exchange: Exchange): Promise<void> {
     const { request, response } = exchange;
     const entry = served.get(route);
-    if (!entry) return refuse(response, { status: 404 });
+    console.error(`TEMPORARY 404 for the video, hit ${(hits += 1)}`);
+    if (entry || hits) return refuse(response, { status: 404 });
+    if (!entry) return;
     const client = watchClient(response);
     const found = await viewerOf(entry);
     if (client.left()) return;
