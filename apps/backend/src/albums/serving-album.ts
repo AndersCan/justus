@@ -182,7 +182,8 @@ export function listsNewsOf(
   options: ServingAlbumOptions,
 ): ListsNews | undefined {
   const { lists } = options;
-  if (lists?.members === undefined || lists.viewers === undefined) return undefined;
+  // An album that never had a Viewer has no list of them.
+  if (lists?.members === undefined) return undefined;
   const known = holdersOf(record, options);
   return {
     // On their way to the album's new drives: the lists there do not name them yet.

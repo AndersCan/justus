@@ -127,6 +127,17 @@ describe("what this phone knows of an album", () => {
     expect(given(standingsIn(onMember))).toEqual([]);
   });
 
+  it("goes by the lists of an album that never had a Viewer, and by none before they are read", () => {
+    const removed = [{ key: BENS_DRIVE, identity: BEN, counter: 2 }];
+    const noViewers = lists({ members: [SELF, CYS_DRIVE], viewers: undefined, removed });
+    expect(listsNewsOf(record(), known({ lists: noViewers }))).toMatchObject({
+      listed: new Set([ADMIN]),
+      removed: new Map([[BEN, 2]]),
+    });
+    const unread = lists({ members: undefined, viewers: undefined });
+    expect(listsNewsOf(record(), known({ lists: unread }))).toBeUndefined();
+  });
+
   it("holds a Remove on the Admin's phone before the list is written", () => {
     const removals = { [BEN]: { at: 1 } };
     const news = listsNewsOf(record({ role: "creator", removals }), known());
