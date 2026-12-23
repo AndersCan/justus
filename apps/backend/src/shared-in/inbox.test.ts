@@ -281,6 +281,11 @@ describe("listSharedIn", () => {
     expect(list()[0]?.batch.leftOut).toBe(3);
   });
 
+  test("a batch says apart how many files could not be prepared and how many were past the limit", () => {
+    batch(ID, manifest({ skipped: 2, leftOut: 3 }), fixtureFiles);
+    expect(list()[0]?.batch).toMatchObject({ skipped: 2, leftOut: 3 });
+  });
+
   test.each([undefined, 0, -1, 1.5, "3", null])("a left-out count of %j is no count", (leftOut) => {
     batch(ID, manifest({ leftOut }), fixtureFiles);
     expect(list()[0]?.batch).not.toHaveProperty("leftOut");

@@ -17,6 +17,7 @@ import android.util.Log
 import android.webkit.WebResourceRequest
 import android.webkit.WebSettings
 import android.webkit.WebView
+import android.widget.Toast
 import androidx.activity.OnBackPressedCallback
 import io.justus.app.video.FullscreenVideo
 import io.justus.app.video.VideoError
@@ -207,6 +208,14 @@ class MainActivity : AppCompatActivity() {
         webView.settings.displayZoomControls = false
         webView.webViewClient = webViewClient
         webView.webChromeClient = fullscreen
+
+        // Photos used to be kept in the web view's disk cache, where deleted
+        // photos survived. Clear that cache once, on the first launch of this build.
+        val webCache = getSharedPreferences("web-cache", MODE_PRIVATE)
+        if (!webCache.getBoolean("cleared-v1", false)) {
+            webView.clearCache(true)
+            webCache.edit().putBoolean("cleared-v1", true).apply()
+        }
 
         // Maestro drives WebView content via Chrome DevTools; only meaningful in debug.
         if (BuildConfig.DEBUG) {
@@ -458,7 +467,13 @@ class MainActivity : AppCompatActivity() {
             )
             val skipped = uris.size - (staged?.items ?: 0)
             Log.i("JUSTUS_ANDROID", "share-in staged id=${staged?.id} items=${staged?.items ?: 0} dropped=$skipped")
-            if (staged != null) runOnUiThread { current?.nudgeShared() }
+            if (staged == null) {
+                // The page never hears of a share with nothing in it, so the person is told here.
+                val text = resources.getQuantityString(R.plurals.share_nothing_added, uris.size, uris.size)
+                runOnUiThread { Toast.makeText(this, text, Toast.LENGTH_LONG).show() }
+            } else {
+                runOnUiThread { current?.nudgeShared() }
+            }
         }
     }
 
@@ -646,7 +661,11 @@ class MainActivity : AppCompatActivity() {
                     // Answer on the main thread, where the picker callback started.
                     val reply = { o: HostPluginRegistry.HostInvokeOutcome -> mainHandler.post { respond(o) } }
                     val items = JSONArray()
-                    for (uri in uris) copyUriToCache(uri)?.withCopies()?.let { items.put(it.toJson()) }
+                    var skipped = 0
+                    for (uri in uris) {
+                        val item = copyUriToCache(uri)?.withCopies()
+                        if (item != null) items.put(item.toJson()) else skipped++
+                    }
                     if (items.length() == 0) {
                         reply(
                             HostPluginRegistry.HostInvokeOutcome.Fail(
@@ -655,7 +674,9 @@ class MainActivity : AppCompatActivity() {
                             ),
                         )
                     } else {
-                        reply(HostPluginRegistry.HostInvokeOutcome.Ok(JSONObject().put("items", items)))
+                        val ok = JSONObject().put("items", items)
+                        if (skipped > 0) ok.put("skipped", skipped)
+                        reply(HostPluginRegistry.HostInvokeOutcome.Ok(ok))
                     }
                 }
             }
@@ -735,7 +756,18 @@ class MainActivity : AppCompatActivity() {
                 .format(java.util.Date())
             stagingExecutor.execute {
                 val staged = StagedMedia(file.absolutePath, "IMG_$stamp.${file.extension}").withCopies()
-                mainHandler.post { respond(HostPluginRegistry.HostInvokeOutcome.Ok(staged.toJson())) }
+                mainHandler.post {
+                    if (staged == null) {
+                        respond(
+                            HostPluginRegistry.HostInvokeOutcome.Fail(
+                                ErrorCodes.HOST_ERROR,
+                                "Could not prepare the photo",
+                            ),
+                        )
+                    } else {
+                        respond(HostPluginRegistry.HostInvokeOutcome.Ok(staged.toJson()))
+                    }
+                }
             }
         } else {
             respond(
@@ -767,9 +799,14 @@ class MainActivity : AppCompatActivity() {
 
     /** `PickedMedia` with the shared copies (`justus.media`): `path` becomes
      * the display copy and the original is passed along only to be hashed and
-     * read for its date. If the photo can't be decoded, it is shared as is. */
-    private fun StagedMedia.withCopies(): StagedMedia {
-        val copies = SharedCopies.make(File(path), importsDir) ?: return this
+     * read for its date. Null when the photo can't be re-encoded; the original
+     * is deleted then, so it never reaches the album without its copy. */
+    private fun StagedMedia.withCopies(): StagedMedia? {
+        val copies = SharedCopies.make(File(path), importsDir)
+        if (copies == null) {
+            File(path).delete()
+            return null
+        }
         return copy(
             path = copies.display.absolutePath,
             thumb = copies.thumb.absolutePath,

@@ -69,6 +69,10 @@ function toastRe(options: ToastOptions): RegExp {
 
 const HOLDERS_SENTENCES = [1, 2].map((n) => copyText("full_photo.names_have", { list: LIST, n }));
 const PREVIEW_SENTENCE = copyText("full_photo.names_preview", { list: LIST });
+const DELETE_COPY_SENTENCES = [1, 2].map((n) =>
+  sentencePattern(copyText("lightbox.phones_drop_copy", { list: LIST, n })),
+);
+const PHONES_DELETE_COPY = new RegExp(DELETE_COPY_SENTENCES.join("|"));
 
 /**
  * The local DHT needs 5 nodes (apps/backend/scripts/local-dht.ts): on 3, an idle
@@ -258,7 +262,7 @@ test("a member deletes only their own photo, the Admin's delete closes Ben's ope
   // Ana opens her photo: Ben's phone does not have it in full. Her line then changes by itself, and the photo stays put, once Ben opens it.
   await a.getByRole("button", { name: copyText("gallery.view", { name: ANA }) }).click();
   const anaLine = a.getByRole("button", { name: /show who has this photo$/ });
-  await expect(anaLine).toContainText(/On your phone/, {
+  await expect(anaLine).toContainText(copyText("holders.only_on_your_phone"), {
     timeout: 60_000,
   });
   const lightboxImage = a.locator('div.fixed [data-part="photo"] > img:not([data-part])');
@@ -298,9 +302,7 @@ test("a member deletes only their own photo, the Admin's delete closes Ben's ope
     hasText: copyText("lightbox.delete", { name: ANA }),
   });
   await expect(a.getByText(copyText("lightbox.delete", { name: ANA }))).toBeVisible();
-  await expect(dialog).toContainText(
-    /.+'s phones? stops? showing it and drops? (its|their) cop(y|ies) once (it's|they're) connected\. Copies saved outside Justus can.t be taken back\./,
-  );
+  await expect(dialog).toContainText(PHONES_DELETE_COPY);
   await dialog.getByRole("button", { name: copyText("lightbox.delete_2") }).click();
   await expect(a.getByRole("button", { name: copyText("lightbox.close") })).toHaveCount(0, {
     timeout: 20_000,
@@ -358,9 +360,7 @@ test("a member deletes only their own photo, the Admin's delete closes Ben's ope
   const benDialog = b.locator("wa-dialog[open]", {
     hasText: copyText("lightbox.delete", { name: BEN }),
   });
-  await expect(benDialog).toContainText(
-    /.+'s phones? stops? showing it and drops? (its|their) cop(y|ies) once (it's|they're) connected\./,
-  );
+  await expect(benDialog).toContainText(PHONES_DELETE_COPY);
   await benDialog.getByRole("button", { name: copyText("lightbox.delete_2") }).click();
   await expect(
     b.locator(".justus-toast", { hasText: copyText("lightbox.deleted", { name: BEN }) }),

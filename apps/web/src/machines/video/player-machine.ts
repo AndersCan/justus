@@ -29,9 +29,9 @@ export type VideoPlayerInput = {
 
 /** The person pressed play. */
 const playPressed = event("PLAY_PRESSED")();
-/** The picture and sound started to run. */
+/** The picture and sound started to run: the browser said so, or its clock moves on. */
 const started = event("PLAYBACK_BEGAN")();
-/** Playback ran out of fetched video, or jumped to a part that is not fetched yet. */
+/** Playback ran out of fetched video, or jumped to a part that is not fetched yet. Also sent when the clock stands still in a browser that did not say that it plays. */
 const stalled = event("STALLED")();
 /** A part of the video could not be fetched, or nothing of it arrived for a while, also when a phone that has it seemed connected. */
 const fetchFailed = event("FETCH_FAILED")();
@@ -39,7 +39,7 @@ const fetchFailed = event("FETCH_FAILED")();
 const retryDue = event("RETRY_DUE")();
 /** The person pressed pause. */
 const pausePressed = event("PAUSE_PRESSED")();
-/** The play position moved to a new number of seconds, by playing or by a jump. Never sent for the reset to 0 when the video is loaded again. */
+/** The play position moved to a new number of seconds, by playing or by a jump. A jump counts from its start, so one that never lands is tried again at the place it went to. Never sent for the reset to 0 when the video is loaded again. */
 const positionChanged = event("POSITION_CHANGED")<{ seconds: number }>();
 /** The video reached its end. */
 const ended = event("ENDED")();

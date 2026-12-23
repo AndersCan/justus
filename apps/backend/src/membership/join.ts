@@ -71,8 +71,11 @@ export type FoundJoinRequest = {
 
 export type FoundJoinRequests = {
   requests: FoundJoinRequest[];
-  /** Requester keys listed by more than one outbox: dropped (anyone can write any key into their own outbox). */
+  /** Requester keys dropped: listed by more than one outbox (anyone can write any key into their own outbox),
+   * or named by an identity other than the one the album knows the key under. */
   ambiguous: string[];
+  /** For each outbox read, the requester keys it lists. An outbox that did not open or was not read is absent. */
+  listedKeys: Map<string, Set<string>>;
 };
 
 /** Reads a small text record, or null when missing, unreadable, or larger
@@ -277,7 +280,9 @@ async function openSealedEntries(
 
 /** Reads the album's join requests off every identity's outbox, concurrently
  * so unreachable peers cost one timeout in total. A requester key listed by
- * more than one outbox is returned in `ambiguous` and in no request. */
+ * more than one outbox is returned in `ambiguous` and in no request. So is a
+ * key the album knows under a different identity (`known`); a key known with
+ * no identity is kept. */
 export async function readJoinRequests(
   openOutbox: (identityKey: string) => Promise<OpenResult<Drive>>,
   options: {
@@ -285,6 +290,8 @@ export async function readJoinRequests(
     folder: { id: string; name: string; shareKey: string; inviteCode?: string };
     openSealed: (sealed: string) => Promise<OpenResult<Uint8Array>>;
     log: JoinLog;
+    /** Requester key -> the identity the album knows it under, or undefined when that identity is unknown. */
+    known?: ReadonlyMap<string, string | undefined>;
   },
 ): Promise<FoundJoinRequests> {
   const { folder, log } = options;
@@ -293,6 +300,7 @@ export async function readJoinRequests(
       identity,
       found: [] as JoinRequest[],
       invited: new Map<string, number | undefined>(),
+      read: false,
     };
     const [openErr, drive] = await openOutbox(identity);
     if (openErr) {
@@ -319,7 +327,7 @@ export async function readJoinRequests(
       folderName: folder.name,
       inviteCode: folder.inviteCode,
     });
-    return { identity, found, invited: inviteRequesters(text, folder.inviteCode) };
+    return { identity, found, invited: inviteRequesters(text, folder.inviteCode), read: true };
   });
   const settled = await Promise.allSettled(tasks);
   const listed = settled.flatMap((r) => (r.status === "fulfilled" ? [r.value] : []));
@@ -333,9 +341,15 @@ export async function readJoinRequests(
   }
   const requests: FoundJoinRequest[] = [];
   const ambiguous: string[] = [];
+  const listedKeys = new Map<string, Set<string>>();
+  for (const l of listed) {
+    if (l.read) listedKeys.set(l.identity, new Set(l.found.map((req) => req.requesterKey)));
+  }
   for (const l of listed) {
     for (const req of l.found) {
-      if ((owners.get(req.requesterKey)?.size ?? 0) > 1) {
+      const knownAs = options.known?.get(req.requesterKey);
+      const foreign = knownAs !== undefined && knownAs !== l.identity;
+      if ((owners.get(req.requesterKey)?.size ?? 0) > 1 || foreign) {
         if (!ambiguous.includes(req.requesterKey)) ambiguous.push(req.requesterKey);
         continue;
       }
@@ -348,7 +362,50 @@ export async function readJoinRequests(
       });
     }
   }
-  return { requests, ambiguous };
+  return { requests, ambiguous, listedKeys };
+}
+
+/** Requester key -> the identities whose outbox listed it, across the reads this session made. */
+export type AskMemory = Map<string, Set<string>>;
+
+/** Records what each read outbox lists, and forgets an identity whose read
+ * outbox no longer lists the key. An outbox that was not read keeps its keys. */
+export function noteListedAsks(
+  memory: AskMemory,
+  listedKeys: ReadonlyMap<string, ReadonlySet<string>>,
+): void {
+  for (const [key, identities] of memory) {
+    for (const identity of [...identities]) {
+      const listed = listedKeys.get(identity);
+      if (listed && !listed.has(key)) identities.delete(identity);
+    }
+    if (identities.size === 0) memory.delete(key);
+  }
+  for (const [identity, keys] of listedKeys) {
+    for (const key of keys) {
+      const identities = memory.get(key) ?? new Set<string>();
+      identities.add(identity);
+      memory.set(key, identities);
+    }
+  }
+}
+
+/** The identity each remembered key was first shown under, for `known` in a read. */
+export function rememberedIdentities(memory: AskMemory): Map<string, string | undefined> {
+  return new Map([...memory].map(([key, identities]) => [key, [...identities][0]]));
+}
+
+/** Notes a read in the memory and drops every ask whose key is remembered under
+ * two identities: neither is shown until one of them is no longer listed. */
+export function applyAskMemory(found: FoundJoinRequests, memory: AskMemory): FoundJoinRequests {
+  noteListedAsks(memory, found.listedKeys);
+  const contested = [...memory].filter(([, identities]) => identities.size > 1).map(([key]) => key);
+  if (contested.length === 0) return found;
+  return {
+    ...found,
+    requests: found.requests.filter((f) => !contested.includes(f.request.requesterKey)),
+    ambiguous: [...new Set([...found.ambiguous, ...contested])],
+  };
 }
 
 function answerClosesRequest(

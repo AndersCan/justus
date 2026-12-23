@@ -360,3 +360,68 @@ describe("an add that does not get to its end", () => {
     await phone.store.close();
   });
 });
+
+describe("copying a video to another album", () => {
+  async function phoneWithTwoAlbums(overrides: Partial<PhotoStoreDeps> = {}) {
+    const phone = await phoneWithAlbum(overrides);
+    const [from] = (await phone.store.folders()).folders;
+    const [failure, made] = await phone.store.createFolder("Family");
+    if (failure || !from) throw failure ?? new Error("no album");
+    return { phone, trip: from.id, family: made.folder.id };
+  }
+
+  it("takes its record, poster, name and date along, and is not copied twice", async () => {
+    const { phone, trip, family } = await phoneWithTwoAlbums();
+    const request = requestOn(phone.deps, { folderId: trip });
+    request.source.takenAt = "2026-07-01T12:00:00";
+    const [, video] = await phone.store.addVideo(request);
+    const albums = { fromFolderId: trip, toFolderId: family };
+    expect(await phone.store.copyTo(video?.id ?? "", albums)).toEqual([null, { copied: true }]);
+
+    const all = await phone.store.list({ all: true });
+    const [copy, ...others] = all.filter((photo) => photo.folderId === family);
+    expect(others).toEqual([]);
+    expect(copy).toMatchObject({
+      name: "Beach.mov",
+      mime: "video/mp4",
+      takenAt: "2026-07-01T12:00:00",
+      sha256: SHA256,
+      size: CLEAN.length,
+      video: video?.video,
+      mine: true,
+    });
+    expect(copy?.thumbUrl).toContain(`/photos/${family}/`);
+    const replica = phone.deps.node.replicas.get(copy?.member.key ?? "");
+    const poster = replica?.files.get(`/thumbs/${copy?.id}.jpg`);
+    const stored = replica?.files.get(`/photos/${copy?.id}.mp4`);
+    expect(POSTER.equals(Buffer.from(poster?.bytes ?? []))).toBe(true);
+    expect(CLEAN.equals(Buffer.from(stored?.bytes ?? []))).toBe(true);
+    expect(leftOnDisk(phone.deps)).toEqual([]);
+
+    expect(await phone.store.copyTo(video?.id ?? "", albums)).toEqual([null, { copied: false }]);
+    const again = await phone.store.addVideo(requestOn(phone.deps, { folderId: family }));
+    expect(again[0]?.code).toBe(PhotoError.VIDEO_DUPLICATE);
+    await phone.store.close();
+  });
+
+  it("is cleared at the next start when the app was killed before the copy landed", async () => {
+    const deps = fakeStoreDeps({ videoSwitch: "on" });
+    const stall = { isOn: false };
+    const { phone, trip, family } = await phoneWithTwoAlbums({
+      ...deps,
+      drives: withStalledWrites(deps.drives, stall),
+    });
+    const [, video] = await phone.store.addVideo(requestOn(phone.deps, { folderId: trip }));
+    const before = mediaOn(phone.deps);
+    expect(before).toHaveLength(2);
+    stall.isOn = true;
+    void phone.store.copyTo(video?.id ?? "", { fromFolderId: trip, toFolderId: family });
+    // The poster is there, the video never comes.
+    await expect.poll(() => mediaOn(phone.deps).length).toBe(3);
+
+    const next = await start(restarted({ ...phone.deps, drives: deps.drives }));
+    await expect.poll(() => mediaOn(next.deps)).toEqual(before);
+    await expect.poll(() => leftOnDisk(next.deps)).toEqual([]);
+    await next.store.close();
+  });
+});

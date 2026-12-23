@@ -161,6 +161,13 @@ export function addPicked(
   return true;
 }
 
+/** The toast for photos a pick or a shared batch left out. */
+export function skippedText(skipped: number): string {
+  return skipped === 1
+    ? copy("add_photos.1_photo_couldn_t_be")
+    : copy("add_photos.photos_couldn_t_be_added", { failed: skipped });
+}
+
 const cancelled = (err: unknown) =>
   err instanceof Error && err.message.toLowerCase().includes("cancelled");
 
@@ -169,7 +176,9 @@ async function pickNative(via: "library" | "camera"): Promise<AddSource[] | null
   if (via === "camera") {
     const [err, shot] = await gateway.media.capture();
     if (err || !shot?.path) {
-      if (!cancelled(err)) toast(copy("gallery.couldn_t_use_the_camera"));
+      if (err instanceof Error && err.message === "Could not prepare the photo") {
+        toast(copy("add_photos.1_photo_couldn_t_be"));
+      } else if (!cancelled(err)) toast(copy("gallery.couldn_t_use_the_camera"));
       return null;
     }
     return [{ kind: "path", ...shot }];
@@ -179,6 +188,7 @@ async function pickNative(via: "library" | "camera"): Promise<AddSource[] | null
     if (!cancelled(err)) toast(copy("gallery.couldn_t_open_your_photos"));
     return null;
   }
+  if (result.skipped && result.skipped > 0) toast(skippedText(result.skipped));
   return result.items.map((item) => ({ kind: "path", ...item }));
 }
 

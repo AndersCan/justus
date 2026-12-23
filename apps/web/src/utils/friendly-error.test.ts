@@ -11,6 +11,12 @@ describe("friendlyError", () => {
     expect(friendlyError("Only the creator can respond to requests")).toMatch(/^Only the Admin/);
   });
 
+  it("says an album is changing while someone is being removed", () => {
+    expect(friendlyError("The album is being changed")).toBe(
+      "This album is changing. Try again in a moment.",
+    );
+  });
+
   it("keeps the update line", () => {
     expect(friendlyError("Update Justus to open your albums.")).toBe(
       "Update Justus to open your albums.",

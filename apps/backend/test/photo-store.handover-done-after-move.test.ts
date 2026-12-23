@@ -8,6 +8,7 @@ import {
   joinAsMember,
   restarted,
 } from "./fakes/fake-store-deps.ts";
+import { handOver, holdsDone } from "./fakes/handed-over-album.ts";
 
 type Ev = { event: string; fields: Record<string, unknown> };
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
@@ -29,14 +30,13 @@ const trip = async (p: Phone) => (await p.store.folders()).folders.find((f) => f
 describe("an Admin whose phone was off through the handover and a Remove", () => {
   it("leaves the album when it comes back, holding none of its photos", async () => {
     const hub = createFakeHub();
-    const adaLogs: Ev[] = [];
-    const ada = phone(hub, "Ada", adaLogs);
+    const ada = phone(hub, "Ada");
     const ben = phone(hub, "Ben");
     const cy = phone(hub, "Cy");
     for (const p of [ada, ben, cy]) await p.store.ready();
     const created = await ada.store.createFolder("Trip");
     const { id: folderId, shareKey } = created[1]!.folder;
-    const benKey = await joinAsMember(ada.store, folderId, ben.store, shareKey);
+    await joinAsMember(ada.store, folderId, ben.store, shareKey);
     const cyKey = await joinAsMember(ada.store, folderId, cy.store, shareKey);
     await until(async () => {
       const m = (await ada.store.status()).members;
@@ -47,21 +47,16 @@ describe("an Admin whose phone was off through the handover and a Remove", () =>
     await until(async () => (await ben.store.list({ all: true })).some((p) => p.name === "a.jpg"));
 
     // Hold Ben's note until Ada's phone is off.
-    let holdNote = true;
-    const network = ben.deps.network;
-    const sendAnswer = network.sendAnswer.bind(network);
-    network.sendAnswer = ((conn: number, msg: { kind: string }) =>
-      holdNote && msg.kind === "handoverDone"
-        ? Promise.resolve(false)
-        : sendAnswer(conn, msg as never)) as typeof network.sendAnswer;
-    expect((await ada.store.handOver(folderId, benKey))[0]).toBeNull();
+    const held = { on: true };
+    const prepare = () => holdsDone(ben.deps, held);
+    await handOver({ from: ada, to: ben, folderId, prepare });
     await until(async () => (await trip(ben))?.role === "creator");
-    await until(() => adaLogs.some((e) => e.event === "handover.written"));
     await sleep(500);
 
     await ada.store.close();
     setFakeNodeConnected({ hub, node: ada.node, connected: false });
-    holdNote = false;
+    held.on = false;
+    Object.assign(ben, { makesKeys: true });
     expect((await ben.store.removeMember(benFolder, cyKey))[0]).toBeNull();
     await until(async () => (await trip(ben))?.shareKey !== shareKey);
 
@@ -71,14 +66,15 @@ describe("an Admin whose phone was off through the handover and a Remove", () =>
     await until(async () => (await back.folders()).folders.every((f) => f.name !== "Trip"));
 
     // The fake serves exactly what a phone stores: Ada's phone holds no photo bytes.
-    const held: string[] = [];
+    const photosHeld: string[] = [];
     for (const [key, replica] of ada.node.replicas) {
       if (key === ada.node.ownKeys.get("")) continue;
       for (const [path, file] of replica.files) {
-        if (/^\/(photos|thumbs)\//.test(path) && file.clearedSize === undefined) held.push(path);
+        if (/^\/(photos|thumbs)\//.test(path) && file.clearedSize === undefined)
+          photosHeld.push(path);
       }
     }
-    expect(held).toEqual([]);
+    expect(photosHeld).toEqual([]);
     for (const s of [back, ben.store, cy.store]) await s.close();
   }, 60_000);
 });

@@ -21,6 +21,13 @@ export type PickedMedia = {
   takenAt?: string;
 };
 
+/** What `media.pickMany` answers with. */
+export type PickManyResult = {
+  items: PickedMedia[];
+  /** Photos picked that this phone could not prepare. */
+  skipped?: number;
+};
+
 /** Pickers wait on the user; give them as long as ekrooh's `vendor.media`. */
 const MEDIA_TIMEOUT_MS = 300_000;
 
@@ -94,7 +101,7 @@ export const justusMediaEvents = {
     ): InvokeEnvelope<
       "media.pickMany",
       { kind?: "image" | "video"; limit?: number },
-      { items: PickedMedia[] }
+      PickManyResult
     > {
       return invokeEvent(mediaSpecs.pickMany, { kind: "image", limit }, null, MEDIA_TIMEOUT_MS);
     },

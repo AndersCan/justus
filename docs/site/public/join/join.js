@@ -45,7 +45,6 @@ export function readInvitePage(hash) {
  */
 export function showInvitePage(doc, page) {
   if (page.state !== "showingInvitePage") return;
-  const who = page.owner === "" ? "the person who invited you" : page.owner;
   const heading = doc.getElementById("heading");
   const open = doc.getElementById("open");
   const after = doc.getElementById("after-open");
@@ -57,7 +56,6 @@ export function showInvitePage(doc, page) {
   open.setAttribute("href", page.target);
   open.hidden = false;
   after.textContent = "Nothing happened? Justus isn't on this phone yet. Get it below.";
-  for (const el of doc.querySelectorAll(".owner")) el.textContent = who;
   const line = doc.getElementById("accept-line");
   if (line) {
     const name = page.owner === "" ? "The person who invited you" : page.owner;

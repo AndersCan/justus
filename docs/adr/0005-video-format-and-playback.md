@@ -165,7 +165,8 @@ Chrome on Linux cannot read HEVC, so it got a near-lossless H.264 copy, which wa
 
 ### Settings tried
 
-At the same bitrate, on the water, driving and bar clips; the bar clip with x264 only.
+At the same bitrate, on the water, driving and bar clips; the bar clip with x264 only. The script
+under "Measuring again" does not take these settings, so this table cannot be repeated with it.
 
 | Change                                               | Effect on the score            |
 | ---------------------------------------------------- | ------------------------------ |

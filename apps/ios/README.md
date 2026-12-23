@@ -95,7 +95,7 @@ emulator), so a simulator and a physical device can P2P each other.
 The worklet is a debug boot with auth off until the loopback handoff
 (`handoff.json` in the app's Documents/bare); the gallery is served at the
 origin it advertises. The host deletes `handoff.json` after the one page load
-(the bootstrap is single-use) and excludes `Documents/bare` from backups.
+(the bootstrap is single-use) and excludes `Documents/bare` and `Documents/bare-cache` from backups.
 
 ## Layout
 

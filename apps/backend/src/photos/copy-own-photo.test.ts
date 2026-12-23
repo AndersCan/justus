@@ -1,0 +1,91 @@
+import { describe, expect, it } from "vite-plus/test";
+import type { Drive, DriveEntry } from "../ports/drive-store.ts";
+import { copyOwnPhoto, type CopyOwnPhotoOptions } from "./copy-own-photo.ts";
+import { addFakeNode, createFakeDriveStore, createFakeHub } from "../../test/fakes/fake-world.ts";
+
+const PHOTO = "/photos/p1.mp4";
+const SMALL = "/thumbs/p1.jpg";
+const VIDEO = { codec: "avc1", durationMs: 1_000, width: 2, height: 2, quality: "default" };
+const METADATA = { addedAt: 1, name: "Beach.mov", mime: "video/mp4", sha256: "aa", thumb: true };
+
+async function albums(metadata: DriveEntry["metadata"] = METADATA) {
+  const hub = createFakeHub();
+  const drives = createFakeDriveStore({ hub, node: addFakeNode(hub) });
+  const from = await drives.openOwn("from");
+  const to = await drives.openOwn("to");
+  await from.put(SMALL, Buffer.from("small"));
+  await from.put(PHOTO, Buffer.from("video"), { metadata });
+  /** Copies being written. */
+  const notes = new Set<string>();
+  const options: CopyOwnPhotoOptions = {
+    from,
+    to,
+    id: "p1",
+    newId: () => "p2",
+    nextAddedAt: () => 50,
+    hasRoom: () => true,
+    unfinished: {
+      begin: ({ id }) => notes.add(id),
+      end: ({ id }) => notes.delete(id),
+    },
+    log: () => {},
+  };
+  return { from, to, options, notes };
+}
+
+async function pathsOn(drive: Drive): Promise<string[]> {
+  const paths: string[] = [];
+  for await (const { path } of drive.list("/")) paths.push(path);
+  return paths.toSorted();
+}
+
+describe("copyOwnPhoto", () => {
+  it("copies a video under a new id and time, with everything else it says of itself", async () => {
+    const { to, options } = await albums({ ...METADATA, video: VIDEO });
+    const metadata = { ...METADATA, video: VIDEO, addedAt: 50 };
+    expect(await copyOwnPhoto(options)).toEqual({
+      kind: "copied",
+      id: "p2",
+      ext: ".mp4",
+      size: 5,
+      metadata,
+    });
+    expect(await pathsOn(to)).toEqual(["/photos/p2.mp4", "/thumbs/p2.jpg"]);
+    for await (const entry of to.list("/photos")) expect(entry.metadata).toEqual(metadata);
+  });
+
+  it("an id that only starts like the photo's is not found", async () => {
+    const { options } = await albums();
+    expect(await copyOwnPhoto({ ...options, id: "p" })).toEqual({ kind: "not-found" });
+  });
+
+  it("copies nothing when the phone is full", async () => {
+    const { to, options } = await albums();
+    expect(await copyOwnPhoto({ ...options, hasRoom: (bytes) => bytes < 5 })).toEqual({
+      kind: "no-room",
+    });
+    expect(await pathsOn(to)).toEqual([]);
+  });
+
+  it("leaves nothing in the other album when the small copy is gone", async () => {
+    const { from, to, options } = await albums();
+    await from.del(SMALL);
+    expect(await copyOwnPhoto(options)).toMatchObject({ kind: "failed" });
+    expect(await pathsOn(to)).toEqual([]);
+  });
+
+  it("takes the small copy back when the photo itself cannot be written", async () => {
+    const { to, options, notes } = await albums();
+    const full: Drive = Object.create(to);
+    full.writeStream = (path, file) => {
+      if (path.startsWith("/photos/")) throw new Error("no space left");
+      return to.writeStream(path, file);
+    };
+    expect(await copyOwnPhoto({ ...options, to: full })).toEqual({
+      kind: "failed",
+      reason: "photo: no space left",
+    });
+    expect(await pathsOn(to)).toEqual([]);
+    expect([...notes]).toEqual([]);
+  });
+});

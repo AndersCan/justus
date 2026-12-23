@@ -124,13 +124,16 @@ export interface VideoProgress {
   id: string;
   /** Whole numbers that only rise, at most four a second. */
   percent: number;
-  /** Written to the output so far. Absent where the host does not know. */
+  /** Picture and sound made so far, without the file's index. Absent where the host does not know. */
   bytes?: number;
 }
 
 export interface VideoEncoder {
   pickVideos(args: PickVideosArgs): Promise<PickVideosResult>;
-  /** One job at a time: a second call queues nothing and answers `busy`. */
+  /**
+   * One job at a time: a second call queues nothing and answers `busy`. On a phone, a call for the
+   * video that is being shrunk takes up that job, and the earlier call ends as `interrupted`.
+   */
   shrinkVideo(args: ShrinkVideoArgs): Promise<ShrinkVideoResult>;
   /** Stops the job and removes its output. The source stays, so it can be shrunk again. */
   cancelVideo(args: VideoIdArgs): Promise<void>;

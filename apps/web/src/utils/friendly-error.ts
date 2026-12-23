@@ -29,6 +29,7 @@ const RULES: [RegExp, string][] = [
     copy("error.couldn_t_add_that_photo"),
   ],
   [/disk full/i, copy("error.this_phone_is_out_of")],
+  [/^The album (is being changed|has moved on)/i, copy("error.this_album_is_changing")],
   [/failed to fetch|^HTTP \d{3}/i, copy("error.couldn_t_reach_justus_on")],
   [/network|unreachable|timed? ?out/i, copy("error.couldn_t_connect_check_your")],
   [/^Update Justus to open your albums/i, copy("error.update_justus_to_open_your")],

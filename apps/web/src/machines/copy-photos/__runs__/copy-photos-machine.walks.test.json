@@ -1,0 +1,349 @@
+{
+  "copyPhotos": [
+    {
+      "name": "Maya changes her mind and nothing is copied",
+      "end": "notCopying",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "START_COPY",
+          "payload": {
+            "fromFolderId": "hytta",
+            "ids": [
+              "lake",
+              "fire",
+              "boat"
+            ]
+          }
+        },
+        {
+          "kind": "event",
+          "event": "CANCEL",
+          "payload": {}
+        }
+      ]
+    },
+    {
+      "name": "Maya copies a photo and a video, and the app can say which was which",
+      "end": "notCopying",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "START_COPY",
+          "payload": {
+            "fromFolderId": "hytta",
+            "ids": [
+              "lake",
+              "fire",
+              "boat"
+            ],
+            "videoIds": [
+              "fire"
+            ]
+          }
+        },
+        {
+          "kind": "event",
+          "event": "COPY_TO",
+          "payload": {
+            "folderId": "family",
+            "name": "Family"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "PHOTO_COPIED",
+          "payload": {
+            "copied": false,
+            "isVideo": false
+          }
+        },
+        {
+          "kind": "event",
+          "event": "PHOTO_COPIED",
+          "payload": {
+            "copied": true,
+            "isVideo": true
+          }
+        },
+        {
+          "kind": "event",
+          "event": "PHOTO_COPIED",
+          "payload": {
+            "copied": true,
+            "isVideo": false
+          }
+        },
+        {
+          "kind": "event",
+          "event": "ALL_TRIED",
+          "payload": {}
+        }
+      ]
+    },
+    {
+      "name": "Maya copies again while the stopped photo is still on its way, and is told to wait",
+      "end": "notCopying",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "START_COPY",
+          "payload": {
+            "fromFolderId": "hytta",
+            "ids": [
+              "lake",
+              "fire",
+              "boat"
+            ]
+          }
+        },
+        {
+          "kind": "event",
+          "event": "COPY_TO",
+          "payload": {
+            "folderId": "family",
+            "name": "Family"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "CANCEL",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "START_COPY",
+          "payload": {
+            "fromFolderId": "hytta",
+            "ids": [
+              "lake",
+              "fire",
+              "boat"
+            ]
+          }
+        },
+        {
+          "kind": "event",
+          "event": "PHOTO_COPIED",
+          "payload": {
+            "copied": true,
+            "isVideo": false
+          }
+        },
+        {
+          "kind": "event",
+          "event": "ALL_TRIED",
+          "payload": {}
+        }
+      ]
+    },
+    {
+      "name": "Maya copies her three photos from Hytta to Family",
+      "end": "notCopying",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "START_COPY",
+          "payload": {
+            "fromFolderId": "hytta",
+            "ids": [
+              "lake",
+              "fire",
+              "boat"
+            ]
+          }
+        },
+        {
+          "kind": "event",
+          "event": "COPY_TO",
+          "payload": {
+            "folderId": "family",
+            "name": "Family"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "PHOTO_COPIED",
+          "payload": {
+            "copied": true,
+            "isVideo": false
+          }
+        },
+        {
+          "kind": "event",
+          "event": "PHOTO_COPIED",
+          "payload": {
+            "copied": true,
+            "isVideo": false
+          }
+        },
+        {
+          "kind": "event",
+          "event": "PHOTO_COPIED",
+          "payload": {
+            "copied": true,
+            "isVideo": false
+          }
+        },
+        {
+          "kind": "event",
+          "event": "ALL_TRIED",
+          "payload": {}
+        }
+      ]
+    },
+    {
+      "name": "Maya stops the copying: the photo on its way is counted, and the others stay out",
+      "end": "notCopying",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "START_COPY",
+          "payload": {
+            "fromFolderId": "hytta",
+            "ids": [
+              "lake",
+              "fire",
+              "boat"
+            ]
+          }
+        },
+        {
+          "kind": "event",
+          "event": "COPY_TO",
+          "payload": {
+            "folderId": "family",
+            "name": "Family"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "CANCEL",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "PHOTO_COPIED",
+          "payload": {
+            "copied": true,
+            "isVideo": false
+          }
+        },
+        {
+          "kind": "event",
+          "event": "ALL_TRIED",
+          "payload": {}
+        }
+      ]
+    },
+    {
+      "name": "One photo cannot be copied, and the others still are",
+      "end": "notCopying",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "START_COPY",
+          "payload": {
+            "fromFolderId": "hytta",
+            "ids": [
+              "lake",
+              "fire",
+              "boat"
+            ]
+          }
+        },
+        {
+          "kind": "event",
+          "event": "COPY_TO",
+          "payload": {
+            "folderId": "family",
+            "name": "Family"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "PHOTO_FAILED",
+          "payload": {
+            "message": "no small copy"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "PHOTO_COPIED",
+          "payload": {
+            "copied": true,
+            "isVideo": false
+          }
+        },
+        {
+          "kind": "event",
+          "event": "PHOTO_COPIED",
+          "payload": {
+            "copied": true,
+            "isVideo": false
+          }
+        },
+        {
+          "kind": "event",
+          "event": "ALL_TRIED",
+          "payload": {}
+        }
+      ]
+    },
+    {
+      "name": "One photo is in Family already, and only the other two are copied",
+      "end": "notCopying",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "START_COPY",
+          "payload": {
+            "fromFolderId": "hytta",
+            "ids": [
+              "lake",
+              "fire",
+              "boat"
+            ]
+          }
+        },
+        {
+          "kind": "event",
+          "event": "COPY_TO",
+          "payload": {
+            "folderId": "family",
+            "name": "Family"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "PHOTO_COPIED",
+          "payload": {
+            "copied": true,
+            "isVideo": false
+          }
+        },
+        {
+          "kind": "event",
+          "event": "PHOTO_COPIED",
+          "payload": {
+            "copied": false,
+            "isVideo": false
+          }
+        },
+        {
+          "kind": "event",
+          "event": "PHOTO_COPIED",
+          "payload": {
+            "copied": true,
+            "isVideo": false
+          }
+        },
+        {
+          "kind": "event",
+          "event": "ALL_TRIED",
+          "payload": {}
+        }
+      ]
+    }
+  ]
+}

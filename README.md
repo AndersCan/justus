@@ -91,5 +91,7 @@ gets a text file there and a row in `bundled-software.ts`.
 
 ## Status and roadmap
 
+What comes next is in the [roadmap](docs/ROADMAP.md).
+
 See the [wayfinder map](https://github.com/AndersCan/justus/issues/1) for
 decisions and remaining work. Agents: read `AGENTS.md`.

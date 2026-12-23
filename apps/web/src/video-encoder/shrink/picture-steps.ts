@@ -79,6 +79,7 @@ export interface CopyPictureOptions {
   track: InputVideoTrack;
   source: EncodedVideoPacketSource;
   origin: number;
+  onPiece(bytes: number): void;
 }
 
 /** Copies every packet, in the order they are decoded. */
@@ -90,6 +91,7 @@ export async function* copyPictureSteps(options: CopyPictureOptions): TrackSteps
     const timestamp = packet.timestamp - origin;
     const data = keepPicture(packet.data, lengthBytes);
     await source.add(packet.clone({ data, timestamp, sideData: {} }), { decoderConfig });
+    options.onPiece(data.length);
     yield timestamp;
   }
   source.close();

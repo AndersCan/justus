@@ -111,8 +111,9 @@ describe("a Remove that fails at the switch", () => {
         async () => (await names(cy)).join() === "a.jpg,b.jpg",
       );
 
-      const again = isRemoved ? null : (await ada.removeMember(folderId, benKey))[0];
-      expect(again).toBeNull();
+      // The add of b finished the owed Remove by itself.
+      const { members } = await ada.status();
+      expect(members.map((member: { name: string }) => member.name)).not.toContain("Ben");
       await add("c.jpg");
       expect(await names(ada)).toEqual(["a.jpg", "b.jpg", "c.jpg"]);
       await until("Cy follows", async () => (await names(cy)).join() === "a.jpg,b.jpg,c.jpg");

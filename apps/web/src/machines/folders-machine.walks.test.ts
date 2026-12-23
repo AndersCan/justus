@@ -26,45 +26,6 @@ const listed = {
   payload: { folders: [], asks: [], offers: [], activeId: null },
 } as const;
 
-test("Ada hands the album to Ben and waits for his phone", async () => {
-  const actor = make.create();
-  actor.send({ type: "REFRESH" });
-  actor.inject(listed);
-  await actor.settled();
-  actor.send({
-    type: "HAND_OVER_ALBUM",
-    payload: { folderId: "summer", name: "Summer", memberKey: "ben", memberName: "Ben" },
-  });
-  actor.inject(listed);
-  await actor.settled();
-  expect(actor.state.name).toBe("showingAlbums");
-});
-
-test("Ada taps Stay Admin and the album stays hers", async () => {
-  const actor = make.create();
-  actor.send({ type: "REFRESH" });
-  actor.inject(listed);
-  await actor.settled();
-  actor.send({ type: "STAY_ADMIN", payload: { folderId: "summer", name: "Summer" } });
-  actor.inject(listed);
-  await actor.settled();
-  expect(actor.state.name).toBe("showingAlbums");
-});
-
-test("The hand over fails and the album stays", async () => {
-  const actor = make.create();
-  actor.send({ type: "REFRESH" });
-  actor.inject(listed);
-  await actor.settled();
-  actor.send({
-    type: "HAND_OVER_ALBUM",
-    payload: { folderId: "summer", name: "Summer", memberKey: "ben", memberName: "Ben" },
-  });
-  actor.inject({ type: "ALBUM_CHANGE_FAILED", payload: { message: "no" } });
-  await actor.settled();
-  expect(actor.state.name).toBe("couldNotChangeAlbum");
-});
-
 const ask = { type: "ASK_TO_ADD_PHOTOS", payload: { folderId: "summer", name: "Summer" } } as const;
 
 test("A Viewer asks to add photos and videos", async () => {

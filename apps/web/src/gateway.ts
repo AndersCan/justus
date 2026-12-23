@@ -21,6 +21,7 @@ import {
   type FlagReason,
   type LogLevel,
   type AddVideoArgs,
+  type CopyToArgs,
 } from "@justus/core";
 import { guardResult } from "./contract-guard";
 import { listAllPhotos } from "./photo-list/list-all-photos";
@@ -103,6 +104,7 @@ export const gateway = {
   addVideo: (args: AddVideoArgs) => invoke(photoEvents.photos.addVideo(args)),
   cancelAddVideo: (jobId: string) => invoke(photoEvents.photos.cancelAddVideo(jobId)),
   remove: (id: string, folderId?: string) => invoke(photoEvents.photos.remove(id, folderId)),
+  copyTo: (args: CopyToArgs) => invoke(photoEvents.photos.copyTo(args)),
   enroll: (key: string, name: string) => invoke(photoEvents.photos.enroll(key, name)),
   status: () => invoke(photoEvents.photos.status()),
   folders: () => invoke(photoEvents.photos.folders()),
@@ -116,8 +118,13 @@ export const gateway = {
   setActive: (folderId: string) => invoke(photoEvents.photos.setActive(folderId)),
   setName: (name: string) => invoke(photoEvents.photos.setName(name)),
   requests: () => invoke(photoEvents.photos.requests()),
-  respond: (folderId: string, requesterKey: string, approve: boolean, role?: "reader" | "member") =>
-    invoke(photoEvents.photos.respond(folderId, requesterKey, approve, role)),
+  respond: (
+    folderId: string,
+    requesterKey: string,
+    approve: boolean,
+    role?: "reader" | "member",
+    askedBy?: string,
+  ) => invoke(photoEvents.photos.respond(folderId, requesterKey, approve, role, askedBy)),
   turnOffInvite: (folderId: string) => invoke(photoEvents.photos.turnOffInvite(folderId)),
   endInviteLink: (folderId: string, endsAt: number) =>
     invoke(photoEvents.photos.endInviteLink(folderId, endsAt)),
@@ -142,11 +149,6 @@ export const gateway = {
   restoreAlbum: (folderId: string) => invoke(photoEvents.photos.restoreAlbum(folderId)),
   /** Takes the album and the photos this phone added off the phone; the Admin cannot leave. */
   leaveAlbum: (folderId: string) => invoke(photoEvents.photos.leaveAlbum(folderId)),
-  /** Admin only: hands the album to a Collaborator and leaves once their phone has it. */
-  handOverAlbum: (folderId: string, memberKey: string) =>
-    invoke(photoEvents.photos.handOver(folderId, memberKey)),
-  /** Admin only: calls a handover off while the new Admin's phone has not confirmed it. */
-  stayAdmin: (folderId: string) => invoke(photoEvents.photos.stayAdmin(folderId)),
   /** Admin only: removes the album and every photo in it from every member's phone. */
   deleteAlbum: (folderId: string) => invoke(photoEvents.photos.deleteAlbum(folderId)),
   dismissWhoLeft: (folderId: string) => invoke(photoEvents.photos.dismissWhoLeft(folderId)),

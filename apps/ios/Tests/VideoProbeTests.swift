@@ -112,8 +112,10 @@ final class VideoProbeTests: XCTestCase {
       try FileManager.default.contentsOfDirectory(
         atPath: source.deletingLastPathComponent().path), ["source.mov"])
     XCTAssertEqual(store.source(for: id)?.lastPathComponent, "source.mov")
+    XCTAssertEqual(store.ids, [id])
     store.release(id)
     store.release(id)
+    XCTAssertEqual(store.ids, [])
     XCTAssertNil(store.source(for: id))
   }
 

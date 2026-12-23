@@ -17,6 +17,9 @@ class SharedInTest {
     private val writeBytes: (SharedIn.Source, File) -> Long? = { _, f -> f.writeText("x"); 1L }
     private val writeVideo: (SharedIn.Source, File) -> VideoError? = { _, f -> f.writeText("x"); null }
     private val noCopies: (File, File) -> SharedCopies.Copies? = { _, _ -> null }
+    private val copied: (File, File) -> SharedCopies.Copies? = { original, dir ->
+        SharedCopies.Copies(File(dir, "${original.name}-d.jpg"), File(dir, "${original.name}-t.jpg"), null)
+    }
 
     @Test
     fun manifestJsonEqualsTheFixture() {
@@ -86,13 +89,13 @@ class SharedInTest {
     @Test
     fun stageWritesTheBatchAndManifestLast() {
         val root = tempDir()
-        val staged = SharedIn.stage(root, "id1", "t", listOf(src(0), src(1, "image/png")), writeBytes, noCopies, writeVideo)
+        val staged = SharedIn.stage(root, "id1", "t", listOf(src(0), src(1, "image/png")), writeBytes, copied, writeVideo)
         assertEquals(SharedIn.Staged("id1", 2, 0), staged)
         val dir = File(root, "id1")
         assertEquals(listOf("0.jpeg", "1.png", "batch.json"), dir.list()!!.sorted())
         assertFalse(File(root, ".tmp-id1").exists())
         assertEquals(
-            "{\"version\":1,\"id\":\"id1\",\"receivedAt\":\"t\",\"items\":[{\"file\":\"0.jpeg\",\"name\":\"p0.jpg\"},{\"file\":\"1.png\",\"name\":\"p1.jpg\"}]}",
+            "{\"version\":1,\"id\":\"id1\",\"receivedAt\":\"t\",\"items\":[{\"file\":\"0.jpeg\",\"name\":\"p0.jpg\",\"display\":\"0.jpeg-d.jpg\",\"thumb\":\"0.jpeg-t.jpg\"},{\"file\":\"1.png\",\"name\":\"p1.jpg\",\"display\":\"1.png-d.jpg\",\"thumb\":\"1.png-t.jpg\"}]}",
             File(dir, "batch.json").readText(),
         )
     }
@@ -100,7 +103,7 @@ class SharedInTest {
     @Test
     fun stageKeepsTheFirst50() {
         val root = tempDir()
-        val staged = SharedIn.stage(root, "id", "t", (0 until 51).map { src(it) }, writeBytes, noCopies, writeVideo)
+        val staged = SharedIn.stage(root, "id", "t", (0 until 51).map { src(it) }, writeBytes, copied, writeVideo)
         assertEquals(50, staged?.items)
         assertEquals(1, staged?.dropped)
         assertEquals(51, File(root, "id").list()!!.size)
@@ -111,8 +114,31 @@ class SharedInTest {
     @Test
     fun aFileThatCouldNotBeCopiedIsNotPastTheLimit() {
         val root = tempDir()
-        SharedIn.stage(root, "id", "t", listOf(src(0), src(1, "image/svg+xml")), writeBytes, noCopies, writeVideo)
-        assertFalse(File(root, "id/batch.json").readText().contains("leftOut"))
+        SharedIn.stage(root, "id", "t", listOf(src(0), src(1, "image/svg+xml")), writeBytes, copied, writeVideo)
+        val text = File(root, "id/batch.json").readText()
+        assertTrue(text, text.endsWith("],\"skipped\":1}"))
+    }
+
+    @Test
+    fun aShareWithBothCountsEachFileOnce() {
+        val root = tempDir()
+        val sources = listOf(src(0, "image/svg+xml")) + (1 until 52).map { src(it) }
+        val staged = SharedIn.stage(root, "id", "t", sources, writeBytes, copied, writeVideo)
+        assertEquals(SharedIn.Staged("id", 49, 3), staged)
+        val text = File(root, "id/batch.json").readText()
+        assertTrue(text, text.endsWith("],\"skipped\":1,\"leftOut\":2}"))
+    }
+
+    @Test
+    fun stageLeavesOutAnImageWithoutItsCopyAndDeletesIt() {
+        val root = tempDir()
+        val made: (File, File) -> SharedCopies.Copies? = { f, dir ->
+            if (f.extension == "jpeg") null else SharedCopies.Copies(File(dir, "d.jpg"), File(dir, "t.jpg"), null)
+        }
+        val staged = SharedIn.stage(root, "id", "t", listOf(src(0), src(1, "image/png")), writeBytes, made, writeVideo)
+        assertEquals(SharedIn.Staged("id", 1, 1), staged)
+        assertEquals(listOf("0.png", "batch.json"), File(root, "id").list()!!.sorted())
+        assertFalse(File(root, "id/0.jpeg").exists())
     }
 
     @Test
@@ -127,7 +153,7 @@ class SharedInTest {
                 else -> 1L
             }
         }
-        val staged = SharedIn.stage(root, "id", "t", sources, copy, noCopies, writeVideo)
+        val staged = SharedIn.stage(root, "id", "t", sources, copy, copied, writeVideo)
         assertEquals(SharedIn.Staged("id", 1, 3), staged)
         assertEquals(listOf("0.jpeg", "batch.json"), File(root, "id").list()!!.sorted())
     }
@@ -139,7 +165,7 @@ class SharedInTest {
             f.writeText("x")
             if (s.uri == "content://x/1") SharedIn.MAX_BYTES + 1 else 1L
         }
-        SharedIn.stage(root, "id", "t", listOf(src(0), src(1, "image/png")), copy, noCopies, writeVideo)
+        SharedIn.stage(root, "id", "t", listOf(src(0), src(1, "image/png")), copy, copied, writeVideo)
         assertEquals(listOf("0.jpeg", "batch.json"), File(root, "id").list()!!.sorted())
     }
 
@@ -196,7 +222,7 @@ class SharedInTest {
         val root = tempDir()
         val videos = SharedIn.stage(root, "a", "t", List(51) { vid(it) }, writeBytes, noCopies, writeVideo)
         assertEquals(SharedIn.Staged("a", 50, 1), videos)
-        val mixed = SharedIn.stage(root, "b", "t", List(30) { vid(it) } + List(30) { src(it) }, writeBytes, noCopies, writeVideo)
+        val mixed = SharedIn.stage(root, "b", "t", List(30) { vid(it) } + List(30) { src(it) }, writeBytes, copied, writeVideo)
         assertEquals(SharedIn.Staged("b", 50, 10), mixed)
     }
 

@@ -96,6 +96,63 @@ test("a video from the backend plays, and goes on after a jump over bytes not fe
   expect(facts.wasBuffered).toBe(false);
 });
 
+interface LongPlay {
+  isFetched: boolean;
+  loads: number;
+  at: number;
+  isSpinning: boolean;
+}
+
+/** Counts the open video's loads from before the press on play. */
+async function countLoads(page: Page): Promise<void> {
+  await page.locator("video").evaluate((video: HTMLVideoElement) => {
+    video.dataset.loads = "0";
+    video.addEventListener("loadstart", () => {
+      video.dataset.loads = String(Number(video.dataset.loads) + 1);
+    });
+  });
+}
+
+/** Jumps once the whole video is there, and watches for longer than the player waits for data. */
+function jumpWhenFetched(page: Page): Promise<LongPlay> {
+  return page.locator("video").evaluate(async (video: HTMLVideoElement) => {
+    function sleep(ms: number): Promise<void> {
+      return new Promise((resolve) => setTimeout(resolve, ms));
+    }
+    function isWhole(): boolean {
+      const { buffered } = video;
+      return buffered.length === 1 && buffered.end(0) - buffered.start(0) > 239;
+    }
+    for (let tries = 0; tries < 240 && !(isWhole() && video.currentTime > 1); tries += 1) {
+      await sleep(250);
+    }
+    const isFetched = isWhole();
+    video.currentTime = 175;
+    await sleep(25_000);
+    const isSpinning = document.querySelector("[data-spinner]") !== null;
+    return { isFetched, loads: Number(video.dataset.loads), at: video.currentTime, isSpinning };
+  });
+}
+
+// WebKit on Linux does not say that it plays again after such a jump.
+test("a video that is there whole plays on after a jump, and is not loaded again", async ({
+  page,
+  browserName,
+}) => {
+  test.skip(browserName !== "webkit", "Firefox fetches a long video only in parts");
+  const { browser, ...options } = ownVideo();
+  const name = `${browser}-whole.mp4`;
+  const clip = writeLongClip({ ...options, seed: 3 });
+  expect(await upload(page, { clip, name })).toMatch(/^200 /);
+  await tileOf(page, { name }).click();
+  await countLoads(page);
+  await page.getByRole("button", { name: /^Play / }).click();
+  const seen = await jumpWhenFetched(page);
+  console.log(browser, JSON.stringify(seen));
+  expect(seen).toMatchObject({ isFetched: true, loads: 1, isSpinning: false });
+  expect(seen.at).toBeGreaterThan(190);
+});
+
 /** Hands a video to the app as the browser's file picker does, and answers its name. */
 async function pick(page: Page): Promise<string> {
   const { browser, ...options } = ownVideo();
@@ -126,8 +183,8 @@ test("a picked video is shrunk by the browser itself, and plays", async ({ page,
   const video = page.locator("video");
   // Three seconds are fetched whole at once, so there is no jump here.
   await expect
-    .poll(() => video.evaluate((it: HTMLVideoElement) => it.currentTime), SLOW)
-    .toBeGreaterThan(1);
+    .poll(() => page.evaluate(() => window.videoCheck.look()), { ...SLOW, intervals: [200] })
+    .toBe("moving picture");
   await expect(video).toHaveJSProperty("videoWidth", 1280);
 });
 
@@ -135,6 +192,7 @@ declare global {
   interface Window {
     videoCheck: {
       upload(options: { video: ArrayBuffer; poster: string; name: string }): Promise<string>;
+      look(): string;
       step(): string;
     };
   }

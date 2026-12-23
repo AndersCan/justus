@@ -19,6 +19,8 @@ export interface ShrinkJob {
   signal: AbortSignal;
   /** From 0 to 1. */
   onProgress(fraction: number): void;
+  /** The size of each piece of picture or sound, as soon as it is made: the file gets them much later. */
+  onPiece(bytes: number): void;
 }
 
 export interface ShrinkDevice {
