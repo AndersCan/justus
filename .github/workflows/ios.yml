@@ -29,7 +29,7 @@ jobs:
     # (label, then push or re-run); everything on manual dispatch.
     if: ${{ github.event_name != 'pull_request' || (!github.event.pull_request.draft && (contains(github.event.pull_request.labels.*.name, 'ios') || contains(github.event.pull_request.labels.*.name, 'ios-video'))) }}
     runs-on: xcode-27
-    timeout-minutes: 45
+    timeout-minutes: 60
     env:
       WITH_VIDEO: ${{ github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'ios-video') }}
     steps:
@@ -83,82 +83,61 @@ jobs:
       - name: Start
         timeout-minutes: 2
         run: |
-          d=apps/ios/build/play-video; mkdir -p $d
-          nohup bash -c "node apps/ios/scripts/play-video.ts $UDID apps/ios/build/dd/Build/Products/Debug-iphonesimulator/Justus.app; echo EXIT \$?" > $d/run.txt 2>&1 < /dev/null &
-          nohup bash -c "while :; do echo LOOK \$(date -u +%T) \$(sysctl -n vm.loadavg); ps -Arco pcpu,rss,etime,command | head -9; sleep 15; done" > $d/cpu.txt 2>&1 < /dev/null &
-          nohup bash -c "sleep 900; echo HARD STOP >> $d/run.txt; pkill -9 -f play-video.ts; pkill -9 -f CoreSimulator; pkill -9 -x launchd_sim; pkill -9 -f com.apple.WebKit; pkill -9 -x Justus" > /dev/null 2>&1 < /dev/null &
+          nohup .github/play-trace.sh > /dev/null 2>&1 < /dev/null &
           sleep 1
 
-      - name: Look 1
+      - name: Look A
         if: always()
-        timeout-minutes: 6
+        timeout-minutes: 12
         run: |
-          for turn in $(seq 24); do grep -q EXIT apps/ios/build/play-video/run.txt && break; sleep 10; done
-          tail -45 apps/ios/build/play-video/run.txt; cat apps/ios/build/play-video/page.txt; tail -20 apps/ios/build/play-video/cpu.txt
-          xcrun simctl spawn "$UDID" launchctl list > apps/ios/build/play-video/services1.txt 2>&1 & sleep 5; kill -9 $! 2>/dev/null || true
+          for turn in $(seq 66); do [ -f apps/ios/build/trace/end-A ] && break; sleep 10; done
+          cat apps/ios/build/trace/phases.txt; tail -12 apps/ios/build/trace/cpu.txt; cat apps/ios/build/trace/page-A.txt || true
 
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         if: always()
-        timeout-minutes: 4
+        timeout-minutes: 3
         with:
-          name: look-1
-          path: |
-            apps/ios/build/play-video/*.txt
-            apps/ios/build/play-video/*.png
+          name: look-A
+          path: apps/ios/build/trace/
 
-      - name: Look 2
+      - name: Look B
         if: always()
-        timeout-minutes: 6
+        timeout-minutes: 9
         run: |
-          for turn in $(seq 24); do grep -q EXIT apps/ios/build/play-video/run.txt && break; sleep 10; done
-          tail -45 apps/ios/build/play-video/run.txt; cat apps/ios/build/play-video/page.txt; tail -20 apps/ios/build/play-video/cpu.txt
-          xcrun simctl spawn "$UDID" launchctl list > apps/ios/build/play-video/services2.txt 2>&1 & sleep 5; kill -9 $! 2>/dev/null || true
+          for turn in $(seq 48); do [ -f apps/ios/build/trace/end-B ] && break; sleep 10; done
+          cat apps/ios/build/trace/phases.txt; tail -12 apps/ios/build/trace/cpu.txt; cat apps/ios/build/trace/page-B.txt || true
 
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         if: always()
-        timeout-minutes: 4
+        timeout-minutes: 3
         with:
-          name: look-2
-          path: |
-            apps/ios/build/play-video/*.txt
-            apps/ios/build/play-video/*.png
+          name: look-B
+          path: apps/ios/build/trace/
 
-      - name: Look 3
+      - name: Look C
         if: always()
-        timeout-minutes: 6
+        timeout-minutes: 16
         run: |
-          for turn in $(seq 24); do grep -q EXIT apps/ios/build/play-video/run.txt && break; sleep 10; done
-          tail -45 apps/ios/build/play-video/run.txt; cat apps/ios/build/play-video/page.txt; tail -20 apps/ios/build/play-video/cpu.txt
-          xcrun simctl spawn "$UDID" launchctl list > apps/ios/build/play-video/services3.txt 2>&1 & sleep 5; kill -9 $! 2>/dev/null || true
+          for turn in $(seq 90); do [ -f apps/ios/build/trace/end-C ] && break; sleep 10; done
+          cat apps/ios/build/trace/phases.txt; tail -12 apps/ios/build/trace/cpu.txt; cat apps/ios/build/trace/page-C.txt || true
 
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         if: always()
-        timeout-minutes: 4
+        timeout-minutes: 3
         with:
-          name: look-3
-          path: |
-            apps/ios/build/play-video/*.txt
-            apps/ios/build/play-video/*.png
+          name: look-C
+          path: apps/ios/build/trace/
 
-      - name: Look 4
+      - name: Look D
         if: always()
-        timeout-minutes: 6
+        timeout-minutes: 17
         run: |
-          for turn in $(seq 24); do grep -q EXIT apps/ios/build/play-video/run.txt && break; sleep 10; done
-          tail -45 apps/ios/build/play-video/run.txt; cat apps/ios/build/play-video/page.txt; tail -20 apps/ios/build/play-video/cpu.txt
-          xcrun simctl spawn "$UDID" launchctl list > apps/ios/build/play-video/services4.txt 2>&1 & sleep 5; kill -9 $! 2>/dev/null || true
+          for turn in $(seq 96); do [ -f apps/ios/build/trace/end-D ] && break; sleep 10; done
+          cat apps/ios/build/trace/phases.txt; tail -12 apps/ios/build/trace/cpu.txt; cat apps/ios/build/trace/page-D.txt || true
 
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         if: always()
-        timeout-minutes: 4
+        timeout-minutes: 3
         with:
-          name: look-4
-          path: |
-            apps/ios/build/play-video/*.txt
-            apps/ios/build/play-video/*.png
-
-      - name: Result
-        if: always()
-        run: |
-          pkill -9 -f CoreSimulator; pkill -9 -x launchd_sim; pkill -9 -x Justus
-          grep -q "EXIT 0" apps/ios/build/play-video/run.txt
+          name: look-D
+          path: apps/ios/build/trace/

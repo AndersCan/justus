@@ -5,7 +5,7 @@
  * it saw so far. Usage: node apps/ios/scripts/play-video.ts <simulator id> <Justus.app>
  */
 import { execFileSync } from "node:child_process";
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 
@@ -136,7 +136,7 @@ async function play(options: PlayOptions): Promise<void> {
       SIMCTL_CHILD_PLAY_CHECK_SCRIPT: path.join(iosDir, "../../e2e/video-in-app/play-video.js"),
     },
   });
-  const end = Date.now() + 6 * minute;
+  const end = Date.now() + 3.5 * minute;
   await waitFor("played", { end });
   takeScreenshot({ udid, name: "played" });
   await waitFor("broken", { end });
@@ -152,7 +152,7 @@ async function main(): Promise<void> {
   mkdirSync(out, { recursive: true });
   writeFileSync(log, "");
   try {
-    buildLibrary();
+    if (!existsSync(library)) buildLibrary();
     await play({ udid, app });
   } catch (error: unknown) {
     console.error(String(error));
