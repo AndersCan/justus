@@ -499,6 +499,87 @@ describe("other phones follow the new Admin", () => {
     await s.ben.store.close();
   }, 60_000);
 
+  type Scene = Awaited<ReturnType<typeof scene>>;
+  interface CyReadingOptions {
+    /** Runs in place of every small read; `real` does the read itself. */
+    read: (
+      file: { key: string; path: string },
+      real: () => Promise<string | null | undefined>,
+    ) => Promise<string | null | undefined>;
+  }
+
+  /** Cy's phone started again, its reads going through `options.read`. */
+  async function cyReading(album: Scene, options: CyReadingOptions) {
+    await album.cy.store.close();
+    const deps = restarted(album.cy.deps);
+    const open = deps.drives.open.bind(deps.drives);
+    deps.drives.open = async (...args: unknown[]) => {
+      const opened = await open(...args);
+      const drive = opened[1];
+      if (!drive) return opened;
+      const readSmall = drive.readSmall.bind(drive);
+      drive.readSmall = (path: string, ...rest: unknown[]) =>
+        options.read({ key: drive.key, path }, () => readSmall(path, ...rest));
+      return opened;
+    };
+    const store = createPhotoStore(deps);
+    await store.ready();
+    return store;
+  }
+  const adminOnCy = (store: Phone["store"]) => debugOf({ store }).folders[0]!.adminChain?.at(-1);
+
+  it("Cy's phone follows Ben once his lists arrive, when Ada's note came first and she is gone", async () => {
+    const s = await scene();
+    let arrived = false;
+    let asked = false;
+    const cy = await cyReading(s, {
+      read: async ({ key, path }, real) => {
+        if (key !== s.benKey || path !== "/members.json" || arrived) return real();
+        asked = true;
+        return undefined;
+      },
+    });
+    await handOver({ from: s.ada, to: s.ben, folderId: s.folderId });
+    await until(async () => (await trip(s.ben)).role === "creator");
+    await until(() => asked);
+    await s.ada.store.close();
+    await sleep(1_000);
+    expect(adminOnCy(cy)).not.toBe(s.benKey);
+
+    arrived = true;
+    const benId = (await trip(s.ben)).id;
+    await s.ben.store.setActive(benId);
+    await s.ben.store.addBytes("ben.jpg", new Uint8Array([1, 2, 3, 71]));
+    await until(() => adminOnCy(cy) === s.benKey);
+    await cy.close();
+    await s.ben.store.close();
+  }, 60_000);
+
+  it("Cy's phone follows Ben when Ada's note arrives while it is still looking for one", async () => {
+    const s = await scene();
+    const { promise: looked, resolve: finishLook } = Promise.withResolvers<void>();
+    let looks = 0;
+    const cy = await cyReading(s, {
+      read: async ({ path }, real) => {
+        if (path !== "/admin.json") return real();
+        looks += 1;
+        if (looks > 1) return real();
+        const found = await real();
+        await looked;
+        return found;
+      },
+    });
+    await until(() => looks === 1);
+    await handOver({ from: s.ada, to: s.ben, folderId: s.folderId });
+    await until(async () => (await trip(s.ben)).role === "creator");
+    await s.ada.store.close();
+    await sleep(1_000);
+    finishLook();
+    await until(() => adminOnCy(cy) === s.benKey);
+    await cy.close();
+    await s.ben.store.close();
+  }, 60_000);
+
   it("Ada's photos stay under her name after she leaves, and Ben can delete one", async () => {
     const s = await scene();
     await s.ada.store.setActive(s.folderId);

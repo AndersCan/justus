@@ -2030,6 +2030,9 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
           void notePutAway(rt).catch((e) =>
             log("error", { where: "notePutAway", folder: short(folderId), err: errText(e) }),
           );
+        }
+        // Any drive's change: the next Admin's lists may arrive after the note that names them.
+        if (rt && rt.record.role !== "creator") {
           void advanceAdmin(rt).catch((e) =>
             log("error", { where: "advanceAdmin", folder: short(folderId), err: errText(e) }),
           );
@@ -2120,6 +2123,8 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       if (rt.keptAt.has(key)) continue;
       watchDrive(drive, rt.record.id, key, "add");
     }
+    // Arming drops a change still waiting to be read, which may have been the note of a new Admin.
+    if (rt.record.role !== "creator") void advanceAdmin(rt).catch(answerErr("advance"));
   }
 
   /** Networking held back while the identity drive is not clean. Each call
@@ -7644,6 +7649,8 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
   // --- Albums an earlier version handed to a new Admin (#824). No phone starts a handover any more. ---
 
   const advancing = new Set<string>();
+  /** Albums that changed while their Admin was being followed: looked at once more after. */
+  const advanceAgain = new Set<string>();
 
   /** Sets `patch` on the live record and the saved one, then saves. */
   function patchRecord(rt: FolderRuntime, patch: Partial<FolderRecord>) {
@@ -7736,7 +7743,10 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
   async function advanceAdmin(rt: FolderRuntime): Promise<void> {
     if (rt.locked) return;
     const id = rt.record.id;
-    if (advancing.has(id)) return;
+    if (advancing.has(id)) {
+      advanceAgain.add(id);
+      return;
+    }
     advancing.add(id);
     try {
       const selfDrive = rt.selfDrive;
@@ -7774,6 +7784,12 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       }
     } finally {
       advancing.delete(id);
+      // What changed meanwhile may be the note itself, or the lists it was waiting for.
+      const changedMeanwhile = advanceAgain.delete(id);
+      const follows = !closed && runtimes.get(id) === rt && rt.record.role !== "creator";
+      if (changedMeanwhile && follows) {
+        void advanceAdmin(rt).catch(answerErr("advance"));
+      }
     }
   }
 
