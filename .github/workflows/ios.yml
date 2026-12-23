@@ -97,7 +97,6 @@ jobs:
         if: ${{ env.WITH_VIDEO == 'true' }}
         timeout-minutes: 12
         run: |
-          set -o pipefail
           look() {
             echo "LOOK $(date -u +%T) load $(sysctl -n vm.loadavg) swap $(sysctl -n vm.swapusage) disk $(df -h / | tail -1)"
             ps -Amco rss,pcpu,etime,command | head -6 | sed 's/^/LOOK mem /'
