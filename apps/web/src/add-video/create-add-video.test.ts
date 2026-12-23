@@ -237,17 +237,31 @@ describe("which copy is made", () => {
     expect([fake.lastShrink().args.mode, fake.lines()]).toEqual(["encode", ["a shrinking"]]);
   });
 
-  test("a result larger than the source is made again a few times, each smaller, then refused", async () => {
+  test("a result larger than the source is made again a few times, each smaller, then refused for good", async () => {
     const fake = fakeAddVideo();
-    await fake.pick("home", [phoneClip("a")]);
+    await fake.pick("home", [phoneClip("a", { bytes: 22_000_000 })]);
     for (let attempt = 1; attempt <= 4; attempt += 1) {
-      fake.lastShrink().answer(madeCopy("a", 125_000_000));
+      fake.lastShrink().answer(madeCopy("a", 22_500_000));
       await settle();
     }
     expect([fake.events, fake.lines()]).toEqual([
       ["shrink a 720", "shrink a 540", "shrink a 480", "shrink a 360", "release a"],
-      ["a notAdded cannotShrink"],
+      ["a notAdded cannotEncode"],
     ]);
+  });
+
+  test("a result the backend would refuse for its length is made again at a lower rate", async () => {
+    const fake = fakeAddVideo();
+    await fake.pick("home", [phoneClip("a")]);
+    const first = fake.lastShrink().args;
+    fake.lastShrink().answer(madeCopy("a", 26_000_000));
+    await settle();
+    const second = fake.lastShrink().args;
+    expect([second.width, second.height]).toEqual([1280, 720]);
+    expect(second.videoBitrate).toBeLessThan(first.videoBitrate);
+    fake.lastShrink().answer(madeCopy("a", 19_000_000));
+    await settle();
+    expect(fake.events).toEqual(["shrink a 720", "shrink a 720", "save a default to home"]);
   });
 
   test("the numbers of a job are those of the core table", async () => {

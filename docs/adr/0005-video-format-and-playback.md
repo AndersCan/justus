@@ -27,6 +27,9 @@ video does not allow.
    below name the rates they were made at.
    The copy is never larger than the source, whatever the source's codec. When that
    leaves too few bits for the picture, the short side steps down.
+   Nor is it larger than the row's rates allow for its length, with five seconds to
+   spare for an encoder that settles late. The app and the backend apply the same
+   limit, so a copy over it is made again lower instead of being refused.
 3. **A quality switch per video.** Shrinking starts at once with the default. The
    video's progress row has one switch to High, with the size of each choice.
    Switching restarts only that video and is possible until it is added. The choice

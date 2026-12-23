@@ -3,6 +3,7 @@ import {
   COPY_ENCODER,
   type EncodeTarget,
   type EncodeVerdict,
+  estimateBytes,
   fitsAsCopy,
   isVideoEncoderFailure,
   judgeEncode,
@@ -239,7 +240,7 @@ async function shrinkPicked(
   signal.addEventListener("abort", cancel);
   try {
     const copied = request.copy === "allowed" ? await copyPicked(host, request) : undefined;
-    const result = copied ?? (await encodePicked(host, request));
+    const result = copied ?? (await encodePicked(options, request));
     return "file" in result ? { file: await withPoster(host, result.file) } : result;
   } finally {
     signal.removeEventListener("abort", cancel);
@@ -280,10 +281,13 @@ function copyOf(picked: PickedVideo) {
   return { id: picked.id, mode: "remux" } as const;
 }
 
-async function encodePicked(host: VideoHost, request: ShrinkPickedOptions): Promise<ShrinkResult> {
+async function encodePicked(
+  options: VideoPortOptions,
+  request: ShrinkPickedOptions,
+): Promise<ShrinkResult> {
   let target = planVideo(request.picked, { quality: request.quality });
   for (let attempt = 1; ; attempt += 1) {
-    const outcome = await encodeOnce(host, { ...request, target, attempt });
+    const outcome = await encodeOnce(options, { ...request, target, attempt });
     if (!("lower" in outcome)) {
       return outcome;
     }
@@ -297,29 +301,33 @@ interface EncodeOnceOptions extends ShrinkPickedOptions {
   attempt: number;
 }
 
-/** `lower` is the smaller target to try when the copy came out larger than the source. */
+/** `lower` is the target to try next when the copy came out too large. */
 async function encodeOnce(
-  host: VideoHost,
-  options: EncodeOnceOptions,
+  options: VideoPortOptions,
+  request: EncodeOnceOptions,
 ): Promise<ShrinkResult | { lower: EncodeTarget }> {
-  const { picked, quality, signal, target, attempt } = options;
+  const { picked, quality, signal, target, attempt } = request;
   const args = toShrinkArgs(target, { id: picked.id, mode: "encode" });
-  const result = await runJob(host, { args, signal });
+  const result = await runJob(options.host, { args, signal });
   if (isVideoEncoderFailure(result)) {
     return toShrinkResult(result);
   }
+  const { bytes: sourceBytes, durationMs } = picked;
   const verdict = judgeEncode(
-    { target, outputBytes: result.bytes, sourceBytes: picked.bytes, attempt },
+    { target, outputBytes: result.bytes, sourceBytes, durationMs, attempt },
     { profile: VIDEO_PROFILES[quality] },
   );
   if (verdict.action === "keep") {
     return { file: result };
   }
+  const asked = estimateBytes(target, { durationMs });
+  options.log(`copy too large: try ${attempt}, ${result.bytes} bytes, asked for ${asked}`);
   return verdict.action === "retry" ? { lower: verdict.target } : { reason: refusal(verdict) };
 }
 
+/** Picking the video again would end the same way, so the reason must not suggest it. */
 function refusal(verdict: Extract<EncodeVerdict, { action: "refuse" }>): VideoReason {
-  return verdict.reason === "too-big" ? "tooBig" : "cannotShrink";
+  return verdict.reason === "too-big" ? "tooBig" : "cannotEncode";
 }
 
 interface JobOptions {
