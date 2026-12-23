@@ -1,10 +1,9 @@
-/** After a Remove that did not go well, and a restart with every other phone off, the Admin's phone still has the bytes of every photo. */
+/** After a Remove or a move that did not go well, and a restart with every other phone off, the Admin's phone still has the bytes of every photo. */
 import { expect, it } from "vite-plus/test";
 import { join } from "node:path";
 import type { P2pEvent } from "../src/p2p-log.ts";
 import { createPhotoStore } from "../src/photo-store.ts";
 import type { PhotoStore } from "../src/photo-store.ts";
-import type { Drive } from "../src/ports/drive-store.ts";
 import { addFakeNode, createFakeHub, setFakeNodeConnected } from "./fakes/fake-world.ts";
 import {
   FakeLoopbackServer,
@@ -13,6 +12,7 @@ import {
   restarted,
 } from "./fakes/fake-store-deps.ts";
 import { handOver } from "./fakes/handed-over-album.ts";
+import { moveAlbum } from "./fakes/move-album.ts";
 
 type Phone = ReturnType<typeof fakeStoreDeps>;
 
@@ -137,14 +137,6 @@ async function handedAlbum() {
   await until(async () =>
     (await ada.status()).members.every((member: SomeoneListed) => member.identity !== undefined),
   );
-  /** The drives a move fills on Ada's phone. */
-  const targets: Drive[] = [];
-  const openOwn = phones.ada.drives.openOwn.bind(phones.ada.drives);
-  phones.ada.drives.openOwn = async (...args: Parameters<typeof openOwn>) => {
-    const drive = await openOwn(...args);
-    if (String(args[0]).includes("/m1-")) targets.push(drive);
-    return drive;
-  };
   function othersOff(): void {
     for (const { node } of [phones.zoe, phones.ben, phones.cy]) {
       setFakeNodeConnected({ hub, node, connected: false });
@@ -159,7 +151,6 @@ async function handedAlbum() {
     cyStore,
     benKey,
     albumId: folder.id,
-    targets,
     othersOff,
   };
 }
@@ -237,26 +228,29 @@ it("loses no photo when the phone is full during a Remove, and the person is out
 }, 60_000);
 
 it("a start deletes nothing the album uses when the note of a finished move is still there", async () => {
-  const { phones, stores, ada, benKey, albumId, targets, othersOff } = await handedAlbum();
+  const { phones, stores, ada, albumId, othersOff } = await handedAlbum();
   othersOff();
   const unlink = phones.ada.fs.unlinkSync.bind(phones.ada.fs);
   phones.ada.fs.unlinkSync = (file: string) => {
-    if (file.includes("unfinished")) throw new Error("io error");
+    if (isNote(file)) throw new Error("io error");
     return unlink(file);
   };
-  expect((await ada.removeMember(albumId, benKey))[0]).toBeNull();
+  const moving = { deps: phones.ada, store: ada };
+  await moveAlbum(moving, { folderId: albumId });
   await settled();
-  await ada.close();
+  await moving.store.close();
   function notes() {
     return phones.ada.fs.readdirSync(phones.ada.storageDir).filter(isNote);
   }
   expect(notes()).toHaveLength(1);
-  expect(targets.length).toBeGreaterThan(0);
 
   phones.ada.fs.unlinkSync = unlink;
-  const again = createPhotoStore(restarted(phones.ada));
+  const deps = restarted(moving.deps);
+  const again = createPhotoStore(deps);
   await again.ready();
   await until(() => notes().length === 0);
-  await expectAllPhotos(again, phones.ada);
+  await settled();
+  await expectAllPhotos(again, deps);
+  expect(await photosWithoutBytes(again, deps)).toEqual([]);
   await Promise.all([again.close(), ...stores.map((store) => store.close())]);
 }, 60_000);
