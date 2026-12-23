@@ -103,7 +103,7 @@ describe("album page: a Viewer asks to add photos and videos", () => {
     expect(putAskAway).toHaveBeenCalledWith("f1", { memberKey: "k1", askedAt: 2 });
     await vi.waitFor(() =>
       expect(vi.mocked(toast).mock.calls).toEqual([
-        ["Ben still can't add photos or videos. You can change that in People."],
+        ["Ben still can't add to this album. You can change that in People."],
       ]),
     );
   });
