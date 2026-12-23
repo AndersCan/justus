@@ -3192,9 +3192,11 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     const everyone = [answers, offerOwed, heldAsks].flatMap((byIdentity) =>
       Object.keys(byIdentity),
     );
-    const inAlbum = new Set(
-      [...runtime.memberDrives.keys()].map((key) => presence.identities.get(key)),
+    // The person going is still among the drives here, and who they are can arrive while the album looks for it.
+    const staying = [...runtime.memberDrives.keys()].filter(
+      (key) => !record.moveOwed?.includes(key),
     );
+    const inAlbum = new Set(staying.map((key) => presence.identities.get(key)));
     const couldBeTheirs = new Set([...everyone, ...invited].filter((each) => !inAlbum.has(each)));
     for (const each of identity === undefined ? couldBeTheirs : [identity]) {
       if (answers[each] === "accepted") setAnswer(runtime, each, undefined);
@@ -10008,6 +10010,9 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
           resendMs: OFFER_RESEND_MS,
           isClosed: () => closed,
         });
+        const isEnded = runtimes.get(folderId)?.record.invite?.code !== invite.code;
+        if (isEnded || rt.record.moveOwed?.length)
+          return err(PhotoError.FRIEND_UNREACHABLE, "The invite ended while it was being sent");
         if (offerErr?.kind === "refused") return err(PhotoError.FRIEND_REFUSED, offerErr.message);
         if (offerErr?.kind === "unreachable") {
           const now = Date.now();
