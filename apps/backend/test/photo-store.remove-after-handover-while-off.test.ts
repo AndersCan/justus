@@ -4,6 +4,7 @@ import { createPhotoStore, type PhotoStore } from "../src/photo-store.ts";
 import type { Drive, DriveEntry, DriveStore } from "../src/ports/drive-store.ts";
 import { addFakeNode, createFakeHub, setFakeNodeConnected } from "./fakes/fake-world.ts";
 import { FakeLoopbackServer, fakeStoreDeps, joinAsMember } from "./fakes/fake-store-deps.ts";
+import { handOver, type HandoverPhone } from "./fakes/handed-over-album.ts";
 
 /** What a listing does when a block of it is on no phone that can be reached. */
 function neverArrives(): AsyncIterable<DriveEntry> {
@@ -36,25 +37,24 @@ async function namesOn(store: PhotoStore): Promise<string[]> {
 
 it("Remove by the second Admin finishes and keeps every photo while the first Admin's phone is off", async () => {
   const hub = createFakeHub();
-  function phone(deviceName: string) {
+  function phone(deviceName: string): HandoverPhone {
     const node = addFakeNode(hub);
     setFakeNodeConnected({ hub, node, connected: true });
-    return fakeStoreDeps({ hub, node, deviceName, server: new FakeLoopbackServer() });
+    const deps = fakeStoreDeps({ hub, node, deviceName, server: new FakeLoopbackServer() });
+    return { deps, store: createPhotoStore(deps) };
   }
-  const adaPhone = phone("Ada");
-  const benPhone = phone("Ben");
+  const phones = { ada: phone("Ada"), ben: phone("Ben"), cyrus: phone("Cy"), dan: phone("Dan") };
   const unreachable = new Set<string>();
-  loseLists(benPhone.drives, unreachable);
-  const ada = createPhotoStore(adaPhone);
-  const ben = createPhotoStore(benPhone);
-  const cyrus = createPhotoStore(phone("Cy"));
-  const dan = createPhotoStore(phone("Dan"));
-  const stores = [ada, ben, cyrus, dan];
-  await Promise.all(stores.map((store) => store.ready()));
+  const { store: ada } = phones.ada;
+  const { store: cyrus } = phones.cyrus;
+  const { store: dan } = phones.dan;
+  let { store: ben } = phones.ben;
+  const everyone = Object.values(phones);
+  await Promise.all(everyone.map(({ store }) => store.ready()));
   const [createError, created] = await ada.createFolder("Trip");
   if (createError) throw new Error(createError.message);
   const { id, shareKey } = created.folder;
-  const benKey = await joinAsMember(ada, id, ben, shareKey);
+  await joinAsMember(ada, id, ben, shareKey);
   const cyrusKey = await joinAsMember(ada, id, cyrus, shareKey);
   await joinAsMember(ada, id, dan, shareKey);
   await ada.addBytes("a.jpg", new Uint8Array([1, 7, 7]), id);
@@ -63,19 +63,27 @@ it("Remove by the second Admin finishes and keeps every photo while the first Ad
   await ben.addBytes("b.jpg", new Uint8Array([2, 7, 7]), bensId);
   const everyPhoto = ["a.jpg", "b.jpg"];
   await Promise.all(
-    stores.map((store) =>
+    everyone.map(({ store }) =>
       expect.poll(() => namesOn(store), { timeout: 5_000 }).toEqual(everyPhoto),
     ),
   );
-  const [handError] = await ada.handOver(id, benKey);
-  expect(handError).toBeNull();
+  await handOver({
+    from: phones.ada,
+    to: phones.ben,
+    folderId: id,
+    prepare(opened, deps) {
+      if (opened === phones.ben) loseLists(deps.drives, unreachable);
+    },
+  });
+  ben = phones.ben.store;
   async function bensRole() {
     return (await ben.folders()).folders[0]?.role;
   }
   await expect.poll(bensRole, { timeout: 5_000 }).toBe("creator");
   await expect.poll(() => namesOn(ben), { timeout: 5_000 }).toEqual(everyPhoto);
-  setFakeNodeConnected({ hub, node: adaPhone.node, connected: false });
+  setFakeNodeConnected({ hub, node: phones.ada.deps.node, connected: false });
   unreachable.add(shareKey);
+  phones.ben.makesKeys = true;
 
   const [, removed] = await ben.removeMember(bensId, cyrusKey);
 
@@ -83,8 +91,8 @@ it("Remove by the second Admin finishes and keeps every photo while the first Ad
   expect(await namesOn(ben)).toEqual(everyPhoto);
   // Ada's phone comes back and the missing part of her list arrives.
   unreachable.clear();
-  setFakeNodeConnected({ hub, node: adaPhone.node, connected: true });
+  setFakeNodeConnected({ hub, node: phones.ada.deps.node, connected: true });
   await expect.poll(() => namesOn(ben), { timeout: 5_000 }).toEqual(everyPhoto);
   await expect.poll(() => namesOn(dan), { timeout: 5_000 }).toEqual(everyPhoto);
-  await Promise.all(stores.map((store) => store.close()));
+  await Promise.all(everyone.map(({ store }) => store.close()));
 }, 40_000);

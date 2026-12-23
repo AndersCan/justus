@@ -41,7 +41,6 @@ import { formatRelative, linkEndText, linkMadeAtText, linkMadeText } from "../ut
 import { memberBadge } from "./avatar";
 import { roleLabel } from "./albums";
 import { confirmAction } from "./confirm";
-import { chooseNewAdmin } from "./hand-over-sheet";
 import { errorBanner } from "./error-banner";
 import { adminName, copyInviteLink, invitePanel } from "./invite";
 import { albumNotice } from "./notices";
@@ -151,7 +150,6 @@ export function albumMenuItems(
   role: "creator" | "member" | "reader",
   pending: boolean,
   removed = false,
-  handover: { handing: boolean; collaborators: number } = { handing: false, collaborators: 0 },
   archived = false,
   name = "",
   others = 0,
@@ -176,49 +174,11 @@ export function albumMenuItems(
   } as const;
   const starts = others > 0 && !removed ? [archive, newAlbum] : [archive];
   if (role === "creator") {
-    if (handover.handing) return [archive];
-    const del = { value: "delete", label: copy("album.delete_album"), danger: true } as const;
-    if (handover.collaborators === 0) return [...starts, del];
-    return [...starts, { value: "leave", label: copy("album.leave_album"), danger: false }, del];
+    return [...starts, { value: "delete", label: copy("album.delete_album"), danger: true }];
   }
   if (removed)
     return [archive, { value: "leave", label: copy("album.delete_from_this_phone"), danger: true }];
   return [...starts, { value: "leave", label: copy("album.leave_album"), danger: true }];
-}
-
-/** The people an Admin can hand the album to: Collaborators other than themselves. */
-export function handOverChoices(people: readonly Person[]): Person[] {
-  return people.filter((p) => p.role === "collaborator" && !p.you && !p.admin);
-}
-
-export async function handOverAlbum(status: Status, people: readonly Person[]) {
-  const { id, name } = status.folder;
-  const choices = handOverChoices(people);
-  const key =
-    choices.length > 1
-      ? await chooseNewAdmin(
-          name,
-          choices.map((c) => ({ key: c.key, name: c.name })),
-        )
-      : (choices[0]?.key ?? null);
-  const chosen = choices.find((c) => c.key === key);
-  if (!chosen) return;
-  await confirmHandOver({ id, name }, chosen);
-}
-
-/** Ask Ada to confirm, then hand the album to this person. */
-export async function confirmHandOver(
-  folder: { id: string; name: string },
-  person: Pick<Person, "key" | "name">,
-) {
-  const ok = await confirmAction({
-    title: copy("album.hand_over_title", { album: folder.name, name: person.name }),
-    detail: copy("album.hand_over_detail", { album: folder.name, name: person.name }),
-    cancelLabel: copy("album.hand_over_stay"),
-    confirmLabel: copy("album.hand_over_confirm"),
-    tone: "danger",
-  });
-  if (ok) folders.handOver(folder.id, folder.name, person.key, person.name);
 }
 
 /** Restore redraws the page; the new More options button is not focusable at once, so retry for a few seconds. */
@@ -261,10 +221,6 @@ async function chooseAlbumAction(value: string, status: Status, people: readonly
       tone: "danger",
     });
     if (ok) folders.leave(id, name, true);
-    return;
-  }
-  if (value === "leave" && role === "creator") {
-    await handOverAlbum(status, people);
     return;
   }
   if (value === "leave") {
@@ -315,12 +271,9 @@ function albumMenu(status: Status, options: AlbumMenuOptions) {
   const { people, blocked, busy, archived } = options;
   const items = albumMenuItems(
     status.folder.role,
-    Boolean(status.folder.pending),
+    // An album handed over in an earlier version is no longer this phone's to delete.
+    Boolean(status.folder.pending) || status.folder.handingOver !== undefined,
     status.folder.notice?.kind === "removed",
-    {
-      handing: Boolean(status.folder.handingOver),
-      collaborators: handOverChoices(people).length,
-    },
     archived,
     status.folder.name,
     peopleToAsk(people, { blocked }).length,
@@ -611,8 +564,8 @@ function memberLine(p: PeopleVm["people"][number], album: string) {
   }
 }
 
-/** Ada's line while Summer is being handed to Ben: it ends when his phone is on, and Stay Admin calls it off until Ben's phone has confirmed. */
-export function handingLine(folder: Pick<FolderSummary, "id" | "name" | "handingOver">) {
+/** Ada's line while Summer is being handed to Ben: it ends once his phone is on and has the photos. */
+export function handingLine(folder: Pick<FolderSummary, "name" | "handingOver">) {
   const h = folder.handingOver;
   if (!h) return null;
   return html`<div
@@ -621,21 +574,6 @@ export function handingLine(folder: Pick<FolderSummary, "id" | "name" | "handing
     <p class="min-w-0 flex-1 text-sm text-fg" role="status">
       ${copy("album.handing_over", { album: folder.name, name: h.name })}
     </p>
-    ${
-      h.final
-        ? null
-        : html`<button
-            class="ui-btn-ghost shrink-0"
-            @click=${() => {
-              folders.stayAdmin(folder.id, folder.name);
-              document
-                .querySelector<HTMLElement>(`[aria-label="${copy("album.more_options")}"]`)
-                ?.focus();
-            }}
-          >
-            ${t("album.hand_over_stay")}
-          </button>`
-    }
   </div>`;
 }
 
@@ -753,19 +691,6 @@ function memberRow(vm: PeopleVm, p: PeopleVm["people"][number]) {
                   </button>`
             }
             ${notNow}
-            ${
-              vm.folder && !vm.folder.handingOver
-                ? html`<button
-                    class=${roleButtonClass}
-                    ?disabled=${vm.busy}
-                    @click=${() => {
-                      if (vm.folder) void confirmHandOver(vm.folder, p);
-                    }}
-                  >
-                    ${t("album.hand_over_to", { album: vm.folder.name, name: p.name })}
-                  </button>`
-                : null
-            }
             <button
               class="${roleButtonClass} text-danger-fg"
               ?disabled=${vm.busy}

@@ -26,8 +26,6 @@ export const FOLDERS_STATES = [
   "archivingAlbum",
   "restoringAlbum",
   "leavingAlbum",
-  "handingOverAlbum",
-  "stayingAdmin",
   "deletingAlbum",
   "dismissingDeletedNotice",
   "dismissingWhoLeft",
@@ -66,8 +64,6 @@ export function foldersViewModel(s: Snapshot<FoldersContext>) {
       state === "archivingAlbum" ||
       state === "restoringAlbum" ||
       state === "leavingAlbum" ||
-      state === "handingOverAlbum" ||
-      state === "stayingAdmin" ||
       state === "deletingAlbum" ||
       state === "dismissingDeletedNotice" ||
       state === "dismissingWhoLeft" ||
@@ -104,10 +100,6 @@ const archivingAlbum = state("archivingAlbum")();
 const restoringAlbum = state("restoringAlbum")();
 /** The person confirmed Leave and the album is being removed from this phone. */
 const leavingAlbum = state("leavingAlbum")();
-/** The Admin confirmed a Collaborator to hand the album to; the album stays the Admin's until that phone has it. */
-const handingOverAlbum = state("handingOverAlbum")();
-/** The Admin taps Stay Admin and the handover is being called off. */
-const stayingAdmin = state("stayingAdmin")();
 /** The Admin confirmed Delete and the album is being removed for everyone. */
 const deletingAlbum = state("deletingAlbum")();
 /** The notice about a deleted album is being dismissed. */
@@ -150,14 +142,6 @@ const archiveAlbum = event("ARCHIVE_ALBUM")<AlbumTarget>();
 const restoreAlbum = event("RESTORE_ALBUM")<AlbumTarget>();
 /** The person confirmed leaving an album. */
 const leaveAlbum = event("LEAVE_ALBUM")<AlbumTarget>();
-/** The Admin confirmed handing an album to a Collaborator. */
-const handOverAlbum = event("HAND_OVER_ALBUM")<
-  AlbumTarget & { memberKey: string; memberName: string }
->();
-export const HANDOVER_REFUSED_CODE = "justus.photos/handover-refused";
-export const HANDOVER_PHONE_UNPROVEN_CODE = "justus.photos/handover-phone-unproven";
-/** The Admin calls a handover off. */
-const stayAdmin = event("STAY_ADMIN")<AlbumTarget>();
 /** The Admin confirmed deleting an album for everyone. */
 const deleteAlbum = event("DELETE_ALBUM")<AlbumTarget>();
 /** The person dismisses the notice about a deleted album. */
@@ -206,12 +190,8 @@ type AlbumTarget = {
   folderId: string;
   name: string;
   removed?: true;
-  memberKey?: string;
-  memberName?: string;
 };
 type AlbumChange =
-  | "handOver"
-  | "stayAdmin"
   | "archive"
   | "restore"
   | "leave"
@@ -255,8 +235,6 @@ type FoldersPort = Pick<
   | "archiveAlbum"
   | "restoreAlbum"
   | "leaveAlbum"
-  | "handOverAlbum"
-  | "stayAdmin"
   | "deleteAlbum"
   | "dismissAlbumNotice"
   | "dismissWhoLeft"
@@ -290,8 +268,6 @@ const changeStates = [
   ["archive", archivingAlbum, archiveAlbum],
   ["restore", restoringAlbum, restoreAlbum],
   ["leave", leavingAlbum, leaveAlbum],
-  ["handOver", handingOverAlbum, handOverAlbum],
-  ["stayAdmin", stayingAdmin, stayAdmin],
   ["delete", deletingAlbum, deleteAlbum],
   ["dismiss", dismissingDeletedNotice, dismissDeletedNotice],
   ["dismissWhoLeft", dismissingWhoLeft, dismissWhoLeft],
@@ -341,8 +317,6 @@ function runChange(
     archive: port.archiveAlbum,
     restore: port.restoreAlbum,
     leave: port.leaveAlbum,
-    handOver: (folderId: string) => port.handOverAlbum(folderId, pending.memberKey ?? ""),
-    stayAdmin: port.stayAdmin,
     delete: port.deleteAlbum,
     dismiss: port.dismissAlbumNotice,
     dismissWhoLeft: port.dismissWhoLeft,
@@ -405,8 +379,6 @@ export const foldersMachine = machine("folders", {
         archiveAlbum,
         restoreAlbum,
         leaveAlbum,
-        handOverAlbum,
-        stayAdmin,
         deleteAlbum,
         dismissDeletedNotice,
         dismissWhoLeft,
@@ -437,8 +409,6 @@ export const foldersMachine = machine("folders", {
         archivingAlbum,
         restoringAlbum,
         leavingAlbum,
-        handingOverAlbum,
-        stayingAdmin,
         deletingAlbum,
         dismissingDeletedNotice,
         dismissingWhoLeft,
@@ -848,33 +818,6 @@ export const foldersMachine = machine("folders", {
           });
         for (const at of actableStates) {
           m.state(at)
-            /** The Admin hands the album to a Collaborator; the screen shows it is busy. */
-            .on(handOverAlbum, {
-              to: [handingOverAlbum],
-              handler: startChange("handOver", handingOverAlbum),
-            })
-            /** The Admin calls the handover off; the screen shows it is busy. */
-            .on(stayAdmin, {
-              to: [stayingAdmin],
-              handler: startChange("stayAdmin", stayingAdmin),
-            });
-        }
-        m.state(handingOverAlbum)
-          /** The handover is written down, then the lists are loaded again so the album shows it is being handed over. */
-          .effect({
-            name: "handingOverAlbum",
-            sends: [loaded, albumChangeFailed],
-            fn: (args) => runChange(port, args),
-          });
-        m.state(stayingAdmin)
-          /** The handover is called off, then the lists are loaded again. */
-          .effect({
-            name: "stayingAdmin",
-            sends: [loaded, albumChangeFailed],
-            fn: (args) => runChange(port, args),
-          });
-        for (const at of actableStates) {
-          m.state(at)
             /** The Admin deletes an album; the screen shows it is busy. */
             .on(deleteAlbum, {
               to: [deletingAlbum],
@@ -1052,10 +995,6 @@ export const folders = {
     foldersActor.send(
       leaveAlbum.create(removed ? { folderId, name, removed: true } : { folderId, name }),
     ),
-  handOver: (folderId: string, name: string, memberKey: string, memberName: string) =>
-    foldersActor.send(handOverAlbum.create({ folderId, name, memberKey, memberName })),
-  stayAdmin: (folderId: string, name: string) =>
-    foldersActor.send(stayAdmin.create({ folderId, name })),
   delete: (folderId: string, name: string) =>
     foldersActor.send(deleteAlbum.create({ folderId, name })),
   dismissYouLeft: () => foldersActor.send(dismissYouLeft.create()),
