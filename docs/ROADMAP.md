@@ -57,7 +57,7 @@ on the phone alone.
 
 7. **New album, same people (M).** Any member can start one, and it replaces Admin handover. We draw two
    designs in mantaq, the maintainer picks one, then we build it. [#1533](https://github.com/AndersCan/justus/pull/1533) is one version that keeps
-   handover; it waits for the pick and may be one of the two. [#1546](https://github.com/AndersCan/justus/pull/1546) proposes removing handover.
+   handover; it waits for the pick and may be one of the two.
 
    _Done when:_ with the Admin's phone wiped, the others join the new album in the app, old photos stay,
    albums already handed over still open, and handover and the last of Web Awesome are gone.
