@@ -19,6 +19,7 @@ const base: RespondOptions = {
   isAdmin: true,
   handedOver: false,
   hasInvite: true,
+  askedBy: DRIVE_IDENTITY,
 };
 
 describe("respond", () => {
@@ -66,5 +67,34 @@ describe("respond", () => {
       `denyForSession:${KEY}`,
       'changed:{"cause":"request"}',
     ]);
+  });
+
+  it("refuses an Accept whose shown identity is not the ask now held, and writes nothing", async () => {
+    const { world, ports } = await fakePorts();
+    world.found = [foundRequest({ requesterKey: KEY, identity: DRIVE_IDENTITY, viaInvite: false })];
+    world.requesters[KEY] = { identity: IDENTITY, viaInvite: false };
+    expect(await respond(ports, base)).toEqual(
+      err(PhotoError.REQUEST_CANCELLED, "The request was cancelled"),
+    );
+    expect(world.calls.filter((c) => !c.startsWith("read"))).toEqual([]);
+  });
+
+  it("refuses an Accept that shows no identity for an ask which has one, and writes nothing", async () => {
+    const { world, ports } = await fakePorts();
+    world.found = [foundRequest({ requesterKey: KEY, identity: DRIVE_IDENTITY, viaInvite: false })];
+    expect(await respond(ports, { ...base, askedBy: undefined })).toEqual(
+      err(PhotoError.REQUEST_CANCELLED, "The request was cancelled"),
+    );
+    expect(world.calls.filter((c) => !c.startsWith("read"))).toEqual([]);
+  });
+
+  it("refuses a No whose shown identity is not the ask now held, and writes nothing", async () => {
+    const { world, ports } = await fakePorts();
+    world.found = [foundRequest({ requesterKey: KEY, identity: DRIVE_IDENTITY, viaInvite: false })];
+    world.requesters[KEY] = { identity: IDENTITY, viaInvite: false };
+    expect(await respond(ports, { ...base, approve: false })).toEqual(
+      err(PhotoError.REQUEST_CANCELLED, "The request was cancelled"),
+    );
+    expect(world.calls.filter((c) => !c.startsWith("read"))).toEqual([]);
   });
 });

@@ -115,6 +115,16 @@ export type Drive = {
    * `openAt` copy. Safe to run again.
    */
   clearDeleted(opts: { timeoutMs: number }): Promise<OpenResult<{ paths: ReadonlySet<string> }>>;
+  /**
+   * Optional. Deletes this device's copy of the bytes of every version of the photos `ids` name
+   * (`/photos/<id>.` or `/photos/<id>/`, and the same under `/thumbs`), except bytes a live entry
+   * of another id uses. When part of the drive's index is on no phone that answers it clears what
+   * it can find, and the next call looks for the rest. Returns bytes cleared.
+   */
+  clearEveryVersion?(
+    ids: readonly string[],
+    opts: { timeoutMs: number },
+  ): Promise<OpenResult<{ cleared: number }>>;
   /** `wait: false` throws for an entry whose block is not on this device instead of waiting for a peer. */
   list(dir: string, opts?: { wait?: boolean }): AsyncIterable<DriveEntry>;
   /**

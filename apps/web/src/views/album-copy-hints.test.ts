@@ -10,7 +10,6 @@ import { gateway } from "../gateway";
 import { albumView, requestIdentity } from "./album";
 
 vi.mock("./toast", () => ({ toast: vi.fn() }));
-vi.mock("./hand-over-sheet", () => ({ chooseNewAdmin: vi.fn() }));
 vi.mock("./confirm", () => ({ confirmAction: vi.fn().mockResolvedValue(true) }));
 
 vi.mock("../gateway", () => ({

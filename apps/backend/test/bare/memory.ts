@@ -11,7 +11,6 @@ import path from "bare-path";
 import { createLoopbackServer } from "@ekrooh/bare/runtime";
 import { createHyperDriveStore } from "../../src/adapters/hyper-drive-store.ts";
 import { copyEarlierAdmin, copyOwnEntries } from "../../src/albums/move.ts";
-import { holdPhotos } from "../../src/albums/handover.ts";
 import { copyAlbumEntries } from "../../src/rotate-album.ts";
 import type { Drive } from "../../src/ports/drive-store.ts";
 import {
@@ -145,26 +144,6 @@ const steps: Record<string, () => Promise<() => Promise<unknown>>> = {
     const from = await store.openOwn("folder/old", { albumKey });
     const to = await store.openOwn("folder/copy", { albumKey: newKey });
     return () => copyEarlierAdmin(from, to, new Set());
-  },
-  /** Both phones run in this process, so the number covers sending and receiving. */
-  async handover() {
-    const sender = storeIn("a");
-    const own = await sender.openOwn("folder/old", { albumKey });
-    const receiver = storeIn("b");
-    const [error, copy] = await receiver.open(own.key, { timeoutMs: 5_000, albumKey });
-    if (error) throw error;
-    const out = sender.replicate(true) as any;
-    out.pipe(receiver.replicate(false)).pipe(out);
-    while (copy.version() < own.version()) {
-      await copy.update();
-      // An update with no peer yet resolves at once: give the connection a turn.
-      await new Promise((resolve) => setTimeout(resolve, 20));
-    }
-    return async () => {
-      const [failed] = await holdPhotos(copy, { hash: (text) => text, timeoutMs: 30_000 });
-      if (failed) throw new Error(failed.message);
-      if (!(await copy.has(PATH))) throw new Error("the file is not here");
-    };
   },
 };
 

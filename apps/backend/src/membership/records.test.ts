@@ -21,7 +21,6 @@ import {
   parseRequestsFile,
   invitesAsked,
   askLinkState,
-  CLOCK_SLACK_MS,
   parseViewers,
   peerName,
 } from "./records";
@@ -69,6 +68,42 @@ describe("peerName", () => {
     expect(peerName(undefined, "x")).toBe("x");
     expect(peerName("   ", "x")).toBe("x");
   });
+});
+
+describe("peerName keeps the name a person sees", () => {
+  const cases: [string, string, string][] = [
+    ["Arabic", "أحمد الحسني", "أحمد الحسني"],
+    ["Hebrew", "שרה לוי", "שרה לוי"],
+    ["Persian with ZWNJ", "مریم\u200Cزاده", "مریم\u200Cزاده"],
+    ["Hindi with virama and matra", "नमस्ते दीपिका", "नमस्ते दीपिका"],
+    ["family emoji with ZWJ", "Ana 👨\u200D👩\u200D👧", "Ana 👨\u200D👩\u200D👧"],
+    ["accented Latin", "José Núñez", "José Núñez"],
+    ["Vietnamese", "Nguyễn Thị Hương", "Nguyễn Thị Hương"],
+    ["RLO spoof", "\u202Eevil\u202C", "evil"],
+    ["LRI/PDI isolate", "Bo\u2066x\u2069", "Box"],
+    ["zero-width space inside", "Ann\u200Bie", "Annie"],
+    ["word joiner and BOM", "\uFEFFAnn\u2060a", "Anna"],
+    ["soft hyphen and Hangul filler", "A\u00ADn\u3164n", "Ann"],
+    ["control characters", "Ann\u0007ie\u0000", "Annie"],
+    ["newline and tab become a space", "Ann\n\tie", "Ann ie"],
+    ["whitespace runs collapse", "  Ann   \u00A0  ie  ", "Ann ie"],
+    [
+      "stacked combining marks bounded",
+      "a" + "\u0301".repeat(50) + "b",
+      "a" + "\u0301".repeat(4) + "b",
+    ],
+    ["tag characters of a flag removed", "X\u{E0067}\u{E0062}", "X"],
+    ["private use removed", "Ann\uE000", "Ann"],
+    ["lone surrogate removed", "Ann\uD800", "Ann"],
+    ["no split surrogate pair at the cut", "😀".repeat(100), "😀".repeat(80)],
+    ["stray joiners at the ends removed", "\u200DAnn\u200C", "Ann"],
+    ["only invisible characters falls back", "\u200B\u202E \u2060", ""],
+  ];
+  for (const [label, input, expected] of cases) {
+    test(label, () => {
+      expect(peerName(input, "x")).toBe(expected === "" ? "x" : expected);
+    });
+  }
 });
 
 describe("parseRegistry", () => {
@@ -835,7 +870,7 @@ describe("chainReaches", () => {
   });
 });
 
-describe("handover messages", () => {
+describe("handover packages and handoverDone", () => {
   const ID = "e".repeat(64);
   const SIG = "f".repeat(128);
   const proof = { from: KEY_A, to: ID, publicKey: "c".repeat(64), signature: SIG };
@@ -867,39 +902,6 @@ describe("handover messages", () => {
     expect("removals" in parseHandoverPackage(pkg())!).toBe(false);
   });
 
-  test("a handover lists the drive versions the sender holds; one without the list, or an old phone's parse, ignores it", () => {
-    const withVersions = parseFriendMessage({
-      kind: "handover",
-      album: KEY_B,
-      digest: ID,
-      admin: pkg(),
-      earlier: { [KEY_A.toUpperCase()]: 7, [ID]: -1, nothex: 3, [KEY_B]: 1.5 },
-      later: { [KEY_A]: 1 },
-    });
-    expect(withVersions).toEqual({
-      kind: "handover",
-      album: KEY_B.toLowerCase(),
-      digest: ID,
-      admin: parseHandoverPackage(pkg()),
-      earlier: { [KEY_A]: 7 },
-    });
-    const without = parseFriendMessage({
-      kind: "handover",
-      album: KEY_B,
-      digest: ID,
-      admin: pkg(),
-    });
-    expect(without && "earlier" in without).toBe(false);
-    const allBad = parseFriendMessage({
-      kind: "handover",
-      album: KEY_B,
-      digest: ID,
-      admin: pkg(),
-      earlier: { [KEY_A]: "7" },
-    });
-    expect(allBad && "earlier" in allBad).toBe(false);
-  });
-
   test("parseRemovals keeps a good list and refuses a bad one", () => {
     expect(parseRemovals({ [ID]: { name: "Cy", at: 3 } })).toEqual({ [ID]: { name: "Cy", at: 3 } });
     expect(parseRemovals({ nothex: { name: "Cy", at: 3 } })).toBeUndefined();
@@ -917,55 +919,29 @@ describe("handover messages", () => {
     expect(parseDeclines({ [ID]: { ...good, name: "" } })?.[ID]?.name).toBe("");
   });
 
-  test("handoverReady and handoverDone carry a hex album (and a digest)", () => {
-    expect(
-      parseFriendMessage({ kind: "handoverReady", album: KEY_B, digest: ID, photos: KEY_A }),
-    ).toEqual({
-      kind: "handoverReady",
-      album: KEY_B.toLowerCase(),
-      digest: ID,
-      photos: KEY_A.toLowerCase(),
-    });
-    expect(parseFriendMessage({ kind: "handoverReady", album: KEY_B, digest: ID })).toBeUndefined();
-    expect(
-      parseFriendMessage({ kind: "handoverReady", album: KEY_B, digest: ID, photos: "x" }),
-    ).toBeUndefined();
-    for (const kind of ["handoverDone"] as const) {
-      expect(parseFriendMessage({ kind, album: KEY_A, digest: 5 })).toEqual({ kind, album: KEY_A });
-      expect(parseFriendMessage({ kind, album: "nope" })).toBeUndefined();
-      expect(parseFriendMessage({ kind })).toBeUndefined();
-    }
-    expect(parseFriendMessage({ kind: "handoverReady", album: KEY_A })).toBeUndefined();
-    expect(
-      parseFriendMessage({ kind: "handoverReady", album: KEY_A, digest: "x" }),
-    ).toBeUndefined();
-    expect(parseFriendMessage({ kind: "handover", album: KEY_A, digest: ID })).toBeUndefined();
-    expect(
-      parseFriendMessage({ kind: "handover", album: "x", digest: ID, admin: pkg() }),
-    ).toBeUndefined();
-    expect(parseFriendMessage({ kind: "handover", album: KEY_A, admin: pkg() })).toBeUndefined();
-  });
-  test("handover keeps a whole package, cleaned", () => {
-    const msg = parseFriendMessage({ kind: "handover", album: KEY_A, digest: ID, admin: pkg() });
-    expect(msg).toEqual({
-      kind: "handover",
+  test("handoverDone carries a hex album and ignores a digest", () => {
+    expect(parseFriendMessage({ kind: "handoverDone", album: KEY_A, digest: 5 })).toEqual({
+      kind: "handoverDone",
       album: KEY_A,
-      digest: ID,
-      admin: {
-        fromName: "Ada",
-        invite: {
-          code: KEY_A,
-          links: [
-            { from: 1, to: 2 },
-            { from: 3, to: 4, by: "Ada" },
-          ],
-        },
-        retiredInvites: [ID],
-        retiredWhy: { [ID]: "replaced" },
-        answers: { [ID]: "accepted" },
-        declinedAsks: { [ID]: 9 },
-        chains: { [KEY_A]: [proof], [ID]: [proof] },
+    });
+    expect(parseFriendMessage({ kind: "handoverDone", album: "nope" })).toBeUndefined();
+    expect(parseFriendMessage({ kind: "handoverDone" })).toBeUndefined();
+  });
+  test("parseHandoverPackage keeps a whole package, cleaned", () => {
+    expect(parseHandoverPackage(pkg())).toEqual({
+      fromName: "Ada",
+      invite: {
+        code: KEY_A,
+        links: [
+          { from: 1, to: 2 },
+          { from: 3, to: 4, by: "Ada" },
+        ],
       },
+      retiredInvites: [ID],
+      retiredWhy: { [ID]: "replaced" },
+      answers: { [ID]: "accepted" },
+      declinedAsks: { [ID]: 9 },
+      chains: { [KEY_A]: [proof], [ID]: [proof] },
     });
   });
   test("handover keeps when a link was ended, and drops an ended that is not a number", () => {

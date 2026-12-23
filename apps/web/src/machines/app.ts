@@ -15,10 +15,12 @@ import { reachMachine, wireReachToSync } from "./reach-hint-machine";
 import { reportMachine } from "./report-machine";
 import { refresh, requestsMachine, wireRequestsToSync } from "./requests-machine";
 import { routerMachine } from "./router-machine";
+import { copyPhotosMachine } from "./copy-photos/copy-photos-machine";
 import { seenMachine } from "./seen-machine";
 import { pickedPhotosMachine } from "./picked-photos-machine";
 import { sharedPhotosMachine } from "./shared-photos-machine";
 import { addFriendMachine } from "./sharing/add-friend-machine";
+import { albumFromAlbumMachine } from "./sharing/album-from-album-machine";
 import { friendOfferMachine } from "./sharing/friend-offer-machine";
 import { inviteLinkMachine } from "./sharing/invite-link-machine";
 import { joinRequestMachine } from "./sharing/join-request-machine";
@@ -72,10 +74,12 @@ export const justusMachine = machine("justus", {
       requests,
       sync,
       addFriend: addFriendMachine.create(),
+      albumFromAlbum: albumFromAlbumMachine.create({}),
       friendOffer: friendOfferMachine.create({ clock }),
       inviteLink: inviteLinkMachine.create({ clock }),
       join,
       addVideo,
+      copyPhotos: copyPhotosMachine.create({}),
     };
   },
 });

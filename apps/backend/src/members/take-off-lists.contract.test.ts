@@ -42,6 +42,7 @@ describe("takeOffLists contract", () => {
       `markMoveOwed:${KEY}`,
       `leaving:${KEY}`,
       `identityOf:${KEY}`,
+      "clearAnswer:none",
       "noteFormer:Nils:none",
       `denyForSession:${KEY}`,
       `moveAfterRemove:${KEY}`,
@@ -49,6 +50,17 @@ describe("takeOffLists contract", () => {
       CHANGED,
     ]);
     expect(result).toEqual(ok({ ok: true }));
+  });
+
+  it("clears the person's accepted answer at the take-off, before the key move", async () => {
+    const { world, ports } = await fakePorts();
+    world.leaving = LEAVING;
+    world.identity = IDENTITY;
+    await seedMembers(ports.folderDrive);
+    await takeOffLists(ports, take({ isMember: true, removedName: "Nils" }));
+    const cleared = world.calls.indexOf(`clearAnswer:${IDENTITY}`);
+    expect(cleared).toBeGreaterThan(-1);
+    expect(cleared).toBeLessThan(world.calls.indexOf(`moveAfterRemove:${KEY}`));
   });
 
   it("marks the key move as owed when the person is listed as a Viewer", async () => {
@@ -63,6 +75,7 @@ describe("takeOffLists contract", () => {
       `leaving:${KEY}`,
       `keepViewers:${OTHER_KEY}`,
       `identityOf:${KEY}`,
+      "clearAnswer:none",
       "noteFormer:Nils:none",
       `denyForSession:${KEY}`,
       `moveAfterRemove:${KEY}`,
@@ -95,6 +108,7 @@ describe("takeOffLists contract", () => {
     expect(world.calls).toEqual([
       `leaving:${KEY}`,
       `identityOf:${KEY}`,
+      "clearAnswer:none",
       "noteFormer:none:none",
       `denyForSession:${KEY}`,
       `moveAfterRemove:${KEY}`,
@@ -111,6 +125,7 @@ describe("takeOffLists contract", () => {
     expect(world.calls).toEqual([
       `leaving:${KEY}`,
       `identityOf:${KEY}`,
+      "clearAnswer:none",
       "noteFormer:Nils:none",
       `denyForSession:${KEY}`,
       `moveAfterRemove:${KEY}`,
@@ -155,7 +170,7 @@ describe("takeOffLists contract", () => {
     expect(result).toEqual(ok({ ok: true }));
   });
 
-  it("removes only through the Collaborators branch when the person is listed in both lists", async () => {
+  it("takes a person on both lists off the Collaborators list and then the Viewers list", async () => {
     const { world, ports } = await fakePorts();
     world.leaving = LEAVING;
     await seedMembers(ports.folderDrive);
@@ -166,7 +181,9 @@ describe("takeOffLists contract", () => {
     expect(world.calls).toEqual([
       `markMoveOwed:${KEY}`,
       `leaving:${KEY}`,
+      `keepViewers:${OTHER_KEY}`,
       `identityOf:${KEY}`,
+      "clearAnswer:none",
       "noteFormer:Nils:none",
       `denyForSession:${KEY}`,
       `moveAfterRemove:${KEY}`,
@@ -174,6 +191,19 @@ describe("takeOffLists contract", () => {
       CHANGED,
     ]);
     expect(result).toEqual(ok({ ok: true }));
+  });
+
+  it("keeps the key move owed when the Viewers write fails after the Collaborators list was written", async () => {
+    const { world, ports } = await fakePorts();
+    world.leaving = LEAVING;
+    await seedMembers(ports.folderDrive);
+    world.failPutOn = "/viewers.json";
+    const result = await takeOffLists(
+      ports,
+      take({ isMember: true, isViewer: true, removedName: "Nils", viewers: VIEWERS }),
+    );
+    expect(world.calls).toEqual([`markMoveOwed:${KEY}`, `leaving:${KEY}`]);
+    expect(result).toEqual(err(ErrorCode.HOST_ERROR, "Cannot remove: disk full"));
   });
 
   it("returns HOST_ERROR 'Cannot remove: No such Viewer' and clears the owed move when the Viewer is not on the list", async () => {
@@ -216,6 +246,7 @@ describe("takeOffLists contract", () => {
       `markMoveOwed:${KEY}`,
       `leaving:${KEY}`,
       `identityOf:${KEY}`,
+      `clearAnswer:${IDENTITY}`,
       `noteRemoval:${IDENTITY}:Nils`,
       `noteFormer:Nils:${IDENTITY}`,
       `denyForSession:${KEY}`,
@@ -234,6 +265,7 @@ describe("takeOffLists contract", () => {
     expect(world.calls).toEqual([
       `leaving:${KEY}`,
       `identityOf:${KEY}`,
+      `clearAnswer:${IDENTITY}`,
       `noteFormer:Nils:${IDENTITY}`,
       `denyForSession:${KEY}`,
       `moveAfterRemove:${KEY}`,
@@ -253,6 +285,7 @@ describe("takeOffLists contract", () => {
       `markMoveOwed:${KEY}`,
       `leaving:${KEY}`,
       `identityOf:${KEY}`,
+      "clearAnswer:none",
       "noteFormer:Nils:none",
       `denyForSession:${KEY}`,
       `moveAfterRemove:${KEY}`,

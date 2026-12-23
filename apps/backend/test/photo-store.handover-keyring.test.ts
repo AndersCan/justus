@@ -16,6 +16,7 @@ import {
   setFakeNodeConnected,
 } from "./fakes/fake-world.ts";
 import { fakeStoreDeps, keepsAlbumsPlain, restarted } from "./fakes/fake-store-deps.ts";
+import { handOver } from "./fakes/handed-over-album.ts";
 
 interface KeyEntry {
   id: string;
@@ -83,10 +84,9 @@ interface AcceptedOptions {
   encrypted: boolean;
 }
 
-interface HandOverOptions {
-  admin: Store;
-  folderId: string;
-  memberKey: string;
+interface HandToOptions {
+  session: Awaited<ReturnType<typeof anAlbum>>;
+  member: Member;
 }
 
 interface OwnerOptions {
@@ -378,10 +378,12 @@ async function closeAll(...stores: Store[]): Promise<void> {
   await Promise.all(stores.map((store) => store.close()));
 }
 
-/** The Admin hands the album to the member holding `memberKey`. */
-async function handOver(options: HandOverOptions): Promise<void> {
-  const handed = await options.admin.handOver(options.folderId, options.memberKey);
-  expect(handed[0]).toBeNull();
+/** Anna's album, handed to `member` by an earlier version. */
+async function handTo(options: HandToOptions): Promise<void> {
+  const { session, member } = options;
+  const from = { deps: session.annaDeps, store: session.anna };
+  await handOver({ from, to: member, folderId: session.folderId });
+  Object.assign(session, { annaDeps: from.deps, anna: from.store });
 }
 
 /** Waits until this phone's folder list shows it as the album's Admin. */
@@ -401,7 +403,7 @@ describe("a handed-over Admin's keyring", () => {
       code: session.code,
       owner: session.anna,
     });
-    const olaKey = await letInFirstAsk({ admin: session.anna, folderId: session.folderId });
+    await letInFirstAsk({ admin: session.anna, folderId: session.folderId });
     const ola = await acceptedAndRestarted({
       member: olaRaw,
       shareKey: session.shareKey,
@@ -425,7 +427,7 @@ describe("a handed-over Admin's keyring", () => {
       const cyFolderId = await folderIdOn({ store: cyPhone.store, shareKey: session.shareKey });
       expect(savedFolder(cyPhone.deps, { folderId: cyFolderId })?.albumKeys).toEqual([KEY_1]);
 
-      await handOver({ admin: session.anna, folderId: session.folderId, memberKey: olaKey });
+      await handTo({ session, member: ola });
       const olaKeyring = await keyringKeyOn({ deps: ola.deps, folderId: olaFolderId });
 
       const followed = await until(
@@ -449,7 +451,7 @@ describe("a handed-over Admin's keyring", () => {
       code: session.code,
       owner: session.anna,
     });
-    const olaKey = await letInFirstAsk({ admin: session.anna, folderId: session.folderId });
+    await letInFirstAsk({ admin: session.anna, folderId: session.folderId });
     const ola = await acceptedAndRestarted({
       member: olaRaw,
       shareKey: session.shareKey,
@@ -457,7 +459,7 @@ describe("a handed-over Admin's keyring", () => {
     });
     const olaFolderId = await folderIdOn({ store: ola.store, shareKey: session.shareKey });
 
-    await handOver({ admin: session.anna, folderId: session.folderId, memberKey: olaKey });
+    await handTo({ session, member: ola });
     await becomesCreator({ store: ola.store, folderId: olaFolderId });
 
     // The new phone asks with the album's old invite code and the old Admin's identity.
@@ -497,7 +499,7 @@ describe("a handed-over Admin's keyring", () => {
       code: session.code,
       owner: session.anna,
     });
-    const olaKey = await letInFirstAsk({ admin: session.anna, folderId: session.folderId });
+    await letInFirstAsk({ admin: session.anna, folderId: session.folderId });
     const ola = await acceptedAndRestarted({
       member: olaRaw,
       shareKey: session.shareKey,
@@ -505,7 +507,7 @@ describe("a handed-over Admin's keyring", () => {
     });
     const olaFolderId = await folderIdOn({ store: ola.store, shareKey: session.shareKey });
     try {
-      await handOver({ admin: session.anna, folderId: session.folderId, memberKey: olaKey });
+      await handTo({ session, member: ola });
       await becomesCreator({ store: ola.store, folderId: olaFolderId });
 
       const olaSelfNs =

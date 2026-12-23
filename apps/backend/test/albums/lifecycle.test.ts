@@ -579,7 +579,10 @@ describe("leave", () => {
     const { admin, album } = await albumWithPhoto("Hytta");
     const { member, mine } = await memberOf(album, admin);
     await droppedByAdmin(admin, member, mine);
-    const rejoinedKey = await joinThroughAsk(admin.store, album.id, member.store, album.shareKey);
+    // A leave moves the album to new drives.
+    const shareKey = async () => (await admin.store.folders()).folders[0]!.shareKey;
+    await expect.poll(shareKey, { timeout: 10_000 }).not.toBe(album.shareKey);
+    const rejoinedKey = await joinThroughAsk(admin.store, album.id, member.store, await shareKey());
     const rejoined = await driveOf(member.deps, rejoinedKey);
     expect(await rejoined.readSmall("/left.json", 1 << 20)).toBeUndefined();
     await sleep(500);

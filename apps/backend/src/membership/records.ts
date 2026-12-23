@@ -1,4 +1,10 @@
-import type { JoinRequest, LinkOffWhy, OfferOthers, OfferPerson } from "@justus/core";
+import {
+  cleanPeerText,
+  type JoinRequest,
+  type LinkOffWhy,
+  type OfferOthers,
+  type OfferPerson,
+} from "@justus/core";
 import type { IdentityProof } from "../ports/drive-store";
 import { parseColor } from "./colors";
 
@@ -40,6 +46,14 @@ export type AlbumKey = { id: string; key: string };
 /** At most this many album keys are kept on an album record. */
 export const MAX_ALBUM_KEYS = 10;
 
+/** One album key entry read as a key, or undefined when it cannot be read. */
+function readAlbumKey(entry: unknown): AlbumKey | undefined {
+  if (!isTextJSON(entry)) return undefined;
+  if (typeof entry.id !== "string" || !/^[0-9a-f]{16}$/i.test(entry.id)) return undefined;
+  if (typeof entry.key !== "string" || !/^[0-9a-f]{64}$/i.test(entry.key)) return undefined;
+  return { id: entry.id.toLowerCase(), key: entry.key.toLowerCase() };
+}
+
 /** The album keys of a record, newest first. Non-arrays list none; entries with a bad id or key are dropped,
  * repeats (by id) keep the first, and at most {@link MAX_ALBUM_KEYS} are kept. */
 export function parseAlbumKeys(raw: unknown): AlbumKey[] {
@@ -47,16 +61,20 @@ export function parseAlbumKeys(raw: unknown): AlbumKey[] {
   const out: AlbumKey[] = [];
   const seen = new Set<string>();
   for (const entry of raw) {
-    if (!isTextJSON(entry)) continue;
-    if (typeof entry.id !== "string" || !/^[0-9a-f]{16}$/i.test(entry.id)) continue;
-    if (typeof entry.key !== "string" || !/^[0-9a-f]{64}$/i.test(entry.key)) continue;
-    const id = entry.id.toLowerCase();
-    if (seen.has(id)) continue;
-    seen.add(id);
-    out.push({ id, key: entry.key.toLowerCase() });
+    const key = readAlbumKey(entry);
+    if (!key || seen.has(key.id)) continue;
+    seen.add(key.id);
+    out.push(key);
     if (out.length === MAX_ALBUM_KEYS) break;
   }
   return out;
+}
+
+/** True when a record's album keys were given but some entry, or all of them, cannot be read. Nothing given is not damaged. */
+export function albumKeysDamaged(raw: unknown): boolean {
+  if (raw === undefined || raw === null) return false;
+  if (!Array.isArray(raw)) return true;
+  return raw.some((entry) => readAlbumKey(entry) === undefined);
 }
 
 /** An old drive of the album that stays a read source after a move. `keyId` is the album key id its drive
@@ -116,8 +134,7 @@ export function isTextJSON(value: unknown): value is { [k: string]: unknown } {
 /** A name read off a peer's drive: trimmed and clipped, else `fallback`. */
 export function peerName(value: unknown, fallback: string): string {
   if (typeof value !== "string") return fallback;
-  const clean = value.trim().slice(0, MAX_PEER_NAME);
-  return clean || fallback;
+  return cleanPeerText(value, MAX_PEER_NAME) || fallback;
 }
 
 export function isEnrolled(registry: RegistryFile, key: string): boolean {
@@ -662,17 +679,6 @@ export type FriendMessage =
   | { kind: "copyDeleted"; album: string }
   /** The Admin's phone handled `copyDeleted` for `album`; the sender can stop telling it. */
   | { kind: "copyDeletedSeen"; album: string }
-  /** Admin to the next Admin: the album's lists and links, to be confirmed with `handoverReady`. */
-  | {
-      kind: "handover";
-      album: string;
-      digest: string;
-      admin: HandoverPackage;
-      /** Version of each earlier Admin's drive (by key) the sender holds; the receiver waits to reach it before it holds their photos. Absent from an older phone. */
-      earlier?: Record<string, number>;
-    }
-  /** Next Admin to the Admin: its copy of the lists matches `digest` and it holds every photo and preview that `photos` (see `photosDigest`) covers. */
-  | { kind: "handoverReady"; album: string; digest: string; photos: string }
   /** Next Admin to the Admin: the next Admin's phone is the Admin now. */
   | { kind: "handoverDone"; album: string };
 
@@ -733,37 +739,14 @@ function isCodeOnlyKind(kind: unknown): kind is CodeOnlyKind {
   );
 }
 
-/** The drive versions a handover lists, or undefined when absent; malformed entries are dropped. */
-function parseEarlierVersions(value: unknown): Record<string, number> | undefined {
-  if (!isTextJSON(value)) return undefined;
-  const out: Record<string, number> = {};
-  for (const [key, version] of Object.entries(value)) {
-    const isVersion = typeof version === "number" && Number.isInteger(version) && version >= 0;
-    if (isHexKey(key) && isVersion) {
-      out[key.toLowerCase()] = version;
-    }
-  }
-  return Object.keys(out).length > 0 ? out : undefined;
-}
-
 /** A friend message off the wire, or undefined when it is malformed. */
 export function parseFriendMessage(value: unknown): FriendMessage | undefined {
   if (!isTextJSON(value)) return undefined;
   const { kind, code, albumName, ownerName, album } = value;
-  if (kind === "handover" || kind === "handoverReady" || kind === "handoverDone") {
-    if (typeof album !== "string" || !isHexKey(album)) return undefined;
-    const albumKey = album.toLowerCase();
-    if (kind === "handoverDone") return { kind, album: albumKey };
-    if (typeof value.digest !== "string" || !isHexKey(value.digest)) return undefined;
-    const digest = value.digest.toLowerCase();
-    if (kind === "handoverReady") {
-      if (typeof value.photos !== "string" || !isHexKey(value.photos)) return undefined;
-      return { kind, album: albumKey, digest, photos: value.photos.toLowerCase() };
-    }
-    const admin = parseHandoverPackage(value.admin);
-    if (!admin) return undefined;
-    const earlier = parseEarlierVersions(value.earlier);
-    return { kind, album: albumKey, digest, admin, ...(earlier ? { earlier } : {}) };
+  if (kind === "handoverDone") {
+    return typeof album === "string" && isHexKey(album)
+      ? { kind, album: album.toLowerCase() }
+      : undefined;
   }
   if (kind === "copyDeleted" || kind === "copyDeletedSeen") {
     return typeof album === "string" && isHexKey(album) ? { kind, album } : undefined;

@@ -5,7 +5,7 @@
  * Portable on purpose: no test-runner or Node built-in imports, so esbuild can bundle
  * it for Bare. A runtime supplies a {@link DriveWorld} and a `Check`.
  */
-import type { Drive, DriveStore } from "../../src/ports/drive-store.ts";
+import type { Drive, DriveStore, OpenResult } from "../../src/ports/drive-store.ts";
 import { eventually, type Check } from "../p2p-scenarios.ts";
 import { streamCases } from "./drive-streams.contract.ts";
 
@@ -83,6 +83,15 @@ async function listedAt(store: DriveStore, key: string, version: number): Promis
 }
 
 /** `a` owns a drive with /x, /y and /deleted.json; `b` has read all three. */
+/** Calls the optional `clearEveryVersion`; an error value when the drive does not offer it. */
+async function clearEveryVersion(
+  drive: Drive,
+  ids: readonly string[],
+): Promise<OpenResult<{ cleared: number }>> {
+  if (!drive.clearEveryVersion) return [new Error("clearEveryVersion not offered"), null];
+  return drive.clearEveryVersion(ids, { timeoutMs: 5_000 });
+}
+
 async function keeperSetup(world: DriveWorld, t: Check) {
   const { a, b, own, remote } = await pair(world, t);
   await own.put("/x", bytes("photo"));
@@ -1730,6 +1739,99 @@ export const realOnlyCases: DriveCase[] = [
         () => "waited",
       );
       t.eq(listed, "waited", "list waits, not empty");
+    },
+  },
+  {
+    name: "E1 clearEveryVersion: older versions of a deleted photo can no longer be read at an old version",
+    async run(world, t) {
+      const { a, b, own, remote } = await pair(world, t);
+      await own.put("/photos/p1.jpg", bytes("photo one"));
+      await own.put("/photos/keep.jpg", bytes("keep me"));
+      await eventually(
+        () => remote.readSmall("/photos/p1.jpg", 20, { timeoutMs: 500 }),
+        (v) => v === "photo one",
+        "b reads p1",
+      );
+      await eventually(
+        () => remote.readSmall("/photos/keep.jpg", 20, { timeoutMs: 500 }),
+        (v) => v === "keep me",
+        "b reads keep",
+      );
+      const before = own.version();
+      await own.del("/photos/p1.jpg");
+      await eventually(
+        () => remote.has("/photos/p1.jpg"),
+        (v) => v === false,
+        "b sees the delete",
+      );
+      const [err, res] = await clearEveryVersion(remote, ["p1"]);
+      t.noErr([err], "clearEveryVersion");
+      t.eq((res?.cleared ?? 0) > 0, true, "old bytes cleared");
+      await a.disconnect();
+      const [e2, old] = await b.store.openAt(own.key, before, { timeoutMs: 2_000 });
+      t.noErr([e2], "openAt before");
+      t.eq(
+        await old?.readSmall("/photos/p1.jpg", 20, { timeoutMs: 500 }),
+        undefined,
+        "old p1 gone",
+      );
+      t.eq(
+        await remote.readSmall("/photos/keep.jpg", 20, { timeoutMs: 500 }),
+        "keep me",
+        "keep kept",
+      );
+    },
+  },
+  {
+    name: "E2 clearEveryVersion: same bytes added under two ids, deleting one keeps the other readable",
+    async run(world, t) {
+      const { own, remote } = await pair(world, t);
+      await own.put("/photos/a1.jpg", bytes("same bytes"));
+      await own.put("/photos/b2.jpg", bytes("same bytes"));
+      await eventually(
+        () => remote.readSmall("/photos/b2.jpg", 20, { timeoutMs: 500 }),
+        (v) => v === "same bytes",
+        "b reads b2",
+      );
+      await own.del("/photos/a1.jpg");
+      await eventually(
+        () => remote.has("/photos/a1.jpg"),
+        (v) => v === false,
+        "b sees the delete",
+      );
+      const [err] = await clearEveryVersion(remote, ["a1"]);
+      t.noErr([err], "clearEveryVersion");
+      t.eq(
+        await remote.readSmall("/photos/b2.jpg", 20, { timeoutMs: 500 }),
+        "same bytes",
+        "b2 kept",
+      );
+    },
+  },
+  {
+    name: "E3 clearEveryVersion: the same bytes added again under another id stay readable",
+    async run(world, t) {
+      const { own, remote } = await pair(world, t);
+      await own.put("/photos/c3.jpg", bytes("first"));
+      await eventually(
+        () => remote.readSmall("/photos/c3.jpg", 20, { timeoutMs: 500 }),
+        (v) => v === "first",
+        "b reads first",
+      );
+      await own.del("/photos/c3.jpg");
+      await own.put("/photos/d3.jpg", bytes("first"));
+      await eventually(
+        () => remote.readSmall("/photos/d3.jpg", 20, { timeoutMs: 500 }),
+        (v) => v === "first",
+        "b reads the new id",
+      );
+      const [err] = await clearEveryVersion(remote, ["c3"]);
+      t.noErr([err], "clearEveryVersion");
+      t.eq(
+        await remote.readSmall("/photos/d3.jpg", 20, { timeoutMs: 500 }),
+        "first",
+        "other id kept",
+      );
     },
   },
   {

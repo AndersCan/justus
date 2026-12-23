@@ -94,11 +94,17 @@ describe("backend -> web contract, from real backend output", () => {
     const { folder } = await a("photos.createFolder", { name: "Contract" });
     await a("photos.setActive", { folderId: folder.id });
     await a("photos.setName", { name: "Phone" });
-    const photo = await a(
-      "photos.add",
-      { name: "a.jpg", folderId: folder.id },
-      new Uint8Array([211, 2, 3]),
-    );
+    const adminCache = join(admin.storageDir, "cache");
+    mkdirSync(adminCache, { recursive: true });
+    const [picture, thumb] = [join(adminCache, "a.jpg"), join(adminCache, "a-thumb.jpg")];
+    writeFileSync(picture, new Uint8Array([211, 2, 3]));
+    writeFileSync(thumb, new Uint8Array([211, 2]));
+    const photo = await a("photos.add", {
+      path: picture,
+      thumb,
+      name: "a.jpg",
+      folderId: folder.id,
+    });
     await a("photos.list", { all: true });
     await a("photos.status");
     await a("photos.folders");
@@ -123,6 +129,7 @@ describe("backend -> web contract, from real backend output", () => {
     await a("photos.respond", {
       folderId: folder.id,
       requesterKey: requests[0].requesterKey,
+      askedBy: requests[0].requesterIdentity,
       approve: true,
     });
     await eventually(
@@ -137,8 +144,6 @@ describe("backend -> web contract, from real backend output", () => {
     );
     await a("photos.status");
     await a("photos.remove", { id: photo.id, folderId: folder.id });
-    await a("photos.handOver", { folderId: folder.id, memberKey: requests[0].requesterKey });
-    await a("photos.stayAdmin", { folderId: folder.id });
     await a("photos.removeMember", { folderId: folder.id, memberKey: requests[0].requesterKey });
     // The removed phone takes the album off itself.
     const joinerAlbum = (await b("photos.folders")).folders[0];
@@ -165,9 +170,12 @@ describe("backend -> web contract, from real backend output", () => {
     expect(viewerAsk.requests[0].link.endsAt).toBe(linkEnd);
     // The Admin's album list while the link ask is pending: its ask carries linkEnd.
     await a("photos.folders");
+    // The asker's own list too: its waiting ask carries linkEnd.
+    expect((await w("photos.folders")).asks[0].linkEnd).toBe(linkEnd);
     await a("photos.respond", {
       folderId: folder.id,
       requesterKey: viewerAsk.requests[0].requesterKey,
+      askedBy: viewerAsk.requests[0].requesterIdentity,
       approve: true,
       role: "reader",
     });
@@ -226,6 +234,7 @@ describe("backend -> web contract, from real backend output", () => {
     await a("photos.respond", {
       folderId: folder.id,
       requesterKey: first.requests[0].requesterKey,
+      askedBy: first.requests[0].requesterIdentity,
       approve: false,
     });
     await eventually(
@@ -341,7 +350,7 @@ describe("backend -> web contract, from real backend output", () => {
     mkdirSync(cache, { recursive: true });
     copyFileSync(CLIP, join(cache, "clip.mp4"));
     writeFileSync(join(cache, "clip.jpg"), Buffer.from("ffd8ffe0", "hex"));
-    await w("photos.addVideo", {
+    const video = await w("photos.addVideo", {
       path: join(cache, "clip.mp4"),
       poster: join(cache, "clip.jpg"),
       folderId: own?.folder.id,
@@ -350,6 +359,12 @@ describe("backend -> web contract, from real backend output", () => {
       name: "Beach.mov",
       sha256: "ab".repeat(32),
       size: 9_000_000,
+    });
+    const [, other] = await watcher.store.createFolder("Second");
+    await w("photos.copyTo", {
+      id: video.id,
+      fromFolderId: own?.folder.id,
+      toFolderId: other?.folder.id,
     });
     await w("photos.cancelAddVideo", { jobId: "clip" });
 

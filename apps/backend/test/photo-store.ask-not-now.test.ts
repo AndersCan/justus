@@ -15,6 +15,7 @@ import {
   joinAsMember,
   restarted,
 } from "./fakes/fake-store-deps.ts";
+import { handOver } from "./fakes/handed-over-album.ts";
 
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 async function until(check: () => boolean | Promise<boolean>, ms = 8_000) {
@@ -192,7 +193,7 @@ describe("the Admin puts a Viewer's ask away", () => {
     expect((await s.ada.store.putAskAway(s.folderId, s.benKey, s.askedAt))[0]).toBeNull();
     await until(async () => (await trip(s.ben))?.askPutAway === true);
 
-    expect((await s.ada.store.handOver(s.folderId, s.cyKey))[0]).toBeNull();
+    await handOver({ from: s.ada, to: s.cy, folderId: s.folderId });
     await until(async () => (await trip(s.cy))?.role === "creator");
     expect(await memberOf(s.cy, s.benKey)).toMatchObject({ askedToAdd: s.askedAt });
     expect((await memberOf(s.cy, s.benKey))?.askPutAway).toBeUndefined();

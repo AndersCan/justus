@@ -19,7 +19,7 @@ import { workletBuildOptions } from "./build.ts";
  */
 const MAX_ADDED_MB = 280;
 /** The first step writes the file the others read. */
-const STEPS = ["write", "remove", "follow", "earlierAdmin", "handover"];
+const STEPS = ["write", "remove", "follow", "earlierAdmin"];
 /** These check the file, so they need a real video. */
 const CLIP_STEPS = ["add", "upload"];
 

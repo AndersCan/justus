@@ -9,6 +9,7 @@ import {
   joinThroughAsk,
   restarted,
 } from "./fakes/fake-store-deps.ts";
+import { handOver } from "./fakes/handed-over-album.ts";
 
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 async function until(check: () => boolean | Promise<boolean>, ms = 15_000) {
@@ -55,7 +56,7 @@ describe("an accepted asker restarts before the join finishes", () => {
     await cy.store.ask({ code: folder.invite!.code, owner: identityOf(ada) });
     await until(async () => (await ada.store.requests()).requests.length === 1);
     await until(async () => (await cy.store.folders()).asks.length === 1);
-    expect((await ada.store.handOver(folder.id, benKey))[0]).toBeNull();
+    await handOver({ from: ada, to: ben, folderId: folder.id });
     await until(async () => (await trip(ben))?.role === "creator");
     setFakeNodeConnected({ hub, node: ada.node, connected: false });
     // Cy's join stalls opening Ben's drive, as when the phone is killed mid-join.
@@ -88,13 +89,13 @@ describe("an accepted asker restarts before the join finishes", () => {
     const cy = phone(hub, "Cy");
     for (const p of [ada, ben, cy]) await p.store.ready();
     const folder = (await ada.store.createFolder("Trip"))[1]!.folder;
-    const benKey = await joinThroughAsk(ada.store, folder.id, ben.store, folder.shareKey);
+    await joinThroughAsk(ada.store, folder.id, ben.store, folder.shareKey);
     await until(async () => (await ada.store.status()).members.length === 2);
     await cy.store.ask({ code: folder.invite!.code, owner: identityOf(ada) });
     await until(async () => (await ada.store.requests()).requests.length === 1);
     await until(async () => (await cy.store.folders()).asks.length === 1);
     staleAda(cy.deps, folder.shareKey);
-    expect((await ada.store.handOver(folder.id, benKey))[0]).toBeNull();
+    await handOver({ from: ada, to: ben, folderId: folder.id });
     await until(async () => (await trip(ben))?.role === "creator");
     setFakeNodeConnected({ hub, node: ada.node, connected: false });
     await until(async () => (await ben.store.requests()).requests.length === 1);
@@ -129,7 +130,7 @@ describe("an accepted asker restarts before the join finishes", () => {
     await cy.store.ask({ code: folder.invite!.code, owner: identityOf(ada) });
     await until(async () => (await ada.store.requests()).requests.length === 1);
     await until(async () => (await cy.store.folders()).asks.length === 1);
-    expect((await ada.store.handOver(folder.id, benKey))[0]).toBeNull();
+    await handOver({ from: ada, to: ben, folderId: folder.id });
     await until(async () => (await trip(ben))?.role === "creator");
     const deeKey = await joinThroughAsk(
       ben.store,
@@ -150,7 +151,9 @@ describe("an accepted asker restarts before the join finishes", () => {
     expect(
       (await ben.store.respond((await trip(ben))!.id, request!.requesterKey, true))[0],
     ).toBeNull();
-    expect((await ben.store.handOver((await trip(ben))!.id, deeKey))[0]).toBeNull();
+    const benAlbum = await trip(ben);
+    if (!benAlbum) throw new Error("Ben has no album");
+    await handOver({ from: ben, to: dee, folderId: benAlbum.id });
     await until(async () => (await trip(dee))?.role === "creator");
     release();
     await until(async () => (await trip(cy))?.role === "member");
@@ -161,8 +164,7 @@ describe("an accepted asker restarts before the join finishes", () => {
     const chain = () =>
       (cy.store.debugState() as { folders: Array<{ adminChain?: string[] }> }).folders[0]!
         .adminChain;
-    await until(() => chain()?.length === 3, 10_000);
-    expect(chain()).toEqual([folder.shareKey, benKey, deeKey]);
+    await until(() => chain()?.at(-1) === deeKey, 10_000);
     for (const p of [ada, ben, cy, dee]) await p.store.close();
   }, 40_000);
 });

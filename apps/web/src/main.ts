@@ -24,6 +24,7 @@ import {
   type AppPage,
 } from "./machines/router-machine";
 import { sharedPhotos } from "./machines/shared-photos-machine";
+import { copyPhotosSheet } from "./views/copy-photos-sheet";
 import { albumSheet } from "./views/share-to-album";
 import { albumGridView, galleryView } from "./views/gallery";
 import { lightboxView } from "./views/lightbox";
@@ -305,7 +306,7 @@ render(
       </main>
       ${withAppNav((shows, page) => (shows ? bottomTabs(page) : null))}
     </div>
-    ${statusRegion()} ${lightboxView()} ${joinSheet()} ${albumSheet()}
+    ${statusRegion()} ${lightboxView()} ${joinSheet()} ${albumSheet()} ${copyPhotosSheet()}
   `,
   renderRoot!,
 );

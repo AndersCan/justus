@@ -55,9 +55,14 @@ final class BareRuntime {
       BareHostLogger.log("Failed to exclude storage directory from backups")
       return
     }
-    try? FileManager.default.createDirectory(
-      at: bareCacheDir, withIntermediateDirectories: true
-    )
+    // The cache holds decrypted photos, staged originals (with GPS) and uploads,
+    // so it stays out of backups too. Set before anything is written into it.
+    do {
+      try ensureExcludedFromBackup(bareCacheDir)
+    } catch {
+      BareHostLogger.log("Failed to exclude cache directory from backups")
+      return
+    }
     // Stage picks inside the worklet's cache dir (an allowed import root),
     // cleared each launch: once added, a staged copy is no longer needed.
     let importsDir = bareCacheDir.appendingPathComponent("imports", isDirectory: true)
@@ -132,7 +137,22 @@ final class BareRuntime {
     coordinator = HostIpcCoordinator(ipc: ipc, hostPlugins: hostPlugins)
     coordinator?.start()
 
+    clearWebCacheOnce()
     waitForHandoffAndLoad(webView: webView)
+  }
+
+  /// Photos used to be kept in the web view's HTTP cache, where deleted photos
+  /// survived. Clears that cache (disk and memory, not cookies or local storage)
+  /// once, on the first launch of this build.
+  private func clearWebCacheOnce() {
+    let key = "webCacheCleared-v1"
+    guard UserDefaults.standard.bool(forKey: key) == false else { return }
+    WKWebsiteDataStore.default().removeData(
+      ofTypes: [WKWebsiteDataTypeDiskCache, WKWebsiteDataTypeMemoryCache],
+      modifiedSince: .distantPast
+    ) {
+      UserDefaults.standard.set(true, forKey: key)
+    }
   }
 
   private func registerVideos(_ hostPlugins: HostPluginRegistry) {
