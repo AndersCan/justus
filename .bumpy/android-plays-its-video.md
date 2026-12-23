@@ -1,5 +1,9 @@
 ---
-"@justus/android": none
+"@justus/android": patch
+"@justus/backend": patch
+"@justus/core": patch
 ---
 
+[user]: Choosing photos or taking one no longer fails when it takes you longer than 30 seconds.
+The backend waits for the phone's pickers and for shrinking a video as long as the page does. It gave up after 30 seconds, so a video that took longer to shrink was never added.
 Tests on an emulator that a shared video plays in the app after it was shrunk, with sound, and that it can jump ahead.
