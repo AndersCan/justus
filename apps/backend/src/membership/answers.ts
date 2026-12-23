@@ -108,6 +108,8 @@ export type OwingAlbum = {
   albumKeys?: readonly unknown[];
   /** Encrypted album: its keyring drive key, and the identities whose keyring entry is written. */
   keySeal?: { keyring: string; sealedTo: readonly string[] };
+  /** The text of the "in" note an accepted carries. */
+  note?: string;
 };
 
 /** `opens`: the ask's entry in the asker's outbox is sealed so this phone can open it. */
@@ -183,6 +185,7 @@ export function answersOwed(
               ? { adminDrive: album.adminChain[album.adminChain.length - 1] }
               : {}),
             ...(encrypted && seal ? { keyring: seal.keyring } : {}),
+            ...(album.note === undefined ? {} : { note: album.note }),
           });
         } else owed.push(askedAt === undefined ? { code, answer } : { code, answer, askedAt });
       }
@@ -425,6 +428,7 @@ export type AnswerArrival =
       movedFrom: string[];
       adminDrive?: string;
       keyring?: string;
+      note?: string;
     }
   | { kind: "handedOver"; code: string; owner: string };
 
@@ -485,5 +489,6 @@ export async function arrivingAnswer(
     movedFrom: answer.movedFrom ?? [],
     ...(answer.adminDrive ? { adminDrive: answer.adminDrive } : {}),
     ...(answer.keyring ? { keyring: answer.keyring } : {}),
+    ...(answer.note === undefined ? {} : { note: answer.note }),
   };
 }

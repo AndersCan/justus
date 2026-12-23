@@ -100,7 +100,6 @@ import {
   PASS_ON_DELETE_MS,
 } from "./albums/lifecycle";
 import { parseToDrop, type ToDrop, withoutDropped } from "./albums/to-drop";
-import { addRemovedPerson, readRemovedPeople } from "./albums/removed-people";
 import { createServing, type ServingAlbum } from "./albums/serving";
 import {
   NO_LISTS,
@@ -108,6 +107,29 @@ import {
   type ServingLists,
   servingAlbumOf,
 } from "./albums/serving-album";
+import {
+  claimOwed,
+  type NoteAlbum,
+  notesFor,
+  notesToWrite,
+  putNote,
+  readSavedNotes,
+  receiveNote,
+  type SavedNotes,
+  wireTextOf,
+} from "./albums/keep-notes";
+import {
+  makeNote,
+  type MembershipClaim,
+  type MembershipNote,
+  parseNote,
+} from "./albums/membership-note";
+import {
+  addRemovedPerson,
+  noteOutCounter,
+  readRemovedPeople,
+  removedPeopleIn,
+} from "./albums/removed-people";
 import { PEER_PROTOCOL } from "./versions";
 import { STATE_VERSION, stateVersionOf } from "./versions";
 import {
@@ -148,7 +170,7 @@ import {
   readRegistry,
   type JoinPorts,
 } from "./membership/join";
-import type { Drive, DriveStore, OpenResult } from "./ports/drive-store";
+import type { Drive, DriveStore, IdentityProof, OpenResult } from "./ports/drive-store";
 import type { DriveEntry } from "./ports/drive-store";
 import { isTimeout } from "./ports/drive-timeout";
 import {
@@ -157,6 +179,7 @@ import {
   isEnrolled,
   isFriendMessageShape,
   isHexKey,
+  isNoteText,
   isTextJSON,
   parseFriendMessage,
   type FriendMessage,
@@ -430,6 +453,8 @@ type AskRecord = Omit<AskSummary, "status" | "albumName" | "ownerName"> & {
   adminDrive?: string;
   /** The keyring drive the Admin named when accepting an encrypted album: this phone reads its album keys there before it joins. */
   keyring?: string;
+  /** The text of the "in" note the Admin sent with the accept. */
+  note?: string;
   /** Joining this ask's album replaces the album with this local id: the
    * Admin moved it to new keys and this phone is following. */
   replaces?: string;
@@ -616,6 +641,8 @@ type FolderRecord = {
   earlierAdmins?: string[];
   /** New Admin: the proof chain for each invite code the earlier Admin handed over. */
   handoverChains?: Record<string, HandoverProof[]>;
+  /** The newest checked membership note about each person, by identity key. */
+  notes?: SavedNotes;
 };
 
 /** A notice that stops the album's background work (a `madeAdmin` notice only tells the new Admin). */
@@ -1557,6 +1584,10 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       const chains = parseChains(f.handoverChains);
       if (Object.keys(chains).length > 0) out.handoverChains = chains;
     }
+    if (typeof f.shareKey === "string") {
+      const notes = readSavedNotes(f.notes, { shareKey: f.shareKey });
+      if (Object.keys(notes).length > 0) out.notes = notes;
+    }
     if (Array.isArray(f.whoLeft)) {
       const names = f.whoLeft.flatMap((n) => {
         const name = typeof n === "string" ? peerName(n, "") : "";
@@ -1709,6 +1740,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
         ...(typeof a.keyring === "string" && isHexKey(a.keyring)
           ? { keyring: a.keyring.toLowerCase() }
           : {}),
+        ...(isNoteText(a.note) ? { note: a.note } : {}),
         ...(linkEnd === undefined ? {} : { linkEnd }),
         ...(typeof a.sealedFor === "string" && isHexKey(a.sealedFor)
           ? { sealedFor: a.sealedFor }
@@ -1845,6 +1877,11 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     }
     for (const rt of runtimes.values()) {
       if (rt.record.role === "creator") await claimUnknownRemovals(rt);
+    }
+    if (learned && setupDone) {
+      void writeListedNotes().catch(answerErr("notes"));
+      // A phone shows its own note only to people it knows to be in the album.
+      giveNotesToConnected();
     }
     for (const identity of claimUnknownMoving()) {
       void deliverMoveOffers(identity).catch(answerErr("moveOffer"));
@@ -3355,7 +3392,14 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       denyForSession: (key) => {
         deniedRequesters.add(key);
       },
-      finishRemove: (key, options) => finishRemove(rt, { key, identity: options.identity }),
+      finishRemove: async (key, options) => {
+        const { identity } = options;
+        const failed =
+          (await writeOutNote(rt, { key, identity })) ??
+          (await finishRemove(rt, { key, identity }));
+        if (failed) scheduleOwedMove(rt, 0);
+        return failed;
+      },
       refreshMembers: async () => {
         await refreshMembersFor(rt);
         armFolderWatchers(rt);
@@ -4159,10 +4203,16 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     checkingRemoved.add(id);
     try {
       const keys = await readRemovedPeople(rt.folderDrive, { log, timeoutMs });
-      if (keys.includes(selfKeyOf(rt))) await markRemoved(rt);
+      if (keys.includes(selfKeyOf(rt))) await hearRemoved(rt);
     } finally {
       checkingRemoved.delete(id);
     }
+  }
+
+  /** The Admin's list or a signed note says this phone was removed. Both may arrive: the first one counts. */
+  async function hearRemoved(rt: FolderRuntime): Promise<void> {
+    if (rt.record.role === "creator" || rt.record.notice?.kind === "removed") return;
+    await markRemoved(rt);
   }
 
   /** This phone was removed: the album stays on it, read-only, with the photos it has. */
@@ -6448,6 +6498,8 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     void tellHandoverDone(identity).catch(answerErr("handoverDone"));
     void deliverOwedOffers(identity).catch(answerErr("owedOffer"));
     void tellAdminYouDeleted(identity).catch(answerErr("copyDeleted"));
+    void giveNotes(identity).catch(answerErr("notes"));
+    void learnRemoved().catch(answerErr("notes"));
     // An accepted ask whose join failed earlier: the Admin is here again.
     for (const ask of state.asks) {
       if (ask.status === "accepted" && ask.owner === identity) {
@@ -7580,15 +7632,17 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     for (const entry of keyringEntries) {
       if (entry) keyringKeys.set(entry[0], entry[1]);
     }
+    const noteTexts = await acceptNotes(identity);
     const owed = () => {
       const live = [...runtimes.values()].filter((rt) => !rt.record.handover?.written);
       const albums = live.map((rt) => {
+        const noted = { ...rt.record, note: noteTexts.get(rt.record.id) };
         const moved = rt.record.pastKeys?.length
           ? {
-              ...rt.record,
+              ...noted,
               movedFrom: rt.record.pastKeys.map((k) => deps.drives.discoveryKeyOf(k)),
             }
-          : rt.record;
+          : noted;
         const key = keyringKeys.get(rt.record.id);
         if (!rt.record.albumKeys?.length || !key) return moved;
         return {
@@ -7712,6 +7766,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     ask.shareKey = arrival.shareKey;
     if (arrival.adminDrive) ask.adminDrive = arrival.adminDrive;
     if (arrival.keyring) ask.keyring = arrival.keyring;
+    if (arrival.note) ask.note = arrival.note;
     saveState();
     await completeAccepted(ask);
   }
@@ -8039,11 +8094,15 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
         log("albumKey.stale", { code: short(ask.code) });
         return;
       }
+      // The album is on this phone already: the note is kept before anything else is heard about it.
+      const known = [...runtimes.values()].find((rt) => rt.record.shareKey === ask.shareKey);
+      if (known && ask.note) await hearNote(known, { sender: ask.owner, text: ask.note });
       const joined = await joinAlbum(ask.shareKey, ask.names?.album, {
         invite: { code: ask.code, owner: ask.owner },
         selfNs: `ask/${ask.code}`,
         replaces: ask.replaces,
         adminDrive: ask.adminDrive,
+        note: ask.note,
         ...(ask.keyring && albumKeys ? { keyring: ask.keyring, albumKeys } : {}),
       });
       if (joined[0]) {
@@ -8063,6 +8122,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       state.offers = state.offers.filter((o) => !(o.code === ask.code && o.owner === ask.owner));
       saveState();
       if (state.offers.length !== heldBefore) deps.onChanged({ cause: "offer" });
+      giveNotesToConnected();
       await pruneJoinRequests();
       const album = state.folders.find((f) => f.shareKey === ask.shareKey);
       deps.onChanged({ cause: "ask", code: ask.code, answer: "accepted", folderId: album?.id });
@@ -8146,6 +8206,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       return;
     }
     if (message.kind === "handoverDone") return onHandoverDone(sender, message);
+    if (message.kind === "membershipNote") return onMembershipNote(sender, message.note);
     if (message.kind !== "offer") return;
     receiveOffer(connId, sender, message);
   }
@@ -8211,6 +8272,255 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
   /** Albums that changed while their Admin was being followed: looked at once more after. */
   const advanceAgain = new Set<string>();
 
+  // --- Membership notes: who the Admin says is in an album, signed. Rules in albums/keep-notes.ts. ---
+
+  /** An album as the rules for its notes see it. */
+  function noteAlbumOf(rt: FolderRuntime): NoteAlbum {
+    const { role, invite, shareKey, notes = {} } = rt.record;
+    const admin = role === "creator" ? ownDrive.key : invite?.owner?.toLowerCase();
+    return { shareKey, notes, ...(admin === undefined ? {} : { admin }) };
+  }
+
+  function verifyNote(proof: IdentityProof): boolean {
+    return deps.drives.verifyIdentity(proof);
+  }
+
+  function discoveryKeyOf(key: string): string {
+    return deps.drives.discoveryKeyOf(key);
+  }
+
+  interface KeepNotesOptions {
+    notes: SavedNotes;
+    /** Who the note that changed is about. */
+    identity: string;
+  }
+
+  function keepNotes(rt: FolderRuntime, options: KeepNotesOptions): void {
+    patchRecord(rt, { notes: options.notes });
+    servingMayHaveChanged(options.identity);
+  }
+
+  /** An album this phone is Admin of, open, and not on its way out. */
+  function signsNotes(rt: FolderRuntime): boolean {
+    const { role, handover, lifecycle } = rt.record;
+    const isGoing = lifecycle === "leaving" || lifecycle === "deleting";
+    return role === "creator" && !rt.locked && !handover?.written && !isGoing;
+  }
+
+  /** Admin: signs and keeps the note `claimOf` asks for; no claim signs nothing. Asked again when the album's note about that person changed while this one was signed. */
+  async function writeNote(
+    rt: FolderRuntime,
+    claimOf: (album: NoteAlbum) => MembershipClaim | undefined,
+  ): Promise<OpenResult<MembershipNote | undefined>> {
+    while (!closed) {
+      const before = noteAlbumOf(rt);
+      const claim = claimOf(before);
+      if (claim === undefined) break;
+      const { identity } = claim;
+      const [error, note] = await makeNote(claim, {
+        sign: (message) => deps.drives.signAsIdentity(message),
+      });
+      if (error) {
+        log("error", { where: "writeNote", folder: short(rt.record.id), err: error.message });
+        return [error, null];
+      }
+      const after = noteAlbumOf(rt);
+      const isSame =
+        after.shareKey === before.shareKey && after.notes[identity] === before.notes[identity];
+      if (!isSame) continue;
+      keepNotes(rt, { notes: putNote(after.notes, note), identity });
+      log("note.written", { folder: short(rt.record.id), who: short(identity), state: note.state });
+      return [null, note];
+    }
+    return [null, undefined];
+  }
+
+  /** The proven identities behind the people an album lists now, as far as this phone knows them. */
+  async function listedIdentities(rt: FolderRuntime): Promise<string[]> {
+    const people = await albumPeople(rt);
+    return people.flatMap(({ key }) => presence.identities.get(key) ?? []);
+  }
+
+  /** Admin: the signed "out" of a Remove, handed to every phone connected. Nothing while nobody knows who they are: `learnRemoved` writes it then. Resolves to why it failed. */
+  async function writeOutNote(
+    rt: FolderRuntime,
+    options: GoneOptions,
+  ): Promise<string | undefined> {
+    const { key, identity } = options;
+    if (identity === undefined) return undefined;
+    // Listed with another drive too: they are still in the album.
+    if ((await listedIdentities(rt)).includes(identity)) return undefined;
+    // An accept from before the Remove would sign them in again.
+    setAnswer(rt, identity, undefined);
+    const [error] = await writeNote(rt, (album) =>
+      claimOwed(album, { identity, state: "out", now: Date.now(), verify: verifyNote }),
+    );
+    if (error) return error.message;
+    const counter = rt.record.notes?.[identity]?.counter;
+    if (counter === undefined) return undefined;
+    const [listErr] = await noteOutCounter(rt.folderDrive, { key, identity, counter, log });
+    if (listErr) return listErr.reason;
+    giveNotesToConnected();
+    return undefined;
+  }
+
+  const learningRemoved = new Set<string>();
+
+  /** Admin: finds out who was removed while their phone had never said who they are, and signs their "out". */
+  async function learnRemoved(): Promise<void> {
+    if (closed || !setupDone) return;
+    const albums = [...runtimes.values()].filter(
+      (rt) => signsNotes(rt) && !learningRemoved.has(rt.record.id),
+    );
+    await Promise.all(
+      albums.map(async (rt) => {
+        learningRemoved.add(rt.record.id);
+        try {
+          const people = await removedPeopleIn(rt.folderDrive, { log });
+          for (const { key, identity } of people) {
+            if (identity === undefined) await learnRemovedPerson(rt, key);
+          }
+        } finally {
+          learningRemoved.delete(rt.record.id);
+        }
+      }),
+    );
+  }
+
+  async function learnRemovedPerson(rt: FolderRuntime, key: string): Promise<void> {
+    const drive = await openDriveWithTopic(key, { server: false, albumKey: albumKeyOf(rt.record) });
+    const identity = await identityOfDrive(drive).finally(() => deps.drives.release(drive));
+    if (identity === undefined) return;
+    // The lock of Accept and Remove: they may have been let back in meanwhile.
+    await oneChangePerAlbum(rt.record.id, async () => {
+      if (closed || !signsNotes(rt)) return;
+      const people = await removedPeopleIn(rt.folderDrive, { log });
+      if (!people.some((person) => person.key === key)) return;
+      const [error] = await addRemovedPerson(rt.folderDrive, { key, identity, log });
+      if (!error) await writeOutNote(rt, { key, identity });
+    });
+  }
+
+  /** Admin: signs an "in" for everybody listed who has none, in every album. */
+  async function writeListedNotes(): Promise<void> {
+    if (closed || !setupDone) return;
+    for (const rt of [...runtimes.values()].filter(signsNotes)) {
+      for (const identity of await listedIdentities(rt)) {
+        const [, note] = await writeNote(rt, (album) => {
+          const listed = [identity];
+          const now = Date.now();
+          return notesToWrite(album, { self: ownDrive.key, listed, now, verify: verifyNote })[0];
+        });
+        if (note) await giveNotes(identity);
+      }
+    }
+  }
+
+  /** Admin: the "in" note of each album that let `identity` in, as text for the wire, by album id. Signs those not signed yet. */
+  async function acceptNotes(identity: string): Promise<Map<string, string>> {
+    const texts = new Map<string, string>();
+    for (const rt of [...runtimes.values()].filter(signsNotes)) {
+      if (rt.record.answers?.[identity] !== "accepted") continue;
+      await writeNote(rt, (album) =>
+        // Removed again meanwhile: the answer is gone, and the "out" stays.
+        rt.record.answers?.[identity] === "accepted"
+          ? claimOwed(album, { identity, state: "in", now: Date.now(), verify: verifyNote })
+          : undefined,
+      );
+      const note = rt.record.notes?.[identity];
+      if (note?.state === "in") texts.set(rt.record.id, wireTextOf(note, discoveryKeyOf));
+    }
+    return texts;
+  }
+
+  interface AcceptedAlbum {
+    shareKey: string;
+    admin: string | undefined;
+  }
+
+  /** The notes a newly joined album starts with: the "in" that came with the accept, when it is good. */
+  function notesOfAccept(via: JoinVia | undefined, options: AcceptedAlbum): { notes?: SavedNotes } {
+    const { shareKey, admin } = options;
+    if (!via?.note || admin === undefined) return {};
+    const [parseError, wire] = parseNote(via.note);
+    if (parseError) return {};
+    const [error, received] = receiveNote(wire, {
+      album: { shareKey, admin: admin.toLowerCase(), notes: {} },
+      sender: via.invite.owner,
+      self: ownDrive.key,
+      verify: verifyNote,
+      discoveryKeyOf,
+    });
+    if (error) log("note.refused", { from: short(via.invite.owner), reason: error.message });
+    return received ? { notes: received.notes } : {};
+  }
+
+  /** Hands `identity`, on every connection proven to be them, the notes they should have. */
+  async function giveNotes(identity: string): Promise<void> {
+    if (closed || !setupDone || identity === ownDrive.key) return;
+    for (const rt of [...runtimes.values()]) {
+      const { role, lifecycle, notes } = rt.record;
+      const isGoing = lifecycle === "leaving" || lifecycle === "deleting";
+      const isPaused = rt.locked || isGoing || (role === "creator" && !signsNotes(rt));
+      if (isPaused || !notes) continue;
+      const sharesAlbum = (await listedIdentities(rt)).includes(identity);
+      const given = notesFor(identity, { album: noteAlbumOf(rt), self: ownDrive.key, sharesAlbum });
+      for (const note of given) {
+        await tellIdentity(invitePorts, {
+          identity,
+          message: { kind: "membershipNote", note: wireTextOf(note, discoveryKeyOf) },
+          timeoutMs: 2_000,
+        });
+      }
+    }
+  }
+
+  function giveNotesToConnected(): void {
+    for (const identity of connectedIdentities()) {
+      void giveNotes(identity).catch(answerErr("notes"));
+    }
+  }
+
+  /** A note from another phone. One that arrives while this phone starts waits: it is sent once per connection. */
+  async function onMembershipNote(sender: string, text: string): Promise<void> {
+    await readyPromise;
+    const [error, wire] = parseNote(text);
+    if (error) return log("note.refused", { from: short(sender), reason: error.message });
+    const rt = runtimeOfAlbum(wire.album);
+    if (!rt) return log("note.refused", { from: short(sender), reason: "no such album" });
+    await hearNote(rt, { sender, text });
+  }
+
+  interface HearNoteOptions {
+    sender: string;
+    text: string;
+  }
+
+  /** Keeps a note about `rt` when it is good and news, and passes it on. */
+  async function hearNote(rt: FolderRuntime, options: HearNoteOptions): Promise<void> {
+    const { sender, text } = options;
+    const [parseError, wire] = parseNote(text);
+    if (parseError || closed) return;
+    const self = ownDrive.key;
+    const [error, received] = receiveNote(wire, {
+      album: noteAlbumOf(rt),
+      sender,
+      self,
+      verify: verifyNote,
+      discoveryKeyOf,
+    });
+    if (error) return log("note.refused", { from: short(sender), reason: error.message });
+    const { isKept, notes, identity, amRemoved } = received;
+    if (isKept) {
+      keepNotes(rt, { notes, identity });
+      log("note.kept", { folder: short(rt.record.id), who: short(identity), state: wire.state });
+    }
+    if (amRemoved) return hearRemoved(rt);
+    if (!isKept) return;
+    if (identity === self) giveNotesToConnected();
+    else await giveNotes(identity);
+  }
+
   /** Sets `patch` on the live record and the saved one, then saves. */
   function patchRecord(rt: FolderRuntime, patch: Partial<FolderRecord>) {
     for (const target of [rt.record, state.folders.find((f) => f.id === rt.record.id)]) {
@@ -8219,7 +8529,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     saveState();
   }
 
-  function albumOfHandover(album: string): FolderRuntime | undefined {
+  function runtimeOfAlbum(album: string): FolderRuntime | undefined {
     return [...runtimes.values()].find(
       (rt) => deps.drives.discoveryKeyOf(rt.record.shareKey) === album,
     );
@@ -8286,7 +8596,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     sender: string,
     message: Extract<FriendMessage, { kind: "handoverDone" }>,
   ): void {
-    const rt = albumOfHandover(message.album);
+    const rt = runtimeOfAlbum(message.album);
     const handover = rt?.record.handover;
     if (!rt || !handover?.written || handover.to.identity !== sender)
       return log("handover.done.ignored", { from: short(sender) });
@@ -8444,6 +8754,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     // Askers already connected were passed over while this phone was not yet the Admin: tell them now.
     for (const id of connectedIdentities()) void deliverAnswers(id).catch(answerErr("deliver"));
     void tellHandoverDone(taking.from).catch(answerErr("handoverDone"));
+    void writeListedNotes().catch(answerErr("notes"));
     // At start `moveOldAlbums` does it: the earlier Admin's phone holds the key this album still has.
     if (setupDone) void moveToNewKey(rt);
   }
@@ -8782,6 +9093,8 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
         earlier: moved.earlier,
         earlierAdmins: moved.earlierAdmins.length > 0 ? moved.earlierAdmins : undefined,
         adminChain: undefined,
+        // Each note names the share key it is about.
+        notes: undefined,
       };
       const persisted = state.folders.find((f) => f.id === record.id);
       if (!persisted) return "the album is no longer on this phone";
@@ -8885,6 +9198,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       return undefined;
     }).catch((thrown: unknown) => errText(thrown));
     if (failed) log("albumKey.moveFailed", { folder: short(runtime.record.id), err: failed });
+    void writeListedNotes().catch(answerErr("notes"));
   }
 
   /** Admin: true for an album whose owed move (a Remove, or a leave, whose key change failed or was cut short) is still to be made. */
@@ -8966,6 +9280,8 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
         log,
       });
       if (noteErr) return noteErr.reason;
+      const unsigned = await writeOutNote(rt, { key, identity });
+      if (unsigned) return unsigned;
     }
     return finishRemove(rt, { key, identity });
   }
@@ -9399,6 +9715,8 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     for (const identity of connectedIdentities()) sendWaitingTo(identity);
     // Asked for first, so each album's leftovers are gone before it moves again.
     void clearUnfinishedMoves().catch(answerErr("unfinishedMoves"));
+    void writeListedNotes().catch(answerErr("notes"));
+    void learnRemoved().catch(answerErr("notes"));
     void moveOldAlbums().catch(answerErr("albumKeyMove"));
     for (const runtime of runtimes.values()) {
       if (needsOwedMove(runtime.record))
@@ -9413,6 +9731,8 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     adminDrive?: string;
     keyring?: string;
     albumKeys?: AlbumKey[];
+    /** The text of the "in" note that came with the accept. */
+    note?: string;
   }
 
   /** Joins the album with `key`. `via` is set when the Admin accepted an ask: the
@@ -9697,6 +10017,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
           : {}),
         ...(unreadDrives.length > 0 ? { unreadDrives } : {}),
         ...(Object.keys(pastKeyIds).length > 0 ? { pastKeyIds } : {}),
+        ...notesOfAccept(via, { shareKey: key, admin: joinedOwner }),
       },
       folderDrive: drive,
       selfDrive,
@@ -9982,6 +10303,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       };
       await rt.folderDrive.put(DRIVE_PATH_MEMBERS, Buffer.from(JSON.stringify(registry)));
       await loadMemberDrive(rt, key, name);
+      void writeListedNotes().catch(answerErr("notes"));
       deps.onChanged({ cause: "enroll", folderId: rt.record.id, memberKey: key });
       return ok(await computeStatus());
     },

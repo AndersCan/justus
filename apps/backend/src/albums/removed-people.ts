@@ -112,6 +112,51 @@ async function writeNote(drive: Drive, note: RemovedNote): Promise<void> {
   await drive.put(DRIVE_PATH_REMOVED, Buffer.from(JSON.stringify({ version: 1, ...note })));
 }
 
+interface ReadPeopleOptions {
+  log: LifecycleLog;
+}
+
+/** Admin: who the note lists; nobody when it cannot be read. */
+export async function removedPeopleIn(
+  drive: Drive,
+  options: ReadPeopleOptions,
+): Promise<RemovedPerson[]> {
+  try {
+    return (await readNote(drive)).people;
+  } catch (thrown: unknown) {
+    options.log("error", { where: "removedPeopleIn", err: reasonOf(thrown) });
+    return [];
+  }
+}
+
+interface OutCounterOptions {
+  key: string;
+  identity: string;
+  counter: number;
+  log: LifecycleLog;
+}
+
+/** Admin: writes the counter of the signed "out" note beside `key`, with the identity it is about. Writes nothing for a key the note does not list. */
+export async function noteOutCounter(
+  drive: Drive,
+  options: OutCounterOptions,
+): Promise<NoteResult> {
+  try {
+    const { keys, people } = await readNote(drive);
+    const key = options.key.toLowerCase();
+    const { identity, counter } = options;
+    const listed = people.find((person) => person.key === key);
+    if (!keys.includes(key)) return [null, undefined];
+    if (listed?.identity === identity && listed.counter === counter) return [null, undefined];
+    const others = people.filter((person) => person.key !== key);
+    await writeNote(drive, { keys, people: [...others, { key, identity, counter }] });
+    return [null, undefined];
+  } catch (thrown: unknown) {
+    options.log("error", { where: "noteOutCounter", err: reasonOf(thrown) });
+    return [{ reason: reasonOf(thrown) }, null];
+  }
+}
+
 /** Admin: whether the note can be changed; an error when it cannot be read. Writes nothing. */
 export async function checkRemovedPeople(
   drive: Drive,
@@ -142,7 +187,7 @@ export async function addRemovedPerson(
       keys: [...new Set([...keys, key])],
       people: [
         ...people.filter((person) => person.key !== key),
-        { key, ...(identity === undefined ? {} : { identity }) },
+        { ...listed, key, ...(identity === undefined ? {} : { identity }) },
       ],
     });
     return [null, undefined];
