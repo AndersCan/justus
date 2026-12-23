@@ -76,6 +76,8 @@ export type FakeNode = {
   ownKeys: Map<string, string>;
   /** The serving rule of this phone's network, kept after a close until the next start. Without one its drives go to everybody. */
   mayServe?: MayServe;
+  /** Asked before each write to one of its drives; throws when the app was killed. */
+  beforeWrite?: () => void;
 };
 
 export type FakeHub = {
@@ -392,12 +394,14 @@ function makeEntry(options: { hub: FakeHub; node: FakeNode; replica: Replica }):
       return file && file.clearedSize === undefined ? new Uint8Array(file.bytes) : undefined;
     },
     async put(path, bytes, opts) {
+      node.beforeWrite?.();
       write(() => {
         replica.files.set(path, { bytes: new Uint8Array(bytes), metadata: opts?.metadata ?? {} });
         replica.lastPut = path;
       });
     },
     async del(path) {
+      node.beforeWrite?.();
       write(() => {
         replica.files.delete(path);
         replica.lastPut = undefined;

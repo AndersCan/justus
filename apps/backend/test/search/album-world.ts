@@ -32,12 +32,32 @@ export const STEPS = [
   "benPower",
   "doraPower",
 ] as const;
-export type Step = (typeof STEPS)[number];
+type PlainStep = (typeof STEPS)[number];
+/** The app is killed after so many writes of the step, and started again. */
+const KILLED = ["adaAccepts", "adaRemovesBen", "benLeaves"] as const;
+type KilledStep = { killed: (typeof KILLED)[number]; writes: number };
+export type Step = PlainStep | KilledStep;
+
+/** More writes than any of the steps does. */
+const MOST_WRITES = 12;
+export const KILLED_STEPS: readonly KilledStep[] = KILLED.flatMap((killed) =>
+  Array.from({ length: MOST_WRITES }, (_, index) => ({ killed, writes: index + 1 })),
+);
+
+export function nameOf(step: Step): string {
+  return typeof step === "string" ? step : `${step.killed} (killed after write ${step.writes})`;
+}
 
 /** What people did last about Ben: the only thing the rules compare the phones with. */
 type Standing = "stranger" | "asked" | "in" | "removed" | "left";
 
+/** How many writes still reach the phone's storage; undefined for all. */
+interface Disk {
+  left: number | undefined;
+}
+
 interface Phone {
+  disk: Disk;
   deps: FakeStoreDeps;
   store: PhotoStore;
   isOn: boolean;
@@ -61,11 +81,29 @@ const DAY_MS = 86_400_000;
 const QUIET_MS = 900;
 const PATIENCE_MS = 6_000;
 
+function write(disk: Disk): void {
+  if (disk.left === undefined) return;
+  if (disk.left === 0) throw new Error("the app was killed");
+  disk.left -= 1;
+}
+
+/** Everything the phone saves goes through `disk`. */
+function savingTo(deps: FakeStoreDeps, disk: Disk): FakeStoreDeps {
+  const files: FakeStoreDeps["fs"] = Object.create(deps.fs);
+  files.renameSync = (from: string, to: string) => {
+    write(disk);
+    deps.fs.renameSync(from, to);
+  };
+  deps.node.beforeWrite = () => write(disk);
+  return { ...deps, fs: files };
+}
+
 function newPhone(hub: FakeHub, deviceName: string): Phone {
   const node = addFakeNode(hub);
   setFakeNodeConnected({ hub, node, connected: true });
   const deps = fakeStoreDeps({ hub, node, deviceName, server: new FakeLoopbackServer() });
-  return { deps, store: createPhotoStore(deps), isOn: true };
+  const disk: Disk = { left: undefined };
+  return { disk, deps, store: createPhotoStore(savingTo(deps, disk)), isOn: true };
 }
 
 function pause(ms: number): Promise<void> {
@@ -223,7 +261,9 @@ async function switchPower(world: AlbumWorld, person: Person): Promise<void> {
   setFakeNodeConnected({ hub, node, connected: true });
   const deps = restarted(phone.deps);
   const oldRule = node.mayServe;
-  world.phones[person] = { deps, store: createPhotoStore(deps), isOn: true, oldRule };
+  const disk: Disk = { left: undefined };
+  const store = createPhotoStore(savingTo(deps, disk));
+  world.phones[person] = { disk, deps, store, isOn: true, oldRule };
   await world.phones[person].store.ready();
 }
 
@@ -242,8 +282,36 @@ function changeStanding(world: AlbumWorld, options: { to: Standing; by: Person }
   world.hasHeard = new Set([options.by]);
 }
 
+/** Does the step on a phone that is killed on the way; what the phone says after its next start is what counts. */
+async function actKilled(world: AlbumWorld, step: KilledStep): Promise<boolean> {
+  const person = step.killed === "benLeaves" ? "ben" : "ada";
+  const { standing, hasHeard } = world;
+  const { disk } = world.phones[person];
+  disk.left = step.writes;
+  const isDone = await act(world, step.killed).catch(() => true);
+  if (!isDone && disk.left === step.writes) {
+    disk.left = undefined;
+    return false;
+  }
+  // Fewer writes than that: the plain step covers it.
+  if (disk.left > 0) return false;
+  await switchPower(world, person);
+  await switchPower(world, person);
+  await pause(QUIET_MS);
+  const isIn =
+    person === "ben"
+      ? (await bensAlbum(world)) !== undefined
+      : (await bensMemberKey(world)) !== undefined;
+  const after = step.killed === "adaRemovesBen" ? "removed" : "left";
+  world.hasHeard = hasHeard;
+  world.standing = standing;
+  const now = isIn ? "in" : step.killed === "adaAccepts" ? standing : after;
+  if (now !== standing) changeStanding(world, { to: now, by: person });
+  return true;
+}
+
 /** Does `step`; false when nobody could do that now. */
-async function act(world: AlbumWorld, step: Step): Promise<boolean> {
+async function act(world: AlbumWorld, step: PlainStep): Promise<boolean> {
   const { ada, ben } = world.phones;
   switch (step) {
     case "benAsks": {
@@ -322,7 +390,8 @@ export async function doStep(world: AlbumWorld, step: Step): Promise<StepResult>
     if (world.standing === before) early.push(...givesTooMuch(world, knewBefore));
   }, 5);
   try {
-    if (!(await act(world, step))) return { isPossible: false };
+    const isPossible = typeof step === "string" ? act(world, step) : actKilled(world, step);
+    if (!(await isPossible)) return { isPossible: false };
     noteWhoHears(world);
     await pause(QUIET_MS);
     const end = Date.now() + PATIENCE_MS;

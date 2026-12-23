@@ -3,6 +3,8 @@ import { expect, it } from "vite-plus/test";
 import {
   closeAlbumWorld,
   doStep,
+  KILLED_STEPS,
+  nameOf,
   openAlbumWorld,
   placeOf,
   type Step,
@@ -55,11 +57,14 @@ it("no phone gives the album to somebody outside it, or refuses somebody in it",
     const next: Step[][] = [];
     for (const outcome of outcomes) {
       if (outcome.kind === "wrong") {
-        found.push(`${outcome.path.join(" > ")}: ${outcome.wrong.join("; ")}`);
+        found.push(`${outcome.path.map(nameOf).join(" > ")}: ${outcome.wrong.join("; ")}`);
       }
       if (outcome.kind !== "place" || seen.has(outcome.place)) continue;
       seen.add(outcome.place);
-      next.push(...STEPS.map((step) => [...outcome.path, step]));
+      // One kill per order: two of them multiply the runs by a hundred.
+      const wasKilled = outcome.path.some((step) => typeof step !== "string");
+      const steps: Step[] = wasKilled ? [...STEPS] : [...STEPS, ...KILLED_STEPS];
+      next.push(...steps.map((step) => [...outcome.path, step]));
     }
     process.stderr.write(
       `depth ${depth}: ${runs} runs, ${seen.size} places, ${found.length} wrong\n`,
