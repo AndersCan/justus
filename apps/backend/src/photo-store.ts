@@ -7,6 +7,7 @@ import {
   addPhoto,
   galleryDrives,
   listGallery,
+  listPhotosInTime,
   type Gallery,
   type GallerySource,
 } from "./photos/gallery";
@@ -2704,20 +2705,21 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     if (role === "creator" || role === "member") drives.push(rt.selfDrive);
     if (role === "reader" || role === "member") drives.push(rt.folderDrive);
     for (const d of rt.memberDrives.values()) drives.push(d);
-    const scans: DriveScan[] = [];
-    for (const d of drives) {
-      try {
-        const entries: DriveEntry[] = [];
-        const list = d.list(DRIVE_PATH_PHOTOS);
-        for await (const entry of list) entries.push(entry);
-        scans.push({ key: d.key, entries });
-      } catch (e) {
-        // Unreachable drive — its entries are already indexed; skip, don't evict.
-        log("error", { where: "drive.scan", drive: short(d.key), err: errText(e) });
-        continue;
-      }
-    }
-    const derived = deriveGallery(scans, {}, (k) => rt.memberNameCache.get(k) ?? state.name);
+    // An unreachable drive is skipped, not evicted: its entries are already indexed.
+    const scans = await Promise.all(
+      drives.map(async (d): Promise<DriveScan | undefined> => {
+        try {
+          const entries = await listPhotosInTime(d);
+          if (entries !== "timeout") return { key: d.key, entries };
+          log("error", { where: "drive.scan", drive: short(d.key), err: "list timed out" });
+        } catch (e) {
+          log("error", { where: "drive.scan", drive: short(d.key), err: errText(e) });
+        }
+        return undefined;
+      }),
+    );
+    const listed = scans.filter((scan) => scan !== undefined);
+    const derived = deriveGallery(listed, {}, (k) => rt.memberNameCache.get(k) ?? state.name);
     for (const p of derived) {
       if (!p.sha256) continue;
       indexPhoto({

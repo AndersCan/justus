@@ -1,7 +1,7 @@
 import { Either } from "@mantaq/utils";
 import { short, type P2pLog } from "../p2p-log";
 import { copyFile } from "../drive-copy";
-import { fetchFile, hasFile, localBytes, openRange } from "./drive-range";
+import { blobsWithin, fetchFile, hasFile, localBytes, openRange } from "./drive-range";
 import { BLOCK_BYTES, openDriveWriter, sweepOpenWrite } from "./drive-writer";
 import { createIdleCompactor } from "./idle-compactor";
 import type {
@@ -286,6 +286,11 @@ function wrap(raw: any, wrapOpts: WrapOptions = {}): { drive: Drive; closeReads(
     );
     const size = node?.value?.blob?.byteLength;
     if (typeof size === "number" && size > maxBytes) return undefined;
+    // `get` waits without an end when nobody has the block that names the file bytes' store.
+    if (opts && node?.value?.blob) {
+      const blobs = await blobsWithin(from, left({ timeoutMs: opts.timeoutMs, started }));
+      if (!blobs) return undefined;
+    }
     /** A blob nobody can serve inside the timeout reads as missing, like an absent path. */
     const bytes = await from.get(path, readOpts).catch((e: unknown) => {
       if (opts && (e as { code?: string })?.code === "REQUEST_TIMEOUT") return undefined;
