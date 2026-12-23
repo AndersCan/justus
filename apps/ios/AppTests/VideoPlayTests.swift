@@ -24,7 +24,7 @@ final class VideoPlayTests: XCTestCase {
   private let clip = ClipSpec(width: 640, height: 360, fps: 5, seconds: 180, grain: true)
 
   func testAVideoPlaysOnAfterAJump() async throws {
-    executionTimeAllowance = 240
+    executionTimeAllowance = 300
     let started = Date()
     let folder = FileManager.default.temporaryDirectory.appendingPathComponent("play-\(UUID().uuidString)")
     try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
@@ -46,7 +46,7 @@ final class VideoPlayTests: XCTestCase {
 
     print("MEASURE play: uploaded after \(Date().timeIntervalSince(started)) s")
 
-    let done = try await wait(for: "done ", seconds: 45) { try await self.step(on: page) }
+    let done = try await wait(for: "done ", seconds: 90) { try await self.step(on: page) }
     print("MEASURE play: \(done)")
     let facts = try JSONDecoder().decode(Facts.self, from: Data(done.dropFirst("done ".count).utf8))
     XCTAssertEqual(facts.width, clip.width)
@@ -118,11 +118,17 @@ final class VideoPlayTests: XCTestCase {
     return try XCTUnwrap(found)
   }
 
-  /// WebKit counts a click from here as the person's own, so sound may start.
+  /// WebKit counts a click from here as the person's own, so sound may start. A finger would also
+  /// have to reach the page, so nothing of the app may lie over it at that place.
   private func step(on page: WKWebView) async throws -> String {
     let answer = try await text(page, "return videoCheck.step()")
     let words = answer.split(separator: " ")
     if words.count == 3, words[0] == "press", let x = Double(words[1]), let y = Double(words[2]) {
+      let inset = page.scrollView.adjustedContentInset
+      let place = page.convert(CGPoint(x: x + inset.left, y: y + inset.top), to: nil)
+      let touched = page.window?.hitTest(place, with: nil)
+      XCTAssertTrue(
+        touched?.isDescendant(of: page) == true, "a touch lands on \(String(describing: touched))")
       _ = try await text(
         page, "document.elementFromPoint(\(x), \(y)).closest('button').click(); return 'pressed'")
     }

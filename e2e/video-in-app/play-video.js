@@ -32,7 +32,8 @@ window.videoCheck = (() => {
 
   /** Goes through the first screens to a first album; answers "in album" once there. */
   function openAlbum() {
-    const next = button(/^(Agree|Skip)$/);
+    // "Not now" answers the offer to lock the app, which only a device with a screen lock makes.
+    const next = button(/^(Agree|Skip|Not now)$/);
     if (next) {
       next.click();
       return "first screens";
