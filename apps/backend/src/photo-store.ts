@@ -616,6 +616,8 @@ export type AddOptions = {
 export type PhotoStoreDeps = {
   /** Whether videos can be added; `VIDEO_SWITCH` unless a test says otherwise. */
   videoSwitch?: VideoSwitch;
+  /** The largest video fetched from another phone; unset: the limit for adding one. */
+  videoFetchBytes?: number;
   storageDir: string;
   cacheDir: string;
   /** Allowed roots for `add(path)` imports (issue #93/#97). The native picker
@@ -4389,6 +4391,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
             drive,
             path: drivePath,
             size,
+            limitBytes: deps.videoFetchBytes,
             freeBytes: () => freeBytesIn(fs, deps.storageDir),
             log,
           });
