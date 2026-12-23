@@ -15,10 +15,10 @@ export type ByteStream = {
   on(event: "data" | "end" | "error" | "close", listener: (...args: any[]) => void): unknown;
 };
 
-/** Bytes of one file. `destroy` ends it early and stops fetching what is still missing. */
+/** Bytes of one file. `destroy` ends it early and stops fetching what is still missing; with an error the reader gets that error. */
 export type RangeStream = ByteStream &
   AsyncIterable<Uint8Array> & {
-    destroy(): void;
+    destroy(error?: Error): void;
   };
 
 export type ByteRange = {
@@ -27,6 +27,8 @@ export type ByteRange = {
   /** Last byte wanted, inclusive as in an HTTP range; past the end means the last byte. */
   end: number;
 };
+
+export type ReadRangeOptions = ByteRange & { timeoutMs: number; patient?: true };
 
 /** What `Drive.readRange` found. "outside": the file has no byte at `start`. "timedOut": the entry or the first bytes did not arrive in time. */
 export type RangeRead =
@@ -86,8 +88,10 @@ export type Drive = {
    * Opens part of a file once its first bytes are on this device, never holding the whole file.
    * The stream gives an error when a later part takes longer than `timeoutMs`.
    * It counts as a read under way until it ends or is destroyed.
+   * `patient`, for a picture a page loads: reads the version the last `list` read, `timeoutMs` ends
+   * only the wait for the first bytes, and it never counts as under way.
    */
-  readRange(path: string, opts: ByteRange & { timeoutMs: number }): Promise<RangeRead>;
+  readRange(path: string, opts: ReadRangeOptions): Promise<RangeRead>;
   /**
    * Writes a file piece by piece, never holding the whole file. Other writes of file bytes to
    * this drive wait until `end` or `abort`, so open it only when the bytes are at hand.

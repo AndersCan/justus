@@ -18,7 +18,7 @@ import { createIdleCompactor } from "./idle-compactor";
 import { outside } from "./outside-range";
 import { createPlacedCores } from "./placed-cores";
 import type {
-  ByteRange,
+  ReadRangeOptions,
   Drive,
   DownloadResult,
   DriveEntry,
@@ -453,7 +453,11 @@ function wrap(raw: any, wrapOpts: WrapOptions = {}): { drive: Drive; closeReads(
   }
 
   /** Counts as a read under way until the stream closes, so `clearDeleted` waits for it. */
-  function readRangeNow(path: string, opts: ByteRange & { timeoutMs: number }): Promise<RangeRead> {
+  function readRangeNow(path: string, opts: ReadRangeOptions): Promise<RangeRead> {
+    if (opts.patient) {
+      wrapOpts.onUsed?.();
+      return openRange(lastRead, path, opts);
+    }
     return new Promise((resolve, reject) => {
       whileReading(async () => {
         const from = await readFrom(opts.timeoutMs);

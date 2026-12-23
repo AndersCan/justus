@@ -13,6 +13,7 @@ type FakeResponse = {
   writeHead(status: number, headers: Record<string, string>): void;
   end(text?: string): void;
   destroy(): void;
+  on(event: "close", listener: () => void): void;
 };
 
 interface FakeResponseOptions {
@@ -47,6 +48,7 @@ function makeResponse(options: FakeResponseOptions): FakeResponse {
     destroy() {
       response.destroyed = true;
     },
+    on: () => {},
     end(text) {
       response.ended = true;
       if (text !== undefined) response.body = text;
