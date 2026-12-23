@@ -19,7 +19,9 @@ All that cost fell on the people who stay.
    Not an album drive's key and not a connection's key, which both change.
 3. **Peers prove who they are.** Both sides of a connection sign its handshake hash, their
    role and both connection keys. A phone gives an album's drives only to a proven identity
-   that belongs to that album. Without a proof: none of any album.
+   that it knows to belong to that album: by an "in" note, or by the signed device file on a
+   drive the album lists, which it remembers across restarts. Not knowing means no, on the
+   Admin's phone too. Without a proof: none of any album.
 4. **A note signed by the Admin says who is in or out**: album, identity, state, counter and
    time. The highest counter wins; the time is only shown. "In" comes with the accept, so a
    phone that has not synced yet knows the new person. "Out" tells the removed phone, which is
@@ -39,4 +41,8 @@ All that cost fell on the people who stay.
   such a person could pass on the photos themselves.
 - Refusing a drive works both ways: a phone also stops fetching that drive from the person
   it refuses. That is why "in" notes exist.
+- One honest person can be refused: a member whose phone never read the new Admin's device file
+  before an earlier version of Justus handed the album over, when the earlier Admin never comes
+  back. They keep the album as it was. It ends when the earlier Admin's phone is on once, or
+  with an invite link from the new Admin.
 - Part of peer protocol 7.
