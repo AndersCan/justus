@@ -128,7 +128,7 @@ import {
   addRemovedPerson,
   noteOutCounter,
   readRemovedPeople,
-  removedPeopleIn,
+  readPeople,
 } from "./albums/removed-people";
 import { PEER_PROTOCOL } from "./versions";
 import { STATE_VERSION, stateVersionOf } from "./versions";
@@ -8376,7 +8376,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       albums.map(async (rt) => {
         learningRemoved.add(rt.record.id);
         try {
-          const people = await removedPeopleIn(rt.folderDrive, { log });
+          const people = await readPeople(rt.folderDrive, { log });
           for (const { key, identity } of people) {
             if (identity === undefined) await learnRemovedPerson(rt, key);
           }
@@ -8394,7 +8394,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     // The lock of Accept and Remove: they may have been let back in meanwhile.
     await oneChangePerAlbum(rt.record.id, async () => {
       if (closed || !signsNotes(rt)) return;
-      const people = await removedPeopleIn(rt.folderDrive, { log });
+      const people = await readPeople(rt.folderDrive, { log });
       if (!people.some((person) => person.key === key)) return;
       const [error] = await addRemovedPerson(rt.folderDrive, { key, identity, log });
       if (!error) await writeOutNote(rt, { key, identity });

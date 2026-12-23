@@ -5,7 +5,7 @@ import {
   addRemovedPerson,
   noteOutCounter,
   parseRemovedPeople,
-  removedPeopleIn,
+  readPeople,
 } from "./removed-people";
 
 const A = "a".repeat(64);
@@ -56,12 +56,12 @@ describe("addRemovedPerson", () => {
     function log() {}
     const outNote = { key: A, identity: B, counter: 2, log };
     await noteOutCounter(drive, outNote);
-    expect(await removedPeopleIn(drive, { log })).toEqual([]);
+    expect(await readPeople(drive, { log })).toEqual([]);
     await addRemovedPerson(drive, { key: A, identity: B, log });
     await noteOutCounter(drive, outNote);
     await noteOutCounter(drive, outNote);
     await addRemovedPerson(drive, { key: A, log });
-    expect(await removedPeopleIn(drive, { log })).toEqual([{ key: A, identity: B, counter: 2 }]);
+    expect(await readPeople(drive, { log })).toEqual([{ key: A, identity: B, counter: 2 }]);
     expect(writes()).toBe(2);
   });
 

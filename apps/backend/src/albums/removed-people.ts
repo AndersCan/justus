@@ -117,14 +117,14 @@ interface ReadPeopleOptions {
 }
 
 /** Admin: who the note lists; nobody when it cannot be read. */
-export async function removedPeopleIn(
+export async function readPeople(
   drive: Drive,
   options: ReadPeopleOptions,
 ): Promise<RemovedPerson[]> {
   try {
     return (await readNote(drive)).people;
   } catch (thrown: unknown) {
-    options.log("error", { where: "removedPeopleIn", err: reasonOf(thrown) });
+    options.log("error", { where: "readRemovedPeople", err: reasonOf(thrown) });
     return [];
   }
 }
