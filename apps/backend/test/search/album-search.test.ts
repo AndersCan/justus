@@ -1,0 +1,68 @@
+/** Every order of what three people can do with one album, on the photo store the app runs. */
+import { expect, it } from "vite-plus/test";
+import {
+  closeAlbumWorld,
+  doStep,
+  openAlbumWorld,
+  placeOf,
+  type Step,
+  STEPS,
+} from "./album-world.ts";
+
+/** Deeper than this is for a run by hand: `ALBUM_SEARCH_DEPTH=6`. */
+const DEPTH = Number(process.env["ALBUM_SEARCH_DEPTH"] ?? 3);
+const RUNS_AT_ONCE = Number(process.env["ALBUM_SEARCH_RUNS"] ?? 16);
+
+type Outcome =
+  | { kind: "impossible" }
+  | { kind: "wrong"; path: Step[]; wrong: string[] }
+  | { kind: "place"; path: Step[]; place: string };
+
+async function walk(path: Step[]): Promise<Outcome> {
+  const world = await openAlbumWorld();
+  try {
+    for (const step of path) {
+      const result = await doStep(world, step);
+      if (!result.isPossible) return { kind: "impossible" };
+      if (result.wrong.length > 0) return { kind: "wrong", path, wrong: result.wrong };
+    }
+    return { kind: "place", path, place: placeOf(world) };
+  } finally {
+    await closeAlbumWorld(world);
+  }
+}
+
+async function walkAll(paths: Step[][]): Promise<Outcome[]> {
+  const outcomes: Outcome[] = [];
+  const waiting = [...paths];
+  async function work(): Promise<void> {
+    for (let path = waiting.shift(); path !== undefined; path = waiting.shift()) {
+      outcomes.push(await walk(path));
+    }
+  }
+  await Promise.all(Array.from({ length: RUNS_AT_ONCE }, work));
+  return outcomes;
+}
+
+it("no phone gives the album to somebody outside it, or refuses somebody in it", async () => {
+  const seen = new Set<string>();
+  const found: string[] = [];
+  let runs = 0;
+  let paths: Step[][] = STEPS.map((step) => [step]);
+  for (let depth = 1; depth <= DEPTH && paths.length > 0; depth += 1) {
+    const outcomes = await walkAll(paths);
+    runs += outcomes.length;
+    const next: Step[][] = [];
+    for (const outcome of outcomes) {
+      if (outcome.kind === "wrong") {
+        found.push(`${outcome.path.join(" > ")}: ${outcome.wrong.join("; ")}`);
+      }
+      if (outcome.kind !== "place" || seen.has(outcome.place)) continue;
+      seen.add(outcome.place);
+      next.push(...STEPS.map((step) => [...outcome.path, step]));
+    }
+    process.stderr.write(`depth ${depth}: ${runs} runs, ${seen.size} places, ${found.length} wrong\n`);
+    paths = next;
+  }
+  expect(found).toEqual([]);
+}, 3_600_000);

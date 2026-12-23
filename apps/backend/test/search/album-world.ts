@@ -1,0 +1,324 @@
+/**
+ * Ada's album on three real photo stores in memory, driven by what people do.
+ * Ada is the Admin, Dora is always in the album, and Ben comes and goes.
+ * `whoIsWrong` asks each phone's own serving rule, the one its network runs.
+ */
+import { join } from "node:path";
+import { createPhotoStore, type PhotoStore } from "../../src/photo-store.ts";
+import {
+  FakeLoopbackServer,
+  type FakeStoreDeps,
+  fakeStoreDeps,
+  joinAsMember,
+  restarted,
+} from "../fakes/fake-store-deps.ts";
+import {
+  addFakeNode,
+  createFakeHub,
+  type FakeHub,
+  setFakeNodeConnected,
+} from "../fakes/fake-world.ts";
+
+export const PEOPLE = ["ada", "ben", "dora"] as const;
+export type Person = (typeof PEOPLE)[number];
+
+export const STEPS = [
+  "benAsks",
+  "adaAccepts",
+  "adaRemovesBen",
+  "benLeaves",
+  "adaPower",
+  "benPower",
+  "doraPower",
+] as const;
+export type Step = (typeof STEPS)[number];
+
+/** What people did last about Ben: the only thing the rules compare the phones with. */
+type Standing = "stranger" | "asked" | "in" | "removed" | "left";
+
+interface Phone {
+  deps: FakeStoreDeps;
+  store: PhotoStore;
+  isOn: boolean;
+}
+
+export interface AlbumWorld {
+  phones: Record<Person, Phone>;
+  folderId: string;
+  shareKey: string;
+  standing: Standing;
+  /** Phones that were on together with Ada since Ben's standing last changed. */
+  hasHeard: Set<Person>;
+}
+
+const DAY_MS = 86_400_000;
+/** Longer than the store waits before it reads changed lists (400 ms) and looks at its answers again (300 ms). */
+const QUIET_MS = 900;
+const PATIENCE_MS = 6_000;
+
+function newPhone(hub: FakeHub, deviceName: string): Phone {
+  const node = addFakeNode(hub);
+  setFakeNodeConnected({ hub, node, connected: true });
+  const deps = fakeStoreDeps({ hub, node, deviceName, server: new FakeLoopbackServer() });
+  return { deps, store: createPhotoStore(deps), isOn: true };
+}
+
+function pause(ms: number): Promise<void> {
+  return new Promise((resolve) => {
+    setTimeout(resolve, ms);
+  });
+}
+
+export async function openAlbumWorld(): Promise<AlbumWorld> {
+  const hub = createFakeHub();
+  const phones = { ada: newPhone(hub, "Ada"), ben: newPhone(hub, "Ben"), dora: newPhone(hub, "Dora") };
+  await Promise.all(PEOPLE.map((person) => phones[person].store.ready()));
+  const [failed, created] = await phones.ada.store.createFolder("Trip");
+  if (failed) throw new Error(failed.message);
+  const { id, shareKey } = created.folder;
+  await joinAsMember(phones.ada.store, id, phones.dora.store, shareKey);
+  await pause(QUIET_MS);
+  return { phones, folderId: id, shareKey, standing: "stranger", hasHeard: new Set(PEOPLE) };
+}
+
+export async function closeAlbumWorld(world: AlbumWorld): Promise<void> {
+  const on = PEOPLE.map((person) => world.phones[person]).filter(({ isOn }) => isOn);
+  await Promise.all(on.map(({ store }) => store.close()));
+}
+
+function identityOf(world: AlbumWorld, person: Person): string {
+  return world.phones[person].deps.node.ownKeys.get("") ?? "";
+}
+
+function personOf(world: AlbumWorld, identity: string): string {
+  const lower = identity.toLowerCase();
+  return PEOPLE.find((person) => identityOf(world, person) === lower) ?? "?";
+}
+
+/** The album's drives that `server` holds, without identity drives and what Ben made himself. */
+function albumDrives(world: AlbumWorld, server: Person): string[] {
+  const identities = new Set(PEOPLE.map((person) => identityOf(world, person)));
+  const bens = new Set(world.phones.ben.deps.node.ownKeys.values());
+  const held = [...world.phones[server].deps.node.replicas.keys()];
+  return held.filter((key) => !identities.has(key) && !bens.has(key));
+}
+
+interface AskOptions {
+  server: Person;
+  peer: Person;
+  drive: string;
+}
+
+function isServed(world: AlbumWorld, options: AskOptions): boolean {
+  const { server, peer, drive } = options;
+  const { node, drives } = world.phones[server].deps;
+  const ask = { identity: identityOf(world, peer), discoveryKey: drives.discoveryKeyOf(drive) };
+  return node.mayServe?.(ask) ?? true;
+}
+
+/** Phones that give Ben a drive of the album although they know he is not in it. */
+function givesTooMuch(world: AlbumWorld, knowing: ReadonlySet<Person>): string[] {
+  if (world.standing === "in") return [];
+  const servers: Person[] = ["ada", "dora"];
+  return servers
+    .filter((server) => world.phones[server].isOn && knowing.has(server))
+    .filter((server) => {
+      return albumDrives(world, server).some((drive) => {
+        return isServed(world, { server, peer: "ben", drive });
+      });
+    })
+    .map((server) => `${server} gives ben the album, and ben is ${world.standing}`);
+}
+
+/** Phones that refuse the album to somebody who is in it, once everybody concerned was on with Ada. */
+function givesTooLittle(world: AlbumWorld): string[] {
+  const { phones, standing, hasHeard, shareKey } = world;
+  const members = PEOPLE.filter((person) => person !== "ben" || standing === "in");
+  const ready = members.filter((person) => phones[person].isOn && hasHeard.has(person));
+  return ready.flatMap((server) => {
+    if (!phones[server].deps.node.replicas.has(shareKey)) return [];
+    return ready
+      .filter((peer) => peer !== server && !isServed(world, { server, peer, drive: shareKey }))
+      .map((peer) => `${server} refuses ${peer}, who is in the album`);
+  });
+}
+
+async function hasRequest(world: AlbumWorld): Promise<string | undefined> {
+  const { requests } = await world.phones.ada.store.requests();
+  return requests.find((one) => one.requesterIdentity === identityOf(world, "ben"))?.requesterKey;
+}
+
+async function bensAlbum(world: AlbumWorld): Promise<string | undefined> {
+  const { folders } = await world.phones.ben.store.folders();
+  return folders.find(({ notice }) => notice?.kind !== "removed")?.id;
+}
+
+/** Ben's drive as the Admin lists it. */
+async function bensMemberKey(world: AlbumWorld): Promise<string | undefined> {
+  const keys = new Set(world.phones.ben.deps.node.ownKeys.values());
+  const { members } = await world.phones.ada.store.status();
+  return members.find(({ key }) => keys.has(key))?.key;
+}
+
+async function switchPower(world: AlbumWorld, person: Person): Promise<void> {
+  const phone = world.phones[person];
+  const { hub, node } = phone.deps;
+  if (phone.isOn) {
+    await phone.store.close();
+    setFakeNodeConnected({ hub, node, connected: false });
+    phone.isOn = false;
+    return;
+  }
+  setFakeNodeConnected({ hub, node, connected: true });
+  const deps = restarted(phone.deps);
+  world.phones[person] = { deps, store: createPhotoStore(deps), isOn: true };
+  await world.phones[person].store.ready();
+}
+
+async function askAgain(world: AlbumWorld): Promise<void> {
+  const { ada, ben } = world.phones;
+  const linkEnd = Date.now() + DAY_MS;
+  await ada.store.saveInviteLink(world.folderId, linkEnd);
+  const { folders } = await ada.store.folders();
+  const code = folders.find(({ id }) => id === world.folderId)?.invite?.code ?? "";
+  await ben.store.ask({ code, owner: identityOf(world, "ada"), linkEnd });
+  if (world.standing === "stranger") world.standing = "asked";
+}
+
+function changeStanding(world: AlbumWorld, options: { to: Standing; by: Person }): void {
+  world.standing = options.to;
+  world.hasHeard = new Set([options.by]);
+}
+
+/** Does `step`; false when nobody could do that now. */
+async function act(world: AlbumWorld, step: Step): Promise<boolean> {
+  const { ada, ben } = world.phones;
+  switch (step) {
+    case "benAsks": {
+      if (!ada.isOn || !ben.isOn || world.standing === "in") return false;
+      if ((await hasRequest(world)) !== undefined) return false;
+      await askAgain(world);
+      return true;
+    }
+    case "adaAccepts": {
+      const key = ada.isOn && world.standing !== "in" ? await hasRequest(world) : undefined;
+      if (key === undefined) return false;
+      const [failed] = await ada.store.respond(world.folderId, key, true, "member");
+      if (failed) return false;
+      changeStanding(world, { to: "in", by: "ada" });
+      return true;
+    }
+    case "adaRemovesBen": {
+      const key = ada.isOn && world.standing === "in" ? await bensMemberKey(world) : undefined;
+      if (key === undefined) return false;
+      const [failed] = await ada.store.removeMember(world.folderId, key);
+      if (failed) return false;
+      changeStanding(world, { to: "removed", by: "ada" });
+      return true;
+    }
+    case "benLeaves": {
+      const id = ben.isOn && world.standing === "in" ? await bensAlbum(world) : undefined;
+      if (id === undefined) return false;
+      const [failed] = await ben.store.leaveAlbum(id);
+      if (failed) return false;
+      changeStanding(world, { to: "left", by: "ben" });
+      return true;
+    }
+    case "adaPower":
+      await switchPower(world, "ada");
+      return true;
+    case "benPower":
+      await switchPower(world, "ben");
+      return true;
+    case "doraPower":
+      await switchPower(world, "dora");
+      return true;
+    default:
+      return step satisfies never;
+  }
+}
+
+function noteWhoHears(world: AlbumWorld): void {
+  const { phones, hasHeard } = world;
+  if (!phones.ada.isOn) return;
+  const hasNews = hasHeard.has("ada") || (hasHeard.has("ben") && phones.ben.isOn);
+  if (!hasNews) return;
+  for (const person of PEOPLE) if (phones[person].isOn) hasHeard.add(person);
+}
+
+export type StepResult = { isPossible: false } | { isPossible: true; wrong: string[] };
+
+/**
+ * Does `step` and reports what is wrong. A phone that already knew is held to
+ * the rule at every moment, also while it starts; the others once all is quiet.
+ */
+export async function doStep(world: AlbumWorld, step: Step): Promise<StepResult> {
+  const before = world.standing;
+  const knewBefore = new Set(world.hasHeard);
+  let early: string[] = [];
+  const watch = setInterval(() => {
+    if (early.length === 0 && world.standing === before) early = givesTooMuch(world, knewBefore);
+  }, 5);
+  try {
+    if (!(await act(world, step))) return { isPossible: false };
+    noteWhoHears(world);
+    await pause(QUIET_MS);
+    const end = Date.now() + PATIENCE_MS;
+    let wrong = [...givesTooMuch(world, world.hasHeard), ...givesTooLittle(world)];
+    while (wrong.length > 0 && Date.now() < end) {
+      await pause(100);
+      wrong = [...givesTooMuch(world, world.hasHeard), ...givesTooLittle(world)];
+    }
+    const passing = early.map((text) => `${text} (for a moment)`);
+    return { isPossible: true, wrong: wrong.length > 0 ? wrong : passing };
+  } finally {
+    clearInterval(watch);
+  }
+}
+
+interface SavedAlbum {
+  role?: string;
+  notice?: { kind?: string };
+  notes?: Record<string, { state: string }>;
+  holders?: Record<string, string>;
+  removals?: Record<string, unknown>;
+  answers?: Record<string, string>;
+  moving?: Record<string, unknown>;
+  movingUnknown?: Record<string, unknown>;
+  outOwed?: string[];
+}
+
+function sorted(parts: string[]): string {
+  return parts.toSorted().join();
+}
+
+function describeAlbum(world: AlbumWorld, album: SavedAlbum): unknown {
+  function name(identity: string): string {
+    return personOf(world, identity);
+  }
+  return [
+    album.role,
+    album.notice?.kind,
+    sorted(Object.entries(album.notes ?? {}).map(([who, { state }]) => `${name(who)}:${state}`)),
+    sorted(Object.values(album.holders ?? {}).map(name)),
+    sorted(Object.keys(album.removals ?? {}).map(name)),
+    sorted(Object.entries(album.answers ?? {}).map(([who, answer]) => `${name(who)}:${answer}`)),
+    sorted(Object.keys(album.moving ?? {}).map(name)),
+    Object.keys(album.movingUnknown ?? {}).length,
+    sorted((album.outOwed ?? []).map(name)),
+  ];
+}
+
+/** The world as one text, equal for two orders of steps that end in the same place. */
+export function placeOf(world: AlbumWorld): string {
+  const phones = PEOPLE.map((person) => {
+    const { deps, isOn } = world.phones[person];
+    const text = String(deps.fs.readFileSync(join(deps.storageDir, "justus.json"), "utf8"));
+    const saved: { folders?: SavedAlbum[]; gone?: unknown[]; asks?: { status?: string }[] } =
+      JSON.parse(text);
+    const albums = (saved.folders ?? []).map((album) => describeAlbum(world, album));
+    const asks = sorted((saved.asks ?? []).map(({ status }) => status ?? ""));
+    return [isOn, albums, saved.gone?.length ?? 0, asks];
+  });
+  return JSON.stringify([world.standing, sorted([...world.hasHeard]), phones]);
+}
