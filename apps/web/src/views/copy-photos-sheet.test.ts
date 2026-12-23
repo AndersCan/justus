@@ -3,11 +3,17 @@ import { afterEach, expect, test, vi } from "vite-plus/test";
 import { render } from "lit-html";
 import type { Photo } from "@justus/core";
 
-const hoisted = vi.hoisted(() => ({ copyTo: vi.fn(), folders: vi.fn(), toast: vi.fn() }));
+const hoisted = vi.hoisted(() => ({
+  copyTo: vi.fn(),
+  cancelAddVideo: vi.fn(),
+  folders: vi.fn(),
+  toast: vi.fn(),
+}));
 vi.mock("../gateway", () => ({ gateway: hoisted }));
 vi.mock("./toast", () => ({ toast: hoisted.toast }));
 
 import { folders } from "../machines/folders-machine";
+import { REQUEST_CANCELLED_CODE } from "../machines/requests-machine";
 import { copyPhotos } from "../machines/copy-photos/copy-photos";
 import { copyPhotosSheet, ownPhotosToCopy, sayWhatWasCopied } from "./copy-photos-sheet";
 
@@ -97,6 +103,25 @@ test("Stop closes the sheet at once, and the photo on its way is told when it la
     expect(hoisted.toast.mock.calls.at(-1)).toEqual(["Copied 1 photo to Family."]),
   );
   expect(hoisted.copyTo).toHaveBeenCalledTimes(1);
+});
+
+test("Stop ends the video on its way on the phone, and says only what was copied before", async () => {
+  const stopped = Object.assign(new Error("cancelled"), { code: REQUEST_CANCELLED_CODE });
+  let answer = (_: unknown) => {};
+  hoisted.copyTo
+    .mockResolvedValueOnce([null, { copied: true }])
+    .mockReturnValueOnce(new Promise((resolve) => (answer = resolve)));
+  copyPhotos.start({ fromFolderId: "hytta", ids: ["lake", "fire", "boat"], videoIds: ["fire"] });
+  copyPhotos.to({ folderId: "family", name: "Family" });
+  await vi.waitFor(() => expect(hoisted.copyTo).toHaveBeenCalledTimes(2));
+  copyPhotos.cancel();
+  expect(hoisted.cancelAddVideo.mock.calls).toEqual([["fire"]]);
+
+  answer([stopped, null]);
+  await vi.waitFor(() =>
+    expect(hoisted.toast.mock.calls).toEqual([["Copied 1 photo to Family."]]),
+  );
+  expect(hoisted.copyTo).toHaveBeenCalledTimes(2);
 });
 
 const none = { copied: 0, copiedVideos: 0, alreadyThere: 0, videosThere: 0, failures: [] };

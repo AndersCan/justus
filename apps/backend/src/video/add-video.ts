@@ -195,10 +195,10 @@ function untilCancelled(deps: AddVideoDeps): VideoFile {
 }
 
 /** Runs the work in the album's turn. A cancel while waiting answers at once; the turn then does nothing. */
-async function takeTurn(
-  deps: AddVideoDeps,
-  work: () => Promise<AddVideoResult>,
-): Promise<AddVideoResult> {
+export async function takeTurn<Result>(
+  deps: Pick<AddVideoDeps, "cancelSwitch" | "inTurn">,
+  work: () => Promise<Result | VideoRefusal>,
+): Promise<Result | VideoRefusal> {
   const { cancelSwitch } = deps;
   let hasStarted = false;
   const turn = deps.inTurn(async () => {
@@ -315,8 +315,10 @@ async function writeFile(
   }
 }
 
-/** Why the add must stop here: it was cancelled, or the album is no longer this phone's to write. */
-function findStop(deps: AddVideoDeps): VideoRefusal | undefined {
+/** Why an add, or a copy from another album, must stop here: it was cancelled, or the album is no longer this phone's to write. */
+export function findStop(
+  deps: Pick<AddVideoDeps, "cancelSwitch" | "target">,
+): VideoRefusal | undefined {
   return deps.cancelSwitch.isCancelled() ? refuse("cancelled") : deps.target.findRefusal();
 }
 

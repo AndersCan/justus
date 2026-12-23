@@ -107,4 +107,17 @@ describe("oneAtATime", () => {
     await Promise.all([run("k", work("a")), run("k", work("b")), run("k", work("c"))]);
     expect(log).toEqual(["a start", "a end", "b start", "b end", "c start", "c end"]);
   });
+
+  it("says whether work stands in line behind the work that runs", async () => {
+    const run = oneAtATime();
+    const seen: boolean[] = [];
+    const look = () => Promise.resolve(void seen.push(run.isWaitedFor("k")));
+    const failing = run("k", async () => {
+      await look();
+      throw new Error("failed");
+    }).catch(() => undefined);
+    await Promise.all([failing, run("k", look)]);
+    expect(seen).toEqual([true, false]);
+    expect(run.isWaitedFor("k")).toBe(false);
+  });
 });

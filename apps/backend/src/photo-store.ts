@@ -191,7 +191,7 @@ import {
   xwingKeyOf,
 } from "./membership/records";
 import { followAdmin, parseChains, parseSavedHandover } from "./albums/handover";
-import { copyOwnPhoto, type OwnPhotoCopy } from "./photos/copy-own-photo.ts";
+import { copyOwnPhoto, type CopyStop, type OwnPhotoCopy } from "./photos/copy-own-photo.ts";
 import { dropDeleted } from "./photos/drop";
 import { freeBytesIn, SPARE_BYTES } from "./albums/move-space";
 import { lockedDrive } from "./albums/locked-drive";
@@ -200,9 +200,15 @@ import type { VideoRequest } from "./video/add-video-files";
 import { createUnfinishedAdds } from "./video/unfinished-adds";
 import { addVideoFiles, deleteVideoFiles } from "./video/add-video-files";
 import { createVideoJobs, type VideoJobs } from "./video/video-jobs";
-import { findEarlyRefusal, type VideoClaim, type VideoTarget } from "./video/add-video";
+import {
+  findEarlyRefusal,
+  findStop,
+  takeTurn,
+  type VideoClaim,
+  type VideoTarget,
+} from "./video/add-video";
 import type { CancelSwitch } from "./video/cancel-switch";
-import { refuse, toCoreError } from "./video/video-refusal";
+import { refuse, toCoreError, type VideoRefusal } from "./video/video-refusal";
 import { writeJsonFile } from "./json-file";
 import {
   type CheckedPhoto,
@@ -693,7 +699,7 @@ export interface PhotoStore {
   /** Stops the add with this `jobId`, or removes its video when that landed just before. False when there was neither. */
   cancelAddVideo(jobId: string): Promise<boolean>;
   remove(id: string, folderId?: string): Promise<EitherResult<{ id: string }>>;
-  /** Copies one of this phone's own photos to another album. `copied` is false when that album has it already. */
+  /** Copies one of this phone's own photos to another album. `copied` is false when that album has it already. `cancelAddVideo` with the photo's id stops it. */
   copyTo(id: string, albums: CopyToAlbums): Promise<EitherResult<{ copied: boolean }>>;
   /** `nameHint` is the album name from the invite, used until the Admin's
    * `/folder.json` replicates in. */
@@ -4695,6 +4701,12 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     return rt.record.role === "reader" || rt.record.notice?.kind === "removed";
   }
 
+  /** False while the album is left or deleted. */
+  function isOnThisPhone(lifecycle: LifecycleActor | undefined): boolean {
+    const name = lifecycle?.state.name ?? "shownInYourAlbums";
+    return name === "shownInYourAlbums" || name === "archived";
+  }
+
   /** The drive this phone writes to now, and why it may not (any more). */
   function videoTargetOf(rt: FolderRuntime): VideoTarget {
     const drive = rt.selfDrive;
@@ -4704,8 +4716,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       }
       if (rt.record.handover?.written) return refuse("handed-over");
       // The album waits for the drive to leave or be deleted, so the video gives way.
-      const albumState = lifecycles.get(rt.record.id)?.state.name ?? "shownInYourAlbums";
-      if (albumState !== "shownInYourAlbums" && albumState !== "archived") {
+      if (!isOnThisPhone(lifecycles.get(rt.record.id))) {
         return refuse("no-right");
       }
       if (isBeingMoved(rt.record)) return refuse("album-moved");
@@ -4713,6 +4724,20 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       return isCurrent ? undefined : refuse("album-moved");
     };
     return { drive, findRefusal };
+  }
+
+  /** `id`: of the copy, or of the photo when the other album has it already. */
+  interface CopiedPhoto {
+    id: string;
+    copied: boolean;
+  }
+
+  interface RunningCopy {
+    from: FolderRuntime;
+    drive: Drive;
+    target: VideoTarget;
+    toFolderId: string;
+    cancelSwitch: CancelSwitch;
   }
 
   interface VideoAddRequest {
@@ -4827,57 +4852,98 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     });
   }
 
+  /** Why a running copy must stop, or undefined. `drive` is the one it reads. */
+  function findCopyStop(copy: RunningCopy): CopyStop | undefined {
+    const { from, drive, target, toFolderId, cancelSwitch } = copy;
+    const stop = findStop({ cancelSwitch, target });
+    if (stop) return stop;
+    const fromFolderId = from.record.id;
+    const isGoing =
+      runtimes.get(fromFolderId) !== from || !isOnThisPhone(lifecycles.get(fromFolderId));
+    if (isGoing) return { kind: "not-found" };
+    // The first album got new drives: the photo is copied from there.
+    const isWaitedFor =
+      oneChangePerAlbum.isWaitedFor(toFolderId) || onePhotoChange.isWaitedFor(toFolderId);
+    return isWaitedFor || from.selfDrive !== drive ? { kind: "give-way" } : undefined;
+  }
+
+  /** What the page hears when a copy was stopped, in the words other refusals have. */
+  function stoppedCopy(refusal: VideoRefusal, toFolderId: string): EitherResult<never> {
+    if (refusal.code === "cancelled") return [toCoreError(refusal), null];
+    return findAddRefusal(runtimeFor(toFolderId)) ?? moveOwedRefusal(toFolderId);
+  }
+
+  /** Runs inside the locks of the album the copy goes to. Undefined: it gave way to other work and is to start again. */
+  async function copyInTurn(
+    id: string,
+    options: CopyToAlbums & { cancelSwitch: CancelSwitch },
+  ): Promise<EitherResult<CopiedPhoto> | undefined> {
+    const { fromFolderId, toFolderId, cancelSwitch } = options;
+    // Read again: either album may have moved, or been left, while this copy waited.
+    const to = runtimeFor(toFolderId);
+    const refused = findAddRefusal(to);
+    if (refused || !to) return refused ?? lockedRefusal();
+    if (isBeingMoved(to.record)) return moveOwedRefusal(toFolderId);
+    const from = runtimeFor(fromFolderId);
+    if (!from || from.locked || from === to)
+      return err(PhotoError.NOT_FOUND, `No photo ${id} to copy`);
+    const target = videoTargetOf(to);
+    const running = { from, drive: from.selfDrive, target, toFolderId, cancelSwitch };
+    const copy = await copyOwnPhoto({
+      // Only this phone's own drive: another person's photo was shared with that album alone.
+      from: running.drive,
+      to: target.drive,
+      id,
+      newId: () => newId(deps.crypto),
+      nextAddedAt,
+      hasRoom(bytes) {
+        const free = freeBytesIn(fs, deps.storageDir);
+        return free === undefined || free >= bytes + SPARE_BYTES;
+      },
+      unfinished: unfinishedVideos,
+      cancelSwitch,
+      findStop: () => findCopyStop(running),
+      log,
+    });
+    log("photo.copied", { folder: short(toFolderId), photo: short(id), outcome: copy.kind });
+    switch (copy.kind) {
+      case "copied":
+        indexCopy(to, copy);
+        deps.onChanged({ cause: "add", folderId: toFolderId, memberKey: selfKeyOf(to) });
+        return ok({ id: copy.id, copied: true });
+      case "already-there":
+        return ok({ id, copied: false });
+      case "give-way":
+        return undefined;
+      case "refused":
+        return stoppedCopy(copy, toFolderId);
+      case "not-found":
+        return err(PhotoError.NOT_FOUND, `No photo ${id} of this phone's`);
+      case "no-small-copy":
+        return err(PhotoError.UNSUPPORTED_FORMAT, "The photo has no small copy");
+      case "no-room":
+        return err(PhotoError.VIDEO_NO_SPACE, "disk full: no room for the copy");
+      case "failed":
+        return err(ErrorCode.PLUGIN_ERROR, `Could not copy the photo: ${copy.reason}`);
+    }
+  }
+
   async function copyOwnPhotoTo(
     id: string,
-    albums: CopyToAlbums,
-  ): Promise<EitherResult<{ copied: boolean }>> {
-    const { fromFolderId, toFolderId } = albums;
-    const refusedEarly = findAddRefusal(runtimeFor(toFolderId));
-    if (refusedEarly) return refusedEarly;
-    await finishMove(toFolderId);
-    return oneChangePerAlbum(toFolderId, () =>
-      onePhotoChange(toFolderId, async (): Promise<EitherResult<{ copied: boolean }>> => {
-        // Read again: either album may have moved, or been left, while this copy waited.
-        const to = runtimeFor(toFolderId);
-        const refused = findAddRefusal(to);
-        if (refused || !to) return refused ?? lockedRefusal();
-        if (isBeingMoved(to.record)) return moveOwedRefusal(toFolderId);
-        const from = runtimeFor(fromFolderId);
-        if (!from || from.locked || from === to)
-          return err(PhotoError.NOT_FOUND, `No photo ${id} to copy`);
-        const copy = await copyOwnPhoto({
-          // Only this phone's own drive: another person's photo was shared with that album alone.
-          from: from.selfDrive,
-          to: to.selfDrive,
-          id,
-          newId: () => newId(deps.crypto),
-          nextAddedAt,
-          hasRoom(bytes) {
-            const free = freeBytesIn(fs, deps.storageDir);
-            return free === undefined || free >= bytes + SPARE_BYTES;
-          },
-          unfinished: unfinishedVideos,
-          log,
-        });
-        log("photo.copied", { folder: short(toFolderId), photo: short(id), outcome: copy.kind });
-        switch (copy.kind) {
-          case "copied":
-            indexCopy(to, copy);
-            deps.onChanged({ cause: "add", folderId: toFolderId, memberKey: selfKeyOf(to) });
-            return ok({ copied: true });
-          case "already-there":
-            return ok({ copied: false });
-          case "not-found":
-            return err(PhotoError.NOT_FOUND, `No photo ${id} of this phone's`);
-          case "no-small-copy":
-            return err(PhotoError.UNSUPPORTED_FORMAT, "The photo has no small copy");
-          case "no-room":
-            return err(PhotoError.VIDEO_NO_SPACE, "disk full: no room for the copy");
-          case "failed":
-            return err(ErrorCode.PLUGIN_ERROR, `Could not copy the photo: ${copy.reason}`);
-        }
-      }),
-    );
+    options: CopyToAlbums & { cancelSwitch: CancelSwitch },
+  ): Promise<EitherResult<CopiedPhoto>> {
+    const { toFolderId, cancelSwitch } = options;
+    const inTurn = <T>(run: () => Promise<T>) =>
+      oneChangePerAlbum(toFolderId, () => onePhotoChange(toFolderId, run));
+    while (!closed) {
+      const refusedEarly = findAddRefusal(runtimeFor(toFolderId));
+      if (refusedEarly) return refusedEarly;
+      await finishMove(toFolderId);
+      const ended = await takeTurn({ cancelSwitch, inTurn }, () => copyInTurn(id, options));
+      if (ended && "kind" in ended) return stoppedCopy(ended, toFolderId);
+      if (ended) return ended;
+    }
+    return err(ErrorCode.PLUGIN_ERROR, "Could not copy the photo: the app is closing");
   }
 
   async function addFromPath(
@@ -8019,6 +8085,8 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
   const oneChangePerAlbum = oneAtATime();
   /** Adding or deleting a photo, and an album's change of drives: one at a time per album, so no photo lands on a drive it has left. Short work only; a move's switch may wait on a peer's copy. Taken after `oneChangePerAlbum`. */
   const onePhotoChange = oneAtATime();
+  /** A copy gives way to whatever waits for its album, so two copies at once would give way to each other for ever. */
+  const oneCopyAtATime = oneAtATime();
   /** The copy an album lists now, by the key of the earlier Admin's drive a move copied it from. */
   const copiedDrives = new Map<string, string>();
   /** The drives moves are filling, so a failed or killed one gives its space back. */
@@ -9438,7 +9506,11 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
 
     async copyTo(id, albums) {
       await readyPromise;
-      return copyOwnPhotoTo(id, albums);
+      const job = { jobId: id, isCopy: true };
+      const [error, done] = await oneCopyAtATime("copy", () =>
+        videoJobs.run(job, (cancelSwitch) => copyOwnPhotoTo(id, { ...albums, cancelSwitch })),
+      );
+      return error ? [error, null] : ok({ copied: done.copied });
     },
 
     async remove(id, folderId) {

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vite-plus/test";
 import type { Drive, DriveEntry } from "../ports/drive-store.ts";
+import { createCancelSwitch } from "../video/cancel-switch.ts";
 import { copyOwnPhoto, type CopyOwnPhotoOptions } from "./copy-own-photo.ts";
 import { addFakeNode, createFakeDriveStore, createFakeHub } from "../../test/fakes/fake-world.ts";
 
@@ -28,6 +29,8 @@ async function albums(metadata: DriveEntry["metadata"] = METADATA) {
       begin: ({ id }) => notes.add(id),
       end: ({ id }) => notes.delete(id),
     },
+    cancelSwitch: createCancelSwitch(),
+    findStop: () => undefined,
     log: () => {},
   };
   return { from, to, options, notes };
@@ -78,14 +81,47 @@ describe("copyOwnPhoto", () => {
     const { to, options, notes } = await albums();
     const full: Drive = Object.create(to);
     full.writeStream = (path, file) => {
-      if (path.startsWith("/photos/")) throw new Error("no space left");
+      if (path.startsWith("/photos/")) throw new Error("write failed");
       return to.writeStream(path, file);
     };
     expect(await copyOwnPhoto({ ...options, to: full })).toEqual({
       kind: "failed",
-      reason: "photo: no space left",
+      reason: "photo: write failed",
     });
     expect(await pathsOn(to)).toEqual([]);
     expect([...notes]).toEqual([]);
+  });
+
+  it("says the phone is full when it cannot even note the copy, or fills up in it", async () => {
+    const { to, options } = await albums();
+    const full = Object.assign(new Error("ENOSPC: no space left on device"), { code: "ENOSPC" });
+    const refuseAll = () => {
+      throw full;
+    };
+    const unfinished = { ...options.unfinished, begin: refuseAll };
+    expect(await copyOwnPhoto({ ...options, unfinished })).toEqual({ kind: "no-room" });
+    const drive: Drive = Object.create(to);
+    drive.writeStream = refuseAll;
+    expect(await copyOwnPhoto({ ...options, to: drive })).toEqual({ kind: "no-room" });
+    expect(await pathsOn(to)).toEqual([]);
+  });
+
+  it("asks before each file and each piece whether to stop, and leaves nothing then", async () => {
+    const { to, options, notes } = await albums();
+    for (const asksBeforeStop of [0, 1, 2, 3, 4, 5]) {
+      let asked = 0;
+      const findStop = () => (asked++ < asksBeforeStop ? undefined : { kind: "give-way" as const });
+      expect(await copyOwnPhoto({ ...options, findStop })).toEqual({ kind: "give-way" });
+      expect(await pathsOn(to)).toEqual([]);
+      expect([...notes]).toEqual([]);
+    }
+  });
+
+  it("a Stop in the last moment takes the copy back", async () => {
+    const { to, options } = await albums();
+    const cancelSwitch = createCancelSwitch();
+    cancelSwitch.cancel();
+    expect(await copyOwnPhoto({ ...options, cancelSwitch })).toMatchObject({ code: "cancelled" });
+    expect(await pathsOn(to)).toEqual([]);
   });
 });

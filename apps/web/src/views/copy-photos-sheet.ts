@@ -154,7 +154,7 @@ export function copyPhotosSheet() {
       const videos = videoIds.length;
       return chooseAlbum({ count: { photos: count - videos, videos }, fromFolderId });
     }
-    // Stopped: the photo on its way may take minutes, so the sheet goes now and the toast follows.
+    // Stopped: what was written is still being erased, so the sheet goes now and the toast follows.
     if (snapshot.path[0] !== "copyingPhotos" || isStopping) return undefined;
     const current = Math.min(copied + alreadyThere + failures.length + 1, count);
     const { name } = snapshot.payload as { name: string };

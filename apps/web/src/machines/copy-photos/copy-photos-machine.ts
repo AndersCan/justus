@@ -17,8 +17,12 @@ export type PhotosToCopy = {
 export type CopyTarget = { folderId: string; name: string };
 
 export type CopyPhotosPort = {
-  /** Copies one photo; `copied` is false when the other album has it already. Rejects when it cannot. */
-  copyPhoto(options: { id: string; from: string; to: string }): Promise<{ copied: boolean }>;
+  /** Copies one photo; `copied` is false when the other album has it already. "stopped": the person stopped it, and nothing of it is there. Rejects when it cannot. */
+  copyPhoto(options: {
+    id: string;
+    from: string;
+    to: string;
+  }): Promise<{ copied: boolean } | "stopped">;
 };
 
 const examplePort: CopyPhotosPort = { copyPhoto: () => Promise.resolve({ copied: true }) };
@@ -47,7 +51,7 @@ const copyingPhotos = state("copyingPhotos")<CopyTarget>();
 export const startCopy = event("START_COPY")<PhotosToCopy>();
 /** The person taps an album. */
 export const copyTo = event("COPY_TO")<CopyTarget>();
-/** The person closes the sheet; while photos are copied, this stops after the current one. */
+/** The person closes the sheet; while photos are copied, this stops the copying. */
 export const cancel = event("CANCEL")();
 /** One photo is in the other album, now or from before. */
 const photoCopied = event("PHOTO_COPIED")<{ copied: boolean; isVideo: boolean }>();
@@ -59,7 +63,7 @@ const allTried = event("ALL_TRIED")();
 /** The copying ended or was stopped, so the app can say what happened. */
 export const photosCopied = event("PHOTOS_COPIED")<CopyTally & { name: string }>();
 
-/** A new copy was asked for while the last photo of a stopped one is still on its way, so the app says to wait. */
+/** A new copy was asked for while a stopped one is still ending, so the app says to wait. */
 export const lastCopyStillRuns = event("LAST_COPY_STILL_RUNS")<{ name: string }>();
 
 const nothing: CopyPhotosContext = {
@@ -122,12 +126,16 @@ export const copyPhotosMachine = machine("copyPhotos", {
                 const ended = await port
                   .copyPhoto({ id, from: fromFolderId, to: current.payload.folderId })
                   .then(
-                    ({ copied }) => photoCopied.create({ copied, isVideo }),
+                    (result) =>
+                      result === "stopped"
+                        ? undefined
+                        : photoCopied.create({ copied: result.copied, isVideo }),
                     (error: unknown) => {
                       const message = error instanceof Error ? error.message : String(error);
                       return photoFailed.create({ message });
                     },
                   );
+                if (!ended) break;
                 if (!signal.aborted) emit(ended);
               }
               if (!signal.aborted) emit(allTried.create());
@@ -168,7 +176,7 @@ export const copyPhotosMachine = machine("copyPhotos", {
               ],
             }),
           })
-          /** The photo on its way still lands, so it is counted; the rest stay out. */
+          /** The photo on its way is stopped, or counted when it had just landed; the rest stay out. */
           .on(cancel, {
             handler: (_e, { context }) => {
               context.set({ ...context.get(), isStopping: true });
