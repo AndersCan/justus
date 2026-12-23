@@ -386,7 +386,7 @@ export const friendsMachine = machine("friends", {
               const failedIn: string[] = [];
               for (const album of current.payload.albums) {
                 let allGone = true;
-                // One at a time: the backend changes one album at a time and each removal moves the album.
+                // One at a time: the backend changes one album at a time.
                 for (const key of album.keys) {
                   await runInvoke(
                     signal,

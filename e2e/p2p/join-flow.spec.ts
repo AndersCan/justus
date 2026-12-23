@@ -603,7 +603,7 @@ test("A makes B a Viewer: B loses Add photos, B's photo stays on both phones; A 
   await expectOwnCopyOnly(b);
 });
 
-test("Back trip: A removes B while C waits on the same link; C is told the link was replaced; B's old link no longer works, B asks with A's new link, A accepts: B has the album once", async ({
+test("Back trip: A removes B while C waits on the same link; the link and C's ask stay; A does not see an ask from B through that link; B asks with a link made later, A accepts: B has the album once", async ({
   instancePages,
 }) => {
   test.setTimeout(240_000);
@@ -649,60 +649,35 @@ test("Back trip: A removes B while C waits on the same link; C is told the link 
     a.getByRole("status").filter({ hasText: `is no longer in ${album}.` }),
     "remove · Ada: the toast is said once",
   ).toHaveCount(1);
-  await expect(a.getByText(copyText("album.wants_to_join", { folderName: album }))).toHaveCount(0, {
-    timeout: 30_000,
-  });
-  const replacedSheet = c.getByRole("dialog", { name: /turned off this link\.$/ });
-  await expect(replacedSheet).toBeVisible({ timeout: 60_000 });
-  await expect(
-    replacedSheet.getByText(copyText("join_request.your_request_wasn_t_answered")),
-  ).toBeVisible();
-  await expect(
-    replacedSheet.getByRole("button", { name: copyText("invite.cancel_request") }),
-  ).toHaveCount(0);
-  await replacedSheet
-    .getByRole("button", { name: copyText("add_friend_sheet.close"), exact: true })
-    .click();
-  await c.goto("/join");
-  await expect(c.getByRole("button", { name: new RegExp(`${album}$`) })).toHaveCount(0);
-  await c.reload();
-  await expect(c.getByRole("button", { name: new RegExp(`${album}$`) })).toHaveCount(0);
-  const replaced = a.getByText("was removed, so your old invite link stopped working");
-  await expect(replaced).toBeVisible({ timeout: 60_000 });
-  await expect(
-    a
-      .getByRole("status")
-      .filter({ hasText: "was removed, so your old invite link stopped working" }),
-    "remove · Ada: the old-link line is not announced",
-  ).toHaveCount(0);
-  await expect(a.getByText("Works until")).toHaveCount(0);
   await expect(b.getByText(copyText("gallery.you_re_no_longer_in", { name: album }))).toBeVisible({
     timeout: 60_000,
   });
 
-  await b.goto("/join");
-  await b.getByLabel(copyText("albums.invite_link")).fill(link);
-  await b.getByRole("button", { name: copyText("albums.ask_to_join"), exact: true }).click();
-  await expect(b.getByRole("alert")).toHaveText(
-    /^.+ turned off this link\. Ask .+ for the new link\.$/,
-    { timeout: 20_000 },
-  );
+  // The link and C's ask through it are as they were: A lets C in after the Remove.
+  await expect(a.getByText("Works until")).toBeVisible();
+  await a
+    .getByRole("button", { name: copyText("album.accept_as_collaborator"), exact: true })
+    .click();
+  await expect(
+    c.getByRole("button", {
+      name: copyText("gallery.add_photos_or_videos_to", { name: album }),
+    }),
+  ).toBeVisible({ timeout: 60_000 });
+  const asking = a.getByText(copyText("album.wants_to_join", { folderName: album }));
+  await expect(asking).toHaveCount(0);
+
+  // The link from before the Remove: B's phone waits, and A is told nothing.
+  await askToJoin(b, { link, _album: album });
+  await a.waitForTimeout(8_000);
+  await expect(asking).toHaveCount(0);
 
   await a.evaluate(() => navigator.clipboard.writeText(""));
-  await a
-    .getByRole("button", {
-      name: new RegExp(
-        `^(${[copyText("invite.copy_invite_link"), copyText("invite.copy_link"), copyText("invite.make_a_new_link")].join("|")})$`,
-      ),
-    })
-    .click();
+  await a.getByRole("button", { name: copyText("invite.make_a_new_link"), exact: true }).click();
   await expect
     .poll(() => a.evaluate(() => navigator.clipboard.readText()))
     .toMatch(/^https:\/\/anderscan\.github\.io\/justus\/join\/#i=/);
   const newLink = await a.evaluate(() => navigator.clipboard.readText());
   expect(newLink).not.toBe(link);
-  await expect(replaced).toHaveCount(0);
-  await expect(a.getByText("Works until")).toBeVisible();
 
   await askToJoin(b, { link: newLink, _album: album });
   await expect(a.getByText(copyText("album.wants_to_join", { folderName: album }))).toBeVisible({
