@@ -1197,6 +1197,22 @@ describe("the other phones follow the move by themselves", () => {
     await s.close();
   }, 40_000);
 
+  it("a new photo does not make up for one that was not copied: the Admin keeps the old drive and its bytes", async () => {
+    const s = await invited();
+    limitCopies(s.nils, () => false);
+    await s.nils.store.addBytes("mine.jpg", new Uint8Array([5, 5, 5]), s.ids.nils);
+    await until(async () => (await names(s.admin)).includes("mine.jpg"));
+    await s.admin.store.removeMember(s.folderId, s.keys.ben);
+    const next = s.record().shareKey;
+    await until(async () => (await albumOf(s.nils, s.ids.nils))?.shareKey === next, 15_000);
+    await s.nils.store.addBytes("new.jpg", new Uint8Array([6, 6, 6]), s.ids.nils);
+    await until(async () => (await names(s.admin)).includes("new.jpg"), 15_000);
+    await sleep(2_000);
+    expect(earlierKeys(s)).toContain(s.keys.nils);
+    expect(await names(s.admin)).toEqual(["mine.jpg", "new.jpg"]);
+    await s.close();
+  }, 40_000);
+
   it("while the old drive is kept, the Admin, a Viewer and the Collaborator list a copied photo once and the other photo once", async () => {
     const s = await invited();
     // Copy exactly one photo, whatever its random path: the other stays only on the old drive.

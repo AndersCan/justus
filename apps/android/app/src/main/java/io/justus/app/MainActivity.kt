@@ -17,6 +17,7 @@ import android.util.Log
 import android.webkit.WebResourceRequest
 import android.webkit.WebSettings
 import android.webkit.WebView
+import android.widget.Toast
 import androidx.activity.OnBackPressedCallback
 import io.justus.app.video.FullscreenVideo
 import io.justus.app.video.VideoHost
@@ -458,7 +459,11 @@ class MainActivity : AppCompatActivity() {
             )
             val skipped = uris.size - (staged?.items ?: 0)
             Log.i("JUSTUS_ANDROID", "share-in staged id=${staged?.id} items=${staged?.items ?: 0} dropped=$skipped")
-            if (staged != null) {
+            if (staged == null) {
+                // The page never hears of a share with nothing in it, so the person is told here.
+                val text = resources.getQuantityString(R.plurals.share_nothing_added, uris.size, uris.size)
+                runOnUiThread { Toast.makeText(this, text, Toast.LENGTH_LONG).show() }
+            } else {
                 runOnUiThread {
                     if (pageLoaded) {
                         webView.evaluateJavascript("window.dispatchEvent(new CustomEvent('justus:shared'))", null)

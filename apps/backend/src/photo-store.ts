@@ -228,7 +228,7 @@ import {
   checkMoveSpace,
   clearMovedPhotos,
   copyOwnEntries,
-  countShownPhotos,
+  holdsAllPhotos,
   moveAlbum,
 } from "./albums/move";
 import { carryOverChanges, catchUpChanges } from "./albums/move-changes";
@@ -2732,8 +2732,8 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
 
   const droppingEarlier = new Set<string>();
 
-  /** Admin: a person whose new drive is in the album and lists at least as
-   * many photos as their old one no longer needs the old one as a source. That
+  /** Admin: a person whose new drive is in the album and lists every photo of
+   * their old one that was not deleted no longer needs the old one as a source. That
    * includes this phone's own old drive, when a handover came before the last
    * Admin dropped it. Drops it from the album's earlier list. True when
    * something was dropped. */
@@ -2756,9 +2756,14 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
         const next = provenSuccessorOf(rt, people, e);
         const newDrive = next && currentDrive(rt, next.key);
         if (!oldDrive || !newDrive) continue;
-        const have = await countShownPhotos(newDrive, removedIds(next.key));
-        const had = await countShownPhotos(oldDrive, removedIds(e.key));
-        if (have < had) continue;
+        const ownDeletes = await readDeleted(newDrive, { timeoutMs: 2_000, log });
+        const deleted = new Set([
+          ...removedIds(e.key),
+          ...removedIds(next.key),
+          ...(ownDeletes ?? []),
+        ]);
+        // Photo by photo, never by count: a new photo would make up for one that was not copied, and the clear below would take its last copy.
+        if (!(await holdsAllPhotos(newDrive, { of: oldDrive, deleted }))) continue;
         // Cleared first: once off the list nothing visits this drive again, and a removed person's phone could still ask for its photos.
         const why = { folderId: rt.record.id, why: "copied" } as const;
         if (await clearOldDrive(oldDrive, why)) done.add(e.key);
