@@ -3563,7 +3563,7 @@
     "screen": ""
   },
   "help.if_the_lost_phone_belonged": {
-    "text": "If the lost phone belonged to the Admin, nobody new can be approved. Everyone already in the album keeps their photos and keeps getting new ones. Passing the Admin role to someone else isn't possible yet.",
+    "text": "If the lost phone belonged to the Admin, nobody new can be approved. Everyone already in the album keeps their photos and keeps getting new ones. To let new people in, open the album's menu, tap “New album with these people” and carry on there.",
     "status": "draft",
     "where": "Help › text",
     "who": "People who open Help from Settings",

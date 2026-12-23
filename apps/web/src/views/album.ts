@@ -7,6 +7,7 @@ import { repeat } from "lit-html/directives/repeat.js";
 import { ref } from "lit-html/directives/ref.js";
 import { keyed } from "lit-html/directives/keyed.js";
 import { watch } from "@mantaq/lit";
+import { blocksActor } from "../machines/blocks-machine";
 import { onOutput } from "@mantaq/sugar";
 import { friends, friendsActor } from "../machines/friends-machine";
 import { folders, foldersActor, foldersViewModel } from "../machines/folders-machine";
@@ -253,7 +254,8 @@ async function chooseAlbumAction(value: string, status: Status, people: readonly
     return;
   }
   if (value === "newAlbum") {
-    albumFromAlbum.start({ name, people: peopleToAsk(people) });
+    const { blocked } = blocksActor.snapshot().context;
+    albumFromAlbum.start({ name, people: peopleToAsk(people, { blocked }) });
     return;
   }
   if (value === "restore") {
@@ -310,7 +312,15 @@ function menuReady(vm: ReturnType<typeof foldersViewModel>) {
   return vm.settled || (vm.state === "loadingAlbums" && known);
 }
 
-function albumMenu(status: Status, people: readonly Person[], busy: boolean, archived: boolean) {
+interface AlbumMenuOptions {
+  people: readonly Person[];
+  blocked: Record<string, string>;
+  busy: boolean;
+  archived: boolean;
+}
+
+function albumMenu(status: Status, options: AlbumMenuOptions) {
+  const { people, blocked, busy, archived } = options;
   const items = albumMenuItems(
     status.folder.role,
     Boolean(status.folder.pending),
@@ -321,7 +331,7 @@ function albumMenu(status: Status, people: readonly Person[], busy: boolean, arc
     },
     archived,
     status.folder.name,
-    peopleToAsk(people).length,
+    peopleToAsk(people, { blocked }).length,
   );
   return html`<wa-dropdown
     placement="bottom-end"
@@ -1295,11 +1305,13 @@ function albumBody(
       name: status.folder.name,
       role: removed ? undefined : roleLabel(status.folder.role, status.folder.pending),
       menu: html`${watch(foldersActor, (fs) =>
-        albumMenu(
-          status,
-          vm.people,
-          !menuReady(foldersViewModel(fs)),
-          foldersViewModel(fs).archived.some((f) => f.id === id),
+        watch(blocksActor, (bs) =>
+          albumMenu(status, {
+            people: vm.people,
+            blocked: bs.context.blocked,
+            busy: !menuReady(foldersViewModel(fs)),
+            archived: foldersViewModel(fs).archived.some((f) => f.id === id),
+          }),
         ),
       )}`,
       about: html`${roleCaption(status.folder)}

@@ -19,14 +19,15 @@ afterEach(() => {
   vi.clearAllMocks();
 });
 
-test("only other people whose app says who they are can be asked, each as what they were", () => {
+test("only other people who are known and not blocked can be asked, each as what they were", () => {
   const people = [
     person({ identity: "me", you: true }),
     person({ identity: "nils", name: "Nils", admin: true }),
     person({ identity: "ben", name: "Ben", viewer: true }),
+    person({ identity: "kari", name: "Kari" }),
     person({ name: "Old phone" }),
   ];
-  expect(peopleToAsk(people)).toEqual([
+  expect(peopleToAsk(people, { blocked: { kari: "Kari" } })).toEqual([
     { identity: "nils", name: "Nils", role: "member" },
     { identity: "ben", name: "Ben", role: "reader" },
   ]);

@@ -8358,8 +8358,11 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       for (let attempt = 0; attempt < 5 && !closed; attempt++) {
         for (const rt of Array.from(runtimes.values())) {
           const moving = rt.record.moving?.[identity];
-          if (rt.record.role !== "creator" || (!rt.record.invited?.includes(identity) && !moving))
-            continue;
+          // Blocked since they were invited: their ask is declined like any other of theirs. Someone already in the album still follows its move.
+          const isWanted =
+            rt.record.invited?.includes(identity) && !(deps.isBlocked?.(identity) ?? false);
+          const isExpected = isWanted || moving !== undefined;
+          if (rt.record.role !== "creator" || !isExpected) continue;
           await openPeerOutbox(identity).catch(() => undefined);
           await withTimeout(peerOutboxDrives.get(identity)?.update() ?? Promise.resolve(), 2_000);
           const found = (await readRequestsFromPeers(rt)).find(
@@ -9381,6 +9384,29 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       const reply = new Promise<"seen" | "refused" | "declined">((resolve) =>
         offerWaiters.set(key, resolve),
       );
+      const { record } = rt;
+      function saved() {
+        return [record, state.folders.find((f) => f.id === folderId)];
+      }
+      // Saved before it is sent: an app closed while it looks for the friend's phone still asks them at the next start.
+      for (const target of saved()) {
+        if (!target) continue;
+        target.offerOwed = holdOwed(target.offerOwed, identity, Date.now());
+        target.invitedRoles = { ...target.invitedRoles, [identity]: role };
+      }
+      saveState();
+      function forgetOwed() {
+        for (const target of saved()) {
+          if (!target) continue;
+          target.offerOwed = dropOwed(target.offerOwed, identity);
+          target.invitedRoles = keepInvitedRoles(
+            target.invitedRoles,
+            target.invited,
+            target.offerOwed,
+          );
+        }
+        saveState();
+      }
       try {
         const [offerErr, offerResult] = await offerAlbumTo(invitePorts, {
           identity,
@@ -9395,13 +9421,20 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
           resendMs: OFFER_RESEND_MS,
           isClosed: () => closed,
         });
-        if (offerErr?.kind === "refused") return err(PhotoError.FRIEND_REFUSED, offerErr.message);
+        if (offerErr?.kind === "refused") {
+          forgetOwed();
+          return err(PhotoError.FRIEND_REFUSED, offerErr.message);
+        }
+        // The friend's phone declined it again: the lists stay as the decline left them.
+        if (offerResult === "declined") return ok({ ok: true });
+        // Taken back, or the link turned off, while it was being sent. A closing store leaves it for the next start.
+        const isKept = rt.record.offerOwed?.[identity] || rt.record.invited?.includes(identity);
+        if (!closed && !isKept) {
+          return err(PhotoError.FRIEND_UNREACHABLE, "The invite was taken back");
+        }
         if (offerErr?.kind === "unreachable") {
-          const now = Date.now();
-          for (const target of [rt.record, state.folders.find((f) => f.id === folderId)]) {
+          for (const target of saved()) {
             if (!target) continue;
-            target.offerOwed = holdOwed(target.offerOwed, identity, now);
-            target.invitedRoles = { ...target.invitedRoles, [identity]: role };
             target.declinedFriends = withoutDeclinedFriend(target.declinedFriends, { identity });
           }
           saveState();
@@ -9411,9 +9444,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
           return ok({ ok: true, waiting: true });
         }
         if (offerErr) return err(PhotoError.FRIEND_UNREACHABLE, offerErr.message);
-        // The friend's phone declined it again: the lists stay as the decline left them.
-        if (offerResult === "declined") return ok({ ok: true });
-        for (const target of [rt.record, state.folders.find((f) => f.id === folderId)]) {
+        for (const target of saved()) {
           if (!target) continue;
           target.offerOwed = dropOwed(target.offerOwed, identity);
           if (!target.invited?.includes(identity)) {

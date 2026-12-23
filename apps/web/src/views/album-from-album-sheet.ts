@@ -20,11 +20,17 @@ const sheetModal = modalDialog(
   () => document.querySelector<HTMLElement>("[data-album-menu]") ?? undefined,
 );
 
-/** The people of an album a new one can ask: everyone else whose app says who they are. */
-export function peopleToAsk(people: readonly Person[]): AlbumPerson[] {
+interface ToAskOptions {
+  /** The people blocked on this phone, by identity. */
+  blocked: Record<string, string>;
+}
+
+/** The people of an album a new one can ask: everyone else whose app says who they are and who is not blocked here. */
+export function peopleToAsk(people: readonly Person[], options: ToAskOptions): AlbumPerson[] {
   const asked: AlbumPerson[] = [];
   for (const { you, identity, name, viewer } of people) {
-    if (!you && identity) asked.push({ identity, name, role: viewer ? "reader" : "member" });
+    if (you || !identity || options.blocked[identity] !== undefined) continue;
+    asked.push({ identity, name, role: viewer ? "reader" : "member" });
   }
   return asked;
 }
