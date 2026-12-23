@@ -20,8 +20,8 @@ export interface FetchRoomOptions {
  * follows the rules for adding one: the same size limit, and the same space left free.
  */
 export async function mayFetchVideo(options: FetchRoomOptions): Promise<boolean> {
-  const { drive, path, size, limitBytes = VIDEO_LIMITS.bytes, freeBytes, log } = options;
-  if (size > limitBytes) {
+  const { drive, path, size, freeBytes, log } = options;
+  if (size > (options.limitBytes ?? VIDEO_LIMITS.bytes)) {
     log("video.notFetched", { why: "too-big", bytes: size });
     return false;
   }
