@@ -142,6 +142,7 @@ import {
 } from "./membership/join";
 import type { Drive, DriveStore, OpenResult } from "./ports/drive-store";
 import type { DriveEntry } from "./ports/drive-store";
+import { isTimeout } from "./ports/drive-timeout";
 import {
   DEFAULT_ASK_ALBUM,
   DEFAULT_ASK_OWNER,
@@ -3452,7 +3453,8 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       const [error] = await rt.folderDrive
         .keepOnly(DRIVE_PATH_DELETED)
         .catch((e): [Error, null] => [e instanceof Error ? e : new Error(errText(e)), null]);
-      if (error) {
+      // Not known in time: the note may be here, and the next start keeps only it.
+      if (error && !isTimeout(error)) {
         keys.add(rt.folderDrive.key);
         leaveTopic(hex(topicOf(rt.folderDrive)));
       } else {
@@ -6493,8 +6495,9 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
               albumKey: goneAlbumKey(gone),
             });
             const [keepErr] = openErr ? [openErr] : await fd.keepOnly(DRIVE_PATH_DELETED);
-            keep = !keepErr;
-            if (!keepErr && fd) {
+            // Not known in time: the note may be here, so it stays and is passed on.
+            keep = !keepErr || isTimeout(keepErr);
+            if (keep && fd) {
               joinTopic(topicOf(fd), { server: true });
               rediscover(topicOf(fd), fd);
             }
@@ -7106,53 +7109,69 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     return connected;
   }
 
+  /** The longest the other answers wait for album keys to be sealed. */
+  const SEAL_WAIT_MS = 15_000;
+
   /** Sends each answer owed to `identity` on every connection proven to be it. */
   async function deliverAnswers(identity: string, attempt = 0): Promise<void> {
     if (closed || !setupDone) return;
     const asked = await askedThrough(identity);
     const deleted = new Set(state.gone.flatMap((g) => g.inviteCodes ?? []));
     const unhandedRuntimes = [...runtimes.values()].filter((rt) => !rt.record.handover?.written);
-    const sealed =
-      (await withTimeout(
-        keysSealedFor(
-          {
-            deviceText: async (who) => {
-              const drive = await withTimeout(openPeerOutbox(who), 5_000);
-              if (!drive) return undefined;
-              await withTimeout(drive.update(), 2_000);
-              return (await readText(drive, DRIVE_PATH_DEVICE, { timeout: 5_000 })) ?? undefined;
-            },
-            hasEntry: async (albumId, who) => {
-              const record = runtimes.get(albumId)?.record;
-              const newest = record?.albumKeys?.[0]?.id;
-              // An entry sealed before the album's newest key is sealed again.
-              if (!newest || record?.keyEntries?.[who.toLowerCase()] !== newest) return false;
-              return hasKeyEntry(await adminKeyring(albumId), { identity: who });
-            },
-            writeEntry: async (albumId, entry) => {
-              const record = runtimes.get(albumId)?.record;
-              const keys = record?.albumKeys ?? [];
-              const written = await writeKeyEntry(
-                { keyring: await adminKeyring(albumId), drives: deps.drives },
-                { ...entry, keys },
-              );
-              if (written[0] === null && record) {
-                const newest = keys[0];
-                if (newest) {
-                  noteKeyEntries(record, { sealed: { [entry.identity]: newest.id }, dropped: [] });
-                }
+    const sealing = keysSealedFor(
+      {
+        deviceText: async (who) => {
+          const drive = await withTimeout(openPeerOutbox(who), 5_000);
+          if (!drive) return undefined;
+          await withTimeout(drive.update(), 2_000);
+          return (await readText(drive, DRIVE_PATH_DEVICE, { timeout: 5_000 })) ?? undefined;
+        },
+        hasEntry: async (albumId, who) => {
+          const record = runtimes.get(albumId)?.record;
+          const newest = record?.albumKeys?.[0]?.id;
+          // An entry sealed before the album's newest key is sealed again.
+          if (!newest || record?.keyEntries?.[who.toLowerCase()] !== newest) return false;
+          return hasKeyEntry(await adminKeyring(albumId), { identity: who });
+        },
+        // In turn with a move's switch of drives: an entry with the key before it, landing after the move's own, would keep this person from every new photo.
+        writeEntry: (albumId, entry) =>
+          onePhotoChange(albumId, async () => {
+            const record = runtimes.get(albumId)?.record;
+            // Their device file can take a while: removed or gone meanwhile, the key now in use is not theirs.
+            if (record?.answers?.[identity] !== "accepted") {
+              return [new Error("no longer in the album"), null];
+            }
+            const keys = record.albumKeys ?? [];
+            const written = await writeKeyEntry(
+              { keyring: await adminKeyring(albumId), drives: deps.drives },
+              { ...entry, keys },
+            );
+            if (written[0] === null) {
+              const newest = keys[0];
+              if (newest) {
+                noteKeyEntries(record, {
+                  sealed: { [entry.identity]: newest.id },
+                  dropped: [],
+                });
               }
-              return written;
-            },
-          },
-          {
-            albums: unhandedRuntimes.map((rt) => rt.record),
-            identity,
-            log,
-          },
-        ),
-        15_000,
-      )) ?? new Set<string>();
+            }
+            return written;
+          }),
+      },
+      {
+        albums: unhandedRuntimes.map((rt) => rt.record),
+        identity,
+        log,
+      },
+    );
+    const sealedInTime = await withTimeout(sealing, SEAL_WAIT_MS);
+    if (!sealedInTime) {
+      // The accepted went unsent: a slow photo or video write in the album holds the turn. Sent once the keys are written.
+      void sealing
+        .then((late) => (late.size > 0 ? deliverAnswers(identity, attempt) : undefined))
+        .catch(answerErr("deliver"));
+    }
+    const sealed = sealedInTime ?? new Set<string>();
     /**
      * The keyring key of each album whose keys were sealed to `identity`. An encrypted
      * album without one gets no keyring, so its accepted stays owed.

@@ -2,13 +2,17 @@ import { Either } from "@mantaq/utils";
 import { short, type P2pLog } from "../p2p-log";
 import { copyFile } from "../drive-copy";
 import {
+  LOCAL_LOOKUP_MS,
   blobsWithin,
   countBytesHere,
+  eachWithin,
   fetchFile,
   hasFile,
   localBytes,
   openRange,
+  withinOrThrow,
 } from "./drive-range";
+import { isTimeout } from "../ports/drive-timeout";
 import { BLOCK_BYTES, openDriveWriter, sweepOpenWrite } from "./drive-writer";
 import { createIdleCompactor } from "./idle-compactor";
 import { outside } from "./outside-range";
@@ -341,7 +345,9 @@ function wrap(raw: any, wrapOpts: WrapOptions = {}): { drive: Drive; closeReads(
   /** True when `path` is the only file and the last write put it; then every block between the header and that write is cleared. The header is already local: `getBlobs` read it. */
   async function clearOlderVersions(path: string): Promise<boolean> {
     const len: number = raw.core.length;
-    const node = await raw.entry(path, { wait: false });
+    const node: any = await withinOrThrow(raw.entry(path, { wait: false }), {
+      ms: LOCAL_LOOKUP_MS,
+    });
     if (!node || node.seq !== len - 1) return false;
     for await (const e of raw.list("/")) if (e.key !== path) return false;
     if (len > 2) await raw.core.clear(1, len - 1);
@@ -362,18 +368,22 @@ function wrap(raw: any, wrapOpts: WrapOptions = {}): { drive: Drive; closeReads(
     return Math.max(1, budget.timeoutMs - (Date.now() - budget.started));
   }
 
+  /** The file's entry; an error once `timeoutMs` pass, also behind a lookup that waits without a limit. */
+  function entryWithin(from: any, options: { path: string; timeoutMs: number }): Promise<any> {
+    const { path, timeoutMs } = options;
+    return withinOrThrow(from.entry(path, { timeout: timeoutMs }), { ms: timeoutMs });
+  }
+
   async function readSmallNow(
     path: string,
     maxBytes: number,
     opts: { timeoutMs: number } | undefined,
   ): Promise<string | undefined> {
-    const readOpts = opts ? { timeout: opts.timeoutMs } : undefined;
     const started = Date.now();
     const from = await readFrom(opts?.timeoutMs);
-    const node = await from.entry(
-      path,
-      opts && { timeout: left({ timeoutMs: opts.timeoutMs, started }) },
-    );
+    const node = await (opts
+      ? entryWithin(from, { path, timeoutMs: left({ timeoutMs: opts.timeoutMs, started }) })
+      : from.entry(path));
     const size = node?.value?.blob?.byteLength;
     if (typeof size === "number" && size > maxBytes) return undefined;
     // `get` waits without an end when nobody has the block that names the file bytes' store.
@@ -382,8 +392,12 @@ function wrap(raw: any, wrapOpts: WrapOptions = {}): { drive: Drive; closeReads(
       if (!blobs) return undefined;
     }
     /** A blob nobody can serve inside the timeout reads as missing, like an absent path. */
-    const bytes = await from.get(path, readOpts).catch((e: unknown) => {
-      if (opts && (e as { code?: string })?.code === "REQUEST_TIMEOUT") return undefined;
+    const bytes = await (
+      opts
+        ? withinOrThrow<any>(from.get(path, { timeout: opts.timeoutMs }), { ms: opts.timeoutMs })
+        : from.get(path)
+    ).catch((e: unknown) => {
+      if (opts && isTimeout(e)) return undefined;
       throw e;
     });
     if (bytes === null || bytes === undefined || bytes.byteLength > maxBytes) return undefined;
@@ -419,7 +433,13 @@ function wrap(raw: any, wrapOpts: WrapOptions = {}): { drive: Drive; closeReads(
       null,
     ];
     try {
-      const node = await raw.entry(path, { wait: false }).catch(() => undefined);
+      const node: any = await withinOrThrow(raw.entry(path, { wait: false }), {
+        ms: LOCAL_LOOKUP_MS,
+      }).catch((thrown: unknown) => {
+        // Not known in time is not "not here": callers delete the drive on that.
+        if (isTimeout(thrown)) throw thrown;
+        return undefined;
+      });
       const blob = node?.value?.blob;
       if (!blob) return missing;
       const blobs = await raw.getBlobs();
@@ -487,7 +507,8 @@ function wrap(raw: any, wrapOpts: WrapOptions = {}): { drive: Drive; closeReads(
     },
     async clear(path) {
       if (readOnly) readOnlyCopy();
-      const wasHere = await hasFile(raw, path);
+      // Only counts the bytes: the clear itself goes on when the lookup ran out of time.
+      const wasHere = await hasFile(raw, path).catch(() => false);
       const node = wasHere ? await raw.entry(path) : undefined;
       await raw.clear(path);
       wrapOpts.onCleared?.(node?.value?.blob?.byteLength ?? 0);
@@ -506,11 +527,13 @@ function wrap(raw: any, wrapOpts: WrapOptions = {}): { drive: Drive; closeReads(
         if (readOnly) throw new Error("read-only copy");
         if (raw.core.writable) throw new Error("this device writes the drive");
         if (raw.core.length === 0) throw new Error("the drive has not synced yet");
-        const blobs = await raw.getBlobs();
+        const blobs: any = await withinOrThrow(raw.getBlobs(), { ms: timeoutMs });
         const end: number = blobs ? blobs.core.length : 0;
         const paths = new Set<string>();
         const ranges: Array<[number, number]> = [];
-        for await (const e of raw.list("/", { timeout: timeoutMs })) {
+        for await (const e of eachWithin<any>(raw.list("/", { timeout: timeoutMs }), {
+          ms: timeoutMs,
+        })) {
           paths.add(e.key);
           const blob = e.value?.blob;
           if (blob) ranges.push([blob.blockOffset, blob.blockOffset + blob.blockLength]);
@@ -543,7 +566,7 @@ function wrap(raw: any, wrapOpts: WrapOptions = {}): { drive: Drive; closeReads(
         const version: number = raw.version;
         const pending = ids.filter((id) => (clearedAt.get(id) ?? 0) < version);
         if (pending.length === 0) return [null, { cleared: 0 }];
-        const blobs = await raw.getBlobs();
+        const blobs: any = await withinOrThrow(raw.getBlobs(), { ms: timeoutMs });
         const { files, complete } = await everyFile({ version, timeoutMs });
         // Without its missing blocks the walk still clears what it found; the next call looks for the rest.
         function markDone() {
@@ -579,7 +602,9 @@ function wrap(raw: any, wrapOpts: WrapOptions = {}): { drive: Drive; closeReads(
     },
     async *list(dir, opts): AsyncGenerator<DriveEntry> {
       const from = await readFrom();
-      for await (const e of from.list(dir, opts)) {
+      const entries = from.list(dir, opts);
+      const isLocal = opts?.wait === false;
+      for await (const e of isLocal ? eachWithin<any>(entries, { ms: LOCAL_LOOKUP_MS }) : entries) {
         yield toDriveEntry(e);
       }
     },
