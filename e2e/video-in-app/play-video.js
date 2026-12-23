@@ -79,6 +79,15 @@ window.videoCheck = (() => {
       (at) => video.buffered.start(at) <= seconds && seconds <= video.buffered.end(at),
     );
 
+  /** What a jump that does not land still waits for. */
+  function loadOf(video) {
+    const parts = [...Array(video.buffered.length).keys()].map(
+      (at) => `${Math.floor(video.buffered.start(at))}-${Math.floor(video.buffered.end(at))}`,
+    );
+    const { seeking, readyState, networkState, paused } = video;
+    return JSON.stringify({ seeking, readyState, networkState, paused, parts, part: jump.part });
+  }
+
   /** Asks for bytes near the end, as a player does for a jump. */
   async function askForPart(video) {
     const part = await fetch(video.currentSrc, { headers: { Range: "bytes=1000-1999" } });
@@ -145,7 +154,8 @@ window.videoCheck = (() => {
       return "jumped";
     }
     const isPast = currentTime > jump.to + 0.2 && !video.seeking;
-    if (!isPast || !jump.part) return `after the jump at ${currentTime} of ${duration}`;
+    if (!isPast || !jump.part)
+      return `after the jump at ${currentTime} of ${duration}, ${loadOf(video)}`;
     jump.landed ??= now;
     const facts = {
       width: videoWidth,
