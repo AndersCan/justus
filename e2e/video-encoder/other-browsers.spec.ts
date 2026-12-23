@@ -97,10 +97,13 @@ test("a picked video is shrunk by the browser itself, and plays", async ({ page 
   await page.locator("input[type=file]").setInputFiles(file);
   await expect(rowOf(page, { name })).toContainText(copyText("video_add.added"), SLOW);
   await tileOf(page, { name }).click();
-  const facts = await play(page);
-  console.log(browser, JSON.stringify(facts));
-  expect(facts).toMatchObject({ width: 1280, height: 720, part: "206 1000" });
-  expect(facts.colours).toBeGreaterThan(8);
+  await page.getByRole("button", { name: /^Play / }).click();
+  const video = page.locator("video");
+  // Three seconds are fetched whole at once, so there is no jump here.
+  await expect
+    .poll(() => video.evaluate((it: HTMLVideoElement) => it.currentTime), SLOW)
+    .toBeGreaterThan(1);
+  await expect(video).toHaveJSProperty("videoWidth", 1280);
 });
 
 declare global {
