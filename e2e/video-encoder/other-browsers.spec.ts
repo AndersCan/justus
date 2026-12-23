@@ -26,9 +26,13 @@ interface PlayFacts {
   wasBuffered: boolean;
 }
 
+interface UploadOptions {
+  clip: string;
+}
+
 /** Puts a finished video into the open album, from the page itself. */
-async function upload(page: Page, clip: string): Promise<string> {
-  await page.route("**/long-clip.mp4", (route) => route.fulfill({ path: clip }));
+async function upload(page: Page, options: UploadOptions): Promise<string> {
+  await page.route("**/long-clip.mp4", (route) => route.fulfill({ path: options.clip }));
   return page.evaluate(async (poster) => {
     const video = await (await fetch("/long-clip.mp4")).arrayBuffer();
     return window.videoCheck.upload({ video, poster, name: "waves.mp4" });
@@ -64,7 +68,8 @@ test("a video from the backend plays, and goes on after a jump over bytes not fe
     FORMAT,
   );
   expect(canPlay).toBe("probably");
-  expect(await upload(page, writeLongClip(test.info().outputDir))).toMatch(/^200 /);
+  const clip = writeLongClip(test.info().outputDir);
+  expect(await upload(page, { clip })).toMatch(/^200 /);
   const facts = await play(page);
   console.log(JSON.stringify(facts));
   expect(facts).toMatchObject({ width: 1280, height: 720, sound: true, part: "206 1000" });

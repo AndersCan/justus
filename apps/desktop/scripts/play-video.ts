@@ -1,16 +1,9 @@
 #!/usr/bin/env node
 /**
- * Plays a video in the built desktop app's own web view (`node scripts/build.ts` first).
+ * Plays a video in the built Linux app's own web view (`node scripts/build.ts` first). Only the web
+ * assets are a copy, with a script and clips added. Needs ffmpeg and xdotool.
  *
- * The app is the built one. Only its web assets are a copy, with a script and the clips added. The
- * backend, the page, the policy it is served with and the web view are what a person gets.
- *
- * Usage: node apps/desktop/scripts/play-video.ts <case>
- *   plays      a finished video of four minutes plays, and goes on after a jump
- *   no-codecs  the viewer names the software to install
- *   add        the app shrinks a picked video itself and plays it, or says why it cannot
- *
- * Needs ffmpeg, and on Linux xdotool, since the web view starts sound only after a real press.
+ * Usage: node apps/desktop/scripts/play-video.ts <plays|no-codecs|add>
  */
 import { execFileSync, spawn } from "node:child_process";
 import {
@@ -24,10 +17,10 @@ import {
   writeFileSync,
 } from "node:fs";
 import { createServer } from "node:http";
-import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { copyText } from "../../../e2e/copy.ts";
+import { tool } from "../../../e2e/video-encoder/clips.ts";
 import { writeFullHdClip, writeLongClip } from "../../../e2e/video-in-app/long-clip.ts";
 
 const root = path.resolve(import.meta.dirname, "../../..");
@@ -44,14 +37,17 @@ interface Case {
   isFailed(said: string): boolean;
 }
 
-const never = () => false;
+/** Each case by its name on the command line. */
 const cases: Record<string, Case> = {
-  plays: { add: "upload", isPassed: isPlayed, isFailed: never },
+  // A finished video of four minutes plays, and goes on after a jump.
+  plays: { add: "upload", isPassed: isPlayed, isFailed: () => false },
+  // The viewer names the software to install.
   "no-codecs": {
     add: "upload",
     isPassed: (said) => said.includes(copyText("lightbox.video_linux")),
     isFailed: (said) => said.startsWith("done "),
   },
+  // The app shrinks a picked video itself and plays it, or says why it cannot.
   add: {
     add: "pick",
     isPassed: (said) =>
@@ -77,14 +73,19 @@ function isPlayed(said: string): boolean {
   return isPicture && facts.sound && facts.part === "206 1000" && !facts.wasBuffered;
 }
 
+interface CopyOptions {
+  add: Case["add"];
+  port: number;
+}
+
 /** The app's resources, with the test's files among the web assets. */
-function copyResources(folder: string, options: { add: Case["add"]; port: number }): string {
+function copyResources(folder: string, options: CopyOptions): string {
   const from = path.join(built, "resources");
-  const to = path.join(folder, "resources");
-  const web = path.join(to, "WebAssets");
-  mkdirSync(to);
+  const copy = path.join(folder, "resources");
+  const web = path.join(copy, "WebAssets");
+  mkdirSync(copy);
   for (const name of ["bare", "desktop.bundle", "node_modules", "justus.png"]) {
-    symlinkSync(path.join(from, name), path.join(to, name));
+    symlinkSync(path.join(from, name), path.join(copy, name));
   }
   cpSync(path.join(from, "WebAssets"), web, { recursive: true });
   const write = options.add === "upload" ? writeLongClip : writeFullHdClip;
@@ -98,10 +99,10 @@ function copyResources(folder: string, options: { add: Case["add"]; port: number
   const index = path.join(web, "index.html");
   const html = readFileSync(index, "utf8");
   writeFileSync(index, html.replace("</body>", '<script src="/video-check.js"></script></body>'));
-  return to;
+  return copy;
 }
 
-/** A real press at a place in the app's window. */
+/** A real press at a place in the app's window: the web view starts sound only after one. */
 function press(at: string): void {
   const [x = "", y = ""] = at.split(" ").map((part) => String(Math.round(Number(part))));
   const find = ["search", "--onlyvisible", "--name", "^Justus$"];
@@ -113,7 +114,7 @@ function takeScreenshot(name: string): void {
   mkdirSync(screenshots, { recursive: true });
   const grab = ["-f", "x11grab", "-i", process.env.DISPLAY ?? "", "-frames:v", "1"];
   const file = path.join(screenshots, `${name}.png`);
-  execFileSync("ffmpeg", ["-v", "error", "-y", ...grab, file], { stdio: "inherit" });
+  execFileSync(tool("ffmpeg"), ["-v", "error", "-y", ...grab, file], { stdio: "inherit" });
 }
 
 /** Calls `hear` with each message of the page, until the test ends. */
@@ -126,14 +127,16 @@ async function listen(hear: (said: string) => void): Promise<number> {
     server.listen(0, "127.0.0.1", resolve);
   });
   server.unref();
-  return (server.address() as AddressInfo).port;
+  const address = server.address();
+  if (address === null || typeof address === "string") throw new Error("the server has no port");
+  return address.port;
 }
 
 async function run(name: string, wanted: Case): Promise<void> {
   const folder = mkdtempSync(path.join(tmpdir(), "justus-play-video-"));
   const ended = Promise.withResolvers<string>();
   const port = await listen((said) => {
-    console.log(`page: ${said.replaceAll("\n", " ")}`);
+    console.log("page:", said.replaceAll("\n", " "));
     if (said.startsWith("press ")) {
       press(said.slice("press ".length));
     }
@@ -145,7 +148,13 @@ async function run(name: string, wanted: Case): Promise<void> {
   });
   const resources = copyResources(folder, { add: wanted.add, port });
   const args = ["--storage", path.join(folder, "storage"), "--resources", resources];
-  const app = spawn(path.join(built, "bin/justus"), args, { stdio: "inherit" });
+  // The web view keeps "the first screens were seen" for this person, so each run is a new person.
+  const env = {
+    ...process.env,
+    XDG_DATA_HOME: path.join(folder, "data"),
+    XDG_CACHE_HOME: path.join(folder, "cache"),
+  };
+  const app = spawn(path.join(built, "bin/justus"), args, { stdio: "inherit", env });
   const timer = setTimeout(() => ended.resolve(`nothing after ${timeoutMs} ms`), timeoutMs);
   const problem = await ended.promise;
   clearTimeout(timer);
@@ -159,10 +168,14 @@ async function run(name: string, wanted: Case): Promise<void> {
   console.log(`ok: ${name}`);
 }
 
-const [name = ""] = process.argv.slice(2);
-const wanted = cases[name];
-if (!wanted) {
-  console.error(`Name a case: ${Object.keys(cases).join(", ")}`);
-  process.exit(2);
+async function main(): Promise<void> {
+  const [name = ""] = process.argv.slice(2);
+  const wanted = cases[name];
+  if (!wanted) {
+    console.error("Name a case:", Object.keys(cases).join(", "));
+    process.exit(2);
+  }
+  await run(name, wanted);
 }
-await run(name, wanted);
+
+void main();

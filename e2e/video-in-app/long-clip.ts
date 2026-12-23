@@ -1,9 +1,8 @@
 import { execFileSync } from "node:child_process";
-import { readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
+import { tool } from "../video-encoder/clips.ts";
 
-/** ffmpeg, from `FFMPEG_DIR` or the path. */
-const FFMPEG = path.join(process.env.FFMPEG_DIR ?? "", "ffmpeg");
 const TEN_SECONDS = [
   "-f",
   "lavfi",
@@ -27,6 +26,7 @@ const CLEAN = [
 
 /** Four minutes at the default quality, about 70 MB: too much for a player to fetch before a jump. */
 export function writeLongClip(folder: string): string {
+  mkdirSync(folder, { recursive: true });
   const part = path.join(folder, "ten-seconds.mp4");
   const clip = path.join(folder, "long-clip.mp4");
   runFfmpeg([...TEN_SECONDS, ...SHARED_FORMAT, part]);
@@ -37,6 +37,7 @@ export function writeLongClip(folder: string): string {
 
 /** A clip of three seconds that is larger than the default quality allows, so it must be encoded again. */
 export function writeFullHdClip(folder: string): string {
+  mkdirSync(folder, { recursive: true });
   const clip = path.join(folder, "full-hd.mp4");
   const picture = "testsrc2=size=1920x1080:rate=30:duration=3,noise=alls=40:allf=t";
   const video = "-c:v libx264 -preset veryfast -pix_fmt yuv420p -g 60 -b:v 12M".split(" ");
@@ -45,7 +46,7 @@ export function writeFullHdClip(folder: string): string {
 }
 
 function runFfmpeg(args: string[]): void {
-  execFileSync(FFMPEG, ["-v", "error", "-y", ...args], { stdio: "inherit" });
+  execFileSync(tool("ffmpeg"), [..."-v error -y".split(" "), ...args], { stdio: "inherit" });
 }
 
 /** ffmpeg always writes a tag box, which the backend refuses. Emptying it in place keeps every offset. */

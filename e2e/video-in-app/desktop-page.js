@@ -1,16 +1,14 @@
 /**
- * Runs inside the desktop app's page, after `play-video.js`: brings a video into an album, plays
- * it, and tells the test what a person sees. The page may load nothing from another origin, so each
- * message is a navigation that the test answers with "204 No Content", which leaves the page as it is.
- *
- * `videoCheckOptions` is written by the test: `{ port, add }`, where `add` is "upload" for a
- * finished video and "pick" for one that the app must shrink itself.
+ * Runs in the desktop app's page after `play-video.js`: brings a video into an album, plays it, and
+ * tells the test what a person sees. `videoCheckOptions` is written by the test; its `add` is
+ * "upload" for a finished video and "pick" for one that the app must shrink itself.
  */
 (() => {
   const { port, add } = window.videoCheckOptions;
   const MOVIE = { upload: "/long-clip.mp4", pick: "/full-hd.mp4" }[add];
   let lastSaid;
 
+  /** The page may load nothing from another origin, so it navigates. "204 No Content" leaves it as it is. */
   function say(text) {
     if (text === lastSaid) return;
     lastSaid = text;
@@ -38,14 +36,15 @@
     return "picked";
   }
 
-  const rowText = () =>
-    [...document.querySelectorAll("li")].find((row) => row.innerText.includes("waves.mp4"))
-      ?.innerText;
+  function rowText() {
+    const rows = [...document.querySelectorAll("li")];
+    return rows.find((row) => row.innerText.includes("waves.mp4"))?.innerText ?? "none yet";
+  }
 
   /** Undefined once the picked video is in the album. */
   function waitForRow() {
     if (add === "upload" || document.querySelector('[aria-label^="View video "]')) return;
-    return `row ${rowText() ?? "none yet"}`;
+    return `row ${rowText()}`;
   }
 
   let isInAlbum = false;
@@ -54,7 +53,8 @@
       const at = videoCheck.openAlbum();
       if (at !== "in album" || !document.querySelector("input[type=file]")) return `page ${at}`;
       isInAlbum = true;
-      return `${add} ${await (add === "upload" ? upload() : pick())}`;
+      const result = await (add === "upload" ? upload() : pick());
+      return `${add} ${result}`;
     }
     return waitForRow() ?? videoCheck.step();
   }

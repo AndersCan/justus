@@ -42,10 +42,10 @@ window.videoCheck = (() => {
   }
 
   /** Base64 text, or the bytes of a file too large to pass as text. */
-  const bytesOf = (file) =>
-    typeof file === "string"
-      ? Uint8Array.from(atob(file), (char) => char.charCodeAt(0))
-      : new Uint8Array(file);
+  function bytesOf(file) {
+    if (typeof file !== "string") return new Uint8Array(file);
+    return Uint8Array.from(atob(file), (char) => char.charCodeAt(0));
+  }
 
   /** Sends a finished video to the app's own backend, as the app does after shrinking. */
   async function upload({ video, poster, name }) {
