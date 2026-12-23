@@ -23,14 +23,19 @@ permissions:
 
 jobs:
   simulator:
-    name: ios (simulator build + unit tests)
+    name: ios play trace (${{ matrix.what }})
     # Swift unit tests need an iOS Simulator (macOS runner); no physical device is used.
     # On PRs only with the `ios` label, or `ios-video` to run the video tests too
     # (label, then push or re-run); everything on manual dispatch.
     if: ${{ github.event_name != 'pull_request' || (!github.event.pull_request.draft && (contains(github.event.pull_request.labels.*.name, 'ios') || contains(github.event.pull_request.labels.*.name, 'ios-video'))) }}
-    runs-on: xcode-27
+    runs-on: macos-15
     timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        what: [control, app]
     env:
+      DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
       WITH_VIDEO: ${{ github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'ios-video') }}
     steps:
       - name: Checkout repository
@@ -51,19 +56,24 @@ jobs:
           cache: pnpm
 
       - name: Install xcodegen
+        if: matrix.what == 'app'
         run: command -v xcodegen || brew install xcodegen
 
       - name: Install dependencies
+        if: matrix.what == 'app'
         run: pnpm install --frozen-lockfile
 
       # The release lanes only run on a tag; catch a broken Fastfile on the PR.
       - name: Check the fastlane files parse
+        if: matrix.what == 'app'
         run: ruby -c apps/ios/fastlane/Fastfile apps/ios/fastlane/Appfile
 
       - name: Build the iOS inputs and project
+        if: matrix.what == 'app'
         run: node apps/ios/scripts/build-ios.ts
 
       - name: Resolve Swift packages (retry on download errors)
+        if: matrix.what == 'app'
         run: |
           for attempt in 1 2 3 4; do
             xcodebuild -resolvePackageDependencies -project apps/ios/justus.xcodeproj -scheme justus \
@@ -72,72 +82,132 @@ jobs:
           done
           exit 1
 
-      - name: Build
-        timeout-minutes: 15
+      - name: Pick the simulator
         run: |
-          UDID=$(xcrun simctl list devices available -j | jq -r '[.devices | to_entries[] | select(.key | contains("iOS")) | .value[] | select(.name | startswith("iPhone"))][0].udid')
-          echo "UDID=$UDID" >> "$GITHUB_ENV"
-          xcodebuild build-for-testing -project apps/ios/justus.xcodeproj -scheme justus -destination "id=$UDID" \
-            -derivedDataPath apps/ios/build/dd CODE_SIGNING_ALLOWED=NO
+          UDID=$(xcrun simctl list devices available -j | jq -r '[.devices | to_entries[] | select(.key | endswith("iOS-18-5")) | .value[] | select(.name == "iPhone 16")][0].udid')
+          xcrun simctl list runtimes
+          [ "$UDID" != null ] && echo "UDID=$UDID" >> "$GITHUB_ENV"
+
+      - name: Build
+        if: matrix.what == 'app'
+        timeout-minutes: 20
+        run: |
+          build() {
+            xcodebuild build -project apps/ios/justus.xcodeproj -scheme justus -destination "id=$UDID" \
+              -derivedDataPath apps/ios/build/dd CODE_SIGNING_ALLOWED=NO
+          }
+          build && exit 0
+          echo "Again with Xcode 16.4"
+          export DEVELOPER_DIR=/Applications/Xcode_16.4.app/Contents/Developer
+          echo "DEVELOPER_DIR=$DEVELOPER_DIR" >> "$GITHUB_ENV"
+          build
 
       - name: Start
         timeout-minutes: 2
         run: |
-          nohup .github/play-trace.sh > /dev/null 2>&1 < /dev/null &
+          nohup .github/play-trace.sh ${{ matrix.what }} > /dev/null 2>&1 < /dev/null &
           sleep 1
 
-      - name: Look A
+      - name: Look 1
         if: always()
-        timeout-minutes: 12
+        timeout-minutes: 6
         run: |
-          for turn in $(seq 66); do [ -f apps/ios/build/trace/end-A ] && break; sleep 10; done
-          cat apps/ios/build/trace/phases.txt; tail -12 apps/ios/build/trace/cpu.txt; cat apps/ios/build/trace/page-A.txt || true
+          cd apps/ios/build/trace
+          for turn in $(seq 22); do [ -f end ] && break; sleep 10; done
+          cat phases.txt; tail -9 cpu.txt; tail -40 page.txt | cut -c1-300 || true
 
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         if: always()
+        continue-on-error: true
         timeout-minutes: 3
         with:
-          name: look-A
+          name: ${{ matrix.what }}-1
           path: apps/ios/build/trace/
 
-      - name: Look B
+      - name: Look 2
         if: always()
-        timeout-minutes: 9
+        timeout-minutes: 6
         run: |
-          for turn in $(seq 48); do [ -f apps/ios/build/trace/end-B ] && break; sleep 10; done
-          cat apps/ios/build/trace/phases.txt; tail -12 apps/ios/build/trace/cpu.txt; cat apps/ios/build/trace/page-B.txt || true
+          cd apps/ios/build/trace
+          for turn in $(seq 22); do [ -f end ] && break; sleep 10; done
+          cat phases.txt; tail -9 cpu.txt; tail -40 page.txt | cut -c1-300 || true
 
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         if: always()
+        continue-on-error: true
         timeout-minutes: 3
         with:
-          name: look-B
+          name: ${{ matrix.what }}-2
           path: apps/ios/build/trace/
 
-      - name: Look C
+      - name: Look 3
         if: always()
-        timeout-minutes: 16
+        timeout-minutes: 6
         run: |
-          for turn in $(seq 90); do [ -f apps/ios/build/trace/end-C ] && break; sleep 10; done
-          cat apps/ios/build/trace/phases.txt; tail -12 apps/ios/build/trace/cpu.txt; cat apps/ios/build/trace/page-C.txt || true
+          cd apps/ios/build/trace
+          for turn in $(seq 22); do [ -f end ] && break; sleep 10; done
+          cat phases.txt; tail -9 cpu.txt; tail -40 page.txt | cut -c1-300 || true
 
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         if: always()
+        continue-on-error: true
         timeout-minutes: 3
         with:
-          name: look-C
+          name: ${{ matrix.what }}-3
           path: apps/ios/build/trace/
 
-      - name: Look D
+      - name: Look 4
         if: always()
-        timeout-minutes: 17
+        timeout-minutes: 6
         run: |
-          for turn in $(seq 96); do [ -f apps/ios/build/trace/end-D ] && break; sleep 10; done
-          cat apps/ios/build/trace/phases.txt; tail -12 apps/ios/build/trace/cpu.txt; cat apps/ios/build/trace/page-D.txt || true
+          cd apps/ios/build/trace
+          for turn in $(seq 22); do [ -f end ] && break; sleep 10; done
+          cat phases.txt; tail -9 cpu.txt; tail -40 page.txt | cut -c1-300 || true
 
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         if: always()
+        continue-on-error: true
         timeout-minutes: 3
         with:
-          name: look-D
+          name: ${{ matrix.what }}-4
           path: apps/ios/build/trace/
+
+      - name: Look 5
+        if: always()
+        timeout-minutes: 6
+        run: |
+          cd apps/ios/build/trace
+          for turn in $(seq 22); do [ -f end ] && break; sleep 10; done
+          cat phases.txt; tail -9 cpu.txt; tail -40 page.txt | cut -c1-300 || true
+
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        if: always()
+        continue-on-error: true
+        timeout-minutes: 3
+        with:
+          name: ${{ matrix.what }}-5
+          path: apps/ios/build/trace/
+
+      - name: Look 6
+        if: always()
+        timeout-minutes: 6
+        run: |
+          cd apps/ios/build/trace
+          for turn in $(seq 22); do [ -f end ] && break; sleep 10; done
+          cat phases.txt; tail -9 cpu.txt; tail -40 page.txt | cut -c1-300 || true
+
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        if: always()
+        continue-on-error: true
+        timeout-minutes: 3
+        with:
+          name: ${{ matrix.what }}-6
+          path: apps/ios/build/trace/
+
+      - name: Result
+        if: always()
+        timeout-minutes: 3
+        run: |
+          cd apps/ios/build/trace
+          pkill -9 -x launchd_sim || true
+          grep LOOK cpu.txt; cut -c1-300 run.txt; cut -c1-400 page.txt; exit "$(cat code)"

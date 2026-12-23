@@ -28,6 +28,7 @@ private final class PlayCheck {
 
   nonisolated static func say(_ text: String) {
     let line = text.replacingOccurrences(of: "\n", with: " / ")
+    NSLog("PLAYCHECK %@", line)
     let after = String(format: "%.1f", Date().timeIntervalSince(started))
     guard let path = ProcessInfo.processInfo.environment["PLAY_CHECK_LOG"],
       let log = FileHandle(forWritingAtPath: path)

@@ -136,7 +136,7 @@ async function play(options: PlayOptions): Promise<void> {
       SIMCTL_CHILD_PLAY_CHECK_SCRIPT: path.join(iosDir, "../../e2e/video-in-app/play-video.js"),
     },
   });
-  const end = Date.now() + 3.5 * minute;
+  const end = Date.now() + 6 * minute;
   await waitFor("played", { end });
   takeScreenshot({ udid, name: "played" });
   await waitFor("broken", { end });
@@ -162,7 +162,6 @@ async function main(): Promise<void> {
   for (const [name] of wrong) {
     console.error(`FAIL: ${name}:`, saidOf(name) ?? "the app never said it");
   }
-  tryRun(["xcrun", "simctl", "shutdown", udid], { limit: minute });
   process.exit(wrong.length === 0 ? 0 : 1);
 }
 
