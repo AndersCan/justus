@@ -3,13 +3,19 @@
  *
  * Load it once in the page, then call `videoCheck.step()` until it answers `done <facts>`. It
  * answers `press <x> <y>` where a person must press play, because some web views start sound only
- * after a real touch, and anything else while it waits. Plain JavaScript: Android, iOS and desktop
- * all load this file as it is.
+ * after a real touch, and anything else while it waits. A fault in the playback keeps it from
+ * `done`; the last answer then names the fault. The clip must be too large to be fetched before the
+ * jump, and its picture must change all the time. Plain JavaScript: Android, iOS and desktop all
+ * load this file as it is.
  */
 window.videoCheck = (() => {
-  /** How far into the video the jump goes. */
-  const JUMP_TO = 0.75;
+  /** How far into the video the jump goes. Not a round part, or a clip made of repeats lands on a picture it already had. */
+  const JUMP_TO = 0.73;
+  /** Of the 32 x 18 points compared, how many must change before it counts as another picture. */
+  const CHANGED_POINTS = 10;
   let jump;
+  /** The poster was found over the video before play, so not finding it later means that it is gone. */
+  let wasPosterSeen = false;
 
   const isShown = (element) => element.getClientRects().length > 0;
   const nameOf = (element) =>
@@ -79,13 +85,31 @@ window.videoCheck = (() => {
     jump.part = `${part.status} ${(await part.arrayBuffer()).byteLength}`;
   }
 
-  /** The page's own picture of the frame: a decoder that fails can leave the frame one flat colour. */
-  function coloursIn(video) {
+  /** The page's own small copy of the frame that shows now. */
+  function pictureOf(video) {
     const canvas = document.createElement("canvas");
     [canvas.width, canvas.height] = [32, 18];
     const pen = canvas.getContext("2d");
     pen.drawImage(video, 0, 0, 32, 18);
-    return new Set(new Uint32Array(pen.getImageData(0, 0, 32, 18).data.buffer)).size;
+    return pen.getImageData(0, 0, 32, 18).data;
+  }
+
+  /** A decoder that fails can leave the frame one flat colour. */
+  function coloursIn(picture) {
+    return new Set(new Uint32Array(picture.buffer)).size;
+  }
+
+  /** False for two copies of a frozen frame. */
+  function isOtherPicture(one, other) {
+    const changed = new Set();
+    for (const [at, shade] of one.entries()) {
+      if (Math.abs(shade - other[at]) > 16) changed.add(at >> 2);
+    }
+    return changed.size >= CHANGED_POINTS;
+  }
+
+  function isPosterShown() {
+    return Boolean(document.querySelector("[data-video-frame] img"));
   }
 
   /** Chrome counts decoded sound; WebKit lists the tracks; Firefox only says that there is one. */
@@ -94,30 +118,49 @@ window.videoCheck = (() => {
     (video.audioTracks?.length ?? 0) > 0 ||
     video.mozHasAudio === true;
 
+  /** What is wrong with the playback after the jump. Sound and the clock go on over a frozen or covered picture. */
+  function faultsOf(video, now) {
+    const checks = [
+      [video.videoWidth > 0 && video.videoHeight > 0, "the picture has no size"],
+      [coloursIn(now) > 1, "the picture is one flat colour"],
+      [isOtherPicture(jump.before, now), "the picture is the one from before the jump"],
+      [isOtherPicture(jump.landed, now), "the picture stands still after the jump"],
+      [wasPosterSeen, "the poster was never found"],
+      [!isPosterShown(), "the poster still covers the video"],
+      [!jump.wasBuffered, "the jump went to a part that was already fetched"],
+    ];
+    return checks.filter(([isGood]) => !isGood).map(([, fault]) => fault);
+  }
+
   function follow(video) {
     const { currentTime, duration, videoWidth, videoHeight } = video;
+    const now = pictureOf(video);
     if (!jump) {
-      if (currentTime < 0.3 || video.paused) return `starting at ${currentTime}`;
+      const isPlaying = currentTime >= 0.3 && !video.paused && coloursIn(now) > 1;
+      if (!isPlaying) return `starting at ${currentTime}, ${coloursIn(now)} colours`;
       const to = duration * JUMP_TO;
-      jump = { to, playedFrom: currentTime, wasBuffered: isBuffered(video, to) };
+      jump = { to, before: now, wasBuffered: isBuffered(video, to) };
       video.currentTime = to;
       void askForPart(video).catch((error) => (jump.part = String(error)));
       return "jumped";
     }
     const isPast = currentTime > jump.to + 0.2 && !video.seeking;
     if (!isPast || !jump.part) return `after the jump at ${currentTime} of ${duration}`;
+    jump.landed ??= now;
     const facts = {
       width: videoWidth,
       height: videoHeight,
       duration,
       at: currentTime,
-      colours: coloursIn(video),
+      colours: coloursIn(now),
       sound: hasSound(video),
       part: jump.part,
       wasBuffered: jump.wasBuffered,
       agent: navigator.userAgent,
     };
-    return `done ${JSON.stringify(facts)}`;
+    const faults = faultsOf(video, now);
+    const verdict = faults.length > 0 ? `not yet: ${faults.join(", ")}` : "done";
+    return `${verdict} ${JSON.stringify(facts)}`;
   }
 
   /** One step towards a playing video. */
@@ -126,6 +169,7 @@ window.videoCheck = (() => {
     if (video?.currentSrc) return follow(video);
     const play = document.querySelector("[data-play-video]");
     if (play) {
+      wasPosterSeen ||= isPosterShown();
       const { left, top, width, height } = play.getBoundingClientRect();
       return `press ${left + width / 2} ${top + height / 2}`;
     }
