@@ -8596,6 +8596,14 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
   /** Moves being followed, by invite code. */
   const following = new Set<string>();
 
+  /** The identity of the album's Admin. Unset for a handed-over album whose lists cannot be read yet: its record may name the earlier Admin. */
+  async function adminOf(album: FolderRuntime): Promise<string | undefined> {
+    const proven = await identityOfDrive(album.folderDrive).catch(() => undefined);
+    if (proven !== undefined) return proven;
+    const isHandedOver = (album.record.adminChain?.length ?? 0) > 1;
+    return isHandedOver ? undefined : album.record.invite?.owner;
+  }
+
   /** The Admin moved an album this phone is in: copy this phone's own photos
    * to a new drive, ask through the new code and join the new key as the same
    * local album. Only the album's own Admin can send this. */
@@ -8614,7 +8622,9 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       while (!closed && advancing.has(r.record.id)) await sleep(50);
       if (!closed) await advanceAdmin(r).catch(answerErr("advance"));
     }
-    const rt = held.find((r) => r.record.invite?.owner === sender);
+    // The drive with the album's lists says who the Admin is: a saved record may still name an earlier one.
+    const admins = await Promise.all(held.map((album) => adminOf(album)));
+    const rt = held.find((_album, index) => admins[index] === sender);
     if (!rt) {
       const already = state.folders.some(
         (f) => f.invite?.code === code && f.invite.owner === sender,
@@ -8912,6 +8922,9 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
         ? [key, ...followed.hops.map((h) => h.drive.key)]
         : undefined;
     const handedTo = said ?? followed.hops.at(-1)?.drive;
+    // The link's maker may have handed the album on since: the record names who the Admin is now.
+    const joinedOwner =
+      (said ? undefined : followed.hops.at(-1)?.next.identity) ?? via?.invite.owner;
     if (handedTo) {
       drive = handedTo;
       registry = await readRegistryIn(handedTo);
@@ -9035,7 +9048,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
             ? {}
             : { joinedUpTo: old.record.joinedUpTo }
           : { joinedUpTo: 0 }),
-        ...(via ? { invite: via.invite, selfNs: via.selfNs } : {}),
+        ...(via ? { invite: { ...via.invite, owner: joinedOwner }, selfNs: via.selfNs } : {}),
         ...(via?.albumKeys?.length
           ? { albumKeys: keysStartingWith(via.albumKeys, { first: albumKey }) }
           : {}),
