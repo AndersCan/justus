@@ -66,6 +66,7 @@ export async function bareNet(root: string): Promise<Net> {
     opts: {
       peerProtocol?: number;
       legacy?: boolean;
+      isProtocol6?: boolean;
       friends?: string[];
       offerReachMs?: number;
       videoSwitch?: "on" | "off";
@@ -77,6 +78,23 @@ export async function bareNet(root: string): Promise<Net> {
     const changes: PhotoChanged[] = [];
     const events: P2pEvent[] = [];
     const drives = createHyperDriveStore(path.join(dir, "corestore"));
+    const network = legacyNetwork(
+      createHyperPeerNetwork({
+        bootstrap: testnet.bootstrap as never,
+        replicate: (conn, mayOffer) => drives.replicate(conn, mayOffer),
+        identity: opts.isProtocol6 ? undefined : drives,
+        log: createP2pLog((e: P2pEvent) => events.push(e)),
+        ...(opts.legacy ? { openVersion: () => {} } : {}),
+      }),
+      opts.legacy,
+    );
+    if (opts.isProtocol6) {
+      const { start } = network;
+      network.start = (...args: Parameters<typeof start>) => {
+        const [identity, onEvent, protocol] = args;
+        start(identity, onEvent, protocol);
+      };
+    }
     const store = createPhotoStore({
       storageDir: dir,
       cacheDir,
@@ -84,7 +102,7 @@ export async function bareNet(root: string): Promise<Net> {
       deviceName: name,
       onChanged: (c) => changes.push(c),
       seedOnEmpty: false,
-      peerProtocol: opts.peerProtocol,
+      peerProtocol: opts.isProtocol6 ? 6 : opts.peerProtocol,
       isFriend: (identity: string) => opts.friends?.includes(identity) ?? false,
       offerReachMs: opts.offerReachMs,
       videoSwitch: opts.videoSwitch,
@@ -92,16 +110,7 @@ export async function bareNet(root: string): Promise<Net> {
       path,
       crypto,
       drives,
-      network: legacyNetwork(
-        createHyperPeerNetwork({
-          bootstrap: testnet.bootstrap as never,
-          replicate: (conn, mayOffer) => drives.replicate(conn, mayOffer),
-          identity: drives,
-          log: createP2pLog((e: P2pEvent) => events.push(e)),
-          ...(opts.legacy ? { openVersion: () => {} } : {}),
-        }),
-        opts.legacy,
-      ),
+      network,
       driveOpenTimeoutMs: 10_000,
       log: (e: P2pEvent) => events.push(e),
     });

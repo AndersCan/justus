@@ -100,6 +100,14 @@ import {
   PASS_ON_DELETE_MS,
 } from "./albums/lifecycle";
 import { parseToDrop, type ToDrop, withoutDropped } from "./albums/to-drop";
+import {
+  formerClaimsOwed,
+  type FormerKeyNotes,
+  formerKeyNotesFor,
+  hearFormerKeyNote,
+  readFormerKeyNotes,
+  withFormerKeyNote,
+} from "./albums/former-key-notes";
 import { mayBeInAlbum, peopleServed } from "./albums/serve-rule";
 import { createServing, type ServingAlbum } from "./albums/serving";
 import {
@@ -136,6 +144,7 @@ import {
   notesToWrite,
   putNote,
   readSavedNotes,
+  nextClaim,
   receiveNote,
   type SavedNotes,
   wireTextOf,
@@ -674,6 +683,8 @@ type FolderRecord = {
   handoverChains?: Record<string, HandoverProof[]>;
   /** The newest checked membership note about each person, by identity key. */
   notes?: SavedNotes;
+  /** "Out" notes signed for the keys the album had before, for people removed on v0.6.0 or earlier while they were off. */
+  formerKeyNotes?: FormerKeyNotes;
   /** Whose drives the listed ones are, as their signed device files proved. */
   holders?: SavedHolders;
   /** Where each person stands in the album; missing on an album saved by an earlier version. */
@@ -1627,6 +1638,8 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     }
     if (typeof f.shareKey === "string") {
       const notes = readSavedNotes(f.notes, { shareKey: f.shareKey });
+      const formerKeyNotes = readFormerKeyNotes(f.formerKeyNotes);
+      if (formerKeyNotes.length > 0) out.formerKeyNotes = formerKeyNotes;
       if (Object.keys(notes).length > 0) out.notes = notes;
     }
     const holders = parseHolders(f.holders);
@@ -3600,6 +3613,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     if (stillOwed) return stillOwed;
     // Before the mark goes: a Remove still marked is finished without it, a finished one is never looked at again.
     keepRemoval(rt, options);
+    await signForFormerKeys(rt);
     return finishRemove(rt, options);
   }
 
@@ -8787,6 +8801,8 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       albums.map(async (rt) => {
         learningRemoved.add(rt.record.id);
         try {
+          await signOutsOfRemovals(rt);
+          await signForFormerKeys(rt);
           const people = await readPeople(rt.folderDrive, { log });
           for (const { key, identity } of people) {
             if (identity === undefined) await learnRemovedPerson(rt, key);
@@ -8796,6 +8812,77 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
         }
       }),
     );
+  }
+
+  /** Admin: signs the "out" of each Remove from before notes were kept. An invitation made since then stays. */
+  async function signOutsOfRemovals(runtime: FolderRuntime): Promise<void> {
+    for (const identity of Object.keys(runtime.record.removals ?? {})) {
+      await oneChangePerAlbum(runtime.record.id, async () => {
+        await writeNote(runtime, (album) => {
+          const { removals, moveOwed = [], notes } = runtime.record;
+          // Let in again while this one waited.
+          const isUnsaid = removals?.[identity] !== undefined && notes?.[identity] === undefined;
+          if (!isUnsaid || !signsNotes(runtime)) return undefined;
+          const holders = holdersOf(runtime.record, servingOptionsOf(runtime));
+          if (hasPlace(runtime.record, { identity, holders, going: moveOwed })) return undefined;
+          return nextClaim(album, { identity, state: "out", now: Date.now() });
+        });
+      });
+    }
+    giveNotesToConnected();
+  }
+
+  /** The keys this phone knows the album by from before. */
+  function formerKeysOf(record: FolderRecord): string[] {
+    const keys = new Set([...(record.pastKeys ?? []), ...Object.keys(record.pastKeyIds ?? {})]);
+    keys.delete(record.shareKey);
+    return [...keys];
+  }
+
+  /** Admin: signs the "out" of everybody removed for each key the album had before, as somebody who was off knows it by one of those only. */
+  async function signForFormerKeys(runtime: FolderRuntime): Promise<void> {
+    const { formerKeyNotes = [], removals = {}, pastKeys: formerKeys = [] } = runtime.record;
+    const removed = Object.keys(removals);
+    const owed = formerClaimsOwed(formerKeyNotes, { removed, formerKeys, now: Date.now() });
+    if (owed.length === 0) return;
+    for (const claim of owed) {
+      const [error, note] = await makeNote(claim, {
+        sign: (message) => deps.drives.signAsIdentity(message),
+      });
+      if (closed || !signsNotes(runtime)) return;
+      if (error) {
+        log("error", { where: "signForFormerKeys", err: error.message });
+        return;
+      }
+      patchRecord(runtime, {
+        formerKeyNotes: withFormerKeyNote(runtime.record.formerKeyNotes ?? [], note),
+      });
+    }
+    giveNotesToConnected();
+  }
+
+  /** Keeps an "out" signed for a key an album had before, and hands it to whom it is about. False when no album here had that key. */
+  async function keepFormerKeyNote(wire: MembershipNote): Promise<boolean> {
+    for (const runtime of runtimes.values()) {
+      const { admin } = noteAlbumOf(runtime);
+      if (admin === undefined || runtime.record.role === "creator") continue;
+      const formerKeys = formerKeysOf(runtime.record);
+      const note = hearFormerKeyNote(wire, {
+        admin,
+        formerKeys,
+        verify: verifyNote,
+        discoveryKeyOf,
+      });
+      if (!note) continue;
+      const known = runtime.record.formerKeyNotes ?? [];
+      const formerKeyNotes = withFormerKeyNote(known, note);
+      if (formerKeyNotes !== known) {
+        patchRecord(runtime, { formerKeyNotes });
+        await giveNotes(note.identity);
+      }
+      return true;
+    }
+    return false;
   }
 
   /** Who the signed `/device.json` on a drive no longer open says its person is. */
@@ -8912,13 +8999,19 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
   async function giveNotes(identity: string): Promise<void> {
     if (closed || !setupDone || identity === ownDrive.key) return;
     for (const rt of [...runtimes.values()]) {
-      const { role, lifecycle, notes } = rt.record;
+      const { role, lifecycle, notes = {}, formerKeyNotes = [], removals = {} } = rt.record;
       const isGoing = lifecycle === "leaving" || lifecycle === "deleting";
       const isPaused = rt.locked || isGoing || (role === "creator" && !signsNotes(rt));
-      if (isPaused || !notes) continue;
+      if (isPaused) continue;
       const sharesAlbum = mayShareAlbum(rt, identity);
       const given = notesFor(identity, { album: noteAlbumOf(rt), self: ownDrive.key, sharesAlbum });
-      for (const note of given) {
+      const isAdmin = role === "creator";
+      const former = formerKeyNotesFor(identity, {
+        notes: formerKeyNotes,
+        removed: isAdmin ? Object.keys(removals) : undefined,
+        isGivenAll: isAdmin && notes[identity]?.state === "in",
+      });
+      for (const note of [...given, ...former]) {
         await tellIdentity(invitePorts, {
           identity,
           message: { kind: "membershipNote", note: wireTextOf(note, discoveryKeyOf) },
@@ -8941,6 +9034,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     if (error) return log("note.refused", { from: short(sender), reason: error.message });
     const rt = runtimeOfAlbum(wire.album);
     if (!rt && hearLeaveSeen(wire, { sender })) return;
+    if (!rt && (await keepFormerKeyNote(wire))) return;
     if (!rt) return log("note.refused", { from: short(sender), reason: "no such album" });
     await hearNote(rt, { sender, text });
   }

@@ -25,7 +25,10 @@ All that cost fell on the people who stay.
 4. **A note signed by the Admin says who is in or out**: album, identity, state, counter and
    time. The highest counter wins; the time is only shown. "In" comes with the accept, so a
    phone that has not synced yet knows the new person. "Out" tells the removed phone, which is
-   served no drive any more, and phones that have not synced.
+   served no drive any more, and phones that have not synced. An album that moved at an
+   earlier Remove had other keys: somebody who was off then only knows one of those, so the
+   Admin also signs their "out" for each former key. The signed part names the key, so such a
+   note counts in no other album. Members who knew that key pass it on.
 5. **One machine per person decides.** Each phone saves where every person of an album stands
    (`personInAlbum`), and only that state says whether they get its drives. An accept, a
    Remove, a note and a read of the lists are its events. An album saved by an earlier
@@ -49,13 +52,24 @@ All that cost fell on the people who stay.
   such a person could pass on the photos themselves.
 - Refusing a drive works both ways: a phone also stops fetching that drive from the person
   it refuses. That is why "in" notes exist.
-- One honest person can be refused: a member whose phone never read the new Admin's device file
+- Honest people can be refused after the update from v0.6.0. Two members whose phones never
+  read each other's device file there (one was let in while the other was off, or they met for
+  seconds) get nothing from each other until the Admin's updated phone has been on once.
+- So can a member whose phone never read the new Admin's device file
   before an earlier version of Justus handed the album over, when the earlier Admin never comes
   back. They keep the album as it was. It ends when the earlier Admin's phone is on once, or
   with an invite link from the new Admin.
 - A removed person can list a drive of the album in an album of their own. A phone in both then
   refuses that drive to the people who are only in the first, except its own drives. Nobody
   gets a photo by it; leaving the false album ends it.
+- Phones still on peer protocol 6 refuse nobody: two of them go on sharing with a removed
+  person, also photos added after the Remove, until they update.
+- Somebody removed on v0.6.0 while they were off hears of it once their own phone is updated
+  too. When the Admin's phone never learned who they are, nobody can sign a note for them.
+- When nothing says who was removed, every accept still waiting for its phone ends: one of
+  them could be theirs. Those people ask again.
+- An invite link from before a Remove still lets its reader ask when it is copied by hand from
+  its row; the Admin's answer decides.
 - When only a member's phone is on, it tells a deleted album only to people it has met: it
   knows nobody else to be in the album. The Admin's phone tells the others.
 - Part of peer protocol 7.

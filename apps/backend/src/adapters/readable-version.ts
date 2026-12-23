@@ -81,6 +81,10 @@ export function smallFile(raw: any, file: SmallFile): Need {
   };
 }
 
+function isBlockMissing(thrown: unknown): boolean {
+  return thrown instanceof Error && "code" in thrown && thrown.code === "BLOCK_NOT_AVAILABLE";
+}
+
 interface AtVersion {
   version: number;
   need: Need;
@@ -101,10 +105,12 @@ async function missingAt(raw: any, options: AtVersion): Promise<Missing | undefi
     return await need(from, { wait: false, onseq: (block) => asked.add(block) });
   } catch (thrown: unknown) {
     for (const block of asked) if (!(await raw.core.has(block))) return { block };
-    throw thrown;
+    if (!isBlockMissing(thrown)) throw thrown;
   } finally {
     await from.close();
   }
+  // The block came between the lookup and the check: what the read needs may be here now.
+  return missingAt(raw, options);
 }
 
 /** Gives true when `range` came within `ms`. */
