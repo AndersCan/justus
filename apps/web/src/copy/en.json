@@ -4283,6 +4283,13 @@
     "who": "Everyone who opens a video that stops coming while a connected phone has it",
     "screen": "lightbox"
   },
+  "lightbox.video_no_space": {
+    "text": "Not enough free space to download this video. Make some room, then play it again.",
+    "status": "draft",
+    "where": "Photo viewer › message",
+    "who": "Everyone who plays a video that is not on this phone while it is nearly full",
+    "screen": "lightbox"
+  },
   "lightbox.video_nobody": {
     "text": "No phone with this video is connected. Ask someone who has it to open Justus.",
     "status": "draft",

@@ -25,6 +25,9 @@ interface PhoneVideo extends HTMLVideoElement {
   webkitExitFullscreen?: () => void;
 }
 
+/** What the backend answers when this phone has too little free space to fetch the video. */
+const NO_SPACE_STATUS = 507;
+
 /** The video element's error codes; named here because the constants need a DOM. */
 const NETWORK_ERROR = 2;
 const DECODE_ERROR = 3;
@@ -49,6 +52,9 @@ const STEADY_PLAY_MS = 20_000;
 
 /** From this ready state on, the element has video to play and waits for no data. */
 const HAS_VIDEO_TO_PLAY = 3;
+
+/** The states that show the poster or a message, which full screen would hide. */
+const WITHOUT_VIDEO = new Set(["poster", "noSpace", "cannotPlay"]);
 
 const FIRST_BYTE = { method: "GET", headers: { Range: "bytes=0-0" } };
 
@@ -178,10 +184,11 @@ function followState(link: VideoLink): void {
       link.retries = 0;
     }, STEADY_PLAY_MS);
   }
-  if (state === "paused") {
+  // A load without an error may still get data, and would play behind the message.
+  if (state === "paused" || state === "noSpace") {
     link.video.pause();
   }
-  if (state === "poster" || state === "cannotPlay") {
+  if (WITHOUT_VIDEO.has(state)) {
     leaveFullScreen(link.video);
   }
 }
@@ -204,7 +211,7 @@ function waitForData(link: VideoLink): void {
       waitForData(link);
       return;
     }
-    fetchFailed(link);
+    void fetchStopped(link);
   }, NO_DATA_LIMIT_MS);
 }
 
@@ -368,7 +375,7 @@ function sendPosition(link: VideoLink): void {
 async function errorSeen(link: VideoLink): Promise<void> {
   const code = link.video.error?.code;
   if (code === NETWORK_ERROR) {
-    fetchFailed(link);
+    await fetchStopped(link);
   }
   if (code === DECODE_ERROR) {
     link.actor.send(videoPlayerEvents.decodeFailed.create());
@@ -378,18 +385,24 @@ async function errorSeen(link: VideoLink): Promise<void> {
   }
 }
 
-/** A video that cannot be sent and one that cannot be decoded give the same error; asking for one byte tells them apart. */
+/** A video that cannot be sent, one without space for it and one that cannot be decoded give the same error; asking for one byte tells them apart. */
 async function explainSourceError(link: VideoLink): Promise<void> {
   const load = link.loads;
-  const isSent = await isVideoSent(link);
+  const answer = await askFirstByte(link);
   if (link.listening.signal.aborted || load !== link.loads) {
     return;
   }
-  if (isSent) {
-    refusedThoughSent(link);
-    return;
+  switch (answer) {
+    case "sent":
+      refusedThoughSent(link);
+      return;
+    case "noSpace":
+      link.refusals = 0;
+      link.actor.send(videoPlayerEvents.noSpaceFound.create());
+      return;
+    case "notSent":
+      fetchFailed(link);
   }
-  fetchFailed(link);
 }
 
 /** The video is there to read, so it is opened once more before this device is said not to decode it. */
@@ -406,15 +419,31 @@ function refusedThoughSent(link: VideoLink): void {
   link.actor.send(videoPlayerEvents.stalled.create());
 }
 
-function isVideoSent(link: VideoLink): Promise<boolean> {
+type FirstByteAnswer = "sent" | "noSpace" | "notSent";
+
+function askFirstByte(link: VideoLink): Promise<FirstByteAnswer> {
   const { signal } = link.listening;
   return link.fetchPart(link.url, { ...FIRST_BYTE, signal }).then(
     (response) => {
       void response.body?.cancel();
-      return response.ok;
+      if (response.status === NO_SPACE_STATUS) {
+        return "noSpace";
+      }
+      return response.ok ? "sent" : "notSent";
     },
-    () => false,
+    () => "notSent",
   );
+}
+
+/** A fetch that stops halfway gives no reason, and Chrome plays what it kept on each new load, so the space is asked about at once. */
+async function fetchStopped(link: VideoLink): Promise<void> {
+  fetchFailed(link);
+  const load = link.loads;
+  const answer = await askFirstByte(link);
+  const isCurrent = !link.listening.signal.aborted && load === link.loads;
+  if (isCurrent && answer === "noSpace") {
+    link.actor.send(videoPlayerEvents.noSpaceFound.create());
+  }
 }
 
 function fetchFailed(link: VideoLink): void {
