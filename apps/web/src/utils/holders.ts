@@ -282,7 +282,13 @@ export function deletedMessage(
     .join(" ");
 }
 
-/** Who holds the photos this phone added: other people's keys with a full copy or preview (quiet ones too), and the photos no other phone has. Unknown when any photo's list is not known yet. */
+/** The people whose phones have the photo or video, quiet ones too. A photo's preview counts, for it shows the photo; a video's is only its still picture. */
+function phonesWith(photo: Pick<Photo, "video">, holders: InAlbumHolders): PhotoMember[] {
+  const full = [...holders.others, ...holders.quiet];
+  return photo.video === undefined ? [...full, ...holders.previews] : full;
+}
+
+/** Who holds the photos and videos this phone added: other people's keys (see `phonesWith`), and what no other phone has. Unknown when any photo's list is not known yet. */
 export type LeaverHolders =
   | { kind: "unknown" }
   | { kind: "known"; keys: ReadonlySet<string>; sole: readonly Photo[] };
@@ -293,13 +299,9 @@ export function leaverHolders(mine: readonly Photo[]): LeaverHolders {
   for (const p of mine) {
     const h = p.holders;
     if (h?.kind !== "inAlbum") return { kind: "unknown" };
-    for (const m of [...h.others, ...h.quiet, ...h.previews]) keys.add(m.key);
-    if (
-      h.others.length + h.quiet.length + h.previews.length + h.former.length + h.unsure.length ===
-      0
-    ) {
-      sole.push(p);
-    }
+    const phones = phonesWith(p, h);
+    for (const phone of phones) keys.add(phone.key);
+    if (phones.length + h.former.length + h.unsure.length === 0) sole.push(p);
   }
   return { kind: "known", keys, sole };
 }

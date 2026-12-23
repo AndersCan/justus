@@ -145,6 +145,7 @@ if (typeof window !== "undefined") {
     isViewerOpen: () => lightboxActor.snapshot().context.photo !== undefined,
     closeViewer: closeLightbox,
     closeTopLayer,
+    afterMove: (run) => void setTimeout(run),
   });
   window.addEventListener("popstate", back.historyMoved);
   lightboxActor.on("change", { fn: back.matchHistory });

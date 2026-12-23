@@ -2142,7 +2142,7 @@ describe("leave and delete copy", () => {
       ...over,
     }) as never;
   const photo = (over: Record<string, unknown>) =>
-    ({ id: "p", mine: true, holders: holds(over) }) as never;
+    ({ id: "p", mine: true, holders: holds(over) }) as unknown as Photo;
   const sheet = (mine: unknown[] | undefined, who = people) =>
     leaveDetail({ role: "member", adminName: "Ada", mine: mine as never, people: who });
   const base = (n: string) =>
@@ -2163,6 +2163,18 @@ describe("leave and delete copy", () => {
     expect(sheet(mine, off)).toBe(
       `${base("2 photos")} Ada and Cy lose them the next time their phones connect.${back}`,
     );
+  });
+
+  test("a video of which others only have the still picture is only on this phone", () => {
+    const video = { ...photo({ previews: [ada, cy] }), video: { durationMs: 1000 } };
+    expect(sheet([video])).toBe(
+      `${base("1 video")} 1 video is on no other phone yet, so no one else can get it after you leave.${back}`,
+    );
+  });
+
+  test("a video Ada played all of is lost to her, not to Cy who has its still picture", () => {
+    const video = { ...photo({ others: [ada], previews: [cy] }), video: { durationMs: 1000 } };
+    expect(sheet([video])).toBe(`${base("1 video")} Ada loses it now.${back}`);
   });
 
   test("C: a Collaborator who added nothing reads no photo sentence", () => {
@@ -2677,6 +2689,19 @@ describe("the Remove sheet", () => {
     const previewOnly = [photo(true, "k0", holders({ previews: [hm("k1")] }))];
     expect(removeDetail({ person: ben, photos: previewOnly, people })).toBe(
       "Ben's phone keeps nothing from this album.",
+    );
+  });
+
+  test("a phone with only the still picture of Ben's video deletes no video", () => {
+    const video = {
+      ...photo(false, "k1", holders({ others: [hm("k1")], previews: [hm("k2"), hm("k3")] })),
+      video: { durationMs: 1000 },
+    } as unknown as Photo;
+    expect(removeDetail({ person: ben, photos: [video], people })).toBe(
+      lines(
+        "Ben's phone keeps the 1 video it already has.",
+        "The 1 video Ben added leaves this album on your phone now.",
+      ),
     );
   });
 

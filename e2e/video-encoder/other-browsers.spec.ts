@@ -35,14 +35,15 @@ interface UploadOptions {
 /** Puts a finished video into the open album, from the page itself. */
 async function upload(page: Page, options: UploadOptions): Promise<string> {
   await page.route("**/long-clip.mp4", (route) => route.fulfill({ path: options.clip }));
+  // WebKit often sent an empty body when the page read the routed clip and posted it in one go.
+  const clip = await page.evaluateHandle(async () => (await fetch("/long-clip.mp4")).arrayBuffer());
+  await page.unroute("**/long-clip.mp4");
   const poster = readFileSync(POSTER).toString("base64");
-  return page.evaluate(
-    async ({ poster, name }) => {
-      const video = await (await fetch("/long-clip.mp4")).arrayBuffer();
-      return window.videoCheck.upload({ video, poster, name });
-    },
-    { poster, name: options.name },
-  );
+  return page.evaluate(({ clip: video, ...rest }) => window.videoCheck.upload({ video, ...rest }), {
+    clip,
+    poster,
+    name: options.name,
+  });
 }
 
 /** Both browsers use one album, so each brings files and names of its own. */
