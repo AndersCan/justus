@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { beforeAll, describe, expect, it } from "vite-plus/test";
 import { buildInviteLink, parseInviteLink } from "../apps/web/src/utils/invite-link.ts";
 import type { JoinInvite, LinkHints } from "../apps/web/src/utils/invite-link.ts";
+import { APP_STORE_URL, PLAY_STORE_URL } from "../apps/web/src/utils/store-link.ts";
 // @ts-expect-error plain JS page module
 import { readInvitePage } from "../docs/site/public/join/join.js";
 
@@ -128,7 +129,13 @@ describe("invite page in a browser", () => {
       expect(await page.locator("#after-open").textContent()).toBe(
         "Nothing happened? Justus isn't on this phone yet. Get it below.",
       );
-      expect(await page.locator("ol li").first().textContent()).toContain("ask Tom how to join");
+      const play = page.getByRole("link", { name: "Google Play" });
+      expect(await play.getAttribute("href")).toBe(PLAY_STORE_URL);
+      const appStore = page.getByRole("link", { name: "App Store" });
+      expect(await appStore.getAttribute("href")).toBe(APP_STORE_URL);
+      expect(await page.getByRole("listitem").last().textContent()).toBe(
+        "Open the invite link again and tap Open in Justus.",
+      );
       expect(await page.locator("#open + #accept-line").count()).toBe(1);
       expect(await page.locator("#accept-line").isVisible()).toBe(true);
       expect(await page.locator("#accept-line").textContent()).toBe(
@@ -215,9 +222,6 @@ describe("invite page without a name", () => {
       await expect(page.locator("#heading").textContent()).resolves.toBe(
         "Someone invited you to “Garden”",
       );
-      expect(await page.locator("ol li").first().textContent()).toContain(
-        "ask the person who invited you how to join",
-      );
       expect(await page.locator("#accept-line").textContent()).toBe(
         "The person who invited you will get your request and has to accept it.",
       );
@@ -259,7 +263,8 @@ describe("index.html", () => {
       `content="default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; img-src 'none'; base-uri 'none'; form-action 'none'"`,
     );
   });
-  it("points at no other site", () => {
-    expect(html).not.toMatch(/(?:src|href)="(?:https?:)?\/\//);
+  it("points at no other site than the two stores", () => {
+    const links = [...html.matchAll(/(?:src|href)="((?:https?:)?\/\/[^"]*)"/g)].map((m) => m[1]);
+    expect(links).toEqual([PLAY_STORE_URL, APP_STORE_URL]);
   });
 });
