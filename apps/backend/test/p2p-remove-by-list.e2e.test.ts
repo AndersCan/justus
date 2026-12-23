@@ -47,14 +47,13 @@ it("two Removes in a row change the lists only, and the album goes on as before"
   const dee = await joinAlbum({ net, admin, name: "Dee" });
   const eve = await joinAlbum({ net, admin, name: "Eve" });
   const before = await albumIn(admin.store, (await admin.store.folders()).folders[0]!.shareKey);
-  await addPhoto(admin, folderId, "a1.jpg", 10);
   await addPhoto(ben, joinerFolderId, "b1.jpg", 20);
   await addPhoto(cy, thirdFolderId, "c1.jpg", 30);
   await addPhoto(cy, thirdFolderId, "c2.jpg", 31);
   await addPhoto(dee.peer, dee.folderId, "d1.jpg", 40);
   await addPhoto(eve.peer, eve.folderId, "e1.jpg", 50);
   await ok(cy.store.addVideo(videoOn(cy, { name: "film.mp4", folderId: thirdFolderId })));
-  const everything = ["a1.jpg", "b1.jpg", "c1.jpg", "c2.jpg", "d1.jpg", "e1.jpg", "film.mp4"];
+  const everything = ["a.jpg", "b1.jpg", "c1.jpg", "c2.jpg", "d1.jpg", "e1.jpg", "film.mp4"];
   for (const peer of [admin, ben, cy, dee.peer, eve.peer]) await untilLists(peer, everything);
   await eventually(
     () => playable(ben),
@@ -65,20 +64,20 @@ it("two Removes in a row change the lists only, and the album goes on as before"
   await ok(admin.store.removeMember(folderId, await keyOf(admin, "Dee")));
   await ok(admin.store.removeMember(folderId, await keyOf(admin, "Eve")));
 
-  const staying = ["a1.jpg", "b1.jpg", "c1.jpg", "c2.jpg", "film.mp4"];
+  const staying = ["a.jpg", "b1.jpg", "c1.jpg", "c2.jpg", "film.mp4"];
   for (const peer of [admin, ben, cy]) await untilLists(peer, staying);
   const after = (await admin.store.folders()).folders[0];
   expect(after?.shareKey).toBe(before?.shareKey);
   expect(after?.invite?.code).toBe(before?.invite?.code);
   expect(await ownersOn(admin)).toEqual([
-    "a1.jpg:me",
+    "a.jpg:me",
     "b1.jpg:Ben",
     "c1.jpg:Cy",
     "c2.jpg:Cy",
     "film.mp4:Cy",
   ]);
   expect(await ownersOn(ben)).toEqual([
-    "a1.jpg:Ada",
+    "a.jpg:Ada",
     "b1.jpg:me",
     "c1.jpg:Cy",
     "c2.jpg:Cy",
@@ -113,7 +112,7 @@ it("two Removes in a row change the lists only, and the album goes on as before"
   await deletePhoto(cy, "c1.jpg");
   await deletePhoto(admin, "c2.jpg");
   for (const peer of [admin, ben, cy, fay.peer]) {
-    await untilLists(peer, ["a1.jpg", "b1.jpg", "film.mp4"]);
+    await untilLists(peer, ["a.jpg", "b1.jpg", "film.mp4"]);
   }
   expect(movesOn([admin, ben, cy, dee.peer, eve.peer, fay.peer])).toEqual([]);
 }, 240_000);
