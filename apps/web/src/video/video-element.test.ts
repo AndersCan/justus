@@ -64,11 +64,50 @@ function runClock(video: FakeVideo, options: ClockRun): void {
   }
 }
 
+/** A phone whose answer about the first byte comes when the test says so. */
+function answerLater() {
+  let send = (_answer: Response): void => {};
+  const answer = new Promise<Response>((resolve) => {
+    send = resolve;
+  });
+  return {
+    fetchPart: () => answer,
+    async sendNoSpace() {
+      send(new Response(undefined, { status: 507 }));
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    },
+  };
+}
+
+/** A headphone button or the lock screen starts the element itself. */
+function playByDevice(video: FakeVideo): void {
+  void video.element.play();
+  video.emit("play");
+}
+
 function loadsOf(video: FakeVideo): number {
   return video.calls.filter((call) => call.startsWith("src")).length;
 }
 
+/** Puts the video in full screen until the test ends, and counts how often it is left. */
+function countFullScreenExits(video: FakeVideo): () => number {
+  let exits = 0;
+  Object.defineProperty(document, "fullscreenElement", {
+    configurable: true,
+    value: video.element,
+  });
+  Object.defineProperty(document, "exitFullscreen", {
+    configurable: true,
+    value: () => {
+      exits += 1;
+    },
+  });
+  return () => exits;
+}
+
 afterEach(() => {
+  Reflect.deleteProperty(document, "fullscreenElement");
+  Reflect.deleteProperty(document, "exitFullscreen");
   for (const attached of opened.splice(0)) {
     attached.detach();
   }
@@ -365,7 +404,7 @@ describe("a video element joined to the player", () => {
     // The clock is read itself, so a browser that reports it late is left alone too.
     const unsaid = attachLandedAt(175);
     unsaid.video.element.currentTime = 194;
-    vi.advanceTimersByTime(20_000);
+    vi.advanceTimersByTime(60_000);
     expect(loadsOf(unsaid.video)).toBe(1);
     vi.useRealTimers();
   });
@@ -396,21 +435,9 @@ describe("a video element joined to the player", () => {
 
   test("leaves full screen at its end", () => {
     const { video } = attachPlayingAt(42);
-    let exits = 0;
-    Object.defineProperty(document, "fullscreenElement", {
-      configurable: true,
-      value: video.element,
-    });
-    Object.defineProperty(document, "exitFullscreen", {
-      configurable: true,
-      value: () => {
-        exits += 1;
-      },
-    });
+    const exits = countFullScreenExits(video);
     video.emit("ended");
-    Reflect.deleteProperty(document, "fullscreenElement");
-    Reflect.deleteProperty(document, "exitFullscreen");
-    expect(exits).toBe(1);
+    expect(exits()).toBe(1);
   });
 
   test("pauses when the page is left", () => {
@@ -491,6 +518,115 @@ describe("a video that gives an error", () => {
     attached.play();
     video.fail(4);
     await vi.waitFor(() => expect(state()).toBe("holderDropped"));
+  });
+
+  test("stops when there is no space for it, tries nothing by itself, and loads again on play", async () => {
+    vi.useFakeTimers();
+    let status = 507;
+    const { video, attached, asked, state } = attach(() => respond(status));
+    attached.play();
+    video.fail(4);
+    await vi.waitFor(() => expect(state()).toBe("noSpace"));
+    vi.advanceTimersByTime(120_000);
+    expect([state(), loadsOf(video), asked.length]).toEqual(["noSpace", 1, 1]);
+    attached.play();
+    video.fail(4);
+    await vi.waitFor(() => expect(asked).toHaveLength(2));
+    await vi.waitFor(() => expect(state()).toBe("noSpace"));
+    status = 206;
+    attached.play();
+    video.emit("loadedmetadata");
+    video.emit("playing");
+    expect([state(), loadsOf(video)]).toEqual(["playing", 3]);
+    vi.useRealTimers();
+  });
+
+  test("stops when the space runs out halfway, and goes on at the same place", async () => {
+    const { video, attached, state } = attachPlayingAt(12, () => respond(507));
+    video.fail(2);
+    await vi.waitFor(() => expect(state()).toBe("noSpace"));
+    expect(loadsOf(video)).toBe(1);
+    attached.play();
+    video.emit("loadedmetadata");
+    video.emit("playing");
+    expect([state(), video.element.currentTime]).toEqual(["playing", 12]);
+  });
+
+  test("is silent when no data comes, without an error, because there is no space", async () => {
+    vi.useFakeTimers();
+    const { video, attached, state } = attach(() => respond(507));
+    attached.play();
+    vi.advanceTimersByTime(20_000);
+    await vi.waitFor(() => expect(state()).toBe("noSpace"));
+    expect(video.element.paused).toBe(true);
+    vi.useRealTimers();
+  });
+
+  test("tries again when the device's own button plays it without space", async () => {
+    const { video, state } = attachPlayingAt(12, () => respond(507));
+    video.fail(2);
+    await vi.waitFor(() => expect(state()).toBe("noSpace"));
+    playByDevice(video);
+    expect([state(), loadsOf(video), video.element.paused]).toEqual(["fetchingVideo", 2, false]);
+    video.emit("loadedmetadata");
+    video.emit("playing");
+    expect([state(), video.element.currentTime]).toEqual(["playing", 12]);
+  });
+
+  test("stays silent when the device's own button plays it without space and nobody has it", async () => {
+    const { video, actor, state } = attachPlayingAt(12, () => respond(507));
+    video.fail(2);
+    await vi.waitFor(() => expect(state()).toBe("noSpace"));
+    actor.send(videoPlayerEvents.holdersChanged.create({ connected: false }));
+    playByDevice(video);
+    expect([state(), video.element.paused]).toEqual(["nobodyHasIt", true]);
+    expect(video.element.hasAttribute("src")).toBe(false);
+  });
+
+  test("goes on playing when the answer about the space comes after it plays again", async () => {
+    vi.useFakeTimers();
+    const later = answerLater();
+    const { video, state } = attachPlayingAt(12, later.fetchPart);
+    video.emit("waiting");
+    vi.advanceTimersByTime(20_000);
+    expect(state()).toBe("holderDropped");
+    video.emit("progress");
+    video.emit("playing");
+    vi.useRealTimers();
+    await later.sendNoSpace();
+    expect([state(), video.element.paused]).toEqual(["playing", false]);
+  });
+
+  test("ignores an answer about the space for an earlier load", async () => {
+    const later = answerLater();
+    const answers = [later.fetchPart, () => respond(503)];
+    const { video, asked, attached, state } = attachPlayingAt(12, () => {
+      const answer = answers.shift();
+      return answer ? answer() : Promise.reject(new TypeError("asked too often"));
+    });
+    video.fail(2);
+    attached.play();
+    video.fail(2);
+    expect([loadsOf(video), asked.length]).toEqual([2, 2]);
+    await later.sendNoSpace();
+    expect(state()).toBe("holderDropped");
+  });
+
+  test("ignores an answer about the space that comes after the viewer closed", async () => {
+    const later = answerLater();
+    const { video, attached, state } = attachPlayingAt(12, later.fetchPart);
+    video.fail(2);
+    attached.detach();
+    await later.sendNoSpace();
+    expect(state()).toBe("holderDropped");
+  });
+
+  test("leaves full screen when there is no space for it", async () => {
+    const { video, state } = attachPlayingAt(12, () => respond(507));
+    const exits = countFullScreenExits(video);
+    video.fail(2);
+    await vi.waitFor(() => expect(state()).toBe("noSpace"));
+    expect(exits()).toBe(1);
   });
 
   test("waits when even one byte cannot be asked for", async () => {

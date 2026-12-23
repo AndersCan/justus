@@ -436,6 +436,28 @@ jobs:
         run: node apps/desktop/scripts/build.ts
       - name: Two instances launch, the webview redeems each nonce, no orphans
         run: node apps/desktop/scripts/smoke.ts
+      # Homebrew has no ready-made ffmpeg for this runner and compiles it for half an hour.
+      - name: Install ffmpeg
+        run: |
+          curl -fsSL --retry 5 --retry-all-errors --retry-delay 5 -o "$RUNNER_TEMP/ffmpeg.zip" "https://evermeet.cx/ffmpeg/ffmpeg-8.1.zip"
+          cd "$RUNNER_TEMP"
+          shasum -a 256 -c <<'SUMS'
+          d67db25908eff64b7d0eaa73784f0c55728d9e036a96931095fcf8e8968eefab  ffmpeg.zip
+          SUMS
+          unzip -q ffmpeg.zip -d ffmpeg-bin
+          echo "$RUNNER_TEMP/ffmpeg-bin" >> "$GITHUB_PATH"
+      - name: A video plays and jumps; a picked video is shrunk, added and plays
+        timeout-minutes: 11
+        run: |
+          node apps/desktop/scripts/play-video.ts plays
+          node apps/desktop/scripts/play-video.ts plays-silence
+          node apps/desktop/scripts/play-video.ts adds
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        if: ${{ always() }}
+        with:
+          name: desktop-macos-video
+          path: test-results/desktop-video/
+          retention-days: 14
 
   video-encoder:
     name: video encoder (Google Chrome, Linux, shard ${{ matrix.shard }}/2)
@@ -477,6 +499,13 @@ jobs:
       - name: Install Firefox and WebKit
         if: ${{ matrix.shard == 1 }}
         run: pnpm exec playwright install --with-deps firefox webkit
+      # Without a sound output, Firefox never starts the page's audio context, so the page hears nothing.
+      - name: Give this computer a sound output that leads nowhere
+        if: ${{ matrix.shard == 1 }}
+        run: |
+          sudo apt-get install -y --no-install-recommends pulseaudio pulseaudio-utils
+          pulseaudio --start --exit-idle-time=-1
+          pactl load-module module-null-sink
       - name: Play a video in Firefox and WebKit
         if: ${{ matrix.shard == 1 }}
         run: pnpm test:video-other
@@ -597,6 +626,7 @@ jobs:
         run: |
           sudo apt-get install -y --no-install-recommends gstreamer1.0-libav
           xvfb-run -a -s "-screen 0 1280x1024x24" node apps/desktop/scripts/play-video.ts plays
+          xvfb-run -a -s "-screen 0 1280x1024x24" node apps/desktop/scripts/play-video.ts plays-silence
           xvfb-run -a -s "-screen 0 1280x1024x24" node apps/desktop/scripts/play-video.ts refuses-to-add
       - uses: actions/upload-artifact@v4
         if: ${{ always() }}

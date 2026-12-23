@@ -82,7 +82,7 @@ test("One photo cannot be copied, and the others still are", async () => {
       copiedVideos: 0,
       alreadyThere: 0,
       videosThere: 0,
-      failures: ["no small copy"],
+      failures: [{ message: "no small copy", isVideo: false }],
     },
   ]);
 });

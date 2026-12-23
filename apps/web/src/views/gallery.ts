@@ -1052,15 +1052,15 @@ export function photoWaitLine(w: PhotoWait) {
       ? null
       : waitsFor.phones.length === 1
         ? t("gallery.photos_wait_for_one", {
-            items: itemsText(waitsFor.count),
+            count: waitsFor.count,
             name: waitsFor.phones[0]!.name,
           })
         : t("gallery.photos_wait_for_many", {
-            items: itemsText(waitsFor.count),
+            count: waitsFor.count,
             phones: waitsFor.phones.length,
           });
   return html`<p class="text-sm text-muted" data-photo-wait>
-    ${coming === undefined ? null : t("gallery.photos_coming", { items: itemsText(coming) })}${
+    ${coming === undefined ? null : t("gallery.photos_coming", { count: coming })}${
       coming !== undefined && waits !== null ? html`<span aria-hidden="true"> · </span>` : null
     }${waits}
   </p>`;

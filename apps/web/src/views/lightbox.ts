@@ -39,6 +39,7 @@ import { closeButton } from "../video/player-focus";
 import { isLinuxComputer, videoBrowser } from "../video/this-browser";
 import { holdersRow, holdersSheet, closeHolders } from "./photo-holders";
 import { viewerBack } from "./viewer-back";
+import { pageHold } from "../machines/router-machine";
 
 import { copy, t } from "../copy/copy";
 /** Full-screen photo detail. The open photo lives in the lightbox machine. */
@@ -145,6 +146,8 @@ if (typeof window !== "undefined") {
     isViewerOpen: () => lightboxActor.snapshot().context.photo !== undefined,
     closeViewer: closeLightbox,
     closeTopLayer,
+    afterMove: (run) => void setTimeout(run),
+    pageHold,
   });
   window.addEventListener("popstate", back.historyMoved);
   lightboxActor.on("change", { fn: back.matchHistory });

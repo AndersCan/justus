@@ -19,6 +19,7 @@ import { invitePeopleLine } from "../utils/people";
 import { friendsActor } from "../machines/friends-machine";
 import { people } from "../machines/people-machine";
 import { currentPage, onPageChange, open, type AppPage } from "../machines/router-machine";
+import { lightboxActor, lightboxEvents } from "../machines/lightbox-machine";
 import { onStateChange } from "../machines/actor-utils";
 import { ownerShown, parseInviteLink } from "../utils/invite-link";
 import { errorBanner } from "./error-banner";
@@ -135,7 +136,8 @@ export function albumVanished(
 }
 
 // An album can disappear under an open page (the Admin deleted it); the person
-// lands on Your albums, where the notice explains.
+// lands on Your albums, where the notice explains. An open photo closes first, so that its entry
+// leaves history and Your albums takes the album's own place: Back must not lead to an album that is gone.
 let listedBefore = new Set<string>();
 foldersActor.on("change", {
   fn: (snapshot) => {
@@ -147,7 +149,9 @@ foldersActor.on("change", {
       page?.route === "photoAlbum" || page?.route === "album" ? page.params.id : null;
     const vanished = albumVanished(listedBefore, listedNow, pageAlbumId);
     listedBefore = new Set(listedNow);
-    if (vanished) open("/sharing");
+    if (!vanished) return;
+    lightboxActor.send(lightboxEvents.closed.create());
+    open("/sharing", { replace: true });
   },
 });
 

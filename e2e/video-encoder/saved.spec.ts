@@ -156,6 +156,24 @@ async function openTab(context: BrowserContext, url: string): Promise<Page> {
   return tab;
 }
 
+/** The names of the locks that tabs of this browser hold. An open tab holds some for as long as it lives. */
+function heldLocks(page: Page): Promise<string[]> {
+  return page.evaluate(async () => {
+    const { held = [] } = await navigator.locks.query();
+    return held.map((lock) => lock.name ?? "");
+  });
+}
+
+/** Closes a tab that is shrinking a video. Its locks can outlive it for half a second, and until then it counts as open. */
+async function closeTab(tab: Page, options: { locks: string[]; other: Page }): Promise<void> {
+  const { locks, other } = options;
+  expect(locks.length).toBeGreaterThan(0);
+  await tab.close();
+  await expect
+    .poll(async () => (await heldLocks(other)).filter((name) => locks.includes(name)))
+    .toEqual([]);
+}
+
 test("a second tab leaves the first one's videos alone, and names them once it is gone", async ({
   page,
   context,
@@ -165,10 +183,11 @@ test("a second tab leaves the first one's videos alone, and names them once it i
     { name: "camp.mp4", from: "full-hd.mp4" },
   ]);
   await expect(rowOf(page, { name: "hike.mp4" })).toContainText(SHRINKING, ENCODING);
+  const locks = await heldLocks(page);
   const second = await openTab(context, page.url());
   await second.waitForTimeout(2000);
   await expect(second.getByText(CLOSED)).toHaveCount(0);
-  await page.close();
+  await closeTab(page, { locks, other: second });
   await second.reload();
   for (const name of ["hike.mp4", "camp.mp4"]) {
     await expect(rowOf(second, { name })).toContainText(CLOSED);

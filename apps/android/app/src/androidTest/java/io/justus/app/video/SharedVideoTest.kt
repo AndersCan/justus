@@ -85,7 +85,7 @@ class SharedVideoTest {
         assertEquals(1280, facts.getInt("width"))
         assertEquals(720, facts.getInt("height"))
         assertTrue("$facts", facts.getInt("colours") > 8)
-        assertTrue("$facts", facts.getBoolean("sound"))
+        assertEquals("$facts", "heard", facts.getString("sound"))
         assertEquals("206 1000", facts.getString("part"))
         // The jump went to a part that the page had not fetched yet.
         assertFalse("$facts", facts.getBoolean("wasBuffered"))

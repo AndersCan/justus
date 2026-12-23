@@ -44,7 +44,7 @@ import Machine from "@mantaq/inspect/astro/Machine.astro";
 
 ## Copy your photos to another album
 
-"Copy to another album" is in the ••• menu of a photo you added, and "Copy your photos to another album" in the menu of an album. Only your own photos can be copied: other people's were shared with that album alone. The photos stay in the first album too. A video you added goes the same way; the menu then says "Copy what you added to another album".
+"Copy to another album" is in the ••• menu of a photo you added, and "Copy your photos to another album" in the menu of an album. Only your own photos can be copied: other people's were shared with that album alone. The photos stay in the first album too. A video you added goes the same way; the menu then says "Copy your photos and videos to another album".
 
 | What the person sees                        | What they do        | State                              |
 | ------------------------------------------- | ------------------- | ---------------------------------- |
@@ -82,6 +82,7 @@ The Linux app can play videos but not add them; add them from a phone. On Ubuntu
 | The first part is fetched, then the video plays with sound                                    | Watches or pauses                      | `videoPlayer.fetchingVideo`, `videoPlayer.playing`, `videoPlayer.paused` |
 | The video cannot be fetched now; it is tried again, and goes on when a phone with it connects | Waits, or presses play to try again    | `videoPlayer.holderDropped`                                              |
 | Nobody connected has the video; play works again when someone who has it connects             | Comes back later                       | `videoPlayer.nobodyHasIt`                                                |
+| This phone has too little free space for the video; nothing is tried until play is pressed    | Makes room, then presses play          | `videoPlayer.noSpace`                                                    |
 | The video cannot be played on this phone                                                      | Nothing                                | `videoPlayer.cannotPlay`                                                 |
 
 <Machine src="apps/web/src/machines/video/add-video-machine.ts" />

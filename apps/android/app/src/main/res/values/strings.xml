@@ -4,8 +4,13 @@
     <string name="lock_unlock">Unlock</string>
     <string name="lock_prompt_title">Unlock Justus</string>
     <!-- The same words as add_photos.photos_couldn_t_be_added in the web copy. -->
-    <plurals name="share_nothing_added">
+    <plurals name="share_no_photo_added">
         <item quantity="one">%d photo couldn\'t be added</item>
         <item quantity="other">%d photos couldn\'t be added</item>
+    </plurals>
+    <!-- Draft: the line above, for videos. -->
+    <plurals name="share_no_video_added">
+        <item quantity="one">%d video couldn\'t be added</item>
+        <item quantity="other">%d videos couldn\'t be added</item>
     </plurals>
 </resources>

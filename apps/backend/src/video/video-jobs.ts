@@ -14,6 +14,8 @@ export interface LandedVideo {
 export interface VideoJob {
   jobId?: string;
   cancelSwitch?: CancelSwitch;
+  /** True for a copy from another album: one that landed before its cancel arrived stays. */
+  isCopy?: boolean;
 }
 
 export type VideoWork<Added extends LandedVideo> = (
@@ -56,7 +58,7 @@ export function createVideoJobs(deps: VideoJobsDeps): VideoJobs {
 
   return {
     async run(job, work) {
-      const { jobId, cancelSwitch = createCancelSwitch() } = job;
+      const { jobId, cancelSwitch = createCancelSwitch(), isCopy = false } = job;
       if (jobId !== undefined && known.has(jobId)) {
         return [toCoreError(refuse("bad-request", { detail: "jobId" })), null];
       }
@@ -67,11 +69,12 @@ export function createVideoJobs(deps: VideoJobsDeps): VideoJobs {
       if (jobId !== undefined) {
         known.set(jobId, {
           cancelSwitch,
-          landed: result.then(([, added]) => added ?? undefined),
+          landed: result.then(([, added]) => (isCopy ? undefined : (added ?? undefined))),
         });
       }
       const answer = await result;
-      if (jobId !== undefined && answer[0]) {
+      const isOver = isCopy || answer[0] !== null;
+      if (jobId !== undefined && isOver) {
         known.delete(jobId);
       } else if (jobId !== undefined) {
         rememberLanded(jobId);

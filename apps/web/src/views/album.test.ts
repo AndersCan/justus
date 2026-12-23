@@ -2142,7 +2142,7 @@ describe("leave and delete copy", () => {
       ...over,
     }) as never;
   const photo = (over: Record<string, unknown>) =>
-    ({ id: "p", mine: true, holders: holds(over) }) as never;
+    ({ id: "p", mine: true, holders: holds(over) }) as unknown as Photo;
   const sheet = (mine: unknown[] | undefined, who = people) =>
     leaveDetail({ role: "member", adminName: "Ada", mine: mine as never, people: who });
   const base = (n: string) =>
@@ -2163,6 +2163,18 @@ describe("leave and delete copy", () => {
     expect(sheet(mine, off)).toBe(
       `${base("2 photos")} Ada and Cy lose them the next time their phones connect.${back}`,
     );
+  });
+
+  test("a video of which others only have the still picture is only on this phone", () => {
+    const video = { ...photo({ previews: [ada, cy] }), video: { durationMs: 1000 } };
+    expect(sheet([video])).toBe(
+      `${base("1 video")} 1 video is on no other phone yet, so no one else can get it after you leave.${back}`,
+    );
+  });
+
+  test("a video Ada played all of is lost to her, not to Cy who has its still picture", () => {
+    const video = { ...photo({ others: [ada], previews: [cy] }), video: { durationMs: 1000 } };
+    expect(sheet([video])).toBe(`${base("1 video")} Ada loses it now.${back}`);
   });
 
   test("C: a Collaborator who added nothing reads no photo sentence", () => {
@@ -2680,6 +2692,19 @@ describe("the Remove sheet", () => {
     );
   });
 
+  test("a phone with only the still picture of Ben's video deletes no video", () => {
+    const video = {
+      ...photo(false, "k1", holders({ others: [hm("k1")], previews: [hm("k2"), hm("k3")] })),
+      video: { durationMs: 1000 },
+    } as unknown as Photo;
+    expect(removeDetail({ person: ben, photos: [video], people })).toBe(
+      lines(
+        "Ben's phone keeps the 1 video it already has.",
+        "The 1 video Ben added leaves this album on your phone now.",
+      ),
+    );
+  });
+
   test("an unloaded photo list still says his photos leave", () => {
     expect(removeDetail({ person: ben, photos: undefined, people })).toBe(
       lines(
@@ -2986,6 +3011,43 @@ describe("the Delete sheet before and after the photo list is here", () => {
     await listIs("showingPhotos");
     openSheet();
     await expectDetail("The album and its 2 photos and 1 video");
+  });
+
+  test("a reload of a list already shown keeps its count: 1 photo", async () => {
+    vi.mocked(gateway.list).mockResolvedValueOnce([
+      null,
+      { photos: [{ id: "a", folderId: "f1" }] },
+    ] as never);
+    await gallery.load();
+    await listIs("showingPhotos");
+    let finish: (v: unknown) => void = () => {};
+    vi.mocked(gateway.list).mockReturnValueOnce(new Promise((r) => (finish = r)) as never);
+    gallery.load();
+    await listIs("loadingPhotos");
+    openSheet();
+    await expectDetail("The album and its 1 photo");
+    finish([null, { photos: [{ id: "a", folderId: "f1" }] }]);
+    await listIs("showingPhotos");
+  });
+
+  test("a reload of 2 photos and 1 video keeps both counts apart", async () => {
+    const video = { bytes: 1, durationMs: 1000 };
+    const shown = [
+      { id: "a", folderId: "f1" },
+      { id: "b", folderId: "f1" },
+      { id: "c", folderId: "f1", video },
+    ];
+    vi.mocked(gateway.list).mockResolvedValueOnce([null, { photos: shown }] as never);
+    await gallery.load();
+    await listIs("showingPhotos");
+    let finish: (v: unknown) => void = () => {};
+    vi.mocked(gateway.list).mockReturnValueOnce(new Promise((r) => (finish = r)) as never);
+    gallery.load();
+    await listIs("loadingPhotos");
+    openSheet();
+    await expectDetail("The album and its 2 photos and 1 video");
+    finish([null, { photos: shown }]);
+    await listIs("showingPhotos");
   });
 });
 

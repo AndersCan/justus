@@ -1,3 +1,4 @@
+import { isTimeout } from "../ports/drive-timeout";
 import type { ByteRange, RangeRead } from "../ports/drive-store";
 import type { VideoSource } from "./video-viewer";
 
@@ -53,8 +54,4 @@ export async function readPiece(source: VideoSource, options: ReadPieceOptions):
   const bytes = Buffer.concat(chunks);
   if (bytes.length !== end - start + 1) return { kind: "late" };
   return { kind: "bytes", bytes, next: end + 1 };
-}
-
-function isTimeout(thrown: unknown): boolean {
-  return thrown instanceof Error && "code" in thrown && thrown.code === "REQUEST_TIMEOUT";
 }
