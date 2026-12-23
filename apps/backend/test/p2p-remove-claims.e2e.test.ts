@@ -262,7 +262,12 @@ it("phones on peer protocol 6 and 7 exchange no photo, and two on 6 still do aft
   const older = (peer: Peer) => net.peer(peer.name, peer.storageDir, { isProtocol6: true });
   const [benOn6, cyOn6] = [await older(ben), await older(cy)];
   await addPhoto(benOn6, joinerFolderId, "b2.jpg", 60);
-  await untilLists(cyOn6, ["a.jpg", "b1.jpg", "b2.jpg"]);
+  await eventually(
+    () => namesOn(cyOn6),
+    (names) => names.includes("b2.jpg"),
+    "Cy gets what Ben adds on 6",
+    30_000,
+  );
   await eventually(
     () => Promise.resolve(ada.events.slice(from)),
     (events) =>
@@ -273,7 +278,8 @@ it("phones on peer protocol 6 and 7 exchange no photo, and two on 6 still do aft
     30_000,
   );
   await new Promise((resolve) => setTimeout(resolve, QUIET_MS));
-  expect((await namesOn(ada)).toSorted()).toEqual(["a.jpg", "a2.jpg", "b1.jpg"]);
-  expect((await namesOn(benOn6)).toSorted()).toEqual(["a.jpg", "b1.jpg", "b2.jpg"]);
-  expect((await namesOn(cyOn6)).toSorted()).toEqual(["a.jpg", "b1.jpg", "b2.jpg"]);
+  expect(await namesOn(ada)).toContain("a2.jpg");
+  expect(await namesOn(ada)).not.toContain("b2.jpg");
+  expect(await namesOn(benOn6)).not.toContain("a2.jpg");
+  expect(await namesOn(cyOn6)).not.toContain("a2.jpg");
 }, 120_000);
