@@ -20,6 +20,8 @@ export interface MediaServer {
   starts: number[];
   /** Cuts what is being sent and answers 503 from now on. */
   goAway: () => void;
+  /** Answers 507 from now on, as a phone without space for the video does. */
+  fillUp: () => void;
   comeBack: () => void;
   close: () => Promise<void>;
 }
@@ -29,6 +31,7 @@ export async function startMediaServer(): Promise<MediaServer> {
   const sending = new Set<ServerResponse>();
   const starts: number[] = [];
   let isAway = false;
+  let isFull = false;
 
   function answer(request: IncomingMessage, response: ServerResponse): void {
     if (request.method === "OPTIONS") {
@@ -43,8 +46,8 @@ export async function startMediaServer(): Promise<MediaServer> {
     const from = Number(range?.[1] ?? 0);
     const last = range?.[2] ? Math.min(Number(range[2]), CLIP.length - 1) : CLIP.length - 1;
     starts.push(from);
-    if (isAway) {
-      response.writeHead(503, CORS).end();
+    if (isAway || isFull) {
+      response.writeHead(isFull ? 507 : 503, CORS).end();
       return;
     }
     if (from >= CLIP.length) {
@@ -94,8 +97,12 @@ export async function startMediaServer(): Promise<MediaServer> {
       isAway = true;
       for (const response of sending) response.destroy();
     },
+    fillUp() {
+      isFull = true;
+    },
     comeBack() {
       isAway = false;
+      isFull = false;
     },
     async close() {
       server.closeAllConnections();

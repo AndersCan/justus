@@ -493,6 +493,40 @@ describe("a video that gives an error", () => {
     await vi.waitFor(() => expect(state()).toBe("holderDropped"));
   });
 
+  test("stops when there is no space for it, tries nothing by itself, and loads again on play", async () => {
+    vi.useFakeTimers();
+    let status = 507;
+    const { video, attached, asked, state } = attach(() => respond(status));
+    attached.play();
+    video.fail(4);
+    await vi.waitFor(() => expect(state()).toBe("noSpace"));
+    vi.advanceTimersByTime(120_000);
+    expect([state(), loadsOf(video), asked.length]).toEqual(["noSpace", 1, 1]);
+    attached.play();
+    video.fail(4);
+    await vi.waitFor(() => expect(asked).toHaveLength(2));
+    await vi.waitFor(() => expect(state()).toBe("noSpace"));
+    status = 206;
+    attached.play();
+    video.emit("loadedmetadata");
+    video.emit("playing");
+    expect([state(), loadsOf(video)]).toEqual(["playing", 3]);
+    vi.useRealTimers();
+  });
+
+  test("goes on at the same place after the space ran out halfway", async () => {
+    const { video, attached, state } = attachPlayingAt(12, () => respond(507));
+    video.fail(2);
+    expect(state()).toBe("holderDropped");
+    attached.play();
+    video.fail(4);
+    await vi.waitFor(() => expect(state()).toBe("noSpace"));
+    attached.play();
+    video.emit("loadedmetadata");
+    video.emit("playing");
+    expect([state(), video.element.currentTime]).toEqual(["playing", 12]);
+  });
+
   test("waits when even one byte cannot be asked for", async () => {
     const { video, attached, state } = attach(() => Promise.reject(new TypeError("offline")));
     attached.play();

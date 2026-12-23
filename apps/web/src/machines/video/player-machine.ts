@@ -49,6 +49,8 @@ const holdersChanged = event("HOLDERS_CHANGED")<{ connected: boolean }>();
 const wholeVideoArrived = event("WHOLE_VIDEO_ARRIVED")();
 /** The player was swiped away, the app went to the background, or the app locked. */
 const playerHidden = event("PLAYER_HIDDEN")();
+/** This phone has too little free space to fetch the video. */
+const noSpaceFound = event("NO_SPACE_FOUND")();
 /** The phone could not decode the video. */
 const decodeFailed = event("DECODE_FAILED")();
 
@@ -64,6 +66,8 @@ const paused = state("paused")();
 const holderDropped = state("holderDropped")();
 /** Nobody has this video, so there is nothing to wait for; no spinner is shown. */
 const nobodyHasIt = state("nobodyHasIt")();
+/** This phone has too little free space for the video. Nothing is tried until play is pressed again. */
+const noSpace = state("noSpace")();
 /** The video cannot play here; the reason says whether the app must be updated or the phone cannot decode it. */
 const cannotPlay = state("cannotPlay")();
 
@@ -113,11 +117,21 @@ export const videoPlayerMachine = machine("videoPlayer", {
         holdersChanged,
         wholeVideoArrived,
         playerHidden,
+        noSpaceFound,
         decodeFailed,
       ],
       internal: [],
       outputs: [],
-      states: [poster, fetchingVideo, playing, paused, holderDropped, nobodyHasIt, cannotPlay],
+      states: [
+        poster,
+        fetchingVideo,
+        playing,
+        paused,
+        holderDropped,
+        nobodyHasIt,
+        noSpace,
+        cannotPlay,
+      ],
       initial: startingReason(input) === undefined ? poster : cannotPlay,
       context: startingContext(input),
       setup: (m) => {
@@ -128,6 +142,7 @@ export const videoPlayerMachine = machine("videoPlayer", {
           paused,
           holderDropped,
           nobodyHasIt,
+          noSpace,
           cannotPlay,
         ]) {
           m.state(at)
@@ -155,13 +170,13 @@ export const videoPlayerMachine = machine("videoPlayer", {
                 return {};
               },
             })
-            /** The whole video arrived: this phone holds it from now on. A waiting viewer fetches it from this phone; nobody-has-it becomes the poster. */
+            /** The whole video arrived: this phone holds it from now on. A waiting viewer fetches it from this phone; nobody-has-it and no-space become the poster. */
             .on(wholeVideoArrived, {
               to: [fetchingVideo, poster],
               handler: (_e, options) => {
                 options.context.set({ ...options.context.get(), held: true, isSlow: false });
                 if (at === holderDropped) return { state: fetchingVideo };
-                if (at === nobodyHasIt) return { state: poster };
+                if (at === nobodyHasIt || at === noSpace) return { state: poster };
                 return {};
               },
             });
@@ -196,6 +211,17 @@ export const videoPlayerMachine = machine("videoPlayer", {
               },
             });
         }
+        for (const at of [fetchingVideo, playing, holderDropped]) {
+          m.state(at)
+            /** There is no space for the video: the tries stop, and the position is kept. */
+            .on(noSpaceFound, {
+              to: [noSpace],
+              handler: (_e, options) => {
+                options.context.set({ ...options.context.get(), isSlow: false });
+                return { state: noSpace };
+              },
+            });
+        }
         for (const at of [fetchingVideo, holderDropped]) {
           m.state(at)
             /** The video plays: after a wait, or from a part that was already fetched when a jump went back to it. */
@@ -218,17 +244,19 @@ export const videoPlayerMachine = machine("videoPlayer", {
               },
             });
         }
-        m.state(poster)
-          /** Play pressed with a source: the video loads. With none, nobody has it and no spinner shows. */
-          .on(playPressed, {
-            to: [fetchingVideo, nobodyHasIt],
-            handler: (_e, options) => {
-              const c = options.context.get();
-              return c.held || c.holderConnected
-                ? { state: fetchingVideo }
-                : { state: nobodyHasIt };
-            },
-          });
+        for (const at of [poster, noSpace]) {
+          m.state(at)
+            /** Play pressed with a source: the video loads. With none, nobody has it and no spinner shows. */
+            .on(playPressed, {
+              to: [fetchingVideo, nobodyHasIt],
+              handler: (_e, options) => {
+                const c = options.context.get();
+                return c.held || c.holderConnected
+                  ? { state: fetchingVideo }
+                  : { state: nobodyHasIt };
+              },
+            });
+        }
         m.state(fetchingVideo)
           /** Pause pressed while the video is fetched: the video is paused at its position. */
           .on(pausePressed, {
@@ -316,5 +344,6 @@ export const videoPlayerEvents = {
   holdersChanged,
   wholeVideoArrived,
   playerHidden,
+  noSpaceFound,
   decodeFailed,
 };
