@@ -5269,15 +5269,19 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     id: string;
   }
 
-  /** Until this phone's photos are all copied after a move, its former drive is still listed in the album: a photo deleted here goes there too. */
+  /** After a move this phone's former drive stays listed in the album until the Admin drops it: a photo deleted here goes there too. Its bytes may be cleared by then, and its entry would still list it. */
   async function removeFromFormerSelf(rt: FolderRuntime, { photo, id }: FormerPhoto) {
-    const paths = [`${DRIVE_PATH_PHOTOS}/${photo}`, `${DRIVE_PATH_THUMBS}/${id}${RENDITION_EXT}`];
+    const files = [
+      { dir: DRIVE_PATH_PHOTOS, name: photo },
+      { dir: DRIVE_PATH_THUMBS, name: `${id}${RENDITION_EXT}` },
+    ];
     for (const key of rt.record.formerSelf ?? []) {
       const former = rt.memberDrives.get(key);
       if (!former || rt.keptAt.has(key)) continue;
       try {
-        for (const path of paths) {
-          if (!(await former.has(path))) continue;
+        for (const { dir, name } of files) {
+          const path = `${dir}/${name}`;
+          if (!(await entriesIn(former, dir)).has(path)) continue;
           await former.clear(path);
           await former.del(path);
         }

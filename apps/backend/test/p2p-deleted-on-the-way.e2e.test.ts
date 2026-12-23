@@ -251,6 +251,18 @@ describe("a photo deleted while its owner's phone copies it to the album's new d
     await expectOnlyGone(m, m.first);
   }, 90_000);
 
+  it("stays deleted when its owner deletes it after the copies, while the Admin is off", async () => {
+    const moved = await moving();
+    await moved.ada.stop();
+    moved.copies.letAllThrough();
+    await moved.copiedAll();
+    await ok(moved.cy.store.remove(moved.first, moved.cyAlbumId));
+    const rest = moved.all.filter((id) => id !== moved.first);
+    await new Promise((resolve) => setTimeout(resolve, 2_000));
+    expect(await listed(moved.cy)).toEqual(rest);
+    expect(await idsOn(moved.cyNew, "/photos")).toEqual(rest);
+  }, 90_000);
+
   it("stays deleted when the phone learns only after the move that it is still a member", async () => {
     const m = await moving({ isListedLate: true });
     m.copies.letOneThrough();
