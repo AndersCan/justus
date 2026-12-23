@@ -10,8 +10,8 @@ import { afterEach, describe, expect, test } from "vite-plus/test";
 import { createHyperDriveStore, type HyperDriveStore } from "../src/adapters/hyper-drive-store.ts";
 import { createHyperPeerNetwork } from "../src/adapters/hyper-peer-network.ts";
 import { PROOF_PROTOCOL, proofMessage, provePeer } from "../src/adapters/peer-proof.ts";
-import type { Drive } from "../src/ports/drive-store.ts";
-import type { MayServe } from "../src/ports/peer-network.ts";
+import type { Drive, IdentityProof } from "../src/ports/drive-store.ts";
+import type { MayServe, PeerEvent } from "../src/ports/peer-network.ts";
 import { eventually } from "./p2p-scenarios.ts";
 
 const cleanups: Array<() => unknown> = [];
@@ -73,7 +73,7 @@ describe("a refused core on one connection", () => {
     const [secret, shared] = [await albumWith(ada, "secret"), await albumWith(ada, "shared")];
     const [toBen, toAda] = await connection();
     const refused = ada.discoveryKeyOf(secret.key);
-    ada.replicate(toBen, (discoveryKey) => discoveryKey !== refused);
+    ada.replicate(toBen, (discoveryKey: string) => discoveryKey !== refused);
     ben.replicate(toAda);
     expect(await read(ben, { of: shared, ms: 5_000 })).toBe("shared");
     expect(await read(ben, { of: secret, ms: 2_000 })).toBeUndefined();
@@ -86,7 +86,7 @@ describe("a refused core on one connection", () => {
     const [bens, other] = [await albumWith(ben, "bens"), await albumWith(ben, "other")];
     const [toBen, toAda] = await connection();
     const refused = ada.discoveryKeyOf(bens.key);
-    ada.replicate(toBen, (discoveryKey) => discoveryKey !== refused);
+    ada.replicate(toBen, (discoveryKey: string) => discoveryKey !== refused);
     ben.replicate(toAda);
     expect(await read(ada, { of: other, ms: 5_000 })).toBe("other");
     expect(await read(ada, { of: bens, ms: 2_000 })).toBeUndefined();
@@ -198,8 +198,8 @@ describe("a serving rule on the swarm", () => {
             ? undefined
             : {
                 holdAsks: drives.holdAsks,
-                verifyIdentity: (proof) => drives.verifyIdentity(proof),
-                async signAsIdentity(message) {
+                verifyIdentity: (proof: IdentityProof) => drives.verifyIdentity(proof),
+                async signAsIdentity(message: Uint8Array) {
                   await new Promise((r) => setTimeout(r, options.signDelayMs ?? 0));
                   return drives.signAsIdentity(message);
                 },
@@ -208,7 +208,7 @@ describe("a serving rule on the swarm", () => {
       cleanups.push(() => network.close());
       network.start(
         identity,
-        (e) => events.push({ at: Date.now(), type: e.type }),
+        (e: PeerEvent) => events.push({ at: Date.now(), type: e.type }),
         7,
         options.rule,
       );

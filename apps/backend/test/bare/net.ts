@@ -95,7 +95,8 @@ export async function bareNet(root: string): Promise<Net> {
       network: legacyNetwork(
         createHyperPeerNetwork({
           bootstrap: testnet.bootstrap as never,
-          replicate: (conn) => drives.replicate(conn),
+          replicate: (conn, mayOffer) => drives.replicate(conn, mayOffer),
+          identity: drives,
           log: createP2pLog((e: P2pEvent) => events.push(e)),
           ...(opts.legacy ? { openVersion: () => {} } : {}),
         }),
