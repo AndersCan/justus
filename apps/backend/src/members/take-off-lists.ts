@@ -40,7 +40,7 @@ export interface RemovePorts {
   /** Takes back {@link markMoveOwed}. */
   clearMoveOwed(key: string): void;
   /** Clears the person's accepted answer, so it is not served to them after they are taken off. */
-  clearAnswer(identity: string): void;
+  clearAnswer(identity: string | undefined): void;
   /** Their name and held photos, read before they leave; undefined when they hold none. */
   leaving(key: string): Promise<Leaving | undefined>;
   /** The identity behind drive key `key`, from who is connected or their drive; undefined when unknown. */
@@ -131,7 +131,7 @@ export async function takeOffLists(
     });
     if (noteError) return err(ErrorCode.HOST_ERROR, `Cannot remove: ${noteError.reason}`);
     const identity = await ports.identityOf(memberKey);
-    if (identity !== undefined) ports.clearAnswer(identity);
+    ports.clearAnswer(identity);
     if (identity !== undefined && removedName !== undefined) {
       ports.noteRemoval(identity, { name: removedName, at: Date.now() });
     }

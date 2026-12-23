@@ -993,6 +993,8 @@ function withoutHeld(
 
 /** How long the next Admin waits with nothing new of a photo or preview of the leaving Admin arriving before it stops and tries on the next message. */
 const HANDOVER_PHOTO_MS = 30_000;
+/** How long a read of who a drive belongs to may take: their phone can be off and the file not here. */
+const IDENTITY_READ_MS = 5_000;
 /** How long an add waits for this phone to follow the album's move before it is refused. */
 const FOLLOW_WAIT_MS = 5_000;
 /** How long one join of a moved album may keep a newer one waiting. */
@@ -3074,10 +3076,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       clearMoveOwed: (key) => setMoveOwed(rt, { key, owed: false }),
       leaving: (key) => formerSnapshot(rt, key),
       identityOf: (key) => identityOfMember(rt, key),
-      clearAnswer: (identity) => {
-        if (rt.record.answers?.[identity] === "accepted") setAnswer(rt, identity, undefined);
-        dropInvitation(rt, { identity });
-      },
+      clearAnswer: (identity) => dropWaysBackIn(rt, { identity }),
       noteRemoval: (identity, removal: NoteRemovalOptions) =>
         patchRecord(rt, {
           removals: { ...rt.record.removals, [identity]: { name: removal.name, at: removal.at } },
@@ -3181,6 +3180,27 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     identity: string;
   }
 
+  interface DropWaysBackInOptions {
+    /** Unset when nothing on this phone says who the person is. */
+    identity: string | undefined;
+  }
+
+  /** Admin: someone removed or gone gets back in only by a new tap. When it is not known who they are, every
+   * open invitation of the album ends, as any of them could be theirs; the friends are invited again. */
+  function dropWaysBackIn(runtime: FolderRuntime, options: DropWaysBackInOptions): void {
+    const { identity } = options;
+    const { record } = runtime;
+    const { answers = {}, invited = [], offerOwed = {}, heldAsks = {} } = record;
+    const everyone = [answers, offerOwed, heldAsks].flatMap((byIdentity) =>
+      Object.keys(byIdentity),
+    );
+    const theirs = identity === undefined ? new Set([...everyone, ...invited]) : [identity];
+    for (const each of theirs) {
+      if (answers[each] === "accepted") setAnswer(runtime, each, undefined);
+      dropInvitation(runtime, { identity: each });
+    }
+  }
+
   /** Admin: ends a friend's invitation, sent or still waiting, so nothing lets them in without a new tap. */
   function dropInvitation(runtime: FolderRuntime, options: DropInvitationOptions): void {
     const { identity } = options;
@@ -3202,10 +3222,13 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     setMoveOwed(rt, { key, owed: true });
     const registry = await readRegistryIn(rt.folderDrive);
     if (registry.members[key]) {
-      const device = verifiedDeviceIdentity((await readText(drive, DRIVE_PATH_DEVICE)) ?? "", {
-        driveKey: drive.key,
-        verify: (p) => deps.drives.verifyIdentity(p),
-      });
+      const device = verifiedDeviceIdentity(
+        (await readText(drive, DRIVE_PATH_DEVICE, { timeout: IDENTITY_READ_MS })) ?? "",
+        {
+          driveKey: drive.key,
+          verify: (p) => deps.drives.verifyIdentity(p),
+        },
+      );
       await noteFormer(
         rt,
         markLeft(await formerSnapshot(rt, key)),
@@ -3216,10 +3239,10 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
         log("error", { where: "dropMemberWhoLeft", err: removeErr.message });
         return Either.left({ reason: removeErr.message });
       }
-      if (device.status === "verified") {
-        setAnswer(rt, device.identityKey, undefined);
-        dropInvitation(rt, { identity: device.identityKey });
-      }
+      if (device.status === "verified") setAnswer(rt, device.identityKey, undefined);
+      dropWaysBackIn(rt, {
+        identity: device.status === "verified" ? device.identityKey : undefined,
+      });
     } else {
       const identity = await identityOfDrive(drive);
       const snapshot = await formerSnapshot(rt, key);
@@ -3236,10 +3259,8 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       }
       await noteFormer(rt, markLeft(snapshot), identity);
       rt.viewers = next.viewers;
-      if (identity !== undefined) {
-        setAnswer(rt, identity, undefined);
-        dropInvitation(rt, { identity });
-      }
+      if (identity !== undefined) setAnswer(rt, identity, undefined);
+      dropWaysBackIn(rt, { identity });
     }
     if (leaver !== undefined) {
       const whoLeft = [...(rt.record.whoLeft ?? []), peerName(leaver, leaver)];
@@ -5264,10 +5285,13 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
   }
 
   async function identityOfDrive(drive: Drive): Promise<string | undefined> {
-    const device = verifiedDeviceIdentity((await readText(drive, DRIVE_PATH_DEVICE)) ?? "", {
-      driveKey: drive.key,
-      verify: (p) => deps.drives.verifyIdentity(p),
-    });
+    const device = verifiedDeviceIdentity(
+      (await readText(drive, DRIVE_PATH_DEVICE, { timeout: IDENTITY_READ_MS })) ?? "",
+      {
+        driveKey: drive.key,
+        verify: (p) => deps.drives.verifyIdentity(p),
+      },
+    );
     return device.status === "verified" ? device.identityKey : undefined;
   }
 
