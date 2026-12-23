@@ -5040,9 +5040,10 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     await refreshFormer(rt);
   }
 
-  /** The identity a drive's `/device.json` proves, if any. */
+  /** The identity a drive's `/device.json` proves, if any. Undefined too when the file does not arrive in 5 s: Remove and Accept hold the album's lock while they ask, and the only phone with the file may be off. */
   async function identityOfDrive(drive: Drive): Promise<string | undefined> {
-    const device = verifiedDeviceIdentity((await readText(drive, DRIVE_PATH_DEVICE)) ?? "", {
+    const text = await readText(drive, DRIVE_PATH_DEVICE, { timeout: 5_000 });
+    const device = verifiedDeviceIdentity(text ?? "", {
       driveKey: drive.key,
       verify: (p) => deps.drives.verifyIdentity(p),
     });
