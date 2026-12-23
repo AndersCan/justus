@@ -92,14 +92,12 @@ async function tripAndSide() {
     folderId,
     benKey,
     reachesBen,
-    ...{
-      adasOnBen,
-      adasOnCy,
-      cysOnBen,
-      one: one!,
-      two: two!,
-      cys: cys!,
-    },
+    adasOnBen,
+    adasOnCy,
+    cysOnBen,
+    one: one!,
+    two: two!,
+    cys: cys!,
   };
 }
 
