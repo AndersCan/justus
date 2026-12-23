@@ -56,7 +56,6 @@ import { createVideoMedia } from "./video/video-media";
 import { pumpStream, type PumpWriter } from "./pump";
 import { nextDriveChange } from "./drive-change.ts";
 import { runClearUnread } from "./photos/clear-unread.ts";
-
 import type { Files, Paths } from "./ports/files";
 import type { PeerEvent, PeerNetwork } from "./ports/peer-network";
 import { guessMime } from "./mime";
@@ -449,6 +448,8 @@ const DRIVE_PATH_EARLIER = "/earlier.json";
 const CLEAR_UNREAD_MAX_MS = 5 * 60_000;
 /** Fallback wake-up of the follow-clear when the new drive writes nothing. */
 const CLEAR_UNREAD_RETRY_MS = 15_000;
+/** Pause before each retry of the follow-clear, so a burst of writes is one retry. */
+const CLEAR_UNREAD_GAP_MS = 1_000;
 
 /** How many earlier keys of a moved album are kept for people still to follow. */
 const MAX_PAST_KEYS = 10;
@@ -3374,6 +3375,11 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     return !err;
   }
 
+  /** Ends the waits of the running follow-clears; called when the store closes. */
+  const clearUnreadWakers = new Set<() => void>();
+  /** Records with a follow-clear running: a start-up that is tried again does not run a second one. */
+  const clearingUnread = new Set<FolderRecord>();
+
   /** Old drives the new album no longer reads: clears this phone's copy. Waits for
    * the new Admin's `/earlier.json`; without it nothing is known to be unread.
    * The keys stay on the saved record until every clear succeeded, so a restart or
@@ -3381,12 +3387,20 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
    * (a replicated `/earlier.json` or a clear that failed on a peer), with a timer as
    * fallback; every give-up is logged. Never awaited by the join. */
   async function clearUnreadDrives(record: FolderRecord, newAdmin: Drive): Promise<void> {
+    if (clearingUnread.has(record)) return;
+    clearingUnread.add(record);
     await runClearUnread<Drive>(
       {
         now: () => Date.now(),
-        wait: () => nextDriveChange(newAdmin, { fallbackMs: CLEAR_UNREAD_RETRY_MS }),
+        wait: async () => {
+          await nextDriveChange(newAdmin, {
+            fallbackMs: CLEAR_UNREAD_RETRY_MS,
+            wakers: clearUnreadWakers,
+          });
+          if (!closed) await sleep(CLEAR_UNREAD_GAP_MS);
+        },
         log,
-        listed: () => state.folders.includes(record),
+        listed: () => !closed && state.folders.includes(record),
         unread: () => record.unreadDrives ?? [],
         forget: () => {
           delete record.unreadDrives;
@@ -3400,17 +3414,17 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
             (e) => e.key,
           ),
         open: async (key) => {
-          const [err, drive] = await deps.drives.open(key, {
+          const [openErr, drive] = await deps.drives.open(key, {
             timeoutMs: 2_000,
             albumKey: driveAlbumKey(record, key),
           });
-          return [err ?? undefined, drive ?? undefined] as const;
+          return [openErr ?? undefined, drive ?? undefined] as const;
         },
         clear: (drive) => clearOldDrive(drive, { folderId: record.id, why: "followed" }),
         release: (drive) => void deps.drives.release(drive).catch(() => {}),
       },
       { folder: short(record.id) ?? "", short, maxMs: CLEAR_UNREAD_MAX_MS },
-    );
+    ).finally(() => clearingUnread.delete(record));
   }
 
   /** This phone follows the album to its new key: its record is replaced by the
@@ -8787,8 +8801,13 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     const pastKeyIds = Object.fromEntries(Object.entries(fresh).slice(0, 20));
 
     if (old) await retireMovedAlbum(old);
-    // The earlier drives it read: the new album's `/earlier.json` says which it still lists.
-    const unreadDrives = (old?.record.earlier ?? []).map((e) => e.key);
+    // The earlier drives it read, and those of a follow before this one that are not cleared yet: the new album's `/earlier.json` says which it still lists.
+    const unreadDrives = [
+      ...new Set([
+        ...(old?.record.unreadDrives ?? []),
+        ...(old?.record.earlier ?? []).map((e) => e.key),
+      ]),
+    ];
 
     const rt: FolderRuntime = {
       record: {
@@ -9952,6 +9971,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       closed = true;
       for (const t of retryTimers) clearTimeout(t);
       retryTimers.clear();
+      for (const wake of clearUnreadWakers) wake();
       // Tear down every folder: drop update watchers, unmount loopback routes,
       // and remove the per-folder spool dir so a shutdown leaves no mounts or
       // stale cache behind (#101).

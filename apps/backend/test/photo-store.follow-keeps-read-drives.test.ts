@@ -40,7 +40,9 @@ function copyNothing(p: Phone) {
 
 describe("following a second Remove", () => {
   it("keeps a drive the new album still lists", async () => {
-    const hub = createFakeHub();
+    // Left from a follow before: a drive that never opens, so its clear keeps failing.
+    const notCleared = "f".repeat(64);
+    const hub = createFakeHub({ readyDelayMs: (key) => (key === notCleared ? Infinity : 0) });
     const admin = phone(hub, "Anna");
     let vera = phone(hub, "Vera");
     const people = {
@@ -104,6 +106,7 @@ describe("following a second Remove", () => {
       { key: mine.formerSelf[0], name: "Vera" },
       { key: keys.ben, name: "Ben", keptVersion: 0 },
     ];
+    mine.unreadDrives = [notCleared];
     vera.deps.fs.writeFileSync(file, JSON.stringify(saved));
     const logs: Log[] = [];
     vera = { ...vera, logs, deps: restarted(vera.deps) };
@@ -142,6 +145,9 @@ describe("following a second Remove", () => {
       (e) => e.event === "move.cleared" && veraOld.some((k) => e.fields.drive === k.slice(0, 8)),
     );
     expect(clearedKept).toEqual([]);
+    const after = JSON.parse(vera.deps.fs.readFileSync(file, "utf8"));
+    expect(after.folders[0].shareKey).toBe(second);
+    expect(after.folders[0].unreadDrives).toContain(notCleared);
     for (const p of [admin, ...Object.values(people), vera]) await p.store.close().catch(() => {});
   }, 90_000);
 });

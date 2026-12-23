@@ -139,6 +139,25 @@ describe("runClearUnread", () => {
     ]);
   });
 
+  it("clears nothing when the album leaves while the old drive opens", async () => {
+    const fake = fakeIo();
+    fake.io.open = async (key) => {
+      fake.state.listed = false;
+      return [undefined, `drive:${key}`];
+    };
+    await expect(runClearUnread(fake.io, opts)).resolves.toBe("gone");
+    expect(fake.calls.clear).toEqual([]);
+    expect(fake.calls.released).toBe(1);
+    expect(fake.calls.forget).toBe(0);
+  });
+
+  it("opens only the drives that are left when it tries again", async () => {
+    const fake = fakeIo({ unread: ["one", "two"], clearAnswers: [true, false, true] });
+    await expect(runClearUnread(fake.io, opts)).resolves.toBe("cleared");
+    expect(fake.calls.open).toEqual(["one", "two", "two"]);
+    expect(fake.calls.forget).toBe(1);
+  });
+
   it("stops when the album leaves while a retry is waiting", async () => {
     const fake = fakeIo({ clearAnswers: [false], onWait: () => (fake.state.listed = false) });
     await expect(runClearUnread(fake.io, opts)).resolves.toBe("gone");
