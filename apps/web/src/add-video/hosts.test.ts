@@ -148,6 +148,7 @@ function phoneHost(album: VideoAlbumCalls, page = new EventTarget()) {
     invoke: () => Promise.resolve([{ code: "TIMEOUT" }, null]),
     album,
     page,
+    wait: () => Promise.resolve(),
   });
 }
 
@@ -230,6 +231,7 @@ describe("phone", () => {
         cancelAddVideo: () => new Promise<never>(() => {}),
       },
       page: new EventTarget(),
+      wait: () => Promise.resolve(),
     });
     expect(await host.pick({ limit: 10, shared: ["b1"] })).toEqual({ failure: "busy" });
     expect(asked).toEqual([{ limit: 10, maxDurationMs: 600_000, shared: ["b1"] }]);

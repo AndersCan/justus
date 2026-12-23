@@ -14,6 +14,8 @@ final class VideoHost {
   private struct Running {
     let id: String
     let job: VideoShrinkJob
+    /// Answers the page's last call for this video.
+    var respond: (HostPluginRegistry.HostInvokeOutcome) -> Void
     /// Called once the job has ended and its files are settled.
     var waiting: [() -> Void] = []
   }
@@ -127,17 +129,23 @@ final class VideoHost {
     id: String, request: VideoShrinkJob.Request,
     respond: @escaping (HostPluginRegistry.HostInvokeOutcome) -> Void
   ) {
-    func refuse(_ code: VideoFailure.Code) { respond(.ok(["error": code.rawValue])) }
-    guard running == nil else { return refuse(.busy) }
+    switch shrinkStep(id: id, runningId: running?.id) {
+    case .start: break
+    case .refuse: return respond(Self.failed(.busy))
+    case .takeUp:
+      running?.respond(Self.failed(.interrupted))
+      running?.respond = respond
+      return
+    }
     guard let folder = store.folder(for: id), let source = store.source(for: id) else {
-      return refuse(.unreadable)
+      return respond(Self.failed(.unreadable))
     }
     store.removeOutput(id)
     let job = VideoShrinkJob(source: source, folder: folder, request: request) {
       [weak self] percent in
       DispatchQueue.main.async { self?.report(id, percent) }
     }
-    running = Running(id: id, job: job)
+    running = Running(id: id, job: job, respond: respond)
     // Short jobs finish after the app is left; one that runs out of time stops here.
     let time = BackgroundTime(named: "shrink video") { job.stop(.interrupted) }
     if UIApplication.shared.applicationState == .background { job.noteBackground() }
@@ -151,16 +159,16 @@ final class VideoHost {
       if case .failure(let failure) = result, failure.code == .interrupted {
         await Self.appInFront()
       }
-      let waiting = running?.waiting ?? []
+      let ended = running
       running = nil
       // A cancel that came just as the job finished still removes its files.
-      if !waiting.isEmpty { result = .failure(VideoFailure(.cancelled)) }
+      if ended?.waiting.isEmpty == false { result = .failure(VideoFailure(.cancelled)) }
       switch result {
       case .success(let output):
         BareHostLogger.log(
           "Video shrunk: \(output.encoder) \(output.bytes) bytes in \(output.elapsedMs) ms")
         report(id, 100)
-        respond(
+        ended?.respond(
           .ok([
             "path": output.file.path, "posterPath": output.poster.path, "bytes": output.bytes,
             "encoder": output.encoder, "elapsedMs": output.elapsedMs,
@@ -168,10 +176,14 @@ final class VideoHost {
       case .failure(let failure):
         BareHostLogger.log("Video not shrunk: \(failure.code.rawValue) \(failure.detail)")
         store.removeOutput(id)
-        refuse(failure.code)
+        ended?.respond(Self.failed(failure.code))
       }
-      waiting.forEach { $0() }
+      ended?.waiting.forEach { $0() }
     }
+  }
+
+  private static func failed(_ code: VideoFailure.Code) -> HostPluginRegistry.HostInvokeOutcome {
+    .ok(["error": code.rawValue])
   }
 
   private static func appInFront() async {
@@ -205,6 +217,12 @@ final class VideoHost {
       store.release(id)
       done()
     }
+  }
+
+  /// The page loaded again, so it no longer knows any id. Ends its job and removes its files, or
+  /// both would stay until the next launch.
+  func pageRestarted() {
+    for id in store.ids { release(id) {} }
   }
 
   private func report(_ id: String, _ percent: Int) {
