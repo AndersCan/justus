@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import { VIDEO_PROFILES, type VideoFile } from "@justus/core";
+import { COPY_ENCODER, VIDEO_PROFILES, type VideoFile } from "@justus/core";
 import { describe, expect, test } from "vite-plus/test";
 import { fakeBrowser } from "./testing-kill-marker";
 import { fakeAddVideo, madeCopy, phoneClip, settle } from "./testing-add-video";
@@ -204,6 +204,25 @@ describe("which copy is made", () => {
       expect(fake.events.slice(-2)).toEqual(["stop a", "release a"]);
       expect(fake.lines()).toEqual(["a notAdded cancelled"]);
     });
+  });
+
+  test("a copy a little larger than its source is kept, since its index can take more room", async () => {
+    const fake = fakeAddVideo({ sources: new Map([["a", cleanFile()]]) });
+    await fake.pick("home", [phoneClip("a", { bytes: 7_570_000 })]);
+    await settle();
+    fake.lastShrink().answer(madeCopy("a", 7_600_000));
+    await settle();
+    expect(fake.events).toEqual(["shrink a 1080", "save a default to home"]);
+    expect(fake.lastSave().args.file.encoder).toBe(COPY_ENCODER);
+  });
+
+  test("a copy much larger than its source is encoded instead", async () => {
+    const fake = fakeAddVideo({ sources: new Map([["a", cleanFile()]]) });
+    await fake.pick("home", [phoneClip("a", { bytes: 7_570_000 })]);
+    await settle();
+    fake.lastShrink().answer(madeCopy("a", 7_700_000));
+    await settle();
+    expect(fake.lastShrink().args.mode).toBe("encode");
   });
 
   test("a copy that does not work out is encoded instead", async () => {

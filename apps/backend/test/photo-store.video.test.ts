@@ -59,16 +59,23 @@ interface Wanted extends Partial<Omit<VideoRequest, "source">> {
   posterBytes?: Uint8Array;
   sha256?: string;
   size?: number;
+  encoder?: string;
 }
 
 /** Puts the two files in the cache folder, as the host does, and describes them. */
 function requestOn(deps: FakeStoreDeps, wanted: Wanted = {}): VideoRequest {
-  const { bytes = CLEAN, posterBytes = POSTER, sha256 = SHA256, size, ...rest } = wanted;
+  const { bytes = CLEAN, posterBytes = POSTER, sha256 = SHA256, size, encoder, ...rest } = wanted;
   const path = join(deps.cacheDir, "shrunk.mp4");
   const poster = join(deps.cacheDir, "shrunk.jpg");
   deps.fs.writeFileSync(path, bytes);
   deps.fs.writeFileSync(poster, posterBytes);
-  const source = { name: " Beach.mov ", sha256, size: size ?? 9_000_000, takenAt: "2026-07-01" };
+  const source = {
+    name: " Beach.mov ",
+    sha256,
+    size: size ?? 9_000_000,
+    takenAt: "2026-07-01",
+    ...(encoder === undefined ? {} : { encoder }),
+  };
   return { path, poster, quality: "default", source, ...rest };
 }
 
@@ -143,6 +150,18 @@ describe("adding a video", () => {
       true,
     );
     expect(leftOnDisk(phone.deps)).toEqual([]);
+    await phone.store.close();
+  });
+
+  it("adds a copy a little larger than what the person picked, but no encode that is", async () => {
+    const phone = await phoneWithAlbum();
+    const wanted = { size: CLEAN.length - 1 };
+    const encode = await phone.store.addVideo(
+      requestOn(phone.deps, { ...wanted, encoder: "webcodecs-avc1.64001f" }),
+    );
+    expect(encode[0]?.code).toBe(PhotoError.VIDEO_LARGER_THAN_SOURCE);
+    const copy = await phone.store.addVideo(requestOn(phone.deps, { ...wanted, encoder: "copy" }));
+    expect(copy[1]).toMatchObject({ size: CLEAN.length });
     await phone.store.close();
   });
 

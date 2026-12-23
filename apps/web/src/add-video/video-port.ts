@@ -1,7 +1,9 @@
 import {
   checkRemux,
+  COPY_ENCODER,
   type EncodeTarget,
   type EncodeVerdict,
+  fitsAsCopy,
   isVideoEncoderFailure,
   judgeEncode,
   looksCopyable,
@@ -268,7 +270,10 @@ async function copyPicked(
     const isFinal = signal.aborted || result.error === "interrupted" || result.error === "no-space";
     return isFinal ? toShrinkResult(result) : undefined;
   }
-  return result.bytes <= picked.bytes ? { file: { ...result, isCopy: true } } : undefined;
+  if (!fitsAsCopy(result.bytes, { sourceBytes: picked.bytes })) {
+    return undefined;
+  }
+  return { file: { ...result, isCopy: true, encoder: COPY_ENCODER } };
 }
 
 function copyOf(picked: PickedVideo) {
