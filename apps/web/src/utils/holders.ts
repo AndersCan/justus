@@ -241,11 +241,7 @@ export function deleteDetail(h: PhotoHolders | undefined): string {
 /** The delete dialog's text for a video: what goes from this phone, which other phones delete it, and who was removed but keeps a copy. */
 export function videoDeleteDetail(video: Pick<Photo, "holders" | "mine">): string {
   const live = video.holders?.kind === "inAlbum" ? video.holders : undefined;
-  const phones = [...(live?.others ?? []), ...(live?.quiet ?? [])].map((m) => `${m.name}'s`);
-  const others =
-    phones.length > 0
-      ? copy("lightbox.phones_delete_video", { list: nameList(phones), n: phones.length })
-      : "";
+  const others = dropsCopy([...(live?.others ?? []), ...(live?.quiet ?? [])].map((m) => m.name));
   const kept = removedKeeps(live?.former ?? []);
   const back = copy("lightbox.deleting_can_t_take_back");
   const sentences = [videoGone(video), others, kept, back].filter((sentence) => sentence !== "");

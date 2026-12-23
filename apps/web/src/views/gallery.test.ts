@@ -277,7 +277,7 @@ describe("albumAddRow for a removed album", () => {
     };
     render(albumAddRow({ status: null, folders: [album] } as never, album as never), host);
     expect(host.textContent?.replace(/\s+/g, " ").trim()).toBe(
-      "You're no longer in Trip. You can still see the photos and videos you have.",
+      "You're no longer in Trip. You can still see what you have.",
     );
     expect(host.querySelector("button")).toBeNull();
   });
@@ -390,9 +390,7 @@ describe("albumHeader for a removed album", () => {
     expect(host.querySelector("[data-who-is-in]")).toBeNull();
     expect(text).not.toContain("updated");
     expect(host.querySelector("[data-presence-dots]")).toBeNull();
-    expect(text).toContain(
-      "You're no longer in Trip. You can still see the photos and videos you have.",
-    );
+    expect(text).toContain("You're no longer in Trip. You can still see what you have.");
   });
 
   test("still shows who is connected while in the album", () => {
