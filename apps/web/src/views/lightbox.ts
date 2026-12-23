@@ -36,6 +36,7 @@ import { openVideos } from "../video/open-video";
 import { closeButton } from "../video/player-focus";
 import { isLinuxComputer, videoBrowser } from "../video/this-browser";
 import { holdersRow, holdersSheet, closeHolders } from "./photo-holders";
+import { viewerBack } from "./viewer-back";
 
 import { copy, t } from "../copy/copy";
 /** Full-screen photo detail. The open photo lives in the lightbox machine. */
@@ -126,6 +127,33 @@ function pressEscape() {
   if (document.querySelector(MENU_OR_DIALOG)) return;
   if (lightboxActor.snapshot().path[0] === "showingWhoHasThisPhoto") closeHolders();
   else closeLightbox();
+}
+
+/** Closes the menu, sheet or question over the viewer the way Escape does; false when there is none. */
+function closeTopLayer(): boolean {
+  const layer = [...document.querySelectorAll(MENU_OR_DIALOG)].at(-1);
+  if (layer === undefined) {
+    return false;
+  }
+  if (layer instanceof HTMLDialogElement) {
+    layer.dispatchEvent(new Event("cancel", { cancelable: true }));
+    return true;
+  }
+  Object.assign(layer, { open: false });
+  return true;
+}
+
+if (typeof window !== "undefined") {
+  const back = viewerBack({
+    history,
+    isViewerOpen: () => lightboxActor.snapshot().context.photo !== undefined,
+    closeViewer: closeLightbox,
+    closeTopLayer,
+  });
+  window.addEventListener("popstate", back.historyMoved);
+  lightboxActor.on("change", { fn: back.matchHistory });
+  // A reload with a photo open starts on its entry with the photo closed.
+  back.matchHistory();
 }
 
 // The web unit suite runs in node (no DOM) and must stay import-safe, so only
