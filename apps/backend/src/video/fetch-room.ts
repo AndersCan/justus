@@ -1,0 +1,37 @@
+import { VIDEO_LIMITS } from "@justus/core";
+import { SPARE_BYTES } from "../albums/move-space";
+import type { P2pLog } from "../p2p-log";
+import type { Drive } from "../ports/drive-store";
+
+/** Why a video is not sent, because sending it fetches it. */
+export type NotSent = "tooLarge" | "noSpace";
+
+export interface FetchRoomOptions {
+  drive: Pick<Drive, "bytesHere">;
+  path: string;
+  /** Length of the stored file, not what its record says. */
+  size: number;
+  /** The largest video to fetch; unset: the limit for adding one. */
+  limitBytes?: number;
+  /** Free bytes where the drives are stored; undefined when the phone does not say. */
+  freeBytes: () => number | undefined;
+  log: P2pLog;
+}
+
+/**
+ * Why this phone may not fetch another person's video, if it may not. Playing keeps every byte of it, so it
+ * follows the rules for adding one: the same size limit, and the same space left free.
+ */
+export async function whyNotFetchVideo(options: FetchRoomOptions): Promise<NotSent | undefined> {
+  const { drive, path, size, freeBytes, log } = options;
+  if (size > (options.limitBytes ?? VIDEO_LIMITS.bytes)) {
+    log("video.notFetched", { why: "too-big", bytes: size });
+    return "tooLarge";
+  }
+  const missing = size - (await drive.bytesHere(path));
+  if (missing <= 0) return undefined;
+  const free = freeBytes();
+  if (free === undefined || free >= missing + SPARE_BYTES) return undefined;
+  log("video.notFetched", { why: "no-space", bytes: size, missing });
+  return "noSpace";
+}

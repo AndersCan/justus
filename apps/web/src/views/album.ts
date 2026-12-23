@@ -258,7 +258,10 @@ async function chooseAlbumAction(value: string, status: Status, people: readonly
     const others = people.filter((p) => !p.you);
     const gallery = galleryViewModel(galleryActor.snapshot(), null);
     // The status knows one total for both kinds; only the list tells them apart.
-    const items = gallery.settled
+    // A reload keeps the list already shown, so its count stays.
+    const listShown =
+      gallery.settled || (gallery.state === "loadingPhotos" && gallery.photos.length > 0);
+    const items = listShown
       ? countItems(photosInScope(gallery.photos, { kind: "album", id }))
       : undefined;
     const sheet = deleteSheet({ name, items, others });

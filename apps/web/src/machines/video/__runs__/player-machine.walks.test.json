@@ -230,6 +230,39 @@
       ]
     },
     {
+      "name": "The phone is nearly full, and play is pressed again once there is room",
+      "end": "playing",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "HOLDERS_CHANGED",
+          "payload": {
+            "connected": true
+          }
+        },
+        {
+          "kind": "event",
+          "event": "PLAY_PRESSED",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "NO_SPACE_FOUND",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "PLAY_PRESSED",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "PLAYBACK_BEGAN",
+          "payload": {}
+        }
+      ]
+    },
+    {
       "name": "The phone with the video drops off while jumping ahead",
       "end": "playing",
       "steps": [

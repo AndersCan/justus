@@ -108,7 +108,9 @@ export async function realNet(): Promise<Net> {
       friends?: string[];
       offerReachMs?: number;
       videoSwitch?: "on" | "off";
+      videoFetchBytes?: number;
       server?: PhotoStoreDeps["server"];
+      fs?: PhotoStoreDeps["fs"];
     } = {},
   ): Promise<Peer> {
     const dir = storageDir ?? trackTmpPath(mkdtempSync(join(tmpdir(), `justus-real-${name}-`)));
@@ -130,7 +132,7 @@ export async function realNet(): Promise<Net> {
     const deps = fakeStoreDeps({
       storageDir: dir,
       cacheDir: join(dir, "cache"),
-      fs: nodeFs,
+      fs: opts.fs ?? nodeFs,
       deviceName: name,
       onChanged: (c) => changes.push(c),
       drives,
@@ -139,6 +141,7 @@ export async function realNet(): Promise<Net> {
       isFriend: (identity: string) => opts.friends?.includes(identity) ?? false,
       offerReachMs: opts.offerReachMs,
       videoSwitch: opts.videoSwitch,
+      videoFetchBytes: opts.videoFetchBytes,
       ...(opts.server ? { server: opts.server } : {}),
       driveOpenTimeoutMs: 10_000,
       log: (e: P2pEvent) => events.push(e),

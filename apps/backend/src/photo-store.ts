@@ -52,6 +52,7 @@ import {
   type FlagsPorts,
 } from "./flags/flags";
 import { createLazyMedia } from "./lazy-media";
+import { whyNotFetchVideo } from "./video/fetch-room";
 import { createVideoMedia } from "./video/video-media";
 import { pumpStream, type PumpWriter } from "./pump";
 import { nextDriveChange } from "./drive-change.ts";
@@ -615,6 +616,8 @@ export type AddOptions = {
 export type PhotoStoreDeps = {
   /** Whether videos can be added; `VIDEO_SWITCH` unless a test says otherwise. */
   videoSwitch?: VideoSwitch;
+  /** The largest video fetched from another phone; unset: the limit for adding one. */
+  videoFetchBytes?: number;
   storageDir: string;
   cacheDir: string;
   /** Allowed roots for `add(path)` imports (issue #93/#97). The native picker
@@ -4382,6 +4385,17 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       const route = `/photos/${rt.record.id}/${options.spoolName}`;
       videoMedia.serve(route, {
         readRange: (range) => drive.readRange(drivePath, range),
+        whyNotSend(size) {
+          if (driveKey === selfKeyOf(rt)) return Promise.resolve(undefined);
+          return whyNotFetchVideo({
+            drive,
+            path: drivePath,
+            size,
+            limitBytes: deps.videoFetchBytes,
+            freeBytes: () => freeBytesIn(fs, deps.storageDir),
+            log,
+          });
+        },
         isWhole: () => drive.has(drivePath),
         onWhole: () => {
           if (driveKey === selfKeyOf(rt)) return;
