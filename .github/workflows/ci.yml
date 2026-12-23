@@ -432,24 +432,12 @@ jobs:
       - name: Install Google Chrome
         run: pnpm exec playwright install --with-deps chrome
       - name: Shrink videos in Chrome, check them with ffprobe
-        if: ${{ false }}
         run: pnpm test:video
       # Firefox decodes with the ffmpeg installed above, WebKit with the GStreamer that comes with it here.
       - name: Install Firefox and WebKit
         run: pnpm exec playwright install --with-deps firefox webkit
       - name: Play a video in Firefox and WebKit
-        env:
-          GST_DEBUG: "webkitwebsrc:5,downloadbuffer:4,webkitmediaplayer:5"
-          GST_DEBUG_NO_COLOR: "1"
-          GST_DEBUG_FILE: /tmp/gst/%p.log
-        run: |
-          mkdir -p /tmp/gst
-          pnpm exec playwright test --config playwright.video.config.ts --project=webkit --grep jump --repeat-each=18
-      - uses: actions/upload-artifact@v4
-        if: ${{ always() }}
-        with:
-          name: gst
-          path: /tmp/gst/
+        run: pnpm test:video-other
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         if: ${{ failure() }}
         with:

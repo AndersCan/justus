@@ -47,9 +47,8 @@ async function upload(page: Page, options: UploadOptions): Promise<string> {
 
 /** Both browsers use one album, so each brings files and names of its own. */
 function ownVideo() {
-  const { project, outputDir, repeatEachIndex: at } = test.info();
-  const seed = (project.name === "firefox" ? 1 : 2) + 2 * at;
-  return { browser: `${project.name}${seed}`, folder: outputDir, seed };
+  const { project, outputDir } = test.info();
+  return { browser: project.name, folder: outputDir, seed: project.name === "firefox" ? 1 : 2 };
 }
 
 async function openAndPlay(page: Page, name: string): Promise<PlayFacts> {
@@ -62,9 +61,7 @@ async function play(page: Page): Promise<PlayFacts> {
   let said = "";
   await expect
     .poll(async () => {
-      const next = await page.evaluate(() => window.videoCheck.step());
-      if (next !== said) console.log(Date.now() % 1e6, next.slice(0, 230));
-      said = next;
+      said = await page.evaluate(() => window.videoCheck.step());
       const [word, x, y] = said.split(" ");
       if (word === "press") {
         await page.mouse.click(Number(x), Number(y));
