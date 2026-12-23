@@ -297,7 +297,7 @@ describe("someone not known at the Remove", () => {
     await s.close();
   }, 20_000);
 
-  it("is kept across a restart", async () => {
+  it("is still in the album after a restart", async () => {
     const s = await albumWithUnknown("nils");
     await s.admin.store.removeMember(s.folderId, s.keys.ben);
     await s.admin.store.close();
@@ -306,6 +306,72 @@ describe("someone not known at the Remove", () => {
     expect(
       ((await again.status()).members as { key: string }[]).some((m) => m.key === s.keys.nils),
     ).toBe(true);
+    await again.close();
+    for (const p of [s.nils, s.ben, s.vera]) await p.store.close();
+  }, 20_000);
+
+  it("gets the move once the Admin's phone learns who they are", async () => {
+    const s = await albumWithUnknown("nils");
+    await s.admin.store.removeMember(s.folderId, s.keys.ben);
+    const id = identityOf(s.nils);
+    // Away: the phone is closed and off the network, so it cannot answer the move early.
+    await s.nils.store.close();
+    setFakeNodeConnected({ hub: s.hub, node: s.nils.node, connected: false });
+    s.unblock();
+    await until(() => s.record().moving?.[id] !== undefined, 15_000);
+    expect(s.record().moving[id].key).toBe(s.keys.nils);
+    expect(s.record().movingUnknown).toBeUndefined();
+    setFakeNodeConnected({ hub: s.hub, node: s.nils.node, connected: true });
+    const again = await follow(s, s.nils, { away: true });
+    await until(() => !s.record().moving?.[id], 15_000);
+    expect(s.record().moving?.[id]).toBeUndefined();
+    expect(s.record().answers[id]).toBe("accepted");
+    await again.close();
+    for (const p of [s.admin, s.ben, s.vera]) await p.store.close();
+  }, 40_000);
+
+  it("a Viewer not known at the Remove follows as a Viewer", async () => {
+    const s = await albumWithUnknown("vera");
+    await s.admin.store.removeMember(s.folderId, s.keys.ben);
+    expect((await listed(s, s.keys.vera))?.viewer).toBe(true);
+    const id = identityOf(s.vera);
+    // Away: closed and off the network, so the phone cannot answer the move early.
+    await s.vera.store.close();
+    setFakeNodeConnected({ hub: s.hub, node: s.vera.node, connected: false });
+    s.unblock();
+    await until(() => s.record().moving?.[id] !== undefined, 6_000);
+    expect(s.record().moving[id].role).toBe("reader");
+    setFakeNodeConnected({ hub: s.hub, node: s.vera.node, connected: true });
+    const again = await follow(s, s.vera, { away: true });
+    await until(() => !s.record().moving?.[id], 6_000);
+    expect(s.record().answers[id]).toBe("accepted");
+    expect((await again.folders()).folders[0]!.role).toBe("reader");
+    await again.close();
+    for (const p of [s.admin, s.nils, s.ben]) await p.store.close();
+  }, 20_000);
+
+  it("is kept across a restart", async () => {
+    const s = await albumWithUnknown("nils");
+    await s.admin.store.removeMember(s.folderId, s.keys.ben);
+    const unknown = Object.values(s.record().movingUnknown ?? {}) as { key: string }[];
+    expect(unknown.map((m) => m.key)).toEqual([s.keys.nils]);
+    await s.admin.store.close();
+    const again = createPhotoStore(restarted(s.admin.deps));
+    await again.ready();
+    expect(
+      ((await again.status()).members as { key: string }[]).some((m) => m.key === s.keys.nils),
+    ).toBe(true);
+    s.unblock();
+    await s.reconnect(s.nils);
+    const id = identityOf(s.nils);
+    function saved() {
+      return JSON.parse(
+        s.admin.deps.fs.readFileSync(join(s.admin.deps.storageDir, "justus.json"), "utf8"),
+      );
+    }
+    await until(() => saved().folders[0].moving?.[id] !== undefined, 6_000);
+    expect(saved().folders[0].moving[id].key).toBe(s.keys.nils);
+    expect(saved().folders[0].movingUnknown).toBeUndefined();
     await again.close();
     for (const p of [s.nils, s.ben, s.vera]) await p.store.close();
   }, 20_000);
