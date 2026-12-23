@@ -8,7 +8,7 @@ import {
   watchBlocks,
   WrongBlockError,
 } from "./file-blocks";
-import type { ByteRange, DownloadResult, RangeRead } from "../ports/drive-store";
+import type { ByteRange, DownloadResult, RangeRead, ReadRangeOptions } from "../ports/drive-store";
 import { isTimeout } from "../ports/drive-timeout";
 
 type Found =
@@ -204,7 +204,7 @@ function firstBytes(stream: Listened): Promise<boolean> {
 export async function openRange(
   raw: any,
   path: string,
-  options: ByteRange & { timeoutMs: number },
+  options: ReadRangeOptions,
 ): Promise<RangeRead> {
   const found = await findBlob(raw, path, options.timeoutMs);
   if (found.kind !== "found") return found;
@@ -218,7 +218,8 @@ export async function openRange(
     core: coreOfFile(core, blob),
     start,
     end,
-    timeout: options.timeoutMs,
+    // A patient stream waits for each part; its first bytes are timed below.
+    timeout: options.patient ? undefined : options.timeoutMs,
     prefetch: false,
   });
   // An error between here and the reader's first listener must not end the process.
@@ -231,7 +232,8 @@ export async function openRange(
   stream.on("close", ahead.stop);
   let ready: boolean;
   try {
-    ready = await firstBytes(stream);
+    const first = firstBytes(stream);
+    ready = options.patient ? (await within(first, options.timeoutMs)) === true : await first;
   } catch (err) {
     stream.destroy();
     if (err instanceof WrongBlockError) return { kind: "missing" };
