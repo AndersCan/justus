@@ -4,6 +4,7 @@ import { expect, type Page, test } from "@playwright/test";
 import { openAlbum } from "../add-photos.ts";
 import { copyText } from "../copy.ts";
 import { writeFullHdClip, writeLongClip } from "../video-in-app/long-clip.ts";
+import { restoreNetwork, slowNetwork } from "../video-in-app/slow-network.ts";
 import { rowOf, seenApp, tileOf } from "./app/screen.ts";
 
 /**
@@ -50,6 +51,11 @@ function ownVideo() {
   return { browser: project.name, folder: outputDir, seed: project.name === "firefox" ? 1 : 2 };
 }
 
+async function openAndPlay(page: Page, name: string): Promise<PlayFacts> {
+  await tileOf(page, { name }).click();
+  return play(page);
+}
+
 /** Goes on until the video has played after a jump, and presses play where a person would. */
 async function play(page: Page): Promise<PlayFacts> {
   let said = "";
@@ -82,8 +88,8 @@ test("a video from the backend plays, and goes on after a jump over bytes not fe
   const { browser, ...options } = ownVideo();
   const name = `${browser}-long.mp4`;
   expect(await upload(page, { clip: writeLongClip(options), name })).toMatch(/^200 /);
-  await tileOf(page, { name }).click();
-  const facts = await play(page);
+  slowNetwork();
+  const facts = await openAndPlay(page, name).finally(restoreNetwork);
   console.log(browser, JSON.stringify(facts));
   expect(facts).toMatchObject({ width: 1280, height: 720, sound: true, part: "206 1000" });
   expect(facts.colours).toBeGreaterThan(8);

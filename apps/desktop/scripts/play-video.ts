@@ -22,6 +22,7 @@ import path from "node:path";
 import { copyText } from "../../../e2e/copy.ts";
 import { tool } from "../../../e2e/video-encoder/clips.ts";
 import { writeLongClip } from "../../../e2e/video-in-app/long-clip.ts";
+import { restoreNetwork, slowNetwork } from "../../../e2e/video-in-app/slow-network.ts";
 
 const root = path.resolve(import.meta.dirname, "../../..");
 const fixtures = path.join(root, "e2e/fixtures/video");
@@ -98,16 +99,6 @@ function copyResources(folder: string, options: CopyOptions): string {
   const html = readFileSync(index, "utf8");
   writeFileSync(index, html.replace("</body>", '<script src="/video-check.js"></script></body>'));
   return copy;
-}
-
-/** Slows this computer's own network, since the web view otherwise has the whole video before the jump. */
-function slowNetwork(): void {
-  const limit = "tc qdisc replace dev lo root tbf rate 20mbit burst 128kb latency 100ms".split(" ");
-  execFileSync("sudo", limit, { stdio: "inherit" });
-}
-
-function restoreNetwork(): void {
-  execFileSync("sudo", ["tc", "qdisc", "del", "dev", "lo", "root"], { stdio: "inherit" });
 }
 
 /** A real press at a place in the app's window: the web view starts sound only after one. */

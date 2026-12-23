@@ -81,7 +81,7 @@ layer, Host, Actor). Use those terms exactly.
 | `pnpm screens`                                    | One PNG per screen, in walk order, into `test-results/screens/`; flags `--theme`, `--out`             |
 | `pnpm test:e2e`                                   | Playwright against the real worklet (needs `libatomic1` on Linux)                                     |
 | `pnpm test:video`                                 | Video encoder in Google Chrome, checked with ffprobe (`CHROME_PATH`, `FFMPEG_DIR` when not installed) |
-| `pnpm test:video-other`                           | The same app in Firefox and WebKit                                                                    |
+| `pnpm test:video-other`                           | The same app in Firefox and WebKit (needs `tc`)                                                       |
 | `node apps/desktop/scripts/play-video.ts plays`   | A video in the built Linux app (needs ffmpeg, xdotool, `tc`)                                          |
 | `pnpm test:e2e-hub` / `test:e2e-p2p`              | Multi-peer hub / p2p suites                                                                           |
 | `pnpm test:native`                                | Maestro flows on a real Android phone over USB (manual, not in CI; see `.maestro/README.md`)          |
