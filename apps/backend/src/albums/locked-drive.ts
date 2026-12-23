@@ -16,6 +16,7 @@ export function lockedDrive(options: { key: string; discoveryKey: string }): Dri
     readBytes: async () => undefined,
     download: async () => "missing",
     has: async () => false,
+    bytesHere: async () => 0,
     readRange: async () => ({ kind: "missing" }),
     writeStream: () => {
       throw refuse();

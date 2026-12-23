@@ -49,6 +49,8 @@ export const s = {
   string: prim<string>("string", (v) => typeof v === "string"),
   number: prim<number>("number", (v) => typeof v === "number" && Number.isFinite(v)),
   boolean: prim<boolean>("boolean", (v) => typeof v === "boolean"),
+  /** A flag that is there only when it holds. */
+  true: prim<true>("true", (v) => v === true),
   oneOf<const L extends readonly string[]>(...values: L): Schema<L[number]> {
     return {
       check: (v, path) =>
@@ -349,6 +351,8 @@ export const photoChangedSchema = s.object({
           mine: s.boolean,
           deletedBy: s.optional(s.string),
           held: s.optional(s.boolean),
+          preview: s.optional(s.true),
+          video: s.optional(s.true),
         }),
       ),
     }),

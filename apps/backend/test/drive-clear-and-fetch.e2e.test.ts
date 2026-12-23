@@ -9,6 +9,7 @@ import Hyperdrive from "hyperdrive";
 import { afterEach, describe, expect, it } from "vite-plus/test";
 import { createHyperDriveStore } from "../src/adapters/hyper-drive-store.ts";
 import { fetchFile } from "../src/adapters/drive-range.ts";
+import { BLOCK_BYTES } from "../src/adapters/drive-writer.ts";
 
 const MEGABYTE = 1024 * 1024;
 const undo: Array<() => unknown> = [];
@@ -103,8 +104,9 @@ describe("a fetch that cannot end well", () => {
       has: async () => false,
       download: () => ({ done: async () => true, destroy() {} }),
     });
+    const blob = { blockOffset: 0, blockLength: 2, byteLength: 2 * BLOCK_BYTES };
     const drive = {
-      entry: async () => ({ value: { blob: { blockOffset: 0, blockLength: 2, byteLength: 9 } } }),
+      entry: async () => ({ value: { blob } }),
       getBlobs: async () => ({ core }),
     };
     await expect(fetchFile(drive, "/v", { timeoutMs: 500 })).rejects.toThrow("not local");

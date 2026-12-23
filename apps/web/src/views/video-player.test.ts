@@ -173,6 +173,24 @@ describe("a video that cannot start", () => {
     });
   });
 
+  test("says there is no space, with play and no spinner, and play tries again", async () => {
+    const { slot, open } = draw();
+    playButton(slot)?.click();
+    open.actor.send(videoPlayerEvents.noSpaceFound.create());
+    await Promise.resolve();
+    expect({
+      status: status(slot),
+      hasSpinner: slot.querySelector("[data-spinner]") !== null,
+      hasFocus: document.activeElement === playButton(slot),
+    }).toEqual({
+      status: "Not enough free space to download this video. Make some room, then play it again.",
+      hasSpinner: false,
+      hasFocus: true,
+    });
+    playButton(slot)?.click();
+    expect(status(slot)).toBe("Loading video");
+  });
+
   test.each([
     [{ codec: "av1" }, {}, "Update Justus to play this video"],
     [{}, { format: "" }, "Justus can't play this video here. Try another phone or computer."],

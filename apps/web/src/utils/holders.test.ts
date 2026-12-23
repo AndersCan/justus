@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vite-plus/test";
-import type { Photo, PhotoHolders } from "@justus/core";
+import type { InAlbumHolders, Photo, PhotoHolders } from "@justus/core";
 import { copy } from "../copy/copy";
 import {
   deleteDetail,
@@ -541,6 +541,35 @@ describe("leaverHolders", () => {
     expect(leaverHolders([ph({ quiet: [{ ...m("Q"), lastSeenAt: 1 }] })])).toMatchObject({
       sole: [],
     });
+  });
+});
+
+describe("leaverHolders of a video", () => {
+  function video(over: Partial<InAlbumHolders>): Photo {
+    return { id: "v", video: { durationMs: 1000 }, holders: h(over) } as unknown as Photo;
+  }
+
+  it("does not count a phone with only its still picture", () => {
+    const still = video({ previews: [m("P")] });
+    expect(leaverHolders([still])).toEqual({ kind: "known", keys: new Set(), sole: [still] });
+  });
+
+  it("counts a phone with all of it, also one that has been quiet", () => {
+    const quiet = [{ ...m("Q"), lastSeenAt: 1 }];
+    const videos = [video({ others: [m("A")], previews: [m("P")] }), video({ quiet })];
+    expect(leaverHolders(videos)).toEqual({
+      kind: "known",
+      keys: new Set(["A", "Q"]),
+      sole: [],
+    });
+  });
+
+  it("is not only here while a phone has not said, or a removed person kept it", () => {
+    const videos = [
+      video({ previews: [m("P")], unsure: [m("A")] }),
+      video({ previews: [m("P")], former: ["Z"] }),
+    ];
+    expect(leaverHolders(videos)).toMatchObject({ sole: [] });
   });
 });
 

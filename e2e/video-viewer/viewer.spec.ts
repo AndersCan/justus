@@ -163,6 +163,45 @@ test("when the video stops coming it says so, and goes on by itself from the sam
   expect(await timeOf(video)).toBeLessThan(place + 5);
 });
 
+test("without space for the video it says so and stops, and play works once there is room", async ({
+  page,
+}) => {
+  media.fillUp();
+  await tileOf(page).click();
+  await playButton(page).click();
+  const message = page.getByText(copyText("lightbox.video_no_space"));
+  await expect(message).toBeVisible();
+  await expect(page.locator("[data-spinner]")).toHaveCount(0);
+  const asked = media.starts.length;
+  await page.waitForTimeout(3_000);
+  expect(media.starts).toHaveLength(asked);
+
+  media.comeBack();
+  await playButton(page).click();
+  const video = await videoOn(page);
+  await expect.poll(() => timeOf(video)).toBeGreaterThan(0.5);
+  await expect(message).toHaveCount(0);
+});
+
+test("when the space runs out halfway it says so and stops, and goes on from the same place", async ({
+  page,
+}) => {
+  const video = await playIt(page);
+  media.fillUp();
+  const message = page.getByText(copyText("lightbox.video_no_space"));
+  await expect(message).toBeVisible({ timeout: 30_000 });
+  const place = await timeOf(video);
+  const asked = media.starts.length;
+  await page.waitForTimeout(3_000);
+  await expect(message).toBeVisible();
+  expect(media.starts).toHaveLength(asked);
+
+  media.comeBack();
+  await playButton(page).click();
+  await expect.poll(() => timeOf(video)).toBeGreaterThan(place + 0.5);
+  await expect(message).toHaveCount(0);
+});
+
 test("the keyboard alone opens, plays, pauses, seeks and closes it", async ({ page }) => {
   await tileOf(page).focus();
   await page.keyboard.press("Enter");
