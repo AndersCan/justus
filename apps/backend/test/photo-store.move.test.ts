@@ -1000,10 +1000,31 @@ describe("the other phones follow the move by themselves", () => {
   const albumOf = async (p: ReturnType<typeof phone>, id: string) =>
     (await p.store.folders()).folders.find((f) => f.id === id);
 
+  /**
+   * Moves the album the one way that is left: at its next start the Admin's phone gives an
+   * album it was handed a new key and new drives, once. A Remove moves nothing.
+   */
+  async function moveAlbum(s: Awaited<ReturnType<typeof invited>>): Promise<string> {
+    const { admin, folderId } = s;
+    await admin.store.close();
+    const file = join(admin.deps.storageDir, "justus.json");
+    const saved = JSON.parse(admin.deps.fs.readFileSync(file, "utf8"));
+    const album = saved.folders.find((f: { id: string }) => f.id === folderId);
+    const before = album.shareKey;
+    Object.assign(album, { adminChain: [before, before], selfNs: `folder/${folderId}` });
+    admin.deps.fs.writeFileSync(file, JSON.stringify(saved));
+    admin.deps = restarted(admin.deps);
+    admin.store = createPhotoStore(admin.deps);
+    await admin.store.ready();
+    await until(() => s.record().shareKey !== before);
+    const next = s.record().shareKey;
+    expect(next).not.toBe(before);
+    return next;
+  }
+
   it("a Collaborator and a Viewer end on the new key under the same local id", async () => {
     const s = await invited();
-    await s.admin.store.removeMember(s.folderId, s.keys.ben);
-    const next = s.record().shareKey;
+    const next = await moveAlbum(s);
     await until(async () => (await albumOf(s.nils, s.ids.nils))?.shareKey === next, 15_000);
     await until(async () => (await albumOf(s.vera, s.ids.vera))?.shareKey === next, 15_000);
     expect((await albumOf(s.nils, s.ids.nils))?.shareKey).toBe(next);
@@ -1020,8 +1041,7 @@ describe("the other phones follow the move by themselves", () => {
     expect(
       (await s.nils.store.addBytes("mine.jpg", new Uint8Array([5, 5, 5]), s.ids.nils))[0],
     ).toBeNull();
-    await s.admin.store.removeMember(s.folderId, s.keys.ben);
-    const next = s.record().shareKey;
+    const next = await moveAlbum(s);
     await until(async () => (await albumOf(s.nils, s.ids.nils))?.shareKey === next, 15_000);
     await until(async () => {
       const mine = (await s.admin.store.list({ all: true })).filter((p) => p.name === "mine.jpg");
@@ -1040,8 +1060,7 @@ describe("the other phones follow the move by themselves", () => {
     s.nils.store = createPhotoStore(s.nils.deps);
     await s.nils.store.ready();
     await s.nils.store.addBytes("mine.jpg", new Uint8Array([5, 5, 5]), s.ids.nils);
-    await s.admin.store.removeMember(s.folderId, s.keys.ben);
-    const next = s.record().shareKey;
+    const next = await moveAlbum(s);
     await until(async () => (await albumOf(s.nils, s.ids.nils))?.shareKey === next, 15_000);
     const own = () =>
       logs.find(
@@ -1059,8 +1078,7 @@ describe("the other phones follow the move by themselves", () => {
     const photo = (await s.nils.store.list({ all: true }))[0];
     expect((await s.nils.server.getForTest(new URL(photo.url).pathname)).status).toBe(200);
     await until(async () => (await s.admin.store.list())[0].holders!.others.length === 1);
-    await s.admin.store.removeMember(s.folderId, s.keys.ben);
-    const next = s.record().shareKey;
+    const next = await moveAlbum(s);
     await until(async () => (await albumOf(s.nils, s.ids.nils))?.shareKey === next, 15_000);
     const code = s.record().invite.code as string;
     const ask = await openOwnAsStore(s.nils, { namespace: `ask/${code}`, folderId: s.ids.nils });
@@ -1119,8 +1137,7 @@ describe("the other phones follow the move by themselves", () => {
       }
       return drive;
     }) as typeof drives.openOwn;
-    await s.admin.store.removeMember(s.folderId, s.keys.ben);
-    const next = s.record().shareKey;
+    const next = await moveAlbum(s);
     await until(() => fired, 15_000);
     await s.nils.store.addBytes("while.jpg", new Uint8Array([2, 2]), s.ids.nils);
     setFakeNodeConnected({ hub: s.hub, node: s.admin.node, connected: true });
@@ -1169,8 +1186,7 @@ describe("the other phones follow the move by themselves", () => {
     const s = await invited();
     limitCopies(s.nils, () => false);
     await s.nils.store.addBytes("mine.jpg", new Uint8Array([5, 5, 5]), s.ids.nils);
-    await s.admin.store.removeMember(s.folderId, s.keys.ben);
-    const next = s.record().shareKey;
+    const next = await moveAlbum(s);
     await until(async () => (await albumOf(s.nils, s.ids.nils))?.shareKey === next, 15_000);
     await sleep(2_000);
     expect(earlierKeys(s)).toContain(s.keys.nils);
@@ -1183,8 +1199,7 @@ describe("the other phones follow the move by themselves", () => {
     limitCopies(s.nils, () => false);
     await s.nils.store.addBytes("mine.jpg", new Uint8Array([5, 5, 5]), s.ids.nils);
     await until(async () => (await names(s.admin)).includes("mine.jpg"));
-    await s.admin.store.removeMember(s.folderId, s.keys.ben);
-    const next = s.record().shareKey;
+    const next = await moveAlbum(s);
     await until(async () => (await albumOf(s.nils, s.ids.nils))?.shareKey === next, 15_000);
     await s.nils.store.addBytes("new.jpg", new Uint8Array([6, 6, 6]), s.ids.nils);
     await until(async () => (await names(s.admin)).includes("new.jpg"), 15_000);
@@ -1208,8 +1223,7 @@ describe("the other phones follow the move by themselves", () => {
     await until(async () => (await names(s.admin)).length === 2);
     // A new name: only the identity can tell the new drive is Nils's.
     await s.nils.store.setName("Nils B");
-    await s.admin.store.removeMember(s.folderId, s.keys.ben);
-    const next = s.record().shareKey;
+    const next = await moveAlbum(s);
     await until(async () => (await albumOf(s.nils, s.ids.nils))?.shareKey === next, 15_000);
     await until(async () => (await albumOf(s.vera, s.ids.vera))?.shareKey === next, 15_000);
     await sleep(2_000);
@@ -1239,8 +1253,7 @@ describe("the other phones follow the move by themselves", () => {
     await s.nils.store.addBytes("b.jpg", new Uint8Array([2, 2, 2]), s.ids.nils);
     await until(async () => (await names(s.admin)).length === 2);
     await s.nils.store.setName("Nils B");
-    await s.admin.store.removeMember(s.folderId, s.keys.ben);
-    const next = s.record().shareKey;
+    const next = await moveAlbum(s);
     await until(async () => (await albumOf(s.nils, s.ids.nils))?.shareKey === next, 15_000);
     await sleep(2_000);
     await s.nils.store.close();
@@ -1272,8 +1285,7 @@ describe("the other phones follow the move by themselves", () => {
     await s.nils.store.addBytes("b.jpg", new Uint8Array([2, 2, 2]), s.ids.nils);
     await until(async () => (await names(s.admin)).length === 2);
     await s.nils.store.setName("Nils B");
-    await s.admin.store.removeMember(s.folderId, s.keys.ben);
-    const next = s.record().shareKey;
+    const next = await moveAlbum(s);
     await until(async () => (await albumOf(s.nils, s.ids.nils))?.shareKey === next, 15_000);
     await sleep(2_000);
     const code = s.record().invite.code as string;
@@ -1304,8 +1316,7 @@ describe("the other phones follow the move by themselves", () => {
     if (!selfNs) throw new Error("Vera's album record has no selfNs");
     const old = await openOwnAsStore(s.vera, { namespace: selfNs, folderId: s.ids.vera });
     await old.put("/photos/stray.jpg", Buffer.from("stray"));
-    await s.admin.store.removeMember(s.folderId, s.keys.ben);
-    const next = s.record().shareKey;
+    const next = await moveAlbum(s);
     const code = s.record().invite.code as string;
     await until(async () => (await albumOf(s.vera, s.ids.vera))?.shareKey === next, 15_000);
     const fresh = await openOwnAsStore(s.vera, { namespace: `ask/${code}`, folderId: s.ids.vera });
@@ -1378,8 +1389,7 @@ describe("the other phones follow the move by themselves", () => {
       }
       return onChanged(change);
     }) as typeof deps.onChanged;
-    await s.admin.store.removeMember(s.folderId, s.keys.ben);
-    const next = s.record().shareKey;
+    const next = await moveAlbum(s);
     await until(async () => (await albumOf(s.nils, s.ids.nils))?.shareKey === next, 15_000);
     await sleep(100);
     expect(asked).toBeGreaterThan(0);
@@ -1402,8 +1412,7 @@ describe("the other phones follow the move by themselves", () => {
       }
       return onChanged(change);
     }) as typeof deps.onChanged;
-    await s.admin.store.removeMember(s.folderId, s.keys.ben);
-    const next = s.record().shareKey;
+    const next = await moveAlbum(s);
     await until(async () => (await albumOf(s.nils, s.ids.nils))?.shareKey === next, 15_000);
     expect(names).toContainEqual({ album: "Trip", owner: "Anna" });
     await s.close();
@@ -1419,8 +1428,7 @@ describe("the other phones follow the move by themselves", () => {
       released.push(String((drive as { key: unknown }).key));
       return realRelease(drive);
     };
-    await s.admin.store.removeMember(s.folderId, s.keys.ben);
-    const next = s.record().shareKey;
+    const next = await moveAlbum(s);
     await until(async () => (await albumOf(s.nils, s.ids.nils))?.shareKey === next, 15_000);
     await until(() => released.includes(before.shareKey), 5_000);
     expect(released.filter((k) => k === before.shareKey)).toHaveLength(1);
@@ -1434,8 +1442,7 @@ describe("the other phones follow the move by themselves", () => {
 
   it("a repeated offer for the same code does not start a second follow", async () => {
     const s = await invited();
-    await s.admin.store.removeMember(s.folderId, s.keys.ben);
-    const next = s.record().shareKey;
+    const next = await moveAlbum(s);
     await until(async () => (await albumOf(s.nils, s.ids.nils))?.shareKey === next, 15_000);
     const code = s.record().invite.code as string;
     const asksBefore = JSON.stringify(savedOf(s.nils).asks);
