@@ -109,16 +109,19 @@ export interface ServingAlbumOptions {
   /** The Admin's drive and this phone's own, once the album is open. */
   adminDrive: string | undefined;
   selfDrive: string | undefined;
+  /** The Admin's own keyring drive for the album, on the Admin's phone. */
+  ownKeyring?: string;
   /** Whose drive this is, by its signed device file as read since start. */
   identityOf(driveKey: string): string | undefined;
 }
 
 function drivesOf(record: ServingRecord, options: ServingAlbumOptions): Set<string> {
-  const { lists, openDrives, adminDrive, selfDrive } = options;
+  const { lists, openDrives, adminDrive, selfDrive, ownKeyring } = options;
   const named = [
     record.shareKey,
     record.driveKey,
     record.keyring,
+    ownKeyring,
     adminDrive,
     selfDrive,
     ...(record.adminChain ?? []),
@@ -131,6 +134,7 @@ function drivesOf(record: ServingRecord, options: ServingAlbumOptions): Set<stri
     ...Object.values(record.movingUnknown ?? {}).map(({ key }) => key),
     ...(lists?.members ?? []),
     ...(lists?.viewers ?? []),
+    ...(lists?.removed ?? []).map(({ key }) => key),
     ...openDrives,
   ];
   return new Set(named.filter((key): key is string => key !== undefined && key !== ""));
@@ -194,6 +198,43 @@ export function servingAlbumOf(record: ServingRecord, options: ServingAlbumOptio
       removed: removedOf(record, options),
       holders: new Set([...Object.values(known), ...(record.people ?? [])]),
       arriving: new Set([...acceptedBy(record), ...Object.keys(record.moving ?? {})]),
+    },
+  };
+}
+
+/** An ask the Admin accepted, while its album is not saved on this phone yet. */
+export interface AcceptedAsk {
+  code: string;
+  /** The identity of the Admin who accepted. */
+  owner: string;
+  shareKey: string;
+  adminDrive: string | undefined;
+  keyring: string | undefined;
+  /** This phone's own drive for the ask. */
+  askDrive: string | undefined;
+}
+
+/** An album being joined: only the Admin who accepted is known to be in it. */
+export function joiningAlbumOf(
+  ask: AcceptedAsk,
+  options: { saved: readonly ServingAlbum[] },
+): ServingAlbum {
+  const { code, owner, shareKey, adminDrive, keyring, askDrive } = ask;
+  // The answer names these drives, and must not open those of another album.
+  const drives = [shareKey, adminDrive, keyring, askDrive].filter((key): key is string => {
+    return key !== undefined && !options.saved.some((album) => album.drives.has(key));
+  });
+  return {
+    id: `ask/${code}`,
+    drives: new Set(drives),
+    unknownHolders: new Set(),
+    serving: {
+      areListsRead: true,
+      admin: owner,
+      notes: {},
+      removed: new Map(),
+      holders: new Set(),
+      arriving: new Set(),
     },
   };
 }

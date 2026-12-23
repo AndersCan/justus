@@ -1,6 +1,7 @@
 /** What the phones that stay refuse after a Remove, asked for below the screen, and what goes on between them. */
 import { randomBytes } from "node:crypto";
 import { mkdirSync, writeFileSync } from "node:fs";
+import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { afterEach, expect, it } from "vite-plus/test";
 import { type AlbumCores, changedApp, closeChangedApps, coresIn } from "./changed-app.ts";
@@ -55,6 +56,12 @@ function untilHeard(peer: Peer): Promise<unknown> {
 
 function isOut(peer: Peer): boolean {
   return peer.events.some(({ event, fields }) => event === "note.kept" && fields.state === "out");
+}
+
+/** Albums the phone left whose Admin has not seen it yet, as saved. */
+async function leavesWaiting(peer: Peer): Promise<number> {
+  const saved = JSON.parse(await readFile(join(peer.storageDir, "justus.json"), "utf8"));
+  return saved.gone.length;
 }
 
 function folderIdOf(peer: Peer): Promise<string> {
@@ -113,14 +120,14 @@ it.each([
 ])(
   "an app with every key and $who gets nothing",
   async ({ isSilent }) => {
-    const { net, admin, joiner: ben, third: cy, folderId } = await albumOfThree();
-    await untilLists(cy, ["a.jpg"]);
+    const { net, admin, joiner: ben, third: cy, folderId, joinerFolderId } = await albumOfThree();
+    await addPhoto(ben, joinerFolderId, "b1.jpg", 20);
+    await untilLists(cy, ["a.jpg", "b1.jpg"]);
     const drives = await albumDrives(admin);
     await ok(admin.store.removeMember(folderId, await keyOf(admin, "Cy")));
     await untilHeard(cy);
     await cy.stop();
     const cores = await coresIn({ storageDir: cy.storageDir, driveKeys: drives });
-    // Until Ben has read the new list, Cy's drive is one whose holder he does not know, and any proven identity gets that one drive.
     await eventually(
       () => ben.store.status(),
       ({ members }) =>
@@ -189,6 +196,7 @@ it.each([
   { who: "a new identity", isSilent: false, isRestarted: false },
   { who: "no proof of who it is", isSilent: true, isRestarted: false },
   { who: "a new identity after a restart", isSilent: false, isRestarted: true },
+  { who: "no proof of who it is after a restart", isSilent: true, isRestarted: true },
 ])(
   "an app with every key and $who gets nothing from a phone that left",
   async ({ isSilent, isRestarted }) => {
@@ -201,7 +209,7 @@ it.each([
       await pause(1_000);
       await ben.stop();
       const again = await net.peer("Ben", ben.storageDir);
-      await untilMet(again, { app, from: 0 });
+      await untilMet(again, { app, from: 0, isSilent });
     }
     await pause(QUIET_MS);
     expect(app.connections()).toBeGreaterThan(0);
@@ -209,6 +217,42 @@ it.each([
   },
   240_000,
 );
+
+it.each([
+  { who: "a new identity", isSilent: false },
+  { who: "no proof of who it is", isSilent: true },
+])(
+  "an app with every key and $who gets nothing from a phone that left, once the Admin saw it",
+  async ({ isSilent }) => {
+    const { net, ben, dee, joinerFolderId, cores } = await albumWithoutCy();
+    await dee.stop();
+    const app = await changedApp({ net, cores, isSilent });
+    await untilMet(ben, { app, from: 0, isSilent });
+    await ok(ben.store.leaveAlbum(joinerFolderId));
+    await eventually(
+      () => leavesWaiting(ben),
+      (count) => count === 0,
+      "Ben's phone hears that Ada saw it",
+    );
+    await pause(QUIET_MS);
+    expect(app.connections()).toBeGreaterThan(0);
+    expect(await app.blocks()).toEqual({});
+  },
+  240_000,
+);
+
+it("an app with every key and a new identity gets nothing from a phone that was removed too", async () => {
+  const { net, admin, ben, dee, benKey, folderId, cores } = await albumWithoutCy();
+  await ok(admin.store.removeMember(folderId, benKey));
+  await untilHeard(ben);
+  await Promise.all([admin.stop(), ben.stop(), dee.stop()]);
+  const app = await changedApp({ net, cores });
+  const again = await net.peer("Ben", ben.storageDir);
+  await untilMet(again, { app, from: 0 });
+  await pause(QUIET_MS);
+  expect(app.connections()).toBeGreaterThan(0);
+  expect(await app.blocks()).toEqual({});
+}, 240_000);
 
 it("the people who stay go on getting each other's photos, also after a restart of both", async () => {
   const album = await albumOfThree();
