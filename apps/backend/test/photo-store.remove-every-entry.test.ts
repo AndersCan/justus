@@ -1,6 +1,6 @@
 /**
  * Someone can be in an album under two drives. Removing them takes out both, so
- * neither one brings them back with the album's new key.
+ * neither one keeps them in the album.
  */
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -179,7 +179,7 @@ async function letCleoInTwice(s: Awaited<ReturnType<typeof threeInAlbum>>) {
   return { anna, cleo, first };
 }
 
-it("removing a person who is in the album twice takes both places, so the new key is not theirs", async () => {
+it("removing a person who is in the album twice takes both places, and their phone hears it", async () => {
   const s = await threeInAlbum();
   const { anna, cleo, first } = await letCleoInTwice(s);
 
@@ -190,6 +190,9 @@ it("removing a person who is in the album twice takes both places, so the new ke
   await new Promise((resolve) => setTimeout(resolve, 8_000));
   expect((await cleo.store.list()).map((photo) => photo.name)).not.toContain("after.jpg");
   expect(await cleosPlaces(anna)).toEqual([]);
+  expect((await cleo.store.folders()).folders.map((folder) => folder.notice?.kind)).toEqual([
+    "removed",
+  ]);
   await Promise.all([anna.store.close(), s.nils.store.close(), cleo.store.close()]);
 }, 90_000);
 
