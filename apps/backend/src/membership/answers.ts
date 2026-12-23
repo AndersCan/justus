@@ -68,7 +68,7 @@ export async function proveIdentity(
           // `update()` first: the local copy may hold the key of the peer's last boot.
           await withTimeout(drive.update(), 2_000);
           const text = await withTimeout(
-            drive.readSmall(DRIVE_PATH_DEVICE, MAX_RECORD_BYTES),
+            drive.readSmall(DRIVE_PATH_DEVICE, MAX_RECORD_BYTES, { timeoutMs: 5_000 }),
             5_000,
           );
           if (text && parseDeviceSwarmKey(text) === c.peerKey) return c.identity;

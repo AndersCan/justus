@@ -1,4 +1,5 @@
 import { describe, expect, test } from "vite-plus/test";
+import { createPageHold } from "../machines/page-hold";
 import { viewerBack } from "./viewer-back";
 
 interface FakeBrowserOptions {
@@ -20,6 +21,13 @@ function fakeBrowser(options: FakeBrowserOptions = {}) {
   const layers: string[] = [];
   const steps: number[] = [];
   const later: (() => void)[] = [];
+  const pageHold = createPageHold();
+  function pushState(state: unknown) {
+    leftAt[index] = scrollY;
+    entries.splice(index + 1, entries.length, state);
+    restorations.splice(index + 1, restorations.length, restorations[index] ?? "auto");
+    index += 1;
+  }
   const back = viewerBack({
     history: {
       get state() {
@@ -31,12 +39,7 @@ function fakeBrowser(options: FakeBrowserOptions = {}) {
       set scrollRestoration(mode: ScrollRestoration) {
         restorations[index] = mode;
       },
-      pushState: (state: unknown) => {
-        leftAt[index] = scrollY;
-        entries.splice(index + 1, entries.length, state);
-        restorations.splice(index + 1, restorations.length, restorations[index] ?? "auto");
-        index += 1;
-      },
+      pushState,
       go: (delta = 0) => void steps.push(delta),
     },
     isViewerOpen: () => isOpen,
@@ -45,6 +48,7 @@ function fakeBrowser(options: FakeBrowserOptions = {}) {
     },
     closeTopLayer: () => layers.pop() !== undefined,
     afterMove: (run) => void later.push(run),
+    pageHold,
   });
   function setOpen(next: boolean) {
     isOpen = next;
@@ -76,6 +80,7 @@ function fakeBrowser(options: FakeBrowserOptions = {}) {
     },
     move,
     land,
+    openPage: (path: string) => pageHold.whenFree(() => pushState({ page: path })),
     isOpen: () => isOpen,
     at: () => index,
     length: () => entries.length,
@@ -142,6 +147,45 @@ test("Forward onto a closed viewer's entry comes back to the page", () => {
   browser.land();
   expect(browser.isOpen()).toBe(false);
   expect(browser.at()).toBe(0);
+});
+
+describe("a page opened while the step that closes the viewer has not landed", () => {
+  test("wins, and Back from it leads to the page the viewer was on", () => {
+    const browser = fakeBrowser();
+    browser.setOpen(true);
+    browser.setOpen(false);
+    browser.openPage("/sharing");
+    browser.land();
+    expect(browser.state()).toEqual({ page: "/sharing" });
+    expect(browser.at()).toBe(1);
+    browser.move(-1);
+    browser.land();
+    expect(browser.state()).toEqual({ from: "/albums" });
+    expect(browser.restoration()).toBe("auto");
+  });
+
+  test("wins when Back closed a sheet and the viewer's entry is being put back", () => {
+    const browser = fakeBrowser();
+    browser.setOpen(true);
+    browser.layers.push("sheet");
+    browser.move(-1);
+    browser.openPage("/sharing");
+    browser.land();
+    expect(browser.state()).toEqual({ page: "/sharing" });
+    browser.setOpen(false);
+    browser.openPage("/help");
+    expect(browser.state()).toEqual({ page: "/help" });
+  });
+
+  test("wins over a photo opened in the same moment", () => {
+    const browser = fakeBrowser();
+    browser.setOpen(true);
+    browser.setOpen(false);
+    browser.setOpen(true);
+    browser.openPage("/sharing");
+    browser.land();
+    expect(browser.state()).toEqual({ page: "/sharing" });
+  });
 });
 
 describe("the page under the viewer keeps its place when photos landed meanwhile", () => {

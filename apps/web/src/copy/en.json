@@ -441,8 +441,8 @@
     "screen": ""
   },
   "error.this_album_is_changing": {
-    "text": "This album is changing. Try again in a moment.",
-    "status": "draft",
+    "text": "This album is being updated. Try again in a moment.",
+    "status": "approved",
     "where": "Error messages › text",
     "who": "Anyone when an action fails",
     "screen": ""
@@ -869,84 +869,84 @@
   },
   "album_from_album.menu": {
     "text": "New album with these people",
-    "status": "draft",
+    "status": "approved",
     "where": "Album › ••• menu",
     "who": "Anyone in an album with other people",
     "screen": ""
   },
   "album_from_album.title": {
     "text": "New album with people from {album}",
-    "status": "draft",
+    "status": "approved",
     "where": "Album › ••• › New album with these people",
     "who": "Anyone in an album with other people",
     "screen": ""
   },
   "album_from_album.what_happens": {
     "text": "You become the Admin. The new album starts empty.",
-    "status": "draft",
+    "status": "approved",
     "where": "Album › ••• › New album with these people",
     "who": "Anyone in an album with other people",
     "screen": ""
   },
   "album_from_album.name": {
     "text": "Album name",
-    "status": "draft",
+    "status": "approved",
     "where": "Album › ••• › New album with these people",
     "who": "Anyone in an album with other people",
     "screen": ""
   },
   "album_from_album.people": {
     "text": "Ask to join",
-    "status": "draft",
+    "status": "approved",
     "where": "Album › ••• › New album with these people",
     "who": "Anyone in an album with other people",
     "screen": ""
   },
   "album_from_album.create": {
     "text": "Create album",
-    "status": "draft",
+    "status": "approved",
     "where": "Album › ••• › New album with these people",
     "who": "Anyone in an album with other people",
     "screen": ""
   },
   "album_from_album.creating": {
     "text": "Creating…",
-    "status": "draft",
+    "status": "approved",
     "where": "Album › ••• › New album with these people",
     "who": "Anyone in an album with other people",
     "screen": ""
   },
   "album_from_album.close": {
     "text": "Close",
-    "status": "draft",
+    "status": "approved",
     "where": "Album › ••• › New album with these people",
     "who": "Anyone in an album with other people",
     "screen": ""
   },
   "album_from_album.could_not_make": {
     "text": "Couldn't create the album. Try again.",
-    "status": "draft",
+    "status": "approved",
     "where": "Album › ••• › New album with these people",
     "who": "Anyone in an album with other people",
     "screen": ""
   },
   "album_from_album.asked": {
     "text": "Asked {names} to join {album}.",
-    "status": "draft",
+    "status": "approved",
     "where": "Toast after a new album is made from an album",
     "who": "Anyone in an album with other people",
     "screen": ""
   },
   "album_from_album.waiting": {
     "text": "{names} will be asked once you both have Justus open.",
-    "status": "draft",
+    "status": "approved",
     "where": "Toast after a new album is made from an album",
     "who": "Anyone in an album with other people",
     "screen": ""
   },
   "album_from_album.not_asked": {
     "text": "{names} couldn't be asked. Send them the invite link.",
-    "status": "draft",
+    "status": "approved",
     "where": "Toast after a new album is made from an album",
     "who": "Anyone in an album with other people",
     "screen": ""
@@ -2821,15 +2821,15 @@
     "screen": ""
   },
   "gallery.photos_wait_for_one": {
-    "text": "{items} not on {name}'s phone yet",
-    "status": "draft",
+    "text": "{count} {count?photo waits:photos wait} for {name}'s phone",
+    "status": "approved",
     "where": "Album › Photos › text",
     "who": "Everyone in an album, under who is connected",
     "screen": ""
   },
   "gallery.photos_wait_for_many": {
-    "text": "{items} not yet on {phones} people's phones",
-    "status": "draft",
+    "text": "{count} {count?photo waits:photos wait} for {phones} phones",
+    "status": "approved",
     "where": "Album › Photos › text",
     "who": "Everyone in an album, under who is connected",
     "screen": ""
@@ -2842,8 +2842,8 @@
     "screen": ""
   },
   "gallery.photos_coming": {
-    "text": "{items} coming",
-    "status": "draft",
+    "text": "{count} {count?photo:photos} coming",
+    "status": "approved",
     "where": "Album › Photos › text",
     "who": "Everyone in an album, under who is connected",
     "screen": ""
@@ -6301,70 +6301,70 @@
   },
   "copy_photos.already_there": {
     "text": "Your photos are already in {album}.",
-    "status": "draft",
+    "status": "approved",
     "where": "Album or photo › ••• › Copy to another album",
     "who": "Everyone, about photos they added",
     "screen": ""
   },
   "copy_photos.add_it_again": {
     "text": "Couldn't copy {count} photo{count?:s}. Add {count?it:them} from your phone instead.",
-    "status": "draft",
+    "status": "approved",
     "where": "Album or photo › ••• › Copy to another album",
     "who": "Everyone, about photos they added",
     "screen": ""
   },
   "copy_photos.copied": {
     "text": "Copied {count} photo{count?:s} to {album}.",
-    "status": "draft",
+    "status": "approved",
     "where": "Album or photo › ••• › Copy to another album",
     "who": "Everyone, about photos they added",
     "screen": ""
   },
   "copy_photos.copying_to": {
     "text": "Copying to {album}",
-    "status": "draft",
+    "status": "approved",
     "where": "Album or photo › ••• › Copy to another album",
     "who": "Everyone, about photos they added",
     "screen": ""
   },
   "copy_photos.current_of_count": {
     "text": "{current} of {count}",
-    "status": "draft",
+    "status": "approved",
     "where": "Album or photo › ••• › Copy to another album",
     "who": "Everyone, about photos they added",
     "screen": ""
   },
   "copy_photos.one_photo": {
     "text": "Copy to another album",
-    "status": "draft",
+    "status": "approved",
     "where": "Photo › •••",
     "who": "Everyone, about photos they added",
     "screen": ""
   },
   "copy_photos.still_copying": {
     "text": "Still copying to {album}. Try again soon.",
-    "status": "draft",
+    "status": "approved",
     "where": "Album or photo › ••• › Copy to another album",
     "who": "Everyone, about photos they added",
     "screen": ""
   },
   "copy_photos.stop": {
     "text": "Stop",
-    "status": "draft",
+    "status": "approved",
     "where": "Album or photo › ••• › Copy to another album",
     "who": "Everyone, about photos they added",
     "screen": ""
   },
   "copy_photos.title": {
     "text": "Copy {count} photo{count?:s} to",
-    "status": "draft",
+    "status": "approved",
     "where": "Album or photo › ••• › Copy to another album",
     "who": "Everyone, about photos they added",
     "screen": ""
   },
   "copy_photos.your_photos": {
     "text": "Copy your photos to another album",
-    "status": "draft",
+    "status": "approved",
     "where": "Album › •••",
     "who": "Everyone, about photos they added",
     "screen": ""

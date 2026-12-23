@@ -74,9 +74,15 @@ export type Drive = {
    * coming never times out. Other failures throw.
    */
   download(path: string, opts: { timeoutMs: number }): Promise<DownloadResult>;
-  /** True when every byte of `path` is on this device. Never waits for a peer. */
+  /**
+   * True when every byte of `path` is on this device. Never waits for a peer. Throws a timeout (see
+   * `isTimeout`) when that could not be found out in time; false always means "not here".
+   */
   has(path: string): Promise<boolean>;
-  /** How many bytes of `path` are on this device, counted in whole stored blocks; 0 when there is no such file. Never waits for a peer. */
+  /**
+   * How many bytes of `path` are on this device, counted in whole stored blocks; 0 when there is no such
+   * file. Never waits for a peer. Throws a timeout, as `has` does, when that could not be found out in time.
+   */
   bytesHere(path: string): Promise<number>;
   /**
    * Opens part of a file once its first bytes are on this device, never holding the whole file.
@@ -109,7 +115,8 @@ export type Drive = {
    * device's copy of every older version of the file index, so no older version can be read
    * from or served by this device (`olderVersionsCleared`); a device keeping someone else's
    * drive re-checks this each time the drive grows. Safe to run again, as after a restart.
-   * An error value when `path` or its bytes are not on this device. `openAt` copies throw.
+   * An error value when `path` or its bytes are not on this device, or a timeout (see `isTimeout`)
+   * when that could not be found out in time: then the copy may be here and must stay. `openAt` copies throw.
    */
   keepOnly(path: string): Promise<OpenResult<{ olderVersionsCleared: boolean }>>;
   /**
