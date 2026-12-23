@@ -32,12 +32,12 @@ struct VideoFailure: Error {
   static func from(_ error: Error?, fallback: Code) -> VideoFailure {
     if let known = error as? VideoFailure { return known }
     guard let error = error as NSError? else { return VideoFailure(fallback, "no error given") }
-    let causes = causes(of: error)
+    let chain = causes(of: error)
     // Domain and number only: a description can hold a file name.
-    let detail = causes.map { "\($0.domain) \($0.code)" }.joined(separator: " / ")
-    if causes.contains(where: isOutOfSpace) { return VideoFailure(.noSpace, detail) }
-    if causes.contains(where: isNotDownloaded) { return VideoFailure(.notDownloaded, detail) }
-    if causes.contains(where: isWithoutAccess) { return VideoFailure(.noAccess, detail) }
+    let detail = chain.map { "\($0.domain) \($0.code)" }.joined(separator: " / ")
+    if chain.contains(where: isOutOfSpace) { return VideoFailure(.noSpace, detail) }
+    if chain.contains(where: isNotDownloaded) { return VideoFailure(.notDownloaded, detail) }
+    if chain.contains(where: isWithoutAccess) { return VideoFailure(.noAccess, detail) }
     guard error.domain == AVFoundationErrorDomain, let code = AVError.Code(rawValue: error.code)
     else { return VideoFailure(fallback, detail) }
     switch code {
