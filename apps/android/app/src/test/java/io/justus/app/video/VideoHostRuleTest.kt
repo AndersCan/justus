@@ -5,6 +5,12 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class VideoHostRuleTest {
+    /** An interrupted job is answered when the app is opened again, so the bridge must still be waiting. */
+    @Test
+    fun aShrinkInterruptedOvernightCanStillBeAnswered() {
+        assertTrue(VideoHost.SHRINK_TIMEOUT_MS > 12L * 60 * 60 * 1000)
+    }
+
     private val codecError = systemMayStop(3001)
 
     @Test
