@@ -76,7 +76,7 @@ test("Ada removes Ben from friends with the box ticked, and both albums lose him
   // Ada saves Ben as a friend from Winter's Members.
   await a.goto(`/sharing/${winterId}`);
   const members = a.locator("section", {
-    has: a.getByRole("heading", { name: words("album.members") }),
+    has: a.getByRole("heading", { name: words("album.members"), exact: true }),
   });
   // 60 s: only a connected member's row can be tapped, once Ben's phone is reached.
   const tap = members

@@ -52,7 +52,7 @@ test("Ada removes Ben while his phone is off, reads that it learns later, and Be
   await expect(b, "join · Ben: album opens").toHaveURL(/\/albums\/[^/]+$/, { timeout: 60_000 });
 
   const members = a.locator("section", {
-    has: a.getByRole("heading", { name: copyText("album.members") }),
+    has: a.getByRole("heading", { name: copyText("album.members"), exact: true }),
   });
   const benRow = members.locator("[data-member-key]", { hasText: "Ben" });
   // 60 s: Ben's row has a presence line only while his phone is not connected.

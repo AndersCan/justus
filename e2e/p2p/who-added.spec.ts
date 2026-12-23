@@ -84,7 +84,7 @@ test("who added: Ben's tiles carry Ada's and Cy's Members colours and say who ad
     .first()
     .click();
   const members = b.locator("section", {
-    has: b.getByRole("heading", { name: copyText("album.members") }),
+    has: b.getByRole("heading", { name: copyText("album.members"), exact: true }),
   });
   function row(name: string) {
     return members.locator("[data-member-key]", { hasText: name }).locator(".ui-avatar");

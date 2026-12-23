@@ -400,7 +400,7 @@ test("A accepts B as a Viewer: B sees the photo, has no Add photos button, A's M
   const bToasts = await recordToasts(b);
 
   const members = a.locator("section", {
-    has: a.getByRole("heading", { name: copyText("album.members") }),
+    has: a.getByRole("heading", { name: copyText("album.members"), exact: true }),
   });
   const row = members.locator("li", { has: a.locator('[data-copy-id="member.role_viewer"]') });
   await expect(row).toBeVisible({ timeout: 60_000 });
@@ -476,7 +476,7 @@ test("A makes B a Viewer: B loses Add photos, B's photo stays on both phones; A 
   await a.reload();
   const aToasts = await recordToasts(a);
   const members = a.locator("section", {
-    has: a.getByRole("heading", { name: copyText("album.members") }),
+    has: a.getByRole("heading", { name: copyText("album.members"), exact: true }),
   });
   await expect(members).toBeVisible({ timeout: 60_000 });
   await expectRowFits(a, LONG_NAME);
@@ -534,7 +534,7 @@ test("A makes B a Viewer: B loses Add photos, B's photo stays on both phones; A 
     .first()
     .click();
   const people = a.locator("section", {
-    has: a.getByRole("heading", { name: copyText("album.members") }),
+    has: a.getByRole("heading", { name: copyText("album.members"), exact: true }),
   });
   await people.getByRole("button", { name: /^Remove /, exact: false }).click();
   // B added one photo: whether or not A's list has loaded, the sheet says it leaves her album now.
@@ -626,7 +626,7 @@ test("Back trip: A removes B while C waits on the same link; C is told the link 
   });
 
   const members = a.locator("section", {
-    has: a.getByRole("heading", { name: copyText("album.members") }),
+    has: a.getByRole("heading", { name: copyText("album.members"), exact: true }),
   });
   await expect(members.getByRole("button", { name: /^Remove /, exact: false })).toBeVisible({
     timeout: 60_000,
@@ -742,7 +742,7 @@ test("A saves B as a friend from the Members list and the name stays after a rel
   await expect(b).toHaveURL(/\/albums\/[^/]+$/, { timeout: 60_000 });
 
   const members = a.locator("section", {
-    has: a.getByRole("heading", { name: copyText("album.members") }),
+    has: a.getByRole("heading", { name: copyText("album.members"), exact: true }),
   });
   const row = members
     .locator("li", { has: a.locator(connectedDot()) })
@@ -768,7 +768,7 @@ test("A saves B as a friend from the Members list and the name stays after a rel
 
   await b.getByRole("link", { name: /^People/ }).click();
   const bMembers = b.locator("section", {
-    has: b.getByRole("heading", { name: copyText("album.members") }),
+    has: b.getByRole("heading", { name: copyText("album.members"), exact: true }),
   });
   const bTap = bMembers
     .locator("li", { has: b.locator(connectedDot()) })
@@ -1126,7 +1126,7 @@ test("A adds friend B to a new album without a link; B joins and sees the photo"
   await expect(b).toHaveURL(/\/albums\/[^/]+$/, { timeout: 60_000 });
 
   const members = a.locator("section", {
-    has: a.getByRole("heading", { name: copyText("album.members") }),
+    has: a.getByRole("heading", { name: copyText("album.members"), exact: true }),
   });
   const tap = members
     .locator("li", { has: a.locator(connectedDot()) })
@@ -1207,7 +1207,7 @@ test("A adds friend B to a new album without a link; B joins and sees the photo"
     a.getByText(copyText("gallery.name_wants_to_join", { name: "" }).trim()),
   ).toHaveCount(0);
   const lisbonMembers = a.locator("section", {
-    has: a.getByRole("heading", { name: copyText("album.members") }),
+    has: a.getByRole("heading", { name: copyText("album.members"), exact: true }),
   });
   await expect(lisbonMembers.locator("li", { hasText: "Sam" }).first()).toBeVisible({
     timeout: 60_000,
@@ -1276,7 +1276,7 @@ test("A accepts B and C in one tap as Viewers: both land, A's waiting list is em
     ).toHaveCount(0);
   }
   const members = a.locator("section", {
-    has: a.getByRole("heading", { name: copyText("album.members") }),
+    has: a.getByRole("heading", { name: copyText("album.members"), exact: true }),
   });
   await expect(members.locator("li", { hasText: copyText("albums.viewer") })).toHaveCount(2, {
     timeout: 60_000,
@@ -1301,7 +1301,7 @@ test("A saved friend and a stranger with the friend's name ask by link: only the
   await expect(b).toHaveURL(/\/albums\/[^/]+$/, { timeout: 60_000 });
 
   const members = a.locator("section", {
-    has: a.getByRole("heading", { name: copyText("album.members") }),
+    has: a.getByRole("heading", { name: copyText("album.members"), exact: true }),
   });
   const tap = members
     .locator("li", { has: a.locator(connectedDot()) })
@@ -1363,7 +1363,7 @@ test("A saved friend and a stranger with the friend's name ask by link: only the
     .click();
   await expect(c).toHaveURL(/\/albums\/[^/]+$/, { timeout: 60_000 });
   const secondMembers = a.locator("section", {
-    has: a.getByRole("heading", { name: copyText("album.members") }),
+    has: a.getByRole("heading", { name: copyText("album.members"), exact: true }),
   });
   await expect(
     secondMembers.locator("li", { hasText: copyText("album.not_your_friend", { clash: "Sam" }) }),
@@ -1390,7 +1390,7 @@ test("A takes back the invite sent to friend B: the row goes on A and the invite
   await expect(b).toHaveURL(/\/albums\/[^/]+$/, { timeout: 60_000 });
 
   const members = a.locator("section", {
-    has: a.getByRole("heading", { name: copyText("album.members") }),
+    has: a.getByRole("heading", { name: copyText("album.members"), exact: true }),
   });
   const tap = members
     .locator("li", { has: a.locator(connectedDot()) })

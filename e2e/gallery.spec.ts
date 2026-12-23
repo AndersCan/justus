@@ -192,7 +192,9 @@ test("an album page offers the invite at once and keeps the QR behind a tap", as
     .getByRole("link", { name: /^People in / })
     .first()
     .click();
-  await expect(page.getByRole("heading", { name: copyText("album.members") })).toBeVisible({
+  await expect(
+    page.getByRole("heading", { name: copyText("album.members"), exact: true }),
+  ).toBeVisible({
     timeout: 20_000,
   });
   await expect(
@@ -233,7 +235,9 @@ async function openInvitePanel(page: Page) {
     .getByRole("link", { name: /^People in / })
     .first()
     .click();
-  await expect(page.getByRole("heading", { name: copyText("album.members") })).toBeVisible({
+  await expect(
+    page.getByRole("heading", { name: copyText("album.members"), exact: true }),
+  ).toBeVisible({
     timeout: 20_000,
   });
 }

@@ -41,7 +41,9 @@ test("copies a link that works for the time picked while its end time saved", as
     .getByRole("link", { name: /^People in / })
     .first()
     .click();
-  await expect(page.getByRole("heading", { name: copyText("album.members") })).toBeVisible({
+  await expect(
+    page.getByRole("heading", { name: copyText("album.members"), exact: true }),
+  ).toBeVisible({
     timeout: 20_000,
   });
   await page.reload();

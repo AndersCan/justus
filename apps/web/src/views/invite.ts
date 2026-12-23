@@ -237,7 +237,7 @@ function linkList(
                 aria-label=${copy("invite.end_the_link_that_works_until", { end })}
                 @click=${() => void endRow(folder, l.endsAt)}
               >
-                ${t("invite.end_link")}
+                ${t("invite.turn_off")}
               </button>
             </span>
           </li>`;

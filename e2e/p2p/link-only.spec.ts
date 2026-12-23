@@ -729,7 +729,7 @@ test("a removed person never gets the new key or a later photo, even after a Col
     .click();
 
   const members = a.locator("section", {
-    has: a.getByRole("heading", { name: words("album.members") }),
+    has: a.getByRole("heading", { name: words("album.members"), exact: true }),
   });
   await members
     .locator("li", { hasText: "Ben" })
