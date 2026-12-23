@@ -18,7 +18,7 @@ afterEach(closeAlbums);
 /** Each listed photo with the name of who added it; the phone's own are "me". */
 async function ownersOn(peer: Peer): Promise<string[]> {
   const photos = await peer.store.list({ all: true });
-  return photos.map((p) => `${p.name}:${p.mine ? "me" : p.owner}`).toSorted();
+  return photos.map((p) => `${p.name}:${p.mine ? "me" : p.member?.name}`).toSorted();
 }
 
 function movesOn(peers: Peer[]): string[] {
@@ -55,11 +55,13 @@ it("two Removes in a row change the lists only, and the album goes on as before"
   await ok(cy.store.addVideo(videoOn(cy, { name: "film.mp4", folderId: thirdFolderId })));
   const everything = ["a.jpg", "b1.jpg", "c1.jpg", "c2.jpg", "d1.jpg", "e1.jpg", "film.mp4"];
   for (const peer of [admin, ben, cy, dee.peer, eve.peer]) await untilLists(peer, everything);
-  await eventually(
-    () => playable(ben),
-    (videos) => videos.every((v) => v.isWhole),
-    "Ben plays the video",
-  );
+  for (const peer of [ben, eve.peer]) {
+    await eventually(
+      () => playable(peer),
+      (videos) => videos.every((v) => v.isWhole),
+      `${peer.name} plays the video`,
+    );
+  }
 
   await ok(admin.store.removeMember(folderId, await keyOf(admin, "Dee")));
   await ok(admin.store.removeMember(folderId, await keyOf(admin, "Eve")));
@@ -84,7 +86,7 @@ it("two Removes in a row change the lists only, and the album goes on as before"
     "film.mp4:Cy",
   ]);
 
-  // The removed phones are told, and keep what they had.
+  // The removed phones are told, and keep what they had in full.
   for (const { peer } of [dee, eve]) {
     await eventually(
       () => peer.store.folders(),
@@ -92,7 +94,7 @@ it("two Removes in a row change the lists only, and the album goes on as before"
       `${peer.name} hears it`,
     );
   }
-  await untilLists(eve.peer, everything);
+  await untilLists(eve.peer, ["e1.jpg", "film.mp4"]);
 
   // Someone new comes in through the same link.
   const fay = await joinAlbum({ net, admin, name: "Fay" });

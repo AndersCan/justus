@@ -191,6 +191,7 @@ import {
   parseFolderKeyring,
   parseFolderName,
   xwingKeyOf,
+  parseRegistry,
 } from "./membership/records";
 import { followAdmin, parseChains, parseSavedHandover } from "./albums/handover";
 import { copyOwnPhoto, type CopyStop, type OwnPhotoCopy } from "./photos/copy-own-photo.ts";
@@ -2557,9 +2558,9 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
 
   const oneCatchUpPerAlbum = oneAtATime();
   const catchUpWaiting = new Set<string>();
-  /** Opens any listed person's drive that is missing here. Runs when the
-   * Admin's drive changes and when a phone connects; one run in progress and
-   * one waiting per album. */
+  /** Opens any listed person's drive that is missing here, and lets go of one that
+   * is no longer listed. Runs when the Admin's drive changes and when a phone
+   * connects; one run in progress and one waiting per album. */
   function catchUpMembers(rt: FolderRuntime): void {
     const id = rt.record.id;
     if (catchUpWaiting.has(id)) return;
@@ -2568,12 +2569,16 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       catchUpWaiting.delete(id);
       if (runtimes.get(id) !== rt) return;
       if (rt.record.lifecycle === "leaving" || rt.record.lifecycle === "deleting") return;
-      const registry = await readRegistryIn(rt.folderDrive);
+      const text = await readText(rt.folderDrive, DRIVE_PATH_MEMBERS);
+      // Not here yet is not "nobody".
+      if (text === null) return;
+      const listed = new Set(listedDrives(rt, parseRegistry(text)).map(({ key }) => key));
       const self = selfKeyOf(rt);
-      const missing = listedDrives(rt, registry).some(
-        (e) => e.key !== self && !rt.memberDrives.has(e.key),
+      const isMissing = [...listed].some((key) => key !== self && !rt.memberDrives.has(key));
+      const isGone = [...rt.memberDrives.keys()].some(
+        (key) => !listed.has(key) && !rt.keptAt.has(key),
       );
-      if (!missing) return;
+      if (!isMissing && !isGone) return;
       await refreshMembersFor(rt);
       deps.onChanged({ cause: "enroll", folderId: id });
     }).catch((e) => log("error", { where: "catchUpMembers", folder: short(id), err: errText(e) }));
@@ -2582,8 +2587,10 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
   async function refreshMembersFor(rt: FolderRuntime) {
     await refreshViewers(rt);
     await refreshEarlier(rt);
-    const registry = await readRegistryIn(rt.folderDrive);
+    const text = await readText(rt.folderDrive, DRIVE_PATH_MEMBERS);
+    const registry = parseRegistry(text);
     const frozen = rt.record.notice?.kind === "removed" ? rt.record.keptUntil : undefined;
+    const isUnread = text === null && frozen === undefined;
     const entries = listedDrives(rt, registry);
     const live = new Set(entries.map((e) => e.key));
     live.add(selfKeyOf(rt));
@@ -2609,7 +2616,8 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
         keptVersion !== undefined
           ? rt.keptAt.get(key) === keptVersion
           : live.has(key) && !rt.keptAt.has(key);
-      if (stays) continue;
+      // A list that is not here yet takes nobody out.
+      if (stays || isUnread) continue;
       rt.memberDrives.delete(key);
       rt.keptAt.delete(key);
       rt.memberNameCache.delete(key);
