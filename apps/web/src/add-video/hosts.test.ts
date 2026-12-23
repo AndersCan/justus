@@ -148,6 +148,7 @@ function phoneHost(album: VideoAlbumCalls, page = new EventTarget()) {
     invoke: () => Promise.resolve([{ code: "TIMEOUT" }, null]),
     album,
     page,
+    wait: () => Promise.resolve(),
   });
 }
 
@@ -199,23 +200,6 @@ describe("phone", () => {
     expect([await saving, cancelled]).toEqual([{ id: "entry" }, ["job"]]);
   });
 
-  test("a shrink that loses its connection was interrupted, so it can be tried again", async () => {
-    const host = createPhoneHost({
-      invoke: () => Promise.resolve([{ code: "TRANSPORT_ERROR" }, null]),
-      album: {
-        addVideo: () => Promise.resolve([null, { id: "entry" }]),
-        cancelAddVideo: () => Promise.resolve([null, { cancelled: true }]),
-      },
-      page: new EventTarget(),
-    });
-    const size = { id: "a", mode: "encode", width: 2, height: 2 } as const;
-    const rates = { videoBitrate: 1, audioBitrate: 1, maxFps: 30, keyframeSeconds: 2 };
-    expect(await host.encoder.shrinkVideo({ ...size, ...rates })).toEqual({
-      error: "interrupted",
-      detail: "TRANSPORT_ERROR",
-    });
-  });
-
   test("a call the app does not answer is a failure, not a rejection", async () => {
     const album: VideoAlbumCalls = {
       addVideo: () => Promise.resolve([{ code: "TIMEOUT" }, null]),
@@ -247,6 +231,7 @@ describe("phone", () => {
         cancelAddVideo: () => new Promise<never>(() => {}),
       },
       page: new EventTarget(),
+      wait: () => Promise.resolve(),
     });
     expect(await host.pick({ limit: 10, shared: ["b1"] })).toEqual({ failure: "busy" });
     expect(asked).toEqual([{ limit: 10, maxDurationMs: 600_000, shared: ["b1"] }]);

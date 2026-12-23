@@ -42,6 +42,11 @@ final class VideoShrinkJob {
 
   private let source: URL
   private let folder: URL
+  // Named for each job: one that was left behind may still wake up while its video is shrunk again.
+  private let file: URL
+  private let poster: URL
+  /// A stopped writer leaves its own temporary file behind, so it gets a folder to empty.
+  private let scratch: URL
   private let request: Request
   private let onPercent: (Int) -> Void
   private let stallLooks: Int
@@ -51,12 +56,17 @@ final class VideoShrinkJob {
   private var stopped: VideoFailure.Code?
   private var wentToBackground = false
   private var reader: AVAssetReader?
+  /// The writer once it only has to finish: before that, it must not be cancelled from outside.
+  private var finishing: AVAssetWriter?
+  private var waiting: CheckedContinuation<Result<Output, VideoFailure>, Never>?
   private var problem: VideoFailure?
   private var samplesWritten: Int64 = 0
 
   private static let lookEveryNanoseconds: UInt64 = 250_000_000
   /// Two minutes of looks.
   static let stallLooks = 480
+  /// Five seconds of looks, for a job that was told to end.
+  private static let endingLooks = 20
 
   /// `folder` holds the output and the poster, and temporary files while the job runs.
   init(
@@ -65,6 +75,10 @@ final class VideoShrinkJob {
   ) {
     self.source = source
     self.folder = folder
+    let name = UUID().uuidString
+    file = folder.appendingPathComponent("\(name).mp4")
+    poster = folder.appendingPathComponent("\(name).jpg")
+    scratch = folder.appendingPathComponent(name, isDirectory: true)
     self.request = request
     self.stallLooks = stallLooks
     self.onPercent = onPercent
@@ -85,17 +99,37 @@ final class VideoShrinkJob {
     lock.withLock { wentToBackground = true }
   }
 
+  /// Always answers: work that stands still is told to end, and left behind when it does not.
+  /// AVFoundation can hang in any call, and most of them cannot be taken back.
   func run() async -> Result<Output, VideoFailure> {
+    let watch = Task {
+      guard await standsStill() else { return }
+      giveUp()
+      guard await standsStill() else { return }
+      answer(.failure(settle(Self.stalled)))
+    }
+    defer { watch.cancel() }
+    return await withCheckedContinuation { waiting in
+      lock.withLock { self.waiting = waiting }
+      Task { answer(await work()) }
+    }
+  }
+
+  /// The first answer counts.
+  private func answer(_ result: Result<Output, VideoFailure>) {
+    let waiting = lock.withLock {
+      defer { self.waiting = nil }
+      return self.waiting
+    }
+    waiting?.resume(returning: result)
+  }
+
+  private func work() async -> Result<Output, VideoFailure> {
     let started = Date()
-    let file = folder.appendingPathComponent("output.mp4")
-    let poster = folder.appendingPathComponent("poster.jpg")
-    // A stopped writer leaves its own temporary file behind, so it gets a folder to empty.
-    let scratch = folder.appendingPathComponent("scratch", isDirectory: true)
     defer { try? FileManager.default.removeItem(at: scratch) }
     do {
-      try? FileManager.default.removeItem(at: file)
       try FileManager.default.createDirectory(at: scratch, withIntermediateDirectories: true)
-      try await write(to: file, scratch: scratch)
+      try await write()
       try checkStopped()
       try await VideoPoster.write(from: file, to: poster)
       try checkStopped()
@@ -127,11 +161,51 @@ final class VideoShrinkJob {
     lock.lock()
     defer { lock.unlock() }
     if let stopped { throw VideoFailure(stopped) }
+    if let problem { throw problem }
+  }
+
+  // MARK: - Standing still
+
+  private static let stalled = VideoFailure(.failed, "stalled")
+
+  /// Answers true once nothing was written for too long, and false when it is cancelled.
+  private func standsStill() async -> Bool {
+    var stall = StallCount(limit: stallLooks)
+    var ending = StallCount(limit: Self.endingLooks)
+    while true {
+      try? await Task.sleep(nanoseconds: Self.lookEveryNanoseconds)
+      guard !Task.isCancelled else { return false }
+      let (samples, isEnding) = lock.withLock {
+        (samplesWritten, stopped != nil || problem != nil)
+      }
+      // The samples stop once all are handed over; then only the files still grow.
+      let done = samples + Self.bytes(in: folder) + Self.bytes(in: scratch)
+      let isStill = isEnding ? ending.isStalled(at: done) : stall.isStalled(at: done)
+      if isStill { return true }
+    }
+  }
+
+  private func giveUp() {
+    let (reader, finishing) = lock.withLock {
+      problem = problem ?? Self.stalled
+      return (self.reader, self.finishing)
+    }
+    // Either call may wait for the work that hangs.
+    DispatchQueue.global().async {
+      reader?.cancelReading()
+      finishing?.cancelWriting()
+    }
+  }
+
+  private static func bytes(in folder: URL) -> Int64 {
+    let files = try? FileManager.default.contentsOfDirectory(
+      at: folder, includingPropertiesForKeys: nil)
+    return (files ?? []).reduce(0) { $0 + VideoStore.size(of: $1) }
   }
 
   // MARK: - Setting up
 
-  private func write(to file: URL, scratch: URL) async throws {
+  private func write() async throws {
     guard try !VideoStore.isCutOff(source) else { throw VideoFailure(.unreadable, "cut off") }
     let asset = AVURLAsset(
       url: source, options: [AVURLAssetPreferPreciseDurationAndTimingKey: true])
@@ -368,8 +442,6 @@ final class VideoShrinkJob {
     // A stop that came before `reader` was set could not reach it.
     if stoppedEarly { reader.cancelReading() }
     writer.startSession(atSourceTime: .zero)
-    let copyWatch = watch(writer) { self.fail(Self.stalled, reader) }
-    defer { copyWatch.cancel() }
 
     var progress = PercentSteps()
     async let pictures = pump(plan.video, reader: reader, writer: writer) { [onPercent] sample in
@@ -383,15 +455,10 @@ final class VideoShrinkJob {
     }
     async let sounds = pump(plan.audio, reader: reader, writer: writer) { _ in true }
     let (pictureCount, soundCount) = await (pictures, sounds)
-    copyWatch.cancel()
 
-    let problem = lock.withLock {
-      self.reader = nil
-      return self.problem
-    }
+    lock.withLock { self.reader = nil }
     do {
       try checkStopped()
-      if let problem { throw problem }
       if writer.status == .failed {
         throw VideoFailure.from(writer.error, fallback: .cannotEncode)
       }
@@ -403,43 +470,12 @@ final class VideoShrinkJob {
       writer.cancelWriting()
       throw error
     }
-    let finishWatch = watch(writer) {
-      self.fail(Self.stalled, reader)
-      writer.cancelWriting()
-    }
+    lock.withLock { finishing = writer }
     await writer.finishWriting()
-    finishWatch.cancel()
     guard writer.status == .completed else {
-      throw lock.withLock { self.problem }
-        ?? VideoFailure.from(writer.error, fallback: .cannotEncode)
+      try checkStopped()
+      throw VideoFailure.from(writer.error, fallback: .cannotEncode)
     }
-  }
-
-  private static let stalled = VideoFailure(.failed, "stalled")
-
-  /// Calls `onStall` once when nothing was written for too long. The caller cancels it when the
-  /// work it watches ends.
-  private func watch(_ writer: AVAssetWriter, onStall: @escaping () -> Void) -> Task<Void, Never> {
-    let folder = writer.directoryForTemporaryFiles
-    let file = writer.outputURL
-    return Task { [self] in
-      var stall = StallCount(limit: stallLooks)
-      while true {
-        try? await Task.sleep(nanoseconds: Self.lookEveryNanoseconds)
-        guard !Task.isCancelled else { return }
-        // The samples stop once all are handed over; then only the files still grow.
-        let done = lock.withLock { samplesWritten } + Self.bytes(in: folder)
-          + VideoStore.size(of: file)
-        if stall.isStalled(at: done) { return onStall() }
-      }
-    }
-  }
-
-  private static func bytes(in folder: URL?) -> Int64 {
-    let files = folder.flatMap {
-      try? FileManager.default.contentsOfDirectory(at: $0, includingPropertiesForKeys: nil)
-    }
-    return (files ?? []).reduce(0) { $0 + VideoStore.size(of: $1) }
   }
 
   private static func isStandardRange(_ sample: CMSampleBuffer) -> Bool {

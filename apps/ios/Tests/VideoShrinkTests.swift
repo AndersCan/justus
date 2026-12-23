@@ -321,17 +321,47 @@ final class VideoShrinkTests: XCTestCase {
     XCTAssertEqual(failure.code, .cancelled)
   }
 
-  func testAJobThatStandsStillEnds() async throws {
+  /// The pictures hang far longer than a job may stand still, as a call that never returns would.
+  private func hangingRun(
+    stallLooks: Int = 4, onHang: @escaping () -> Void = {}
+  ) async throws -> Run {
     let clip = try await VideoClips.make(ClipSpec(seconds: 2), in: dir)
-    // Holds up the pictures far longer than the four looks, which take a second.
-    let run = try prepare(clip, VideoShrinkTests.defaultRequest, stallLooks: 4) { _ in
-      Thread.sleep(forTimeInterval: 10)
+    return try prepare(clip, VideoShrinkTests.defaultRequest, stallLooks: stallLooks) { _ in
+      onHang()
+      Thread.sleep(forTimeInterval: 40)
     }
-    guard case .failure(let failure) = await run.job.run() else {
-      return XCTFail("a job that stood still for ten seconds went on")
-    }
+  }
+
+  private func requireFailure(of run: Run, withinSeconds limit: Double) async throws -> VideoFailure {
+    let started = Date()
+    let result = await run.job.run()
+    XCTAssertLessThan(Date().timeIntervalSince(started), limit)
+    guard case .failure(let failure) = result else { throw VideoFailure(.failed, "went on") }
+    return failure
+  }
+
+  func testAJobThatHangsEndsAsStalled() async throws {
+    let run = try await hangingRun()
+    let failure = try await requireFailure(of: run, withinSeconds: 30)
     XCTAssertEqual(failure.code, .failed)
     XCTAssertEqual(failure.detail, "stalled")
+  }
+
+  func testAJobThatHangsAfterTheAppWasLeftIsInterrupted() async throws {
+    let run = try await hangingRun()
+    run.job.noteBackground()
+    let failure = try await requireFailure(of: run, withinSeconds: 30)
+    XCTAssertEqual(failure.code, .interrupted)
+  }
+
+  func testAJobThatHangsCanStillBeCancelled() async throws {
+    let stopper = Stopper()
+    let run = try await hangingRun(stallLooks: VideoShrinkJob.stallLooks) {
+      stopper.fire(.cancelled)
+    }
+    stopper.job = run.job
+    let failure = try await requireFailure(of: run, withinSeconds: 30)
+    XCTAssertEqual(failure.code, .cancelled)
   }
 
   func testBackgroundNoteAloneDoesNotFailAGoodJob() async throws {

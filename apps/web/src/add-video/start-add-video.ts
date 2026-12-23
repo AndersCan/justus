@@ -54,7 +54,7 @@ export function startAddVideo(options: StartOptions): AddVideo | undefined {
     canAddTo: (folderId) =>
       addTargets(foldersActor.snapshot().context.folders).some(({ id }) => id === folderId),
     removeFromAlbum,
-    wait: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
+    wait,
     log,
   });
   wireAddVideoToGallery(addVideo.actor, galleryActor);
@@ -71,6 +71,10 @@ function findStaying(file: AlbumFile) {
       photo.sha256 === file.sha256 &&
       !isBeingRemoved(snapshot, photo),
   );
+}
+
+function wait(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
 function log(message: string) {
@@ -117,5 +121,6 @@ function phoneHost(album: VideoAlbumCalls): VideoHost {
     invoke: (envelope) => bus.invoke(envelope),
     album,
     page: window,
+    wait,
   });
 }

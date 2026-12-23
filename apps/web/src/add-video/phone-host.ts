@@ -1,4 +1,4 @@
-import { type Either, ErrorCode, type InvokeEnvelope } from "@ekrooh/bare/core";
+import type { Either } from "@ekrooh/bare/core";
 import {
   type AddVideoArgs,
   isVideoEncoderFailure,
@@ -7,12 +7,8 @@ import {
   type VideoProgress,
 } from "@justus/core";
 import { saveReason } from "./failure-reasons";
+import { type CallError, codeOf, createPhoneJobs, type PhoneCalls } from "./phone-jobs";
 import type { LandedSave, SaveRequest, VideoHost } from "./video-host";
-
-/** A failed call as far as this file reads it. */
-interface CallError {
-  code: string;
-}
 
 /** The backend's two calls for videos. */
 export interface VideoAlbumCalls {
@@ -21,10 +17,7 @@ export interface VideoAlbumCalls {
   cancelAddVideo(jobId: string): Promise<Either<CallError, { cancelled: boolean }>>;
 }
 
-export interface PhoneHostOptions {
-  invoke<Result>(
-    envelope: InvokeEnvelope<string, Record<string, unknown>, Result>,
-  ): Promise<Either<CallError, Result>>;
+export interface PhoneHostOptions extends PhoneCalls {
   album: VideoAlbumCalls;
   /** The phone reports progress as events on the page. */
   page: Pick<EventTarget, "addEventListener" | "removeEventListener">;
@@ -36,6 +29,7 @@ export const PHONE_PROGRESS_EVENT = "justus:videoProgress";
 /** Picks and shrinks in the phone app around the page; the backend reads the files from disk. */
 export function createPhoneHost(options: PhoneHostOptions): VideoHost {
   const { media } = justusMediaEvents;
+  const jobs = createPhoneJobs(options);
   return {
     async pick(request) {
       const { limit, shared } = request;
@@ -54,19 +48,8 @@ export function createPhoneHost(options: PhoneHostOptions): VideoHost {
     },
     rateControl: "loose",
     encoder: {
-      async shrinkVideo(args) {
-        const [failure, result] = await options.invoke(media.shrinkVideo(args));
-        if (result) {
-          return result;
-        }
-        const code = codeOf(failure);
-        // A phone drops the page's connection while the app is away. That says nothing about the video.
-        const error = code === ErrorCode.TRANSPORT_ERROR ? "interrupted" : "failed";
-        return { error, detail: code };
-      },
-      async cancelVideo(args) {
-        await options.invoke(media.cancelVideo(args));
-      },
+      shrinkVideo: (args) => jobs.shrink(args),
+      cancelVideo: (args) => jobs.stop(args),
       async releaseVideo(args) {
         await options.invoke(media.releaseVideo(args));
       },
@@ -86,10 +69,6 @@ export function createPhoneHost(options: PhoneHostOptions): VideoHost {
     readPoster: () => Promise.resolve(undefined),
     save: (request) => saveFromDisk(options, request),
   };
-}
-
-function codeOf(failure: Either<CallError, unknown>[0]): string {
-  return failure?.code ?? "no answer";
 }
 
 function parseProgress(detail: unknown): VideoProgress | undefined {
