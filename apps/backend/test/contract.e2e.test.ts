@@ -383,8 +383,12 @@ describe("backend -> web contract, from real backend output", () => {
 
     if (process.env.JUSTUS_UPDATE_FIXTURES) {
       // One push per distinct cause is enough for the web replay.
-      const byCause = new Map<unknown, unknown>();
-      for (const p of fresh.pushes) byCause.set((p as { cause: string }).cause, p);
+      const byCause = new Map<string, object>();
+      // The one with the most fields: which comes last differs per run.
+      for (const p of fresh.pushes as { cause: string }[]) {
+        const kept = byCause.get(p.cause) ?? {};
+        if (Object.keys(p).length >= Object.keys(kept).length) byCause.set(p.cause, p);
+      }
       const out = { results: fresh.results, pushes: [...byCause.values()] };
       writeFileSync(FIXTURE, JSON.stringify(out, null, 2) + "\n");
       return;
