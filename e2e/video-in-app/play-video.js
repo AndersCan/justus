@@ -19,7 +19,7 @@ window.videoCheck = (() => {
   const TONE_HZ = 440;
   /** The clip's tone is at about -25 dB, and what a page gets without sound far below -100 dB. */
   const HEARD_DB = -60;
-  /** How long the page listens at most. The shortest clip has ten seconds left after the jump. */
+  /** How long the page listens at most, unless told. The shortest clip has ten seconds left after the jump. */
   const LISTEN_LIMIT_MS = 6000;
   let jump;
   /** Made in the press on play, since a web view may let a page listen only after one. */
@@ -43,7 +43,8 @@ window.videoCheck = (() => {
 
   /** Goes through the first screens to a first album; answers "in album" once there. */
   function openAlbum() {
-    const next = button(/^(Agree|Skip)$/);
+    // "Not now" answers the offer to lock the app, which only a device with a screen lock makes.
+    const next = button(/^(Agree|Skip|Not now)$/);
     if (next) {
       next.click();
       return "first screens";
@@ -150,9 +151,8 @@ window.videoCheck = (() => {
   }
 
   /** From here on the sound goes through a meter to the speaker, and the video must play on. */
-  function startListening(video) {
-    listening = { since: Date.now(), isHeard: false };
-    // A context that does not run would hold the video up.
+  function connectMeter(video) {
+    // A context that does not run would hold the video up. A slow computer may need a while to start it.
     const state = audio?.state ?? "no press on play seen";
     if (state !== "running") {
       listening.told = `the page may not listen: ${state}`;
@@ -161,12 +161,15 @@ window.videoCheck = (() => {
     listening.meter = new AnalyserNode(audio, { fftSize: 8192, smoothingTimeConstant: 0 });
     const source = audio.createMediaElementSource(video);
     source.connect(listening.meter).connect(audio.destination);
+    // The picture must move on from here once more.
+    jump.landed = pictureOf(video);
   }
 
   /** Only the clip's own tone counts: a track that is silent, or decoded to noise, is not heard. */
-  function listen() {
+  function listen(video) {
     const { meter } = listening;
-    if (!meter || listening.isHeard) return;
+    if (!meter) return connectMeter(video);
+    if (listening.isHeard) return;
     const levels = new Float32Array(meter.frequencyBinCount);
     meter.getFloatFrequencyData(levels);
     const top = levels.indexOf(Math.max(...levels));
@@ -195,7 +198,7 @@ window.videoCheck = (() => {
     return checks.filter(([isGood]) => !isGood).map(([, fault]) => fault);
   }
 
-  function follow(video) {
+  function follow(video, listenMs) {
     const { currentTime, duration, videoWidth, videoHeight } = video;
     const now = pictureOf(video);
     if (!jump) {
@@ -213,12 +216,11 @@ window.videoCheck = (() => {
     jump.landed ??= now;
     const faults = faultsOf(video, now);
     if (!listening && faults.length === 0) {
-      startListening(video);
-      // The picture must move on from here once more.
-      jump.landed = now;
+      listening = { since: Date.now(), isHeard: false };
+      connectMeter(video);
       return "listening";
     }
-    if (listening) listen();
+    if (listening) listen(video);
     const facts = {
       width: videoWidth,
       height: videoHeight,
@@ -234,7 +236,7 @@ window.videoCheck = (() => {
     const told = JSON.stringify(facts);
     const fault = faults.join(", ");
     if (fault) return `not yet: ${fault} ${told}`;
-    const isListening = !listening.isHeard && Date.now() - listening.since < LISTEN_LIMIT_MS;
+    const isListening = !listening.isHeard && Date.now() - listening.since < listenMs;
     const verdict = isListening ? "listening" : "done";
     return `${verdict} ${told}`;
   }
@@ -266,10 +268,10 @@ window.videoCheck = (() => {
     return `${JSON.stringify(element)} ${pageText()}`;
   }
 
-  /** One step towards a playing video. */
-  function step() {
+  /** One step towards a playing video. A slow computer can ask for more time to hear the sound. */
+  function step({ listenMs = LISTEN_LIMIT_MS } = {}) {
     const video = document.querySelector("video");
-    if (video?.currentSrc) return follow(video);
+    if (video?.currentSrc) return follow(video, listenMs);
     const play = document.querySelector("[data-play-video]");
     if (play) {
       wasPosterSeen ||= isPosterShown();

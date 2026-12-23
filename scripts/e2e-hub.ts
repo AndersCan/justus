@@ -32,6 +32,7 @@ import { fileURLToPath } from "node:url";
 import type { Readable } from "node:stream";
 import {
   buildOrchestratorPlan,
+  dhtPortIn,
   parseArgs,
   type OrchestratorPlan,
   type WorkletSpec,
@@ -58,7 +59,7 @@ Options:
   --plan                 Print the plan as JSON and exit (no processes).
   --count <n>            Number of worklet instances (default 2).
   --base-port <p>        First instance port (default 9000).
-  --dht-port <p>         DHT bootstrap port (default 49737).
+  --dht-port <p>         DHT bootstrap port (default 49737); another one when it is taken.
   --peer-protocol <i>=<n>  Instance i (0-based) announces peer protocol n (dev only).
   --storage-root <dir>   Parent dir for per-instance storage.
   --registry-file <f>    Where to write the registry JSON.
@@ -84,27 +85,29 @@ interface WaitForDhtReadyOptions {
   timeoutMs: number;
 }
 
-/** Resolves true once local-dht.ts prints that it is bound, false on exit or
- * timeout. The DHT is UDP-only, so a TCP port probe never sees it, and a UDP
- * probe that binds the port would race the DHT for it (#200). */
+/** Resolves the port local-dht.ts prints once it is bound, undefined on exit or
+ * timeout. It is another port than the one asked for when a test run beside this
+ * one holds that. The DHT is UDP-only, so a TCP port probe never sees it, and a
+ * UDP probe that binds the port would race the DHT for it (#200). */
 function waitForDhtReady(
   child: ChildProcessByStdio<ChildProcess["stdin"], Readable, ChildProcess["stderr"]>,
   options: WaitForDhtReadyOptions,
-): Promise<boolean> {
+): Promise<number | undefined> {
   const { timeoutMs } = options;
   return new Promise((resolveReady) => {
     let buffered = "";
-    function done(ok: boolean) {
+    function done(port?: number) {
       clearTimeout(timer);
-      resolveReady(ok);
+      resolveReady(port);
     }
-    const timer = setTimeout(() => done(false), timeoutMs);
+    const timer = setTimeout(done, timeoutMs);
     child.stdout.on("data", (chunk) => {
       process.stdout.write(chunk);
       buffered += chunk;
-      if (/local DHT bootstrap bound to/.test(buffered)) done(true);
+      const port = dhtPortIn(buffered);
+      if (port !== undefined) done(port);
     });
-    child.once("exit", () => done(false));
+    child.once("exit", () => done());
   });
 }
 
@@ -121,7 +124,7 @@ async function main() {
     return;
   }
 
-  const plan = buildOrchestratorPlan(opts);
+  let plan = buildOrchestratorPlan(opts);
 
   if (opts.plan) {
     process.stdout.write(
@@ -176,11 +179,16 @@ async function main() {
     stdio: ["ignore", "pipe", "inherit"],
   });
   children.set("dht", dht);
-  log(`launched DHT (pid=${dht.pid ?? "unknown"}) on ${plan.plan.dht.bootstrap}`);
-  if (!(await waitForDhtReady(dht, { timeoutMs: 15_000 }))) {
-    log(`ERROR: DHT did not bind port ${opts.dhtPort} within 15s.`);
+  log("launched DHT");
+  const dhtPort = await waitForDhtReady(dht, { timeoutMs: 15_000 });
+  if (dhtPort === undefined) {
+    log("ERROR: DHT did not start within 15s.");
     await shutdown(children, plan);
     process.exit(1);
+  }
+  if (dhtPort !== opts.dhtPort) {
+    log(`port ${opts.dhtPort} is taken; the phones use the DHT on ${dhtPort}`);
+    plan = buildOrchestratorPlan({ ...opts, dhtPort });
   }
 
   // Spawn each worklet, waiting for its port and confirming it is ours.
