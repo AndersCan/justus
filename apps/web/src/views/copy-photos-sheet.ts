@@ -11,7 +11,11 @@ import { albumsOf, shareSheetPanel, type ShareSheetView } from "./share-to-album
 import { startAlbum } from "./start-album";
 import { toast } from "./toast";
 import { copyPhotos, copyPhotosActor } from "../machines/copy-photos/copy-photos";
-import { photosCopied, type CopyTally } from "../machines/copy-photos/copy-photos-machine";
+import {
+  lastCopyStillRuns,
+  photosCopied,
+  type CopyTally,
+} from "../machines/copy-photos/copy-photos-machine";
 
 const copyingModal = modalDialog();
 
@@ -39,6 +43,10 @@ export function sayWhatWasCopied(ended: CopyTally & { name: string }) {
 }
 
 onOutput(copyPhotosActor, (output) => {
+  if (output.type === lastCopyStillRuns.type) {
+    const { name: album } = output.payload as { name: string };
+    toast(copy("copy_photos.still_copying", { album }));
+  }
   if (output.type !== photosCopied.type) return;
   sayWhatWasCopied(output.payload as CopyTally & { name: string });
 });

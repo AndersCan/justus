@@ -73,6 +73,18 @@ test("Maya stops the copying: the photo on its way is counted, and the others st
   expect(actor.state.name).toBe("notCopying");
 });
 
+test("Maya copies again while the stopped photo is still on its way, and is told to wait", async () => {
+  const { actor, asked, said } = started();
+  actor.send(toFamily);
+  actor.send({ type: "CANCEL" });
+  actor.send(start);
+  expect(said).toEqual([{ name: "Family" }]);
+  await actor.settled();
+  expect(asked).toEqual(["lake: hytta to family"]);
+  expect(said).toHaveLength(2);
+  expect(actor.state.name).toBe("notCopying");
+});
+
 test("Maya changes her mind and nothing is copied", async () => {
   const { actor, asked, said } = started();
   actor.send({ type: "CANCEL" });

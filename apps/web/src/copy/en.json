@@ -6096,6 +6096,13 @@
     "who": "Everyone, about photos they added",
     "screen": ""
   },
+  "copy_photos.still_copying": {
+    "text": "Still copying to {album}. Try again soon.",
+    "status": "draft",
+    "where": "Album or photo › ••• › Copy to another album",
+    "who": "Everyone, about photos they added",
+    "screen": ""
+  },
   "copy_photos.stop": {
     "text": "Stop",
     "status": "draft",

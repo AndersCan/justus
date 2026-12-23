@@ -74,9 +74,13 @@ test("Stop closes the sheet at once, and the photo on its way is told when it la
   host.querySelector<HTMLElement>("[data-dismiss]")?.click();
   await vi.waitFor(() => expect(host.querySelector("dialog")).toBeNull());
   expect(hoisted.toast).not.toHaveBeenCalled();
+  copyPhotos.start({ fromFolderId: "hytta", ids: ["boat"] });
+  expect(hoisted.toast.mock.calls).toEqual([["Still copying to Family. Try again soon."]]);
 
   land();
-  await vi.waitFor(() => expect(hoisted.toast.mock.calls).toEqual([["Copied 1 photo to Family."]]));
+  await vi.waitFor(() =>
+    expect(hoisted.toast.mock.calls.at(-1)).toEqual(["Copied 1 photo to Family."]),
+  );
   expect(hoisted.copyTo).toHaveBeenCalledTimes(1);
 });
 

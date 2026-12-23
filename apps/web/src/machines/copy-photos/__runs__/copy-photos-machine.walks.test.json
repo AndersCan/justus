@@ -24,6 +24,61 @@
       ]
     },
     {
+      "name": "Maya copies again while the stopped photo is still on its way, and is told to wait",
+      "end": "notCopying",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "START_COPY",
+          "payload": {
+            "fromFolderId": "hytta",
+            "ids": [
+              "lake",
+              "fire",
+              "boat"
+            ]
+          }
+        },
+        {
+          "kind": "event",
+          "event": "COPY_TO",
+          "payload": {
+            "folderId": "family",
+            "name": "Family"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "CANCEL",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "START_COPY",
+          "payload": {
+            "fromFolderId": "hytta",
+            "ids": [
+              "lake",
+              "fire",
+              "boat"
+            ]
+          }
+        },
+        {
+          "kind": "event",
+          "event": "PHOTO_COPIED",
+          "payload": {
+            "copied": true
+          }
+        },
+        {
+          "kind": "event",
+          "event": "ALL_TRIED",
+          "payload": {}
+        }
+      ]
+    },
+    {
       "name": "Maya copies her three photos from Hytta to Family",
       "end": "notCopying",
       "steps": [

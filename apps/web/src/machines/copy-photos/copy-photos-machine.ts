@@ -52,6 +52,9 @@ const allTried = event("ALL_TRIED")();
 /** The copying ended or was stopped, so the app can say what happened. */
 export const photosCopied = event("PHOTOS_COPIED")<CopyTally & { name: string }>();
 
+/** A new copy was asked for while the last photo of a stopped one is still on its way, so the app says to wait. */
+export const lastCopyStillRuns = event("LAST_COPY_STILL_RUNS")<{ name: string }>();
+
 const nothing: CopyPhotosContext = {
   fromFolderId: "",
   ids: [],
@@ -73,7 +76,7 @@ export const copyPhotosMachine = machine("copyPhotos", {
     return Actor({
       inputs: [startCopy, copyTo, cancel],
       internal: [photoCopied, photoFailed, allTried],
-      outputs: [photosCopied],
+      outputs: [photosCopied, lastCopyStillRuns],
       states: [notCopying, choosingAlbumToCopyTo, copyingPhotos],
       initial: notCopying,
       context: nothing,
@@ -152,6 +155,12 @@ export const copyPhotosMachine = machine("copyPhotos", {
               context.set({ ...context.get(), isStopping: true });
               return {};
             },
+          })
+          /** The sheet is gone, but the stopped copy is not done: nothing new starts. */
+          .on(startCopy, {
+            handler: (_e, { state: current }) => ({
+              emit: [lastCopyStillRuns.create({ name: current.payload.name })],
+            }),
           });
       },
     });
