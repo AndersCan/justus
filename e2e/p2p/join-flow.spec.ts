@@ -188,7 +188,7 @@ test("B asks to join A's album by link, A accepts, B sees the photo", async ({ i
     const win = window;
     win.__sawViewer = false;
     new MutationObserver(() => {
-      if (document.body?.textContent?.includes("decides who can add photos")) {
+      if (document.body?.textContent?.includes("You can see every photo but not add any.")) {
         win.__sawViewer = true;
       }
     }).observe(document, { childList: true, subtree: true, characterData: true });
@@ -646,7 +646,7 @@ test("Back trip: A removes B while C waits on the same link; C is told the link 
   await expect(a.getByText(copyText("album.wants_to_join", { folderName: album }))).toHaveCount(0, {
     timeout: 30_000,
   });
-  const replacedSheet = c.getByRole("dialog", { name: /replaced this link\.$/ });
+  const replacedSheet = c.getByRole("dialog", { name: /turned off this link\.$/ });
   await expect(replacedSheet).toBeVisible({ timeout: 60_000 });
   await expect(
     replacedSheet.getByText(copyText("join_request.your_request_wasn_t_answered")),
@@ -808,7 +808,9 @@ test("B asks by link, A declines, B taps Ask again, A sees Declined earlier and 
   ).toBeVisible({ timeout: 60_000 });
   await a.getByRole("button", { name: copyText("album.decline") }).click();
 
-  await expect(b.getByText(/didn.t accept your request/)).toBeVisible({ timeout: 60_000 });
+  await expect(b.getByText(pattern("invite.didn_t_accept_your_request"))).toBeVisible({
+    timeout: 60_000,
+  });
   await expect(a.locator(".justus-toast", { hasText: /^Declined/ })).toHaveCount(0, {
     timeout: 10_000,
   });
@@ -1100,7 +1102,9 @@ test("B reloads while waiting, A declines, B sees the decline on Photos", async 
   ).toBeVisible({ timeout: 60_000 });
   await a.getByRole("button", { name: copyText("album.decline") }).click();
 
-  await expect(b.getByText(/didn.t accept your request/)).toBeVisible({ timeout: 60_000 });
+  await expect(b.getByText(pattern("invite.didn_t_accept_your_request"))).toBeVisible({
+    timeout: 60_000,
+  });
   await b.getByRole("button", { name: copyText("gallery.ask_not_now"), exact: true }).click();
   await expect(waitingRow).toHaveCount(0);
   await expect(
