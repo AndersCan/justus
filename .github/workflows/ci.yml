@@ -234,8 +234,8 @@ jobs:
         with:
           node-version: "22.18"
           cache: pnpm
-      # The bare runtime links libatomic on Linux.
-      - run: sudo apt-get update && sudo apt-get install -y libatomic1
+      # The bare runtime links libatomic on Linux. The runner image ships it, so apt runs only if it is missing.
+      - run: ldconfig -p | grep -q 'libatomic\.so\.1' || (sudo apt-get update && sudo apt-get install -y libatomic1)
       - run: pnpm install --frozen-lockfile
       # --with-deps installs the apt libraries Chromium needs.
       - name: Install Playwright Chromium
@@ -274,8 +274,8 @@ jobs:
         with:
           node-version: "22.18"
           cache: pnpm
-      # The bare runtime links libatomic on Linux.
-      - run: sudo apt-get update && sudo apt-get install -y libatomic1
+      # The bare runtime links libatomic on Linux. The runner image ships it, so apt runs only if it is missing.
+      - run: ldconfig -p | grep -q 'libatomic\.so\.1' || (sudo apt-get update && sudo apt-get install -y libatomic1)
       - run: pnpm install --frozen-lockfile
       # Playwright's own Chromium has no H.264 and no AAC.
       - name: Install Google Chrome
@@ -308,8 +308,8 @@ jobs:
         with:
           node-version: "22.18"
           cache: pnpm
-      # The bare runtime links libatomic on Linux.
-      - run: sudo apt-get update && sudo apt-get install -y libatomic1
+      # The bare runtime links libatomic on Linux. The runner image ships it, so apt runs only if it is missing.
+      - run: ldconfig -p | grep -q 'libatomic\.so\.1' || (sudo apt-get update && sudo apt-get install -y libatomic1)
       - run: pnpm install --frozen-lockfile
       # The same scenarios as the Node suite (apps/backend/test/p2p-scenarios.ts),
       # run under Bare with bare-fs/bare-path/bare-crypto and a local testnet:
@@ -336,8 +336,8 @@ jobs:
         with:
           node-version: "22.18"
           cache: pnpm
-      # The bare runtime links libatomic on Linux.
-      - run: sudo apt-get update && sudo apt-get install -y libatomic1
+      # The bare runtime links libatomic on Linux. The runner image ships it, so apt runs only if it is missing.
+      - run: ldconfig -p | grep -q 'libatomic\.so\.1' || (sudo apt-get update && sudo apt-get install -y libatomic1)
       - run: pnpm install --frozen-lockfile
       - name: Install Playwright Chromium
         run: pnpm exec playwright install --with-deps chromium
@@ -410,9 +410,12 @@ jobs:
         with:
           node-version: "22.18"
           cache: pnpm
-      # libatomic: the bare runtime that serves the app links it.
-      - name: Install ffmpeg and libatomic
-        run: sudo apt-get update && sudo apt-get install -y ffmpeg libatomic1
+      # libatomic: the bare runtime that serves the app links it. The runner image ships it.
+      - name: Install libatomic if missing
+        run: ldconfig -p | grep -q 'libatomic\.so\.1' || (sudo apt-get update && sudo apt-get install -y libatomic1)
+      # No Linux x64 build of ffmpeg is published by a source this repo already pins; apt stays.
+      - name: Install ffmpeg
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
       - run: pnpm install --frozen-lockfile
       # Playwright's own Chromium has no H.264 and no AAC.
       - name: Install Google Chrome
@@ -503,8 +506,16 @@ jobs:
       - uses: mlugg/setup-zig@d1434d08867e3ee9daa34448df10607b98908d29 # v2.2.1
         with:
           version: 0.17.0
+      # Runner image ships libatomic1; only packages dpkg reports missing are installed.
       - name: Install GTK, WebKitGTK, Xvfb and lsof
-        run: sudo apt-get update && sudo apt-get install -y libgtk-3-dev libwebkit2gtk-4.1-dev xvfb lsof libatomic1
+        run: |
+          missing=""
+          for pkg in libgtk-3-dev libwebkit2gtk-4.1-dev xvfb lsof libatomic1; do
+            dpkg -s "$pkg" >/dev/null 2>&1 || missing="$missing $pkg"
+          done
+          if [ -n "$missing" ]; then
+            sudo apt-get update && sudo apt-get install -y --no-install-recommends $missing
+          fi
       - run: pnpm install --frozen-lockfile
       - name: Host unit tests
         run: xvfb-run -a zig build test
