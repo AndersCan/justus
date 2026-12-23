@@ -17,6 +17,7 @@ import { BLOCK_BYTES, openDriveWriter, sweepOpenWrite } from "./drive-writer";
 import { createIdleCompactor } from "./idle-compactor";
 import { outside } from "./outside-range";
 import { createPlacedCores } from "./placed-cores";
+import { storedDrivesUnder } from "./stored-drives";
 import { keepUsedCoresOpen } from "./used-cores";
 import {
   type Need,
@@ -923,6 +924,7 @@ export function createHyperDriveStore(dir: string, log: P2pLog = () => {}): Hype
     ready: () => corestore.ready(),
     discoveryKeyOf: (key) => toHex(Hypercore.discoveryKey(Buffer.from(key, "hex"))),
     driveOfCore: placedCores.driveOfCore,
+    drivesUnder: (albumKey) => storedDrivesUnder(corestore, { albumKey }),
     onDrivePlaced: placedCores.onDrivePlaced,
     async keyOf(namespace: string): Promise<string> {
       await corestore.ready();

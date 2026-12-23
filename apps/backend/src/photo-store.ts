@@ -117,6 +117,7 @@ import {
   type ServingLists,
   servingAlbumOf,
 } from "./albums/serving-album";
+import { gonePeopleOnDisk } from "./albums/gone-people";
 import {
   claimOwed,
   type NoteAlbum,
@@ -436,7 +437,7 @@ type GoneRecord = {
   selfNs?: string;
   /** The Admin's identity, for `waitingForAdminToHearYouDeleted`. */
   admin?: string;
-  /** Identities of the people in the album when it was put away, the Admin too: they still get its notes. Absent on older records, which only the Admin gets. */
+  /** Identities of the people in the album when it was put away, the Admin too: they still get its notes. Absent on a record from v0.6.0 until `fillGonePeople` has looked for them. */
   people?: string[];
   /** Which Admin list the leaver was on; absent means `/members.json`. */
   listedIn?: "viewers";
@@ -4209,6 +4210,25 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     }
   }
 
+  /** Albums put away by v0.6.0 do not say who was in them, and those people must still get its notes. Saved, so it is looked up once. */
+  async function fillGonePeople(): Promise<void> {
+    const ports = { drives: deps.drives, identityOf: identityOfDrive };
+    const unfilled = state.gone.filter(({ kind, people }) => {
+      return people === undefined && kind !== "waitingForAdminToHearYouDeleted";
+    });
+    for (const album of unfilled) {
+      const { id, kind, toDrop } = album;
+      const people = await gonePeopleOnDisk(ports, { albumKey: goneAlbumKey(album), toDrop });
+      // Looked for again: the notice can have been dismissed meanwhile, which replaces the record.
+      const saved = state.gone.find((g) => g.id === id && g.kind === kind);
+      if (closed || !saved) continue;
+      saved.people = people;
+      saveState();
+      log("gone.people", { album: short(id), n: people.length });
+      servingMayHaveChanged();
+    }
+  }
+
   /** Nothing of a left album is on this phone any more: its saved records go. */
   function finishLeave(id: string) {
     const deletedMeanwhile = leftThenDeleted.delete(id)
@@ -7130,6 +7150,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       await withTimeout(refreshMembersFor(rt), 10_000);
       watchDrive(fd, record.id, fd.key, isCreator ? "enroll" : "add");
     }
+    void fillGonePeople().catch((e) => log("error", { where: "gone.people", err: errText(e) }));
     // An album this phone deleted is still offered to members who were away.
     let passOnEnded = false;
     for (const gone of [...state.gone]) {

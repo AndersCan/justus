@@ -130,8 +130,10 @@ describe("the saved holders", () => {
     expect(parseHolders(raw)).toEqual({});
   });
 
-  it("reads the people of an album put away the same way, and none from an older record", () => {
+  it("reads the people of an album put away the same way, and tells an older record from one with nobody", () => {
     expect(parsePeople([CYRUS.toUpperCase(), "cc", 4])).toEqual([CYRUS]);
+    expect(parsePeople([])).toEqual([]);
+    // Undefined makes the store look on the disk for them.
     expect(parsePeople(undefined)).toBeUndefined();
     const away = record({ role: "reader", invite: {}, people: [CYRUS] });
     const { serving } = servingAlbumOf(away, known({ adminDrive: undefined, lists: NO_LISTS }));

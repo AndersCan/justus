@@ -688,6 +688,10 @@ export function createFakeDriveStore(deps: FakeDriveStoreDeps): DriveStore {
     },
     discoveryKeyOf: (key) => sha256Hex(`disc:${key}`),
     driveOfCore: (discoveryKey) => drivesOfCores.get(discoveryKey),
+    async drivesUnder(albumKey) {
+      const wanted = Buffer.from(albumKey).toString("hex");
+      return [...albumKeys.keys()].filter((key) => albumKeys.get(key) === wanted);
+    },
     onDrivePlaced(listener) {
       placedListeners.add(listener);
       return () => placedListeners.delete(listener);
