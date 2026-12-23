@@ -19,22 +19,22 @@ interface AlbumOptions {
   folderId: string;
 }
 
-/** The photos of one album this phone added: the only ones that can be copied. */
+/** The photos of one album this phone added, oldest first, so copies keep the album's order. Only these can be copied. */
 export function ownPhotoIds(photos: readonly Photo[], options: AlbumOptions): string[] {
   const { folderId } = options;
-  return photos.filter((photo) => photo.mine && photo.folderId === folderId).map(({ id }) => id);
+  const own = photos.filter((photo) => photo.mine && photo.folderId === folderId);
+  return own.toSorted((a, b) => a.addedAt - b.addedAt).map(({ id }) => id);
 }
 
 export function sayWhatWasCopied(ended: CopyTally & { name: string }) {
-  const { name: album, copied, alreadyThere, failed, message = "" } = ended;
+  const { name: album, copied, alreadyThere, failures } = ended;
   if (copied > 0) toast(copy("copy_photos.copied", { count: copied, album }));
   if (copied === 0 && alreadyThere > 0) toast(copy("copy_photos.already_there", { album }));
-  if (failed === 0) return;
-  toast(
-    /small copy/.test(message)
-      ? copy("copy_photos.add_it_again", { count: failed })
-      : friendlyError(message),
-  );
+  const others = failures.filter((message) => !/small copy/.test(message));
+  const unprepared = failures.length - others.length;
+  if (unprepared > 0) toast(copy("copy_photos.add_it_again", { count: unprepared }));
+  const reasons = new Set(others.map((message) => friendlyError(message)));
+  for (const reason of reasons) toast(reason);
 }
 
 onOutput(copyPhotosActor, (output) => {
@@ -75,10 +75,11 @@ interface CopyingOptions {
   current: number;
   count: number;
   album: string;
+  isStopping: boolean;
 }
 
 function copying(options: CopyingOptions): TemplateResult {
-  const { current, count, album } = options;
+  const { current, count, album, isStopping } = options;
   const title = copy("copy_photos.copying_to", { album });
   return html`<dialog class="ui-sheet-dialog" aria-label=${title} ${ref(copyingModal)}>
     <div class="justus-sheet ui-sheet">
@@ -87,7 +88,13 @@ function copying(options: CopyingOptions): TemplateResult {
         ${t("copy_photos.current_of_count", { current, count })}
       </p>
       <div class="mt-4 flex justify-end gap-2">
-        <button class="ui-btn-ghost" type="button" data-dismiss @click=${copyPhotos.cancel}>
+        <button
+          class="ui-btn-ghost"
+          type="button"
+          data-dismiss
+          ?disabled=${isStopping}
+          @click=${copyPhotos.cancel}
+        >
           ${t("copy_photos.stop")}
         </button>
       </div>
@@ -98,12 +105,12 @@ function copying(options: CopyingOptions): TemplateResult {
 /** The sheet for copying your own photos to another album, rendered once in main.ts. */
 export function copyPhotosSheet() {
   return watch(copyPhotosActor, (snapshot) => {
-    const { ids, fromFolderId, copied, alreadyThere, failed } = snapshot.context;
+    const { ids, fromFolderId, copied, alreadyThere, failures, isStopping } = snapshot.context;
     const count = ids.length;
     if (snapshot.path[0] === "choosingAlbumToCopyTo") return chooseAlbum({ count, fromFolderId });
     if (snapshot.path[0] !== "copyingPhotos") return null;
-    const current = Math.min(copied + alreadyThere + failed + 1, count);
+    const current = Math.min(copied + alreadyThere + failures.length + 1, count);
     const { name } = snapshot.payload as { name: string };
-    return copying({ current, count, album: name });
+    return copying({ current, count, album: name, isStopping });
   });
 }

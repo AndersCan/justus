@@ -76,7 +76,7 @@
       ]
     },
     {
-      "name": "Maya stops the copying, and the photos not yet copied stay out",
+      "name": "Maya stops the copying: the photo on its way is counted, and the others stay out",
       "end": "notCopying",
       "steps": [
         {
@@ -102,6 +102,18 @@
         {
           "kind": "event",
           "event": "CANCEL",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "PHOTO_COPIED",
+          "payload": {
+            "copied": true
+          }
+        },
+        {
+          "kind": "event",
+          "event": "ALL_TRIED",
           "payload": {}
         }
       ]

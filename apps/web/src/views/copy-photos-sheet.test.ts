@@ -16,13 +16,14 @@ afterEach(() => {
   vi.clearAllMocks();
 });
 
-test("only the photos this phone added to the album can be copied", () => {
+test("only the photos this phone added to the album can be copied, oldest first", () => {
   const photos = [
-    { id: "mine", mine: true, folderId: "hytta" },
-    { id: "nils", mine: false, folderId: "hytta" },
-    { id: "elsewhere", mine: true, folderId: "family" },
+    { id: "newest", mine: true, folderId: "hytta", addedAt: 30 },
+    { id: "nils", mine: false, folderId: "hytta", addedAt: 20 },
+    { id: "elsewhere", mine: true, folderId: "family", addedAt: 15 },
+    { id: "oldest", mine: true, folderId: "hytta", addedAt: 10 },
   ] as Photo[];
-  expect(ownPhotoIds(photos, { folderId: "hytta" })).toEqual(["mine"]);
+  expect(ownPhotoIds(photos, { folderId: "hytta" })).toEqual(["oldest", "newest"]);
 });
 
 function album(id: string, name: string) {
@@ -61,12 +62,20 @@ test("the sheet lists the other albums, and a tap copies each photo there", asyn
 
 test.each([
   [
-    { copied: 1, alreadyThere: 1, failed: 1, message: "The photo has no small copy" },
-    ["Copied 1 photo to Family.", "Couldn't copy 1 photo. Add it from your phone instead."],
+    {
+      copied: 1,
+      alreadyThere: 1,
+      failures: ["The photo has no small copy", "disk full: no room for the copy"],
+    },
+    [
+      "Copied 1 photo to Family.",
+      "Couldn't copy 1 photo. Add it from your phone instead.",
+      "This phone is out of space.",
+    ],
   ],
-  [{ copied: 0, alreadyThere: 2, failed: 0 }, ["Your photos are already in Family."]],
+  [{ copied: 0, alreadyThere: 2, failures: [] }, ["Your photos are already in Family."]],
   [
-    { copied: 0, alreadyThere: 0, failed: 2, message: "disk full: no room for the copy" },
+    { copied: 0, alreadyThere: 0, failures: ["disk full: a", "disk full: b"] },
     ["This phone is out of space."],
   ],
 ])("says what happened: %j", (tally, said) => {

@@ -5,7 +5,7 @@ import { Actor, event, machine, state } from "@mantaq/core";
  * can go: anyone else's were shared with the first album alone.
  */
 
-/** The album the photos are in, and which of them to copy. */
+/** The album the photos are in, and which of them to copy, the first to add first. */
 export type PhotosToCopy = { fromFolderId: string; ids: string[] };
 
 /** The album the photos go to. */
@@ -19,9 +19,15 @@ export type CopyPhotosPort = {
 const examplePort: CopyPhotosPort = { copyPhoto: () => Promise.resolve({ copied: true }) };
 
 /** How each photo ended up. */
-export type CopyTally = { copied: number; alreadyThere: number; failed: number; message?: string };
+export type CopyTally = {
+  copied: number;
+  alreadyThere: number;
+  /** Why each photo that could not be copied was left out. */
+  failures: string[];
+};
 
-type CopyPhotosContext = PhotosToCopy & CopyTally;
+/** `isStopping`: no photo after the one on its way is copied. */
+type CopyPhotosContext = PhotosToCopy & CopyTally & { isStopping: boolean };
 
 /** No photos are being copied. */
 const notCopying = state("notCopying")();
@@ -40,7 +46,7 @@ export const cancel = event("CANCEL")();
 const photoCopied = event("PHOTO_COPIED")<{ copied: boolean }>();
 /** One photo could not be copied; the rest still are. */
 const photoFailed = event("PHOTO_FAILED")<{ message: string }>();
-/** Every photo had its turn. */
+/** Every photo had its turn, or the copying was stopped. */
 const allTried = event("ALL_TRIED")();
 
 /** The copying ended or was stopped, so the app can say what happened. */
@@ -51,12 +57,13 @@ const nothing: CopyPhotosContext = {
   ids: [],
   copied: 0,
   alreadyThere: 0,
-  failed: 0,
+  failures: [],
+  isStopping: false,
 };
 
 function tallyOf(tally: CopyTally): CopyTally {
-  const { copied, alreadyThere, failed, message } = tally;
-  return { copied, alreadyThere, failed, ...(message === undefined ? {} : { message }) };
+  const { copied, alreadyThere, failures } = tally;
+  return { copied, alreadyThere, failures };
 }
 
 /** The port is injected so tests and the flow page can drive the machine. */
@@ -97,7 +104,7 @@ export const copyPhotosMachine = machine("copyPhotos", {
             fn: async ({ signal, emit, context, state: current }) => {
               const { fromFolderId, ids } = context.get();
               for (const id of ids) {
-                if (signal.aborted) return;
+                if (signal.aborted || context.get().isStopping) break;
                 const ended = await port
                   .copyPhoto({ id, from: fromFolderId, to: current.payload.folderId })
                   .then(photoCopied.create, (error: unknown) => {
@@ -125,7 +132,7 @@ export const copyPhotosMachine = machine("copyPhotos", {
           .on(photoFailed, {
             handler: (e, { context }) => {
               const now = context.get();
-              context.set({ ...now, failed: now.failed + 1, message: e.payload.message });
+              context.set({ ...now, failures: [...now.failures, e.payload.message] });
               return {};
             },
           })
@@ -139,15 +146,12 @@ export const copyPhotosMachine = machine("copyPhotos", {
               ],
             }),
           })
-          /** The photos already copied stay, and the app says how many. */
+          /** The photo on its way still lands, so it is counted; the rest stay out. */
           .on(cancel, {
-            to: [notCopying],
-            handler: (_e, { context, state: current }) => ({
-              state: notCopying,
-              emit: [
-                photosCopied.create({ ...tallyOf(context.get()), name: current.payload.name }),
-              ],
-            }),
+            handler: (_e, { context }) => {
+              context.set({ ...context.get(), isStopping: true });
+              return {};
+            },
           });
       },
     });

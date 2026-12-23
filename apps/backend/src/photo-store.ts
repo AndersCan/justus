@@ -190,7 +190,7 @@ import {
   xwingKeyOf,
 } from "./membership/records";
 import { followAdmin, parseChains, parseSavedHandover } from "./albums/handover";
-import { copyOwnPhoto } from "./photos/copy-own-photo.ts";
+import { copyOwnPhoto, type OwnPhotoCopy } from "./photos/copy-own-photo.ts";
 import { dropDeleted } from "./photos/drop";
 import { freeBytesIn, SPARE_BYTES } from "./albums/move-space";
 import { lockedDrive } from "./albums/locked-drive";
@@ -4792,6 +4792,24 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     return undefined;
   }
 
+  /** Puts a copy just written to this phone's drive in the index, so adding its bytes again finds it. */
+  function indexCopy(album: FolderRuntime, copy: Extract<OwnPhotoCopy, { kind: "copied" }>) {
+    const { name, mime, sha256, addedAt } = copy.metadata;
+    if (typeof sha256 !== "string") return;
+    indexPhoto({
+      id: copy.id,
+      driveKey: selfKeyOf(album),
+      folderId: album.record.id,
+      name: typeof name === "string" ? name : copy.id,
+      mime: typeof mime === "string" ? mime : "application/octet-stream",
+      size: copy.size,
+      addedAt: Number(addedAt),
+      sha256,
+      ext: copy.ext,
+      hasThumb: true,
+    });
+  }
+
   async function copyOwnPhotoTo(
     id: string,
     albums: CopyToAlbums,
@@ -4825,7 +4843,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
         log("photo.copied", { folder: short(toFolderId), photo: short(id), outcome: copy.kind });
         switch (copy.kind) {
           case "copied":
-            void seedContentIndex(to);
+            indexCopy(to, copy);
             deps.onChanged({ cause: "add", folderId: toFolderId, memberKey: selfKeyOf(to) });
             return ok({ copied: true });
           case "already-there":

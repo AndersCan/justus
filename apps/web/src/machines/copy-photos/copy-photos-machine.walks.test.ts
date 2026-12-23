@@ -43,7 +43,7 @@ test("Maya copies her three photos from Hytta to Family", async () => {
     "fire: hytta to family",
     "boat: hytta to family",
   ]);
-  expect(said).toEqual([{ name: "Family", copied: 3, alreadyThere: 0, failed: 0 }]);
+  expect(said).toEqual([{ name: "Family", copied: 3, alreadyThere: 0, failures: [] }]);
   expect(actor.state.name).toBe("notCopying");
 });
 
@@ -51,7 +51,7 @@ test("One photo is in Family already, and only the other two are copied", async 
   const { actor, said } = started({ there: ["fire"] });
   actor.send(toFamily);
   await actor.settled();
-  expect(said).toEqual([{ name: "Family", copied: 2, alreadyThere: 1, failed: 0 }]);
+  expect(said).toEqual([{ name: "Family", copied: 2, alreadyThere: 1, failures: [] }]);
 });
 
 test("One photo cannot be copied, and the others still are", async () => {
@@ -59,17 +59,17 @@ test("One photo cannot be copied, and the others still are", async () => {
   actor.send(toFamily);
   await actor.settled();
   expect(said).toEqual([
-    { name: "Family", copied: 2, alreadyThere: 0, failed: 1, message: "no small copy" },
+    { name: "Family", copied: 2, alreadyThere: 0, failures: ["no small copy"] },
   ]);
 });
 
-test("Maya stops the copying, and the photos not yet copied stay out", async () => {
+test("Maya stops the copying: the photo on its way is counted, and the others stay out", async () => {
   const { actor, asked, said } = started();
   actor.send(toFamily);
   actor.send({ type: "CANCEL" });
   await actor.settled();
-  expect(asked).toHaveLength(1);
-  expect(said).toHaveLength(1);
+  expect(asked).toEqual(["lake: hytta to family"]);
+  expect(said).toEqual([{ name: "Family", copied: 1, alreadyThere: 0, failures: [] }]);
   expect(actor.state.name).toBe("notCopying");
 });
 
