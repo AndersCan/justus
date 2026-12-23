@@ -10,21 +10,24 @@ export interface CopyFileOptions {
   path: string;
   /** The longest wait for a next part of the file. */
   timeoutMs: number;
+  /** Where the copy goes and what it says of itself; the same as the file when unset. */
+  as?: { path: string; metadata?: Record<string, unknown> };
 }
 
-/** Copies one file with its metadata, a piece at a time. Anything but "copied" leaves nothing on `to`. */
+/** Copies one file with its metadata (or `as`), a piece at a time. Anything but "copied" leaves nothing on `to`. */
 export async function copyFile(options: CopyFileOptions): Promise<CopyResult> {
   const { from, to, path, timeoutMs } = options;
+  const target = options.as?.path ?? path;
   const read = await from.readRange(path, { start: 0, end: Infinity, timeoutMs });
   if (read.kind === "missing" || read.kind === "timedOut") return read.kind;
-  const file = { metadata: read.metadata };
+  const file = { metadata: options.as?.metadata ?? read.metadata };
   if (read.kind === "outside") {
-    await to.writeStream(path, file).end();
+    await to.writeStream(target, file).end();
     return "copied";
   }
   let writer: DriveWriter | undefined;
   try {
-    writer = to.writeStream(path, file);
+    writer = to.writeStream(target, file);
     let copied = 0;
     for await (const chunk of read.stream) {
       copied += chunk.byteLength;

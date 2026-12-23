@@ -42,6 +42,24 @@ import Machine from "@mantaq/inspect/astro/Machine.astro";
 
 <Machine src="apps/web/src/machines/flags-machine.ts" />
 
+## Copy your photos to another album
+
+"Copy to another album" is in the ••• menu of a photo you added, and "Copy your photos to another album" in the menu of an album. Only your own photos can be copied: other people's were shared with that album alone. The photos stay in the first album too.
+
+| What the person sees                        | What they do        | State                              |
+| ------------------------------------------- | ------------------- | ---------------------------------- |
+| A sheet "Copy 3 photos to" with your albums | Taps an album       | `copyPhotos.choosingAlbumToCopyTo` |
+| "Copying to Family", "2 of 3"               | Waits, or taps Stop | `copyPhotos.copyingPhotos`         |
+| How many were copied                        | Nothing             | `copyPhotos.notCopying`            |
+
+- [Maya copies her three photos from Hytta to Family](?machine=copyPhotos&run=Maya%20copies%20her%20three%20photos%20from%20Hytta%20to%20Family)
+- [One photo is in Family already, and only the other two are copied](?machine=copyPhotos&run=One%20photo%20is%20in%20Family%20already%2C%20and%20only%20the%20other%20two%20are%20copied)
+- [One photo cannot be copied, and the others still are](?machine=copyPhotos&run=One%20photo%20cannot%20be%20copied%2C%20and%20the%20others%20still%20are)
+- [Maya stops the copying, and the photos not yet copied stay out](?machine=copyPhotos&run=Maya%20stops%20the%20copying%2C%20and%20the%20photos%20not%20yet%20copied%20stay%20out)
+- [Maya changes her mind and nothing is copied](?machine=copyPhotos&run=Maya%20changes%20her%20mind%20and%20nothing%20is%20copied)
+
+<Machine src="apps/web/src/machines/copy-photos/copy-photos-machine.ts" />
+
 ## Share a video
 
 Sharing a video is drawn here and is not in the app yet. A video in a format this Justus does not know goes straight to `videoPlayer.cannotPlay`.

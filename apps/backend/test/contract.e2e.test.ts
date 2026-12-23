@@ -348,7 +348,7 @@ describe("backend -> web contract, from real backend output", () => {
     mkdirSync(cache, { recursive: true });
     copyFileSync(CLIP, join(cache, "clip.mp4"));
     writeFileSync(join(cache, "clip.jpg"), Buffer.from("ffd8ffe0", "hex"));
-    await w("photos.addVideo", {
+    const video = await w("photos.addVideo", {
       path: join(cache, "clip.mp4"),
       poster: join(cache, "clip.jpg"),
       folderId: own?.folder.id,
@@ -357,6 +357,12 @@ describe("backend -> web contract, from real backend output", () => {
       name: "Beach.mov",
       sha256: "ab".repeat(32),
       size: 9_000_000,
+    });
+    const [, other] = await watcher.store.createFolder("Second");
+    await w("photos.copyTo", {
+      id: video.id,
+      fromFolderId: own?.folder.id,
+      toFolderId: other?.folder.id,
     });
     await w("photos.cancelAddVideo", { jobId: "clip" });
 

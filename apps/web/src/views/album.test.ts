@@ -2291,20 +2291,27 @@ describe("album menu items", () => {
     render(albumView("f1"), host);
     expect(host.querySelector("[aria-label='More options']")?.className).toBe("ui-icon-btn");
     const items = [...host.querySelectorAll("wa-dropdown-item")];
-    expect(items.map(itemLabel)).toEqual(["Archive", "Delete album"]);
-    expect(items[0]?.querySelector("span")?.textContent).toBe(
+    expect(items.map(itemLabel)).toEqual([
+      "Copy your photos to another album",
+      "Archive",
+      "Delete album",
+    ]);
+    expect(items[1]?.querySelector("span")?.textContent).toBe(
       copy("album.archive_hint", { name: status.folder.name }),
     );
-    expect(items.slice(1).some((i) => i.querySelector("span"))).toBe(false);
+    expect(items[2]?.querySelector("span")).toBeNull();
   });
 
-  test("an album that was handed over offers Archive only, never Delete", () => {
+  test("an album that was handed over never offers Delete", () => {
     const handingOver = { key: "k1", name: "Kim", final: true };
     const handed = { ...status, folder: { ...status.folder, handingOver } };
     syncActor.send(statusSeen.create({ status: handed }));
     const host = document.createElement("div");
     render(albumView("f1"), host);
-    expect([...host.querySelectorAll("wa-dropdown-item")].map(itemLabel)).toEqual(["Archive"]);
+    expect([...host.querySelectorAll("wa-dropdown-item")].map(itemLabel)).toEqual([
+      "Copy your photos to another album",
+      "Archive",
+    ]);
   });
 
   test("an archived album's menu offers only Restore", () => {

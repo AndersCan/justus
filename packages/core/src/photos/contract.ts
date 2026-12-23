@@ -367,6 +367,7 @@ export const photoResultSchemas = {
   "photos.addVideo": photoSchema,
   "photos.cancelAddVideo": s.object({ cancelled: s.boolean }),
   "photos.remove": s.object({ id: s.string }),
+  "photos.copyTo": s.object({ copied: s.boolean }),
   "photos.join": syncStatusSchema,
   "photos.enroll": syncStatusSchema,
   "photos.status": syncStatusSchema,

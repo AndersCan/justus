@@ -5969,5 +5969,68 @@
     "where": "Photos › text",
     "who": "Everyone who can add to the album",
     "screen": ""
+  },
+  "copy_photos.already_there": {
+    "text": "Your photos are already in {album}.",
+    "status": "draft",
+    "where": "Album or photo › ••• › Copy to another album",
+    "who": "Everyone, about photos they added",
+    "screen": ""
+  },
+  "copy_photos.add_it_again": {
+    "text": "Couldn't copy {count} photo{count?:s}. Add {count?it:them} from your phone instead.",
+    "status": "draft",
+    "where": "Album or photo › ••• › Copy to another album",
+    "who": "Everyone, about photos they added",
+    "screen": ""
+  },
+  "copy_photos.copied": {
+    "text": "Copied {count} photo{count?:s} to {album}.",
+    "status": "draft",
+    "where": "Album or photo › ••• › Copy to another album",
+    "who": "Everyone, about photos they added",
+    "screen": ""
+  },
+  "copy_photos.copying_to": {
+    "text": "Copying to {album}",
+    "status": "draft",
+    "where": "Album or photo › ••• › Copy to another album",
+    "who": "Everyone, about photos they added",
+    "screen": ""
+  },
+  "copy_photos.current_of_count": {
+    "text": "{current} of {count}",
+    "status": "draft",
+    "where": "Album or photo › ••• › Copy to another album",
+    "who": "Everyone, about photos they added",
+    "screen": ""
+  },
+  "copy_photos.one_photo": {
+    "text": "Copy to another album",
+    "status": "draft",
+    "where": "Photo › •••",
+    "who": "Everyone, about photos they added",
+    "screen": ""
+  },
+  "copy_photos.stop": {
+    "text": "Stop",
+    "status": "draft",
+    "where": "Album or photo › ••• › Copy to another album",
+    "who": "Everyone, about photos they added",
+    "screen": ""
+  },
+  "copy_photos.title": {
+    "text": "Copy {count} photo{count?:s} to",
+    "status": "draft",
+    "where": "Album or photo › ••• › Copy to another album",
+    "who": "Everyone, about photos they added",
+    "screen": ""
+  },
+  "copy_photos.your_photos": {
+    "text": "Copy your photos to another album",
+    "status": "draft",
+    "where": "Album › •••",
+    "who": "Everyone, about photos they added",
+    "screen": ""
   }
 }
