@@ -70,6 +70,14 @@ describe("the old drives of an album that moved", () => {
       30_000,
     ))!;
     await addPhoto(ben, benAlbum.id, "b1.jpg", 100);
+    // People in an album have met before one of them takes it over: Dee's phone knows whose drive Ben's is.
+    await eventually(
+      async () => (await albumIn(dee.store, shareKey))?.identities ?? [],
+      (known) =>
+        known.some(({ identity }: { identity: string }) => identity === ben.store.identity()),
+      "Dee knows who Ben is",
+      30_000,
+    );
     // Before it took an album over, the new Admin's phone fetched every photo.
     const adaOnBen = await open(ben, { key: shareKey, albumKey: albumKeyOn(ben, shareKey) });
     for (const { photo, thumb } of await pathsOn(adaOnBen, 2)) {
@@ -145,4 +153,70 @@ describe("the old drives of an album that moved", () => {
       }
     }
   }, 240_000);
+
+  it("a member who was off through a handover catches up from the new Admin alone", async () => {
+    const net = await realNet();
+    nets.push(net);
+    const ada = await net.peer("Ada");
+    const ben = await net.peer("Ben");
+    let dee = await net.peer("Dee");
+    const { folder } = await ok(ada.store.createFolder("Summer"));
+    const { id: folderId, shareKey, invite } = folder;
+    await letIn(ada, ben, folderId, invite!.code);
+    await letIn(ada, dee, folderId, invite!.code);
+    await eventually(
+      async () => (await albumIn(dee.store, shareKey))?.identities ?? [],
+      (known) =>
+        known.some(({ identity }: { identity: string }) => identity === ben.store.identity()),
+      "Dee knows who Ben is",
+      30_000,
+    );
+    await dee.stop();
+    await ada.stop();
+    await ben.stop();
+    const closed = [ada, ben].map(({ storageDir }) => ({
+      storageDir,
+      fs,
+      drives: createHyperDriveStore(join(storageDir, "corestore")),
+    }));
+    const [from, to] = closed;
+    if (!from || !to) throw new Error("both phones are closed");
+    const writeNote = await writeHandover({ from, to, folderId });
+    await writeNote();
+    for (const { drives } of closed) await drives.close();
+
+    // Ben needs Ada's phone once to become the Admin; after that hers stays off.
+    const adaBack = await net.peer("Ada", ada.storageDir);
+    let benBack = await net.peer("Ben", ben.storageDir);
+    const albumOn = async (peer: typeof ben) => (await peer.store.folders()).folders[0];
+    await eventually(
+      () => albumOn(benBack),
+      (album) => album?.role === "creator",
+      "Ben the Admin",
+      60_000,
+    );
+    await adaBack.stop();
+
+    for (const round of [1, 2]) {
+      dee = await net.peer("Dee", dee.storageDir);
+      const [bens, dees] = [`b${round}.jpg`, `d${round}.jpg`];
+      await addPhoto(benBack, (await albumOn(benBack))!.id, bens, round * 10);
+      await eventually(
+        async () => (await dee.store.list({ all: true })).map(({ name }) => name),
+        (names) => names.includes(bens),
+        `Dee has Ben's photo, round ${round}`,
+        60_000,
+      );
+      await addPhoto(dee, (await albumOn(dee))!.id, dees, round * 30);
+      await eventually(
+        async () => (await benBack.store.list({ all: true })).map(({ name }) => name),
+        (names) => names.includes(dees),
+        `Ben has Dee's photo, round ${round}`,
+        60_000,
+      );
+      await dee.stop();
+      await benBack.stop();
+      benBack = await net.peer("Ben", ben.storageDir);
+    }
+  }, 300_000);
 });
