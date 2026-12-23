@@ -1,4 +1,4 @@
-import { isTimeout } from "./adapters/drive-range";
+import { isTimeout } from "./ports/drive-timeout";
 import type { CopyResult, Drive, DriveWriter } from "./ports/drive-store";
 
 /** How long a copy between drives waits for a next part of a file before it gives up. */
