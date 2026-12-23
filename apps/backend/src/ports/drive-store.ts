@@ -77,7 +77,10 @@ export type Drive = {
    * `isTimeout`) when that could not be found out in time; false always means "not here".
    */
   has(path: string): Promise<boolean>;
-  /** How many bytes of `path` are on this device, counted in whole stored blocks; 0 when there is no such file. Never waits for a peer. */
+  /**
+   * How many bytes of `path` are on this device, counted in whole stored blocks; 0 when there is no such
+   * file. Never waits for a peer. Throws a timeout, as `has` does, when that could not be found out in time.
+   */
   bytesHere(path: string): Promise<number>;
   /**
    * Opens part of a file once its first bytes are on this device, never holding the whole file.

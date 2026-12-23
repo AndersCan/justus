@@ -269,10 +269,12 @@ export async function hasFile(raw: any, path: string): Promise<boolean> {
   }
 }
 
-/** Bytes of `path` whose blocks are on this device; 0 when its entry is false. */
+/** Bytes of `path` whose blocks are on this device; 0 when its entry is false. Throws when the lookup ran out of time. */
 export async function countBytesHere(raw: any, path: string): Promise<number> {
   try {
-    const node = await raw.entry(path, { wait: false });
+    const node: any = await withinOrThrow(raw.entry(path, { wait: false }), {
+      ms: LOCAL_LOOKUP_MS,
+    });
     const blob: Blob | null = node?.value.blob ?? null;
     // As in `hasFile`: without block 0 `getBlobs` waits for a peer.
     if (!blob || !hasOurShape(blob)) return 0;
@@ -285,7 +287,8 @@ export async function countBytesHere(raw: any, path: string): Promise<number> {
     let here = 0;
     for (let i = 0; i < blockLength; i++) if (await core.has(blockOffset + i)) here++;
     return Math.min(byteLength, here * BLOCK_BYTES);
-  } catch {
+  } catch (thrown: unknown) {
+    if (isTimeout(thrown)) throw thrown;
     return 0;
   }
 }

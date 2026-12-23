@@ -6,12 +6,14 @@ import { type NotSent, whyNotFetchVideo } from "./fetch-room.ts";
 interface Phone {
   size: number;
   here?: number;
+  bytesHere?: () => Promise<number>;
   free?: number;
 }
 
-function ask({ size, here = 0, free }: Phone): Promise<NotSent | undefined> {
+function ask(phone: Phone): Promise<NotSent | undefined> {
+  const { size, here = 0, bytesHere = () => Promise.resolve(here), free } = phone;
   return whyNotFetchVideo({
-    drive: { bytesHere: () => Promise.resolve(here) },
+    drive: { bytesHere },
     path: "/photos/clip.mp4",
     size,
     freeBytes: () => free,
@@ -33,5 +35,21 @@ describe("fetching another person's video", () => {
     expect(await ask({ size: 1_000, here: 600, free: SPARE_BYTES + 400 })).toBeUndefined();
     expect(await ask({ size: 1_000, here: 600, free: SPARE_BYTES + 399 })).toBe("noSpace");
     expect(await ask({ size: 1_000, here: 1_000, free: 0 })).toBeUndefined();
+  });
+
+  it("needs room for the whole file when the look for what is here runs out of time", async () => {
+    const late = Object.assign(new Error("no answer"), { code: "REQUEST_TIMEOUT" });
+    function bytesHere() {
+      return Promise.reject(late);
+    }
+    expect(await ask({ size: 1_000, bytesHere, free: SPARE_BYTES + 1_000 })).toBeUndefined();
+    expect(await ask({ size: 1_000, bytesHere, free: SPARE_BYTES + 999 })).toBe("noSpace");
+  });
+
+  it("does not hide another failure of that look", async () => {
+    function bytesHere() {
+      return Promise.reject(new Error("drive closed"));
+    }
+    await expect(ask({ size: 1_000, bytesHere, free: 0 })).rejects.toThrow("drive closed");
   });
 });

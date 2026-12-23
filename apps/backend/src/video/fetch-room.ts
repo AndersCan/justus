@@ -2,6 +2,7 @@ import { VIDEO_LIMITS } from "@justus/core";
 import { SPARE_BYTES } from "../albums/move-space";
 import type { P2pLog } from "../p2p-log";
 import type { Drive } from "../ports/drive-store";
+import { isTimeout } from "../ports/drive-timeout";
 
 /** Why a video is not sent, because sending it fetches it. */
 export type NotSent = "tooLarge" | "noSpace";
@@ -28,7 +29,12 @@ export async function whyNotFetchVideo(options: FetchRoomOptions): Promise<NotSe
     log("video.notFetched", { why: "too-big", bytes: size });
     return "tooLarge";
   }
-  const missing = size - (await drive.bytesHere(path));
+  // Not known in time counts as nothing here: that asks for too much room, never for too little.
+  const here = await drive.bytesHere(path).catch((thrown: unknown) => {
+    if (isTimeout(thrown)) return 0;
+    throw thrown;
+  });
+  const missing = size - here;
   if (missing <= 0) return undefined;
   const free = freeBytes();
   if (free === undefined || free >= missing + SPARE_BYTES) return undefined;
