@@ -8,13 +8,17 @@
   const { port, add, refusal, added } = window.videoCheckOptions;
   /** How long a video may play without passing before the page tells what is wrong. */
   const PLAY_LIMIT_MS = 60_000;
-  /** How long the app may take to shrink and save a video. The Macs in CI need 73 seconds. */
+  /** How long the app may take to shrink and save a video. The Macs in CI need up to 83 seconds. */
   const ADD_LIMIT_MS = 120_000;
   /** How long the page may stay as it is before the test ends with what it shows. */
   const STUCK_LIMIT_MS = 30_000;
+  /** How long a press may take to arrive. The test gives up on it after 20 seconds. */
+  const PRESS_LIMIT_MS = 25_000;
   let lastSaid;
   let lastChange;
   let playsSince;
+  let hasAskedForPlay = false;
+  let isPressed = false;
 
   /**
    * The page may load nothing from another origin, so it navigates. "204 No Content" leaves it as it is, but the web
@@ -100,6 +104,31 @@
     return Date.now() - lastChange.at > STUCK_LIMIT_MS;
   }
 
+  /**
+   * Waits until a press has arrived and had time to work. Nothing may be said meanwhile: a navigation that is open
+   * while the press starts the video stops the video's loading.
+   */
+  async function pressArrived() {
+    const until = Date.now() + PRESS_LIMIT_MS;
+    while (!isPressed && Date.now() < until) {
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    }
+    await new Promise((resolve) => setTimeout(resolve, 3000));
+  }
+
+  /** A person presses play once, so the page asks for it once. */
+  async function askForPlay(place) {
+    if (hasAskedForPlay) {
+      const arrived = isPressed ? "arrived" : "never arrived";
+      say(`error the first press on play did nothing, it ${arrived}: ${videoCheck.state()}`);
+      return;
+    }
+    hasAskedForPlay = true;
+    say(`${place} ${window.innerHeight}`);
+    await pressArrived();
+    void run();
+  }
+
   async function run() {
     let said = await follow().catch((error) => `error ${error}`);
     if (isPlayingOn(said)) {
@@ -108,14 +137,16 @@
     }
     if (playsSince && !said.startsWith("done ")) said = `error ${said}`;
     else if (isStuck(said)) said = `error stuck at: ${said}`;
-    const isPress = said.startsWith("press ");
-    say(isPress ? `${said} ${window.innerHeight}` : said);
+    if (said.startsWith("press ")) {
+      await askForPlay(said);
+      return;
+    }
+    say(said);
     if (/^(done|error) /.test(said)) return;
-    // The same place is named again if the press did not reach the button.
-    if (isPress) lastSaid = undefined;
-    setTimeout(run, isPress ? 3000 : 500);
+    setTimeout(run, 500);
   }
 
+  window.addEventListener("click", (event) => (isPressed ||= event.isTrusted), { capture: true });
   // The app's first page only logs in, and loads the app after that.
   setTimeout(run, 2000);
 })();

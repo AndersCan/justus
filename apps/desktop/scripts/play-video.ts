@@ -2,9 +2,10 @@
 /**
  * Plays a video in the built app's own web view (`node scripts/build.ts` first). Only the web
  * assets are a copy, with a script and clips added. Needs ffmpeg and sudo to slow the network; on
- * Linux also xdotool, on macOS the right for `osascript` to press.
+ * Linux also xdotool, on macOS the right for `osascript` to press. On a Mac the network is slowed
+ * only in CI.
  *
- * Usage: node apps/desktop/scripts/play-video.ts <plays|no-codecs|refuses-to-add|adds>
+ * Usage: node apps/desktop/scripts/play-video.ts <plays|plays-silence|no-codecs|refuses-to-add|adds>
  */
 import { spawn } from "node:child_process";
 import {
@@ -37,6 +38,8 @@ const timeoutMs = 240_000;
 /** What the page must say for a case to pass. */
 interface Case {
   add: "upload" | "pick" | "shrink";
+  /** The clip has a sound track that says nothing. */
+  isSilent?: boolean;
   /** The jump must go to a part that is not there yet. */
   isSlowed?: boolean;
   isPassed(said: string): boolean;
@@ -47,6 +50,14 @@ interface Case {
 const cases: Record<string, Case> = {
   // A finished video of four minutes plays, and goes on after a jump.
   plays: { add: "upload", isSlowed: true, isPassed: isPlayed, isFailed: () => false },
+  // The same video with a silent sound track: the page must not hear anything, or "plays" proves nothing.
+  "plays-silence": {
+    add: "upload",
+    isSilent: true,
+    isSlowed: true,
+    isPassed: isPlayedUnheard,
+    isFailed: () => false,
+  },
   // The viewer names the software to install.
   "no-codecs": {
     add: "upload",
@@ -67,21 +78,32 @@ interface PlayFacts {
   width: number;
   height: number;
   colours: number;
-  sound: boolean;
+  sound: "heard" | "listed only" | "none";
   part: string;
   wasBuffered: boolean;
 }
 
-/** The picture has its size and its colours, sound is there, and the jump needed bytes that were not fetched yet. */
+/** The picture has its size and its colours, the clip's tone is heard, and the jump needed bytes that were not fetched yet. */
 function isPlayed(said: string): boolean {
+  return isPlayedWith(said, { sound: "heard" });
+}
+
+function isPlayedUnheard(said: string): boolean {
+  return isPlayedWith(said, { sound: "listed only" });
+}
+
+function isPlayedWith(said: string, options: Pick<PlayFacts, "sound">): boolean {
   if (!said.startsWith("done ")) return false;
   const facts: PlayFacts = JSON.parse(said.slice("done ".length));
   const isPicture = facts.width === 1280 && facts.height === 720 && facts.colours > 8;
-  return isPicture && facts.sound && facts.part === "206 1000" && !facts.wasBuffered;
+  return (
+    isPicture && facts.sound === options.sound && facts.part === "206 1000" && !facts.wasBuffered
+  );
 }
 
 interface CopyOptions {
   add: Case["add"];
+  isSilent?: boolean;
   port: number;
 }
 
@@ -97,7 +119,7 @@ function copyResources(folder: string, options: CopyOptions): string {
   }
   cpSync(path.join(from, "WebAssets"), web, { recursive: true });
   const writeClip = options.add === "shrink" ? writeClipToShrink : writeLongClip;
-  writeClip({ folder: web, seed: 1 });
+  writeClip({ folder: web, seed: 1, isSilent: options.isSilent });
   copyFileSync(path.join(fixtures, "poster.jpg"), path.join(web, "poster.jpg"));
   const parts = ["play-video.js", "desktop-page.js"].map((name) =>
     readFileSync(path.join(scripts, name), "utf8"),
@@ -188,15 +210,11 @@ async function run(name: string, wanted: Case): Promise<void> {
   const folder = mkdtempSync(path.join(tmpdir(), "justus-play-video-"));
   mkdirSync(results, { recursive: true });
   const ended = Promise.withResolvers<string>();
-  let isSlow = false;
   let presses = 0;
   let lastSaid = "nothing";
   function answer(said: string): void {
     lastSaid = said;
-    if (wanted.isSlowed && /^(upload|added) /.test(said)) {
-      isSlow = true;
-      slowNetwork();
-    }
+    if (wanted.isSlowed && /^(upload|added) /.test(said)) slowNetwork();
     if (said.startsWith("press ")) {
       presses += 1;
       press(app.pid, { at: said.slice("press ".length) });
@@ -221,7 +239,7 @@ async function run(name: string, wanted: Case): Promise<void> {
       ended.resolve(String(thrown));
     }
   });
-  const resources = copyResources(folder, { add: wanted.add, port });
+  const resources = copyResources(folder, { add: wanted.add, isSilent: wanted.isSilent, port });
   const args = ["--storage", path.join(folder, "storage"), "--resources", resources];
   // The web view keeps "the first screens were seen", so each run is a new person.
   const { host, env, forget } = system.asNewPerson(folder);
@@ -242,7 +260,7 @@ async function run(name: string, wanted: Case): Promise<void> {
   const steps = [
     () => system.takeScreenshot(path.join(results, `${name}.png`)),
     () => endApp(app),
-    () => isSlow && restoreNetwork(),
+    restoreNetwork,
     () => problem && keepBackendLog(thisRun),
     () => problem && keepWebViewLog(thisRun),
     () => rmSync(folder, { recursive: true, force: true }),
