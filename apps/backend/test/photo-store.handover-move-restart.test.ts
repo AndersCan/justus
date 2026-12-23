@@ -13,6 +13,7 @@ import {
   joinThroughAsk,
   restarted,
 } from "./fakes/fake-store-deps.ts";
+import { handOver } from "./fakes/handed-over-album.ts";
 
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 async function until(check: () => boolean | Promise<boolean>, ms = 12_000) {
@@ -38,7 +39,7 @@ describe("a handed Admin who removes someone", () => {
     for (const p of [ada, ben, cy]) await p.store.ready();
     const created = await ada.store.createFolder("Trip");
     const { id: folderId, shareKey } = created[1]!.folder;
-    const benKey = await joinThroughAsk(ada.store, folderId, ben.store, shareKey);
+    await joinThroughAsk(ada.store, folderId, ben.store, shareKey);
     const cyKey = await joinThroughAsk(ada.store, folderId, cy.store, shareKey);
     await until(async () => {
       const m = (await ada.store.status()).members;
@@ -49,7 +50,8 @@ describe("a handed Admin who removes someone", () => {
     expect(adaAdd).toBeNull();
     const [addErr] = await ben.store.addBytes("b.jpg", new Uint8Array([1, 2, 3, 4]), benFolder);
     expect(addErr).toBeNull();
-    expect((await ada.store.handOver(folderId, benKey))[0]).toBeNull();
+    await handOver({ from: ada, to: ben, folderId });
+    Object.assign(ben, { makesKeys: true });
     await until(async () => (await trip(ben)).role === "creator");
     await sleep(500);
     // Nobody else holds Ben's drive from here on (Ada left, Cy is removed, followers clear on follow).

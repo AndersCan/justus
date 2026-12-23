@@ -11,6 +11,7 @@ import {
   joinThroughAsk,
   restarted,
 } from "./fakes/fake-store-deps.ts";
+import { handOver, type HandoverPhone } from "./fakes/handed-over-album.ts";
 
 type Hub = ReturnType<typeof createFakeHub>;
 type Member = SyncStatus["members"][number];
@@ -77,11 +78,10 @@ async function memberKey(store: Store, name: string): Promise<string> {
   return members.find((member: Member) => member.name === name)?.key ?? "";
 }
 
-async function handToBen(ada: Store, ben: Store) {
-  const album = await albumOn(ada);
-  const [error] = await ada.handOver(album?.id ?? "", await memberKey(ada, "Ben"));
-  expect(error).toBeNull();
-  await until(async () => (await albumOn(ben))?.role === "creator", "Ben is the Admin");
+async function handToBen(ada: HandoverPhone, ben: HandoverPhone) {
+  const album = await albumOn(ada.store);
+  await handOver({ from: ada, to: ben, folderId: album?.id ?? "" });
+  await until(async () => (await albumOn(ben.store))?.role === "creator", "Ben is the Admin");
 }
 
 /** Ada's album with a photo each from Ada and Ben; `others` are in it too. */
@@ -112,7 +112,7 @@ describe("a handover right after a Remove", () => {
     expect(error).toBeNull();
     await add(ada.store, "new.jpg", 3);
     await untilLists(ben.store, ["a.jpg", "b.jpg", "new.jpg"]);
-    await handToBen(ada.store, ben.store);
+    await handToBen(ada, ben);
 
     await untilLists(ben.store, ["a.jpg", "b.jpg", "new.jpg"]);
     if (dan) await untilLists(dan.store, ["a.jpg", "b.jpg", "new.jpg"]);
@@ -125,7 +125,7 @@ describe("a handover right after a Remove", () => {
     ben.hold.arm();
     await add(ada.store, "new.jpg", 3);
     await ben.hold.begun;
-    await handToBen(ada.store, ben.store);
+    await handToBen(ada, ben);
     setFakeNodeConnected({ hub, node: ada.node, connected: false });
     ben.hold.release();
     // Long enough for the read that was held to be used.
@@ -138,7 +138,7 @@ describe("a handover right after a Remove", () => {
 
   it("lists the old Admin's photos again at the next start of a phone that lost track of them", async () => {
     const { hub, ada, ben } = await adasAlbum([]);
-    await handToBen(ada.store, ben.store);
+    await handToBen(ada, ben);
     await untilLists(ben.store, ["a.jpg", "b.jpg"]);
     setFakeNodeConnected({ hub, node: ada.node, connected: false });
     await ben.store.close();

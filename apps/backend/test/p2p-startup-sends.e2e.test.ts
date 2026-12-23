@@ -3,7 +3,7 @@
  * greeted it during start-up. Real Corestore and Hyperswarm, because the fake world connects
  * only after start-up's first steps, so it cannot show the race.
  */
-import { afterEach, describe, expect, it } from "vite-plus/test";
+import { afterEach, describe, it } from "vite-plus/test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { eventually, realNet, type Net } from "./real-peers.ts";
@@ -115,53 +115,4 @@ describe("a message sent while a phone starts", () => {
       30_000,
     );
   }, 180_000);
-
-  it("Ben gets the album Ada started handing to him while his phone was off, when hers starts with his already on", async () => {
-    const net = await realNet();
-    nets.push(net);
-    const ada = await net.peer("Ada");
-    const ben = await net.peer("Ben");
-    const side = await ok(ben.store.createFolder("Side"));
-    await letIn(ben, ada, side.folder.id, side.folder.invite!.code);
-    await eventually(
-      () => albumIn(ada.store, side.folder.shareKey),
-      (a) => a?.role === "member",
-      "Ada a member of Side",
-      30_000,
-    );
-    const summer = await ok(ada.store.createFolder("Summer"));
-    const benKey = await letIn(ada, ben, summer.folder.id, summer.folder.invite!.code);
-    await eventually(
-      () => albumIn(ben.store, summer.folder.shareKey),
-      (a) => a?.role === "member",
-      "Ben a member of Summer",
-      30_000,
-    );
-
-    // handOver reads Ben's /device.json with no deadline: Ada's phone must hold it before his goes off.
-    await eventually(
-      async () =>
-        (
-          ada.store.debugState() as {
-            folders: { id: string; members: { key: string; swarmKey: string | null }[] }[];
-          }
-        ).folders
-          .find((f) => f.id === summer.folder.id)
-          ?.members.find((m) => m.key === benKey)?.swarmKey,
-      Boolean,
-      "Ada's phone has Ben's device record",
-    );
-    await ben.stop();
-    await ok(ada.store.handOver(summer.folder.id, benKey));
-    await ada.stop();
-
-    const benBack = await net.peer("Ben", ben.storageDir);
-    await net.peer("Ada", ada.storageDir);
-    await eventually(
-      async () => benBack.events.some((e) => e.event === "handover.ready"),
-      Boolean,
-      "Ben gets the handover",
-      30_000,
-    );
-  }, 150_000);
 });

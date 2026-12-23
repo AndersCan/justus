@@ -1,6 +1,14 @@
 # 3. An Admin hands an album on with a drive pointer and signed link proofs
 
-Status: accepted (2026-11-18). Context: #824.
+Status: ended (2026-12-23) for new handovers; points 2 and 3 still hold for albums handed over
+before that. Context: #824.
+
+An album now stays with the Admin who made it. To hand things on, someone makes a new album
+with the same people. A phone starts no handover and takes none: `handover` and `handoverReady`
+are gone, and one that was not yet written is dropped at start. An album already handed over is
+still followed. At the new Admin's next start it moves once to new drives with a new key, as
+after a Remove, since the earlier Admin holds the old one. That ends the chain of Admins and the
+album's old links.
 
 ## Context
 
