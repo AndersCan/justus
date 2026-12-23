@@ -5,7 +5,6 @@ on:
     types: [opened, synchronize, reopened, ready_for_review]
     paths:
       - "apps/ios/**"
-      - "e2e/video-in-app/**"
       - "apps/web/**"
       - "apps/backend/**"
       - "packages/**"
@@ -78,12 +77,13 @@ jobs:
           UDID=$(xcrun simctl list devices available -j | jq -r '[.devices | to_entries[] | select(.key | contains("iOS")) | .value[] | select(.name | startswith("iPhone"))][0].udid')
           if [ -z "$UDID" ] || [ "$UDID" = null ]; then echo "No iPhone simulator on this runner"; exit 1; fi
           echo "UDID=$UDID" >> "$GITHUB_ENV"
-          xcodebuild build-for-testing -project apps/ios/justus.xcodeproj -scheme justus -destination "id=$UDID" \
-            -derivedDataPath apps/ios/build/dd CODE_SIGNING_ALLOWED=NO
+          xcodebuild test -project apps/ios/justus.xcodeproj -scheme justus -destination "id=$UDID" \
+            -skip-testing:JustusTests/VideoProbeTests -skip-testing:JustusTests/VideoShrinkTests \
+            -derivedDataPath apps/ios/build/dd -resultBundlePath apps/ios/build/tests.xcresult CODE_SIGNING_ALLOWED=NO
 
       # They make, shrink and read whole clips on a software encoder, which takes minutes.
       - name: Run the video tests on a simulator
-        if: false
+        if: ${{ env.WITH_VIDEO == 'true' }}
         timeout-minutes: 25
         run: |
           xcodebuild test -project apps/ios/justus.xcodeproj -scheme justus -destination "id=$UDID" \
@@ -95,43 +95,21 @@ jobs:
       # Inside the app: its own page plays a video that its own backend serves.
       - name: Play a video in the app on a simulator
         if: ${{ env.WITH_VIDEO == 'true' }}
-        timeout-minutes: 16
-        run: |
-          look() {
-            echo "LOOK $(date -u +%T) load $(sysctl -n vm.loadavg) swap $(sysctl -n vm.swapusage) disk $(df -h / | tail -1)"
-            ps -Amco rss,pcpu,etime,command | head -6 | sed 's/^/LOOK mem /'
-            ps -Arco pcpu,rss,etime,command | head -7 | sed 's/^/LOOK cpu /'
-          }
-          look
-          time xcrun simctl boot "$UDID" || true
-          time xcrun simctl bootstatus "$UDID" || true
-          look
-          (set +e
-            for turn in $(seq 60); do
-              sleep 10; look
-              [ $((turn % 6)) = 0 ] && for it in Justus xcodebuild; do
-                pid=$(pgrep -x $it | head -1)
-                [ -n "$pid" ] && sample "$pid" 1 2>/dev/null | grep -A45 "Call graph" | cut -c1-150 | sed "s/^/SAMPLE $it /"
-              done
-            done
-            echo "LOOK too long: stopping the simulator so that this log gets out"
-            pkill -9 -x xcodebuild; pkill -9 -f CoreSimulator; pkill -9 -x launchd_sim; pkill -9 -f com.apple.WebKit; pkill -9 -x Justus) &
-          status=0
-          xcodebuild test-without-building -project apps/ios/justus.xcodeproj -scheme justus -destination "id=$UDID" \
-            -only-testing:JustusAppTests \
-            -test-timeouts-enabled YES -default-test-execution-time-allowance 240 -collect-test-diagnostics never \
-            -derivedDataPath apps/ios/build/dd -resultBundlePath apps/ios/build/play-tests.xcresult CODE_SIGNING_ALLOWED=NO || status=$?
-          look
-          du -sh apps/ios/build/play-tests.xcresult || true
-          kill $! || true
-          (sleep 20; pkill -9 -f simctl) & xcrun simctl shutdown all || true
-          pkill -9 -f CoreSimulator || true
-          look
-          exit $status
+        timeout-minutes: 15
+        run: node apps/ios/scripts/play-video.ts "$UDID" apps/ios/build/dd/Build/Products/Debug-iphonesimulator/Justus.app
+
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        if: ${{ !cancelled() && env.WITH_VIDEO == 'true' }}
+        with:
+          name: ios-video-played
+          path: |
+            apps/ios/build/play-video/*.txt
+            apps/ios/build/play-video/*.png
+          retention-days: 14
 
       # The shrunk clip the tests attach is the sample the other players are tested with.
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
-        if: false
+        if: ${{ env.WITH_VIDEO == 'true' }}
         with:
           name: ios-video-fixture
           path: apps/ios/build/attachments
@@ -140,7 +118,6 @@ jobs:
 
       # App Store Connect rejects an upload without a privacy manifest in the app bundle.
       - name: Check the privacy manifest ships in the app
-        if: false
         run: |
           app=apps/ios/build/dd/Build/Products/Debug-iphonesimulator/Justus.app
           plutil -lint apps/ios/app/Info.plist apps/ios/app/PrivacyInfo.xcprivacy
@@ -149,7 +126,6 @@ jobs:
       # The App Store build is Release for a device; compile it unsigned so a
       # Release-only break shows on the PR, not on the release tag.
       - name: Build Release for a device (unsigned)
-        if: false
         run: |
           xcodebuild build -project apps/ios/justus.xcodeproj -scheme justus -configuration Release \
             -destination generic/platform=iOS -derivedDataPath apps/ios/build/dd \
@@ -160,8 +136,7 @@ jobs:
           test "$(plutil -extract UIDeviceFamily json -o - "$plist")" = "[1]"
 
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
-        if: false
-        timeout-minutes: 5
+        if: ${{ failure() }}
         with:
           name: ios-test-results
           path: apps/ios/build/*.xcresult

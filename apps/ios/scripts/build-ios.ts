@@ -143,7 +143,7 @@ function exitOnError(result: { ok: true } | { ok: false; error: string }): void 
 /** Everything the xcodeproj needs, freshly resolved so addon version bumps in
  * apps/backend's dependency graph cannot silently break the app build.
  * `app/Logic`, `app/Video` and `app/SharedCopies.swift` need neither UIKit nor BareHost,
- * so they are compiled into the JustusTests bundle too. JustusAppTests runs inside the app. */
+ * so they are compiled into the JustusTests bundle too. */
 function generateProjectYml(): string {
   const addons = readdirSync(addonsDir)
     .filter((f) => f.endsWith(".xcframework"))
@@ -222,27 +222,6 @@ ${addonsBlock}
         PRODUCT_BUNDLE_IDENTIFIER: ${bundleId}.tests
         GENERATE_INFOPLIST_FILE: YES
         SWIFT_VERSION: "5.0"
-  JustusAppTests:
-    type: bundle.unit-test
-    platform: iOS
-    deploymentTarget: "${iosDeploymentTarget}"
-    sources:
-      - path: AppTests
-      - path: Tests/VideoClips.swift
-      - path: app/Logic
-      - path: app/Video
-      - path: app/SharedCopies.swift
-      - path: ../../e2e/video-in-app/play-video.js
-        buildPhase: resources
-    dependencies:
-      - target: Justus
-    settings:
-      base:
-        PRODUCT_BUNDLE_IDENTIFIER: ${bundleId}.apptests
-        GENERATE_INFOPLIST_FILE: YES
-        SWIFT_VERSION: "5.0"
-        TEST_HOST: "$(BUILT_PRODUCTS_DIR)/Justus.app/Justus"
-        BUNDLE_LOADER: "$(TEST_HOST)"
 schemes:
   justus:
     build:
@@ -254,7 +233,6 @@ schemes:
       config: Debug
       targets:
         - JustusTests
-        - JustusAppTests
     archive:
       config: Release
 `;
