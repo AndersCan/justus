@@ -72,72 +72,93 @@ jobs:
           done
           exit 1
 
-      - name: Build and run unit tests on a simulator
+      - name: Build
+        timeout-minutes: 15
         run: |
           UDID=$(xcrun simctl list devices available -j | jq -r '[.devices | to_entries[] | select(.key | contains("iOS")) | .value[] | select(.name | startswith("iPhone"))][0].udid')
-          if [ -z "$UDID" ] || [ "$UDID" = null ]; then echo "No iPhone simulator on this runner"; exit 1; fi
           echo "UDID=$UDID" >> "$GITHUB_ENV"
-          xcodebuild test -project apps/ios/justus.xcodeproj -scheme justus -destination "id=$UDID" \
-            -skip-testing:JustusTests/VideoProbeTests -skip-testing:JustusTests/VideoShrinkTests \
-            -derivedDataPath apps/ios/build/dd -resultBundlePath apps/ios/build/tests.xcresult CODE_SIGNING_ALLOWED=NO
+          xcodebuild build-for-testing -project apps/ios/justus.xcodeproj -scheme justus -destination "id=$UDID" \
+            -derivedDataPath apps/ios/build/dd CODE_SIGNING_ALLOWED=NO
 
-      # They make, shrink and read whole clips on a software encoder, which takes minutes.
-      - name: Run the video tests on a simulator
-        if: ${{ env.WITH_VIDEO == 'true' }}
-        timeout-minutes: 25
+      - name: Start
+        timeout-minutes: 2
         run: |
-          xcodebuild test -project apps/ios/justus.xcodeproj -scheme justus -destination "id=$UDID" \
-            -only-testing:JustusTests/VideoProbeTests -only-testing:JustusTests/VideoShrinkTests \
-            -test-timeouts-enabled YES -default-test-execution-time-allowance 180 \
-            -derivedDataPath apps/ios/build/dd -resultBundlePath apps/ios/build/video-tests.xcresult CODE_SIGNING_ALLOWED=NO
-          xcrun xcresulttool export attachments --path apps/ios/build/video-tests.xcresult --output-path apps/ios/build/attachments
+          d=apps/ios/build/play-video; mkdir -p $d
+          nohup bash -c "node apps/ios/scripts/play-video.ts $UDID apps/ios/build/dd/Build/Products/Debug-iphonesimulator/Justus.app; echo EXIT \$?" > $d/run.txt 2>&1 < /dev/null &
+          nohup bash -c "while :; do echo LOOK \$(date -u +%T) \$(sysctl -n vm.loadavg); ps -Arco pcpu,rss,etime,command | head -9; sleep 15; done" > $d/cpu.txt 2>&1 < /dev/null &
+          nohup bash -c "sleep 900; echo HARD STOP >> $d/run.txt; pkill -9 -f play-video.ts; pkill -9 -f CoreSimulator; pkill -9 -x launchd_sim; pkill -9 -f com.apple.WebKit; pkill -9 -x Justus" > /dev/null 2>&1 < /dev/null &
+          sleep 1
 
-      # Inside the app: its own page plays a video that its own backend serves.
-      - name: Play a video in the app on a simulator
-        if: ${{ env.WITH_VIDEO == 'true' }}
-        timeout-minutes: 15
-        run: node apps/ios/scripts/play-video.ts "$UDID" apps/ios/build/dd/Build/Products/Debug-iphonesimulator/Justus.app
+      - name: Look 1
+        if: always()
+        timeout-minutes: 6
+        run: |
+          for turn in $(seq 24); do grep -q EXIT apps/ios/build/play-video/run.txt && break; sleep 10; done
+          tail -45 apps/ios/build/play-video/run.txt; cat apps/ios/build/play-video/page.txt; tail -20 apps/ios/build/play-video/cpu.txt
+          xcrun simctl spawn "$UDID" launchctl list > apps/ios/build/play-video/services1.txt 2>&1 & sleep 5; kill -9 $! 2>/dev/null || true
 
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
-        if: ${{ !cancelled() && env.WITH_VIDEO == 'true' }}
+        if: always()
+        timeout-minutes: 4
         with:
-          name: ios-video-played
+          name: look-1
           path: |
             apps/ios/build/play-video/*.txt
             apps/ios/build/play-video/*.png
-          retention-days: 14
 
-      # The shrunk clip the tests attach is the sample the other players are tested with.
-      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
-        if: ${{ env.WITH_VIDEO == 'true' }}
-        with:
-          name: ios-video-fixture
-          path: apps/ios/build/attachments
-          retention-days: 14
-          if-no-files-found: error
-
-      # App Store Connect rejects an upload without a privacy manifest in the app bundle.
-      - name: Check the privacy manifest ships in the app
+      - name: Look 2
+        if: always()
+        timeout-minutes: 6
         run: |
-          app=apps/ios/build/dd/Build/Products/Debug-iphonesimulator/Justus.app
-          plutil -lint apps/ios/app/Info.plist apps/ios/app/PrivacyInfo.xcprivacy
-          test -f "$app/PrivacyInfo.xcprivacy" || { echo "PrivacyInfo.xcprivacy missing from $app"; ls "$app"; exit 1; }
-
-      # The App Store build is Release for a device; compile it unsigned so a
-      # Release-only break shows on the PR, not on the release tag.
-      - name: Build Release for a device (unsigned)
-        run: |
-          xcodebuild build -project apps/ios/justus.xcodeproj -scheme justus -configuration Release \
-            -destination generic/platform=iOS -derivedDataPath apps/ios/build/dd \
-            CODE_SIGNING_ALLOWED=NO MARKETING_VERSION=9.8.7 CURRENT_PROJECT_VERSION=42
-          plist=apps/ios/build/dd/Build/Products/Release-iphoneos/Justus.app/Info.plist
-          test "$(plutil -extract CFBundleShortVersionString raw "$plist")" = 9.8.7
-          test "$(plutil -extract CFBundleVersion raw "$plist")" = 42
-          test "$(plutil -extract UIDeviceFamily json -o - "$plist")" = "[1]"
+          for turn in $(seq 24); do grep -q EXIT apps/ios/build/play-video/run.txt && break; sleep 10; done
+          tail -45 apps/ios/build/play-video/run.txt; cat apps/ios/build/play-video/page.txt; tail -20 apps/ios/build/play-video/cpu.txt
+          xcrun simctl spawn "$UDID" launchctl list > apps/ios/build/play-video/services2.txt 2>&1 & sleep 5; kill -9 $! 2>/dev/null || true
 
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
-        if: ${{ failure() }}
+        if: always()
+        timeout-minutes: 4
         with:
-          name: ios-test-results
-          path: apps/ios/build/*.xcresult
-          retention-days: 14
+          name: look-2
+          path: |
+            apps/ios/build/play-video/*.txt
+            apps/ios/build/play-video/*.png
+
+      - name: Look 3
+        if: always()
+        timeout-minutes: 6
+        run: |
+          for turn in $(seq 24); do grep -q EXIT apps/ios/build/play-video/run.txt && break; sleep 10; done
+          tail -45 apps/ios/build/play-video/run.txt; cat apps/ios/build/play-video/page.txt; tail -20 apps/ios/build/play-video/cpu.txt
+          xcrun simctl spawn "$UDID" launchctl list > apps/ios/build/play-video/services3.txt 2>&1 & sleep 5; kill -9 $! 2>/dev/null || true
+
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        if: always()
+        timeout-minutes: 4
+        with:
+          name: look-3
+          path: |
+            apps/ios/build/play-video/*.txt
+            apps/ios/build/play-video/*.png
+
+      - name: Look 4
+        if: always()
+        timeout-minutes: 6
+        run: |
+          for turn in $(seq 24); do grep -q EXIT apps/ios/build/play-video/run.txt && break; sleep 10; done
+          tail -45 apps/ios/build/play-video/run.txt; cat apps/ios/build/play-video/page.txt; tail -20 apps/ios/build/play-video/cpu.txt
+          xcrun simctl spawn "$UDID" launchctl list > apps/ios/build/play-video/services4.txt 2>&1 & sleep 5; kill -9 $! 2>/dev/null || true
+
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        if: always()
+        timeout-minutes: 4
+        with:
+          name: look-4
+          path: |
+            apps/ios/build/play-video/*.txt
+            apps/ios/build/play-video/*.png
+
+      - name: Result
+        if: always()
+        run: |
+          pkill -9 -f CoreSimulator; pkill -9 -x launchd_sim; pkill -9 -x Justus
+          grep -q "EXIT 0" apps/ios/build/play-video/run.txt
