@@ -1,35 +1,78 @@
 // @vitest-environment happy-dom
-import { expect, test, vi } from "vite-plus/test";
+import { afterEach, expect, test, vi } from "vite-plus/test";
 
-const gateway = vi.hoisted(() => ({ folders: vi.fn(), createFolder: vi.fn() }));
-vi.mock("../gateway", () => ({ gateway }));
+const hoisted = vi.hoisted(() => ({ folders: vi.fn(), createFolder: vi.fn(), toast: vi.fn() }));
+vi.mock("../gateway", () => ({ gateway: hoisted }));
+vi.mock("./toast", () => ({ toast: hoisted.toast }));
 
 import { folders } from "../machines/folders-machine";
 import { startAlbum } from "./start-album";
 
+const NOT_MADE = [["Couldn't create the album. Try again."]];
 const none = { folders: [], archived: [], deleted: [], activeFolderId: "", asks: [], offers: [] };
+const trip = { id: "trip", name: "Trip", role: "creator", members: 1, active: true };
 
-test("an album named while the albums are still being read is made once they are in", async () => {
+afterEach(() => {
+  vi.useRealTimers();
+  vi.clearAllMocks();
+});
+
+function nameField(): HTMLInputElement {
+  const field = document.querySelector("input");
+  if (!field) throw new Error("the sheet has no name field");
+  return field;
+}
+
+function submit() {
+  document.querySelector("form")?.dispatchEvent(new Event("submit", { cancelable: true }));
+}
+
+/** The list of albums is asked for and does not come until `arrive`. */
+function readingAlbums() {
   let arrive = () => {};
-  gateway.folders.mockReturnValueOnce(
+  hoisted.folders.mockReturnValueOnce(
     new Promise((resolve) => (arrive = () => resolve([null, none]))),
   );
-  const trip = { id: "trip", name: "Trip", role: "creator", members: 1, active: true };
-  const made = { ...none, folders: [trip], activeFolderId: "trip" };
-  gateway.folders.mockResolvedValue([null, made]);
-  gateway.createFolder.mockResolvedValue([null, { ...made, folder: trip }]);
   folders.refresh();
+  return { arrive: () => arrive() };
+}
 
+test("an album whose list of albums never comes is not made, is told, and keeps its name", async () => {
+  vi.useFakeTimers();
+  const { arrive } = readingAlbums();
   const starting = startAlbum();
-  const name = document.querySelector("input");
-  if (!name) throw new Error("the sheet has no name field");
-  name.value = "Trip";
-  name.dispatchEvent(new Event("input", { bubbles: true }));
-  document.querySelector("form")?.dispatchEvent(new Event("submit", { cancelable: true }));
+  nameField().value = "Trip";
+  submit();
+  await vi.advanceTimersByTimeAsync(10_000);
+  expect(await starting).toBeNull();
+  expect(hoisted.toast.mock.calls).toEqual(NOT_MADE);
+  expect(hoisted.createFolder).not.toHaveBeenCalled();
+  arrive();
+  await vi.advanceTimersByTimeAsync(0);
+});
+
+test("an album the phone cannot make is told, and the next try starts with its name", async () => {
+  hoisted.createFolder.mockResolvedValue([new Error("disk full"), null]);
+  const starting = startAlbum();
+  expect(nameField().value).toBe("Trip");
+  submit();
+  expect(await starting).toBeNull();
+  expect(hoisted.toast.mock.calls).toEqual(NOT_MADE);
+});
+
+test("an album named while the albums are still being read is made once they are in", async () => {
+  const { arrive } = readingAlbums();
+  hoisted.createFolder.mockResolvedValue([null, { folder: trip }]);
+  const starting = startAlbum();
+  nameField().value = "Trip";
+  submit();
   await vi.waitFor(() => expect(document.querySelector("form")).toBeNull());
-  expect(gateway.createFolder).not.toHaveBeenCalled();
+  expect(hoisted.createFolder).not.toHaveBeenCalled();
 
   arrive();
   expect(await starting).toBe("trip");
-  expect(gateway.createFolder).toHaveBeenCalledTimes(1);
+  expect(hoisted.createFolder).toHaveBeenCalledTimes(1);
+  expect(hoisted.toast).not.toHaveBeenCalled();
+  void startAlbum();
+  expect(nameField().value).toBe("");
 });

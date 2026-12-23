@@ -10,8 +10,12 @@ import { onStateChange } from "../machines/actor-utils";
 
 import { copy, t } from "../copy/copy";
 import { modalDialog } from "./modal-dialog";
+import { toast } from "./toast";
 
 const albumModal = modalDialog();
+
+/** The name of an album that could not be made, so the next try starts with it. */
+let nameNotMade = "";
 
 interface AskAlbumNameOptions {
   confirmLabel: string;
@@ -55,6 +59,7 @@ function askAlbumName(options: AskAlbumNameOptions): Promise<string | undefined>
               placeholder=${copy("start_album.album_name_e_g_summer")}
               aria-label=${copy("start_album.album_name")}
               maxlength="60"
+              value=${nameNotMade}
               required
               autofocus
             />
@@ -128,11 +133,14 @@ async function createAlbum(name: string): Promise<string | null> {
   });
 }
 
-/** Asks for a name and creates the album. Resolves its id, or null. */
+/** Asks for a name and creates the album. Resolves its id, or null: then a toast has said it was not made, unless the person closed the sheet. */
 export async function startAlbum(
   confirmLabel = copy("start_album.create_album"),
 ): Promise<string | null> {
   const name = await askAlbumName({ confirmLabel });
   if (!name) return null;
-  return createAlbum(name);
+  const id = await createAlbum(name);
+  nameNotMade = id ? "" : name;
+  if (!id) toast(copy("album_from_album.could_not_make"));
+  return id;
 }
