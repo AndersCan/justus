@@ -381,31 +381,12 @@ jobs:
       - name: Install Google Chrome
         run: pnpm exec playwright install --with-deps chrome
       - name: Shrink videos in Chrome, check them with ffprobe
-        if: ${{ false }}
         run: pnpm test:video
       # Firefox decodes with the ffmpeg installed above, WebKit with the GStreamer that comes with it here.
       - name: Install Firefox and WebKit
         run: pnpm exec playwright install --with-deps firefox webkit
       - name: Play a video in Firefox and WebKit
-        env:
-          GST_DEBUG: "webkitwebsrc:5,downloadbuffer:5,webkitmediaplayer:4"
-          GST_DEBUG_NO_COLOR: "1"
-          GST_DEBUG_FILE: /tmp/gst/%p.log
-        run: |
-          mkdir -p /tmp/gst
-          pnpm exec playwright test --config playwright.video.config.ts --project=webkit --grep jump --repeat-each=10
-      - name: Broken route
-        if: ${{ always() }}
-        run: |
-          sed -i 's/if (!entry) return refuse(response, { status: 404 });/if (!entry || request.method === "GET") return refuse(response, { status: 404 });/' apps/backend/src/video/video-media.ts
-          sed -i 's/      if (!isPlaying) return `starting at ${currentTime}/      void fetch(video.currentSrc).then((answer) => (window.routeAnswer = answer.status));\n      if (!isPlaying) return `route answered ${window.routeAnswer}, starting at ${currentTime}/' e2e/video-in-app/play-video.js
-          git diff --stat
-          pnpm test:video-other
-      - uses: actions/upload-artifact@v4
-        if: ${{ always() }}
-        with:
-          name: gst
-          path: /tmp/gst/
+        run: pnpm test:video-other
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         if: ${{ failure() }}
         with:
@@ -510,12 +491,8 @@ jobs:
       - name: With the codecs, a video plays and jumps; a picked video is refused
         run: |
           sudo apt-get install -y --no-install-recommends gstreamer1.0-libav
-          for i in 1 2 3 4 5 6; do xvfb-run -a -s "-screen 0 1280x1024x24" node apps/desktop/scripts/play-video.ts plays || true; done
-          sed -i 's/if (!entry) return refuse(response, { status: 404 });/if (!entry || request.method === "GET") return refuse(response, { status: 404 });/' apps/backend/src/video/video-media.ts
-          sed -i 's/      if (!isPlaying) return `starting at ${currentTime}/      void fetch(video.currentSrc).then((answer) => (window.routeAnswer = answer.status));\n      if (!isPlaying) return `route answered ${window.routeAnswer}, starting at ${currentTime}/' e2e/video-in-app/play-video.js
-          git diff --stat
-          node apps/desktop/scripts/build.ts
           xvfb-run -a -s "-screen 0 1280x1024x24" node apps/desktop/scripts/play-video.ts plays
+          xvfb-run -a -s "-screen 0 1280x1024x24" node apps/desktop/scripts/play-video.ts refuses-to-add
       - uses: actions/upload-artifact@v4
         if: ${{ always() }}
         with:
