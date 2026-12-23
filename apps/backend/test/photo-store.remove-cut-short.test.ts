@@ -33,7 +33,7 @@ function writes(disk: Disk, name: string): boolean {
 /** The phone's saved state is written through `disk`. */
 function savingTo(deps: FakeStoreDeps, disk: Disk): FakeStoreDeps {
   const fs: FakeStoreDeps["fs"] = Object.create(deps.fs);
-  fs.renameSync = (from, to) => {
+  fs.renameSync = (from: string, to: string) => {
     if (!writes(disk, "state")) throw new Error("the app was killed");
     deps.fs.renameSync(from, to);
   };
