@@ -19,8 +19,14 @@ function sudo(command: string, options: SudoOptions = {}): void {
   execFileSync("sudo", command.split(" "), { stdio: [stdin, "inherit", "inherit"], ...text });
 }
 
+/** Only what was slowed is put back. */
+let isSlow = false;
+
 const linux: Limit = {
-  slow: () => sudo("tc qdisc replace dev lo root tbf rate 20mbit burst 128kb latency 100ms"),
+  slow() {
+    isSlow = true;
+    sudo("tc qdisc replace dev lo root tbf rate 20mbit burst 128kb latency 100ms");
+  },
   restore: () => sudo("tc qdisc del dev lo root"),
 };
 
@@ -29,7 +35,11 @@ const ANCHOR = "justus-slow-video";
 
 /** The firewall hands what goes through the loopback device to a pipe of limited width. */
 const mac: Limit = {
+  // Someone's own Mac may have a firewall that is on, with rules that are in no file.
   slow() {
+    if (!process.env.CI)
+      throw new Error("this replaces the firewall's rules, so on a Mac only in CI");
+    isSlow = true;
     sudo("dnctl pipe 1 config bw 20Mbit/s");
     const anchors = `dummynet-anchor "${ANCHOR}"\nanchor "${ANCHOR}"\n`;
     sudo("pfctl -q -f -", { input: `${readFileSync(RULES, "utf8")}\n${anchors}` });
@@ -54,5 +64,7 @@ export function slowNetwork(): void {
 }
 
 export function restoreNetwork(): void {
+  if (!isSlow) return;
+  isSlow = false;
   limit.restore();
 }

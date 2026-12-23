@@ -1,3 +1,5 @@
+import type { PageHold } from "../machines/page-hold";
+
 /** Back closes the open photo or video before it leaves the page: the viewer has its own history entry. */
 
 const VIEWER_ENTRY = "viewer";
@@ -10,10 +12,12 @@ interface ViewerBackHandlers {
   closeTopLayer: () => boolean;
   /** Runs `run` once the browser has finished the history step that is landing. */
   afterMove: (run: () => void) => void;
+  /** Keeps a page opened during a step of this module from being undone by it. */
+  pageHold: Pick<PageHold, "hold" | "release">;
 }
 
 export function viewerBack(handlers: ViewerBackHandlers) {
-  const { history, isViewerOpen, closeViewer, closeTopLayer, afterMove } = handlers;
+  const { history, isViewerOpen, closeViewer, closeTopLayer, afterMove, pageHold } = handlers;
   // A step this module asked for lands later, as a popstate that must not count as the person's Back.
   let isStepPending = false;
 
@@ -23,6 +27,7 @@ export function viewerBack(handlers: ViewerBackHandlers) {
 
   function stepThroughHistory(delta: 1 | -1) {
     isStepPending = true;
+    pageHold.hold();
     history.go(delta);
   }
 
@@ -54,12 +59,20 @@ export function viewerBack(handlers: ViewerBackHandlers) {
     }
   }
 
+  /** Asked for after a step landed, so that it runs once the page's own entry is put right. */
+  function releasePages() {
+    if (!isStepPending) {
+      pageHold.release();
+    }
+  }
+
   function historyMoved() {
     const isOwnStep = isStepPending;
     isStepPending = false;
     const isBackFromViewer = !isOwnStep && isViewerOpen() && !isOnViewerEntry();
     if (!isBackFromViewer) {
       matchHistory();
+      afterMove(releasePages);
       return;
     }
     if (closeTopLayer()) {
