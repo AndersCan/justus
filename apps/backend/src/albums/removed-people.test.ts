@@ -1,6 +1,12 @@
 import { describe, it, expect } from "vite-plus/test";
 import type { Drive } from "../ports/drive-store";
-import { DRIVE_PATH_REMOVED, addRemovedPerson, parseRemovedPeople } from "./removed-people";
+import {
+  DRIVE_PATH_REMOVED,
+  addRemovedPerson,
+  noteOutCounter,
+  parseRemovedPeople,
+  removedPeopleIn,
+} from "./removed-people";
 
 const A = "a".repeat(64);
 const B = "b".repeat(64);
@@ -43,6 +49,20 @@ describe("addRemovedPerson", () => {
     expect(d.writes()).toBe(1);
     await addRemovedPerson(d.drive, { key: B, log: () => {} });
     expect(parseRemovedPeople(d.text())).toEqual([A, B]);
+  });
+
+  it("keeps the counter of the signed note beside the person it is about", async () => {
+    const { drive, writes } = memoryDrive();
+    const log = () => {};
+    const outNote = { key: A, identity: B, counter: 2, log };
+    await noteOutCounter(drive, outNote);
+    expect(await removedPeopleIn(drive, { log })).toEqual([]);
+    await addRemovedPerson(drive, { key: A, identity: B, log });
+    await noteOutCounter(drive, outNote);
+    await noteOutCounter(drive, outNote);
+    await addRemovedPerson(drive, { key: A, log });
+    expect(await removedPeopleIn(drive, { log })).toEqual([{ key: A, identity: B, counter: 2 }]);
+    expect(writes()).toBe(2);
   });
 
   it("returns the reason when the write fails", async () => {
