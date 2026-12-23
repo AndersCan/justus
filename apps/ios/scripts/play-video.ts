@@ -139,16 +139,37 @@ async function play(options: PlayOptions): Promise<void> {
   const id = run(["plutil", "-extract", "CFBundleIdentifier", "raw", plist], {
     limit: minute,
   }).trim();
-  run(["xcrun", "simctl", "launch", udid, id], {
-    limit: 3 * minute,
-    env: {
-      SIMCTL_CHILD_DYLD_INSERT_LIBRARIES: library,
-      SIMCTL_CHILD_PLAY_CHECK_LOG: log,
-      SIMCTL_CHILD_PLAY_CHECK_PICTURES_TAKEN: picturesTaken,
-      SIMCTL_CHILD_PLAY_CHECK_SCRIPT: path.join(iosDir, "../../e2e/video-in-app/play-video.js"),
-    },
-  });
+  await launch({ udid, id });
   await watch(udid);
+}
+
+interface LaunchOptions {
+  udid: string;
+  id: string;
+}
+
+function isLoaded(): boolean {
+  return / loaded$/m.test(readFileSync(log, "utf8"));
+}
+
+/** On a busy Mac the first launch can hang with the app never on screen; a later one works. */
+async function launch(options: LaunchOptions): Promise<void> {
+  const { udid, id } = options;
+  const env = {
+    SIMCTL_CHILD_DYLD_INSERT_LIBRARIES: library,
+    SIMCTL_CHILD_PLAY_CHECK_LOG: log,
+    SIMCTL_CHILD_PLAY_CHECK_PICTURES_TAKEN: picturesTaken,
+    SIMCTL_CHILD_PLAY_CHECK_SCRIPT: path.join(iosDir, "../../e2e/video-in-app/play-video.js"),
+  };
+  for (let attempt = 1; attempt <= 4; attempt++) {
+    const command = ["xcrun", "simctl", "launch", "--terminate-running-process", udid, id];
+    tryRun(command, { limit: 2 * minute, env });
+    const end = Date.now() + minute;
+    while (!isLoaded() && Date.now() < end) await sleep(1000);
+    if (isLoaded()) return;
+    console.log(`launch ${attempt}: the app did not start`);
+  }
+  throw new Error("the app never started");
 }
 
 async function watch(udid: string): Promise<void> {
