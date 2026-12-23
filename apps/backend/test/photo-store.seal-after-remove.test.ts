@@ -1,6 +1,7 @@
 /**
  * Sealing the album key to someone just let in waits for their phone's details.
  * If they are removed meanwhile, the key the album changed to is not sealed to them.
+ * If someone else is, the person who stays ends up with the new key, whichever write was slower.
  */
 import { join } from "node:path";
 import { expect, it } from "vite-plus/test";
@@ -97,8 +98,8 @@ interface HeldReadsOptions {
   identity: string;
 }
 
-/** Anna's phone started again with one key still to be sealed, and that sealing caught halfway. */
-async function sealingTo(stopped: Phone, options: HeldReadsOptions) {
+/** The phone closed, with `identity`'s key forgotten, so the next start seals it again. */
+async function forgetEntry(stopped: Phone, options: HeldReadsOptions): Promise<void> {
   const { folderId, identity } = options;
   await stopped.store.close();
   const file = join(stopped.deps.storageDir, "justus.json");
@@ -106,6 +107,12 @@ async function sealingTo(stopped: Phone, options: HeldReadsOptions) {
   const album = saved.folders.find((folder) => folder.id === folderId);
   delete album?.keyEntries?.[identity];
   stopped.deps.fs.writeFileSync(file, JSON.stringify(saved));
+}
+
+/** Anna's phone started again with one key still to be sealed, and that sealing caught halfway. */
+async function sealingTo(stopped: Phone, options: HeldReadsOptions) {
+  const { identity } = options;
+  await forgetEntry(stopped, options);
   const deps = restarted(stopped.deps);
   const { promise: gate, resolve: letGo } = Promise.withResolvers<void>();
   const held: string[] = [];
@@ -129,6 +136,55 @@ async function sealingTo(stopped: Phone, options: HeldReadsOptions) {
   return { anna: { deps, store }, held, letGo };
 }
 
+interface SlowWriteOptions extends HeldReadsOptions {
+  /** Their entry's removal waits for the slow write, so the change of key ends last. */
+  removed: string;
+}
+
+/** Waits for `done`, but not for ever: once writes take turns the later one cannot come first. */
+async function untilOrLate(done: () => boolean): Promise<void> {
+  const end = performance.now() + 2_000;
+  while (!done() && performance.now() < end) {
+    await new Promise((resolve) => setTimeout(resolve, 10));
+  }
+}
+
+/** Anna's phone started again, its first write of `identity`'s entry slower than the next one. */
+async function slowlySealingTo(stopped: Phone, options: SlowWriteOptions) {
+  const { identity, removed } = options;
+  await forgetEntry(stopped, options);
+  const deps = restarted(stopped.deps);
+  const puts = { started: 0, finished: 0 };
+  const wrapped = new Set<unknown>();
+  const openOwn = deps.drives.openOwn.bind(deps.drives);
+  deps.drives.openOwn = async (...args: Parameters<typeof openOwn>) => {
+    const drive = await openOwn(...args);
+    if (!args[0]?.startsWith("keyring/") || wrapped.has(drive)) return drive;
+    wrapped.add(drive);
+    const put = drive.put.bind(drive);
+    const del = drive.del.bind(drive);
+    drive.put = async (...putArgs: Parameters<typeof put>) => {
+      if (!putArgs[0].includes(identity)) return put(...putArgs);
+      puts.started += 1;
+      if (puts.started === 1) await untilOrLate(() => puts.finished >= 1);
+      const written = await put(...putArgs);
+      puts.finished += 1;
+      return written;
+    };
+    drive.del = async (...delArgs: Parameters<typeof del>) => {
+      if (delArgs[0].includes(removed)) {
+        await untilOrLate(() => puts.finished >= 2);
+        await settled();
+      }
+      return del(...delArgs);
+    };
+    return drive;
+  };
+  const store = createPhotoStore(deps);
+  await store.ready();
+  return { anna: { deps, store }, puts };
+}
+
 it("a person removed while the key is being sealed to them does not get the key the album changed to", async () => {
   const s = await threeInAlbum();
   const { folderId } = s;
@@ -149,5 +205,31 @@ it("a person removed while the key is being sealed to them does not get the key 
   // Not the new key above all, and no entry at all: Cleo is not in the album.
   expect(savedAlbum(anna, { folderId }).keyEntries?.[cleo]).not.toBe(album.albumKeys?.[0]?.id);
   expect(savedAlbum(anna, { folderId }).keyEntries?.[cleo]).toBeUndefined();
+  await Promise.all([anna.store.close(), s.nils.store.close(), s.cleo.store.close()]);
+}, 60_000);
+
+it("a person who stays gets new photos when the album changes its key while the old one is being sealed to them", async () => {
+  const s = await threeInAlbum();
+  const { folderId } = s;
+  const nils = identityOf(s.nils);
+  await until(() => savedAlbum(s.anna, { folderId }).keyEntries?.[nils] !== undefined);
+  const { anna, puts } = await slowlySealingTo(s.anna, {
+    folderId,
+    identity: nils,
+    removed: identityOf(s.cleo),
+  });
+  await until(() => puts.started > 0);
+  await anna.store.setActive(folderId);
+  const { members } = await anna.store.status();
+  const cleosKey = members.find((member: { name: string }) => member.name === "Cleo")?.key ?? "";
+
+  expect((await anna.store.removeMember(folderId, cleosKey))[0]).toBeNull();
+  // Both keys were written: the slow one, and the one the album changed to.
+  await until(() => puts.finished >= 2);
+  await anna.store.addBytes("after.jpg", new Uint8Array([4, 5, 6]));
+  await until(async () => {
+    const photos = await s.nils.store.list();
+    return photos.some((photo: { name: string }) => photo.name === "after.jpg");
+  });
   await Promise.all([anna.store.close(), s.nils.store.close(), s.cleo.store.close()]);
 }, 60_000);
