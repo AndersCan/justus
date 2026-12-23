@@ -104,6 +104,7 @@ import { peopleServed } from "./albums/serve-rule";
 import { createServing, type ServingAlbum } from "./albums/serving";
 import {
   holdersOf,
+  joiningAlbumOf,
   parseHolders,
   parsePeople,
   peopleListed,
@@ -1946,11 +1947,15 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
   }
 
   // --- Who gets which drive (see albums/serving.ts). ----------------------
-  /** This phone's own drives for its asks, learned when their topic is served. */
-  const askDriveKeys = new Set<string>();
+  /** Code of an ask to this phone's own drive for it, learned when its topic is served or its join starts. */
+  const askDriveKeys = new Map<string, string>();
   const serving = createServing({
     ownDriveKey: () => ownDrive.key,
-    askDriveKeys: () => askDriveKeys,
+    askDriveKeys: () =>
+      state.asks.flatMap(({ code, status }) => {
+        const key = askDriveKeys.get(code);
+        return status === "waiting" && key !== undefined ? [key] : [];
+      }),
     albums: servingAlbums,
     discoveryKeyOf: (key) => deps.drives.discoveryKeyOf(key),
     driveOfCore: (core) => deps.drives.driveOfCore(core),
@@ -1964,12 +1969,17 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     if (!closed) serving.mayHaveChanged(identity);
   }
 
+  function cutOffRemoved() {
+    if (!closed) serving.cutOffRemoved();
+  }
+
   function servingOptionsOf(rt: FolderRuntime | undefined): ServingAlbumOptions {
     return {
       lists: rt?.servingLists,
       openDrives: [...(rt?.memberDrives.keys() ?? [])],
       adminDrive: rt && adminKeyOf(rt),
       selfDrive: rt && selfKeyOf(rt),
+      ownKeyring: rt && ownKeyringKeys.get(rt.record.id),
       identityOf: (key) => presence.identities.get(key),
     };
   }
@@ -1983,6 +1993,8 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
 
   /** Album id to this phone's own drive with the note that it left. */
   const goneSelfDrives = new Map<string, string>();
+  /** Album id to this phone's own keyring drive for it. */
+  const ownKeyringKeys = new Map<string, string>();
 
   function servingAlbums(): ServingAlbum[] {
     const held = state.folders.map((saved) => {
@@ -2000,7 +2012,14 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
         },
       ),
     );
-    return [...held, ...gone];
+    const saved = [...held, ...gone];
+    const joining = state.asks.flatMap((ask) => {
+      if (ask.status !== "accepted" || ask.shareKey === undefined) return [];
+      const { code, owner, shareKey, keyring, adminDrive } = ask;
+      const answer = { code, owner, shareKey, keyring, adminDrive };
+      return [joiningAlbumOf({ ...answer, askDrive: askDriveKeys.get(code) }, { saved })];
+    });
+    return [...saved, ...joining];
   }
 
   function servingAlbum(rt: FolderRuntime): ServingAlbum | undefined {
@@ -2044,6 +2063,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     const listed = peopleListed(rt.servingLists);
     rt.servingLists = lists;
     keepHolders(rt);
+    cutOffRemoved();
     servingMayHaveChanged();
     // Somebody connected can be in the album now, and gets this phone's note.
     if (peopleListed(lists) !== listed) giveNotesToConnected();
@@ -3404,6 +3424,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
         removals: { ...rt.record.removals, [identity]: removal },
       }),
     });
+    cutOffRemoved();
   }
 
   /** Admin: they are in the album, after a Remove that wrote nothing or because they were let in again. */
@@ -5940,6 +5961,21 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     const [dropErr, dropped] = await dropFormer(rt.folderDrive, identity, log);
     if (dropErr) log("error", { where: "forgetFormer", err: dropErr.message });
     if (dropped) await refreshFormer(rt);
+    await keepAccepted(rt, { key, identity });
+  }
+
+  interface AcceptedPerson {
+    key: string;
+    identity: string;
+  }
+
+  /** Saves whose drive `key` is by the proven identity of their ask, so they get the album before this phone read their drive. */
+  async function keepAccepted(rt: FolderRuntime, options: AcceptedPerson): Promise<void> {
+    // The lists read before the accept do not name the drive yet, and would drop its holder again.
+    await refreshServing(rt);
+    const { key, identity } = options;
+    patchRecord(rt, { holders: { ...rt.record.holders, [key]: identity } });
+    servingMayHaveChanged(identity);
   }
 
   function refreshHeldOfEveryone(rt: FolderRuntime) {
@@ -7303,7 +7339,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
   /** Joins the ask drive's topic without opening the drive: it stays empty until the album key comes. */
   async function serveAskTopic(code: string): Promise<void> {
     const askKey = await deps.drives.keyOf(`ask/${code}`);
-    askDriveKeys.add(askKey);
+    askDriveKeys.set(code, askKey);
     whenClean(() => network.join(deps.drives.discoveryKeyOf(askKey), { server: true }));
   }
 
@@ -7869,11 +7905,17 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     await completeAccepted(ask);
   }
 
+  async function openAdminKeyring(albumId: string): Promise<Drive> {
+    const namespace = keyringNamespace(albumId);
+    ownKeyringKeys.set(albumId, await deps.drives.keyOf(namespace));
+    return deps.drives.openOwn(namespace);
+  }
+
   /** This phone's keyring drive for an encrypted album it is Admin of. Opened once, then served to its members. */
   function adminKeyring(albumId: string): Promise<Drive> {
     let opening = adminKeyrings.get(albumId);
     if (!opening) {
-      opening = deps.drives.openOwn(keyringNamespace(albumId)).then((drive) => {
+      opening = openAdminKeyring(albumId).then((drive) => {
         joinTopic(topicOf(drive), { server: true });
         rediscover(topicOf(drive), drive);
         return drive;
@@ -8172,6 +8214,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     }
     completing.add(ask.code);
     try {
+      askDriveKeys.set(ask.code, await deps.drives.keyOf(`ask/${ask.code}`));
       const albumKeys = ask.keyring
         ? await ownAlbumKeys(ask.keyring, { code: short(ask.code) })
         : undefined;
@@ -8395,6 +8438,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
 
   function keepNotes(rt: FolderRuntime, options: KeepNotesOptions): void {
     patchRecord(rt, { notes: options.notes });
+    cutOffRemoved();
     servingMayHaveChanged(options.identity);
   }
 

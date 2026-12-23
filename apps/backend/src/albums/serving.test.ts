@@ -78,9 +78,10 @@ describe("which drive a core belongs to", () => {
     expect(isServed(undefined, { drive: OWN })).toBe(true);
   });
 
-  it("gives an ask's drive to everybody before it opens, and under the album's rule once it is part of one", () => {
+  it("gives a waiting ask's drive to anybody who proved who they are, and under the album's rule once it is part of one", () => {
     const { known, isServed } = setUp([]);
     expect(isServed(OTHER, { drive: ASK })).toBe(true);
+    expect(isServed(undefined, { drive: ASK })).toBe(false);
     known.albums = [album(holder, { drives: [ASK] })];
     expect(isServed(OTHER, { drive: ASK })).toBe(false);
     expect(isServed(BEN, { drive: ASK })).toBe(true);
@@ -94,10 +95,21 @@ describe("which drive a core belongs to", () => {
     expect(isServed(undefined, { drive: BEN })).toBe(false);
   });
 
-  it("gives a placed drive of no album to everybody", () => {
-    const { known, isServed } = setUp([album()]);
+  it("gives an open drive of no album to nobody but the person whose identity drive it is", () => {
+    const { known, isServed } = setUp([album(holder)]);
     known.placed.set(`disc:${OTHER}`, OTHER);
-    expect(isServed(undefined, { drive: OTHER })).toBe(true);
+    expect(isServed(undefined, { drive: OTHER })).toBe(false);
+    expect(isServed(BEN, { drive: OTHER })).toBe(false);
+    expect(isServed(ADMIN, { drive: OTHER })).toBe(false);
+    expect(isServed(OTHER, { drive: OTHER })).toBe(true);
+  });
+
+  it("gives the drives of an album this phone no longer has to nobody", () => {
+    const { known, isServed } = setUp([album(holder)]);
+    expect(isServed(BEN, { drive: BENS_DRIVE })).toBe(true);
+    known.placed.set(`disc:${BENS_DRIVE}`, BENS_DRIVE);
+    known.albums = [];
+    expect(isServed(BEN, { drive: BENS_DRIVE })).toBe(false);
   });
 
   it("refuses a core it cannot place, and logs it once", () => {
@@ -172,6 +184,28 @@ describe("when an answer may have changed", () => {
       vi.advanceTimersByTime(100);
     }
     expect(closed).toEqual([BEN]);
+  });
+
+  it("closes a removed person's connections at once, and once", () => {
+    const { known, serving, closed, isServed } = setUp([album(holder)]);
+    isServed(BEN, { drive: SHARE });
+    known.albums = [album({ ...holder, removed: new Map([[BEN, 1]]) })];
+    serving.mayHaveChanged();
+    serving.cutOffRemoved();
+    expect(closed).toEqual([BEN]);
+    vi.advanceTimersByTime(SERVING_SETTLE_MAX_MS);
+    expect(closed).toEqual([BEN]);
+  });
+
+  it("cuts off nobody who was not removed, or who was given nothing of that album", () => {
+    const other = album(holder, { id: "other", drives: [OTHER] });
+    const { known, serving, closed, isServed } = setUp([album(holder), other]);
+    isServed(BEN, { drive: OTHER });
+    known.albums = [album({ ...holder, removed: new Map([[BEN, 1]]) }), other];
+    serving.cutOffRemoved();
+    known.albums = [album(holder), album({}, { id: "other", drives: [OTHER] })];
+    serving.cutOffRemoved();
+    expect(closed).toEqual([]);
   });
 
   it("closes nothing when the peer asked again and got the new answer", () => {

@@ -18,9 +18,9 @@ export type ServingAlbum = {
 };
 
 export type ServingPorts = {
-  /** This phone's identity drive, which everybody gets. */
+  /** This phone's identity drive, which everybody gets, also without a proof: it holds nothing of an album. */
   ownDriveKey(): string;
-  /** This phone's drives for its waiting asks. They can be asked for before they are open. */
+  /** This phone's drives for its waiting asks. They can be asked for before they are open, by whoever is Admin then. */
   askDriveKeys(): Iterable<string>;
   albums(): ServingAlbum[];
   discoveryKeyOf(driveKey: string): string;
@@ -34,6 +34,8 @@ export type Serving = {
   mayServe: MayServe;
   /** Something an answer rests on may have changed, for one identity or for everybody. Never throws. */
   mayHaveChanged(identity?: string): void;
+  /** Closes the connections with removed people at once: until then they get what they asked for before. */
+  cutOffRemoved(): void;
   /** The last connection with this identity closed. */
   forget(identity: string): void;
   close(): void;
@@ -82,6 +84,15 @@ export function createServing(ports: ServingPorts): Serving {
     return ports.driveOfCore(discoveryKey);
   }
 
+  function holdingOf(drive: string, options: { albums: ServingAlbum[] }): ServingAlbum[] {
+    const ids = albumsOfDrive.get(drive);
+    return options.albums.filter(({ id }) => ids?.has(id));
+  }
+
+  function isAskDrive(drive: string): boolean {
+    return [...ports.askDriveKeys()].includes(drive);
+  }
+
   function logUnplaced(discoveryKey: string): void {
     if (loggedUnplaced.has(discoveryKey)) return;
     loggedUnplaced.add(discoveryKey);
@@ -99,9 +110,8 @@ export function createServing(ports: ServingPorts): Serving {
     }
     // Somebody's own identity drive holds their asks, so it goes to and from them also after a Remove.
     if (drive === ports.ownDriveKey() || drive === identity) return true;
-    const ids = albumsOfDrive.get(drive);
-    const holding = albums.filter(({ id }) => ids?.has(id));
-    if (holding.length === 0) return true;
+    const holding = holdingOf(drive, { albums });
+    if (holding.length === 0) return identity !== undefined && isAskDrive(drive);
     return holding.some(({ serving }) => decideServing(identity, serving).isServed);
   }
 
@@ -112,15 +122,32 @@ export function createServing(ports: ServingPorts): Serving {
     });
   }
 
+  /** Whether they were given a drive that a Remove now takes from them. */
+  function hasRemovedDrive(identity: string, options: { albums: ServingAlbum[] }): boolean {
+    const removing = options.albums.filter(({ serving }) => {
+      return decideServing(identity, serving).reason === "removed";
+    });
+    if (removing.length === 0) return false;
+    const answers = given.get(identity) ?? [];
+    return [...answers].some(([core, isServed]) => {
+      const drive = isServed ? driveOf(core) : undefined;
+      if (drive === undefined || decide({ identity, discoveryKey: core })) return false;
+      return holdingOf(drive, { albums: removing }).length > 0;
+    });
+  }
+
+  function reopen(identity: string): void {
+    given.delete(identity);
+    ports.log("serving.changed", { identity: identity.slice(0, 8) });
+    ports.servingChanged(identity);
+  }
+
   function settle(): void {
     timer = undefined;
     const identities = changed.has(EVERYBODY) ? [...given.keys()] : [...changed];
     changed.clear();
     for (const identity of identities) {
-      if (typeof identity !== "string" || !hasNewAnswer(identity)) continue;
-      given.delete(identity);
-      ports.log("serving.changed", { identity: identity.slice(0, 8) });
-      ports.servingChanged(identity);
+      if (typeof identity === "string" && hasNewAnswer(identity)) reopen(identity);
     }
   }
 
@@ -140,6 +167,12 @@ export function createServing(ports: ServingPorts): Serving {
       changed.add(identity ?? EVERYBODY);
       const left = Math.max(0, firstChangeAt + SERVING_SETTLE_MAX_MS - now);
       timer = setTimeout(settle, Math.min(SERVING_SETTLE_MS, left));
+    },
+    cutOffRemoved() {
+      const albums = ports.albums();
+      for (const identity of given.keys()) {
+        if (hasRemovedDrive(identity, { albums })) reopen(identity);
+      }
     },
     forget(identity) {
       given.delete(identity);
