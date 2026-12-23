@@ -105,7 +105,23 @@ async function readsFile(drive: Drive): Promise<void> {
   expect(await drive.readSmall("/file", 100)).toBe(FILE.toString());
 }
 
-/** A drive from before signed manifests: its key is the signer's public key and its header names the files' core. */
+interface ReadsHeaderOptions {
+  key: string;
+  store: any;
+}
+
+/** Opens a drive that `store` holds and gets its whole index, which starts with the header. */
+async function readsHeader(drives: HyperDriveStore, options: ReadsHeaderOptions): Promise<void> {
+  const drive = await openForeign(drives, { key: options.key });
+  await connectPlacedOnly(drives, options.store);
+  await eventually(
+    () => drive.fetchIndex({ timeoutMs: 1_000 }),
+    (outcome) => outcome === "fetched",
+    "the drive's index arrives",
+  );
+}
+
+/** A drive from before signed manifests, which this app never made: its key is the signer's public key and its header names the files' core. */
 async function oldDrive(store: any): Promise<any> {
   const keyPair = crypto.keyPair();
   const index = store.get({ key: keyPair.publicKey, keyPair });
@@ -166,14 +182,24 @@ describe("the drive of a core", () => {
     }, 30_000);
   }
 
-  test("is known for an old drive, whose header names the files' core", async () => {
-    const [store, ben] = [await plainStore(), await phone()];
-    const old = await oldDrive(store);
-    await old.put("/file", FILE);
-    const foreign = await openForeign(ben, { key: hexOf(old.key) });
-    await connectPlacedOnly(ben, store);
+  test("is known for a foreign drive after a restart, with nobody connected", async () => {
+    const [ada, dir] = [await phone(), makeTmpDir("justus-placed-")];
+    const own = await ada.openOwn("album");
+    await own.put("/file", FILE);
+    const files = await blobsTopic(await copyFrom(ada, { of: own }));
+    const before = createHyperDriveStore(dir);
+    await before.ready();
+    const foreign = await openForeign(before, { key: own.key });
+    await connectPlacedOnly(before, ada);
     await readsFile(foreign);
-    expect(ben.driveOfCore(await blobsTopic(old))).toBe(hexOf(old.key));
+    await before.close();
+
+    const ben = await phone(dir);
+    const placed = placedDrives(ben);
+    expect(ben.driveOfCore(files)).toBeUndefined();
+    await openForeign(ben, { key: own.key });
+    expect(ben.driveOfCore(files)).toBe(own.key);
+    expect(placed).toEqual([own.key, own.key]);
   }, 30_000);
 
   test("is known for an own old drive, with and without a header", async () => {
@@ -198,51 +224,53 @@ describe("the drive of a core", () => {
   }, 30_000);
 });
 
-describe("a header that names a core of somebody else's drive", () => {
-  test("gets nothing when the core is worked out for the other drive, whichever opened first", async () => {
-    const [ada, store, ben] = [await phone(), await plainStore(), await phone()];
+describe("a files' core that only a drive's header names", () => {
+  test("gets no drive", async () => {
+    const [store, ben] = [await plainStore(), await phone()];
+    const old = await oldDrive(store);
+    await old.put("/file", FILE);
+    const placed = placedDrives(ben);
+    await readsHeader(ben, { key: hexOf(old.key), store });
+    expect(ben.driveOfCore(hexOf(old.discoveryKey))).toBe(hexOf(old.key));
+    expect(ben.driveOfCore(await blobsTopic(old))).toBeUndefined();
+    expect(placed).toEqual([hexOf(old.key)]);
+  }, 30_000);
+
+  /** Ada's drive with a file, and somebody else's old drive on `store` whose header names Ada's files' core. */
+  async function liarAgainst(ada: HyperDriveStore) {
+    const store = await plainStore();
     const own = await ada.openOwn("album");
     await own.put("/file", FILE);
     const copy = await copyFrom(ada, { of: own });
-    const files = await blobsTopic(copy);
     const liar = await oldDrive(store);
     await nameBlobs(liar, (await copy.getBlobs()).core.key);
+    return { own, files: await blobsTopic(copy), lie: { key: hexOf(liar.key), store } };
+  }
 
-    const lying = await openForeign(ben, { key: hexOf(liar.key) });
-    await connectPlacedOnly(ben, store);
+  test("gets the drive it follows from, once that one opens", async () => {
+    const [ada, ben] = [await phone(), await phone()];
+    const { own, files, lie } = await liarAgainst(ada);
+    await readsHeader(ben, lie);
+    expect(ben.driveOfCore(files)).toBeUndefined();
+    const foreign = await openForeign(ben, { key: own.key });
+    await connectPlacedOnly(ben, ada);
     await eventually(
       () => Promise.resolve(ben.driveOfCore(files)),
-      (driveKey) => driveKey === lying.key,
-      "the only claim stands",
+      (driveKey) => driveKey === own.key,
+      "the files' core has its drive",
     );
+    // The liar's drive had the core open, so it was refused on that connection; the app opens a new one then.
+    await connectPlacedOnly(ben, ada);
+    await readsFile(foreign);
+  }, 30_000);
+
+  test("stays with the drive it follows from when the liar's drive opens later", async () => {
+    const [ada, ben] = [await phone(), await phone()];
+    const { own, files, lie } = await liarAgainst(ada);
     const foreign = await openForeign(ben, { key: own.key });
     await connectPlacedOnly(ben, ada);
     await readsFile(foreign);
+    await readsHeader(ben, lie);
     expect(ben.driveOfCore(files)).toBe(own.key);
-  }, 30_000);
-
-  test("leaves the core without a drive when both drives are old", async () => {
-    const [store, ben] = [await plainStore(), await phone()];
-    const [honest, liar] = [await oldDrive(store), await oldDrive(store)];
-    await honest.put("/file", FILE);
-    const files = await blobsTopic(honest);
-    await nameBlobs(liar, (await honest.getBlobs()).core.key);
-    const placed = placedDrives(ben);
-    await openForeign(ben, { key: hexOf(honest.key) });
-    await connectPlacedOnly(ben, store);
-    await eventually(
-      () => Promise.resolve(ben.driveOfCore(files)),
-      (driveKey) => driveKey === hexOf(honest.key),
-      "the honest drive has its files",
-    );
-    placed.length = 0;
-    await openForeign(ben, { key: hexOf(liar.key) });
-    await eventually(
-      () => Promise.resolve(placed.length),
-      (count) => count === 3,
-      "both drives are told about",
-    );
-    expect(ben.driveOfCore(files)).toBeUndefined();
-    expect(placed).toEqual([hexOf(liar.key), hexOf(honest.key), hexOf(liar.key)]);
   }, 30_000);
 });

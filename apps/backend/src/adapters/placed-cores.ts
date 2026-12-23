@@ -46,38 +46,26 @@ function hexOfCore(key: Uint8Array): string {
   return Buffer.from(Hypercore.discoveryKey(Buffer.from(key))).toString("hex");
 }
 
-/** The blobs key that follows from the drive's own signers. Old drives have none: their header names it. */
+/** The blobs key that follows from the drive's own signers. Only a drive with a manifest has one. */
 function workedOutBlobsKey(raw: RawDrive): Uint8Array | undefined {
   return raw.core.manifest ? (Hyperdrive.getContentKey(raw.core) ?? undefined) : undefined;
 }
 
 /**
  * Which drive each core belongs to. The header of a foreign drive is written by its holder, who can name
- * any core there, also one of somebody else's drive. So a core named that way is only a claim: it gives
- * way to a core that is worked out, and a core two drives claim belongs to neither.
+ * any core there, also one of somebody else's drive. So a core that only a header names gets no drive.
+ * Every drive this app ever made has a manifest its files' core follows from, and that manifest is stored
+ * with the drive's first block, before its header can be read.
  */
 export function createPlacedCores(): PlacedCores {
-  const proven = new Map<string, string>();
-  const claims = new Map<string, Set<string>>();
+  const placed = new Map<string, string>();
   const listeners = new Set<(driveKey: string) => void>();
 
-  function tell(driveKey: string): void {
-    for (const listener of listeners) listener(driveKey);
-  }
-
-  function prove(key: Uint8Array, options: DriveOptions): void {
+  function place(key: Uint8Array, options: DriveOptions): void {
     const core = hexOfCore(key);
-    if (proven.has(core)) return;
-    proven.set(core, options.driveKey);
-    tell(options.driveKey);
-  }
-
-  function claim(key: Uint8Array, options: DriveOptions): void {
-    const core = hexOfCore(key);
-    const claimants = claims.get(core) ?? new Set();
-    if (proven.has(core) || claimants.has(options.driveKey)) return;
-    claims.set(core, claimants.add(options.driveKey));
-    for (const driveKey of claimants) tell(driveKey);
+    if (placed.has(core)) return;
+    placed.set(core, options.driveKey);
+    for (const listener of listeners) listener(options.driveKey);
   }
 
   /** `wanted` is what Hyperdrive asks the store for: the blobs core by manifest, by key, or by name for an own old drive without a header. */
@@ -85,21 +73,16 @@ export function createPlacedCores(): PlacedCores {
     const { driveKey, raw } = options;
     const key = wanted.manifest ? Hypercore.key(wanted.manifest) : wanted.key;
     if (!key) {
-      raw.once("content-key", (made: Uint8Array) => prove(made, { driveKey }));
+      raw.once("content-key", (made: Uint8Array) => place(made, { driveKey }));
       return;
     }
     const workedOut = workedOutBlobsKey(raw);
     const isWorkedOut = workedOut !== undefined && hexOfCore(workedOut) === hexOfCore(key);
-    if (raw.core.writable || isWorkedOut) prove(key, { driveKey });
-    else if (!workedOut) claim(key, { driveKey });
+    if (raw.core.writable || isWorkedOut) place(key, { driveKey });
   }
 
   return {
-    driveOfCore(discoveryKey) {
-      const claimants = claims.get(discoveryKey);
-      const [only] = claimants?.size === 1 ? claimants : [];
-      return proven.get(discoveryKey) ?? only;
-    },
+    driveOfCore: (discoveryKey) => placed.get(discoveryKey),
     onDrivePlaced(listener) {
       listeners.add(listener);
       return () => listeners.delete(listener);
@@ -107,7 +90,7 @@ export function createPlacedCores(): PlacedCores {
     openDrive(store, options: OpenDriveOptions) {
       const { key: driveKey, isOwn, albumKey } = options;
       const key = Buffer.from(driveKey, "hex");
-      prove(key, { driveKey });
+      place(key, { driveKey });
       const raw = isOwn
         ? new Hyperdrive(store, { encryptionKey: albumKey })
         : new Hyperdrive(store, key, { encryptionKey: albumKey });

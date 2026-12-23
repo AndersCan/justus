@@ -74,7 +74,7 @@ export function createServing(ports: ServingPorts): Serving {
     }
   }
 
-  /** An album's own list of drives comes first: what a drive's header says about its files' core is only a claim. */
+  /** An album's own list of drives comes first: it also names drives that did not open in this run. */
   function driveOf(discoveryKey: string): string | undefined {
     for (const drive of [ports.ownDriveKey(), ...albumsOfDrive.keys(), ...ports.askDriveKeys()]) {
       if (discoveryKeyOf(drive) === discoveryKey) return drive;
