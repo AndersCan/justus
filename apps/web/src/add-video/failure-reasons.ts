@@ -6,6 +6,7 @@ export const ENCODER_REASONS: Readonly<Record<VideoEncoderErrorCode, VideoReason
   unreadable: "cannotRead",
   "not-downloaded": "notDownloaded",
   "no-access": "noAccess",
+  "too-long": "tooLong",
   "copy-protected": "copyProtected",
   "unsupported-source": "cannotDecode",
   "cannot-encode": "cannotEncode",

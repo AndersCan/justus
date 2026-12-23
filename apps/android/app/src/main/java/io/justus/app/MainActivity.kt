@@ -487,7 +487,7 @@ class MainActivity : AppCompatActivity() {
     /** The same copy as for a picked video, so the same files are taken. Null when it went well. */
     private fun copySharedVideo(uri: Uri, dest: File): VideoError? =
         try {
-            VideoFiles(sharedInDir).copyFrom(contentResolver.outsideVideo(uri), dest) { false }
+            VideoFiles(sharedInDir).copyFrom(contentResolver.outsideVideo(uri), dest, { false })
             null
         } catch (e: Exception) {
             Log.w("JUSTUS_ANDROID", "Failed to copy shared video", e)

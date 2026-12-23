@@ -232,7 +232,7 @@ describe("phone", () => {
       page: new EventTarget(),
     });
     expect(await host.pick({ limit: 10, shared: ["b1"] })).toEqual({ failure: "busy" });
-    expect(asked).toEqual([{ limit: 10, shared: ["b1"] }]);
+    expect(asked).toEqual([{ limit: 10, maxDurationMs: 600_000, shared: ["b1"] }]);
   });
 
   test("progress comes as events on the page, until nobody listens", () => {
