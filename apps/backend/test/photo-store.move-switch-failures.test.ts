@@ -1,4 +1,4 @@
-/** A move to a new key whose last step fails: the album stays whole for everyone, and the next start moves it. One that cannot delete its note is done: the state was saved before. */
+/** A move to a new key that cannot do its last steps: the album stays whole, and everyone in it follows and gets new photos. */
 import { describe, expect, it } from "vite-plus/test";
 import { join } from "node:path";
 import type { P2pEvent } from "../src/p2p-log.ts";
@@ -27,15 +27,11 @@ async function until(what: string, check: () => Promise<boolean>) {
 
 describe("a move that fails at the switch", () => {
   it.each([
-    { step: "keyring", what: "the old key cannot be replaced", isMoved: false },
-    {
-      step: "unfinished-file",
-      what: "the note of the unfinished move cannot be deleted",
-      isMoved: true,
-    },
+    { step: "keyring", what: "the new key cannot be handed out" },
+    { step: "unfinished-file", what: "the note of the unfinished move cannot be deleted" },
   ] as const)(
     "keeps every photo and still sends new ones when $what",
-    async ({ step, isMoved }) => {
+    async ({ step }) => {
       const hub = createFakeHub();
       let armed = false;
       let failures = 0;
@@ -85,7 +81,9 @@ describe("a move that fails at the switch", () => {
       await joinAsMember(ada.store, folderId, ben, shareKey);
       await joinAsMember(ada.store, folderId, cy, shareKey);
       await until("identities", async () =>
-        (await ada.store.status()).members.every((m: { identity?: string }) => m.identity !== undefined),
+        (await ada.store.status()).members.every(
+          (m: { identity?: string }) => m.identity !== undefined,
+        ),
       );
       let n = 0;
       const add = async (name: string) => {
@@ -99,15 +97,15 @@ describe("a move that fails at the switch", () => {
       await until("Cy lists a", async () => (await names(cy)).join() === "a.jpg");
 
       armed = true;
-      const ended = (name: string) => events.some(({ event }) => event === name);
       const before = await startMove(ada, { folderId, prepare: failsAtTheSwitch });
       await until("the end of the move", async () =>
-        ended(isMoved ? "albumKey.moved" : "albumKey.moveFailed"),
+        events.some(({ event }) => event === "albumKey.moved"),
       );
       armed = false;
       expect(failures).toBeGreaterThan(0);
       const keyOf = async (p: typeof ada.store) => (await p.folders()).folders[0]?.shareKey;
-      expect((await keyOf(ada.store)) !== before).toBe(isMoved);
+      const next = await keyOf(ada.store);
+      expect(next).not.toBe(before);
       await add("b.jpg");
       expect(await names(ada.store)).toEqual(["a.jpg", "b.jpg"]);
       await until(
@@ -122,16 +120,15 @@ describe("a move that fails at the switch", () => {
         async () => (await names(cy)).join() === "a.jpg,b.jpg",
       );
 
-      // The next start makes the move that failed, and makes a finished one no second time.
+      // The next start does not move the album a second time.
       await ada.store.close();
       ada.deps = restarted(ada.deps);
       ada.store = createPhotoStore(ada.deps);
       await ada.store.ready();
-      await until("the move", async () => (await keyOf(ada.store)) !== before);
-      const next = await keyOf(ada.store);
       await add("c.jpg");
       expect(await names(ada.store)).toEqual(["a.jpg", "b.jpg", "c.jpg"]);
       await until("Cy follows", async () => (await names(cy)).join() === "a.jpg,b.jpg,c.jpg");
+      expect(await keyOf(ada.store)).toBe(next);
       await until("Cy is on the new key", async () => (await keyOf(cy)) === next);
       const { members } = await ada.store.status();
       expect(members.map((member: { name: string }) => member.name).sort()).toEqual([
