@@ -127,6 +127,7 @@ import {
   openAlbum,
   declinesShown,
   pendingJoinRequests,
+  isRefusedReturn,
   linkTurnsAway,
   applyAskMemory,
   readJoinRequests,
@@ -523,6 +524,8 @@ type FolderRecord = {
   declines?: Record<string, Decline>;
   /** Creator only: people this album's Admins removed, by phone identity (see Removal). Cleared when they are let back in. */
   removals?: Record<string, Removal>;
+  /** Creator only: people removed while this phone did not know who they are, by drive key. Moved to `removals` once it learns. */
+  unknownRemovals?: Record<string, Removal>;
   /** Creator only, while deleting the album: see `ToDrop`. */
   toDrop?: ToDrop;
   /** Creator only: invite codes turned off. A joiner that asked through one
@@ -1324,6 +1327,10 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     if (declines && Object.keys(declines).length > 0) out.declines = declines;
     const removals = parseRemovals(f.removals);
     if (removals && Object.keys(removals).length > 0) out.removals = removals;
+    const unknownRemovals = parseRemovals(f.unknownRemovals);
+    if (unknownRemovals && Object.keys(unknownRemovals).length > 0) {
+      out.unknownRemovals = unknownRemovals;
+    }
     if (isTextJSON(f.toDrop)) out.toDrop = parseToDrop(f.toDrop);
     if (isTextJSON(f.heldAsks)) {
       const heldAsks: Record<string, string> = {};
@@ -1821,6 +1828,9 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
           log,
           verify: (p) => deps.drives.verifyIdentity(p),
         })) || learned;
+    }
+    for (const rt of runtimes.values()) {
+      if (rt.record.role === "creator") await claimUnknownRemovals(rt);
     }
     for (const identity of claimUnknownMoving()) {
       void deliverMoveOffers(identity).catch(answerErr("moveOffer"));
@@ -2986,6 +2996,53 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
 
   // --- Answering requests and removing people: ports for src/members/. ---
 
+  /** Says that what the album's phones may give `identity` could have changed. */
+  function servingMayHaveChanged(_identity: string): void {}
+
+  /** What decides whether a removed person's ask is refused. */
+  function returnFacts(rt: FolderRuntime) {
+    return {
+      removals: rt.record.removals,
+      unknownRemovals: rt.record.unknownRemovals,
+      invited: new Set(rt.record.invited),
+      linkTimes: rt.record.invite?.links,
+    };
+  }
+
+  /** Admin: a person removed before this phone knew who they are is blocked by identity as soon as it learns. */
+  async function claimUnknownRemovals(rt: FolderRuntime): Promise<void> {
+    for (const [key, removal] of Object.entries(rt.record.unknownRemovals ?? {})) {
+      const identity = presence.identities.get(key);
+      if (!identity) continue;
+      const [noteError] = await addRemovedPerson(rt.folderDrive, { key, identity, log });
+      // Still kept by key: the next time identities are read tries again.
+      if (noteError) continue;
+      const { [key]: _claimed, ...rest } = rt.record.unknownRemovals ?? {};
+      patchRecord(rt, {
+        removals: { ...rt.record.removals, [identity]: removal },
+        unknownRemovals: Object.keys(rest).length > 0 ? rest : undefined,
+      });
+      log("removed.identityLearned", { folder: short(rt.record.id), identity: short(identity) });
+      servingMayHaveChanged(identity);
+    }
+  }
+
+  /** This phone was removed and the Admin let it in again: the album stops being a read-only copy. False until the lists that arrived here name it. */
+  async function leaveRemovedState(rt: FolderRuntime): Promise<boolean> {
+    await withTimeout(rt.folderDrive.update(), 5_000);
+    await refreshViewers(rt);
+    const selfKey = selfKeyOf(rt);
+    const isBack =
+      rt.viewers[selfKey] !== undefined ||
+      isEnrolled(await readRegistryIn(rt.folderDrive), selfKey);
+    if (!isBack) return false;
+    patchRecord(rt, { notice: undefined, keptUntil: undefined });
+    log("removed.letBackIn", { folder: short(rt.record.id) });
+    await refreshMembersFor(rt);
+    armFolderWatchers(rt);
+    return true;
+  }
+
   /** What answering a request in `rt` needs from this store. */
   function respondPorts(rt: FolderRuntime): RespondPorts {
     return {
@@ -3028,6 +3085,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
         void deliverAnswers(identity).catch(answerErr("deliver"));
       },
       readRequests: () => readRequestsFromPeers(rt),
+      isRefusedReturn: (request) => isRefusedReturn(request, returnFacts(rt)),
       readRegistry: () => readRegistryIn(rt.folderDrive),
       requester: (key) => ({
         identity: requesterIdentity.get(key),
@@ -3153,9 +3211,18 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       leaving: (key) => formerSnapshot(rt, key),
       identityOf: (key) => identityOfMember(rt, key),
       clearAnswer: (identity) => dropWaysBackIn(rt, { identity }),
-      noteRemoval: (identity, removal: NoteRemovalOptions) =>
+      noteRemoval: (identity, removal: NoteRemovalOptions) => {
         patchRecord(rt, {
           removals: { ...rt.record.removals, [identity]: { name: removal.name, at: removal.at } },
+        });
+        servingMayHaveChanged(identity);
+      },
+      noteUnknownRemoval: (key, removal: NoteRemovalOptions) =>
+        patchRecord(rt, {
+          unknownRemovals: {
+            ...rt.record.unknownRemovals,
+            [key]: { name: removal.name, at: removal.at },
+          },
         }),
       noteFormer: (leaving, options: NoteFormerOptions) =>
         noteFormer(
@@ -5604,6 +5671,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     if (rt.record.removals?.[identity]) {
       const { [identity]: _let_back_in, ...rest } = rt.record.removals;
       patchRecord(rt, { removals: Object.keys(rest).length > 0 ? rest : undefined });
+      servingMayHaveChanged(identity);
     }
     const [dropErr, dropped] = await dropFormer(rt.folderDrive, identity, log);
     if (dropErr) log("error", { where: "forgetFormer", err: dropErr.message });
@@ -8468,6 +8536,8 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
         invited: new Set(record.invited ?? []),
         linkTimes: record.invite?.links,
         viewers: new Set(Object.keys(rt.viewers)),
+        removals: record.removals,
+        unknownRemovals: record.unknownRemovals,
       });
       for (const w of waiting) {
         const identity = w.requesterIdentity;
@@ -9300,6 +9370,9 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
           return ok(await computeStatus());
         }
       }
+      if (via && rt.record.notice?.kind === "removed" && !(await leaveRemovedState(rt))) {
+        return err(PhotoError.NOT_PENDING, "The album's lists do not name this phone yet");
+      }
       // Still not enrolled: maybe the Admin approved since, else ask again.
       // A membership from before #195 was enrolled with the identity drive,
       // so it lands here and re-requests with this album's own drive.
@@ -9919,6 +9992,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
           const key = `${f.identity}:${f.request.requestedAt}`;
           if (
             !lateAskPushed.has(key) &&
+            !isRefusedReturn(f, returnFacts(rt)) &&
             linkTurnsAway(f, {
               invited: new Set(rt.record.invited),
               linkTimes: rt.record.invite?.links,
@@ -9938,6 +10012,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
           viewers: new Set(Object.keys(rt.viewers)),
           checkCodeOf: (id) => checkCode(id, crypto),
           removals: rt.record.removals,
+          unknownRemovals: rt.record.unknownRemovals,
         });
         out.push(...pending);
         declined.push(

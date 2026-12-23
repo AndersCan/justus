@@ -45,6 +45,8 @@ export interface FakeWorld {
   leaving: Leaving | undefined;
   /** What `checkRoom` resolves to. */
   noRoom?: string;
+  /** Every ask is one of a removed person who did not ask again. */
+  refusesReturns?: boolean;
   /** What `moveAfterRemove` resolves to. */
   moveFailure: string | undefined;
   selfKeys: string[];
@@ -151,6 +153,7 @@ export async function fakePorts(): Promise<{
     readRequests: () => answer(world.found, "readRequests"),
     readRegistry: () => answer(world.registry, "readRegistry"),
     requester: (key) => world.requesters[key] ?? { identity: undefined, viaInvite: false },
+    isRefusedReturn: () => world.refusesReturns ?? false,
     markMoveOwed: (key) => log("markMoveOwed", key),
     clearMoveOwed: (key) => log("clearMoveOwed", key),
     clearAnswer: (identity) => log("clearAnswer", identity),
@@ -158,6 +161,8 @@ export async function fakePorts(): Promise<{
     identityOf: (key) => answer(world.identity, "identityOf", key),
     noteRemoval: (identity, options: NoteRemovalOptions) =>
       log("noteRemoval", identity, options.name),
+    noteUnknownRemoval: (key, options: NoteRemovalOptions) =>
+      log("noteUnknownRemoval", key, options.name),
     noteFormer: (leaving, options: NoteFormerOptions) =>
       answer(undefined, "noteFormer", leaving?.name, options.identity),
     finishRemove: (key) => answer(world.moveFailure, "finishRemove", key),

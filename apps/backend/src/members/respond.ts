@@ -31,6 +31,8 @@ export interface RespondPorts extends AnswerPorts {
   readRegistry(): Promise<RegistryFile>;
   /** What this phone learned this session about `requesterKey` (lowercase): the identity behind it (set once this phone saw the request), and whether it asked through an invite link. */
   requester(requesterKey: string): { identity: string | undefined; viaInvite: boolean };
+  /** The ask is from somebody removed, and not made through a link newer than the Remove. */
+  isRefusedReturn(request: FoundJoinRequest): boolean;
   log: P2pLog;
 }
 
@@ -73,27 +75,28 @@ function startOf(facts: StartFacts): AdmissionStart {
 interface LetBackInOptions {
   key: string;
   identity: string | undefined;
-  /** Their drive key is on the removed note. */
-  isRemoved: boolean;
   /** Writes them on the list. */
   seat: () => Promise<WriteResult>;
 }
 
-/** Takes the person off the removed note, then seats them: the other order would tell someone in the album they were removed. A seat that fails puts them back on the note. */
+/** Takes the person off the removed note, then seats them: the other order would tell someone in the album they were removed. A seat that fails or throws puts back every entry taken off. */
 async function letBackIn(ports: RespondPorts, options: LetBackInOptions): Promise<WriteResult> {
-  const { key, identity, isRemoved, seat } = options;
+  const { key, identity, seat } = options;
   const { folderDrive, log } = ports;
-  const [noteError] = await dropRemovedPerson(folderDrive, { key, identity, log });
+  const [noteError, dropped] = await dropRemovedPerson(folderDrive, { key, identity, log });
   if (noteError) return err(ErrorCode.HOST_ERROR, `Cannot accept: ${noteError.reason}`);
-  const seated = await seat();
-  if (seated[0] && isRemoved) {
-    await addRemovedPerson(folderDrive, {
-      key,
-      ...(identity === undefined ? {} : { identity }),
-      log,
-    });
+  let isSeated = false;
+  try {
+    const seated = await seat();
+    isSeated = !seated[0];
+    return seated;
+  } finally {
+    if (!isSeated) {
+      for (const person of dropped) {
+        await addRemovedPerson(folderDrive, { ...person, log });
+      }
+    }
   }
-  return seated;
 }
 
 /** The answer when the machine wrote nothing: the start says why. */
@@ -150,9 +153,13 @@ export async function respond(
   const waiting = filed || who.identity === undefined;
   const askedBy = options.hasInvite && who.viaInvite ? who.identity : undefined;
   const isRemoved = removedKeys.includes(key);
+  // Filed before the Remove, or through a link from before it: a Yes must not let them back in.
+  const isRefused = found.some(
+    (request) => request.request.requesterKey === key && ports.isRefusedReturn(request),
+  );
   // Someone removed gets back in only by asking again through the invite link.
   const asksAgain = options.approve && filed && askedBy !== undefined;
-  const start = startOf({ listed, removed: isRemoved && !asksAgain, waiting });
+  const start = startOf({ listed, removed: isRefused || (isRemoved && !asksAgain), waiting });
   const reply = replyTo({ askedBy, enrolled: false }, { approve: options.approve });
   // The row the Admin tapped must still be the ask held here: same identity, or no ask held and none shown.
   const heldIdentities = [
@@ -186,7 +193,7 @@ export async function respond(
             : acceptAsCollaborator(ports, answer);
         }
         const write = agreed
-          ? letBackIn(ports, { key, identity: who.identity, isRemoved, seat })
+          ? letBackIn(ports, { key, identity: who.identity, seat })
           : Promise.resolve(stale());
         pending.write = write;
         return write.then(toEither);

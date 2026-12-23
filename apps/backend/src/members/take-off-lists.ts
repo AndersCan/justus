@@ -47,6 +47,8 @@ export interface RemovePorts {
   identityOf(key: string): Promise<string | undefined>;
   /** Saves on the album's record that `identity` was removed. */
   noteRemoval(identity: string, options: NoteRemovalOptions): void;
+  /** The same for a person this phone does not know the identity of: kept by drive key until it is learned. */
+  noteUnknownRemoval(key: string, options: NoteRemovalOptions): void;
   /** Adds the leaver to the album's former list; undefined `leaving` does nothing. */
   noteFormer(leaving: Leaving | undefined, options: NoteFormerOptions): Promise<void>;
   /** For the rest of this session a request from `key` is not listed. */
@@ -133,8 +135,10 @@ export async function takeOffLists(
     });
     if (noteError) return err(ErrorCode.HOST_ERROR, `Cannot remove: ${noteError.reason}`);
     ports.clearAnswer(identity);
-    if (identity !== undefined && removedName !== undefined) {
-      ports.noteRemoval(identity, { name: removedName, at: Date.now() });
+    if (removedName !== undefined) {
+      const removal = { name: removedName, at: Date.now() };
+      if (identity === undefined) ports.noteUnknownRemoval(memberKey, removal);
+      else ports.noteRemoval(identity, removal);
     }
     await ports.noteFormer(leaving, { identity });
   } else {

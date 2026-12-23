@@ -52,10 +52,13 @@ export async function readRemovedPeople(
 }
 
 /** One removed person: their drive key, and who they are when this phone knew. */
-interface RemovedPerson {
+export interface RemovedPerson {
   key: string;
   identity?: string;
 }
+
+/** Why the note could not be changed, or the entries taken off it. */
+export type DropResult = [{ reason: string }, null] | [null, RemovedPerson[]];
 
 interface RemovedNote {
   keys: string[];
@@ -139,11 +142,11 @@ export async function addRemovedPerson(
   }
 }
 
-/** Admin: takes a person let back in off the note: `key`, and every key listed with `identity`. */
+/** Admin: takes a person let back in off the note: `key`, and every key listed with `identity`. Resolves to the entries taken off. */
 export async function dropRemovedPerson(
   drive: Drive,
   options: { key: string; identity: string | undefined; log: LifecycleLog },
-): Promise<NoteResult> {
+): Promise<DropResult> {
   try {
     const { keys, people } = await readNote(drive);
     const identity = options.identity?.toLowerCase();
@@ -151,14 +154,16 @@ export async function dropRemovedPerson(
     for (const person of people) {
       if (identity !== undefined && person.identity === identity) theirs.add(person.key);
     }
-    if (!keys.some((key) => theirs.has(key)) && !people.some(({ key }) => theirs.has(key))) {
-      return [null, undefined];
-    }
+    const listed = new Set([...keys, ...people.map((person) => person.key)]);
+    const dropped = [...theirs]
+      .filter((key) => listed.has(key))
+      .map((key) => people.find((person) => person.key === key) ?? { key });
+    if (dropped.length === 0) return [null, []];
     await writeNote(drive, {
       keys: keys.filter((key) => !theirs.has(key)),
       people: people.filter(({ key }) => !theirs.has(key)),
     });
-    return [null, undefined];
+    return [null, dropped];
   } catch (thrown: unknown) {
     options.log("error", { where: "dropRemovedPerson", err: reasonOf(thrown) });
     return [{ reason: reasonOf(thrown) }, null];

@@ -1,3 +1,4 @@
+import type { FoundJoinRequest } from "../../src/membership/join";
 import { describe, expect, it, vi } from "vite-plus/test";
 import type { Drive, OpenResult } from "../../src/ports/drive-store.ts";
 import {
@@ -725,32 +726,54 @@ describe("pendingJoinRequests after a decline", () => {
     expect("declinedEarlier" in ask(false, { i: "declined" })).toBe(false);
   });
 
-  it("marks a request from a removed phone with when and by whom, and nothing else", () => {
-    const ask = (identity: string, viaInvite: boolean) =>
-      pendingJoinRequests(
-        [
-          {
-            request: {
-              folderId: "f1",
-              folderName: "Trip",
-              requesterKey: key,
-              requesterName: "Bo",
-              requestedAt: 200,
-            },
-            identity,
-            viaInvite,
-          },
-        ],
-        {
-          registry: { version: 1, members: {} },
-          denied: new Set(),
-          answers: undefined,
-          removals: { i: { name: "Bo", at: 5, by: "Ada" } },
-        },
-      )[0]!;
-    expect(ask("i", true).removedEarlier).toEqual({ name: "Bo", at: 5, by: "Ada" });
-    expect(ask("i", false).removedEarlier).toEqual({ name: "Bo", at: 5, by: "Ada" });
-    expect("removedEarlier" in ask("j", true)).toBe(false);
+  describe("asks from somebody removed", () => {
+    const REMOVED_AT = 5_000_000;
+    const OLD_LINK = { from: 1_000_000, to: 90_000_000 };
+    const NEW_LINK = { from: 6_000_000, to: 95_000_000 };
+    const removal = { name: "Bo", at: REMOVED_AT, by: "Ada" };
+    type Options = Parameters<typeof pendingJoinRequests>[1];
+    function listed(ask: Partial<FoundJoinRequest>, options: Partial<Options> = {}) {
+      const request = {
+        folderId: "f1",
+        folderName: "Trip",
+        requesterKey: key,
+        requesterName: "Bo",
+        requestedAt: 7_000_000,
+      };
+      return pendingJoinRequests([{ request, identity: "i", viaInvite: true, ...ask }], {
+        registry: { version: 1, members: {} },
+        denied: new Set(),
+        answers: undefined,
+        linkTimes: [OLD_LINK, NEW_LINK],
+        removals: { i: removal },
+        ...options,
+      });
+    }
+
+    it("does not list one made through a link from before the Remove", () => {
+      expect(listed({ linkEnd: OLD_LINK.to })).toEqual([]);
+    });
+
+    it("lists a stranger's ask through that same link", () => {
+      expect(listed({ linkEnd: OLD_LINK.to, identity: "j" })).toHaveLength(1);
+    });
+
+    it("does not list one that names no link, or was held, or came without a link", () => {
+      expect(listed({})).toEqual([]);
+      expect(listed({ linkEnd: NEW_LINK.to, held: true })).toEqual([]);
+      expect(listed({ viaInvite: false })).toEqual([]);
+    });
+
+    it("lists one through a newer link, marked, though the Remove denied the key", () => {
+      const found = listed({ linkEnd: NEW_LINK.to }, { denied: new Set([key]) });
+      expect(found.map((ask) => ask.removedEarlier)).toEqual([removal]);
+    });
+
+    it("judges a person of unknown identity by their drive key", () => {
+      const unknown = { removals: undefined, unknownRemovals: { [key]: removal } };
+      expect(listed({ linkEnd: OLD_LINK.to }, unknown)).toEqual([]);
+      expect(listed({ linkEnd: NEW_LINK.to }, unknown)[0]?.removedEarlier).toEqual(removal);
+    });
   });
 
   it("lists a newer ask, hides the answered one, an unknown time and an accepted one", () => {
