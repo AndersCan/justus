@@ -23,3 +23,18 @@ export const DEFAULT_MIME = "image/jpeg";
 export function guessMime(ext: string): string {
   return EXT_MIME[ext.toLowerCase()] ?? DEFAULT_MIME;
 }
+
+const PICTURE_MIMES: ReadonlySet<string> = new Set([
+  "image/jpeg",
+  "image/png",
+  "image/gif",
+  "image/webp",
+  "image/heic",
+  "image/heif",
+  "image/avif",
+]);
+
+/** The type a photo is served as: its own type when it is a picture type, else application/octet-stream, so a member's type cannot make a browser render a page. */
+export function servedPictureMime(mime: string): string {
+  return PICTURE_MIMES.has(mime) ? mime : "application/octet-stream";
+}

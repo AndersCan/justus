@@ -25,8 +25,7 @@ object SharedCopies {
 
     data class Copies(val display: File, val thumb: File, val takenAt: String?)
 
-    /** Null when the photo can't be decoded here; the caller then shares the
-     * original as it is. */
+    /** Null when the photo can't be decoded here; the caller leaves it out. */
     fun make(original: File, dir: File): Copies? {
         return try {
             val stem = "copy-${original.nameWithoutExtension}"
@@ -35,6 +34,9 @@ object SharedCopies {
             Copies(display, thumb, takenAt(original))
         } catch (e: Exception) {
             Log.e(TAG, "Could not make shared copies of ${original.name}", e)
+            null
+        } catch (e: OutOfMemoryError) {
+            Log.e(TAG, "Out of memory making shared copies of ${original.name}", e)
             null
         }
     }

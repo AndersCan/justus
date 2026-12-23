@@ -1,4 +1,10 @@
-import type { JoinRequest, LinkOffWhy, OfferOthers, OfferPerson } from "@justus/core";
+import {
+  cleanPeerText,
+  type JoinRequest,
+  type LinkOffWhy,
+  type OfferOthers,
+  type OfferPerson,
+} from "@justus/core";
 import type { IdentityProof } from "../ports/drive-store";
 import { parseColor } from "./colors";
 
@@ -40,6 +46,14 @@ export type AlbumKey = { id: string; key: string };
 /** At most this many album keys are kept on an album record. */
 export const MAX_ALBUM_KEYS = 10;
 
+/** One album key entry read as a key, or undefined when it cannot be read. */
+function readAlbumKey(entry: unknown): AlbumKey | undefined {
+  if (!isTextJSON(entry)) return undefined;
+  if (typeof entry.id !== "string" || !/^[0-9a-f]{16}$/i.test(entry.id)) return undefined;
+  if (typeof entry.key !== "string" || !/^[0-9a-f]{64}$/i.test(entry.key)) return undefined;
+  return { id: entry.id.toLowerCase(), key: entry.key.toLowerCase() };
+}
+
 /** The album keys of a record, newest first. Non-arrays list none; entries with a bad id or key are dropped,
  * repeats (by id) keep the first, and at most {@link MAX_ALBUM_KEYS} are kept. */
 export function parseAlbumKeys(raw: unknown): AlbumKey[] {
@@ -47,16 +61,20 @@ export function parseAlbumKeys(raw: unknown): AlbumKey[] {
   const out: AlbumKey[] = [];
   const seen = new Set<string>();
   for (const entry of raw) {
-    if (!isTextJSON(entry)) continue;
-    if (typeof entry.id !== "string" || !/^[0-9a-f]{16}$/i.test(entry.id)) continue;
-    if (typeof entry.key !== "string" || !/^[0-9a-f]{64}$/i.test(entry.key)) continue;
-    const id = entry.id.toLowerCase();
-    if (seen.has(id)) continue;
-    seen.add(id);
-    out.push({ id, key: entry.key.toLowerCase() });
+    const key = readAlbumKey(entry);
+    if (!key || seen.has(key.id)) continue;
+    seen.add(key.id);
+    out.push(key);
     if (out.length === MAX_ALBUM_KEYS) break;
   }
   return out;
+}
+
+/** True when a record's album keys were given but some entry, or all of them, cannot be read. Nothing given is not damaged. */
+export function albumKeysDamaged(raw: unknown): boolean {
+  if (raw === undefined || raw === null) return false;
+  if (!Array.isArray(raw)) return true;
+  return raw.some((entry) => readAlbumKey(entry) === undefined);
 }
 
 /** An old drive of the album that stays a read source after a move. `keyId` is the album key id its drive
@@ -116,8 +134,7 @@ export function isTextJSON(value: unknown): value is { [k: string]: unknown } {
 /** A name read off a peer's drive: trimmed and clipped, else `fallback`. */
 export function peerName(value: unknown, fallback: string): string {
   if (typeof value !== "string") return fallback;
-  const clean = value.trim().slice(0, MAX_PEER_NAME);
-  return clean || fallback;
+  return cleanPeerText(value, MAX_PEER_NAME) || fallback;
 }
 
 export function isEnrolled(registry: RegistryFile, key: string): boolean {

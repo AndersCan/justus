@@ -14,17 +14,33 @@ vi.mock("../gateway", () => ({
 }));
 
 const request = (folderId: string, requesterKey: string, viaInvite = false) =>
-  ({ folderId, requesterKey, requesterName: requesterKey, viaInvite }) as unknown as JoinRequest;
+  ({
+    folderId,
+    requesterKey,
+    requesterName: requesterKey,
+    requesterIdentity: identityOf(requesterKey),
+    viaInvite,
+  }) as unknown as JoinRequest;
+/** The identity a row for this person shows; each person has their own. */
+const identityOf = (requesterKey: string) => `id-${requesterKey}`;
 
 const refresh = () => ({ type: "REFRESH" }) as never;
 const retry = () => ({ type: "RETRY" }) as never;
 interface AcceptAllAsViewers {
   folderId: string;
   requesterKeys: string[];
+  askedBy?: Record<string, string | undefined>;
 }
 
 function acceptAll(options: AcceptAllAsViewers) {
-  return { type: "ACCEPT_ALL" as const, payload: { ...options, role: "reader" as const } };
+  return {
+    type: "ACCEPT_ALL" as const,
+    payload: {
+      askedBy: Object.fromEntries(options.requesterKeys.map((k) => [k, identityOf(k)])),
+      ...options,
+      role: "reader" as const,
+    },
+  };
 }
 const confirm = () => ({ type: "CONFIRM_ACCEPT_ALL" }) as never;
 const cancel = () => ({ type: "CANCEL_ACCEPT_ALL" }) as never;
@@ -33,7 +49,12 @@ const respond = (
   requesterKey: string,
   approve: boolean,
   role: "reader" | "member" = "member",
-) => ({ type: "RESPOND", payload: { folderId, requesterKey, approve, role } }) as never;
+  requesterIdentity = identityOf(requesterKey),
+) =>
+  ({
+    type: "RESPOND",
+    payload: { folderId, requesterKey, approve, role, requesterIdentity },
+  }) as never;
 
 interface MemberList {
   folderId: string;
@@ -125,7 +146,7 @@ describe("requests machine factory", () => {
     actor.send(respond("f1", "k1", approve));
     expect(actor.state.name).toBe("sendingAnswer");
     await actor.settled();
-    expect(port.respond).toHaveBeenCalledWith("f1", "k1", approve, "member");
+    expect(port.respond).toHaveBeenCalledWith("f1", "k1", approve, "member", identityOf("k1"));
     expect(actor.state.name).toBe("showingRequests");
     expect(actor.snapshot().context.requests.map((r) => r.requesterKey)).toEqual(["k2"]);
   });
@@ -136,7 +157,7 @@ describe("requests machine factory", () => {
     await actor.settled();
     actor.send(respond("f1", "k1", true, "reader"));
     await actor.settled();
-    expect(port.respond).toHaveBeenCalledWith("f1", "k1", true, "reader");
+    expect(port.respond).toHaveBeenCalledWith("f1", "k1", true, "reader", identityOf("k1"));
   });
 
   test("a failed answer keeps the request and shows the error", async () => {
@@ -247,6 +268,7 @@ describe("requests machine factory", () => {
       requesterKey: "k1",
       approve: true,
       role: "member",
+      requesterIdentity: "id-k1",
     });
     expect(sent).toEqual([]);
   });
@@ -266,8 +288,8 @@ describe("requests machine factory", () => {
     expect(actor.snapshot().context.error).toBeNull();
     await actor.settled();
     expect(port.respond).toHaveBeenCalledTimes(2);
-    expect(port.respond).toHaveBeenNthCalledWith(1, "f1", "k1", true, "reader");
-    expect(port.respond).toHaveBeenNthCalledWith(2, "f1", "k1", true, "reader");
+    expect(port.respond).toHaveBeenNthCalledWith(1, "f1", "k1", true, "reader", identityOf("k1"));
+    expect(port.respond).toHaveBeenNthCalledWith(2, "f1", "k1", true, "reader", identityOf("k1"));
     expect(actor.state.name).toBe("showingRequests");
     expect(actor.snapshot().context.requests.map((r) => r.requesterKey)).toEqual(["k2"]);
     expect(requestsViewModel(actor.snapshot()).failedAnswer).toBeNull();
@@ -525,10 +547,10 @@ describe("accept all as Viewers", () => {
     expect(actor.state.name).toBe("sendingAnswersToAll");
     expect(requestsViewModel(actor.snapshot()).responding).toBe(true);
     expect(port.respond).toHaveBeenCalledTimes(1);
-    expect(port.respond).toHaveBeenLastCalledWith("f1", "k1", true, "reader");
+    expect(port.respond).toHaveBeenLastCalledWith("f1", "k1", true, "reader", identityOf("k1"));
     gates[0]!([null, { ok: true }]);
     await vi.waitFor(() => expect(port.respond).toHaveBeenCalledTimes(2));
-    expect(port.respond).toHaveBeenLastCalledWith("f1", "k2", true, "reader");
+    expect(port.respond).toHaveBeenLastCalledWith("f1", "k2", true, "reader", identityOf("k2"));
     expect(actor.snapshot().context.requests.map((r) => r.requesterKey)).toEqual(["k2", "k9"]);
     gates[1]!([null, { ok: true }]);
     await actor.settled();
@@ -547,6 +569,7 @@ describe("accept all as Viewers", () => {
       folderId: "f1",
       requesterKeys: ["k1", "k2"],
       role: "reader",
+      askedBy: { k1: "id-k1", k2: "id-k2" },
     });
     expect(vm.responding).toBe(true);
     expect(port.respond).not.toHaveBeenCalled();
@@ -579,6 +602,37 @@ describe("accept all as Viewers", () => {
     expect(port.requests).toHaveBeenCalledTimes(1);
   });
 
+  test("Accept on the sheet sends the identity each row showed, even if a later list names another", async () => {
+    let list: JoinRequest[] = three;
+    const { actor, port } = setup({
+      requests: () => Promise.resolve([undefined, { requests: list }]),
+    });
+    actor.send(refresh());
+    await actor.settled();
+    actor.send(acceptAll({ folderId: "f1", requesterKeys: ["k1", "k2"] }));
+    await actor.settled();
+    list = [
+      { ...request("f1", "k1", true), requesterIdentity: "id-other" },
+      request("f1", "k2", true),
+    ];
+    actor.send(refresh());
+    actor.send(confirm());
+    await actor.settled();
+    expect(port.requests).toHaveBeenCalledTimes(2); // the first load, then the reload after the answers
+    expect(port.respond).toHaveBeenCalledWith("f1", "k1", true, "reader", "id-k1");
+    expect(port.respond).toHaveBeenCalledWith("f1", "k2", true, "reader", "id-k2");
+  });
+
+  test("a row that leaves the list while the sheet is open is not answered on confirm", async () => {
+    const { actor, port } = await load(three);
+    actor.send(acceptAll({ folderId: "f1", requesterKeys: ["k1", "k2"] }));
+    actor.send({ type: "HOLD_DECLINE", payload: { folderId: "f1", requesterKey: "k1" } } as never);
+    actor.send(confirm());
+    await actor.settled();
+    expect(port.respond).toHaveBeenCalledTimes(1);
+    expect(port.respond).toHaveBeenCalledWith("f1", "k2", true, "reader", "id-k2");
+  });
+
   test("Confirm and Cancel with no sheet do nothing", async () => {
     const { actor, port } = await load(three);
     actor.send(confirm());
@@ -598,7 +652,7 @@ describe("accept all as Viewers", () => {
     actor.send(confirm());
     await actor.settled();
     expect(port.respond).toHaveBeenCalledTimes(1);
-    expect(port.respond).toHaveBeenCalledWith("f1", "k1", true, "reader");
+    expect(port.respond).toHaveBeenCalledWith("f1", "k1", true, "reader", identityOf("k1"));
     expect(outputs).toEqual([{ type: "ALL_ACCEPTED", payload: { count: 1, role: "reader" } }]);
   });
 
@@ -688,7 +742,12 @@ describe("accept all as Viewers", () => {
     await actor.settled();
     actor.send({
       type: "ACCEPT_ALL",
-      payload: { folderId: "f1", requesterKeys: ["k1", "k2", "k3"], role: "member" },
+      payload: {
+        folderId: "f1",
+        requesterKeys: ["k1", "k2", "k3"],
+        askedBy: { k1: "id-k1", k2: "id-k2", k3: "id-k3" },
+        role: "member",
+      },
     });
     actor.send(confirm());
     await actor.settled();
@@ -987,7 +1046,12 @@ describe("a request the joiner cancelled", () => {
     );
     actor.send({
       type: "ACCEPT_ALL",
-      payload: { folderId: "f1", requesterKeys: ["k1", "k2"], role: "member" },
+      payload: {
+        folderId: "f1",
+        requesterKeys: ["k1", "k2"],
+        askedBy: { k1: "id-k1", k2: "id-k2" },
+        role: "member",
+      },
     });
     actor.send(confirm());
     await actor.settled();

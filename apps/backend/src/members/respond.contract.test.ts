@@ -147,6 +147,7 @@ describe("respond", () => {
         ...base,
         requesterKey: KEY.toUpperCase(),
         approve: false,
+        askedBy: DRIVE_IDENTITY,
       });
       expect(result).toEqual(ok({ ok: true }));
       expect(world.calls).toEqual([
@@ -169,6 +170,17 @@ describe("respond", () => {
   });
 
   describe("cancelled requests", () => {
+    it("refuses an answer that names no identity for an ask which has one, writing nothing", async () => {
+      const { world, ports } = await fakePorts();
+      world.found = [
+        foundRequest({ requesterKey: KEY, identity: DRIVE_IDENTITY, viaInvite: true }),
+      ];
+      world.requesters[KEY] = { identity: DRIVE_IDENTITY, viaInvite: true };
+      const result = await respond(ports, { ...base, askedBy: undefined });
+      expect(result).toEqual(err(PhotoError.REQUEST_CANCELLED, "The request was cancelled"));
+      expect(world.calls.filter((c) => !c.startsWith("read"))).toEqual([]);
+    });
+
     it("refuses a No to a request the phone saw but no drive still lists as REQUEST_CANCELLED", async () => {
       const { world, ports } = await fakePorts();
       world.requesters[KEY] = { identity: IDENTITY, viaInvite: true };
@@ -205,7 +217,7 @@ describe("respond", () => {
       world.found = [
         foundRequest({ requesterKey: KEY, identity: DRIVE_IDENTITY, viaInvite: false }),
       ];
-      const result = await respond(ports, { ...base, approve: false });
+      const result = await respond(ports, { ...base, askedBy: DRIVE_IDENTITY, approve: false });
       expect(result).toEqual(ok({ ok: true }));
       expect(world.calls).toEqual([
         "readRequests",
@@ -219,7 +231,7 @@ describe("respond", () => {
       const { world, ports } = await fakePorts();
       world.requesters[KEY] = { identity: IDENTITY, viaInvite: true };
       world.found = [foundRequest({ requesterKey: KEY, identity: IDENTITY, viaInvite: true })];
-      const result = await respond(ports, { ...base, approve: false });
+      const result = await respond(ports, { ...base, askedBy: IDENTITY, approve: false });
       expect(result).toEqual(ok({ ok: true }));
       expect(world.calls).toEqual([
         "readRequests",
@@ -239,7 +251,7 @@ describe("respond", () => {
         foundRequest({ requesterKey: KEY, identity: IDENTITY, viaInvite: true }),
         foundRequest({ requesterKey: KEY, identity: DRIVE_IDENTITY, viaInvite: true }),
       ];
-      const result = await respond(ports, { ...base, approve: false });
+      const result = await respond(ports, { ...base, askedBy: IDENTITY, approve: false });
       expect(result).toEqual(ok({ ok: true }));
       expect(world.calls).toEqual([
         "readRequests",
@@ -255,7 +267,7 @@ describe("respond", () => {
       const { world, ports } = await fakePorts();
       world.requesters[KEY] = { identity: IDENTITY, viaInvite: true };
       world.found = [foundRequest({ requesterKey: KEY, identity: IDENTITY, viaInvite: false })];
-      const result = await respond(ports, { ...base, approve: false });
+      const result = await respond(ports, { ...base, askedBy: IDENTITY, approve: false });
       expect(result).toEqual(ok({ ok: true }));
       expect(world.calls).toEqual([
         "readRequests",
@@ -270,7 +282,12 @@ describe("respond", () => {
       const { world, ports } = await fakePorts();
       world.requesters[KEY] = { identity: IDENTITY, viaInvite: true };
       world.found = [foundRequest({ requesterKey: KEY, identity: IDENTITY, viaInvite: true })];
-      const result = await respond(ports, { ...base, approve: false, hasInvite: false });
+      const result = await respond(ports, {
+        ...base,
+        askedBy: IDENTITY,
+        approve: false,
+        hasInvite: false,
+      });
       expect(result).toEqual(ok({ ok: true }));
       expect(world.calls).toEqual([
         "readRequests",
@@ -284,7 +301,7 @@ describe("respond", () => {
       const { world, ports } = await fakePorts();
       world.requesters[KEY] = { identity: IDENTITY, viaInvite: false };
       world.found = [foundRequest({ requesterKey: KEY, identity: IDENTITY, viaInvite: false })];
-      const result = await respond(ports, { ...base, approve: false });
+      const result = await respond(ports, { ...base, askedBy: IDENTITY, approve: false });
       expect(result).toEqual(ok({ ok: true }));
       expect(world.calls).toEqual([
         "readRequests",
@@ -300,7 +317,7 @@ describe("respond", () => {
       const { world, ports } = await fakePorts();
       world.requesters[KEY] = { identity: IDENTITY, viaInvite: true };
       world.found = [foundRequest({ requesterKey: KEY, identity: IDENTITY, viaInvite: true })];
-      const result = await respond(ports, { ...base, role: "reader" });
+      const result = await respond(ports, { ...base, askedBy: IDENTITY, role: "reader" });
       expect(result).toEqual(ok({ ok: true }));
       expect(world.calls).toEqual([
         "readRequests",
@@ -318,7 +335,7 @@ describe("respond", () => {
       const { world, ports } = await fakePorts();
       world.requesters[KEY] = { identity: IDENTITY, viaInvite: true };
       world.found = [foundRequest({ requesterKey: KEY, identity: IDENTITY, viaInvite: true })];
-      const result = await respond(ports, base);
+      const result = await respond(ports, { ...base, askedBy: IDENTITY });
       expect(result).toEqual(ok({ ok: true }));
       expect(world.calls).toEqual([
         "readRequests",
@@ -336,7 +353,7 @@ describe("respond", () => {
       const { world, ports } = await fakePorts();
       world.requesters[KEY] = { identity: LEARNED, viaInvite: false };
       world.found = [foundRequest({ requesterKey: KEY, identity: LEARNED, viaInvite: false })];
-      const result = await respond(ports, base);
+      const result = await respond(ports, { ...base, askedBy: LEARNED });
       expect(result).toEqual(ok({ ok: true }));
       expect(world.calls).toEqual([
         "readRequests",
@@ -353,7 +370,10 @@ describe("respond", () => {
       world.found = [
         foundRequest({ requesterKey: KEY, identity: DRIVE_IDENTITY, viaInvite: false }),
       ];
-      const result = await respond(ports, base);
+      const result = await respond(ports, {
+        ...base,
+        askedBy: DRIVE_IDENTITY,
+      });
       expect(result).toEqual(ok({ ok: true }));
       expect(world.calls).toEqual([
         "readRequests",
@@ -372,7 +392,10 @@ describe("respond", () => {
       ];
       world.memberDrive = ports.folderDrive;
       world.driveIdentity = DRIVE_IDENTITY;
-      const result = await respond(ports, base);
+      const result = await respond(ports, {
+        ...base,
+        askedBy: DRIVE_IDENTITY,
+      });
       expect(result).toEqual(ok({ ok: true }));
       expect(world.calls).toEqual([
         "readRequests",
@@ -390,7 +413,7 @@ describe("respond", () => {
       world.found = [
         foundRequest({ requesterKey: KEY, identity: DRIVE_IDENTITY, viaInvite: false }),
       ];
-      const result = await respond(ports, { ...base, role: "reader" });
+      const result = await respond(ports, { ...base, askedBy: DRIVE_IDENTITY, role: "reader" });
       expect(result).toEqual(
         err(
           PhotoError.VIEWER_NEEDS_INVITE,
@@ -404,7 +427,7 @@ describe("respond", () => {
       const { world, ports } = await fakePorts();
       world.requesters[KEY] = { identity: IDENTITY, viaInvite: false };
       world.found = [foundRequest({ requesterKey: KEY, identity: IDENTITY, viaInvite: false })];
-      const result = await respond(ports, { ...base, role: "reader" });
+      const result = await respond(ports, { ...base, askedBy: IDENTITY, role: "reader" });
       expect(result).toEqual(
         err(
           PhotoError.VIEWER_NEEDS_INVITE,
@@ -418,7 +441,12 @@ describe("respond", () => {
       const { world, ports } = await fakePorts();
       world.requesters[KEY] = { identity: IDENTITY, viaInvite: true };
       world.found = [foundRequest({ requesterKey: KEY, identity: IDENTITY, viaInvite: true })];
-      const result = await respond(ports, { ...base, role: "reader", hasInvite: false });
+      const result = await respond(ports, {
+        ...base,
+        askedBy: IDENTITY,
+        role: "reader",
+        hasInvite: false,
+      });
       expect(result).toEqual(
         err(
           PhotoError.VIEWER_NEEDS_INVITE,
@@ -488,7 +516,7 @@ describe("respond", () => {
         foundRequest({ requesterKey: KEY, identity: DRIVE_IDENTITY, viaInvite: false }),
       ];
       ports.loadMemberDrive = () => Promise.reject(new Error("boom"));
-      await expect(respond(ports, base)).rejects.toThrow("boom");
+      await expect(respond(ports, { ...base, askedBy: DRIVE_IDENTITY })).rejects.toThrow("boom");
     });
   });
 });

@@ -20,7 +20,7 @@ enum SharedCopies {
     let takenAt: String?
   }
 
-  /// Nil when ImageIO can't read the photo; the caller then shares it as is.
+  /// Nil when ImageIO can't read the photo; the caller leaves it out.
   static func make(from original: URL, in dir: URL) -> Copies? {
     guard let source = CGImageSourceCreateWithURL(original as CFURL, nil) else { return nil }
     let stem = "copy-\(original.deletingPathExtension().lastPathComponent)"

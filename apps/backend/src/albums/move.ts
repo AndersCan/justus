@@ -345,14 +345,22 @@ export async function copyOwnEntries(
   return copied;
 }
 
-/** How many photos `drive` shows once the album's removed ones are left out. */
-export async function countShownPhotos(
-  drive: Drive,
-  removedIds: ReadonlySet<string>,
-): Promise<number> {
-  let shown = 0;
-  for await (const entry of drive.list("/photos")) {
-    if (!removedIds.has(idOfPath(entry.path))) shown++;
+interface HoldsAllOptions {
+  /** The drive whose photos must all be there. */
+  of: Drive;
+  /** Ids of photos deleted since; those may be missing. */
+  deleted: ReadonlySet<string>;
+}
+
+/** Whether `drive` lists every photo and small copy of another drive that nobody deleted: same path, same size. */
+export async function holdsAllPhotos(drive: Drive, options: HoldsAllOptions): Promise<boolean> {
+  for (const dir of PHOTO_DIRS) {
+    const sizes = new Map<string, number>();
+    for await (const entry of drive.list(dir)) sizes.set(entry.path, entry.size);
+    for await (const entry of options.of.list(dir)) {
+      if (options.deleted.has(idOfPath(entry.path))) continue;
+      if (sizes.get(entry.path) !== entry.size) return false;
+    }
   }
-  return shown;
+  return true;
 }

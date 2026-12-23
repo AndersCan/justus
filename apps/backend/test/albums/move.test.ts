@@ -13,7 +13,7 @@ import {
   clearMovedPhotos,
   copyEarlierAdmin,
   copyOwnEntries,
-  countShownPhotos,
+  holdsAllPhotos,
   moveAlbum,
 } from "../../src/albums/move.ts";
 import { copyAlbumEntries } from "../../src/rotate-album.ts";
@@ -339,7 +339,7 @@ async function listAll(drive: Drive) {
   return out;
 }
 
-describe("copyOwnEntries and countShownPhotos", () => {
+describe("copyOwnEntries and holdsAllPhotos", () => {
   async function twoDrives() {
     const drives = phone();
     const from = await drives.openOwn("old");
@@ -384,10 +384,20 @@ describe("copyOwnEntries and countShownPhotos", () => {
     expect(metadata).toEqual([{ takenAt: 42 }]);
   });
 
-  it("counts the photos not removed", async () => {
-    const { from } = await twoDrives();
-    expect(await countShownPhotos(from, new Set())).toBe(3);
-    expect(await countShownPhotos(from, new Set(["p1", "p3"]))).toBe(1);
+  it("a new photo does not make up for one that was not copied", async () => {
+    const { from, to } = await twoDrives();
+    await copyOwnEntries(from, to, new Set(["p3"]));
+    await to.put("/photos/new.jpg", Buffer.from("photo-new"));
+    await to.put("/thumbs/new.jpg", Buffer.from("thumb-new"));
+    expect(await holdsAllPhotos(to, { of: from, deleted: new Set() })).toBe(false);
+    expect(await holdsAllPhotos(to, { of: from, deleted: new Set(["p3"]) })).toBe(true);
+  });
+
+  it("a small copy still on its way is missing too", async () => {
+    const { from, to } = await twoDrives();
+    await copyOwnEntries(from, to, new Set());
+    await to.del("/thumbs/p2.jpg");
+    expect(await holdsAllPhotos(to, { of: from, deleted: new Set() })).toBe(false);
   });
 });
 

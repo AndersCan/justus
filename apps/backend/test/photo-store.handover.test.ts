@@ -398,7 +398,7 @@ describe("refusing a handover", () => {
     const saved = JSON.parse(s.ada.deps.fs.readFileSync(file, "utf8"));
     saved.folders[0][field] =
       field === "moveOwed"
-        ? [s.cyKey]
+        ? ["cd".repeat(32)]
         : { [s.cyKey]: { role: "member", name: "Cy", key: s.cyKey, color: 1 } };
     s.ada.deps.fs.writeFileSync(file, JSON.stringify(saved));
     const reopened = createPhotoStore(restarted(s.ada.deps));
@@ -409,6 +409,19 @@ describe("refusing a handover", () => {
     await s.ben.store.close();
     await s.cy.store.close();
   });
+
+  it("ends when someone leaves while it waits for Ben's phone, so there is one album", async () => {
+    const s = await scene();
+    setFakeNodeConnected({ hub: s.hub, node: s.ben.node, connected: false });
+    expect((await s.ada.store.handOver(s.folderId, s.benKey))[0]).toBeNull();
+    expect((await s.cy.store.leaveAlbum((await trip(s.cy)).id))[0]).toBeNull();
+    await until(() => debugOf(s.ada).folders[0]!.handover === undefined);
+    setFakeNodeConnected({ hub: s.hub, node: s.ben.node, connected: true });
+    await until(async () => (await trip(s.ben)).shareKey === (await trip(s.ada)).shareKey);
+    expect((await trip(s.ben)).role).toBe("member");
+    expect((await trip(s.ada)).role).toBe("creator");
+    await s.close();
+  }, 30_000);
 
   it("is refused once it has been written", async () => {
     const s = await scene();

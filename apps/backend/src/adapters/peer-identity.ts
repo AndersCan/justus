@@ -29,9 +29,20 @@ export function greetPeer(
   });
   // Already greeted on this connection.
   if (!channel) return;
+  // The first key this connection greets with is its identity for good: a repeat of it
+  // is ignored, and a different key closes the connection without being reported.
+  let greeted: string | undefined;
   identity = channel.addMessage({
     encoding: c.fixed32,
-    onmessage: (key: Uint8Array) => onIdentity(key),
+    onmessage: (key: Uint8Array) => {
+      const hex = Buffer.from(key).toString("hex");
+      if (greeted === undefined) {
+        greeted = hex;
+        onIdentity(key);
+      } else if (hex !== greeted) {
+        (conn as { destroy?: () => void }).destroy?.();
+      }
+    },
   });
   channel.open();
 }

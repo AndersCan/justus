@@ -17,8 +17,11 @@ import {
   readRegistry,
   openAlbum,
   openWithTopic,
+  applyAskMemory,
+  noteListedAsks,
   pendingJoinRequests,
   readJoinRequests,
+  rememberedIdentities,
   readRecord,
   writeJoinRequest,
   type JoinPorts,
@@ -333,6 +336,7 @@ describe("readJoinRequests", () => {
         },
       ],
       ambiguous: [],
+      listedKeys: new Map([["i1", new Set([KEY_A])]]),
     });
   });
 
@@ -363,7 +367,14 @@ describe("readJoinRequests", () => {
       openSealed: (s) => admin.ports.drives.openSealed(s),
       log: admin.ports.log,
     });
-    expect(found).toEqual({ requests: [], ambiguous: [KEY_A] });
+    expect(found).toEqual({
+      requests: [],
+      ambiguous: [KEY_A],
+      listedKeys: new Map([
+        ["i1", new Set([KEY_A])],
+        ["i2", new Set([KEY_A])],
+      ]),
+    });
   });
 
   it("still finds the reachable outboxes when one never opens", async () => {
@@ -379,6 +390,80 @@ describe("readJoinRequests", () => {
       keys: found.requests.map((f) => [f.request.requesterKey, f.identity]),
       ambiguous: found.ambiguous,
     }).toEqual({ keys: [[KEY_B, "i2"]], ambiguous: [] });
+  });
+
+  it("drops an ask naming a key known under a different identity", async () => {
+    const [admin, joiner] = devices(2);
+    const drive = await outbox(joiner, "id", { [FOLDER.shareKey]: request(KEY_A) });
+    const found = await readJoinRequests(opener({ i2: drive }), {
+      identities: ["i2"],
+      folder: FOLDER,
+      known: new Map([[KEY_A, "i1"]]),
+      openSealed: (s) => admin.ports.drives.openSealed(s),
+      log: admin.ports.log,
+    });
+    expect({
+      keys: found.requests.map((f) => f.request.requesterKey),
+      ambiguous: found.ambiguous,
+    }).toEqual({ keys: [], ambiguous: [KEY_A] });
+  });
+
+  it("keeps an ask naming a key known under the same identity", async () => {
+    const [admin, joiner] = devices(2);
+    const drive = await outbox(joiner, "id", { [FOLDER.shareKey]: request(KEY_A) });
+    const found = await readJoinRequests(opener({ i2: drive }), {
+      identities: ["i2"],
+      folder: FOLDER,
+      known: new Map([[KEY_A, "i2"]]),
+      openSealed: (s) => admin.ports.drives.openSealed(s),
+      log: admin.ports.log,
+    });
+    expect(found.requests.map((f) => f.identity)).toEqual(["i2"]);
+  });
+
+  it("keeps an ask naming a known key whose old identity is unknown", async () => {
+    const [admin, joiner] = devices(2);
+    const drive = await outbox(joiner, "id", { [FOLDER.shareKey]: request(KEY_A) });
+    const found = await readJoinRequests(opener({ i2: drive }), {
+      identities: ["i2"],
+      folder: FOLDER,
+      known: new Map<string, string | undefined>([[KEY_A, undefined]]),
+      openSealed: (s) => admin.ports.drives.openSealed(s),
+      log: admin.ports.log,
+    });
+    expect(found.requests.map((f) => f.identity)).toEqual(["i2"]);
+  });
+
+  it("drops a key shown for one identity when another identity asks for it in a later read", async () => {
+    const [admin, joiner] = devices(2);
+    const drive = await outbox(joiner, "id", { [FOLDER.shareKey]: request(KEY_A) });
+    // i1 shown earlier with KEY_A; its outbox does not open this read.
+    const found = await readJoinRequests(opener({ i2: drive }), {
+      identities: ["i1", "i2"],
+      folder: FOLDER,
+      known: new Map([[KEY_A, "i1"]]),
+      openSealed: (s) => admin.ports.drives.openSealed(s),
+      log: admin.ports.log,
+    });
+    expect({
+      keys: found.requests.map((f) => f.request.requesterKey),
+      ambiguous: found.ambiguous,
+    }).toEqual({ keys: [], ambiguous: [KEY_A] });
+  });
+
+  it("reports the keys each readable outbox lists", async () => {
+    const [admin, joiner] = devices(2);
+    const drive = await outbox(joiner, "id", { [FOLDER.shareKey]: request(KEY_B) });
+    const found = await readJoinRequests(opener({ i2: drive }), {
+      identities: ["i1", "i2"],
+      folder: FOLDER,
+      openSealed: (s) => admin.ports.drives.openSealed(s),
+      log: admin.ports.log,
+    });
+    expect({
+      i2: [...(found.listedKeys.get("i2") ?? [])],
+      i1: found.listedKeys.has("i1"),
+    }).toEqual({ i2: [KEY_B], i1: false });
   });
 
   describe("sealed asks", () => {
@@ -961,5 +1046,106 @@ describe("pendingJoinRequests names the link", () => {
     const ended = [A, { ...B, ended: B.to - 1 }];
     expect(list({ linkEnd: B.to }, ended)).toHaveLength(0);
     expect(list({ linkEnd: A.to }, ended)).toHaveLength(1);
+  });
+});
+
+describe("asks remembered across reads", () => {
+  const read = (listed: Record<string, string[]>) =>
+    new Map(Object.entries(listed).map(([id, keys]) => [id, new Set(keys)]));
+
+  it("remembers the identity a key was first listed under", () => {
+    const memory = new Map<string, Set<string>>();
+    noteListedAsks(memory, read({ i1: [KEY_A] }));
+    expect(rememberedIdentities(memory)).toEqual(new Map([[KEY_A, "i1"]]));
+  });
+
+  it("forgets an identity whose read outbox no longer lists the key", () => {
+    const memory = new Map<string, Set<string>>();
+    noteListedAsks(memory, read({ i1: [KEY_A] }));
+    noteListedAsks(memory, read({ i1: [] }));
+    expect(memory.size).toBe(0);
+  });
+
+  it("keeps an identity whose outbox was not read this time", () => {
+    const memory = new Map<string, Set<string>>();
+    noteListedAsks(memory, read({ i1: [KEY_A] }));
+    noteListedAsks(memory, read({}));
+    expect(rememberedIdentities(memory)).toEqual(new Map([[KEY_A, "i1"]]));
+  });
+
+  it("drops both asks for a key listed under two identities in different reads, until one is left", () => {
+    const memory = new Map<string, Set<string>>();
+    const first = applyAskMemory(
+      { requests: [], ambiguous: [], listedKeys: read({ i1: [KEY_A] }) } as never,
+      memory,
+    );
+    expect(first.ambiguous).toEqual([]);
+    const later = applyAskMemory(
+      { requests: [], ambiguous: [], listedKeys: read({ i2: [KEY_A] }) } as never,
+      memory,
+    );
+    expect(later.ambiguous).toEqual([KEY_A]);
+    const left = applyAskMemory(
+      { requests: [], ambiguous: [], listedKeys: read({ i1: [] }) } as never,
+      memory,
+    );
+    expect(left.ambiguous).toEqual([]);
+    expect(rememberedIdentities(memory)).toEqual(new Map([[KEY_A, "i2"]]));
+  });
+
+  it("an ask a removed member's drive names under another identity never shows", async () => {
+    const [admin, joiner] = devices(2);
+    const drive = await outbox(joiner, "id", { [FOLDER.shareKey]: request(KEY_A) });
+    const found = await readJoinRequests(opener({ i2: drive }), {
+      identities: ["i2"],
+      folder: FOLDER,
+      known: new Map([[KEY_A, "i1"]]),
+      openSealed: (s) => admin.ports.drives.openSealed(s),
+      log: admin.ports.log,
+    });
+    expect(found.requests).toEqual([]);
+  });
+
+  it("the same identity coming back is shown", async () => {
+    const [admin, joiner] = devices(2);
+    const drive = await outbox(joiner, "id", { [FOLDER.shareKey]: request(KEY_A) });
+    const found = await readJoinRequests(opener({ i1: drive }), {
+      identities: ["i1"],
+      folder: FOLDER,
+      known: new Map([[KEY_A, "i1"]]),
+      openSealed: (s) => admin.ports.drives.openSealed(s),
+      log: admin.ports.log,
+    });
+    expect(found.requests.map((f) => f.identity)).toEqual(["i1"]);
+  });
+
+  it("a row shown from an earlier read does not turn into another identity's ask", async () => {
+    const [admin, joiner] = devices(2);
+    const mine = await outbox(joiner, "a", { [FOLDER.shareKey]: request(KEY_A) });
+    const memory = new Map<string, Set<string>>();
+    const first = applyAskMemory(
+      await readJoinRequests(opener({ i1: mine }), {
+        identities: ["i1"],
+        folder: FOLDER,
+        known: rememberedIdentities(memory),
+        openSealed: (s) => admin.ports.drives.openSealed(s),
+        log: admin.ports.log,
+      }),
+      memory,
+    );
+    expect(first.requests.map((f) => f.identity)).toEqual(["i1"]);
+    const theirs = await outbox(joiner, "b", { [FOLDER.shareKey]: request(KEY_A) });
+    const later = applyAskMemory(
+      await readJoinRequests(opener({ i1: mine, i2: theirs }), {
+        identities: ["i1", "i2"],
+        folder: FOLDER,
+        known: rememberedIdentities(memory),
+        openSealed: (s) => admin.ports.drives.openSealed(s),
+        log: admin.ports.log,
+      }),
+      memory,
+    );
+    expect(later.requests).toEqual([]);
+    expect(later.ambiguous).toEqual([KEY_A]);
   });
 });

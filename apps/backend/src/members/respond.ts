@@ -42,6 +42,10 @@ export interface RespondOptions {
   handedOver: boolean;
   /** The album has a live invite link. */
   hasInvite: boolean;
+  /** The identity the tapped row showed, or none when the row shows none. */
+  askedBy?: string;
+  /** The caller chose the key itself, with no row shown to a person: `askedBy` is not compared. Never set for an answer tapped in the app. */
+  isUnseen?: boolean;
 }
 
 type WriteResult = EitherResult<{ ok: boolean }>;
@@ -117,6 +121,17 @@ export async function respond(
   const start = startOf({ listed, removed: removedKeys.includes(key), waiting });
   const askedBy = options.hasInvite && who.viaInvite ? who.identity : undefined;
   const reply = replyTo({ askedBy, enrolled: false }, { approve: options.approve });
+  // The row the Admin tapped must still be the ask held here: same identity, or no ask held and none shown.
+  const heldIdentities = [
+    who.identity,
+    found.find((r) => r.request.requesterKey === key)?.identity,
+  ].filter((id): id is string => id !== undefined);
+  const isShownAsker =
+    heldIdentities.length === 0
+      ? options.askedBy === undefined
+      : heldIdentities.every((id) => id === options.askedBy);
+  const agreed = options.isUnseen === true || isShownAsker;
+  const stale = (): WriteResult => err(PhotoError.REQUEST_CANCELLED, "The request was cancelled");
   const askIdentity = reply.kind === "accept" ? reply.identity : undefined;
   const declinedAsk = reply.kind === "decline-ask" ? reply.identity : undefined;
 
@@ -132,8 +147,9 @@ export async function respond(
           registry,
           found,
         };
-        const write =
-          seatRole === "reader"
+        const write = !agreed
+          ? Promise.resolve(stale())
+          : seatRole === "reader"
             ? acceptAsViewer(ports, answer)
             : acceptAsCollaborator(ports, answer);
         pending.write = write;
@@ -141,6 +157,10 @@ export async function respond(
       },
       turnDown: () => {
         const write = new Promise<WriteResult>((resolve) => {
+          if (!agreed) {
+            resolve(stale());
+            return;
+          }
           declineRequest(ports, { requesterKey: key, askedBy: declinedAsk, found });
           resolve(ok({ ok: true }));
         });

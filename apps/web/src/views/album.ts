@@ -817,7 +817,7 @@ function removedLine(removed: { name: string; at: number; by?: string }): Templa
 /** Who is asking: name, Friend tag, removed earlier, warning, real name, when, three words and declined earlier. The card and the sheet share it. */
 export function requestIdentity(r: PeopleVm["requests"][number], joining: TemplateResult | null) {
   return html` <p class="text-sm text-fg">
-      <span class="font-semibold">${r.name}</span>
+      <span class="font-semibold"><bdi>${r.name}</bdi></span>
       ${joining}${
         r.friend ? html`<span class="ml-1 text-xs text-muted">${t("album.friend")}</span>` : null
       }
@@ -827,7 +827,7 @@ export function requestIdentity(r: PeopleVm["requests"][number], joining: Templa
     ${r.clash ? html`<p class="text-xs font-semibold text-warn-fg">${t("album.not_your_friend", { clash: r.clash })}</p>` : null}
     ${
       r.friend && r.requesterName !== r.name
-        ? html`<p class="text-xs text-muted">${r.requesterName}</p>`
+        ? html`<p class="text-xs text-muted"><bdi>${r.requesterName}</bdi></p>`
         : null
     }
     <p class="mt-1 text-xs text-muted">${askedLine(r)}</p>
@@ -856,7 +856,7 @@ function checkSentence(r: PeopleVm["requests"][number]) {
 
 function requestRow(r: PeopleVm["requests"][number], busy = false, failure: string | null = null) {
   const accept = (role: "reader" | "member") => () =>
-    requests.respond(r.folderId, r.requesterKey, true, role);
+    requests.respond(r.folderId, r.requesterKey, true, role, r.requesterIdentity);
   return html`<li class="ui-request-card" data-motion-key=${requestKey(r)}>
     ${requestIdentity(r, t("album.wants_to_join", { folderName: r.folderName }))}
     ${checkSentence(r)}
@@ -903,19 +903,21 @@ function requestRow(r: PeopleVm["requests"][number], busy = false, failure: stri
 interface AcceptAllButtons {
   folderId: string;
   requesterKeys: string[];
+  /** The identity each row showed when the sheet was opened. */
+  askedBy: Record<string, string | undefined>;
   /** An answer or a reload is under way, so a tap now would be dropped. */
   busy: boolean;
 }
 
 /** Accept all as Viewers and as Collaborators: each opens the sheet that names everyone first. */
 function acceptAllButtons(options: AcceptAllButtons): TemplateResult {
-  const { folderId, requesterKeys, busy } = options;
+  const { folderId, requesterKeys, askedBy, busy } = options;
   const count = requesterKeys.length;
   function acceptAllAsViewers() {
-    requests.acceptAll({ folderId, requesterKeys, role: "reader" });
+    requests.acceptAll({ folderId, requesterKeys, role: "reader", askedBy });
   }
   function acceptAllAsCollaborators() {
-    requests.acceptAll({ folderId, requesterKeys, role: "member" });
+    requests.acceptAll({ folderId, requesterKeys, role: "member", askedBy });
   }
   return html`<div class="mt-2 flex flex-wrap gap-x-4 gap-y-1">
     <button
@@ -946,6 +948,11 @@ function requestsSection(vm: PeopleVm, id: string, reqVm: ReturnType<typeof requ
       ? acceptAllButtons({
           folderId: id,
           requesterKeys: keys,
+          askedBy: Object.fromEntries(
+            vm.requests
+              .filter((r) => r.folderId === id)
+              .map((r) => [r.requesterKey, r.requesterIdentity]),
+          ),
           busy: reqVm.responding || reqVm.loading,
         })
       : nothing;

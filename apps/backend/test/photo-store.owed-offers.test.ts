@@ -6,6 +6,7 @@
 import { describe, it, expect } from "vite-plus/test";
 import { join } from "node:path";
 import { OFFER_HOLD_MS } from "../src/membership/offers.ts";
+import { PhotoError } from "../src/photo-error.ts";
 import { createPhotoStore } from "../src/photo-store.ts";
 import { createFakeHub } from "./fakes/fake-world.ts";
 import { fakeStoreDeps, joinThroughAsk, restarted } from "./fakes/fake-store-deps.ts";
@@ -53,6 +54,25 @@ describe("waiting friend invites", () => {
     await reopened.ready();
     expect((await reopened.folders()).folders[0].waitingFor).toBeUndefined();
     await reopened.close();
+  });
+
+  it("an invite still being sent when links are turned off is not kept", async () => {
+    const deps = fakeStoreDeps({ hub: createFakeHub(), deviceName: "Admin", offerReachMs: 300 });
+    const store = createPhotoStore(deps);
+    await store.ready();
+    const [, created] = await store.createFolder("Trip");
+    const folderId = created?.folder.id ?? "";
+    const sending = store.offerAlbum(folderId, FRIEND);
+    // The second tap is refused once the first is on its way.
+    await expect
+      .poll(async () => (await store.offerAlbum(folderId, FRIEND))[0]?.code)
+      .toBe(PhotoError.OFFER_PENDING);
+    await store.turnOffInvite(folderId);
+    const [refused] = await sending;
+    expect(refused?.code).toBe(PhotoError.FRIEND_UNREACHABLE);
+    expect((await store.folders()).folders[0]?.waitingFor).toBeUndefined();
+    expect((store.debugState() as Owed).folders[0]?.invited).toEqual([]);
+    await store.close();
   });
 
   it("a restart keeps the live wait, drops the expired and filters garbage", async () => {

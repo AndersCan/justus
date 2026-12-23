@@ -49,7 +49,7 @@ describe("a refused handover to a Viewer", () => {
     await ada.store.close();
     const file = join(ada.deps.storageDir, "justus.json");
     const saved = JSON.parse(ada.deps.fs.readFileSync(file, "utf8"));
-    saved.folders[0].moveOwed = [cyKey];
+    saved.folders[0].moveOwed = ["cd".repeat(32)];
     ada.deps.fs.writeFileSync(file, JSON.stringify(saved));
     const reopened = createPhotoStore(restarted(ada.deps));
     await reopened.ready();

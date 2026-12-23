@@ -1,4 +1,8 @@
+import { cleanPeerText } from "@justus/core";
 import { copy } from "../copy/copy";
+
+/** Same cap as the backend's MAX_PEER_NAME: longest name read from a link or another phone. */
+const MAX_LINK_NAME = 80;
 
 /** What an invite link carries: the code, who to ask, when it ends. The names a joiner reads come
  * from the Admin's phone; `linkAlbum` is kept to compare with the real one; the warning shows it quoted. */
@@ -34,13 +38,13 @@ const OLD_LINK = /justus:\/\/join\/[0-9a-f]{64}(?![0-9a-f])(?:\?([^\s]*))?/i;
  * unknown, so someone who really is named "the Admin" reads as unknown too.
  * `at`: "start" when the name opens a sentence. */
 export function ownerShown(name: string, at: "start" | "mid"): string {
-  const clean = name.trim();
+  const clean = cleanPeerText(name, MAX_LINK_NAME);
   if (clean === "" || clean === "the Admin") {
     return at === "start"
       ? copy("invite_link.the_person_who_invited_you_2")
       : copy("invite_link.the_person_who_invited_you");
   }
-  return name;
+  return clean;
 }
 
 /** True when the link carried an album name and the Admin's phone sent a different one (trim and case ignored). An empty name on either side never differs. */
@@ -76,7 +80,7 @@ export function parseInviteLink(text: string): ParsedInvite {
   }
   const end = params.get("e");
   if (end !== null && (!SECONDS.test(end) || Number(end) <= 0)) return { kind: "garbled" };
-  const linkAlbum = (params.get("n") ?? "").trim();
+  const linkAlbum = cleanPeerText(params.get("n") ?? "", MAX_LINK_NAME);
   return {
     kind: "invite",
     invite: {
