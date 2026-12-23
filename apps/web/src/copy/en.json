@@ -371,7 +371,7 @@
     "screen": ""
   },
   "error.you_can_t_add_photos": {
-    "text": "You can't add photos or videos to this album yet.",
+    "text": "You can't add to this album yet.",
     "status": "draft",
     "where": "Error messages › text",
     "who": "Anyone when an action fails",
@@ -616,7 +616,7 @@
     "screen": ""
   },
   "holders.video_on_names": {
-    "text": "On {names} {n?phone:phones}. Playing it downloads it to yours. On WiFi, that uses no mobile data.",
+    "text": "On {names} {n?phone:phones}. Downloads to yours when you play it. WiFi uses no mobile data.",
     "status": "draft",
     "where": "Video viewer › Who has this video › text",
     "who": "People who tap the video's holders",
@@ -735,28 +735,28 @@
     "screen": ""
   },
   "link_kind.10_minute": {
-    "text": "10‑minute",
+    "text": "10\u2011minute",
     "status": "draft",
     "where": "Album › People › request card, the kind of link",
     "who": "The Admin, on a request that came through one of the album's links",
     "screen": ""
   },
   "link_kind.1_hour": {
-    "text": "1‑hour",
+    "text": "1\u2011hour",
     "status": "draft",
     "where": "Album › People › request card, the kind of link",
     "who": "The Admin, on a request that came through one of the album's links",
     "screen": ""
   },
   "link_kind.1_day": {
-    "text": "1‑day",
+    "text": "1\u2011day",
     "status": "draft",
     "where": "Album › People › request card, the kind of link",
     "who": "The Admin, on a request that came through one of the album's links",
     "screen": ""
   },
   "link_kind.7_day": {
-    "text": "7‑day",
+    "text": "7\u2011day",
     "status": "draft",
     "where": "Album › People › request card, the kind of link",
     "who": "The Admin, on a request that came through one of the album's links",
@@ -1260,7 +1260,7 @@
     "screen": ""
   },
   "album.row_ask_put_away": {
-    "text": "{name} asked to add photos. You said not now.",
+    "text": "{name} asked to add photos and videos. You said not now.",
     "status": "draft",
     "where": "Album › People › Viewer row, under the role line",
     "who": "The album's Admin, on a Viewer's row after Not now",
@@ -1281,7 +1281,7 @@
     "screen": ""
   },
   "album.keeps_seeing_every_photo_but": {
-    "text": "{name} keeps seeing everything in the album but can't add more. What {name} already added stays in the album.",
+    "text": "{name} keeps seeing the album but can't add more. What {name} already added stays.",
     "status": "draft",
     "where": "Album › People › text",
     "who": "Album members, whenever they open an album's people",
@@ -1316,7 +1316,7 @@
     "screen": ""
   },
   "album.remove_phone_keeps_unknown": {
-    "text": "{name}'s phone keeps the photos and videos it already has.",
+    "text": "{name}'s phone keeps what it already has.",
     "status": "draft",
     "where": "Album › People › Remove dialog",
     "who": "The Admin removing someone from an album",
@@ -1330,7 +1330,7 @@
     "screen": ""
   },
   "album.remove_added_leave_now_unknown": {
-    "text": "The photos and videos {name} added leave this album on your phone now.",
+    "text": "What {name} added leaves this album on your phone now.",
     "status": "draft",
     "where": "Album › People › Remove dialog",
     "who": "The Admin removing someone from an album",
@@ -2779,7 +2779,7 @@
     "screen": ""
   },
   "gallery.ask_put_away_toast": {
-    "text": "{name} still can't add photos or videos. You can change that in People.",
+    "text": "{name} still can't add to this album. You can change that in People.",
     "status": "draft",
     "where": "Toast after Not now on an ask",
     "who": "The album's Admin, after Not now",
@@ -2919,7 +2919,7 @@
     "screen": ""
   },
   "gallery.ask_put_away": {
-    "text": "You can't add photos or videos for now.",
+    "text": "You can't add to this album for now.",
     "status": "draft",
     "where": "Photos › album › add row, under the Viewer's line",
     "who": "A Viewer whose ask to add photos the Admin put away",
@@ -2940,7 +2940,7 @@
     "screen": ""
   },
   "gallery.you_re_no_longer_in": {
-    "text": "You're no longer in {name}. You can still see the photos and videos you have.",
+    "text": "You're no longer in {name}. You can still see what you have.",
     "status": "draft",
     "where": "Photos › text",
     "who": "Everyone, on the Photos tab and inside an album",
@@ -3472,7 +3472,7 @@
     "screen": ""
   },
   "help.are_videos_full_size_answer": {
-    "text": "No. Justus makes a smaller copy for the album, up to {minutes} minutes long. Your original stays on your phone. High quality looks sharper, and takes more space and data for everyone who plays it.",
+    "text": "No. Justus adds a smaller copy, up to {minutes} minutes long. Your original stays on your phone. High quality is sharper, and takes more space and data for everyone who plays it.",
     "status": "draft",
     "where": "Help › text",
     "who": "People who open Help from Settings",
@@ -3486,7 +3486,7 @@
     "screen": ""
   },
   "help.when_does_a_video_come_answer": {
-    "text": "When you play it. Photos come by themselves, but a video comes from a phone that has it, while both phones have Justus open. Once you have played all of it, it stays on your phone.",
+    "text": "When you play it, from the phone of someone who has it. You both need Justus open. Once you have played all of it, it stays on your phone. Photos come by themselves.",
     "status": "draft",
     "where": "Help › text",
     "who": "People who open Help from Settings",
@@ -3500,7 +3500,7 @@
     "screen": ""
   },
   "help.is_my_video_safe_answer": {
-    "text": "Only if someone else in the album has played all of it. Until then it is only on your phone. Under the video you can see who has it.",
+    "text": "Only if someone else in the album has played all of it. Until then it's only on your phone. Under the video you can see who has it.",
     "status": "draft",
     "where": "Help › text",
     "who": "People who open Help from Settings",
@@ -3514,7 +3514,7 @@
     "screen": ""
   },
   "help.can_i_save_out_answer": {
-    "text": "Not yet: this version has no Save button. What you added from your photo app is still there. Justus only made a copy.",
+    "text": "Not yet. What you added from your photo app is still there: Justus only made a copy.",
     "status": "draft",
     "where": "Help › text",
     "who": "People who open Help from Settings",
@@ -4102,7 +4102,7 @@
     "screen": ""
   },
   "invite.you_can_look_but_not": {
-    "text": "You can look, but not add photos or videos yet.",
+    "text": "You can look, but not add anything yet.",
     "status": "draft",
     "where": "Invite & join › text",
     "who": "Admins sending invites; people joining by a link",
@@ -4179,7 +4179,7 @@
     "screen": "lightbox"
   },
   "lightbox.video_waiting_name": {
-    "text": "Can't reach {name} phone right now. The video plays when it connects.",
+    "text": "{name} phone isn't connected. The video plays when it is.",
     "status": "draft",
     "where": "Photo detail › open video › message over the picture, when one other person has it",
     "who": "Everyone in the album",
@@ -4193,7 +4193,7 @@
     "screen": "lightbox"
   },
   "lightbox.video_nobody": {
-    "text": "No phone that has this video is connected. Ask someone who has it to open Justus.",
+    "text": "No phone with this video is connected. Ask someone who has it to open Justus.",
     "status": "draft",
     "where": "Photo viewer › message",
     "who": "Everyone who opens a video when no phone that has it is connected",
@@ -4207,14 +4207,14 @@
     "screen": "lightbox"
   },
   "lightbox.video_cannot_play": {
-    "text": "This device can't play this video. Try another phone or a computer.",
+    "text": "Justus can't play this video here. Try another phone or computer.",
     "status": "draft",
     "where": "Photo viewer › message",
     "who": "Everyone who opens a video this device cannot decode",
     "screen": "lightbox"
   },
   "lightbox.video_linux": {
-    "text": "This computer is missing software to play videos. Installing “GStreamer libav” may help, or play the video on your phone.",
+    "text": "This computer is missing software to play videos. Installing “GStreamer libav” may help. Or play it on your phone.",
     "status": "draft",
     "where": "Photo viewer › message",
     "who": "Linux users who open a video without the codecs",
@@ -4256,23 +4256,16 @@
     "screen": ""
   },
   "lightbox.video_gone_here": {
-    "text": "It will be gone from the album for everyone. Your own copy in Justus is deleted as well.",
+    "text": "It will be deleted for everyone, your own copy in Justus too.",
     "status": "draft",
     "where": "Photo detail › delete a video › question, when this phone has the video",
     "who": "Everyone in the album",
     "screen": ""
   },
   "lightbox.video_gone_mine": {
-    "text": "It will be gone from the album for everyone, and from Justus on this phone. Your original video isn't touched.",
+    "text": "It will be deleted for everyone, also from Justus on this phone. Your original video stays.",
     "status": "draft",
     "where": "Photo detail › delete a video › question, for a video you added",
-    "who": "Everyone in the album",
-    "screen": ""
-  },
-  "lightbox.phones_delete_video": {
-    "text": "{list} {n?phone deletes its copy:phones delete their copies} too, as soon as {n?it's:they're} connected.",
-    "status": "draft",
-    "where": "Photo detail › delete a video › question, when other phones have it",
     "who": "Everyone in the album",
     "screen": ""
   },
@@ -5306,7 +5299,7 @@
     "screen": ""
   },
   "settings_friends.also_remove_hint": {
-    "text": "{name}'s phone keeps the photos and videos it has. The ones {name} added leave {n?that album:those albums}, and the invite links you sent for {n?it:them} stop working.",
+    "text": "{name}'s phone keeps what it has. What {name} added leaves {n?that album:those albums}, and the invite links you sent for {n?it:them} stop working.",
     "status": "draft",
     "where": "Settings › Friends › dialog checkbox hint",
     "who": "People with saved friends",
@@ -5474,7 +5467,7 @@
     "screen": ""
   },
   "album.accept_all_sheet_body": {
-    "text": "They'll see everything in “{folderName}”, including what is already there. They can't add or remove anything. Anyone you don't know: cancel, then decline them.",
+    "text": "They'll see everything in “{folderName}”, older things too. They can't add or remove anything. Anyone you don't know: cancel, then decline them.",
     "status": "draft",
     "where": "Album › Join requests › Accept all sheet",
     "who": "Admins answering requests",
@@ -5502,7 +5495,7 @@
     "screen": ""
   },
   "album.accept_all_sheet_body_collaborators": {
-    "text": "They'll see everything in “{folderName}”, including what is already there. They can add photos and videos too. Anyone you don't know: cancel, then decline them.",
+    "text": "They'll see everything in “{folderName}”, older things too. They can add photos and videos. Anyone you don't know: cancel, then decline them.",
     "status": "draft",
     "where": "Album › Join requests › Accept all sheet",
     "who": "Admins answering requests",
@@ -5555,6 +5548,13 @@
     "status": "draft",
     "where": "Photo viewer › Who has this photo › heading",
     "who": "People who tap the photo's holders or delete a photo",
+    "screen": ""
+  },
+  "full_photo.only_picture_video": {
+    "text": "Only has a still picture",
+    "status": "draft",
+    "where": "Photo viewer › Who has this video › heading",
+    "who": "People who tap who has a video",
     "screen": ""
   },
   "photo_holders.removed_your_photo": {
@@ -5992,7 +5992,7 @@
     "screen": ""
   },
   "video_add.copying": {
-    "text": "Making a copy that stays about {size}…",
+    "text": "Making a copy, about {size}…",
     "status": "draft",
     "where": "Photos › text",
     "who": "Everyone who can add to the album",
@@ -6069,7 +6069,7 @@
     "screen": ""
   },
   "video_add.high_cost": {
-    "text": "Everyone who plays the video downloads the copy too, so it also uses their data and storage.",
+    "text": "Everyone who plays it downloads it too, using their own data and storage.",
     "status": "draft",
     "where": "Photos › videos being added › text, after the sizes of the High quality switch",
     "who": "Everyone who can add to the album",
@@ -6111,7 +6111,7 @@
     "screen": ""
   },
   "video_add.could_not_open": {
-    "text": "Couldn't open the videos you picked. Pick them again.",
+    "text": "Couldn't open the videos. Pick them again.",
     "status": "draft",
     "where": "Photos › text",
     "who": "Everyone who can add to the album",
@@ -6125,56 +6125,56 @@
     "screen": ""
   },
   "video_add.not_downloaded": {
-    "text": "Not added. This video is stored online, and this device couldn't download it. Check your internet connection, then pick it again.",
+    "text": "Not added. The video had to be downloaded first, and that didn't work. Check your internet, then pick it again.",
     "status": "draft",
     "where": "Photos › text",
     "who": "Everyone who can add to the album",
     "screen": ""
   },
   "video_add.no_access": {
-    "text": "Not added. This device didn't let Justus open the video. If it's stored online, download it to this device first. Then pick it again.",
+    "text": "Not added. Justus wasn't allowed to open the video. If it isn't downloaded yet, download it first, then pick it again.",
     "status": "draft",
     "where": "Photos › text",
     "who": "Everyone who can add to the album",
     "screen": ""
   },
   "video_add.copy_protected": {
-    "text": "Not added. This video is protected against copying, so no device can add it.",
+    "text": "Not added. This video is protected against copying, so no phone or computer can add it.",
     "status": "draft",
     "where": "Photos › text",
     "who": "Everyone who can add to the album",
     "screen": ""
   },
   "video_add.cannot_decode": {
-    "text": "Not added. This device can't open this kind of video. Try from the phone that filmed it, or from another phone.",
+    "text": "Not added. Justus can't open this kind of video here. Try the phone that filmed it, or another one.",
     "status": "draft",
     "where": "Photos › text",
     "who": "Everyone who can add to the album",
     "screen": ""
   },
   "video_add.cannot_encode": {
-    "text": "Not added. This device can't make a smaller copy of this video. Try from another phone or a computer.",
+    "text": "Not added. Justus can't make a smaller copy of the video here. Try another phone or computer.",
     "status": "draft",
     "where": "Photos › text",
     "who": "Everyone who can add to the album",
     "screen": ""
   },
   "video_add.cannot_convert_hdr": {
-    "text": "Not added. This device can't make a smaller copy of this kind of video. Try from the phone that filmed it, or from another phone.",
+    "text": "Not added. Justus can't make a smaller copy of this kind of video here. Try the phone that filmed it, or another one.",
     "status": "draft",
     "where": "Photos › text",
     "who": "Everyone who can add to the album",
     "screen": ""
   },
   "video_add.cannot_shrink": {
-    "text": "Not added. Justus couldn't make a smaller copy of this video. Pick it again, or try from another phone.",
+    "text": "Not added. Justus couldn't make a smaller copy. Pick the video again, or try another phone.",
     "status": "draft",
     "where": "Photos › text",
     "who": "Everyone who can add to the album",
     "screen": ""
   },
   "video_add.sound_lost": {
-    "text": "Not added. This device can't copy the sound. The video in your photo app is unchanged. Try from the phone that filmed it, or from another phone.",
+    "text": "Not added. Justus can't copy the sound here. Your original still has its sound. Try the phone that filmed it, or another one.",
     "status": "draft",
     "where": "Photos › text",
     "who": "Everyone who can add to the album",
@@ -6195,7 +6195,7 @@
     "screen": ""
   },
   "video_add.no_space": {
-    "text": "Not added. There isn't enough free space on this device. Make some room, then pick it again.",
+    "text": "Not added. Not enough free space here. Make some room, then pick it again.",
     "status": "draft",
     "where": "Photos › text",
     "who": "Everyone who can add to the album",
@@ -6209,14 +6209,14 @@
     "screen": ""
   },
   "video_add.write_failed": {
-    "text": "Not added. Justus couldn't save this video. Pick it again.",
+    "text": "Not added. Couldn't save the video. Pick it again.",
     "status": "draft",
     "where": "Photos › text",
     "who": "Everyone who can add to the album",
     "screen": ""
   },
   "video_add.interrupted": {
-    "text": "Not added. It stopped before it was done. Tap Retry and keep Justus open until it's done.",
+    "text": "Not added. It stopped early. Tap Retry and keep Justus open until it's done.",
     "status": "draft",
     "where": "Photos › text",
     "who": "Everyone who can add to the album",
@@ -6230,7 +6230,7 @@
     "screen": ""
   },
   "video_add.closed_while_adding": {
-    "text": "Not added, because Justus was closed. Pick it again and keep Justus open until it's done.",
+    "text": "Not added: Justus was closed. Pick it again and keep Justus open until it's done.",
     "status": "draft",
     "where": "Photos › text",
     "who": "Everyone who can add to the album",

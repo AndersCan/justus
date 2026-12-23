@@ -103,7 +103,7 @@ describe("album page: a Viewer asks to add photos and videos", () => {
   test("once the Admin puts the ask away, the Viewer reads it and can ask again", () => {
     const host = draw({ album: { askedToAdd: 5, askPutAway: true } });
     expect(words(host.querySelector("[data-ask-put-away]"))).toBe(
-      "You can't add photos or videos for now.",
+      "You can't add to this album for now.",
     );
     expect(asked(host)).toBeNull();
     expect(ask(host)).toBeNull();
@@ -119,7 +119,7 @@ describe("album page: a Viewer asks to add photos and videos", () => {
 
   test("the status region stays the same element when the answer arrives, so it is announced", () => {
     const askedLine = "Asked Maya. You'll see the answer when you both have Justus open.";
-    const putAwayLine = "You can't add photos or videos for now.";
+    const putAwayLine = "You can't add to this album for now.";
     const cases: [object, object, string][] = [
       [{}, { askedToAdd: 5 }, askedLine],
       [{ askedToAdd: 5 }, { askedToAdd: 5, askPutAway: true }, putAwayLine],

@@ -587,9 +587,9 @@ describe("a video", () => {
       h({ others: [m("Ben")], waiting: [w("Cy"), w("Dan", false)] }),
     ].map((holders) => videoHoldersLine(holders, now).text);
     expect(lines).toEqual([
-      "On Ben's phone. Playing it downloads it to yours. On WiFi, that uses no mobile data.",
-      "On Ana's and Ben's phones. Playing it downloads it to yours. On WiFi, that uses no mobile data.",
-      "On 2 phones. Playing it downloads it to yours. On WiFi, that uses no mobile data.",
+      "On Ben's phone. Downloads to yours when you play it. WiFi uses no mobile data.",
+      "On Ana's and Ben's phones. Downloads to yours when you play it. WiFi uses no mobile data.",
+      "On 2 phones. Downloads to yours when you play it. WiFi uses no mobile data.",
       "Not on your phone yet. It downloads when you play it.",
       "On Ben's and your phone",
     ]);
@@ -616,7 +616,7 @@ describe("a video", () => {
   it("says what its deletion takes from this phone and from others", () => {
     const others = [m("Ana"), m("Ben")];
     const back = "Copies saved outside Justus stay.";
-    const gone = "It will be gone from the album for everyone";
+    const gone = "It will be deleted for everyone";
     const details = [
       { mine: true, holders: h({ waiting: [w("Cy")] }) },
       { mine: true, holders: h({ others: [m("Ben")] }) },
@@ -624,10 +624,10 @@ describe("a video", () => {
       { mine: false, holders: h({ here: false, others: [m("Ben")] }) },
     ].map((video) => videoDeleteDetail(video));
     expect(details).toEqual([
-      `${gone}, and from Justus on this phone. Your original video isn't touched. ${back}`,
-      `${gone}, and from Justus on this phone. Your original video isn't touched. Ben's phone deletes its copy too, as soon as it's connected. ${back}`,
-      `${gone}. Your own copy in Justus is deleted as well. Ana's and Ben's phones delete their copies too, as soon as they're connected. ${back}`,
-      `It will be deleted for everyone. Ben's phone deletes its copy too, as soon as it's connected. ${back}`,
+      `${gone}, also from Justus on this phone. Your original video stays. ${back}`,
+      `${gone}, also from Justus on this phone. Your original video stays. Ben's phone deletes its copy once it's connected. ${back}`,
+      `${gone}, your own copy in Justus too. Ana's and Ben's phones delete their copies once they're connected. ${back}`,
+      `${gone}. Ben's phone deletes its copy once it's connected. ${back}`,
     ]);
   });
 
