@@ -21,6 +21,6 @@ export interface CopySource {
  * an index. Only for a copy: an encode larger than its source has no use, see `judgeEncode`.
  */
 export function fitsAsCopy(copyBytes: number, source: CopySource): boolean {
-  const most = source.sourceBytes * (1 + INDEX_SHARE) + INDEX_BYTES;
+  const most = source.sourceBytes + source.sourceBytes * INDEX_SHARE + INDEX_BYTES;
   return copyBytes <= Math.min(most, VIDEO_LIMITS.bytes);
 }
