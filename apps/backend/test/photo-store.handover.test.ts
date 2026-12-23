@@ -258,6 +258,11 @@ describe("an album handed to a Collaborator", () => {
     });
     await dee.store.close();
 
+    // Cy's phone can take the album only once it has followed it to Ben's drive.
+    function listsOf(onPhone: Phone) {
+      return debugOf(onPhone).folders[0]?.folderDrive.key;
+    }
+    await until(() => listsOf(s.cy) === listsOf(s.ben));
     await s.ben.store.close();
     await handOver({ from: s.ben, to: s.cy, folderId: benFolderId });
     await until(async () => (await trip(s.cy)).role === "creator");
