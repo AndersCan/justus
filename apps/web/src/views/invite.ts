@@ -576,7 +576,6 @@ function invitePanelBody(
   const link = expiresAt === null ? null : inviteLinkFor(folder, myName, expiresAt);
   // Until the album shows its new code, a fresh link would carry the one just turned off.
   const linksOff = view.offFolderId === folder.id;
-  const replaced = view.replacedFolderId === folder.id;
   const linkBlocked = linkBlockedFor(folder, view);
   const now = Date.now();
   const liveLinks = (folder.invite?.links ?? []).filter((l) => l.endsAt > now);
@@ -586,13 +585,6 @@ function invitePanelBody(
       <h2 class="ui-label ui-focus mb-1" data-invite-heading tabindex="-1">
         ${t("invite.invite_people")}
       </h2>
-      ${
-        replaced
-          ? html`<p class="mb-4 text-sm text-fg">
-              ${t("invite.link_replaced_by_removal", { name: view.removedName })}
-            </p>`
-          : null
-      }
       ${
         linksOff
           ? html`<p class="mb-4 text-sm text-fg" role="status">

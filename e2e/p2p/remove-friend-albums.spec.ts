@@ -108,7 +108,7 @@ test("Ada removes Ben from friends with the box ticked, and both albums lose him
   const toastStart = words("friend_sheet.removed_from_friends_and", { name: "Ben" }).split(
     "{albums}",
   )[0];
-  // 180 s: each album moves to new drives before the toast.
+  // 180 s: the albums are changed one at a time before the toast.
   // An earlier spec's ask can still be on screen as a toast of its own.
   await expect(
     a.locator(".justus-toast", { hasText: toastStart }),
