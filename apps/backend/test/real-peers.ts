@@ -134,7 +134,10 @@ export async function realNet(): Promise<Net> {
     );
     if (opts.isProtocol6) {
       const { start } = network;
-      network.start = (identity, onEvent, protocol) => start(identity, onEvent, protocol);
+      network.start = (...args: Parameters<typeof start>) => {
+        const [identity, onEvent, protocol] = args;
+        start(identity, onEvent, protocol);
+      };
     }
     networks.push(network);
     const deps = fakeStoreDeps({
