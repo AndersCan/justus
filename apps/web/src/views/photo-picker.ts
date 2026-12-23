@@ -62,13 +62,16 @@ export function addableAlbum(folderId: string): string | null {
 /** How many videos one pick on a phone can take. */
 const VIDEO_PICK_LIMIT = 10;
 
+/** The album sheet may open at the same time, so this toast stays long enough to be read after it. */
+const REFUSAL_TOAST_MS = 10_000;
+
 /** The videos among these files. Where videos cannot be added there are none, and a toast says why. */
 export function addableVideos(files: Parameters<typeof videoFiles>[0]): File[] {
   const videos = videoFiles(files);
   if (currentAddVideo() || videos.length === 0) {
     return videos;
   }
-  toast(copy("video_add.not_on_this_computer"));
+  toast(copy("video_add.not_on_this_computer"), { duration: REFUSAL_TOAST_MS });
   return [];
 }
 

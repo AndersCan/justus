@@ -6104,7 +6104,7 @@
     "screen": ""
   },
   "video_add.not_on_this_computer": {
-    "text": "Not added. Justus can't add videos on this computer. Add the video from your phone instead.",
+    "text": "Can't add videos on this computer. Add them from your phone.",
     "status": "draft",
     "where": "Photos › toast",
     "who": "Someone in the Linux app who picks, drops or pastes a video",
