@@ -2001,7 +2001,10 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     servingChanged: (identity) => network.servingChanged(identity),
     log,
   });
-  const stopHearingPlaced = deps.drives.onDrivePlaced(() => servingMayHaveChanged());
+  const stopHearingPlaced = deps.drives.onDrivePlaced((_drive, { isMoved }) => {
+    if (isMoved && !closed) serving.lookAgain();
+    else servingMayHaveChanged();
+  });
 
   /** What a peer may get can be different now. Without an identity: for everybody. */
   function servingMayHaveChanged(identity?: string) {

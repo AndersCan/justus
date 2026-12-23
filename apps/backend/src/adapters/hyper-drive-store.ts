@@ -741,6 +741,10 @@ export function createHyperDriveStore(dir: string, log: P2pLog = () => {}): Hype
   /** The one cache: every open, own or remote, goes through the drive's key. A second Hyperdrive on a held core waits forever. */
   const byKey = new Map<string, Promise<Entry>>();
   const placedCores = createPlacedCores();
+  /** Nothing opens, and no peer is answered, before it is known which files on the disk are whose. */
+  const started = corestore.ready().then(() => placedCores.placeStored(corestore.storage));
+  // Whoever waits for it hears why it failed.
+  started.catch(() => {});
 
   async function closeEntry(entry: Entry): Promise<void> {
     byKey.delete(entry.drive.key);
@@ -921,19 +925,19 @@ export function createHyperDriveStore(dir: string, log: P2pLog = () => {}): Hype
       return corestore.replicate(conn as never);
     },
     holdAsks,
-    ready: () => corestore.ready(),
+    ready: () => started,
     discoveryKeyOf: (key) => toHex(Hypercore.discoveryKey(Buffer.from(key, "hex"))),
     driveOfCore: placedCores.driveOfCore,
     drivesUnder: (albumKey) => storedDrivesUnder(corestore, { albumKey }),
     onDrivePlaced: placedCores.onDrivePlaced,
     async keyOf(namespace: string): Promise<string> {
-      await corestore.ready();
+      await started;
       return driveKey(namespace ? corestore.namespace(namespace) : corestore);
     },
     async openOwn(namespace, options?: OpenOwnOptions) {
       const keyError = albumKeyError(options?.albumKey);
       if (keyError) throw keyError;
-      await corestore.ready();
+      await started;
       const store = namespace ? corestore.namespace(namespace) : corestore;
       const key = await driveKey(store);
       const albumKey = options?.albumKey && toHex(options.albumKey);

@@ -623,7 +623,7 @@ export function createFakeDriveStore(deps: FakeDriveStoreDeps): DriveStore {
   const albumKeys = new Map<string, string | undefined>();
   /** The drive of each core, by discovery key; kept after the drive closes. */
   const drivesOfCores = new Map<string, string>();
-  const placedListeners = new Set<(driveKey: string) => void>();
+  const placedListeners = new Set<(driveKey: string, options: { isMoved: boolean }) => void>();
   let closed = false;
 
   function placeCores(key: string): void {
@@ -631,7 +631,7 @@ export function createFakeDriveStore(deps: FakeDriveStoreDeps): DriveStore {
     if (drivesOfCores.has(index)) return;
     drivesOfCores.set(index, key);
     drivesOfCores.set(sha256Hex(`disc:${key}:blobs`), key);
-    for (const listener of placedListeners) listener(key);
+    for (const listener of placedListeners) listener(key, { isMoved: false });
   }
 
   function assertOpen(): void {

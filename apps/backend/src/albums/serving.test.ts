@@ -20,14 +20,17 @@ interface AlbumOptions {
   id?: string;
   drives?: string[];
   unknownHolders?: string[];
+  ownDrives?: string[];
 }
 
 function album(serving: Partial<AlbumServing> = {}, options: AlbumOptions = {}): ServingAlbum {
-  const { id = "album", drives = [SHARE, BENS_DRIVE], unknownHolders = [] } = options;
+  const { id = "album", drives = [SHARE, BENS_DRIVE] } = options;
+  const { unknownHolders = [], ownDrives = [] } = options;
   return {
     id,
     drives: new Set(drives),
     unknownHolders: new Set(unknownHolders),
+    ownDrives: new Set(ownDrives),
     serving: {
       areListsRead: true,
       admin: ADMIN,
@@ -133,16 +136,34 @@ describe("which drive a core belongs to", () => {
     expect(serving.mayServe({ identity: OTHER, discoveryKey: "files" })).toBe(false);
   });
 
-  it("believes the album's lists before another drive's claim on the same core", () => {
-    const { known, isServed } = setUp([album()]);
-    known.placed.set(`disc:${SHARE}`, OTHER);
-    expect(isServed(BEN, { drive: SHARE })).toBe(false);
+  it("believes what a drive proves before an album that lists its files as a drive", () => {
+    const FILES = "05".repeat(32);
+    const falseAlbum = album({ admin: BEN }, { id: "false", drives: [FILES] });
+    const { known, isServed } = setUp([album(), falseAlbum]);
+    known.placed.set(`disc:${FILES}`, SHARE);
+    expect(isServed(BEN, { drive: FILES })).toBe(false);
   });
 
-  it("gives a drive in two albums when one of them says yes", () => {
+  it("gives a drive that albums of two Admins list only when both say yes", () => {
+    const falseAlbum = album({ admin: BEN }, { id: "false", drives: [SHARE] });
+    const { known, isServed } = setUp([album(), falseAlbum]);
+    expect(isServed(BEN, { drive: SHARE })).toBe(false);
+    known.albums = [album(holder), falseAlbum];
+    expect(isServed(BEN, { drive: SHARE })).toBe(true);
+  });
+
+  it("gives a drive in two albums of one Admin when one of them says yes", () => {
     const { isServed } = setUp([album(), album(holder, { id: "second", drives: [SHARE] })]);
     expect(isServed(BEN, { drive: SHARE })).toBe(true);
     expect(isServed(BEN, { drive: BENS_DRIVE })).toBe(false);
+  });
+
+  it("keeps this phone's own drive under its own album, whatever another album lists", () => {
+    const own = album(holder, { ownDrives: [SHARE] });
+    const falseAlbum = album({ admin: OTHER }, { id: "false", drives: [SHARE] });
+    const { isServed } = setUp([own, falseAlbum]);
+    expect(isServed(BEN, { drive: SHARE })).toBe(true);
+    expect(isServed(OTHER, { drive: SHARE })).toBe(false);
   });
 
   it("gives a drive whose holder is unknown to no stranger", () => {

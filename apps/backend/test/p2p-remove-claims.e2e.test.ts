@@ -101,25 +101,31 @@ async function adaAfterRestart() {
 
 interface AlbumOptions {
   drives: string[];
+  /** The identity of the Admin; Ada when absent. */
+  admin?: string;
   holders?: string[];
   removed?: string[];
 }
 
 function album(id: string, options: AlbumOptions): ServingAlbum {
-  const { drives, holders = [], removed = [] } = options;
+  const { drives, admin = ADA, holders = [], removed = [] } = options;
+  const standings = Object.fromEntries([
+    ...holders.map((identity) => [identity, { name: "inAlbum", counter: 1, wasListed: true }]),
+    ...removed.map((identity) => [identity, { name: "removed", counter: 2, wasListed: true }]),
+  ]);
   return {
     id,
     drives: new Set(drives),
+    ownDrives: new Set(),
     unknownHolders: new Set(),
-    serving: {
-      areListsRead: true,
-      admin: ADA,
-      notes: {},
-      removed: new Map(removed.map((identity) => [identity, undefined])),
-      holders: new Set(holders),
-      arriving: new Set(),
-    },
+    serving: { areListsRead: true, admin, standings },
   };
+}
+
+/** What a removed person still knows of the album. */
+interface Named {
+  bensKey: string;
+  files: Uint8Array;
 }
 
 interface ConnectOptions {
@@ -204,6 +210,30 @@ it("a member of another album gets no photo of the album they were removed from 
   await new Promise((resolve) => setTimeout(resolve, QUIET_MS));
   expect(core.length).toBe(0);
 }, 60_000);
+
+it.each([
+  { name: "the core of its photos", lists: ({ files }: Named) => hexOf(files) },
+  { name: "its drive", lists: ({ bensKey }: Named) => bensKey },
+])(
+  "a removed person who is the Admin of another album gets no photo by listing $name there",
+  async ({ lists }) => {
+    const { ada, bensKey, files } = await adaAfterRestart();
+    const store = await changedStore();
+    const identity = "cc".repeat(32);
+    const listed = lists({ bensKey, files });
+    const albums = [
+      album("shared", { drives: [bensKey], removed: [identity] }),
+      album("false", { drives: [listed], admin: identity }),
+    ];
+    // The other album opens first, and Ada's phone takes what it lists for a drive.
+    void ada.open(listed, { timeoutMs: 1_000 });
+    const core = await askFor(store, files);
+    await connect(ada, { store, identity, albums });
+    await new Promise((resolve) => setTimeout(resolve, QUIET_MS));
+    expect(core.length).toBe(0);
+  },
+  60_000,
+);
 
 it("a removed person gets no photo by naming its core on their own identity drive", async () => {
   const { ada, bensKey, files } = await adaAfterRestart();

@@ -144,6 +144,13 @@ function drivesOf(record: ServingRecord, options: ServingAlbumOptions): Set<stri
   return new Set(named.filter((key): key is string => key !== undefined && key !== ""));
 }
 
+function ownDrivesOf(record: ServingRecord, options: ServingAlbumOptions): Set<string> {
+  const { selfDrive, ownKeyring } = options;
+  const asAdmin = record.role === "creator" ? [record.shareKey] : [];
+  const own = [record.driveKey, selfDrive, ownKeyring, ...(record.formerSelf ?? []), ...asAdmin];
+  return new Set(own.filter((key): key is string => key !== undefined && key !== ""));
+}
+
 function removedOf(record: ServingRecord, options: ServingAlbumOptions) {
   const { lists, identityOf } = options;
   const removed = new Map<string, number | undefined>();
@@ -249,6 +256,7 @@ export function servingAlbumOf(record: ServingRecord, options: ServingAlbumOptio
   return {
     id: record.id,
     drives: drivesOf(record, options),
+    ownDrives: ownDrivesOf(record, options),
     unknownHolders: new Set(unknown),
     serving: {
       areListsRead: lists !== undefined,
@@ -283,6 +291,7 @@ export function joiningAlbumOf(
   return {
     id: `ask/${code}`,
     drives: new Set(drives),
+    ownDrives: new Set(askDrive !== undefined && drives.includes(askDrive) ? [askDrive] : []),
     unknownHolders: new Set(),
     serving: {
       areListsRead: true,

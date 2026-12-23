@@ -12,6 +12,8 @@ export type ServingAlbum = {
   id: string;
   /** Every drive of the album, also earlier ones and this phone's own. */
   drives: ReadonlySet<string>;
+  /** The drives among them that this phone made for this album. No other album can have them. */
+  ownDrives: ReadonlySet<string>;
   /** Drives on the album's lists whose holder's identity is not known yet. */
   unknownHolders: ReadonlySet<string>;
   serving: AlbumServing;
@@ -36,6 +38,8 @@ export type Serving = {
   mayHaveChanged(identity?: string): void;
   /** Closes the connections with removed people at once: until then they get what they asked for before. */
   cutOffRemoved(): void;
+  /** Looks at every answer now, without waiting for the changes to settle. */
+  lookAgain(): void;
   /** The last connection with this identity closed. */
   forget(identity: string): void;
   close(): void;
@@ -76,17 +80,37 @@ export function createServing(ports: ServingPorts): Serving {
     }
   }
 
-  /** An album's own list of drives comes first: it also names drives that did not open in this run. */
+  /**
+   * What the drives themselves prove comes first: an album's list is written by its Admin, who can name
+   * the core of somebody else's photos there as if it were a drive.
+   */
   function driveOf(discoveryKey: string): string | undefined {
-    for (const drive of [ports.ownDriveKey(), ...albumsOfDrive.keys(), ...ports.askDriveKeys()]) {
-      if (discoveryKeyOf(drive) === discoveryKey) return drive;
-    }
-    return ports.driveOfCore(discoveryKey);
+    const placed = ports.driveOfCore(discoveryKey);
+    if (placed !== undefined) return placed;
+    const named = [ports.ownDriveKey(), ...albumsOfDrive.keys(), ...ports.askDriveKeys()];
+    return named.find((drive) => discoveryKeyOf(drive) === discoveryKey);
   }
 
   function holdingOf(drive: string, options: { albums: ServingAlbum[] }): ServingAlbum[] {
+    const { albums } = options;
+    const own = albums.filter(({ ownDrives }) => ownDrives.has(drive));
+    if (own.length > 0) return own;
     const ids = albumsOfDrive.get(drive);
-    return options.albums.filter(({ id }) => ids?.has(id));
+    return albums.filter(({ id }) => ids?.has(id));
+  }
+
+  /**
+   * Every person has a drive of their own in each album, so a drive that albums of two Admins name is in one
+   * of them by a false list. Nobody can tell which, so both must say yes. One Admin's albums agree.
+   */
+  function isServedByAll(identity: string | undefined, holding: readonly ServingAlbum[]): boolean {
+    const byAdmin = new Map<string, boolean>();
+    for (const { id, serving } of holding) {
+      const admin = serving.admin ?? id;
+      const isServed = decideServing(identity, serving).isServed;
+      byAdmin.set(admin, isServed || byAdmin.get(admin) === true);
+    }
+    return [...byAdmin.values()].every(Boolean);
   }
 
   function isAskDrive(drive: string): boolean {
@@ -112,7 +136,7 @@ export function createServing(ports: ServingPorts): Serving {
     if (drive === ports.ownDriveKey() || drive === identity) return true;
     const holding = holdingOf(drive, { albums });
     if (holding.length === 0) return identity !== undefined && isAskDrive(drive);
-    return holding.some(({ serving }) => decideServing(identity, serving).isServed);
+    return isServedByAll(identity, holding);
   }
 
   function hasNewAnswer(identity: string): boolean {
@@ -173,6 +197,11 @@ export function createServing(ports: ServingPorts): Serving {
       for (const identity of given.keys()) {
         if (hasRemovedDrive(identity, { albums })) reopen(identity);
       }
+    },
+    lookAgain() {
+      clearTimeout(timer);
+      changed.add(EVERYBODY);
+      settle();
     },
     forget(identity) {
       given.delete(identity);
