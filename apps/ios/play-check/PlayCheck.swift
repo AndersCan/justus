@@ -6,6 +6,7 @@ import WebKit
 /// it sees, one line at a time, in the file named by `PLAY_CHECK_LOG`; the script judges it.
 @_cdecl("startPlayCheck")
 func startPlayCheck() {
+  PlayCheck.say("loaded")
   Task { @MainActor in
     do {
       try await PlayCheck().run()
@@ -19,13 +20,13 @@ func startPlayCheck() {
 private final class PlayCheck {
   private struct Missing: Error { let what: String }
 
-  private static let started = Date()
+  nonisolated private static let started = Date()
 
   /// Long, so that most of it is not fetched yet when the page jumps ahead. Every frame is new, so
   /// a frozen picture shows, and few of them keep the encoder's work small.
   private let clip = ClipSpec(width: 640, height: 360, fps: 5, seconds: 180, grain: true)
 
-  static func say(_ text: String) {
+  nonisolated static func say(_ text: String) {
     let line = text.replacingOccurrences(of: "\n", with: " / ")
     let after = String(format: "%.1f", Date().timeIntervalSince(started))
     guard let path = ProcessInfo.processInfo.environment["PLAY_CHECK_LOG"],
@@ -37,6 +38,7 @@ private final class PlayCheck {
   }
 
   func run() async throws {
+    Self.say("start")
     let folder = FileManager.default.temporaryDirectory.appendingPathComponent("play-check")
     try? FileManager.default.removeItem(at: folder)
     try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
@@ -78,6 +80,7 @@ private final class PlayCheck {
   private func openAlbum() async throws -> WKWebView {
     let path = ProcessInfo.processInfo.environment["PLAY_CHECK_SCRIPT"] ?? ""
     let script = try String(contentsOfFile: path, encoding: .utf8)
+    Self.say("look for an album")
     var last = ""
     for _ in 0..<240 {
       if let page = webView(), page.url != nil, !page.isLoading {

@@ -88,16 +88,6 @@ function buildLibrary(): void {
   });
 }
 
-/** Widgets of a new simulator all draw themselves at once, which leaves nothing for the app. */
-function stopWidgets(udid: string): void {
-  for (const name of ["com.apple.chronod"]) {
-    for (const verb of ["disable", "bootout"]) {
-      const service = ["launchctl", verb, `system/${name}`];
-      tryRun(["xcrun", "simctl", "spawn", udid, ...service], { limit: minute });
-    }
-  }
-}
-
 function saidOf(name: string): string | undefined {
   return new RegExp(`^\\S+ ${name} (.*)$`, "m").exec(readFileSync(log, "utf8"))?.[1];
 }
@@ -132,7 +122,6 @@ interface PlayOptions {
 async function play(options: PlayOptions): Promise<void> {
   const { udid, app } = options;
   tryRun(["xcrun", "simctl", "boot", udid], { limit: 3 * minute });
-  stopWidgets(udid);
   run(["xcrun", "simctl", "bootstatus", udid], { limit: 5 * minute });
   run(["xcrun", "simctl", "install", udid, app], { limit: 3 * minute });
   const plist = path.join(app, "Info.plist");
