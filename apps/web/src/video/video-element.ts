@@ -184,7 +184,8 @@ function dataSeen(link: VideoLink): void {
 function waitForData(link: VideoLink): void {
   clearTimeout(link.dataTimer);
   link.dataTimer = setTimeout(() => {
-    if (link.video.readyState >= HAS_VIDEO_TO_PLAY) {
+    // During a jump WebKit still reports the readiness of the place it came from.
+    if (!link.video.seeking && link.video.readyState >= HAS_VIDEO_TO_PLAY) {
       waitForData(link);
       return;
     }

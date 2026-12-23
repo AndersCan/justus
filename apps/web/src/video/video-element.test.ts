@@ -259,6 +259,9 @@ describe("a video element joined to the player", () => {
   test("notices a jump that never lands though the browser says nothing", () => {
     vi.useFakeTimers();
     const { video, state } = attachPlayingAt(5);
+    // While it seeks, WebKit still reports the readiness of the place it came from.
+    Object.defineProperty(video.element, "readyState", { value: 4 });
+    Object.defineProperty(video.element, "seeking", { value: true });
     video.element.currentTime = 175;
     video.emit("seeking");
     vi.advanceTimersByTime(2_000);
