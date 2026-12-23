@@ -1,7 +1,7 @@
 /** The list of earlier drives is on the Admin's drive and may not be here when this phone looks for it. */
 import { expect, it } from "vite-plus/test";
 import { createPhotoStore } from "../src/photo-store.ts";
-import type { DriveStore } from "../src/ports/drive-store.ts";
+import type { Drive, DriveStore } from "../src/ports/drive-store.ts";
 import {
   FakeLoopbackServer,
   fakeStoreDeps,
@@ -23,8 +23,10 @@ function withoutEarlierList(deps: FakeStoreDeps): FakeStoreDeps {
     if (drive) {
       const readBytes = drive.readBytes.bind(drive);
       const readSmall = drive.readSmall.bind(drive);
-      drive.readBytes = async (...asked) => (asked[0] === LIST ? undefined : readBytes(...asked));
-      drive.readSmall = async (...asked) => (asked[0] === LIST ? undefined : readSmall(...asked));
+      drive.readBytes = async (...asked: Parameters<Drive["readBytes"]>) =>
+        asked[0] === LIST ? undefined : readBytes(...asked);
+      drive.readSmall = async (...asked: Parameters<Drive["readSmall"]>) =>
+        asked[0] === LIST ? undefined : readSmall(...asked);
     }
     return opened;
   };
