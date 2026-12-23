@@ -590,7 +590,18 @@ export function createFakeDriveStore(deps: FakeDriveStoreDeps): DriveStore {
   const copies = new Map<Drive, Drive>();
   /** The album key each open drive was opened with (hex), or undefined for a plain drive. */
   const albumKeys = new Map<string, string | undefined>();
+  /** The drive of each core, by discovery key; kept after the drive closes. */
+  const drivesOfCores = new Map<string, string>();
+  const placedListeners = new Set<(driveKey: string) => void>();
   let closed = false;
+
+  function placeCores(key: string): void {
+    const index = sha256Hex(`disc:${key}`);
+    if (drivesOfCores.has(index)) return;
+    drivesOfCores.set(index, key);
+    drivesOfCores.set(sha256Hex(`disc:${key}:blobs`), key);
+    for (const listener of placedListeners) listener(key);
+  }
 
   function assertOpen(): void {
     if (closed) throw new Error("store is closed");
@@ -632,6 +643,7 @@ export function createFakeDriveStore(deps: FakeDriveStoreDeps): DriveStore {
       entry = makeEntry({ hub, node, replica });
       entries.set(replica.key, entry);
       albumKeys.set(replica.key, albumKey);
+      placeCores(replica.key);
     }
     entry.refs++;
     return entry.drive;
@@ -648,6 +660,11 @@ export function createFakeDriveStore(deps: FakeDriveStoreDeps): DriveStore {
       assertOpen();
     },
     discoveryKeyOf: (key) => sha256Hex(`disc:${key}`),
+    driveOfCore: (discoveryKey) => drivesOfCores.get(discoveryKey),
+    onDrivePlaced(listener) {
+      placedListeners.add(listener);
+      return () => placedListeners.delete(listener);
+    },
     keyOf(namespace: string): Promise<string> {
       if (closed) return Promise.reject(new Error("store is closed"));
       return Promise.resolve(ownDriveKey(namespace).key);
