@@ -8248,10 +8248,8 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
   }
 
   /** The notes a newly joined album starts with: the "in" that came with the accept, when it is good. */
-  function notesOfAccept(
-    via: JoinVia | undefined,
-    { shareKey, admin }: AcceptedAlbum,
-  ): { notes?: SavedNotes } {
+  function notesOfAccept(via: JoinVia | undefined, options: AcceptedAlbum): { notes?: SavedNotes } {
+    const { shareKey, admin } = options;
     if (!via?.note || admin === undefined) return {};
     const [parseError, wire] = parseNote(via.note);
     if (parseError) return {};
@@ -8272,7 +8270,8 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     for (const rt of [...runtimes.values()]) {
       const { role, lifecycle, notes } = rt.record;
       const isGoing = lifecycle === "leaving" || lifecycle === "deleting";
-      if (rt.locked || isGoing || !notes || (role === "creator" && !signsNotes(rt))) continue;
+      const isPaused = rt.locked || isGoing || (role === "creator" && !signsNotes(rt));
+      if (isPaused || !notes) continue;
       const sharesAlbum = (await listedIdentities(rt)).includes(identity);
       const given = notesFor(identity, { album: noteAlbumOf(rt), self: ownDrive.key, sharesAlbum });
       for (const note of given) {

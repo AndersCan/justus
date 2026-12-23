@@ -39,10 +39,10 @@ function noteOn(peer: Peer, identity: string): MembershipNote | undefined {
 it("a member's phone tells the removed person, with the Admin's phone off", async () => {
   const { net, admin, joiner: ben, folderId } = await albumOfThree(cannotReadRemovedList);
   const { peer } = await joinAlbum({ net, admin, name: "Dora" });
-  const doraId = peer.store.identity();
+  const doraId = peer.store.identity() ?? "";
   const doraKey = await keyOf(admin, "Dora");
   await eventually(
-    async () => noteOn(ben, doraId),
+    () => Promise.resolve(noteOn(ben, doraId)),
     (note) => note?.state === "in",
     "Dora's phone shows Ben her note",
   );
@@ -50,7 +50,7 @@ it("a member's phone tells the removed person, with the Admin's phone off", asyn
 
   await ok(admin.store.removeMember(folderId, doraKey));
   await eventually(
-    async () => noteOn(ben, doraId),
+    () => Promise.resolve(noteOn(ben, doraId)),
     (note) => note?.state === "out",
     "Ben's phone holds the note of the Remove",
   );

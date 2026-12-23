@@ -102,10 +102,14 @@ async function writeNote(drive: Drive, note: RemovedNote): Promise<void> {
   await drive.put(DRIVE_PATH_REMOVED, Buffer.from(JSON.stringify({ version: 1, ...note })));
 }
 
+interface ReadPeopleOptions {
+  log: LifecycleLog;
+}
+
 /** Admin: who the note lists; nobody when it cannot be read. */
 export async function removedPeopleIn(
   drive: Drive,
-  options: { log: LifecycleLog },
+  options: ReadPeopleOptions,
 ): Promise<RemovedPerson[]> {
   try {
     return (await readNote(drive)).people;
@@ -115,10 +119,17 @@ export async function removedPeopleIn(
   }
 }
 
+interface OutCounterOptions {
+  key: string;
+  identity: string;
+  counter: number;
+  log: LifecycleLog;
+}
+
 /** Admin: writes the counter of the signed "out" note beside `key`, with the identity it is about. Writes nothing for a key the note does not list. */
 export async function noteOutCounter(
   drive: Drive,
-  options: { key: string; identity: string; counter: number; log: LifecycleLog },
+  options: OutCounterOptions,
 ): Promise<NoteResult> {
   try {
     const { keys, people } = await readNote(drive);

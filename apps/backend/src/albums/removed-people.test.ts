@@ -53,7 +53,7 @@ describe("addRemovedPerson", () => {
 
   it("keeps the counter of the signed note beside the person it is about", async () => {
     const { drive, writes } = memoryDrive();
-    const log = () => {};
+    function log() {}
     const outNote = { key: A, identity: B, counter: 2, log };
     await noteOutCounter(drive, outNote);
     expect(await removedPeopleIn(drive, { log })).toEqual([]);

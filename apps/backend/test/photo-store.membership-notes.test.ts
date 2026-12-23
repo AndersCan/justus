@@ -58,11 +58,10 @@ function phone(hub: Hub, deviceName: string) {
 type Phone = ReturnType<typeof phone>;
 
 function hideFiles(drive: Drive, unreadable: ReadonlySet<string>): void {
-  const { get, readSmall } = drive;
-  drive.get = async (path, ...rest) =>
-    unreadable.has(path) ? null : get.call(drive, path, ...rest);
-  drive.readSmall = async (path, ...rest) =>
-    unreadable.has(path) ? undefined : readSmall.call(drive, path, ...rest);
+  const readBytes = drive.readBytes.bind(drive);
+  const readSmall = drive.readSmall.bind(drive);
+  drive.readBytes = async (...args) => (unreadable.has(args[0]) ? undefined : readBytes(...args));
+  drive.readSmall = async (...args) => (unreadable.has(args[0]) ? undefined : readSmall(...args));
 }
 
 const phones: Phone[] = [];
@@ -83,7 +82,8 @@ async function trip() {
   const { id, shareKey } = created.folder;
   await joinAsMember(ada.store, id, ben.store, shareKey);
   const doraKey = await joinAsMember(ada.store, id, dora.store, shareKey);
-  const [benId, doraId] = [ben.store.identity(), dora.store.identity()];
+  const benId = ben.store.identity() ?? "";
+  const doraId = dora.store.identity() ?? "";
   return { ada, ben, dora, id, shareKey, doraKey, benId, doraId };
 }
 
@@ -94,8 +94,14 @@ function noteOn(holder: Phone, identity: string): string {
   return note ? `${note.state} ${note.counter}` : "none";
 }
 
-function untilNote(holder: Phone, wanted: { about: string; says: string }): Promise<void> {
-  const { about, says } = wanted;
+interface WantedNote {
+  /** Identity of the person. */
+  about: string;
+  says: string;
+}
+
+function untilNote(holder: Phone, options: WantedNote): Promise<void> {
+  const { about, says } = options;
   return expect.poll(() => noteOn(holder, about), { timeout: 10_000, interval: 20 }).toBe(says);
 }
 
