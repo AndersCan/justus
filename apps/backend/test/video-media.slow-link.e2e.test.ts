@@ -91,6 +91,7 @@ async function setup(options: { size: number; mbit: number }): Promise<Setup> {
   const isWhole = () => hasFile(copy, PATH);
   media.serve(ROUTE, {
     readRange: (range: ReadRange) => openRange(copy, PATH, range),
+    maySend: () => Promise.resolve(true),
     isWhole,
     onWhole: () => void whole++,
   });

@@ -121,6 +121,7 @@ async function phones(world: VideoMediaWorld, t: Check, size: number): Promise<P
   let whole = 0;
   media.serve(route, {
     readRange: (range: ReadRange) => copy.readRange(PATH, range),
+    maySend: () => Promise.resolve(true),
     isWhole: () => copy.has(PATH),
     onWhole: () => void whole++,
   });
@@ -196,6 +197,7 @@ export const cases: VideoMediaCase[] = [
       await world.get(route, { range: "bytes=0-1" });
       await sleep(300);
       t.eq(await copy.has(PATH), false, "not fetched by a look");
+      t.eq(await copy.bytesHere(PATH), BLOCK, "one block is here");
       let release = () => {};
       const until = new Promise<void>((resolve) => {
         release = resolve;
