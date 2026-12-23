@@ -8,7 +8,7 @@
   const { port, add, refusal, added } = window.videoCheckOptions;
   /** How long a video may play without passing before the page tells what is wrong. */
   const PLAY_LIMIT_MS = 60_000;
-  /** How long the app may take to shrink and save a video. The Macs in CI need 73 seconds. */
+  /** How long the app may take to shrink and save a video. The Macs in CI need up to 83 seconds. */
   const ADD_LIMIT_MS = 120_000;
   /** How long the page may stay as it is before the test ends with what it shows. */
   const STUCK_LIMIT_MS = 30_000;

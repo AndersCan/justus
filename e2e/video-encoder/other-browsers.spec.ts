@@ -22,7 +22,7 @@ interface PlayFacts {
   width: number;
   height: number;
   colours: number;
-  sound: boolean;
+  sound: "heard" | "listed only" | "none";
   part: string;
   wasBuffered: boolean;
 }
@@ -91,9 +91,21 @@ test("a video from the backend plays, and goes on after a jump over bytes not fe
   slowNetwork();
   const facts = await openAndPlay(page, name).finally(restoreNetwork);
   console.log(browser, JSON.stringify(facts));
-  expect(facts).toMatchObject({ width: 1280, height: 720, sound: true, part: "206 1000" });
+  expect(facts).toMatchObject({ width: 1280, height: 720, sound: "heard", part: "206 1000" });
   expect(facts.colours).toBeGreaterThan(8);
   expect(facts.wasBuffered).toBe(false);
+});
+
+// The page must not hear anything here, or "heard" above proves nothing.
+test("a sound track that says nothing is listed, not heard", async ({ page }) => {
+  const { browser, ...options } = ownVideo();
+  const name = `${browser}-silent.mp4`;
+  const clip = writeLongClip({ ...options, isSilent: true });
+  expect(await upload(page, { clip, name })).toMatch(/^200 /);
+  slowNetwork();
+  const facts = await openAndPlay(page, name).finally(restoreNetwork);
+  console.log(browser, JSON.stringify(facts));
+  expect(facts.sound).toBe("listed only");
 });
 
 interface LongPlay {
