@@ -9,6 +9,7 @@ import {
   placeOf,
   type Step,
   STEPS,
+  type WorldOptions,
 } from "./album-world.ts";
 
 /** Deeper than this is for a run by hand: `ALBUM_SEARCH_DEPTH=6`. */
@@ -20,8 +21,8 @@ type Outcome =
   | { kind: "wrong"; path: Step[]; wrong: string[] }
   | { kind: "place"; path: Step[]; place: string };
 
-async function walk(path: Step[]): Promise<Outcome> {
-  const world = await openAlbumWorld();
+async function walk(path: Step[], options: WorldOptions): Promise<Outcome> {
+  const world = await openAlbumWorld(options);
   try {
     for (const step of path) {
       const result = await doStep(world, step);
@@ -34,42 +35,49 @@ async function walk(path: Step[]): Promise<Outcome> {
   }
 }
 
-async function walkAll(paths: Step[][]): Promise<Outcome[]> {
+async function walkAll(paths: Step[][], options: WorldOptions): Promise<Outcome[]> {
   const outcomes: Outcome[] = [];
   const waiting = [...paths];
   async function work(): Promise<void> {
     for (let path = waiting.shift(); path !== undefined; path = waiting.shift()) {
-      outcomes.push(await walk(path));
+      outcomes.push(await walk(path, options));
     }
   }
   await Promise.all(Array.from({ length: RUNS_AT_ONCE }, work));
   return outcomes;
 }
 
-it("no phone gives the album to somebody outside it, or refuses somebody in it", async () => {
-  const seen = new Set<string>();
-  const found: string[] = [];
-  let runs = 0;
-  let paths: Step[][] = STEPS.map((step) => [step]);
-  for (let depth = 1; depth <= DEPTH && paths.length > 0; depth += 1) {
-    const outcomes = await walkAll(paths);
-    runs += outcomes.length;
-    const next: Step[][] = [];
-    for (const outcome of outcomes) {
-      if (outcome.kind === "wrong") {
-        found.push(`${outcome.path.map(nameOf).join(" > ")}: ${outcome.wrong.join("; ")}`);
+it.each<{ name: string; options: WorldOptions }>([
+  { name: "with every message", options: { doraHearsOutNotes: true } },
+  { name: "with only the lists to tell Dora", options: { doraHearsOutNotes: false } },
+])(
+  "no phone gives the album to somebody outside it, or refuses somebody in it, $name",
+  async ({ options }) => {
+    const seen = new Set<string>();
+    const found: string[] = [];
+    let runs = 0;
+    let paths: Step[][] = STEPS.map((step) => [step]);
+    for (let depth = 1; depth <= DEPTH && paths.length > 0; depth += 1) {
+      const outcomes = await walkAll(paths, options);
+      runs += outcomes.length;
+      const next: Step[][] = [];
+      for (const outcome of outcomes) {
+        if (outcome.kind === "wrong") {
+          found.push(`${outcome.path.map(nameOf).join(" > ")}: ${outcome.wrong.join("; ")}`);
+        }
+        if (outcome.kind !== "place" || seen.has(outcome.place)) continue;
+        seen.add(outcome.place);
+        // One kill per order: two of them multiply the runs by a hundred.
+        const wasKilled = outcome.path.some((step) => typeof step !== "string");
+        const steps: Step[] = wasKilled ? [...STEPS] : [...STEPS, ...KILLED_STEPS];
+        next.push(...steps.map((step) => [...outcome.path, step]));
       }
-      if (outcome.kind !== "place" || seen.has(outcome.place)) continue;
-      seen.add(outcome.place);
-      // One kill per order: two of them multiply the runs by a hundred.
-      const wasKilled = outcome.path.some((step) => typeof step !== "string");
-      const steps: Step[] = wasKilled ? [...STEPS] : [...STEPS, ...KILLED_STEPS];
-      next.push(...steps.map((step) => [...outcome.path, step]));
+      process.stderr.write(
+        `depth ${depth}: ${runs} runs, ${seen.size} places, ${found.length} wrong\n`,
+      );
+      paths = next;
     }
-    process.stderr.write(
-      `depth ${depth}: ${runs} runs, ${seen.size} places, ${found.length} wrong\n`,
-    );
-    paths = next;
-  }
-  expect(found).toEqual([]);
-}, 3_600_000);
+    expect(found).toEqual([]);
+  },
+  3_600_000,
+);

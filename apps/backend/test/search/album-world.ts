@@ -5,7 +5,7 @@
  */
 import { join } from "node:path";
 import { createPhotoStore, type PhotoStore } from "../../src/photo-store.ts";
-import type { MayServe } from "../../src/ports/peer-network.ts";
+import type { MayServe, PeerEvent, PeerNetwork } from "../../src/ports/peer-network.ts";
 import {
   FakeLoopbackServer,
   type FakeStoreDeps,
@@ -61,6 +61,7 @@ interface Phone {
   deps: FakeStoreDeps;
   store: PhotoStore;
   isOn: boolean;
+  hearsOutNotes: boolean;
   /** The serving rule of before the last start: the phone answers by its own once the store has started its network. */
   oldRule?: MayServe;
 }
@@ -98,12 +99,39 @@ function savingTo(deps: FakeStoreDeps, disk: Disk): FakeStoreDeps {
   return { ...deps, fs: files };
 }
 
-function newPhone(hub: FakeHub, deviceName: string): Phone {
+/** The phone never gets an "out" note, as when nobody who has one is on: it must learn of a Remove from the lists. */
+function withoutOutNotes(deps: FakeStoreDeps): FakeStoreDeps {
+  const { network } = deps;
+  const start = network.start.bind(network);
+  network.start = (...[identityKey, onEvent, ...rest]: Parameters<PeerNetwork["start"]>) => {
+    function hear(event: PeerEvent): void {
+      const isOutNote = event.type === "answer" && isOut(event.value);
+      if (!isOutNote) onEvent(event);
+    }
+    start(identityKey, hear, ...rest);
+  };
+  return deps;
+}
+
+function isOut(message: unknown): boolean {
+  const { kind, note } = message as { kind?: string; note?: string };
+  return kind === "membershipNote" && JSON.parse(note ?? "{}").state === "out";
+}
+
+interface PhoneOptions {
+  deviceName: string;
+  hearsOutNotes: boolean;
+}
+
+function newPhone(hub: FakeHub, options: PhoneOptions): Phone {
+  const { deviceName, hearsOutNotes } = options;
   const node = addFakeNode(hub);
   setFakeNodeConnected({ hub, node, connected: true });
-  const deps = fakeStoreDeps({ hub, node, deviceName, server: new FakeLoopbackServer() });
+  const made = fakeStoreDeps({ hub, node, deviceName, server: new FakeLoopbackServer() });
+  const deps = hearsOutNotes ? made : withoutOutNotes(made);
   const disk: Disk = { left: undefined };
-  return { disk, deps, store: createPhotoStore(savingTo(deps, disk)), isOn: true };
+  const store = createPhotoStore(savingTo(deps, disk));
+  return { disk, deps, store, isOn: true, hearsOutNotes };
 }
 
 function pause(ms: number): Promise<void> {
@@ -112,12 +140,17 @@ function pause(ms: number): Promise<void> {
   });
 }
 
-export async function openAlbumWorld(): Promise<AlbumWorld> {
+export interface WorldOptions {
+  /** False for a Dora who only ever has the album's lists to go by. */
+  doraHearsOutNotes: boolean;
+}
+
+export async function openAlbumWorld(options: WorldOptions): Promise<AlbumWorld> {
   const hub = createFakeHub();
   const phones = {
-    ada: newPhone(hub, "Ada"),
-    ben: newPhone(hub, "Ben"),
-    dora: newPhone(hub, "Dora"),
+    ada: newPhone(hub, { deviceName: "Ada", hearsOutNotes: true }),
+    ben: newPhone(hub, { deviceName: "Ben", hearsOutNotes: true }),
+    dora: newPhone(hub, { deviceName: "Dora", hearsOutNotes: options.doraHearsOutNotes }),
   };
   await Promise.all(PEOPLE.map((person) => phones[person].store.ready()));
   const [failed, created] = await phones.ada.store.createFolder("Trip");
@@ -270,11 +303,12 @@ async function switchPower(world: AlbumWorld, person: Person): Promise<void> {
     return;
   }
   setFakeNodeConnected({ hub, node, connected: true });
-  const deps = restarted(phone.deps);
+  const { hearsOutNotes } = phone;
+  const deps = hearsOutNotes ? restarted(phone.deps) : withoutOutNotes(restarted(phone.deps));
   const oldRule = node.mayServe;
   const disk: Disk = { left: undefined };
   const store = createPhotoStore(savingTo(deps, disk));
-  world.phones[person] = { disk, deps, store, isOn: true, oldRule };
+  world.phones[person] = { disk, deps, store, isOn: true, hearsOutNotes, oldRule };
   await world.phones[person].store.ready();
 }
 
