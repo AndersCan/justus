@@ -51,10 +51,11 @@ export async function readRemovedPeople(
   }
 }
 
-/** One removed person: their drive key, and who they are when this phone knew. */
-interface RemovedPerson {
+/** One removed person: their drive key, who they are when this phone knew, and the counter of their signed "out" note. */
+export interface RemovedPerson {
   key: string;
   identity?: string;
+  counter?: number;
 }
 
 interface RemovedNote {
@@ -82,7 +83,9 @@ function parseNote(text: string | null): RemovedNote | undefined {
       typeof entry.identity === "string" && isHexKey(entry.identity)
         ? { identity: entry.identity.toLowerCase() }
         : {};
-    people.push({ key: entry.key.toLowerCase(), ...identity });
+    const isCounter = Number.isSafeInteger(entry.counter) && Number(entry.counter) > 0;
+    const counter = isCounter ? { counter: Number(entry.counter) } : {};
+    people.push({ key: entry.key.toLowerCase(), ...identity, ...counter });
   }
   return { keys: parseRemovedPeople(text), people };
 }
@@ -97,6 +100,40 @@ async function readNote(drive: Drive): Promise<RemovedNote> {
 
 async function writeNote(drive: Drive, note: RemovedNote): Promise<void> {
   await drive.put(DRIVE_PATH_REMOVED, Buffer.from(JSON.stringify({ version: 1, ...note })));
+}
+
+/** Admin: who the note lists; nobody when it cannot be read. */
+export async function removedPeopleIn(
+  drive: Drive,
+  options: { log: LifecycleLog },
+): Promise<RemovedPerson[]> {
+  try {
+    return (await readNote(drive)).people;
+  } catch (thrown: unknown) {
+    options.log("error", { where: "removedPeopleIn", err: reasonOf(thrown) });
+    return [];
+  }
+}
+
+/** Admin: writes the counter of the signed "out" note beside `key`, with the identity it is about. Writes nothing for a key the note does not list. */
+export async function noteOutCounter(
+  drive: Drive,
+  options: { key: string; identity: string; counter: number; log: LifecycleLog },
+): Promise<NoteResult> {
+  try {
+    const { keys, people } = await readNote(drive);
+    const key = options.key.toLowerCase();
+    const { identity, counter } = options;
+    const listed = people.find((person) => person.key === key);
+    if (!keys.includes(key)) return [null, undefined];
+    if (listed?.identity === identity && listed.counter === counter) return [null, undefined];
+    const others = people.filter((person) => person.key !== key);
+    await writeNote(drive, { keys, people: [...others, { key, identity, counter }] });
+    return [null, undefined];
+  } catch (thrown: unknown) {
+    options.log("error", { where: "noteOutCounter", err: reasonOf(thrown) });
+    return [{ reason: reasonOf(thrown) }, null];
+  }
 }
 
 /** Admin: whether the note can be changed; an error when it cannot be read. Writes nothing. */
@@ -129,7 +166,7 @@ export async function addRemovedPerson(
       keys: [...new Set([...keys, key])],
       people: [
         ...people.filter((person) => person.key !== key),
-        { key, ...(identity === undefined ? {} : { identity }) },
+        { ...listed, key, ...(identity === undefined ? {} : { identity }) },
       ],
     });
     return [null, undefined];

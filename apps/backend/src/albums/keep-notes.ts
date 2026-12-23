@@ -61,6 +61,10 @@ interface ClaimOptions {
   now: number;
 }
 
+interface OwedOptions extends ClaimOptions {
+  verify: Verify;
+}
+
 interface WriteOptions {
   self: string;
   /** Who the album lists now, without the removed; undefined for an identity not known yet. */
@@ -163,6 +167,18 @@ export function nextClaim(album: NoteAlbum, options: ClaimOptions): MembershipCl
   const { identity, state, now } = options;
   const counter = nextCounter(album.notes[identity]);
   return { album: album.shareKey, identity, state, counter, at: now };
+}
+
+/** Admin: the claim to sign so that the newest note about a person says `state`. None when a note of the Admin now says so already. */
+export function claimOwed(album: NoteAlbum, options: OwedOptions): MembershipClaim | undefined {
+  const { identity, state, now, verify } = options;
+  const { admin, shareKey, notes } = album;
+  const known = notes[identity];
+  const isSaid =
+    admin !== undefined &&
+    known?.state === state &&
+    checkNote(known, { album: shareKey, admin, verify })[0] === null;
+  return isSaid ? undefined : nextClaim(album, { identity, state, now });
 }
 
 /**

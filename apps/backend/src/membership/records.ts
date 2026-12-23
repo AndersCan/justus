@@ -547,7 +547,7 @@ export function invitesAsked(text: string): Array<{ code: string; requestedAt: n
 export const MAX_MEMBERSHIP_NOTE_CHARS = 1024;
 
 /** True for text short enough to be a membership note. The receiver checks the rest with `parseNote`. */
-function isNoteText(value: unknown): value is string {
+export function isNoteText(value: unknown): value is string {
   return typeof value === "string" && value.length > 0 && value.length <= MAX_MEMBERSHIP_NOTE_CHARS;
 }
 
