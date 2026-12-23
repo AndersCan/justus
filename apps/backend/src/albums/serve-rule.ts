@@ -31,20 +31,23 @@ export type ServeReason =
   | "noteIn"
   | "holder"
   | "arriving"
+  | "holderUnknown"
   | "stranger";
 
 export type ServeDecision = { isServed: boolean; reason: ServeReason };
 
-function no(reason: ServeReason): ServeDecision {
+function refuse(reason: ServeReason): ServeDecision {
   return { isServed: false, reason };
 }
 
-function yes(reason: ServeReason): ServeDecision {
+function serve(reason: ServeReason): ServeDecision {
   return { isServed: true, reason };
 }
 
 interface DecideOptions {
   album: AlbumServing;
+  /** The drive asked for is on the album's lists, and nobody knows yet whose it is. The peer may be its holder, and its device file is what tells. */
+  isHolderUnknown?: boolean;
 }
 
 /** An "in" note beats the removed list only when it is provably newer. Without a counter on the list, the list wins. */
@@ -58,15 +61,16 @@ function isRemoved(identity: string, album: AlbumServing): boolean {
 
 /** First match wins. */
 export function decideServing(identity: string | undefined, options: DecideOptions): ServeDecision {
-  const { album } = options;
-  if (identity === undefined) return no("unproven");
-  if (isRemoved(identity, album)) return no("removed");
-  if (!album.isOurs) return yes("notOurs");
-  if (identity === album.admin) return yes("admin");
+  const { album, isHolderUnknown = false } = options;
+  if (identity === undefined) return refuse("unproven");
+  if (isRemoved(identity, album)) return refuse("removed");
+  if (!album.isOurs) return serve("notOurs");
+  if (identity === album.admin) return serve("admin");
   // The list may still name this person as removed.
-  if (!album.areListsRead) return no("listsUnread");
-  if (album.notes[identity]?.state === "in") return yes("noteIn");
-  if (album.holders.has(identity)) return yes("holder");
-  if (album.arriving.has(identity)) return yes("arriving");
-  return no("stranger");
+  if (!album.areListsRead) return refuse("listsUnread");
+  if (album.notes[identity]?.state === "in") return serve("noteIn");
+  if (album.holders.has(identity)) return serve("holder");
+  if (album.arriving.has(identity)) return serve("arriving");
+  if (isHolderUnknown) return serve("holderUnknown");
+  return refuse("stranger");
 }

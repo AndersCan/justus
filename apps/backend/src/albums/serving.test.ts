@@ -1,0 +1,183 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
+import type { AlbumServing } from "./serve-rule";
+import {
+  createServing,
+  SERVING_SETTLE_MAX_MS,
+  SERVING_SETTLE_MS,
+  type ServingAlbum,
+} from "./serving";
+
+const OWN = "00".repeat(32);
+const ADMIN = "aa".repeat(32);
+const BEN = "bb".repeat(32);
+const SHARE = "01".repeat(32);
+const BENS_DRIVE = "02".repeat(32);
+const OTHER = "03".repeat(32);
+
+interface AlbumOptions {
+  id?: string;
+  drives?: string[];
+  unknownHolders?: string[];
+}
+
+function album(serving: Partial<AlbumServing> = {}, options: AlbumOptions = {}): ServingAlbum {
+  const { id = "album", drives = [SHARE, BENS_DRIVE], unknownHolders = [] } = options;
+  return {
+    id,
+    drives: new Set(drives),
+    unknownHolders: new Set(unknownHolders),
+    serving: {
+      isOurs: true,
+      areListsRead: true,
+      admin: ADMIN,
+      notes: {},
+      removed: new Map(),
+      holders: new Set(),
+      arriving: new Set(),
+      ...serving,
+    },
+  };
+}
+
+interface AskOptions {
+  drive: string;
+}
+
+function setUp(albums: ServingAlbum[]) {
+  const known = { albums, placed: new Map<string, string>() };
+  const closed: string[] = [];
+  const logged: string[] = [];
+  const serving = createServing({
+    ownDriveKey: () => OWN,
+    albums: () => known.albums,
+    discoveryKeyOf: (key) => `disc:${key}`,
+    driveOfCore: (core) => known.placed.get(core),
+    servingChanged: (identity) => closed.push(identity),
+    log: (event) => logged.push(event),
+  });
+  function isServed(identity: string | undefined, options: AskOptions): boolean {
+    return serving.mayServe({ identity, discoveryKey: `disc:${options.drive}` });
+  }
+  return { known, serving, closed, logged, isServed };
+}
+
+const holder = { holders: new Set([BEN]) };
+
+beforeEach(() => {
+  vi.useFakeTimers();
+});
+
+afterEach(() => {
+  vi.useRealTimers();
+});
+
+describe("which drive a core belongs to", () => {
+  it("gives this phone's identity drive to everybody", () => {
+    const { isServed } = setUp([album({}, { drives: [OWN] })]);
+    expect(isServed(undefined, { drive: OWN })).toBe(true);
+  });
+
+  it("gives a placed drive of no album to everybody", () => {
+    const { known, isServed } = setUp([album()]);
+    known.placed.set(`disc:${OTHER}`, OTHER);
+    expect(isServed(undefined, { drive: OTHER })).toBe(true);
+  });
+
+  it("refuses a core it cannot place, and logs it once", () => {
+    const { isServed, logged } = setUp([album(holder)]);
+    expect(isServed(BEN, { drive: OTHER })).toBe(false);
+    expect(isServed(BEN, { drive: OTHER })).toBe(false);
+    expect(logged).toEqual(["serving.unplaced"]);
+  });
+
+  it("places a listed drive's files by the drive they belong to", () => {
+    const { known, serving } = setUp([album(holder)]);
+    known.placed.set("files", SHARE);
+    expect(serving.mayServe({ identity: BEN, discoveryKey: "files" })).toBe(true);
+    expect(serving.mayServe({ identity: OTHER, discoveryKey: "files" })).toBe(false);
+  });
+
+  it("believes the album's lists before another drive's claim on the same core", () => {
+    const { known, isServed } = setUp([album()]);
+    known.placed.set(`disc:${SHARE}`, OTHER);
+    expect(isServed(BEN, { drive: SHARE })).toBe(false);
+  });
+
+  it("gives a drive in two albums when one of them says yes", () => {
+    const { isServed } = setUp([album(), album(holder, { id: "second", drives: [SHARE] })]);
+    expect(isServed(BEN, { drive: SHARE })).toBe(true);
+    expect(isServed(BEN, { drive: BENS_DRIVE })).toBe(false);
+  });
+
+  it("gives only the drive whose holder is unknown", () => {
+    const { isServed } = setUp([album({}, { unknownHolders: [BENS_DRIVE] })]);
+    expect(isServed(BEN, { drive: BENS_DRIVE })).toBe(true);
+    expect(isServed(BEN, { drive: SHARE })).toBe(false);
+  });
+
+  it("keeps a drive that left the lists under its album's rule", () => {
+    const { known, isServed } = setUp([album(holder)]);
+    isServed(BEN, { drive: BENS_DRIVE });
+    known.placed.set(`disc:${BENS_DRIVE}`, BENS_DRIVE);
+    known.albums = [album({}, { drives: [SHARE] })];
+    expect(isServed(BEN, { drive: BENS_DRIVE })).toBe(false);
+  });
+});
+
+describe("when an answer may have changed", () => {
+  it("closes nothing while the answers stay the same", () => {
+    const { serving, closed, isServed } = setUp([album(holder)]);
+    isServed(BEN, { drive: SHARE });
+    serving.mayHaveChanged(BEN);
+    vi.advanceTimersByTime(SERVING_SETTLE_MS);
+    expect(closed).toEqual([]);
+  });
+
+  it("closes that person's connections once after a burst of changes", () => {
+    const { known, serving, closed, isServed } = setUp([album({ areListsRead: false })]);
+    isServed(BEN, { drive: SHARE });
+    isServed(ADMIN, { drive: SHARE });
+    known.albums = [album(holder)];
+    for (let change = 0; change < 5; change++) {
+      serving.mayHaveChanged();
+      vi.advanceTimersByTime(SERVING_SETTLE_MS / 2);
+    }
+    vi.advanceTimersByTime(SERVING_SETTLE_MAX_MS);
+    expect(closed).toEqual([BEN]);
+  });
+
+  it("does not wait for a burst that never ends", () => {
+    const { known, serving, closed, isServed } = setUp([album(holder)]);
+    isServed(BEN, { drive: SHARE });
+    known.albums = [album({ removed: new Map([[BEN, undefined]]) })];
+    for (let waited = 0; waited <= SERVING_SETTLE_MAX_MS; waited += 100) {
+      serving.mayHaveChanged();
+      vi.advanceTimersByTime(100);
+    }
+    expect(closed).toEqual([BEN]);
+  });
+
+  it("closes nothing when the peer asked again and got the new answer", () => {
+    const { known, serving, closed, isServed } = setUp([album()]);
+    isServed(BEN, { drive: SHARE });
+    known.albums = [album({ arriving: new Set([BEN]) })];
+    serving.mayHaveChanged(BEN);
+    isServed(BEN, { drive: SHARE });
+    vi.advanceTimersByTime(SERVING_SETTLE_MS);
+    expect(closed).toEqual([]);
+  });
+
+  it("closes nothing for a person who is gone, or after closing", () => {
+    const { known, serving, closed, isServed } = setUp([album()]);
+    isServed(BEN, { drive: SHARE });
+    isServed(ADMIN, { drive: SHARE });
+    known.albums = [album({ admin: undefined, ...holder })];
+    serving.forget(BEN);
+    serving.mayHaveChanged(BEN);
+    vi.advanceTimersByTime(SERVING_SETTLE_MS);
+    serving.mayHaveChanged();
+    serving.close();
+    vi.advanceTimersByTime(SERVING_SETTLE_MAX_MS);
+    expect(closed).toEqual([]);
+  });
+});

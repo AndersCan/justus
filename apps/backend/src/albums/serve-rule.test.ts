@@ -33,6 +33,7 @@ type Row = {
   name: string;
   identity?: string;
   album?: Partial<AlbumServing>;
+  isHolderUnknown?: boolean;
   expected: [boolean, ServeReason];
 };
 
@@ -104,10 +105,35 @@ const rows: Row[] = [
     album: { isOurs: false, removed: listed() },
     expected: [false, "removed"],
   },
+  {
+    name: "a listed drive nobody knows the holder of",
+    identity: BEN,
+    isHolderUnknown: true,
+    expected: [true, "holderUnknown"],
+  },
+  {
+    name: "a listed drive nobody knows the holder of, no proof",
+    isHolderUnknown: true,
+    expected: [false, "unproven"],
+  },
+  {
+    name: "a listed drive nobody knows the holder of, removed",
+    identity: BEN,
+    isHolderUnknown: true,
+    album: { removed: listed() },
+    expected: [false, "removed"],
+  },
+  {
+    name: "a listed drive nobody knows the holder of, lists unread",
+    identity: BEN,
+    isHolderUnknown: true,
+    album: { areListsRead: false },
+    expected: [false, "listsUnread"],
+  },
 ];
 
 describe("who gets an album's drives", () => {
-  it.each(rows)("$name", ({ identity, album, expected }) => {
+  it.each(rows)("$name", ({ identity, album, isHolderUnknown, expected }) => {
     const known: AlbumServing = {
       isOurs: true,
       areListsRead: true,
@@ -118,7 +144,7 @@ describe("who gets an album's drives", () => {
       arriving: new Set(),
       ...album,
     };
-    const { isServed, reason } = decideServing(identity, { album: known });
+    const { isServed, reason } = decideServing(identity, { album: known, isHolderUnknown });
     expect([isServed, reason]).toEqual(expected);
   });
 });
