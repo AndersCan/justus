@@ -10,7 +10,7 @@ import { type AlbumServing, decideServing, isOut } from "./serve-rule";
 /** One album as this phone knows it now. */
 export type ServingAlbum = {
   id: string;
-  /** Every drive of the album, also earlier ones and this phone's own. */
+  /** Every drive of the album, also earlier ones and this phone's own. Other drives come as another set: one is never changed. */
   drives: ReadonlySet<string>;
   /** The drives among them that this phone made for this album. No other album can have them. */
   ownDrives: ReadonlySet<string>;
@@ -52,32 +52,82 @@ export const SERVING_SETTLE_MAX_MS = 2_000;
 
 type ServingAsk = Parameters<MayServe>[0];
 
+interface ReopenOptions {
+  mustReopen: (identity: string, look: Look) => boolean;
+}
+
+/**
+ * Every album as it is right now, built once for many answers. Only good while nothing else runs: it is
+ * made anew for every ask and after every connection closed, and never kept for later.
+ */
+type Look = {
+  albums: ServingAlbum[];
+  /** The albums that decide on a drive, for the drives asked about in this look. */
+  holding: Map<string, ServingAlbum[]>;
+};
+
 const EVERYBODY = Symbol("everybody");
 
 export function createServing(ports: ServingPorts): Serving {
   const given = new Map<string, Map<string, boolean>>();
-  const discoveryKeys = new Map<string, string>();
+  /** Undefined for a key that cannot be a drive's. */
+  const discoveryKeys = new Map<string, string | undefined>();
   /** A drive that left an album's lists stays under that album's rule until the app restarts. */
   const albumsOfDrive = new Map<string, Set<string>>();
+  /** Album id to the set of its drives that is in `albumsOfDrive` already. */
+  const remembered = new Map<string, ReadonlySet<string>>();
+  /** The drives of `albumsOfDrive` by discovery key, except those still in `unindexed`. */
+  const driveOfDiscoveryKey = new Map<string, string>();
+  const unindexed: string[] = [];
   const loggedUnplaced = new Set<string>();
   const changed = new Set<string | typeof EVERYBODY>();
   let timer: ReturnType<typeof setTimeout> | undefined;
   let firstChangeAt = 0;
 
-  function discoveryKeyOf(driveKey: string): string {
-    const known = discoveryKeys.get(driveKey);
-    if (known !== undefined) return known;
-    const made = ports.discoveryKeyOf(driveKey);
-    discoveryKeys.set(driveKey, made);
-    return made;
+  function madeDiscoveryKey(driveKey: string): string | undefined {
+    try {
+      return ports.discoveryKeyOf(driveKey);
+    } catch {
+      // An album's list is written by its Admin, and can hold anything. It must not stop the other answers.
+      return undefined;
+    }
+  }
+
+  function discoveryKeyOf(driveKey: string): string | undefined {
+    if (!discoveryKeys.has(driveKey)) discoveryKeys.set(driveKey, madeDiscoveryKey(driveKey));
+    return discoveryKeys.get(driveKey);
   }
 
   function rememberDrives(albums: ServingAlbum[]): void {
     for (const { id, drives } of albums) {
+      if (remembered.get(id) === drives) continue;
+      remembered.set(id, drives);
       for (const drive of drives) {
-        albumsOfDrive.set(drive, (albumsOfDrive.get(drive) ?? new Set()).add(id));
+        const ids = albumsOfDrive.get(drive);
+        if (ids) {
+          ids.add(id);
+          continue;
+        }
+        albumsOfDrive.set(drive, new Set([id]));
+        unindexed.push(drive);
       }
     }
+  }
+
+  function lookNow(): Look {
+    const albums = ports.albums();
+    rememberDrives(albums);
+    return { albums, holding: new Map() };
+  }
+
+  /** The album drive with this discovery key. */
+  function listedDriveOf(discoveryKey: string): string | undefined {
+    for (const drive of unindexed.splice(0)) {
+      const made = discoveryKeyOf(drive);
+      if (made === undefined || driveOfDiscoveryKey.has(made)) continue;
+      driveOfDiscoveryKey.set(made, drive);
+    }
+    return driveOfDiscoveryKey.get(discoveryKey);
   }
 
   /**
@@ -87,16 +137,27 @@ export function createServing(ports: ServingPorts): Serving {
   function driveOf(discoveryKey: string): string | undefined {
     const placed = ports.driveOfCore(discoveryKey);
     if (placed !== undefined) return placed;
-    const named = [ports.ownDriveKey(), ...albumsOfDrive.keys(), ...ports.askDriveKeys()];
-    return named.find((drive) => discoveryKeyOf(drive) === discoveryKey);
+    const ownDrive = ports.ownDriveKey();
+    if (discoveryKeyOf(ownDrive) === discoveryKey) return ownDrive;
+    const listed = listedDriveOf(discoveryKey);
+    if (listed !== undefined) return listed;
+    return [...ports.askDriveKeys()].find((drive) => discoveryKeyOf(drive) === discoveryKey);
   }
 
-  function holdingOf(drive: string, options: { albums: ServingAlbum[] }): ServingAlbum[] {
-    const { albums } = options;
+  function holdingAmong(albums: ServingAlbum[], options: { drive: string }): ServingAlbum[] {
+    const { drive } = options;
     const own = albums.filter(({ ownDrives }) => ownDrives.has(drive));
     if (own.length > 0) return own;
     const ids = albumsOfDrive.get(drive);
     return albums.filter(({ id }) => ids?.has(id));
+  }
+
+  function holdingOf(drive: string, look: Look): ServingAlbum[] {
+    const known = look.holding.get(drive);
+    if (known) return known;
+    const holding = holdingAmong(look.albums, { drive });
+    look.holding.set(drive, holding);
+    return holding;
   }
 
   /**
@@ -123,10 +184,8 @@ export function createServing(ports: ServingPorts): Serving {
     ports.log("serving.unplaced", { core: discoveryKey.slice(0, 8) });
   }
 
-  function decide(ask: ServingAsk): boolean {
+  function decide(ask: ServingAsk, look: Look): boolean {
     const { identity, discoveryKey } = ask;
-    const albums = ports.albums();
-    rememberDrives(albums);
     const drive = driveOf(discoveryKey);
     if (drive === undefined) {
       logUnplaced(discoveryKey);
@@ -134,29 +193,29 @@ export function createServing(ports: ServingPorts): Serving {
     }
     // Somebody's own identity drive holds their asks, so it goes to and from them also after a Remove.
     if (drive === ports.ownDriveKey() || drive === identity) return true;
-    const holding = holdingOf(drive, { albums });
+    const holding = holdingOf(drive, look);
     if (holding.length === 0) return identity !== undefined && isAskDrive(drive);
     return isServedByAll(identity, holding);
   }
 
-  function hasNewAnswer(identity: string): boolean {
+  function hasNewAnswer(identity: string, look: Look): boolean {
     const answers = given.get(identity) ?? [];
     return [...answers].some(([core, isServed]) => {
-      return decide({ identity, discoveryKey: core }) !== isServed;
+      return decide({ identity, discoveryKey: core }, look) !== isServed;
     });
   }
 
   /** Whether they were given a drive that a Remove now takes from them. */
-  function hasRemovedDrive(identity: string, options: { albums: ServingAlbum[] }): boolean {
-    const removing = options.albums.filter(({ serving }) => {
+  function hasRemovedDrive(identity: string, look: Look): boolean {
+    const removing = look.albums.filter(({ serving }) => {
       return isOut(decideServing(identity, serving).reason);
     });
     if (removing.length === 0) return false;
     const answers = given.get(identity) ?? [];
     return [...answers].some(([core, isServed]) => {
       const drive = isServed ? driveOf(core) : undefined;
-      if (drive === undefined || decide({ identity, discoveryKey: core })) return false;
-      return holdingOf(drive, { albums: removing }).length > 0;
+      if (drive === undefined || decide({ identity, discoveryKey: core }, look)) return false;
+      return holdingAmong(removing, { drive }).length > 0;
     });
   }
 
@@ -166,19 +225,31 @@ export function createServing(ports: ServingPorts): Serving {
     ports.servingChanged(identity);
   }
 
+  function reopenThose(identities: Iterable<string>, options: ReopenOptions): void {
+    const { mustReopen } = options;
+    let look: Look | undefined;
+    for (const identity of identities) {
+      if (!given.has(identity)) continue;
+      look ??= lookNow();
+      if (!mustReopen(identity, look)) continue;
+      reopen(identity);
+      // Closing a connection runs other code, which can change an album.
+      look = undefined;
+    }
+  }
+
   function settle(): void {
     timer = undefined;
-    const identities = changed.has(EVERYBODY) ? [...given.keys()] : [...changed];
+    const isEverybody = changed.has(EVERYBODY);
+    const identities = [...given.keys()].filter((each) => isEverybody || changed.has(each));
     changed.clear();
-    for (const identity of identities) {
-      if (typeof identity === "string" && hasNewAnswer(identity)) reopen(identity);
-    }
+    reopenThose(identities, { mustReopen: hasNewAnswer });
   }
 
   return {
     mayServe(ask) {
       const { identity, discoveryKey } = ask;
-      const isServed = decide(ask);
+      const isServed = decide(ask, lookNow());
       if (identity !== undefined) {
         given.set(identity, (given.get(identity) ?? new Map()).set(discoveryKey, isServed));
       }
@@ -193,10 +264,7 @@ export function createServing(ports: ServingPorts): Serving {
       timer = setTimeout(settle, Math.min(SERVING_SETTLE_MS, left));
     },
     cutOffRemoved() {
-      const albums = ports.albums();
-      for (const identity of given.keys()) {
-        if (hasRemovedDrive(identity, { albums })) reopen(identity);
-      }
+      reopenThose(given.keys(), { mustReopen: hasRemovedDrive });
     },
     lookAgain() {
       clearTimeout(timer);
