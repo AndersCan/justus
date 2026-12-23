@@ -9,6 +9,7 @@ import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 import { createHyperDriveStore } from "../src/adapters/hyper-drive-store.ts";
 import { fetchFile, hasFile, openRange } from "../src/adapters/drive-range.ts";
 import { openDriveWriter, sweepOpenWrite } from "../src/adapters/drive-writer.ts";
+import { steadyWire } from "./steady-wire.ts";
 
 const MB = 1024 * 1024;
 const BLOCK = 64 * 1024;
@@ -81,6 +82,21 @@ afterEach(async () => {
   for (const store of stores.splice(0)) await store.close().catch(() => undefined);
   for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true });
 });
+
+/** A copy of a 6 MB file whose holder sends 64 kB every 2 s, by a clock that stands still while this machine works. */
+async function steadyHolder(path: string) {
+  const { a, b, own, copy, pair } = await setup();
+  drop(pair);
+  const steady = steadyWire({
+    blocksHere: () => (copy.blobs ? countLocal(copy) : Promise.resolve(0)),
+  });
+  const holder: any = a.replicate(true);
+  const reader: any = b.replicate(false);
+  holder.pipe(steady.wire).pipe(reader).pipe(holder);
+  await own.put(path, randomBytes(6 * MB));
+  await caughtUp(copy, own);
+  return { copy, during: steady.during };
+}
 
 describe("drive writer streams", () => {
   it("reads back odd-chunk writes that the caller overwrote", async () => {
@@ -290,15 +306,28 @@ describe("drive range streams", () => {
     expect(count).toBeLessThan(total);
   });
 
+  // Everything the reader asks for at once comes back as one message, and a message is of no use before its last byte is here.
   it("a slow but steady holder gets a fetch longer than timeoutMs", async () => {
-    const { own, copy } = await setup(40);
-    await own.put("/slow.bin", randomBytes(6 * MB));
-    await caughtUp(copy, own);
+    const { copy, during } = await steadyHolder("/slow.bin");
+    const took = await during(() => fetchFile(copy, "/slow.bin", { timeoutMs: 30_000 }));
+    expect(took.result).toBe("here");
+    expect(took.ms).toBeGreaterThan(30_000);
+  }, 60_000);
 
-    const t0 = Date.now();
-    expect(await fetchFile(copy, "/slow.bin", { timeoutMs: 300 })).toBe("here");
-    expect(Date.now() - t0).toBeGreaterThan(300);
-  });
+  it("a slow but steady holder gets a whole read longer than timeoutMs", async () => {
+    const { copy, during } = await steadyHolder("/slow.bin");
+    async function read() {
+      const options = { start: 0, end: Infinity, timeoutMs: 30_000 };
+      const range = await openRange(copy, "/slow.bin", options);
+      if (range.kind !== "open") return range.kind;
+      let bytes = 0;
+      for await (const chunk of range.stream) bytes += chunk.byteLength;
+      return bytes;
+    }
+    const took = await during(read);
+    expect(took.result).toBe(6 * MB);
+    expect(took.ms).toBeGreaterThan(30_000);
+  }, 60_000);
 });
 
 describe("giving disk space back", () => {

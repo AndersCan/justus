@@ -3,7 +3,7 @@
  * gallery off its members' drives, over the drive port. photo-store keeps the
  * session state and serves the photos.
  */
-import type { Drive } from "../ports/drive-store";
+import type { Drive, DriveEntry } from "../ports/drive-store";
 import { RENDITION_EXT, type Role, type VideoRecord } from "@justus/core";
 import { deriveGallery, type DerivedPhoto, type DriveScan } from "../gallery-order";
 import { parseDeviceName, parseRemoved, type RemovedFile } from "../membership/records";
@@ -105,6 +105,34 @@ export type Gallery = {
 /** Longest a drive's photo list may take before the gallery stops waiting for it. */
 const SCAN_TIMEOUT_MS = 3000;
 
+export interface ListPhotosOptions {
+  wait: false;
+}
+
+/**
+ * The drive's photos, or "timeout" when the list did not come in time. Without `wait: false` it also
+ * waits for a peer to send what this device lacks of the list; when nobody has it, that never ends.
+ */
+export async function listPhotosInTime(
+  drive: Drive,
+  options?: ListPhotosOptions,
+): Promise<DriveEntry[] | "timeout"> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timedOut = new Promise<"timeout">((resolve) => {
+    timer = setTimeout(() => resolve("timeout"), SCAN_TIMEOUT_MS);
+  });
+  async function scan(): Promise<DriveEntry[]> {
+    const entries: DriveEntry[] = [];
+    for await (const entry of drive.list(DRIVE_PATH_PHOTOS, options)) entries.push(entry);
+    return entries;
+  }
+  try {
+    return await Promise.race([scan(), timedOut]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 /**
  * Reads the album's gallery off its drives. A drive it cannot list is logged and shown as
  * `lastEntries` has it, or skipped when never read.
@@ -146,19 +174,8 @@ export async function listGallery(
   // gets a bound, and the drives are scanned in parallel so one stuck drive holds no other.
   const results = await Promise.all(
     sources.map(async ({ key, drive }): Promise<DriveScan | null> => {
-      let timer: ReturnType<typeof setTimeout> | undefined;
       try {
-        const timedOut = new Promise<"timeout">((resolve) => {
-          timer = setTimeout(() => resolve("timeout"), SCAN_TIMEOUT_MS);
-        });
-        const scan = (async () => {
-          const entries = [];
-          for await (const entry of drive.list(DRIVE_PATH_PHOTOS, { wait: false })) {
-            entries.push(entry);
-          }
-          return entries;
-        })();
-        const entries = await Promise.race([scan, timedOut]);
+        const entries = await listPhotosInTime(drive, { wait: false });
         if (entries === "timeout") {
           complete = false;
           log("error", { where: "drive.scan", drive: short(key), err: "list timed out" });
@@ -170,8 +187,6 @@ export async function listGallery(
         complete = false;
         log("error", { where: "drive.scan", drive: short(key), err: errText(e) });
         return lastRead({ key, drive });
-      } finally {
-        clearTimeout(timer);
       }
     }),
   );

@@ -15,6 +15,51 @@ type Listened = {
 
 const TIMED_OUT = Symbol("timedOut");
 
+/**
+ * How many blocks of a file are asked for at once. A holder answers what it was asked together in one
+ * message of up to 8 MB, and nothing of a message can be used before all of it is here. Asking for a
+ * whole file made a slow holder look silent while it was sending: this keeps a message at 512 kB, which
+ * takes 30 s only below 140 kbit/s.
+ */
+const BLOCKS_AT_ONCE = 8;
+
+interface BlockRange {
+  from: number;
+  to: number;
+}
+
+interface BlockFetch {
+  /** Resolves when every block is here; rejects after `stop`. */
+  done: Promise<void>;
+  stop(): void;
+}
+
+/** Fetches blocks in order, a few at a time. */
+function fetchInOrder(core: any, range: BlockRange): BlockFetch {
+  const running = new Set<{ done(): Promise<unknown>; destroy(): void }>();
+  let next = range.from;
+  let isStopped = false;
+  async function fetchNext(): Promise<void> {
+    while (next < range.to && !isStopped) {
+      const index = next++;
+      if (await core.has(index)) continue;
+      if (isStopped) return;
+      const block = core.download({ start: index, end: index + 1 });
+      running.add(block);
+      await block.done();
+      running.delete(block);
+    }
+  }
+  const lanes = Array.from({ length: BLOCKS_AT_ONCE }, fetchNext);
+  return {
+    done: Promise.all(lanes).then(() => undefined),
+    stop() {
+      isStopped = true;
+      for (const block of running) block.destroy();
+    },
+  };
+}
+
 /** Resolves with the work's value, or TIMED_OUT when `ms` passes first. */
 function within<T>(work: Promise<T>, ms: number): Promise<T | typeof TIMED_OUT> {
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -26,6 +71,15 @@ function within<T>(work: Promise<T>, ms: number): Promise<T | typeof TIMED_OUT> 
 
 export function isTimeout(err: unknown): boolean {
   return (err as { code?: unknown } | null)?.code === "REQUEST_TIMEOUT";
+}
+
+/**
+ * The store of the drive's file bytes, or undefined when it is not known within `ms`. The drive's
+ * first block names it, and `getBlobs` waits for a peer that has that block for as long as it takes.
+ */
+export async function blobsWithin(raw: any, ms: number): Promise<any> {
+  const blobs = await within(raw.getBlobs(), ms);
+  return blobs === TIMED_OUT ? undefined : blobs;
 }
 
 /** Finds the entry and its blobs. Entry and blobs share one time budget. */
@@ -41,8 +95,8 @@ async function findBlob(raw: any, path: string, timeoutMs: number): Promise<Foun
   if (node === TIMED_OUT) return { kind: "timedOut" };
   if (!node) return { kind: "missing" };
   const left = Math.max(0, timeoutMs - (Date.now() - started));
-  const blobs = await within(raw.getBlobs(), left);
-  if (blobs === TIMED_OUT) return { kind: "timedOut" };
+  const blobs = await blobsWithin(raw, left);
+  if (!blobs) return { kind: "timedOut" };
   return {
     kind: "found",
     metadata: node.value.metadata ?? {},
@@ -93,9 +147,17 @@ export async function openRange(
     start,
     end,
     timeout: options.timeoutMs,
+    prefetch: false,
   });
   // An error between here and the reader's first listener must not end the process.
   stream.on("error", () => {});
+  // Not before the stream has found its place: that search, next to a fetch, brings a block nobody asked for.
+  stream.on("open", () => {
+    const ahead = fetchInOrder(found.blobs.core, blocksOf(found.blob, { start, end }));
+    // The stream asks for each block itself and gives the error.
+    ahead.done.catch(() => {});
+    stream.on("close", ahead.stop);
+  });
   let ready: boolean;
   try {
     ready = await firstBytes(stream);
@@ -110,8 +172,15 @@ export async function openRange(
   return { kind: "open", size, metadata: found.metadata, stream, start, end };
 }
 
+/** The blocks that hold these bytes of a file written in full blocks. */
+function blocksOf(blob: Blob | null, bytes: ByteRange): BlockRange {
+  const { blockOffset, blockLength } = blob ?? { blockOffset: 0, blockLength: 0 };
+  const last = Math.min(blockLength, Math.floor(bytes.end / BLOCK_BYTES) + 1);
+  return { from: blockOffset + Math.floor(bytes.start / BLOCK_BYTES), to: blockOffset + last };
+}
+
 /** Bytes of the blocks in [from, to) that are on this device. */
-export async function localBytes(core: any, range: { from: number; to: number }): Promise<number> {
+export async function localBytes(core: any, range: BlockRange): Promise<number> {
   let blocks = 0;
   for (let index = range.from; index < range.to; index++) if (await core.has(index)) blocks++;
   return blocks * BLOCK_BYTES;
@@ -161,7 +230,7 @@ function fetchBlocks(
   timeoutMs: number,
 ): Promise<DownloadResult> {
   return new Promise((resolve, reject) => {
-    const range = core.download({ start: from, end: to });
+    const fetch = fetchInOrder(core, { from, to });
     let timer: ReturnType<typeof setTimeout> | undefined;
     let settled = false;
 
@@ -171,7 +240,7 @@ function fetchBlocks(
       clearTimeout(timer);
       core.removeListener("download", onDownload);
       core.removeListener("close", onClose);
-      range.destroy();
+      fetch.stop();
       return true;
     };
     const done = (result: DownloadResult) => {
@@ -193,8 +262,7 @@ function fetchBlocks(
     core.on("download", onDownload);
     core.on("close", onClose);
     arm();
-    range
-      .done()
+    fetch.done
       .then(async () => {
         clearTimeout(timer);
         if (await core.has(from, to)) done("here");
