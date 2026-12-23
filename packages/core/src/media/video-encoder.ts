@@ -130,7 +130,10 @@ export interface VideoProgress {
 
 export interface VideoEncoder {
   pickVideos(args: PickVideosArgs): Promise<PickVideosResult>;
-  /** One job at a time: a second call queues nothing and answers `busy`. */
+  /**
+   * One job at a time: a second call queues nothing and answers `busy`. On a phone, a call for the
+   * video that is being shrunk takes up that job, and the earlier call ends as `interrupted`.
+   */
   shrinkVideo(args: ShrinkVideoArgs): Promise<ShrinkVideoResult>;
   /** Stops the job and removes its output. The source stays, so it can be shrunk again. */
   cancelVideo(args: VideoIdArgs): Promise<void>;

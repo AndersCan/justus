@@ -233,7 +233,15 @@ class VideoHost(
         val source = sources[id] ?: return reply(fail(VideoError.UNREADABLE))
         val staged = files.find(id) ?: return reply(fail(VideoError.UNREADABLE))
         val request = args?.let { ShrinkRequest.from(it) } ?: return reply(fail(VideoError.FAILED))
-        if (shrink.running || interruptHeld) return reply(fail(VideoError.BUSY))
+        when (shrinkStep(id, runningId = jobId)) {
+            ShrinkStep.TAKE_UP -> {
+                jobReply?.invoke(fail(VideoError.INTERRUPTED))
+                jobReply = reply
+                return
+            }
+            ShrinkStep.REFUSE -> return reply(fail(VideoError.BUSY))
+            ShrinkStep.START -> Unit
+        }
         jobId = id
         jobReply = reply
         leftFrontDuringJob = false
@@ -341,6 +349,15 @@ class VideoHost(
         /** Tells the page that something waits in the inbox of shared files. */
         const val SHARED_NUDGE = "window.dispatchEvent(new CustomEvent('justus:shared'))"
     }
+}
+
+internal enum class ShrinkStep { START, TAKE_UP, REFUSE }
+
+/** The page asks again for the video being shrunk when it lost its connection, and with it the answer. */
+internal fun shrinkStep(id: String, runningId: String?): ShrinkStep = when (runningId) {
+    null -> ShrinkStep.START
+    id -> ShrinkStep.TAKE_UP
+    else -> ShrinkStep.REFUSE
 }
 
 /** A codec error counts as an interruption only when Android may have stopped the codecs in the background. */
