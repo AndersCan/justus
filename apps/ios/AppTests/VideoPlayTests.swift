@@ -55,6 +55,25 @@ final class VideoPlayTests: XCTestCase {
     XCTAssertFalse(facts.wasBuffered, "the jump needed no new bytes, so it proves nothing")
   }
 
+  /// Shows that the check above fails when the page gets no video: runs after it, in the same page.
+  func testBlockedVideoIsNotReportedAsPlaying() async throws {
+    let rules = #"[{"trigger":{"url-filter":"/photos/","resource-type":["media"]},"action":{"type":"block"}}]"#
+    let made = try await WKContentRuleListStore.default().compileContentRuleList(
+      forIdentifier: "no-video", encodedContentRuleList: rules)
+    let page = try XCTUnwrap(webView())
+    page.configuration.userContentController.add(try XCTUnwrap(made))
+    page.reload()
+    try await Task.sleep(nanoseconds: 3_000_000_000)
+    let again = try await openAlbum()
+    do {
+      let done = try await wait(for: "done ", seconds: 30) { try await self.step(on: again) }
+      XCTFail("played: \(done)")
+    } catch let missing as NotSeen {
+      let seen = try await text(again, "return document.querySelector('[role=dialog]')?.innerText ?? document.body.innerText")
+      print("MEASURE blocked: \(missing.last) | \(seen.replacingOccurrences(of: "\n", with: " / "))")
+    }
+  }
+
   /// A clip that went through the app's own encoder.
   private func shrunkClip(in folder: URL) async throws -> VideoShrinkJob.Output {
     let source = try await VideoClips.make(clip, in: folder)
