@@ -51,7 +51,7 @@ interface ReceiveOptions {
 interface PeerOptions {
   album: NoteAlbum;
   self: string;
-  /** This phone knows the peer to be in the album. */
+  /** The peer is in the album, or may be the one listed whom this phone does not know yet. */
   sharesAlbum: boolean;
 }
 

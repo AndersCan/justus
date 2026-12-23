@@ -2016,7 +2016,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     const listed = peopleListed(rt.servingLists);
     rt.servingLists = lists;
     servingMayHaveChanged();
-    // A phone shows its own note only to people it knows to be in the album.
+    // Somebody connected can be in the album now, and gets this phone's note.
     if (peopleListed(lists) !== listed) giveNotesToConnected();
   }
 
@@ -8463,6 +8463,18 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     return received ? { notes: received.notes } : {};
   }
 
+  /**
+   * Whether `identity` is in the album, or may be: somebody listed is not known yet. Two members who
+   * never met refuse each other their own drives, so only a note can tell them who the other is. It
+   * tells a stranger nothing new: this phone proved its identity to them, and they met on the album's topic.
+   * Answers from memory: with no phone on that has the lists, reading them would never end.
+   */
+  function mayShareAlbum(rt: FolderRuntime, identity: string): boolean {
+    const album = servingAlbum(rt);
+    if (!album || album.serving.removed.has(identity)) return false;
+    return album.serving.holders.has(identity) || album.unknownHolders.size > 0;
+  }
+
   /** Hands `identity`, on every connection proven to be them, the notes they should have. */
   async function giveNotes(identity: string): Promise<void> {
     if (closed || !setupDone || identity === ownDrive.key) return;
@@ -8471,8 +8483,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       const isGoing = lifecycle === "leaving" || lifecycle === "deleting";
       const isPaused = rt.locked || isGoing || (role === "creator" && !signsNotes(rt));
       if (isPaused || !notes) continue;
-      // From memory: with no phone on that has the lists, reading them would never end.
-      const sharesAlbum = servingAlbum(rt)?.serving.holders.has(identity) ?? false;
+      const sharesAlbum = mayShareAlbum(rt, identity);
       const given = notesFor(identity, { album: noteAlbumOf(rt), self: ownDrive.key, sharesAlbum });
       for (const note of given) {
         await tellIdentity(invitePorts, {
