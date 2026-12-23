@@ -10,9 +10,7 @@ import {
   holdersSheetRows,
   leaverHolders,
   lacksFullPhoto,
-  memberHoldings,
   memberKeeps,
-  memberPhotosLine,
   previewOnly,
   videoDeleteDetail,
 } from "./holders";
@@ -91,7 +89,7 @@ describe("holdersLine", () => {
       [
         "previews and off",
         { previews: [m("Cy")], waiting: [off("Ben")] },
-        "On your phone. Preview on Cy's phone. Waiting for Ben's phone",
+        "On your phone. Waiting for Ben's phone",
       ],
       [
         "others and off",
@@ -343,8 +341,8 @@ describe("hasFullPhoto and lacksFullPhoto", () => {
 });
 
 describe("deleteDetail", () => {
-  const gone = "It will be gone from the album for everyone.";
-  const back = "Copies saved outside Justus can't be taken back.";
+  const gone = "It will be deleted for everyone.";
+  const back = "Copies saved outside Justus stay.";
   it("says it is gone for everyone without holders", () => {
     expect(deleteDetail(undefined)).toBe(`${gone} ${back}`);
   });
@@ -361,27 +359,27 @@ describe("deleteDetail", () => {
   });
   it("names one phone", () => {
     expect(deleteDetail(h({ others: [m("Nils")] }))).toBe(
-      `${gone} Nils's phone stops showing it and drops its copy once it's connected. Copies saved outside Justus can't be taken back.`,
+      `${gone} Nils's phone deletes its copy once it's connected. Copies saved outside Justus stay.`,
     );
   });
   it("names two phones", () => {
     expect(deleteDetail(h({ others: [m("Nils"), m("Maya")] }))).toBe(
-      `${gone} Nils's and Maya's phones stop showing it and drop their copies once they're connected. Copies saved outside Justus can't be taken back.`,
+      `${gone} Nils's and Maya's phones delete their copies once they're connected. Copies saved outside Justus stay.`,
     );
   });
   it("names three phones", () => {
     expect(deleteDetail(h({ others: [m("Nils"), m("Maya"), m("Ben")] }))).toBe(
-      `${gone} Nils's, Maya's and Ben's phones stop showing it and drop their copies once they're connected. Copies saved outside Justus can't be taken back.`,
+      `${gone} Nils's, Maya's and Ben's phones delete their copies once they're connected. Copies saved outside Justus stay.`,
     );
   });
   it("names who has it and who does not", () => {
     expect(deleteDetail(h({ others: [m("Ben")], waiting: [w("Cy")] }))).toBe(
-      `${gone} Ben's phone stops showing it and drops its copy once it's connected. Cy doesn't have the full photo. Copies saved outside Justus can't be taken back.`,
+      `${gone} Ben's phone deletes its copy once it's connected. Cy doesn't have the full photo. Copies saved outside Justus stay.`,
     );
   });
   it("names only who lacks it", () => {
     expect(deleteDetail(h({ waiting: [w("Ben")] }))).toBe(
-      `${gone} Ben doesn't have the full photo. Copies saved outside Justus can't be taken back.`,
+      `${gone} Ben doesn't have the full photo. Copies saved outside Justus stay.`,
     );
   });
 });
@@ -445,7 +443,7 @@ describe("deletedMessage", () => {
 });
 
 describe("previews", () => {
-  const gone = "It will be gone from the album for everyone.";
+  const gone = "It will be deleted for everyone.";
   it("previewOnly names who only has a preview", () => {
     expect(previewOnly([])).toBe("");
     expect(previewOnly(["Ben"])).toBe("The photo no longer shows for Ben.");
@@ -453,10 +451,10 @@ describe("previews", () => {
   });
   it("the dialog says who only has a preview", () => {
     expect(deleteDetail(h({ previews: [m("Ben")] }))).toBe(
-      `${gone} Ben's phone stops showing it and drops its copy once it's connected. Copies saved outside Justus can't be taken back.`,
+      `${gone} Ben's phone deletes its copy once it's connected. Copies saved outside Justus stay.`,
     );
     expect(deleteDetail(h({ others: [m("Ben")], previews: [m("Cy")], waiting: [w("Dan")] }))).toBe(
-      `${gone} Ben's and Cy's phones stop showing it and drop their copies once they're connected. Dan doesn't have the full photo. Copies saved outside Justus can't be taken back.`,
+      `${gone} Ben's and Cy's phones delete their copies once they're connected. Dan doesn't have the full photo. Copies saved outside Justus stay.`,
     );
   });
   it("the toast says who only has a preview, and who finds out when connected", () => {
@@ -467,27 +465,6 @@ describe("previews", () => {
     expect(deletedMessage("b", h({ previews: [cara] }), {}, 1_000_000)).toBe(
       "Deleted “b”. The photo no longer shows for Cara. Cara will see it's gone when connected.",
     );
-  });
-  it.each([
-    [{ previews: [m("Ben")] }, "On your phone. Preview on Ben's phone"],
-    [{ previews: [m("Ben"), m("Cy")] }, "On your phone. Preview on Ben's and Cy's phones"],
-    [
-      { others: [m("Nils")], previews: [m("Cy")] },
-      "On Nils's and your phone. Preview on Cy's phone",
-    ],
-    [{ previews: [m("Ben"), m("Cy"), m("Jo")] }, "On your phone. Preview on 3 phones"],
-    [
-      {
-        previews: [
-          { key: "k1", name: "Ben", connected: true },
-          { key: "k2", name: "Ben", connected: true },
-        ],
-      },
-      "On your phone. Preview on 2 phones",
-    ],
-    [{ previews: [m("a"), m("b"), m("c"), m("d")] }, "On your phone. Preview on 4 phones"],
-  ])("a preview names its phone: %j", (p, text) => {
-    expect(holdersLine(h(p), 0).text).toBe(text);
   });
   it("sheet rows carry previews", () => {
     expect(holdersSheetRows(h({ previews: [m("Ben")] })).previews).toEqual([m("Ben")]);
@@ -508,7 +485,9 @@ describe("a quiet phone in the delete dialog and toast", () => {
   it("still names the phone as having the full photo, after the fresh ones", () => {
     const holders = h({ others: [m("Cy")], quiet: [q("Ben")] });
     expect(deleteDetail(holders)).toBe(deleteDetail(h({ others: [m("Cy"), m("Ben")] })));
-    expect(deleteDetail(holders)).toContain("Cy's and Ben's phones stop showing it");
+    expect(deleteDetail(holders)).toContain(
+      "Cy's and Ben's phones delete their copies once they're connected.",
+    );
   });
   it("tells a quiet phone that is not connected it will see the photo gone", () => {
     const now = 10 * 86_400_000;
@@ -522,59 +501,6 @@ describe("a quiet phone in the delete dialog and toast", () => {
   it("passes quiet through to the sheet rows", () => {
     expect(holdersSheetRows(h({ quiet: [q("Ben")] })).quiet).toEqual([q("Ben")]);
     expect(holdersSheetRows(undefined).quiet).toEqual([]);
-  });
-});
-
-describe("memberHoldings", () => {
-  const photoWith = (holders: PhotoHolders | undefined) =>
-    ({ id: "p", holders }) as unknown as Photo;
-  const q = (name: string) => ({ ...m(name), connected: false, lastSeenAt: 1 });
-  const people = ["Ada", "Ben", "Cy", "Dan", "Eve", "Fay"].map((key, i) => ({ key, you: i === 0 }));
-
-  it("counts each member from the sheet's lists", () => {
-    const rest = { quiet: [q("Cy")], unsure: [m("Dan")], waiting: [w("Eve")] };
-    const photos = [
-      photoWith(h({ others: [m("Ben")], ...rest })),
-      photoWith(h({ previews: [m("Ben")], ...rest })),
-      photoWith(h({ here: false, previewHere: true, previews: [m("Ben")], ...rest })),
-    ];
-    const got = memberHoldings(photos, people);
-    expect(got.get("Ada")).toEqual({ full: 2, previews: 1, waiting: 0, total: 3 });
-    expect(got.get("Ben")).toEqual({ full: 1, previews: 2, waiting: 0, total: 3 });
-    expect(got.get("Eve")).toEqual({ full: 0, previews: 0, waiting: 3, total: 3 });
-    expect([...got.keys()]).toEqual(["Ada", "Ben", "Eve"]);
-  });
-
-  it("counts your own phone even when it holds neither copy", () => {
-    const photos = [photoWith(h({ here: false })), photoWith(h({}))];
-    expect(memberHoldings(photos, people).get("Ada")).toEqual({
-      full: 1,
-      previews: 0,
-      waiting: 0,
-      total: 2,
-    });
-  });
-
-  it("says nothing until every photo's holders are known", () => {
-    expect(memberHoldings([], people).size).toBe(0);
-    expect(memberHoldings([photoWith(h({})), photoWith(undefined)], people).size).toBe(0);
-    expect(
-      memberHoldings([photoWith(h({})), photoWith({ kind: "removed", here: true })], people).size,
-    ).toBe(0);
-  });
-});
-
-describe("memberPhotosLine", () => {
-  it("words the line", () => {
-    const line = (full: number, previews: number, waiting: number) =>
-      memberPhotosLine({ full, previews, waiting, total: full + previews + waiting });
-    expect(memberPhotosLine(undefined)).toBe("");
-    expect(line(3, 0, 0)).toBe("3 full copies");
-    expect(line(1, 2, 0)).toBe("1 full copy, 2 previews");
-    expect(line(1, 1, 2)).toBe("1 full copy, 1 preview, 2 waiting");
-    expect(line(3, 0, 1)).toBe("3 full copies, 1 waiting");
-    expect(line(0, 2, 1)).toBe("2 previews, 1 waiting");
-    expect(line(0, 1, 0)).toBe("1 preview");
   });
 });
 
@@ -661,9 +587,9 @@ describe("a video", () => {
       h({ others: [m("Ben")], waiting: [w("Cy"), w("Dan", false)] }),
     ].map((holders) => videoHoldersLine(holders, now).text);
     expect(lines).toEqual([
-      "On Ben's phone. Playing it downloads it to yours. On WiFi, that uses no mobile data.",
-      "On Ana's and Ben's phones. Playing it downloads it to yours. On WiFi, that uses no mobile data.",
-      "On 2 phones. Playing it downloads it to yours. On WiFi, that uses no mobile data.",
+      "On Ben's phone. Downloads to yours when you play it. WiFi uses no mobile data.",
+      "On Ana's and Ben's phones. Downloads to yours when you play it. WiFi uses no mobile data.",
+      "On 2 phones. Downloads to yours when you play it. WiFi uses no mobile data.",
       "Not on your phone yet. It downloads when you play it.",
       "On Ben's and your phone",
     ]);
@@ -689,8 +615,8 @@ describe("a video", () => {
 
   it("says what its deletion takes from this phone and from others", () => {
     const others = [m("Ana"), m("Ben")];
-    const back = "Copies saved outside Justus can't be taken back.";
-    const gone = "It will be gone from the album for everyone";
+    const back = "Copies saved outside Justus stay.";
+    const gone = "It will be deleted for everyone";
     const details = [
       { mine: true, holders: h({ waiting: [w("Cy")] }) },
       { mine: true, holders: h({ others: [m("Ben")] }) },
@@ -698,10 +624,10 @@ describe("a video", () => {
       { mine: false, holders: h({ here: false, others: [m("Ben")] }) },
     ].map((video) => videoDeleteDetail(video));
     expect(details).toEqual([
-      `${gone}, and from Justus on this phone. Your original video isn't touched. ${back}`,
-      `${gone}, and from Justus on this phone. Your original video isn't touched. Ben's phone deletes its copy too, as soon as it's connected. ${back}`,
-      `${gone}. Your own copy in Justus is deleted as well. Ana's and Ben's phones delete their copies too, as soon as they're connected. ${back}`,
-      `${gone}. Ben's phone deletes its copy too, as soon as it's connected. ${back}`,
+      `${gone}, also from Justus on this phone. Your original video stays. ${back}`,
+      `${gone}, also from Justus on this phone. Your original video stays. Ben's phone deletes its copy once it's connected. ${back}`,
+      `${gone}, your own copy in Justus too. Ana's and Ben's phones delete their copies once they're connected. ${back}`,
+      `${gone}. Ben's phone deletes its copy once it's connected. ${back}`,
     ]);
   });
 

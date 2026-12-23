@@ -28,7 +28,7 @@ import { presenceClockActor } from "../machines/presence-clock-machine";
 import { presenceOf, type PresenceClock } from "../utils/presence";
 import { requestsActor } from "../machines/requests-machine";
 import { prefs, prefsActor } from "../machines/prefs-machine";
-import { formatFullDate, formatRelative } from "../utils/time";
+import { formatFullDate } from "../utils/time";
 import { videoLength } from "../utils/video-words";
 import { unreachableMember } from "../utils/reach-hint";
 import { backTo, currentPage, open, ownLink } from "../machines/router-machine";
@@ -112,10 +112,7 @@ const albumName = (folderId?: string) =>
 
 /** "New album" from Photos: name it in a sheet, then open it, ready for photos. */
 async function newAlbum() {
-  const id = await startAlbum(
-    copy("gallery.start_one_per_trip_family"),
-    copy("gallery.create_album"),
-  );
+  const id = await startAlbum(copy("gallery.create_album"));
   if (id) open(`/albums/${id}`);
 }
 
@@ -295,7 +292,6 @@ function photosPageOf(
     ...galleryViewModel(g, status),
     ...albums,
     status,
-    lastSync: g.context.lastSyncAt ?? null,
     batch: g.context.batch,
     requests,
     ...prefs,
@@ -561,9 +557,6 @@ export function scopePhotos(
           : html`
               ${sortControl(view.sort)}
               ${photoTimeline(photos, view.sort, view.density, members, view.scope.kind)}
-              <footer class="pt-6 text-center text-xs text-muted">
-                ${itemsText(countItems(photos))}
-              </footer>
             `
       }
     </div>`;
@@ -574,7 +567,6 @@ const NAMED_AT_MOST = 4;
 
 export function presenceStrip(
   status: SyncStatus,
-  lastSync: number | null,
   connectingTo: string | undefined,
   clock: PresenceClock,
 ) {
@@ -606,7 +598,6 @@ export function presenceStrip(
         <span class="${dotClass} ${dotPulse}"></span>
         ${dotLabel}
       </span>
-      ${lastSync ? html`<span class="text-xs">${t("gallery.updated", { when: formatRelative(lastSync) })}</span>` : null}
     </div>
   `;
 }
@@ -718,11 +709,9 @@ function midSentenceAdmin(page: { status: SyncStatus | null }, album: { id: stri
   return page.status?.folder.id === album.id ? adminName(page.status) : copy("gallery.the_admin");
 }
 
-/** What a Viewer reads in place of the add row; names the Admin when this device knows them. */
-export function viewerLine(page: { status: SyncStatus | null }, album: { id: string }): string {
-  const admin = midSentenceAdmin(page, album);
-  const who = admin === "the Admin" ? copy("gallery.the_admin_2") : admin;
-  return copy("gallery.you_re_a_viewer_you", { who });
+/** What a Viewer reads in place of the add row. */
+export function viewerLine(): string {
+  return copy("gallery.you_re_a_viewer_you");
 }
 
 /** Under the Viewer's line: the ask to add photos, its answer and the button. The answer sits in a
@@ -787,7 +776,7 @@ function albumAddBody(page: PhotosPage, album: FolderSummary) {
     return html`<p class="text-sm text-muted">${t("gallery.getting_your_access")}</p>`;
   }
   if (plan.kind === "viewer") {
-    return html`<p class="text-sm text-muted">${viewerLine(page, album)}</p>
+    return html`<p class="text-sm text-muted">${viewerLine()}</p>
       ${askToAdd(page, album)}`;
   }
   if (plan.kind === "pending") {
@@ -882,7 +871,7 @@ function addProgress(batch: AddBatch | null, folder: FolderSummary) {
 export function dropOverlay(page: PhotosPage, scope: PhotoScope) {
   const plan = scope.kind === "album" ? planAdd(scope.id, page.folders, page.status) : null;
   const [title, detail] = !plan
-    ? [copy("gallery.open_an_album_to_add_2"), copy("gallery.photos_always_go_into_one")]
+    ? [copy("gallery.open_an_album_to_add_2")]
     : plan.kind === "direct"
       ? [copy("gallery.drop_to_add_to", { albumName: albumName(plan.folderId) })]
       : plan.kind === "unknown"
@@ -995,7 +984,8 @@ function pageHeader(page: PhotosPage, active: PhotoTab) {
         ${t("gallery.refresh")}
       </button>
     </div>
-    ${photoTabs(active)} ${active === "album" ? null : photosAddRow(page)}
+    ${page.folders.length === 0 ? null : photoTabs(active)}
+    ${active === "album" ? null : photosAddRow(page)}
   `;
 }
 
@@ -1162,7 +1152,6 @@ export function albumHeader(page: PhotosPage, album: FolderSummary) {
               watch(reachActor, (r) =>
                 presenceStrip(
                   status,
-                  page.lastSync,
                   connectionGivenUp(r) ? undefined : (unreachableMember(status) ?? undefined),
                   pc.context,
                 ),

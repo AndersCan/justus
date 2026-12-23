@@ -62,7 +62,7 @@ test("B archives and restores A's album without A noticing; A deletes it and it 
   await expect(rowOf(b)).toHaveCount(0);
   await expect(b.getByText(copyText("albums.archived_2", { count: 1, note: "" }))).toBeVisible();
   const aMembers = a.locator("section", {
-    has: a.getByRole("heading", { name: copyText("album.members") }),
+    has: a.getByRole("heading", { name: copyText("album.members"), exact: true }),
   });
   await openAlbumPage(a, { name: ALBUM });
   await expect(aMembers.locator("li")).toHaveCount(2);
@@ -110,7 +110,7 @@ test("B joins A's album and is told so; B leaves: B reads that he left and A rea
 
   function members(page: Page) {
     return page.locator("section", {
-      has: page.getByRole("heading", { name: copyText("album.members") }),
+      has: page.getByRole("heading", { name: copyText("album.members"), exact: true }),
     });
   }
   await openAlbumPage(a, { name });

@@ -255,7 +255,7 @@ describe("add a friend", () => {
     await vi.waitFor(() =>
       expect([...dialog().querySelectorAll("li")].map((l) => l.textContent!.trim())).toEqual([
         "Asked Kari.",
-        "ole doesn't have Justus open right now. The invite goes out the next time you both have Justus open, for up to 7 days.",
+        "ole gets the invite when you both have Justus open. It waits up to 7 days.",
       ]),
     );
     expect([...dialog().querySelectorAll("button")].map((b) => b.textContent!.trim())).toEqual([

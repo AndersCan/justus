@@ -43,7 +43,7 @@ appId: no.cankode.justus
     visible: "No photos or videos in this album yet."
     timeout: 20000
 - tapOn:
-    text: "Invite & members"
+    text: "People"
     waitToSettleTimeoutMs: 500
 - extendedWaitUntil:
     visible: "Invite people"

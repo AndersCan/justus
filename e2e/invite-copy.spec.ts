@@ -45,10 +45,12 @@ for (const [name, hold] of [
     await slowLinkSave(page, hold);
     await page.goto("/sharing");
     await page
-      .getByRole("link", { name: /^Invite & members of / })
+      .getByRole("link", { name: /^People in / })
       .first()
       .click();
-    await expect(page.getByRole("heading", { name: copyText("album.members") })).toBeVisible({
+    await expect(
+      page.getByRole("heading", { name: copyText("album.members"), exact: true }),
+    ).toBeVisible({
       timeout: 20_000,
     });
     await page.reload();
@@ -91,10 +93,12 @@ test("sends a live link again: Send shares that row's link and fits a 320 px pho
   await page.setViewportSize({ width: 320, height: 640 });
   await page.goto("/sharing");
   await page
-    .getByRole("link", { name: /^Invite & members of / })
+    .getByRole("link", { name: /^People in / })
     .first()
     .click();
-  await expect(page.getByRole("heading", { name: copyText("album.members") })).toBeVisible({
+  await expect(
+    page.getByRole("heading", { name: copyText("album.members"), exact: true }),
+  ).toBeVisible({
     timeout: 20_000,
   });
   await page.reload();

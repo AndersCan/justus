@@ -189,9 +189,7 @@ describe("the live sheet's actions", () => {
     mocks.addPicked.mockReturnValue(true);
     mocks.startAlbum.mockResolvedValueOnce("new-id");
     await createAndAdd();
-    expect(mocks.startAlbum.mock.calls[0]![0]).toBe(
-      "Start one per trip, family or event. The 3 photos go into it.",
-    );
+    expect(mocks.startAlbum).toHaveBeenCalledTimes(1);
     expect(mocks.addStarted).toHaveBeenCalledWith("new-id", 1);
     vi.clearAllMocks();
     mocks.startAlbum.mockResolvedValueOnce(null);

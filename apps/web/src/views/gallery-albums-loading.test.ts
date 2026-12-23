@@ -125,7 +125,7 @@ test("with both lists failed, one banner shows the photos' reason and Retry read
   expect(hoisted.gateway.list).toHaveBeenCalledTimes(photoReads + 1);
 });
 
-test("a phone with no albums reads No photos yet and Start an album", async () => {
+test("a phone with no albums reads No photos yet and New album", async () => {
   answer(noAlbums);
   await foldersAt("showingAlbums");
   await vi.waitFor(() => {
@@ -140,7 +140,7 @@ test("a phone with no albums reads No photos yet and Start an album", async () =
   }
 });
 
-test("with no albums, a failed create keeps Start an album", async () => {
+test("with no albums, a failed create keeps New album", async () => {
   hoisted.gateway.createFolder.mockResolvedValueOnce([new Error("disk full"), null]);
   folders.create("Trip");
   await foldersAt("couldNotCreateAlbum");

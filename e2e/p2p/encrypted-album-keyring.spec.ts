@@ -129,7 +129,7 @@ test("B joins an encrypted album and reads the photo; A's keyring holds only cip
     .getByRole("link", { name: copyText("albums.invite_members_of", { name: ALBUM }) })
     .click();
   const people = a.locator("section", {
-    has: a.getByRole("heading", { name: copyText("album.members") }),
+    has: a.getByRole("heading", { name: copyText("album.members"), exact: true }),
   });
   await people.getByRole("button", { name: /^Remove /, exact: false }).click();
   await a

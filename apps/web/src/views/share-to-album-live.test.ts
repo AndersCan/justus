@@ -102,13 +102,11 @@ describe("the live sheet", () => {
     expect(m.startAlbum).toHaveBeenCalledTimes(1);
   });
 
-  test("one shared photo: the name sheet says it goes into it", async () => {
+  test("one shared photo: the name sheet asks for a name only", async () => {
     m.view = { ...m.view, count: 1 };
     m.startAlbum.mockResolvedValue(null);
     await createAndAdd();
-    expect(m.startAlbum.mock.calls[0]![0]).toBe(
-      "Start one per trip, family or event. The 1 photo goes into it.",
-    );
+    expect(m.startAlbum).toHaveBeenCalledTimes(1);
   });
 
   describe("photos picked in the app", () => {

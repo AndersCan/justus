@@ -14,7 +14,7 @@ import {
 
 describe("updateBanner", () => {
   const url = "https://play.google.com/store/apps/details?id=no.cankode.justus";
-  const lines = ["Update Justus to keep syncing"];
+  const lines = ["Update Justus to see new photos"];
 
   it("shows an Update Justus link to the store when given a URL", () => {
     const div = document.createElement("div");
@@ -30,7 +30,7 @@ describe("updateBanner", () => {
     const div = document.createElement("div");
     render(updateBanner(lines), div);
     expect(div.querySelectorAll("a")).toHaveLength(0);
-    expect(div.textContent).toContain("Update Justus to keep syncing");
+    expect(div.textContent).toContain("Update Justus to see new photos");
   });
 });
 
@@ -74,10 +74,10 @@ describe("a deleted album other phones still have", () => {
 
   it("names one and two phones", () => {
     expect(line(["Ben"])).toBe(
-      "Ben's phone still has the deleted album “Summer”. It drops it when it connects.",
+      "Ben's phone still has the deleted album “Summer”. It deletes it when it connects.",
     );
     expect(line(["Ben", "Cy"])).toBe(
-      "Ben's and Cy's phones still have the deleted album “Summer”. They drop it when they connect.",
+      "Ben's and Cy's phones still have the deleted album “Summer”. They delete it when they connect.",
     );
   });
 
@@ -89,16 +89,16 @@ describe("a deleted album other phones still have", () => {
 describe("albumNoticeText", () => {
   it("tells the Admin to invite again", () => {
     expect(albumNoticeText({ kind: "newKey" }, "Trip")).toBe(
-      "This album has a new key. Invite your members again.",
+      "Old invite links stopped working. Invite people again.",
     );
   });
 
   it("tells a member who to ask", () => {
     expect(albumNoticeText({ kind: "moved", ownerName: "Nils" }, "Trip")).toBe(
-      "This album has a new key. Ask Nils for a new invite link.",
+      "This album moved. Ask Nils for a new invite link.",
     );
     expect(albumNoticeText({ kind: "moved" }, "Trip")).toBe(
-      "This album has a new key. Ask the Admin for a new invite link.",
+      "This album moved. Ask the Admin for a new invite link.",
     );
   });
 
@@ -127,7 +127,7 @@ describe("updateLines", () => {
 
   it("says who must update", () => {
     expect(updateLines({ updateNeeded: true, peersBehind: ["Nils", "Ida"] })).toEqual([
-      "Update Justus to keep syncing",
+      "Update Justus to see new photos",
       "Nils needs to update Justus",
       "Ida needs to update Justus",
     ]);

@@ -7,9 +7,7 @@ describe("friendlyError", () => {
     expect(friendlyError("Share key must be a 64-char hex key")).toBe(
       "That invite link doesn't look right. Check you copied all of it.",
     );
-    expect(friendlyError("Readers cannot add photos")).toBe(
-      "You can't add photos or videos to this album yet.",
-    );
+    expect(friendlyError("Readers cannot add photos")).toBe("You can't add to this album yet.");
     expect(friendlyError("Only the creator can respond to requests")).toMatch(/^Only the Admin/);
   });
 
@@ -46,7 +44,7 @@ describe("friendlyError", () => {
   });
 
   it("keeps messages that are already written for people", () => {
-    const own = "That invite doesn't look right. Check you copied all of it.";
+    const own = "That invite link doesn't look right. Check you copied all of it.";
     expect(friendlyError(own)).toBe(own);
   });
 

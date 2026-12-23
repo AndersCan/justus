@@ -111,9 +111,9 @@ function sheetWords(photo: Photo) {
       title: t("photo_holders.who_has_this_video"),
       has: t("full_photo.has_video"),
       lacks: t("full_photo.lacks_video"),
+      stillOnly: t("full_photo.only_picture_video"),
       yours: photo.holders?.kind === "removed" ? "" : copy("photo_holders.when_you_play_it"),
       lastHad: t("photo_holders.last_had_full_video"),
-      preview: t("photo_holders.preview_is_a_picture"),
       former: copy("photo_holders.has_the_full_video_from"),
     };
   }
@@ -122,9 +122,9 @@ function sheetWords(photo: Photo) {
     title: t("photo_holders.who_has_this_photo"),
     has: t("full_photo.has"),
     lacks: t("full_photo.lacks"),
+    stillOnly: t("full_photo.only_preview"),
     yours: copy("photo_holders.arriving"),
     lastHad: t("photo_holders.last_had_full_photo"),
-    preview: t("photo_holders.preview_is_a_small_copy"),
     former: copy("photo_holders.has_the_full_photo_from"),
   };
 }
@@ -184,11 +184,10 @@ export function holdersSheet(photo: Photo, who: HoldersSheetViewer, now = Date.n
         }
         ${
           previews.length > 0
-            ? html`<h4 class="ui-label mt-4">${t("full_photo.only_preview")}</h4>
+            ? html`<h4 class="ui-label mt-4">${words.stillOnly}</h4>
                 <ul>
                   ${previews.map((r) => personRow(r.name, r.badge))}
-                </ul>
-                <p class="text-xs text-muted">${words.preview}</p>`
+                </ul>`
             : null
         }
         ${

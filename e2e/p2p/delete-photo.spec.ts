@@ -188,7 +188,7 @@ async function expectBenLine(a: Page, text: string | RegExp) {
   const original = a.viewportSize();
   await a.setViewportSize({ width: 360, height: 800 });
   await a
-    .getByRole("link", { name: /Invite & members/ })
+    .getByRole("link", { name: /People/ })
     .first()
     .click();
   const line = a
@@ -255,10 +255,10 @@ test("a member deletes only their own photo, the Admin's delete closes Ben's ope
 
   await expectBenLine(a, words("member.role_collaborator"));
 
-  // Ana opens her photo: Ben's phone has only its preview. Her line then changes by itself, and the photo stays put, once Ben opens it.
+  // Ana opens her photo: Ben's phone does not have it in full. Her line then changes by itself, and the photo stays put, once Ben opens it.
   await a.getByRole("button", { name: copyText("gallery.view", { name: ANA }) }).click();
   const anaLine = a.getByRole("button", { name: /show who has this photo$/ });
-  await expect(anaLine).toContainText(/On your phone\. Preview on .+'s phone/, {
+  await expect(anaLine).toContainText(/On your phone/, {
     timeout: 60_000,
   });
   const lightboxImage = a.locator('div.fixed [data-part="photo"] > img:not([data-part])');

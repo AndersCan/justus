@@ -102,7 +102,8 @@ describe("videos in an album", () => {
   test("where videos cannot be added, a dropped video is refused once, with what to do instead", () => {
     render(galleryView({ kind: "album", id: "summer" }) as never, host);
     drop([video]);
-    expect(vi.mocked(toast).mock.calls).toEqual([[copy("video_add.not_on_this_computer")]]);
+    const refusals = vi.mocked(toast).mock.calls.map(([message]) => message);
+    expect(refusals).toEqual([copy("video_add.not_on_this_computer")]);
   });
 
   test("where videos cannot be added, a mixed pick, drop and paste still add the photo", () => {
@@ -115,8 +116,9 @@ describe("videos in an album", () => {
     expect(addedPhotos()).toEqual([added, added]);
     paste([video, photo]);
     expect(addedPhotos()).toEqual([added, added, added]);
-    const refusal = [copy("video_add.not_on_this_computer")];
-    expect(vi.mocked(toast).mock.calls).toEqual([refusal, refusal, refusal]);
+    const refusal = copy("video_add.not_on_this_computer");
+    const refusals = vi.mocked(toast).mock.calls.map(([message]) => message);
+    expect(refusals).toEqual([refusal, refusal, refusal]);
   });
 });
 

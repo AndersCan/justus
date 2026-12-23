@@ -30,7 +30,7 @@ test("after Ben's link drops, the strip goes from connected to Nobody connected 
     const now = t0 + Math.floor((s * 1000) / PRESENCE_TICK_MS) * PRESENCE_TICK_MS;
     const host = document.createElement("div");
     const connectingTo = connectionGivenUp(reach.snapshot()) ? undefined : "Ben";
-    render(presenceStrip(status as never, null, connectingTo, { now }), host);
+    render(presenceStrip(status as never, connectingTo, { now }), host);
     const text = host.textContent?.replace(/\s+/g, " ").trim() ?? "";
     if (seen.at(-1)?.split(" @")[0] !== text.slice(0, 30)) seen.push(`${text.slice(0, 30)} @${s}s`);
     clock.advance(1000);

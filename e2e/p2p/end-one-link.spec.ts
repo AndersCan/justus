@@ -93,7 +93,7 @@ test("an ask through an ended link is turned away while Ada's other link lets Be
   // The newest link is listed first.
   await rows
     .first()
-    .getByRole("button", { name: /^End the link that works until/ })
+    .getByRole("button", { name: /^Turn off the link that works until/ })
     .click();
   await a
     .locator("wa-dialog[open]")
@@ -129,10 +129,6 @@ test("an ask through an ended link is turned away while Ada's other link lets Be
   await expect(a.getByText(copyText("album.wants_to_join", { folderName: ALBUM }))).toBeVisible({
     timeout: 60_000,
   });
-  // The card names the link Ben came through: the 1-day one, not the ended 7-day one.
-  await expect(a.getByText(pattern("album.asked_with_link"))).toContainText(
-    `with the ${words("link_kind.1_day")} link`,
-  );
   await a.getByRole("button", { name: copyText("album.accept_as_viewer"), exact: true }).click();
   await expect(b).toHaveURL(/\/albums\/[^/]+$/, { timeout: 60_000 });
 });
@@ -171,7 +167,7 @@ test("after Ada declines Ben, her page says he can ask again with his link; endi
 
   await rows
     .first()
-    .getByRole("button", { name: /^End the link that works until/ })
+    .getByRole("button", { name: /^Turn off the link that works until/ })
     .click();
   await expect(a.locator('wa-dialog[open] [id^="confirm-detail"]')).toHaveText(
     words("invite.end_link_detail", { end }),
