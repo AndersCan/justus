@@ -699,7 +699,7 @@ export interface PhotoStore {
   /** Stops the add with this `jobId`, or removes its video when that landed just before. False when there was neither. */
   cancelAddVideo(jobId: string): Promise<boolean>;
   remove(id: string, folderId?: string): Promise<EitherResult<{ id: string }>>;
-  /** Copies one of this phone's own photos to another album. `copied` is false when that album has it already. `cancelAddVideo` with the photo's id stops it. */
+  /** Copies one of this phone's own photos to another album. `copied` is false when that album has it already. `cancelAddVideo` with its `jobId` stops it, also while it waits for another copy. */
   copyTo(id: string, albums: CopyToAlbums): Promise<EitherResult<{ copied: boolean }>>;
   /** `nameHint` is the album name from the invite, used until the Admin's
    * `/folder.json` replicates in. */
@@ -972,6 +972,8 @@ function withoutHeld(
 
 /** How long an add waits for this phone to follow the album's move before it is refused. */
 const FOLLOW_WAIT_MS = 5_000;
+/** How often a copy to another album gives way to photos and people let in, before it keeps its turn. Two: a photo, and one thing after it. Each time throws away what was written, up to 250 MB of the phone's flash; a row of photos waits once for the copy whatever the number is. */
+const MAX_TIMES_GIVEN_WAY = 2;
 /** How long one join of a moved album may keep a newer one waiting. */
 const FOLLOW_TURN_MS = 120_000;
 /** How long one fetch of a drive's file index may take. */
@@ -4736,12 +4738,18 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     cancelSwitch: CancelSwitch;
   }
 
+  interface CopyTurn extends CopyRequest {
+    /** The copy gave way as often as it does: photos and people let in now wait for it. */
+    keepsTurn: boolean;
+  }
+
   interface RunningCopy {
     from: FolderRuntime;
     drive: Drive;
     target: VideoTarget;
     toFolderId: string;
     cancelSwitch: CancelSwitch;
+    keepsTurn: boolean;
   }
 
   interface VideoAddRequest {
@@ -4858,7 +4866,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
 
   /** Why a running copy must stop, or undefined. `drive` is the one it reads. */
   function findCopyStop(copy: RunningCopy): CopyStop | undefined {
-    const { from, drive, target, toFolderId, cancelSwitch } = copy;
+    const { from, drive, target, toFolderId, cancelSwitch, keepsTurn } = copy;
     const stop = findStop({ cancelSwitch, target });
     if (stop) return stop;
     const fromFolderId = from.record.id;
@@ -4866,9 +4874,10 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       runtimes.get(fromFolderId) !== from || !isOnThisPhone(lifecycles.get(fromFolderId));
     if (isGoing) return { kind: "not-found" };
     // The first album got new drives: the photo is copied from there.
+    const mustGiveWay = beingRemovedFrom.has(toFolderId) || from.selfDrive !== drive;
     const isWaitedFor =
       oneChangePerAlbum.isWaitedFor(toFolderId) || onePhotoChange.isWaitedFor(toFolderId);
-    return isWaitedFor || from.selfDrive !== drive ? { kind: "give-way" } : undefined;
+    return mustGiveWay || (isWaitedFor && !keepsTurn) ? { kind: "give-way" } : undefined;
   }
 
   /** What the page hears when a copy was stopped, in the words other refusals have. */
@@ -4881,9 +4890,9 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
   /** Runs inside the locks of the album the copy goes to. Undefined: it gave way to other work and is to start again. */
   async function copyInTurn(
     id: string,
-    options: CopyRequest,
+    options: CopyTurn,
   ): Promise<EitherResult<CopiedPhoto> | undefined> {
-    const { fromFolderId, toFolderId, cancelSwitch } = options;
+    const { fromFolderId, toFolderId, cancelSwitch, keepsTurn } = options;
     // Read again: either album may have moved, or been left, while this copy waited.
     const to = runtimeFor(toFolderId);
     const refused = findAddRefusal(to);
@@ -4893,7 +4902,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     if (!from || from.locked || from === to)
       return err(PhotoError.NOT_FOUND, `No photo ${id} to copy`);
     const target = videoTargetOf(to);
-    const running = { from, drive: from.selfDrive, target, toFolderId, cancelSwitch };
+    const running = { from, drive: from.selfDrive, target, toFolderId, cancelSwitch, keepsTurn };
     const copy = await copyOwnPhoto({
       // Only this phone's own drive: another person's photo was shared with that album alone.
       from: running.drive,
@@ -4941,11 +4950,12 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     function inTurn<T>(run: () => Promise<T>): Promise<T> {
       return oneChangePerAlbum(toFolderId, () => onePhotoChange(toFolderId, run));
     }
-    while (!closed) {
+    for (let timesGivenWay = 0; !closed; timesGivenWay += 1) {
       const refusedEarly = findAddRefusal(runtimeFor(toFolderId));
       if (refusedEarly) return refusedEarly;
       await finishMove(toFolderId);
-      const ended = await takeTurn({ cancelSwitch, inTurn }, () => copyInTurn(id, options));
+      const turn = { ...options, keepsTurn: timesGivenWay >= MAX_TIMES_GIVEN_WAY };
+      const ended = await takeTurn({ cancelSwitch, inTurn }, () => copyInTurn(id, turn));
       if (ended && "kind" in ended) return stoppedCopy(ended, options);
       if (ended) return ended;
     }
@@ -8091,7 +8101,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
   const oneChangePerAlbum = oneAtATime();
   /** Adding or deleting a photo, and an album's change of drives: one at a time per album, so no photo lands on a drive it has left. Short work only; a move's switch may wait on a peer's copy. Taken after `oneChangePerAlbum`. */
   const onePhotoChange = oneAtATime();
-  /** A copy gives way to whatever waits for its album, so two copies at once would give way to each other for ever. */
+  /** A copy gives way to whatever waits for its album, so two copies at once would make each other start again. */
   const oneCopyAtATime = oneAtATime();
   /** The copy an album lists now, by the key of the earlier Admin's drive a move copied it from. */
   const copiedDrives = new Map<string, string>();
@@ -8560,8 +8570,8 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     }
   }
 
-  /** Albums with a Remove tapped and not finished. */
-  const beingRemovedFrom = new Set<string>();
+  /** How many Removes are tapped and not finished, by album. */
+  const beingRemovedFrom = new Map<string, number>();
 
   /** Waits for an album's running key change, or makes the owed one now. Never call it while holding an album's locks. */
   async function finishOwedMove(folderId: string): Promise<void> {
@@ -9511,11 +9521,15 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     cancelAddVideo: (jobId) => videoJobs.cancel(jobId),
 
     async copyTo(id, albums) {
-      await readyPromise;
-      const job = { jobId: id, isCopy: true };
-      const [error, done] = await oneCopyAtATime("copy", () =>
-        videoJobs.run(job, (cancelSwitch) => copyOwnPhotoTo(id, { ...albums, cancelSwitch })),
-      );
+      const { jobId, ...between } = albums;
+      const inTurn = <T>(run: () => Promise<T>) => oneCopyAtATime("copy", run);
+      const [error, done] = await videoJobs.run({ jobId, isCopy: true }, async (cancelSwitch) => {
+        const ended = await takeTurn({ cancelSwitch, inTurn }, async () => {
+          await readyPromise;
+          return copyOwnPhotoTo(id, { ...between, cancelSwitch });
+        });
+        return "kind" in ended ? [toCoreError(ended), null] : ended;
+      });
       return error ? [error, null] : ok({ copied: done.copied });
     },
 
@@ -10147,7 +10161,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     },
 
     removeMember(folderId, memberKey) {
-      beingRemovedFrom.add(folderId);
+      beingRemovedFrom.set(folderId, (beingRemovedFrom.get(folderId) ?? 0) + 1);
       return oneChangePerAlbum(folderId, async () => {
         await readyPromise;
         const rt = runtimes.get(folderId);
@@ -10158,7 +10172,11 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
           isAdmin: rt.record.role === "creator",
           handedOver: Boolean(rt.record.handover?.written),
         });
-      }).finally(() => beingRemovedFrom.delete(folderId));
+      }).finally(() => {
+        const left = (beingRemovedFrom.get(folderId) ?? 1) - 1;
+        if (left > 0) beingRemovedFrom.set(folderId, left);
+        else beingRemovedFrom.delete(folderId);
+      });
     },
 
     async report(input) {

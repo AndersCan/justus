@@ -84,15 +84,20 @@ async function phones() {
 interface StartCopyOptions {
   toFolderId: string;
   slow?: Slow;
+  jobId?: string;
+}
+
+async function startAlbum(peer: Peer, name: string): Promise<string> {
+  const [error, made] = await peer.store.createFolder(name);
+  if (error) throw error;
+  return made.folder.id;
 }
 
 /** An album of the phone's own with one video, whose copy to `toFolderId` has begun. */
 async function startCopy(peer: Peer, options: StartCopyOptions) {
-  const { toFolderId, slow } = options;
+  const { toFolderId, slow, jobId = "copy-1" } = options;
   if (!slow) throw new Error("the phone has no slow writes");
-  const [error, made] = await peer.store.createFolder("Trip");
-  if (error) throw error;
-  const fromFolderId: string = made.folder.id;
+  const fromFolderId = await startAlbum(peer, "Trip");
   const folder = join(peer.storageDir, "cache", "video");
   mkdirSync(folder, { recursive: true });
   const path = join(folder, "video.mp4");
@@ -109,7 +114,7 @@ async function startCopy(peer: Peer, options: StartCopyOptions) {
   });
   if (refused) throw refused;
   slow.isOn = true;
-  const copy = peer.store.copyTo(video.id, { fromFolderId, toFolderId });
+  const copy = peer.store.copyTo(video.id, { fromFolderId, toFolderId, jobId });
   await vi.waitFor(() => expect(slow.begun).toBe(1), { timeout: 10_000 });
   await sleep(500);
   return { id: video.id, fromFolderId, copy, slow };
@@ -141,7 +146,7 @@ it("Stop ends the copy with nothing left, and the video can be copied again", as
   const running = await startCopy(admin, { toFolderId: folderId, slow: slows.get("Ada") });
   const { id, fromFolderId, copy, slow } = running;
   const [error] = await soon("Stop", async () => {
-    expect(await admin.store.cancelAddVideo(id)).toBe(true);
+    expect(await admin.store.cancelAddVideo("copy-1")).toBe(true);
     return copy;
   });
   expect(error?.code).toBe(PhotoError.REQUEST_CANCELLED);
@@ -149,10 +154,11 @@ it("Stop ends the copy with nothing left, and the video can be copied again", as
   expect(unfinishedOn(admin)).toEqual([]);
 
   slow.isOn = false;
-  const again = await admin.store.copyTo(id, { fromFolderId, toFolderId: folderId });
+  const albums = { fromFolderId, toFolderId: folderId };
+  const again = await admin.store.copyTo(id, { ...albums, jobId: "copy-2" });
   expect(again).toEqual([null, { copied: true }]);
   // Too late: what landed stays.
-  expect(await admin.store.cancelAddVideo(id)).toBe(false);
+  expect(await admin.store.cancelAddVideo("copy-2")).toBe(false);
   expect(await namesIn(admin, folderId)).toEqual(["Trip.mov", "a.jpg"]);
 }, 60_000);
 
@@ -211,6 +217,131 @@ it("a person who is removed while copying to the album stops copying", async () 
   const [stopped] = await soon("copy after being removed", () => copy);
   expect(stopped?.code).toBe(PhotoError.NOT_A_MEMBER);
   expect(unfinishedOn(joiner)).toEqual([]);
+}, 60_000);
+
+interface AddOptions {
+  folderId: string;
+  count: number;
+  /** The number of the first photo. */
+  from?: number;
+}
+
+/** Adds photos one by one, each once the one before is in and the page has read the next. */
+async function addOneByOne(peer: Peer, options: AddOptions) {
+  const { folderId, count, from = 0 } = options;
+  for (let number = from; number < from + count; number += 1) {
+    const bytes = new Uint8Array([213, number, 7]);
+    const [error] = await peer.store.addBytes(`p${number}.jpg`, bytes, folderId);
+    if (error) throw error;
+    await sleep(100);
+  }
+}
+
+it("a copy that photos are added beside, one by one, starts again at most twice and ends", async () => {
+  const { admin, slows, folderId } = await phones();
+  const running = await startCopy(admin, { toFolderId: folderId, slow: slows.get("Ada") });
+  const { copy, slow } = running;
+  let piecesAtTheEnd = 0;
+  const landed = copy.then((result) => {
+    piecesAtTheEnd = slow.begun;
+    return result;
+  });
+  await addOneByOne(admin, { folderId, count: 60 });
+  // Two stopped tries of a piece each, and the whole one.
+  expect(await landed).toEqual([null, { copied: true }]);
+  expect(piecesAtTheEnd).toBeLessThanOrEqual(2 * (PIECES - 1) + PIECES);
+  expect(await namesIn(admin, folderId)).toHaveLength(62);
+  expect(unfinishedOn(admin)).toEqual([]);
+}, 120_000);
+
+/** A copy that gave way as often as it does, and now has its turn while a photo waits. */
+async function startKeptCopy(peer: Peer, options: StartCopyOptions) {
+  const running = await startCopy(peer, options);
+  const { slow } = running;
+  const adding = addOneByOne(peer, { folderId: options.toFolderId, count: 3 });
+  // It keeps its turn once it writes a second piece with the third photo in line.
+  await vi.waitFor(() => expect(slow.begun).toBe(4), { timeout: 20_000, interval: 20 });
+  return { ...running, adding: adding.catch(() => undefined) };
+}
+
+it("Stop and Delete still get in when a copy no longer gives way to photos", async () => {
+  const { admin, slows, folderId } = await phones();
+  const slow = slows.get("Ada");
+  const running = await startKeptCopy(admin, { toFolderId: folderId, slow });
+  const { copy, adding, id, fromFolderId } = running;
+  const [error] = await soon("Stop", async () => {
+    expect(await admin.store.cancelAddVideo("copy-1")).toBe(true);
+    return copy;
+  });
+  expect(error?.code).toBe(PhotoError.REQUEST_CANCELLED);
+  await adding;
+  expect(await namesIn(admin, folderId)).toEqual(["a.jpg", "p0.jpg", "p1.jpg", "p2.jpg"]);
+
+  const begunBefore = slow?.begun ?? 0;
+  const albums = { fromFolderId, toFolderId: folderId };
+  const second = admin.store.copyTo(id, { ...albums, jobId: "copy-2" });
+  await vi.waitFor(() => expect(slow?.begun).toBe(begunBefore + 1), { timeout: 10_000 });
+  const late = addOneByOne(admin, { folderId, count: 60, from: 3 }).catch(() => undefined);
+  await vi.waitFor(() => expect(slow?.begun).toBe(begunBefore + 4), { timeout: 20_000 });
+  const [deleteError] = await soon("Delete", () => admin.store.deleteAlbum(folderId));
+  expect(deleteError).toBeNull();
+  const [stopped] = await soon("copy after Delete", () => second);
+  expect(stopped).not.toBeNull();
+  await late;
+}, 120_000);
+
+it("Remove still gets in when a copy no longer gives way to photos, and the copy lands after it", async () => {
+  const { admin, slows, folderId, benKey } = await phones();
+  const running = await startKeptCopy(admin, { toFolderId: folderId, slow: slows.get("Ada") });
+  const [error] = await soon("Remove", () => admin.store.removeMember(folderId, benKey));
+  expect(error).toBeNull();
+  await running.adding;
+  expect(await running.copy).toEqual([null, { copied: true }]);
+  const names = ["Trip.mov", "a.jpg", "p0.jpg", "p1.jpg", "p2.jpg"];
+  expect(await namesIn(admin, folderId)).toEqual(names);
+  expect(unfinishedOn(admin)).toEqual([]);
+}, 120_000);
+
+it("Leave still gets in when a copy no longer gives way to photos", async () => {
+  const { joiner, slows, joinerFolderId } = await phones();
+  const toFolderId = joinerFolderId;
+  const { copy } = await startKeptCopy(joiner, { toFolderId, slow: slows.get("Ben") });
+  const [error] = await soon("Leave", () => joiner.store.leaveAlbum(joinerFolderId));
+  expect(error).toBeNull();
+  const [stopped] = await soon("copy after Leave", () => copy);
+  expect(stopped).not.toBeNull();
+}, 60_000);
+
+it("the same video goes to two albums asked for at once, and a copy still in line can be stopped", async () => {
+  const { admin, slows, folderId } = await phones();
+  const familyId = await startAlbum(admin, "Family");
+  const workId = await startAlbum(admin, "Work");
+  const running = await startCopy(admin, { toFolderId: folderId, slow: slows.get("Ada") });
+  const { copy, id, fromFolderId, slow } = running;
+  const toFamily = admin.store.copyTo(id, { fromFolderId, toFolderId: familyId, jobId: "copy-2" });
+  const toWork = admin.store.copyTo(id, { fromFolderId, toFolderId: workId, jobId: "copy-3" });
+  const [stopped] = await soon("Stop in line", async () => {
+    expect(await admin.store.cancelAddVideo("copy-3")).toBe(true);
+    return toWork;
+  });
+  expect(stopped?.code).toBe(PhotoError.REQUEST_CANCELLED);
+  slow.isOn = false;
+  expect(await copy).toEqual([null, { copied: true }]);
+  expect(await toFamily).toEqual([null, { copied: true }]);
+  expect(await namesIn(admin, workId)).toEqual([]);
+}, 60_000);
+
+it("a second try while the first still stops waits for it and lands", async () => {
+  const { admin, slows, folderId } = await phones();
+  const running = await startCopy(admin, { toFolderId: folderId, slow: slows.get("Ada") });
+  const { copy, id, fromFolderId, slow } = running;
+  expect(await admin.store.cancelAddVideo("copy-1")).toBe(true);
+  slow.isOn = false;
+  const albums = { fromFolderId, toFolderId: folderId };
+  const again = admin.store.copyTo(id, { ...albums, jobId: "copy-2" });
+  expect((await copy)[0]?.code).toBe(PhotoError.REQUEST_CANCELLED);
+  expect(await again).toEqual([null, { copied: true }]);
+  expect(await namesIn(admin, folderId)).toEqual(["Trip.mov", "a.jpg"]);
 }, 60_000);
 
 it("a copy that fails after its poster was written leaves none of the poster's bytes on the disk", async () => {

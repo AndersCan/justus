@@ -30,7 +30,13 @@ export type AddExtras = {
 type AddArgs = { path?: string; name?: string; folderId?: string } & AddExtras;
 
 /** `id` is a photo this phone added to the album `fromFolderId`. */
-export type CopyToArgs = { id: string; fromFolderId: string; toFolderId: string };
+export type CopyToArgs = {
+  id: string;
+  fromFolderId: string;
+  toFolderId: string;
+  /** Names this copy for `cancelAddVideo`; new for each try. Without one the copy cannot be stopped. */
+  jobId?: string;
+};
 
 /** A video the host has shrunk. `name`, `sha256`, `size` and `takenAt` describe the file the person picked. */
 export type AddVideoArgs = {

@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, expect, test, vi } from "vite-plus/test";
+import { ErrorCode } from "@ekrooh/bare/core";
 import { render } from "lit-html";
 import type { Photo } from "@justus/core";
 
@@ -64,9 +65,11 @@ test("the sheet lists the other albums, and a tap copies each photo there", asyn
     expect(hoisted.toast.mock.calls).toEqual([["Copied 2 photos to Family."]]),
   );
   expect(hoisted.copyTo.mock.calls).toEqual([
-    [{ id: "lake", fromFolderId: "hytta", toFolderId: "family" }],
-    [{ id: "fire", fromFolderId: "hytta", toFolderId: "family" }],
+    [{ id: "lake", fromFolderId: "hytta", toFolderId: "family", jobId: expect.any(String) }],
+    [{ id: "fire", fromFolderId: "hytta", toFolderId: "family", jobId: expect.any(String) }],
   ]);
+  const names = hoisted.copyTo.mock.calls.map(([args]) => args.jobId);
+  expect(new Set(names).size).toBe(2);
   expect(host.querySelector("dialog")).toBeNull();
 });
 
@@ -115,11 +118,22 @@ test("Stop ends the video on its way on the phone, and says only what was copied
   copyPhotos.to({ folderId: "family", name: "Family" });
   await vi.waitFor(() => expect(hoisted.copyTo).toHaveBeenCalledTimes(2));
   copyPhotos.cancel();
-  expect(hoisted.cancelAddVideo.mock.calls).toEqual([["fire"]]);
+  const { jobId } = hoisted.copyTo.mock.calls[1]?.[0] ?? {};
+  expect(hoisted.cancelAddVideo.mock.calls).toEqual([[jobId]]);
 
   answer([stopped, null]);
   await vi.waitFor(() => expect(hoisted.toast.mock.calls).toEqual([["Copied 1 photo to Family."]]));
   expect(hoisted.copyTo).toHaveBeenCalledTimes(2);
+});
+
+test("a copy the phone did not answer in time is stopped there, as the person is told it failed", async () => {
+  const late = Object.assign(new Error("photos.copyTo timed out"), { code: ErrorCode.TIMEOUT });
+  hoisted.copyTo.mockResolvedValueOnce([late, null]);
+  copyPhotos.start({ fromFolderId: "hytta", ids: ["fire"], videoIds: ["fire"] });
+  copyPhotos.to({ folderId: "family", name: "Family" });
+  await vi.waitFor(() => expect(hoisted.toast).toHaveBeenCalledTimes(1));
+  const { jobId } = hoisted.copyTo.mock.calls[0]?.[0] ?? {};
+  expect(hoisted.cancelAddVideo.mock.calls).toEqual([[jobId]]);
 });
 
 const none = { copied: 0, copiedVideos: 0, alreadyThere: 0, videosThere: 0, failures: [] };

@@ -1,3 +1,4 @@
+import { ErrorCode } from "@ekrooh/bare/core";
 import { gateway } from "../../gateway";
 import { codeOf } from "../../add-video/phone-jobs";
 import { REQUEST_CANCELLED_CODE } from "../requests-machine";
@@ -11,15 +12,18 @@ import {
   type PhotosToCopy,
 } from "./copy-photos-machine";
 
-/** The photo being copied now. The phone knows a copy by the id of its photo. */
-let idOnItsWay: string | undefined;
+/** The copy on its way. Each try has a new name, so stopping it can never reach another copy or an add. */
+let jobOnItsWay: string | undefined;
 
 const port: CopyPhotosPort = {
   async copyPhoto(options) {
     const { id, from, to } = options;
-    idOnItsWay = id;
-    const [error, result] = await gateway.copyTo({ id, fromFolderId: from, toFolderId: to });
-    idOnItsWay = undefined;
+    const jobId = crypto.randomUUID();
+    jobOnItsWay = jobId;
+    const [error, result] = await gateway.copyTo({ id, fromFolderId: from, toFolderId: to, jobId });
+    jobOnItsWay = undefined;
+    // The person is told it failed, so the phone must not go on with it.
+    if (error && codeOf(error) === ErrorCode.TIMEOUT) void gateway.cancelAddVideo(jobId);
     if (error && codeOf(error) === REQUEST_CANCELLED_CODE) return "stopped";
     if (error) throw new Error(error.message);
     return result;
@@ -34,6 +38,6 @@ export const copyPhotos = {
   cancel: () => {
     copyPhotosActor.send(cancel.create());
     // Not answered to: the copy itself says whether it stopped or had just landed.
-    if (idOnItsWay !== undefined) void gateway.cancelAddVideo(idOnItsWay);
+    if (jobOnItsWay !== undefined) void gateway.cancelAddVideo(jobOnItsWay);
   },
 };
