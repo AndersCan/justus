@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import Corestore from "corestore";
 import { expect, it, onTestFinished } from "vite-plus/test";
-import { keepUsedCoresOpen } from "../src/adapters/used-cores";
+import { keepUsedCoresOpen } from "../src/adapters/used-cores.ts";
 
 /** Corestore closes an idle core at its fourth look, one every 2 s. */
 const LOOKS_BEFORE_CLOSE = 4;
