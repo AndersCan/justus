@@ -88,6 +88,10 @@ function buildLibrary(): void {
   run(["xcrun", "swiftc", ...target, "-sdk", sdk, ...kind, ...swift, start, "-o", library], {
     limit: 5 * minute,
   });
+  // Missing before iOS 26, and then the app ends at launch without a word from the check.
+  if (run(["otool", "-L", library], { limit: minute }).includes("libswiftWebKit")) {
+    throw new Error("the check needs libswiftWebKit, which only iOS 26 and later have");
+  }
 }
 
 function saidOf(name: string): string | undefined {

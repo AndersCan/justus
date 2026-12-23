@@ -47,14 +47,13 @@ private final class PlayCheck {
     Self.say("made \(video.bytes) bytes in \(video.elapsedMs) ms")
 
     let page = try await openAlbum()
-    let answer = try await page.callAsyncJavaScript(
-      "return await videoCheck.upload({ video, poster, name: 'beach.mp4' })",
+    let answer = try await text(
+      page, "return await videoCheck.upload({ video, poster, name: 'beach.mp4' })",
       arguments: [
         "video": try Data(contentsOf: video.file).base64EncodedString(),
         "poster": try Data(contentsOf: video.poster).base64EncodedString(),
-      ],
-      contentWorld: .page)
-    Self.say("upload \(answer as? String ?? "nothing")")
+      ])
+    Self.say("upload \(answer)")
 
     let played = try await follow(page, seconds: 90)
     Self.say("played \(played)")
@@ -133,9 +132,21 @@ private final class PlayCheck {
     Self.say(try await text(page, click))
   }
 
-  private func text(_ page: WKWebView, _ script: String) async throws -> String {
-    let answer = try await page.callAsyncJavaScript(script, contentWorld: .page)
-    return answer as? String ?? "nothing"
+  /// The Swift forms of this call are in a library that only iOS 26 and later have, and an older
+  /// iOS ends the app at launch when it is missing. This is the Objective-C one.
+  private func text(
+    _ page: WKWebView, _ script: String, arguments: [String: Any] = [:]
+  ) async throws -> String {
+    try await withCheckedThrowingContinuation { continuation in
+      page.__callAsyncJavaScript(script, arguments: arguments, inFrame: nil, in: .page) {
+        answer, error in
+        if let error {
+          continuation.resume(throwing: error)
+        } else {
+          continuation.resume(returning: answer as? String ?? "nothing")
+        }
+      }
+    }
   }
 
   private func webView() -> WKWebView? {
