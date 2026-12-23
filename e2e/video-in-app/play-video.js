@@ -173,6 +173,23 @@ window.videoCheck = (() => {
     return `${verdict} ${JSON.stringify(facts)}`;
   }
 
+  let firstLook;
+  /** For a clip too short for a jump: "moving picture", or what is still wrong with what shows. */
+  function look() {
+    const video = document.querySelector("video");
+    const now = pictureOf(video);
+    if (video.currentTime < 0.2) return `at ${video.currentTime}`;
+    firstLook ??= now;
+    const checks = [
+      [video.currentTime > 1, "too early to tell"],
+      [coloursIn(now) > 8, "the picture has hardly any colours"],
+      [isOtherPicture(firstLook, now), "the picture stands still"],
+      [!isPosterShown(), "the poster covers the video"],
+    ];
+    const fault = checks.find(([isGood]) => !isGood);
+    return fault ? `${fault[1]}, at ${video.currentTime}` : "moving picture";
+  }
+
   /** One step towards a playing video. */
   function step() {
     const video = document.querySelector("video");
@@ -191,5 +208,5 @@ window.videoCheck = (() => {
     return pageText();
   }
 
-  return { openAlbum, upload, step };
+  return { openAlbum, upload, look, step };
 })();

@@ -142,3 +142,21 @@ test("The link drops without an error, and the video goes on by itself", async (
     isSlow: false,
   });
 });
+
+test("A jump never lands, and the video goes on at the place it went to", async () => {
+  const actor = make.create();
+  actor.send({ type: "HOLDERS_CHANGED", payload: { connected: true } });
+  actor.send({ type: "PLAY_PRESSED" });
+  actor.send({ type: "PLAYBACK_BEGAN" });
+  actor.send({ type: "POSITION_CHANGED", payload: { seconds: 5 } });
+  actor.send({ type: "POSITION_CHANGED", payload: { seconds: 175 } });
+  actor.send({ type: "STALLED" });
+  actor.send({ type: "FETCH_FAILED" });
+  actor.send({ type: "RETRY_DUE" });
+  actor.send({ type: "PLAYBACK_BEGAN" });
+  await actor.settled();
+  expect({ state: actor.state.name, position: actor.snapshot().context.position }).toEqual({
+    state: "playing",
+    position: 175,
+  });
+});

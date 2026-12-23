@@ -23,6 +23,7 @@ import { copyText } from "../../../e2e/copy.ts";
 import { tool } from "../../../e2e/video-encoder/clips.ts";
 import { writeLongClip } from "../../../e2e/video-in-app/long-clip.ts";
 import { restoreNetwork, slowNetwork } from "../../../e2e/video-in-app/slow-network.ts";
+import { endApp } from "./end-app.ts";
 
 const root = path.resolve(import.meta.dirname, "../../..");
 const fixtures = path.join(root, "e2e/fixtures/video");
@@ -135,6 +136,7 @@ async function run(name: string, wanted: Case): Promise<void> {
   const folder = mkdtempSync(path.join(tmpdir(), "justus-play-video-"));
   const ended = Promise.withResolvers<string>();
   let isSlow = false;
+  let presses = 0;
   const port = await listen((said) => {
     console.log("page:", said.replaceAll("\n", " "));
     if (name === "plays" && said.startsWith("upload ")) {
@@ -142,7 +144,13 @@ async function run(name: string, wanted: Case): Promise<void> {
       isSlow = true;
     }
     if (said.startsWith("press ")) {
+      presses += 1;
       press(said.slice("press ".length));
+    }
+    // A person presses play once.
+    if (presses > 1) {
+      ended.resolve("the first press on play did nothing");
+      return;
     }
     if (wanted.isPassed(said)) {
       ended.resolve("");
@@ -158,7 +166,12 @@ async function run(name: string, wanted: Case): Promise<void> {
     XDG_DATA_HOME: path.join(folder, "data"),
     XDG_CACHE_HOME: path.join(folder, "cache"),
   };
-  const app = spawn(path.join(built, "bin/justus"), args, { stdio: "inherit", env });
+  const app = spawn(path.join(built, "bin/justus"), args, {
+    stdio: "inherit",
+    env,
+    // Its own process group, so that the web view's helpers end with it.
+    detached: true,
+  });
   const timer = setTimeout(() => ended.resolve(`nothing after ${timeoutMs} ms`), timeoutMs);
   const problem = await ended.promise;
   clearTimeout(timer);
@@ -166,10 +179,13 @@ async function run(name: string, wanted: Case): Promise<void> {
     restoreNetwork();
   }
   takeScreenshot(name);
-  app.kill("SIGKILL");
-  rmSync(folder, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+  // Said first, so that a helper that does not end cannot hide it.
   if (problem) {
     console.error(`FAIL: ${name}: ${problem}`);
+  }
+  await endApp(app);
+  rmSync(folder, { recursive: true, force: true });
+  if (problem) {
     process.exit(1);
   }
   console.log(`ok: ${name}`);
