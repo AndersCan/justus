@@ -290,6 +290,7 @@ test("one interruption restarts the video from checking", async () => {
     copyRefused: false,
     temp: undefined,
     quality: "default",
+    waitingInHigh: [],
     sizes: { original: 900, default: 100 },
     restarting: false,
     outcomes: [],
@@ -733,7 +734,6 @@ test.each([
   ["the same quality", "shrinking", "a", "default", "shrinking", 0],
   ["a video whose sizes have no High", "no High", "a", "high", "shrinking", 0],
   ["another video", "shrinking", "b", "high", "shrinking", 0],
-  ["a check still running", "checking", "a", "high", "checking", 0],
   ["a save that already finished", "after save", "a", "high", "cleaningUp", 1],
 ] as const)(
   "a quality pick for %s is ignored",
@@ -752,7 +752,7 @@ test.each([
       state,
       quality: "default",
       restarting: false,
-      shrinks: setup === "checking" ? 0 : 1,
+      shrinks: 1,
       cleanUps,
       outputs: setup === "after save" ? ["VIDEO_ADDED"] : [],
     });

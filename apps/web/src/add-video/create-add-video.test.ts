@@ -479,7 +479,7 @@ describe("High", () => {
     expect(fake.events.slice(2)).toEqual(["remove entry-a from home", "shrink a 1080"]);
   });
 
-  test("pressed while waiting or after the end: nothing changes", async () => {
+  test("pressed while it waits, the video is made in High when its turn comes; after the end nothing changes", async () => {
     const fake = await bringTo("shrinking");
     fake.addVideo.chooseQuality({ id: "b", quality: "high" });
     await fake.finishOne();
@@ -487,7 +487,7 @@ describe("High", () => {
     await settle();
     expect(fake.rows().map((row) => `${row.id} ${row.state} ${row.quality}`)).toEqual([
       "a added default",
-      "b shrinking default",
+      "b shrinking high",
     ]);
   });
 
