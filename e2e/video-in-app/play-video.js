@@ -41,7 +41,11 @@ window.videoCheck = (() => {
     return location.pathname.startsWith("/albums/") ? "in album" : pageText();
   }
 
-  const bytesOf = (base64) => Uint8Array.from(atob(base64), (char) => char.charCodeAt(0));
+  /** Base64 text, or the bytes of a file too large to pass as text. */
+  const bytesOf = (file) =>
+    typeof file === "string"
+      ? Uint8Array.from(atob(file), (char) => char.charCodeAt(0))
+      : new Uint8Array(file);
 
   /** Sends a finished video to the app's own backend, as the app does after shrinking. */
   async function upload({ video, poster, name }) {
@@ -84,9 +88,11 @@ window.videoCheck = (() => {
     return new Set(new Uint32Array(pen.getImageData(0, 0, 32, 18).data.buffer)).size;
   }
 
-  /** Chrome counts decoded sound; WebKit lists the tracks. */
+  /** Chrome counts decoded sound; WebKit lists the tracks; Firefox only says that there is one. */
   const hasSound = (video) =>
-    (video.webkitAudioDecodedByteCount ?? 0) > 0 || (video.audioTracks?.length ?? 0) > 0;
+    (video.webkitAudioDecodedByteCount ?? 0) > 0 ||
+    (video.audioTracks?.length ?? 0) > 0 ||
+    video.mozHasAudio === true;
 
   function follow(video) {
     const { currentTime, duration, videoWidth, videoHeight } = video;

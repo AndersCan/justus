@@ -382,6 +382,11 @@ jobs:
         run: pnpm exec playwright install --with-deps chrome
       - name: Shrink videos in Chrome, check them with ffprobe
         run: pnpm test:video
+      # Firefox decodes with the ffmpeg installed above, WebKit with the GStreamer that comes with it here.
+      - name: Install Firefox and WebKit
+        run: pnpm exec playwright install --with-deps firefox webkit
+      - name: Play a video in Firefox and WebKit
+        run: pnpm test:video-other
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         if: ${{ failure() }}
         with:
@@ -476,6 +481,26 @@ jobs:
         run: node apps/desktop/scripts/build.ts
       - name: Two instances launch, the webview redeems each nonce, no orphans
         run: xvfb-run -a node apps/desktop/scripts/smoke.ts
+      - name: Install ffmpeg and xdotool
+        run: sudo apt-get install -y --no-install-recommends ffmpeg xdotool
+      # As on a fresh Ubuntu: the web view is there, its H.264 and AAC decoders are not.
+      - name: Without the codecs, the viewer names what to install
+        run: |
+          dpkg-query -W -f '${Status} ${Package} ${Version}\n' 'gstreamer1.0*' 'libwebkit2gtk*' | grep '^install ok'
+          if dpkg-query -W -f '${Status}' gstreamer1.0-libav 2>/dev/null | grep -q '^install ok'; then exit 1; fi
+          xvfb-run -a -s "-screen 0 1280x1024x24" node apps/desktop/scripts/play-video.ts no-codecs
+          xvfb-run -a -s "-screen 0 1280x1024x24" node apps/desktop/scripts/play-video.ts add
+      - name: With the codecs, a video plays and jumps
+        if: ${{ !cancelled() }}
+        run: |
+          sudo apt-get install -y --no-install-recommends gstreamer1.0-libav
+          xvfb-run -a -s "-screen 0 1280x1024x24" node apps/desktop/scripts/play-video.ts plays
+          xvfb-run -a -s "-screen 0 1280x1024x24" node apps/desktop/scripts/play-video.ts add
+      - uses: actions/upload-artifact@v4
+        if: ${{ always() }}
+        with:
+          name: desktop-linux-video
+          path: test-results/desktop-video/
       - uses: actions/upload-artifact@v4
         with:
           name: justus-linux-tarball
