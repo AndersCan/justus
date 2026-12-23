@@ -109,6 +109,7 @@ export async function realNet(): Promise<Net> {
       offerReachMs?: number;
       enrolmentWaitMs?: number;
       videoSwitch?: "on" | "off";
+      videoFetchBytes?: number;
       server?: PhotoStoreDeps["server"];
       fs?: PhotoStoreDeps["fs"];
     } = {},
@@ -142,6 +143,7 @@ export async function realNet(): Promise<Net> {
       offerReachMs: opts.offerReachMs,
       enrolmentWaitMs: opts.enrolmentWaitMs,
       videoSwitch: opts.videoSwitch,
+      videoFetchBytes: opts.videoFetchBytes,
       ...(opts.server ? { server: opts.server } : {}),
       driveOpenTimeoutMs: 10_000,
       log: (e: P2pEvent) => events.push(e),

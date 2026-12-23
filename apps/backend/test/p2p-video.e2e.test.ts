@@ -3,7 +3,6 @@ import * as nodeFs from "node:fs";
 import { type Dirent, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vite-plus/test";
-import { VIDEO_LIMITS } from "../../../packages/core/src/video/profiles.ts";
 import { SPARE_BYTES } from "../src/albums/move-space.ts";
 import type { PhotoStoreDeps } from "../src/photo-store.ts";
 import { spoolNameFor } from "../src/spool-name.ts";
@@ -21,8 +20,11 @@ let net: Net;
 let servers: Map<string, NodeRouteServer>;
 /** What each phone's disk says is free; undefined: what the real one says. */
 let freeBytes: number | undefined;
+/** The largest video a phone fetches; undefined: the app's own limit. */
+let videoFetchBytes: number | undefined;
 beforeEach(async () => {
   freeBytes = undefined;
+  videoFetchBytes = undefined;
   servers = new Map();
   const real = await realNet();
   undo.push(real.destroy);
@@ -41,7 +43,7 @@ beforeEach(async () => {
         statfsSync: (dir: string) =>
           freeBytes === undefined ? nodeFs.statfsSync(dir) : { bavail: freeBytes, bsize: 1 },
       };
-      return real.peer(name, storageDir, { ...opts, server, fs } as typeof opts);
+      return real.peer(name, storageDir, { ...opts, server, fs, videoFetchBytes } as typeof opts);
     },
   };
 });
@@ -213,9 +215,10 @@ describe("a video in a shared album", { timeout: 60_000 }, () => {
 
 describe("a video that this phone should not fetch", { timeout: 180_000 }, () => {
   it("is refused above the limit before any of it arrives, and plays at the limit", async () => {
+    videoFetchBytes = 5 * MB;
     const { admin, joiner, shareKey } = await sharedAlbum(net);
-    await putVideo(admin, { driveKey: shareKey, id: "over", size: VIDEO_LIMITS.bytes + 1 });
-    await putVideo(admin, { driveKey: shareKey, id: "at", size: VIDEO_LIMITS.bytes });
+    await putVideo(admin, { driveKey: shareKey, id: "over", size: videoFetchBytes + 1 });
+    await putVideo(admin, { driveKey: shareKey, id: "at", size: videoFetchBytes });
     const over = await listed(joiner, "over");
     const at = await listed(joiner, "at");
     const server = servers.get("Desktop");
@@ -224,7 +227,7 @@ describe("a video that this phone should not fetch", { timeout: 180_000 }, () =>
     expect(refused?.status).toBe(503);
     expect(diskUse(joiner) - before).toBeLessThan(MB);
     const played = await server?.get(routeOf(at.url));
-    expect([played?.status, played?.body.length]).toEqual([200, VIDEO_LIMITS.bytes]);
+    expect([played?.status, played?.body.length]).toEqual([200, videoFetchBytes]);
   });
 
   it("is refused while the disk has no room for it, and plays once it has", async () => {
