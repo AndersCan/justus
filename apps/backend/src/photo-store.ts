@@ -2904,6 +2904,23 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     }
   }
 
+  interface BringOwnPhotosOptions {
+    old: Drive;
+    removedIds: ReadonlySet<string>;
+  }
+
+  /** Copies this phone's photos to the album's new drive. Then the index knows them, so an add need not list the drive. */
+  async function bringOwnPhotos(
+    runtime: FolderRuntime,
+    options: BringOwnPhotosOptions,
+  ): Promise<void> {
+    try {
+      await copyOwnEntries(options.old, runtime.selfDrive, options.removedIds);
+    } finally {
+      await seedContentIndex(runtime);
+    }
+  }
+
   /** Options for `catchUpFormerSelf`. */
   interface CatchUpFormerSelfOptions {
     old: Drive;
@@ -2932,7 +2949,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     for (const id of Object.keys(removed)) {
       if (id.startsWith(prefix)) removedIds.add(id.slice(prefix.length));
     }
-    await copyOwnEntries(options.old, runtime.selfDrive, removedIds);
+    await bringOwnPhotos(runtime, { old: options.old, removedIds });
   }
 
   /** One former drive of a Collaborator's phone: the photo bytes its current drive holds are cleared. */
@@ -4855,35 +4872,6 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     cancelSwitch: CancelSwitch;
   }
 
-  /** `id`: of the copy, or of the photo when the other album has it already. */
-  interface CopiedPhoto {
-    id: string;
-    copied: boolean;
-  }
-
-  interface CopyRequest extends CopyToAlbums {
-    cancelSwitch: CancelSwitch;
-  }
-
-  interface CopyTurn extends CopyRequest {
-    /** The copy gave way as often as it does: photos and people let in now wait for it. */
-    keepsTurn: boolean;
-  }
-
-  interface RunningCopy {
-    from: FolderRuntime;
-    drive: Drive;
-    target: VideoTarget;
-    toFolderId: string;
-    cancelSwitch: CancelSwitch;
-    keepsTurn: boolean;
-  }
-
-  interface AlbumTurn {
-    folderId: string;
-    cancelSwitch: CancelSwitch;
-  }
-
   interface VideoAddRequest {
     request: VideoRequest;
     cancelSwitch: CancelSwitch;
@@ -5224,8 +5212,8 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       const ownIdx = contentIndex
         .get(sha256)
         ?.find((e) => e.driveKey === selfKey && e.folderId === rt.record.id);
-      // After a move the index misses what came to the new drive since. The old drive first: one may arrive in between.
-      const isUnknown = !ownIdx && rt.record.formerSelf !== undefined;
+      // The index misses what a catch-up has brought so far. The old drive first: one may arrive in between.
+      const isUnknown = !ownIdx && catchingUp.has(albumId);
       const onItsWay = isUnknown ? await findOnItsWay(rt, { sha256 }) : undefined;
       const moved = isUnknown ? ((await findOwn(targetDrive, { sha256 })) ?? onItsWay) : undefined;
       const held = ownIdx ?? moved?.photo;
@@ -9571,7 +9559,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
             deps.onChanged({ cause: "holders", folderId });
           }
           if (!own) return;
-          await copyOwnEntries(from, selfDrive, removedIds);
+          await bringOwnPhotos(rt, { old: from, removedIds });
           // The clear can wait long for a save, and nobody has to wait for it.
           endCatchUp();
           await clearOldDrive(from, { folderId, why: "own", copiedTo: selfDrive });
