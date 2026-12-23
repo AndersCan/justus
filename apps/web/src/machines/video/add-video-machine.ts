@@ -123,7 +123,7 @@ export type CleanUpOptions = { video: VideoRef; file: ShrunkVideo | undefined };
 export type AddVideoPort = {
   /** Checks the device can read, shrink and keep the sound of the video, that the album does not hold it yet, and that it fits the length and size. Resolves with the expected sizes when it can be added, or with the reason it cannot. */
   check: (video: VideoRef) => Promise<{ sizes: VideoSizes } | { reason: VideoReason }>;
-  /** Shrinks the video at the given quality into a temporary file, reporting progress from 0 to 1. The copy is never larger than the source, and one that cannot be made smaller is refused with cannotShrink. It answers `interrupted` only when the app is in front again, since the video is then tried again at once. */
+  /** Shrinks the video at the given quality into a temporary file, reporting progress from 0 to 1. The copy is never larger than the source or than the backend takes, and one that cannot be made small enough is refused with cannotEncode. It answers `interrupted` only when the app is in front again, since the video is then tried again at once. */
   shrink: (options: ShrinkOptions) => Promise<ShrinkResult>;
   /** Writes the shrunk copy into the album in one write. When the signal aborts before it has answered, the video must not stay in the album: a write that landed anyway is taken out again. */
   save: (options: SaveOptions) => Promise<SaveResult>;

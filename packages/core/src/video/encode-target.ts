@@ -25,11 +25,6 @@ export interface Picture {
   height: number;
 }
 
-/** A clip's picture and length. */
-export interface Clip extends Picture {
-  durationMs: number;
-}
-
 /** The profile the planning uses. */
 export interface ProfileOptions {
   profile: VideoProfile;
@@ -39,6 +34,9 @@ export interface ProfileOptions {
 export interface DurationOptions {
   durationMs: number;
 }
+
+/** What bounds a finished file: its length and the profile it was made for. */
+export interface OutputLimitOptions extends DurationOptions, ProfileOptions {}
 
 /** A size change as a fraction, numerator over denominator. */
 export interface PictureScale {
@@ -57,6 +55,8 @@ export interface FinishedEncode {
   target: EncodeTarget;
   outputBytes: number;
   sourceBytes: number;
+  /** Of the source, as picked. */
+  durationMs: number;
   /** Counts from 1. */
   attempt: number;
 }
@@ -66,7 +66,7 @@ export type LimitProblem = "too-long" | "too-big";
 export type EncodeVerdict =
   | { action: "keep" }
   | { action: "retry"; target: EncodeTarget }
-  | { action: "refuse"; reason: "larger-than-source" | "too-big" };
+  | { action: "refuse"; reason: "not-small-enough" | "too-big" };
 
 /** Everything one plan needs, computed once. */
 interface PlanContext extends ProfileOptions {
@@ -75,12 +75,17 @@ interface PlanContext extends ProfileOptions {
 }
 
 const MAX_SIDE = 16_384;
-/** Room for the index and for a short, noisy clip whose encoder needs a moment to settle on its rate. */
-const FIXED_ALLOWANCE_BYTES = 262_144;
 const SIZE_SAFETY_FACTOR = 1.1;
-/** A small clip leaves an encoder little room, so the first corrections can still come out larger. */
+/**
+ * Extra length every clip is budgeted for. An encoder overshoots most in its first seconds, and on a
+ * short clip nothing after them evens it out. It costs at most 1.6 MB a clip at the default, 3.2 MB at High.
+ */
+const SETTLING_SECONDS = 5;
+/** A finished file can end a little before its source, by a dropped last frame. Whoever only knows the source counts on that. */
+const LOST_END_MS = 500;
+/** A small clip leaves an encoder little room, so the first corrections can still come out too large. */
 const MAX_ATTEMPTS = 4;
-/** Aims below the source, since an encoder that overshot once is likely to do so again. */
+/** Aims below the ceiling, since an encoder that overshot once is likely to do so again. */
 const RETRY_AIM = 0.85;
 /** How much of the short side is kept below the last step. A lower rate alone changes nothing for an encoder that is at its coarsest. */
 const SMALL_STEP: PictureScale = { numerator: 3, denominator: 4 };
@@ -112,14 +117,17 @@ export function scaledVideoBitrate(picture: Picture, options: ProfileOptions): n
 }
 
 /**
- * Upper bound on a clip's output size at this profile: video and audio rate over
- * its length, with a 10% margin and a fixed allowance. An unusable length is
- * budgeted as the longest clip the limits allow.
+ * The most bytes a finished file of this length may have: the profile's rates over the length with a
+ * 10% margin, over a few seconds more, and never above the upload limit. The picture does not count:
+ * a smaller one is the way out for an encoder that cannot go lower at the same picture. An unusable
+ * length is budgeted as the longest clip the limits allow.
  */
-export function maxOutputBytes(clip: Clip, options: ProfileOptions): number {
-  const seconds = knownDuration(clip.durationMs) / 1000;
-  const totalRate = scaledVideoBitrate(clip, options) + options.profile.audioBitrate;
-  return Math.floor(((totalRate * seconds) / 8) * SIZE_SAFETY_FACTOR + FIXED_ALLOWANCE_BYTES);
+export function maxOutputBytes(options: OutputLimitOptions): number {
+  const { profile } = options;
+  const seconds = knownDuration(options.durationMs) / 1000;
+  const bytesPerSecond = (profile.videoBitrate + profile.audioBitrate) / 8;
+  const bytes = bytesPerSecond * (seconds * SIZE_SAFETY_FACTOR + SETTLING_SECONDS);
+  return Math.min(Math.floor(bytes), VIDEO_LIMITS.bytes);
 }
 
 /** Estimated output size of a target over a clip length, rounded up. */
@@ -154,52 +162,69 @@ export function checkFinishedSize(bytes: number): "too-big" | undefined {
 }
 
 /**
- * What to do with a finished encode: keep it when it is not larger than the
- * source, retry with a lower rate a few times, or refuse. Too big is refused
- * first.
+ * What to do with a finished encode: keep it when it is no larger than the source and than what the
+ * backend takes for its length, try again lower a few times, or refuse. The backend checks the file
+ * against the same `maxOutputBytes`, so it takes every encode that is kept.
  */
 export function judgeEncode(finished: FinishedEncode, options: ProfileOptions): EncodeVerdict {
-  if (checkFinishedSize(finished.outputBytes) === "too-big") {
-    return { action: "refuse", reason: "too-big" };
-  }
-  if (finished.outputBytes <= finished.sourceBytes) {
+  const { outputBytes, sourceBytes, durationMs } = finished;
+  const sureLengthMs = Math.max(0, knownDuration(durationMs) - LOST_END_MS);
+  const lengthCeiling = maxOutputBytes({ ...options, durationMs: sureLengthMs });
+  const ceiling = Math.min(sourceBytes, lengthCeiling);
+  if (outputBytes <= ceiling) {
     return { action: "keep" };
   }
-  if (finished.attempt >= MAX_ATTEMPTS) {
-    return { action: "refuse", reason: "larger-than-source" };
+  if (finished.attempt < MAX_ATTEMPTS && Number.isFinite(outputBytes)) {
+    return { action: "retry", target: lowerTarget(finished, { ...options, ceiling }) };
   }
-  return { action: "retry", target: lowerTarget(finished, options) };
+  const isTooBig = checkFinishedSize(outputBytes) === "too-big";
+  return { action: "refuse", reason: isTooBig ? "too-big" : "not-small-enough" };
 }
 
-/** The same shape one step lower. The video rate falls with the pixels, and by at least as much as the file was too large. */
-function lowerTarget(finished: FinishedEncode, options: ProfileOptions): EncodeTarget {
-  const { target } = finished;
-  const targetShort = Math.min(target.width, target.height);
-  const step = nextStepBelow(targetShort, options);
-  const scale = step === undefined ? SMALL_STEP : { numerator: step, denominator: targetShort };
-  const picture = scalePicture(target, scale);
+interface LowerOptions extends ProfileOptions {
+  /** The most bytes the next encode may have. */
+  ceiling: number;
+}
+
+/**
+ * The next encode to try. When the file is only too large for its length, the first retry keeps the
+ * picture and lowers the rate. After that the picture shrinks too, since a lower rate alone changes
+ * nothing for an encoder that is at its coarsest.
+ */
+function lowerTarget(finished: FinishedEncode, options: LowerOptions): EncodeTarget {
+  const { target, outputBytes, attempt } = finished;
+  const rateShare = (options.ceiling / outputBytes) * RETRY_AIM;
+  const isAboveSource = outputBytes > finished.sourceBytes;
+  if (attempt === 1 && !isAboveSource) {
+    return { ...target, videoBitrate: atLeastOne(target.videoBitrate * rateShare) };
+  }
+  const picture = smallerPicture(target, { ...options, attempt });
+  if (!isAboveSource) {
+    // The rate was not what made the file too large, so the smaller picture gets its full one.
+    return { ...target, ...picture, videoBitrate: scaledVideoBitrate(picture, options) };
+  }
   const pixelShare = (picture.width * picture.height) / (target.width * target.height);
-  const sizeShare = (finished.sourceBytes / finished.outputBytes) * RETRY_AIM;
-  const videoBitrate = Math.max(
-    1,
-    Math.floor(target.videoBitrate * Math.min(pixelShare, sizeShare)),
-  );
-  return {
-    width: picture.width,
-    height: picture.height,
-    framesPerSecond: target.framesPerSecond,
-    videoBitrate,
-    audioBitrate: target.audioBitrate,
-  };
+  const videoBitrate = atLeastOne(target.videoBitrate * Math.min(pixelShare, rateShare));
+  return { ...target, ...picture, videoBitrate };
 }
 
-function nextStepBelow(shortSide: number, options: ProfileOptions): number | undefined {
-  for (const step of options.profile.steps) {
-    if (step < shortSide) {
-      return step;
-    }
-  }
-  return undefined;
+function atLeastOne(rate: number): number {
+  return Math.max(1, Math.floor(rate));
+}
+
+interface SmallerOptions extends ProfileOptions {
+  /** The try that came out too large. */
+  attempt: number;
+}
+
+/** The next step below this picture, or the last step for the last try. Below the last step, a fixed share. */
+function smallerPicture(picture: Picture, options: SmallerOptions): Picture {
+  const shortSide = Math.min(picture.width, picture.height);
+  const below = options.profile.steps.filter((step) => step < shortSide);
+  const isLastTry = options.attempt === MAX_ATTEMPTS - 1;
+  const step = isLastTry ? below.at(-1) : below[0];
+  const scale = step === undefined ? SMALL_STEP : { numerator: step, denominator: shortSide };
+  return scalePicture(picture, scale);
 }
 
 /** The natural size first, then each step below its short side, in the source's shape. */
