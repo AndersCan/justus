@@ -38,9 +38,23 @@ describe("fetching another person's video", () => {
     expect(await ask({ size: 1_000, here: 1_000, free: 0 })).toBeUndefined();
   });
 
-  it("may use the spare space once it is running, and needs room for the missing bytes", async () => {
+  it("may use half of the spare space once it is running, on top of the missing bytes", async () => {
     const running = { size: 1_000, here: 600, isRunning: true };
-    expect(await ask({ ...running, free: 400 })).toBeUndefined();
-    expect(await ask({ ...running, free: 399 })).toBe("noSpace");
+    expect(await ask({ ...running, free: SPARE_BYTES / 2 + 400 })).toBeUndefined();
+    expect(await ask({ ...running, free: SPARE_BYTES / 2 + 399 })).toBe("noSpace");
+  });
+
+  it("leaves half of the spare space free when several videos are played in turn", async () => {
+    const size = 12 * 1024 * 1024;
+    let free = SPARE_BYTES + size;
+    const played: boolean[] = [];
+    // All were let in and closed a moment ago, before any of them was fetched.
+    for (let video = 0; video < 7; video++) {
+      const isPlayed = (await ask({ size, free, isRunning: true })) === undefined;
+      if (isPlayed) free -= size;
+      played.push(isPlayed);
+    }
+    expect(played).toEqual([true, true, true, false, false, false, false]);
+    expect(free).toBeGreaterThanOrEqual(SPARE_BYTES / 2);
   });
 });

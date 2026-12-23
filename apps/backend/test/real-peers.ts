@@ -108,6 +108,7 @@ export async function realNet(): Promise<Net> {
       friends?: string[];
       offerReachMs?: number;
       videoSwitch?: "on" | "off";
+      videoFetchBytes?: number;
       server?: PhotoStoreDeps["server"];
       fs?: PhotoStoreDeps["fs"];
     } = {},
@@ -140,6 +141,7 @@ export async function realNet(): Promise<Net> {
       isFriend: (identity: string) => opts.friends?.includes(identity) ?? false,
       offerReachMs: opts.offerReachMs,
       videoSwitch: opts.videoSwitch,
+      videoFetchBytes: opts.videoFetchBytes,
       ...(opts.server ? { server: opts.server } : {}),
       driveOpenTimeoutMs: 10_000,
       log: (e: P2pEvent) => events.push(e),

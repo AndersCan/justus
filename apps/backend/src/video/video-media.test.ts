@@ -161,9 +161,9 @@ describe("a video of another phone that stalls halfway", () => {
     expect([stalled.end, next, await firstBytes()]).toEqual(["cut", 206, 206]);
   });
 
-  it("stops when its missing bytes no longer fit, and then needs the spare space again", async () => {
+  it("stops when its missing bytes would take too much of the spare space, and then needs the spare space again", async () => {
     const phone = await letInThenStalled();
-    phone.free = STALLED_SIZE - BLOCK - 1;
+    phone.free = SPARE_BYTES / 2 + STALLED_SIZE - BLOCK - 1;
     const stalled = await server.get(ROUTE);
     const full = await firstBytes();
     phone.free = SPARE_BYTES;
