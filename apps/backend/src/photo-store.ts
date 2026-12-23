@@ -1854,7 +1854,11 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
           verify: (p) => deps.drives.verifyIdentity(p),
         })) || learned;
     }
-    if (learned && setupDone) void writeListedNotes().catch(answerErr("notes"));
+    if (learned && setupDone) {
+      void writeListedNotes().catch(answerErr("notes"));
+      // A phone shows its own note only to people it knows to be in the album.
+      giveNotesToConnected();
+    }
     for (const identity of claimUnknownMoving()) {
       void deliverMoveOffers(identity).catch(answerErr("moveOffer"));
     }
