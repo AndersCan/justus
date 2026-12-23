@@ -19,9 +19,7 @@ interface AskOptions {
 async function askThrough(peer: Peer, { admin, linkEnd }: AskOptions): Promise<void> {
   const { folders } = await admin.store.folders();
   const { identityDrive } = admin.store.debugState() as { identityDrive: string };
-  await ok(
-    peer.store.ask({ code: folders[0]?.invite?.code ?? "", owner: identityDrive, linkEnd }),
-  );
+  await ok(peer.store.ask({ code: folders[0]?.invite?.code ?? "", owner: identityDrive, linkEnd }));
 }
 
 async function askersOn(admin: Peer): Promise<string[]> {
