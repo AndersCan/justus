@@ -74,6 +74,8 @@ export type Drive = {
   download(path: string, opts: { timeoutMs: number }): Promise<DownloadResult>;
   /** True when every byte of `path` is on this device. Never waits for a peer. */
   has(path: string): Promise<boolean>;
+  /** How many bytes of `path` are on this device, counted in whole stored blocks; 0 when there is no such file. Never waits for a peer. */
+  bytesHere(path: string): Promise<number>;
   /**
    * Opens part of a file once its first bytes are on this device, never holding the whole file.
    * The stream gives an error when a later part takes longer than `timeoutMs`.
