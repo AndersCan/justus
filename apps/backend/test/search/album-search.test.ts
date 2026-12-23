@@ -61,7 +61,9 @@ it("no phone gives the album to somebody outside it, or refuses somebody in it",
       seen.add(outcome.place);
       next.push(...STEPS.map((step) => [...outcome.path, step]));
     }
-    process.stderr.write(`depth ${depth}: ${runs} runs, ${seen.size} places, ${found.length} wrong\n`);
+    process.stderr.write(
+      `depth ${depth}: ${runs} runs, ${seen.size} places, ${found.length} wrong\n`,
+    );
     paths = next;
   }
   expect(found).toEqual([]);

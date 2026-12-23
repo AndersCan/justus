@@ -2015,6 +2015,11 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     return all.length > 0 ? all : undefined;
   }
 
+  function dropOutOwed(runtime: FolderRuntime, options: { identity: string }): void {
+    const owed = (runtime.record.outOwed ?? []).filter((each) => each !== options.identity);
+    patchRecord(runtime, { outOwed: owed.length > 0 ? owed : undefined });
+  }
+
   /** Album id to this phone's own drive with the note that it left. */
   const goneSelfDrives = new Map<string, string>();
   /** Album id to this phone's own keyring drive for it. */
@@ -3693,6 +3698,8 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     // Before the lists: a leave cut short here is found again while they are still listed.
     const unfinished = await finishRemove(rt, { key, identity });
     if (unfinished) return Either.left({ reason: unfinished });
+    // Before the lists too: a phone stopped in between still knows whose "out" to sign.
+    if (identity !== undefined) patchRecord(rt, { outOwed: withOutsOwed(rt, [identity]) });
     if (registry.members[key]) {
       await noteFormer(rt, markLeft(await formerSnapshot(rt, key)), identity);
       const [removeErr] = await removeAlbumMember(rt.folderDrive, { memberKey: key, log });
@@ -3720,6 +3727,10 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       if (identity !== undefined) setAnswer(rt, identity, undefined);
       dropWaysBackIn(rt, { identity, going: key });
     }
+    // Every phone still has their "in" note, which would go on giving them the album.
+    const unsigned = await writeOutNote(rt, { key, identity });
+    if (unsigned) log("error", { where: "signLeaverOut", err: unsigned });
+    else if (identity !== undefined) dropOutOwed(rt, { identity });
     if (leaver !== undefined) {
       const whoLeft = [...(rt.record.whoLeft ?? []), peerName(leaver, leaver)];
       for (const target of [rt.record, state.folders.find((f) => f.id === rt.record.id)]) {
@@ -8618,8 +8629,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
         giveNotesToConnected();
       }
       if (closed) return undefined;
-      const left = (rt.record.outOwed ?? []).filter((each) => each !== identity);
-      patchRecord(rt, { outOwed: left.length > 0 ? left : undefined });
+      dropOutOwed(rt, { identity });
     }
     return undefined;
   }

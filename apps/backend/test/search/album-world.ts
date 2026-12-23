@@ -5,6 +5,7 @@
  */
 import { join } from "node:path";
 import { createPhotoStore, type PhotoStore } from "../../src/photo-store.ts";
+import type { MayServe } from "../../src/ports/peer-network.ts";
 import {
   FakeLoopbackServer,
   type FakeStoreDeps,
@@ -40,6 +41,8 @@ interface Phone {
   deps: FakeStoreDeps;
   store: PhotoStore;
   isOn: boolean;
+  /** The serving rule of before the last start: the phone answers by its own once the store has started its network. */
+  oldRule?: MayServe;
 }
 
 export interface AlbumWorld {
@@ -51,6 +54,8 @@ export interface AlbumWorld {
   hasHeard: Set<Person>;
 }
 
+/** Somebody who never had anything to do with the album. */
+const OUTSIDER = "ee".repeat(32);
 const DAY_MS = 86_400_000;
 /** Longer than the store waits before it reads changed lists (400 ms) and looks at its answers again (300 ms). */
 const QUIET_MS = 900;
@@ -71,7 +76,11 @@ function pause(ms: number): Promise<void> {
 
 export async function openAlbumWorld(): Promise<AlbumWorld> {
   const hub = createFakeHub();
-  const phones = { ada: newPhone(hub, "Ada"), ben: newPhone(hub, "Ben"), dora: newPhone(hub, "Dora") };
+  const phones = {
+    ada: newPhone(hub, "Ada"),
+    ben: newPhone(hub, "Ben"),
+    dora: newPhone(hub, "Dora"),
+  };
   await Promise.all(PEOPLE.map((person) => phones[person].store.ready()));
   const [failed, created] = await phones.ada.store.createFolder("Trip");
   if (failed) throw new Error(failed.message);
@@ -111,9 +120,51 @@ interface AskOptions {
 
 function isServed(world: AlbumWorld, options: AskOptions): boolean {
   const { server, peer, drive } = options;
-  const { node, drives } = world.phones[server].deps;
-  const ask = { identity: identityOf(world, peer), discoveryKey: drives.discoveryKeyOf(drive) };
-  return node.mayServe?.(ask) ?? true;
+  return isGiven(world, { server, identity: identityOf(world, peer), drive });
+}
+
+interface GivenOptions {
+  server: Person;
+  /** Undefined for a phone that did not prove who it is. */
+  identity: string | undefined;
+  drive: string;
+}
+
+/** False while the phone starts: it is connected to nobody before its network has a rule. */
+function isGiven(world: AlbumWorld, options: GivenOptions): boolean {
+  const { server, identity, drive } = options;
+  const { deps, oldRule } = world.phones[server];
+  const { mayServe } = deps.node;
+  if (mayServe === undefined || mayServe === oldRule) return false;
+  return mayServe({ identity, discoveryKey: deps.drives.discoveryKeyOf(drive) });
+}
+
+function savedText(phone: Phone): string {
+  return String(phone.deps.fs.readFileSync(join(phone.deps.storageDir, "justus.json"), "utf8"));
+}
+
+function isAsking(phone: Phone): boolean {
+  const saved: { asks?: { status?: string }[] } = JSON.parse(savedText(phone));
+  return (saved.asks ?? []).some(({ status }) => status === "waiting");
+}
+
+/** Phones that give a drive to somebody nobody ever let in. No phone may, at any moment. */
+function givesOutsiders(world: AlbumWorld): string[] {
+  const identities = new Set(PEOPLE.map((person) => identityOf(world, person)));
+  return PEOPLE.filter((server) => world.phones[server].isOn).flatMap((server) => {
+    const phone = world.phones[server];
+    // Whoever is Admin when an ask arrives reads its drive, so everybody who proves who they are gets it.
+    const asked = isAsking(phone) ? new Set(phone.deps.node.ownKeys.values()) : new Set<string>();
+    const drives = [...phone.deps.node.replicas.keys()].filter((key) => !identities.has(key));
+    return [OUTSIDER, undefined].flatMap((identity) => {
+      const isGivenAway = drives.some((drive) => {
+        if (identity !== undefined && asked.has(drive)) return false;
+        return isGiven(world, { server, identity, drive });
+      });
+      const who = identity === undefined ? "a phone without proof" : "a stranger";
+      return isGivenAway ? [`${server} gives ${who} a drive, and ben is ${world.standing}`] : [];
+    });
+  });
 }
 
 /** Phones that give Ben a drive of the album although they know he is not in it. */
@@ -157,7 +208,7 @@ async function bensAlbum(world: AlbumWorld): Promise<string | undefined> {
 async function bensMemberKey(world: AlbumWorld): Promise<string | undefined> {
   const keys = new Set(world.phones.ben.deps.node.ownKeys.values());
   const { members } = await world.phones.ada.store.status();
-  return members.find(({ key }) => keys.has(key))?.key;
+  return members.find(({ key }: { key: string }) => keys.has(key))?.key;
 }
 
 async function switchPower(world: AlbumWorld, person: Person): Promise<void> {
@@ -171,7 +222,8 @@ async function switchPower(world: AlbumWorld, person: Person): Promise<void> {
   }
   setFakeNodeConnected({ hub, node, connected: true });
   const deps = restarted(phone.deps);
-  world.phones[person] = { deps, store: createPhotoStore(deps), isOn: true };
+  const oldRule = node.mayServe;
+  world.phones[person] = { deps, store: createPhotoStore(deps), isOn: true, oldRule };
   await world.phones[person].store.ready();
 }
 
@@ -246,6 +298,14 @@ function noteWhoHears(world: AlbumWorld): void {
   for (const person of PEOPLE) if (phones[person].isOn) hasHeard.add(person);
 }
 
+function wrongNow(world: AlbumWorld): string[] {
+  return [
+    ...givesOutsiders(world),
+    ...givesTooMuch(world, world.hasHeard),
+    ...givesTooLittle(world),
+  ];
+}
+
 export type StepResult = { isPossible: false } | { isPossible: true; wrong: string[] };
 
 /**
@@ -257,17 +317,19 @@ export async function doStep(world: AlbumWorld, step: Step): Promise<StepResult>
   const knewBefore = new Set(world.hasHeard);
   let early: string[] = [];
   const watch = setInterval(() => {
-    if (early.length === 0 && world.standing === before) early = givesTooMuch(world, knewBefore);
+    if (early.length > 0) return;
+    early = givesOutsiders(world);
+    if (world.standing === before) early.push(...givesTooMuch(world, knewBefore));
   }, 5);
   try {
     if (!(await act(world, step))) return { isPossible: false };
     noteWhoHears(world);
     await pause(QUIET_MS);
     const end = Date.now() + PATIENCE_MS;
-    let wrong = [...givesTooMuch(world, world.hasHeard), ...givesTooLittle(world)];
+    let wrong = wrongNow(world);
     while (wrong.length > 0 && Date.now() < end) {
       await pause(100);
-      wrong = [...givesTooMuch(world, world.hasHeard), ...givesTooLittle(world)];
+      wrong = wrongNow(world);
     }
     const passing = early.map((text) => `${text} (for a moment)`);
     return { isPossible: true, wrong: wrong.length > 0 ? wrong : passing };
@@ -312,8 +374,8 @@ function describeAlbum(world: AlbumWorld, album: SavedAlbum): unknown {
 /** The world as one text, equal for two orders of steps that end in the same place. */
 export function placeOf(world: AlbumWorld): string {
   const phones = PEOPLE.map((person) => {
-    const { deps, isOn } = world.phones[person];
-    const text = String(deps.fs.readFileSync(join(deps.storageDir, "justus.json"), "utf8"));
+    const { isOn } = world.phones[person];
+    const text = savedText(world.phones[person]);
     const saved: { folders?: SavedAlbum[]; gone?: unknown[]; asks?: { status?: string }[] } =
       JSON.parse(text);
     const albums = (saved.folders ?? []).map((album) => describeAlbum(world, album));
