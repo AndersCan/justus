@@ -50,7 +50,7 @@ export type HyperDriveStore = DriveStore & {
    */
   replicate(conn: unknown, mayOffer?: (discoveryKey: string) => boolean): unknown;
   /** Keeps the cores a peer asks for before `replicate` waiting instead of refused. Call `answer` once, after `replicate`. */
-  holdAsks(conn: unknown): { answer(): void };
+  holdAsks(conn: { destroy(): void }): { answer(): void };
 };
 
 interface AcquireOptions {
@@ -140,15 +140,37 @@ function verifyIdentityProof(proof: IdentityProof): boolean {
 }
 
 /**
+ * How many cores a peer may ask for before its identity is settled. Two per person and album:
+ * a hundred albums of ten people come to about 2,000. More than this is no honest phone.
+ */
+const MAX_HELD_ASKS = 10_000;
+
+interface RefuseOptions {
+  mayOffer: (discoveryKey: string) => boolean;
+  log: P2pLog;
+}
+
+/**
  * Every core goes onto a connection through `createChannel`, whether it was open before the connection,
  * opened later or was asked for by the peer, and Hypercore takes null as "not on this one". The peer's
  * channel for that core closes; the connection and its other cores go on. Only cores give a channel an id.
  */
-function refuseCores(conn: unknown, mayOffer: (discoveryKey: string) => boolean): void {
+function refuseCores(conn: unknown, options: RefuseOptions): void {
+  const { mayOffer, log } = options;
   const mux = Protomux.from(conn);
   const createChannel = mux.createChannel.bind(mux);
   mux.createChannel = (options: { id?: Uint8Array | null }) =>
-    options.id && !mayOffer(toHex(options.id)) ? null : createChannel(options);
+    options.id && !allows(options.id) ? null : createChannel(options);
+
+  /** A rule that throws refuses: most cores are attached where nobody catches. */
+  function allows(id: Uint8Array): boolean {
+    try {
+      return mayOffer(toHex(id));
+    } catch (error: unknown) {
+      log("error", { where: "replicate.rule", err: errText(error) });
+      return false;
+    }
+  }
 }
 
 /** Maps a raw Hyperdrive list entry to the port's `DriveEntry`. */
@@ -806,18 +828,29 @@ export function createHyperDriveStore(dir: string, log: P2pLog = () => {}): Hype
     return raw.core.keyPair?.secretKey;
   }
 
-  function holdAsks(conn: unknown): { answer(): void } {
+  function holdAsks(conn: { destroy(): void }): { answer(): void } {
     let answer = () => {};
+    let held = 0;
+    let isAnswered = false;
     const answered = new Promise<void>((resolve) => {
       answer = resolve;
     });
     Hypercore.createProtocolStream(conn, {
       ondiscoverykey: async (discoveryKey: Uint8Array) => {
+        if (!isAnswered && ++held > MAX_HELD_ASKS) {
+          if (held === MAX_HELD_ASKS + 1) log("asks.flood", { held: MAX_HELD_ASKS });
+          return conn.destroy();
+        }
         await answered;
         await answerAsk(conn, discoveryKey);
       },
     });
-    return { answer };
+    return {
+      answer() {
+        isAnswered = true;
+        answer();
+      },
+    };
   }
 
   /** `replicate` offers only open cores: a stored one that the peer asked for earlier is opened here. */
@@ -850,7 +883,7 @@ export function createHyperDriveStore(dir: string, log: P2pLog = () => {}): Hype
 
   return {
     replicate(conn, mayOffer) {
-      if (mayOffer) refuseCores(conn, mayOffer);
+      if (mayOffer) refuseCores(conn, { mayOffer, log });
       return corestore.replicate(conn as never);
     },
     holdAsks,
