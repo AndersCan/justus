@@ -73,7 +73,8 @@ export function createVideoJobs(deps: VideoJobsDeps): VideoJobs {
         });
       }
       const answer = await result;
-      if (jobId !== undefined && (isCopy || answer[0])) {
+      const isOver = isCopy || answer[0] !== null;
+      if (jobId !== undefined && isOver) {
         known.delete(jobId);
       } else if (jobId !== undefined) {
         rememberLanded(jobId);

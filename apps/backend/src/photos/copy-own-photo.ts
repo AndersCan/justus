@@ -106,7 +106,7 @@ async function writeCopy(files: PhotoFiles, options: CopyOwnPhotoOptions): Promi
       return stop !== undefined;
     },
   };
-  const paths = videoPathsOf(copyId, ext);
+  const paths = videoPathsOf(copyId, { ext });
   const steps = [
     { file: "small copy", path: smallCopyPath(id), as: { path: paths.poster } },
     { file: "photo", path: source.path, as: { path: paths.video, metadata } },

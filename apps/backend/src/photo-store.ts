@@ -4732,6 +4732,10 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     copied: boolean;
   }
 
+  interface CopyRequest extends CopyToAlbums {
+    cancelSwitch: CancelSwitch;
+  }
+
   interface RunningCopy {
     from: FolderRuntime;
     drive: Drive;
@@ -4868,7 +4872,8 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
   }
 
   /** What the page hears when a copy was stopped, in the words other refusals have. */
-  function stoppedCopy(refusal: VideoRefusal, toFolderId: string): EitherResult<never> {
+  function stoppedCopy(refusal: VideoRefusal, options: CopyRequest): EitherResult<never> {
+    const { toFolderId } = options;
     if (refusal.code === "cancelled") return [toCoreError(refusal), null];
     return findAddRefusal(runtimeFor(toFolderId)) ?? moveOwedRefusal(toFolderId);
   }
@@ -4876,7 +4881,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
   /** Runs inside the locks of the album the copy goes to. Undefined: it gave way to other work and is to start again. */
   async function copyInTurn(
     id: string,
-    options: CopyToAlbums & { cancelSwitch: CancelSwitch },
+    options: CopyRequest,
   ): Promise<EitherResult<CopiedPhoto> | undefined> {
     const { fromFolderId, toFolderId, cancelSwitch } = options;
     // Read again: either album may have moved, or been left, while this copy waited.
@@ -4916,7 +4921,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       case "give-way":
         return undefined;
       case "refused":
-        return stoppedCopy(copy, toFolderId);
+        return stoppedCopy(copy, options);
       case "not-found":
         return err(PhotoError.NOT_FOUND, `No photo ${id} of this phone's`);
       case "no-small-copy":
@@ -4930,17 +4935,18 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
 
   async function copyOwnPhotoTo(
     id: string,
-    options: CopyToAlbums & { cancelSwitch: CancelSwitch },
+    options: CopyRequest,
   ): Promise<EitherResult<CopiedPhoto>> {
     const { toFolderId, cancelSwitch } = options;
-    const inTurn = <T>(run: () => Promise<T>) =>
-      oneChangePerAlbum(toFolderId, () => onePhotoChange(toFolderId, run));
+    function inTurn<T>(run: () => Promise<T>): Promise<T> {
+      return oneChangePerAlbum(toFolderId, () => onePhotoChange(toFolderId, run));
+    }
     while (!closed) {
       const refusedEarly = findAddRefusal(runtimeFor(toFolderId));
       if (refusedEarly) return refusedEarly;
       await finishMove(toFolderId);
       const ended = await takeTurn({ cancelSwitch, inTurn }, () => copyInTurn(id, options));
-      if (ended && "kind" in ended) return stoppedCopy(ended, toFolderId);
+      if (ended && "kind" in ended) return stoppedCopy(ended, options);
       if (ended) return ended;
     }
     return err(ErrorCode.PLUGIN_ERROR, "Could not copy the photo: the app is closing");

@@ -78,7 +78,10 @@ test("a copy that landed stays when its Stop comes late, and its name can be use
   for (const _ of [1, 2]) {
     const [error] = await jobs.run(copy, (cancelSwitch) => {
       cancelSwitch.settle();
-      late.push(jobs.cancel("photo"), Promise.resolve().then(() => jobs.cancel("photo")));
+      late.push(
+        jobs.cancel("photo"),
+        Promise.resolve().then(() => jobs.cancel("photo")),
+      );
       return Promise.resolve([null, VIDEO]);
     });
     expect(error).toBeNull();

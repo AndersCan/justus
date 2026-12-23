@@ -1,23 +1,32 @@
 /** A video that is being copied to another album stops for whatever else the person does there, on real drives. */
-import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { afterEach, expect, it } from "vite-plus/test";
+import { afterEach, expect, it, vi } from "vite-plus/test";
 import { createHyperDriveStore } from "../src/adapters/hyper-drive-store.ts";
 import { PhotoError } from "../src/photo-error.ts";
 import { copyOwnPhoto } from "../src/photos/copy-own-photo.ts";
-import type { Drive, RangeStream } from "../src/ports/drive-store.ts";
+import type { Drive } from "../src/ports/drive-store.ts";
 import { createCancelSwitch } from "../src/video/cancel-switch.ts";
 import { sharedAlbum, type Peer } from "./p2p-scenarios.ts";
-import { eventually, realNet, type Net } from "./real-peers.ts";
+import { realNet, type Net } from "./real-peers.ts";
 
 const MP4 = readFileSync(
   fileURLToPath(new URL("../../../packages/core/fixtures/video/chrome.mp4", import.meta.url)),
 );
 /** A slowed copy of the video takes this long. */
 const COPY_MS = 10_000;
-const STEPS = 100;
+/** The video is this many pieces of storage. A copy stops between two of them. */
+const PIECES = 4;
 /** Far below `COPY_MS`, with room for a busy machine. */
 const SOON_MS = 5_000;
 
@@ -26,42 +35,33 @@ afterEach(async () => {
   await Promise.all(nets.splice(0).map((net) => net.destroy()));
 });
 
-const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+function sleep(ms: number) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
 
-/** Reads of whole videos hand out small parts with a pause between them, as a slow phone does. */
-function slowReads(peer: Peer) {
+/** Once on, the phone waits after each piece of a video it writes, as a slow phone does. */
+function slowWrites(peer: Peer) {
   const slow = { isOn: false, begun: 0 };
-  async function* inSteps(stream: RangeStream, size: number) {
-    slow.begun += 1;
-    const step = Math.ceil(size / STEPS);
-    for await (const chunk of stream) {
-      for (let at = 0; at < chunk.byteLength; at += step) {
-        await sleep(COPY_MS / STEPS);
-        yield chunk.subarray(at, at + step);
-      }
-    }
-  }
   const openOwn = peer.drives.openOwn.bind(peer.drives);
   peer.drives.openOwn = async (...args) => {
     const drive: Drive = await openOwn(...args);
-    const readRange = drive.readRange.bind(drive);
-    drive.readRange = async (path, options) => {
-      const read = await readRange(path, options);
-      if (!slow.isOn || read.kind !== "open" || !path.endsWith(".mp4")) return read;
-      const { stream, size } = read;
-      const slowed: RangeStream = {
-        on: stream.on.bind(stream),
-        destroy: () => stream.destroy(),
-        [Symbol.asyncIterator]: () => inSteps(stream, size),
+    const writeStream = drive.writeStream.bind(drive);
+    drive.writeStream = (path, options) => {
+      const writer = writeStream(path, options);
+      if (!slow.isOn || !path.endsWith(".mp4")) return writer;
+      const write = async (piece: Uint8Array) => {
+        slow.begun += 1;
+        await writer.write(piece);
+        await sleep(COPY_MS / PIECES);
       };
-      return { ...read, stream: slowed };
+      return { ...writer, write };
     };
     return drive;
   };
   return slow;
 }
 
-type Slow = ReturnType<typeof slowReads>;
+type Slow = ReturnType<typeof slowWrites>;
 
 async function phones() {
   const net = await realNet();
@@ -71,7 +71,7 @@ async function phones() {
     ...net,
     async peer(name, storageDir) {
       const peer = await net.peer(name, storageDir, { videoSwitch: "on" });
-      slows.set(name, slowReads(peer));
+      slows.set(name, slowWrites(peer));
       return peer;
     },
   };
@@ -81,10 +81,15 @@ async function phones() {
   return { admin, joiner, slows, folderId, joinerFolderId, benKey };
 }
 
+interface StartCopyOptions {
+  toFolderId: string;
+  slow?: Slow;
+}
+
 /** An album of the phone's own with one video, whose copy to `toFolderId` has begun. */
-async function startCopy(peer: Peer, options: { toFolderId: string; slow?: Slow }) {
+async function startCopy(peer: Peer, options: StartCopyOptions) {
   const { toFolderId, slow } = options;
-  if (!slow) throw new Error("the phone has no slow reads");
+  if (!slow) throw new Error("the phone has no slow writes");
   const [error, made] = await peer.store.createFolder("Trip");
   if (error) throw error;
   const fromFolderId: string = made.folder.id;
@@ -105,11 +110,7 @@ async function startCopy(peer: Peer, options: { toFolderId: string; slow?: Slow 
   if (refused) throw refused;
   slow.isOn = true;
   const copy = peer.store.copyTo(video.id, { fromFolderId, toFolderId });
-  await eventually(
-    () => slow.begun,
-    (begun: number) => begun > 0,
-    "the copy to begin",
-  );
+  await vi.waitFor(() => expect(slow.begun).toBe(1), { timeout: 10_000 });
   await sleep(500);
   return { id: video.id, fromFolderId, copy, slow };
 }
@@ -119,8 +120,7 @@ async function soon<T>(what: string, act: () => Promise<T>): Promise<T> {
   const startedAt = Date.now();
   const result = await act();
   const ms = Date.now() - startedAt;
-  if (process.env.COPY_STOP_TIMES) appendFileSync(process.env.COPY_STOP_TIMES, `${what}: ${ms} ms\n`);
-  expect(ms, what).toBeLessThan(SOON_MS);
+  expect({ what, isSoon: ms < SOON_MS }).toEqual({ what, isSoon: true });
   return result;
 }
 
@@ -165,11 +165,7 @@ it("a photo added and a person removed during the copy go first, and the copy st
     admin.store.addBytes("new.jpg", bytes, folderId),
   );
   expect(addError).toBeNull();
-  await eventually(
-    () => slow?.begun ?? 0,
-    (begun: number) => begun > 1,
-    "the copy to begin again",
-  );
+  await vi.waitFor(() => expect(slow?.begun).toBe(2), { timeout: 10_000 });
   const [removeError] = await soon("Remove", () => admin.store.removeMember(folderId, benKey));
   expect(removeError).toBeNull();
   expect(await copy).toEqual([null, { copied: true }]);
