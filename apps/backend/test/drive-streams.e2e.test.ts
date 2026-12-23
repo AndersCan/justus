@@ -7,8 +7,9 @@ import Corestore from "corestore";
 import Hyperdrive from "hyperdrive";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 import { createHyperDriveStore } from "../src/adapters/hyper-drive-store.ts";
-import { fetchFile, hasFile, openRange } from "../src/adapters/drive-range.ts";
+import { countBytesHere, fetchFile, hasFile, openRange } from "../src/adapters/drive-range.ts";
 import { openDriveWriter, sweepOpenWrite } from "../src/adapters/drive-writer.ts";
+import { copyFile } from "../src/drive-copy.ts";
 import { steadyWire } from "./steady-wire.ts";
 
 const MB = 1024 * 1024;
@@ -459,6 +460,144 @@ describe("an entry that says something false about its file", { timeout: 60_000 
     await sleep(1_000);
     expect(await bytesHeld(copy)).toBe(0);
   });
+});
+
+/** Appends these blocks as they are and names them in one entry, with a size that fits their number. */
+async function putBlocks(own: any, path: string, blocks: Buffer[]): Promise<void> {
+  const { core } = await own.getBlobs();
+  const blob = { blockOffset: core.length, byteOffset: core.byteLength, blockLength: BLOCKS };
+  await core.append(blocks);
+  await own.putEntry(path, { blob: { ...blob, byteLength: CLAIMED } });
+}
+
+async function countArrivals(drive: any): Promise<() => number> {
+  let arrived = 0;
+  (await drive.getBlobs()).core.on("download", () => arrived++);
+  return () => arrived;
+}
+
+function fullBlocks(count: number): Buffer[] {
+  return Array.from({ length: count }, () => randomBytes(BLOCK));
+}
+
+function emptyBlocks(count: number): Buffer[] {
+  return Array.from({ length: count }, () => Buffer.alloc(0));
+}
+
+describe("a file with a block of another size than its place needs", { timeout: 60_000 }, () => {
+  const wrong = [
+    { name: "empty blocks first", blocks: () => [...emptyBlocks(5_000), ...fullBlocks(BLOCKS)] },
+    { name: "a short block first", blocks: () => [randomBytes(9), ...fullBlocks(BLOCKS)] },
+    {
+      name: "a short last block",
+      blocks: () => [...fullBlocks(BLOCKS - 1), randomBytes(9), ...emptyBlocks(5_000)],
+    },
+  ];
+  for (const { name, blocks } of wrong) {
+    it(`is refused with ${name}, and nothing more of it is fetched`, async () => {
+      const { own, copy } = await setup();
+      await putBlocks(own, "/wrong.mp4", blocks());
+      await caughtUp(copy, own);
+      const arrived = await countArrivals(copy);
+      const last = { start: CLAIMED - BLOCK, end: Infinity, timeoutMs: 5_000 };
+      const range = name.includes("last") ? last : { ...last, start: 0 };
+      const read = await Promise.race([openRange(copy, "/wrong.mp4", range), sleep(5_000)]);
+      expect(read).toEqual({ kind: "missing" });
+      await sleep(500);
+      const before = arrived();
+      expect(before).toBeLessThanOrEqual(BLOCKS);
+      expect(await fetchFile(copy, "/wrong.mp4", { timeoutMs: 2_000 })).toBe("missing");
+      expect(await openRange(copy, "/wrong.mp4", range)).toEqual({ kind: "missing" });
+      expect(arrived()).toBe(before);
+    });
+  }
+
+  it("is not downloaded", async () => {
+    const { own, copy } = await setup();
+    await putBlocks(own, "/wrong.mp4", [...emptyBlocks(100), ...fullBlocks(BLOCKS)]);
+    await caughtUp(copy, own);
+    expect(await fetchFile(copy, "/wrong.mp4", { timeoutMs: 5_000 })).toBe("missing");
+    await sleep(500);
+    expect(await bytesHeld(copy)).toBe(0);
+  });
+
+  it("gives no bytes from after its end to a read that starts behind the empty block", async () => {
+    const { own, copy } = await setup();
+    const blocks = [...emptyBlocks(1), ...fullBlocks(BLOCKS - 1), ...emptyBlocks(5_000)];
+    await putBlocks(own, "/wrong.mp4", blocks);
+    await caughtUp(copy, own);
+    const arrived = await countArrivals(copy);
+    const range = { start: BLOCK, end: Infinity, timeoutMs: 5_000 };
+    const read = await openRange(copy, "/wrong.mp4", range);
+    if (read.kind !== "open") throw new Error(read.kind);
+    read.stream.resume();
+    const closed = new Promise((resolve) => read.stream.on("close", () => resolve("closed")));
+    expect(await Promise.race([closed, sleep(5_000)])).toBe("closed");
+    await sleep(500);
+    expect(arrived()).toBeLessThan(BLOCKS);
+  });
+
+  it("is refused and deleted when its blocks were here before", async () => {
+    const { own, copy } = await setup();
+    await putBlocks(own, "/wrong.mp4", [...emptyBlocks(1), ...fullBlocks(BLOCKS)]);
+    await caughtUp(copy, own);
+    const { core } = await copy.getBlobs();
+    await core.download({ start: 0, end: BLOCKS }).done();
+    expect(await bytesHeld(copy)).toBe(CLAIMED - BLOCK);
+    const range = { start: 0, end: Infinity, timeoutMs: 2_000 };
+    expect(await openRange(copy, "/wrong.mp4", range)).toEqual({ kind: "missing" });
+    expect(await bytesHeld(copy)).toBe(0);
+  });
+});
+
+/** Files no version is known to write. On the phone's own drive they must stay whatever they look like. */
+const ODD_OWN_FILES = [
+  { name: "short blocks before its end", sizes: [BLOCK, BLOCK - 1, 6] },
+  { name: "more blocks than its size needs", sizes: [100, 100, 100] },
+  { name: "a block larger than a full one", sizes: [BLOCK, BLOCK + 1, 6] },
+];
+
+describe("a file on the phone's own drive", { timeout: 60_000 }, () => {
+  for (const { name, sizes } of ODD_OWN_FILES) {
+    it(`with ${name} is read, copied and kept`, async () => {
+      const { own } = await setup();
+      const blocks = sizes.map((size) => randomBytes(size));
+      const whole = Buffer.concat(blocks);
+      const { core } = await own.getBlobs();
+      const place = { blockOffset: core.length, byteOffset: core.byteLength };
+      await core.append(blocks);
+      const blob = { ...place, blockLength: blocks.length, byteLength: whole.length };
+      await own.putEntry("/odd.jpg", { blob });
+
+      const copied: Buffer[] = [];
+      const result = await copyFile({
+        from: {
+          readRange: (path: string, options: Parameters<typeof openRange>[2]) =>
+            openRange(own, path, options),
+        },
+        to: {
+          writeStream: () => ({
+            write: (chunk: Uint8Array) => Promise.resolve(void copied.push(Buffer.from(chunk))),
+            end: () => Promise.resolve(),
+            abort: () => Promise.resolve(),
+          }),
+        },
+        path: "/odd.jpg",
+        timeoutMs: 1_000,
+      });
+      expect(result).toBe("copied");
+      expect(Buffer.concat(copied).equals(whole)).toBe(true);
+      const from = blocks[0].length + 1;
+      const range = { start: from, end: whole.length - 1, timeoutMs: 1_000 };
+      const read = await openRange(own, "/odd.jpg", range);
+      if (read.kind !== "open") throw new Error(`the read is ${read.kind}`);
+      const chunks: Uint8Array[] = [];
+      for await (const chunk of read.stream) chunks.push(chunk);
+      expect(Buffer.concat(chunks).equals(whole.subarray(from))).toBe(true);
+      expect(await hasFile(own, "/odd.jpg")).toBe(true);
+      expect(await countBytesHere(own, "/odd.jpg")).toBe(whole.length);
+    });
+  }
 });
 
 describe("giving disk space back", () => {
