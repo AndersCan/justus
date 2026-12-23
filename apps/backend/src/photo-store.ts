@@ -3183,8 +3183,8 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     identity: string | undefined;
   }
 
-  /** Admin: someone removed or gone gets back in only by a new tap. When it is not known who they are, every
-   * open invitation of the album ends, as any of them could be theirs; the friends are invited again. */
+  /** Admin: someone removed or gone gets back in only by a new tap. When it is not known who they are, the open
+   * invitations of everyone not known to be in the album end, as any could be theirs; those friends are invited again. */
   function dropWaysBackIn(runtime: FolderRuntime, options: DropWaysBackInOptions): void {
     const { identity } = options;
     const { record } = runtime;
@@ -3192,8 +3192,11 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     const everyone = [answers, offerOwed, heldAsks].flatMap((byIdentity) =>
       Object.keys(byIdentity),
     );
-    const theirs = identity === undefined ? new Set([...everyone, ...invited]) : [identity];
-    for (const each of theirs) {
+    const inAlbum = new Set(
+      [...runtime.memberDrives.keys()].map((key) => presence.identities.get(key)),
+    );
+    const couldBeTheirs = new Set([...everyone, ...invited].filter((each) => !inAlbum.has(each)));
+    for (const each of identity === undefined ? couldBeTheirs : [identity]) {
       if (answers[each] === "accepted") setAnswer(runtime, each, undefined);
       dropInvitation(runtime, { identity: each });
     }
