@@ -80,11 +80,17 @@ enum MediaHostPlugins {
     }
   }
 
+  /// The camera takes photos only: Info.plist has no microphone text, and iOS
+  /// ends an app that films without one.
   private static func capture(
     kind: String,
     copies: Bool = false,
     respond: @escaping (HostPluginRegistry.HostInvokeOutcome) -> Void
   ) {
+    guard kind == "image" else {
+      respond(.fail(code: ErrorCodes.hostError, message: "camera unavailable"))
+      return
+    }
     Task { @MainActor in
       #if targetEnvironment(simulator)
       // Simulators have no camera — deterministic, testable failure regardless
@@ -103,8 +109,7 @@ enum MediaHostPlugins {
       }
       let picker = UIImagePickerController()
       picker.sourceType = .camera
-      picker.mediaTypes =
-        kind == "video" ? [UTType.movie.identifier] : [UTType.image.identifier]
+      picker.mediaTypes = [UTType.image.identifier]
       let controller = MediaPickerController(kind: kind, copies: copies, respond: respond)
       picker.delegate = controller
       Self.retain(controller)
@@ -295,14 +300,6 @@ private final class MediaPickerController: NSObject, PHPickerViewControllerDeleg
     didFinishPickingMediaWithInfo info: [UIImagePickerController.InfoKey: Any]
   ) {
     picker.dismiss(animated: true)
-    if kind == "video" {
-      guard let url = info[.mediaURL] as? URL, let dest = stage(from: url) else {
-        abort("Failed to stage captured video")
-        return
-      }
-      finish(dest)
-      return
-    }
     guard let image = info[.originalImage] as? UIImage else {
       abort("No captured image")
       return
