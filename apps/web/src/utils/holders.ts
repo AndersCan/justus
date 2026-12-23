@@ -28,8 +28,16 @@ export function holdersLine(h: PhotoHolders | undefined, now: number): HoldersLi
 /** The same line for a video. A video comes when a person plays it, so it is on its way to nobody by itself. */
 export function videoHoldersLine(h: PhotoHolders, now: number): HoldersLine {
   if (h.kind === "removed") return baseLine(h);
+  if (isOnlyHere(h)) return { text: copy("holders.video_only_here"), tappable: true };
   const line = h.here ? baseLine(h) : { text: videoElsewhere(h), tappable: true };
   return withClauses(line, { ...h, waiting: [] }, now);
+}
+
+/** Whether every phone in the album said what it has, there is another one, and only this one has the video. */
+function isOnlyHere(holders: InAlbumHolders): boolean {
+  const known = holders.others.length + holders.quiet.length + holders.former.length;
+  const isSaid = known + holders.unsure.length === 0;
+  return holders.here && isSaid && holders.waiting.length + holders.previews.length > 0;
 }
 
 /** Whose phones have a video this phone does not have. The row wraps, so names are not cut to a length. */
@@ -187,32 +195,26 @@ export function holdersSheetRows(h: PhotoHolders | undefined): HoldersSheetRows 
 export type SharedItem = "photo" | "video";
 
 /** "Ben has the full photo." / "Ben and Cy have the full photo."; "" for no names. */
-export function hasFullPhoto(names: readonly string[], item: SharedItem = "photo"): string {
+export function hasFullPhoto(names: readonly string[]): string {
   if (names.length === 0) return "";
   const list = nameList(names);
   const n = names.length;
-  return item === "video"
-    ? copy("full_photo.names_have_video", { list, n })
-    : copy("full_photo.names_have", { list, n });
+  return copy("full_photo.names_have", { list, n });
 }
 
 /** "The photo no longer shows for Ben."; "" for no names. */
-export function previewOnly(names: readonly string[], item: SharedItem = "photo"): string {
+export function previewOnly(names: readonly string[]): string {
   if (names.length === 0) return "";
   const list = nameList(names);
-  return item === "video"
-    ? copy("full_photo.names_preview_video", { list })
-    : copy("full_photo.names_preview", { list });
+  return copy("full_photo.names_preview", { list });
 }
 
 /** "Cy doesn't have the full photo." / "Cy and Dan don't have the full photo."; "" for no names. */
-export function lacksFullPhoto(names: readonly string[], item: SharedItem = "photo"): string {
+export function lacksFullPhoto(names: readonly string[]): string {
   if (names.length === 0) return "";
   const list = nameList(names);
   const n = names.length;
-  return item === "video"
-    ? copy("full_photo.names_lack_video", { list, n })
-    : copy("full_photo.names_lack", { list, n });
+  return copy("full_photo.names_lack", { list, n });
 }
 
 /** "Ben's phone stops showing it and drops its copy once it's connected."; "" for no names. */
@@ -230,8 +232,8 @@ function removedKeeps(names: readonly string[]): string {
   return names.length === 1 ? copy("full_photo.name_removed_keeps", { name: names[0] }) : "";
 }
 
-/** The delete dialog's text: it leaves everyone's album, who still has it and drops it, who has no full photo, and who was removed but keeps a copy. */
-export function deleteDetail(h: PhotoHolders | undefined, item: SharedItem = "photo"): string {
+/** The delete dialog's text for a photo: it leaves everyone's album, who still has it and drops it, who has no full photo, and who was removed but keeps a copy. */
+export function deleteDetail(h: PhotoHolders | undefined): string {
   const gone = copy("lightbox.it_will_be_gone_from");
   const live = h?.kind === "inAlbum" ? h : undefined;
   const phones = [...(live?.others ?? []), ...(live?.quiet ?? []), ...(live?.previews ?? [])].map(
@@ -239,18 +241,33 @@ export function deleteDetail(h: PhotoHolders | undefined, item: SharedItem = "ph
   );
   const lack = (live?.waiting ?? []).map((m) => m.name);
   const back = copy("lightbox.deleting_can_t_take_back");
-  return [
-    gone,
-    dropsCopy(phones),
-    removedKeeps(live?.former ?? []),
-    lacksFullPhoto(lack, item),
-    back,
-  ]
+  return [gone, dropsCopy(phones), removedKeeps(live?.former ?? []), lacksFullPhoto(lack), back]
     .filter((x) => x !== "")
     .join(" ");
 }
 
-/** The toast after a delete: which photo, who has the full photo, who does not, and who finds out when connected. Reads only the photo's own people. */
+/** The delete dialog's text for a video: what goes from this phone, which other phones delete it, and who was removed but keeps a copy. */
+export function videoDeleteDetail(video: Pick<Photo, "holders" | "mine">): string {
+  const live = video.holders?.kind === "inAlbum" ? video.holders : undefined;
+  const phones = [...(live?.others ?? []), ...(live?.quiet ?? [])].map((m) => `${m.name}'s`);
+  const others =
+    phones.length > 0
+      ? copy("lightbox.phones_delete_video", { list: nameList(phones), n: phones.length })
+      : "";
+  const kept = removedKeeps(live?.former ?? []);
+  const back = copy("lightbox.deleting_can_t_take_back");
+  const sentences = [videoGone(video), others, kept, back].filter((sentence) => sentence !== "");
+  return sentences.join(" ");
+}
+
+function videoGone(video: Pick<Photo, "holders" | "mine">): string {
+  if (video.mine) return copy("lightbox.video_gone_mine");
+  return video.holders?.here
+    ? copy("lightbox.video_gone_here")
+    : copy("lightbox.it_will_be_gone_from");
+}
+
+/** The toast after a delete: which photo, who has the full photo, who does not, and who finds out when connected. Who had a video says nothing about what was deleted, so a video's toast leaves it out. Reads only the photo's own people. */
 export function deletedMessage(
   name: string,
   holders: PhotoHolders | undefined,
@@ -266,11 +283,11 @@ export function deletedMessage(
   const later = [...(live?.others ?? []), ...(live?.quiet ?? []), ...(live?.previews ?? [])]
     .filter((m) => presenceOf(m, { now }) !== "connected")
     .map(named);
+  const who =
+    item === "video" ? [] : [hasFullPhoto(have), previewOnly(preview), lacksFullPhoto(lack)];
   return [
     copy("lightbox.deleted", { name }),
-    hasFullPhoto(have, item),
-    previewOnly(preview, item),
-    lacksFullPhoto(lack, item),
+    ...who,
     later.length > 0 ? copy("lightbox.will_see_it_when_connected", { list: nameList(later) }) : "",
   ]
     .filter((x) => x !== "")

@@ -83,6 +83,8 @@ export type AddVideoContext = {
   outcomes: VideoOutcome[];
   /** The quality the current video is shrunk to; every new video starts at "default". */
   quality: VideoQuality;
+  /** Ids of waiting videos the person switched to High, each for itself. */
+  waitingInHigh: string[];
   /** The expected bytes from the last check of the current video, or undefined before the first check passes. */
   sizes: VideoSizes | undefined;
   /** True while the current video is cleaned up before it is shrunk again at the new quality. */
@@ -166,7 +168,7 @@ const addRightLost = event("ADD_RIGHT_LOST")<{ folderId: string }>();
 const markerFound = event("MARKER_FOUND")<{ video: VideoRef }>();
 /** The person closed the ended video with this id. */
 const dismissPressed = event("DISMISS_PRESSED")<{ id: string }>();
-/** The person picked a quality for the video with this id; it acts only on the current video. */
+/** The person picked a quality for the video with this id, the current one or one that waits. */
 const qualityPicked = event("QUALITY_PICKED")<{ id: string; quality: VideoQuality }>();
 
 /** The shrink reported progress. */
@@ -207,7 +209,7 @@ const emptyJob = {
   restarting: false,
 } as const;
 
-/** Takes the first waiting video as the current one, with a fresh job at the default quality. */
+/** Takes the first waiting video as the current one, with a fresh job at the quality picked for it while it waited. */
 function startNext(c: AddVideoContext): AddVideoContext {
   const [next, ...rest] = c.waiting;
   return {
@@ -215,7 +217,8 @@ function startNext(c: AddVideoContext): AddVideoContext {
     ...emptyJob,
     waiting: rest,
     current: next,
-    quality: "default",
+    quality: c.waitingInHigh.includes(next.id) ? "high" : "default",
+    waitingInHigh: c.waitingInHigh.filter((id) => id !== next.id),
     sizes: undefined,
   };
 }
@@ -297,11 +300,19 @@ function withoutRetries(c: AddVideoContext, options: LostAlbumOptions): AddVideo
 /** A quality the person picked for the video with this id. */
 type QualityPick = { id: string; quality: VideoQuality };
 
-/** A quality switch acts only on the current video, only to a different quality, and only when High is offered. */
+/** A quality switch acts only to a different quality, and not when the check found that High is no option. */
 function acceptsQuality(c: AddVideoContext, payload: QualityPick) {
-  return (
-    c.current?.id === payload.id && c.quality !== payload.quality && c.sizes?.high !== undefined
-  );
+  const isHighPossible = c.sizes === undefined || c.sizes.high !== undefined;
+  return c.current?.id === payload.id && c.quality !== payload.quality && isHighPossible;
+}
+
+/** Keeps the quality picked for a waiting video until its turn. A video that does not wait changes nothing. */
+function withWaitingQuality(c: AddVideoContext, payload: QualityPick): AddVideoContext {
+  if (!c.waiting.some((video) => video.id === payload.id)) {
+    return c;
+  }
+  const others = c.waitingInHigh.filter((id) => id !== payload.id);
+  return { ...c, waitingInHigh: payload.quality === "high" ? [...others, payload.id] : others };
 }
 
 /** A context with ended videos recorded, and the outputs that say so. */
@@ -350,6 +361,7 @@ const addVideoInitialContext: AddVideoContext = {
   ...emptyJob,
   outcomes: [],
   quality: "default",
+  waitingInHigh: [],
   sizes: undefined,
 };
 
@@ -472,6 +484,15 @@ export const addVideoMachine = machine("addVideo", {
         }
 
         m.state(waitingForPhotos)
+          /** The quality of a waiting video is kept until its turn. */
+          .on(qualityPicked, {
+            to: [],
+            handler: (e, handlerOptions) => {
+              const c = handlerOptions.context.get();
+              handlerOptions.context.set(withWaitingQuality(c, e.payload));
+              return {};
+            },
+          })
           /** The photos are added: the first waiting video starts. */
           .on(photosEnded, {
             to: [checking],
@@ -575,7 +596,10 @@ export const addVideoMachine = machine("addVideo", {
               to: [cleaningUp],
               handler: (e, handlerOptions) => {
                 const c = handlerOptions.context.get();
-                if (!acceptsQuality(c, e.payload)) return {};
+                if (!acceptsQuality(c, e.payload)) {
+                  handlerOptions.context.set(withWaitingQuality(c, e.payload));
+                  return {};
+                }
                 handlerOptions.context.set({
                   ...c,
                   quality: e.payload.quality,
@@ -614,7 +638,10 @@ export const addVideoMachine = machine("addVideo", {
             to: [],
             handler: (e, handlerOptions) => {
               const c = handlerOptions.context.get();
-              if (!c.restarting || !acceptsQuality(c, e.payload)) return {};
+              if (!c.restarting || !acceptsQuality(c, e.payload)) {
+                handlerOptions.context.set(withWaitingQuality(c, e.payload));
+                return {};
+              }
               handlerOptions.context.set({ ...c, quality: e.payload.quality });
               return {};
             },
@@ -680,12 +707,15 @@ export const addVideoMachine = machine("addVideo", {
         }
 
         m.state(checking)
-          /** A switch while an interrupted video is checked again only changes the quality; the shrink has not started. */
+          /** A switch while a video is checked only changes the quality; the shrink has not started. */
           .on(qualityPicked, {
             to: [],
             handler: (e, handlerOptions) => {
               const c = handlerOptions.context.get();
-              if (!acceptsQuality(c, e.payload)) return {};
+              if (!acceptsQuality(c, e.payload)) {
+                handlerOptions.context.set(withWaitingQuality(c, e.payload));
+                return {};
+              }
               handlerOptions.context.set({ ...c, quality: e.payload.quality });
               return {};
             },

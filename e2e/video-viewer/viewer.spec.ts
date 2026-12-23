@@ -92,7 +92,10 @@ test("the tile and the poster say how long and how large it is, and nothing is f
   await expect(tileOf(page)).toContainText(LENGTH);
   await tileOf(page).click();
   await expect(playButton(page)).toBeVisible();
-  await expect(page.getByText(`${LENGTH} · ${SIZE}`)).toBeVisible();
+  // This phone has the video, so play names no data use; the details name the size.
+  const viewer = page.getByRole("dialog", { name: NAME });
+  await expect(viewer.getByText(LENGTH, { exact: true })).toBeVisible();
+  await expect(viewer.getByText(SIZE)).toBeVisible();
   await page.waitForTimeout(1_000);
   expect(media.starts).toEqual([]);
 });
@@ -298,6 +301,41 @@ test("Back after stepping keeps the grid where it is, with the last photo's tile
     () => new Promise((drawn) => requestAnimationFrame(() => requestAnimationFrame(drawn))),
   );
   await expect(tiles.last()).toBeInViewport();
+});
+
+test.describe("on a phone screen", () => {
+  test.use({ isMobile: true });
+
+  test("turned on its side, a wide video gets larger, and Close and the steps stay beside it", async ({
+    page,
+  }) => {
+    await tileOf(page).click();
+    const video = page.locator("video");
+    const details = page.getByRole("button", { name: copyText("album.more_options") });
+    const upright = await video.boundingBox();
+    expect(upright?.width).toBe(390);
+    await expect(details).toBeVisible();
+    await playButton(page).click();
+    await expect.poll(async () => timeOf(await videoOn(page))).toBeGreaterThan(0.2);
+
+    await page.setViewportSize({ width: 844, height: 390 });
+    // The clip is 16:9: as high as the screen it is 693 px wide.
+    await expect.poll(async () => (await video.boundingBox())?.width).toBeGreaterThan(690);
+    await expect(details).toBeHidden();
+    const next = page.getByRole("button", { name: copyText("lightbox.next_photo") });
+    await expect(next).toBeInViewport({ ratio: 1 });
+    expect((await next.boundingBox())?.y).toBeCloseTo(175, -1);
+    const close = closeButton(page);
+    await expect(close).toBeInViewport({ ratio: 1 });
+    // The camera notch of an iPhone lies at the side now: Close moves clear of it.
+    const phone = await page.context().newCDPSession(page);
+    await phone.send("Emulation.setSafeAreaInsetsOverride", { insets: { left: 47 } });
+    await expect.poll(async () => (await close.boundingBox())?.x).toBeGreaterThanOrEqual(47);
+    await page.keyboard.press("Shift+Tab");
+    await expect(close).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect(video).toHaveCount(0);
+  });
 });
 
 /** Last: the photo is gone from the album after it. */

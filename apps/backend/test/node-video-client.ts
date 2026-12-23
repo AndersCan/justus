@@ -38,6 +38,7 @@ function ask(url: string, request: VideoRequest = {}): Promise<VideoAnswer> {
         if (!pause || paused || bytes < pause.at) return;
         paused = true;
         res.pause();
+        pause.onPaused?.();
         void pause.until.then(() => res.resume());
       });
       res.on("end", () => finish("whole"));

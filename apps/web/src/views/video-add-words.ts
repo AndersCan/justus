@@ -71,8 +71,13 @@ function shrinkingText(sizes: VideoSizes, options: QualityOptions): string {
     : copy("video_add.shrinking", { original, size });
 }
 
-/** What pressing the High quality switch does to the copy. */
-export function highSwitchText(sizes: Required<VideoSizes>, options: QualityOptions): string {
+/** What pressing the High quality switch does to the copy, with its sizes once the video is checked. */
+export function highSwitchText(sizes: VideoSizes | undefined, options: QualityOptions): string {
+  if (sizes?.high === undefined) {
+    return options.quality === "high"
+      ? copy("video_add.high_on_no_size")
+      : copy("video_add.high_off_no_size");
+  }
   const size = videoSize(sizes.default);
   const high = videoSize(sizes.high);
   return options.quality === "high"

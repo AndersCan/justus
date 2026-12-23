@@ -531,6 +531,13 @@
     "who": "People who tap the photo's holders",
     "screen": ""
   },
+  "holders.video_only_here": {
+    "text": "Only on your phone until someone else plays all of it.",
+    "status": "draft",
+    "where": "Photo detail › row under a video that says who has it, when only this phone has it",
+    "who": "Everyone who can add to the album",
+    "screen": ""
+  },
   "holders.on_its_way_to_names": {
     "text": "On its way to {names} {n?phone:phones}",
     "status": "draft",
@@ -623,7 +630,7 @@
     "screen": ""
   },
   "holders.video_on_names": {
-    "text": "On {names} {n?phone:phones}. Downloads to yours when you play it.",
+    "text": "On {names} {n?phone:phones}. Playing it downloads it to yours. On WiFi, that uses no mobile data.",
     "status": "draft",
     "where": "Video viewer › Who has this video › text",
     "who": "People who tap the video's holders",
@@ -4304,6 +4311,20 @@
     "who": "Everyone who opens a video",
     "screen": "lightbox"
   },
+  "lightbox.play_video_data": {
+    "text": "Play video, {length}, uses {size} of data",
+    "status": "draft",
+    "where": "Photo detail › open video › play button, read aloud, when the video is not on this phone",
+    "who": "Everyone in the album",
+    "screen": ""
+  },
+  "lightbox.video_uses_data": {
+    "text": "{length} · uses {size} of data",
+    "status": "draft",
+    "where": "Photo detail › open video › under the play button, when the video is not on this phone",
+    "who": "Everyone in the album",
+    "screen": ""
+  },
   "lightbox.video_size": {
     "text": "{megabytes} MB",
     "status": "draft",
@@ -4338,6 +4359,13 @@
     "where": "Photo viewer › message",
     "who": "Everyone who opens a video while no connected phone has it",
     "screen": "lightbox"
+  },
+  "lightbox.video_waiting_name": {
+    "text": "Can't reach {name} phone right now. The video plays when it connects.",
+    "status": "draft",
+    "where": "Photo detail › open video › message over the picture, when one other person has it",
+    "who": "Everyone in the album",
+    "screen": ""
   },
   "lightbox.video_slow": {
     "text": "This video is slow to load. Justus keeps trying.",
@@ -4407,6 +4435,27 @@
     "status": "draft",
     "where": "Photo viewer › text",
     "who": "Everyone who opens a photo",
+    "screen": ""
+  },
+  "lightbox.video_gone_here": {
+    "text": "It will be gone from the album for everyone. Your own copy in Justus is deleted as well.",
+    "status": "draft",
+    "where": "Photo detail › delete a video › question, when this phone has the video",
+    "who": "Everyone in the album",
+    "screen": ""
+  },
+  "lightbox.video_gone_mine": {
+    "text": "It will be gone from the album for everyone, and from Justus on this phone. Your original video isn't touched.",
+    "status": "draft",
+    "where": "Photo detail › delete a video › question, for a video you added",
+    "who": "Everyone in the album",
+    "screen": ""
+  },
+  "lightbox.phones_delete_video": {
+    "text": "{list} {n?phone deletes its copy:phones delete their copies} too, as soon as {n?it's:they're} connected.",
+    "status": "draft",
+    "where": "Photo detail › delete a video › question, when other phones have it",
+    "who": "Everyone in the album",
     "screen": ""
   },
   "lightbox.deleting_can_t_take_back": {
@@ -5697,13 +5746,6 @@
     "who": "People who tap the photo's holders or delete a photo",
     "screen": ""
   },
-  "full_photo.names_have_video": {
-    "text": "{list} {n?has:have} the full video.",
-    "status": "draft",
-    "where": "Video viewer › Deleted toast",
-    "who": "People who delete a video",
-    "screen": "lightbox"
-  },
   "full_photo.only_preview": {
     "text": "Has the preview",
     "status": "draft",
@@ -5753,26 +5795,12 @@
     "who": "People who tap the photo's holders or delete a photo",
     "screen": ""
   },
-  "full_photo.names_preview_video": {
-    "text": "The video no longer shows for {list}.",
-    "status": "draft",
-    "where": "Video viewer › Deleted toast",
-    "who": "People who delete a video",
-    "screen": "lightbox"
-  },
   "full_photo.names_lack": {
     "text": "{list} {n?doesn't:don't} have the full photo.",
     "status": "draft",
     "where": "Photo viewer › Delete › text, Deleted toast",
     "who": "People who tap the photo's holders or delete a photo",
     "screen": ""
-  },
-  "full_photo.names_lack_video": {
-    "text": "{list} {n?doesn't:don't} have the full video.",
-    "status": "draft",
-    "where": "Video viewer › Delete › text, Deleted toast",
-    "who": "People who delete a video",
-    "screen": "lightbox"
   },
   "full_photo.name_removed_keeps": {
     "text": "{name} was removed and keeps a copy on their phone.",
@@ -6292,6 +6320,27 @@
     "who": "Everyone who can add to the album",
     "screen": ""
   },
+  "video_add.high_off_no_size": {
+    "text": "Turn on to make a sharper copy. It takes more space.",
+    "status": "draft",
+    "where": "Photos › videos being added › text, before the sizes are known",
+    "who": "Everyone who can add to the album",
+    "screen": ""
+  },
+  "video_add.high_on_no_size": {
+    "text": "Turn off to make a smaller copy instead.",
+    "status": "draft",
+    "where": "Photos › videos being added › text, before the sizes are known",
+    "who": "Everyone who can add to the album",
+    "screen": ""
+  },
+  "video_add.ok": {
+    "text": "OK",
+    "status": "draft",
+    "where": "Photos › videos being added › button that closes the row of a video that has ended",
+    "who": "Everyone who can add to the album",
+    "screen": ""
+  },
   "video_add.add_videos": {
     "text": "Add videos",
     "status": "draft",
@@ -6433,14 +6482,14 @@
     "screen": ""
   },
   "video_add.stay_on_phone": {
-    "text": "You can open other pages in Justus, but don't switch to another app until it's done.",
+    "text": "You can open other pages in Justus. If you leave Justus before {n?it's:they're} done, {n?the video:the rest} may not be added. Then pick {n?it:them} again. Your {n?original is:originals are} safe.",
     "status": "draft",
     "where": "Photos › videos being added › text, phone apps",
     "who": "Everyone who can add to the album",
     "screen": ""
   },
   "video_add.keep_open": {
-    "text": "You can open other pages in Justus. Keep it open until it's done.",
+    "text": "You can open other pages in Justus. If you close Justus before {n?it's:they're} done, {n?the video isn't:the rest aren't} added. Then pick {n?it:them} again. Your {n?original is:originals are} safe.",
     "status": "draft",
     "where": "Photos › videos being added › text, browser and computer",
     "who": "Everyone who can add to the album",

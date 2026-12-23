@@ -1,9 +1,7 @@
 // @vitest-environment happy-dom
-import { describe, expect, test } from "vite-plus/test";
+import { afterEach, describe, expect, test, vi } from "vite-plus/test";
 import { fakeVideo, type VideoFacts, videoPhoto } from "./fake-video";
 import { openVideos } from "./open-video";
-
-const NOW = 1000;
 
 interface Device {
   /** What the device answers when asked whether it can decode the shared format. */
@@ -19,7 +17,7 @@ function viewer(device: Device = { format: "probably" }) {
 
 /** What the viewer knows about a video it just opened. */
 function startOf(facts: VideoFacts, device?: Device) {
-  const { actor } = viewer(device).openVideoFor({ photo: videoPhoto(facts), now: NOW });
+  const { actor } = viewer(device).openVideoFor(videoPhoto(facts));
   const { path, context } = actor.snapshot();
   return { state: path[0], ...context };
 }
@@ -50,28 +48,32 @@ describe("opening a video", () => {
 
   test("keeps the same player while the same video is open", () => {
     const videos = viewer();
-    const first = videos.openVideoFor({ photo: videoPhoto(), now: NOW });
-    expect(videos.openVideoFor({ photo: videoPhoto(), now: NOW })).toBe(first);
+    const first = videos.openVideoFor(videoPhoto());
+    expect(videos.openVideoFor(videoPhoto())).toBe(first);
   });
+});
+
+afterEach(() => {
+  vi.useRealTimers();
 });
 
 describe("an open video", () => {
   test("stops when another one opens", () => {
     const videos = viewer();
     const video = fakeVideo(document);
-    videos.openVideoFor({ photo: videoPhoto(), now: NOW }).joinElement(video.element);
-    videos.openVideoFor({ photo: videoPhoto({ id: "b" }), now: NOW });
+    videos.openVideoFor(videoPhoto()).joinElement(video.element);
+    videos.openVideoFor(videoPhoto({ id: "b" }));
     expect(video.calls).toEqual(["pause", "load"]);
   });
 
   test("stops when the viewer closes, and the next one starts fresh", () => {
     const videos = viewer();
     const video = fakeVideo(document);
-    const first = videos.openVideoFor({ photo: videoPhoto(), now: NOW });
+    const first = videos.openVideoFor(videoPhoto());
     first.joinElement(video.element);
     first.play();
     videos.closeVideo();
-    const second = videos.openVideoFor({ photo: videoPhoto(), now: NOW });
+    const second = videos.openVideoFor(videoPhoto());
     expect({ calls: video.calls, next: second.actor.snapshot().path[0] }).toEqual({
       calls: ["src http://phone.test/a", "play", "pause", "load"],
       next: "poster",
@@ -80,31 +82,59 @@ describe("an open video", () => {
 
   test("waits when the friend's phone leaves and goes on when it is back", () => {
     const videos = viewer();
-    const open = videos.openVideoFor({ photo: videoPhoto(), now: NOW });
+    const open = videos.openVideoFor(videoPhoto());
     open.joinElement(fakeVideo(document).element);
     open.play();
+    vi.useFakeTimers();
     const states = [true, false, true].map((isFriendConnected) => {
-      videos.photoRefreshed({ photo: videoPhoto({ isFriendConnected }), now: NOW });
+      videos.photoRefreshed(videoPhoto({ isFriendConnected }));
+      vi.advanceTimersByTime(2000);
       return open.actor.snapshot().path[0];
     });
     expect(states).toEqual(["fetchingVideo", "holderDropped", "fetchingVideo"]);
   });
 
+  test("keeps still while the friend's phone changes networks", () => {
+    vi.useFakeTimers();
+    const videos = viewer();
+    const open = videos.openVideoFor(videoPhoto());
+    open.play();
+    let dropsTold = 0;
+    open.actor.on("change", {
+      fn: (player) => {
+        dropsTold += player.context.holderConnected ? 0 : 1;
+      },
+    });
+    for (const isFriendConnected of [false, true, false, false, true]) {
+      videos.photoRefreshed(videoPhoto({ isFriendConnected }));
+      vi.advanceTimersByTime(900);
+    }
+    vi.advanceTimersByTime(10_000);
+    expect(dropsTold).toBe(0);
+  });
+
+  test("is told nothing more once it is closed", () => {
+    vi.useFakeTimers();
+    const videos = viewer();
+    const open = videos.openVideoFor(videoPhoto());
+    videos.photoRefreshed(videoPhoto({ isFriendConnected: false }));
+    videos.closeVideo();
+    vi.advanceTimersByTime(10_000);
+    expect(open.actor.snapshot().context.holderConnected).toBe(true);
+  });
+
   test("needs nobody once this phone holds the whole video", () => {
     const videos = viewer();
-    const open = videos.openVideoFor({ photo: videoPhoto(), now: NOW });
+    const open = videos.openVideoFor(videoPhoto());
     open.play();
-    videos.photoRefreshed({
-      photo: videoPhoto({ here: true, isFriendConnected: false }),
-      now: NOW,
-    });
+    videos.photoRefreshed(videoPhoto({ here: true, isFriendConnected: false }));
     expect(open.actor.snapshot().context.held).toBe(true);
   });
 
   test("ignores news about another photo", () => {
     const videos = viewer();
-    const open = videos.openVideoFor({ photo: videoPhoto(), now: NOW });
-    videos.photoRefreshed({ photo: videoPhoto({ id: "b", isFriendConnected: false }), now: NOW });
+    const open = videos.openVideoFor(videoPhoto());
+    videos.photoRefreshed(videoPhoto({ id: "b", isFriendConnected: false }));
     expect(open.actor.snapshot().context.holderConnected).toBe(true);
   });
 });
