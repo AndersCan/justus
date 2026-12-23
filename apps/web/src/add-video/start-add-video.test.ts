@@ -100,3 +100,14 @@ test("a video picked again while its delete runs is added anew", async () => {
   await vi.waitFor(() => expect(gallery.state()).toBe("showingPhotos"));
   expect(shown()).toEqual(["boat"]);
 });
+
+test("a web view without private file storage starts no video job", () => {
+  // The test page has none either.
+  expect(navigator.storage).toBeUndefined();
+  const addVideo = startAddVideo({
+    shell: "browser",
+    album: { addVideo: vi.fn(), cancelAddVideo: vi.fn() },
+    videos: "on",
+  });
+  expect(addVideo).toBeUndefined();
+});

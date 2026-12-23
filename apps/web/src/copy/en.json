@@ -6320,6 +6320,13 @@
     "who": "Everyone who can add to the album",
     "screen": ""
   },
+  "video_add.high_cost": {
+    "text": "Everyone who plays the video downloads the copy too, so it also uses their data and storage.",
+    "status": "draft",
+    "where": "Photos › videos being added › text, after the sizes of the High quality switch",
+    "who": "Everyone who can add to the album",
+    "screen": ""
+  },
   "video_add.high_off_no_size": {
     "text": "Turn on to make a sharper copy. It takes more space.",
     "status": "draft",
@@ -6346,6 +6353,13 @@
     "status": "draft",
     "where": "Photos › button",
     "who": "Everyone who can add to the album",
+    "screen": ""
+  },
+  "video_add.not_on_this_computer": {
+    "text": "Not added. Justus can't add videos on this computer. Add the video from your phone instead.",
+    "status": "draft",
+    "where": "Photos › toast",
+    "who": "Someone in the Linux app who picks, drops or pastes a video",
     "screen": ""
   },
   "video_add.could_not_open": {

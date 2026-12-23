@@ -99,10 +99,24 @@ describe("videos in an album", () => {
     expect(fake.lines()).toEqual(["party.mp4 shrinking", "party.mp4 waiting"]);
   });
 
-  test("while videos are off, a dropped video is refused", () => {
+  test("where videos cannot be added, a dropped video is refused once, with what to do instead", () => {
     render(galleryView({ kind: "album", id: "summer" }) as never, host);
     drop([video]);
-    expect(toast).toHaveBeenCalledWith(copy("gallery.only_photos_can_be_added"));
+    expect(vi.mocked(toast).mock.calls).toEqual([[copy("video_add.not_on_this_computer")]]);
+  });
+
+  test("where videos cannot be added, a mixed pick, drop and paste still add the photo", () => {
+    open("/albums/summer");
+    render(html`${pickerInput("summer")}${galleryView({ kind: "album", id: "summer" })}`, host);
+    const added = [[{ kind: "file", file: photo }], "summer"];
+    choose(host.querySelector("input"), [video, photo]);
+    expect(addedPhotos()).toEqual([added]);
+    drop([video, photo]);
+    expect(addedPhotos()).toEqual([added, added]);
+    paste([video, photo]);
+    expect(addedPhotos()).toEqual([added, added, added]);
+    const refusal = [copy("video_add.not_on_this_computer")];
+    expect(vi.mocked(toast).mock.calls).toEqual([refusal, refusal, refusal]);
   });
 });
 

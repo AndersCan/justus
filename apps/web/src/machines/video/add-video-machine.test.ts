@@ -887,6 +887,30 @@ test("INTERRUPTED keeps High, and falls back to default when the new check offer
   });
 });
 
+test("retry shrinks a video in High again when it was in High", async () => {
+  const { actor, calls } = await highShrinking();
+  last(calls.shrink).pending.resolve({ interrupted: true });
+  await tick();
+  last(calls.check).pending.resolve(PASS_HIGH);
+  await tick();
+  last(calls.shrink).pending.resolve({ interrupted: true });
+  await tick();
+  last(calls.cleanUp).pending.resolve();
+  await tick();
+  const [ended] = contextOf(actor).outcomes;
+  actor.send({ type: "RETRY_PRESSED", payload: { id: ended.video.id } });
+  actor.send({ type: "CANCEL_PRESSED", payload: { id: "b" } });
+  await tick();
+  last(calls.cleanUp).pending.resolve();
+  await tick();
+  last(calls.check).pending.resolve(PASS_HIGH);
+  await tick();
+  expect({ id: last(calls.shrink).video.id, quality: last(calls.shrink).quality }).toEqual({
+    id: ended.video.id,
+    quality: "high",
+  });
+});
+
 /** A video for another album than the other tests use. */
 const elsewhere: VideoRef = { id: "e", name: "e.mov", folderId: "work" };
 

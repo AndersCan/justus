@@ -10,6 +10,8 @@ export const VIDEO_ENCODER_ERRORS = [
   "not-downloaded",
   // The device refused to hand over the file.
   "no-access",
+  // Longer than the pick allowed, found before the file was copied.
+  "too-long",
   "copy-protected",
   "unsupported-source",
   "cannot-encode",
@@ -75,6 +77,8 @@ export type PickedVideoItem = PickedVideo | UnreadableVideo;
 
 export type PickVideosArgs = {
   limit: number;
+  /** A host that must copy a picked file answers `too-long` for a longer one before it copies. */
+  maxDurationMs?: number;
   /** Take the videos of these shared batches out of the inbox instead of opening the picker. */
   shared?: string[];
 };
