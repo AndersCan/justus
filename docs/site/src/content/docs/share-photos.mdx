@@ -48,19 +48,19 @@ On Android, videos can also come from another app's share menu, alone or with ph
 
 A video is made smaller on the phone that adds it. Everyone in the album gets its poster by itself, and the video when they press play. A video in a format this Justus does not know goes straight to `videoPlayer.cannotPlay`.
 
-| What the person sees                                                                                                                      | What they do                           | State                                                                    |
-| ----------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------- | ------------------------------------------------------------------------ |
-| The video is checked, then made smaller                                                                                                   | Waits                                  | `addVideo.checking`, `addVideo.shrinking`                                |
-| The video is made smaller; a switch offers High, with the size of each choice                                                             | Switches; only this video starts again | `addVideo.cleaningUp`, `addVideo.shrinking`                              |
-| The shrunk video is written to the album                                                                                                  | Waits                                  | `addVideo.saving`                                                        |
-| The temporary files are removed, and the next video starts                                                                                | Waits                                  | `addVideo.cleaningUp`                                                    |
-| The video was interrupted twice and is not added; the next one starts                                                                     | Retries, or closes the list            | `addVideo.cleaningUp`, `addVideo.nothingToAdd`                           |
-| Videos wait while photos are added                                                                                                        | Waits, or cancels a video              | `addVideo.waitingForPhotos`                                              |
-| The video's poster; nothing is fetched yet                                                                                                | Presses play                           | `videoPlayer.poster`                                                     |
-| The first part is fetched, then the video plays with sound                                                                                | Watches or pauses                      | `videoPlayer.fetchingVideo`, `videoPlayer.playing`, `videoPlayer.paused` |
-| The video cannot be fetched now, or nothing of it comes; it is tried again, and goes on from the same place when a phone with it connects | Waits, or presses play to try again    | `videoPlayer.holderDropped`                                              |
-| Nobody connected has the video; play works again when someone who has it connects                                                         | Comes back later                       | `videoPlayer.nobodyHasIt`                                                |
-| The video cannot be played on this phone                                                                                                  | Nothing                                | `videoPlayer.cannotPlay`                                                 |
+| What the person sees                                                                          | What they do                           | State                                                                    |
+| --------------------------------------------------------------------------------------------- | -------------------------------------- | ------------------------------------------------------------------------ |
+| The video is checked, then made smaller                                                       | Waits                                  | `addVideo.checking`, `addVideo.shrinking`                                |
+| The video is made smaller; a switch offers High, with the size of each choice                 | Switches; only this video starts again | `addVideo.cleaningUp`, `addVideo.shrinking`                              |
+| The shrunk video is written to the album                                                      | Waits                                  | `addVideo.saving`                                                        |
+| The temporary files are removed, and the next video starts                                    | Waits                                  | `addVideo.cleaningUp`                                                    |
+| The video was interrupted twice and is not added; the next one starts                         | Retries, or closes the list            | `addVideo.cleaningUp`, `addVideo.nothingToAdd`                           |
+| Videos wait while photos are added                                                            | Waits, or cancels a video              | `addVideo.waitingForPhotos`                                              |
+| The video's poster; nothing is fetched yet                                                    | Presses play                           | `videoPlayer.poster`                                                     |
+| The first part is fetched, then the video plays with sound                                    | Watches or pauses                      | `videoPlayer.fetchingVideo`, `videoPlayer.playing`, `videoPlayer.paused` |
+| The video cannot be fetched now; it is tried again, and goes on when a phone with it connects | Waits, or presses play to try again    | `videoPlayer.holderDropped`                                              |
+| Nobody connected has the video; play works again when someone who has it connects             | Comes back later                       | `videoPlayer.nobodyHasIt`                                                |
+| The video cannot be played on this phone                                                      | Nothing                                | `videoPlayer.cannotPlay`                                                 |
 
 <Machine src="apps/web/src/machines/video/add-video-machine.ts" />
 
