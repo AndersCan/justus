@@ -230,6 +230,37 @@ describe("video player machine", () => {
     expect([failed, stateOf(player)]).toEqual(["holderDropped", "fetchingVideo"]);
   });
 
+  test("a failed fetch counts as slow through every new try, until the video plays", () => {
+    const actor = videoPlayerMachine.create({ holderConnected: true });
+    function isSlow() {
+      return actor.snapshot().context.isSlow;
+    }
+    actor.send(ev.playPressed.create());
+    actor.send(ev.fetchFailed.create());
+    const seen = [isSlow()];
+    actor.send(ev.retryDue.create());
+    seen.push(isSlow());
+    actor.send(ev.started.create());
+    seen.push(isSlow());
+    expect(seen).toEqual([true, true, false]);
+  });
+
+  test("a phone that comes back starts afresh, and so does play after a pause", () => {
+    const actor = videoPlayerMachine.create({ holderConnected: true });
+    function isSlow() {
+      return actor.snapshot().context.isSlow;
+    }
+    actor.send(ev.playPressed.create());
+    actor.send(ev.fetchFailed.create());
+    actor.send(ev.holdersChanged.create({ connected: false }));
+    actor.send(ev.holdersChanged.create({ connected: true }));
+    expect(isSlow()).toBe(false);
+    actor.send(ev.fetchFailed.create());
+    actor.send(ev.pausePressed.create());
+    actor.send(ev.playPressed.create());
+    expect(isSlow()).toBe(false);
+  });
+
   test("a due retry fetches again only while a holder seems connected, and never starts a paused video", () => {
     const outcomes = [true, false].map((holderConnected) => {
       const player = make({ holderConnected: true });

@@ -98,6 +98,7 @@ object VideoProbe {
         retriever: MediaMetadataRetriever,
     ): VideoSource {
         extractor.setDataSource(file.absolutePath)
+        if (extractor.drmInitData != null) throw VideoFailure(VideoError.COPY_PROTECTED)
         retriever.setDataSource(file.absolutePath)
 
         var videoIdx = -1

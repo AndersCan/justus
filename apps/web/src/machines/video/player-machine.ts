@@ -14,6 +14,8 @@ export type VideoPlayerContext = {
   position: number;
   held: boolean;
   holderConnected: boolean;
+  /** A fetch failed or stopped, and the video has not played since. It outlasts each new try, so what the viewer says stands still. */
+  isSlow: boolean;
   reason: CannotPlayReason | undefined;
 };
 
@@ -31,7 +33,7 @@ const playPressed = event("PLAY_PRESSED")();
 const started = event("PLAYBACK_BEGAN")();
 /** Playback ran out of fetched video, or jumped to a part that is not fetched yet. */
 const stalled = event("STALLED")();
-/** A part of the video could not be fetched, also when a phone that has it seemed connected. */
+/** A part of the video could not be fetched, or nothing of it arrived for a while, also when a phone that has it seemed connected. */
 const fetchFailed = event("FETCH_FAILED")();
 /** The wait after a failed fetch is over. */
 const retryDue = event("RETRY_DUE")();
@@ -58,7 +60,7 @@ const fetchingVideo = state("fetchingVideo")();
 const playing = state("playing")();
 /** The video is paused at its position. */
 const paused = state("paused")();
-/** The video cannot be fetched now, mostly because the phone that has it dropped; play waits for one to connect. */
+/** The video cannot be fetched now: the phone that has it dropped and play waits for one to connect, or the fetch failed or stopped and is tried again. */
 const holderDropped = state("holderDropped")();
 /** Nobody has this video, so there is nothing to wait for; no spinner is shown. */
 const nobodyHasIt = state("nobodyHasIt")();
@@ -78,6 +80,7 @@ function startingContext(input: VideoPlayerInput): VideoPlayerContext {
     position: 0,
     held: input.held,
     holderConnected: input.holderConnected,
+    isSlow: false,
     reason: startingReason(input),
   };
 }
@@ -133,7 +136,12 @@ export const videoPlayerMachine = machine("videoPlayer", {
               to: [fetchingVideo, holderDropped, poster],
               handler: (e, options) => {
                 const c = options.context.get();
-                options.context.set({ ...c, holderConnected: e.payload.connected });
+                options.context.set({
+                  ...c,
+                  holderConnected: e.payload.connected,
+                  // A phone that comes back starts afresh.
+                  isSlow: c.isSlow && (c.held || c.holderConnected),
+                });
                 const reachable = c.held || e.payload.connected;
                 if (at === fetchingVideo) {
                   return reachable ? {} : { state: holderDropped };
@@ -151,7 +159,7 @@ export const videoPlayerMachine = machine("videoPlayer", {
             .on(wholeVideoArrived, {
               to: [fetchingVideo, poster],
               handler: (_e, options) => {
-                options.context.set({ ...options.context.get(), held: true });
+                options.context.set({ ...options.context.get(), held: true, isSlow: false });
                 if (at === holderDropped) return { state: fetchingVideo };
                 if (at === nobodyHasIt) return { state: poster };
                 return {};
@@ -182,7 +190,21 @@ export const videoPlayerMachine = machine("videoPlayer", {
             /** A part could not be fetched: play waits. */
             .on(fetchFailed, {
               to: [holderDropped],
-              handler: () => ({ state: holderDropped }),
+              handler: (_e, options) => {
+                options.context.set({ ...options.context.get(), isSlow: true });
+                return { state: holderDropped };
+              },
+            });
+        }
+        for (const at of [fetchingVideo, holderDropped]) {
+          m.state(at)
+            /** The video plays: after a wait, or from a part that was already fetched when a jump went back to it. */
+            .on(started, {
+              to: [playing],
+              handler: (_e, options) => {
+                options.context.set({ ...options.context.get(), isSlow: false });
+                return { state: playing };
+              },
             });
         }
         for (const at of [playing, paused]) {
@@ -208,11 +230,6 @@ export const videoPlayerMachine = machine("videoPlayer", {
             },
           });
         m.state(fetchingVideo)
-          /** The video started playing. */
-          .on(started, {
-            to: [playing],
-            handler: () => ({ state: playing }),
-          })
           /** Pause pressed while the video is fetched: the video is paused at its position. */
           .on(pausePressed, {
             to: [paused],
@@ -248,6 +265,7 @@ export const videoPlayerMachine = machine("videoPlayer", {
             to: [fetchingVideo, holderDropped],
             handler: (_e, options) => {
               const c = options.context.get();
+              options.context.set({ ...c, isSlow: false });
               return c.held || c.holderConnected
                 ? { state: fetchingVideo }
                 : { state: holderDropped };
@@ -269,11 +287,6 @@ export const videoPlayerMachine = machine("videoPlayer", {
               const c = options.context.get();
               return c.held || c.holderConnected ? { state: fetchingVideo } : {};
             },
-          })
-          /** A jump back to a part that was already fetched plays without a holder. */
-          .on(started, {
-            to: [playing],
-            handler: () => ({ state: playing }),
           })
           /** Pause pressed while it waits: the video is paused at its position. */
           .on(pausePressed, {

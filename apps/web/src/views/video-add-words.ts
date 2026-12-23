@@ -24,6 +24,9 @@ const STATES: Readonly<
 
 const REASONS: Readonly<Record<VideoReason, () => string>> = {
   cannotRead: () => copy("video_add.cannot_read"),
+  notDownloaded: () => copy("video_add.not_downloaded"),
+  noAccess: () => copy("video_add.no_access"),
+  copyProtected: () => copy("video_add.copy_protected"),
   cannotDecode: () => copy("video_add.cannot_decode"),
   cannotEncode: () => copy("video_add.cannot_encode"),
   cannotConvertHdr: () => copy("video_add.cannot_convert_hdr"),

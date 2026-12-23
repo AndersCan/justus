@@ -82,6 +82,16 @@ test("one video at the default quality and one at High are saved and play", asyn
   }
 });
 
+test("clips of a few kilobytes are added", async ({ page }) => {
+  await pick(page, [
+    { name: "wave.mp4", from: "tiny.mp4" },
+    { name: "wink.webm", from: "tiny.webm" },
+  ]);
+  for (const name of ["wave.mp4", "wink.webm"]) {
+    await expect(rowOf(page, { name })).toContainText(copyText("video_add.added"), ENCODING);
+  }
+});
+
 /** A slow way to the backend, so that a save can be seen and stopped. */
 async function slowUploads(page: Page): Promise<void> {
   const session = await page.context().newCDPSession(page);

@@ -4,6 +4,9 @@ import type { VideoReason } from "../machines/video/add-video-machine";
 /** Why a video was not added, for each way the encoder can fail. */
 export const ENCODER_REASONS: Readonly<Record<VideoEncoderErrorCode, VideoReason>> = {
   unreadable: "cannotRead",
+  "not-downloaded": "notDownloaded",
+  "no-access": "noAccess",
+  "copy-protected": "copyProtected",
   "unsupported-source": "cannotDecode",
   "cannot-encode": "cannotEncode",
   "cannot-convert-hdr": "cannotConvertHdr",

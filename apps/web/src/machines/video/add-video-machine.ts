@@ -12,6 +12,9 @@ export type VideoRef = { id: string; name: string; folderId: string };
 /** Why a video was not added. */
 export type VideoReason =
   | "cannotRead"
+  | "notDownloaded"
+  | "noAccess"
+  | "copyProtected"
   | "cannotDecode"
   | "cannotEncode"
   | "cannotConvertHdr"

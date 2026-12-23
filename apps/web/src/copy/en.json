@@ -3646,6 +3646,20 @@
     "who": "People who open Help from Settings",
     "screen": ""
   },
+  "help.can_i_save_out": {
+    "text": "Can I save a photo or video out of Justus?",
+    "status": "draft",
+    "where": "Help › text",
+    "who": "People who open Help from Settings",
+    "screen": ""
+  },
+  "help.can_i_save_out_answer": {
+    "text": "Not yet: this version has no Save button. What you added from your photo app is still there. Justus only made a copy.",
+    "status": "draft",
+    "where": "Help › text",
+    "who": "People who open Help from Settings",
+    "screen": ""
+  },
   "intro_cards.no_server_in_the_middle": {
     "text": "Only your friends get your photos",
     "status": "approved",
@@ -4297,6 +4311,20 @@
     "who": "Everyone who opens a video",
     "screen": "lightbox"
   },
+  "lightbox.size": {
+    "text": "Size: {size}",
+    "status": "draft",
+    "where": "Photo viewer › text under a video",
+    "who": "Everyone who opens a video",
+    "screen": "lightbox"
+  },
+  "lightbox.size_high": {
+    "text": "Size: {size}, high quality",
+    "status": "draft",
+    "where": "Photo viewer › text under a video",
+    "who": "Everyone who opens a video that was added in high quality",
+    "screen": "lightbox"
+  },
   "lightbox.video_loading": {
     "text": "Loading video",
     "status": "draft",
@@ -4309,6 +4337,13 @@
     "status": "draft",
     "where": "Photo viewer › message",
     "who": "Everyone who opens a video while no connected phone has it",
+    "screen": "lightbox"
+  },
+  "lightbox.video_slow": {
+    "text": "This video is slow to load. Justus keeps trying.",
+    "status": "draft",
+    "where": "Photo viewer › message",
+    "who": "Everyone who opens a video that stops coming while a connected phone has it",
     "screen": "lightbox"
   },
   "lightbox.video_nobody": {
@@ -6259,6 +6294,27 @@
   },
   "video_add.cannot_read": {
     "text": "Not added. Justus couldn't read this video. Check that it plays in your photo app, then pick it again.",
+    "status": "draft",
+    "where": "Photos › text",
+    "who": "Everyone who can add to the album",
+    "screen": ""
+  },
+  "video_add.not_downloaded": {
+    "text": "Not added. This video is stored online, and this device couldn't download it. Check your internet connection, then pick it again.",
+    "status": "draft",
+    "where": "Photos › text",
+    "who": "Everyone who can add to the album",
+    "screen": ""
+  },
+  "video_add.no_access": {
+    "text": "Not added. This device didn't let Justus open the video. If it's stored online, download it to this device first. Then pick it again.",
+    "status": "draft",
+    "where": "Photos › text",
+    "who": "Everyone who can add to the album",
+    "screen": ""
+  },
+  "video_add.copy_protected": {
+    "text": "Not added. This video is protected against copying, so no device can add it.",
     "status": "draft",
     "where": "Photos › text",
     "who": "Everyone who can add to the album",

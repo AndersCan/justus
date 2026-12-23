@@ -63,6 +63,9 @@ test("an empty pick adds nothing", async () => {
 describe("what the check refuses", () => {
   const cases = [
     ["an unreadable file", { id: "a", name: "a.mov", error: "unreadable" }, "cannotRead"],
+    ["a file still online", { id: "a", name: "a.mov", error: "not-downloaded" }, "notDownloaded"],
+    ["a refused file", { id: "a", name: "a.mov", error: "no-access" }, "noAccess"],
+    ["a protected file", { id: "a", name: "a.mov", error: "copy-protected" }, "copyProtected"],
     ["a video over ten minutes", phoneClip("a", { durationMs: 600_001 }), "tooLong"],
     ["a video the album holds", phoneClip("a", { sha256: "held" }), "alreadyThere"],
     [
@@ -180,15 +183,15 @@ describe("which copy is made", () => {
     expect([fake.lastShrink().args.mode, fake.lines()]).toEqual(["encode", ["a shrinking"]]);
   });
 
-  test("a result larger than the source is made once more, one step smaller, then refused", async () => {
+  test("a result larger than the source is made again a few times, each smaller, then refused", async () => {
     const fake = fakeAddVideo();
     await fake.pick("home", [phoneClip("a")]);
-    fake.lastShrink().answer(madeCopy("a", 130_000_000));
-    await settle();
-    fake.lastShrink().answer(madeCopy("a", 125_000_000));
-    await settle();
+    for (let attempt = 1; attempt <= 4; attempt += 1) {
+      fake.lastShrink().answer(madeCopy("a", 125_000_000));
+      await settle();
+    }
     expect([fake.events, fake.lines()]).toEqual([
-      ["shrink a 720", "shrink a 540", "release a"],
+      ["shrink a 720", "shrink a 540", "shrink a 480", "shrink a 360", "release a"],
       ["a notAdded cannotShrink"],
     ]);
   });

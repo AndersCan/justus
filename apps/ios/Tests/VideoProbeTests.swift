@@ -125,5 +125,24 @@ final class VideoProbeTests: XCTestCase {
     XCTAssertEqual(code(AVError(.operationInterrupted)), .interrupted)
     XCTAssertEqual(code(CocoaError(.fileWriteOutOfSpace)), .noSpace)
     XCTAssertEqual(code(CocoaError(.fileNoSuchFile)), .failed)
+    XCTAssertEqual(code(CocoaError(.fileReadNoPermission)), .noAccess)
+    XCTAssertEqual(code(AVError(.contentIsProtected)), .copyProtected)
+  }
+
+  func testVideoLeftInTheCloudIsNamed() {
+    func wrapped(_ cause: NSError, times: Int) -> NSError {
+      (0..<times).reduce(cause) { inner, _ in
+        NSError(
+          domain: NSItemProvider.errorDomain, code: -1000,
+          userInfo: [NSUnderlyingErrorKey: inner])
+      }
+    }
+    let offline = URLError(.notConnectedToInternet) as NSError
+    let library = NSError(domain: "PHPhotosErrorDomain", code: 3169)
+    for error in [wrapped(offline, times: 1), wrapped(library, times: 3), library] {
+      XCTAssertEqual(VideoFailure.from(error, fallback: .unreadable).code, .notDownloaded)
+    }
+    let other = wrapped(NSError(domain: "PHPhotosErrorDomain", code: 3303), times: 1)
+    XCTAssertEqual(VideoFailure.from(other, fallback: .unreadable).code, .unreadable)
   }
 }
