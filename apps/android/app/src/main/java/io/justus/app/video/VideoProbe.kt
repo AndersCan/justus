@@ -97,6 +97,7 @@ object VideoProbe {
         extractor: MediaExtractor,
         retriever: MediaMetadataRetriever,
     ): VideoSource {
+        if (Mp4Facts.isCutOff(file)) unreadable()
         extractor.setDataSource(file.absolutePath)
         if (extractor.drmInitData != null) throw VideoFailure(VideoError.COPY_PROTECTED)
         retriever.setDataSource(file.absolutePath)

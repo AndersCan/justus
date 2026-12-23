@@ -15,6 +15,44 @@ Package name (applicationId): `no.cankode.justus`, fixed forever by Play. The
 Kotlin `namespace` stays `io.justus.app`. Signing uses **Play App Signing**: Google keeps the
 app signing key, and we hold only the **upload key**.
 
+## Release both stores
+
+One run uploads Android and iOS from the same version, then promotes both.
+
+1. Merge the version PR (`pnpm bumpy version`).
+2. Actions > `release` > Run workflow, on `main`. Any other ref is refused.
+
+The run does this, in order:
+
+- `preflight` checks the ref and the version.
+- `android` and `ios` upload to Play internal and TestFlight.
+- `ios-production` submits to App Review, only if both uploads succeeded.
+- `android-production` promotes on Play, only once Apple has accepted the submission.
+- `tag` creates `v<version>` on that commit once both uploads succeeded.
+
+Do not push the tag by hand for this release. A tag you push yourself starts a
+second upload.
+
+Inputs:
+
+- `production` off stops after Play internal and TestFlight. Nothing reaches public users.
+- `android_rollout`: keep `1`. Phones sync only on equal `PEER_PROTOCOL`, so a partial rollout splits users.
+
+Android normally goes live first. iOS goes live only after Apple approves it, so
+the stores can run different versions for a while. Phones on different protocols
+do not sync in between.
+
+The version must be above the live App Store version (1.0 when this was written),
+or preflight refuses.
+
+Recovery:
+
+- Re-run the failed jobs from the same run. `tag` accepts an existing tag only on the same commit.
+- If one store's production step fails, run `promote-android` (version code from the `android` job) or `submit-ios` (build number from the `ios` job) by itself.
+
+Still by hand in App Store Connect: new legal agreements, changed App Privacy
+answers, and review rejections.
+
 ---
 
 ## Part A: one-time setup
@@ -73,8 +111,8 @@ these secrets to it:
 | `JUSTUS_UPLOAD_KEY_PASSWORD`    | key password                                             |
 | `PLAY_SERVICE_ACCOUNT_JSON`     | contents of the service-account JSON key (A7)            |
 
-Also add an environment **variable** `PLAY_RELEASE_STATUS` = `draft` until the
-app has been reviewed and published once (see A7). Delete it afterwards.
+Leave the environment **variable** `PLAY_RELEASE_STATUS` unset (or `completed`).
+Production already has a release, so new releases go out as `completed`.
 
 Optionally add yourself as a required reviewer on the `play` environment, so
 every release build waits for a click.
@@ -156,10 +194,8 @@ a build. The first bundle must go through the Play Console UI.
    cd apps/android
    fastlane run validate_play_store_json_key json_key:~/justus-secrets/play-service-account.json
    ```
-4. **Draft-only until published.** Until the app's first review is through,
-   Play's API rejects anything but `draft` releases. Keep the `PLAY_RELEASE_STATUS=draft`
-   variable from A4 set until then, and roll out each draft by hand in Play
-   Console.
+4. **Status is `completed`.** Production already has a release, so leave
+   `PLAY_RELEASE_STATUS` unset or set it to `completed`.
 
 ### A8. Closed test (personal accounts only)
 
@@ -175,7 +211,8 @@ a build. The first bundle must go through the Play Console UI.
 ## Part B: every release
 
 Two rules for versions and notes. The release PR comes only from `pnpm bumpy version`;
-never hand-edit a version. A user-visible change needs a bump file for
+never hand-edit a version (the one exception: 0.6.0 was raised to 1.0.0 to catch up with
+the App Store). A user-visible change needs a bump file for
 `@justus/android` with a `[user]:` line, or it gets no release note. For a minor or
 major release, write that bump file with `minor` or `major` instead of editing
 `package.json` (see [.bumpy/README.md](../.bumpy/README.md)). The `bumpy`
@@ -202,9 +239,12 @@ from what `pnpm bumpy version` gives on the base branch.
    - does not upload the listing or screenshots; run `fastlane listing` for that.
 3. **Smoke-test** the internal build on a real arm64 phone (install from the
    Play internal-testing link).
-4. **Promote to production with a staged rollout**, from `apps/android`:
+4. **Promote to production with a staged rollout.** Normal route: Actions >
+   `promote-android` > Run workflow, with the internal version code and rollout
+   (`0.1` = 10%). Raise it later by running the workflow with action `rollout`.
+   Fallback, from `apps/android`:
    ```bash
-   fastlane promote from:internal to:production rollout:0.1   # 10%
+   fastlane promote from:internal to:production version_code:13 rollout:0.1
    fastlane rollout rollout:0.5                               # 50%
    fastlane rollout rollout:1                                 # 100%
    ```

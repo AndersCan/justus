@@ -26,6 +26,7 @@ export * from "./video/video-record";
 export * from "./video/validate-video";
 export * from "./video/check-picked";
 export * from "./video/check-remux";
+export * from "./video/is-shorter";
 export type { VideoFacts, VideoRejection } from "./video/check-format";
 export type { ReadBytes, VideoFile } from "./video/mp4/read-exactly";
 export type { Rotation } from "./video/mp4/track-headers";

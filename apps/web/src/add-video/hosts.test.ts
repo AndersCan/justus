@@ -78,6 +78,12 @@ describe("browser", () => {
     });
   });
 
+  test("a file the backend finds damaged is one that cannot be read", async () => {
+    const refusal = { ok: false, code: "justus.photos/video-damaged", error: "truncated" };
+    const host = browserHost(() => Promise.resolve(Response.json(refusal, { status: 422 })));
+    expect(await host.save(saveRequest())).toEqual({ reason: "cannotRead" });
+  });
+
   test("a refusal and a lost connection become reasons", async () => {
     const refusal = { ok: false, code: "justus.photos/video-duplicate", error: "duplicate" };
     const refused = browserHost(() => Promise.resolve(Response.json(refusal, { status: 409 })));

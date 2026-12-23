@@ -122,6 +122,7 @@ final class VideoShrinkJob {
   // MARK: - Setting up
 
   private func write(to file: URL, scratch: URL) async throws {
+    guard try !VideoStore.isCutOff(source) else { throw VideoFailure(.unreadable, "cut off") }
     let asset = AVURLAsset(
       url: source, options: [AVURLAssetPreferPreciseDurationAndTimingKey: true])
     let reader: AVAssetReader
@@ -158,6 +159,17 @@ final class VideoShrinkJob {
       writer.add(track.input)
     }
     try await copy(plan, from: reader, to: writer, seconds: duration.seconds)
+    try await Self.requireLength(
+      duration.seconds - VideoProbe.lastFrameSeconds(of: video), of: file)
+  }
+
+  /// The reader can end early without an error. The same rule as `isShorter`
+  /// in `@justus/core`: a dropped last frame is no loss.
+  private static func requireLength(_ promised: Double, of file: URL) async throws {
+    let written = try await AVURLAsset(url: file).load(.duration).seconds
+    guard promised - written <= max(0.5, promised * 0.02) else {
+      throw VideoFailure(.unreadable, "\(written) of \(promised) s")
+    }
   }
 
   /// Twice the finished file: the writer rewrites it to put the index first.

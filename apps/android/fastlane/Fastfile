@@ -77,6 +77,8 @@ platform :android do
       skip_upload_images: true,
       skip_upload_screenshots: true
     )
+    # Read by the release-android workflow as its version_code output.
+    File.open(ENV["GITHUB_OUTPUT"], "a") { |f| f.puts("version_code=#{code}") } if ENV["GITHUB_OUTPUT"]
   end
 
   desc "Upload the store listing (text, icon, screenshots) from fastlane/metadata; screenshots from store-listing/out/play (no build)"
@@ -105,12 +107,14 @@ platform :android do
     UI.important("Chromebook screenshots are not uploaded by supply: add #{CHROMEBOOK_DIR}/*.png in Play Console > Store listing > Chromebook")
   end
 
-  desc "Promote the latest build. Options: from (internal), to (production), rollout (0.1)"
+  desc "Promote a build. Options: from (internal), to (production), rollout (0.1), version_code (default: the latest release on from)"
   lane :promote do |options|
     to = options[:to] || "production"
     upload_to_play_store(
       track: options[:from] || "internal",
       track_promote_to: to,
+      # nil leaves supply's default: the release on `from` with status completed.
+      version_code: options[:version_code]&.to_i,
       rollout: to == "production" ? (options[:rollout] || "0.1").to_s : nil,
       skip_upload_aab: true,
       skip_upload_apk: true,
