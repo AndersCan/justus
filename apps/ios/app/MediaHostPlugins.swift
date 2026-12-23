@@ -28,7 +28,10 @@ enum MediaHostPlugins {
     registry.register(pluginId: "vendor.media", event: "media.capture") { args, _, respond in
       MediaHostPlugins.capture(kind: Self.kind(from: args), respond: respond)
     }
-    registry.register(pluginId: "justus.media", event: "media.pickMany") { args, _, respond in
+    registry.register(
+      pluginId: "justus.media", event: "media.pickMany",
+      timeout: HostPluginRegistry.userMediatedInvokeTimeout
+    ) { args, _, respond in
       let asked = (args?["limit"] as? Int) ?? Self.maxPick
       MediaHostPlugins.pick(
         kind: Self.kind(from: args),
@@ -37,7 +40,10 @@ enum MediaHostPlugins {
         respond: respond
       )
     }
-    registry.register(pluginId: "justus.media", event: "media.capture") { args, _, respond in
+    registry.register(
+      pluginId: "justus.media", event: "media.capture",
+      timeout: HostPluginRegistry.userMediatedInvokeTimeout
+    ) { args, _, respond in
       MediaHostPlugins.capture(kind: Self.kind(from: args), copies: true, respond: respond)
     }
   }
