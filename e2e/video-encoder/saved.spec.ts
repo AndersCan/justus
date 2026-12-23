@@ -63,7 +63,7 @@ async function playThroughJump(page: Page): Promise<void> {
     .poll(async () => (answer = await step()), { ...STARTING, intervals: [100] })
     .toMatch(/^done /);
   const seen = JSON.parse(answer.slice("done ".length));
-  expect(seen).toMatchObject({ width: 1920, height: 1080, sound: true, part: "206 1000" });
+  expect(seen).toMatchObject({ width: 1920, height: 1080, sound: "heard", part: "206 1000" });
 }
 
 /** Plays the video from the album with `play`, then reads the file it played. */

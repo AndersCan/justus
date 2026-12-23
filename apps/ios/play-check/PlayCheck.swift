@@ -28,7 +28,6 @@ private final class PlayCheck {
 
   nonisolated static func say(_ text: String) {
     let line = text.replacingOccurrences(of: "\n", with: " / ")
-    NSLog("PLAYCHECK %@", line)
     let after = String(format: "%.1f", Date().timeIntervalSince(started))
     guard let path = ProcessInfo.processInfo.environment["PLAY_CHECK_LOG"],
       let log = FileHandle(forWritingAtPath: path)
@@ -58,7 +57,8 @@ private final class PlayCheck {
     let played = try await follow(page, seconds: 90)
     Self.say("played \(played)")
     guard played.hasPrefix("done ") else { return }
-    Self.say("heard \(try await text(page, hearing))")
+    try await waitForPictures()
+    Self.say("pictures \(try await text(page, whetherPlaying))")
 
     Self.say(try await text(page, breaking))
     _ = try await openAlbum()
@@ -102,7 +102,7 @@ private final class PlayCheck {
     while Date() < end {
       let answer: String
       do {
-        answer = try await text(page, "return videoCheck.step()")
+        answer = try await text(page, "return videoCheck.step({ listenMs: 20000 })")
       } catch {
         answer = "\(error)"
       }
@@ -110,10 +110,18 @@ private final class PlayCheck {
       last = answer
       if answer.hasPrefix("done ") { break }
       if answer.hasPrefix("press ") { try await press(answer, on: page) }
-      if answer == "jumped" { Self.say("fetched up to \(try await text(page, fetched)) s") }
       try await Task.sleep(nanoseconds: 250_000_000)
     }
     return last
+  }
+
+  /// The video plays on while the script takes pictures of the screen; it makes this file after them.
+  private func waitForPictures() async throws {
+    let taken = ProcessInfo.processInfo.environment["PLAY_CHECK_PICTURES_TAKEN"] ?? ""
+    let end = Date().addingTimeInterval(60)
+    while !FileManager.default.fileExists(atPath: taken), Date() < end {
+      try await Task.sleep(nanoseconds: 250_000_000)
+    }
   }
 
   /// WebKit counts a click from here as the person's own, so sound may start. A finger would also
@@ -160,27 +168,10 @@ private final class PlayCheck {
   }
 }
 
-private let fetched = """
-  const { buffered } = document.querySelector('video');
-  return [...Array(buffered.length).keys()].map((at) => Math.round(buffered.end(at))).join(' ');
-  """
-
-/// The loudest pitch that the decoder gives, so a track that is there but silent does not count.
-private let hearing = """
+private let whetherPlaying = """
   const video = document.querySelector('video');
-  const context = new AudioContext();
-  void context.resume();
-  const meter = new AnalyserNode(context, { fftSize: 8192 });
-  context.createMediaElementSource(video).connect(meter).connect(context.destination);
-  const levels = new Uint8Array(meter.frequencyBinCount);
-  const from = video.currentTime;
-  for (let turn = 0; turn < 40; turn += 1) {
-    await new Promise((next) => setTimeout(next, 250));
-    meter.getByteFrequencyData(levels);
-    const top = levels.indexOf(Math.max(...levels));
-    if (levels[top] > 100) return `${Math.round((top * context.sampleRate) / meter.fftSize)} Hz`;
-  }
-  return `nothing, ${context.state}, from ${from} to ${video.currentTime}`;
+  const isPlaying = video && !video.paused && !video.ended;
+  return `${isPlaying ? 'while playing' : 'too late'}, at ${video?.currentTime}`;
   """
 
 /// Closes the video and gives every later one an address that the backend does not know.

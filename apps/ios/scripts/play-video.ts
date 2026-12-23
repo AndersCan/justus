@@ -3,11 +3,9 @@
  * Plays a video in the built app on a simulator (`play-check/PlayCheck.swift` does it from inside
  * the app), without XCTest, which costs a small Mac minutes. `apps/ios/build/play-video` holds what
  * it saw so far. Usage: node apps/ios/scripts/play-video.ts <simulator id> <Justus.app>
- * In parts: `--library` only builds what goes into the app, and `--launched <simulator id>` waits
- * for an app that somebody else launched with it, then judges.
  */
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 
@@ -15,13 +13,17 @@ const iosDir = path.resolve(import.meta.dirname, "..");
 const out = path.join(iosDir, "build/play-video");
 const log = path.join(out, "page.txt");
 const library = path.join(out, "PlayCheck.dylib");
+/** Tells the app that the pictures of the playing video are taken. */
+const picturesTaken = path.join(out, "pictures-taken");
 const minute = 60_000;
+
+/** Two pictures of the screen, some seconds apart, for a person to see that the video moves. */
+const playing = ["playing-1", "playing-2"];
 
 /** What the app must have said, by the first words of the line, and what is wrong without it. */
 const wanted: [name: string, isGood: (said: string) => boolean][] = [
   ["played", isPlayed],
-  // The clip's own tone, to the nearest step of the meter.
-  ["heard", (said) => /^4[34]\d Hz$/.test(said)],
+  ["pictures", (said) => said.startsWith("while playing") && playing.every(isTaken)],
   ["broken", (said) => /^[1-9]\d* loads, first 404; (?!done )/.test(said)],
 ];
 
@@ -29,7 +31,7 @@ function isPlayed(said: string): boolean {
   if (!said.startsWith("done ")) return false;
   const facts = JSON.parse(said.slice("done ".length));
   const isWhole = facts.width === 640 && facts.height === 360 && Math.abs(facts.duration - 180) < 1;
-  return isWhole && facts.sound && facts.part === "206 1000" && !facts.wasBuffered;
+  return isWhole && facts.sound === "heard" && facts.part === "206 1000" && !facts.wasBuffered;
 }
 
 interface RunOptions {
@@ -110,14 +112,17 @@ async function waitFor(name: string, options: WaitOptions): Promise<void> {
   }
 }
 
+const pictureFile = (name: string) => path.join(out, `${name}.png`);
+const isTaken = (name: string) => existsSync(pictureFile(name));
+
 interface Screenshot {
   udid: string;
   name: string;
 }
 
 function takeScreenshot(shot: Screenshot): void {
-  const file = path.join(out, `${shot.name}.png`);
-  tryRun(["xcrun", "simctl", "io", shot.udid, "screenshot", file], { limit: minute });
+  const command = ["xcrun", "simctl", "io", shot.udid, "screenshot", pictureFile(shot.name)];
+  tryRun(command, { limit: minute / 3 });
 }
 
 interface PlayOptions {
@@ -128,7 +133,7 @@ interface PlayOptions {
 async function play(options: PlayOptions): Promise<void> {
   const { udid, app } = options;
   tryRun(["xcrun", "simctl", "boot", udid], { limit: 3 * minute });
-  run(["xcrun", "simctl", "bootstatus", udid], { limit: 5 * minute });
+  run(["xcrun", "simctl", "bootstatus", udid], { limit: 8 * minute });
   run(["xcrun", "simctl", "install", udid, app], { limit: 3 * minute });
   const plist = path.join(app, "Info.plist");
   const id = run(["plutil", "-extract", "CFBundleIdentifier", "raw", plist], {
@@ -139,6 +144,7 @@ async function play(options: PlayOptions): Promise<void> {
     env: {
       SIMCTL_CHILD_DYLD_INSERT_LIBRARIES: library,
       SIMCTL_CHILD_PLAY_CHECK_LOG: log,
+      SIMCTL_CHILD_PLAY_CHECK_PICTURES_TAKEN: picturesTaken,
       SIMCTL_CHILD_PLAY_CHECK_SCRIPT: path.join(iosDir, "../../e2e/video-in-app/play-video.js"),
     },
   });
@@ -148,35 +154,32 @@ async function play(options: PlayOptions): Promise<void> {
 async function watch(udid: string): Promise<void> {
   const end = Date.now() + 6 * minute;
   await waitFor("played", { end });
-  takeScreenshot({ udid, name: "played" });
+  for (const name of playing) {
+    takeScreenshot({ udid, name });
+    await sleep(2000);
+  }
+  writeFileSync(picturesTaken, "");
+  if (!isPlayed(saidOf("played") ?? "")) return;
   await waitFor("broken", { end });
   takeScreenshot({ udid, name: "broken" });
 }
 
 async function main(): Promise<void> {
-  const [first, second] = process.argv.slice(2);
-  mkdirSync(out, { recursive: true });
-  if (first === "--library") return buildLibrary();
-  if (!first || !second) {
+  const [udid, app] = process.argv.slice(2);
+  if (!udid || !app) {
     console.error("Usage: node apps/ios/scripts/play-video.ts <simulator id> <Justus.app>");
     process.exit(2);
   }
-  if (first === "--launched") await watch(second);
-  else await launchAndWatch({ udid: first, app: second });
-  judge();
-}
-
-async function launchAndWatch(options: PlayOptions): Promise<void> {
+  rmSync(out, { recursive: true, force: true });
+  mkdirSync(out, { recursive: true });
   writeFileSync(log, "");
   try {
-    if (!existsSync(library)) buildLibrary();
-    await play(options);
+    buildLibrary();
+    await play({ udid, app });
   } catch (error: unknown) {
     console.error(String(error));
   }
-}
-
-function judge(): void {
+  tryRun(["xcrun", "simctl", "shutdown", udid], { limit: minute });
   console.log(readFileSync(log, "utf8"));
   const wrong = wanted.filter(([name, isGood]) => !isGood(saidOf(name) ?? ""));
   for (const [name] of wrong) {
