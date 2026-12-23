@@ -148,7 +148,6 @@ describe("renderJoinSheet", () => {
     expect(buttons[0]?.hasAttribute("data-dismiss")).toBe(true);
     expect(buttons[0]?.hasAttribute("autofocus")).toBe(true);
     expect(buttons[0]?.classList.contains("ui-btn-primary")).toBe(true);
-    expect(div.textContent).not.toContain(copy("invite.you_can_ask_again", { owner }));
     buttons[0]?.click();
     expect(dismissDecline).toHaveBeenCalledTimes(1);
     expect(askAgain).not.toHaveBeenCalled();
@@ -331,12 +330,12 @@ describe("renderJoinSheet picks the start or mid form for every owner line", () 
 
   test.each([
     ["linkTurnedOffByAdmin", `${C} turned off this link.`, `Ask ${P} for a new link`],
-    ["linkEndedByAdmin", `${C} ended this link.`, `Ask ${P} for a new link`],
-    ["linkReplacedByAdmin", `${C} replaced this link`, `Ask ${P} for the new link.`],
+    ["linkEndedByAdmin", `${C} turned off this link.`, `Ask ${P} for a new link`],
+    ["linkReplacedByAdmin", `${C} turned off this link.`, `Ask ${P} for the new link.`],
     ["albumDeletedByAdmin", `${C} deleted this album`, ""],
-    ["declinedByAdmin", `${C} didn't accept your request.`, `You can ask ${P} again.`],
-    ["sendingRequestAgain", `${C} didn't accept your request.`, `You can ask ${P} again.`],
-    ["waitingForAdminToAccept", `Keep Justus open until ${P} lets you in.`, ""],
+    ["declinedByAdmin", `${C} didn't accept.`, ""],
+    ["sendingRequestAgain", `${C} didn't accept.`, ""],
+    ["waitingForAdminToAccept", `Keep Justus open until ${P} answers.`, ""],
     ["waitingForYouToUpdate", `goes to ${P} after you update Justus`, ""],
     ["linkExpired", `Ask ${P} for a new one.`, ""],
   ] as const)("%s reads %j and %j", (state, first, second) => {

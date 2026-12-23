@@ -240,7 +240,6 @@ function logsBody(ctx: {
           }
         </div>
       </div>
-      <p class="mb-3 text-sm text-fg">${t("logs.backend_and_web_diagnostics_streamed")}</p>
 
       <div class="mb-3 flex flex-wrap items-center gap-2">
         <label class="text-xs text-muted" for="log-level">${t("logs.severity")}</label>

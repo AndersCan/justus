@@ -3,5 +3,5 @@ import { announce } from "./announce";
 
 it("announce does nothing where there is no document", () => {
   expect(typeof document).toBe("undefined");
-  expect(() => announce("Ben, Phone off")).not.toThrow();
+  expect(() => announce("Ben, offline")).not.toThrow();
 });

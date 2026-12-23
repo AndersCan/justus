@@ -54,7 +54,6 @@ test("B reads Ada's name while waiting, and Ada reads how to check B's three wor
   // 60 s: the join request travels over the hub to Ada's phone.
   await expect(card.getByText(words("album.check_code"))).toBeVisible({ timeout: 60_000 });
   await expect(card).toContainText(code);
-  await expect(card.getByText(words("album.same_words_on_phone", { name: "Ben" }))).toBeVisible();
 
   await row.click();
   await b

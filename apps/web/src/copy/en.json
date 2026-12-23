@@ -77,14 +77,14 @@
     "screen": ""
   },
   "invite_link.link_ended": {
-    "text": "Link ended",
+    "text": "Link turned off",
     "status": "draft",
     "where": "Invite & join › toast",
     "who": "Admins sending invites",
     "screen": ""
   },
   "invite_link.couldn_t_end_the_link": {
-    "text": "Couldn't end the link. Try again.",
+    "text": "Couldn't turn off the link. Try again.",
     "status": "draft",
     "where": "Invite & join › toast",
     "who": "Admins sending invites",
@@ -98,7 +98,7 @@
     "screen": ""
   },
   "join_request.that_invite_doesn_t_look": {
-    "text": "That doesn't look like a Justus invite link. Copy the whole message from your chat, then tap Paste.",
+    "text": "That isn't a Justus invite link. Copy it again, then tap Paste.",
     "status": "draft",
     "where": "Invite & join › text",
     "who": "People joining by a link",
@@ -147,14 +147,14 @@
     "screen": ""
   },
   "join_request.owner_ended_this_link": {
-    "text": "{owner} ended this link.",
+    "text": "{owner} turned off this link.",
     "status": "draft",
     "where": "Invite & join › text",
     "who": "People joining by a link",
     "screen": ""
   },
   "join_request.owner_replaced_this_link": {
-    "text": "{owner} replaced this link.",
+    "text": "{owner} turned off this link.",
     "status": "draft",
     "where": "Invite & join › text",
     "who": "People joining by a link",
@@ -329,21 +329,21 @@
     "screen": ""
   },
   "encode_photo.this_photo_s_format_can": {
-    "text": "This photo's format can't be opened on this device",
+    "text": "This phone can't open this photo's format.",
     "status": "draft",
     "where": "Toasts › Adding photos › text",
     "who": "People adding photos the phone cannot read",
     "screen": ""
   },
   "encode_photo.this_device_can_t_resize": {
-    "text": "This device can't resize photos",
+    "text": "This phone can't resize photos.",
     "status": "draft",
     "where": "Toasts › Adding photos › text",
     "who": "People adding photos the phone cannot read",
     "screen": ""
   },
   "encode_photo.this_device_can_t_save": {
-    "text": "This device can't save photos as JPEG",
+    "text": "This phone can't save photos as JPEG.",
     "status": "draft",
     "where": "Toasts › Adding photos › text",
     "who": "People adding photos the phone cannot read",
@@ -357,14 +357,14 @@
     "screen": ""
   },
   "error.that_drive_key_doesn_t": {
-    "text": "That drive key doesn't look right. Check you copied all of it.",
+    "text": "That phone code doesn't look right. Check you copied all of it.",
     "status": "draft",
     "where": "Error messages › text",
     "who": "Anyone when an action fails",
     "screen": ""
   },
   "error.you_started_this_album_so": {
-    "text": "You started this album, so it's already here.",
+    "text": "This is your album, so it's already here.",
     "status": "draft",
     "where": "Error messages › text",
     "who": "Anyone when an action fails",
@@ -378,7 +378,7 @@
     "screen": ""
   },
   "error.only_the_admin_who_started": {
-    "text": "Only the Admin, who started this album, can do that.",
+    "text": "Only the Admin can do that.",
     "status": "draft",
     "where": "Error messages › text",
     "who": "Anyone when an action fails",
@@ -392,7 +392,7 @@
     "screen": ""
   },
   "error.that_is_this_phone_s": {
-    "text": "That is this phone's own drive key.",
+    "text": "That is this phone's own code.",
     "status": "draft",
     "where": "Error messages › text",
     "who": "Anyone when an action fails",
@@ -462,21 +462,21 @@
     "screen": ""
   },
   "error.something_went_wrong_inside_justus": {
-    "text": "Something went wrong inside Justus.",
+    "text": "Something went wrong. Try again.",
     "status": "draft",
     "where": "Error messages › text",
     "who": "Anyone when an action fails",
     "screen": ""
   },
   "error.enter_a_name_to_continue_2": {
-    "text": "Enter a name to continue",
+    "text": "Enter a name to continue.",
     "status": "draft",
     "where": "Error messages › text",
     "who": "Anyone when an action fails",
     "screen": ""
   },
   "error.that_invite_doesn_t_look": {
-    "text": "That invite doesn't look right. Check you copied all of it.",
+    "text": "That invite link doesn't look right. Check you copied all of it.",
     "status": "draft",
     "where": "Error messages › text",
     "who": "Anyone when an action fails",
@@ -580,20 +580,6 @@
     "who": "People who tap the photo's holders",
     "screen": ""
   },
-  "holders.line_and_preview": {
-    "text": "{line}. {preview}",
-    "status": "draft",
-    "where": "Photo viewer › Who has this photo › text",
-    "who": "People who tap the photo's holders",
-    "screen": ""
-  },
-  "holders.preview_on_names": {
-    "text": "Preview on {names} {n?phone:phones}",
-    "status": "draft",
-    "where": "Photo viewer › Who has this photo › text",
-    "who": "People who tap the photo's holders",
-    "screen": ""
-  },
   "holders.on_your_phone_name_removed": {
     "text": "On your phone. {name} was removed and keeps a copy",
     "status": "draft",
@@ -678,13 +664,6 @@
     "who": "Album members",
     "screen": ""
   },
-  "people.phone_off_last_seen": {
-    "text": "Phone off, {when}",
-    "status": "draft",
-    "where": "Album › Invite & members › member row",
-    "who": "Album members",
-    "screen": ""
-  },
   "people.presence_changed": {
     "text": "{name}, {presence}",
     "status": "draft",
@@ -693,7 +672,7 @@
     "screen": ""
   },
   "people.not_connected_yet": {
-    "text": "hasn't connected yet",
+    "text": "not connected yet",
     "status": "draft",
     "where": "Album › Members › text",
     "who": "Album members",
@@ -756,156 +735,142 @@
     "screen": ""
   },
   "link_kind.10_minute": {
-    "text": "10\u2011minute",
+    "text": "10‑minute",
     "status": "draft",
-    "where": "Album › Invite & members › request card, the kind of link",
+    "where": "Album › People › request card, the kind of link",
     "who": "The Admin, on a request that came through one of the album's links",
     "screen": ""
   },
   "link_kind.1_hour": {
-    "text": "1\u2011hour",
+    "text": "1‑hour",
     "status": "draft",
-    "where": "Album › Invite & members › request card, the kind of link",
+    "where": "Album › People › request card, the kind of link",
     "who": "The Admin, on a request that came through one of the album's links",
     "screen": ""
   },
   "link_kind.1_day": {
-    "text": "1\u2011day",
+    "text": "1‑day",
     "status": "draft",
-    "where": "Album › Invite & members › request card, the kind of link",
+    "where": "Album › People › request card, the kind of link",
     "who": "The Admin, on a request that came through one of the album's links",
     "screen": ""
   },
   "link_kind.7_day": {
-    "text": "7\u2011day",
+    "text": "7‑day",
     "status": "draft",
-    "where": "Album › Invite & members › request card, the kind of link",
+    "where": "Album › People › request card, the kind of link",
     "who": "The Admin, on a request that came through one of the album's links",
     "screen": ""
   },
   "time.this_morning": {
     "text": "this morning",
     "status": "draft",
-    "where": "Album › Invite & members › request card, when the link was made",
+    "where": "Album › People › request card, when the link was made",
     "who": "The Admin, on a request that came through one of the album's links",
     "screen": ""
   },
   "time.this_afternoon": {
     "text": "this afternoon",
     "status": "draft",
-    "where": "Album › Invite & members › request card, when the link was made",
+    "where": "Album › People › request card, when the link was made",
     "who": "The Admin, on a request that came through one of the album's links",
     "screen": ""
   },
   "time.this_evening": {
     "text": "this evening",
     "status": "draft",
-    "where": "Album › Invite & members › request card, when the link was made",
+    "where": "Album › People › request card, when the link was made",
     "who": "The Admin, on a request that came through one of the album's links",
     "screen": ""
   },
   "time.yesterday_morning": {
     "text": "yesterday morning",
     "status": "draft",
-    "where": "Album › Invite & members › request card, when the link was made",
+    "where": "Album › People › request card, when the link was made",
     "who": "The Admin, on a request that came through one of the album's links",
     "screen": ""
   },
   "time.yesterday_afternoon": {
     "text": "yesterday afternoon",
     "status": "draft",
-    "where": "Album › Invite & members › request card, when the link was made",
+    "where": "Album › People › request card, when the link was made",
     "who": "The Admin, on a request that came through one of the album's links",
     "screen": ""
   },
   "time.yesterday_evening": {
     "text": "yesterday evening",
     "status": "draft",
-    "where": "Album › Invite & members › request card, when the link was made",
+    "where": "Album › People › request card, when the link was made",
     "who": "The Admin, on a request that came through one of the album's links",
     "screen": ""
   },
   "time.on_day": {
     "text": "on {day}",
     "status": "draft",
-    "where": "Album › Invite & members › request card, when the link was made",
+    "where": "Album › People › request card, when the link was made",
     "who": "The Admin, on a request that came through one of the album's links",
     "screen": ""
   },
   "time.made_at": {
     "text": "at {time}",
     "status": "draft",
-    "where": "Invite & join › link rows; Album › Invite & members › request card, when the link was made",
+    "where": "Invite & join › link rows; Album › People › request card, when the link was made",
     "who": "The Admin, on the album's live links and the requests that came through them",
     "screen": ""
   },
   "time.made_yesterday_at": {
     "text": "yesterday at {time}",
     "status": "draft",
-    "where": "Invite & join › link rows; Album › Invite & members › request card, when the link was made",
+    "where": "Invite & join › link rows; Album › People › request card, when the link was made",
     "who": "The Admin, on the album's live links and the requests that came through them",
     "screen": ""
   },
   "time.made_on_day_at": {
     "text": "on {day} at {time}",
     "status": "draft",
-    "where": "Invite & join › link rows; Album › Invite & members › request card, when the link was made",
+    "where": "Invite & join › link rows; Album › People › request card, when the link was made",
     "who": "The Admin, on the album's live links and the requests that came through them",
     "screen": ""
   },
   "add_friend_sheet.add_as_viewers": {
     "text": "Add {names}, can only look",
     "status": "draft",
-    "where": "Album › Invite & members › Add a friend",
+    "where": "Album › People › Add a friend",
     "who": "The album's Admin",
     "screen": ""
   },
   "add_friend_sheet.add_as_collaborators": {
     "text": "Add {names}, can add photos and videos",
     "status": "draft",
-    "where": "Album › Invite & members › Add a friend",
+    "where": "Album › People › Add a friend",
     "who": "The album's Admin",
     "screen": ""
   },
   "add_friend_sheet.asked_to_join_as_viewers": {
     "text": "Asked {names} to join. They can only look.",
     "status": "draft",
-    "where": "Album › Invite & members › Add a friend",
+    "where": "Album › People › Add a friend",
     "who": "The album's Admin",
     "screen": ""
   },
   "add_friend_sheet.asked_to_join_as_collaborators": {
     "text": "Asked {names} to join. They can add photos and videos.",
     "status": "draft",
-    "where": "Album › Invite & members › Add a friend",
+    "where": "Album › People › Add a friend",
     "who": "The album's Admin",
     "screen": ""
   },
   "add_friend_sheet.asked": {
     "text": "Asked {name}.",
     "status": "draft",
-    "where": "Album › Invite & members › Add a friend",
+    "where": "Album › People › Add a friend",
     "who": "The album's Admin",
     "screen": ""
   },
   "add_friend_sheet.they_see_who_is_in": {
     "text": "Before they join, they see the names of the people in “{albumName}”.",
     "status": "draft",
-    "where": "Album › Invite & members › Add a friend",
-    "who": "The album's Admin",
-    "screen": ""
-  },
-  "add_friend_sheet.viewer_meaning": {
-    "text": "Looks only. Can't add photos or videos.",
-    "status": "draft",
-    "where": "Album › Invite & members › Add a friend",
-    "who": "The album's Admin",
-    "screen": ""
-  },
-  "add_friend_sheet.collaborator_meaning": {
-    "text": "Can add and remove their own photos and videos.",
-    "status": "draft",
-    "where": "Album › Invite & members › Add a friend",
+    "where": "Album › People › Add a friend",
     "who": "The album's Admin",
     "screen": ""
   },
@@ -945,21 +910,21 @@
     "screen": ""
   },
   "album.leave_takes_your_photos": {
-    "text": "It disappears from this phone, along with the {count} you added to it, and you drop off the people list.",
+    "text": "It disappears from this phone, along with the {count} you added.",
     "status": "draft",
     "where": "Album › Leave dialog",
     "who": "Collaborators leaving an album",
     "screen": ""
   },
   "album.leave_no_photos_added": {
-    "text": "It disappears from this phone, and you drop off the people list.",
+    "text": "It disappears from this phone.",
     "status": "draft",
     "where": "Album › Leave dialog",
     "who": "Collaborators leaving an album",
     "screen": ""
   },
   "album.leave_photos_removed_everywhere": {
-    "text": " Your {count} will be removed from the album on every member's phone.",
+    "text": " Your {count} will be deleted for everyone.",
     "status": "draft",
     "where": "Album › Leave dialog",
     "who": "Collaborators leaving an album",
@@ -987,56 +952,56 @@
     "screen": ""
   },
   "album.leave_come_back": {
-    "text": " To come back you need a new invite from {adminName}.",
+    "text": " To come back you need a new invite link from {adminName}.",
     "status": "draft",
     "where": "Album › Leave dialog",
     "who": "Collaborators leaving an album",
     "screen": ""
   },
   "album.it_disappears_from_this_phone": {
-    "text": "It disappears from this phone, along with the photos and videos you added to it, and you drop off the people list. To come back you need a new invite from {adminName}.",
+    "text": "It disappears from this phone, along with the photos and videos you added. To come back you need a new invite link from {adminName}.",
     "status": "draft",
-    "where": "Album › Invite & members › text",
+    "where": "Album › People › text",
     "who": "Album members, whenever they open an album's people",
     "screen": ""
   },
   "album.it_disappears_from_this_phone_2": {
-    "text": "It disappears from this phone. To come back you need a new invite from {adminName}.",
+    "text": "It disappears from this phone. To come back you need a new invite link from {adminName}.",
     "status": "draft",
-    "where": "Album › Invite & members › text",
+    "where": "Album › People › text",
     "who": "Album members, whenever they open an album's people",
     "screen": ""
   },
   "album.and": {
     "text": "{others} and {last}",
     "status": "draft",
-    "where": "Album › Invite & members › text",
+    "where": "Album › People › text",
     "who": "Album members, whenever they open an album's people",
     "screen": ""
   },
   "album.delete": {
     "text": "Delete “{name}”?",
     "status": "draft",
-    "where": "Album › Invite & members › text",
+    "where": "Album › People › text",
     "who": "Album members, whenever they open an album's people",
     "screen": ""
   },
   "album.the_album_and_its_are": {
-    "text": "The album and its {count} are removed from this phone. This can't be undone.",
+    "text": "The album and its {count} are deleted from this phone. This can't be undone.",
     "status": "draft",
-    "where": "Album › Invite & members › text",
+    "where": "Album › People › text",
     "who": "Album members, whenever they open an album's people",
     "screen": ""
   },
   "album.delete_for_everyone": {
     "text": "Delete “{name}” for everyone?",
     "status": "draft",
-    "where": "Album › Invite & members › text",
+    "where": "Album › People › text",
     "who": "Album members, whenever they open an album's people",
     "screen": ""
   },
   "album.the_album_and_its_including": {
-    "text": "The album and its {count}, including the ones other people added, will be removed from every member's phone.{now}{later} This can't be undone. Copies saved outside Justus are not touched.",
+    "text": "The album and its {count}, including the ones other people added, will be deleted for everyone.{now}{later} This can't be undone. Copies saved outside Justus stay.",
     "status": "draft",
     "where": "Album › Delete dialog",
     "who": "Admins deleting an album for everyone",
@@ -1059,42 +1024,42 @@
   "album.archive": {
     "text": "Archive",
     "status": "draft",
-    "where": "Album › Invite & members › text",
+    "where": "Album › People › text",
     "who": "Album members, whenever they open an album's people",
     "screen": ""
   },
   "album.archive_hint": {
     "text": "Hides “{name}” on this phone only.",
     "status": "draft",
-    "where": "Album › Invite & members › More options",
+    "where": "Album › People › More options",
     "who": "Album members, when they open an album's More options",
     "screen": ""
   },
   "album.delete_album": {
     "text": "Delete album",
     "status": "draft",
-    "where": "Album › Invite & members › text",
+    "where": "Album › People › text",
     "who": "Album members, whenever they open an album's people",
     "screen": ""
   },
   "album.leave_album": {
     "text": "Leave album",
     "status": "draft",
-    "where": "Album › Invite & members › text",
+    "where": "Album › People › text",
     "who": "Album members, whenever they open an album's people",
     "screen": ""
   },
   "album.leave": {
     "text": "Leave “{name}”?",
     "status": "draft",
-    "where": "Album › Invite & members › text",
+    "where": "Album › People › text",
     "who": "Album members, whenever they open an album's people",
     "screen": ""
   },
   "album.leave_2": {
     "text": "Leave",
     "status": "draft",
-    "where": "Album › Invite & members › text",
+    "where": "Album › People › text",
     "who": "Album members, whenever they open an album's people",
     "screen": ""
   },
@@ -1113,7 +1078,7 @@
     "screen": ""
   },
   "album.you_re_no_longer_in_this": {
-    "text": "You're no longer in this album. Its photos and videos are deleted from this phone, and {adminName} sees that it no longer has them. To come back you need a new invite from {adminName}.",
+    "text": "You're no longer in this album. Its photos and videos are deleted from this phone. To come back you need a new invite link from {adminName}.",
     "status": "draft",
     "where": "Album › dialog",
     "who": "People removed from an album",
@@ -1136,33 +1101,33 @@
   "album.more_options": {
     "text": "More options",
     "status": "draft",
-    "where": "Album › Invite & members › screen reader label",
+    "where": "Album › People › screen reader label",
     "who": "Album members, whenever they open an album's people",
     "screen": ""
   },
   "album.they": {
     "text": "They",
     "status": "draft",
-    "where": "Album › Invite & members › text",
+    "where": "Album › People › text",
     "who": "Album members, whenever they open an album's people",
     "screen": ""
   },
   "album.is_a_viewer_now": {
     "text": "{name} can only look now",
     "status": "draft",
-    "where": "Album › Invite & members › text",
+    "where": "Album › People › text",
     "who": "Album members, whenever they open an album's people",
     "screen": ""
   },
   "album.they_re_a_viewer_now": {
     "text": "They can only look now",
     "status": "draft",
-    "where": "Album › Invite & members › text",
+    "where": "Album › People › text",
     "who": "Album members, whenever they open an album's people",
     "screen": ""
   },
   "album.couldn_t_send_your_no": {
-    "text": "Couldn't send your No to {requesterName}. The request is back.",
+    "text": "Couldn't decline {requesterName}. The request is back.",
     "status": "draft",
     "where": "Album › Join requests › toast",
     "who": "Admins answering requests",
@@ -1185,12 +1150,12 @@
   "album.declined_at": {
     "text": "Declined {requesterName} {when}",
     "status": "draft",
-    "where": "Album › Invite & members › declined line, once the No is sent and after a reload",
+    "where": "Album › People › declined line, once the No is sent and after a reload",
     "who": "Admins who declined someone in the last 7 days",
     "screen": ""
   },
   "album.declined_can_ask_again": {
-    "text": "They can ask again with the link that works until {end}. End the link to stop that.",
+    "text": "They can ask again with the link that works until {end}. Turn off the link to stop that.",
     "status": "draft",
     "where": "Album › Join requests › text",
     "who": "Admins answering requests",
@@ -1227,119 +1192,98 @@
   "album.1_person_is_in_as": {
     "text": "1 person is in and can only look",
     "status": "draft",
-    "where": "Album › Invite & members › text",
+    "where": "Album › People › text",
     "who": "Album members, whenever they open an album's people",
     "screen": ""
   },
   "album.people_are_in_as_viewers": {
     "text": "{count} people are in and can only look",
     "status": "draft",
-    "where": "Album › Invite & members › text",
+    "where": "Album › People › text",
     "who": "Album members, whenever they open an album's people",
     "screen": ""
   },
   "album.1_person_is_in_and_can_add_photos": {
     "text": "1 person is in and can add photos and videos",
     "status": "draft",
-    "where": "Album › Invite & members › text",
+    "where": "Album › People › text",
     "who": "Album members, whenever they open an album's people",
     "screen": ""
   },
   "album.people_are_in_and_can_add_photos": {
     "text": "{count} people are in and can add photos and videos",
     "status": "draft",
-    "where": "Album › Invite & members › text",
+    "where": "Album › People › text",
     "who": "Album members, whenever they open an album's people",
     "screen": ""
   },
   "album.you": {
     "text": " (you)",
     "status": "draft",
-    "where": "Album › Invite & members › text",
-    "who": "Album members, whenever they open an album's people",
-    "screen": ""
-  },
-  "album.you_re_the_admin_you_add": {
-    "text": "You made this album. You decide who joins.",
-    "status": "draft",
-    "where": "Album › Invite & members › text",
-    "who": "Album members, whenever they open an album's people",
-    "screen": "album"
-  },
-  "album.you_can_add_photos": {
-    "text": "You can add photos and videos.",
-    "status": "draft",
-    "where": "Album › Invite & members › text",
-    "who": "Album members, whenever they open an album's people",
-    "screen": ""
-  },
-  "album.you_can_see_every_photo": {
-    "text": "You can see everything but not add to it.",
-    "status": "draft",
-    "where": "Album › Invite & members › text",
+    "where": "Album › People › text",
     "who": "Album members, whenever they open an album's people",
     "screen": ""
   },
   "album.friend": {
     "text": "· Friend",
     "status": "draft",
-    "where": "Album › Invite & members › text",
+    "where": "Album › People › text",
     "who": "Album members, whenever they open an album's people",
     "screen": ""
   },
   "album.same_name_in": {
     "text": "Someone named {name} is already in “{folderName}” ({presence}). This request is from another phone.",
     "status": "draft",
-    "where": "Album › Invite & members › request card and Accept all sheet",
+    "where": "Album › People › request card and Accept all sheet",
     "who": "The Admin, when someone asks with a name already in the album",
     "screen": ""
   },
   "album.not_your_friend": {
     "text": "Not your friend {clash}",
     "status": "draft",
-    "where": "Album › Invite & members › text",
+    "where": "Album › People › text",
     "who": "Album members, whenever they open an album's people",
     "screen": ""
   },
   "album.let_add_photos": {
     "text": "Let {name} add photos and videos",
     "status": "draft",
-    "where": "Album › Invite & members and Photos › album › top › button",
+    "where": "Album › People and Photos › album › top › button",
     "who": "The album's Admin, on a Viewer's row or ask card",
     "screen": ""
   },
   "album.row_asked_to_add": {
     "text": "{name} asked to add photos and videos",
     "status": "draft",
-    "where": "Album › Invite & members › Viewer row, under the role line",
+    "where": "Album › People › Viewer row, under the role line",
     "who": "The album's Admin, on a Viewer's row with a waiting ask",
     "screen": ""
   },
   "album.row_ask_put_away": {
-    "text": "You put away {name}'s ask",
+    "text": "{name} asked to add photos. You said not now.",
     "status": "draft",
-    "where": "Album › Invite & members › Viewer row, under the role line",
+    "where": "Album › People › Viewer row, under the role line",
     "who": "The album's Admin, on a Viewer's row after Not now",
     "screen": ""
   },
   "album.make_a_viewer": {
     "text": "Stop {name} adding photos and videos",
     "status": "draft",
-    "where": "Album › Invite & members › button",
+    "where": "Album › People › button",
     "who": "Album members, whenever they open an album's people",
     "screen": ""
   },
   "album.make_a_viewer_2": {
     "text": "Stop {name} adding photos and videos?",
     "status": "draft",
-    "where": "Album › Invite & members › text",
+    "where": "Album › People › text",
     "who": "Album members, whenever they open an album's people",
     "screen": ""
   },
   "album.keeps_seeing_every_photo_but": {
     "text": "{name} keeps seeing everything in the album but can't add more. What {name} already added stays in the album.",
     "status": "draft",
-    "where": "Album › Invite & members › text",
+    "where": "Album › People › text",
     "who": "Album members, whenever they open an album's people",
     "screen": ""
   },
@@ -1353,99 +1297,92 @@
   "album.make_viewer": {
     "text": "Stop adding photos and videos",
     "status": "draft",
-    "where": "Album › Invite & members › text",
+    "where": "Album › People › text",
     "who": "Album members, whenever they open an album's people",
     "screen": ""
   },
   "album.remove_phone_keeps": {
     "text": "{name}'s phone keeps the {count} it already has.",
     "status": "draft",
-    "where": "Album › Invite & members › Remove dialog",
+    "where": "Album › People › Remove dialog",
     "who": "The Admin removing someone from an album",
     "screen": ""
   },
   "album.remove_phone_keeps_none": {
     "text": "{name}'s phone keeps nothing from this album.",
     "status": "draft",
-    "where": "Album › Invite & members › Remove dialog",
+    "where": "Album › People › Remove dialog",
     "who": "The Admin removing someone from an album",
     "screen": ""
   },
   "album.remove_phone_keeps_unknown": {
     "text": "{name}'s phone keeps the photos and videos it already has.",
     "status": "draft",
-    "where": "Album › Invite & members › Remove dialog",
+    "where": "Album › People › Remove dialog",
     "who": "The Admin removing someone from an album",
     "screen": ""
   },
   "album.remove_added_leave_now": {
     "text": "The {count} {name} added {a?leaves:leave} this album on your phone now.",
     "status": "draft",
-    "where": "Album › Invite & members › Remove dialog",
+    "where": "Album › People › Remove dialog",
     "who": "The Admin removing someone from an album",
     "screen": ""
   },
   "album.remove_added_leave_now_unknown": {
     "text": "The photos and videos {name} added leave this album on your phone now.",
     "status": "draft",
-    "where": "Album › Invite & members › Remove dialog",
+    "where": "Album › People › Remove dialog",
     "who": "The Admin removing someone from an album",
     "screen": ""
   },
   "album.remove_others_drop_now": {
-    "text": "{list} {n?phone drops:phones drop} {k?it:them} now.",
+    "text": "{list} {n?phone deletes:phones delete} {k?it:them} now.",
     "status": "draft",
-    "where": "Album › Invite & members › Remove dialog",
+    "where": "Album › People › Remove dialog",
     "who": "The Admin removing someone from an album",
     "screen": ""
   },
   "album.remove_others_drop_later": {
-    "text": "{list} {n?phone drops:phones drop} {k?it:them} the next time {n?it connects:they connect}.",
+    "text": "{list} {n?phone deletes:phones delete} {k?it:them} the next time {n?it connects:they connect}.",
     "status": "draft",
-    "where": "Album › Invite & members › Remove dialog",
+    "where": "Album › People › Remove dialog",
     "who": "The Admin removing someone from an album",
     "screen": ""
   },
   "album.remove": {
     "text": "Remove {name}?",
     "status": "draft",
-    "where": "Album › Invite & members › text",
+    "where": "Album › People › text",
     "who": "Album members, whenever they open an album's people",
     "screen": ""
   },
   "album.remove_name": {
     "text": "Remove {name}",
     "status": "draft",
-    "where": "Album › Invite & members › button",
+    "where": "Album › People › button",
     "who": "Album members, whenever they open an album's people",
     "screen": ""
   },
   "album.remove_2": {
     "text": "Remove",
     "status": "draft",
-    "where": "Album › Invite & members › text",
+    "where": "Album › People › text",
     "who": "Album members, whenever they open an album's people",
     "screen": ""
   },
   "album.wants_to_join": {
     "text": "wants to join “{folderName}”",
     "status": "draft",
-    "where": "Album › Invite & members › text",
+    "where": "Album › People › text",
     "who": "Album members, whenever they open an album's people",
     "screen": ""
   },
   "album.asked": {
     "text": "Asked {when}",
     "status": "draft",
-    "where": "Album › Invite & members › text",
+    "where": "Album › People › text",
     "who": "Album members, whenever they open an album's people",
-    "screen": ""
-  },
-  "album.asked_with_link": {
-    "text": "Asked {when} with the {link}",
-    "status": "draft",
-    "where": "Album › Invite & members › request card and Accept all sheet",
-    "who": "The Admin, on a request that came through one of the album's links",
     "screen": ""
   },
   "album.check_code": {
@@ -1453,13 +1390,6 @@
     "status": "draft",
     "where": "Album › Join requests › text",
     "who": "Album members, whenever they open an album's people",
-    "screen": ""
-  },
-  "album.same_words_on_phone": {
-    "text": "Check the words match on {name}'s phone. If not, decline.",
-    "status": "draft",
-    "where": "Album › Join requests › text",
-    "who": "Admins answering requests",
     "screen": ""
   },
   "album.ask_for_the_words": {
@@ -1472,308 +1402,280 @@
   "album.accept_as_viewer": {
     "text": "Accept, can only look",
     "status": "draft",
-    "where": "Album › Invite & members › text",
-    "who": "Album members, whenever they open an album's people",
-    "screen": ""
-  },
-  "album.sees_every_photo_can_t": {
-    "text": "Looks only. Can't add photos or videos.",
-    "status": "draft",
-    "where": "Album › Invite & members › text",
+    "where": "Album › People › text",
     "who": "Album members, whenever they open an album's people",
     "screen": ""
   },
   "album.accept_as_collaborator": {
     "text": "Accept, can add photos and videos",
     "status": "draft",
-    "where": "Album › Invite & members › text",
-    "who": "Album members, whenever they open an album's people",
-    "screen": ""
-  },
-  "album.sees_every_photo_and_can": {
-    "text": "Can add and remove their own photos and videos.",
-    "status": "draft",
-    "where": "Album › Invite & members › text",
+    "where": "Album › People › text",
     "who": "Album members, whenever they open an album's people",
     "screen": ""
   },
   "album.decline": {
     "text": "Decline",
     "status": "draft",
-    "where": "Album › Invite & members › button",
+    "where": "Album › People › button",
     "who": "Album members, whenever they open an album's people",
     "screen": ""
   },
   "album.accept": {
     "text": "Accept",
     "status": "draft",
-    "where": "Album › Invite & members › button",
+    "where": "Album › People › button",
     "who": "Album members, whenever they open an album's people",
     "screen": ""
   },
   "album.asking_to_join": {
     "text": "Asking to join",
     "status": "draft",
-    "where": "Album › Invite & members › heading",
+    "where": "Album › People › heading",
     "who": "Album members, whenever they open an album's people",
     "screen": ""
   },
   "album.people_asked_with_link": {
     "text": "{count} people asked with your invite link. Decline anyone you don't know.",
     "status": "draft",
-    "where": "Album › Invite & members › text",
+    "where": "Album › People › text",
     "who": "Album Admins answering requests",
     "screen": ""
   },
   "album.accept_all_as_viewers": {
     "text": "Accept all {count}, can only look",
     "status": "draft",
-    "where": "Album › Invite & members › button",
+    "where": "Album › People › button",
     "who": "Album members, whenever they open an album's people",
     "screen": ""
   },
   "album.accept_all_as_collaborators": {
     "text": "Accept all {count}, can add photos and videos",
     "status": "draft",
-    "where": "Album › Invite & members › button",
+    "where": "Album › People › button",
     "who": "Album members, whenever they open an album's people",
     "screen": ""
   },
   "album.members": {
-    "text": "Members",
+    "text": "People",
     "status": "draft",
-    "where": "Album › Invite & members › heading",
-    "who": "Album members, whenever they open an album's people",
-    "screen": "album"
-  },
-  "album.everyone_in_the_album_sees": {
-    "text": "Everyone in the album sees this list.",
-    "status": "draft",
-    "where": "Album › Invite & members › text",
-    "who": "Album members, whenever they open an album's people",
-    "screen": "album"
-  },
-  "album.connected_means_they_have_justus": {
-    "text": "Connected means they have Justus open and your phone can reach them right now. Phone off means your phone can't reach theirs: it may be switched off, offline or have Justus closed.",
-    "status": "draft",
-    "where": "Album › Invite & members › text",
+    "where": "Album › People › heading",
     "who": "Album members, whenever they open an album's people",
     "screen": "album"
   },
   "album.add_a_member_by_drive": {
-    "text": "Add a device by its code",
+    "text": "Add a phone by its code",
     "status": "draft",
-    "where": "Album › Invite & members › heading",
+    "where": "Album › People › heading",
     "who": "Album members, whenever they open an album's people",
     "screen": "album"
   },
   "album.paste_a_device_s_drive": {
-    "text": "Paste a device's code and a name to let it add photos and videos without asking.",
+    "text": "Paste a phone's code and a name to let it add photos and videos without asking.",
     "status": "draft",
-    "where": "Album › Invite & members › text",
+    "where": "Album › People › text",
     "who": "Album members, whenever they open an album's people",
     "screen": "album"
   },
   "album.device_drive_key_hex": {
-    "text": "device code",
+    "text": "phone code",
     "status": "draft",
-    "where": "Album › Invite & members › input hint",
+    "where": "Album › People › input hint",
     "who": "Album members, whenever they open an album's people",
     "screen": ""
   },
   "album.device_drive_key": {
-    "text": "Device code",
+    "text": "Phone code",
     "status": "draft",
-    "where": "Album › Invite & members › screen reader label",
+    "where": "Album › People › screen reader label",
     "who": "Album members, whenever they open an album's people",
     "screen": ""
   },
   "album.device_name": {
-    "text": "device name",
+    "text": "phone name",
     "status": "draft",
-    "where": "Album › Invite & members › input hint",
+    "where": "Album › People › input hint",
     "who": "Album members, whenever they open an album's people",
     "screen": ""
   },
   "album.device_name_2": {
-    "text": "Device name",
+    "text": "Phone name",
     "status": "draft",
-    "where": "Album › Invite & members › screen reader label",
+    "where": "Album › People › screen reader label",
     "who": "Album members, whenever they open an album's people",
     "screen": ""
   },
   "album.enroll": {
-    "text": "Enroll",
+    "text": "Add phone",
     "status": "draft",
-    "where": "Album › Invite & members › button",
+    "where": "Album › People › button",
     "who": "Album members, whenever they open an album's people",
     "screen": "album"
   },
   "album.show": {
     "text": "Show {name}",
     "status": "draft",
-    "where": "Album › Invite & members › screen reader label",
+    "where": "Album › People › screen reader label",
     "who": "Album members, whenever they open an album's people",
     "screen": ""
   },
   "album.advanced": {
     "text": "Advanced",
     "status": "draft",
-    "where": "Album › Invite & members › section title",
+    "where": "Album › People › section title",
     "who": "Album members, whenever they open an album's people",
     "screen": "album"
   },
   "album.peers_reachable": {
-    "text": "Devices online",
+    "text": "Phones connected",
     "status": "draft",
-    "where": "Album › Invite & members › term",
+    "where": "Album › People › term",
     "who": "Album members, whenever they open an album's people",
     "screen": "album"
   },
   "album.photos_2": {
     "text": "Photos",
     "status": "draft",
-    "where": "Album › Invite & members › term",
+    "where": "Album › People › term",
     "who": "Album members, whenever they open an album's people",
     "screen": "album"
   },
   "album.technical_keys_for_troubleshooting_do": {
     "text": "Codes for troubleshooting. Share one only with someone helping you fix a problem.",
     "status": "draft",
-    "where": "Album › Invite & members › text",
+    "where": "Album › People › text",
     "who": "Album members, whenever they open an album's people",
     "screen": "album"
   },
   "album.discovery_key": {
     "text": "Finding code",
     "status": "draft",
-    "where": "Album › Invite & members › text",
+    "where": "Album › People › text",
     "who": "Album members, whenever they open an album's people",
     "screen": ""
   },
   "album.a_one_way_fingerprint_of": {
-    "text": "Devices use this to find each other. It opens no photos or videos, but someone with it can see which devices are syncing this album.",
+    "text": "Phones use this to find each other. It opens no photos or videos, but someone with it can see which phones are in this album.",
     "status": "draft",
-    "where": "Album › Invite & members › text",
+    "where": "Album › People › text",
     "who": "Album members, whenever they open an album's people",
     "screen": ""
   },
   "album.secret": {
     "text": "Secret",
     "status": "draft",
-    "where": "Album › Invite & members › heading",
+    "where": "Album › People › heading",
     "who": "Album members, whenever they open an album's people",
     "screen": "album"
   },
   "album.anyone_with_one_of_these": {
     "text": "Anyone with one of these can see the photos and videos, and they can't be changed.",
     "status": "draft",
-    "where": "Album › Invite & members › text",
+    "where": "Album › People › text",
     "who": "Album members, whenever they open an album's people",
     "screen": "album"
   },
   "album.share_key": {
     "text": "Access code",
     "status": "draft",
-    "where": "Album › Invite & members › text",
+    "where": "Album › People › text",
     "who": "Album members, whenever they open an album's people",
     "screen": ""
   },
   "album.the_album_s_invite_it": {
-    "text": "The album's invite. It opens the whole album: every member's photos and videos, and the member list.",
+    "text": "It opens the whole album: every photo and video, and the list of people.",
     "status": "draft",
-    "where": "Album › Invite & members › text",
+    "where": "Album › People › text",
     "who": "Album members, whenever they open an album's people",
     "screen": ""
   },
   "album.your_drive_key": {
-    "text": "Your device code",
+    "text": "Your phone code",
     "status": "draft",
-    "where": "Album › Invite & members › text",
+    "where": "Album › People › text",
     "who": "Album members, whenever they open an album's people",
     "screen": ""
   },
   "album.where_this_device_keeps_the": {
-    "text": "Where this device keeps the photos and videos it added to this album. The Admin needs it to enroll you as a member.",
+    "text": "Where this phone keeps the photos and videos it added to this album. The Admin needs it to add you.",
     "status": "draft",
-    "where": "Album › Invite & members › text",
+    "where": "Album › People › text",
     "who": "Album members, whenever they open an album's people",
     "screen": ""
   },
   "album.sharing": {
     "text": "← Sharing",
     "status": "draft",
-    "where": "Album › Invite & members › link",
+    "where": "Album › People › link",
     "who": "Album members, whenever they open an album's people",
     "screen": "album"
   },
   "album.this_album_isn_t_showing": {
     "text": "This album isn't showing right now.",
     "status": "draft",
-    "where": "Album › Invite & members › text",
+    "where": "Album › People › text",
     "who": "Album members, whenever they open an album's people",
     "screen": ""
   },
   "album.open_album": {
     "text": "Open album",
     "status": "draft",
-    "where": "Album › Invite & members › button",
+    "where": "Album › People › button",
     "who": "Album members, whenever they open an album's people",
     "screen": ""
   },
   "album.loading": {
     "text": "Loading…",
     "status": "draft",
-    "where": "Album › Invite & members › text",
+    "where": "Album › People › text",
     "who": "Album members, whenever they open an album's people",
     "screen": ""
   },
   "album.add_photos": {
     "text": "Add photos",
     "status": "draft",
-    "where": "Album › Invite & members › button",
+    "where": "Album › People › button",
     "who": "Admins and Collaborators, on an album's people page",
     "screen": "album"
   },
   "album.reports": {
     "text": "Reports",
     "status": "draft",
-    "where": "Album › Invite & members › row label",
+    "where": "Album › People › row label",
     "who": "Admins only, on an album's people page, when reports are waiting",
     "screen": "album"
   },
   "album.see_photos_in_this_album": {
     "text": "See photos in this album",
     "status": "draft",
-    "where": "Album › Invite & members › link",
+    "where": "Album › People › link",
     "who": "Album members, whenever they open an album's people",
     "screen": "album"
   },
   "album.can_add_photos_now": {
     "text": "{name} can add photos and videos now",
     "status": "draft",
-    "where": "Album › Invite & members and Photos › album › toast",
+    "where": "Album › People and Photos › album › toast",
     "who": "The album's Admin, after letting a Viewer add photos",
     "screen": ""
   },
   "album.no_longer_in_phone_on": {
-    "text": "{name} is no longer in {album}. Their phone is connected and learns it now.",
+    "text": "{name} is no longer in {album}.",
     "status": "draft",
-    "where": "Album › Invite & members › toast",
+    "where": "Album › People › toast",
     "who": "Album Admin, right after removing someone",
     "screen": ""
   },
   "album.no_longer_in_phone_off": {
-    "text": "{name} is no longer in {album}. Their phone learns it the next time it connects.",
+    "text": "{name} is no longer in {album}. They'll see that the next time they connect.",
     "status": "draft",
-    "where": "Album › Invite & members › toast",
+    "where": "Album › People › toast",
     "who": "Album Admin, right after removing someone",
     "screen": ""
   },
   "album.copy_new_link": {
     "text": "Copy new link",
     "status": "draft",
-    "where": "Album › Invite & members › toast action",
+    "where": "Album › People › toast action",
     "who": "Album Admin, right after removing someone",
     "screen": ""
   },
@@ -1785,7 +1687,7 @@
     "screen": ""
   },
   "albums.waiting_for_approval": {
-    "text": "Waiting for approval",
+    "text": "Waiting for an answer",
     "status": "draft",
     "where": "Your albums › text",
     "who": "Everyone, every time they open Your albums",
@@ -1862,7 +1764,7 @@
     "screen": ""
   },
   "albums.is_back_in_your_albums": {
-    "text": "“{name}” is back in your albums",
+    "text": "Restored “{name}”",
     "status": "draft",
     "where": "Your albums › toast",
     "who": "Everyone, every time they open Your albums",
@@ -1883,21 +1785,21 @@
     "screen": ""
   },
   "albums.member": {
-    "text": "{members} member{members?:s}",
+    "text": "{members} {members?person:people}",
     "status": "draft",
     "where": "Your albums › text",
     "who": "Everyone, every time they open Your albums",
     "screen": ""
   },
   "albums.invite_members_of": {
-    "text": "Invite & members of {name}",
+    "text": "People in {name}",
     "status": "draft",
     "where": "Your albums › screen reader label",
     "who": "Everyone, every time they open Your albums",
     "screen": ""
   },
   "albums.waiting_for_approval_2": {
-    "text": "{waiting} waiting for approval",
+    "text": "{waiting} waiting for your answer",
     "status": "draft",
     "where": "Your albums › screen reader label",
     "who": "Everyone, every time they open Your albums",
@@ -1988,7 +1890,7 @@
     "screen": ""
   },
   "albums.joining": {
-    "text": "Joining “{albumName}”...",
+    "text": "Joining “{albumName}”…",
     "status": "draft",
     "where": "Your albums › text",
     "who": "Everyone, every time they open Your albums",
@@ -2072,23 +1974,16 @@
     "screen": ""
   },
   "albums.start_one_below_or": {
-    "text": "Start one below, or",
+    "text": "Make one below, or",
     "status": "draft",
     "where": "Your albums › text",
     "who": "Everyone, every time they open Your albums",
     "screen": ""
   },
   "albums.join_a_friend_s": {
-    "text": "join a friend's",
+    "text": "join one with an invite link",
     "status": "draft",
     "where": "Your albums › link",
-    "who": "Everyone, every time they open Your albums",
-    "screen": ""
-  },
-  "albums.with_their_invite": {
-    "text": "with their invite.",
-    "status": "draft",
-    "where": "Your albums › text",
     "who": "Everyone, every time they open Your albums",
     "screen": ""
   },
@@ -2103,13 +1998,6 @@
     "text": "New album",
     "status": "draft",
     "where": "Your albums › heading",
-    "who": "Everyone, every time they open Your albums",
-    "screen": "sharing"
-  },
-  "albums.start_one_per_trip_family": {
-    "text": "Start one per trip, family or group.",
-    "status": "draft",
-    "where": "Your albums › text",
     "who": "Everyone, every time they open Your albums",
     "screen": "sharing"
   },
@@ -2142,7 +2030,7 @@
     "screen": "welcome-start"
   },
   "albums.your_friend_sends_the_invite": {
-    "text": "Your friend sends the invite link in a message. Copy it there, then tap Paste. They'll see your name and can accept or decline.",
+    "text": "Copy the invite link from your friend's message, then tap Paste. They'll see your name and can accept or decline.",
     "status": "draft",
     "where": "Your albums › text",
     "who": "Everyone opening Join an album or the start screen",
@@ -2161,13 +2049,6 @@
     "where": "Your albums › screen reader label",
     "who": "Everyone, every time they open Your albums",
     "screen": ""
-  },
-  "albums.invite_link_hint": {
-    "text": "The person who invited you sends this link in a chat or message. Opening it fills this in.",
-    "status": "draft",
-    "where": "Your albums › text",
-    "who": "Everyone opening Join an album or the start screen",
-    "screen": "welcome-start"
   },
   "albums.paste_from_clipboard": {
     "text": "Paste from clipboard",
@@ -2226,7 +2107,7 @@
     "screen": "welcome-start"
   },
   "albums.tap_an_album_to_invite": {
-    "text": "Tap an album to invite people or see who's in it. Each album has its own invite link.",
+    "text": "Tap an album to invite people.",
     "status": "draft",
     "where": "Your albums › text",
     "who": "Everyone, every time they open Your albums",
@@ -2554,13 +2435,6 @@
     "who": "People saving someone as a friend",
     "screen": ""
   },
-  "friend_sheet.saved_as_a_friend_2": {
-    "text": "Saved as a friend",
-    "status": "draft",
-    "where": "Friends › text",
-    "who": "People saving someone as a friend",
-    "screen": ""
-  },
   "friend_sheet.albums_you_share": {
     "text": "Albums you share with {name}",
     "status": "draft",
@@ -2639,7 +2513,7 @@
     "screen": ""
   },
   "friend_sheet.same_words_on_name": {
-    "text": "On {name}'s phone, tapping you shows the same words. Different? Then it isn't {name}.",
+    "text": "Ask {name} to tap your name. Different words? Then it isn't {name}.",
     "status": "draft",
     "where": "Friends › sheet › text",
     "who": "People checking a friend is really them",
@@ -2653,7 +2527,7 @@
     "screen": ""
   },
   "friend_sheet.same_words_on_their_phone": {
-    "text": "On their phone, tapping you shows the same words. Different? Then it isn't who you think.",
+    "text": "Ask them to tap your name. Different words? Then it isn't who you think.",
     "status": "draft",
     "where": "Friends › sheet › text",
     "who": "People checking a friend is really them",
@@ -2680,13 +2554,6 @@
     "who": "Everyone, on the Photos tab and inside an album",
     "screen": ""
   },
-  "gallery.start_one_per_trip_family": {
-    "text": "Start one per trip, family or group. You can invite people next.",
-    "status": "draft",
-    "where": "Photos › text",
-    "who": "Everyone, on the Photos tab and inside an album",
-    "screen": ""
-  },
   "gallery.create_album": {
     "text": "Create album",
     "status": "draft",
@@ -2702,7 +2569,7 @@
     "screen": ""
   },
   "gallery.you_can_add_photos_to": {
-    "text": "You can add photos and videos to “{name}” once {owner} lets you in",
+    "text": "You can add photos and videos to “{name}” once {owner} accepts you",
     "status": "draft",
     "where": "Photos › toast",
     "who": "Everyone, on the Photos tab and inside an album",
@@ -2877,7 +2744,7 @@
     "screen": ""
   },
   "gallery.still_to_drop": {
-    "text": "{list} {n?phone still has:phones still have} {photos?a deleted photo or video:deleted photos or videos}. {photos?It:They} will be removed when {n?that phone connects:those phones connect}.",
+    "text": "{list} {n?phone still has:phones still have} {photos?a deleted photo or video:deleted photos or videos}. {n?It deletes:They delete} {photos?it:them} when {n?it connects:they connect}.",
     "status": "draft",
     "where": "Photos › Album › text",
     "who": "Everyone in an album where the Admin deleted a photo a phone that is off still has",
@@ -2907,19 +2774,19 @@
   "gallery.ask_not_now": {
     "text": "Not now",
     "status": "draft",
-    "where": "Photos › album › top › ask card, and Album › Invite & members › Viewer row",
+    "where": "Photos › album › top › ask card, and Album › People › Viewer row",
     "who": "The album's Admin, when a Viewer asked to add photos",
     "screen": ""
   },
   "gallery.ask_put_away_toast": {
-    "text": "Put away {name}'s ask. Let {name} add photos and videos from Invite & members whenever you like.",
+    "text": "{name} still can't add photos or videos. You can change that in People.",
     "status": "draft",
     "where": "Toast after Not now on an ask",
     "who": "The album's Admin, after Not now",
     "screen": ""
   },
   "gallery.ask_put_away_failed": {
-    "text": "Couldn't put away {name}'s ask. Try again.",
+    "text": "Couldn't answer {name}. Try again.",
     "status": "draft",
     "where": "Toast when Not now could not be saved",
     "who": "The album's Admin, when Not now failed",
@@ -2975,17 +2842,10 @@
     "screen": ""
   },
   "gallery.alone_next_step": {
-    "text": "A friend who opens your link asks to join, and you let them in. Both phones need Justus open.",
+    "text": "Friends who open your link ask to join, and you accept them. You both need Justus open.",
     "status": "draft",
     "where": "Album › Photos › above the invite buttons",
     "who": "The Admin, while nobody else is in the album",
-    "screen": ""
-  },
-  "gallery.updated": {
-    "text": "updated {when}",
-    "status": "draft",
-    "where": "Photos › text",
-    "who": "Everyone, on the Photos tab and inside an album",
     "screen": ""
   },
   "gallery.adding": {
@@ -3038,14 +2898,14 @@
     "screen": ""
   },
   "gallery.getting_your_access": {
-    "text": "Getting your access…",
+    "text": "Opening the album…",
     "status": "draft",
     "where": "Photos › album › under the title",
     "who": "Someone just accepted into an album, until the Admin's lists reach their phone",
     "screen": ""
   },
   "gallery.you_re_a_viewer_you": {
-    "text": "You can see everything here but not add to it. {who} decides who can add photos and videos.",
+    "text": "You can see everything here but not add to it.",
     "status": "draft",
     "where": "Photos › text",
     "who": "Everyone, on the Photos tab and inside an album",
@@ -3059,7 +2919,7 @@
     "screen": ""
   },
   "gallery.ask_put_away": {
-    "text": "Your ask to add photos and videos is put away for now.",
+    "text": "You can't add photos or videos for now.",
     "status": "draft",
     "where": "Photos › album › add row, under the Viewer's line",
     "who": "A Viewer whose ask to add photos the Admin put away",
@@ -3073,7 +2933,7 @@
     "screen": ""
   },
   "gallery.asked_admin": {
-    "text": "Asked {who}. You'll see the answer when both your phones have Justus open.",
+    "text": "Asked {who}. You'll see the answer when you both have Justus open.",
     "status": "draft",
     "where": "Photos › album › add row",
     "who": "A Viewer, under the line saying they can't add photos, after they asked",
@@ -3087,7 +2947,7 @@
     "screen": ""
   },
   "gallery.you_can_add_photos_once": {
-    "text": "You can add photos and videos once {owner} lets you in.",
+    "text": "You can add photos and videos once {owner} accepts you.",
     "status": "draft",
     "where": "Photos › text",
     "who": "Everyone, on the Photos tab and inside an album",
@@ -3116,13 +2976,6 @@
   },
   "gallery.open_an_album_to_add_2": {
     "text": "Open an album to add photos or videos",
-    "status": "draft",
-    "where": "Photos › text",
-    "who": "Everyone, on the Photos tab and inside an album",
-    "screen": ""
-  },
-  "gallery.photos_always_go_into_one": {
-    "text": "Photos and videos always go into one album, so you know who gets them.",
     "status": "draft",
     "where": "Photos › text",
     "who": "Everyone, on the Photos tab and inside an album",
@@ -3171,7 +3024,7 @@
     "screen": ""
   },
   "gallery.removed_empty_body": {
-    "text": "The Admin removed you from {name}, so nothing new will arrive. To ask to rejoin, paste a new invite link from the Admin. The Admin decides.",
+    "text": "The Admin removed you from {name}. Nothing new will arrive. To come back you need a new invite link from the Admin.",
     "status": "draft",
     "where": "Photos › text",
     "who": "People removed from an album",
@@ -3206,14 +3059,14 @@
     "screen": ""
   },
   "gallery.start_an_album_for_a": {
-    "text": "Start an album for a trip, a family or a group, or join someone's with their invite link.",
+    "text": "Make an album, or join one with an invite link.",
     "status": "draft",
     "where": "Photos › text",
     "who": "Everyone, on the Photos tab and inside an album",
     "screen": ""
   },
   "gallery.start_an_album": {
-    "text": "Start an album",
+    "text": "New album",
     "status": "draft",
     "where": "Photos › button",
     "who": "Everyone, on the Photos tab and inside an album",
@@ -3297,7 +3150,7 @@
     "screen": "album-photos"
   },
   "gallery.invite_members": {
-    "text": "Invite & members",
+    "text": "People",
     "status": "draft",
     "where": "Photos › link",
     "who": "Everyone, on the Photos tab and inside an album",
@@ -3332,14 +3185,14 @@
     "screen": ""
   },
   "gallery.waiting_for_approval_2": {
-    "text": "Waiting for approval",
+    "text": "Waiting for an answer",
     "status": "draft",
     "where": "Photos › text",
     "who": "Everyone, on the Photos tab and inside an album",
     "screen": ""
   },
   "gallery.member": {
-    "text": "· {members} member{members?:s}",
+    "text": "· {members} {members?person:people}",
     "status": "draft",
     "where": "Photos › text",
     "who": "Everyone, on the Photos tab and inside an album",
@@ -3374,21 +3227,21 @@
     "screen": ""
   },
   "help.justus_is_a_photo_sharing": {
-    "text": "Justus is an app for sharing photos and videos. It sends them peer to peer.",
+    "text": "Justus is an app for sharing photos and videos with family and friends.",
     "status": "draft",
     "where": "Help › text",
     "who": "People who open Help from Settings",
     "screen": ""
   },
   "help.what_is_peer_to_peer": {
-    "text": "What is peer to peer? Most photo apps upload your pictures to a company's servers, and everyone else downloads them from there. With peer to peer, there is no server in the middle. Your photos and videos go straight from your phone to the phones of the people you share the album with.",
+    "text": "Photos and videos go straight from your phone to the phones of the people in the album. There's no server in the middle.",
     "status": "draft",
     "where": "Help › text",
     "who": "People who open Help from Settings",
     "screen": ""
   },
   "help.that_means_no_company_including": {
-    "text": "That means no company, including us, ever gets a copy of your photos and videos. It also means they only travel while both phones have Justus open and can reach each other. If a friend's phone is off, what they added shows up the next time you both have Justus open.",
+    "text": "Nobody outside the album, including us, gets a copy.",
     "status": "draft",
     "where": "Help › text",
     "who": "People who open Help from Settings",
@@ -3402,7 +3255,7 @@
     "screen": ""
   },
   "help.no_when_you_add_a": {
-    "text": "No. When you add a photo, Justus makes a smaller copy for the album: a JPEG up to 2560 pixels on its longest side, plus a small preview. That is plenty for any phone screen, but it is not the original file.",
+    "text": "No. Justus makes a smaller JPEG for the album, up to 2560 pixels on its longest side. That is plenty for any phone screen, but it is not the original.",
     "status": "draft",
     "where": "Help › text",
     "who": "People who open Help from Settings",
@@ -3423,14 +3276,14 @@
     "screen": ""
   },
   "help.photos_only_travel_while_both": {
-    "text": "Photos and videos only travel while both phones have Justus open and can reach each other. If your friend's phone is off or Justus is closed, their new photos and videos will show up the next time you both have Justus open.",
+    "text": "Photos and videos only travel while both phones have Justus open and can reach each other. If your friend's phone is off or Justus is closed, what they added shows up the next time you both have Justus open.",
     "status": "draft",
     "where": "Help › text",
     "who": "People who open Help from Settings",
     "screen": ""
   },
   "help.to_check_open_the_album": {
-    "text": "To check, open the album and tap Invite & members. A green dot by a name means their phone is connected right now; an empty ring means it is not.",
+    "text": "To check, open the album and tap People. A green dot by a name means they're connected now. An empty ring means they're not.",
     "status": "draft",
     "where": "Help › text",
     "who": "People who open Help from Settings",
@@ -3444,14 +3297,14 @@
     "screen": ""
   },
   "help.no_but_it_helps_two": {
-    "text": "No, but it helps. Two phones that are both on mobile networks often can't find each other, because of how mobile networks work. If you can't connect, try switching one of the phones to WiFi.",
+    "text": "No, but it helps. Phones on mobile networks often can't find each other. If you can't connect, switch one phone to WiFi.",
     "status": "draft",
     "where": "Help › text",
     "who": "People who open Help from Settings",
     "screen": ""
   },
   "help.justus_suggests_this_after_about": {
-    "text": "Justus suggests this after about 30 seconds without a connection.",
+    "text": "Justus suggests this if the phones are still not connected after 30 seconds.",
     "status": "draft",
     "where": "Help › text",
     "who": "People who open Help from Settings",
@@ -3465,7 +3318,7 @@
     "screen": ""
   },
   "help.your_photos_are_stored_on": {
-    "text": "Your photos and videos are stored on the phones in the album, not in the cloud. A photo is safe once at least one other phone has received it. A video is safe once someone else has played all of it. What was only on the lost phone is gone.",
+    "text": "Photos and videos are only on the phones in the album that have received them, not in the cloud. A photo is safe once another phone has it, a video once someone else has played all of it. What was only on the lost phone is gone.",
     "status": "draft",
     "where": "Help › text",
     "who": "People who open Help from Settings",
@@ -3479,7 +3332,7 @@
     "screen": ""
   },
   "help.if_the_lost_phone_belonged": {
-    "text": "If the lost phone belonged to the Admin, nobody new can be approved. Everyone already in the album keeps their photos and videos and keeps getting new ones. Passing the Admin role to someone else isn't possible yet.",
+    "text": "If the lost phone was the Admin's, nobody new can be accepted. Everyone already in the album keeps their photos and videos and keeps getting new ones.",
     "status": "draft",
     "where": "Help › text",
     "who": "People who open Help from Settings",
@@ -3493,7 +3346,7 @@
     "screen": ""
   },
   "help.no_justus_shares_photos_between": {
-    "text": "No. Justus shares photos and videos between phones. A photo is safe once at least one other phone has it, and a video once someone else has played all of it, but Justus is not made to keep a copy of your whole library. Keep your own backup too.",
+    "text": "No. Justus shares photos and videos between phones, but it isn't made to keep a copy of your whole library. Keep your own backup too.",
     "status": "draft",
     "where": "Help › text",
     "who": "People who open Help from Settings",
@@ -3507,14 +3360,14 @@
     "screen": ""
   },
   "help.only_the_people_in_the": {
-    "text": "Only the people in the album. An invite link on its own shows no photos or videos: the person asks to join, and they see everything in the album, older things included, only after the Admin accepts them. Links can be set to end, and the Admin can turn off the links they sent.",
+    "text": "Only the people in the album. An invite link alone shows no photos or videos: the Admin has to accept the person first. Then they see everything, older things too.",
     "status": "draft",
     "where": "Help › text",
     "who": "People who open Help from Settings",
     "screen": ""
   },
   "help.removing_someone_moves_the_album": {
-    "text": "Removing someone moves the album to new keys, so they get nothing added after it. They keep the photos and videos they already have and see they're no longer in the album.",
+    "text": "Once removed, they get nothing new. They keep the photos and videos they have and see they're no longer in the album.",
     "status": "draft",
     "where": "Help › text",
     "who": "People who open Help from Settings",
@@ -3528,14 +3381,14 @@
     "screen": ""
   },
   "help.the_admin_is_the_person": {
-    "text": "The Admin is the person who started the album, or who it was handed to. They decide who joins, and they can remove people, and let people who can only look add photos and videos.",
+    "text": "The Admin is the person who made the album, or who it was handed to. They decide who joins and who can add photos and videos, and they can remove people.",
     "status": "draft",
     "where": "Help › text",
     "who": "People who open Help from Settings",
     "screen": ""
   },
   "help.they_can_t_see_anything": {
-    "text": "They can't see anything the other members can't. Everyone in an album sees everything in it, older things too, and can see who is connected.",
+    "text": "They see nothing more than anyone else. Everyone sees everything in the album and who is connected.",
     "status": "draft",
     "where": "Help › text",
     "who": "People who open Help from Settings",
@@ -3549,7 +3402,7 @@
     "screen": ""
   },
   "help.the_admin_chooses_when_they": {
-    "text": "The Admin chooses when they accept someone. Someone who can only look sees everything in the album, older things too, and can't add any. Someone who can add photos and videos can add their own too.",
+    "text": "The Admin chooses when they accept someone. Someone who can only look sees everything in the album and can't add to it. Someone who can add photos and videos can add their own too.",
     "status": "draft",
     "where": "Help › text",
     "who": "People who open Help from Settings",
@@ -3563,7 +3416,7 @@
     "screen": ""
   },
   "help.archive_hides_it_on_this": {
-    "text": "Archive hides it on this phone and you can bring it back from Archived. Leave takes it off your phone and off the people list. The Admin can delete it for everyone, with everything in it.",
+    "text": "Archive hides it on this phone. Bring it back from Archived. Leave album takes it off your phone. The Admin can delete it for everyone, with everything in it.",
     "status": "draft",
     "where": "Help › text",
     "who": "People who open Help from Settings",
@@ -3584,7 +3437,7 @@
     "screen": ""
   },
   "help.deleting_a_photo_takes_it": {
-    "text": "Deleting takes it out of the album for everyone. It's removed from their phones the next time they open Justus. Copies saved outside Justus can't be taken back.",
+    "text": "Deleting a photo or video takes it out of the album for everyone. It's removed from their phones the next time they open Justus. Copies saved outside Justus stay.",
     "status": "draft",
     "where": "Help › text",
     "who": "People who open Help from Settings",
@@ -3689,7 +3542,7 @@
     "screen": ""
   },
   "intro_cards.share_an_album_with_a": {
-    "text": "Share an album with a link or QR code. The link alone shows no photos: you accept each person who asks to join.",
+    "text": "Send an invite link or show a QR code. Nobody sees a photo until you accept them.",
     "status": "draft",
     "where": "Welcome › Intro cards › text",
     "who": "New people, once, at first launch",
@@ -3717,14 +3570,14 @@
     "screen": ""
   },
   "invite.couldn_t_copy_the_invite": {
-    "text": "Couldn't copy the invite",
+    "text": "Couldn't copy the invite link. Try again.",
     "status": "draft",
     "where": "Invite & join › text",
     "who": "Admins sending invites; people joining by a link",
     "screen": ""
   },
   "invite.couldn_t_copy_the_invite_2": {
-    "text": "Couldn't copy the invite link",
+    "text": "Couldn't copy the invite link. Try again.",
     "status": "draft",
     "where": "Invite & join › toast",
     "who": "Admins sending invites; people joining by a link",
@@ -3738,14 +3591,14 @@
     "screen": ""
   },
   "invite.copied_paste_it": {
-    "text": "Copied. Now open your messages app, paste the link and send it.",
+    "text": "Copied. Paste it in a chat.",
     "status": "draft",
     "where": "Invite & join › text",
     "who": "Admins sending invites; people joining by a link",
     "screen": "album"
   },
   "invite.copied_works_until": {
-    "text": "Copied. Works until {end}; you accept each person who asks. Paste it in a chat with the people you want in.",
+    "text": "Copied. Works until {end}. Paste it in a chat.",
     "status": "draft",
     "where": "Invite & join › text",
     "who": "Admins sending invites; people joining by a link",
@@ -3759,7 +3612,7 @@
     "screen": ""
   },
   "invite.links_you_sent_for_this": {
-    "text": "Links you sent for this album stop working at once. Requests from them you haven't answered disappear. People already in stay in. Your next invite makes a fresh link.",
+    "text": "Links you sent stop working. Unanswered requests disappear. People already in stay in.",
     "status": "draft",
     "where": "Invite & join › text",
     "who": "Admins sending invites; people joining by a link",
@@ -3843,42 +3696,42 @@
     "screen": ""
   },
   "invite.take_back": {
-    "text": "Take back",
+    "text": "Cancel invite",
     "status": "draft",
     "where": "Invite & join › button",
     "who": "Admins sending invites",
     "screen": ""
   },
   "invite.take_back_name_s_invite": {
-    "text": "Take back {name}'s invite",
+    "text": "Cancel {name}'s invite",
     "status": "draft",
     "where": "Invite & join › aria-label",
     "who": "Admins sending invites",
     "screen": ""
   },
   "invite.take_back_this_invite": {
-    "text": "Take back this invite",
+    "text": "Cancel this invite",
     "status": "draft",
     "where": "Invite & join › aria-label",
     "who": "Admins sending invites",
     "screen": ""
   },
   "invite.couldn_t_take_back_the_invite": {
-    "text": "Couldn't take back the invite.",
+    "text": "Couldn't cancel the invite. Try again.",
     "status": "draft",
     "where": "Invite & join › error",
     "who": "Admins sending invites",
     "screen": ""
   },
   "invite.took_back_name_s_invite": {
-    "text": "Took back {name}'s invite.",
+    "text": "Cancelled {name}'s invite.",
     "status": "draft",
     "where": "Invite & join › toast",
     "who": "Admins sending invites",
     "screen": ""
   },
   "invite.took_back_the_invite": {
-    "text": "Took back the invite.",
+    "text": "Invite cancelled.",
     "status": "draft",
     "where": "Invite & join › toast",
     "who": "Admins sending invites",
@@ -3892,7 +3745,7 @@
     "screen": "album"
   },
   "invite.ask_for_the_invite_link": {
-    "text": "Ask {admin} for the invite link to “{name}”. Only {admin} can let new people in.",
+    "text": "Ask {admin} for the invite link to “{name}”. Only {admin} can accept new people.",
     "status": "draft",
     "where": "Invite & join › text",
     "who": "Admins sending invites; people joining by a link",
@@ -3940,13 +3793,6 @@
     "who": "Admins sending invites; people joining by a link",
     "screen": "album"
   },
-  "invite.link_works_for_hint": {
-    "text": "The link stops working after this time.",
-    "status": "draft",
-    "where": "Invite & join › text",
-    "who": "Admins sending invites; people joining by a link",
-    "screen": "album"
-  },
   "invite.live_invite_links": {
     "text": "Live invite links",
     "status": "draft",
@@ -3954,17 +3800,10 @@
     "who": "The Admin, over the album's live links",
     "screen": "album"
   },
-  "invite.link_you_made": {
-    "text": "{kind} link you made {made}",
-    "status": "draft",
-    "where": "Invite & join › link rows; Album › Invite & members › request card",
-    "who": "The Admin, on the album's live links and the requests that came through them",
-    "screen": "album"
-  },
   "invite.link_made_by": {
-    "text": "{kind} link {by} made {made}",
+    "text": "{kind} link by {by}",
     "status": "draft",
-    "where": "Invite & join › link rows; Album › Invite & members › request card",
+    "where": "Invite & join › link rows; Album › People › request card",
     "who": "The Admin, on the album's live links and the requests that came through them",
     "screen": "album"
   },
@@ -3976,7 +3815,7 @@
     "screen": "album"
   },
   "invite.works_until": {
-    "text": "Works until {end}, for everyone you send it to. Anyone with it can ask to join.",
+    "text": "Works until {end}.",
     "status": "draft",
     "where": "Invite & join › text",
     "who": "Admins sending invites",
@@ -3997,7 +3836,7 @@
     "screen": "album"
   },
   "invite.end_link": {
-    "text": "End link",
+    "text": "Turn off link",
     "status": "draft",
     "where": "Invite & join › text",
     "who": "Admins sending invites",
@@ -4018,21 +3857,21 @@
     "screen": "album"
   },
   "invite.end_the_link_that_works_until": {
-    "text": "End the link that works until {end}",
+    "text": "Turn off the link that works until {end}",
     "status": "draft",
     "where": "Invite & join › text",
     "who": "Admins sending invites",
     "screen": "album"
   },
   "invite.end_this_link_title": {
-    "text": "End this link?",
+    "text": "Turn off this link?",
     "status": "draft",
     "where": "Invite & join › text",
     "who": "Admins sending invites",
     "screen": "album"
   },
   "invite.end_link_detail": {
-    "text": "Nobody can ask to join with the link that works until {end} any more. Anyone who asks with it reads that you ended it; someone you declined also reads that you didn't accept them. People already in stay in.",
+    "text": "Nobody can ask to join with this link any more. People already in stay in.",
     "status": "draft",
     "where": "Invite & join › text",
     "who": "Admins sending invites",
@@ -4060,7 +3899,7 @@
     "screen": ""
   },
   "invite.copy_link": {
-    "text": "Copy link",
+    "text": "Copy invite link",
     "status": "draft",
     "where": "Invite & join › button",
     "who": "Admins sending invites; people joining by a link",
@@ -4102,7 +3941,7 @@
     "screen": "album"
   },
   "invite.both_of_you_need_justus": {
-    "text": "Both of you need Justus open for a request to arrive. It shows up here for you to accept or decline.",
+    "text": "You both need Justus open when they ask to join.",
     "status": "draft",
     "where": "Invite & join › text",
     "who": "Admins sending invites; people joining by a link",
@@ -4193,7 +4032,7 @@
     "screen": ""
   },
   "invite.waiting_for_to_let_you_in": {
-    "text": "Waiting for {owner} to let you in.",
+    "text": "Waiting for {owner} to accept.",
     "status": "draft",
     "where": "Invite & join › text",
     "who": "People joining by a link",
@@ -4228,35 +4067,21 @@
     "screen": ""
   },
   "invite.keep_justus_open_until": {
-    "text": "Keep Justus open until {owner} lets you in.",
-    "status": "draft",
-    "where": "Invite & join › text",
-    "who": "People joining by a link",
-    "screen": ""
-  },
-  "invite.close_keeps_request": {
-    "text": "Close keeps your request. Cancel request removes it.",
-    "status": "draft",
-    "where": "Invite & join › text",
-    "who": "People joining by a link",
-    "screen": ""
-  },
-  "invite.request_has_no_time_limit": {
-    "text": "Your request has no time limit. {owner} can answer when you are both online.",
+    "text": "Keep Justus open until {owner} answers.",
     "status": "draft",
     "where": "Invite & join › text",
     "who": "People joining by a link",
     "screen": ""
   },
   "invite.didn_t_accept_your_request": {
-    "text": "{owner} didn't accept your request.",
+    "text": "{owner} didn't accept.",
     "status": "draft",
     "where": "Invite & join › text",
     "who": "Admins sending invites; people joining by a link",
     "screen": ""
   },
   "invite.didn_t_accept_your_request_twice": {
-    "text": "{owner} didn't accept your request twice.",
+    "text": "{owner} didn't accept this time either.",
     "status": "draft",
     "where": "Invite & join › text",
     "who": "People joining by a link",
@@ -4267,13 +4092,6 @@
     "status": "draft",
     "where": "Invite & join › text",
     "who": "Admins sending invites; people joining by a link",
-    "screen": ""
-  },
-  "invite.you_can_ask_again": {
-    "text": "You can ask {owner} again.",
-    "status": "draft",
-    "where": "Invite & join › text",
-    "who": "People joining by a link",
     "screen": ""
   },
   "invite.the_admin": {
@@ -4291,7 +4109,7 @@
     "screen": ""
   },
   "invite.needs_to_open_justus_to": {
-    "text": "{admin} needs to open Justus to approve you, so you may want to remind them.",
+    "text": "{admin} needs to open Justus to accept you. You may want to remind them.",
     "status": "draft",
     "where": "Invite & join › text",
     "who": "Admins sending invites; people joining by a link",
@@ -4431,7 +4249,7 @@
     "screen": ""
   },
   "lightbox.it_will_be_gone_from": {
-    "text": "It will be gone from the album for everyone.",
+    "text": "It will be deleted for everyone.",
     "status": "draft",
     "where": "Photo viewer › text",
     "who": "Everyone who opens a photo",
@@ -4459,7 +4277,7 @@
     "screen": ""
   },
   "lightbox.deleting_can_t_take_back": {
-    "text": "Copies saved outside Justus can't be taken back.",
+    "text": "Copies saved outside Justus stay.",
     "status": "draft",
     "where": "Photo viewer › Delete › text",
     "who": "People who delete a photo: who added it, or the Admin",
@@ -4557,7 +4375,7 @@
     "screen": ""
   },
   "logs.couldn_t_copy_select_and": {
-    "text": "Couldn't copy — select and copy manually",
+    "text": "Couldn't copy. Select and copy manually.",
     "status": "draft",
     "where": "Settings › Advanced › Live logs › toast",
     "who": "People troubleshooting, rarely",
@@ -4590,13 +4408,6 @@
     "where": "Settings › Advanced › Live logs › button",
     "who": "People troubleshooting, rarely",
     "screen": ""
-  },
-  "logs.backend_and_web_diagnostics_streamed": {
-    "text": "Backend and web diagnostics, streamed from this device. Filter by severity or source; pause to read, then copy or download the visible lines.",
-    "status": "draft",
-    "where": "Settings › Advanced › Live logs › text",
-    "who": "People troubleshooting, rarely",
-    "screen": "settings"
   },
   "logs.severity": {
     "text": "Severity",
@@ -4683,7 +4494,7 @@
     "screen": "settings"
   },
   "logs.couldn_t_load_logs": {
-    "text": "Couldn't load logs — {error}",
+    "text": "Couldn't load logs: {error}",
     "status": "draft",
     "where": "Settings › Advanced › Live logs › text",
     "who": "People troubleshooting, rarely",
@@ -4746,7 +4557,7 @@
     "screen": ""
   },
   "notices.this_album_has_a_new": {
-    "text": "This album has a new key. Invite your members again.",
+    "text": "Old invite links stopped working. Invite people again.",
     "status": "draft",
     "where": "Banners › text",
     "who": "Everyone, when an album changes or Justus needs an update",
@@ -4767,7 +4578,7 @@
     "screen": ""
   },
   "notices.update_justus_to_keep_syncing": {
-    "text": "Update Justus to keep syncing",
+    "text": "Update Justus to see new photos",
     "status": "draft",
     "where": "Banners › text",
     "who": "Everyone, when an album changes or Justus needs an update",
@@ -4781,14 +4592,14 @@
     "screen": ""
   },
   "notices.this_album_has_a_new_2": {
-    "text": "This album has a new key. Ask {admin} for a new invite link.",
+    "text": "This album moved. Ask {admin} for a new invite link.",
     "status": "draft",
     "where": "Banners › text",
     "who": "Everyone, when an album changes or Justus needs an update",
     "screen": ""
   },
   "notices.still_to_drop": {
-    "text": "{list} {n?phone still has:phones still have} the deleted album “{name}”. {n?It drops:They drop} it when {n?it connects:they connect}.",
+    "text": "{list} {n?phone still has:phones still have} the deleted album “{name}”. {n?It deletes:They delete} it when {n?it connects:they connect}.",
     "status": "draft",
     "where": "Sharing › Your albums › notice, until every phone dropped the album or Dismiss",
     "who": "Admins who deleted an album for everyone",
@@ -4942,7 +4753,7 @@
     "screen": ""
   },
   "settings.couldn_t_save_the_picture": {
-    "text": "Couldn't save the picture on this device",
+    "text": "Couldn't save the picture. Try again.",
     "status": "draft",
     "where": "Settings › toast",
     "who": "Everyone who opens Settings",
@@ -4984,7 +4795,7 @@
     "screen": "settings"
   },
   "settings.your_name_is_shown_to": {
-    "text": "Your name is shown to others as the member behind the photos and videos you add and the join requests you send. Your picture stays on this device.",
+    "text": "Your name shows on the photos and videos you add and when you ask to join. Your picture stays on this phone.",
     "status": "draft",
     "where": "Settings › text",
     "who": "Everyone who opens Settings",
@@ -5033,7 +4844,7 @@
     "screen": "settings"
   },
   "settings.how_peer_to_peer_works": {
-    "text": "How peer to peer works, WiFi, and who can see an album",
+    "text": "How Justus works and who can see an album",
     "status": "draft",
     "where": "Settings › text",
     "who": "Everyone who opens Settings",
@@ -5075,7 +4886,7 @@
     "screen": ""
   },
   "start_album.start_an_album": {
-    "text": "Start an album",
+    "text": "New album",
     "status": "draft",
     "where": "Start an album › screen reader label",
     "who": "People creating an album",
@@ -5124,7 +4935,7 @@
     "screen": ""
   },
   "theme_toggle.follows_your_device": {
-    "text": "Follows your device",
+    "text": "Follows your phone",
     "status": "draft",
     "where": "Settings › Appearance › text",
     "who": "Everyone who opens Settings",
@@ -5215,7 +5026,7 @@
     "screen": "terms"
   },
   "terms.line_report_block": {
-    "text": "The album's Admin and you can report a photo, a video or a person, and you can block a person on your phone.",
+    "text": "You can report a photo, a video or a person to the Admin, and block a person on your phone.",
     "status": "draft",
     "where": "Before you start › text",
     "who": "Everyone, once, before the first album (also existing phones after this update)",
@@ -5291,13 +5102,6 @@
     "who": "New people, once, at first launch",
     "screen": ""
   },
-  "welcome.your_colour_and_initials_come": {
-    "text": "Your colour and initials come from your name. Edit it later in Settings.",
-    "status": "draft",
-    "where": "Welcome › text",
-    "who": "New people, once, at first launch",
-    "screen": "welcome-name"
-  },
   "welcome.saving": {
     "text": "Saving…",
     "status": "draft",
@@ -5341,7 +5145,7 @@
     "screen": "welcome-start"
   },
   "welcome.create_an_album": {
-    "text": "Create an album",
+    "text": "Create album",
     "status": "draft",
     "where": "Welcome › heading",
     "who": "New people, once, at first launch",
@@ -5383,7 +5187,7 @@
     "screen": ""
   },
   "add_friend_sheet.doesn_t_have_justus_open": {
-    "text": "{name} doesn't have Justus open right now. The invite goes out the next time you both have Justus open, for up to 7 days.",
+    "text": "{name} gets the invite when you both have Justus open. It waits up to 7 days.",
     "status": "draft",
     "where": "Friends › Add a friend › text",
     "who": "Admins inviting a friend",
@@ -5453,7 +5257,7 @@
     "screen": "settings"
   },
   "settings_friends.empty": {
-    "text": "No friends yet. In an album, tap someone in its people to save them as a friend.",
+    "text": "No friends yet. Tap someone in an album's People to save them as a friend.",
     "status": "draft",
     "where": "Settings › Friends › text",
     "who": "People with saved friends",
@@ -5502,7 +5306,7 @@
     "screen": ""
   },
   "settings_friends.also_remove_hint": {
-    "text": "{name}'s phone keeps the photos and videos it already has and gets nothing new. The photos and videos {name} added leave {n?that album:those albums}, and the invite links you sent for {n?it:them} stop working.",
+    "text": "{name}'s phone keeps the photos and videos it has. The ones {name} added leave {n?that album:those albums}, and the invite links you sent for {n?it:them} stop working.",
     "status": "draft",
     "where": "Settings › Friends › dialog checkbox hint",
     "who": "People with saved friends",
@@ -5747,25 +5551,11 @@
     "screen": ""
   },
   "full_photo.only_preview": {
-    "text": "Has the preview",
+    "text": "Has a small copy",
     "status": "draft",
     "where": "Photo viewer › Who has this photo › heading",
     "who": "People who tap the photo's holders or delete a photo",
     "screen": ""
-  },
-  "photo_holders.preview_is_a_small_copy": {
-    "text": "A small copy. The full photo comes when they open it.",
-    "status": "draft",
-    "where": "Photo viewer › Who has this photo › under Has the preview",
-    "who": "People who tap the photo's holders",
-    "screen": ""
-  },
-  "photo_holders.preview_is_a_picture": {
-    "text": "They have a still picture from it. The video downloads to their phone when they play it.",
-    "status": "draft",
-    "where": "Video viewer › Who has this video › under Has the preview",
-    "who": "People who tap the video's holders",
-    "screen": "lightbox"
   },
   "photo_holders.removed_your_photo": {
     "text": "{who} removed you from “{album}”, so {whose} phone no longer shows this photo there.",
@@ -5810,7 +5600,7 @@
     "screen": ""
   },
   "lightbox.phones_drop_copy": {
-    "text": "{list} {n?phone stops showing it and drops its copy:phones stop showing it and drop their copies} once {n?it's:they're} connected.",
+    "text": "{list} {n?phone deletes its copy:phones delete their copies} once {n?it's:they're} connected.",
     "status": "draft",
     "where": "Photo viewer › Delete › text",
     "who": "People who delete a photo: who added it, or the Admin",
@@ -5831,86 +5621,58 @@
     "screen": "lightbox"
   },
   "member.role_admin": {
-    "text": "Started this album",
+    "text": "Admin",
     "status": "draft",
-    "where": "Album › Invite & members › text",
+    "where": "Album › People › text",
     "who": "Album members, whenever they open an album's people",
     "screen": ""
   },
   "member.handed_to": {
     "text": "{fromName} left and handed {album} to {name}",
     "status": "draft",
-    "where": "Album › Invite & members › text",
+    "where": "Album › People › text",
     "who": "Album members, when the Admin they see was handed the album",
     "screen": ""
   },
   "member.role_collaborator": {
     "text": "Can add photos and videos",
     "status": "draft",
-    "where": "Album › Invite & members › text",
+    "where": "Album › People › text",
     "who": "Album members, whenever they open an album's people",
     "screen": ""
   },
   "member.role_viewer": {
     "text": "Can only look",
     "status": "draft",
-    "where": "Album › Invite & members › text",
-    "who": "Album members, whenever they open an album's people",
-    "screen": ""
-  },
-  "members.n_in_full": {
-    "text": "{n} full {n?copy:copies}",
-    "status": "draft",
-    "where": "Album › Invite & members › member row",
-    "who": "Album members, whenever they open an album's people",
-    "screen": ""
-  },
-  "members.n_previews": {
-    "text": "{n} {n?preview:previews}",
-    "status": "draft",
-    "where": "Album › Invite & members › member row",
-    "who": "Album members, whenever they open an album's people",
-    "screen": ""
-  },
-  "members.n_waiting": {
-    "text": "{n} waiting",
-    "status": "draft",
-    "where": "Album › Invite & members › member row",
-    "who": "Album members, whenever they open an album's people",
-    "screen": ""
-  },
-  "members.preview_means": {
-    "text": "A preview is a small copy. Opening the photo or playing the video on that phone brings the full copy.",
-    "status": "draft",
-    "where": "Album › Invite & members › under the members list, while a row counts previews",
+    "where": "Album › People › text",
     "who": "Album members, whenever they open an album's people",
     "screen": ""
   },
   "member.invited_can_add_photos": {
     "text": "Hasn't joined yet · can add photos and videos",
     "status": "draft",
-    "where": "Album › Invite & members › Invited, not in yet › text",
+    "where": "Album › People › Invited, not in yet › text",
     "who": "Admins sending invites",
     "screen": ""
   },
   "member.invited_can_only_look": {
     "text": "Hasn't joined yet · can only look",
     "status": "draft",
-    "where": "Album › Invite & members › Invited, not in yet › text",
+    "where": "Album › People › Invited, not in yet › text",
     "who": "Admins sending invites",
     "screen": ""
   },
   "member.declined_your_invite": {
     "text": "Declined your invite",
     "status": "draft",
-    "where": "Album › Invite & members › Invited, not in yet › text",
+    "where": "Album › People › Invited, not in yet › text",
     "who": "Admins sending invites",
     "screen": ""
   },
   "member.waiting_for_admin": {
-    "text": "Waiting to be let in",
+    "text": "Waiting for an answer",
     "status": "draft",
-    "where": "Album › Invite & members › text",
+    "where": "Album › People › text",
     "who": "Album members, whenever they open an album's people",
     "screen": ""
   },
@@ -5991,20 +5753,6 @@
     "who": "Everyone, right after sharing photos to Justus from another app",
     "screen": ""
   },
-  "share_to_album.start_one_for_them": {
-    "text": "Start one per trip, family or event. The {count} photo{count?:s} {count?goes:go} into it.",
-    "status": "draft",
-    "where": "Add shared photos › text",
-    "who": "Everyone, right after sharing photos to Justus from another app",
-    "screen": ""
-  },
-  "share_to_album.start_one_for_your_pick": {
-    "text": "Start one per trip, family or event. What you picked goes into it.",
-    "status": "draft",
-    "where": "Add photos › choose an album",
-    "who": "Someone who picked videos on All or Added by me",
-    "screen": ""
-  },
   "hand_over_sheet.who_takes_over": {
     "text": "Who takes over {album}?",
     "status": "draft",
@@ -6036,12 +5784,12 @@
   "album.hand_over_to": {
     "text": "Hand {album} to {name}",
     "status": "draft",
-    "where": "Album › Invite & members › button under a member's name",
+    "where": "Album › People › button under a member's name",
     "who": "Admins, on each member's row",
     "screen": ""
   },
   "album.hand_over_detail": {
-    "text": "{name} becomes the Admin and accepts new people from now on. Old invite links go to {name}. The photos and videos you added stay in {album}: {name}'s phone gets a copy of each first. Then {album} disappears from this phone and you drop off the people list. You can stay Admin until {name}'s phone has them.",
+    "text": "{name} becomes the Admin. The photos and videos you added stay in {album}. It leaves this phone once {name}'s phone has them.",
     "status": "draft",
     "where": "Album › Leave album › dialog",
     "who": "Admins leaving an album",
@@ -6062,7 +5810,7 @@
     "screen": ""
   },
   "album.handing_over": {
-    "text": "Handing {album} to {name}. It finishes once {name}'s phone is on and has your photos and videos.",
+    "text": "Handing {album} to {name}. It finishes once {name}'s phone is connected and has your photos and videos.",
     "status": "draft",
     "where": "Album › text",
     "who": "Admins who are handing an album over",

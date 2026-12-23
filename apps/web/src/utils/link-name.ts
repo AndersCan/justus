@@ -21,7 +21,5 @@ export function linkName(link: InviteLinkSummary, now = Date.now()): string {
     return copy("invite.link_made", { by: anyone, made });
   }
   const kind = LINK_KIND_WORD[kindOf];
-  return maker === undefined
-    ? copy("invite.link_you_made", { kind, made })
-    : copy("invite.link_made_by", { kind, by: maker, made });
+  return maker === undefined ? "" : copy("invite.link_made_by", { kind, by: maker });
 }

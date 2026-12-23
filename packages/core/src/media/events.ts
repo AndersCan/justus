@@ -38,6 +38,7 @@ export const MAX_PICK = 50;
  * The worklet registers a stub (no handlers) so the router delegates the
  * invoke to the native host. Ekrooh's own `vendor.media` answers with a
  * mounted URL only and picks one item; Justus needs paths, and many of them.
+ * Without a `hostTimeoutMs` the router gives up on the phone after 30 seconds.
  */
 export const mediaSpecs = {
   pickMany: {
@@ -45,24 +46,28 @@ export const mediaSpecs = {
     name: "media.pickMany",
     args: {} as { kind?: "image" | "video"; limit?: number },
     result: {} as { items: PickedMedia[] },
+    hostTimeoutMs: MEDIA_TIMEOUT_MS,
   },
   capture: {
     pluginId: "justus.media",
     name: "media.capture",
     args: {} as { kind?: "image" | "video" },
     result: {} as PickedMedia,
+    hostTimeoutMs: MEDIA_TIMEOUT_MS,
   },
   pickVideos: {
     pluginId: "justus.media",
     name: "media.pickVideos",
     args: {} as PickVideosArgs,
     result: {} as PickVideosResult,
+    hostTimeoutMs: MEDIA_TIMEOUT_MS,
   },
   shrinkVideo: {
     pluginId: "justus.media",
     name: "media.shrinkVideo",
     args: {} as ShrinkVideoArgs,
     result: {} as ShrinkVideoResult,
+    hostTimeoutMs: SHRINK_TIMEOUT_MS,
   },
   cancelVideo: {
     pluginId: "justus.media",
