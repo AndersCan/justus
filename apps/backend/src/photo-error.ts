@@ -28,7 +28,6 @@ export const PhotoError = {
   LINK_NOT_FOUND: "justus.photos/link-not-found",
   REQUEST_CANCELLED: "justus.photos/request-cancelled",
   HANDOVER_REFUSED: "justus.photos/handover-refused",
-  HANDOVER_MOVE_OPEN: "justus.photos/handover-move-open",
   HANDOVER_PHONE_UNPROVEN: "justus.photos/handover-phone-unproven",
   FLAGS_UNREADABLE: "justus.photos/flags-unreadable",
   VIDEO_OFF: "justus.photos/video-off",

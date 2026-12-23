@@ -3388,7 +3388,7 @@
     "screen": ""
   },
   "help.the_admin_is_the_person": {
-    "text": "The Admin is the person who made the album, or who it was handed to. They decide who joins and who can add photos, and they can remove people.",
+    "text": "The Admin is the person who made the album. They decide who joins and who can add photos, and they can remove people.",
     "status": "draft",
     "where": "Help › text",
     "who": "People who open Help from Settings",
@@ -5096,8 +5096,8 @@
     "screen": ""
   },
   "store.full_description": {
-    "text": "The birthday cake, the first steps, the trip to the coast. Share them with the people who love them, and nobody else.\n\nJustus is private photo sharing for family and friends. Make an album, invite the people you want, and your photos go straight to their phones.\n\nSharing is simple\n1. Make an album and add photos from your gallery, or take new ones with the camera.\n2. Send the invite link or QR code to your daughter, your sister or your grandparents. They install Justus and ask to join.\n3. You say yes. Everyone in the album sees all of its photos, including the older ones.\n\nYou stay in charge\n• The album's Admin lets people in: the person who made the album, or whoever they hand it to.\n• You can remove someone whenever you like.\n• There is no account to make, for you or for them.\n\nYour photos stay yours\n• Photos travel directly between phones over encrypted connections. No server receives them.\n• Photos stay on the phones in your album, not in a cloud.\n• Justus holds only the photos you add, not your whole gallery.\n• No tracking and no analytics.\n\nGood to know\n• Photos arrive while both phones have Justus open and online. If a phone is off, its new photos come through the next time you are both online.\n• A photo is safe as long as at least one phone in the album still has it.\n• If two phones on mobile data can't find each other, switching one of them to Wi-Fi usually helps.",
-    "status": "approved",
+    "text": "The birthday cake, the first steps, the trip to the coast. Share them with the people who love them, and nobody else.\n\nJustus is private photo sharing for family and friends. Make an album, invite the people you want, and your photos go straight to their phones.\n\nSharing is simple\n1. Make an album and add photos from your gallery, or take new ones with the camera.\n2. Send the invite link or QR code to your daughter, your sister or your grandparents. They install Justus and ask to join.\n3. You say yes. Everyone in the album sees all of its photos, including the older ones.\n\nYou stay in charge\n• The album's Admin, the person who made it, lets people in.\n• You can remove someone whenever you like.\n• There is no account to make, for you or for them.\n\nYour photos stay yours\n• Photos travel directly between phones over encrypted connections. No server receives them.\n• Photos stay on the phones in your album, not in a cloud.\n• Justus holds only the photos you add, not your whole gallery.\n• No tracking and no analytics.\n\nGood to know\n• Photos arrive while both phones have Justus open and online. If a phone is off, its new photos come through the next time you are both online.\n• A photo is safe as long as at least one phone in the album still has it.\n• If two phones on mobile data can't find each other, switching one of them to Wi-Fi usually helps.",
+    "status": "draft",
     "where": "Play Store and App Store listing › Full description",
     "who": "Everyone who finds Justus on Google Play",
     "screen": ""
@@ -5634,74 +5634,11 @@
     "who": "Everyone, right after sharing photos to Justus from another app",
     "screen": ""
   },
-  "hand_over_sheet.who_takes_over": {
-    "text": "Who takes over {album}?",
-    "status": "draft",
-    "where": "Album › Leave album › sheet",
-    "who": "Admins who leave an album with several Collaborators",
-    "screen": ""
-  },
-  "hand_over_sheet.can_add_photos_now": {
-    "text": "Can add photos now",
-    "status": "draft",
-    "where": "Album › Leave album › sheet",
-    "who": "Admins who leave an album with several Collaborators",
-    "screen": ""
-  },
-  "hand_over_sheet.close": {
-    "text": "Close",
-    "status": "draft",
-    "where": "Album › Leave album › sheet",
-    "who": "Admins who leave an album with several Collaborators",
-    "screen": ""
-  },
-  "album.hand_over_title": {
-    "text": "Hand {album} to {name} and leave?",
-    "status": "draft",
-    "where": "Album › Leave album › dialog",
-    "who": "Admins leaving an album",
-    "screen": ""
-  },
-  "album.hand_over_to": {
-    "text": "Hand {album} to {name}",
-    "status": "draft",
-    "where": "Album › People › button under a member's name",
-    "who": "Admins, on each member's row",
-    "screen": ""
-  },
-  "album.hand_over_detail": {
-    "text": "{name} becomes the Admin. The photos you added stay in {album}. It leaves this phone once {name}'s phone has them.",
-    "status": "draft",
-    "where": "Album › Leave album › dialog",
-    "who": "Admins leaving an album",
-    "screen": ""
-  },
-  "album.hand_over_stay": {
-    "text": "Stay Admin",
-    "status": "draft",
-    "where": "Album › Leave album › button",
-    "who": "Admins leaving an album",
-    "screen": ""
-  },
-  "album.hand_over_confirm": {
-    "text": "Hand over and leave",
-    "status": "draft",
-    "where": "Album › Leave album › button",
-    "who": "Admins leaving an album",
-    "screen": ""
-  },
   "album.handing_over": {
     "text": "Handing {album} to {name}. It finishes once {name}'s phone is connected and has your photos.",
     "status": "draft",
     "where": "Album › text",
     "who": "Admins who are handing an album over",
-    "screen": ""
-  },
-  "album.stays_with_you": {
-    "text": "{album} stays with you.",
-    "status": "draft",
-    "where": "Album › toast",
-    "who": "Admins who called a handover off",
     "screen": ""
   },
   "notices.made_admin": {
@@ -5723,41 +5660,6 @@
     "status": "draft",
     "where": "Your albums › text",
     "who": "People whose Justus is older than the inviter's, every time they open Your albums",
-    "screen": ""
-  },
-  "albums.already_with_the_new_admin": {
-    "text": "{who} already has “{name}”, so it can't be called off now.",
-    "status": "draft",
-    "where": "Album › toast, when calling off a handover that already finished",
-    "who": "Admins who tap Stay Admin after the new Admin's phone has the album",
-    "screen": ""
-  },
-  "albums.hand_over_phone_off": {
-    "text": "{who}'s phone needs Justus open to take “{name}” over. Ask {who} to open Justus, then try again.",
-    "status": "draft",
-    "where": "Album › toast, when a handover is refused",
-    "who": "Admins handing an album on",
-    "screen": ""
-  },
-  "albums.the_new_admin": {
-    "text": "The new Admin",
-    "status": "draft",
-    "where": "Album › toast, when the handover's name is not known",
-    "who": "Admins who tap Stay Admin after the new Admin's phone has the album",
-    "screen": ""
-  },
-  "albums.verb_hand_over": {
-    "text": "hand over",
-    "status": "draft",
-    "where": "Album › toast, after “Couldn't {action} …”",
-    "who": "Admins leaving an album",
-    "screen": ""
-  },
-  "albums.verb_stay_admin": {
-    "text": "call off the handover of",
-    "status": "draft",
-    "where": "Album › toast, after “Couldn't {action} …”",
-    "who": "Admins leaving an album",
     "screen": ""
   },
   "blocks.couldn_t_block_try_again": {

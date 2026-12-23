@@ -13,6 +13,7 @@ import {
   joinAsMember,
   restarted,
 } from "./fakes/fake-store-deps.ts";
+import { handOver } from "./fakes/handed-over-album.ts";
 
 type Phone = ReturnType<typeof fakeStoreDeps>;
 
@@ -109,7 +110,7 @@ async function handedAlbum() {
   const clearedByCy: unknown[] = [];
   const phones = { zoe: phone("Zoe"), ada: phone("Ada"), ben: phone("Ben"), cy: phone("Cy") };
   const zoe = createPhotoStore(phones.zoe);
-  const ada = createPhotoStore(phones.ada);
+  let ada = createPhotoStore(phones.ada);
   const ben = createPhotoStore(phones.ben);
   const cyStore = createPhotoStore(phones.cy);
   const stores = [zoe, ada, ben, cyStore];
@@ -124,8 +125,16 @@ async function handedAlbum() {
   }
   const { id: zoeAlbum, shareKey } = present((await zoe.createFolder("Trip"))[1]).folder;
   await addPhoto({ store: zoe, phone: phones.zoe, name: "zoe.jpg" });
-  const adaKey = await joinAsMember(zoe, zoeAlbum, ada, shareKey);
-  expect((await zoe.handOver(zoeAlbum, adaKey))[0]).toBeNull();
+  await joinAsMember(zoe, zoeAlbum, ada, shareKey);
+  const [from, to] = [
+    { deps: phones.zoe, store: zoe },
+    { deps: phones.ada, store: ada, makesKeys: false },
+  ];
+  await handOver({ from, to, folderId: zoeAlbum });
+  to.makesKeys = true;
+  ada = to.store;
+  Object.assign(phones, { zoe: from.deps, ada: to.deps });
+  stores.splice(0, 2, from.store, to.store);
   await until(async () => (await ada.folders()).folders[0]?.role === "creator");
   const folder = present((await ada.folders()).folders[0]);
   const benKey = await joinAsMember(ada, folder.id, ben, folder.shareKey);

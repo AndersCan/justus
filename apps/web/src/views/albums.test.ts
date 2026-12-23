@@ -32,8 +32,6 @@ const mock = vi.hoisted(() => ({
   declineOffer: vi.fn(),
   createFolder: vi.fn(),
   leaveAlbum: vi.fn(),
-  stayAdmin: vi.fn(),
-  handOverAlbum: vi.fn(),
   setActive: vi.fn(),
   dismissWhoLeft: vi.fn(),
   dismissWhoJoined: vi.fn(),
@@ -52,8 +50,6 @@ vi.mock("../gateway", () => ({
     declineOffer: mock.declineOffer,
     createFolder: mock.createFolder,
     leaveAlbum: mock.leaveAlbum,
-    stayAdmin: mock.stayAdmin,
-    handOverAlbum: mock.handOverAlbum,
     setActive: mock.setActive,
     dismissWhoLeft: mock.dismissWhoLeft,
     dismissWhoJoined: mock.dismissWhoJoined,
@@ -1132,103 +1128,6 @@ describe("Your albums page motion", () => {
     await flush();
     await flush();
     expect(calls.filter((c) => host.contains(c.el))).toHaveLength(0);
-  });
-});
-
-describe("calling off a handover that fails", () => {
-  const handing = {
-    ...album("a"),
-    name: "Summer",
-    handingOver: { key: "b", name: "Ben", final: false },
-  };
-  const stay = async (failure: Error) => {
-    mock.folders.mockResolvedValue([null, { folders: [handing], activeFolderId: "a" }]);
-    mock.stayAdmin.mockResolvedValue([failure, null]);
-    folders.refresh();
-    await vi.waitFor(() => expect(foldersActor.snapshot().path[0]).toBe("showingAlbums"));
-    folders.stayAdmin("a", "Summer");
-    await vi.waitFor(() => expect(foldersActor.snapshot().path[0]).toBe("couldNotChangeAlbum"));
-  };
-
-  test("a refused call-off says Ben already has the album, with no Try again", async () => {
-    await stay(
-      Object.assign(new Error("The album is already with the new Admin"), {
-        code: "justus.photos/handover-refused",
-      }),
-    );
-    await vi.waitFor(() =>
-      expect(document.body.textContent).toContain(
-        "Ben already has “Summer”, so it can't be called off now.",
-      ),
-    );
-    expect(document.body.textContent).not.toContain("Couldn't call off the handover of");
-  });
-
-  test("a refused call-off names the new Admin when the album row has no name for them", async () => {
-    mock.folders.mockResolvedValue([
-      null,
-      {
-        folders: [{ ...handing, handingOver: { key: "b", name: "", final: false } }],
-        activeFolderId: "a",
-      },
-    ]);
-    mock.stayAdmin.mockResolvedValue([
-      Object.assign(new Error("already"), { code: "justus.photos/handover-refused" }),
-      null,
-    ]);
-    folders.refresh();
-    await vi.waitFor(() => expect(foldersActor.snapshot().path[0]).toBe("showingAlbums"));
-    folders.stayAdmin("a", "Summer");
-    await vi.waitFor(() =>
-      expect(document.body.textContent).toContain(
-        "The new Admin already has “Summer”, so it can't be called off now.",
-      ),
-    );
-  });
-
-  test("a refused hand-over (not a call-off) still says Try again", async () => {
-    mock.folders.mockResolvedValue([null, { folders: [handing], activeFolderId: "a" }]);
-    mock.handOverAlbum.mockResolvedValue([
-      Object.assign(new Error("The album is being changed"), {
-        code: "justus.photos/handover-refused",
-      }),
-      null,
-    ]);
-    folders.refresh();
-    await vi.waitFor(() => expect(foldersActor.snapshot().path[0]).toBe("showingAlbums"));
-    const calledOff = () => document.body.textContent?.split("can't be called off").length;
-    const before = calledOff();
-    folders.handOver("a", "Summer", "b", "Ben");
-    await vi.waitFor(() => expect(foldersActor.snapshot().path[0]).toBe("couldNotChangeAlbum"));
-    await vi.waitFor(() =>
-      expect(document.body.textContent).toContain("Couldn't hand over “Summer”. Try again."),
-    );
-    expect(calledOff()).toBe(before);
-  });
-
-  test("a hand-over to a phone that has not shown it is theirs says to ask them to open Justus", async () => {
-    mock.folders.mockResolvedValue([null, { folders: [album("a")], activeFolderId: "a" }]);
-    mock.handOverAlbum.mockResolvedValue([
-      Object.assign(new Error("not proven"), { code: "justus.photos/handover-phone-unproven" }),
-      null,
-    ]);
-    folders.refresh();
-    await vi.waitFor(() => expect(foldersActor.snapshot().path[0]).toBe("showingAlbums"));
-    folders.handOver("a", "Summer", "b", "Ben");
-    await vi.waitFor(() =>
-      expect(document.body.textContent).toContain(
-        "Ben's phone needs Justus open to take “Summer” over. Ask Ben to open Justus, then try again.",
-      ),
-    );
-  });
-
-  test("any other failure still says Try again", async () => {
-    await stay(new Error("disk full"));
-    await vi.waitFor(() =>
-      expect(document.body.textContent).toContain(
-        "Couldn't call off the handover of “Summer”. Try again.",
-      ),
-    );
   });
 });
 

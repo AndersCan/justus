@@ -16,6 +16,7 @@ import {
   joinAsMember,
   restarted,
 } from "./fakes/fake-store-deps.ts";
+import { handOver as handOverAlbum } from "./fakes/handed-over-album.ts";
 
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 
@@ -46,15 +47,15 @@ async function scene() {
   for (const p of [ada, ben, cy]) await p.store.ready();
   const created = await ada.store.createFolder("Trip");
   const folder = created[1]!.folder;
-  const benKey = await joinAsMember(ada.store, folder.id, ben.store, folder.shareKey);
+  await joinAsMember(ada.store, folder.id, ben.store, folder.shareKey);
   await until(async () => (await ada.store.status()).members.length === 2);
-  const handOver = async () => {
-    expect((await ada.store.handOver(folder.id, benKey))[0]).toBeNull();
+  async function handOver() {
+    await handOverAlbum({ from: ada, to: ben, folderId: folder.id });
     await until(async () => (await trip(ben)).role === "creator");
-  };
-  const close = async () => {
+  }
+  async function close() {
     for (const p of [ada, ben, cy]) await p.store.close();
-  };
+  }
   return { hub, ada, ben, cy, code: folder.invite!.code, folderId: folder.id, handOver, close };
 }
 

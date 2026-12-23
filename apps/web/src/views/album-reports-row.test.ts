@@ -18,7 +18,6 @@ vi.mock("./reports-sheet.ts", () => ({
 }));
 
 vi.mock("./toast", () => ({ toast: vi.fn() }));
-vi.mock("./hand-over-sheet", () => ({ chooseNewAdmin: vi.fn() }));
 vi.mock("./confirm", () => ({ confirmAction: vi.fn().mockResolvedValue(true) }));
 
 vi.mock("../gateway", () => ({

@@ -11,6 +11,7 @@ import {
   setFakeNodeConnected,
 } from "./fakes/fake-world.ts";
 import { FakeLoopbackServer, fakeStoreDeps, joinThroughAsk } from "./fakes/fake-store-deps.ts";
+import { handOver } from "./fakes/handed-over-album.ts";
 
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 
@@ -39,7 +40,7 @@ describe("an asker the new Admin accepts while the old Admin's phone is off", ()
     const cy = phone(hub, "Cy");
     for (const p of [ada, ben, cy]) await p.store.ready();
     const folder = (await ada.store.createFolder("Trip"))[1]!.folder;
-    const benKey = await joinThroughAsk(ada.store, folder.id, ben.store, folder.shareKey);
+    await joinThroughAsk(ada.store, folder.id, ben.store, folder.shareKey);
     await until(async () => (await ada.store.status()).members.length === 2);
 
     await cy.store.ask({ code: folder.invite!.code, owner: identityOf(ada) });
@@ -54,7 +55,7 @@ describe("an asker the new Admin accepts while the old Admin's phone is off", ()
     expect(openErr).toBeInstanceOf(Error);
     expect(openErr?.message).toBe("drive is encrypted with another album key");
 
-    expect((await ada.store.handOver(folder.id, benKey))[0]).toBeNull();
+    await handOver({ from: ada, to: ben, folderId: folder.id });
     await until(async () => (await trip(ben))?.role === "creator");
     setFakeNodeConnected({ hub, node: ada.node, connected: false });
 

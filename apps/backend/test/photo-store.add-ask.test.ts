@@ -15,6 +15,7 @@ import {
   joinThroughAsk,
   restarted,
 } from "./fakes/fake-store-deps.ts";
+import { handOver } from "./fakes/handed-over-album.ts";
 
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 async function until(done: () => boolean | Promise<boolean>, ms = 4_000): Promise<void> {
@@ -310,12 +311,12 @@ describe("a Viewer asks to add photos", () => {
 
   it("is forgotten when the Viewer is handed the album, and at start-up by an Admin who still has it saved", async () => {
     const { ada, ben, benKey, albumId, benFolderId, left } = await benHasAsked();
-    await ben.store.close();
-    expect((await ada.store.handOver(albumId, benKey))[0]).toBeNull();
+    // The earlier version let the Viewer add photos first, then handed the album on.
+    expect((await ada.store.makeMember(albumId, benKey))[0]).toBeNull();
+    await until(async () => (await mine(ben.store, benFolderId))?.role === "member");
+    await handOver({ from: ada, to: ben, folderId: albumId });
 
-    const deps = restarted(ben.deps);
-    const back = createPhotoStore(deps);
-    await back.ready();
+    const { deps, store: back } = ben;
     await until(async () => (await mine(back, benFolderId))?.role === "creator", 15_000);
     expect((await mine(back, benFolderId))?.role).toBe("creator");
     await sleep(100);

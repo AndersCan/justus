@@ -3,6 +3,7 @@ import { describe, it, expect } from "vite-plus/test";
 import { createPhotoStore } from "../src/photo-store.ts";
 import { createFakeHub, addFakeNode, setFakeNodeConnected } from "./fakes/fake-world.ts";
 import { FakeLoopbackServer, fakeStoreDeps } from "./fakes/fake-store-deps.ts";
+import { handOver } from "./fakes/handed-over-album.ts";
 import type { Drive } from "../src/ports/drive-store.ts";
 
 type Ev = { event: string; fields: Record<string, unknown> };
@@ -83,7 +84,7 @@ describe("a Viewer who has not followed the handover yet", () => {
       return m.length === 4 && m.every((x: { identity?: string }) => x.identity !== undefined);
     });
 
-    expect((await ada.store.handOver(folderId, keys.ben!))[0]).toBeNull();
+    await handOver({ from: ada, to: ben, folderId });
     await until(async () => (await trip(ben))?.role === "creator");
     await sleep(500);
     setFakeNodeConnected({ hub, node: ada.node, connected: false });
@@ -91,6 +92,7 @@ describe("a Viewer who has not followed the handover yet", () => {
     held.on = false;
 
     const benFolder = (await trip(ben))!.id;
+    Object.assign(ben, { makesKeys: true });
     expect((await ben.store.removeMember(benFolder, keys.cy!))[0]).toBeNull();
     const newKey = (await trip(ben))!.shareKey;
     expect(newKey).not.toBe(shareKey);
@@ -135,7 +137,7 @@ describe("a Viewer who has not followed the handover yet", () => {
 
     let open = () => {};
     held.gate = new Promise<void>((r) => (open = r));
-    expect((await ada.store.handOver(folderId, keys.ben!))[0]).toBeNull();
+    await handOver({ from: ada, to: ben, folderId });
     await until(async () => (await trip(ben))?.role === "creator");
     await sleep(500);
     setFakeNodeConnected({ hub, node: ada.node, connected: false });
@@ -143,6 +145,7 @@ describe("a Viewer who has not followed the handover yet", () => {
     setTimeout(open, 14_000);
 
     const benFolder = (await trip(ben))!.id;
+    Object.assign(ben, { makesKeys: true });
     expect((await ben.store.removeMember(benFolder, keys.cy!))[0]).toBeNull();
     const newKey = (await trip(ben))!.shareKey;
     expect(newKey).not.toBe(shareKey);
@@ -198,7 +201,7 @@ describe("a move offer from a former Admin", () => {
       const m = (await ada.store.status()).members;
       return m.length === 3 && m.every((x: { identity?: string }) => x.identity !== undefined);
     });
-    expect((await ada.store.handOver(folderId, keys.ben!))[0]).toBeNull();
+    await handOver({ from: ada, to: ben, folderId });
     await until(async () => (await trip(ben))?.role === "creator");
 
     // Eve's phone reads the handover only after Ada's own move offer has arrived.

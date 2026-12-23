@@ -388,8 +388,6 @@ export const photoResultSchemas = {
   }),
   "photos.makeMember": s.object({ ok: s.boolean }),
   "photos.makeViewer": s.object({ ok: s.boolean }),
-  "photos.handOver": s.object({ ok: s.boolean }),
-  "photos.stayAdmin": s.object({ ok: s.boolean }),
   "photos.removeMember": s.object({ ok: s.boolean }),
   "photos.report": s.object({ id: s.string }),
   "photos.flags": s.object({ flags: s.array(flagSchema) }),
