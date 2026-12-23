@@ -33,9 +33,12 @@ export type CopyTally = {
   copiedVideos: number;
   alreadyThere: number;
   videosThere: number;
-  /** Why each photo that could not be copied was left out. */
-  failures: string[];
+  /** Each photo that could not be copied. */
+  failures: CopyFailure[];
 };
+
+/** Why one photo or video was left out. */
+export type CopyFailure = { message: string; isVideo: boolean };
 
 /** `isStopping`: no photo after the one on its way is copied. */
 type CopyPhotosContext = Required<PhotosToCopy> & CopyTally & { isStopping: boolean };
@@ -47,7 +50,7 @@ const choosingAlbumToCopyTo = state("choosingAlbumToCopyTo")();
 /** The photos are copied one after another. */
 const copyingPhotos = state("copyingPhotos")<CopyTarget>();
 
-/** The person taps "Copy to another album" on a photo, or "Copy your photos to another album" on an album. */
+/** The person taps "Copy to another album" on a photo, or on what they added to an album. */
 export const startCopy = event("START_COPY")<PhotosToCopy>();
 /** The person taps an album. */
 export const copyTo = event("COPY_TO")<CopyTarget>();
@@ -56,7 +59,7 @@ export const cancel = event("CANCEL")();
 /** One photo is in the other album, now or from before. */
 const photoCopied = event("PHOTO_COPIED")<{ copied: boolean; isVideo: boolean }>();
 /** One photo could not be copied; the rest still are. */
-const photoFailed = event("PHOTO_FAILED")<{ message: string }>();
+const photoFailed = event("PHOTO_FAILED")<CopyFailure>();
 /** Every photo had its turn, or the copying was stopped. */
 const allTried = event("ALL_TRIED")();
 
@@ -132,7 +135,7 @@ export const copyPhotosMachine = machine("copyPhotos", {
                         : photoCopied.create({ copied: result.copied, isVideo }),
                     (error: unknown) => {
                       const message = error instanceof Error ? error.message : String(error);
-                      return photoFailed.create({ message });
+                      return photoFailed.create({ message, isVideo });
                     },
                   );
                 if (!ended) break;
@@ -162,7 +165,7 @@ export const copyPhotosMachine = machine("copyPhotos", {
           .on(photoFailed, {
             handler: (e, { context }) => {
               const now = context.get();
-              context.set({ ...now, failures: [...now.failures, e.payload.message] });
+              context.set({ ...now, failures: [...now.failures, e.payload] });
               return {};
             },
           })

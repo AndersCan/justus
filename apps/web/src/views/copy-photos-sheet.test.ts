@@ -144,7 +144,10 @@ test.each([
       ...none,
       copied: 1,
       alreadyThere: 1,
-      failures: ["The photo has no small copy", "disk full: no room for the copy"],
+      failures: [
+        { message: "The photo has no small copy", isVideo: false },
+        { message: "disk full: no room for the copy", isVideo: true },
+      ],
     },
     [
       "Copied 1 photo to Family.",
@@ -153,7 +156,30 @@ test.each([
     ],
   ],
   [{ ...none, alreadyThere: 2 }, ["Your photos are already in Family."]],
-  [{ ...none, failures: ["disk full: a", "disk full: b"] }, ["This phone is out of space."]],
+  [
+    {
+      ...none,
+      failures: [
+        { message: "disk full: a", isVideo: false },
+        { message: "disk full: b", isVideo: false },
+      ],
+    },
+    ["This phone is out of space."],
+  ],
+  [
+    { ...none, failures: [{ message: "small copy: timed-out", isVideo: true }] },
+    ["Couldn't copy 1 video. Add it from your phone instead."],
+  ],
+  [
+    {
+      ...none,
+      failures: [
+        { message: "small copy: timed-out", isVideo: true },
+        { message: "The photo has no small copy", isVideo: false },
+      ],
+    },
+    ["Couldn't copy 1 photo and 1 video. Add them from your phone instead."],
+  ],
   [{ ...none, copied: 1, copiedVideos: 1 }, ["Copied 1 video to Family."]],
   [{ ...none, copied: 3, copiedVideos: 1 }, ["Copied 2 photos and 1 video to Family."]],
   [{ ...none, alreadyThere: 1, videosThere: 1 }, ["Already in Family."]],
