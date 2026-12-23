@@ -82,7 +82,7 @@ describe("albumHeader photo wait line", () => {
   };
   const draw = (album: object, photos: object[] = [photo]) => {
     const host = document.createElement("div");
-    const page = { status, folders: [album], requests: [], photos, lastSync: 0 };
+    const page = { status, folders: [album], requests: [], photos };
     render(albumHeader(page as never, album as never), host);
     return host;
   };

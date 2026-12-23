@@ -104,7 +104,7 @@ appId: no.cankode.justus
 # Send invite link makes a link and opens the system share sheet; Back closes it, and the page then
 # lists the link and offers Make a new link.
 - tapOn:
-    text: "Invite & members"
+    text: "People"
     waitToSettleTimeoutMs: 500
 - extendedWaitUntil:
     visible: "Invite people"

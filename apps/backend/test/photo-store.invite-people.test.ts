@@ -99,7 +99,7 @@ async function scene() {
   const others = {
     count: 2,
     people: [
-      // Ben joined through an ask, so the Admin lists it by its own device name.
+      // Ben joined through an ask, so the Admin lists it by its own phone name.
       { name: "Ben", identity: identityOf(ben) },
       { name: "Vera", identity: identityOf(vera) },
     ],

@@ -1,5 +1,6 @@
 import type { LoopbackRouteHandler, LoopbackServer } from "@ekrooh/bare/runtime";
 import { loggable } from "../lazy-media";
+import { errCode } from "../p2p-log";
 import type { ByteRange } from "../ports/drive-store";
 import { askedRange, type AskedRange } from "./byte-range";
 import { watchClient } from "./watch-client";
@@ -48,12 +49,6 @@ function refuse(response: Response, options: RefuseOptions): void {
     ...headers,
   });
   response.end(REFUSALS[status]);
-}
-
-/** The message of a drive error can name the drive's discovery key, which stays out of the uploaded logs; its code does not. */
-function reasonOf(thrown: unknown): string {
-  if (!(thrown instanceof Error)) return String(thrown);
-  return "code" in thrown ? String(thrown.code) : thrown.message;
 }
 
 interface VideoHeadOptions extends ByteRange {
@@ -201,7 +196,7 @@ export function createVideoMedia(
     return (request, response) => {
       answer(route, { request, response }).catch((thrown: unknown) => {
         if (response.destroyed) return;
-        console.error(`[justus] could not send ${loggable(route)}: ${reasonOf(thrown)}`);
+        console.error(`[justus] could not send ${loggable(route)}: ${errCode(thrown)}`);
         if (response.headersSent) response.destroy();
         else refuse(response, { status: 503 });
       });

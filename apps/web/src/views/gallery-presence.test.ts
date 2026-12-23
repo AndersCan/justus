@@ -19,7 +19,7 @@ const status = (otherConnected: boolean) =>
 
 const draw = (s: never, connectingTo: string | undefined) => {
   const host = document.createElement("div");
-  render(presenceStrip(s, null, connectingTo, { now: Date.now() }), host);
+  render(presenceStrip(s, connectingTo, { now: Date.now() }), host);
   const label = host.querySelector("span.inline-flex");
   return { text: label?.textContent?.replace(/\s+/g, " ").trim(), html: label?.innerHTML ?? "" };
 };
@@ -60,7 +60,7 @@ describe("presenceStrip", () => {
       }) as never;
     const at = (s: never) => {
       const host = document.createElement("div");
-      render(presenceStrip(s, null, undefined, { now }), host);
+      render(presenceStrip(s, undefined, { now }), host);
       return host.querySelector("span.inline-flex")?.textContent?.replace(/\s+/g, " ").trim();
     };
     expect(at(lostAt(10_000))).toBe("1 connected now");

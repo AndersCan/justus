@@ -116,7 +116,8 @@ async function findMoov(
     if (offset === 0 && !isKnownFirstBox(head)) {
       return undefined;
     }
-    if (moov && !isBoxStart(head)) {
+    const isBox = isBoxStart(head) || isUnlistedBox(head);
+    if (moov && !isBox) {
       return moov;
     }
     const header = parseHeader(head, { offset: 0, limit: OPEN_END });
@@ -138,6 +139,19 @@ async function findMoov(
 /** Some cameras leave bytes after the last box, which every player skips. */
 function isBoxStart(head: Uint8Array): boolean {
   return head.length >= 8 && KNOWN_TOP_LEVEL_BOXES.has(ascii(head, 4));
+}
+
+/** A box this list does not name still has a length, and the footage can come after it. */
+function isUnlistedBox(head: Uint8Array): boolean {
+  if (head.length < 8 || !/^[\u0020-\u007e\u00a9]{4}$/u.test(ascii(head, 4))) {
+    return false;
+  }
+  try {
+    parseHeader(head, { offset: 0, limit: OPEN_END });
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 function isKnownFirstBox(head: Uint8Array): boolean {

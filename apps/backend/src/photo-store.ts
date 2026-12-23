@@ -1852,8 +1852,8 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     }
   }
 
-  async function readDeviceName(drive: Drive): Promise<string> {
-    return parseDeviceName(await readText(drive, DRIVE_PATH_DEVICE));
+  async function readDeviceName(drive: Drive, options?: { timeout: number }): Promise<string> {
+    return parseDeviceName(await readText(drive, DRIVE_PATH_DEVICE, options));
   }
 
   /** The Admin's name as their phone publishes it, or undefined when unknown. */
@@ -3063,21 +3063,14 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     const leaver = (await albumPeople(rt)).find((p) => p.key === key)?.name;
     const registry = await readRegistryIn(rt.folderDrive);
     if (registry.members[key]) {
-      const device = verifiedDeviceIdentity((await readText(drive, DRIVE_PATH_DEVICE)) ?? "", {
-        driveKey: drive.key,
-        verify: (p) => deps.drives.verifyIdentity(p),
-      });
-      await noteFormer(
-        rt,
-        markLeft(await formerSnapshot(rt, key)),
-        device.status === "verified" ? device.identityKey : undefined,
-      );
+      const identity = await identityOfDrive(drive);
+      await noteFormer(rt, markLeft(await formerSnapshot(rt, key)), identity);
       const [removeErr] = await removeAlbumMember(rt.folderDrive, { memberKey: key, log });
       if (removeErr) {
         log("error", { where: "dropMemberWhoLeft", err: removeErr.message });
         return Either.left({ reason: removeErr.message });
       }
-      if (device.status === "verified") setAnswer(rt, device.identityKey, undefined);
+      if (identity !== undefined) setAnswer(rt, identity, undefined);
     } else {
       const identity = await identityOfDrive(drive);
       const snapshot = await formerSnapshot(rt, key);
@@ -5046,9 +5039,10 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     await refreshFormer(rt);
   }
 
-  /** The identity a drive's `/device.json` proves, if any. */
+  /** The identity a drive's `/device.json` proves, if any. Undefined too when the file does not arrive in 5 s: Remove, Accept and taking a person who left off the lists hold the album's lock while they ask, and the only phone with the file may be off. */
   async function identityOfDrive(drive: Drive): Promise<string | undefined> {
-    const device = verifiedDeviceIdentity((await readText(drive, DRIVE_PATH_DEVICE)) ?? "", {
+    const text = await readText(drive, DRIVE_PATH_DEVICE, { timeout: 5_000 });
+    const device = verifiedDeviceIdentity(text ?? "", {
       driveKey: drive.key,
       verify: (p) => deps.drives.verifyIdentity(p),
     });
@@ -7327,9 +7321,11 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     const { drive, identityKey } = checked;
     const chains = await signHandover(rt, identityKey);
     if (!chains) return refused("This phone could not sign the handover");
+    // The album's lock is held here, and their phone may have gone off since it was checked.
+    const name = await readDeviceName(drive, { timeout: 5_000 });
     patchRecord(rt, {
       handover: {
-        to: { key, identity: identityKey, name: await readDeviceName(drive) },
+        to: { key, identity: identityKey, name },
         at: Date.now(),
         chains,
       },

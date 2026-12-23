@@ -4,12 +4,73 @@ How justus talks. Read before drafting or changing any text in `apps/web/src/cop
 Only the owner approves text; this file records what they rejected and chose, so drafts start closer.
 Sessions append rules from the owner's rewrites (see the `copy-review` skill).
 
+## What justus is
+
+Private photo sharing for family and friends. One flow: make an album, send an invite link, accept the
+people who ask, add photos and see theirs. Photos go straight from phone to phone. So both phones need
+Justus open at the same time, and a photo is only on the phones that have received it.
+
+Readers: a parent who organises, a grandmother who joined through a link, a friend at a party. They are
+on a phone, half looking, and want the photos. They do not know or care how it works.
+
+## Tone
+
+Plain, calm, brief. Like a helpful friend reading over your shoulder: says the one thing you need, then stops.
+
+- Setting: **plain** (not playful, not formal). No jokes, no exclamation marks, no thanks, no apologies.
+- Speak to "you". The other person by name; "they" only when the name is unknown.
+- Contractions, always: can't, isn't, you're.
+- Sentence case everywhere. Full stop on sentences, none on buttons, labels and headings.
+
 ## Rules
 
-- No internal terms. Not "drive key", "share key", "peer", "registry". Use the words in `CONTEXT.md` only where a person would say them.
+- **Cut first.** If the screen still works without the line, the line goes. Never explain a control: fix its label.
+- One idea per sentence. One sentence per place; a second only when it stops a real mistake.
+- No internal terms. Not "drive key", "share key", "peer", "registry", "device code".
 - Say what the person can do, not how it works. Bad: "Your key is stored locally." Good: "Only your devices can open these photos."
 - No hedging or reassurance. Not "Don't worry", "Something may have gone wrong", "Hopefully". State what happened and what to do next.
-- Short. One idea per sentence.
+- Say a fact once per screen.
+- A button says what happens when tapped: "Delete album", not "OK".
+- Before something is lost, say what is lost and for whom. Nothing else.
+- An error says what did not happen, then the one thing to do: "Couldn't add the photo. Try again."
+
+## One word per thing
+
+Use the word on the left, for that thing only. New words need the owner.
+
+| Say                            | For                                                            | Never                                          |
+| ------------------------------ | -------------------------------------------------------------- | ---------------------------------------------- |
+| album                          | a set of shared photos                                         | folder, gallery, group, collection             |
+| people                         | everyone in an album; the screen that lists them is **People** | members, devices, peers, users                 |
+| friend                         | someone saved under Friends                                    | contact                                        |
+| Admin                          | the person who runs the album; use their name when it is known | owner, creator, host, "started this album"     |
+| can add photos / can only look | what a person may do                                           | Collaborator, Viewer, role, access, permission |
+| invite link                    | what you send to let someone ask                               | invite, share link, code, access code          |
+| ask to join                    | what the person does with the link                             | request, apply, enroll                         |
+| accept / decline               | the Admin's answer                                             | approve, let in, put away, reject              |
+| add                            | put photos into an album                                       | upload, share, send, sync                      |
+| delete                         | a photo or an album, gone for everyone                         | remove, drop, take back                        |
+| remove                         | a person, by the Admin                                         | kick, delete, drop                             |
+| leave                          | go out of an album yourself                                    | exit, drop off                                 |
+| turn off                       | an invite link                                                 | end, take back, revoke, replace                |
+| phone                          | what Justus runs on                                            | device                                         |
+| connected / not connected      | whether two phones reach each other now                        | online, reachable, nearby, phone off, syncing  |
+| WiFi                           | wireless internet                                              | Wi-Fi, wireless                                |
+| the words                      | the three or four words two phones compare                     | code, check code, fingerprint                  |
+| small copy                     | what a phone has before the full photo arrives                 | preview                                        |
+
+## Set phrases
+
+The same moment always gets the same words:
+
+- New album (title, tile), Create album (button).
+- Invite link: "Copy invite link", "Paste", "Turn off link". A dead one: "This invite link no longer works."
+- Both phones: "You both need Justus open."
+- Waiting: "Waiting for Ada to accept". Answer: "Ada didn't accept."
+- Failure: "Couldn't delete the photo. Try again."
+- Way out: **Keep** when the other button destroys something, **Cancel** in a form, **Close** on a sheet that only shows.
+- Coming back after leaving or being removed: "To come back you need a new invite link from Ada."
+- Copies outside the app: "Copies saved outside Justus stay."
 
 ## From the owner's rewrites
 

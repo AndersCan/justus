@@ -3,6 +3,7 @@ import {
   type AddVideoArgs,
   isVideoEncoderFailure,
   justusMediaEvents,
+  VIDEO_LIMITS,
   type VideoProgress,
 } from "@justus/core";
 import { saveReason } from "./failure-reasons";
@@ -39,7 +40,11 @@ export function createPhoneHost(options: PhoneHostOptions): VideoHost {
     async pick(request) {
       const { limit, shared } = request;
       const [failure, result] = await options.invoke(
-        media.pickVideos({ limit, ...(shared ? { shared } : {}) }),
+        media.pickVideos({
+          limit,
+          maxDurationMs: VIDEO_LIMITS.durationMs,
+          ...(shared ? { shared } : {}),
+        }),
       );
       if (!result) {
         return { failure: codeOf(failure) };
