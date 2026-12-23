@@ -137,7 +137,7 @@ const steps: Record<string, () => Promise<() => Promise<unknown>>> = {
     const store = storeIn("a");
     const from = await store.openOwn("folder/old", { albumKey });
     const to = await store.openOwn("folder/followed", { albumKey: newKey });
-    return () => copyOwnEntries(from, to, new Set());
+    return () => copyOwnEntries(from, to, async () => new Set());
   },
   async earlierAdmin() {
     const store = storeIn("a");

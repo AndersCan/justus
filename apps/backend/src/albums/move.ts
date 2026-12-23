@@ -322,22 +322,30 @@ export function idOfPath(path: string): string {
 }
 
 /** A Collaborator's phone moving with the album: copies its own photos and
- * thumbnails onto its new drive, leaving out the ones the album removed (their
- * ids in `removedIds`). Existing paths of the same size are skipped, so a run
- * cut short can be repeated. */
+ * thumbnails onto its new drive, leaving out the ones deleted before or while they
+ * are copied: `deletedIds` is asked around each copy. Existing paths of the same
+ * size are skipped, so a run cut short can be repeated. */
 export async function copyOwnEntries(
   from: Drive,
   to: Drive,
-  removedIds: ReadonlySet<string>,
+  deletedIds: () => Promise<ReadonlySet<string>>,
 ): Promise<number> {
   let copied = 0;
   for (const dir of ["/photos", "/thumbs"]) {
     const have = new Map<string, number>();
     for await (const entry of to.list(dir)) have.set(entry.path, entry.size);
     for await (const entry of from.list(dir)) {
-      if (removedIds.has(idOfPath(entry.path))) continue;
       if (have.get(entry.path) === entry.size) continue;
+      const id = idOfPath(entry.path);
+      if ((await deletedIds()).has(id)) continue;
       const copy = await from.copyTo(entry.path, to, { timeoutMs: COPY_STALL_MS });
+      if ((await deletedIds()).has(id)) {
+        if (copy === "copied") {
+          await to.clear(entry.path);
+          await to.del(entry.path);
+        }
+        continue;
+      }
       if (copy !== "copied") throw new Error(`follow: cannot read ${entry.path}`);
       if (dir === "/photos") copied++;
     }

@@ -215,6 +215,7 @@ import {
   checkMoveSpace,
   clearMovedPhotos,
   copyOwnEntries,
+  removedOn,
   holdsAllPhotos,
   moveAlbum,
 } from "./albums/move";
@@ -2840,7 +2841,6 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
   /** Options for `catchUpFormerSelf`. */
   interface CatchUpFormerSelfOptions {
     old: Drive;
-    key: string;
   }
 
   /** Options for `clearFormerDrive`. */
@@ -2848,18 +2848,43 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     key: string;
   }
 
+  /** The album's delete list, where an entry for a former drive of this phone also counts for the same photo on its current drive: a photo keeps its id when it is copied after a move. */
+  function withFormerSelf(
+    runtime: FolderRuntime,
+    removed: RemovedFile["removed"],
+  ): RemovedFile["removed"] {
+    const all = { ...removed };
+    for (const key of runtime.record.formerSelf ?? []) {
+      for (const id of removedOn(removed, key)) {
+        all[`${selfKeyOf(runtime)}:${id}`] ??= removed[`${key}:${id}`]!;
+      }
+    }
+    return all;
+  }
+
+  /** Tells the ids of this phone's own photos that are deleted by now, by the Admin or here. The list is read again only when the Admin's drive has grown, so one that cannot be read holds up a copy once. */
+  function deletedOwnIds(runtime: FolderRuntime): () => Promise<ReadonlySet<string>> {
+    const { folderDrive } = runtime;
+    let readAt: number | undefined;
+    let byAdmin: ReadonlySet<string> = new Set();
+    return async () => {
+      const { length } = folderDrive.stats();
+      if (length !== readAt) {
+        const text = await readText(folderDrive, DRIVE_PATH_REMOVED, { timeout: 2_000 });
+        const removed = withFormerSelf(runtime, parseRemoved(text));
+        byAdmin = new Set([...byAdmin, ...removedOn(removed, selfKeyOf(runtime))]);
+        readAt = length;
+      }
+      return new Set([...byAdmin, ...(ownDeletesOf(runtime).get(selfKeyOf(runtime)) ?? [])]);
+    };
+  }
+
   /** The follower whose enrolment arrived after the join copies its photos here. */
   async function catchUpFormerSelf(
     runtime: FolderRuntime,
     options: CatchUpFormerSelfOptions,
   ): Promise<void> {
-    const removed = await readRemovedIn(runtime.folderDrive);
-    const prefix = `${options.key}:`;
-    const removedIds = new Set<string>();
-    for (const id of Object.keys(removed)) {
-      if (id.startsWith(prefix)) removedIds.add(id.slice(prefix.length));
-    }
-    await copyOwnEntries(options.old, runtime.selfDrive, removedIds);
+    await copyOwnEntries(options.old, runtime.selfDrive, deletedOwnIds(runtime));
   }
 
   /** One former drive of a Collaborator's phone: the photo bytes its current drive holds are cleared. */
@@ -2878,7 +2903,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     }
     try {
       if (key === runtime.record.formerSelf?.[0]) {
-        const caughtUp = await catchUpFormerSelf(runtime, { old, key }).then(
+        const caughtUp = await catchUpFormerSelf(runtime, { old }).then(
           () => undefined,
           (thrown: unknown) => thrown,
         );
@@ -4448,7 +4473,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       } catch {
         // no spool dir yet
       }
-      const removed = await readRemovedIn(rt.folderDrive);
+      const removed = withFormerSelf(rt, await readRemovedIn(rt.folderDrive));
       // Before the bytes are cleared: that waits for reads under way.
       await endDeletedVideos(rt, removed);
       const result = await dropDeleted({
@@ -5039,6 +5064,30 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     });
   }
 
+  interface FormerPhoto {
+    /** The file name under `/photos`. */
+    photo: string;
+    id: string;
+  }
+
+  /** Until this phone's photos are all copied after a move, its former drive is still listed in the album: a photo deleted here goes there too. */
+  async function removeFromFormerSelf(rt: FolderRuntime, { photo, id }: FormerPhoto) {
+    const paths = [`${DRIVE_PATH_PHOTOS}/${photo}`, `${DRIVE_PATH_THUMBS}/${id}${RENDITION_EXT}`];
+    for (const key of rt.record.formerSelf ?? []) {
+      const former = rt.memberDrives.get(key);
+      if (!former || rt.keptAt.has(key)) continue;
+      try {
+        for (const path of paths) {
+          if (!(await former.has(path))) continue;
+          await former.clear(path);
+          await former.del(path);
+        }
+      } catch (e) {
+        log("error", { where: "remove.formerSelf", drive: short(key), err: errText(e) });
+      }
+    }
+  }
+
   /** Deletes one of this phone's own photos; undefined when `id` is not one. Runs inside `onePhotoChange`. */
   async function removeOwnPhoto(
     albumId: string,
@@ -5069,6 +5118,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
             const mine = ownDeletesOf(rt);
             mine.set(selfKey, new Set([...(mine.get(selfKey) ?? []), id]));
           }
+          await removeFromFormerSelf(rt, { photo: base, id });
         }
         if (role === "creator") {
           // The Admin's own delete is listed too, so other phones can tell it from a photo that left with its adder.
@@ -9261,7 +9311,12 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
               deps.onChanged({ cause: "holders", folderId });
             }
             if (!own) return;
-            await copyOwnEntries(from, selfDrive, removedIds);
+            const deletedSince = deletedOwnIds(rt);
+            await copyOwnEntries(
+              from,
+              selfDrive,
+              async () => new Set([...removedIds, ...(await deletedSince())]),
+            );
             await clearOldDrive(from, { folderId, why: "own", copiedTo: selfDrive });
           })
           .catch((e) =>

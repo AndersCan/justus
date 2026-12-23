@@ -353,7 +353,7 @@ describe("copyOwnEntries and holdsAllPhotos", () => {
 
   it("copies photos and thumbnails except the removed ones", async () => {
     const { from, to } = await twoDrives();
-    expect(await copyOwnEntries(from, to, new Set(["p2"]))).toBe(2);
+    expect(await copyOwnEntries(from, to, async () => new Set(["p2"]))).toBe(2);
     const paths = (await listAll(to))
       .map((e) => e.split(":")[0]!)
       .sort((a, b) => a.localeCompare(b));
@@ -362,15 +362,15 @@ describe("copyOwnEntries and holdsAllPhotos", () => {
 
   it("is repeatable: a second run copies nothing", async () => {
     const { from, to } = await twoDrives();
-    await copyOwnEntries(from, to, new Set());
-    expect(await copyOwnEntries(from, to, new Set())).toBe(0);
+    await copyOwnEntries(from, to, async () => new Set());
+    expect(await copyOwnEntries(from, to, async () => new Set())).toBe(0);
   });
 
   it("is repeatable after the source's photo bytes were cleared", async () => {
     const { from, to } = await twoDrives();
-    await copyOwnEntries(from, to, new Set());
+    await copyOwnEntries(from, to, async () => new Set());
     await clearMovedPhotos(from);
-    expect(await copyOwnEntries(from, to, new Set())).toBe(0);
+    expect(await copyOwnEntries(from, to, async () => new Set())).toBe(0);
   });
 
   it("keeps each copied photo's metadata", async () => {
@@ -378,7 +378,7 @@ describe("copyOwnEntries and holdsAllPhotos", () => {
     const from = await drives.openOwn("old");
     const to = await drives.openOwn("new");
     await from.put("/photos/p1.jpg", Buffer.from("photo-p1"), { metadata: { takenAt: 42 } });
-    await copyOwnEntries(from, to, new Set());
+    await copyOwnEntries(from, to, async () => new Set());
     const metadata: unknown[] = [];
     for await (const e of to.list("/photos")) metadata.push(e.metadata);
     expect(metadata).toEqual([{ takenAt: 42 }]);
@@ -386,7 +386,7 @@ describe("copyOwnEntries and holdsAllPhotos", () => {
 
   it("a new photo does not make up for one that was not copied", async () => {
     const { from, to } = await twoDrives();
-    await copyOwnEntries(from, to, new Set(["p3"]));
+    await copyOwnEntries(from, to, async () => new Set(["p3"]));
     await to.put("/photos/new.jpg", Buffer.from("photo-new"));
     await to.put("/thumbs/new.jpg", Buffer.from("thumb-new"));
     expect(await holdsAllPhotos(to, { of: from, deleted: new Set() })).toBe(false);
@@ -395,7 +395,7 @@ describe("copyOwnEntries and holdsAllPhotos", () => {
 
   it("a small copy still on its way is missing too", async () => {
     const { from, to } = await twoDrives();
-    await copyOwnEntries(from, to, new Set());
+    await copyOwnEntries(from, to, async () => new Set());
     await to.del("/thumbs/p2.jpg");
     expect(await holdsAllPhotos(to, { of: from, deleted: new Set() })).toBe(false);
   });
@@ -644,7 +644,7 @@ describe("moving whole files", () => {
     await from.put("/photos/a.mp4", new Uint8Array(200_000).fill(7), { metadata: { name: "a" } });
     const copies: Record<string, (to: Drive) => Promise<unknown>> = {
       album: (to) => copyAlbumEntries(from, to),
-      follower: (to) => copyOwnEntries(from, to, new Set()),
+      follower: (to) => copyOwnEntries(from, to, async () => new Set()),
       earlier: (to) => copyEarlierAdmin(from, to, new Set()),
     };
     for (const [name, copy] of Object.entries(copies)) {
@@ -671,7 +671,7 @@ describe("a file that cannot be copied stops the move", () => {
     await Promise.all(
       (["missing", "timedOut"] as const).map(async (result) => {
         const { from, to } = await unreadableSource(result);
-        await expect(copyOwnEntries(from, to, new Set())).rejects.toThrow(
+        await expect(copyOwnEntries(from, to, async () => new Set())).rejects.toThrow(
           "follow: cannot read /photos/a.jpg",
         );
       }),
