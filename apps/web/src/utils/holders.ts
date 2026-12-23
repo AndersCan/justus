@@ -49,9 +49,8 @@ function videoElsewhere(h: InAlbumHolders): string {
   return copy("holders.video_on_names", { names, n: count });
 }
 
-/** Adds who has the preview, who is still to get it and who had it last. */
+/** Adds who is still to get it and who had it last. */
 function withClauses(line: HoldersLine, h: InAlbumHolders, now: number): HoldersLine {
-  const preview = h.here ? previewClause(h.previews) : "";
   const reached = h.here ? h.waiting.filter((m) => presenceOf(m, { now }) === "connected") : [];
   const away = h.here ? h.waiting.filter((m) => presenceOf(m, { now }) !== "connected") : [];
   const onItsWay = reached.length > 0 ? onItsWayClause(reached) : "";
@@ -60,10 +59,9 @@ function withClauses(line: HoldersLine, h: InAlbumHolders, now: number): Holders
   let text =
     h.here &&
     h.others.length + h.former.length === 0 &&
-    (preview !== "" || h.quiet.length > 0 || ((onItsWay !== "" || waitingFor !== "") && !unsaid))
+    (h.quiet.length > 0 || ((onItsWay !== "" || waitingFor !== "") && !unsaid))
       ? copy("holders.on_your_phone")
       : line.text;
-  if (preview !== "") text = copy("holders.line_and_preview", { line: text, preview });
   if (onItsWay !== "") text = copy("holders.line_and_waiting", { line: text, waiting: onItsWay });
   if (waitingFor !== "")
     text = copy("holders.line_and_waiting", { line: text, waiting: waitingFor });
@@ -78,7 +76,7 @@ function withClauses(line: HoldersLine, h: InAlbumHolders, now: number): Holders
   return { text, tappable: true };
 }
 
-/** `say` words the clause for some names and a count, such as "Preview on Ben's phone"; the names give way to a count when they are many, alike or long. */
+/** `say` words the clause for some names and a count, such as "On its way to Ben's phone"; the names give way to a count when they are many, alike or long. */
 function phonesClause(
   members: readonly PhotoMember[],
   say: (names: string, n: number) => string,
@@ -90,12 +88,6 @@ function phonesClause(
     if (text.length <= LIMIT) return text;
   }
   return say(String(members.length), members.length);
-}
-
-/** "Preview on Ben's phone", or "Preview on 4 phones". */
-function previewClause(previews: readonly PhotoMember[]): string {
-  if (previews.length === 0) return "";
-  return phonesClause(previews, (names, n) => copy("holders.preview_on_names", { names, n }));
 }
 
 /** "On its way to Ben's phone", or "On its way to 4 phones". */
@@ -217,7 +209,7 @@ export function lacksFullPhoto(names: readonly string[]): string {
   return copy("full_photo.names_lack", { list, n });
 }
 
-/** "Ben's phone stops showing it and drops its copy once it's connected."; "" for no names. */
+/** "Ben's phone deletes its copy once it's connected."; "" for no names. */
 function dropsCopy(names: readonly string[]): string {
   return names.length === 0
     ? ""
@@ -292,46 +284,6 @@ export function deletedMessage(
   ]
     .filter((x) => x !== "")
     .join(" ");
-}
-
-/** How many of an album's photos one member's phone holds in full and as previews. */
-export type MemberHolding = { full: number; previews: number; waiting: number; total: number };
-
-/** Each member's holding of `photos` (one album's), by member key, from the lists the photo sheet shows. A member on no list, or on `unsure` or `quiet`, is left out; so is everyone when there are no photos or any photo's holders are unknown. */
-export function memberHoldings(
-  photos: readonly Photo[],
-  people: readonly { key: string; you: boolean }[],
-): Map<string, MemberHolding> {
-  const out = new Map<string, MemberHolding>();
-  const lists = photos.flatMap((p) => (p.holders?.kind === "inAlbum" ? [p.holders] : []));
-  if (photos.length === 0 || lists.length < photos.length) return out;
-  const has = (ms: readonly PhotoMember[], key: string) => ms.some((m) => m.key === key);
-  for (const { key, you } of people) {
-    let full = 0;
-    let previews = 0;
-    let waiting = 0;
-    let said = true;
-    for (const h of lists) {
-      if (you ? h.here : has(h.others, key)) full++;
-      else if (you ? h.previewHere : has(h.previews, key)) previews++;
-      else if (has(h.waiting, key)) waiting++;
-      else if (!you) said = false;
-    }
-    if (said) out.set(key, { full, previews, waiting, total: lists.length });
-  }
-  return out;
-}
-
-/** The Members row line: "1 full photo, 2 previews, 1 waiting"; zero parts left out; "" for no line. */
-export function memberPhotosLine(h: MemberHolding | undefined): string {
-  if (h === undefined) return "";
-  return [
-    h.full === 0 ? "" : copy("members.n_in_full", { n: h.full }),
-    h.previews === 0 ? "" : copy("members.n_previews", { n: h.previews }),
-    h.waiting === 0 ? "" : copy("members.n_waiting", { n: h.waiting }),
-  ]
-    .filter((p) => p !== "")
-    .join(", ");
 }
 
 /** Who holds the photos this phone added: other people's keys with a full copy or preview (quiet ones too), and the photos no other phone has. Unknown when any photo's list is not known yet. */

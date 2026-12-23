@@ -140,7 +140,7 @@ describe("repro #948", () => {
       ),
       host,
     );
-    button(host, /Copy invite link|Copy link/)?.click();
+    button(host, /Copy invite link|Copy invite link/)?.click();
     await vi.waitFor(() => expect(writeText).toHaveBeenCalledTimes(1));
     expect(mock.saveInviteLink).not.toHaveBeenCalled();
     expect((writeText.mock.calls[0] as unknown as [string])[0]).toContain(`e=${LATER / 1000}`);

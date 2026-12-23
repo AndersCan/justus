@@ -78,7 +78,7 @@ const mount = (role: string) => {
 
 const copyButton = (host: HTMLElement) =>
   [...host.querySelectorAll("button")].find((b) =>
-    /^(Copy invite link|Copy link|Copied ✓)$/.test(b.textContent?.trim() ?? ""),
+    /^(Copy invite link|Copy invite link|Copied ✓)$/.test(b.textContent?.trim() ?? ""),
   );
 
 afterEach(() => {
@@ -104,7 +104,7 @@ describe("invite row", () => {
 
   test("the Admin gets Send and Copy where the app can share", () => {
     vi.stubGlobal("navigator", { ...navigator, share: vi.fn() });
-    expect(labels(mountRow("creator"))).toEqual(["Send invite link", "Copy link"]);
+    expect(labels(mountRow("creator"))).toEqual(["Send invite link", "Copy invite link"]);
   });
 
   test("Copy fills the empty hint, then empties it", async () => {
@@ -216,7 +216,7 @@ describe("invite card send hint", () => {
   test("with the share sheet, both buttons are plain", () => {
     vi.stubGlobal("navigator", { ...navigator, share: vi.fn() });
     const host = mount("creator");
-    expect(copyButton(host)!.textContent!.trim()).toBe("Copy link");
+    expect(copyButton(host)!.textContent!.trim()).toBe("Copy invite link");
     expect(copyButton(host)!.className).toContain("ui-btn-ghost");
     expect(host.querySelectorAll(".ui-btn-primary")).toHaveLength(0);
   });
@@ -379,7 +379,7 @@ describe("invited friends list", () => {
   };
   const button = (host: HTMLElement) => host.querySelector<HTMLButtonElement>("li button");
 
-  test("lists a friend with the role and a Take back button", () => {
+  test("lists a friend with the role and a Cancel invite button", () => {
     const host = mountInvited("creator", [{ identity: "k", role: "reader" }], {
       friends: { k: "Kari" },
     });
@@ -390,7 +390,7 @@ describe("invited friends list", () => {
         .querySelector('[data-copy-id="member.invited_can_only_look"]')
         ?.parentElement?.textContent?.trim(),
     ).toBe("Hasn't joined yet · can only look");
-    expect(button(host)?.getAttribute("aria-label")).toBe("Take back Kari's invite");
+    expect(button(host)?.getAttribute("aria-label")).toBe("Cancel Kari's invite");
   });
 
   test("a row for a friend who can add photos says so", () => {
@@ -407,7 +407,7 @@ describe("invited friends list", () => {
   test("a friend without a saved name is Someone you invited", () => {
     const host = mountInvited("creator", [{ identity: "k", role: "reader" }]);
     expect(host.textContent).toContain("Someone you invited");
-    expect(button(host)?.getAttribute("aria-label")).toBe("Take back this invite");
+    expect(button(host)?.getAttribute("aria-label")).toBe("Cancel this invite");
   });
 
   test("someone already in the album is not listed", () => {
@@ -425,7 +425,7 @@ describe("invited friends list", () => {
     expect(host.textContent).toContain("Kari");
   });
 
-  test("busy disables Take back", () => {
+  test("busy disables Cancel invite", () => {
     const host = mountInvited("creator", [{ identity: "k", role: "reader" }], { busy: true });
     expect(button(host)?.disabled).toBe(true);
   });
@@ -435,7 +435,7 @@ describe("invited friends list", () => {
     expect(host.textContent).not.toContain("Invited, not in yet");
   });
 
-  test("clicking Take back asks the machine", () => {
+  test("clicking Cancel invite asks the machine", () => {
     const host = mountInvited("creator", [{ identity: "k", role: "reader" }], {
       friends: { k: "Kari" },
     });
@@ -518,18 +518,18 @@ describe("invited friends list", () => {
     expect(document.activeElement?.getAttribute("tabindex")).toBe("-1");
   });
 
-  test("a failed Take back still shows its alert once no row is left", () => {
+  test("a failed Cancel invite still shows its alert once no row is left", () => {
     const host = mountInvited("creator", [], { error: "boom" });
     expect(host.querySelector('[role="alert"]')?.textContent).toContain(
-      "Couldn't take back the invite.",
+      "Couldn't cancel the invite. Try again.",
     );
     expect(host.textContent).not.toContain("Invited, not in yet");
   });
 
-  test("a failed Take back shows an alert in the card", () => {
+  test("a failed Cancel invite shows an alert in the card", () => {
     const host = mountInvited("creator", [{ identity: "k", role: "reader" }], { error: "boom" });
     expect(host.querySelector('[role="alert"]')?.textContent).toContain(
-      "Couldn't take back the invite.",
+      "Couldn't cancel the invite. Try again.",
     );
   });
 });
@@ -560,7 +560,7 @@ describe("joinSheet update screen", () => {
     const STATES = [
       [
         "linkEndedByAdmin",
-        "Anna ended this link.",
+        "Anna turned off this link.",
         "Ask Anna for a new link if you still want to join.",
         true,
       ],
@@ -570,7 +570,7 @@ describe("joinSheet update screen", () => {
         "Ask Anna for a new link if you still want to join.",
         true,
       ],
-      ["linkReplacedByAdmin", "Anna replaced this link.", "Ask Anna for the new link.", true],
+      ["linkReplacedByAdmin", "Anna turned off this link.", "Ask Anna for the new link.", true],
       [
         "albumDeletedByAdmin",
         "Anna deleted this album.",
@@ -649,7 +649,7 @@ describe("joinSheet update screen", () => {
       for (const text of [asked, none, askedElsewhere, askedThenClosed]) {
         expect(text).not.toContain("didn't accept");
       }
-      expect(declinedThenOff.includes("Anna didn't accept your request.")).toBe(askedLine);
+      expect(declinedThenOff.includes("Anna didn't accept.")).toBe(askedLine);
       expect(declinedThenOff.includes(line)).toBe(false);
       for (const text of [none, askedElsewhere, asked]) {
         expect(text).toContain(title);

@@ -72,7 +72,7 @@ onStateChange(syncActor, SYNC_STATES, () => {
   syncSeen = true;
 });
 
-// A new album made in Sharing opens on its Invite & members page, ready to
+// A new album made in Sharing opens on its People page, ready to
 // send its link; a failed create stays here with its error.
 onStateChange(foldersActor, FOLDERS_STATES, (next, prev) => {
   const { error, activeId } = foldersActor.snapshot().context;
@@ -206,7 +206,7 @@ followPagePeople(currentPage(), undefined);
 
 type FoldersViewModel = ReturnType<typeof foldersViewModel>;
 
-/** "Admin · 3 members", one text node so it reads (and matches) as one line. */
+/** "Admin · 3 people", one text node so it reads (and matches) as one line. */
 export function roleAndCount(folder: FolderSummary): string {
   if (folder.notice?.kind === "removed") return copy("albums.no_longer_in_this_album");
   const count = copy("albums.member", { members: folder.members });
@@ -443,8 +443,7 @@ function albumList(view: FoldersViewModel) {
       <p class="text-lg text-fg">${t("albums.no_albums_yet")}</p>
       <p class="mt-1 text-sm text-fg">
         ${t("albums.start_one_below_or")}
-        <a class="underline" href="/join">${t("albums.join_a_friend_s")}</a>
-        ${t("albums.with_their_invite")}
+        <a class="underline" href="/join">${t("albums.join_a_friend_s")}</a>.
       </p>
     </div>`;
   }
@@ -472,7 +471,6 @@ function newAlbumSection(view: FoldersViewModel) {
   return html`
     <section class="ui-card p-5" data-motion-key="section:new">
       <h2 class="ui-label mb-1">${t("albums.new_album")}</h2>
-      <p class="mb-3 text-sm text-fg">${t("albums.start_one_per_trip_family")}</p>
       <form
         class="flex flex-col gap-2 sm:flex-row"
         @submit=${(e: SubmitEvent) => {
@@ -499,12 +497,12 @@ function newAlbumSection(view: FoldersViewModel) {
   `;
 }
 
-/** True when the pasted text is an invite link: then "Ask to join" is the next step, not Create an album. */
+/** True when the pasted text is an invite link: then "Ask to join" is the next step, not Create album. */
 export function hasInviteLink(text: string): boolean {
   return parseInviteLink(text).kind === "invite";
 }
 
-/** The one filled button on a join card: Ask to join once an invite is in the box, else Create an album once the album name has text, else Paste. */
+/** The one filled button on a join card: Ask to join once an invite is in the box, else Create album once the album name has text, else Paste. */
 export function mainAction(
   invite: boolean,
   naming: boolean,
@@ -606,7 +604,6 @@ function joinForm(settled: boolean, busy: boolean) {
           </button>
         </div>
       </form>
-      <p class="mt-2 text-xs text-muted">${t("albums.invite_link_hint")}</p>
       <div role="status" data-copy-steps>
         ${steps}
       </div>
@@ -667,7 +664,7 @@ export function albumsPanel() {
         view.fatal ? () => window.location.reload() : undefined,
       )}
       ${youLeftNotice(view)} ${deletedNotices(view)}
-      <p class="text-sm text-muted" data-motion-key="section:hint">${albumsHint(view.folders)}</p>
+      ${hintLine(view.folders)}
       <div
         class="ui-focus"
         data-motion-key="section:albums"
@@ -683,9 +680,15 @@ export function albumsPanel() {
 
 /** Sharing's hint: only an Admin can invite, so others are told what a tap does for them. */
 export function albumsHint(folders: readonly FolderSummary[]): string {
-  return folders.length === 0 || folders.some((f) => f.role === "creator")
+  return folders.some((f) => f.role === "creator")
     ? copy("albums.tap_an_album_to_invite")
     : copy("albums.tap_an_album_to_see");
+}
+
+/** Nothing to tap yet: the empty card already says what to do. */
+function hintLine(albums: readonly FolderSummary[]) {
+  if (albums.length === 0) return nothing;
+  return html`<p class="text-sm text-muted" data-motion-key="section:hint">${albumsHint(albums)}</p>`;
 }
 
 /** Requests still waiting for an answer, shown on the start screen and on Photos. */

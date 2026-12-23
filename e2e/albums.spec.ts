@@ -4,7 +4,7 @@ import { copyText } from "./copy.js";
 
 /**
  * Photos is where you look; Sharing is where you manage. An album created in
- * Sharing opens on its Invite & members page, See photos opens it in Photos, the All tab keeps showing every photo, and the
+ * Sharing opens on its People page, See photos opens it in Photos, the All tab keeps showing every photo, and the
  * Albums tab narrows the grid to one album. Ends on the seed album so later
  * specs add photos there.
  */
@@ -26,9 +26,9 @@ test("a new album made in Sharing opens its invite page; All shows every photo; 
   ).toBeVisible();
   const list = page.getByRole("list", { name: copyText("albums.your_albums") });
   await expect(list.getByRole("listitem")).toHaveCount(1, { timeout: 20_000 });
-  await expect(list.getByText(/Yours · 1 member/)).toBeVisible();
+  await expect(list.getByText(/Yours · 1 person/)).toBeVisible();
   const seedName = (
-    await list.locator('a[aria-label^="Invite & members of "] span').first().innerText()
+    await list.locator('a[aria-label^="People in "] span').first().innerText()
   ).trim();
 
   await page.getByLabel(copyText("albums.album_name")).fill("Trip 2026");
@@ -155,7 +155,7 @@ test("New album is a real dialog: focus stays inside, a drag out keeps it, Escap
   await expect(sheet).toBeHidden();
 });
 
-test("reloading an album or its Invite & members page shows it again", async ({ page }) => {
+test("reloading an album or its People page shows it again", async ({ page }) => {
   const missing: string[] = [];
   page.on("response", (r) => {
     const url = new URL(r.url());
@@ -181,7 +181,7 @@ test("reloading an album or its Invite & members page shows it again", async ({ 
   await page.reload();
   await expect(page.getByRole("heading", { name: albumName })).toBeVisible({ timeout: 20_000 });
 
-  await page.getByRole("link", { name: /Invite & members/ }).click();
+  await page.getByRole("link", { name: /People/ }).click();
   await expect(page).toHaveURL(/\/sharing\/[^/]+$/, { timeout: 20_000 });
   await expect(page.getByRole("heading", { name: albumName, level: 1 })).toBeVisible({
     timeout: 20_000,

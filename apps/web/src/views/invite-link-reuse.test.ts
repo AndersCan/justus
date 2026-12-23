@@ -61,7 +61,7 @@ const rowCopy = async (f: FolderSummary) => {
   const host = document.createElement("div");
   document.body.append(host);
   render(mod.inviteRow(f, "Nils"), host);
-  button(host, /Copy invite link|Copy link/)?.click();
+  button(host, /Copy invite link|Copy invite link/)?.click();
   await vi.waitFor(() => expect(writeText).toHaveBeenCalledTimes(1));
   return (writeText.mock.calls[0] as unknown as [string])[0];
 };

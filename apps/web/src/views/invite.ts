@@ -179,7 +179,7 @@ async function copyRowLink(folder: FolderSummary, myName: string, endsAt: number
 async function endRow(folder: FolderSummary, endsAt: number) {
   const ok = await confirmAction({
     title: copy("invite.end_this_link_title"),
-    detail: copy("invite.end_link_detail", { end: linkEndText(endsAt) }),
+    detail: copy("invite.end_link_detail"),
     confirmLabel: copy("invite.end_link"),
     cancelLabel: copy("invite.cancel"),
     tone: "danger",
@@ -209,7 +209,7 @@ function linkList(
             data-ends-at=${l.endsAt}
           >
             <span class="min-w-[12rem] flex-1 text-sm text-fg">
-              <span class="block">${linkName(l, now)}</span>
+              ${linkName(l, now) ? html`<span class="block">${linkName(l, now)}</span>` : null}
               ${t("invite.works_until", { end })}
             </span>
             <span class="flex shrink-0 gap-2">
@@ -237,7 +237,7 @@ function linkList(
                 aria-label=${copy("invite.end_the_link_that_works_until", { end })}
                 @click=${() => void endRow(folder, l.endsAt)}
               >
-                ${t("invite.end_link")}
+                ${t("invite.turn_off")}
               </button>
             </span>
           </li>`;
@@ -394,7 +394,7 @@ function declinedRow(identity: string, options: DeclinedRowOptions) {
   </li>`;
 }
 
-/** The friends the Admin invited who are not in the album: those who have not joined, each with Take back, then those who declined, each with Clear. An identity that already joined is left out. */
+/** The friends the Admin invited who are not in the album: those who have not joined, each with Cancel invite, then those who declined, each with Clear. An identity that already joined is left out. */
 function invitedList(
   folder: FolderSummary,
   memberIdentities: string[],
@@ -638,7 +638,6 @@ function invitePanelBody(
           )}
         </select>
       </label>
-      <p class="-mt-3 mb-4 text-xs text-muted">${t("invite.link_works_for_hint")}</p>
       ${
         hasLive
           ? html`<button

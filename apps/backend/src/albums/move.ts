@@ -37,7 +37,7 @@ export type MovedAlbum = {
   earlierAdmins: string[];
 };
 
-/** How long a missing earlier-Admin photo is waited for before the original stays a source. */
+/** How long the next part of an earlier Admin's photo list, or of a photo, is waited for before the original stays a source. */
 const EARLIER_ADMIN_COPY_MS = 5_000;
 
 /** What `moveAlbum` needs to move the album to its new drives. */
@@ -235,9 +235,22 @@ export async function moveAlbum(
   }
 }
 
+/** What `reading` gives, or "timedOut" after {@link EARLIER_ADMIN_COPY_MS}. */
+async function inCopyTime<T>(reading: Promise<T>): Promise<T | "timedOut"> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timedOut = new Promise<"timedOut">((resolve) => {
+    timer = setTimeout(() => resolve("timedOut"), EARLIER_ADMIN_COPY_MS);
+  });
+  try {
+    return await Promise.race([reading, timedOut]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 /**
  * Copies an earlier Admin's photos and thumbnails, except the album's removed ones, onto `to`.
- * The first file that stops arriving makes the copy incomplete.
+ * The first file, or part of the list, that stops arriving makes the copy incomplete.
  */
 export async function copyEarlierAdmin(
   from: Drive,
@@ -246,7 +259,12 @@ export async function copyEarlierAdmin(
 ): Promise<AlbumResult<true>> {
   try {
     for (const dir of ["/photos", "/thumbs"]) {
-      for await (const entry of from.list(dir)) {
+      const listing = from.list(dir)[Symbol.asyncIterator]();
+      for (;;) {
+        const next = await inCopyTime(listing.next());
+        if (next === "timedOut") return [{ kind: "copy-incomplete", message: dir }, null];
+        if (next.done) break;
+        const entry = next.value;
         if (removedIds.has(idOfPath(entry.path))) continue;
         const copy = await from.copyTo(entry.path, to, { timeoutMs: EARLIER_ADMIN_COPY_MS });
         if (copy !== "copied") return [{ kind: "copy-incomplete", message: entry.path }, null];

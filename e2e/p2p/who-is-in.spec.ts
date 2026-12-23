@@ -59,7 +59,7 @@ test("Ben's invite to Trip reads who is already in, Ada's sheet says so, and Ben
   await a.getByRole("button", { name: accept, exact: true }).click();
   await expect(b, "Ben lands in First").toHaveURL(/\/albums\/[^/]+$/, { timeout: 60_000 });
   const members = a.locator("section", {
-    has: a.getByRole("heading", { name: words("album.members") }),
+    has: a.getByRole("heading", { name: words("album.members"), exact: true }),
   });
   // Only a connected member can be tapped.
   const tap = members

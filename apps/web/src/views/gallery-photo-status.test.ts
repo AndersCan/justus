@@ -56,7 +56,7 @@ const host = () => {
   return root;
 };
 const draw = (root: HTMLElement, photos: object[], target = album) => {
-  const page = { status, folders: [target], requests: [], photos, lastSync: Date.now() };
+  const page = { status, folders: [target], requests: [], photos };
   render(albumHeader(page as never, target as never), root);
 };
 const ready = async () => {

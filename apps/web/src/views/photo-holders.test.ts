@@ -332,12 +332,6 @@ describe("holdersSheet previews", () => {
       el.querySelector('[data-copy-id="photo_holders.can_still_get_it_from"]')?.textContent?.trim(),
     ).toBe("Can still get it from you");
   });
-  it("says what a preview is under its list", () => {
-    const el = draw(holdersSheet(photo(h({ previews: [m("Ben")] })), nobody));
-    const note = el.querySelectorAll('[data-copy-id="photo_holders.preview_is_a_small_copy"]');
-    expect(note.length).toBe(1);
-    expect(note[0].textContent?.trim()).toBe(copy("photo_holders.preview_is_a_small_copy"));
-  });
 });
 
 describe("holdersSheet quiet phones", () => {

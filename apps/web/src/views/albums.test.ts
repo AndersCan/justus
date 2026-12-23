@@ -172,7 +172,7 @@ describe("albums list", () => {
     expect({
       rows: rows(host).length,
       middleLabel: host.querySelector("a[href='/sharing/b']")?.getAttribute("aria-label"),
-    }).toEqual({ rows: 3, middleLabel: "Invite & members of Album b" });
+    }).toEqual({ rows: 3, middleLabel: "People in Album b" });
 
     await load(["a", "c"]);
     expect(rows(host)).toHaveLength(2);
@@ -201,7 +201,7 @@ describe("albums wiring", () => {
     await vi.waitFor(() => expect(refresh).toHaveBeenCalledTimes(3));
   });
 
-  test("creating an album on Sharing opens its Invite & members page", async () => {
+  test("creating an album on Sharing opens its People page", async () => {
     const { open, currentPage } = await import("../machines/router-machine");
     mock.createFolder.mockResolvedValue([
       null,
@@ -701,7 +701,7 @@ describe("friend invites", () => {
     const button = host.querySelector("button")!;
     expect(line().compareDocumentPosition(button)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
     button.click();
-    await vi.waitFor(() => expect(host.textContent).toContain("Joining “Lisbon trip”..."));
+    await vi.waitFor(() => expect(host.textContent).toContain("Joining “Lisbon trip”…"));
     expect(line().textContent?.trim()).toBe("With Cara and Nils");
   });
 
@@ -782,7 +782,7 @@ describe("friend invites", () => {
     host.querySelector("button")?.click();
     await vi.waitFor(() => expect(friendOfferActor.snapshot().path[0]).toBe("joiningFriendsAlbum"));
     expect(mock.joinOffer).toHaveBeenCalledWith("o1", "nils-id");
-    await vi.waitFor(() => expect(host.textContent).toContain("Joining “Lisbon trip”..."));
+    await vi.waitFor(() => expect(host.textContent).toContain("Joining “Lisbon trip”…"));
     const buttons = [...host.querySelectorAll("li button")];
     expect(buttons.map((button) => button.hasAttribute("disabled"))).toEqual([true, true]);
   });
@@ -1344,7 +1344,7 @@ describe("archived and deleted sections", () => {
     folders.refresh();
     await vi.waitFor(() =>
       expect(notices()).toEqual([
-        "Ben's phone still has the deleted album “Summer”. It drops it when it connects.",
+        "Ben's phone still has the deleted album “Summer”. It deletes it when it connects.",
       ]),
     );
     expect(host.querySelector("[aria-label='Dismiss notice about Summer']")).not.toBeNull();
@@ -1456,12 +1456,10 @@ describe("waiting for you", () => {
 
 describe("Sharing hint", () => {
   const f = (role: string, pending = false) => ({ ...album("x", role), pending });
-  const invite =
-    "Tap an album to invite people or see who's in it. Each album has its own invite link.";
+  const invite = "Tap an album to invite people.";
   const see = "Tap an album to see who's in it.";
 
-  test("no albums or an Admin album keeps the invite text", () => {
-    expect(albumsHint([])).toBe(invite);
+  test("an Admin album says the invite text", () => {
     expect(albumsHint([f("creator"), f("member")] as never)).toBe(invite);
   });
 
@@ -1490,7 +1488,7 @@ describe("roleAndCount", () => {
     expect(roleAndCount({ ...album("a", "reader"), notice: { kind: "removed" } } as never)).toBe(
       "No longer in this album",
     );
-    expect(roleAndCount(album("a", "reader") as never)).toBe("Can only look · 1 member");
+    expect(roleAndCount(album("a", "reader") as never)).toBe("Can only look · 1 person");
   });
 });
 

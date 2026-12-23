@@ -39,7 +39,7 @@ export function presenceChanges(before: PresenceSeen | undefined, after: Presenc
     .map((p) => copy("people.presence_changed", { name: p.name, presence: p.words }));
 }
 
-/** Says "Ben, Phone off, last seen just now" once when Ben's phone goes off. Returns stop. */
+/** Says "Ben, last seen just now" once when Ben's phone goes off. Returns stop. */
 export function startPresenceAnnouncements(): () => void {
   let last: PresenceSeen | undefined;
   const check = () => {
