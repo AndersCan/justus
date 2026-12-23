@@ -17,35 +17,23 @@ const text = (w: Parameters<typeof photoWaitLine>[0]) => {
 
 describe("photoWaitLine", () => {
   it("names the one phone that lacks photos", () => {
-    const el = text({ waitsFor: { count: { photos: 3, videos: 0 }, phones: [ben] } });
+    const el = text({ waitsFor: { count: 3, phones: [ben] } });
     expect(el.querySelector('[data-copy-id="gallery.photos_wait_for_one"]')?.textContent).toBe(
-      "3 photos not on Ben's phone yet",
+      "3 photos wait for Ben's phone",
     );
   });
   it("counts phones when several lack photos", () => {
-    const el = text({ waitsFor: { count: { photos: 1, videos: 0 }, phones: [ben, cara] } });
-    expect(el.textContent).toContain("1 photo not yet on 2 people's phones");
+    const el = text({ waitsFor: { count: 1, phones: [ben, cara] } });
+    expect(el.textContent).toContain("1 photo waits for 2 phones");
   });
   it("shows both parts with a separator", () => {
-    const el = text({
-      coming: { photos: 2, videos: 0 },
-      waitsFor: { count: { photos: 1, videos: 0 }, phones: [ben] },
-    });
+    const el = text({ coming: 2, waitsFor: { count: 1, phones: [ben] } });
     expect(el.textContent?.replace(/\s+/g, " ").trim()).toBe(
-      "2 photos coming · 1 photo not on Ben's phone yet",
-    );
-  });
-  it("names videos apart from photos", () => {
-    const el = text({
-      coming: { photos: 0, videos: 1 },
-      waitsFor: { count: { photos: 3, videos: 2 }, phones: [ben] },
-    });
-    expect(el.textContent?.replace(/\s+/g, " ").trim()).toBe(
-      "1 video coming · 3 photos and 2 videos not on Ben's phone yet",
+      "2 photos coming · 1 photo waits for Ben's phone",
     );
   });
   it("shows coming alone without a separator", () => {
-    const el = text({ coming: { photos: 1, videos: 0 } });
+    const el = text({ coming: 1 });
     expect(el.textContent?.trim()).toBe("1 photo coming");
   });
   it("renders nothing for an empty wait", () => {
@@ -89,14 +77,33 @@ describe("albumHeader photo wait line", () => {
 
   it("shows under the presence strip", () => {
     expect(draw({ id: "f1", name: "Trip", role: "member" }).textContent).toContain(
-      "1 photo not on Ada's phone yet",
+      "1 photo waits for Ada's phone",
     );
   });
   it("counts only this album's photos", () => {
     const other = { ...photo, id: "q", folderId: "f2" };
     expect(draw({ id: "f1", name: "Trip", role: "member" }, [photo, other]).textContent).toContain(
-      "1 photo not on Ada's phone yet",
+      "1 photo waits for Ada's phone",
     );
+  });
+  it.each([
+    ["Ada's phone lacks them", photo.holders],
+    [
+      "their still pictures are on the way here",
+      { ...photo.holders, here: false, waiting: [], others: photo.holders.waiting },
+    ],
+  ])("shows no line for an album with only videos when %s", (_case, holders) => {
+    const video = { ...photo, holders, video: { codec: "h264", durationMs: 1000 } };
+    const host = draw({ id: "f1", name: "Trip", role: "member" }, [video, { ...video, id: "q" }]);
+    expect(host.querySelector("[data-photo-wait], [data-photo-status]")).toBeNull();
+    expect(host.textContent).not.toMatch(/0 photos|coming|wait/);
+  });
+  it("counts only the photos beside a video", () => {
+    const video = { ...photo, id: "v", video: { codec: "h264", durationMs: 1000 } };
+    const line = draw({ id: "f1", name: "Trip", role: "member" }, [photo, video]).querySelector(
+      "[data-photo-wait]",
+    );
+    expect(line?.textContent?.trim()).toBe("1 photo waits for Ada's phone");
   });
   it("shows nothing for an album with a notice", () => {
     const album = { id: "f1", name: "Trip", role: "member", notice: { kind: "moved" } };

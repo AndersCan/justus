@@ -98,15 +98,9 @@ test("Ben gets Cy's photos and reads that Cy joined Summer in place of his own l
     await expect(
       a.locator('[data-copy-id="gallery.photos_wait_for_one"]'),
       "Ada's line while Ben is paused",
-    ).toHaveText(
-      words("gallery.photos_wait_for_one", {
-        items: words("count.photos", { photos: 2 }),
-        name: "Ben",
-      }),
-      {
-        timeout: 60_000,
-      },
-    );
+    ).toHaveText(words("gallery.photos_wait_for_one", { count: 2, name: "Ben" }), {
+      timeout: 60_000,
+    });
     resumeBen();
     for (const name of files) {
       // 90 s: Ben's phone hears of Cy from Ada's lists, then opens Cy's photos.
