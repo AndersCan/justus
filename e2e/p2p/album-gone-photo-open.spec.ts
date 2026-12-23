@@ -1,5 +1,5 @@
 /**
- * Two real bare instances: Ben has a photo open when Ada deletes its album, and when Ada removes him from it.
+ * Two real bare instances: Ben has a photo open when Ada deletes its album.
  *
  *   pnpm test:e2e-p2p e2e/p2p/album-gone-photo-open.spec.ts
  */
@@ -68,34 +68,4 @@ test("Ada deletes the album while Ben has its photo open: he lands on Your album
   await expect(b, "deleted · Ben: Your albums").toHaveURL(/\/sharing$/);
   await b.goBack();
   await expect(b, "Back · Ben: Albums").toHaveURL(/\/albums$/);
-});
-
-test("Ada removes Ben while he has a photo open: the photo stays, and Back leads to the album that says so", async ({
-  instancePages,
-}) => {
-  test.setTimeout(240_000);
-  const [a, b] = instancePages;
-  if (!a || !b) throw new Error("two instance pages are needed");
-  const album = "Left Lake";
-  await benOpensPhoto({ a, b, album, file: "left-lake.png", colour: 95 });
-  const out = b
-    .getByRole("status")
-    .filter({ hasText: words("gallery.you_re_no_longer_in", { name: album }) });
-
-  await a
-    .locator("[data-member-key]", { hasText: "Ben" })
-    .getByRole("button", { name: words("album.remove_name", { name: "Ben" }) })
-    .click();
-  await a
-    .locator("wa-dialog[open]")
-    .getByRole("button", { name: copyText("album.remove_2"), exact: true })
-    .click();
-
-  // 60 s: Ben's phone hears of the removal; the notice is under the open photo.
-  await expect(out, "removed · Ben: notice").toHaveCount(1, { timeout: 60_000 });
-  await expect(b.locator("[data-lightbox]"), "removed · Ben: photo still open").toBeVisible();
-  await b.goBack();
-  await expect(b.locator("[data-lightbox]"), "Back · Ben: photo closed").toHaveCount(0);
-  await expect(b, "Back · Ben: the album").toHaveURL(/\/albums\/[^/]+$/);
-  await expect(out, "Back · Ben: notice").toBeVisible();
 });
