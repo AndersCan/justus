@@ -14,7 +14,7 @@ import {
 
 /** Deeper than this is for a run by hand: `ALBUM_SEARCH_DEPTH=6`. */
 const DEPTH = Number(process.env["ALBUM_SEARCH_DEPTH"] ?? 3);
-const RUNS_AT_ONCE = Number(process.env["ALBUM_SEARCH_RUNS"] ?? 16);
+const RUNS_AT_ONCE = Number(process.env["ALBUM_SEARCH_RUNS"] ?? 64);
 
 type Outcome =
   | { kind: "impossible" }
@@ -47,12 +47,31 @@ async function walkAll(paths: Step[][], options: WorldOptions): Promise<Outcome[
   return outcomes;
 }
 
-it.each<{ name: string; options: WorldOptions }>([
-  { name: "with every message", options: { doraHearsOutNotes: true } },
-  { name: "with only the lists to tell Dora", options: { doraHearsOutNotes: false } },
+interface Search {
+  name: string;
+  options: WorldOptions;
+  kills: readonly Step[];
+}
+
+it.each<Search>([
+  {
+    name: "with every message",
+    options: { doraHearsOutNotes: true, isBenIn: false },
+    kills: KILLED_STEPS,
+  },
+  {
+    name: "with only the lists to tell Dora",
+    options: { doraHearsOutNotes: false, isBenIn: false },
+    kills: [],
+  },
+  {
+    name: "from an album that Ben is in",
+    options: { doraHearsOutNotes: true, isBenIn: true },
+    kills: [],
+  },
 ])(
   "no phone gives the album to somebody outside it, or refuses somebody in it, $name",
-  async ({ options }) => {
+  async ({ options, kills }) => {
     const seen = new Set<string>();
     const found: string[] = [];
     let runs = 0;
@@ -69,7 +88,7 @@ it.each<{ name: string; options: WorldOptions }>([
         seen.add(outcome.place);
         // One kill per order: two of them multiply the runs by a hundred.
         const wasKilled = outcome.path.some((step) => typeof step !== "string");
-        const steps: Step[] = wasKilled ? [...STEPS] : [...STEPS, ...KILLED_STEPS];
+        const steps: Step[] = wasKilled ? [...STEPS] : [...STEPS, ...kills];
         next.push(...steps.map((step) => [...outcome.path, step]));
       }
       process.stderr.write(

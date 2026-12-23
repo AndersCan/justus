@@ -100,7 +100,7 @@ function hasMet(one: Phone, other: Phone): boolean {
     one.deps.fs.readFileSync(join(one.deps.storageDir, "justus.json"), "utf8"),
   );
   const met = (saved.folders ?? []).flatMap(({ holders = {} }) => Object.values(holders));
-  return met.includes(other.store.identity());
+  return met.some((identity) => identity === other.store.identity());
 }
 
 const hasAlbum = async (p: Phone, shareKey: string) =>
