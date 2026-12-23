@@ -16,7 +16,7 @@ const VERIFIED: Record<string, string> = {
   hyperswarm: "4.17.0",
   protomux: "3.11.0",
   hyperdht: "6.33.1",
-  hypercore: "11.40.3",
+  hypercore: "11.40.5",
   "hypercore-crypto": "3.7.0",
 };
 
