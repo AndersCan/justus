@@ -4855,6 +4855,35 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     cancelSwitch: CancelSwitch;
   }
 
+  /** `id`: of the copy, or of the photo when the other album has it already. */
+  interface CopiedPhoto {
+    id: string;
+    copied: boolean;
+  }
+
+  interface CopyRequest extends CopyToAlbums {
+    cancelSwitch: CancelSwitch;
+  }
+
+  interface CopyTurn extends CopyRequest {
+    /** The copy gave way as often as it does: photos and people let in now wait for it. */
+    keepsTurn: boolean;
+  }
+
+  interface RunningCopy {
+    from: FolderRuntime;
+    drive: Drive;
+    target: VideoTarget;
+    toFolderId: string;
+    cancelSwitch: CancelSwitch;
+    keepsTurn: boolean;
+  }
+
+  interface AlbumTurn {
+    folderId: string;
+    cancelSwitch: CancelSwitch;
+  }
+
   interface VideoAddRequest {
     request: VideoRequest;
     cancelSwitch: CancelSwitch;
