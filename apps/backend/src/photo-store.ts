@@ -5936,6 +5936,8 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     const { key, identity } = options;
     // Also a Remove still to be finished: it would take them off again.
     takeBackRemoval(rt, { key, identity });
+    // The Remove silenced their key: a later ask of theirs is heard again.
+    deniedRequesters.delete(key);
     if (identity === undefined) return;
     const [dropErr, dropped] = await dropFormer(rt.folderDrive, identity, log);
     if (dropErr) log("error", { where: "forgetFormer", err: dropErr.message });
