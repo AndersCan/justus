@@ -15,6 +15,13 @@ type Listened = {
 
 const TIMED_OUT = Symbol("timedOut");
 
+/** The longest a lookup that never waits for a peer takes: more means it waits behind one that does. */
+export const LOCAL_LOOKUP_MS = 2_000;
+
+interface LimitOptions {
+  ms: number;
+}
+
 /**
  * How many blocks of a file are asked for at once. A holder answers what it was asked together in one
  * message of up to 8 MB, and nothing of a message can be used before all of it is here. Asking for a
@@ -67,6 +74,39 @@ function within<T>(work: Promise<T>, ms: number): Promise<T | typeof TIMED_OUT> 
     timer = setTimeout(resolve, ms, TIMED_OUT);
   });
   return Promise.race([work, late]).finally(() => clearTimeout(timer));
+}
+
+/**
+ * The work's value, or an error with the code REQUEST_TIMEOUT once `ms` pass. A block lookup needs this
+ * beside its own `timeout`: hyperbee reads each block under a lock, and a lookup without a limit keeps
+ * that lock while no phone answers. Waiting for the lock does not count toward `timeout`.
+ */
+export async function withinOrThrow<T>(work: Promise<T>, options: LimitOptions): Promise<T> {
+  const { ms } = options;
+  const value = await within(work, ms);
+  if (value === TIMED_OUT) {
+    throw Object.assign(new Error(`no answer within ${ms} ms`), { code: "REQUEST_TIMEOUT" });
+  }
+  return value as T;
+}
+
+/** The same items, with an error when one takes longer than `ms`. */
+export async function* eachWithin<T>(
+  items: AsyncIterable<T>,
+  options: LimitOptions,
+): AsyncGenerator<T> {
+  const iterator = items[Symbol.asyncIterator]();
+  let isDone = false;
+  try {
+    while (!isDone) {
+      const step = await withinOrThrow(iterator.next(), options);
+      isDone = step.done === true;
+      if (!step.done) yield step.value;
+    }
+  } finally {
+    // Not awaited: closing waits for a step that may never end.
+    if (!isDone) void iterator.return?.().catch(() => {});
+  }
 }
 
 export function isTimeout(err: unknown): boolean {
@@ -189,7 +229,9 @@ export async function localBytes(core: any, range: BlockRange): Promise<number> 
 /** True when the file's entry and every block are local. Never waits for a peer. */
 export async function hasFile(raw: any, path: string): Promise<boolean> {
   try {
-    const node = await raw.entry(path, { wait: false });
+    const node: any = await withinOrThrow(raw.entry(path, { wait: false }), {
+      ms: LOCAL_LOOKUP_MS,
+    });
     if (!node) return false;
     const blob: Blob | null = node.value.blob ?? null;
     if (!blob || blob.blockLength === 0) return true;

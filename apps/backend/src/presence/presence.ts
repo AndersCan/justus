@@ -118,9 +118,15 @@ export function memberPresence(presence: Presence, memberKey: string): MemberPre
   };
 }
 
-async function readDevice(drive: Drive, log: PresenceLog): Promise<string | undefined> {
+interface ReadDeviceOptions {
+  log: PresenceLog;
+  timeoutMs: number;
+}
+
+async function readDevice(drive: Drive, options: ReadDeviceOptions): Promise<string | undefined> {
+  const { log, timeoutMs } = options;
   try {
-    return await drive.readSmall(DRIVE_PATH_DEVICE, MAX_RECORD_BYTES);
+    return await drive.readSmall(DRIVE_PATH_DEVICE, MAX_RECORD_BYTES, { timeoutMs });
   } catch (thrown) {
     log("error", {
       where: "drive.read",
@@ -146,7 +152,7 @@ async function learnDevice(
   const { memberKey } = source;
   let timer: ReturnType<typeof setTimeout> | undefined;
   const text = await Promise.race([
-    readDevice(source.drive, log),
+    readDevice(source.drive, { log, timeoutMs }),
     new Promise<undefined>((resolve) => {
       timer = setTimeout(() => resolve(undefined), timeoutMs);
     }),
