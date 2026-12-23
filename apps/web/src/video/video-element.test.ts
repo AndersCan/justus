@@ -40,6 +40,26 @@ function attachPlayingAt(seconds: number, fetchPart?: FetchPart) {
   return player;
 }
 
+/** WebKit on Linux after a jump: it has the next picture but reports readyState 2, and never `playing`. */
+function attachJumpedTo(seconds: number) {
+  const player = attachPlayingAt(5);
+  Object.defineProperty(player.video.element, "readyState", { value: 2 });
+  player.video.element.currentTime = seconds;
+  for (const name of ["seeking", "waiting", "seeked"]) {
+    player.video.emit(name);
+  }
+  return player;
+}
+
+/** The clock runs for this many seconds, reported once a second. */
+function runClock(video: FakeVideo, options: { seconds: number }): void {
+  for (let count = 0; count < options.seconds; count += 1) {
+    vi.advanceTimersByTime(1_000);
+    video.element.currentTime += 1;
+    video.emit("timeupdate");
+  }
+}
+
 function loadsOf(video: FakeVideo): number {
   return video.calls.filter((call) => call.startsWith("src")).length;
 }
@@ -179,6 +199,56 @@ describe("a video element joined to the player", () => {
     attached.play();
     vi.advanceTimersByTime(60_000);
     expect([state(), loadsOf(video)]).toEqual(["fetchingVideo", 1]);
+    vi.useRealTimers();
+  });
+
+  test("plays while the clock moves, though the browser never says so after a jump", () => {
+    vi.useFakeTimers();
+    const { video, actor, state } = attachJumpedTo(175);
+    expect(state()).toBe("fetchingVideo");
+    runClock(video, { seconds: 1 });
+    expect(state()).toBe("playing");
+    runClock(video, { seconds: 44 });
+    expect([state(), loadsOf(video)]).toEqual(["playing", 1]);
+    expect(actor.snapshot().context.position).toBe(220);
+    vi.useRealTimers();
+  });
+
+  test("notices a link that drops while only the clock said that the video plays", () => {
+    vi.useFakeTimers();
+    const { video, actor, state } = attachJumpedTo(175);
+    runClock(video, { seconds: 10 });
+    vi.advanceTimersByTime(2_000);
+    expect(state()).toBe("fetchingVideo");
+    vi.advanceTimersByTime(20_000);
+    expect([state(), actor.snapshot().context.isSlow]).toEqual(["holderDropped", true]);
+    vi.advanceTimersByTime(1_000);
+    video.emit("loadedmetadata");
+    expect([loadsOf(video), video.element.currentTime]).toEqual([2, 185]);
+    vi.useRealTimers();
+  });
+
+  test("does not take the jump itself for a clock that moves", () => {
+    vi.useFakeTimers();
+    const { video, state } = attachJumpedTo(175);
+    video.emit("timeupdate");
+    expect(state()).toBe("fetchingVideo");
+    vi.advanceTimersByTime(20_000);
+    expect(state()).toBe("holderDropped");
+    vi.useRealTimers();
+  });
+
+  test("goes on at the jump when the jump never lands and the video is loaded again", () => {
+    vi.useFakeTimers();
+    const { video } = attachPlayingAt(5);
+    video.element.currentTime = 175;
+    video.emit("seeking");
+    video.emit("waiting");
+    vi.advanceTimersByTime(21_000);
+    expect(loadsOf(video)).toBe(2);
+    video.element.currentTime = 0;
+    video.emit("loadedmetadata");
+    expect(video.element.currentTime).toBe(175);
     vi.useRealTimers();
   });
 
