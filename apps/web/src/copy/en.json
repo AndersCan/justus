@@ -4438,7 +4438,7 @@
     "screen": ""
   },
   "lightbox.video_gone_here": {
-    "text": "It will be gone from the album for everyone, and from Justus on this phone.",
+    "text": "It will be gone from the album for everyone. Your own copy in Justus is deleted as well.",
     "status": "draft",
     "where": "Photo detail › delete a video › question, when this phone has the video",
     "who": "Everyone in the album",

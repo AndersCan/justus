@@ -700,7 +700,7 @@ describe("a video", () => {
     expect(details).toEqual([
       `${gone}, and from Justus on this phone. Your original video isn't touched. ${back}`,
       `${gone}, and from Justus on this phone. Your original video isn't touched. Ben's phone deletes its copy too, as soon as it's connected. ${back}`,
-      `${gone}, and from Justus on this phone. Ana's and Ben's phones delete their copies too, as soon as they're connected. ${back}`,
+      `${gone}. Your own copy in Justus is deleted as well. Ana's and Ben's phones delete their copies too, as soon as they're connected. ${back}`,
       `${gone}. Ben's phone deletes its copy too, as soon as it's connected. ${back}`,
     ]);
   });
