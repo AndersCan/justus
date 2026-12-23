@@ -80,6 +80,12 @@ export default defineConfig({
   test: {
     exclude: ["**/node_modules/**", "**/.git/**", "**/e2e/**", "**/.claude/**"],
     globalSetup: [fileURLToPath(new URL("./scripts/config/isolate-test-home.ts", import.meta.url))],
+    /**
+     * Machine replays never reach a backend. Without the mock, each refused
+     * socket leaves invokes pending past their test, and the messenger's 5s
+     * timer logs after the file has finished.
+     */
+    env: { VITE_TRANSPORT_MODE: "mock" },
   },
   plugins: [mantaqViz({ machines: "src/**/*.machine.ts" })],
 });
