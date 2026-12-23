@@ -11,6 +11,7 @@ on:
       - "package.json"
       - "pnpm-lock.yaml"
       - "pnpm-workspace.yaml"
+      - "e2e/video-in-app/play-video.js"
       - ".github/workflows/ios.yml"
   workflow_dispatch:
 
@@ -125,4 +126,75 @@ jobs:
         with:
           name: ios-test-results
           path: apps/ios/build/*.xcresult
+          retention-days: 14
+
+  play-video:
+    name: ios (a video plays in the app)
+    # On PRs only with the `ios-video` label; always on manual dispatch.
+    if: ${{ github.event_name != 'pull_request' || (!github.event.pull_request.draft && contains(github.event.pull_request.labels.*.name, 'ios-video')) }}
+    runs-on: macos-15
+    timeout-minutes: 55
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+
+      # pnpm 11.22.0 matches pnpm-lock.yaml; node 22.18 is the project minimum.
+      - name: Install pnpm
+        uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
+        with:
+          version: 11.22.0
+
+      - name: Install Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "22.18"
+          cache: pnpm
+
+      - name: Install xcodegen
+        run: command -v xcodegen || brew install xcodegen
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Build the iOS inputs and project
+        run: node apps/ios/scripts/build-ios.ts
+
+      - name: Resolve Swift packages (retry on download errors)
+        run: |
+          for attempt in 1 2 3 4; do
+            xcodebuild -resolvePackageDependencies -project apps/ios/justus.xcodeproj -scheme justus \
+              -derivedDataPath apps/ios/build/dd && exit 0
+            echo "Package resolution failed (attempt $attempt)"; sleep $((attempt * 15))
+          done
+          exit 1
+
+      - name: Pick the simulator
+        run: |
+          UDID=$(xcrun simctl list devices available -j | jq -r '[.devices | to_entries[] | select(.key | endswith("iOS-18-5")) | .value[] | select(.name == "iPhone 16")][0].udid')
+          if [ -z "$UDID" ] || [ "$UDID" = null ]; then echo "No iPhone 16 with iOS 18.5 on this runner"; exit 1; fi
+          echo "UDID=$UDID" >> "$GITHUB_ENV"
+
+      # Before the simulator starts: that alone keeps this small Mac busy for minutes.
+      - name: Build the app
+        timeout-minutes: 15
+        run: |
+          xcodebuild build -project apps/ios/justus.xcodeproj -scheme justus -destination "id=$UDID" \
+            -derivedDataPath apps/ios/build/dd CODE_SIGNING_ALLOWED=NO
+
+      - name: Play a video in the app
+        timeout-minutes: 30
+        run: node apps/ios/scripts/play-video.ts "$UDID" apps/ios/build/dd/Build/Products/Debug-iphonesimulator/Justus.app
+
+      # Pictures of the screen, and what the app said line by line.
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        if: ${{ always() }}
+        with:
+          name: ios-play-video
+          path: |
+            apps/ios/build/play-video/*.png
+            apps/ios/build/play-video/page.txt
           retention-days: 14

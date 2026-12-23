@@ -1,4 +1,5 @@
 import { readFileSync, writeFileSync } from "node:fs";
+import path from "node:path";
 import { type BrowserContext, expect, type Page, test } from "@playwright/test";
 import { openAlbum } from "../add-photos.ts";
 import { copyText } from "../copy.ts";
@@ -13,6 +14,10 @@ test.use(seenApp);
 const SHRINKING = /Shrinking from .+ to about/;
 const ENCODING = { timeout: 120_000 };
 const STARTING = { timeout: 30_000 };
+const PLAY_VIDEO = readFileSync(
+  path.resolve(import.meta.dirname, "../video-in-app/play-video.js"),
+  "utf8",
+);
 const CLOSED = copyText("video_add.closed_while_adding");
 
 interface PickedClip extends NamedVideo {
@@ -37,15 +42,36 @@ test.beforeEach(async ({ page }) => {
   await openAlbum(page);
 });
 
-/** Plays the video from the album, then reads the file it played. */
-async function playSaved(page: Page, options: NamedVideo) {
+const pressPlay = (page: Page) => page.getByRole("button", { name: /^Play / }).click();
+
+/** For a short video, which is fetched whole before a jump could need more of it. */
+async function playStart(page: Page): Promise<void> {
+  await pressPlay(page);
+  await expect
+    .poll(() => page.locator("video").evaluate((it: HTMLVideoElement) => it.currentTime))
+    .toBeGreaterThan(1);
+}
+
+/** Plays, jumps to a part not fetched yet and plays on, checked by the script that the apps are tested with. */
+async function playThroughJump(page: Page): Promise<void> {
+  const step = () => page.evaluate<string>("videoCheck.step()");
+  await page.evaluate(PLAY_VIDEO);
+  await expect.poll(step).toMatch(/^press /);
+  await pressPlay(page);
+  let answer = "";
+  await expect
+    .poll(async () => (answer = await step()), { ...STARTING, intervals: [100] })
+    .toMatch(/^done /);
+  const seen = JSON.parse(answer.slice("done ".length));
+  expect(seen).toMatchObject({ width: 1920, height: 1080, sound: "heard", part: "206 1000" });
+}
+
+/** Plays the video from the album with `play`, then reads the file it played. */
+async function playSaved(page: Page, options: NamedVideo, play: (page: Page) => Promise<void>) {
   await tileOf(page, options).click();
   const shown = await page.getByText(/^Size: \d+(\.\d+)? MB/).textContent();
-  await page.getByRole("button", { name: /^Play / }).click();
+  await play(page);
   const video = page.locator("video");
-  await expect
-    .poll(() => video.evaluate((it: HTMLVideoElement) => it.currentTime))
-    .toBeGreaterThan(1);
   const address = await video.evaluate((it: HTMLVideoElement) => it.currentSrc);
   const file = await (await page.request.get(address)).body();
   const path = test.info().outputPath(`saved-${options.name}`);
@@ -73,11 +99,11 @@ test("one video at the default quality and one at High are saved and play", asyn
   for (const name of ["beach.mp4", "lake.mp4"]) {
     await expect(rowOf(page, { name })).toContainText(copyText("video_add.added"), ENCODING);
   }
-  for (const [name, height] of [
-    ["beach.mp4", 720],
-    ["lake.mp4", 1080],
+  for (const [name, height, play] of [
+    ["beach.mp4", 720, playStart],
+    ["lake.mp4", 1080, playThroughJump],
   ] as const) {
-    const { shownMegabytes, bytes, probe } = await playSaved(page, { name });
+    const { shownMegabytes, bytes, probe } = await playSaved(page, { name }, play);
     expect(Math.abs(shownMegabytes - bytes / 1_000_000)).toBeLessThan(0.51);
     expect(probe.streams.map((stream) => stream.codec_name)).toEqual(["h264", expect.any(String)]);
     expect(probe.streams[0]?.height).toBe(height);

@@ -283,22 +283,25 @@ the time runs out first; at High the size does.
 
 ## Tested where
 
-| Where            | Shrinking                                                                                          | Playing                                                    |
-| ---------------- | -------------------------------------------------------------------------------------------------- | ---------------------------------------------------------- |
-| Chrome on Linux  | In CI, each file checked with ffprobe; no AAC encoder there                                        | In CI, from a real backend                                 |
-| Chrome on macOS  | In CI, on `main` or with the `macos-video` label                                                   | Not tested                                                 |
-| Android          | In CI on an emulator; no phone                                                                     | In CI on an emulator                                       |
-| iOS              | In CI on a simulator, with the `ios-video` label; no phone                                         | Not tested                                                 |
-| Firefox on Linux | In CI, one short video without sound                                                               | In CI, from a real backend                                 |
-| Safari           | Not tested                                                                                         | Not tested                                                 |
-| macOS app        | In CI, on `main` or with the `macos` label; one H.264 video, not picked in the system's file panel | In CI, inside the app, on `main` or with the `macos` label |
-| Linux app        | Cannot, see below                                                                                  | In CI, inside the app                                      |
+| Where            | Shrinking                                                                                          | Playing                                                                    |
+| ---------------- | -------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------- |
+| Chrome on Linux  | In CI, each file checked with ffprobe; no AAC encoder there                                        | In CI, from a real backend                                                 |
+| Chrome on macOS  | In CI, on `main` or with the `macos-video` label                                                   | In CI, from a real backend, on `main` or with the `macos-video` label      |
+| Android          | In CI on an emulator; no phone                                                                     | In CI on an emulator                                                       |
+| iOS              | In CI on a simulator, with the `ios-video` label; no phone                                         | In CI on a simulator, inside the app, with the `ios-video` label; no phone |
+| Firefox on Linux | In CI, one short video without sound                                                               | In CI, from a real backend                                                 |
+| Safari           | Not tested                                                                                         | Not tested                                                                 |
+| macOS app        | In CI, on `main` or with the `macos` label; one H.264 video, not picked in the system's file panel | In CI, inside the app, on `main` or with the `macos` label                 |
+| Linux app        | Cannot, see below                                                                                  | In CI, inside the app                                                      |
 
 The Linux app cannot add videos: its web view (WebKitGTK 2.50 and 2.54) has no private file
 storage (`navigator.storage`), where the encoder writes its copy. It offers photos only and
 says to add videos from a phone. It plays videos once the system has the codecs, and names them
 until then. Playwright's WebKit on Linux plays in CI too and also cannot add; it is not Safari,
 which decodes with macOS or iOS.
+
+On iOS the test clicks play from inside the app, and WebKit counts that as the person's own press.
+A finger on the glass is not tested.
 
 Still to try on real phones: hardware encoders, HDR and Dolby Vision, slow motion, videos
 that are only in the cloud, heat and time for a long video, leaving the app during a job,
