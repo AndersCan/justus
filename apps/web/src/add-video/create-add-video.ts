@@ -16,6 +16,8 @@ export interface PickOptions {
   limit: number;
   /** In a browser: the videos among the files the person picked, in picked order. */
   files?: File[];
+  /** On a phone: the batches another app shared, instead of the picker. */
+  shared?: string[];
 }
 
 export type PickOutcome = "picked" | "nothingPicked" | "pickFailed";
@@ -78,10 +80,10 @@ export function createAddVideo(options: AddVideoOptions) {
   void marker.reportClosed(reportClosed);
 
   async function read(request: PickOptions): Promise<ReadVideos | Exclude<PickOutcome, "picked">> {
-    const { folderId, limit, files } = request;
+    const { folderId, ...pick } = request;
     actor.send({ type: "READING_STARTED", payload: { folderId } });
     const result = await host
-      .pick({ limit, files })
+      .pick(pick)
       .finally(() => actor.send({ type: "READING_ENDED", payload: { folderId } }));
     if ("failure" in result) {
       log(`pick failed: ${result.failure}`);

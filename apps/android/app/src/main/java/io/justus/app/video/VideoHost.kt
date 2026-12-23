@@ -7,7 +7,6 @@ import android.net.Uri
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
-import android.provider.OpenableColumns
 import android.util.Log
 import android.view.WindowManager
 import androidx.activity.result.PickVisualMediaRequest
@@ -51,6 +50,7 @@ class VideoHost(
     private val activity: AppCompatActivity,
     private val pageScript: (String) -> Unit,
     private val beforeOwnScreen: () -> Unit,
+    private val sharedInDir: File,
 ) {
     private val main = Handler(Looper.getMainLooper())
     private val worker = Executors.newSingleThreadExecutor()
@@ -88,7 +88,7 @@ class VideoHost(
 
     init {
         // Leftovers from an earlier run go before anything new is staged.
-        worker.execute { files.clear() }
+        worker.execute { clearFiles() }
         activity.lifecycle.addObserver(frontWatcher)
     }
 
@@ -128,7 +128,12 @@ class VideoHost(
         stopJob(jobId)
         pickReply?.let { finishPick(it, emptyList()) }
         sources.clear()
-        worker.execute { files.clear() }
+        worker.execute { clearFiles() }
+    }
+
+    /** The page may have read the inbox before a shared video was back in it, so it is told to look again. */
+    private fun clearFiles() {
+        if (files.clear()) main.post { if (!closed) pageScript(SHARED_NUDGE) }
     }
 
     private fun startPick(args: JSONObject?, reply: VideoReply) {
@@ -136,6 +141,10 @@ class VideoHost(
         if (pickReply != null) return reply(fail(VideoError.BUSY))
         pickLimit = (args?.optInt(LIMIT_KEY, MAX_PICK) ?: MAX_PICK).coerceIn(1, MAX_PICK)
         pickReply = reply
+        args?.optJSONArray(SHARED_KEY)?.let { ids ->
+            val batches = (0 until ids.length()).map { ids.optString(it) }
+            return stageAll(reply) { sharedVideos(sharedInDir, batches).map { takeShared(it) } }
+        }
         beforeOwnScreen()
         try {
             pickLauncher.launch(pickLimit)
@@ -149,10 +158,14 @@ class VideoHost(
         val reply = pickReply ?: return // closed, or the page restarted
         if (uris.isEmpty()) return finishPick(reply, emptyList())
         val chosen = uris.take(pickLimit)
+        stageAll(reply) { chosen.map { stagePicked(it) } }
+    }
+
+    private fun stageAll(reply: VideoReply, stage: () -> List<PickedItem>) {
         worker.execute {
-            val picked = chosen.map { stageOne(it) }
-            // Closed while copying: release here, since the worker may be shut down by now.
-            if (closed) picked.forEach { files.release(it.json.getString("id")) } else main.post { finishPick(reply, picked) }
+            val picked = stage()
+            // Closed while copying: tidy here, since the worker may be shut down by now.
+            if (closed) picked.forEach { files.giveBack(it.json.getString("id")) } else main.post { finishPick(reply, picked) }
         }
     }
 
@@ -167,10 +180,23 @@ class VideoHost(
         reply(ok(JSONObject().put("items", items)))
     }
 
-    /** Runs on the worker. Failures become `{id, name, error}` items. */
-    private fun stageOne(uri: Uri): PickedItem {
-        val info = displayInfo(uri)
-        val name = info.first?.takeIf { it.isNotBlank() } ?: FALLBACK_NAME
+    private fun stagePicked(uri: Uri): PickedItem {
+        val video = activity.contentResolver.outsideVideo(uri)
+        return stageOne(video.name) { staged -> files.copyFrom(video, staged.source) { closed }.sha256 }
+    }
+
+    /** Takes a shared video out of the inbox. A refused one leaves too, once the page has its reason. */
+    private fun takeShared(video: SharedVideo): PickedItem = stageOne(video.name) { staged ->
+        if (video.error != null) {
+            video.file.delete()
+            throw VideoFailure(video.error, "shared")
+        }
+        files.moveIn(video.file, staged)
+    }
+
+    /** Runs on the worker. [fill] puts the video in place and answers its sha256. Failures become `{id, name, error}` items. */
+    private fun stageOne(givenName: String?, fill: (Staged) -> String): PickedItem {
+        val name = givenName?.takeIf { it.isNotBlank() } ?: FALLBACK_NAME
         val staged = try {
             files.create()
         } catch (e: VideoFailure) {
@@ -178,7 +204,7 @@ class VideoHost(
             return PickedItem(json.put("error", e.error.code), null)
         }
         return try {
-            val source = copyAndProbe(uri, staged, name, info.second)
+            val source = VideoProbe.read(staged.source, staged.id, name, fill(staged))
             PickedItem(source.toJson(), source)
         } catch (e: VideoFailure) {
             failedItem(staged, name, e.error, e.detail)
@@ -187,33 +213,11 @@ class VideoHost(
         }
     }
 
-    private fun copyAndProbe(uri: Uri, staged: Staged, name: String, size: Long?): VideoSource {
-        size?.let { files.requireSpace(staged.dir, it) }
-        val copied = activity.contentResolver.openInputStream(uri)?.use { input ->
-            files.copyIn(input, staged.source) { closed }
-        } ?: throw VideoFailure(VideoError.UNREADABLE)
-        return VideoProbe.read(staged.source, staged.id, name, copied.sha256)
-    }
-
     private fun failedItem(staged: Staged, name: String, error: VideoError, detail: String?): PickedItem {
         files.release(staged.id)
         Log.w(TAG, "pick item failed: ${error.code} ${detail.orEmpty()}")
         val json = JSONObject().put("id", staged.id).put("name", name).put("error", error.code)
         return PickedItem(json, null)
-    }
-
-    /** Name and size from the provider; either may be missing. Runs on the worker. */
-    private fun displayInfo(uri: Uri): Pair<String?, Long?> = try {
-        activity.contentResolver.query(uri, PROJECTION, null, null, null)?.use { c ->
-            if (!c.moveToFirst()) return@use null
-            val nameCol = c.getColumnIndex(OpenableColumns.DISPLAY_NAME)
-            val sizeCol = c.getColumnIndex(OpenableColumns.SIZE)
-            val name = if (nameCol >= 0) c.getString(nameCol) else null
-            val size = if (sizeCol >= 0 && !c.isNull(sizeCol)) c.getLong(sizeCol).takeIf { it > 0 } else null
-            name to size
-        } ?: (null to null)
-    } catch (e: Exception) {
-        null to null
     }
 
     private fun startShrink(args: JSONObject?, reply: VideoReply) {
@@ -319,10 +323,13 @@ class VideoHost(
         private const val RELEASE_METHOD = "media.releaseVideo"
         private const val STAGING_DIR = "video-staging"
         private const val LIMIT_KEY = "limit"
+        private const val SHARED_KEY = "shared"
         private const val FALLBACK_NAME = "video"
         private const val PICK_TIMEOUT_MS = 30L * 60 * 1000
         private const val SHRINK_TIMEOUT_MS = 3L * 60 * 60 * 1000
-        private val PROJECTION = arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE)
+
+        /** Tells the page that something waits in the inbox of shared files. */
+        const val SHARED_NUDGE = "window.dispatchEvent(new CustomEvent('justus:shared'))"
     }
 }
 

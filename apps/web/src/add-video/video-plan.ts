@@ -30,10 +30,13 @@ export function offerSizes(picked: PickedVideo): { sizes: VideoSizes } | { reaso
   const { estimates, high } = offerProfiles(toClip(picked), {
     highEncoding: picked.canEncode.short1080 ? "supported" : "unsupported",
   });
+  // A copy is never larger than the picked file, so neither is what the person is told.
+  const original = picked.bytes;
+  const sizes = { original, default: Math.min(estimates.default, original) };
   if (high === "hidden") {
-    return { sizes: { default: estimates.default } };
+    return { sizes };
   }
-  return { sizes: estimates };
+  return { sizes: { ...sizes, high: Math.min(estimates.high, original) } };
 }
 
 interface JobOptions {

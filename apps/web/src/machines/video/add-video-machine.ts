@@ -51,8 +51,11 @@ export type ShrunkVideo = {
 /** The quality a video is shrunk to: "default" unless the person switches that one video to "high". */
 export type VideoQuality = "default" | "high";
 
-/** The expected bytes of the shrunk copy per quality; `high` is absent when High is not offered. */
-export type VideoSizes = { default: number; high?: number };
+/**
+ * The bytes of the picked file, and the expected bytes of the copy per quality, never more than the
+ * picked file has. `high` is absent when High is not offered.
+ */
+export type VideoSizes = { original: number; default: number; high?: number };
 
 export type AddVideoContext = {
   /** True while photos are being added: no waiting video starts, and one that already runs goes on. */

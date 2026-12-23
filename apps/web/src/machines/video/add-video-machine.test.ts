@@ -22,8 +22,8 @@ type Out = { type: string; payload: unknown };
 type CheckResult = { sizes: VideoSizes } | { reason: VideoReason };
 
 /** A check that passes with only the default size, and one that also offers High. */
-const PASS: CheckResult = { sizes: { default: 100 } };
-const PASS_HIGH: CheckResult = { sizes: { default: 100, high: 300 } };
+const PASS: CheckResult = { sizes: { original: 900, default: 100 } };
+const PASS_HIGH: CheckResult = { sizes: { original: 900, default: 100, high: 300 } };
 
 /** The shrunk copy with this file name, and its poster. */
 function copyOf(path: string): ShrunkVideo {
@@ -290,7 +290,7 @@ test("one interruption restarts the video from checking", async () => {
     copyRefused: false,
     temp: undefined,
     quality: "default",
-    sizes: { default: 100 },
+    sizes: { original: 900, default: 100 },
     restarting: false,
     outcomes: [],
   });

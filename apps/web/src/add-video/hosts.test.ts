@@ -218,6 +218,23 @@ describe("phone", () => {
     ]);
   });
 
+  test("shared batches are asked for by id, and a busy phone is a failure", async () => {
+    const asked: unknown[] = [];
+    const host = createPhoneHost({
+      invoke(envelope) {
+        asked.push(envelope.args);
+        return Promise.resolve([null, JSON.parse('{ "error": "busy" }')]);
+      },
+      album: {
+        addVideo: () => new Promise<never>(() => {}),
+        cancelAddVideo: () => new Promise<never>(() => {}),
+      },
+      page: new EventTarget(),
+    });
+    expect(await host.pick({ limit: 10, shared: ["b1"] })).toEqual({ failure: "busy" });
+    expect(asked).toEqual([{ limit: 10, shared: ["b1"] }]);
+  });
+
   test("progress comes as events on the page, until nobody listens", () => {
     const page = new EventTarget();
     function never() {

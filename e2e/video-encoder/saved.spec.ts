@@ -9,6 +9,8 @@ import { probeFile } from "./probe-file.ts";
 /** The whole way of a video: the app's own screen, the real encoder and the real backend. Nothing is made up. */
 test.use(seenApp);
 
+/** While a copy is made; the sizes depend on the clip. */
+const SHRINKING = /Shrinking from .+ to about/;
 const ENCODING = { timeout: 120_000 };
 const STARTING = { timeout: 30_000 };
 const CLOSED = copyText("video_add.closed_while_adding");
@@ -94,13 +96,13 @@ async function slowUploads(page: Page): Promise<void> {
 }
 
 test("a cancel leaves nothing in the album, while shrinking and while saving", async ({ page }) => {
-  for (const state of ["video_add.shrinking", "video_add.saving"] as const) {
-    if (state === "video_add.saving") {
+  for (const state of [SHRINKING, copyText("video_add.saving")]) {
+    if (state !== SHRINKING) {
       await slowUploads(page);
     }
     await pick(page, [{ name: "fog.mp4", from: "full-hd.mp4" }]);
     const row = rowOf(page, { name: "fog.mp4" });
-    await expect(row).toContainText(copyText(state), ENCODING);
+    await expect(row).toContainText(state, ENCODING);
     await row.getByRole("button").click();
     await expect(row).toHaveCount(0);
   }
@@ -126,10 +128,7 @@ test("a second tab leaves the first one's videos alone, and names them once it i
     { name: "hike.mp4", from: "long.mp4" },
     { name: "camp.mp4", from: "full-hd.mp4" },
   ]);
-  await expect(rowOf(page, { name: "hike.mp4" })).toContainText(
-    copyText("video_add.shrinking"),
-    ENCODING,
-  );
+  await expect(rowOf(page, { name: "hike.mp4" })).toContainText(SHRINKING, ENCODING);
   const second = await openTab(context, page.url());
   await second.waitForTimeout(2000);
   await expect(second.getByText(CLOSED)).toHaveCount(0);
