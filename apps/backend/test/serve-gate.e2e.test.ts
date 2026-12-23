@@ -173,6 +173,40 @@ describe("the proof of an identity", () => {
     );
     expect([settled, ours.destroyed]).toEqual([[undefined], false]);
   });
+
+  test("closes the connection to a peer that opens the proof and sends nothing", async () => {
+    const drives = await phone();
+    const [ours, theirs] = await connection();
+    const outcomes: string[] = [];
+    provePeer(ours, {
+      ownIdentity: (await drives.openOwn()).key,
+      sign: (message) => drives.signAsIdentity(message),
+      verify: (proof) => drives.verifyIdentity(proof),
+      onSettled: () => outcomes.push("settled"),
+      onSilent: () => outcomes.push("silent"),
+      timeoutMs: 300,
+    });
+    const channel = Protomux.from(theirs).createChannel({ protocol: PROOF_PROTOCOL });
+    channel.addMessage({ encoding: c.buffer });
+    channel.open();
+    await new Promise((r) => setTimeout(r, 800));
+    expect([outcomes, ours.destroyed]).toEqual([["silent"], true]);
+  });
+
+  test("closes the connection when our own signature fails, so the next one tries again", async () => {
+    const drives = await phone();
+    const [ours] = await connection();
+    const errors: string[] = [];
+    provePeer(ours, {
+      ownIdentity: (await drives.openOwn()).key,
+      sign: async () => [new Error("no key"), null],
+      verify: (proof) => drives.verifyIdentity(proof),
+      onSettled: () => {},
+      onSignError: (error) => errors.push(error.message),
+    });
+    await new Promise((r) => setTimeout(r, 200));
+    expect([errors, ours.destroyed]).toEqual([["no key"], true]);
+  });
 });
 
 describe("a serving rule on the swarm", () => {

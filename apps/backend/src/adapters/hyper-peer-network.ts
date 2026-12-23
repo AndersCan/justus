@@ -189,6 +189,7 @@ export function createHyperPeerNetwork(deps: {
         held.answer();
       },
       onInvalid: () => log("identity.invalid", { conn: connId }),
+      onSilent: () => log("identity.silent", { conn: connId }),
       onSignError: (e) => log("error", { where: "identity.sign", conn: connId, err: errText(e) }),
     });
   }
