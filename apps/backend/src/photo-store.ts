@@ -7107,25 +7107,30 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
               if (!newest || record?.keyEntries?.[who.toLowerCase()] !== newest) return false;
               return hasKeyEntry(await adminKeyring(albumId), { identity: who });
             },
-            writeEntry: async (albumId, entry) => {
-              const record = runtimes.get(albumId)?.record;
-              // Their device file can take a while: removed or gone meanwhile, the key now in use is not theirs.
-              if (record?.answers?.[identity] !== "accepted") {
-                return [new Error("no longer in the album"), null];
-              }
-              const keys = record.albumKeys ?? [];
-              const written = await writeKeyEntry(
-                { keyring: await adminKeyring(albumId), drives: deps.drives },
-                { ...entry, keys },
-              );
-              if (written[0] === null) {
-                const newest = keys[0];
-                if (newest) {
-                  noteKeyEntries(record, { sealed: { [entry.identity]: newest.id }, dropped: [] });
+            // In turn with a move's switch of drives: an entry with the key before it, landing after the move's own, would keep this person from every new photo.
+            writeEntry: (albumId, entry) =>
+              onePhotoChange(albumId, async () => {
+                const record = runtimes.get(albumId)?.record;
+                // Their device file can take a while: removed or gone meanwhile, the key now in use is not theirs.
+                if (record?.answers?.[identity] !== "accepted") {
+                  return [new Error("no longer in the album"), null];
                 }
-              }
-              return written;
-            },
+                const keys = record.albumKeys ?? [];
+                const written = await writeKeyEntry(
+                  { keyring: await adminKeyring(albumId), drives: deps.drives },
+                  { ...entry, keys },
+                );
+                if (written[0] === null) {
+                  const newest = keys[0];
+                  if (newest) {
+                    noteKeyEntries(record, {
+                      sealed: { [entry.identity]: newest.id },
+                      dropped: [],
+                    });
+                  }
+                }
+                return written;
+              }),
           },
           {
             albums: unhandedRuntimes.map((rt) => rt.record),
