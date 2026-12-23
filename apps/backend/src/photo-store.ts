@@ -102,6 +102,7 @@ import {
 import { parseToDrop, type ToDrop, withoutDropped } from "./albums/to-drop";
 import { createServing, type ServingAlbum } from "./albums/serving";
 import {
+  peopleListed,
   NO_LISTS,
   readServingLists,
   type ServingLists,
@@ -1974,6 +1975,10 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     return [...held, ...gone];
   }
 
+  function servingAlbum(rt: FolderRuntime): ServingAlbum | undefined {
+    return servingAlbums().find(({ id }) => id === rt.record.id);
+  }
+
   /** `watchDrive` stops for an album that is not shown, and a Remove must be heard there too. */
   function watchServing(rt: FolderRuntime): void {
     const drive = rt.folderDrive;
@@ -2008,8 +2013,11 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       before: rt.servingLists,
     });
     if (rt.servingReads !== read) return;
+    const listed = peopleListed(rt.servingLists);
     rt.servingLists = lists;
     servingMayHaveChanged();
+    // A phone shows its own note only to people it knows to be in the album.
+    if (peopleListed(lists) !== listed) giveNotesToConnected();
   }
 
   function onPeerEvent(e: PeerEvent) {
@@ -8463,7 +8471,8 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       const isGoing = lifecycle === "leaving" || lifecycle === "deleting";
       const isPaused = rt.locked || isGoing || (role === "creator" && !signsNotes(rt));
       if (isPaused || !notes) continue;
-      const sharesAlbum = (await listedIdentities(rt)).includes(identity);
+      // From memory: with no phone on that has the lists, reading them would never end.
+      const sharesAlbum = servingAlbum(rt)?.serving.holders.has(identity) ?? false;
       const given = notesFor(identity, { album: noteAlbumOf(rt), self: ownDrive.key, sharesAlbum });
       for (const note of given) {
         await tellIdentity(invitePorts, {
