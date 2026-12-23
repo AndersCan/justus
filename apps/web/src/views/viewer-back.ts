@@ -3,15 +3,17 @@
 const VIEWER_ENTRY = "viewer";
 
 interface ViewerBackHandlers {
-  history: Pick<History, "state" | "pushState" | "go">;
+  history: Pick<History, "state" | "pushState" | "go" | "scrollRestoration">;
   isViewerOpen: () => boolean;
   closeViewer: () => void;
   /** Closes the menu or sheet over the viewer; false when there is none. */
   closeTopLayer: () => boolean;
+  /** Runs `run` once the browser has finished the history step that is landing. */
+  afterMove: (run: () => void) => void;
 }
 
 export function viewerBack(handlers: ViewerBackHandlers) {
-  const { history, isViewerOpen, closeViewer, closeTopLayer } = handlers;
+  const { history, isViewerOpen, closeViewer, closeTopLayer, afterMove } = handlers;
   // A step this module asked for lands later, as a popstate that must not count as the person's Back.
   let isStepPending = false;
 
@@ -31,13 +33,25 @@ export function viewerBack(handlers: ViewerBackHandlers) {
     }
     const isOpen = isViewerOpen();
     if (isOpen === isOnViewerEntry()) {
+      // The viewer can close after Back has landed, so this waits for the close and not only for the step.
+      afterMove(restoreScrollAgain);
       return;
     }
     if (isOpen) {
+      // Photos that land meanwhile scroll the page to hold it still; the browser would undo that on the way back.
+      history.scrollRestoration = "manual";
       history.pushState({ ...history.state, [VIEWER_ENTRY]: true }, "");
+      history.scrollRestoration = "auto";
       return;
     }
     stepThroughHistory(-1);
+  }
+
+  /** Back on the page's entry with the viewer closed, the browser may place the page again on later visits. */
+  function restoreScrollAgain() {
+    if (!isViewerOpen() && !isOnViewerEntry()) {
+      history.scrollRestoration = "auto";
+    }
   }
 
   function historyMoved() {
