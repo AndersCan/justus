@@ -36,6 +36,7 @@ enum VideoProbe {
     guard try !VideoStore.isCutOff(file) else { throw VideoFailure(.unreadable, "cut off") }
     let asset = AVURLAsset(
       url: file, options: [AVURLAssetPreferPreciseDurationAndTimingKey: true])
+    if try await asset.load(.hasProtectedContent) { throw VideoFailure(.copyProtected) }
     guard let video = try await asset.loadTracks(withMediaType: .video).first else {
       throw VideoFailure(.unsupportedSource, "no picture")
     }

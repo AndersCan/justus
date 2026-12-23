@@ -33,8 +33,16 @@ const SOURCE_ERROR = 4;
 /** One refusal can be a phone that came back just after the load failed; the next load has the video to read. */
 const REFUSALS_TO_GIVE_UP = 2;
 
-/** A slow link can miss the backend's time limit while its phone stays connected, so no news of a holder comes. After the last wait the person has to press play. */
-const RETRY_WAITS_MS = [1_000, 2_000, 4_000, 8_000, 16_000, 30_000];
+/** A slow link can miss the backend's time limit while its phone stays connected, so no news of a holder comes. The last wait repeats while the viewer is open, because the viewer says that it keeps trying. */
+const RETRY_WAITS_MS = [1_000, 2_000, 4_000, 8_000, 16_000];
+
+const LAST_WAIT_MS = 30_000;
+
+/** Twice the backend's own limit for one step, so a link that still moves, however slowly, is never cut off. */
+const NO_DATA_LIMIT_MS = 20_000;
+
+/** From this ready state on, the element has video to play and waits for no data. */
+const HAS_VIDEO_TO_PLAY = 3;
 
 const FIRST_BYTE = { method: "GET", headers: { Range: "bytes=0-0" } };
 
@@ -51,6 +59,8 @@ interface VideoLink extends AttachVideoOptions {
   retries: number;
   /** Where to go on once the video that was loaded again knows its length. */
   resumeAt: number | undefined;
+  /** Runs out when no data came for too long; set only while the video is fetched. */
+  dataTimer: ReturnType<typeof setTimeout> | undefined;
 }
 
 /** Joins a video element to the player machine. Nothing is fetched before the first play. */
@@ -64,6 +74,7 @@ export function attachVideo(options: AttachVideoOptions): AttachedVideo {
     refusals: 0,
     retries: 0,
     resumeAt: undefined,
+    dataTimer: undefined,
   };
   const stopWatching = link.actor.on("change", { fn: () => followState(link) });
   listenToVideo(link);
@@ -88,6 +99,7 @@ function detachVideo(link: VideoLink): void {
     return;
   }
   link.listening.abort();
+  clearTimeout(link.dataTimer);
   link.video.pause();
   link.video.removeAttribute("src");
   link.video.load();
@@ -102,6 +114,7 @@ function listenToVideo(link: VideoLink): void {
     pause: () => pauseSeen(link),
     timeupdate: () => sendPosition(link),
     seeked: () => sendPosition(link),
+    progress: () => dataSeen(link),
     loadedmetadata: () => opened(link),
     ended: () => link.actor.send(videoPlayerEvents.ended.create()),
     error: () => void errorSeen(link),
@@ -132,6 +145,7 @@ function followState(link: VideoLink): void {
     return;
   }
   link.lastState = state;
+  clearTimeout(link.dataTimer);
   if (state === "fetchingVideo") {
     startFetching(link);
   }
@@ -143,7 +157,30 @@ function followState(link: VideoLink): void {
   }
 }
 
+/** Data that comes after it stopped belongs to a load that still works, so the next try keeps that load. */
+function dataSeen(link: VideoLink): void {
+  if (link.video.error === null) {
+    link.lastFetchFailed = false;
+  }
+  if (link.lastState === "fetchingVideo") {
+    waitForData(link);
+  }
+}
+
+/** A link can drop without an error, so the time since the last data is measured, never the time since the start. */
+function waitForData(link: VideoLink): void {
+  clearTimeout(link.dataTimer);
+  link.dataTimer = setTimeout(() => {
+    if (link.video.readyState >= HAS_VIDEO_TO_PLAY) {
+      waitForData(link);
+      return;
+    }
+    fetchFailed(link);
+  }, NO_DATA_LIMIT_MS);
+}
+
 function startFetching(link: VideoLink): void {
+  waitForData(link);
   if (needsLoad(link)) {
     loadVideo(link);
   }
@@ -166,6 +203,7 @@ function loadVideo(link: VideoLink): void {
 }
 
 function opened(link: VideoLink): void {
+  dataSeen(link);
   link.refusals = 0;
   resume(link);
 }
@@ -288,10 +326,7 @@ function fetchFailed(link: VideoLink): void {
 }
 
 function retryLater(link: VideoLink): void {
-  const wait = RETRY_WAITS_MS[link.retries];
-  if (wait === undefined) {
-    return;
-  }
+  const wait = RETRY_WAITS_MS[link.retries] ?? LAST_WAIT_MS;
   link.retries += 1;
   const { loads, listening } = link;
   setTimeout(() => {

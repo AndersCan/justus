@@ -11,6 +11,8 @@ interface Device {
   isLinuxComputer?: boolean;
 }
 
+const SLOW = "This video is slow to load. Justus keeps trying.";
+
 /** The player drawn beside a Close button, as in the viewer. */
 function draw(facts: VideoFacts = {}, device: Device = {}) {
   const escapes: string[] = [];
@@ -141,6 +143,20 @@ describe("the video player after play", () => {
 });
 
 describe("a video that cannot start", () => {
+  test("says a video is slow to come while a phone with it is connected, and the line stands still on each try", () => {
+    const { open, slot } = draw();
+    open.play();
+    open.actor.send(videoPlayerEvents.fetchFailed.create());
+    const line = slot.querySelector("[role=status] p");
+    expect(status(slot)).toBe(SLOW);
+    open.actor.send(videoPlayerEvents.retryDue.create());
+    expect([status(slot), slot.querySelector("[role=status] p") === line]).toEqual([SLOW, true]);
+    open.actor.send(videoPlayerEvents.holdersChanged.create({ connected: false }));
+    expect(status(slot)).toBe(
+      "Waiting for a phone that has this video. It plays when one connects.",
+    );
+  });
+
   test("says nobody connected has it, and offers play once someone does", () => {
     const { slot, videos, open } = draw({ isFriendConnected: false });
     playButton(slot)?.click();

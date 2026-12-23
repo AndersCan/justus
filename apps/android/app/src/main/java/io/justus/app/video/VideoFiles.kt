@@ -20,7 +20,12 @@ class Staged(val id: String, val dir: File) {
 }
 
 /** A video another app holds, picked or shared. [name] and [bytes] are what that app says; either may be missing. */
-class OutsideVideo(val name: String?, val bytes: Long?, val open: () -> InputStream?)
+class OutsideVideo(
+    val name: String?,
+    val bytes: Long?,
+    val isStoredOnline: Boolean = false,
+    val open: () -> InputStream?,
+)
 
 data class Copied(val bytes: Long, val sha256: String)
 
@@ -84,8 +89,12 @@ class VideoFiles(private val root: File) {
      */
     fun copyFrom(video: OutsideVideo, dest: File, stop: () -> Boolean): Copied {
         video.bytes?.let { requireSpace(dest.absoluteFile.parentFile!!, it) }
-        val input = video.open() ?: throw VideoFailure(VideoError.UNREADABLE, "open")
-        return input.use { copyIn(it, dest, stop) }
+        return try {
+            val input = video.open() ?: throw VideoFailure(VideoError.UNREADABLE, "open")
+            input.use { copyIn(it, dest, stop) }
+        } catch (e: Exception) {
+            throw copyFailure(e, video.isStoredOnline)
+        }
     }
 
     /**

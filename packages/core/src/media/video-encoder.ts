@@ -6,6 +6,11 @@
 /** Why a pick or a job failed. The person sees a sentence chosen from this, never `detail`. */
 export const VIDEO_ENCODER_ERRORS = [
   "unreadable",
+  // The file is stored online, and the device could not fetch it.
+  "not-downloaded",
+  // The device refused to hand over the file.
+  "no-access",
+  "copy-protected",
   "unsupported-source",
   "cannot-encode",
   "cannot-convert-hdr",

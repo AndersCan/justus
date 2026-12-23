@@ -141,18 +141,20 @@ test("leaving the page pauses it at its place", async ({ page }) => {
   expect(await timeOf(video)).toBeGreaterThan(0.5);
 });
 
-test("when the phone with the video goes away it waits, and play goes on from the same place", async ({
+test("when the video stops coming it says so, and goes on by itself from the same place", async ({
   page,
 }) => {
   const video = await playIt(page);
   media.goAway();
-  await expect(page.getByText(copyText("lightbox.video_waiting"))).toBeVisible({ timeout: 30_000 });
+  // The phone that has it still counts as connected, so the viewer does not wait for one.
+  await expect(page.getByText(copyText("lightbox.video_slow"))).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByText(copyText("lightbox.video_waiting"))).toHaveCount(0);
   const place = await timeOf(video);
   expect(place).toBeGreaterThan(0.5);
 
   media.comeBack();
-  await playButton(page).click();
-  await expect.poll(() => timeOf(video), { timeout: 15_000 }).toBeGreaterThan(place + 0.5);
+  await expect.poll(() => timeOf(video), { timeout: 40_000 }).toBeGreaterThan(place + 0.5);
+  await expect(page.getByText(copyText("lightbox.video_slow"))).toHaveCount(0);
   expect(await isPaused(video)).toBe(false);
   // Started again from the beginning, it would need as long as before to pass the place.
   expect(await timeOf(video)).toBeLessThan(place + 5);

@@ -31,6 +31,7 @@ describe("opening a video", () => {
       position: 0,
       held: false,
       holderConnected: false,
+      isSlow: false,
       reason: undefined,
     });
   });

@@ -57,7 +57,8 @@ export interface FinishedEncode {
   target: EncodeTarget;
   outputBytes: number;
   sourceBytes: number;
-  attempt: "first" | "retry";
+  /** Counts from 1. */
+  attempt: number;
 }
 
 export type LimitProblem = "too-long" | "too-big";
@@ -77,6 +78,12 @@ const MAX_SIDE = 16_384;
 /** Room for the index and for a short, noisy clip whose encoder needs a moment to settle on its rate. */
 const FIXED_ALLOWANCE_BYTES = 262_144;
 const SIZE_SAFETY_FACTOR = 1.1;
+/** A small clip leaves an encoder little room, so the first corrections can still come out larger. */
+const MAX_ATTEMPTS = 4;
+/** Aims below the source, since an encoder that overshot once is likely to do so again. */
+const RETRY_AIM = 0.85;
+/** How much of the short side is kept below the last step. A lower rate alone changes nothing for an encoder that is at its coarsest. */
+const SMALL_STEP: PictureScale = { numerator: 3, denominator: 4 };
 
 /**
  * Output size, frame rate and bitrates for a source. Fits the profile's short
@@ -148,8 +155,8 @@ export function checkFinishedSize(bytes: number): "too-big" | undefined {
 
 /**
  * What to do with a finished encode: keep it when it is not larger than the
- * source, retry one step lower when that is allowed, or refuse. Too big is
- * refused first.
+ * source, retry with a lower rate a few times, or refuse. Too big is refused
+ * first.
  */
 export function judgeEncode(finished: FinishedEncode, options: ProfileOptions): EncodeVerdict {
   if (checkFinishedSize(finished.outputBytes) === "too-big") {
@@ -158,29 +165,25 @@ export function judgeEncode(finished: FinishedEncode, options: ProfileOptions): 
   if (finished.outputBytes <= finished.sourceBytes) {
     return { action: "keep" };
   }
-  const lower = finished.attempt === "first" ? lowerTarget(finished.target, options) : undefined;
-  if (lower === undefined) {
+  if (finished.attempt >= MAX_ATTEMPTS) {
     return { action: "refuse", reason: "larger-than-source" };
   }
-  return { action: "retry", target: lower };
+  return { action: "retry", target: lowerTarget(finished, options) };
 }
 
-/** The same shape one step lower, with the video rate scaled by pixel count. Undefined when no cheaper step exists. */
-function lowerTarget(target: EncodeTarget, options: ProfileOptions): EncodeTarget | undefined {
+/** The same shape one step lower. The video rate falls with the pixels, and by at least as much as the file was too large. */
+function lowerTarget(finished: FinishedEncode, options: ProfileOptions): EncodeTarget {
+  const { target } = finished;
   const targetShort = Math.min(target.width, target.height);
   const step = nextStepBelow(targetShort, options);
-  if (step === undefined) {
-    return undefined;
-  }
-  const picture = scalePicture(target, { numerator: step, denominator: targetShort });
-  const pixels = picture.width * picture.height;
+  const scale = step === undefined ? SMALL_STEP : { numerator: step, denominator: targetShort };
+  const picture = scalePicture(target, scale);
+  const pixelShare = (picture.width * picture.height) / (target.width * target.height);
+  const sizeShare = (finished.sourceBytes / finished.outputBytes) * RETRY_AIM;
   const videoBitrate = Math.max(
     1,
-    Math.floor((target.videoBitrate * pixels) / (target.width * target.height)),
+    Math.floor(target.videoBitrate * Math.min(pixelShare, sizeShare)),
   );
-  if (videoBitrate >= target.videoBitrate) {
-    return undefined;
-  }
   return {
     width: picture.width,
     height: picture.height,
