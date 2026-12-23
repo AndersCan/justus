@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vite-plus/test";
+import { decideServing } from "./serve-rule";
 import { removedPeopleIn } from "./removed-people";
 import {
   holdersOf,
+  joiningAlbumOf,
   NO_LISTS,
   parseHolders,
   parsePeople,
@@ -15,6 +17,7 @@ const SHARE = "01".repeat(32);
 const SELF = "02".repeat(32);
 const BENS_DRIVE = "03".repeat(32);
 const CYS_DRIVE = "04".repeat(32);
+const KEYRING = "05".repeat(32);
 const ADMIN = "aa".repeat(32);
 const BEN = "bb".repeat(32);
 const CYRUS = "cc".repeat(32);
@@ -138,6 +141,40 @@ describe("the saved holders", () => {
   it("reads the good entries in lower case, and leaves out the rest", () => {
     const raw = { [CYS_DRIVE]: CYRUS.toUpperCase(), [BENS_DRIVE]: "nobody" };
     expect(parseHolders(raw)).toEqual({ [CYS_DRIVE]: CYRUS });
+  });
+});
+
+describe("drives that are the album's without being a person's", () => {
+  it("has the Admin's own keyring, and the drive of a removed person", () => {
+    const removed = [{ key: CYS_DRIVE, identity: CYRUS }];
+    const options = { ownKeyring: KEYRING, lists: lists({ members: [SELF], removed }) };
+    const { drives } = servingAlbumOf(record(), known(options));
+    expect(drives).toContain(KEYRING);
+    expect(drives).toContain(CYS_DRIVE);
+  });
+});
+
+describe("an album being joined", () => {
+  const ask = {
+    code: "code",
+    owner: ADMIN,
+    shareKey: SHARE,
+    adminDrive: undefined,
+    keyring: KEYRING,
+    askDrive: SELF,
+  };
+
+  it("has the drives the Admin named, for the Admin only", () => {
+    const { drives, serving } = joiningAlbumOf(ask, { saved: [] });
+    expect([...drives]).toEqual([SHARE, KEYRING, SELF]);
+    expect(decideServing(ADMIN, serving).isServed).toBe(true);
+    expect(decideServing(BEN, serving).isServed).toBe(false);
+  });
+
+  it("does not take a drive from an album this phone has, whatever the answer names", () => {
+    const saved = [servingAlbumOf(record(), known())];
+    const answer = { ...ask, owner: CYRUS, adminDrive: BENS_DRIVE };
+    expect([...joiningAlbumOf(answer, { saved }).drives]).toEqual([KEYRING]);
   });
 });
 

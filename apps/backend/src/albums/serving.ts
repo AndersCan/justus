@@ -18,9 +18,9 @@ export type ServingAlbum = {
 };
 
 export type ServingPorts = {
-  /** This phone's identity drive, which everybody gets. */
+  /** This phone's identity drive, which everybody gets, also without a proof: it holds nothing of an album. */
   ownDriveKey(): string;
-  /** This phone's drives for its waiting asks. They can be asked for before they are open. */
+  /** This phone's drives for its waiting asks. They can be asked for before they are open, by whoever is Admin then. */
   askDriveKeys(): Iterable<string>;
   albums(): ServingAlbum[];
   discoveryKeyOf(driveKey: string): string;
@@ -82,6 +82,10 @@ export function createServing(ports: ServingPorts): Serving {
     return ports.driveOfCore(discoveryKey);
   }
 
+  function isAskDrive(drive: string): boolean {
+    return [...ports.askDriveKeys()].includes(drive);
+  }
+
   function logUnplaced(discoveryKey: string): void {
     if (loggedUnplaced.has(discoveryKey)) return;
     loggedUnplaced.add(discoveryKey);
@@ -101,7 +105,7 @@ export function createServing(ports: ServingPorts): Serving {
     if (drive === ports.ownDriveKey() || drive === identity) return true;
     const ids = albumsOfDrive.get(drive);
     const holding = albums.filter(({ id }) => ids?.has(id));
-    if (holding.length === 0) return true;
+    if (holding.length === 0) return identity !== undefined && isAskDrive(drive);
     return holding.some(({ serving }) => decideServing(identity, serving).isServed);
   }
 
