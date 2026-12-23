@@ -5,7 +5,6 @@ import {
   checkFinishedSize,
   type EncodeTarget,
   estimateBytes,
-  judgeEncode,
   planEncode,
   type VideoSource,
 } from "./encode-target";
@@ -214,112 +213,5 @@ describe("sizes and limits", () => {
     expect(checkFinishedSize(VIDEO_LIMITS.bytes + 1)).toBe("too-big");
     expect(checkFinishedSize(Number.NaN)).toBe("too-big");
     expect(checkFinishedSize(Number.POSITIVE_INFINITY)).toBe("too-big");
-  });
-
-  it("still refuses a copy one byte larger than its source, whatever the allowance", () => {
-    const target = planEncode(
-      { width: 640, height: 360, framesPerSecond: 30, bitrate: 400_000, audio: "none" },
-      { profile: VIDEO_PROFILES.default },
-    );
-    const finished = {
-      target,
-      outputBytes: 50_001,
-      sourceBytes: 50_000,
-      durationMs: 1000,
-      attempt: 4,
-    } as const;
-    expect(judgeEncode(finished, { profile: VIDEO_PROFILES.default })).toEqual({
-      action: "refuse",
-      reason: "not-small-enough",
-    });
-  });
-});
-
-describe("judgeEncode", () => {
-  it("keeps a finished encode not larger than the source", () => {
-    expect(
-      judgeEncode(
-        { target: hdTarget, outputBytes: 100, sourceBytes: 200, durationMs: 60_000, attempt: 1 },
-        options,
-      ),
-    ).toEqual({ action: "keep" });
-  });
-
-  it("says too-big when the last try is over the upload limit or has no size", () => {
-    expect(
-      judgeEncode(
-        {
-          target: hdTarget,
-          outputBytes: VIDEO_LIMITS.bytes + 1,
-          sourceBytes: VIDEO_LIMITS.bytes * 2,
-          durationMs: 60_000,
-          attempt: 4,
-        },
-        options,
-      ),
-    ).toEqual({ action: "refuse", reason: "too-big" });
-    expect(
-      judgeEncode(
-        {
-          target: hdTarget,
-          outputBytes: Number.NaN,
-          sourceBytes: 200,
-          durationMs: 60_000,
-          attempt: 1,
-        },
-        options,
-      ),
-    ).toEqual({ action: "refuse", reason: "too-big" });
-  });
-
-  it("retries one step lower with a strictly cheaper rate", () => {
-    const verdict = judgeEncode(
-      { target: hdTarget, outputBytes: 300, sourceBytes: 200, durationMs: 60_000, attempt: 1 },
-      options,
-    );
-    expect(verdict).toEqual({
-      action: "retry",
-      target: {
-        width: 960,
-        height: 540,
-        framesPerSecond: profile.framesPerSecond,
-        videoBitrate: 1_406_250,
-        audioBitrate: profile.audioBitrate,
-      },
-    });
-    expect(verdict.action === "retry" && verdict.target.videoBitrate < hdTarget.videoBitrate).toBe(
-      true,
-    );
-    expect(
-      verdict.action === "retry" &&
-        estimateBytes(verdict.target, { durationMs: 60_000 }) <
-          estimateBytes(hdTarget, { durationMs: 60_000 }),
-    ).toBe(true);
-  });
-
-  it("refuses the fourth encode that is still larger than the source", () => {
-    expect(
-      judgeEncode(
-        { target: hdTarget, outputBytes: 300, sourceBytes: 200, durationMs: 60_000, attempt: 4 },
-        options,
-      ),
-    ).toEqual({ action: "refuse", reason: "not-small-enough" });
-  });
-
-  it("makes a small clip smaller still below the last step, and lowers its rate by what was too much", () => {
-    const smallest = planFor({ width: 640, height: 360 }, plain);
-    const verdict = judgeEncode(
-      { target: smallest, outputBytes: 300, sourceBytes: 100, durationMs: 60_000, attempt: 3 },
-      options,
-    );
-    expect(verdict).toEqual({
-      action: "retry",
-      target: {
-        ...smallest,
-        width: 480,
-        height: 270,
-        videoBitrate: Math.floor((smallest.videoBitrate / 3) * 0.85),
-      },
-    });
   });
 });

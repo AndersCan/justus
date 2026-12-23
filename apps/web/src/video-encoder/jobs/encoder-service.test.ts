@@ -228,6 +228,6 @@ describe("encoder service", () => {
     const { service, progress } = makeService();
     const [id] = await pickIds(service, ["a.mov"]);
     await service.shrink(args(id));
-    expect(progress.at(-1)).toEqual({ id, percent: 100 });
+    expect(progress.at(-1)).toEqual({ id, percent: 100, bytes: 3 });
   });
 });

@@ -29,7 +29,9 @@ video does not allow.
    leaves too few bits for the picture, the short side steps down.
    Nor is it larger than the row's rates allow for its length, with five seconds to
    spare for an encoder that settles late. The app and the backend apply the same
-   limit, so a copy over it is made again lower instead of being refused.
+   limit, so a copy over it is made again lower instead of being refused. The rate comes down alone while
+   the encoder follows it. One that no longer does gets a smaller picture, by as much as it was over.
+   High never goes below the default's picture: past that, the default's plan takes over.
 3. **A quality switch per video.** Shrinking starts at once with the default. The
    video's progress row has one switch to High, with the size of each choice.
    Switching restarts only that video and is possible until it is added. The choice

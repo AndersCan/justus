@@ -87,14 +87,15 @@ function runningRows(snapshot: Snapshot<AddVideoContext>): VideoRow[] {
     return [];
   }
   const state = runningState(snapshot.path[0]);
+  const isFallback = quality === "high" && temp?.quality === "default";
   return [
     {
       ...emptyRow(current),
       state,
       percent: state === "saving" ? 100 : Math.round(progress * 100),
       sizes,
-      canChooseHigh: sizes?.high !== undefined,
-      quality,
+      canChooseHigh: sizes?.high !== undefined && !isFallback,
+      quality: isFallback ? "default" : quality,
       poster: temp?.poster,
       canCancel: true,
     },

@@ -96,7 +96,11 @@ for (const quality of ["default", "high"] as const) {
     await expect
       .poll(() => lines(page), { timeout: 120_000 })
       .toEqual(["confetti.mp4 added default"]);
-    const { checked } = await received(`${quality}-confetti.mp4`, quality);
-    expect(checked).toMatchObject({ ok: true });
+    // Even at the default's picture no High copy fits, so the video is added as the default.
+    const { checked, quality: saved } = await received(`${quality}-confetti.mp4`, "default");
+    expect([saved, checked.ok]).toEqual(["default", true]);
+    const height = checked.ok ? checked.facts.height : 0;
+    // 360 would fit too, but it is a third smaller than needed.
+    expect(height).toBeGreaterThan(400);
   });
 }

@@ -49,6 +49,8 @@ export type ShrunkVideo = {
   isCopy?: true;
   /** What made the copy, `COPY_ENCODER` when nothing was encoded: the backend allows such a file an index of its own. */
   encoder?: string;
+  /** What it was made at: "default" when High did not fit. Absent on a file that was copied. */
+  quality?: VideoQuality;
 };
 
 /** The quality a video is shrunk to: "default" unless the person switches that one video to "high". */

@@ -47,6 +47,7 @@ export function createPhoneHost(options: PhoneHostOptions): VideoHost {
       // A phone still reading an earlier pick answers `busy` without items.
       return isVideoEncoderFailure(result) ? { failure: result.error } : result;
     },
+    rateControl: "loose",
     encoder: {
       async shrinkVideo(args) {
         const [failure, result] = await options.invoke(media.shrinkVideo(args));

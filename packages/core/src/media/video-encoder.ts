@@ -120,6 +120,8 @@ export interface VideoProgress {
   id: string;
   /** Whole numbers that only rise, at most four a second. */
   percent: number;
+  /** Written to the output so far. Absent where the host does not know. */
+  bytes?: number;
 }
 
 export interface VideoEncoder {
