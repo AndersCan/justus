@@ -1602,7 +1602,7 @@ describe("a request through a turned-off link", () => {
     await s.close();
   });
 
-  it("a person removed from the album: an ask through the old link says it was replaced", async () => {
+  it("a person removed from the album: the same link still brings somebody else to the Admin", async () => {
     const { s, joinerNetwork } = await teed();
     await s.joiner.store.ask({ code: s.invite.code, owner: s.owner });
     joinerNetwork.join(s.adminTopic, { server: false });
@@ -1615,28 +1615,15 @@ describe("a request through a turned-off link", () => {
     await c.store.ready();
     await c.store.ask({ code: s.invite.code, owner: s.owner });
     c.deps.network.join(s.adminTopic, { server: false });
-    await until(async () => (await c.store.folders()).asks[0]?.status === "linkOff", 4_000);
-    expect((await c.store.folders()).asks[0]).toMatchObject({ status: "linkOff", why: "replaced" });
-    await c.store.close();
-    await s.close();
-  });
-
-  it("Remove then Turn off: the code the Remove retired still answers replaced", async () => {
-    const { s, joinerNetwork } = await teed();
-    await s.joiner.store.ask({ code: s.invite.code, owner: s.owner });
-    joinerNetwork.join(s.adminTopic, { server: false });
-    await until(async () => (await s.admin.store.requests()).requests.length === 1);
-    const [req] = (await s.admin.store.requests()).requests;
-    await s.admin.store.respond(s.folderId, req.requesterKey, true);
-    await until(async () => (await s.joiner.store.folders()).folders.length === 1, 4_000);
-    await s.admin.store.removeMember(s.folderId, req.requesterKey);
-    await s.admin.store.turnOffInvite(s.folderId);
-    const c = buildStore("Cy", s.hub);
-    await c.store.ready();
-    await c.store.ask({ code: s.invite.code, owner: s.owner });
-    c.deps.network.join(s.adminTopic, { server: false });
-    await until(async () => (await c.store.folders()).asks[0]?.status === "linkOff", 4_000);
-    expect((await c.store.folders()).asks[0]).toMatchObject({ status: "linkOff", why: "replaced" });
+    let asking: { requesterKey: string }[] = [];
+    await until(async () => {
+      asking = (await s.admin.store.requests()).requests;
+      return asking.length === 1;
+    }, 4_000);
+    expect(asking).toHaveLength(1);
+    expect((await s.admin.store.respond(s.folderId, asking[0]!.requesterKey, true))[0]).toBeNull();
+    await until(async () => (await c.store.folders()).folders.length === 1, 4_000);
+    expect((await c.store.folders()).folders).toHaveLength(1);
     await c.store.close();
     await s.close();
   });
@@ -2445,27 +2432,6 @@ describe("a joiner checks a link against the owner's published list", () => {
       { turnedOff: false },
     ]);
     expect(Date.now() - started).toBeLessThan(3_000);
-    await s.close();
-  });
-
-  it("a replaced link is not listed", async () => {
-    const s = await scenario();
-    await s.joiner.store.ask({ code: s.invite.code, owner: s.owner });
-    const phone = await connect(s);
-    void phone;
-    await until(async () => (await s.admin.store.requests()).requests.length === 1);
-    const [req] = (await s.admin.store.requests()).requests;
-    await s.admin.store.respond(s.folderId, req.requesterKey, true);
-    await until(async () => (await s.joiner.store.folders()).folders.length === 1, 4_000);
-    await s.admin.store.removeMember(s.folderId, req.requesterKey);
-    await s.admin.store.turnOffInvite(s.folderId);
-    const c = buildStore("Cy", s.hub);
-    await c.store.ready();
-    expect(await c.store.linkTurnedOff(s.invite.code, s.owner)).toEqual([
-      null,
-      { turnedOff: false },
-    ]);
-    await c.store.close();
     await s.close();
   });
 
