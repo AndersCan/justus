@@ -54,6 +54,26 @@ async function shareKeyOn(peer: Peer): Promise<string | undefined> {
   return (await peer.store.folders()).folders[0]?.shareKey;
 }
 
+/** `admin` removes `memberKey`, and the app closes when the album is about to move. */
+async function closeDuringRemove(admin: Peer, options: { albumId: string; memberKey: string }) {
+  const openOwn = admin.drives.openOwn.bind(admin.drives);
+  let isMoving = false;
+  admin.drives.openOwn = (...args: Parameters<typeof openOwn>) => {
+    if (!args[0]?.includes("/m1-")) return openOwn(...args);
+    isMoving = true;
+    return new Promise(() => {});
+  };
+  void admin.store.removeMember(options.albumId, options.memberKey);
+  await eventually(
+    async () => isMoving,
+    (moving) => moving,
+    "the Remove at its move",
+    30_000,
+  );
+  await admin.stop();
+  expect(savedMoveOwed(admin)).toEqual([options.memberKey]);
+}
+
 /** Ada's album with a photo of hers and one of Ben's. She removed Cy, and her app closed before the album had moved. */
 async function cutOffRemove() {
   const net = await realNet();
@@ -62,7 +82,7 @@ async function cutOffRemove() {
   const { folder } = await ok(ada.store.createFolder("Summer"));
   const album = { id: folder.id, code: folder.invite!.code };
   await letIn(ada, ben, album);
-  const cyKey = await letIn(ada, cyrus, album);
+  const cyrusKey = await letIn(ada, cyrus, album);
   await ok(ada.store.addBytes("ada.jpg", Buffer.alloc(100_000, 1), folder.id));
   const bensId = (await ben.store.folders()).folders[0]!.id;
   await ok(ben.store.addBytes("ben.jpg", Buffer.alloc(100_000, 2), bensId));
@@ -74,23 +94,8 @@ async function cutOffRemove() {
       60_000,
     );
   }
-  const openOwn = ada.drives.openOwn.bind(ada.drives);
-  let isMoving = false;
-  ada.drives.openOwn = (...args: Parameters<typeof openOwn>) => {
-    if (!args[0]?.includes("/m1-")) return openOwn(...args);
-    isMoving = true;
-    return new Promise(() => {});
-  };
-  void ada.store.removeMember(folder.id, cyKey);
-  await eventually(
-    async () => isMoving,
-    (moving) => moving,
-    "the Remove at its move",
-    30_000,
-  );
-  await ada.stop();
-  expect(savedMoveOwed(ada)).toEqual([cyKey]);
-  return { net, ada, ben, cyrus, cyKey, albumId: folder.id, oldKey: folder.shareKey };
+  await closeDuringRemove(ada, { albumId: folder.id, memberKey: cyrusKey });
+  return { net, ada, ben, cyrus, cyrusKey, albumId: folder.id, oldKey: folder.shareKey };
 }
 
 /** Whether the album key `peer` holds for the drive `driveKey` opens a file with `bytes` on it. */
@@ -186,4 +191,61 @@ it("the owed move is finished with every other phone off, and Ben then sees ever
     "Cy told of the Remove",
     60_000,
   );
+}, 300_000);
+
+it("in an album handed to Ben, the owed move keeps the first Admin's photos while her phone is off", async () => {
+  const net = await realNet();
+  nets.push(net);
+  const ada = await net.peer("Ada");
+  const ben = await net.peer("Ben");
+  const cyrus = await net.peer("Cy");
+  const dee = await net.peer("Dee");
+  const { folder } = await ok(ada.store.createFolder("Summer"));
+  const album = { id: folder.id, code: folder.invite!.code };
+  const benKey = await letIn(ada, ben, album);
+  const cyrusKey = await letIn(ada, cyrus, album);
+  await letIn(ada, dee, album);
+  await ok(ada.store.addBytes("ada.jpg", Buffer.alloc(100_000, 1), folder.id));
+  await ok(ada.store.handOver(folder.id, benKey));
+  await eventually(
+    async () => (await ada.store.folders()).folders.length,
+    (n) => n === 0,
+    "the album left Ada's phone",
+    60_000,
+  );
+  await ada.stop();
+  const onBen = await eventually(
+    async () => (await ben.store.folders()).folders[0],
+    (f) => f?.role === "creator",
+    "Ben the Admin",
+    60_000,
+  );
+  await ok(ben.store.addBytes("ben.jpg", Buffer.alloc(100_000, 2), onBen!.id));
+  const oldKey = onBen!.shareKey;
+  await closeDuringRemove(ben, { albumId: onBen!.id, memberKey: cyrusKey });
+  await cyrus.stop();
+  await dee.stop();
+
+  const benAgain = await net.peer("Ben", ben.storageDir);
+  const newKey = await eventually(
+    () => shareKeyOn(benAgain),
+    (key) => key !== undefined && key !== oldKey,
+    "the album on a new key",
+    60_000,
+  );
+  const deeAgain = await net.peer("Dee", dee.storageDir);
+  await eventually(
+    () => shareKeyOn(deeAgain),
+    (key) => key === newKey,
+    "Dee on the new key",
+    90_000,
+  );
+  for (const peer of [benAgain, deeAgain]) {
+    await eventually(
+      () => namesOn(peer),
+      (names) => names.join() === "ada.jpg,ben.jpg",
+      `both photos on ${peer.name}`,
+      60_000,
+    );
+  }
 }, 300_000);
