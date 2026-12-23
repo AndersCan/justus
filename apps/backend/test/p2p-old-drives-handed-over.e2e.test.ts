@@ -7,7 +7,7 @@ import fs from "node:fs";
 import { join } from "node:path";
 import { createHyperDriveStore } from "../src/adapters/hyper-drive-store.ts";
 import { albumKeyOn, eventually, realNet, type Net } from "./real-peers.ts";
-import { albumIn, type Peer } from "./p2p-scenarios.ts";
+import { albumIn } from "./p2p-scenarios.ts";
 import { ok, addPhoto, letIn, open, pathsOn, ask } from "./p2p-old-drives.helpers.ts";
 import { writeHandover } from "./fakes/handed-over-album.ts";
 
