@@ -16,8 +16,10 @@ import type { ViewersFile } from "../membership/records.ts";
 /** What the album knew about a person as they leave: their name and the photos they hold. */
 export type Leaving = { name: string; ids: ReadonlySet<string> };
 
-export interface NoteRemovalOptions {
-  /** Their name on the list that held them. */
+export interface MarkRemovalOptions {
+  /** Their identity; undefined when unknown. */
+  identity: string | undefined;
+  /** Their name on the list that held them; empty when it has none. */
   name: string;
   /** When they were removed, in ms since epoch. */
   at: number;
@@ -35,20 +37,16 @@ export interface RemovePorts {
   log: P2pLog;
   /** Keeps the Viewers list just written, so the next read sees it. */
   keepViewers(viewers: ViewersFile["viewers"]): void;
-  /** Marks the Remove of `key` as unfinished, saved before anything is written, so a failed one is finished later. */
-  markMoveOwed(key: string): void;
-  /** Takes back {@link markMoveOwed}. */
-  clearMoveOwed(key: string): void;
+  /** Saves that `key` is being removed, and that the Remove is unfinished, in one write before any list changes: a Remove cut short is finished later. One already owed keeps its time. */
+  markMoveOwed(key: string, removal: MarkRemovalOptions): void;
+  /** Takes back {@link markMoveOwed}: the person stays in the album. */
+  clearMoveOwed(key: string, options: { identity: string | undefined }): void;
   /** Clears the person's accepted answer, so it is not served to them after they are taken off. */
   clearAnswer(identity: string | undefined): void;
   /** Their name and held photos, read before they leave; undefined when they hold none. */
   leaving(key: string): Promise<Leaving | undefined>;
   /** The identity behind drive key `key`, from who is connected or their drive; undefined when unknown. */
   identityOf(key: string): Promise<string | undefined>;
-  /** Saves on the album's record that `identity` was removed. */
-  noteRemoval(identity: string, options: NoteRemovalOptions): void;
-  /** The same for a person this phone does not know the identity of: kept by drive key until it is learned. */
-  noteUnknownRemoval(key: string, options: NoteRemovalOptions): void;
   /** Adds the leaver to the album's former list; undefined `leaving` does nothing. */
   noteFormer(leaving: Leaving | undefined, options: NoteFormerOptions): Promise<void>;
   /** For the rest of this session a request from `key` is not listed. */
@@ -82,9 +80,9 @@ function unsafeThrowWriteFailure(message: string): never {
 
 /**
  * Takes one person off the album's lists and notes them as removed and former;
- * nothing is copied or moved. The first failing step returns its error; a
- * failed list write clears the owed mark, while a failed removed note leaves
- * it, so the rest is done later. A removed note that cannot be read stops the
+ * no copy, no move. The first failing step returns its error; a
+ * failed list write clears a first Remove's mark; a failed removed note leaves it,
+ * to finish later. A removed note that cannot be read stops the
  * Remove before anything is written. A Collaborator missing from the registry
  * is NOT_FOUND; a Collaborator write that fails throws.
  */
@@ -99,7 +97,9 @@ export async function takeOffLists(
   // Asked while they are still in the album: afterwards their drive may be closed.
   const identity = await ports.identityOf(memberKey);
   const listed = isMember || isViewer;
-  if (listed) ports.markMoveOwed(memberKey);
+  if (listed) {
+    ports.markMoveOwed(memberKey, { identity, name: removedName ?? "", at: Date.now() });
+  }
   const leaving = await ports.leaving(memberKey);
   // Once a list is written the person is half off: the rest stays owed.
   let wroteList = false;
@@ -109,7 +109,7 @@ export async function takeOffLists(
       log: ports.log,
     });
     if (memberError) {
-      ports.clearMoveOwed(memberKey);
+      if (!owed) ports.clearMoveOwed(memberKey, { identity });
       if (memberError.kind === "no-such-member") return err(PhotoError.NOT_FOUND, "No such member");
       unsafeThrowWriteFailure(memberError.message);
     }
@@ -121,7 +121,7 @@ export async function takeOffLists(
       viewerKey: memberKey,
     });
     if (viewerError) {
-      if (!wroteList) ports.clearMoveOwed(memberKey);
+      if (!wroteList && !owed) ports.clearMoveOwed(memberKey, { identity });
       return err(ErrorCode.HOST_ERROR, `Cannot remove: ${viewerError.message}`);
     }
     ports.keepViewers(written.viewers);
@@ -135,11 +135,6 @@ export async function takeOffLists(
     });
     if (noteError) return err(ErrorCode.HOST_ERROR, `Cannot remove: ${noteError.reason}`);
     ports.clearAnswer(identity);
-    if (removedName !== undefined) {
-      const removal = { name: removedName, at: Date.now() };
-      if (identity === undefined) ports.noteUnknownRemoval(memberKey, removal);
-      else ports.noteRemoval(identity, removal);
-    }
     await ports.noteFormer(leaving, { identity });
   } else {
     // On no list, still on their way to the new drives: an open invitation would let them back in.

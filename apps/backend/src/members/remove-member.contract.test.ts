@@ -105,10 +105,9 @@ describe("removeMember contract", () => {
       "refreshViewers",
       "readRegistry",
       `identityOf:${KEY}`,
-      `markMoveOwed:${KEY}`,
+      `markMoveOwed:${KEY}:${IDENTITY}:Nils`,
       `leaving:${KEY}`,
       `clearAnswer:${IDENTITY}`,
-      `noteRemoval:${IDENTITY}:Nils`,
       `noteFormer:Nils:${IDENTITY}`,
       `denyForSession:${KEY}`,
       `finishRemove:${KEY}`,
@@ -211,10 +210,9 @@ describe("removeMember contract", () => {
       "refreshViewers",
       "readRegistry",
       `identityOf:${KEY}`,
-      `markMoveOwed:${KEY}`,
+      `markMoveOwed:${KEY}:${IDENTITY}:Nils`,
       `leaving:${KEY}`,
       `clearAnswer:${IDENTITY}`,
-      `noteRemoval:${IDENTITY}:Nils`,
       `noteFormer:Nils:${IDENTITY}`,
       `denyForSession:${KEY}`,
       `finishRemove:${KEY}`,
@@ -223,7 +221,7 @@ describe("removeMember contract", () => {
     ]);
   });
 
-  it("skips the removal note when the identity of the Collaborator is unknown", async () => {
+  it("notes the removal by drive key when the identity of the Collaborator is unknown", async () => {
     const { world, ports } = await collaborator();
     world.identity = undefined;
     const result = await removeMember(ports, {
@@ -236,7 +234,7 @@ describe("removeMember contract", () => {
       "refreshViewers",
       "readRegistry",
       `identityOf:${KEY}`,
-      `markMoveOwed:${KEY}`,
+      `markMoveOwed:${KEY}:none:Nils`,
       `leaving:${KEY}`,
       "clearAnswer:none",
       "noteFormer:Nils:none",
@@ -265,11 +263,10 @@ describe("removeMember contract", () => {
       "refreshViewers",
       "readRegistry",
       `identityOf:${KEY}`,
-      `markMoveOwed:${KEY}`,
+      `markMoveOwed:${KEY}:${IDENTITY}:Mira`,
       `leaving:${KEY}`,
       `keepViewers:${OTHER_KEY}`,
       `clearAnswer:${IDENTITY}`,
-      `noteRemoval:${IDENTITY}:Mira`,
       `noteFormer:Mira:${IDENTITY}`,
       `denyForSession:${KEY}`,
       `finishRemove:${KEY}`,
@@ -291,11 +288,10 @@ describe("removeMember contract", () => {
       "refreshViewers",
       "readRegistry",
       `identityOf:${KEY}`,
-      `markMoveOwed:${KEY}`,
+      `markMoveOwed:${KEY}:${IDENTITY}:Nils`,
       `leaving:${KEY}`,
       "keepViewers:",
       `clearAnswer:${IDENTITY}`,
-      `noteRemoval:${IDENTITY}:Nils`,
       `noteFormer:Nils:${IDENTITY}`,
       `denyForSession:${KEY}`,
       `finishRemove:${KEY}`,
@@ -321,7 +317,7 @@ describe("removeMember contract", () => {
       "refreshViewers",
       "readRegistry",
       `identityOf:${KEY}`,
-      `markMoveOwed:${KEY}`,
+      `markMoveOwed:${KEY}:none:Nils`,
       `leaving:${KEY}`,
       `clearMoveOwed:${KEY}`,
     ]);
@@ -337,7 +333,7 @@ describe("removeMember contract", () => {
       "refreshViewers",
       "readRegistry",
       `identityOf:${KEY}`,
-      `markMoveOwed:${KEY}`,
+      `markMoveOwed:${KEY}:${IDENTITY}:Nils`,
       `leaving:${KEY}`,
       `clearMoveOwed:${KEY}`,
     ]);
@@ -356,10 +352,9 @@ describe("removeMember contract", () => {
       "refreshViewers",
       "readRegistry",
       `identityOf:${KEY}`,
-      `markMoveOwed:${KEY}`,
+      `markMoveOwed:${KEY}:${IDENTITY}:Nils`,
       `leaving:${KEY}`,
       `clearAnswer:${IDENTITY}`,
-      `noteRemoval:${IDENTITY}:Nils`,
       `noteFormer:Nils:${IDENTITY}`,
       `denyForSession:${KEY}`,
       `finishRemove:${KEY}`,

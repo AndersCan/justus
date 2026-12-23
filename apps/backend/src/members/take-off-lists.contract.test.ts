@@ -40,7 +40,7 @@ describe("takeOffLists contract", () => {
     const result = await takeOffLists(ports, take({ isMember: true, removedName: "Nils" }));
     expect(world.calls).toEqual([
       `identityOf:${KEY}`,
-      `markMoveOwed:${KEY}`,
+      `markMoveOwed:${KEY}:none:Nils`,
       `leaving:${KEY}`,
       "clearAnswer:none",
       "noteFormer:Nils:none",
@@ -72,7 +72,7 @@ describe("takeOffLists contract", () => {
     );
     expect(world.calls).toEqual([
       `identityOf:${KEY}`,
-      `markMoveOwed:${KEY}`,
+      `markMoveOwed:${KEY}:none:Nils`,
       `leaving:${KEY}`,
       `keepViewers:${OTHER_KEY}`,
       "clearAnswer:none",
@@ -148,7 +148,7 @@ describe("takeOffLists contract", () => {
     const result = await takeOffLists(ports, take({ isMember: true, removedName: "Nils" }));
     expect(world.calls).toEqual([
       `identityOf:${KEY}`,
-      `markMoveOwed:${KEY}`,
+      `markMoveOwed:${KEY}:none:Nils`,
       `leaving:${KEY}`,
       `clearMoveOwed:${KEY}`,
     ]);
@@ -165,7 +165,7 @@ describe("takeOffLists contract", () => {
     ).rejects.toThrow("disk full");
     expect(world.calls).toEqual([
       `identityOf:${KEY}`,
-      `markMoveOwed:${KEY}`,
+      `markMoveOwed:${KEY}:none:Nils`,
       `leaving:${KEY}`,
       `clearMoveOwed:${KEY}`,
     ]);
@@ -193,7 +193,7 @@ describe("takeOffLists contract", () => {
     );
     expect(world.calls).toEqual([
       `identityOf:${KEY}`,
-      `markMoveOwed:${KEY}`,
+      `markMoveOwed:${KEY}:none:Nils`,
       `leaving:${KEY}`,
       `keepViewers:${OTHER_KEY}`,
       "clearAnswer:none",
@@ -215,7 +215,11 @@ describe("takeOffLists contract", () => {
       ports,
       take({ isMember: true, isViewer: true, removedName: "Nils", viewers: VIEWERS }),
     );
-    expect(world.calls).toEqual([`identityOf:${KEY}`, `markMoveOwed:${KEY}`, `leaving:${KEY}`]);
+    expect(world.calls).toEqual([
+      `identityOf:${KEY}`,
+      `markMoveOwed:${KEY}:none:Nils`,
+      `leaving:${KEY}`,
+    ]);
     expect(result).toEqual(err(ErrorCode.HOST_ERROR, "Cannot remove: disk full"));
   });
 
@@ -225,7 +229,7 @@ describe("takeOffLists contract", () => {
     const result = await takeOffLists(ports, take({ isViewer: true, removedName: "Nils" }));
     expect(world.calls).toEqual([
       `identityOf:${KEY}`,
-      `markMoveOwed:${KEY}`,
+      `markMoveOwed:${KEY}:none:Nils`,
       `leaving:${KEY}`,
       `clearMoveOwed:${KEY}`,
     ]);
@@ -242,7 +246,7 @@ describe("takeOffLists contract", () => {
     );
     expect(world.calls).toEqual([
       `identityOf:${KEY}`,
-      `markMoveOwed:${KEY}`,
+      `markMoveOwed:${KEY}:none:Nils`,
       `leaving:${KEY}`,
       `clearMoveOwed:${KEY}`,
     ]);
@@ -255,7 +259,11 @@ describe("takeOffLists contract", () => {
     await seedMembers(ports.folderDrive);
     world.failPutOn = DRIVE_PATH_REMOVED;
     const result = await takeOffLists(ports, take({ isMember: true, removedName: "Nils" }));
-    expect(world.calls).toEqual([`identityOf:${KEY}`, `markMoveOwed:${KEY}`, `leaving:${KEY}`]);
+    expect(world.calls).toEqual([
+      `identityOf:${KEY}`,
+      `markMoveOwed:${KEY}:none:Nils`,
+      `leaving:${KEY}`,
+    ]);
     expect(result).toEqual(err(ErrorCode.HOST_ERROR, "Cannot remove: disk full"));
   });
 
@@ -267,10 +275,9 @@ describe("takeOffLists contract", () => {
     const result = await takeOffLists(ports, take({ isMember: true, removedName: "Nils" }));
     expect(world.calls).toEqual([
       `identityOf:${KEY}`,
-      `markMoveOwed:${KEY}`,
+      `markMoveOwed:${KEY}:${IDENTITY}:Nils`,
       `leaving:${KEY}`,
       `clearAnswer:${IDENTITY}`,
-      `noteRemoval:${IDENTITY}:Nils`,
       `noteFormer:Nils:${IDENTITY}`,
       `denyForSession:${KEY}`,
       `finishRemove:${KEY}`,
@@ -306,7 +313,7 @@ describe("takeOffLists contract", () => {
     const result = await takeOffLists(ports, take({ isMember: true, removedName: "Nils" }));
     expect(world.calls).toEqual([
       `identityOf:${KEY}`,
-      `markMoveOwed:${KEY}`,
+      `markMoveOwed:${KEY}:none:Nils`,
       `leaving:${KEY}`,
       "clearAnswer:none",
       "noteFormer:Nils:none",

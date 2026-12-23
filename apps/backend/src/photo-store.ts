@@ -66,7 +66,7 @@ import type {
   RecordAnswerOptions,
   SeatForOptions,
 } from "./members/answer-request.ts";
-import type { NoteFormerOptions, NoteRemovalOptions } from "./members/take-off-lists.ts";
+import type { MarkRemovalOptions, NoteFormerOptions } from "./members/take-off-lists.ts";
 import {
   removeMember as removeFromAlbum,
   type RemoveMemberPorts,
@@ -126,6 +126,7 @@ import {
 } from "./albums/membership-note";
 import {
   addRemovedPerson,
+  dropRemovedPerson,
   noteOutCounter,
   readRemovedPeople,
   readPeople,
@@ -3156,19 +3157,16 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
 
   /** Admin: a person removed before this phone knew who they are is blocked by identity as soon as it learns. */
   async function claimUnknownRemovals(rt: FolderRuntime): Promise<void> {
-    for (const [key, removal] of Object.entries(rt.record.unknownRemovals ?? {})) {
+    for (const key of Object.keys(rt.record.unknownRemovals ?? {})) {
+      // Its Remove is not finished yet: `moveOwedAlbum` does all of it.
+      if (rt.record.moveOwed?.includes(key)) continue;
       const identity = presence.identities.get(key);
       if (!identity) continue;
       const [noteError] = await addRemovedPerson(rt.folderDrive, { key, identity, log });
       // Still kept by key: the next time identities are read tries again.
       if (noteError) continue;
-      const { [key]: _claimed, ...rest } = rt.record.unknownRemovals ?? {};
-      patchRecord(rt, {
-        removals: { ...rt.record.removals, [identity]: removal },
-        unknownRemovals: Object.keys(rest).length > 0 ? rest : undefined,
-      });
+      keepRemoval(rt, { key, identity });
       log("removed.identityLearned", { folder: short(rt.record.id), identity: short(identity) });
-      servingMayHaveChanged(identity);
     }
   }
 
@@ -3233,7 +3231,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
         return rt.memberDrives.get(key);
       },
       identityOfDrive,
-      forgetFormer: (identity) => forgetFormer(rt, identity),
+      forgetFormer: (identity, options) => forgetFormer(rt, { identity, key: options.key }),
       changed: (change) => deps.onChanged({ ...change, folderId: rt.record.id }),
       deliverAnswers: (identity) => {
         void deliverAnswers(identity).catch(answerErr("deliver"));
@@ -3358,6 +3356,60 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     patchRecord(rt, { earlier: rest.length > 0 ? rest : undefined });
   }
 
+  /** Admin: saves a Remove before its first list changes. Kept by drive key until it is finished, also when it is known who they are: after a restart only the key is sure to be known. */
+  function startRemoval(rt: FolderRuntime, options: MarkRemovalOptions & { key: string }): void {
+    const { key, identity, at } = options;
+    const owed = rt.record.moveOwed ?? [];
+    const before = owed.includes(key) ? rt.record.unknownRemovals?.[key] : undefined;
+    const removal = before ?? { name: options.name || "Unknown device", at };
+    patchRecord(rt, {
+      moveOwed: [key, ...owed.filter((each) => each !== key)],
+      unknownRemovals: { ...rt.record.unknownRemovals, [key]: removal },
+      ...(identity !== undefined && {
+        removals: { ...rt.record.removals, [identity]: removal },
+      }),
+    });
+  }
+
+  /** Admin: they are in the album, after a Remove that wrote nothing or because they were let in again. */
+  function takeBackRemoval(rt: FolderRuntime, options: GoneOptions): void {
+    const { key, identity } = options;
+    const { [key]: _byKey, ...unknown } = rt.record.unknownRemovals ?? {};
+    const { [identity ?? ""]: _byIdentity, ...known } = rt.record.removals ?? {};
+    const owed = (rt.record.moveOwed ?? []).filter((each) => each !== key);
+    patchRecord(rt, {
+      moveOwed: owed.length > 0 ? owed : undefined,
+      unknownRemovals: Object.keys(unknown).length > 0 ? unknown : undefined,
+      removals: Object.keys(known).length > 0 ? known : undefined,
+    });
+  }
+
+  /** Admin: keeps who was removed, by identity once that is known and by drive key until then. A Remove from an earlier version saved neither. */
+  function keepRemoval(rt: FolderRuntime, options: GoneOptions): void {
+    const { key, identity } = options;
+    const { [key]: byKey, ...unknown } = rt.record.unknownRemovals ?? {};
+    const byIdentity = identity === undefined ? undefined : rt.record.removals?.[identity];
+    const removal = byKey ??
+      byIdentity ?? { name: rt.memberNameCache.get(key) ?? "Unknown device", at: Date.now() };
+    if (identity === undefined) {
+      patchRecord(rt, { unknownRemovals: { ...unknown, [key]: removal } });
+      return;
+    }
+    patchRecord(rt, {
+      removals: { ...rt.record.removals, [identity]: removal },
+      unknownRemovals: Object.keys(unknown).length > 0 ? unknown : undefined,
+    });
+  }
+
+  /** Admin: what is left of a Remove once the lists and the removed note are written. Resolves to why it failed, or undefined. */
+  async function endRemoval(rt: FolderRuntime, options: GoneOptions): Promise<string | undefined> {
+    const unsigned = await writeOutNote(rt, options);
+    if (unsigned) return unsigned;
+    // Before the mark goes: a Remove still marked is finished without it, a finished one is never looked at again.
+    keepRemoval(rt, options);
+    return finishRemove(rt, options);
+  }
+
   /** What removing a person from `rt` needs from this store. */
   function removePorts(rt: FolderRuntime): RemoveMemberPorts {
     return {
@@ -3366,24 +3418,11 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       keepViewers: (viewers) => {
         rt.viewers = viewers;
       },
-      markMoveOwed: (key) => setMoveOwed(rt, { key, owed: true }),
-      clearMoveOwed: (key) => setMoveOwed(rt, { key, owed: false }),
+      markMoveOwed: (key, removal) => startRemoval(rt, { key, ...removal }),
+      clearMoveOwed: (key, options) => takeBackRemoval(rt, { key, identity: options.identity }),
       leaving: (key) => formerSnapshot(rt, key),
       identityOf: (key) => identityOfMember(rt, key),
       clearAnswer: (identity) => dropWaysBackIn(rt, { identity }),
-      noteRemoval: (identity, removal: NoteRemovalOptions) => {
-        patchRecord(rt, {
-          removals: { ...rt.record.removals, [identity]: { name: removal.name, at: removal.at } },
-        });
-        servingMayHaveChanged(identity);
-      },
-      noteUnknownRemoval: (key, removal: NoteRemovalOptions) =>
-        patchRecord(rt, {
-          unknownRemovals: {
-            ...rt.record.unknownRemovals,
-            [key]: { name: removal.name, at: removal.at },
-          },
-        }),
       noteFormer: (leaving, options: NoteFormerOptions) =>
         noteFormer(
           rt,
@@ -3394,10 +3433,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
         deniedRequesters.add(key);
       },
       finishRemove: async (key, options) => {
-        const { identity } = options;
-        const failed =
-          (await writeOutNote(rt, { key, identity })) ??
-          (await finishRemove(rt, { key, identity }));
+        const failed = await endRemoval(rt, { key, identity: options.identity });
         if (failed) scheduleOwedMove(rt, 0);
         return failed;
       },
@@ -5858,13 +5894,11 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
   }
 
   /** Admin: this person is back in the album, so they are no longer "former". */
-  async function forgetFormer(rt: FolderRuntime, identity: string | undefined) {
+  async function forgetFormer(rt: FolderRuntime, options: GoneOptions) {
+    const { key, identity } = options;
+    // Also a Remove still to be finished: it would take them off again.
+    takeBackRemoval(rt, { key, identity });
     if (identity === undefined) return;
-    if (rt.record.removals?.[identity]) {
-      const { [identity]: _let_back_in, ...rest } = rt.record.removals;
-      patchRecord(rt, { removals: Object.keys(rest).length > 0 ? rest : undefined });
-      servingMayHaveChanged(identity);
-    }
     const [dropErr, dropped] = await dropFormer(rt.folderDrive, identity, log);
     if (dropErr) log("error", { where: "forgetFormer", err: dropErr.message });
     if (dropped) await refreshFormer(rt);
@@ -8411,9 +8445,14 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     );
   }
 
-  async function learnRemovedPerson(rt: FolderRuntime, key: string): Promise<void> {
+  /** Who the signed `/device.json` on a drive no longer open says its person is. */
+  async function identityOnDrive(rt: FolderRuntime, key: string): Promise<string | undefined> {
     const drive = await openDriveWithTopic(key, { server: false, albumKey: albumKeyOf(rt.record) });
-    const identity = await identityOfDrive(drive).finally(() => deps.drives.release(drive));
+    return identityOfDrive(drive).finally(() => deps.drives.release(drive));
+  }
+
+  async function learnRemovedPerson(rt: FolderRuntime, key: string): Promise<void> {
+    const identity = await identityOnDrive(rt, key);
     if (identity === undefined) return;
     // The lock of Accept and Remove: they may have been let back in meanwhile.
     await oneChangePerAlbum(rt.record.id, async () => {
@@ -8421,7 +8460,8 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       const people = await readPeople(rt.folderDrive, { log });
       if (!people.some((person) => person.key === key)) return;
       const [error] = await addRemovedPerson(rt.folderDrive, { key, identity, log });
-      if (!error) await writeOutNote(rt, { key, identity });
+      if (error || (await writeOutNote(rt, { key, identity }))) return;
+      if (rt.record.unknownRemovals?.[key]) keepRemoval(rt, { key, identity });
     });
   }
 
@@ -9265,11 +9305,13 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       }
       // A locked album reads as empty: moving it would leave its photos behind.
       if (runtime.locked) return undefined;
-      // Someone on the lists is in the album: their Remove was cut off before it took them off, or they were let back in.
+      // Someone on the lists is in the album, unless their Remove was saved and cut off before it took them off. An earlier version saved only the mark.
       await refreshViewers(runtime);
       const { members } = await readRegistryIn(runtime.folderDrive);
       for (const key of runtime.record.moveOwed ?? []) {
-        if (key in members || key in runtime.viewers) setMoveOwed(runtime, { key, owed: false });
+        const isListed = key in members || key in runtime.viewers;
+        const isTapped = runtime.record.unknownRemovals?.[key] !== undefined;
+        if (isListed && !isTapped) setMoveOwed(runtime, { key, owed: false });
       }
       const owedKeys = runtime.record.moveOwed ?? [];
       if (owedKeys.length === 0) return undefined;
@@ -9291,9 +9333,32 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     }
   }
 
-  /** Finishes a Remove that was cut short after the lists were written: the note, then the rest. */
+  /** The identity behind a drive that may be closed since its person was taken off the lists. */
+  async function identityOfGone(rt: FolderRuntime, key: string): Promise<string | undefined> {
+    const known = await identityOfMember(rt, key);
+    if (known !== undefined) return known;
+    const people = await readPeople(rt.folderDrive, { log });
+    const noted = people.find((person) => person.key === key)?.identity;
+    return noted ?? (await identityOnDrive(rt, key));
+  }
+
+  /** Finishes a Remove that was cut short: all its steps again, as each does nothing when it is done already. One from an earlier version stopped after the lists were written: the note, then the rest. */
   async function finishCutShort(rt: FolderRuntime, key: string): Promise<string | undefined> {
-    const identity = await identityOfMember(rt, key);
+    if (rt.record.unknownRemovals?.[key]) {
+      const ports: RemoveMemberPorts = {
+        ...removePorts(rt),
+        identityOf: (each) => identityOfGone(rt, each),
+        // `moveOwedAlbum` schedules the next try.
+        finishRemove: (each, options) => endRemoval(rt, { key: each, identity: options.identity }),
+      };
+      const [error] = await removeFromAlbum(ports, {
+        memberKey: key,
+        isAdmin: true,
+        handedOver: false,
+      });
+      return error?.message;
+    }
+    const identity = await identityOfGone(rt, key);
     // An earlier version marked a leave as owed too: a person who left is not told they were removed.
     const drive = rt.memberDrives.get(key) ?? viewerDeviceDrives.get(key)?.drive;
     const left = drive && (await readLeftNote(drive, { log, timeoutMs: 2_000 }));
@@ -9304,8 +9369,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
         log,
       });
       if (noteErr) return noteErr.reason;
-      const unsigned = await writeOutNote(rt, { key, identity });
-      if (unsigned) return unsigned;
+      return endRemoval(rt, { key, identity });
     }
     return finishRemove(rt, { key, identity });
   }
@@ -10319,6 +10383,13 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       if (registry.members[key]) {
         return err(PhotoError.ALREADY_ENROLLED, "Member already enrolled");
       }
+      // Someone removed is let in again on purpose, as by an accept.
+      const people = await readPeople(rt.folderDrive, { log });
+      const isMarked = rt.record.unknownRemovals?.[key] !== undefined;
+      const wasOut = isMarked || people.some((person) => person.key === key);
+      const identity = wasOut ? await identityOfGone(rt, key) : presence.identities.get(key);
+      const [noteError] = await dropRemovedPerson(rt.folderDrive, { key, identity, log });
+      if (noteError) return err(ErrorCode.HOST_ERROR, `Cannot enroll: ${noteError.reason}`);
       registry.members[key] = {
         key,
         name,
@@ -10326,7 +10397,14 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
         color: pickColor(takenColors(registry, rt.viewers)),
       };
       await rt.folderDrive.put(DRIVE_PATH_MEMBERS, Buffer.from(JSON.stringify(registry)));
+      await forgetFormer(rt, { key, identity });
       await loadMemberDrive(rt, key, name);
+      if (identity !== undefined) {
+        await writeNote(rt, (album) =>
+          claimOwed(album, { identity, state: "in", now: Date.now(), verify: verifyNote }),
+        );
+        giveNotesToConnected();
+      }
       void writeListedNotes().catch(answerErr("notes"));
       deps.onChanged({ cause: "enroll", folderId: rt.record.id, memberKey: key });
       return ok(await computeStatus());

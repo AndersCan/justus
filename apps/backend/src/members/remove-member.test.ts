@@ -23,7 +23,7 @@ describe("removeMember", () => {
       "refreshViewers",
       "readRegistry",
       `identityOf:${KEY}`,
-      `markMoveOwed:${KEY}`,
+      `markMoveOwed:${KEY}:none:Mira`,
       `leaving:${KEY}`,
       `keepViewers:${OTHER_KEY}`,
       "clearAnswer:none",
