@@ -184,27 +184,24 @@ test("B asks to join A's album by link, A accepts, B sees the photo", async ({ i
   test.setTimeout(150_000);
   const [a, b] = instancePages;
   await skipIntro([a, b]);
-  await b.addInitScript(() => {
+  await b.addInitScript((viewerLine) => {
     const win = window;
     win.__sawViewer = false;
     new MutationObserver(() => {
-      if (document.body?.textContent?.includes("You can see every photo but not add any.")) {
+      if (document.body?.textContent?.includes(viewerLine)) {
         win.__sawViewer = true;
       }
     }).observe(document, { childList: true, subtree: true, characterData: true });
-  });
-  await b.addInitScript(() => {
+  }, copyText("gallery.you_re_a_viewer_you"));
+  await b.addInitScript((nobodyLine) => {
     const win = window;
     win.__nobodyAt = undefined;
     new MutationObserver(() => {
-      if (
-        win.__nobodyAt === undefined &&
-        document.body?.textContent?.includes(copyText("gallery.nobody_connected_right_now"))
-      ) {
+      if (win.__nobodyAt === undefined && document.body?.textContent?.includes(nobodyLine)) {
         win.__nobodyAt = Date.now();
       }
     }).observe(document, { childList: true, subtree: true, characterData: true });
-  });
+  }, copyText("gallery.nobody_connected_right_now"));
   await createAlbum(a, { name: ALBUM, file: PHOTO, colour: 11 });
   const link = await copyInviteLink(a);
   await a.getByRole("link", { name: copyText("app.photos"), exact: true }).click();
