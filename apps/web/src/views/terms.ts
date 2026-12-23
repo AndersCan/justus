@@ -28,17 +28,15 @@ export function termsView() {
       <p class="text-center text-sm">
         <a class="underline" href=${TERMS_URL} target="_blank" rel="noopener">${t("terms.read_the_terms")}</a>
       </p>
-      <wa-button
-        variant="neutral"
-        appearance="outlined"
+      <button
+        class="ui-btn-primary w-full"
         data-agree-terms
-        class="w-full"
         @click=${() => {
           prefs.acceptTerms();
         }}
       >
         ${copy("terms.agree")}
-      </wa-button>
+      </button>
     </section>
   `;
 }

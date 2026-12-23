@@ -321,6 +321,12 @@ describe("holdersSheet previews", () => {
     expect(el.textContent).not.toContain("Can still get it from");
     expect(el.textContent).not.toContain("Doesn't have the full photo");
   });
+  it("says a phone with only a video's still picture has no more than that", () => {
+    const video = { ...photo(h({ previews: [m("Ben")] })), video: { seconds: 8 } } as never;
+    const el = draw(holdersSheet(video, nobody));
+    expect(headings(el)).toEqual(["full_photo.has_video", "full_photo.only_picture_video"]);
+    expect(el.textContent).not.toContain("small copy");
+  });
   it("keeps 'Can still get it from' under 'Doesn't have' and Ben under 'Seen, not opened'", () => {
     const el = draw(holdersSheet(photo(h({ previews: [m("Ben")], waiting: [w("Cy")] })), nobody));
     expect(headings(el)).toEqual(["full_photo.has", "full_photo.only_preview", "full_photo.lacks"]);
@@ -331,12 +337,6 @@ describe("holdersSheet previews", () => {
     expect(
       el.querySelector('[data-copy-id="photo_holders.can_still_get_it_from"]')?.textContent?.trim(),
     ).toBe("Can still get it from you");
-  });
-  it("says what a preview is under its list", () => {
-    const el = draw(holdersSheet(photo(h({ previews: [m("Ben")] })), nobody));
-    const note = el.querySelectorAll('[data-copy-id="photo_holders.preview_is_a_small_copy"]');
-    expect(note.length).toBe(1);
-    expect(note[0].textContent?.trim()).toBe(copy("photo_holders.preview_is_a_small_copy"));
   });
 });
 

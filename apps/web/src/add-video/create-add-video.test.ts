@@ -55,6 +55,19 @@ test("a video is checked, shrunk, saved and released", async () => {
   expect(fake.events).toEqual(["shrink a 720", "save a default to home", "release a"]);
 });
 
+test("the log of videos that could not be read or shrunk names no file, album or key", async () => {
+  const fake = fakeAddVideo();
+  const name = "Oslo hospital.mov";
+  await fake.pick("grandma", [
+    { id: "a", name, error: "unreadable", detail: "read" },
+    { ...phoneClip("b"), name, sha256: "f00d" },
+  ]);
+  fake.lastShrink().answer(madeCopy("b", 60_000_000));
+  await settle();
+  expect(fake.logged).toHaveLength(2);
+  expect(fake.logged.join("\n")).not.toMatch(/oslo|grandma|f00d/i);
+});
+
 test("an empty pick adds nothing", async () => {
   const fake = fakeAddVideo();
   expect([await fake.pick("home", []), fake.lines()]).toEqual(["nothingPicked", []]);

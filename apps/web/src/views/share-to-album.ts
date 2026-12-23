@@ -157,17 +157,8 @@ interface PickedCounts {
   videos: number;
 }
 
-function nextStep({ count, videos }: PickedCounts): string {
-  return videos === 0
-    ? copy("share_to_album.start_one_for_them", { count })
-    : copy("share_to_album.start_one_for_your_pick");
-}
-
 export async function createAndAdd() {
-  const id = await startAlbum(
-    nextStep(sharedPhotosViewOf(sharedPhotosActor.snapshot())),
-    copy("start_album.create_album"),
-  );
+  const id = await startAlbum(copy("start_album.create_album"));
   if (id) addToAlbum(id);
 }
 
@@ -215,9 +206,7 @@ function pickedPhotosSheet(picked: PickedCounts): unknown {
   const actions: ShareSheetActions = {
     add: addPickedTo,
     create: () =>
-      void startAlbum(nextStep(picked), copy("start_album.create_album")).then(
-        (id) => id && addPickedTo(id),
-      ),
+      void startAlbum(copy("start_album.create_album")).then((id) => id && addPickedTo(id)),
     notNow: () => {
       sheetModal();
       dropVideos(pickedPhotosActor.snapshot().context.videos);

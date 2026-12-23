@@ -66,9 +66,9 @@ describe("buildPeople viewers", () => {
     expect(nils.viewer).toBe(true);
     expect(nils.presence).toBe("connected");
     expect(vera.viewer).toBe(true);
-    expect(vera.presence).toMatch(/^Phone off, last seen/);
+    expect(vera.presence).toMatch(/^last seen/);
     expect(ana.viewer).toBe(false);
-    expect(ana.presence).toBe("hasn't connected yet");
+    expect(ana.presence).toBe("not connected yet");
   });
 });
 
@@ -122,7 +122,7 @@ describe("buildPeople", () => {
     const p = buildPeople(status("member"), [], {}, { now: NOW });
     expect(p.people.map((x) => x.name)).toEqual(["Nils", "Maya", "Alex"]);
     expect(p.people[0].presence).toBe("");
-    expect(p.people[1].presence).toBe("Phone off, last seen 2 hr ago");
+    expect(p.people[1].presence).toBe("last seen 2 hr ago");
     expect(p.people[2].presence).toBe("connected");
   });
 
@@ -159,11 +159,11 @@ describe("presenceWords", () => {
   const at = (ago: number) => ({ connected: false, lastSeenAt: NOW - ago });
   it("never says online", () => {
     expect(presenceWords({ connected: true }, { now: NOW })).toBe("connected");
-    expect(presenceWords({ connected: false }, { now: NOW })).toBe("hasn't connected yet");
+    expect(presenceWords({ connected: false }, { now: NOW })).toBe("not connected yet");
   });
-  it("says connected for a gap under 30 s and Phone off from 30 s", () => {
+  it("says connected for a gap under 30 s and last seen from 30 s", () => {
     expect(presenceWords(at(29_999), { now: NOW })).toBe("connected");
-    expect(presenceWords(at(30_000), { now: NOW })).toBe("Phone off, last seen just now");
+    expect(presenceWords(at(30_000), { now: NOW })).toBe("last seen just now");
   });
   it("prints the row line for an off friend and not for a connected one", () => {
     const [you, maya, alex] = buildPeople(status("member"), [], {}, { now: NOW }).people;
@@ -412,9 +412,7 @@ describe("same name", () => {
     requesterIdentity: "i2",
     ...over,
   });
-  const threeDays = copy("people.phone_off_last_seen", {
-    when: copy("people.last_seen", { when: copy("time.ago", { days: 3 }) }),
-  });
+  const threeDays = copy("people.last_seen", { when: copy("time.ago", { days: 3 }) });
   const old = NOW - 3 * 86_400_000;
 
   it("flags both rows with the same name, not other rows", () => {
@@ -448,9 +446,7 @@ describe("same name", () => {
       { now: NOW },
     );
     expect(vm.requests[0]!.sameNameIn).toBe(
-      copy("people.phone_off_last_seen", {
-        when: copy("people.last_seen", { when: copy("time.ago", { days: 1 }) }),
-      }),
+      copy("people.last_seen", { when: copy("time.ago", { days: 1 }) }),
     );
     const live = buildPeople(
       withBens(ben("k1", "i1", old), ben("k3", "i3", undefined, true)),
@@ -462,9 +458,7 @@ describe("same name", () => {
   });
 
   it("the most recent match wins wherever it sits in the list", () => {
-    const day = copy("people.phone_off_last_seen", {
-      when: copy("people.last_seen", { when: copy("time.ago", { days: 1 }) }),
-    });
+    const day = copy("people.last_seen", { when: copy("time.ago", { days: 1 }) });
     const recentFirst = withBens(ben("k3", "i3", NOW - 86_400_000), ben("k1", "i1", old));
     expect(buildPeople(recentFirst, [ask({})], {}, { now: NOW }).requests[0]!.sameNameIn).toBe(day);
     const liveFirst = withBens(ben("k3", "i3", undefined, true), ben("k1", "i1", old));

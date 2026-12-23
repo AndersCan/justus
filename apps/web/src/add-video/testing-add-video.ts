@@ -109,6 +109,7 @@ export function fakeAddVideo(options: FakeOptions = {}) {
     reportClosed: () => Promise.resolve(),
   };
   let jobs = 0;
+  const logged: string[] = [];
   const addVideo = createAddVideo({
     host,
     marker,
@@ -129,13 +130,15 @@ export function fakeAddVideo(options: FakeOptions = {}) {
       return Promise.resolve();
     },
     wait: () => (options.patience === "none" ? Promise.resolve() : new Promise(() => {})),
-    log: () => {},
+    log: (line) => void logged.push(line),
   });
 
   return {
     addVideo,
     /** What reached the host and the album, in order. */
     events,
+    /** What was written to the log. */
+    logged,
     /** The videos a kill would lose now. */
     marked: () => marked,
     lastShrink: () => lastOf(shrinks),

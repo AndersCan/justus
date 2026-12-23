@@ -1,0 +1,77 @@
+import { describe, expect, it } from "vite-plus/test";
+import en from "./en.json";
+
+/**
+ * Keeps the words of docs/voice.md: one word per thing, no filler, and no growth. When a check fails, read
+ * the guide first: the usual fix is to cut the line, not to add an exception.
+ */
+
+const entries = Object.entries(en as Record<string, { text: string; status: string }>);
+
+/** Words the guide rules out, with the word to use. */
+const INSTEAD: [RegExp, string][] = [
+  [/\bmembers?\b/i, "people / person"],
+  [/\b(viewer|collaborator|owner|creator)s?\b/i, "can only look / can add photos / the Admin"],
+  [/\bdevices?\b/i, "phone"],
+  [/\b(online|offline|reachable|sync\w*|phone off)\b/i, "connected / not connected"],
+  [/\b(upload\w*|enroll\w*)\b/i, "add"],
+  [/\b(approv\w+|let (you|them|\{\w+\}) in)\b/i, "accept"],
+  [/\b(take|took) back\b|\bput away\b|\bend (the |this )?link\b/i, "turn off / cancel / not now"],
+  [/\bdrops?\b(?! to add)/i, "delete / remove"],
+  [/\bpreviews?\b/i, "small copy"],
+  [
+    /\b(drive|share|peer) keys?\b|\bpeer[ -]to[ -]peer\b|\bpeers?\b|\bregistry\b/i,
+    "say what the person can do",
+  ],
+  [/\b(images?|pictures? of)\b/i, "photo"],
+  [/\bwi-fi\b/i, "WiFi"],
+];
+
+/** Filler: says nothing the person can use. */
+const FILLER =
+  /\b(please|sorry|oops|simply|easily|seamless\w*|don't worry|rest assured|successfully|in order to|are you sure)\b|!|—/i;
+
+/** Texts that keep a ruled-out word on purpose. */
+const KEPT = new Set([
+  // The name an older version sends for a phone with none; the app compares against it.
+  "people.unknown_device",
+]);
+
+/** The most words the app may hold. Cut a line before raising it; lower it when text goes. */
+const MOST_WORDS = 5875;
+const MOST_WORDS_IN_ONE = 32;
+
+const words = (text: string) => text.split(/\s+/).filter(Boolean).length;
+/** Placeholder names are code, not words a person reads. */
+const read = (text: string) => text.replace(/\{\w+(?:\?([^:}]*):([^}]*))?\}/g, " $1 $2 ");
+const checked = entries.filter(([id, e]) => e.status !== "approved" && !KEPT.has(id));
+
+describe("voice", () => {
+  it("uses one word per thing", () => {
+    const found = checked.flatMap(([id, e]) =>
+      INSTEAD.filter(([rx]) => rx.test(read(e.text))).map(
+        ([, say]) => `${id}: "${e.text}" → ${say}`,
+      ),
+    );
+    expect(found).toEqual([]);
+  });
+
+  it("has no filler", () => {
+    expect(
+      checked.filter(([, e]) => FILLER.test(e.text)).map(([id, e]) => `${id}: ${e.text}`),
+    ).toEqual([]);
+  });
+
+  it("does not grow", () => {
+    const total = entries.reduce((sum, [, e]) => sum + words(e.text), 0);
+    expect(total).toBeLessThanOrEqual(MOST_WORDS);
+  });
+
+  it("keeps every text short", () => {
+    const long = checked.filter(
+      ([id, e]) =>
+        !id.startsWith("help.") && !id.startsWith("store.") && words(e.text) > MOST_WORDS_IN_ONE,
+    );
+    expect(long.map(([id, e]) => `${id}: ${words(e.text)} words`)).toEqual([]);
+  });
+});

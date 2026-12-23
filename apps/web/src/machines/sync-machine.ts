@@ -50,7 +50,7 @@ const showingAlbum = state("showingAlbum")();
 /**
  * The person can look at this album's photos but not add any yet: the Admin has to approve
  * them. Only albums joined by their key before invite links reach this; the album shows
- * 'Waiting for approval'.
+ * 'Waiting for an answer'.
  */
 const waitingForAdminApproval = state("waitingForAdminApproval")();
 /** Adding an album of the person's own to share; a spinner shows until it finishes. */

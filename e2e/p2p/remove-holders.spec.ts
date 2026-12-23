@@ -120,11 +120,11 @@ test("Ada reads her Remove sheet, removes Ben, and his photo leaves her album an
   ).toBeAttached({ timeout: 60_000 });
 
   await a
-    .getByRole("link", { name: /Invite & members/ })
+    .getByRole("link", { name: /People/ })
     .first()
     .click();
   const rows = a.locator("section", {
-    has: a.getByRole("heading", { name: copyText("album.members") }),
+    has: a.getByRole("heading", { name: copyText("album.members"), exact: true }),
   });
   const benRow = rows.locator("[data-member-key]", { hasText: "Ben" });
   // The lines for this album, written out: a wording change to the Remove sheet fails here.
@@ -285,7 +285,7 @@ test("Ada lets Ben in and removes him on the same page, and the page stops sayin
   const card = a.getByText(words("album.name_is_in", { name: "Ben" }), { exact: true });
   await expect(card, "in-out · Ada: Ben is in").toBeVisible({ timeout: 20_000 });
   const members = a.locator("section", {
-    has: a.getByRole("heading", { name: copyText("album.members") }),
+    has: a.getByRole("heading", { name: copyText("album.members"), exact: true }),
   });
   const benRow = members.locator("[data-member-key]", { hasText: "Ben" });
   // 60 s: Ben's row arrives over the hub; the click waits for it.

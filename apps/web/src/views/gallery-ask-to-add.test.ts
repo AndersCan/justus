@@ -45,8 +45,7 @@ function draw(over: DrawOver = {}) {
 const words = (el: Element | null) => el?.textContent?.replace(/\s+/g, " ").trim();
 const ask = (host: Element) => host.querySelector<HTMLButtonElement>("[data-ask-to-add]");
 const asked = (host: Element) => host.querySelector("[data-asked-to-add]");
-const line =
-  "You can see everything here but not add to it. Maya decides who can add photos and videos.";
+const line = "You can see everything here but not add to it.";
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -89,7 +88,7 @@ describe("album page: a Viewer asks to add photos and videos", () => {
   test("once asked, a line replaces the button", () => {
     const host = draw({ album: { askedToAdd: 5 } });
     expect(words(asked(host))).toBe(
-      "Asked Maya. You'll see the answer when both your phones have Justus open.",
+      "Asked Maya. You'll see the answer when you both have Justus open.",
     );
     expect(ask(host)).toBeNull();
   });
@@ -97,14 +96,14 @@ describe("album page: a Viewer asks to add photos and videos", () => {
   test("the asked line says the Admin when the name is unknown", () => {
     const host = draw({ status: null, album: { askedToAdd: 5, invite: undefined } });
     expect(words(asked(host))).toBe(
-      "Asked the Admin. You'll see the answer when both your phones have Justus open.",
+      "Asked the Admin. You'll see the answer when you both have Justus open.",
     );
   });
 
   test("once the Admin puts the ask away, the Viewer reads it and can ask again", () => {
     const host = draw({ album: { askedToAdd: 5, askPutAway: true } });
     expect(words(host.querySelector("[data-ask-put-away]"))).toBe(
-      "Your ask to add photos and videos is put away for now.",
+      "You can't add to this album for now.",
     );
     expect(asked(host)).toBeNull();
     expect(ask(host)).toBeNull();
@@ -119,8 +118,8 @@ describe("album page: a Viewer asks to add photos and videos", () => {
   });
 
   test("the status region stays the same element when the answer arrives, so it is announced", () => {
-    const askedLine = "Asked Maya. You'll see the answer when both your phones have Justus open.";
-    const putAwayLine = "Your ask to add photos and videos is put away for now.";
+    const askedLine = "Asked Maya. You'll see the answer when you both have Justus open.";
+    const putAwayLine = "You can't add to this album for now.";
     const cases: [object, object, string][] = [
       [{}, { askedToAdd: 5 }, askedLine],
       [{ askedToAdd: 5 }, { askedToAdd: 5, askPutAway: true }, putAwayLine],
