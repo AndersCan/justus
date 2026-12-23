@@ -15,7 +15,7 @@ describe("friendlyError", () => {
 
   it("says an album is changing while someone is being removed", () => {
     expect(friendlyError("The album is being changed")).toBe(
-      "This album is changing. Try again in a moment.",
+      "This album is being updated. Try again in a moment.",
     );
   });
 
