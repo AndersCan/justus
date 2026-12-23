@@ -1,4 +1,5 @@
 import c from "compact-encoding";
+import { randomBytes } from "node:crypto";
 import { appendFileSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -91,6 +92,45 @@ describe("a refused core on one connection", () => {
     expect(await read(ada, { of: other, ms: 5_000 })).toBe("other");
     expect(await read(ada, { of: bens, ms: 2_000 })).toBeUndefined();
   }, 30_000);
+
+  test("is also what a rule that throws leads to, and nothing is left uncaught", async () => {
+    const [ada, ben] = [await phone(), await phone()];
+    const drive = await albumWith(ada, "album");
+    const [toBen, toAda] = await connection();
+    ada.replicate(toBen, () => {
+      throw new Error("lists not read");
+    });
+    ben.replicate(toAda);
+    // Vitest fails the run on an unhandled rejection.
+    expect(await read(ben, { of: drive, ms: 1_000 })).toBeUndefined();
+    expect(toBen.destroyed).toBe(false);
+  }, 30_000);
+});
+
+describe("asks held until the proof", () => {
+  /** Asks for `count` random cores. */
+  async function flood(theirs: any, count: number): Promise<void> {
+    const mux = Protomux.from(theirs);
+    for (let i = 0; i < count && !theirs.destroyed; i++) {
+      mux.createChannel({ protocol: "hypercore/alpha", id: randomBytes(32) }).open();
+      if (i % 500 === 0) await new Promise((r) => setTimeout(r, 0));
+    }
+    await new Promise((r) => setTimeout(r, 500));
+  }
+
+  test("are kept for a person in very many albums", async () => {
+    const [ours, theirs] = await connection();
+    (await phone()).holdAsks(ours);
+    await flood(theirs, 5_000);
+    expect(ours.destroyed).toBe(false);
+  }, 60_000);
+
+  test("close the connection when there are more than an honest phone sends", async () => {
+    const [ours, theirs] = await connection();
+    (await phone()).holdAsks(ours);
+    await flood(theirs, 12_000);
+    expect(ours.destroyed).toBe(true);
+  }, 60_000);
 });
 
 describe("the proof of an identity", () => {

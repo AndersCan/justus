@@ -112,7 +112,7 @@ export function createHyperPeerNetwork(deps: {
   replicate(conn: unknown, mayOffer?: (discoveryKey: string) => boolean): unknown;
   /** Proves this phone's identity to peers and checks theirs, and holds what a peer asks for until then. Without it no identity is proven. */
   identity?: Pick<DriveStore, "signAsIdentity" | "verifyIdentity"> & {
-    holdAsks(conn: unknown): { answer(): void };
+    holdAsks(conn: { destroy(): void }): { answer(): void };
   };
   log?: P2pLog;
   /** Dev builds: note every address the peer network uses, shown in `debug().addresses`. */
