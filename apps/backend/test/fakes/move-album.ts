@@ -35,13 +35,16 @@ function savedAlbum(admin: MovingPhone, folderId: string) {
   return { saved, album };
 }
 
-/** Marks the album as handed over and restarts the Admin's phone, which then starts the move. Returns the key from before. */
+/** Marks the album as handed over, unless it was, and restarts the Admin's phone, which then starts the move. Returns the key from before. */
 export async function startMove(admin: MovingPhone, options: MoveAlbumOptions): Promise<string> {
   const { folderId, prepare } = options;
   await admin.store.close();
   const { saved, album } = savedAlbum(admin, folderId);
   const before = album.shareKey;
-  Object.assign(album, { adminChain: [before, before], selfNs: `folder/${folderId}` });
+  // An album this phone was really handed already names its earlier Admin.
+  if ((album.adminChain?.length ?? 0) < 2) {
+    Object.assign(album, { adminChain: [before, before], selfNs: `folder/${folderId}` });
+  }
   admin.deps.fs.writeFileSync(statePath(admin.deps), JSON.stringify(saved));
   admin.deps = restarted(admin.deps);
   prepare?.(admin.deps);
