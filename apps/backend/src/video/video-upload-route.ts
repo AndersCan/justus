@@ -24,6 +24,7 @@ const STATUS_BY_CODE = new Map<string, 403 | 404 | 409 | 413 | 422 | 500 | 507>(
   [PhotoError.VIDEO_BAD_POSTER, 422],
   [PhotoError.VIDEO_LARGER_THAN_SOURCE, 422],
   [PhotoError.UNSUPPORTED_FORMAT, 422],
+  [PhotoError.VIDEO_DAMAGED, 422],
   [PhotoError.VIDEO_NO_SPACE, 507],
 ]);
 

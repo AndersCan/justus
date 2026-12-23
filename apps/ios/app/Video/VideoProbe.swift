@@ -33,8 +33,10 @@ enum VideoProbe {
   }
 
   private static func read(_ file: URL) async throws -> VideoFacts {
+    guard try !VideoStore.isCutOff(file) else { throw VideoFailure(.unreadable, "cut off") }
     let asset = AVURLAsset(
       url: file, options: [AVURLAssetPreferPreciseDurationAndTimingKey: true])
+    if try await asset.load(.hasProtectedContent) { throw VideoFailure(.copyProtected) }
     guard let video = try await asset.loadTracks(withMediaType: .video).first else {
       throw VideoFailure(.unsupportedSource, "no picture")
     }
@@ -124,19 +126,27 @@ enum VideoProbe {
       || (media.end - map.source.end).seconds > slack
   }
 
+  /// How long the last frame stays. A screen recording gets no new frames while
+  /// nothing moves, and the writer may not keep that time.
+  static func lastFrameSeconds(of track: AVAssetTrack) -> Double {
+    sampleFacts(of: track).map { ($0.end - $0.lastFrom).seconds } ?? 0
+  }
+
   /// The largest gap between keyframes, and where the stored media starts and ends.
   private static func sampleFacts(of track: AVAssetTrack) -> (
-    keyframeGapMs: Int, start: CMTime, end: CMTime
+    keyframeGapMs: Int, start: CMTime, end: CMTime, lastFrom: CMTime
   )? {
     guard let cursor = track.makeSampleCursorAtFirstSampleInDecodeOrder() else { return nil }
     var keyframe = cursor.presentationTimeStamp
     var start = keyframe
     var end = keyframe
+    var lastFrom = keyframe
     var gap = 0.0
     repeat {
       let time = cursor.presentationTimeStamp
       let length = cursor.currentSampleDuration
       start = min(start, time)
+      lastFrom = max(lastFrom, time)
       end = max(end, length.isNumeric ? time + length : time)
       if cursor.currentSampleSyncInfo.sampleIsFullSync.boolValue {
         gap = max(gap, (time - keyframe).seconds)
@@ -145,7 +155,7 @@ enum VideoProbe {
     } while cursor.stepInDecodeOrder(byCount: 1) == 1
     gap = max(gap, (end - keyframe).seconds)
     guard gap.isFinite else { return nil }
-    return (Int((gap * 1000).rounded()), start, end)
+    return (Int((gap * 1000).rounded()), start, end, lastFrom)
   }
 
   /// `YYYY-MM-DDTHH:MM:SS[±HH:MM]`, the form photos use. The QuickTime tag

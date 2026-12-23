@@ -1,4 +1,4 @@
-import type { JobWriter } from "./shrink-job";
+import type { JobWriter } from "../shrink/shrink-job";
 
 const HEADER_BYTES = 8;
 const SLOT_BYTES = 8;

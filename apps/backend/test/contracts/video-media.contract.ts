@@ -24,8 +24,8 @@ export type VideoRequest = {
   range?: string;
   /** Closes the connection once this many bytes of the body are here. */
   leaveAfter?: number;
-  /** Stops reading at `at` bytes, keeping the connection, until `until` resolves. */
-  pause?: { at: number; until: Promise<void> };
+  /** Stops reading at `at` bytes, keeping the connection, until `until` resolves. `onPaused` runs when it stops. */
+  pause?: { at: number; until: Promise<void>; onPaused?: () => void };
 };
 
 export type VideoMediaWorld = {
@@ -270,13 +270,19 @@ export const cases: VideoMediaCase[] = [
     name: "V6 a video that stops being served ends the open answer and the fetching",
     async run(world, t) {
       const { route, media, whole } = await phones(world, t, 32 * MB);
-      const playing = world.get(route, {
-        range: "bytes=0-",
-        pause: { at: BLOCK, until: sleep(300) },
+      let release = () => {};
+      const until = new Promise<void>((resolve) => {
+        release = resolve;
       });
-      await sleep(100);
+      let playing: Promise<VideoAnswer> | undefined;
+      // Dropped before the answer has started, the video would be a complete 404.
+      await new Promise<void>((resolve) => {
+        const pause = { at: BLOCK, until, onPaused: resolve };
+        playing = world.get(route, { range: "bytes=0-", pause });
+      });
       media.drop(route);
-      t.eq((await playing).end, "cut", "the open answer");
+      release();
+      t.eq((await playing)?.end, "cut", "the open answer");
       t.eq((await world.get(route)).status, 404, "the next one");
       t.eq(media.has(route), false, "no longer served");
       t.ok(whole() <= 1, "counted at most once");

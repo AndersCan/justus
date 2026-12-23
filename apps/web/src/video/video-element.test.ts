@@ -108,11 +108,10 @@ describe("a video element joined to the player", () => {
     expect(state()).toBe("fetchingVideo");
   });
 
-  test("tries a failed fetch again by itself a few times, at the same place", () => {
+  test("keeps trying a failed fetch by itself, at the same place", () => {
     vi.useFakeTimers();
     const { video, actor, state } = attachPlayingAt(42);
     actor.send(videoPlayerEvents.holdersChanged.create({ connected: true }));
-    const before = loadsOf(video);
     video.fail(2);
     expect(state()).toBe("holderDropped");
     vi.advanceTimersByTime(1_000);
@@ -124,10 +123,62 @@ describe("a video element joined to the player", () => {
       if (state() === "fetchingVideo") video.fail(2);
       vi.advanceTimersByTime(30_000);
     }
-    expect({ state: state(), loads: loadsOf(video) - before }).toEqual({
-      state: "holderDropped",
-      loads: 6,
-    });
+    const before = loadsOf(video);
+    video.fail(2);
+    vi.advanceTimersByTime(29_999);
+    expect([state(), loadsOf(video) - before]).toEqual(["holderDropped", 0]);
+    vi.advanceTimersByTime(1);
+    expect([state(), loadsOf(video) - before]).toEqual(["fetchingVideo", 1]);
+    vi.useRealTimers();
+  });
+
+  test("stops waiting when no data comes for 20 seconds, and tries again by itself", () => {
+    vi.useFakeTimers();
+    const { video, attached, actor, state } = attach();
+    attached.play();
+    vi.advanceTimersByTime(19_999);
+    expect(state()).toBe("fetchingVideo");
+    vi.advanceTimersByTime(1);
+    expect([state(), actor.snapshot().context.isSlow]).toEqual(["holderDropped", true]);
+    vi.advanceTimersByTime(1_000);
+    expect([state(), loadsOf(video)]).toEqual(["fetchingVideo", 2]);
+    vi.useRealTimers();
+  });
+
+  test("never cuts off a slow link that still brings data", () => {
+    vi.useFakeTimers();
+    const { video, attached, actor, state } = attach();
+    attached.play();
+    for (let count = 0; count < 40; count += 1) {
+      vi.advanceTimersByTime(15_000);
+      video.emit("progress");
+    }
+    expect([state(), loadsOf(video)]).toEqual(["fetchingVideo", 1]);
+    expect(actor.snapshot().context.isSlow).toBe(false);
+    vi.useRealTimers();
+  });
+
+  test("goes on with the same load when data comes again before the next try", () => {
+    vi.useFakeTimers();
+    const { video, attached, state } = attach();
+    attached.play();
+    vi.advanceTimersByTime(20_000);
+    video.emit("progress");
+    vi.advanceTimersByTime(1_000);
+    expect([state(), loadsOf(video)]).toEqual(["fetchingVideo", 1]);
+    video.emit("playing");
+    vi.advanceTimersByTime(60_000);
+    expect([state(), loadsOf(video)]).toEqual(["playing", 1]);
+    vi.useRealTimers();
+  });
+
+  test("leaves a video alone that has enough data to play", () => {
+    vi.useFakeTimers();
+    const { video, attached, state } = attach();
+    Object.defineProperty(video.element, "readyState", { value: 3 });
+    attached.play();
+    vi.advanceTimersByTime(60_000);
+    expect([state(), loadsOf(video)]).toEqual(["fetchingVideo", 1]);
     vi.useRealTimers();
   });
 

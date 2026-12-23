@@ -99,7 +99,14 @@ export function currentPage(): AppPage | undefined {
   return routerActor.snapshot().context.page;
 }
 
+let shownHref = hasWindow ? location.href : "";
+
 function sync(): void {
+  // An open photo has its own history entry on its page's address: the page under it stays as it is.
+  if (location.href === shownHref) {
+    return;
+  }
+  shownHref = location.href;
   const to = parsePath(location.pathname);
   albumSwap(currentPage(), to, () =>
     routerActor.send(navigated.create({ page: parsePath(location.pathname) })),

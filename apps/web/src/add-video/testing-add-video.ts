@@ -75,6 +75,7 @@ export function fakeAddVideo(options: FakeOptions = {}) {
       Promise.resolve({
         items: request.files?.map(({ name }) => phoneClip(name, { name })) ?? picks,
       }),
+    rateControl: "loose",
     encoder: {
       shrinkVideo: (args) =>
         new Promise((answer) => {

@@ -15,6 +15,9 @@ Bundle ID: `no.cankode.justus`, fixed once the first build is uploaded. Signing 
 automatic through an App Store Connect API key: Xcode creates the distribution
 certificate and profile, so no certificate is stored in the repo or in CI.
 
+To release both stores in one run, see
+[Release both stores](release-android.md#release-both-stores).
+
 ---
 
 ## Part A: one-time setup
@@ -173,12 +176,16 @@ The review notes (`apps/ios/fastlane/metadata/review_information/notes.txt`) cov
 
 ## Part B: every release
 
-1. Tag the release as for Android (`git tag v0.8.0 && git push origin v0.8.0`).
-   With `APP_STORE_RELEASES` on, `release-ios` uploads the build to TestFlight.
-   Otherwise run the workflow by hand with the same version.
+1. Upload the build. For a release to both stores, run `release` (see
+   [Release both stores](release-android.md#release-both-stores)). On its own,
+   tag as for Android (`git tag v0.8.0 && git push origin v0.8.0`), or run
+   `release-ios` by hand with the same version. With `APP_STORE_RELEASES` on,
+   `release-ios` uploads the build to TestFlight.
 2. Try the build from TestFlight on two phones.
-3. App Store Connect → **+ Version** with the same number, fill in What's New,
-   choose the build, and submit for review.
+3. Submit for review. The normal route is Actions > `submit-ios` > Run workflow,
+   with the version name and the build number from the upload job.
+   Manual fallback: App Store Connect → **+ Version** with the same number, fill
+   in What's New, choose the build, and submit for review.
 
 ## Local builds
 

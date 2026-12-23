@@ -78,6 +78,12 @@ describe("browser", () => {
     });
   });
 
+  test("a file the backend finds damaged is one that cannot be read", async () => {
+    const refusal = { ok: false, code: "justus.photos/video-damaged", error: "truncated" };
+    const host = browserHost(() => Promise.resolve(Response.json(refusal, { status: 422 })));
+    expect(await host.save(saveRequest())).toEqual({ reason: "cannotRead" });
+  });
+
   test("a refusal and a lost connection become reasons", async () => {
     const refusal = { ok: false, code: "justus.photos/video-duplicate", error: "duplicate" };
     const refused = browserHost(() => Promise.resolve(Response.json(refusal, { status: 409 })));
@@ -210,6 +216,23 @@ describe("phone", () => {
       { error: "failed", detail: "TIMEOUT" },
       { reason: "writeFailed" },
     ]);
+  });
+
+  test("shared batches are asked for by id, and a busy phone is a failure", async () => {
+    const asked: unknown[] = [];
+    const host = createPhoneHost({
+      invoke(envelope) {
+        asked.push(envelope.args);
+        return Promise.resolve([null, JSON.parse('{ "error": "busy" }')]);
+      },
+      album: {
+        addVideo: () => new Promise<never>(() => {}),
+        cancelAddVideo: () => new Promise<never>(() => {}),
+      },
+      page: new EventTarget(),
+    });
+    expect(await host.pick({ limit: 10, shared: ["b1"] })).toEqual({ failure: "busy" });
+    expect(asked).toEqual([{ limit: 10, shared: ["b1"] }]);
   });
 
   test("progress comes as events on the page, until nobody listens", () => {

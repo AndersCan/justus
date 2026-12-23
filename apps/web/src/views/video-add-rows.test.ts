@@ -10,7 +10,7 @@ import { followVideoRows } from "./video-add-changes";
 
 const beach = { id: "a", name: "beach.mov", folderId: "home" };
 const party = { id: "b", name: "party.mov", folderId: "home" };
-const sizes = { default: 24_000_000, high: 60_000_000 };
+const sizes = { original: 120_000_000, default: 24_000_000, high: 60_000_000 };
 
 function start(port: Partial<AddVideoPort> = {}) {
   const actor = addVideoMachine.create({
@@ -43,9 +43,16 @@ const rows = () => [...document.querySelectorAll("[data-video-row]")];
 const button = (selector: string) => document.querySelector<HTMLButtonElement>(selector);
 const settle = () => new Promise((resolve) => setTimeout(resolve, 40));
 
+/** What the row says under the video's name, then under High quality. */
+function sizeLines() {
+  return [...document.querySelectorAll("[data-video-row] .text-muted:not([aria-hidden])")].map(
+    ({ textContent }) => textContent,
+  );
+}
+
 function dismissButtons() {
   return [...document.querySelectorAll<HTMLButtonElement>("[data-video-row] button")].filter(
-    ({ textContent }) => textContent.trim() === copy("gallery.dismiss"),
+    ({ textContent }) => textContent.trim() === copy("video_add.ok"),
   );
 }
 /** The text that tells a screen reader which video a button is for. */
@@ -65,6 +72,59 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+const threePicked = {
+  type: "VIDEOS_PICKED" as const,
+  payload: { videos: [beach, party, { ...beach, id: "c" }] },
+};
+
+function cancelButtonOf(index: number) {
+  const cancel = [...(rows()[index]?.querySelectorAll("button") ?? [])].find(
+    ({ textContent }) => textContent.trim() === copy("video_add.cancel"),
+  );
+  if (cancel === undefined) {
+    throw new Error(`row ${index} has no Cancel`);
+  }
+  return cancel;
+}
+
+describe("Cancel", () => {
+  it("a double tap cancels one video, not the next one that slides under the finger", async () => {
+    const actor = start();
+    actor.send(threePicked);
+    await settle();
+    cancelButtonOf(1).click();
+    cancelButtonOf(1).click();
+    expect(actor.snapshot().context.waiting.map(({ id }) => id)).toEqual(["c"]);
+  });
+});
+
+function switches() {
+  return [...document.querySelectorAll<HTMLElement>('[role="switch"]')];
+}
+
+/** Whether each High quality switch is on, top to bottom. */
+function answers() {
+  return switches().map((one) => one.getAttribute("aria-checked"));
+}
+
+describe("High quality on videos that wait", () => {
+  it("is offered on each, for itself, and is off for the next pick", async () => {
+    const actor = start();
+    actor.send(threePicked);
+    await settle();
+    expect(answers()).toEqual(["false", "false", "false"]);
+    expect(sizeLines().at(-1)).toBe(copy("video_add.high_off_no_size"));
+
+    switches()[1]?.click();
+    expect(answers()).toEqual(["false", "true", "false"]);
+    const turnedOn = copy("video_add.high_on_no_size");
+    expect(sizeLines().filter((line) => line === turnedOn)).toEqual([turnedOn]);
+
+    actor.send({ type: "VIDEOS_PICKED", payload: { videos: [{ ...beach, id: "d" }] } });
+    expect(answers()).toEqual(["false", "true", "false", "false"]);
+  });
+});
+
 describe("videos being added", () => {
   it("draws nothing while videos are off", () => {
     render(html`${videoAddRows(["home"])}`, host);
@@ -76,7 +136,7 @@ describe("videos being added", () => {
     actor.send({ type: "VIDEOS_PICKED", payload: { videos: [beach, party] } });
     await settle();
     expect(rows()).toHaveLength(2);
-    expect(document.querySelectorAll("[role=switch]")).toHaveLength(1);
+    expect(document.querySelectorAll("[role=switch]")).toHaveLength(2);
     expect(button("[role=switch]")?.getAttribute("aria-checked")).toBe("false");
     button("[role=switch]")?.click();
     await settle();
@@ -88,25 +148,67 @@ describe("videos being added", () => {
   });
 
   it.each([
-    [false, "You can open other pages in Justus. Keep it open until it's done."],
-    [true, "You can open other pages in Justus, but don't switch to another app until it's done."],
-  ])("says how to keep the app open, in a phone app: %s", async (isPhoneApp, text) => {
+    [
+      false,
+      [beach],
+      "You can open other pages in Justus. If you close Justus before it's done, the video isn't added. Then pick it again. Your original is safe.",
+    ],
+    [
+      true,
+      [beach],
+      "You can open other pages in Justus. If you leave Justus before it's done, the video may not be added. Then pick it again. Your original is safe.",
+    ],
+    [
+      true,
+      [beach, party],
+      "You can open other pages in Justus. If you leave Justus before they're done, the rest may not be added. Then pick them again. Your originals are safe.",
+    ],
+  ])("says what closing the app does, in a phone app: %s", async (isPhoneApp, videos, text) => {
     vi.stubGlobal("BareShell", isPhoneApp);
-    start().send({ type: "VIDEOS_PICKED", payload: { videos: [beach] } });
+    start().send({ type: "VIDEOS_PICKED", payload: { videos } });
     await settle();
     expect(host.querySelector("p")?.textContent).toBe(text);
   });
 
   it("tells two small sizes apart", async () => {
-    const small = { default: 800_000, high: 1_300_000 };
+    const small = { original: 3_000_000, default: 800_000, high: 1_300_000 };
     const actor = start({ check: () => Promise.resolve({ sizes: small }) });
     actor.send({ type: "VIDEOS_PICKED", payload: { videos: [beach] } });
     await settle();
     expect(button("[role=switch]")?.textContent).toContain("about 1.3 MB instead of 0.8 MB");
   });
 
+  it("says how large the video is, and what each side of the switch makes of it", async () => {
+    start().send({ type: "VIDEOS_PICKED", payload: { videos: [beach] } });
+    await settle();
+    expect(sizeLines()).toEqual([
+      "Shrinking from 120 MB to about 24 MB…",
+      "Turn on for a sharper copy: about 60 MB instead of 24 MB.",
+    ]);
+    button("[role=switch]")?.click();
+    await settle();
+    expect(sizeLines()).toEqual([
+      "Shrinking from 120 MB to about 60 MB…",
+      "Turn off for a smaller copy: about 24 MB instead of 60 MB.",
+    ]);
+  });
+
+  it("reads the switch as its name, and the sizes after it", async () => {
+    start().send({ type: "VIDEOS_PICKED", payload: { videos: [beach] } });
+    await settle();
+    const toggle = button("[role=switch]");
+    const textOf = (attribute: string) =>
+      document.getElementById(toggle?.getAttribute(attribute) ?? "")?.textContent;
+    expect([textOf("aria-labelledby"), textOf("aria-describedby")]).toEqual([
+      "High quality",
+      "Turn on for a sharper copy: about 60 MB instead of 24 MB.",
+    ]);
+  });
+
   it("hides the switch when High is not offered", async () => {
-    const actor = start({ check: () => Promise.resolve({ sizes: { default: 24_000_000 } }) });
+    const actor = start({
+      check: () => Promise.resolve({ sizes: { original: 120_000_000, default: 24_000_000 } }),
+    });
     actor.send({ type: "VIDEOS_PICKED", payload: { videos: [beach] } });
     await settle();
     expect(rows()).toHaveLength(1);
@@ -167,10 +269,14 @@ describe("videos being added", () => {
     const actor = start();
     actor.send({ type: "VIDEOS_PICKED", payload: { videos: [beach, party] } });
     await settle();
-    for (const place of ["party.mov", "Add"]) {
+    // Two presses at different places, not one double tap.
+    for (const [y, place] of [
+      [100, "party.mov"],
+      [200, "Add"],
+    ] as const) {
       const cancel = button("[data-video-row] button");
       cancel?.focus();
-      cancel?.click();
+      cancel?.dispatchEvent(new MouseEvent("click", { bubbles: true, clientY: y }));
       await settle();
       const active = document.activeElement;
       expect(active?.getAttribute("aria-label") ?? active?.textContent).toContain(place);

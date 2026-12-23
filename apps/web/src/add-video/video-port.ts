@@ -1,10 +1,14 @@
 import {
   checkRemux,
+  COPY_ENCODER,
   type EncodeTarget,
   type EncodeVerdict,
+  estimateBytes,
+  fitsAsCopy,
   isVideoEncoderFailure,
   judgeEncode,
   looksCopyable,
+  maxCopyBytes,
   type PickedVideo,
   type PickedVideoItem,
   type ShrinkVideoArgs,
@@ -139,11 +143,23 @@ export function createVideoPort(options: VideoPortOptions): VideoPort {
         return { reason: "alreadyThere" };
       }
       const offer = offerSizes(picked);
-      if ("reason" in offer || picked.canEncode.short720) {
+      if ("reason" in offer) {
         return offer;
       }
       const isCopied = await canCopy(host, { picked, quality: "default" });
-      return isCopied ? offer : { reason: "cannotEncode" };
+      if (!isCopied && !picked.canEncode.short720) {
+        return { reason: "cannotEncode" };
+      }
+      const { sizes } = offer;
+      const isHighCopied =
+        sizes.high !== undefined && (await canCopy(host, { picked, quality: "high" }));
+      return {
+        sizes: {
+          ...sizes,
+          ...(isCopied ? { default: sizes.original } : {}),
+          ...(isHighCopied ? { high: sizes.original } : {}),
+        },
+      };
     },
     shrink(request) {
       const picked = findReadable(request.video.id);
@@ -161,7 +177,8 @@ export function createVideoPort(options: VideoPortOptions): VideoPort {
       }
       const jobId = options.createId();
       jobIds.set(picked.id, jobId);
-      const work = savePicked(options, { ...request, picked, jobId });
+      const quality = request.file.quality ?? request.quality;
+      const work = savePicked(options, { ...request, quality, picked, jobId });
       running.set(picked.id, work);
       return work.then((result) => {
         if ("added" in result) {
@@ -225,7 +242,7 @@ async function shrinkPicked(
   signal.addEventListener("abort", cancel);
   try {
     const copied = request.copy === "allowed" ? await copyPicked(host, request) : undefined;
-    const result = copied ?? (await encodePicked(host, request));
+    const result = copied ?? (await encodePicked(options, request));
     return "file" in result ? { file: await withPoster(host, result.file) } : result;
   } finally {
     signal.removeEventListener("abort", cancel);
@@ -256,51 +273,139 @@ async function copyPicked(
     const isFinal = signal.aborted || result.error === "interrupted" || result.error === "no-space";
     return isFinal ? toShrinkResult(result) : undefined;
   }
-  return result.bytes <= picked.bytes ? { file: { ...result, isCopy: true } } : undefined;
+  if (!fitsAsCopy(result.bytes, { sourceBytes: picked.bytes })) {
+    return undefined;
+  }
+  return { file: { ...result, isCopy: true, encoder: COPY_ENCODER } };
 }
 
 function copyOf(picked: PickedVideo) {
   return { id: picked.id, mode: "remux" } as const;
 }
 
-async function encodePicked(host: VideoHost, request: ShrinkPickedOptions): Promise<ShrinkResult> {
-  const first = planVideo(request.picked, { quality: request.quality });
-  const outcome = await encodeOnce(host, { ...request, target: first, attempt: "first" });
-  if (!("lower" in outcome)) {
-    return outcome;
-  }
-  const second = await encodeOnce(host, { ...request, target: outcome.lower, attempt: "retry" });
-  return "lower" in second ? { reason: "cannotShrink" } : second;
-}
-
-interface EncodeOnceOptions extends ShrinkPickedOptions {
+/** One encode: what to ask for, and which quality it counts as. */
+interface EncodeStep {
   target: EncodeTarget;
-  attempt: "first" | "retry";
+  quality: VideoQuality;
 }
 
-/** `lower` is the smaller target to try when the copy came out larger than the source. */
+async function encodePicked(
+  options: VideoPortOptions,
+  request: ShrinkPickedOptions,
+): Promise<ShrinkResult> {
+  const { picked, quality } = request;
+  let step: EncodeStep = { target: planVideo(picked, { quality }), quality };
+  for (let attempt = 1; ; attempt += 1) {
+    const outcome = await encodeOnce(options, { ...request, ...step, attempt });
+    if (!("next" in outcome)) {
+      return outcome;
+    }
+    step = outcome.next;
+  }
+}
+
+interface EncodeOnceOptions extends ShrinkPickedOptions, EncodeStep {
+  /** Counts from 1. */
+  attempt: number;
+}
+
+/** `next` is what to try when the copy came out too large. */
 async function encodeOnce(
-  host: VideoHost,
-  options: EncodeOnceOptions,
-): Promise<ShrinkResult | { lower: EncodeTarget }> {
-  const { picked, quality, signal, target, attempt } = options;
-  const args = toShrinkArgs(target, { id: picked.id, mode: "encode" });
-  const result = await runJob(host, { args, signal });
+  options: VideoPortOptions,
+  request: EncodeOnceOptions,
+): Promise<ShrinkResult | { next: EncodeStep }> {
+  const { picked, quality, target, attempt } = request;
+  const { bytes: sourceBytes, durationMs } = picked;
+  const profile = VIDEO_PROFILES[quality];
+  const source = { sourceBytes, durationMs };
+  const result = await encodeWithin(options, {
+    ...request,
+    mostBytes: maxCopyBytes(source, { profile }),
+  });
   if (isVideoEncoderFailure(result)) {
     return toShrinkResult(result);
   }
   const verdict = judgeEncode(
-    { target, outputBytes: result.bytes, sourceBytes: picked.bytes, attempt },
-    { profile: VIDEO_PROFILES[quality] },
+    { ...source, target, outputBytes: result.bytes, attempt },
+    {
+      profile,
+      rateControl: options.host.rateControl,
+      ...(quality === "high" ? { fallback: defaultPlan(picked) } : {}),
+    },
   );
-  if (verdict.action === "keep") {
-    return { file: result };
+  if (verdict.action === "keep" && "path" in result) {
+    return { file: { ...result, quality } };
   }
-  return verdict.action === "retry" ? { lower: verdict.target } : { reason: refusal(verdict) };
+  const asked = estimateBytes(target, { durationMs });
+  const size = `${target.width}x${target.height}`;
+  options.log(`copy too large: try ${attempt}, ${size}, ${result.bytes} bytes, asked for ${asked}`);
+  if (verdict.action === "retry") {
+    const next = verdict.plan === "fallback" ? "default" : quality;
+    return { next: { target: verdict.target, quality: next } };
+  }
+  return { reason: verdict.action === "refuse" ? refusal(verdict) : "cannotShrink" };
 }
 
+function defaultPlan(picked: PickedVideo) {
+  return {
+    target: planVideo(picked, { quality: "default" }),
+    profile: VIDEO_PROFILES.default,
+  };
+}
+
+/** The bytes at the last report count the index too, which may still shrink a little. */
+const INDEX_ROOM = 1.02;
+
+interface EncodeWithinOptions extends EncodeStep {
+  picked: PickedVideo;
+  signal: AbortSignal;
+  mostBytes: number;
+}
+
+/** The size a whole file would have had, when its encode was stopped. */
+interface StoppedEncode {
+  bytes: number;
+}
+
+/**
+ * Encodes, and stops as soon as the file is larger than it may be: the rest of a long video would be
+ * minutes of work for nothing. A host that does not report bytes finishes every encode.
+ */
+async function encodeWithin(
+  portOptions: VideoPortOptions,
+  options: EncodeWithinOptions,
+): Promise<ShrinkVideoResult | StoppedEncode> {
+  const { host, log } = portOptions;
+  const { picked, target, signal, mostBytes } = options;
+  let stopped: (StoppedEncode & { ended: Promise<void> }) | undefined;
+  const stopListening = host.encoder.onVideoProgress(({ id, percent, bytes = 0 }) => {
+    const isRunning = id === picked.id && !stopped && percent < 100;
+    if (!isRunning || bytes <= mostBytes * INDEX_ROOM) {
+      return;
+    }
+    const ended = host.encoder
+      .cancelVideo({ id })
+      .catch((error: unknown) => log(`cancel failed: ${String(error)}`));
+    stopped = { bytes: Math.round((bytes * 100) / Math.max(1, percent)), ended };
+  });
+  try {
+    const args = toShrinkArgs(target, { id: picked.id, mode: "encode" });
+    const result = await runJob(host, { args, signal });
+    if (!stopped || signal.aborted) {
+      return result;
+    }
+    // Until the cancel has ended it may still remove the output, which would be the next try's.
+    await stopped.ended;
+    const isOtherFailure = isVideoEncoderFailure(result) && result.error !== "cancelled";
+    return isOtherFailure ? result : { bytes: stopped.bytes };
+  } finally {
+    stopListening();
+  }
+}
+
+/** Picking the video again would end the same way, so the reason must not suggest it. */
 function refusal(verdict: Extract<EncodeVerdict, { action: "refuse" }>): VideoReason {
-  return verdict.reason === "too-big" ? "tooBig" : "cannotShrink";
+  return verdict.reason === "too-big" ? "tooBig" : "cannotEncode";
 }
 
 interface JobOptions {

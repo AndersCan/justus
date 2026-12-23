@@ -125,7 +125,7 @@ test("a photo and two videos in one pick: the photo first, High on one, the othe
 
   expect(blocked).toEqual([]);
 
-  await page.getByRole("button", { name: copyText("gallery.dismiss") }).click();
+  await page.getByRole("button", { name: copyText("video_add.ok") }).click();
   await expect(page.locator("[data-video-row]")).toHaveCount(0);
 });
 

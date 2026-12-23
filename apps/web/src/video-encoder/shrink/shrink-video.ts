@@ -2,14 +2,17 @@ import {
   AudioSampleSink,
   AudioSampleSource,
   EncodedAudioPacketSource,
+  EncodedPacketSink,
   EncodedVideoPacketSource,
   VideoSampleSource,
+  type InputTrack,
   type Output,
 } from "mediabunny";
 import { avcCodecString } from "../picture/avc-level";
 import { checkOutput } from "./check-output";
 import { EncoderError } from "../encoder-error";
-import { clearSizeSlot } from "./clear-size-slot";
+import { clearSizeSlot } from "../mp4/clear-size-slot";
+import { closeGap } from "../mp4/close-gap";
 import { rethrowEncodeError } from "./codec-errors";
 import { createFramePainter } from "../picture/frame-painter";
 import { canConvertHdr } from "../picture/hdr-check";
@@ -23,11 +26,11 @@ import {
   type ShownRange,
   type SoundTrack,
 } from "../source/open-source";
-import { copyPictureSteps, encodePictureSteps } from "./picture-steps";
+import { copyPictureSteps, encodePictureSteps, requireWholePictures } from "./picture-steps";
 import { runTogether, type TrackSteps } from "./run-together";
 import type { FinishedJob, ShrinkDevice, ShrinkJob } from "./shrink-job";
 import { copySoundSteps, encodeSoundSteps } from "./sound-steps";
-import { createVideoOutput } from "./video-output";
+import { createVideoOutput } from "../mp4/video-output";
 
 /** Sound that starts a moment before the picture is cut; a longer lead is kept. */
 const MAX_CUT_SOUND_SECONDS = 0.1;
@@ -62,11 +65,14 @@ export async function shrinkVideo(job: ShrinkJob, device: ShrinkDevice): Promise
     const encoder = await writeTracks(plan);
     await output.finalize().catch(rethrowEncodeError);
     clearSizeSlot(job.writer);
+    closeGap(job.writer);
     job.writer.close();
     const finished = await job.readOutput();
     await checkOutput(finished, {
-      hasSound: sound.kind !== "none",
-      durationMs: job.item.durationMs,
+      lastPicture: await lastShown(opened, { track: opened.picture, origin }),
+      ...(sound.kind === "none"
+        ? {}
+        : { lastSound: await lastShown(opened, { track: sound.track.track, origin }) }),
     });
     return { encoder, poster: await makePoster(finished, device) };
   } catch (error) {
@@ -112,6 +118,19 @@ async function firstShown(
   return Math.max(shownRange(track, opened.trims).start, await track.getFirstTimestamp());
 }
 
+interface LastShownOptions {
+  track: InputTrack;
+  origin: number;
+}
+
+/** When the last piece of a track starts in the output. How long it stays is up to the encoder. */
+async function lastShown(opened: OpenSource, options: LastShownOptions): Promise<number> {
+  const { track, origin } = options;
+  const end = Math.min(shownRange(track, opened.trims).end, await track.computeDuration());
+  const last = await new EncodedPacketSink(track).getPacket(end, { metadataOnly: true });
+  return Math.min(end, last?.timestamp ?? end) - origin;
+}
+
 async function writeTracks(plan: Plan): Promise<string> {
   const { job, opened, output, sound, origin } = plan;
   const picture = await addPicture(plan);
@@ -142,6 +161,7 @@ async function addPicture(plan: Plan): Promise<{ steps: TrackSteps; encoder: str
     output.addVideoTrack(source, { rotation: await track.getRotation(), maximumPacketCount });
     return { steps: copyPictureSteps({ track, source, origin }), encoder: "remux" };
   }
+  await requireWholePictures(track, job.signal);
   const { width, height, videoBitrate, keyframeSeconds, maxFps } = job.args;
   const isFaster = job.item.fps > maxFps;
   const codec = avcCodecString({

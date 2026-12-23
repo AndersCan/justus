@@ -4,6 +4,9 @@ import type { VideoReason } from "../machines/video/add-video-machine";
 /** Why a video was not added, for each way the encoder can fail. */
 export const ENCODER_REASONS: Readonly<Record<VideoEncoderErrorCode, VideoReason>> = {
   unreadable: "cannotRead",
+  "not-downloaded": "notDownloaded",
+  "no-access": "noAccess",
+  "copy-protected": "copyProtected",
   "unsupported-source": "cannotDecode",
   "cannot-encode": "cannotEncode",
   "cannot-convert-hdr": "cannotConvertHdr",
@@ -27,6 +30,7 @@ const SAVE_REASONS = new Map<string, VideoReason>([
   ["justus.photos/video-too-big", "tooBig"],
   ["justus.photos/video-larger-than-source", "cannotShrink"],
   ["justus.photos/unsupported-format", "cannotShrink"],
+  ["justus.photos/video-damaged", "cannotRead"],
   ["justus.photos/not-a-member", "addRightLost"],
   ["justus.photos/handover-refused", "addRightLost"],
   ["justus.photos/folder-not-found", "addRightLost"],

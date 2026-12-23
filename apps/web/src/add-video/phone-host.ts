@@ -1,5 +1,10 @@
 import type { Either, InvokeEnvelope } from "@ekrooh/bare/core";
-import { type AddVideoArgs, justusMediaEvents, type VideoProgress } from "@justus/core";
+import {
+  type AddVideoArgs,
+  isVideoEncoderFailure,
+  justusMediaEvents,
+  type VideoProgress,
+} from "@justus/core";
 import { saveReason } from "./failure-reasons";
 import type { LandedSave, SaveRequest, VideoHost } from "./video-host";
 
@@ -32,9 +37,17 @@ export function createPhoneHost(options: PhoneHostOptions): VideoHost {
   const { media } = justusMediaEvents;
   return {
     async pick(request) {
-      const [failure, result] = await options.invoke(media.pickVideos({ limit: request.limit }));
-      return result ?? { failure: codeOf(failure) };
+      const { limit, shared } = request;
+      const [failure, result] = await options.invoke(
+        media.pickVideos({ limit, ...(shared ? { shared } : {}) }),
+      );
+      if (!result) {
+        return { failure: codeOf(failure) };
+      }
+      // A phone still reading an earlier pick answers `busy` without items.
+      return isVideoEncoderFailure(result) ? { failure: result.error } : result;
     },
+    rateControl: "loose",
     encoder: {
       async shrinkVideo(args) {
         const [failure, result] = await options.invoke(media.shrinkVideo(args));

@@ -25,6 +25,7 @@ export interface StorageEstimateLike {
 export interface OutputWriter {
   write(data: Uint8Array, position: number): void;
   read(position: number, length: number): Uint8Array;
+  truncate(size: number): void;
   close(): void;
 }
 
@@ -88,6 +89,9 @@ async function openWriter(
     read(position, length) {
       const target = new Uint8Array(length);
       return target.subarray(0, access.read(target, { at: position }));
+    },
+    truncate(size) {
+      access.truncate(size);
     },
     close() {
       if (closed) return;

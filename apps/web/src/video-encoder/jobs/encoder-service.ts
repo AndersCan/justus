@@ -9,7 +9,7 @@ import type {
 import { isVideoEncoderFailure } from "@justus/core";
 import { EncoderError, toFailure } from "../encoder-error";
 import type { OutputStore } from "./output-store";
-import type { FinishedJob, ShrinkJob } from "../shrink/shrink-job";
+import type { FinishedJob, JobWriter, ShrinkJob } from "../shrink/shrink-job";
 import { createProgressReporter } from "./progress-reporter";
 
 export interface EncoderServiceOptions {
@@ -139,11 +139,19 @@ async function shrinkToStore(
   await requireSpace(store, bytesNeeded(args, source.item));
   const path = store.pathOf(args.id, "video.mp4");
   const posterPath = store.pathOf(args.id, "poster.jpg");
+  const output = await store.openWriter(path);
+  let bytes = 0;
+  const writer: JobWriter = {
+    ...output,
+    write(data, position) {
+      output.write(data, position);
+      bytes = Math.max(bytes, position + data.length);
+    },
+  };
   const report = createProgressReporter({
     now,
-    onPercent: (percent) => options.onProgress({ id: args.id, percent }),
+    onPercent: (percent) => options.onProgress({ id: args.id, percent, bytes }),
   });
-  const writer = await store.openWriter(path);
   try {
     const { encoder, poster } = await options.shrink({
       file: source.file,

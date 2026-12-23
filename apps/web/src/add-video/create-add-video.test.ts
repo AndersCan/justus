@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import { VIDEO_PROFILES, type VideoFile } from "@justus/core";
+import { COPY_ENCODER, VIDEO_PROFILES, type VideoFile } from "@justus/core";
 import { describe, expect, test } from "vite-plus/test";
 import { fakeBrowser } from "./testing-kill-marker";
 import { fakeAddVideo, madeCopy, phoneClip, settle } from "./testing-add-video";
@@ -26,7 +26,7 @@ test("a video is checked, shrunk, saved and released", async () => {
       folderId: "home",
       state: "shrinking",
       percent: 42,
-      sizes: { default: 19_470_000, high: 38_220_000 },
+      sizes: { original: 120_000_000, default: 19_470_000, high: 38_220_000 },
       canChooseHigh: true,
       quality: "default",
       canCancel: true,
@@ -63,6 +63,9 @@ test("an empty pick adds nothing", async () => {
 describe("what the check refuses", () => {
   const cases = [
     ["an unreadable file", { id: "a", name: "a.mov", error: "unreadable" }, "cannotRead"],
+    ["a file still online", { id: "a", name: "a.mov", error: "not-downloaded" }, "notDownloaded"],
+    ["a refused file", { id: "a", name: "a.mov", error: "no-access" }, "noAccess"],
+    ["a protected file", { id: "a", name: "a.mov", error: "copy-protected" }, "copyProtected"],
     ["a video over ten minutes", phoneClip("a", { durationMs: 600_001 }), "tooLong"],
     ["a video the album holds", phoneClip("a", { sha256: "held" }), "alreadyThere"],
     [
@@ -84,6 +87,41 @@ test("High is not offered when the device cannot encode it", async () => {
   fake.addVideo.chooseQuality({ id: "a", quality: "high" });
   const [row] = fake.rows();
   expect([row?.canChooseHigh, row?.quality]).toEqual([false, "default"]);
+});
+
+describe("the sizes the person is told", () => {
+  const h264 = { codec: "h264", audioChannels: 2, keyframeGapMs: 2000 };
+
+  test("a file copied as it is keeps its size, also when it is over the planned rate", async () => {
+    const fake = fakeAddVideo();
+    const fits = { ...h264, width: 1280, height: 720, bytes: 20_500_000 };
+    await fake.pick("home", [phoneClip("a", fits)]);
+    expect([fake.lastShrink().args.mode, fake.rows()[0]?.sizes]).toEqual([
+      "remux",
+      { original: 20_500_000, default: 20_500_000 },
+    ]);
+  });
+
+  test("so does one that is copied only in high quality", async () => {
+    const fake = fakeAddVideo();
+    await fake.pick("home", [phoneClip("a", { ...h264, bytes: 40_000_000 })]);
+    expect(fake.rows()[0]?.sizes).toEqual({
+      original: 40_000_000,
+      default: 19_470_000,
+      high: 40_000_000,
+    });
+  });
+
+  test.each([1000, 100_001, 3_000_000, 19_470_001, 38_220_001, 300_000_000])(
+    "no copy is said to be larger than a picked file of %d bytes",
+    async (bytes) => {
+      const fake = fakeAddVideo();
+      await fake.pick("home", [phoneClip("a", { bytes })]);
+      const sizes = fake.rows()[0]?.sizes;
+      expect(sizes?.original).toBe(bytes);
+      expect(Math.max(sizes?.default ?? Infinity, sizes?.high ?? 0)).toBeLessThanOrEqual(bytes);
+    },
+  );
 });
 
 describe("which copy is made", () => {
@@ -171,6 +209,25 @@ describe("which copy is made", () => {
     });
   });
 
+  test("a copy a little larger than its source is kept, since its index can take more room", async () => {
+    const fake = fakeAddVideo({ sources: new Map([["a", cleanFile()]]) });
+    await fake.pick("home", [phoneClip("a", { bytes: 7_570_000 })]);
+    await settle();
+    fake.lastShrink().answer(madeCopy("a", 7_600_000));
+    await settle();
+    expect(fake.events).toEqual(["shrink a 1080", "save a default to home"]);
+    expect(fake.lastSave().args.file.encoder).toBe(COPY_ENCODER);
+  });
+
+  test("a copy much larger than its source is encoded instead", async () => {
+    const fake = fakeAddVideo({ sources: new Map([["a", cleanFile()]]) });
+    await fake.pick("home", [phoneClip("a", { bytes: 7_570_000 })]);
+    await settle();
+    fake.lastShrink().answer(madeCopy("a", 7_700_000));
+    await settle();
+    expect(fake.lastShrink().args.mode).toBe("encode");
+  });
+
   test("a copy that does not work out is encoded instead", async () => {
     const fake = fakeAddVideo({ sources: new Map([["a", cleanFile()]]) });
     await fake.pick("home", [phoneClip("a")]);
@@ -180,17 +237,64 @@ describe("which copy is made", () => {
     expect([fake.lastShrink().args.mode, fake.lines()]).toEqual(["encode", ["a shrinking"]]);
   });
 
-  test("a result larger than the source is made once more, one step smaller, then refused", async () => {
+  test("a result larger than the source is made again a few times, each smaller, then refused for good", async () => {
+    const fake = fakeAddVideo();
+    await fake.pick("home", [phoneClip("a", { bytes: 22_000_000 })]);
+    for (let attempt = 1; attempt <= 4; attempt += 1) {
+      fake.lastShrink().answer(madeCopy("a", 22_500_000));
+      await settle();
+    }
+    expect([fake.events, fake.lines()]).toEqual([
+      ["shrink a 720", "shrink a 720", "shrink a 616", "shrink a 430", "release a"],
+      ["a notAdded cannotEncode"],
+    ]);
+  });
+
+  test("a result the backend would refuse for its length is made again at a lower rate", async () => {
     const fake = fakeAddVideo();
     await fake.pick("home", [phoneClip("a")]);
-    fake.lastShrink().answer(madeCopy("a", 130_000_000));
+    const first = fake.lastShrink().args;
+    fake.lastShrink().answer(madeCopy("a", 26_000_000));
     await settle();
-    fake.lastShrink().answer(madeCopy("a", 125_000_000));
+    const second = fake.lastShrink().args;
+    expect([second.width, second.height]).toEqual([1280, 720]);
+    expect(second.videoBitrate).toBeLessThan(first.videoBitrate);
+    fake.lastShrink().answer(madeCopy("a", 19_000_000));
     await settle();
-    expect([fake.events, fake.lines()]).toEqual([
-      ["shrink a 720", "shrink a 540", "release a"],
-      ["a notAdded cannotShrink"],
-    ]);
+    expect(fake.events).toEqual(["shrink a 720", "shrink a 720", "save a default to home"]);
+  });
+
+  test("an encode that is already too large is stopped, and made again at once", async () => {
+    const fake = fakeAddVideo();
+    await fake.pick("home", [phoneClip("a")]);
+    fake.report({ id: "a", percent: 10, bytes: 8_000_000 });
+    expect(fake.events).toEqual(["shrink a 720"]);
+    fake.report({ id: "a", percent: 30, bytes: 24_000_000 });
+    fake.report({ id: "a", percent: 31, bytes: 25_000_000 });
+    fake.lastShrink().answer({ error: "cancelled" });
+    await settle();
+    const [shortSide] = [fake.lastShrink().args.height];
+    expect(fake.events).toEqual(["shrink a 720", "stop a", `shrink a ${shortSide}`]);
+    expect(shortSide).toBeLessThan(400);
+    fake.lastShrink().answer(madeCopy("a", 19_000_000));
+    await settle();
+    expect(fake.lines()).toEqual(["a saving"]);
+  });
+
+  test("High that does not fit ends as the default, on the row and in the album", async () => {
+    const fake = fakeAddVideo();
+    await fake.pick("home", [phoneClip("a")]);
+    fake.addVideo.chooseQuality({ id: "a", quality: "high" });
+    fake.lastShrink().answer({ error: "cancelled" });
+    await settle();
+    for (const bytes of [130_000_000, 80_000_000]) {
+      fake.lastShrink().answer(madeCopy("a", bytes));
+      await settle();
+    }
+    fake.lastShrink().answer(madeCopy("a", 19_000_000));
+    await settle();
+    expect(fake.events.at(-1)).toBe("save a default to home");
+    expect(fake.rows()).toMatchObject([{ quality: "default", canChooseHigh: false }]);
   });
 
   test("the numbers of a job are those of the core table", async () => {
@@ -408,7 +512,7 @@ describe("High", () => {
     expect(fake.events.slice(2)).toEqual(["remove entry-a from home", "shrink a 1080"]);
   });
 
-  test("pressed while waiting or after the end: nothing changes", async () => {
+  test("pressed while it waits, the video is made in High when its turn comes; after the end nothing changes", async () => {
     const fake = await bringTo("shrinking");
     fake.addVideo.chooseQuality({ id: "b", quality: "high" });
     await fake.finishOne();
@@ -416,7 +520,7 @@ describe("High", () => {
     await settle();
     expect(fake.rows().map((row) => `${row.id} ${row.state} ${row.quality}`)).toEqual([
       "a added default",
-      "b shrinking default",
+      "b shrinking high",
     ]);
   });
 

@@ -1,5 +1,5 @@
 import { Mp4OutputFormat, Output, StreamTarget, type StreamTargetChunk } from "mediabunny";
-import type { JobWriter } from "./shrink-job";
+import type { JobWriter } from "../shrink/shrink-job";
 
 const CHUNK_BYTES = 4 * 1024 * 1024;
 

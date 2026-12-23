@@ -1,0 +1,103 @@
+name: promote-android
+
+# Promotes an already uploaded Android build to the production track, or
+# raises a staged production rollout. Builds nothing. Runbook: docs/release-android.md
+on:
+  workflow_dispatch:
+    inputs:
+      action:
+        description: "promote: send version_code to production. rollout: change the production rollout"
+        type: choice
+        options: [promote, rollout]
+        default: promote
+      version_code:
+        description: "versionCode already on the internal track (required for promote)"
+        type: string
+      rollout:
+        description: "Share of users who get the release: 0.1 = 10%, 0.5 = 50%, 1 = 100% (completes it)"
+        type: choice
+        options: ["0.1", "0.5", "1"]
+        default: "0.1"
+  # workflow_call has no choice type: the same inputs as strings. Validated below.
+  workflow_call:
+    inputs:
+      action:
+        description: "promote: send version_code to production. rollout: change the production rollout"
+        type: string
+        default: promote
+      version_code:
+        description: "versionCode already on the internal track (required for promote)"
+        type: string
+      rollout:
+        description: "Share of users who get the release: 0.1 = 10%, 0.5 = 50%, 1 = 100% (completes it)"
+        type: string
+        default: "0.1"
+
+# Shares the group with release-android, so a promotion never overlaps an upload.
+concurrency:
+  group: release-android
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  promote:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    environment: play
+    defaults:
+      run:
+        working-directory: apps/android
+    env:
+      ACTION: ${{ inputs.action }}
+      VERSION_CODE: ${{ inputs.version_code }}
+      ROLLOUT: ${{ inputs.rollout }}
+      # Path only. The key is written by a step that runs after validation.
+      SUPPLY_JSON_KEY: ${{ github.workspace }}/../play-service-account.json
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      - uses: ruby/setup-ruby@de492cf36cbab201753d720ce4f4e336cd688c94 # v1.336.0
+        with:
+          ruby-version: "3.3"
+          bundler-cache: true
+          working-directory: apps/android
+      - name: Validate inputs
+        run: |
+          case "$ACTION" in
+            promote)
+              if [ -z "$VERSION_CODE" ]; then
+                echo "::error::version_code is required for promote"
+                exit 1
+              fi
+              if ! [[ "$VERSION_CODE" =~ ^[0-9]+$ ]]; then
+                echo "::error::version_code must be digits only, got '$VERSION_CODE'"
+                exit 1
+              fi
+              ;;
+            rollout) ;;
+            *)
+              echo "::error::action must be promote or rollout, got '$ACTION'"
+              exit 1
+              ;;
+          esac
+          case "$ROLLOUT" in
+            0.1 | 0.5 | 1) ;;
+            *)
+              echo "::error::rollout must be 0.1, 0.5 or 1, got '$ROLLOUT'"
+              exit 1
+              ;;
+          esac
+      - name: Write Play key
+        env:
+          PLAY_SERVICE_ACCOUNT_JSON: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+        run: printf '%s' "$PLAY_SERVICE_ACCOUNT_JSON" > "$SUPPLY_JSON_KEY"
+      - name: Promote to production
+        if: ${{ inputs.action == 'promote' }}
+        run: bundle exec fastlane promote from:internal to:production version_code:"$VERSION_CODE" rollout:"$ROLLOUT"
+      - name: Change production rollout
+        if: ${{ inputs.action == 'rollout' }}
+        run: bundle exec fastlane rollout rollout:"$ROLLOUT"

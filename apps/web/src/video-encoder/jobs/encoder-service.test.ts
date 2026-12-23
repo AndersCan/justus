@@ -34,6 +34,7 @@ const createFakeStore = (freeBytes: number | undefined) => {
           files.set(path, next);
         },
         read: () => new Uint8Array(),
+        truncate: () => undefined,
         close: () => undefined,
       };
     },
@@ -227,6 +228,6 @@ describe("encoder service", () => {
     const { service, progress } = makeService();
     const [id] = await pickIds(service, ["a.mov"]);
     await service.shrink(args(id));
-    expect(progress.at(-1)).toEqual({ id, percent: 100 });
+    expect(progress.at(-1)).toEqual({ id, percent: 100, bytes: 3 });
   });
 });

@@ -6,6 +6,11 @@
 /** Why a pick or a job failed. The person sees a sentence chosen from this, never `detail`. */
 export const VIDEO_ENCODER_ERRORS = [
   "unreadable",
+  // The file is stored online, and the device could not fetch it.
+  "not-downloaded",
+  // The device refused to hand over the file.
+  "no-access",
+  "copy-protected",
   "unsupported-source",
   "cannot-encode",
   "cannot-convert-hdr",
@@ -70,6 +75,8 @@ export type PickedVideoItem = PickedVideo | UnreadableVideo;
 
 export type PickVideosArgs = {
   limit: number;
+  /** Take the videos of these shared batches out of the inbox instead of opening the picker. */
+  shared?: string[];
 };
 
 export interface PickVideosResult {
@@ -113,6 +120,8 @@ export interface VideoProgress {
   id: string;
   /** Whole numbers that only rise, at most four a second. */
   percent: number;
+  /** Written to the output so far. Absent where the host does not know. */
+  bytes?: number;
 }
 
 export interface VideoEncoder {

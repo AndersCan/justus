@@ -12,6 +12,7 @@ export type VideoRefusalCode =
   | "too-big"
   | "larger-than-source"
   | "not-shareable"
+  | "damaged"
   | "duplicate"
   | "no-space"
   | "album-moved"
@@ -34,6 +35,7 @@ const WIRE_CODES: Record<VideoRefusalCode, CoreError["code"]> = {
   "too-big": PhotoError.VIDEO_TOO_BIG,
   "larger-than-source": PhotoError.VIDEO_LARGER_THAN_SOURCE,
   "not-shareable": PhotoError.UNSUPPORTED_FORMAT,
+  damaged: PhotoError.VIDEO_DAMAGED,
   duplicate: PhotoError.VIDEO_DUPLICATE,
   "no-space": PhotoError.VIDEO_NO_SPACE,
   "album-moved": PhotoError.ALBUM_NOT_CHANGED,

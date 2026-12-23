@@ -43,10 +43,12 @@ const playIcon = html`<svg
   <path d="M7 4v16l13-8z" />
 </svg>`;
 
-const spinner = html`<span
-  class="inline-block h-8 w-8 animate-spin rounded-full border-3 border-solid border-white border-t-transparent motion-reduce:animate-none"
-  data-spinner
-  aria-hidden="true"
+/** As high as the play button, so the message under them stays in place while they take turns. */
+const spinner = html`<span class="grid h-16 w-16 place-items-center" aria-hidden="true"
+  ><span
+    class="inline-block h-8 w-8 animate-spin rounded-full border-3 border-solid border-white border-t-transparent motion-reduce:animate-none"
+    data-spinner
+  ></span
 ></span>`;
 
 export function isVideoPhoto(photo: Photo): photo is VideoPhoto {
@@ -128,7 +130,7 @@ function posterPicture(photo: VideoPhoto, face: PlayerFace) {
 function overPicture(photo: VideoPhoto, face: PlayerFace): TemplateResult {
   return html`<div class=${COLUMN}>
     ${playOrSpinner(photo, face)}
-    <div role="status">${messageOf(face)}</div>
+    <div role="status">${messageOf(photo, face)}</div>
   </div>`;
 }
 
@@ -142,8 +144,18 @@ function playOrSpinner(photo: VideoPhoto, face: PlayerFace) {
 
 /** Play is offered at the start, and again after a failed fetch when a phone with the video seems connected. */
 function canPressPlay(face: PlayerFace): boolean {
-  const hasSource = face.context.held || face.context.holderConnected;
-  return face.state === "poster" || (face.state === "holderDropped" && hasSource);
+  return face.state === "poster" || (face.state === "holderDropped" && hasSource(face));
+}
+
+/** This phone or a connected one has the whole video. */
+function hasSource(face: PlayerFace): boolean {
+  return face.context.held || face.context.holderConnected;
+}
+
+/** The video should come, but does not or hardly does. Each new try looks the same, so the message stands still. */
+function isSlowToCome(face: PlayerFace): boolean {
+  const isWaiting = face.state === "fetchingVideo" || face.state === "holderDropped";
+  return isWaiting && face.context.isSlow && hasSource(face);
 }
 
 function playButton(photo: VideoPhoto, face: PlayerFace): TemplateResult {
@@ -151,24 +163,36 @@ function playButton(photo: VideoPhoto, face: PlayerFace): TemplateResult {
   const size = videoSize(photo.size);
   // While it waits, the message takes this line: a wide video on a phone has no room for both above the controls.
   const isAtStart = face.state === "poster";
+  // A video on this phone plays without a download.
+  const { held } = face.context;
+  const shown = held ? length : copy("lightbox.video_uses_data", { length, size });
+  const label = held
+    ? copy("lightbox.play_video", { length, size })
+    : copy("lightbox.play_video_data", { length, size });
+  const underButton = isAtStart
+    ? html`<span class="${PILL} tabular-nums" aria-hidden="true">${shown}</span>`
+    : nothing;
   return html`<button
       class="pointer-events-auto grid h-16 w-16 place-items-center rounded-full bg-black/70 text-white focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-white"
       data-play-video
-      aria-label=${copy("lightbox.play_video", { length, size })}
+      aria-label=${label}
       @click=${face.options.open.play}
     >
       ${playIcon}
     </button>
-    ${isAtStart ? html`<span class="${PILL} tabular-nums" aria-hidden="true">${length} · ${size}</span>` : nothing}`;
+    ${underButton}`;
 }
 
 /** One live region for every state, so a new message is read out. */
-function messageOf(face: PlayerFace) {
+function messageOf(photo: VideoPhoto, face: PlayerFace) {
+  if (isSlowToCome(face)) {
+    return html`<p class=${NOTE}>${t("lightbox.video_slow")}</p>`;
+  }
   if (face.state === "fetchingVideo") {
     return html`<span class="sr-only">${t("lightbox.video_loading")}</span>`;
   }
   if (face.state === "holderDropped") {
-    return html`<p class=${NOTE}>${t("lightbox.video_waiting")}</p>`;
+    return html`<p class=${NOTE}>${waitingText(photo)}</p>`;
   }
   if (face.state === "nobodyHasIt") {
     return html`<p class=${NOTE}>${t("lightbox.video_nobody")}</p>`;
@@ -177,6 +201,17 @@ function messageOf(face: PlayerFace) {
     return html`<p class=${NOTE}>${whyItCannotPlay(face)}</p>`;
   }
   return nothing;
+}
+
+/** Names the phone the video waits for when only one other phone has it. */
+function waitingText(photo: VideoPhoto): TemplateResult {
+  const { holders } = photo;
+  const known = holders?.kind === "inAlbum" ? [...holders.others, ...holders.quiet] : [];
+  const [only] = known;
+  if (known.length !== 1 || only.name === "") {
+    return t("lightbox.video_waiting");
+  }
+  return t("lightbox.video_waiting_name", { name: `${only.name}'s` });
 }
 
 function whyItCannotPlay(face: PlayerFace): TemplateResult {

@@ -1,6 +1,8 @@
 package io.justus.app
 
+import io.justus.app.video.VideoError
 import java.io.File
+import java.io.IOException
 
 /**
  * Photos another app shares to Justus wait in `<worklet cache>/shared-in/<id>/`
@@ -12,17 +14,18 @@ object SharedIn {
     /** Mirrors `SHARED_IN_DIR`. */
     const val DIR = "shared-in"
     const val MANIFEST = "batch.json"
+    private const val TMP_PREFIX = ".tmp-"
 
-    /** Mirrors `MAX_PICK` in packages/core/src/media/events.ts. */
+    /** Photos and videos together. Mirrors `MAX_PICK` in packages/core/src/media/events.ts. */
     const val MAX_ITEMS = 50
 
-    /** Mirrors `MAX_UPLOAD_BYTES` in apps/backend/src/upload-route.ts. */
+    /** Of a photo. Mirrors `MAX_UPLOAD_BYTES` in apps/backend/src/upload-route.ts. */
     const val MAX_BYTES = 50L * 1024 * 1024
 
     data class Source(val uri: String, val mime: String?, val displayName: String?)
 
-    /** Video allowance for one batch. Null in [stage] means videos are dropped. */
-    data class VideoShareLimits(val maxItems: Int, val maxBytes: Long)
+    /** Mirrors `SHARED_IN_VIDEO_EXT`. The format is read from the file, not from what the sender says. */
+    const val VIDEO_EXT = "video"
 
     data class Item(
         val file: String,
@@ -30,6 +33,7 @@ object SharedIn {
         val display: String?,
         val thumb: String?,
         val takenAt: String?,
+        val error: String? = null,
     )
 
     data class Staged(val id: String, val items: Int, val dropped: Int)
@@ -56,25 +60,17 @@ object SharedIn {
             else -> null
         }
 
-    /** Mirrors the video rows of `SHARED_IN_EXTS`. */
-    fun extForVideoMime(mime: String?): String? =
-        when (mime?.lowercase()) {
-            "video/mp4" -> "mp4"
-            "video/quicktime" -> "mov"
-            "video/webm" -> "webm"
-            "video/3gpp" -> "3gp"
-            "video/x-matroska" -> "mkv"
-            else -> null
-        }
-
     /** Drops `/`, `\` and control characters, cuts to 255. Null when nothing is left. */
     fun cleanName(raw: String?): String? {
         val kept = raw?.filter { it != '/' && it != '\\' && !it.isISOControl() }?.take(255)
         return kept?.takeIf { it.isNotEmpty() }
     }
 
-    /** Compact JSON in the fixture's key order (packages/core/fixtures/shared-in-batch.v1.json). */
-    fun manifestJson(id: String, receivedAt: String, items: List<Item>): String {
+    /**
+     * Compact JSON in the fixture's key order (packages/core/fixtures/shared-in-batch.v1.json).
+     * [leftOut] counts the files past [MAX_ITEMS], so the person reads that they did not come along.
+     */
+    fun manifestJson(id: String, receivedAt: String, items: List<Item>, leftOut: Int = 0): String {
         val entries = items.joinToString(",") { item ->
             val fields = buildList {
                 add("\"file\":${quote(item.file)}")
@@ -82,10 +78,12 @@ object SharedIn {
                 item.display?.let { add("\"display\":${quote(it)}") }
                 item.thumb?.let { add("\"thumb\":${quote(it)}") }
                 item.takenAt?.let { add("\"takenAt\":${quote(it)}") }
+                item.error?.let { add("\"error\":${quote(it)}") }
             }
             "{${fields.joinToString(",")}}"
         }
-        return "{\"version\":1,\"id\":${quote(id)},\"receivedAt\":${quote(receivedAt)},\"items\":[$entries]}"
+        val rest = if (leftOut > 0) ",\"leftOut\":$leftOut" else ""
+        return "{\"version\":1,\"id\":${quote(id)},\"receivedAt\":${quote(receivedAt)},\"items\":[$entries]$rest}"
     }
 
     private fun quote(s: String): String {
@@ -105,45 +103,68 @@ object SharedIn {
      * Writes one batch into `batchRoot/<id>/`: everything in `.tmp-<id>`, the
      * manifest last, then a rename, so a reader never sees half a batch.
      * `copy` writes a source to the file and returns its size, or null when it
-     * could not (it may leave a partial file). `copy` gets the byte cap for
-     * that source and must stop once it passes it. Videos (only with `video`
-     * set) get no copies. Returns null, leaving nothing behind, when no source
-     * was usable.
+     * could not (it may leave a partial file), and must stop once it passes
+     * [MAX_BYTES]. Videos go through [copyVideo] and get no copies; one it
+     * refuses stays in the batch as an empty file with its error, so the person
+     * reads why. Returns null, leaving nothing behind, when no source was usable
+     * or the batch could not be written.
      */
     fun stage(
         batchRoot: File,
         id: String,
         receivedAt: String,
         sources: List<Source>,
-        copy: (Source, File, Long) -> Long?,
+        copy: (Source, File) -> Long?,
         makeCopies: (File, File) -> SharedCopies.Copies?,
-        video: VideoShareLimits? = null,
+        copyVideo: (Source, File) -> VideoError?,
     ): Staged? {
-        val tmp = File(batchRoot, ".tmp-$id")
+        val tmp = File(batchRoot, "$TMP_PREFIX$id")
         tmp.deleteRecursively()
         if (!tmp.mkdirs()) return null
+        val items = try {
+            writeBatch(tmp, id, receivedAt, sources, copy, makeCopies, copyVideo)
+        } catch (e: IOException) {
+            0
+        }
+        if (items == 0 || !tmp.renameTo(File(batchRoot, id))) {
+            tmp.deleteRecursively()
+            return null
+        }
+        return Staged(id, items, sources.size - items)
+    }
+
+    /** Removes what a copy left that never ended because the app was killed. Never call it while [stage] runs. */
+    fun removeUnfinished(batchRoot: File) {
+        batchRoot.listFiles { f -> f.name.startsWith(TMP_PREFIX) }?.forEach { it.deleteRecursively() }
+    }
+
+    /** Answers how many items the batch in [tmp] holds. */
+    private fun writeBatch(
+        tmp: File,
+        id: String,
+        receivedAt: String,
+        sources: List<Source>,
+        copy: (Source, File) -> Long?,
+        makeCopies: (File, File) -> SharedCopies.Copies?,
+        copyVideo: (Source, File) -> VideoError?,
+    ): Int {
         val items = mutableListOf<Item>()
-        var videos = 0
         for (source in sources.take(MAX_ITEMS)) {
-            val isVideo = source.mime?.lowercase()?.startsWith("video/") == true
-            val ext: String
-            val cap: Long
-            if (isVideo) {
-                if (video == null || videos >= video.maxItems) continue
-                ext = extForVideoMime(source.mime) ?: continue
-                cap = video.maxBytes
-            } else {
-                ext = extForMime(source.mime) ?: continue
-                cap = MAX_BYTES
+            if (source.mime?.lowercase()?.startsWith("video/") == true) {
+                val dest = File(tmp, "${items.size}.$VIDEO_EXT")
+                val error = copyVideo(source, dest)
+                if (error != null) dest.writeBytes(ByteArray(0))
+                items.add(Item(dest.name, cleanName(source.displayName), null, null, null, error?.code))
+                continue
             }
+            val ext = extForMime(source.mime) ?: continue
             val dest = File(tmp, "${items.size}.$ext")
-            val size = copy(source, dest, cap)
-            if (size == null || size > cap) {
+            val size = copy(source, dest)
+            if (size == null || size > MAX_BYTES) {
                 dest.delete()
                 continue
             }
-            if (isVideo) videos++
-            val copies = if (isVideo) null else makeCopies(dest, tmp)
+            val copies = makeCopies(dest, tmp)
             items.add(
                 Item(
                     file = dest.name,
@@ -154,15 +175,9 @@ object SharedIn {
                 ),
             )
         }
-        if (items.isEmpty()) {
-            tmp.deleteRecursively()
-            return null
+        if (items.isNotEmpty()) {
+            File(tmp, MANIFEST).writeText(manifestJson(id, receivedAt, items, sources.size - MAX_ITEMS))
         }
-        File(tmp, MANIFEST).writeText(manifestJson(id, receivedAt, items))
-        if (!tmp.renameTo(File(batchRoot, id))) {
-            tmp.deleteRecursively()
-            return null
-        }
-        return Staged(id, items.size, sources.size - items.size)
+        return items.size
     }
 }
