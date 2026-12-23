@@ -1,13 +1,19 @@
 /**
  * Runs in the desktop app's page after `play-video.js`: brings a video into an album, plays it, and
  * tells the test what a person sees. The test writes `videoCheckOptions`: `add` is "upload" for a
- * finished video, and "pick" for one the app must take itself; `refusal` is what it may answer.
+ * finished video, "shrink" for one the app must take and shrink itself, and "pick" for one it must
+ * refuse. `refusal` and `added` are the app's own words for the last two.
  */
 (() => {
-  const { port, add, refusal } = window.videoCheckOptions;
+  const { port, add, refusal, added } = window.videoCheckOptions;
   /** How long a video may play without passing before the page tells what is wrong. */
   const PLAY_LIMIT_MS = 60_000;
+  /** How long the app may take to shrink and save a video. The Macs in CI need 73 seconds. */
+  const ADD_LIMIT_MS = 120_000;
+  /** How long the page may stay as it is before the test ends with what it shows. */
+  const STUCK_LIMIT_MS = 30_000;
   let lastSaid;
+  let lastChange;
   let playsSince;
 
   /**
@@ -31,13 +37,40 @@
   }
 
   /** Hands a file to the app as the system's file picker does. */
-  function pick() {
+  function handOver(bytes) {
     const input = document.querySelector("input[type=file]");
     const picked = new DataTransfer();
-    picked.items.add(new File(["a video"], "waves.mp4", { type: "video/mp4" }));
+    picked.items.add(new File([bytes], "waves.mp4", { type: "video/mp4" }));
     input.files = picked.files;
     input.dispatchEvent(new Event("change", { bubbles: true }));
+    return input;
+  }
+
+  function pick() {
+    const input = handOver("a video");
     return document.body.innerText.includes(refusal) ? `refused, offered ${input.accept}` : "taken";
+  }
+
+  /** What the app says about the video it is adding, without the numbers that count up. */
+  function rowText() {
+    const state = document.querySelector("[data-video-row] p + p");
+    return state ? state.innerText.replaceAll(/\d+/g, "#") : "no row";
+  }
+
+  /** Waits for the app to add a video. Saying something meanwhile would stop its saving. */
+  async function shrink() {
+    handOver(await read("/clip-to-shrink.mp4"));
+    const startedAt = Date.now();
+    const told = [];
+    let text;
+    while (text !== added) {
+      const ms = Date.now() - startedAt;
+      if (text !== rowText()) told.push(`${ms} ms: ${rowText()}`);
+      text = rowText();
+      if (text.startsWith("Not added") || ms > ADD_LIMIT_MS) throw new Error(told.join(" > "));
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    }
+    return told.join(" > ");
   }
 
   let isInAlbum = false;
@@ -47,6 +80,10 @@
     if (at !== "in album" || !document.querySelector("input[type=file]")) return `page ${at}`;
     isInAlbum = true;
     if (add === "pick") return pick();
+    if (add === "shrink") {
+      const told = await shrink();
+      return `added ${told}`;
+    }
     return `upload ${await upload()}`;
   }
 
@@ -57,6 +94,12 @@
     return Date.now() - playsSince < PLAY_LIMIT_MS;
   }
 
+  /** True once the page has shown the same for too long: nothing more will happen. */
+  function isStuck(said) {
+    if (said !== lastChange?.said) lastChange = { said, at: Date.now() };
+    return Date.now() - lastChange.at > STUCK_LIMIT_MS;
+  }
+
   async function run() {
     let said = await follow().catch((error) => `error ${error}`);
     if (isPlayingOn(said)) {
@@ -64,9 +107,10 @@
       return;
     }
     if (playsSince && !said.startsWith("done ")) said = `error ${said}`;
-    say(said);
-    if (/^(done|error) /.test(said)) return;
+    else if (isStuck(said)) said = `error stuck at: ${said}`;
     const isPress = said.startsWith("press ");
+    say(isPress ? `${said} ${window.innerHeight}` : said);
+    if (/^(done|error) /.test(said)) return;
     // The same place is named again if the press did not reach the button.
     if (isPress) lastSaid = undefined;
     setTimeout(run, isPress ? 3000 : 500);

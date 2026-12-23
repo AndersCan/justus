@@ -109,6 +109,7 @@ export async function realNet(): Promise<Net> {
       offerReachMs?: number;
       videoSwitch?: "on" | "off";
       server?: PhotoStoreDeps["server"];
+      fs?: PhotoStoreDeps["fs"];
     } = {},
   ): Promise<Peer> {
     const dir = storageDir ?? trackTmpPath(mkdtempSync(join(tmpdir(), `justus-real-${name}-`)));
@@ -130,7 +131,7 @@ export async function realNet(): Promise<Net> {
     const deps = fakeStoreDeps({
       storageDir: dir,
       cacheDir: join(dir, "cache"),
-      fs: nodeFs,
+      fs: opts.fs ?? nodeFs,
       deviceName: name,
       onChanged: (c) => changes.push(c),
       drives,

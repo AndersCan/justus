@@ -52,6 +52,7 @@ import {
   type FlagsPorts,
 } from "./flags/flags";
 import { createLazyMedia } from "./lazy-media";
+import { whyNotFetchVideo } from "./video/fetch-room";
 import { createVideoMedia } from "./video/video-media";
 import { pumpStream, type PumpWriter } from "./pump";
 import { nextDriveChange } from "./drive-change.ts";
@@ -4394,6 +4395,16 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       const route = `/photos/${rt.record.id}/${options.spoolName}`;
       videoMedia.serve(route, {
         readRange: (range) => drive.readRange(drivePath, range),
+        whyNotSend(size) {
+          if (driveKey === selfKeyOf(rt)) return Promise.resolve(undefined);
+          return whyNotFetchVideo({
+            drive,
+            path: drivePath,
+            size,
+            freeBytes: () => freeBytesIn(fs, deps.storageDir),
+            log,
+          });
+        },
         isWhole: () => drive.has(drivePath),
         onWhole: () => {
           if (driveKey === selfKeyOf(rt)) return;

@@ -1,9 +1,12 @@
 import type { ByteRange, RangeRead, RangeStream } from "../ports/drive-store";
+import type { NotSent } from "./fetch-room";
 import { PIECE_BYTES } from "./video-piece";
 
 /** Where a video's bytes come from. */
 export type VideoSource = {
   readRange(range: ByteRange & { timeoutMs: number }): Promise<RangeRead>;
+  /** Why a video of this size should not be sent, if so. Asked before any byte is read, and again when bytes do not come. */
+  whyNotSend(size: number): Promise<NotSent | undefined>;
   /** True when every byte of the video is on this device. */
   isWhole(): Promise<boolean>;
   /** Told once per viewer, when `isWhole` is true. */

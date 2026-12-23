@@ -1,7 +1,10 @@
 /** A video in a shared album, played by both phones through their own real backend route. */
-import { readdirSync } from "node:fs";
+import * as nodeFs from "node:fs";
+import { type Dirent, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vite-plus/test";
+import { VIDEO_LIMITS } from "../../../packages/core/src/video/profiles.ts";
+import { SPARE_BYTES } from "../src/albums/move-space.ts";
 import type { PhotoStoreDeps } from "../src/photo-store.ts";
 import { spoolNameFor } from "../src/spool-name.ts";
 import { writeVideo, videoBytes, type VideoAnswer } from "./contracts/video-media.contract.ts";
@@ -16,7 +19,10 @@ const BLOCK = 64 * 1024;
 const undo: (() => Promise<unknown>)[] = [];
 let net: Net;
 let servers: Map<string, NodeRouteServer>;
+/** What each phone's disk says is free; undefined: what the real one says. */
+let freeBytes: number | undefined;
 beforeEach(async () => {
+  freeBytes = undefined;
   servers = new Map();
   const real = await realNet();
   undo.push(real.destroy);
@@ -30,7 +36,12 @@ beforeEach(async () => {
         origin: async () => routes.origin,
         registerRoute: routes.registerRoute,
       }) as unknown as PhotoStoreDeps["server"];
-      return real.peer(name, storageDir, { ...opts, server } as typeof opts);
+      const fs = {
+        ...nodeFs,
+        statfsSync: (dir: string) =>
+          freeBytes === undefined ? nodeFs.statfsSync(dir) : { bavail: freeBytes, bsize: 1 },
+      };
+      return real.peer(name, storageDir, { ...opts, server, fs } as typeof opts);
     },
   };
 });
@@ -66,6 +77,16 @@ async function listed(peer: Peer, id: string) {
 
 function routeOf(url: string): string {
   return new URL(url).pathname;
+}
+
+/** Bytes this phone's files take on the disk. */
+function diskUse(peer: Peer): number {
+  const entries: Dirent[] = readdirSync(peer.storageDir, { withFileTypes: true, recursive: true });
+  const files = entries.filter((entry) => entry.isFile());
+  return files.reduce(
+    (sum, { parentPath, name }) => sum + statSync(join(parentPath, name)).blocks * 512,
+    0,
+  );
 }
 
 type Playing = {
@@ -187,5 +208,41 @@ describe("a video in a shared album", { timeout: 60_000 }, () => {
     const old = await server?.get(routeOf(before.url), { range: "bytes=0-1" });
     const moved = await server?.get(routeOf(after.url));
     expect([old?.status, moved?.status, moved?.body.length]).toEqual([404, 200, size]);
+  });
+});
+
+describe("a video that this phone should not fetch", { timeout: 180_000 }, () => {
+  it("is refused above the limit before any of it arrives, and plays at the limit", async () => {
+    const { admin, joiner, shareKey } = await sharedAlbum(net);
+    await putVideo(admin, { driveKey: shareKey, id: "over", size: VIDEO_LIMITS.bytes + 1 });
+    await putVideo(admin, { driveKey: shareKey, id: "at", size: VIDEO_LIMITS.bytes });
+    const over = await listed(joiner, "over");
+    const at = await listed(joiner, "at");
+    const server = servers.get("Desktop");
+    const before = diskUse(joiner);
+    const refused = await server?.get(routeOf(over.url));
+    expect(refused?.status).toBe(503);
+    expect(diskUse(joiner) - before).toBeLessThan(MB);
+    const played = await server?.get(routeOf(at.url));
+    expect([played?.status, played?.body.length]).toEqual([200, VIDEO_LIMITS.bytes]);
+  });
+
+  it("is refused while the disk has no room for it, and plays once it has", async () => {
+    const { admin, joiner, shareKey } = await sharedAlbum(net);
+    const size = 20 * MB;
+    await putVideo(admin, { driveKey: shareKey, id: "clip", size });
+    const video = await listed(joiner, "clip");
+    const server = servers.get("Desktop");
+    freeBytes = SPARE_BYTES + size - 1;
+    const before = diskUse(joiner);
+    const refused = await server?.get(routeOf(video.url));
+    expect(refused?.status).toBe(507);
+    expect(diskUse(joiner) - before).toBeLessThan(MB);
+    freeBytes = SPARE_BYTES + size;
+    const played = await server?.get(routeOf(video.url));
+    expect([played?.status, played?.body.length]).toEqual([200, size]);
+    freeBytes = 0;
+    const again = await server?.get(routeOf(video.url), { range: "bytes=0-1" });
+    expect(again?.status).toBe(206);
   });
 });

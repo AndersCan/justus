@@ -142,9 +142,10 @@ function playOrSpinner(photo: VideoPhoto, face: PlayerFace) {
   return isWaiting ? spinner : nothing;
 }
 
-/** Play is offered at the start, and again after a failed fetch when a phone with the video seems connected. */
+/** Play is offered at the start, after making room, and again after a failed fetch when a phone with the video seems connected. */
 function canPressPlay(face: PlayerFace): boolean {
-  return face.state === "poster" || (face.state === "holderDropped" && hasSource(face));
+  const isStopped = face.state === "poster" || face.state === "noSpace";
+  return isStopped || (face.state === "holderDropped" && hasSource(face));
 }
 
 /** This phone or a connected one has the whole video. */
@@ -196,6 +197,9 @@ function messageOf(photo: VideoPhoto, face: PlayerFace) {
   }
   if (face.state === "nobodyHasIt") {
     return html`<p class=${NOTE}>${t("lightbox.video_nobody")}</p>`;
+  }
+  if (face.state === "noSpace") {
+    return html`<p class=${NOTE}>${t("lightbox.video_no_space")}</p>`;
   }
   if (face.state === "cannotPlay") {
     return html`<p class=${NOTE}>${whyItCannotPlay(face)}</p>`;
