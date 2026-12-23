@@ -71,7 +71,7 @@ import {
   removeMember as removeFromAlbum,
   type RemoveMemberPorts,
 } from "./members/remove-member.ts";
-import { type RespondPorts, respond as respondToRequest } from "./members/respond.ts";
+import { type RespondPorts, finishAccept, respond as respondToRequest } from "./members/respond.ts";
 import { declineRequest } from "./members/answer-request.ts";
 import { wasRemoved } from "./members/was-removed.ts";
 import { parseSpoolName, spoolNameFor } from "./spool-name";
@@ -115,12 +115,23 @@ import {
   type SavedHolders,
   type ServingAlbumOptions,
   type ServingLists,
+  listsNewsOf,
   servingAlbumOf,
+  standingsIn,
 } from "./albums/serving-album";
+import {
+  parseStandings,
+  type Standings,
+  tellLists,
+  type TellOptions,
+  tellPerson,
+  withoutCounters,
+} from "./albums/album-standings";
 import { gonePeopleOnDisk } from "./albums/gone-people";
 import {
   claimOwed,
   type NoteAlbum,
+  leaveSeenIn,
   notesFor,
   notesToWrite,
   putNote,
@@ -134,6 +145,7 @@ import {
   type MembershipClaim,
   type MembershipNote,
   parseNote,
+  readNote,
 } from "./albums/membership-note";
 import {
   addRemovedPerson,
@@ -441,6 +453,8 @@ type GoneRecord = {
   people?: string[];
   /** Which Admin list the leaver was on; absent means `/members.json`. */
   listedIn?: "viewers";
+  /** `waitingForAdminToSeeYouLeft`: the Admin's newest note about this phone's owner. An "out" says the leave was seen. */
+  ownNote?: MembershipNote;
   /** The album's keys, newest first, so its drives reopen with them. */
   albumKeys?: AlbumKey[];
   /** Saved album keys that could not be read, kept as they were until a key is held. */
@@ -662,6 +676,8 @@ type FolderRecord = {
   notes?: SavedNotes;
   /** Whose drives the listed ones are, as their signed device files proved. */
   holders?: SavedHolders;
+  /** Where each person stands in the album; missing on an album saved by an earlier version. */
+  standings?: Standings;
 };
 
 /** A notice that stops the album's background work (a `madeAdmin` notice only tells the new Admin). */
@@ -1615,6 +1631,8 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     }
     const holders = parseHolders(f.holders);
     if (Object.keys(holders).length > 0) out.holders = holders;
+    const standings = parseStandings(f.standings);
+    if (standings) out.standings = standings;
     if (Array.isArray(f.whoLeft)) {
       const names = f.whoLeft.flatMap((n) => {
         const name = typeof n === "string" ? peerName(n, "") : "";
@@ -1644,6 +1662,12 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
   function withPeople(raw: unknown): { people?: string[] } {
     const people = parsePeople(raw);
     return people ? { people } : {};
+  }
+
+  function withOwnNote(raw: unknown, options: { shareKey: string }): { ownNote?: MembershipNote } {
+    const [error, note] = readNote(raw);
+    if (error || note.album !== options.shareKey.toLowerCase()) return {};
+    return { ownNote: note };
   }
 
   function loadGone(raw: unknown): GoneRecord[] {
@@ -1676,6 +1700,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
         ...(typeof g.admin === "string" ? { admin: g.admin } : {}),
         ...withPeople(g.people),
         ...(g.listedIn === "viewers" ? { listedIn: "viewers" as const } : {}),
+        ...withOwnNote(g.ownNote, { shareKey: g.shareKey }),
         ...(typeof g.adminName === "string"
           ? { adminName: peerName(g.adminName, DEFAULT_ASK_OWNER) }
           : {}),
@@ -1948,7 +1973,10 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     void resolveSwarmKeys()
       .then((learned) => {
         if (!learned) return;
-        for (const rt of runtimes.values()) keepHolders(rt);
+        for (const rt of runtimes.values()) {
+          keepHolders(rt);
+          tellWhatListsSay(rt);
+        }
         servingMayHaveChanged();
         saveLastSeen();
         announcePresence();
@@ -2004,6 +2032,38 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     // One save: a phone stopped here still knows whose "out" to sign.
     patchRecord(rt, { holders, outOwed });
     if (outOwed) void learnRemoved().catch(answerErr("notes"));
+  }
+
+  /** Saves what one person's machine makes of the news. */
+  function tell(runtime: FolderRuntime, options: TellOptions): void {
+    keepStandings(runtime, tellPerson(standingsIn(runtime.record), options));
+  }
+
+  /** Tells everybody's machine what the lists read last say about them. */
+  function tellWhatListsSay(runtime: FolderRuntime): void {
+    const { record } = runtime;
+    const news = listsNewsOf(record, servingOptionsOf(runtime));
+    if (news === undefined) return;
+    const { [ownDrive.key]: _own, ...others } = standingsIn(record);
+    keepStandings(runtime, tellLists(others, news));
+  }
+
+  function keepStandings(runtime: FolderRuntime, standings: Standings): void {
+    if (JSON.stringify(standings) === JSON.stringify(runtime.record.standings)) return;
+    patchRecord(runtime, { standings });
+  }
+
+  /** Admin: this person is on the lists. */
+  function tellSeated(runtime: FolderRuntime, options: { identity: string; key: string }): void {
+    const { identity, key } = options;
+    const before = standingsIn(runtime.record);
+    const back = tellPerson(before, { identity, news: { type: "removeTakenBack" } });
+    const seat = { key, role: runtime.viewers[key] ? "reader" : "member" } as const;
+    const isStarted = back[identity]?.name === "lettingIn" || back[identity]?.name === "inAlbum";
+    const started = isStarted
+      ? back
+      : tellPerson(back, { identity, news: { type: "acceptStarted", payload: seat } });
+    keepStandings(runtime, tellPerson(started, { identity, news: { type: "seated" } }));
   }
 
   /** Admin: `rt`'s owed "out" notes with those of `identities` added. */
@@ -2092,6 +2152,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     const listed = peopleListed(rt.servingLists);
     rt.servingLists = lists;
     keepHolders(rt);
+    tellWhatListsSay(rt);
     cutOffRemoved();
     servingMayHaveChanged();
     // Somebody connected can be in the album now, and gets this phone's note.
@@ -3295,8 +3356,17 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       },
       recordAnswer: (identity, options: RecordAnswerOptions) => {
         const trail = answerTrail(rt, identity);
+        if (options.seat) {
+          const news = { type: "acceptStarted", payload: options.seat } as const;
+          const standings = tellPerson(standingsIn(rt.record), { identity, news });
+          // `setAnswer` saves both in one go.
+          for (const target of [rt.record, state.folders.find(({ id }) => id === rt.record.id)]) {
+            if (target) target.standings = standings;
+          }
+        }
         setAnswer(rt, identity, options.answer);
         return () => {
+          tell(rt, { identity, news: { type: "seatFailed" } });
           setAnswer(rt, identity, undefined);
           restoreAnswerTrail(rt, identity, trail);
         };
@@ -3468,8 +3538,15 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     const withoutPlace = others.filter(
       (each) => !hasPlace(rt.record, { identity: each, holders, going: moveOwed }),
     );
+    const going = [...withoutPlace, ...(identity === undefined ? [] : [identity])];
     patchRecord(rt, {
       moveOwed,
+      // With the marks, in one save: from here on they get nothing, also after a restart.
+      standings: going.reduce(
+        (standings, each) =>
+          tellPerson(standings, { identity: each, news: { type: "removeStarted" } }),
+        standingsIn(rt.record),
+      ),
       outOwed: withOutsOwed(rt, withoutPlace),
       unknownRemovals: {
         ...rt.record.unknownRemovals,
@@ -3535,6 +3612,9 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       clearMoveOwed: (key, options) => {
         for (const each of [key, ...alsoTheirs]) {
           takeBackRemoval(rt, { key: each, identity: options.identity });
+          if (options.identity !== undefined) {
+            tell(rt, { identity: options.identity, news: { type: "removeTakenBack" } });
+          }
         }
       },
       leaving: (key) => formerSnapshot(rt, key),
@@ -3699,7 +3779,11 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     const unfinished = await finishRemove(rt, { key, identity });
     if (unfinished) return Either.left({ reason: unfinished });
     // Before the lists too: a phone stopped in between still knows whose "out" to sign.
-    if (identity !== undefined) patchRecord(rt, { outOwed: withOutsOwed(rt, [identity]) });
+    if (identity !== undefined) {
+      const news = { type: "leaveRead" } as const;
+      const standings = tellPerson(standingsIn(rt.record), { identity, news });
+      patchRecord(rt, { standings, outOwed: withOutsOwed(rt, [identity]) });
+    }
     if (registry.members[key]) {
       await noteFormer(rt, markLeft(await formerSnapshot(rt, key)), identity);
       const [removeErr] = await removeAlbumMember(rt.folderDrive, { memberKey: key, log });
@@ -4110,6 +4194,12 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     const id = rt.record.id;
     const served = servingAlbum(rt)?.serving;
     const people = served ? peopleServed(served) : [];
+    // Kept to know the Admin's word that the leave was seen, and to tell the Admin if the album is deleted before.
+    const { invite, notes } = rt.record;
+    const waitsFor =
+      kind === "waitingForAdminToSeeYouLeft" && invite?.owner
+        ? { admin: invite.owner, ownNote: notes?.[ownDrive.key] }
+        : {};
     const inviteCodes =
       kind === "deletedForEveryone"
         ? deletedCodes([rt.record.invite?.code, ...(rt.record.retiredInvites ?? [])])
@@ -4123,6 +4213,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
         shareKey: rt.record.shareKey,
         kind,
         people,
+        ...waitsFor,
         ...(rt.record.albumKeys?.length ? { albumKeys: rt.record.albumKeys } : {}),
         ...(adminName === undefined ? {} : { adminName }),
         ...(selfNs === undefined ? {} : { selfNs }),
@@ -4180,16 +4271,10 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
           selfNs,
           list === "viewers" ? list : undefined,
         );
-        const owner = rt.record.invite?.owner;
-        const waiting = state.gone.find((g) => g.id === id);
-        // Kept to tell the Admin if the album is deleted before the leave is seen.
-        if (owner && waiting) {
-          waiting.admin = owner;
-          saveState();
-        }
         if (actor) {
           lifecycles.set(id, actor);
           watchForAdmin(id, actor, rt.folderDrive, rt.selfDrive, list);
+          tellLeaveSeen(id);
         }
         return;
       }
@@ -4361,6 +4446,36 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       if (timer) clearTimeout(timer);
     });
     run();
+  }
+
+  /** Tells the actor of an album this phone left that the Admin's "out" note is here. The Admin stops giving a leaver the lists, so the note may be the only word. */
+  function tellLeaveSeen(id: string): void {
+    const isSeen = state.gone.some((gone) => gone.id === id && gone.ownNote?.state === "out");
+    // After the actor's own change is done: it may be the one that called.
+    if (isSeen) queueMicrotask(() => lifecycles.get(id)?.send({ type: "adminSawYouLeave" }));
+  }
+
+  /** A note about an album this phone left. False when it left no such album. */
+  function hearLeaveSeen(wire: MembershipNote, options: { sender: string }): boolean {
+    const gone = state.gone.find(({ kind, shareKey }) => {
+      return kind === "waitingForAdminToSeeYouLeft" && discoveryKeyOf(shareKey) === wire.album;
+    });
+    if (!gone) return false;
+    const { id, shareKey, admin, ownNote } = gone;
+    const self = ownDrive.key;
+    const note = leaveSeenIn(wire, {
+      album: { shareKey, admin: admin?.toLowerCase(), notes: ownNote ? { [self]: ownNote } : {} },
+      sender: options.sender,
+      self,
+      verify: verifyNote,
+      discoveryKeyOf,
+    });
+    if (note) {
+      gone.ownNote = note;
+      saveState();
+      tellLeaveSeen(id);
+    }
+    return true;
   }
 
   /** The album's actor, started from the saved mark (and a delete note already read). */
@@ -6068,6 +6183,8 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     if (dropErr) log("error", { where: "forgetFormer", err: dropErr.message });
     if (dropped) await refreshFormer(rt);
     await keepAccepted(rt, { key, identity });
+    // Last: a phone stopped before this finishes the accept at its next start.
+    tellSeated(rt, { identity, key });
   }
 
   interface AcceptedPerson {
@@ -7224,6 +7341,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
             },
           });
           watchForAdmin(gone.id, actor, album, self, gone.listedIn ?? "members");
+          tellLeaveSeen(gone.id);
         } catch (e) {
           log("error", { where: "gone.waiting", album: short(gone.id), err: errText(e) });
         }
@@ -8544,7 +8662,16 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
   }
 
   function keepNotes(rt: FolderRuntime, options: KeepNotesOptions): void {
-    patchRecord(rt, { notes: options.notes });
+    const { notes, identity } = options;
+    const note = notes[identity];
+    const known = standingsIn(rt.record);
+    const standings = note
+      ? tellPerson(known, {
+          identity,
+          news: { type: "noteHeard", payload: { says: note.state, counter: note.counter } },
+        })
+      : known;
+    patchRecord(rt, { notes, standings });
     cutOffRemoved();
     servingMayHaveChanged(options.identity);
   }
@@ -8804,6 +8931,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     const [error, wire] = parseNote(text);
     if (error) return log("note.refused", { from: short(sender), reason: error.message });
     const rt = runtimeOfAlbum(wire.album);
+    if (!rt && hearLeaveSeen(wire, { sender })) return;
     if (!rt) return log("note.refused", { from: short(sender), reason: "no such album" });
     await hearNote(rt, { sender, text });
   }
@@ -9002,6 +9130,8 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     patchRecord(rt, {
       adminChain: [...(rt.record.adminChain ?? [rt.record.shareKey]), key],
       ...(rt.record.invite ? { invite: { ...rt.record.invite, owner: hop.next.identity } } : {}),
+      // Counters of two Admins do not compare.
+      standings: withoutCounters(standingsIn(rt.record)),
     });
     // The new Admin's keyring: an Admin that predates keyrings writes none, so the album keeps its keyring.
     await followFolderKeyring(rt, hop.drive);
@@ -9412,6 +9542,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
         adminChain: undefined,
         // Each note names the share key it is about.
         notes: undefined,
+        standings: withoutCounters(standingsIn(record)),
       };
       const persisted = state.folders.find((f) => f.id === record.id);
       if (!persisted) return "the album is no longer on this phone";
@@ -10045,6 +10176,21 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     network.sendAnswer(connId, { kind: "offerSeen", code: offer.code });
   }
 
+  /** Admin: finishes each yes that was cut short by the app stopping. */
+  async function finishAccepts(): Promise<void> {
+    for (const runtime of [...runtimes.values()].filter(signsNotes)) {
+      for (const identity of Object.keys(runtime.record.standings ?? {})) {
+        const [failed] = await oneChangePerAlbum(runtime.record.id, async () => {
+          const seat = runtime.record.standings?.[identity]?.seat;
+          if (closed || seat === undefined) return ok({ ok: true });
+          await refreshViewers(runtime);
+          return finishAccept(respondPorts(runtime), { identity, seat });
+        });
+        if (failed) log("error", { where: "finishAccepts", err: failed.message });
+      }
+    }
+  }
+
   function resumeAsks() {
     setupDone = true;
     for (const ask of state.asks) {
@@ -10058,6 +10204,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     void clearUnfinishedMoves().catch(answerErr("unfinishedMoves"));
     void writeListedNotes().catch(answerErr("notes"));
     void learnRemoved().catch(answerErr("notes"));
+    void finishAccepts().catch(answerErr("accepts"));
     void moveOldAlbums().catch(answerErr("albumKeyMove"));
     for (const runtime of runtimes.values()) {
       if (needsOwedMove(runtime.record))

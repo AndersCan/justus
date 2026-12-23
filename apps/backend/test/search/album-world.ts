@@ -232,6 +232,17 @@ function givesTooLittle(world: AlbumWorld): string[] {
   });
 }
 
+/** Ben's phone still waiting for the Admin to see that he left, once both were on together. */
+function waitsForever(world: AlbumWorld): string[] {
+  const { phones, standing, hasHeard } = world;
+  const { ada, ben } = phones;
+  const areBothTold = ada.isOn && ben.isOn && hasHeard.has("ada") && hasHeard.has("ben");
+  if (standing !== "left" || !areBothTold) return [];
+  const { gone } = ben.store.debugState() as { gone: { kind: string }[] };
+  const isWaiting = gone.some(({ kind }) => kind === "waitingForAdminToSeeYouLeft");
+  return isWaiting ? ["ben still waits for ada to see that he left"] : [];
+}
+
 async function hasRequest(world: AlbumWorld): Promise<string | undefined> {
   const { requests } = await world.phones.ada.store.requests();
   return requests.find((one) => one.requesterIdentity === identityOf(world, "ben"))?.requesterKey;
@@ -371,6 +382,7 @@ function wrongNow(world: AlbumWorld): string[] {
     ...givesOutsiders(world),
     ...givesTooMuch(world, world.hasHeard),
     ...givesTooLittle(world),
+    ...waitsForever(world),
   ];
 }
 
@@ -387,7 +399,9 @@ export async function doStep(world: AlbumWorld, step: Step): Promise<StepResult>
   const watch = setInterval(() => {
     if (early.length > 0) return;
     early = givesOutsiders(world);
-    if (world.standing === before) early.push(...givesTooMuch(world, knewBefore));
+    // A phone killed on the way may finish the step or not: what counts is where it ends.
+    if (typeof step === "string" && world.standing === before)
+      early.push(...givesTooMuch(world, knewBefore));
   }, 5);
   try {
     const isPossible = typeof step === "string" ? act(world, step) : actKilled(world, step);

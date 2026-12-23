@@ -70,8 +70,21 @@ async function trip() {
 function pack(state: string, peers: Peer[]) {
   mkdirSync(OUT, { recursive: true });
   for (const { name, storageDir } of peers) {
-    execFileSync("tar", ["--sort=name", "--mtime=@0", "--owner=0", "--group=0", "--numeric-owner",
-      "--exclude=CORESTORE", "--exclude=LOG", "-czf", join(OUT, `${state}-${name.toLowerCase()}.tar.gz`), "-C", storageDir, "justus.json", "corestore"]);
+    execFileSync("tar", [
+      "--sort=name",
+      "--mtime=@0",
+      "--owner=0",
+      "--group=0",
+      "--numeric-owner",
+      "--exclude=CORESTORE",
+      "--exclude=LOG",
+      "-czf",
+      join(OUT, `${state}-${name.toLowerCase()}.tar.gz`),
+      "-C",
+      storageDir,
+      "justus.json",
+      "corestore",
+    ]);
   }
 }
 
@@ -86,7 +99,12 @@ it("deleted while Cy was off", { timeout: 300_000 }, async () => {
   const { net, ada, ben, cy, folder } = await trip();
   await cy.stop();
   await ok(ada.store.deleteAlbum(folder.id));
-  await eventually(() => ben.store.folders(), ({ folders }) => folders.length === 0, "Ben heard", 60_000);
+  await eventually(
+    () => ben.store.folders(),
+    ({ folders }) => folders.length === 0,
+    "Ben heard",
+    60_000,
+  );
   await pause(5_000);
   await ada.stop();
   await ben.stop();
@@ -98,7 +116,12 @@ it("Ben removed while he was off", { timeout: 300_000 }, async () => {
   const { net, ada, ben, cy, folder, benKey } = await trip();
   await ben.stop();
   await ok(ada.store.removeMember(folder.id, benKey));
-  await eventually(() => cy.store.folders(), ({ folders }) => folders[0]?.shareKey !== folder.shareKey, "Cy follows", 60_000);
+  await eventually(
+    () => cy.store.folders(),
+    ({ folders }) => folders[0]?.shareKey !== folder.shareKey,
+    "Cy follows",
+    60_000,
+  );
   await sees(cy, ["ada.jpg", "cy.jpg"]);
   await pause(8_000);
   await ada.stop();

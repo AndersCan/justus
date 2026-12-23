@@ -146,6 +146,24 @@ export function receiveNote(
   return [null, { isKept, notes: after, identity, amRemoved }];
 }
 
+/**
+ * On the phone of somebody who left and waits for the Admin to see it: the
+ * Admin's "out" about them, when it is newer than the "in" they had. Without
+ * that "in", an "out" passed on by somebody else may be from an earlier Remove,
+ * so only the Admin's own phone counts.
+ */
+export function leaveSeenIn(
+  wire: MembershipNote,
+  options: ReceiveOptions,
+): MembershipNote | undefined {
+  const { album, sender, self } = options;
+  const isFromAdmin = sender === album.admin;
+  if (album.notes[self] === undefined && !isFromAdmin) return undefined;
+  const [error, received] = receiveNote(wire, options);
+  if (error || received.identity !== self || !received.amRemoved) return undefined;
+  return received.notes[self];
+}
+
 /** The notes to hand to a connected phone; `peer` is its proven identity. */
 export function notesFor(peer: string, options: PeerOptions): MembershipNote[] {
   const { album, self, sharesAlbum } = options;

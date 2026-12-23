@@ -5,7 +5,7 @@
  */
 import type { MayServe } from "../ports/peer-network";
 import type { P2pLog } from "../p2p-log";
-import { type AlbumServing, decideServing } from "./serve-rule";
+import { type AlbumServing, decideServing, isOut } from "./serve-rule";
 
 /** One album as this phone knows it now. */
 export type ServingAlbum = {
@@ -125,7 +125,7 @@ export function createServing(ports: ServingPorts): Serving {
   /** Whether they were given a drive that a Remove now takes from them. */
   function hasRemovedDrive(identity: string, options: { albums: ServingAlbum[] }): boolean {
     const removing = options.albums.filter(({ serving }) => {
-      return decideServing(identity, serving).reason === "removed";
+      return isOut(decideServing(identity, serving).reason);
     });
     if (removing.length === 0) return false;
     const answers = given.get(identity) ?? [];

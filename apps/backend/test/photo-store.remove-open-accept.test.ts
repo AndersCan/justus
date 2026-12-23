@@ -70,7 +70,7 @@ async function turnOn({ hub, node, deps }: Phone, reach: Reach): Promise<Phone> 
 /** Without `devices`, no drive says whose it is, as when the only phone with that file is off. */
 function limitTo(reach: Reach, deps: FakeStoreDeps): void {
   const sign = deps.drives.signAsIdentity.bind(deps.drives);
-  deps.drives.signAsIdentity = async (message) =>
+  deps.drives.signAsIdentity = async (message: Uint8Array) =>
     reach.isUnsigned ? [new Error("cannot sign now"), null] : sign(message);
   const openDrive = deps.drives.open.bind(deps.drives);
   deps.drives.open = async (...args: Parameters<DriveStore["open"]>) => {
@@ -83,7 +83,7 @@ function limitTo(reach: Reach, deps: FakeStoreDeps): void {
         const [path] = asked;
         if (path === DEVICE && !reach.devices) return undefined;
         const { signedFor } = reach;
-        if (path === DEVICE && signedFor?.driveKey === drive.key) return signedFor.text;
+        if (path === DEVICE && signedFor && signedFor.driveKey === drive.key) return signedFor.text;
         return readSmall(...asked);
       };
       drive.readBytes = async (...asked: Parameters<Drive["readBytes"]>) =>

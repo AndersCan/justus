@@ -7,6 +7,8 @@ import {
 } from "../membership/join";
 import { isHexKey, isTextJSON, parseRegistry, parseViewers } from "../membership/records";
 import type { Drive } from "../ports/drive-store";
+import { type ListsNews, type Standings, tellPerson } from "./album-standings";
+import { firstStandings } from "./first-standings";
 import type { MembershipNote } from "./membership-note";
 import { DRIVE_PATH_REMOVED, removedPeopleIn, type RemovedPerson } from "./removed-people";
 import type { ServingAlbum } from "./serving";
@@ -75,6 +77,8 @@ export type ServingRecord = {
   movingUnknown?: Record<string, { key: string }>;
   notes?: Record<string, MembershipNote>;
   holders?: SavedHolders;
+  /** Missing on an album saved by an earlier version. */
+  standings?: Standings;
   /** An album put away: who was in it then. */
   people?: string[];
 };
@@ -153,10 +157,32 @@ function removedOf(record: ServingRecord, options: ServingAlbumOptions) {
   return removed;
 }
 
-function acceptedBy(record: ServingRecord): string[] {
-  if (record.role !== "creator") return [];
-  const { answers = {} } = record;
-  return Object.keys(answers).filter((identity) => answers[identity] === "accepted");
+/** Where everybody stands in the album. */
+export function standingsIn(record: ServingRecord): Standings {
+  const { people } = record;
+  if (people === undefined) return record.standings ?? firstStandings(record);
+  // An album put away keeps only who was in it.
+  return people.reduce<Standings>(
+    (standings, identity) =>
+      tellPerson(standings, { identity, news: { type: "listsRead", payload: { says: "listed" } } }),
+    {},
+  );
+}
+
+/** What the lists say about everybody; undefined while there is nothing to go by. */
+export function listsNewsOf(
+  record: ServingRecord,
+  options: ServingAlbumOptions,
+): ListsNews | undefined {
+  const { lists } = options;
+  if (lists?.members === undefined || lists.viewers === undefined) return undefined;
+  const known = holdersOf(record, options);
+  return {
+    // On their way to the album's new drives: the lists there do not name them yet.
+    listed: new Set([...Object.values(known), ...Object.keys(record.moving ?? {})]),
+    removed: removedOf(record, options),
+    isSomebodyUnknown: listedDrives(record, options).some((key) => known[key] === undefined),
+  };
 }
 
 /** The drives of the people in the album, without this phone's own. */
@@ -227,10 +253,7 @@ export function servingAlbumOf(record: ServingRecord, options: ServingAlbumOptio
     serving: {
       areListsRead: lists !== undefined,
       admin: record.invite?.owner,
-      notes: record.notes ?? {},
-      removed: removedOf(record, options),
-      holders: new Set([...Object.values(known), ...(record.people ?? [])]),
-      arriving: new Set([...acceptedBy(record), ...Object.keys(record.moving ?? {})]),
+      standings: standingsIn(record),
     },
   };
 }
@@ -264,10 +287,7 @@ export function joiningAlbumOf(
     serving: {
       areListsRead: true,
       admin: owner,
-      notes: {},
-      removed: new Map(),
-      holders: new Set(),
-      arriving: new Set(),
+      standings: {},
     },
   };
 }

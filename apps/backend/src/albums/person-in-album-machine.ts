@@ -4,6 +4,8 @@
  * gets the album's drives. Events are what this phone did, read or heard.
  */
 import { Actor, event, machine, state } from "@mantaq/core";
+import type { Role } from "../membership/membership-machine";
+import { isHexKey } from "../membership/records";
 
 const STANDINGS = [
   "unknown",
@@ -16,9 +18,14 @@ const STANDINGS = [
 ] as const;
 export type StandingName = (typeof STANDINGS)[number];
 
+/** What a yes still has to write: which drive they asked with, and as what. */
+export type Seat = { key: string; role: Role };
+
 /** What is saved per person. */
 export type Standing = {
   name: StandingName;
+  /** Only while they are being let in. */
+  seat?: Seat;
   /** Counter of the newest note by the Admin that this phone has about them; 0 for none. */
   counter: number;
   /** The Admin's lists named them since they were last let in: being off the lists then means they left. */
@@ -27,17 +34,17 @@ export type Standing = {
 
 export const NOBODY: Standing = { name: "unknown", counter: 0, wasListed: false };
 
-type Memory = Omit<Standing, "name">;
+type Memory = Pick<Standing, "counter" | "wasListed">;
 
 /** Nothing ties this person to the album. */
 const unknown = state("unknown")();
 /** Their request waits on the Admin. */
 const asked = state("asked")();
 /** The Admin said yes. It is finished at the next start when the app stops here. */
-const lettingIn = state("lettingIn")();
+const lettingIn = state("lettingIn")<Seat>();
 /** They are in the album. */
 const inAlbum = state("inAlbum")();
-/** The Admin removed them. It is finished at the next start when the app stops here. */
+/** The Admin removed them, and their "out" note is not signed yet. */
 const removing = state("removing")();
 /** The Admin removed them, and that is written down. */
 const removed = state("removed")();
@@ -49,21 +56,15 @@ const askRead = event("askRead")();
 /** Their request is gone, or the Admin said no. */
 const askGone = event("askGone")();
 /** The Admin said yes. */
-const acceptStarted = event("acceptStarted")();
-/** They are on the album's lists, and their "in" note is signed. */
-const seated = event("seated")<{
-  /** @example 1 */
-  counter: number;
-}>();
+const acceptStarted = event("acceptStarted")<Seat>();
+/** They are on the album's lists. */
+const seated = event("seated")();
 /** The yes could not be written. */
 const seatFailed = event("seatFailed")();
 /** The Admin tapped Remove. */
 const removeStarted = event("removeStarted")();
-/** They are off the lists, and their "out" note is signed. */
-const removeFinished = event("removeFinished")<{
-  /** @example 2 */
-  counter: number;
-}>();
+/** The Remove could not be written, or the Admin let them in again before it was finished. */
+const removeTakenBack = event("removeTakenBack")();
 /** Their own phone says that they left. */
 const leaveRead = event("leaveRead")();
 /** A note signed by the Admin was heard. */
@@ -82,10 +83,16 @@ const listsRead = event("listsRead")<{
 }>();
 
 /** The person's standing, from everything this phone learns about them. No drive is written here. */
+function startState(start: Standing) {
+  const { name, seat } = start;
+  if (name !== "lettingIn") return { unknown, asked, inAlbum, removing, removed, left }[name];
+  // Without its seat a yes cannot be finished, so the request waits again.
+  return seat === undefined ? asked : lettingIn.create(seat);
+}
+
 export const personInAlbumMachine = machine("personInAlbum", {
   create: (options: { start?: Standing }) => {
     const { start = NOBODY } = options;
-    const states = { unknown, asked, lettingIn, inAlbum, removing, removed, left };
     const memory: Memory = { counter: start.counter, wasListed: start.wasListed };
     return Actor({
       inputs: [
@@ -95,7 +102,7 @@ export const personInAlbumMachine = machine("personInAlbum", {
         seated,
         seatFailed,
         removeStarted,
-        removeFinished,
+        removeTakenBack,
         leaveRead,
         noteHeard,
         listsRead,
@@ -103,7 +110,7 @@ export const personInAlbumMachine = machine("personInAlbum", {
       internal: [],
       outputs: [],
       states: [unknown, asked, lettingIn, inAlbum, removing, removed, left],
-      initial: states[start.name],
+      initial: startState(start),
       context: memory,
       setup: (m) => {
         m.state(unknown)
@@ -113,14 +120,14 @@ export const personInAlbumMachine = machine("personInAlbum", {
           /** They took the request back, or got a no. */
           .on(askGone, { to: [unknown], handler: () => ({ state: unknown }) });
 
-        for (const outside of [unknown, asked, removed, left]) {
+        for (const outside of [unknown, asked, removing, removed, left]) {
           m.state(outside)
             /** The Admin says yes, also to somebody who was in the album before. */
             .on(acceptStarted, {
               to: [lettingIn],
-              handler: (_e, { context }) => {
+              handler: (e, { context }) => {
                 context.set({ ...context.get(), wasListed: false });
-                return { state: lettingIn };
+                return { state: lettingIn.create(e.payload) };
               },
             });
         }
@@ -149,12 +156,23 @@ export const personInAlbumMachine = machine("personInAlbum", {
         }
 
         m.state(lettingIn)
-          /** The yes is written down everywhere. */
+          /** The yes is written on the lists. */
           .on(seated, {
             to: [inAlbum],
-            handler: (e, { context }) => {
-              context.set({ counter: e.payload.counter, wasListed: true });
+            handler: (_e, { context }) => {
+              context.set({ ...context.get(), wasListed: true });
               return { state: inAlbum };
+            },
+          })
+          /** Their "in" note can be signed before the lists name them. A newer "out" wins over the yes. */
+          .on(noteHeard, {
+            to: [lettingIn, removed],
+            handler: (e, { context }) => {
+              const known = context.get();
+              const { says, counter } = e.payload;
+              if (counter <= known.counter) return {};
+              context.set({ ...known, counter });
+              return says === "in" ? {} : { state: removed };
             },
           })
           /** It could not be written, so the request waits again. */
@@ -202,11 +220,15 @@ export const personInAlbumMachine = machine("personInAlbum", {
           });
 
         m.state(removing)
-          /** The Remove is written down everywhere. */
-          .on(removeFinished, {
+          /** They stay in the album. */
+          .on(removeTakenBack, { to: [inAlbum], handler: () => ({ state: inAlbum }) })
+          /** Their "out" note is signed: from here every phone can hear of it. */
+          .on(noteHeard, {
             to: [removed],
             handler: (e, { context }) => {
-              context.set({ counter: e.payload.counter, wasListed: false });
+              const { says, counter } = e.payload;
+              if (says === "in" || counter <= context.get().counter) return {};
+              context.set({ counter, wasListed: false });
               return { state: removed };
             },
           });
@@ -259,20 +281,32 @@ function isStandingName(value: unknown): value is StandingName {
   return STANDINGS.some((name) => name === value);
 }
 
+function parseSeat(raw: unknown): Seat | undefined {
+  if (typeof raw !== "object" || raw === null) return undefined;
+  const { key, role }: { [Key in keyof Seat]?: unknown } = raw;
+  const isRole = role === "reader" || role === "member";
+  return typeof key === "string" && isHexKey(key) && isRole ? { key, role } : undefined;
+}
+
 export function standingOf(actor: PersonActor): Standing {
   const { name } = actor.state;
   // A machine that stopped on an error knows nobody.
   if (!isStandingName(name)) return NOBODY;
-  return { name, ...actor.snapshot().context };
+  const { context, payload } = actor.snapshot();
+  const { counter, wasListed } = context;
+  const seat = parseSeat(payload);
+  return { name, counter, wasListed, ...(seat && { seat }) };
 }
 
 /** Undefined for anything that is not a saved standing. */
 export function parseStanding(raw: unknown): Standing | undefined {
   if (typeof raw !== "object" || raw === null) return undefined;
-  const { name, counter, wasListed }: { [Key in keyof Standing]?: unknown } = raw;
+  const { name, counter, wasListed, seat }: { [Key in keyof Standing]?: unknown } = raw;
   const isCounter = typeof counter === "number" && Number.isSafeInteger(counter) && counter >= 0;
   if (!isStandingName(name)) return undefined;
-  return isCounter && typeof wasListed === "boolean" ? { name, counter, wasListed } : undefined;
+  if (!isCounter || typeof wasListed !== "boolean") return undefined;
+  const parsed = name === "lettingIn" ? parseSeat(seat) : undefined;
+  return { name, counter, wasListed, ...(parsed && { seat: parsed }) };
 }
 
 /** Whether somebody standing there gets the album's drives. Not knowing them is a no. */

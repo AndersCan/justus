@@ -22,6 +22,7 @@ import {
 import type { RegistryFile } from "../membership/records.ts";
 import { replyTo } from "../membership/invites.ts";
 import type { Role } from "../membership/membership-machine.ts";
+import type { Seat } from "../albums/person-in-album-machine.ts";
 
 /** What answering needs beyond the writes; photo-store fills it per album. */
 export interface RespondPorts extends AnswerPorts {
@@ -222,4 +223,33 @@ export async function respond(
   const written = pending.write;
   if (written !== undefined) return written;
   return refusalFor(start);
+}
+
+export interface FinishAcceptOptions {
+  identity: string;
+  seat: Seat;
+}
+
+/** Finishes a yes that was cut short: every write again, as each does nothing when it is done already. */
+export async function finishAccept(
+  ports: RespondPorts,
+  options: FinishAcceptOptions,
+): Promise<WriteResult> {
+  const { identity, seat } = options;
+  const { key, role } = seat;
+  const registry = await ports.readRegistry();
+  if (key in registry.members || key in ports.viewers()) {
+    await ports.forgetFormer(identity, { key });
+    ports.changed({ cause: "enroll", memberKey: key });
+    ports.deliverAnswers(identity);
+    return ok({ ok: true });
+  }
+  const found = await ports.readRequests();
+  const answer = { requesterKey: key, identity, learned: identity, registry, found };
+  return letBackIn(ports, {
+    key,
+    identity,
+    seat: () =>
+      role === "reader" ? acceptAsViewer(ports, answer) : acceptAsCollaborator(ports, answer),
+  });
 }

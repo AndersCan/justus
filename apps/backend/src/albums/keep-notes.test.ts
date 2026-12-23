@@ -7,6 +7,7 @@ import {
 } from "../../test/fakes/fake-world";
 import type { DriveStore } from "../ports/drive-store";
 import {
+  leaveSeenIn,
   nextClaim,
   notesFor,
   notesToWrite,
@@ -390,5 +391,61 @@ describe("nextClaim", () => {
     const out = await sign(ada, claim);
     const [, got] = arrive(out, { at: ben, from: ada, admin: ada, notes: album.notes });
     expect(got?.amRemoved).toBe(true);
+  });
+});
+
+describe("leaveSeenIn", () => {
+  interface Wait {
+    from: Phone;
+    /** The note Ben had when he left. */
+    had?: MembershipNote;
+  }
+
+  function seen(people: World, options: Wait & { note: MembershipNote }) {
+    const { ada, ben } = people;
+    const { from, had, note } = options;
+    return leaveSeenIn(note, {
+      album: { shareKey: ALBUM, admin: ada.identity, notes: had ? saved(had) : {} },
+      sender: from.identity,
+      self: ben.identity,
+      verify: (proof) => ben.drives.verifyIdentity(proof),
+      discoveryKeyOf: (key) => key,
+    });
+  }
+
+  it('takes an "out" newer than the "in" from any phone', async () => {
+    const people = await world();
+    const { ada, ben, cy } = people;
+    const had = await noteBy(ada, { identity: ben.identity, counter: 3 });
+    const note = await noteBy(ada, { identity: ben.identity, state: "out", counter: 4 });
+    expect(seen(people, { from: ada, had, note })).toEqual(note);
+    expect(seen(people, { from: cy, had, note })).toEqual(note);
+  });
+
+  it('keeps waiting on an "out" from an earlier Remove', async () => {
+    const people = await world();
+    const { ada, ben, cy } = people;
+    const had = await noteBy(ada, { identity: ben.identity, counter: 3 });
+    const note = await noteBy(ada, { identity: ben.identity, state: "out", counter: 2 });
+    expect(seen(people, { from: cy, had, note })).toBeUndefined();
+  });
+
+  it('without an "in" believes only the Admin\'s own phone', async () => {
+    const people = await world();
+    const { ada, ben, cy } = people;
+    const note = await noteBy(ada, { identity: ben.identity, state: "out", counter: 2 });
+    expect(seen(people, { from: cy, note })).toBeUndefined();
+    expect(seen(people, { from: ada, note })).toEqual(note);
+  });
+
+  it('keeps waiting on a note about somebody else, an own "in", or one the Admin did not sign', async () => {
+    const people = await world();
+    const { ada, ben, cy } = people;
+    const notes = [
+      await noteBy(ada, { identity: cy.identity, state: "out", counter: 9 }),
+      await noteBy(ada, { identity: ben.identity, counter: 9 }),
+      await noteBy(cy, { identity: ben.identity, state: "out", counter: 9 }),
+    ];
+    for (const note of notes) expect(seen(people, { from: ada, note })).toBeUndefined();
   });
 });

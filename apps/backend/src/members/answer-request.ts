@@ -4,6 +4,7 @@
  * Ports only (ADR 0002).
  */
 import { err, ErrorCode, ok } from "@ekrooh/bare/core";
+import type { Seat } from "../albums/person-in-album-machine.ts";
 import type { RegistryFile, ViewersFile } from "../membership/records.ts";
 import { acceptJoinRequest } from "../membership/join.ts";
 import type { Drive } from "../ports/drive-store.ts";
@@ -17,6 +18,8 @@ export type MemberChange = { cause: "request" | "enroll"; memberKey?: string };
 
 export interface RecordAnswerOptions {
   answer: "accepted" | "declined";
+  /** What a yes gives them, saved with it so that a yes cut short is finished at the next start. */
+  seat?: Seat;
 }
 
 export interface SeatForOptions {
@@ -121,7 +124,10 @@ export async function acceptAsViewer(
       "Only someone who asked through an invite link can join as a Viewer",
     );
   }
-  const undo = ports.recordAnswer(identity, { answer: "accepted" });
+  const undo = ports.recordAnswer(identity, {
+    answer: "accepted",
+    seat: { key: requesterKey, role: "reader" },
+  });
   const { color, addedAt } = ports.seatFor(identity, { registry });
   const [seatError, seated] = await seatViewer(ports.folderDrive, {
     viewers: { version: 1, viewers: ports.viewers() },
@@ -154,7 +160,10 @@ export async function acceptAsCollaborator(
 ): Promise<EitherResult<{ ok: boolean }>> {
   const { requesterKey, identity, learned, registry, found } = options;
   let undo: (() => void) | undefined;
-  if (identity !== undefined) undo = ports.recordAnswer(identity, { answer: "accepted" });
+  if (identity !== undefined) {
+    const seat = { key: requesterKey, role: "member" } as const;
+    undo = ports.recordAnswer(identity, { answer: "accepted", seat });
+  }
   const { color, addedAt } = ports.seatFor(identity, { registry });
   const [joinError, joined] = await acceptJoinRequest(ports.folderDrive, {
     registry,

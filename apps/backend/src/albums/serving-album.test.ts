@@ -1,14 +1,17 @@
 import { describe, expect, it } from "vite-plus/test";
+import type { Standings } from "./album-standings";
+import { isGivenAlbum } from "./person-in-album-machine";
 import { decideServing } from "./serve-rule";
 import { removedPeopleIn } from "./removed-people";
 import {
   holdersOf,
   joiningAlbumOf,
-  NO_LISTS,
+  listsNewsOf,
   parseHolders,
   parsePeople,
   type ServingAlbumOptions,
   servingAlbumOf,
+  standingsIn,
   type ServingLists,
   type ServingRecord,
 } from "./serving-album";
@@ -35,6 +38,13 @@ function lists(overrides: Partial<ServingLists> = {}): ServingLists {
   return { members: [SELF, BENS_DRIVE, CYS_DRIVE], viewers: [], removed: [], ...overrides };
 }
 
+/** The identities that are given the album, in the order of the standings. */
+function given(standings: Standings): string[] {
+  return Object.entries(standings).flatMap(([identity, standing]) =>
+    isGivenAlbum(standing.name) ? [identity] : [],
+  );
+}
+
 function known(overrides: Partial<ServingAlbumOptions> = {}): ServingAlbumOptions {
   return {
     lists: lists(),
@@ -48,15 +58,19 @@ function known(overrides: Partial<ServingAlbumOptions> = {}): ServingAlbumOption
 
 describe("what this phone knows of an album", () => {
   it("knows who holds a listed drive, and which drives have no known holder", () => {
-    const { serving, unknownHolders } = servingAlbumOf(record(), known());
-    expect([...serving.holders]).toEqual([ADMIN, BEN]);
+    const { unknownHolders } = servingAlbumOf(record(), known());
+    const news = listsNewsOf(record(), known());
+    expect(news?.listed).toEqual(new Set([ADMIN, BEN]));
+    expect(news?.isSomebodyUnknown).toBe(true);
     expect([...unknownHolders]).toEqual([CYS_DRIVE]);
   });
 
   it("knows a holder from before the restart, and believes what it read since before that", () => {
     const holders = { [CYS_DRIVE]: CYRUS, [BENS_DRIVE]: CYRUS };
-    const { serving, unknownHolders } = servingAlbumOf(record({ holders }), known());
-    expect([...serving.holders]).toEqual([ADMIN, BEN, CYRUS]);
+    const { unknownHolders } = servingAlbumOf(record({ holders }), known());
+    const news = listsNewsOf(record({ holders }), known());
+    expect(news?.listed).toEqual(new Set([ADMIN, BEN, CYRUS]));
+    expect(news?.isSomebodyUnknown).toBe(false);
     expect([...unknownHolders]).toEqual([]);
   });
 
@@ -79,11 +93,10 @@ describe("what this phone knows of an album", () => {
   });
 
   it("does not count the holder of an earlier drive as in the album", () => {
-    const album = servingAlbumOf(
-      record({ earlier: [{ key: BENS_DRIVE }] }),
-      known({ lists: lists({ members: [SELF] }) }),
-    );
-    expect(album.serving.holders.has(BEN)).toBe(false);
+    const earlier = record({ earlier: [{ key: BENS_DRIVE }] });
+    const options = known({ lists: lists({ members: [SELF] }) });
+    const album = servingAlbumOf(earlier, options);
+    expect(listsNewsOf(earlier, options)?.listed.has(BEN)).toBe(false);
     expect(album.drives.has(BENS_DRIVE)).toBe(true);
   });
 
@@ -94,28 +107,30 @@ describe("what this phone knows of an album", () => {
 
   it("finds a removed person by the identity on the list, or by their drive", () => {
     const removed = [{ key: CYS_DRIVE, identity: CYRUS, counter: 4 }, { key: BENS_DRIVE }];
-    const { serving } = servingAlbumOf(record(), known({ lists: lists({ removed }) }));
-    expect([...serving.removed]).toEqual([
-      [CYRUS, 4],
-      [BEN, undefined],
-    ]);
+    const news = listsNewsOf(record(), known({ lists: lists({ removed }) }));
+    expect(news?.removed).toEqual(
+      new Map([
+        [CYRUS, 4],
+        [BEN, undefined],
+      ]),
+    );
   });
 
-  it("lets in who the Admin accepted or moves along, on the Admin's phone", () => {
+  it("gives the album to who the Admin accepted or moves along, on the Admin's phone", () => {
     const asked: Partial<ServingRecord> = {
       answers: { [BEN]: "accepted", [ADMIN]: "declined" },
       moving: { [CYRUS]: { key: CYS_DRIVE } },
     };
-    const onAdmin = servingAlbumOf(record({ role: "creator", ...asked }), known());
-    expect([...onAdmin.serving.arriving]).toEqual([BEN, CYRUS]);
-    const onMember = servingAlbumOf(record({ answers: asked.answers }), known());
-    expect([...onMember.serving.arriving]).toEqual([]);
+    const onAdmin = record({ role: "creator", ...asked });
+    expect(given(standingsIn(onAdmin))).toEqual([BEN, CYRUS]);
+    const onMember = record({ answers: asked.answers });
+    expect(given(standingsIn(onMember))).toEqual([]);
   });
 
   it("holds a Remove on the Admin's phone before the list is written", () => {
     const removals = { [BEN]: { at: 1 } };
-    const { serving } = servingAlbumOf(record({ role: "creator", removals }), known());
-    expect(serving.removed.has(BEN)).toBe(true);
+    const news = listsNewsOf(record({ role: "creator", removals }), known());
+    expect(news?.removed.has(BEN)).toBe(true);
   });
 });
 
@@ -136,8 +151,7 @@ describe("the saved holders", () => {
     // Undefined makes the store look on the disk for them.
     expect(parsePeople(undefined)).toBeUndefined();
     const away = record({ role: "reader", invite: {}, people: [CYRUS] });
-    const { serving } = servingAlbumOf(away, known({ adminDrive: undefined, lists: NO_LISTS }));
-    expect([...serving.holders]).toEqual([CYRUS]);
+    expect(Object.keys(standingsIn(away))).toEqual([CYRUS]);
   });
 
   it("reads the good entries in lower case, and leaves out the rest", () => {

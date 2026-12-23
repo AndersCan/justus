@@ -6,6 +6,7 @@ import {
   SERVING_SETTLE_MS,
   type ServingAlbum,
 } from "./serving";
+import type { Standing, StandingName } from "./person-in-album-machine";
 
 const OWN = "00".repeat(32);
 const ADMIN = "aa".repeat(32);
@@ -30,13 +31,18 @@ function album(serving: Partial<AlbumServing> = {}, options: AlbumOptions = {}):
     serving: {
       areListsRead: true,
       admin: ADMIN,
-      notes: {},
-      removed: new Map(),
-      holders: new Set(),
-      arriving: new Set(),
+      standings: {},
       ...serving,
     },
   };
+}
+
+interface StandingOfOptions {
+  counter?: number;
+}
+
+function standingOf(name: StandingName, options: StandingOfOptions = {}): Standing {
+  return { name, counter: options.counter ?? 0, wasListed: true };
 }
 
 interface AskOptions {
@@ -62,7 +68,7 @@ function setUp(albums: ServingAlbum[]) {
   return { known, serving, closed, logged, isServed };
 }
 
-const holder = { holders: new Set([BEN]) };
+const holder: Partial<AlbumServing> = { standings: { [BEN]: standingOf("inAlbum") } };
 
 beforeEach(() => {
   vi.useFakeTimers();
@@ -88,8 +94,9 @@ describe("which drive a core belongs to", () => {
   });
 
   it("exchanges a removed person's own identity drive with them, and with nobody else", () => {
-    const removed = new Map([[BEN, undefined]]);
-    const { isServed } = setUp([album({ removed }, { drives: [BEN] })]);
+    const { isServed } = setUp([
+      album({ standings: { [BEN]: standingOf("removed") } }, { drives: [BEN] }),
+    ]);
     expect(isServed(BEN, { drive: BEN })).toBe(true);
     expect(isServed(OTHER, { drive: BEN })).toBe(false);
     expect(isServed(undefined, { drive: BEN })).toBe(false);
@@ -178,7 +185,7 @@ describe("when an answer may have changed", () => {
   it("does not wait for a burst that never ends", () => {
     const { known, serving, closed, isServed } = setUp([album(holder)]);
     isServed(BEN, { drive: SHARE });
-    known.albums = [album({ removed: new Map([[BEN, undefined]]) })];
+    known.albums = [album({ standings: { [BEN]: standingOf("removed") } })];
     for (let waited = 0; waited <= SERVING_SETTLE_MAX_MS; waited += 100) {
       serving.mayHaveChanged();
       vi.advanceTimersByTime(100);
@@ -189,7 +196,7 @@ describe("when an answer may have changed", () => {
   it("closes a removed person's connections at once, and once", () => {
     const { known, serving, closed, isServed } = setUp([album(holder)]);
     isServed(BEN, { drive: SHARE });
-    known.albums = [album({ ...holder, removed: new Map([[BEN, 1]]) })];
+    known.albums = [album({ standings: { [BEN]: standingOf("removed", { counter: 1 }) } })];
     serving.mayHaveChanged();
     serving.cutOffRemoved();
     expect(closed).toEqual([BEN]);
@@ -201,7 +208,7 @@ describe("when an answer may have changed", () => {
     const other = album(holder, { id: "other", drives: [OTHER] });
     const { known, serving, closed, isServed } = setUp([album(holder), other]);
     isServed(BEN, { drive: OTHER });
-    known.albums = [album({ ...holder, removed: new Map([[BEN, 1]]) }), other];
+    known.albums = [album({ standings: { [BEN]: standingOf("removed", { counter: 1 }) } }), other];
     serving.cutOffRemoved();
     known.albums = [album(holder), album({}, { id: "other", drives: [OTHER] })];
     serving.cutOffRemoved();
@@ -211,7 +218,7 @@ describe("when an answer may have changed", () => {
   it("closes nothing when the peer asked again and got the new answer", () => {
     const { known, serving, closed, isServed } = setUp([album()]);
     isServed(BEN, { drive: SHARE });
-    known.albums = [album({ arriving: new Set([BEN]) })];
+    known.albums = [album({ standings: { [BEN]: standingOf("lettingIn") } })];
     serving.mayHaveChanged(BEN);
     isServed(BEN, { drive: SHARE });
     vi.advanceTimersByTime(SERVING_SETTLE_MS);

@@ -74,7 +74,13 @@ async function meetWithoutAda({ isUnread }: MeetOptions) {
   const net = await albumNet((peer) => {
     if (peer.name === "Ben") hideFrom(peer, (file) => !isAdaOff && isUnread(file));
   });
-  const { admin: ada, joiner: cy, folderId: adaFolder, shareKey, joinerFolderId } = await sharedAlbum(net, "Ada", "Cy");
+  const {
+    admin: ada,
+    joiner: cy,
+    folderId: adaFolder,
+    shareKey,
+    joinerFolderId,
+  } = await sharedAlbum(net, "Ada", "Cy");
   // `sharedAlbum` gives Ada this one.
   const before = { "a.jpg": "211,2,3", "cy.jpg": "21,22,23" };
   await addPhoto(cy, joinerFolderId, "cy.jpg", 21);
@@ -86,7 +92,10 @@ async function meetWithoutAda({ isUnread }: MeetOptions) {
   await letIn(ada, ben, adaFolder, folders[0]?.invite?.code ?? "");
   const joined = await eventually(
     () => albumIn(ben.store, shareKey),
-    (album) => album !== undefined && !album.pending && (album.role === "member" || isUnread === isMemberList),
+    (album) =>
+      album !== undefined &&
+      !album.pending &&
+      (album.role === "member" || isUnread === isMemberList),
     "Ben in the album",
   );
   const folderId = joined?.id ?? "";
@@ -116,14 +125,22 @@ describe("two members who meet for the first time with the Admin's phone off for
     const cy = await met.net.peer("Cy", met.cy.storageDir);
     await addPhoto(ben, met.benFolder, "late-ben.jpg", 81);
     await addPhoto(cy, met.cyFolder, "late-cy.jpg", 101);
-    await untilOpen([ben, cy], { ...met.photos, "late-ben.jpg": "81,82,83", "late-cy.jpg": "101,102,103" });
+    await untilOpen([ben, cy], {
+      ...met.photos,
+      "late-ben.jpg": "81,82,83",
+      "late-cy.jpg": "101,102,103",
+    });
   }, 240_000);
 
   it.each([
     { file: "the other's device file", isUnread: isCysDevice },
     { file: "the list of members", isUnread: isMemberList },
-  ])("get each other's photos when the new one had not read $file", async ({ isUnread }) => {
-    const met = await meetWithoutAda({ isUnread });
-    await untilOpen([met.ben, met.cy], met.photos);
-  }, 240_000);
+  ])(
+    "get each other's photos when the new one had not read $file",
+    async ({ isUnread }) => {
+      const met = await meetWithoutAda({ isUnread });
+      await untilOpen([met.ben, met.cy], met.photos);
+    },
+    240_000,
+  );
 });
