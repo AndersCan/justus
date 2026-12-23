@@ -7109,12 +7109,16 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
             },
             writeEntry: async (albumId, entry) => {
               const record = runtimes.get(albumId)?.record;
-              const keys = record?.albumKeys ?? [];
+              // Their device file can take a while: removed or gone meanwhile, the key now in use is not theirs.
+              if (record?.answers?.[identity] !== "accepted") {
+                return [new Error("no longer in the album"), null];
+              }
+              const keys = record.albumKeys ?? [];
               const written = await writeKeyEntry(
                 { keyring: await adminKeyring(albumId), drives: deps.drives },
                 { ...entry, keys },
               );
-              if (written[0] === null && record) {
+              if (written[0] === null) {
                 const newest = keys[0];
                 if (newest) {
                   noteKeyEntries(record, { sealed: { [entry.identity]: newest.id }, dropped: [] });
