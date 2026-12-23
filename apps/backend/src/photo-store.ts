@@ -106,6 +106,8 @@ import {
   holdersOf,
   joiningAlbumOf,
   parseHolders,
+  hasPlace,
+  holdersReplaced,
   parsePeople,
   peopleListed,
   NO_LISTS,
@@ -571,6 +573,8 @@ type FolderRecord = {
   removals?: Record<string, Removal>;
   /** Creator only: people removed while this phone did not know who they are, by drive key. Moved to `removals` once it learns. */
   unknownRemovals?: Record<string, Removal>;
+  /** Creator only: identities whose drive turned out to be somebody else's, until their "out" note is signed. */
+  outOwed?: string[];
   /** Creator only, while deleting the album: see `ToDrop`. */
   toDrop?: ToDrop;
   /** Creator only: invite codes turned off. A joiner that asked through one
@@ -1385,6 +1389,12 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     if (unknownRemovals && Object.keys(unknownRemovals).length > 0) {
       out.unknownRemovals = unknownRemovals;
     }
+    if (Array.isArray(f.outOwed)) {
+      const outOwed = f.outOwed.flatMap((identity: unknown) =>
+        typeof identity === "string" && isHexKey(identity) ? [identity.toLowerCase()] : [],
+      );
+      if (outOwed.length > 0) out.outOwed = outOwed;
+    }
     if (isTextJSON(f.toDrop)) out.toDrop = parseToDrop(f.toDrop);
     if (isTextJSON(f.heldAsks)) {
       const heldAsks: Record<string, string> = {};
@@ -1984,7 +1994,20 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
   function keepHolders(rt: FolderRuntime): void {
     const holders = holdersOf(rt.record, servingOptionsOf(rt));
     if (JSON.stringify(holders) === JSON.stringify(rt.record.holders ?? {})) return;
-    patchRecord(rt, { holders });
+    const going = rt.record.moveOwed ?? [];
+    const outOwed = withOutsOwed(rt, holdersReplaced(rt.record, { holders, going }));
+    // One save: a phone stopped here still knows whose "out" to sign.
+    patchRecord(rt, { holders, outOwed });
+    if (outOwed) void learnRemoved().catch(answerErr("notes"));
+  }
+
+  /** Admin: `rt`'s owed "out" notes with those of `identities` added. */
+  function withOutsOwed(rt: FolderRuntime, identities: readonly string[]): string[] | undefined {
+    const { role, outOwed = [] } = rt.record;
+    if (role !== "creator") return undefined;
+    const added = identities.filter((identity) => identity !== ownDrive.key);
+    const all = [...new Set([...outOwed, ...added])];
+    return all.length > 0 ? all : undefined;
   }
 
   /** Album id to this phone's own drive with the note that it left. */
@@ -3424,8 +3447,19 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     const before = owed.includes(key) ? rt.record.unknownRemovals?.[key] : undefined;
     const removal = before ?? { name: options.name || "Unknown device", at };
     const places = [key, ...alsoTheirs];
+    const moveOwed = [...places, ...owed.filter((each) => !places.includes(each))];
+    // The Remove can be the first to read whose drive it is: whoever it was saved for goes too.
+    const others = places
+      .flatMap((each) => [rt.record.holders?.[each] ?? [], presence.identities.get(each) ?? []])
+      .flat()
+      .filter((each) => each !== identity);
+    const holders = holdersOf(rt.record, servingOptionsOf(rt));
+    const withoutPlace = others.filter(
+      (each) => !hasPlace(rt.record, { identity: each, holders, going: moveOwed }),
+    );
     patchRecord(rt, {
-      moveOwed: [...places, ...owed.filter((each) => !places.includes(each))],
+      moveOwed,
+      outOwed: withOutsOwed(rt, withoutPlace),
       unknownRemovals: {
         ...rt.record.unknownRemovals,
         ...Object.fromEntries(places.map((each) => [each, removal])),
@@ -3470,6 +3504,8 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
   async function endRemoval(rt: FolderRuntime, options: GoneOptions): Promise<string | undefined> {
     const unsigned = await writeOutNote(rt, options);
     if (unsigned) return unsigned;
+    const stillOwed = await signOutsOwed(rt);
+    if (stillOwed) return stillOwed;
     // Before the mark goes: a Remove still marked is finished without it, a finished one is never looked at again.
     keepRemoval(rt, options);
     return finishRemove(rt, options);
@@ -8538,11 +8574,38 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     return undefined;
   }
 
+  /** Admin: signs the "out" of each identity whose drive turned out to be somebody else's. Runs inside `oneChangePerAlbum`. Resolves to why one failed; it stays owed. */
+  async function signOutsOwed(rt: FolderRuntime): Promise<string | undefined> {
+    for (const identity of rt.record.outOwed ?? []) {
+      if (closed || !signsNotes(rt)) return undefined;
+      const holders = holdersOf(rt.record, servingOptionsOf(rt));
+      const going = rt.record.moveOwed ?? [];
+      // Let in with a drive of their own meanwhile: they stay.
+      if (!hasPlace(rt.record, { identity, holders, going })) {
+        dropWaysBackIn(rt, { identity });
+        const [error] = await writeNote(rt, (album) =>
+          claimOwed(album, { identity, state: "out", now: Date.now(), verify: verifyNote }),
+        );
+        if (error) return error.message;
+        giveNotesToConnected();
+      }
+      if (closed) return undefined;
+      const left = (rt.record.outOwed ?? []).filter((each) => each !== identity);
+      patchRecord(rt, { outOwed: left.length > 0 ? left : undefined });
+    }
+    return undefined;
+  }
+
   const learningRemoved = new Set<string>();
 
-  /** Admin: finds out who was removed while their phone had never said who they are, and signs their "out". */
+  /** Admin: signs the "out" notes still owed, and finds out who was removed while their phone had never said who they are, and signs theirs. */
   async function learnRemoved(): Promise<void> {
     if (closed || !setupDone) return;
+    for (const rt of runtimes.values()) {
+      if (!rt.record.outOwed || !signsNotes(rt)) continue;
+      const failed = await oneChangePerAlbum(rt.record.id, () => signOutsOwed(rt));
+      if (failed) log("error", { where: "signOutsOwed", folder: short(rt.record.id), err: failed });
+    }
     const albums = [...runtimes.values()].filter(
       (rt) => signsNotes(rt) && !learningRemoved.has(rt.record.id),
     );

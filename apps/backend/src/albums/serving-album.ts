@@ -183,6 +183,39 @@ export function holdersOf(record: ServingRecord, options: ServingAlbumOptions): 
   );
 }
 
+interface PlaceOptions {
+  /** Drive key to identity of the drives listed now. */
+  holders: SavedHolders;
+  /** Drives a Remove is taking off the lists. */
+  going: readonly string[];
+}
+
+/** Whether `identity` holds a drive that stays in the album, or is on their way to its new drives. */
+export function hasPlace(
+  record: Pick<ServingRecord, "moving">,
+  options: PlaceOptions & { identity: string },
+): boolean {
+  const { holders, going, identity } = options;
+  const moved = record.moving?.[identity];
+  if (moved && !going.includes(moved.key) && (holders[moved.key] ?? identity) === identity) {
+    return true;
+  }
+  return Object.keys(holders).some((key) => holders[key] === identity && !going.includes(key));
+}
+
+/** The saved holders whose drive turned out to be somebody else's, and who have no other place in the album. */
+export function holdersReplaced(
+  record: Pick<ServingRecord, "moving" | "holders">,
+  options: PlaceOptions,
+): string[] {
+  const { holders } = options;
+  const replaced = Object.entries(record.holders ?? {}).flatMap(([key, identity]) => {
+    const proven = holders[key];
+    return proven === undefined || proven === identity ? [] : [identity];
+  });
+  return [...new Set(replaced)].filter((identity) => !hasPlace(record, { ...options, identity }));
+}
+
 export function servingAlbumOf(record: ServingRecord, options: ServingAlbumOptions): ServingAlbum {
   const { lists } = options;
   const known = holdersOf(record, options);

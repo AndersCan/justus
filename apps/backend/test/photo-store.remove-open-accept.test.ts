@@ -1,6 +1,7 @@
 /** Accepts whose phones are off while the Admin removes somebody: only those that could let that person back in end. */
 import { join } from "node:path";
 import { expect, it } from "vite-plus/test";
+import { identityMessage } from "../src/membership/records.ts";
 import { createPhotoStore, type PhotoStore } from "../src/photo-store.ts";
 import type { Drive, DriveStore } from "../src/ports/drive-store.ts";
 import {
@@ -31,6 +32,10 @@ interface Phone {
 interface Reach {
   /** The files that say whose drive it is can be read. */
   devices: boolean;
+  /** A drive whose file somebody else signed: what a changed app can put there. */
+  signedFor?: { driveKey: string; text: string };
+  /** The phone cannot sign notes now. */
+  isUnsigned?: boolean;
 }
 
 /** The parts of a saved album these tests change. */
@@ -38,6 +43,7 @@ interface SavedAlbum {
   answers?: Record<string, string>;
   holders?: Record<string, string>;
   notes?: Record<string, { state: string }>;
+  outOwed?: string[];
 }
 
 function phone(hub: Hub, deviceName: string): Phone {
@@ -63,6 +69,9 @@ async function turnOn({ hub, node, deps }: Phone, reach: Reach): Promise<Phone> 
 
 /** Without `devices`, no drive says whose it is, as when the only phone with that file is off. */
 function limitTo(reach: Reach, deps: FakeStoreDeps): void {
+  const sign = deps.drives.signAsIdentity.bind(deps.drives);
+  deps.drives.signAsIdentity = async (message) =>
+    reach.isUnsigned ? [new Error("cannot sign now"), null] : sign(message);
   const openDrive = deps.drives.open.bind(deps.drives);
   deps.drives.open = async (...args: Parameters<DriveStore["open"]>) => {
     const opened = await openDrive(...args);
@@ -70,8 +79,13 @@ function limitTo(reach: Reach, deps: FakeStoreDeps): void {
     if (drive) {
       const readSmall = drive.readSmall.bind(drive);
       const readBytes = drive.readBytes.bind(drive);
-      drive.readSmall = async (...asked: Parameters<Drive["readSmall"]>) =>
-        asked[0] === DEVICE && !reach.devices ? undefined : readSmall(...asked);
+      drive.readSmall = async (...asked: Parameters<Drive["readSmall"]>) => {
+        const [path] = asked;
+        if (path === DEVICE && !reach.devices) return undefined;
+        const { signedFor } = reach;
+        if (path === DEVICE && signedFor?.driveKey === drive.key) return signedFor.text;
+        return readSmall(...asked);
+      };
       drive.readBytes = async (...asked: Parameters<Drive["readBytes"]>) =>
         asked[0] === DEVICE && !reach.devices ? undefined : readBytes(...asked);
     }
@@ -159,27 +173,118 @@ it("a Remove of somebody nothing says the identity of ends every accept still wa
   await adaAgain.store.close();
 }, 40_000);
 
-it("a Remove also signs out the identity somebody asked under when their drive turned out to be another's", async () => {
-  const { ada, eve, id, doraKey, eveId } = await eveAccepted();
-  // Eve's phone fetches the accept, and her "in" with it.
+/** Eve is in the album. The file on her drive is signed by Finn, which Ada's phone has not read yet. */
+async function eveInWithFinnsDrive() {
+  const { ada, eve, id, doraKey, doraId, eveId } = await eveAccepted();
   const [adaOn, eveOn] = [
     await turnOn(ada, { devices: true }),
     await turnOn(eve, { devices: true }),
   ];
-  const noteOfEve = () => savedAlbum(adaOn.deps).notes?.[eveId]?.state;
-  await expect.poll(noteOfEve, { timeout: 8_000 }).toBe("in");
+  await expect.poll(() => noteOf(adaOn, eveId), { timeout: 8_000 }).toBe("in");
+  await expect
+    .poll(() => Object.values(savedAlbum(adaOn.deps).holders ?? {}), { timeout: 8_000 })
+    .toContain(eveId);
   await Promise.all([turnOff(adaOn), turnOff(eveOn)]);
   const { holders = {} } = savedAlbum(ada.deps);
   const eveKey = Object.keys(holders).find((key) => holders[key] === eveId) ?? "";
-  // The drive's own file, read after the accept, proves somebody else.
-  const proven = "cd".repeat(32);
-  changeSaved(ada.deps, (album) => ({ ...album, holders: { ...holders, [eveKey]: proven } }));
-  const adaAgain = await turnOn(ada, { devices: false });
+
+  const finn = phone(ada.hub, "Finn");
+  await finn.store.ready();
+  const finnId = finn.store.identity() ?? "";
+  const [error, signed] = await finn.deps.drives.signAsIdentity(identityMessage(eveKey));
+  if (error) throw error;
+  await turnOff(finn);
+  const text = JSON.stringify({
+    name: "Finn",
+    identityKey: finnId,
+    identityPublicKey: signed.publicKey,
+    identitySig: signed.signature,
+  });
+  return { ada, id, doraId, doraKey, eveId, eveKey, finnId, signedFor: { driveKey: eveKey, text } };
+}
+
+function noteOf({ deps }: Phone, identity: string): string | undefined {
+  return savedAlbum(deps).notes?.[identity]?.state;
+}
+
+it("somebody is signed out once the drive they asked with proves to be another's, and a Remove takes both", async () => {
+  const { ada, id, doraId, eveId, eveKey, finnId, signedFor } = await eveInWithFinnsDrive();
+  const adaAgain = await turnOn(ada, { devices: true, signedFor });
+  await expect.poll(() => noteOf(adaAgain, eveId), { timeout: 8_000 }).toBe("out");
+  expect(savedAlbum(adaAgain.deps).holders?.[eveKey]).toBe(finnId);
   expect((await adaAgain.store.removeMember(id, eveKey))[0]).toBeNull();
 
-  const after = savedAlbum(adaAgain.deps).notes ?? {};
-  expect(after[proven]?.state).toBe("out");
-  expect(after[eveId]?.state).toBe("out");
-  expect(after[holders[doraKey] ?? ""]?.state).toBe("in");
+  expect(noteOf(adaAgain, finnId)).toBe("out");
+  expect(noteOf(adaAgain, eveId)).toBe("out");
+  expect(noteOf(adaAgain, doraId)).toBe("in");
+  expect(savedAlbum(adaAgain.deps).outOwed).toBeUndefined();
   await adaAgain.store.close();
+}, 40_000);
+
+it("a Remove that is the first to read whose drive it is signs out who asked with it too", async () => {
+  const { ada, id, doraId, eveId, eveKey, finnId, signedFor } = await eveInWithFinnsDrive();
+  const reach: Reach = { devices: false, signedFor };
+  const adaAgain = await turnOn(ada, reach);
+  expect(savedAlbum(adaAgain.deps).holders?.[eveKey]).toBe(eveId);
+  reach.devices = true;
+  expect((await adaAgain.store.removeMember(id, eveKey))[0]).toBeNull();
+
+  expect(noteOf(adaAgain, finnId)).toBe("out");
+  expect(noteOf(adaAgain, eveId)).toBe("out");
+  expect(noteOf(adaAgain, doraId)).toBe("in");
+  await adaAgain.store.close();
+}, 40_000);
+
+it("a phone stopped after it read whose drive it is, and before it signed, signs after the restart", async () => {
+  const { ada, eveId, eveKey, finnId, signedFor } = await eveInWithFinnsDrive();
+  const stopped = await turnOn(ada, { devices: true, signedFor, isUnsigned: true });
+  await expect
+    .poll(() => savedAlbum(stopped.deps).holders?.[eveKey], { timeout: 8_000 })
+    .toBe(finnId);
+  expect(savedAlbum(stopped.deps).outOwed).toEqual([eveId]);
+  expect(noteOf(stopped, eveId)).toBe("in");
+  await turnOff(stopped);
+
+  // Nothing proves the drive again: only what was saved says whose note is owed.
+  const adaAgain = await turnOn(stopped, { devices: false });
+  await expect.poll(() => noteOf(adaAgain, eveId), { timeout: 8_000 }).toBe("out");
+  await expect.poll(() => savedAlbum(adaAgain.deps).outOwed).toBeUndefined();
+  await adaAgain.store.close();
+}, 40_000);
+
+it("somebody with a drive of their own stays in when another drive saved as theirs is not", async () => {
+  const { ada, id, doraId, doraKey, eveId, eveKey } = await eveInWithFinnsDrive();
+  changeSaved(ada.deps, (album) => ({
+    ...album,
+    holders: { ...album.holders, [doraKey]: eveId },
+  }));
+  const adaAgain = await turnOn(ada, { devices: true });
+  await expect
+    .poll(() => savedAlbum(adaAgain.deps).holders, { timeout: 8_000 })
+    .toEqual({ [doraKey]: doraId, [eveKey]: eveId });
+  expect((await adaAgain.store.removeMember(id, doraKey))[0]).toBeNull();
+
+  expect(noteOf(adaAgain, doraId)).toBe("out");
+  expect(noteOf(adaAgain, eveId)).toBe("in");
+  await adaAgain.store.close();
+}, 40_000);
+
+it("somebody just let in, whose drive is not listed yet, stays in when another drive changes hands", async () => {
+  const { ada, eve, doraId, doraKey, eveId } = await eveAccepted();
+  const other = "ab".repeat(32);
+  changeSaved(ada.deps, (album) => ({
+    ...album,
+    holders: { ...album.holders, [doraKey]: other },
+  }));
+  const adaAgain = await turnOn(ada, { devices: true });
+  await expect.poll(() => noteOf(adaAgain, other), { timeout: 8_000 }).toBe("out");
+  expect(savedAlbum(adaAgain.deps).holders?.[doraKey]).toBe(doraId);
+  expect(savedAlbum(adaAgain.deps).answers).toMatchObject({ [eveId]: "accepted" });
+
+  const eveAgain = await turnOn(eve, { devices: true });
+  await expect
+    .poll(async () => (await eveAgain.store.folders()).folders.length, { timeout: 8_000 })
+    .toBe(1);
+  await expect.poll(() => noteOf(adaAgain, eveId), { timeout: 8_000 }).toBe("in");
+  await Promise.all([adaAgain.store.close(), eveAgain.store.close()]);
 }, 40_000);
