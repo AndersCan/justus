@@ -2424,6 +2424,40 @@ describe("a joiner checks a link against the owner's published list", () => {
     await s.close();
   });
 
+  it("a replaced link is not listed", async () => {
+    const s = await scenario();
+    await s.admin.store.close();
+    // An album the Admin was handed gets a new key, and with it a new link, at the next start.
+    const file = join(s.admin.deps.storageDir, "justus.json");
+    const saved = JSON.parse(s.admin.deps.fs.readFileSync(file, "utf8"));
+    const album = saved.folders.find((f: { id: string }) => f.id === s.folderId);
+    Object.assign(album, {
+      adminChain: [s.shareKey, s.shareKey],
+      selfNs: `folder/${s.folderId}`,
+    });
+    s.admin.deps.fs.writeFileSync(file, JSON.stringify(saved));
+    const admin = createPhotoStore(restarted(s.admin.deps));
+    await admin.ready();
+    async function codeNow() {
+      return (await admin.folders()).folders.find((f) => f.id === s.folderId)?.invite?.code;
+    }
+    await until(async () => (await codeNow()) !== s.invite.code);
+    const second = await codeNow();
+    expect(second).not.toBe(s.invite.code);
+    // The list is written when a link is turned off: that one is on it, the replaced one is not.
+    expect((await admin.turnOffInvite(s.folderId))[0]).toBeNull();
+    const c = buildStore("Cy", s.hub);
+    await c.store.ready();
+    expect(await c.store.linkTurnedOff(second!, s.owner)).toEqual([null, { turnedOff: true }]);
+    expect(await c.store.linkTurnedOff(s.invite.code, s.owner)).toEqual([
+      null,
+      { turnedOff: false },
+    ]);
+    await c.store.close();
+    await admin.close();
+    await s.joiner.store.close();
+  });
+
   it("an owner who never turned off a link answers at once, not after the wait", async () => {
     const s = await scenario();
     const started = Date.now();

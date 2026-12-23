@@ -10903,14 +10903,26 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
         const rt = runtimes.get(folderId);
         if (!rt) return err(PhotoError.FOLDER_NOT_FOUND, `No album ${folderId}`);
         if (rt.locked) return lockedRefusal();
-        const answer = await removeFromAlbum(removePorts(rt), {
-          memberKey,
-          isAdmin: rt.record.role === "creator",
-          handedOver: Boolean(rt.record.handover?.written),
-        });
-        // Stopped halfway, off the lists and not yet noted as removed: finished later.
-        if (answer[0] && needsOwedMove(rt.record)) scheduleOwedMove(rt, 0);
-        return answer;
+        const key = memberKey.toLowerCase();
+        const who = await identityOfMember(rt, key);
+        const { members } = await readRegistryIn(rt.folderDrive);
+        const listed = [...Object.keys(members), ...Object.keys(rt.viewers)];
+        const others = who === undefined ? [] : listed.filter((each) => each !== key);
+        const identities = await Promise.all(others.map((each) => identityOfMember(rt, each)));
+        // Someone let in twice has two places in the album: both go.
+        const alsoTheirs = others.filter((_, index) => identities[index] === who);
+        for (const each of [key, ...alsoTheirs]) {
+          const removed = await removeFromAlbum(removePorts(rt), {
+            memberKey: each,
+            isAdmin: rt.record.role === "creator",
+            handedOver: Boolean(rt.record.handover?.written),
+          });
+          if (!removed[0]) continue;
+          // Stopped halfway, off the lists and not yet noted as removed: finished later.
+          if (needsOwedMove(rt.record)) scheduleOwedMove(rt, 0);
+          return removed;
+        }
+        return ok({ ok: true });
       }).finally(() => {
         const left = (beingRemovedFrom.get(folderId) ?? 1) - 1;
         if (left > 0) beingRemovedFrom.set(folderId, left);
