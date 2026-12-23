@@ -6,7 +6,7 @@ justus is a **privacy-first photo-sharing app** and the reference app that
 demonstrates **Ekrooh** and **Mantaq** working together in a real application.
 
 The name _justus_ signals the core promise: **no servers are involved.** Photos
-move directly between peers over Ekrooh's p2p transport. There is no backend to
+and videos move directly between peers over Ekrooh's p2p transport. There is no backend to
 trust, log, or leak - privacy is a property of the architecture, not a setting.
 
 ## Goal
@@ -27,6 +27,11 @@ in small, visible steps; the rest of this file is direction.
    photos in under five minutes.
 3. **Visible privacy.** You can always see who holds a photo and that no
    server is involved.
+4. **Transfers that finish.** Once photos start moving, you can leave the app
+   and they finish, as far as the phone allows.
+5. **Albums outlive a phone.** A lost phone never ends an album.
+6. **Photos you can find.** Find a photo by who or what is in it, on the phone
+   alone.
 
 ## Privacy must be visible
 
@@ -54,11 +59,10 @@ rank, or remember. The reference for concrete screens is
   backend worklet (no cloud ML, no upload) and maps faces to people/members -
   a privacy-preserving take on Immich's People view that strengthens the "no
   server ever sees this" story rather than contradicting it.
-- **Search is local + peer-sourced, never centralized.** Immich's fast
+- **Search is local, never centralized.** Immich's fast
   metadata/object/natural-language search is rebuilt here as an on-device index
-  over the Folder's replicated photos; queries lazy-fill from peers as they
-  sync. The UX must make clear that search breadth grows with who you're
-  connected to, not with a server.
+  over the Folder's replicated photos, and it works offline. The UX must make
+  clear that search covers the photos this phone holds, not a server.
 - **Lightbox / detail is the trust surface.** Swipe/zoom/info like any photo
   app, plus a justus-specific **provenance chip** showing which peers hold the
   photo and its sync state - the place where "no server" becomes something the
