@@ -210,7 +210,7 @@ it("keeps an earlier Admin's photos when they could not be copied, and clears th
   await Promise.all([again.close(), ...stores.map((store) => store.close())]);
 }, 60_000);
 
-it("changes nothing when the move cannot be saved, and the next Remove works", async () => {
+it("changes nothing when the move cannot be saved, and the next start finishes the Remove", async () => {
   const { phones, stores, ada, benKey, albumId, targets, othersOff } = await handedAlbum();
   othersOff();
   let isFull = true;
@@ -222,14 +222,13 @@ it("changes nothing when the move cannot be saved, and the next Remove works", a
   await expectAllPhotos(ada, phones.ada);
   expect(targets.length).toBeGreaterThan(0);
   for (const drive of targets) expect(photoBytesOn(phones.ada, { key: drive.key })).toBe(0);
+  const oldKey = (await ada.folders()).folders[0]?.shareKey;
   await ada.close();
 
   isFull = false;
   const again = createPhotoStore(restarted(phones.ada));
   await again.ready();
-  await settled();
-  await expectAllPhotos(again, phones.ada);
-  expect((await again.removeMember(albumId, benKey))[0]).toBeNull();
+  await until(async () => (await again.folders()).folders[0]?.shareKey !== oldKey);
   await settled();
   await expectAllPhotos(again, phones.ada);
   await Promise.all([again.close(), ...stores.map((store) => store.close())]);

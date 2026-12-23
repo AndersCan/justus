@@ -8179,6 +8179,44 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     if (failed) log("albumKey.moveFailed", { folder: short(runtime.record.id), err: failed });
   }
 
+  /** Admin: true when a Remove took someone off this album's lists but the album kept its old key: the app closed, or the move failed, before the Remove ended. Not for an album that is handed over, leaving, being deleted or still on the identity drive, as in {@link needsFirstKey}. */
+  function owesMove(record: FolderRecord): boolean {
+    return (
+      record.role === "creator" &&
+      Boolean(record.moveOwed?.length) &&
+      !record.handover?.written &&
+      record.lifecycle !== "leaving" &&
+      record.lifecycle !== "deleting" &&
+      record.shareKey !== ownDrive.key
+    );
+  }
+
+  /** Admin, at start: ends every Remove that was cut off before the album moved to a new key; until then the removed phone's key opens photos added since. Tried once per start; an album that fails stays as it was. */
+  async function finishOwedMoves(): Promise<void> {
+    const waiting = [...runtimes.values()].filter((runtime) => owesMove(runtime.record));
+    await Promise.all(waiting.map((runtime) => finishOwedMove(runtime)));
+  }
+
+  /** Runs one album's cut-off Remove again, under the lock a Remove takes; logs a failure. */
+  async function finishOwedMove(runtime: FolderRuntime): Promise<void> {
+    const { id } = runtime.record;
+    const failed = await oneChangePerAlbum(id, async () => {
+      // The newest first. Its move leaves out everyone already off the lists, so it settles the others too.
+      const memberKey = runtime.record.moveOwed?.[0];
+      const isStillOwed = owesMove(runtime.record) && runtimes.get(id) === runtime;
+      if (closed || memberKey === undefined || !isStillOwed) return undefined;
+      const [removeErr] = await removeFromAlbum(removePorts(runtime), {
+        memberKey,
+        isAdmin: true,
+        handedOver: false,
+      });
+      if (removeErr) return removeErr.message;
+      log("move.owedDone", { folder: short(id) });
+      return undefined;
+    }).catch((thrown: unknown) => errText(thrown));
+    if (failed) log("move.owedFailed", { folder: short(id), err: failed });
+  }
+
   /** Seats held by people still moving, except the one who is arriving now. */
   function movingColors(rt: FolderRuntime, arriving: string | undefined): number[] {
     const held: number[] = [];
@@ -8576,6 +8614,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     // Asked for first, so each album's leftovers are gone before it moves again.
     void clearUnfinishedMoves().catch(answerErr("unfinishedMoves"));
     void moveOldAlbums().catch(answerErr("albumKeyMove"));
+    void finishOwedMoves().catch(answerErr("owedMove"));
   }
 
   interface JoinVia {

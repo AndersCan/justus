@@ -958,7 +958,7 @@ describe("a Remove whose move fails", () => {
     await s.close();
   });
 
-  it("keeps the owed move across a restart", async () => {
+  it("finishes the owed move after a restart", async () => {
     const s = await album();
     const drives = s.admin.deps.drives;
     drives.open = (async () => [new Error("drive offline"), null]) as unknown as typeof drives.open;
@@ -967,9 +967,7 @@ describe("a Remove whose move fails", () => {
     await s.admin.store.close();
     const again = createPhotoStore(restarted(s.admin.deps));
     await again.ready();
-    const [retry] = await again.removeMember(s.folderId, s.keys.vera);
-    expect(retry).toBeNull();
-    expect(s.record().moveOwed).toBeUndefined();
+    await expect.poll(() => s.record().moveOwed, { timeout: 5_000 }).toBeUndefined();
     expect(s.record().moves).toBe(1);
     await again.close();
     for (const p of [s.nils, s.ben, s.vera]) await p.store.close();
