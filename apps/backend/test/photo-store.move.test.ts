@@ -967,9 +967,8 @@ describe("a Remove whose move fails", () => {
     await s.admin.store.close();
     const again = createPhotoStore(restarted(s.admin.deps));
     await again.ready();
-    const [retry] = await again.removeMember(s.folderId, s.keys.vera);
-    expect(retry).toBeNull();
-    expect(s.record().moveOwed).toBeUndefined();
+    // The phone finishes the owed move by itself: nobody has to press Remove again.
+    await until(() => s.record().moveOwed === undefined, 10_000);
     expect(s.record().moves).toBe(1);
     await again.close();
     for (const p of [s.nils, s.ben, s.vera]) await p.store.close();
@@ -1713,7 +1712,9 @@ describe("away when removed", () => {
 
   it("the removed phone never lists a photo added after it heard", async () => {
     const { s, nilsId } = await benHearsWhileNilsIsAway();
-    expect((await s.nils.store.addBytes("late.jpg", new Uint8Array([9]), nilsId))[0]).toBeNull();
+    // Nils's phone knows of the move and cannot follow it while the Admin's phone is off.
+    const [refused] = await s.nils.store.addBytes("late.jpg", new Uint8Array([9]), nilsId);
+    expect(refused?.code).toBe(PhotoError.ALBUM_NOT_CHANGED);
     setFakeNodeConnected({ hub: s.hub, node: s.ben.node, connected: true });
     await sleep(3_000);
     expect(await names(s.ben)).toEqual(["nils.jpg"]);

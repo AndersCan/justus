@@ -36,6 +36,14 @@ async function until(isDone: () => boolean | Promise<boolean>): Promise<void> {
   await expect.poll(isDone, { timeout: 10_000, interval: 5 }).toBe(true);
 }
 
+/** The album's first key id as the phone saved it. */
+function savedKeyId(phone: Phone, folderId: string): string | undefined {
+  const saved: { folders: { id: string; albumKeys?: { id: string }[] }[] } = JSON.parse(
+    phone.fs.readFileSync(join(phone.storageDir, "justus.json"), "utf8"),
+  );
+  return saved.folders.find((folder) => folder.id === folderId)?.albumKeys?.[0]?.id;
+}
+
 async function albumIdOf(store: PhotoStore): Promise<string> {
   return (await store.folders()).folders[0]?.id ?? "";
 }
@@ -210,9 +218,11 @@ it("keeps an earlier Admin's photos when they could not be copied, and clears th
   await Promise.all([again.close(), ...stores.map((store) => store.close())]);
 }, 60_000);
 
-it("changes nothing when the move cannot be saved, and the next Remove works", async () => {
+it("changes nothing when the move cannot be saved, and the removal finishes by itself after a restart", async () => {
   const { phones, stores, ada, benKey, albumId, targets, othersOff } = await handedAlbum();
   othersOff();
+  const keyIdBefore = savedKeyId(phones.ada, albumId);
+  expect(keyIdBefore).toBeDefined();
   let isFull = true;
   failSaves(phones.ada, {
     isFull: (text) => isFull && targets.some((drive) => text.includes(drive.key)),
@@ -229,8 +239,11 @@ it("changes nothing when the move cannot be saved, and the next Remove works", a
   await again.ready();
   await settled();
   await expectAllPhotos(again, phones.ada);
-  expect((await again.removeMember(albumId, benKey))[0]).toBeNull();
+  await until(() => savedKeyId(phones.ada, albumId) !== keyIdBefore);
   await settled();
+  expect(
+    (await again.status()).members.some((member: SomeoneListed) => member.name === "Ben"),
+  ).toBe(false);
   await expectAllPhotos(again, phones.ada);
   await Promise.all([again.close(), ...stores.map((store) => store.close())]);
 }, 60_000);

@@ -71,6 +71,42 @@ describe("peerName", () => {
   });
 });
 
+describe("peerName keeps the name a person sees", () => {
+  const cases: [string, string, string][] = [
+    ["Arabic", "أحمد الحسني", "أحمد الحسني"],
+    ["Hebrew", "שרה לוי", "שרה לוי"],
+    ["Persian with ZWNJ", "مریم\u200Cزاده", "مریم\u200Cزاده"],
+    ["Hindi with virama and matra", "नमस्ते दीपिका", "नमस्ते दीपिका"],
+    ["family emoji with ZWJ", "Ana 👨\u200D👩\u200D👧", "Ana 👨\u200D👩\u200D👧"],
+    ["accented Latin", "José Núñez", "José Núñez"],
+    ["Vietnamese", "Nguyễn Thị Hương", "Nguyễn Thị Hương"],
+    ["RLO spoof", "\u202Eevil\u202C", "evil"],
+    ["LRI/PDI isolate", "Bo\u2066x\u2069", "Box"],
+    ["zero-width space inside", "Ann\u200Bie", "Annie"],
+    ["word joiner and BOM", "\uFEFFAnn\u2060a", "Anna"],
+    ["soft hyphen and Hangul filler", "A\u00ADn\u3164n", "Ann"],
+    ["control characters", "Ann\u0007ie\u0000", "Annie"],
+    ["newline and tab become a space", "Ann\n\tie", "Ann ie"],
+    ["whitespace runs collapse", "  Ann   \u00A0  ie  ", "Ann ie"],
+    [
+      "stacked combining marks bounded",
+      "a" + "\u0301".repeat(50) + "b",
+      "a" + "\u0301".repeat(4) + "b",
+    ],
+    ["tag characters of a flag removed", "X\u{E0067}\u{E0062}", "X"],
+    ["private use removed", "Ann\uE000", "Ann"],
+    ["lone surrogate removed", "Ann\uD800", "Ann"],
+    ["no split surrogate pair at the cut", "😀".repeat(100), "😀".repeat(80)],
+    ["stray joiners at the ends removed", "\u200DAnn\u200C", "Ann"],
+    ["only invisible characters falls back", "\u200B\u202E \u2060", ""],
+  ];
+  for (const [label, input, expected] of cases) {
+    test(label, () => {
+      expect(peerName(input, "x")).toBe(expected === "" ? "x" : expected);
+    });
+  }
+});
+
 describe("parseRegistry", () => {
   const empty = { version: 1, members: {} };
   const members = { m1: { key: KEY_A, name: "Ann", addedAt: 5 } };

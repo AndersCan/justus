@@ -509,7 +509,7 @@ describe("album join requests", () => {
   const ask = (requesterKey: string, viaInvite: boolean, checkCode?: string) => ({
     declinedEarlier: undefined as boolean | undefined,
     removedEarlier: undefined as JoinRequest["removedEarlier"],
-    requesterIdentity: undefined as string | undefined,
+    requesterIdentity: `id-${requesterKey}` as string | undefined,
     folderId: "f1",
     folderName: "Trip",
     requesterKey,
@@ -658,6 +658,19 @@ describe("album join requests", () => {
     expect(text).not.toContain("wants to join");
     render(requestIdentity(row, html`wants to join Trip`), host);
     expect(flat(host)).toContain("Dad wants to join Trip");
+  });
+
+  test("the names on a request are isolated with bdi so they keep their own direction", () => {
+    const host = document.createElement("div");
+    const row = {
+      ...ask("a", true, "maple river stone"),
+      name: "דני",
+      friend: true,
+      requesterName: "שרה",
+    };
+    render(requestIdentity(row, null), host);
+    const bdis = [...host.querySelectorAll("bdi")].map((el) => el.textContent);
+    expect(bdis).toEqual(["דני", "שרה"]);
   });
 
   test("a request through a link says its kind and the time it was made", () => {
@@ -815,7 +828,7 @@ describe("album join requests", () => {
     );
     button(host, "Accept, can only look")!.click();
     await vi.waitFor(() =>
-      expect(gateway.respond).toHaveBeenCalledWith("f1", "nils", true, "reader"),
+      expect(gateway.respond).toHaveBeenCalledWith("f1", "nils", true, "reader", "id-nils"),
     );
   });
 
@@ -1010,7 +1023,7 @@ describe("album join requests", () => {
     const host = await show([ask("nils", true)]);
     button(host, "Accept, can add photos")!.click();
     await vi.waitFor(() =>
-      expect(gateway.respond).toHaveBeenCalledWith("f1", "nils", true, "member"),
+      expect(gateway.respond).toHaveBeenCalledWith("f1", "nils", true, "member", "id-nils"),
     );
   });
 
@@ -1031,7 +1044,9 @@ describe("album join requests", () => {
     expect(gateway.respond).not.toHaveBeenCalled();
     storeKeeps([], [ask("ola", true)]);
     declineToast().onClose();
-    await vi.waitFor(() => expect(gateway.respond).toHaveBeenCalledWith("f1", "nils", false));
+    await vi.waitFor(() =>
+      expect(gateway.respond).toHaveBeenCalledWith("f1", "nils", false, undefined, "id-nils"),
+    );
     await requestsActor.settled();
     expect(flat(host)).not.toContain("nils wants");
   });
@@ -1083,7 +1098,9 @@ describe("album join requests", () => {
     requests.refresh();
     storeKeeps([kept("nils")]);
     declineToast().onClose();
-    await vi.waitFor(() => expect(gateway.respond).toHaveBeenCalledWith("f1", "nils", false));
+    await vi.waitFor(() =>
+      expect(gateway.respond).toHaveBeenCalledWith("f1", "nils", false, undefined, "id-nils"),
+    );
     await new Promise((r) => setTimeout(r, 50));
     staleLoad([null, { requests: [], declined: [] }]);
     await requestsActor.settled();
@@ -1196,7 +1213,7 @@ describe("album join requests", () => {
     expect(gateway.respond).not.toHaveBeenCalled();
     button(host, "Accept, can only look")!.click();
     await vi.waitFor(() =>
-      expect(gateway.respond).toHaveBeenCalledWith("f1", "nils", true, "reader"),
+      expect(gateway.respond).toHaveBeenCalledWith("f1", "nils", true, "reader", "id-nils"),
     );
     expect(gateway.respond).toHaveBeenCalledTimes(1);
     await requestsActor.settled();
@@ -1269,7 +1286,7 @@ describe("album join requests", () => {
     [...card("nils").querySelectorAll("button")].find((b) => name(b) === "Retry")!.click();
     await vi.waitFor(() => expect(gateway.respond).toHaveBeenCalledTimes(2));
     expect(toast).not.toHaveBeenCalled();
-    expect(gateway.respond).toHaveBeenLastCalledWith("f1", "nils", true, "reader");
+    expect(gateway.respond).toHaveBeenLastCalledWith("f1", "nils", true, "reader", "id-nils");
     await requestsActor.settled();
     await vi.waitFor(() => expect(card("nils")).toBeUndefined());
   });
@@ -1365,8 +1382,8 @@ describe("album join requests", () => {
     await vi.waitFor(() => expect(toast).toHaveBeenCalledWith("2 people are in and can only look"));
     expect(toast).toHaveBeenCalledTimes(1);
     expect(vi.mocked(gateway.respond).mock.calls).toEqual([
-      ["f1", "nils", true, "reader"],
-      ["f1", "ola", true, "reader"],
+      ["f1", "nils", true, "reader", "id-nils"],
+      ["f1", "ola", true, "reader", "id-ola"],
     ]);
     await requestsActor.settled();
     vi.mocked(gateway.respond).mockResolvedValue([null, { ok: true }] as never);
@@ -1392,8 +1409,8 @@ describe("album join requests", () => {
       expect(toast).toHaveBeenCalledWith("2 people are in and can add photos"),
     );
     expect(vi.mocked(gateway.respond).mock.calls).toEqual([
-      ["f1", "nils", true, "member"],
-      ["f1", "ola", true, "member"],
+      ["f1", "nils", true, "member", "id-nils"],
+      ["f1", "ola", true, "member", "id-ola"],
     ]);
     await requestsActor.settled();
   });
@@ -1618,7 +1635,7 @@ describe("album join requests", () => {
     expect(button(host, "Accept, can only look")).toBeUndefined();
     button(host, "Accept")!.click();
     await vi.waitFor(() =>
-      expect(gateway.respond).toHaveBeenCalledWith("f1", "ola", true, "member"),
+      expect(gateway.respond).toHaveBeenCalledWith("f1", "ola", true, "member", "id-ola"),
     );
   });
 });

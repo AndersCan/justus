@@ -72,12 +72,15 @@ describe("photos changed while the album moves", () => {
     });
     const first = await add("first");
     await add("second");
+    // An add waits for the Remove to end, so it is started here and awaited after it.
+    let late: Promise<string> | undefined;
     afterCopy = async () => {
-      await add("late");
+      late = add("late");
       expect((await ada.remove(first, folderId))[0]).toBeNull();
     };
     expect((await ada.removeMember(folderId, benKey))[0]).toBeNull();
     expect(afterCopy).toBeUndefined();
+    await late;
     expect(await names()).toEqual(["late.jpg", "second.jpg"]);
     await close();
   }, 30_000);

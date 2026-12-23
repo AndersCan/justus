@@ -4,6 +4,7 @@ import { copyFile } from "../drive-copy";
 import { blobsWithin, fetchFile, hasFile, localBytes, openRange } from "./drive-range";
 import { BLOCK_BYTES, openDriveWriter, sweepOpenWrite } from "./drive-writer";
 import { createIdleCompactor } from "./idle-compactor";
+import { outside } from "./outside-range";
 import type {
   ByteRange,
   Drive,
@@ -60,6 +61,10 @@ interface TrackOptions {
 
 interface OpenOwnOptions {
   albumKey?: Uint8Array;
+}
+
+interface NamesIdOptions {
+  ids: readonly string[];
 }
 
 function errText(e: unknown): string {
@@ -153,6 +158,10 @@ interface WrapOptions {
   onUsed?: () => void;
 }
 
+/** Folders a photo's files and thumbnails are stored in. */
+const DRIVE_DIR_PHOTOS = "/photos";
+const DRIVE_DIR_THUMBS = "/thumbs";
+
 function wrap(raw: any, wrapOpts: WrapOptions = {}): { drive: Drive; closeReads(): Promise<void> } {
   const readOnly = wrapOpts.readOnly === true;
   /** The live download of the file index that `keepOnly` runs, and the block it starts from. */
@@ -161,6 +170,20 @@ function wrap(raw: any, wrapOpts: WrapOptions = {}): { drive: Drive; closeReads(
   /** Reads under way, and the clear of stored bytes that holds new reads back. A clear that overlaps a read can leave the read waiting for a block for good. */
   const reading = new Set<Promise<unknown>>();
   let clearing: Promise<unknown> | undefined;
+  /** The drive version each photo id has been walked through by `clearEveryVersion`. */
+  const walkedTo = new Map<string, number>();
+  /** True when a photo or thumbnail entry key (`/photos/<id>.ext`, `/thumbs/<id>.jpg`) belongs to one of the ids. */
+  function namesId(key: string, options: NamesIdOptions): boolean {
+    for (const dir of [DRIVE_DIR_PHOTOS, DRIVE_DIR_THUMBS]) {
+      if (!key.startsWith(`${dir}/`)) continue;
+      const base = key.slice(dir.length + 1);
+      if (
+        options.ids.some((i) => base === i || base.startsWith(`${i}.`) || base.startsWith(`${i}/`))
+      )
+        return true;
+    }
+    return false;
+  }
   async function whileReading<T>(read: () => Promise<T>): Promise<T> {
     while (clearing) await clearing;
     wrapOpts.onUsed?.();
@@ -174,6 +197,21 @@ function wrap(raw: any, wrapOpts: WrapOptions = {}): { drive: Drive; closeReads(
       return await running;
     } finally {
       reading.delete(tracked);
+    }
+  }
+  /** Runs `clear` while no read is under way and holds new reads back; an error when reads outlast `timeoutMs`. */
+  async function clearingBlobs<T>(timeoutMs: number, clear: () => Promise<T>): Promise<T> {
+    while (clearing) await clearing;
+    let release = () => {};
+    clearing = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    try {
+      if (!(await readsDone(timeoutMs))) throw new Error("reads are under way");
+      return await clear();
+    } finally {
+      clearing = undefined;
+      release();
     }
   }
   /** True when no read is under way, waiting at most `timeoutMs` for the ones that are. */
@@ -422,17 +460,11 @@ function wrap(raw: any, wrapOpts: WrapOptions = {}): { drive: Drive; closeReads(
         }
         if (blobs) {
           ranges.sort((x, y) => x[0] - y[0]);
-          while (clearing) await clearing;
-          let release = () => {};
-          clearing = new Promise<void>((resolve) => {
-            release = resolve;
-          });
-          try {
-            if (!(await readsDone(timeoutMs))) throw new Error("reads are under way");
+          const cleared = await clearingBlobs(timeoutMs, async () => {
             let at = 0;
-            let cleared = 0;
+            let bytes = 0;
             const clearGap = async (to: number) => {
-              cleared += await localBytes(blobs.core, { from: at, to });
+              bytes += await localBytes(blobs.core, { from: at, to });
               await blobs.core.clear(at, to);
             };
             for (const [from, to] of ranges) {
@@ -440,13 +472,68 @@ function wrap(raw: any, wrapOpts: WrapOptions = {}): { drive: Drive; closeReads(
               at = Math.max(at, to);
             }
             if (at < end) await clearGap(end);
-            wrapOpts.onCleared?.(cleared);
-          } finally {
-            clearing = undefined;
-            release();
-          }
+            return bytes;
+          });
+          wrapOpts.onCleared?.(cleared);
         }
         return [null, { paths }];
+      } catch (e: unknown) {
+        return [e instanceof Error ? e : new Error(String(e)), null];
+      }
+    },
+    async clearEveryVersion(ids, { timeoutMs }): Promise<OpenResult<{ cleared: number }>> {
+      try {
+        const version: number = raw.version;
+        const pending = ids.filter((id) => (walkedTo.get(id) ?? 0) < version);
+        if (pending.length === 0) return [null, { cleared: 0 }];
+        const blobs = await raw.getBlobs();
+        const from = Math.min(...pending.map((id) => walkedTo.get(id) ?? 0));
+        // Blob ranges of each id's photo and thumbnail in every version after `from`, up to now.
+        const found = new Map<string, Array<[number, number]>>(pending.map((id) => [id, []]));
+        for (let v = from + 1; v <= version; v++) {
+          const snap = raw.checkout(v);
+          try {
+            for (const dir of [DRIVE_DIR_PHOTOS, DRIVE_DIR_THUMBS]) {
+              for await (const e of snap.list(dir, { timeout: timeoutMs })) {
+                const base = e.key.slice(dir.length + 1);
+                const id = pending.find(
+                  (i) => base === i || base.startsWith(`${i}.`) || base.startsWith(`${i}/`),
+                );
+                const blob = e.value?.blob;
+                if (id === undefined || !blob || (walkedTo.get(id) ?? 0) >= v) continue;
+                found.get(id)?.push([blob.blockOffset, blob.blockOffset + blob.blockLength]);
+              }
+            }
+          } finally {
+            await snap.close?.().catch(() => {});
+          }
+        }
+        if (!blobs) {
+          for (const id of pending) walkedTo.set(id, version);
+          return [null, { cleared: 0 }];
+        }
+        /** Ranges a live entry of another id still uses stay: the same bytes can be added under two ids. */
+        const live: Array<[number, number]> = [];
+        for await (const e of raw.list("/", { timeout: timeoutMs })) {
+          const blob = e.value?.blob;
+          if (blob && !namesId(e.key, { ids: pending }))
+            live.push([blob.blockOffset, blob.blockOffset + blob.blockLength]);
+        }
+        const pieces: Array<[number, number]> = [];
+        for (const ranges of found.values()) {
+          for (const range of ranges) pieces.push(...outside(range, live));
+        }
+        const cleared = await clearingBlobs(timeoutMs, async () => {
+          let bytes = 0;
+          for (const [a, b] of pieces) {
+            bytes += await localBytes(blobs.core, { from: a, to: b });
+            await blobs.core.clear(a, b);
+          }
+          return bytes;
+        });
+        for (const id of pending) walkedTo.set(id, version);
+        wrapOpts.onCleared?.(cleared);
+        return [null, { cleared }];
       } catch (e: unknown) {
         return [e instanceof Error ? e : new Error(String(e)), null];
       }

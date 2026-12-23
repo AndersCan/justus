@@ -36,6 +36,9 @@ object SharedCopies {
         } catch (e: Exception) {
             Log.e(TAG, "Could not make shared copies of ${original.name}", e)
             null
+        } catch (e: OutOfMemoryError) {
+            Log.e(TAG, "Out of memory making shared copies of ${original.name}", e)
+            null
         }
     }
 

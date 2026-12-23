@@ -144,6 +144,11 @@ object SharedIn {
             }
             if (isVideo) videos++
             val copies = if (isVideo) null else makeCopies(dest, tmp)
+            if (!isVideo && copies == null) {
+                // No shareable copy: the original is not shared either.
+                dest.delete()
+                continue
+            }
             items.add(
                 Item(
                     file = dest.name,

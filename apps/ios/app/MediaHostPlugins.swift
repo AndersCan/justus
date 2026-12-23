@@ -159,14 +159,16 @@ private final class MediaPickerController: NSObject, PHPickerViewControllerDeleg
   }
 
   /// One `PickedMedia`. With `copies`, `path` is the display copy and the
-  /// original rides along only to be hashed and dated; a photo ImageIO can't
-  /// read is shared as is.
-  private func item(_ staged: URL, name: String?) -> [String: Any] {
+  /// original rides along only to be hashed and dated. Nil when a photo ImageIO
+  /// can't read: its original is deleted, so it never reaches the album.
+  private func item(_ staged: URL, name: String?) -> [String: Any]? {
     var item: [String: Any] = ["path": staged.path]
     if let name, !name.isEmpty { item["name"] = name }
-    guard copies, kind == "image",
-      let made = SharedCopies.make(from: staged, in: MediaHostPlugins.stagingDir)
-    else { return item }
+    guard copies, kind == "image" else { return item }
+    guard let made = SharedCopies.make(from: staged, in: MediaHostPlugins.stagingDir) else {
+      try? FileManager.default.removeItem(at: staged)
+      return nil
+    }
     item["path"] = made.display.path
     item["thumb"] = made.thumb.path
     item["original"] = staged.path
@@ -184,6 +186,10 @@ private final class MediaPickerController: NSObject, PHPickerViewControllerDeleg
     DispatchQueue.global(qos: .userInitiated).async {
       let item = self.item(path, name: name)
       DispatchQueue.main.async {
+        guard let item else {
+          self.abort("Could not prepare the photo")
+          return
+        }
         self.respond(.ok(item))
         MediaHostPlugins.release(self)
       }
@@ -261,7 +267,7 @@ private final class MediaPickerController: NSObject, PHPickerViewControllerDeleg
     // once would get the app killed for memory.
     group.notify(queue: .global(qos: .userInitiated)) { [weak self] in
       guard let self else { return }
-      let items = staged.compactMap { $0 }.map { self.item($0.url, name: $0.name) }
+      let items = staged.compactMap { $0 }.compactMap { self.item($0.url, name: $0.name) }
       DispatchQueue.main.async {
         if items.isEmpty {
           self.abort("Failed to stage picked files")

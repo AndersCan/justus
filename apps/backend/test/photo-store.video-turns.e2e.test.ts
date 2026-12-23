@@ -3,7 +3,6 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, expect, it } from "vite-plus/test";
-import { PhotoError } from "../src/photo-error.ts";
 import type { VideoRequest } from "../src/video/add-video-files.ts";
 import { sharedAlbum, type Peer, type SyncStatus } from "./p2p-scenarios.ts";
 import { realNet, type Net } from "./real-peers.ts";
@@ -105,14 +104,14 @@ it("a photo add, a delete, a Remove and a second video all end while a video is 
 
   const hung = new Promise<"hung">((resolve) => setTimeout(resolve, HUNG_MS, "hung"));
   const ended = await Promise.race([work, hung]);
-  // The second video was meant for the drive the Remove left.
+  // The second video waits for the Remove and goes to the album's new drive.
   expect(ended === "hung" ? ended : ended.map(([failure]) => failure?.code)).toEqual([
     undefined,
     undefined,
     undefined,
     undefined,
-    PhotoError.ALBUM_NOT_CHANGED,
+    undefined,
   ]);
   const names = (await admin.store.list(folderId)).map((photo) => photo.name);
-  expect(names.toSorted()).toEqual(["First.mov", "a.jpg", "new.jpg"]);
+  expect(names.toSorted()).toEqual(["First.mov", "Second.mov", "a.jpg", "new.jpg"]);
 }, 60_000);

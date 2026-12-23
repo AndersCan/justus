@@ -201,6 +201,14 @@ class MainActivity : AppCompatActivity() {
         webView.webViewClient = webViewClient
         webView.webChromeClient = fullscreen
 
+        // Photos used to be kept in the web view's disk cache, where deleted
+        // photos survived. Clear that cache once, on the first launch of this build.
+        val webCache = getSharedPreferences("web-cache", MODE_PRIVATE)
+        if (!webCache.getBoolean("cleared-v1", false)) {
+            webView.clearCache(true)
+            webCache.edit().putBoolean("cleared-v1", true).apply()
+        }
+
         // Maestro drives WebView content via Chrome DevTools; only meaningful in debug.
         if (BuildConfig.DEBUG) {
             WebView.setWebContentsDebuggingEnabled(true)
@@ -709,7 +717,18 @@ class MainActivity : AppCompatActivity() {
                 .format(java.util.Date())
             stagingExecutor.execute {
                 val staged = StagedMedia(file.absolutePath, "IMG_$stamp.${file.extension}").withCopies()
-                mainHandler.post { respond(HostPluginRegistry.HostInvokeOutcome.Ok(staged.toJson())) }
+                mainHandler.post {
+                    if (staged == null) {
+                        respond(
+                            HostPluginRegistry.HostInvokeOutcome.Fail(
+                                ErrorCodes.HOST_ERROR,
+                                "Could not prepare the photo",
+                            ),
+                        )
+                    } else {
+                        respond(HostPluginRegistry.HostInvokeOutcome.Ok(staged.toJson()))
+                    }
+                }
             }
         } else {
             respond(
@@ -741,9 +760,14 @@ class MainActivity : AppCompatActivity() {
 
     /** `PickedMedia` with the shared copies (`justus.media`): `path` becomes
      * the display copy and the original is passed along only to be hashed and
-     * read for its date. If the photo can't be decoded, it is shared as is. */
-    private fun StagedMedia.withCopies(): StagedMedia {
-        val copies = SharedCopies.make(File(path), importsDir) ?: return this
+     * read for its date. Null when the photo can't be re-encoded; the original
+     * is deleted then, so it never reaches the album without its copy. */
+    private fun StagedMedia.withCopies(): StagedMedia? {
+        val copies = SharedCopies.make(File(path), importsDir)
+        if (copies == null) {
+            File(path).delete()
+            return null
+        }
         return copy(
             path = copies.display.absolutePath,
             thumb = copies.thumb.absolutePath,

@@ -123,6 +123,7 @@ describe("backend -> web contract, from real backend output", () => {
     await a("photos.respond", {
       folderId: folder.id,
       requesterKey: requests[0].requesterKey,
+      askedBy: requests[0].requesterIdentity,
       approve: true,
     });
     await eventually(
@@ -168,6 +169,7 @@ describe("backend -> web contract, from real backend output", () => {
     await a("photos.respond", {
       folderId: folder.id,
       requesterKey: viewerAsk.requests[0].requesterKey,
+      askedBy: viewerAsk.requests[0].requesterIdentity,
       approve: true,
       role: "reader",
     });
@@ -226,6 +228,7 @@ describe("backend -> web contract, from real backend output", () => {
     await a("photos.respond", {
       folderId: folder.id,
       requesterKey: first.requests[0].requesterKey,
+      askedBy: first.requests[0].requesterIdentity,
       approve: false,
     });
     await eventually(

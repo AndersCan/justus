@@ -238,6 +238,7 @@
               "k2",
               "k3"
             ],
+            "askedBy": {},
             "role": "reader"
           }
         },
@@ -339,6 +340,7 @@
               "k2",
               "k3"
             ],
+            "askedBy": {},
             "role": "reader"
           }
         },
@@ -436,6 +438,7 @@
               "k2",
               "k3"
             ],
+            "askedBy": {},
             "role": "member"
           }
         },

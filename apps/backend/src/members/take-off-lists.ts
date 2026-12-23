@@ -39,6 +39,8 @@ export interface RemovePorts {
   markMoveOwed(key: string): void;
   /** Takes back {@link markMoveOwed}. */
   clearMoveOwed(key: string): void;
+  /** Clears the person's accepted answer, so it is not served to them after they are taken off. */
+  clearAnswer(identity: string): void;
   /** Their name and held photos, read before they leave; undefined when they hold none. */
   leaving(key: string): Promise<Leaving | undefined>;
   /** The identity behind drive key `key`, from who is connected or their drive; undefined when unknown. */
@@ -96,6 +98,8 @@ export async function takeOffLists(
   const listed = isMember || isViewer;
   if (listed) ports.markMoveOwed(memberKey);
   const leaving = await ports.leaving(memberKey);
+  // Once a list is written the person is half off: the key move stays owed.
+  let wroteList = false;
   if (isMember) {
     const [memberError] = await removeAlbumMember(ports.folderDrive, {
       memberKey,
@@ -106,13 +110,15 @@ export async function takeOffLists(
       if (memberError.kind === "no-such-member") return err(PhotoError.NOT_FOUND, "No such member");
       unsafeThrowWriteFailure(memberError.message);
     }
-  } else if (isViewer) {
+    wroteList = true;
+  }
+  if (isViewer) {
     const [viewerError, written] = await removeViewer(ports.folderDrive, {
       viewers: { version: 1, viewers },
       viewerKey: memberKey,
     });
     if (viewerError) {
-      ports.clearMoveOwed(memberKey);
+      if (!wroteList) ports.clearMoveOwed(memberKey);
       return err(ErrorCode.HOST_ERROR, `Cannot remove: ${viewerError.message}`);
     }
     ports.keepViewers(written.viewers);
@@ -125,6 +131,7 @@ export async function takeOffLists(
     });
     if (noteError) return err(ErrorCode.HOST_ERROR, `Cannot remove: ${noteError.reason}`);
     const identity = await ports.identityOf(memberKey);
+    if (identity !== undefined) ports.clearAnswer(identity);
     if (identity !== undefined && removedName !== undefined) {
       ports.noteRemoval(identity, { name: removedName, at: Date.now() });
     }

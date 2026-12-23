@@ -32,11 +32,12 @@ const withTimeout = <T>(p: Promise<T>, ms: number): Promise<T | undefined> =>
 
 /** One connection as proveIdentity sees it, read fresh on every attempt. */
 export type ClaimedConn = {
-  /** Identity drive key the greeting claimed; unproven. */
+  /** Identity drive key the greeting claimed; unproven until `verifiedAs` names it. */
   identity: string | undefined;
   /** The connection's noise key. */
   peerKey: string | undefined;
-  verified: boolean;
+  /** The identity drive key proven for this connection, if any. Only that key counts. */
+  verifiedAs?: string;
 };
 
 /** The identity behind a connection once its claimed identity drive's
@@ -57,7 +58,7 @@ export async function proveIdentity(
   for (let attempt = 0; attempt < attempts; attempt++) {
     const c = conn();
     if (!c) return undefined;
-    if (c.verified) return c.identity;
+    if (c.verifiedAs !== undefined && c.verifiedAs === c.identity) return c.identity;
     if (c.identity && c.peerKey && c.identity !== ownIdentity) {
       try {
         const [openError, drive] = await openIdentity(c.identity);

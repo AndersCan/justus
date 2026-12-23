@@ -116,8 +116,13 @@ export const gateway = {
   setActive: (folderId: string) => invoke(photoEvents.photos.setActive(folderId)),
   setName: (name: string) => invoke(photoEvents.photos.setName(name)),
   requests: () => invoke(photoEvents.photos.requests()),
-  respond: (folderId: string, requesterKey: string, approve: boolean, role?: "reader" | "member") =>
-    invoke(photoEvents.photos.respond(folderId, requesterKey, approve, role)),
+  respond: (
+    folderId: string,
+    requesterKey: string,
+    approve: boolean,
+    role?: "reader" | "member",
+    askedBy?: string,
+  ) => invoke(photoEvents.photos.respond(folderId, requesterKey, approve, role, askedBy)),
   turnOffInvite: (folderId: string) => invoke(photoEvents.photos.turnOffInvite(folderId)),
   endInviteLink: (folderId: string, endsAt: number) =>
     invoke(photoEvents.photos.endInviteLink(folderId, endsAt)),

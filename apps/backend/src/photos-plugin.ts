@@ -1,7 +1,15 @@
 import { answerList, createListPages } from "./photos/list-page";
 import { CoreError, definePlugin, ok, type PluginContext } from "@ekrooh/bare/core";
 import { checkPhotoResult, photoSpecs } from "@justus/core";
-import type { PhotoStore } from "./photo-store";
+import { isStillPicture, PhotoError, type PhotoStore } from "./photo-store";
+
+/** The refusal for a still picture that came without its shareable copy. */
+function refusedUnshared(): [CoreError, null] {
+  return [
+    new CoreError(PhotoError.UNSUPPORTED_FORMAT, "A photo must come with its shareable copy"),
+    null,
+  ];
+}
 
 // Mirror the upload route's cap (upload-route.ts MAX_UPLOAD_BYTES): the in-band
 // add path writes the payload to a temp file and then reads it fully into
@@ -56,8 +64,15 @@ export function createPhotosPlugin(deps: { store: PhotoStore; checkContract?: bo
         // (`path`), or bytes uploaded in-band as the invoke payload from the
         // browser multi-file picker (`name` + payload).
         // A host that encoded the shared copies passes them alongside.
+        // A still picture is shared only with its copy: without `thumb` the path
+        // is the raw original, so it is refused and its staged file removed.
+        const str = (v: unknown) => (typeof v === "string" && v ? v : undefined);
+        const name = str(args.name);
         if (args.path) {
-          const str = (v: unknown) => (typeof v === "string" && v ? v : undefined);
+          if (!str(args.thumb) && isStillPicture(name ?? args.path)) {
+            deps.store.discardStaged(args.path);
+            return refusedUnshared();
+          }
           return deps.store.add(args.path, args.name, args.folderId, {
             thumb: str(args.thumb),
             original: str(args.original),
@@ -65,6 +80,8 @@ export function createPhotosPlugin(deps: { store: PhotoStore; checkContract?: bo
           });
         }
         const payload = context?.payload;
+        // No app code sends photos this way any more: they add by path and the
+        // copy (see the shared-copy checks). Kept for the browser picker's bytes.
         if (payload && payload.byteLength > 0) {
           if (payload.byteLength > MAX_INBAND_ADD_BYTES) {
             return errResult(new Error("photos.add payload exceeds size limit"));
@@ -125,7 +142,10 @@ export function createPhotosPlugin(deps: { store: PhotoStore; checkContract?: bo
       flags: async (args) => deps.store.flags(args),
       dismissFlag: async (args) => deps.store.dismissFlag(args),
       respond: async (args) =>
-        deps.store.respond(args.folderId, args.requesterKey, args.approve, args.role),
+        // `shown` is always passed: an answer from the app without an identity is checked, not trusted.
+        deps.store.respond(args.folderId, args.requesterKey, args.approve, args.role, {
+          askedBy: args.askedBy,
+        }),
       turnOffInvite: async (args) => deps.store.turnOffInvite(args.folderId),
       saveInviteLink: async (args) => deps.store.saveInviteLink(args.folderId, args.expiresAt),
       endInviteLink: async (args) => deps.store.endInviteLink(args.folderId, args.endsAt),

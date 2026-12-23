@@ -1106,9 +1106,13 @@ describe("who has each photo", () => {
 
   it("drops the name when the person is accepted again", async () => {
     const s = await threePhones();
-    const shareKey = (await s.cleo.store.folders()).folders[0].shareKey;
+    const annasKey = async () => (await s.anna.store.folders()).folders[0].shareKey;
+    const oldKey = await annasKey();
     expect((await s.cleo.store.leaveAlbum(s.cleoFolderId))[0]).toBeNull();
     await until(async () => (await s.anna.store.list(s.folderId))[0].holders!.left.length === 1);
+    // A leave moves the album to new drives.
+    await until(async () => (await annasKey()) !== oldKey);
+    const shareKey = await annasKey();
     const key = await joinThroughAsk(s.anna.store, s.folderId, s.cleo.store, shareKey);
     expect(key).toBeTruthy();
     await until(async () => (await s.anna.store.list(s.folderId))[0].holders!.left.length === 0);

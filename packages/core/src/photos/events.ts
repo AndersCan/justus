@@ -229,7 +229,13 @@ export const photoSpecs = {
   respond: {
     pluginId: "justus.photos",
     name: "photos.respond",
-    args: {} as { folderId: string; requesterKey: string; approve: boolean; role?: Role },
+    args: {} as {
+      folderId: string;
+      requesterKey: string;
+      approve: boolean;
+      role?: Role;
+      askedBy?: string;
+    },
     result: {} as { ok: boolean },
   },
   turnOffInvite: {
@@ -563,16 +569,21 @@ export const photoEvents = {
       requesterKey: string,
       approve: boolean,
       role?: Role,
+      askedBy?: string,
     ): InvokeEnvelope<
       "photos.respond",
-      { folderId: string; requesterKey: string; approve: boolean; role?: Role },
+      { folderId: string; requesterKey: string; approve: boolean; role?: Role; askedBy?: string },
       { ok: boolean }
     > {
       return invokeEvent(
         photoSpecs.respond,
-        role === undefined
-          ? { folderId, requesterKey, approve }
-          : { folderId, requesterKey, approve, role },
+        {
+          folderId,
+          requesterKey,
+          approve,
+          ...(role === undefined ? {} : { role }),
+          ...(askedBy === undefined ? {} : { askedBy }),
+        },
         null,
         PHOTOS_SHORT_TIMEOUT_MS,
       );

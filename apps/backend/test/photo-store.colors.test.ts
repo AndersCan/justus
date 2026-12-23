@@ -125,15 +125,17 @@ describe("colour seats", () => {
     await until(
       async () => !((await seats(s.admin)) as object as Record<string, unknown>)[s.keys.ben],
     );
+    // A leave moves the album to new drives.
+    const shareKey = async () => (await s.admin.store.folders()).folders[0]!.shareKey;
+    await until(async () => (await shareKey()) !== s.shareKey);
     const dee = phone(s.hub, "Dee");
     await dee.store.ready();
-    const deeKey = await joinThroughAsk(s.admin.store, s.folderId, dee.store, s.shareKey);
-    expect(await seats(s.admin)).toEqual({
-      admin: 0,
-      [s.keys.nils]: 1,
-      [deeKey]: 2,
-      [s.keys.vera]: 3,
-    });
+    await joinThroughAsk(s.admin.store, s.folderId, dee.store, await shareKey());
+    // The move gave everyone a new drive, so people are told apart by name.
+    const { members } = await s.admin.store.status();
+    expect(
+      Object.fromEntries(members.map((m: { name: string; color?: number }) => [m.name, m.color])),
+    ).toEqual({ Anna: 0, Nils: 1, Dee: 2, Vera: 3 });
     await dee.store.close();
     await s.close();
   });

@@ -1,5 +1,5 @@
 import type { LoopbackRouteHandler, LoopbackServer } from "@ekrooh/bare/runtime";
-import { pumpToFile } from "./photo-store";
+import { isStillPicture, pumpToFile } from "./photo-store";
 import type { AddOptions, PhotoStore } from "./photo-store";
 import { RENDITION_EXT } from "@justus/core";
 import { classifyOrigin } from "./cors";
@@ -73,7 +73,7 @@ function handleUpload(deps: UploadRouteDeps): LoopbackRouteHandler {
       fs.mkdirSync(uploadDir, { recursive: true });
       const filePath = path.join(uploadDir, name);
       const send = (
-        status: 200 | 400 | 500,
+        status: 200 | 400 | 422 | 500,
         body: { ok: boolean; error?: string; id?: string },
       ) => {
         res.writeHead(status, {
@@ -88,6 +88,12 @@ function handleUpload(deps: UploadRouteDeps): LoopbackRouteHandler {
         const bytes = await pumpToFile(req, filePath, MAX_UPLOAD_BYTES, fs);
         if (bytes === 0) {
           send(400, { ok: false, error: "empty upload" });
+          return;
+        }
+        /** A still picture is shared only with its copy; without one this is the raw
+         * original. Refused here, and the request's upload dir is removed below. */
+        if (thumbBytes === 0 && isStillPicture(name)) {
+          send(422, { ok: false, error: "A photo must come with its shareable copy" });
           return;
         }
         let opts: AddOptions | undefined;
