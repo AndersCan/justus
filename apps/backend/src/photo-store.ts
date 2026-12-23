@@ -2131,10 +2131,12 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     return servingAlbums().find(({ id }) => id === rt.record.id);
   }
 
-  /** `watchDrive` stops for an album that is not shown, and a Remove must be heard there too. */
+  /** `watchDrive` stops for an album that is not shown, and a Remove must be heard there too. Ends with `endRuntime`. */
   function watchServing(rt: FolderRuntime): void {
     const drive = rt.folderDrive;
-    if (closed || rt.servingWatch?.drive === drive) return;
+    // A reading that was under way when the album ended must not start it again.
+    if (closed || runtimes.get(rt.record.id) !== rt) return;
+    if (rt.servingWatch?.drive === drive) return;
     rt.servingWatch?.stop();
     let timer: ReturnType<typeof setTimeout> | undefined;
     const off = drive.onChange(() => {
@@ -2152,6 +2154,12 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
         off();
       },
     };
+  }
+
+  /** The album is not on this phone any more, or is opened anew. An archived one is not ended. */
+  function endRuntime(id: string): void {
+    runtimes.get(id)?.servingWatch?.stop();
+    runtimes.delete(id);
   }
 
   /** Reads who is in the album and who was removed. Never throws. */
@@ -4074,7 +4082,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       if (rest.length === 0) contentIndex.delete(sha);
       else contentIndex.set(sha, rest);
     }
-    runtimes.delete(id);
+    endRuntime(id);
   }
 
   /** Deletes this device's copy of an old drive's photo bytes (everything, or what `copiedTo` holds too), but only once the saved state is up to date: a restart from an older one would go back to these bytes. Until a save works it waits, so the space still comes back. Logged, never thrown; true when the clear succeeded. */
@@ -4184,7 +4192,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       else contentIndex.set(sha, rest);
     }
     state.folders = state.folders.filter((f) => f.id !== id);
-    runtimes.delete(id);
+    endRuntime(id);
     lifecycles.delete(id);
     log("move.followed", { folder: short(id) });
   }
@@ -4242,7 +4250,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       },
     ];
     if (state.activeFolderId === id) state.activeFolderId = shownFolders()[0]?.id ?? null;
-    runtimes.delete(id);
+    endRuntime(id);
     lifecycles.delete(id);
     saveState();
     deps.onChanged({ cause: "remove", folderId: id });
@@ -4356,7 +4364,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     const wasShown = state.folders.some((f) => f.id === id);
     state.folders = state.folders.filter((f) => f.id !== id);
     state.gone = state.gone.filter((g) => g.id !== id);
-    runtimes.delete(id);
+    endRuntime(id);
     if (state.activeFolderId === id) state.activeFolderId = shownFolders()[0]?.id ?? null;
     saveState();
     if (wasShown) deps.onChanged({ cause: "remove", folderId: id });
@@ -7063,7 +7071,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     }
     settleBackoffMs = deps.identityRetryMs ?? 5_000;
     // Listed before the move, so their key may be stale: opened again below.
-    for (const id of listedEarly.splice(0)) runtimes.delete(id);
+    for (const id of listedEarly.splice(0)) endRuntime(id);
     await publishLinksOff();
     // The folders are opened only now: a folder opened before the move would keep the old key.
     await startUp();

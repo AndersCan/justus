@@ -11,6 +11,7 @@ import { type ListsNews, type Standings, tellPerson } from "./album-standings";
 import { firstStandings } from "./first-standings";
 import type { MembershipNote } from "./membership-note";
 import { DRIVE_PATH_REMOVED, removedPeopleIn, type RemovedPerson } from "./removed-people";
+import type { AlbumServing } from "./serve-rule";
 import type { ServingAlbum } from "./serving";
 
 /** The lists on the Admin's drive. A list that could not be read is undefined. */
@@ -119,7 +120,16 @@ export interface ServingAlbumOptions {
   identityOf(driveKey: string): string | undefined;
 }
 
-function drivesOf(record: ServingRecord, options: ServingAlbumOptions): Set<string> {
+type NamedDrives = { named: readonly (string | undefined)[]; drives: ReadonlySet<string> };
+
+/** What each record named when it was last looked at. */
+const lastNamed = new WeakMap<ServingRecord, NamedDrives>();
+
+/**
+ * Every album is looked at for every core a peer asks for, and its drives are nearly always the same as the
+ * last time. The names are read anew each time, and the set made of them is used again only while they are equal.
+ */
+function drivesOf(record: ServingRecord, options: ServingAlbumOptions): ReadonlySet<string> {
   const { lists, openDrives, adminDrive, selfDrive, ownKeyring } = options;
   const named = [
     record.shareKey,
@@ -141,7 +151,13 @@ function drivesOf(record: ServingRecord, options: ServingAlbumOptions): Set<stri
     ...(lists?.removed ?? []).map(({ key }) => key),
     ...openDrives,
   ];
-  return new Set(named.filter((key): key is string => key !== undefined && key !== ""));
+  const last = lastNamed.get(record);
+  const isSame =
+    last?.named.length === named.length && named.every((key, at) => key === last.named[at]);
+  if (last && isSame) return last.drives;
+  const drives = new Set(named.filter((key): key is string => key !== undefined && key !== ""));
+  lastNamed.set(record, { named, drives });
+  return drives;
 }
 
 function ownDrivesOf(record: ServingRecord, options: ServingAlbumOptions): Set<string> {
@@ -250,19 +266,31 @@ export function holdersReplaced(
   return [...new Set(replaced)].filter((identity) => !hasPlace(record, { ...options, identity }));
 }
 
-export function servingAlbumOf(record: ServingRecord, options: ServingAlbumOptions): ServingAlbum {
-  const { lists } = options;
+function unknownHoldersOf(record: ServingRecord, options: ServingAlbumOptions): Set<string> {
   const known = holdersOf(record, options);
-  const unknown = listedDrives(record, options).filter((key) => known[key] === undefined);
+  return new Set(listedDrives(record, options).filter((key) => known[key] === undefined));
+}
+
+/**
+ * The album as it is now, to be used at once. Finding the album of one core needs the drives of every
+ * album but the people of one or two, so who is in it is worked out only when read.
+ */
+export function servingAlbumOf(record: ServingRecord, options: ServingAlbumOptions): ServingAlbum {
+  let serving: AlbumServing | undefined;
   return {
     id: record.id,
     drives: drivesOf(record, options),
     ownDrives: ownDrivesOf(record, options),
-    unknownHolders: new Set(unknown),
-    serving: {
-      areListsRead: lists !== undefined,
-      admin: record.invite?.owner,
-      standings: standingsIn(record),
+    get unknownHolders() {
+      return unknownHoldersOf(record, options);
+    },
+    get serving() {
+      serving ??= {
+        areListsRead: options.lists !== undefined,
+        admin: record.invite?.owner,
+        standings: standingsIn(record),
+      };
+      return serving;
     },
   };
 }

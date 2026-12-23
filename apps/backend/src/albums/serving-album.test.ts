@@ -181,6 +181,23 @@ describe("drives that are the album's without being a person's", () => {
   });
 });
 
+describe("an album whose record changes in place", () => {
+  it("has the drives and people of that moment, and leaves what was read before as it was", () => {
+    const saved = record({ holders: { [BENS_DRIVE]: BEN } });
+    const before = servingAlbumOf(saved, known());
+    expect(servingAlbumOf(saved, known()).drives).toBe(before.drives);
+    expect(decideServing(BEN, before.serving).isServed).toBe(true);
+    saved.earlier = [{ key: KEYRING }];
+    saved.standings = { [BEN]: { name: "removed", counter: 1, wasListed: true } };
+    const after = servingAlbumOf(saved, known());
+    expect(after.drives).toContain(KEYRING);
+    expect(before.drives).not.toContain(KEYRING);
+    expect(decideServing(BEN, after.serving).isServed).toBe(false);
+    saved.earlier = [];
+    expect(servingAlbumOf(saved, known()).drives).not.toContain(KEYRING);
+  });
+});
+
 describe("an album being joined", () => {
   const ask = {
     code: "code",

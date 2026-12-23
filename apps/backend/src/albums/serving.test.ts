@@ -15,6 +15,7 @@ const SHARE = "01".repeat(32);
 const BENS_DRIVE = "02".repeat(32);
 const ASK = "04".repeat(32);
 const OTHER = "03".repeat(32);
+const BROKEN = "not a key";
 
 interface AlbumOptions {
   id?: string;
@@ -56,19 +57,27 @@ function setUp(albums: ServingAlbum[]) {
   const known = { albums, placed: new Map<string, string>() };
   const closed: string[] = [];
   const logged: string[] = [];
+  /** What other code does when a connection closes. */
+  const onClosed = { run: () => {} };
   const serving = createServing({
     ownDriveKey: () => OWN,
     askDriveKeys: () => [ASK],
     albums: () => known.albums,
-    discoveryKeyOf: (key) => `disc:${key}`,
+    discoveryKeyOf(key) {
+      if (key === BROKEN) throw new Error("Must pass a 32 byte buffer");
+      return `disc:${key}`;
+    },
     driveOfCore: (core) => known.placed.get(core),
-    servingChanged: (identity) => closed.push(identity),
+    servingChanged(identity) {
+      closed.push(identity);
+      onClosed.run();
+    },
     log: (event) => logged.push(event),
   });
   function isServed(identity: string | undefined, options: AskOptions): boolean {
     return serving.mayServe({ identity, discoveryKey: `disc:${options.drive}` });
   }
-  return { known, serving, closed, logged, isServed };
+  return { known, serving, closed, logged, onClosed, isServed };
 }
 
 const holder: Partial<AlbumServing> = { standings: { [BEN]: standingOf("inAlbum") } };
@@ -172,6 +181,12 @@ describe("which drive a core belongs to", () => {
     expect(isServed(BEN, { drive: SHARE })).toBe(false);
   });
 
+  it("still places the other drives when a list names something that is no key", () => {
+    const { isServed } = setUp([album(holder, { drives: [BROKEN, SHARE] })]);
+    expect(isServed(BEN, { drive: SHARE })).toBe(true);
+    expect(isServed(BEN, { drive: OTHER })).toBe(false);
+  });
+
   it("keeps a drive that left the lists under its album's rule", () => {
     const { known, isServed } = setUp([album(holder)]);
     isServed(BEN, { drive: BENS_DRIVE });
@@ -223,6 +238,32 @@ describe("when an answer may have changed", () => {
     expect(closed).toEqual([BEN]);
     vi.advanceTimersByTime(SERVING_SETTLE_MAX_MS);
     expect(closed).toEqual([BEN]);
+  });
+
+  it("goes by what is saved at that moment, with nothing in between", () => {
+    const { known, serving, closed, isServed } = setUp([album(holder)]);
+    expect(isServed(BEN, { drive: SHARE })).toBe(true);
+    serving.cutOffRemoved();
+    known.albums = [album({ standings: { [BEN]: standingOf("removed") } })];
+    serving.cutOffRemoved();
+    expect(closed).toEqual([BEN]);
+    expect(isServed(BEN, { drive: SHARE })).toBe(false);
+    known.albums = [album(holder)];
+    expect(isServed(BEN, { drive: SHARE })).toBe(true);
+  });
+
+  it("sees a Remove that is saved while another person's connection closes", () => {
+    const people = { [BEN]: standingOf("inAlbum"), [OTHER]: standingOf("inAlbum") };
+    const { known, serving, closed, onClosed, isServed } = setUp([album({ standings: people })]);
+    isServed(BEN, { drive: SHARE });
+    isServed(OTHER, { drive: SHARE });
+    known.albums = [album({ standings: { ...people, [BEN]: standingOf("removed") } })];
+    onClosed.run = () => {
+      const removed = { [BEN]: standingOf("removed"), [OTHER]: standingOf("removed") };
+      known.albums = [album({ standings: removed })];
+    };
+    serving.cutOffRemoved();
+    expect(closed).toEqual([BEN, OTHER]);
   });
 
   it("cuts off nobody who was not removed, or who was given nothing of that album", () => {
