@@ -2,6 +2,7 @@
  * Sealing the album key to someone just let in waits for their phone's details.
  * If they are removed meanwhile, the key the album changed to is not sealed to them.
  * If someone else is, the person who stays ends up with the new key, whichever write was slower.
+ * Someone let in during a long photo write is told once their key is written, however late that is.
  */
 import { join } from "node:path";
 import { expect, it } from "vite-plus/test";
@@ -89,7 +90,7 @@ async function threeInAlbum() {
   await anna.store.setActive(folderId);
   await cleo.store.setActive(cleoId);
   await nils.store.setActive((await nils.store.folders()).folders[0]?.id ?? "");
-  return { anna, nils, cleo, folderId, cleoId, inviteCode };
+  return { hub, anna, nils, cleo, folderId, cleoId, inviteCode };
 }
 
 interface HeldReadsOptions {
@@ -232,4 +233,63 @@ it("a person who stays gets new photos when the album changes its key while the 
     return photos.some((photo: { name: string }) => photo.name === "after.jpg");
   });
   await Promise.all([anna.store.close(), s.nils.store.close(), s.cleo.store.close()]);
+}, 60_000);
+
+/** Anna's phone started again; its next photo write waits until `letGo`. */
+async function writingSlowly(stopped: Phone) {
+  await stopped.store.close();
+  const deps = restarted(stopped.deps);
+  const { promise: gate, resolve: letGo } = Promise.withResolvers<void>();
+  const held: string[] = [];
+  const wrapped = new Set<unknown>();
+  function holdPhotos(drive: Awaited<ReturnType<typeof deps.drives.openOwn>>): void {
+    if (wrapped.has(drive)) return;
+    wrapped.add(drive);
+    const put = drive.put.bind(drive);
+    drive.put = async (...putArgs: Parameters<typeof put>) => {
+      if (putArgs[0].startsWith("/photos/")) {
+        held.push(putArgs[0]);
+        await gate;
+      }
+      return put(...putArgs);
+    };
+  }
+  const openOwn = deps.drives.openOwn.bind(deps.drives);
+  const open = deps.drives.open.bind(deps.drives);
+  deps.drives.openOwn = async (...args: Parameters<typeof openOwn>) => {
+    const drive = await openOwn(...args);
+    holdPhotos(drive);
+    return drive;
+  };
+  deps.drives.open = async (...args: Parameters<typeof open>) => {
+    const opened = await open(...args);
+    if (opened[1]) holdPhotos(opened[1]);
+    return opened;
+  };
+  const store = createPhotoStore(deps);
+  await store.ready();
+  return { anna: { deps, store }, held, letGo };
+}
+
+it("a person let in while a photo is written for longer than the wait for their key still gets in", async () => {
+  const s = await threeInAlbum();
+  const { folderId } = s;
+  const dora = phone(s.hub, { deviceName: "Dora" });
+  await dora.store.ready();
+  await dora.store.ask({ code: s.inviteCode, owner: identityOf(s.anna) });
+  await until(async () => (await s.anna.store.requests()).requests.length === 1);
+  const requesterKey = (await s.anna.store.requests()).requests[0]?.requesterKey ?? "";
+  const { anna, held, letGo } = await writingSlowly(s.anna);
+  await anna.store.setActive(folderId);
+  const adding = anna.store.addBytes("big.jpg", new Uint8Array([9, 9, 9]));
+  await until(() => held.length > 0);
+
+  expect((await anna.store.respond(folderId, requesterKey, true, "member"))[0]).toBeNull();
+  // Longer than the 15 s the answer waits for the key.
+  await new Promise((resolve) => setTimeout(resolve, 16_500));
+  expect((await dora.store.folders()).folders).toHaveLength(0);
+  letGo();
+  expect((await adding)[0]).toBeNull();
+  await until(async () => (await dora.store.folders()).folders.length === 1);
+  await Promise.all([anna, s.nils, s.cleo, dora].map((each) => each.store.close()));
 }, 60_000);
