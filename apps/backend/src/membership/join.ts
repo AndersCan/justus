@@ -449,6 +449,35 @@ export function linkTurnsAway(
   return state === "works" ? undefined : state;
 }
 
+/** Whether an ask is from somebody removed who did not ask again through a newer link: one filed before
+ * the Remove, or made through a link from before it. An open friend invite was sent after the Remove, which
+ * ends the earlier ones, so it lets them ask. The Admin is told nothing about a refused one. */
+export function isRefusedReturn(
+  f: FoundJoinRequest,
+  options: {
+    removals?: Readonly<Record<string, Removal>>;
+    /** People removed before this phone knew who they are, by drive key. */
+    unknownRemovals?: Readonly<Record<string, Removal>>;
+    invited?: ReadonlySet<string>;
+    linkTimes?: readonly LinkTime[];
+  },
+): boolean {
+  const removal =
+    options.removals?.[f.identity] ?? options.unknownRemovals?.[f.request.requesterKey];
+  if (!removal || options.invited?.has(f.identity)) return false;
+  const { requestedAt } = f.request;
+  if (!f.viaInvite || f.held || requestedAt <= removal.at) return true;
+  const links = options.linkTimes ?? [];
+  if (f.linkEnd !== undefined) {
+    const link = linkOf(f, links);
+    return link === undefined || link.madeAt <= removal.at;
+  }
+  // An older app names no link: some link from after the Remove must have worked when it asked. An album without link times has only the time of the ask.
+  const newer = links.filter((link) => link.from > removal.at);
+  if (links.length === 0) return false;
+  return newer.length === 0 || askLinkState(newer, { at: requestedAt }) !== "works";
+}
+
 interface DeclinesShownOptions {
   folderId: string;
   now: number;
@@ -494,11 +523,15 @@ export function pendingJoinRequests(
     viewers?: ReadonlySet<string>;
     /** Works out the check code for an identity; when absent, requests carry none. */
     checkCodeOf?: (identity: string) => string;
-    /** Who this album's Admins removed, by identity: a request from one is marked `removedEarlier`. */
+    /** Who this album's Admins removed, by identity: a request from one is refused (`isRefusedReturn`) or marked `removedEarlier`. */
     removals?: Readonly<Record<string, Removal>>;
+    /** People removed before this phone knew who they are, by drive key. */
+    unknownRemovals?: Readonly<Record<string, Removal>>;
   },
 ): JoinRequest[] {
   const enrolled = new Set(Object.values(options.registry.members).map((m) => m.key));
+  const removalOf = (f: FoundJoinRequest) =>
+    options.removals?.[f.identity] ?? options.unknownRemovals?.[f.request.requesterKey];
   return found
     .filter((f) => {
       const key = f.request.requesterKey;
@@ -506,7 +539,9 @@ export function pendingJoinRequests(
       if (linkTurnsAway(f, options) !== undefined) return false;
       if (enrolled.has(key)) return false;
       if (options.viewers?.has(key)) return false;
-      if (options.denied.has(key)) return false;
+      if (isRefusedReturn(f, options)) return false;
+      // The Remove denied their key too; an ask through a newer link is listed all the same.
+      if (options.denied.has(key) && removalOf(f) === undefined) return false;
       if (f.viaInvite && answerClosesRequest(f, options)) return false;
       return true;
     })
@@ -515,7 +550,7 @@ export function pendingJoinRequests(
       const link = f.viaInvite && !f.held ? linkOf(f, options.linkTimes) : undefined;
       const viaInvite = f.viaInvite ? { ...withIdentity, viaInvite: true } : withIdentity;
       const base = link ? { ...viaInvite, link } : viaInvite;
-      const removal = options.removals?.[f.identity];
+      const removal = removalOf(f);
       const marked = removal ? { ...base, removedEarlier: removal } : base;
       const flagged =
         f.viaInvite && options.answers?.[f.identity] === "declined"
