@@ -1,5 +1,22 @@
 import { describe, it, expect } from "vite-plus/test";
-import { buildOrchestratorPlan, DEFAULTS, parseArgs, REPO_ROOT } from "./orchestrator.ts";
+import {
+  buildOrchestratorPlan,
+  DEFAULTS,
+  dhtPortIn,
+  parseArgs,
+  REPO_ROOT,
+} from "./orchestrator.ts";
+
+describe("dhtPortIn", () => {
+  it.each([
+    { output: "local DHT bootstrap bound to 127.0.0.1:41567\n", port: 41567 },
+    { output: "a warning\nlocal DHT bootstrap bound to 127.0.0.1:49737\n", port: 49737 },
+    { output: "local DHT bootstrap bound to 127.0.0.1:41", port: undefined },
+    { output: "", port: undefined },
+  ])("reads $port", ({ output, port }) => {
+    expect(dhtPortIn(output)).toBe(port);
+  });
+});
 
 describe("parseArgs", () => {
   it("applies defaults", () => {
@@ -94,6 +111,14 @@ describe("buildOrchestratorPlan", () => {
     expect(plan.plan.dht.args[0]).toMatch(/apps\/backend\/scripts\/local-dht\.ts$/);
     expect(plan.plan.dht.args[1]).toBe("51000");
     expect(plan.plan.dht.runtime).toBe("node");
+  });
+
+  it("points every phone at the DHT port", () => {
+    const { plan } = buildOrchestratorPlan({ count: 2, dhtPort: 41567 });
+    const given = plan.worklets.map(({ args }) =>
+      args.filter((arg) => arg.startsWith("bootstrap")),
+    );
+    expect(given).toEqual([["bootstrap=127.0.0.1:41567"], ["bootstrap=127.0.0.1:41567"]]);
   });
 
   it("never lands an instance on the DHT port", () => {

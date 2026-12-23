@@ -127,6 +127,12 @@ export function parseArgs(argv: string[]): HubOptions {
   return opts;
 }
 
+/** The port in the line local-dht.ts prints once it is bound; undefined until that line is whole. */
+export function dhtPortIn(output: string): number | undefined {
+  const line = /local DHT bootstrap bound to \S+:(\d+)\n/.exec(output);
+  return line ? Number(line[1]) : undefined;
+}
+
 /**
  * Build the full orchestrator plan: the registry, the boot order, the concrete
  * spawn specs for the DHT + each worklet, and the SIGTERM cleanup plan.
