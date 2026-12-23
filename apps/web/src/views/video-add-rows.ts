@@ -8,6 +8,7 @@ import { type VideoRow, videoRowsOf } from "../add-video/video-rows";
 import { copy, t } from "../copy/copy";
 import type { AddVideoContext } from "../machines/video/add-video-machine";
 import { inNativeShell } from "./photo-picker";
+import { pressFilter } from "./press-filter";
 import { highSwitchText, videoStateText } from "./video-add-words";
 
 /** The videos picked for these albums, one row each, under the add button. */
@@ -159,11 +160,19 @@ function nameId(row: VideoRow): string {
   return `video-name-${row.id}`;
 }
 
+/** One for all rows: the second tap of a double tap lands on the row that slid up. */
+const isNewPress = pressFilter();
+
 function cancelButton(row: VideoRow, addVideo: AddVideo) {
+  const cancel = (press: MouseEvent) => {
+    if (isNewPress({ id: row.id, at: Date.now(), x: press.clientX, y: press.clientY })) {
+      addVideo.cancel(row.id);
+    }
+  };
   return html`<button
     class="ui-btn-ghost ml-auto min-h-11 shrink-0"
     aria-label=${copy("video_add.cancel_name", { name: row.name })}
-    @click=${() => addVideo.cancel(row.id)}
+    @click=${cancel}
   >
     ${t("video_add.cancel")}
   </button>`;
@@ -177,7 +186,7 @@ function endedButtons(row: VideoRow, addVideo: AddVideo) {
       aria-describedby=${nameId(row)}
       @click=${() => addVideo.dismiss(row.id)}
     >
-      ${t("gallery.dismiss")}
+      ${t("video_add.ok")}
     </button>
     ${retry}
   </div>`;
@@ -210,13 +219,9 @@ function progressBar(row: VideoRow) {
 }
 
 function highSwitch(row: VideoRow, addVideo: AddVideo) {
-  const { id, sizes } = row;
-  if (sizes?.high === undefined) {
-    return nothing;
-  }
-  const { quality } = row;
+  const { id, sizes, quality } = row;
   const isHigh = quality === "high";
-  const effect = highSwitchText({ ...sizes, high: sizes.high }, { quality });
+  const effect = highSwitchText(sizes, { quality });
   return html`<button
     type="button"
     role="switch"

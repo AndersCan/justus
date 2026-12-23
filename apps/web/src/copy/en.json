@@ -6292,6 +6292,27 @@
     "who": "Everyone who can add to the album",
     "screen": ""
   },
+  "video_add.high_off_no_size": {
+    "text": "Turn on for a sharper copy that takes more space.",
+    "status": "draft",
+    "where": "Photos › videos being added › text, before the sizes are known",
+    "who": "Everyone who can add to the album",
+    "screen": ""
+  },
+  "video_add.high_on_no_size": {
+    "text": "Turn off for a smaller copy.",
+    "status": "draft",
+    "where": "Photos › videos being added › text, before the sizes are known",
+    "who": "Everyone who can add to the album",
+    "screen": ""
+  },
+  "video_add.ok": {
+    "text": "OK",
+    "status": "draft",
+    "where": "Photos › videos being added › button that closes the row of a video that has ended",
+    "who": "Everyone who can add to the album",
+    "screen": ""
+  },
   "video_add.add_videos": {
     "text": "Add videos",
     "status": "draft",

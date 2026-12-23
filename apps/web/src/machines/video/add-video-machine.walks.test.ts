@@ -268,3 +268,27 @@ test("Photos are added first; one of the two waiting videos is cancelled", async
     ],
   });
 });
+
+test("The person turns High on for the second of two videos while it waits: only that one is made in high quality", async () => {
+  const actor = make.create();
+  drive(actor, { type: "VIDEOS_PICKED", payload: { videos: [a, b] } });
+  drive(actor, { type: "QUALITY_PICKED", payload: { id: "b", quality: "high" } });
+  drive(actor, { type: "CHECK_PASSED", payload: { sizes } });
+  expect(actor.snapshot().context.quality).toBe("default");
+  drive(actor, { type: "SHRUNK", payload: { file: aCopy } });
+  drive(actor, { type: "SAVED" });
+  drive(actor, { type: "CLEANED_UP" });
+  drive(actor, { type: "CHECK_PASSED", payload: { sizes } });
+  expect(actor.snapshot().context.quality).toBe("high");
+  drive(actor, { type: "SHRUNK", payload: { file: bCopy } });
+  drive(actor, { type: "SAVED" });
+  drive(actor, { type: "CLEANED_UP" });
+  await actor.settled();
+  expect(snap(actor)).toEqual({
+    state: "nothingToAdd",
+    outcomes: [
+      { video: a, added: true },
+      { video: b, added: true },
+    ],
+  });
+});

@@ -52,7 +52,7 @@ function sizeLines() {
 
 function dismissButtons() {
   return [...document.querySelectorAll<HTMLButtonElement>("[data-video-row] button")].filter(
-    ({ textContent }) => textContent.trim() === copy("gallery.dismiss"),
+    ({ textContent }) => textContent.trim() === copy("video_add.ok"),
   );
 }
 /** The text that tells a screen reader which video a button is for. */
@@ -70,6 +70,51 @@ afterEach(() => {
   host.remove();
   useAddVideo(undefined);
   vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
+
+const pick = [
+  { type: "VIDEOS_PICKED", payload: { videos: [beach, party, { ...beach, id: "c" }] } },
+] as const;
+
+function cancelButtonOf(index: number) {
+  const cancel = [...(rows()[index]?.querySelectorAll("button") ?? [])].find(
+    ({ textContent }) => textContent.trim() === copy("video_add.cancel"),
+  );
+  if (cancel === undefined) {
+    throw new Error(`row ${index} has no Cancel`);
+  }
+  return cancel;
+}
+
+describe("Cancel", () => {
+  it("a double tap cancels one video, not the next one that slides under the finger", async () => {
+    const actor = start();
+    actor.send(pick[0]);
+    await settle();
+    cancelButtonOf(1).click();
+    cancelButtonOf(1).click();
+    expect(actor.snapshot().context.waiting.map(({ id }) => id)).toEqual(["c"]);
+  });
+});
+
+describe("High quality on videos that wait", () => {
+  it("is offered on each, for itself, and is off for the next pick", async () => {
+    const actor = start();
+    actor.send(pick[0]);
+    await settle();
+    const switches = () => [...document.querySelectorAll<HTMLElement>('[role="switch"]')];
+    const answers = () => switches().map((one) => one.getAttribute("aria-checked"));
+    expect(answers()).toEqual(["false", "false", "false"]);
+    expect(sizeLines().at(-1)).toBe(copy("video_add.high_off_no_size"));
+
+    switches()[1]?.click();
+    expect(answers()).toEqual(["false", "true", "false"]);
+    expect(sizeLines()).toContain(copy("video_add.high_on_no_size"));
+
+    actor.send({ type: "VIDEOS_PICKED", payload: { videos: [{ ...beach, id: "d" }] } });
+    expect(answers()).toEqual(["false", "true", "false", "false"]);
+  });
 });
 
 describe("videos being added", () => {
@@ -83,7 +128,7 @@ describe("videos being added", () => {
     actor.send({ type: "VIDEOS_PICKED", payload: { videos: [beach, party] } });
     await settle();
     expect(rows()).toHaveLength(2);
-    expect(document.querySelectorAll("[role=switch]")).toHaveLength(1);
+    expect(document.querySelectorAll("[role=switch]")).toHaveLength(2);
     expect(button("[role=switch]")?.getAttribute("aria-checked")).toBe("false");
     button("[role=switch]")?.click();
     await settle();
@@ -203,6 +248,9 @@ describe("videos being added", () => {
     const actor = start();
     actor.send({ type: "VIDEOS_PICKED", payload: { videos: [beach, party] } });
     await settle();
+    // Two presses, not one double tap.
+    let now = 0;
+    vi.spyOn(Date, "now").mockImplementation(() => (now += 1_000));
     for (const place of ["party.mov", "Add"]) {
       const cancel = button("[data-video-row] button");
       cancel?.focus();
