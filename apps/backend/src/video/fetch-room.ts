@@ -13,15 +13,17 @@ export interface FetchRoomOptions {
   size: number;
   /** Free bytes where the drives are stored; undefined when the phone does not say. */
   freeBytes: () => number | undefined;
+  /** The video was let in before and is still being fetched, so it may use the spare space. */
+  isRunning: boolean;
   log: P2pLog;
 }
 
 /**
  * Why this phone may not fetch another person's video, if it may not. Playing keeps every byte of it, so it
- * follows the rules for adding one: the same size limit, and the same space left free.
+ * follows the rules for adding one: the same size limit, and the same space left free when it starts.
  */
 export async function whyNotFetchVideo(options: FetchRoomOptions): Promise<NotSent | undefined> {
-  const { drive, path, size, freeBytes, log } = options;
+  const { drive, path, size, freeBytes, isRunning, log } = options;
   if (size > VIDEO_LIMITS.bytes) {
     log("video.notFetched", { why: "too-big", bytes: size });
     return "tooLarge";
@@ -29,7 +31,8 @@ export async function whyNotFetchVideo(options: FetchRoomOptions): Promise<NotSe
   const missing = size - (await drive.bytesHere(path));
   if (missing <= 0) return undefined;
   const free = freeBytes();
-  if (free === undefined || free >= missing + SPARE_BYTES) return undefined;
+  const needed = isRunning ? missing : missing + SPARE_BYTES;
+  if (free === undefined || free >= needed) return undefined;
   log("video.notFetched", { why: "no-space", bytes: size, missing });
   return "noSpace";
 }

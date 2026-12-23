@@ -7,14 +7,17 @@ interface Phone {
   size: number;
   here?: number;
   free?: number;
+  isRunning?: boolean;
 }
 
-function ask({ size, here = 0, free }: Phone): Promise<NotSent | undefined> {
+function ask(phone: Phone): Promise<NotSent | undefined> {
+  const { size, here = 0, free, isRunning = false } = phone;
   return whyNotFetchVideo({
     drive: { bytesHere: () => Promise.resolve(here) },
     path: "/photos/clip.mp4",
     size,
     freeBytes: () => free,
+    isRunning,
     log: () => {},
   });
 }
@@ -33,5 +36,11 @@ describe("fetching another person's video", () => {
     expect(await ask({ size: 1_000, here: 600, free: SPARE_BYTES + 400 })).toBeUndefined();
     expect(await ask({ size: 1_000, here: 600, free: SPARE_BYTES + 399 })).toBe("noSpace");
     expect(await ask({ size: 1_000, here: 1_000, free: 0 })).toBeUndefined();
+  });
+
+  it("may use the spare space once it is running, and needs room for the missing bytes", async () => {
+    const running = { size: 1_000, here: 600, isRunning: true };
+    expect(await ask({ ...running, free: 400 })).toBeUndefined();
+    expect(await ask({ ...running, free: 399 })).toBe("noSpace");
   });
 });
