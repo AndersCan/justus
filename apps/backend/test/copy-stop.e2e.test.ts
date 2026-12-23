@@ -97,7 +97,7 @@ async function phones(options: PhonesOptions = {}) {
   return { admin, joiner, slows, folderId, joinerFolderId, benKey, slowNet };
 }
 
-/** Ada's album with Ben and Cy in it. `removeCy` ends once Ben has the album's new drives. */
+/** Ada's album with Ben and Cy in it. `removeCy` ends once Ben's phone has heard of it. */
 async function phonesWithCy(options: PhonesOptions = {}) {
   const album = await phones(options);
   const { admin, joiner, folderId, joinerFolderId, slowNet } = album;
@@ -119,15 +119,25 @@ async function phonesWithCy(options: PhonesOptions = {}) {
     (folder) => folder?.role === "member" && !folder.pending,
     "Cy in the album",
   );
+  async function identitiesOn(peer: Peer, id: string): Promise<string[]> {
+    const { folders } = await peer.store.folders();
+    const identities = folders.find((folder) => folder.id === id)?.identities ?? [];
+    return identities.map(({ key }: { key: string }) => key);
+  }
   async function removeCy() {
     const { members } = await admin.store.status();
     const member = members.find((person: { name: string }) => person.name === "Cy");
+    await eventually(
+      () => identitiesOn(joiner, joinerFolderId),
+      (identities) => identities.includes(member?.key ?? ""),
+      "Ben knows Cy",
+    );
     const [error] = await admin.store.removeMember(folderId, member?.key ?? "");
     if (error) throw error;
     await eventually(
-      () => keyOn(joiner, joinerFolderId),
-      (key) => key !== "" && key !== oldKey,
-      "Ben on the album's new drives",
+      () => identitiesOn(joiner, joinerFolderId),
+      (identities) => !identities.includes(member?.key ?? ""),
+      "Ben hears that Cy is out",
       60_000,
     );
   }
@@ -444,7 +454,7 @@ it("a copy that fails after its poster was written leaves none of the poster's b
   }
 }, 30_000);
 
-/** The copy meets the album's new drives on a slow phone, and is not over; from then on the phone is fast. */
+/** The copy is not over on a slow phone; from then on the phone is fast. */
 async function stillRuns(running: { copy: Promise<unknown>; slow: Slow }) {
   const { copy, slow } = running;
   const isOver = await Promise.race([
@@ -455,25 +465,31 @@ async function stillRuns(running: { copy: Promise<unknown>; slow: Slow }) {
   slow.isOn = false;
 }
 
-it("a copy into an album starts again when the Admin removes somebody else", async () => {
+it("a copy into an album goes on when the Admin removes somebody else", async () => {
   const { joiner, slows, joinerFolderId, removeCy } = await phonesWithCy();
   const running = await startCopy(joiner, { toFolderId: joinerFolderId, slow: slows.get("Ben") });
+  const { begun } = running.slow;
   await removeCy();
   await stillRuns(running);
   expect(await running.copy).toEqual([null, { copied: true }]);
+  // Each piece was written once: the copy did not start over.
+  expect(running.slow.begun).toBe(begun + PIECES - 1);
   expect(await namesIn(joiner, joinerFolderId)).toEqual(["Trip.mov", "a.jpg"]);
   expect(unfinishedOn(joiner)).toEqual([]);
 }, 120_000);
 
-it("a copy out of an album starts again when the Admin removes somebody else", async () => {
+it("a copy out of an album goes on when the Admin removes somebody else", async () => {
   const { joiner, slows, joinerFolderId, removeCy } = await phonesWithCy();
   const slow = slows.get("Ben");
   const toFolderId = await startAlbum(joiner, "Best");
   const albums = { fromFolderId: joinerFolderId, toFolderId };
   const running = await startCopy(joiner, { ...albums, slow });
+  const { begun } = running.slow;
   await removeCy();
   await stillRuns(running);
   expect(await running.copy).toEqual([null, { copied: true }]);
+  // Each piece was written once: the copy did not start over.
+  expect(running.slow.begun).toBe(begun + PIECES - 1);
   expect(await namesIn(joiner, toFolderId)).toEqual(["Trip.mov"]);
   expect(await namesIn(joiner, joinerFolderId)).toEqual(["Trip.mov", "a.jpg"]);
   expect(unfinishedOn(joiner)).toEqual([]);
@@ -488,156 +504,9 @@ it("a video copied again right after the Admin removed somebody else is in the a
   });
   slow.isOn = false;
   expect(await copy).toEqual([null, { copied: true }]);
-  // Slow again, so the first copy takes a while to reach the album's new drives.
-  slow.isOn = true;
   await removeCy();
-  const second = joiner.store.copyTo(id, { fromFolderId, toFolderId });
-  await stillRuns({ copy: second, slow });
-  const again = await second;
+  const again = await joiner.store.copyTo(id, { fromFolderId, toFolderId });
   await sleep(1_000);
   expect(await namesIn(joiner, joinerFolderId)).toEqual(["Trip.mov", "a.jpg"]);
   expect(again).toEqual([null, { copied: false }]);
 }, 120_000);
-
-it("a copy into an album does not wait for the old photos to be cleared, which a state that can't be saved puts off", async () => {
-  let unsavedDir: string | undefined;
-  function writeState(...args: Parameters<typeof writeFileSync>) {
-    const path = String(args[0]);
-    if (unsavedDir !== undefined && path.startsWith(join(unsavedDir, "justus.json"))) {
-      throw new Error("ENOSPC: no space left on device");
-    }
-    writeFileSync(...args);
-  }
-  const { joiner, slows, joinerFolderId, removeCy } = await phonesWithCy({
-    fs: { ...nodeFs, writeFileSync: writeState },
-  });
-  const toFolderId = await startAlbum(joiner, "Best");
-  const { id, fromFolderId, copy, slow } = await startCopy(joiner, {
-    toFolderId,
-    slow: slows.get("Ben"),
-  });
-  slow.isOn = false;
-  expect(await copy).toEqual([null, { copied: true }]);
-
-  unsavedDir = joiner.storageDir;
-  await removeCy();
-  const again = await soon("The copy", () =>
-    joiner.store.copyTo(id, { fromFolderId, toFolderId: joinerFolderId }),
-  );
-  expect(again).toEqual([null, { copied: true }]);
-  unsavedDir = undefined;
-}, 120_000);
-
-/** Ben's phone in an album whose new drives his own video is still slowly coming to. */
-async function catchingUpAlbum() {
-  const album = await phonesWithCy();
-  const { joiner, slows, joinerFolderId, removeCy } = album;
-  const { copy, slow } = await startCopy(joiner, {
-    toFolderId: joinerFolderId,
-    slow: slows.get("Ben"),
-  });
-  slow.isOn = false;
-  expect(await copy).toEqual([null, { copied: true }]);
-  slow.isOn = true;
-  // The video does not get there before the test is over.
-  slow.pieceMs = 60_000;
-  await removeCy();
-  /** A copy to the album that waits for the video, and what ends it. */
-  async function startWaiting() {
-    const fromFolderId = await startAlbum(joiner, "Trip 2");
-    const albums = { fromFolderId, toFolderId: joinerFolderId };
-    let isOver = false;
-    const waiting = joiner.store.copyTo("no-photo", { ...albums, jobId: "waits" }).finally(() => {
-      isOver = true;
-    });
-    await sleep(1_000);
-    expect(isOver).toBe(false);
-    return { fromFolderId, waiting };
-  }
-  return { ...album, startWaiting };
-}
-
-it("Stop, Delete of the other album and Leave end the wait of a copy for the album's new drives", async () => {
-  const { joiner, joinerFolderId, startWaiting } = await catchingUpAlbum();
-  const first = await startWaiting();
-  void joiner.store.cancelAddVideo("waits");
-  const [stopped] = await soon("Stop", () => first.waiting);
-  expect(stopped?.code).toBe(PhotoError.REQUEST_CANCELLED);
-
-  const second = await startWaiting();
-  void joiner.store.deleteAlbum(second.fromFolderId);
-  const [deleted] = await soon("Delete of the other album", () => second.waiting);
-  expect(deleted?.code).toBe(PhotoError.NOT_FOUND);
-
-  const third = await startWaiting();
-  void joiner.store.leaveAlbum(joinerFolderId);
-  const [left] = await soon("Leave", () => third.waiting);
-  expect(left).not.toBeNull();
-}, 60_000);
-
-it("being removed ends the wait of a copy for the album's new drives", async () => {
-  const { admin, folderId, startWaiting } = await catchingUpAlbum();
-  const { waiting } = await startWaiting();
-  const { members } = await admin.store.status();
-  const benKey = members.find((member: { name: string }) => member.name === "Ben")?.key ?? "";
-  void admin.store.removeMember(folderId, benKey);
-  const [error] = await soon("being removed", () => waiting);
-  expect(error?.code).toBe(PhotoError.NOT_A_MEMBER);
-}, 60_000);
-
-it("closing the app ends the wait of a copy for the album's new drives", async () => {
-  const { joiner, startWaiting } = await catchingUpAlbum();
-  const { waiting } = await startWaiting();
-  void joiner.store.close();
-  const [error] = await soon("closing the app", () => waiting);
-  expect(error).not.toBeNull();
-}, 60_000);
-
-/** From now on the phone does not get the list of people of an album it opens, as when that list comes late. */
-function withholdNewLists(peer: Peer) {
-  const late = { isWithheld: true };
-  const seen = new WeakSet<Drive>();
-  const open = peer.drives.open.bind(peer.drives);
-  peer.drives.open = async (...args) => {
-    const [error, drive] = await open(...args);
-    if (error) return [error, null];
-    if (!seen.has(drive)) {
-      seen.add(drive);
-      const readBytes = drive.readBytes.bind(drive);
-      const readSmall = drive.readSmall.bind(drive);
-      const isLate = (path: string) => late.isWithheld && path === "/members.json";
-      drive.readBytes = async (path) => (isLate(path) ? undefined : readBytes(path));
-      drive.readSmall = async (path, ...rest) =>
-        isLate(path) ? undefined : readSmall(path, ...rest);
-    }
-    return [null, drive];
-  };
-  return late;
-}
-
-it.each(["into", "out of"])(
-  "a copy %s an album ends when the album's new list does not name the phone in time",
-  async (way) => {
-    const { joiner, slows, joinerFolderId, removeCy } = await phonesWithCy({
-      enrolmentWaitMs: 3_000,
-    });
-    const slow = slows.get("Ben");
-    const best = way === "into" ? undefined : await startAlbum(joiner, "Best");
-    const { copy } = await startCopy(joiner, {
-      fromFolderId: best && joinerFolderId,
-      toFolderId: best ?? joinerFolderId,
-      slow,
-    });
-    withholdNewLists(joiner);
-    await removeCy();
-    const [error] = await soon("the end of the wait", () => copy);
-    expect(error?.code).toBe(PhotoError.ALBUM_NOT_CHANGED);
-    expect(error?.message).toBe("The album is being changed");
-    // The next copy of the phone has its turn, and does not wait again.
-    const next = { fromFolderId: best ?? joinerFolderId, toFolderId: joinerFolderId };
-    const [again] = await soon("the next copy", () => joiner.store.copyTo("no-photo", next));
-    expect(again).not.toBeNull();
-    expect(unfinishedOn(joiner)).toEqual([]);
-  },
-  60_000,
-);
