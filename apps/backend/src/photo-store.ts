@@ -9769,6 +9769,9 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       function saved() {
         return [runtimes.get(folderId)?.record, state.folders.find((f) => f.id === folderId)];
       }
+      // Their phone's first sign of this invite already counts as invited, so it is read before the send.
+      const wasInvited = rt.record.invited?.includes(identity) ?? false;
+      const roleBefore = rt.record.invitedRoles?.[identity];
       // Saved before it is sent: an app closed while it looks for the friend's phone still asks them at the next start.
       for (const target of saved()) {
         if (!target) continue;
@@ -9785,6 +9788,10 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
             target.invited,
             target.offerOwed,
           );
+          // An earlier invite still stands as it was sent.
+          if (wasInvited && roleBefore && target.invited?.includes(identity)) {
+            target.invitedRoles = { ...target.invitedRoles, [identity]: roleBefore };
+          }
         }
         saveState();
       }
@@ -9812,8 +9819,10 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
         const current = runtimes.get(folderId)?.record;
         const isEnded = takenBackOffers.has(key) || current?.invite?.code !== invite.code;
         if (isEnded || current?.moveOwed?.length) {
-          // The Admin is told it was not sent, so nothing of it may still ask them later.
-          forgetOwed();
+          // The Admin is told it was not sent, so nothing of it may let them in or ask them later.
+          const moved = runtimes.get(folderId);
+          if (wasInvited || !moved) forgetOwed();
+          else dropInvitation(moved, { identity });
           return err(PhotoError.FRIEND_UNREACHABLE, "The invite ended while it was being sent");
         }
         if (offerErr?.kind === "unreachable") {
