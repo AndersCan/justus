@@ -1,11 +1,11 @@
 /**
  * Taking one person out of an album on the Admin's phone: off the lists, noted
- * as removed and former, and the album moved to a new key without them.
+ * as removed and former. The album keeps its drives and its invite link.
  * Whether they may be removed is decided by `remove-member.ts`. Ports only (ADR 0002).
  */
 import { type EitherResult, PhotoError } from "../photo-error.ts";
 import { err, ErrorCode, ok } from "@ekrooh/bare/core";
-import { addRemovedPerson } from "../albums/removed-people.ts";
+import { addRemovedPerson, checkRemovedPeople } from "../albums/removed-people.ts";
 import type { Drive } from "../ports/drive-store.ts";
 import type { MemberChange } from "./answer-request.ts";
 import type { P2pLog } from "../p2p-log.ts";
@@ -35,7 +35,7 @@ export interface RemovePorts {
   log: P2pLog;
   /** Keeps the Viewers list just written, so the next read sees it. */
   keepViewers(viewers: ViewersFile["viewers"]): void;
-  /** Marks the album's key move as owed for `key`, saved before anything is written, so a failed move is retried. */
+  /** Marks the Remove of `key` as unfinished, saved before anything is written, so a failed one is finished later. */
   markMoveOwed(key: string): void;
   /** Takes back {@link markMoveOwed}. */
   clearMoveOwed(key: string): void;
@@ -51,10 +51,8 @@ export interface RemovePorts {
   noteFormer(leaving: Leaving | undefined, options: NoteFormerOptions): Promise<void>;
   /** For the rest of this session a request from `key` is not listed. */
   denyForSession(key: string): void;
-  /** Why the phone cannot hold the copy the move makes, or undefined when it can. */
-  checkRoom(): Promise<string | undefined>;
-  /** Moves the album to a new key without `key`; resolves to why it failed, or undefined. */
-  moveAfterRemove(key: string): Promise<string | undefined>;
+  /** Ends the Remove once the lists and the note are written: takes the person's earlier drives out of the album and clears the owed mark. Resolves to why it failed, or undefined. */
+  finishRemove(key: string, options: { identity: string | undefined }): Promise<string | undefined>;
   /** Reads the lists again and re-arms the watchers on the members' drives. */
   refreshMembers(): Promise<void>;
   changed(change: MemberChange): void;
@@ -67,7 +65,7 @@ export interface TakeOffOptions {
   isMember: boolean;
   /** Listed in the Viewers list (`viewers`). */
   isViewer: boolean;
-  /** A key move was already owed for them. */
+  /** An earlier Remove of them was not finished. */
   owed: boolean;
   /** Their name on whichever list holds them; undefined when neither does. */
   removedName: string | undefined;
@@ -81,10 +79,11 @@ function unsafeThrowWriteFailure(message: string): never {
 }
 
 /**
- * Takes one person off the album's lists, notes them as removed and former,
- * and moves the album to a new key without them. The first failing step
- * returns its error; a failed list write clears the owed key move, while a
- * failed removed note leaves it owed. A Collaborator missing from the registry
+ * Takes one person off the album's lists and notes them as removed and former;
+ * nothing is copied or moved. The first failing step returns its error; a
+ * failed list write clears the owed mark, while a failed removed note leaves
+ * it, so the rest is done later. A removed note that cannot be read stops the
+ * Remove before anything is written. A Collaborator missing from the registry
  * is NOT_FOUND; a Collaborator write that fails throws.
  */
 export async function takeOffLists(
@@ -93,12 +92,14 @@ export async function takeOffLists(
 ): Promise<EitherResult<{ ok: boolean }>> {
   const { memberKey, isMember, isViewer, owed, removedName, viewers } = options;
   // Before anything is written: a person half removed is worse than one not removed.
-  const noRoom = await ports.checkRoom();
-  if (noRoom) return err(ErrorCode.HOST_ERROR, `Cannot remove: ${noRoom}`);
+  const [unreadable] = await checkRemovedPeople(ports.folderDrive, { log: ports.log });
+  if (unreadable) return err(ErrorCode.HOST_ERROR, `Cannot remove: ${unreadable.reason}`);
+  // Asked while they are still in the album: afterwards their drive may be closed.
+  const identity = await ports.identityOf(memberKey);
   const listed = isMember || isViewer;
   if (listed) ports.markMoveOwed(memberKey);
   const leaving = await ports.leaving(memberKey);
-  // Once a list is written the person is half off: the key move stays owed.
+  // Once a list is written the person is half off: the rest stays owed.
   let wroteList = false;
   if (isMember) {
     const [memberError] = await removeAlbumMember(ports.folderDrive, {
@@ -127,10 +128,10 @@ export async function takeOffLists(
   if (needsNote) {
     const [noteError] = await addRemovedPerson(ports.folderDrive, {
       key: memberKey,
+      ...(identity === undefined ? {} : { identity }),
       log: ports.log,
     });
     if (noteError) return err(ErrorCode.HOST_ERROR, `Cannot remove: ${noteError.reason}`);
-    const identity = await ports.identityOf(memberKey);
     ports.clearAnswer(identity);
     if (identity !== undefined && removedName !== undefined) {
       ports.noteRemoval(identity, { name: removedName, at: Date.now() });
@@ -138,11 +139,11 @@ export async function takeOffLists(
     await ports.noteFormer(leaving, { identity });
   } else {
     // On no list, still on their way to the new drives: an open invitation would let them back in.
-    ports.clearAnswer(await ports.identityOf(memberKey));
+    ports.clearAnswer(identity);
   }
   ports.denyForSession(memberKey);
-  const moved = await ports.moveAfterRemove(memberKey);
-  if (moved) return err(ErrorCode.HOST_ERROR, `Cannot remove: ${moved}`);
+  const unfinished = await ports.finishRemove(memberKey, { identity });
+  if (unfinished) return err(ErrorCode.HOST_ERROR, `Cannot remove: ${unfinished}`);
   await ports.refreshMembers();
   ports.changed({ cause: "enroll", memberKey });
   return ok({ ok: true });

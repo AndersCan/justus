@@ -1,6 +1,6 @@
 /**
- * The removed note: `/removed-people.json` on an album's old drive lists the
- * drive keys of people the Admin removed while that drive was the album's.
+ * The removed note: `/removed-people.json` on the album's drive lists the
+ * people the Admin removed: their drive keys, and who they are when known.
  * A removed phone that finds its own key there turns the album read-only.
  */
 import { isHexKey, isTextJSON } from "../membership/records";
@@ -51,23 +51,116 @@ export async function readRemovedPeople(
   }
 }
 
-/** Admin: adds `key` to the note. Writes nothing when it is already listed. */
-export async function addRemovedPerson(
+/** One removed person: their drive key, and who they are when this phone knew. */
+interface RemovedPerson {
+  key: string;
+  identity?: string;
+}
+
+interface RemovedNote {
+  keys: string[];
+  people: RemovedPerson[];
+}
+
+/** The note as the Admin's phone changes it; undefined when the text is not a note, so it is never written over as if it were empty. */
+function parseNote(text: string | null): RemovedNote | undefined {
+  if (text === null) return { keys: [], people: [] };
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(text);
+  } catch {
+    return undefined;
+  }
+  if (!isTextJSON(parsed) || Array.isArray(parsed)) return undefined;
+  if (parsed.version !== 1 || !Array.isArray(parsed.keys)) return undefined;
+  const people: RemovedPerson[] = [];
+  const listed: unknown[] = Array.isArray(parsed.people) ? parsed.people : [];
+  for (const entry of listed) {
+    if (!isTextJSON(entry) || Array.isArray(entry)) continue;
+    if (typeof entry.key !== "string" || !isHexKey(entry.key)) continue;
+    const identity =
+      typeof entry.identity === "string" && isHexKey(entry.identity)
+        ? { identity: entry.identity.toLowerCase() }
+        : {};
+    people.push({ key: entry.key.toLowerCase(), ...identity });
+  }
+  return { keys: parseRemovedPeople(text), people };
+}
+
+/** Admin: reads the note to change it. Throws when it cannot be read or is not a note. */
+async function readNote(drive: Drive): Promise<RemovedNote> {
+  const text = await drive.readSmall(DRIVE_PATH_REMOVED, MAX_NOTE_BYTES);
+  const note = parseNote(text ?? null);
+  if (note === undefined) throw new Error("the list of removed people cannot be read");
+  return note;
+}
+
+async function writeNote(drive: Drive, note: RemovedNote): Promise<void> {
+  await drive.put(DRIVE_PATH_REMOVED, Buffer.from(JSON.stringify({ version: 1, ...note })));
+}
+
+/** Admin: whether the note can be changed; an error when it cannot be read. Writes nothing. */
+export async function checkRemovedPeople(
   drive: Drive,
-  options: { key: string; log: LifecycleLog },
+  options: { log: LifecycleLog },
 ): Promise<NoteResult> {
   try {
-    const text = await drive.readSmall(DRIVE_PATH_REMOVED, MAX_NOTE_BYTES);
-    const keys = parseRemovedPeople(text ?? null);
+    await readNote(drive);
+    return [null, undefined];
+  } catch (thrown: unknown) {
+    options.log("error", { where: "checkRemovedPeople", err: reasonOf(thrown) });
+    return [{ reason: reasonOf(thrown) }, null];
+  }
+}
+
+/** Admin: adds `key`, and the identity behind it when known, to the note. Writes nothing when both are already listed, and never over a note it cannot read. */
+export async function addRemovedPerson(
+  drive: Drive,
+  options: { key: string; identity?: string; log: LifecycleLog },
+): Promise<NoteResult> {
+  try {
+    const { keys, people } = await readNote(drive);
     const key = options.key.toLowerCase();
-    if (keys.includes(key)) return [null, undefined];
-    await drive.put(
-      DRIVE_PATH_REMOVED,
-      Buffer.from(JSON.stringify({ version: 1, keys: [...keys, key] })),
-    );
+    const listed = people.find((person) => person.key === key);
+    const identity = options.identity?.toLowerCase() ?? listed?.identity;
+    if (identity === undefined) options.log("removed.identityUnknown", { key: key.slice(0, 8) });
+    if (keys.includes(key) && listed && listed.identity === identity) return [null, undefined];
+    await writeNote(drive, {
+      keys: [...new Set([...keys, key])],
+      people: [
+        ...people.filter((person) => person.key !== key),
+        { key, ...(identity === undefined ? {} : { identity }) },
+      ],
+    });
     return [null, undefined];
   } catch (thrown: unknown) {
     options.log("error", { where: "addRemovedPerson", err: reasonOf(thrown) });
+    return [{ reason: reasonOf(thrown) }, null];
+  }
+}
+
+/** Admin: takes a person let back in off the note: `key`, and every key listed with `identity`. */
+export async function dropRemovedPerson(
+  drive: Drive,
+  options: { key: string; identity: string | undefined; log: LifecycleLog },
+): Promise<NoteResult> {
+  try {
+    const { keys, people } = await readNote(drive);
+    const identity = options.identity?.toLowerCase();
+    const theirs = new Set([options.key.toLowerCase()]);
+    for (const person of people) {
+      if (identity !== undefined && person.identity === identity) theirs.add(person.key);
+    }
+    if (!keys.some((key) => theirs.has(key)) && !people.some(({ key }) => theirs.has(key))) {
+      return [null, undefined];
+    }
+    await writeNote(drive, {
+      keys: keys.filter((key) => !theirs.has(key)),
+      people: people.filter(({ key }) => !theirs.has(key)),
+    });
+    return [null, undefined];
+  } catch (thrown: unknown) {
+    options.log("error", { where: "dropRemovedPerson", err: reasonOf(thrown) });
     return [{ reason: reasonOf(thrown) }, null];
   }
 }

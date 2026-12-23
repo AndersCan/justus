@@ -5,7 +5,7 @@
  */
 import { acceptAsCollaborator, acceptAsViewer, declineRequest } from "./answer-request.ts";
 import type { AdmissionError, AdmissionStart } from "./admission-machine.ts";
-import { err, ok } from "@ekrooh/bare/core";
+import { ErrorCode, err, ok } from "@ekrooh/bare/core";
 import { admissionMachine } from "./admission-machine.ts";
 import type { AnswerPorts } from "./answer-request.ts";
 import { Either } from "@mantaq/utils";
@@ -14,7 +14,11 @@ import type { FoundJoinRequest } from "../membership/join.ts";
 import { isHexKey } from "../membership/records.ts";
 import type { P2pLog } from "../p2p-log.ts";
 import { PhotoError } from "../photo-error.ts";
-import { readRemovedPeople } from "../albums/removed-people.ts";
+import {
+  addRemovedPerson,
+  dropRemovedPerson,
+  readRemovedPeople,
+} from "../albums/removed-people.ts";
 import type { RegistryFile } from "../membership/records.ts";
 import { replyTo } from "../membership/invites.ts";
 import type { Role } from "../membership/membership-machine.ts";
@@ -64,6 +68,32 @@ function startOf(facts: StartFacts): AdmissionStart {
   if (facts.removed) return { kind: "removed" };
   if (facts.waiting) return { kind: "asking" };
   return { kind: "notAsked" };
+}
+
+interface LetBackInOptions {
+  key: string;
+  identity: string | undefined;
+  /** Their drive key is on the removed note. */
+  isRemoved: boolean;
+  /** Writes them on the list. */
+  seat: () => Promise<WriteResult>;
+}
+
+/** Takes the person off the removed note, then seats them: the other order would tell someone in the album they were removed. A seat that fails puts them back on the note. */
+async function letBackIn(ports: RespondPorts, options: LetBackInOptions): Promise<WriteResult> {
+  const { key, identity, isRemoved, seat } = options;
+  const { folderDrive, log } = ports;
+  const [noteError] = await dropRemovedPerson(folderDrive, { key, identity, log });
+  if (noteError) return err(ErrorCode.HOST_ERROR, `Cannot accept: ${noteError.reason}`);
+  const seated = await seat();
+  if (seated[0] && isRemoved) {
+    await addRemovedPerson(folderDrive, {
+      key,
+      ...(identity === undefined ? {} : { identity }),
+      log,
+    });
+  }
+  return seated;
 }
 
 /** The answer when the machine wrote nothing: the start says why. */
@@ -118,8 +148,11 @@ export async function respond(
   if (key in registry.members) listed = "member";
   else if (key in ports.viewers()) listed = "reader";
   const waiting = filed || who.identity === undefined;
-  const start = startOf({ listed, removed: removedKeys.includes(key), waiting });
   const askedBy = options.hasInvite && who.viaInvite ? who.identity : undefined;
+  const isRemoved = removedKeys.includes(key);
+  // Someone removed gets back in only by asking again through the invite link.
+  const asksAgain = options.approve && filed && askedBy !== undefined;
+  const start = startOf({ listed, removed: isRemoved && !asksAgain, waiting });
   const reply = replyTo({ askedBy, enrolled: false }, { approve: options.approve });
   // The row the Admin tapped must still be the ask held here: same identity, or no ask held and none shown.
   const heldIdentities = [
@@ -147,11 +180,14 @@ export async function respond(
           registry,
           found,
         };
-        const write = !agreed
-          ? Promise.resolve(stale())
-          : seatRole === "reader"
+        function seat(): Promise<WriteResult> {
+          return seatRole === "reader"
             ? acceptAsViewer(ports, answer)
             : acceptAsCollaborator(ports, answer);
+        }
+        const write = agreed
+          ? letBackIn(ports, { key, identity: who.identity, isRemoved, seat })
+          : Promise.resolve(stale());
         pending.write = write;
         return write.then(toEither);
       },

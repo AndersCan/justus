@@ -100,7 +100,7 @@ import {
   PASS_ON_DELETE_MS,
 } from "./albums/lifecycle";
 import { parseToDrop, type ToDrop, withoutDropped } from "./albums/to-drop";
-import { readRemovedPeople } from "./albums/removed-people";
+import { addRemovedPerson, readRemovedPeople } from "./albums/removed-people";
 import { PEER_PROTOCOL } from "./versions";
 import { STATE_VERSION, stateVersionOf } from "./versions";
 import {
@@ -3078,6 +3078,60 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     };
   }
 
+  interface GoneOptions {
+    /** The drive key they had in the album. */
+    key: string;
+    identity: string | undefined;
+  }
+
+  /** Admin: the end of a Remove or a leave, once the lists are written. Their earlier drives and their place among the people still following an earlier move go too; the album keeps its drives and its invite link. Resolves to why it failed, or undefined. */
+  async function finishRemove(
+    rt: FolderRuntime,
+    options: GoneOptions,
+  ): Promise<string | undefined> {
+    const { key, identity } = options;
+    try {
+      await dropEarlierOf(rt, options);
+    } catch (thrown: unknown) {
+      log("error", { where: "finishRemove", folder: short(rt.record.id), err: errText(thrown) });
+      return errText(thrown);
+    }
+    const isTheirs = (id: string, moved: { key: string }) => id === identity || moved.key === key;
+    const staying = <T extends { key: string }>(moving: Record<string, T> | undefined) => {
+      const left = Object.entries(moving ?? {}).filter(([id, moved]) => !isTheirs(id, moved));
+      return left.length > 0 ? Object.fromEntries(left) : undefined;
+    };
+    patchRecord(rt, {
+      moving: staying(rt.record.moving),
+      movingUnknown: staying(rt.record.movingUnknown),
+    });
+    if (rt.record.handover?.to.key === key && !rt.record.handover.written) {
+      patchRecord(rt, { handover: undefined });
+      log("handover.cancelled", { folder: short(rt.record.id) });
+    }
+    setMoveOwed(rt, { key, owed: false });
+    return undefined;
+  }
+
+  /** Admin: takes a person's own drives off the album's earlier list, so the photos on them leave the album too. */
+  async function dropEarlierOf(rt: FolderRuntime, options: GoneOptions): Promise<void> {
+    const { key, identity } = options;
+    const earlier = rt.record.earlier ?? [];
+    const rest: typeof earlier = [];
+    for (const entry of earlier) {
+      const isOwn =
+        rt.record.formerSelf?.includes(entry.key) || pastAdminKeys(rt.record).includes(entry.key);
+      const isTheirs =
+        entry.key === key ||
+        (!isOwn && identity !== undefined && (await identityOfMember(rt, entry.key)) === identity);
+      if (!isTheirs) rest.push(entry);
+    }
+    if (rest.length === earlier.length) return;
+    const file: EarlierFile = { version: 1, earlier: rest };
+    await rt.folderDrive.put(DRIVE_PATH_EARLIER, Buffer.from(JSON.stringify(file)));
+    patchRecord(rt, { earlier: rest.length > 0 ? rest : undefined });
+  }
+
   /** What removing a person from `rt` needs from this store. */
   function removePorts(rt: FolderRuntime): RemoveMemberPorts {
     return {
@@ -3104,19 +3158,10 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       denyForSession: (key) => {
         deniedRequesters.add(key);
       },
-      async checkRoom() {
-        const [spaceError] = await checkMoveSpace({
-          oldDrive: rt.folderDrive,
-          earlierAdmins: earlierAdminDrives(rt).map((drive) => ({ drive })),
-          freeBytes: () => freeBytesIn(fs, deps.storageDir),
-          log,
-        });
-        return spaceError?.message;
-      },
-      moveAfterRemove: async (key) => {
-        const moveErr = await moveAfterRemove(rt, { removedKey: key });
-        if (moveErr) scheduleOwedMove(rt, 0);
-        return moveErr;
+      finishRemove: async (key, options) => {
+        const failed = await finishRemove(rt, { key, identity: options.identity });
+        if (failed) scheduleOwedMove(rt, 0);
+        return failed;
       },
       refreshMembers: async () => {
         await refreshMembersFor(rt);
@@ -3197,6 +3242,8 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
   interface DropWaysBackInOptions {
     /** Unset when nothing on this phone says who the person is. */
     identity: string | undefined;
+    /** The drive key of the person going, when they are still among the drives here. */
+    going?: string;
   }
 
   /** Admin: someone removed or gone gets back in only by a new tap. When it is not known who they are, the open
@@ -3210,7 +3257,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     );
     // The person going is still among the drives here, and who they are can arrive while the album looks for it.
     const staying = [...runtime.memberDrives.keys()].filter(
-      (key) => !record.moveOwed?.includes(key),
+      (key) => key !== options.going && !record.moveOwed?.includes(key),
     );
     const inAlbum = new Set(staying.map((key) => presence.identities.get(key)));
     const couldBeTheirs = new Set([...everyone, ...invited].filter((each) => !inAlbum.has(each)));
@@ -3238,10 +3285,12 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
   /** Admin: a person whose drive says they left is taken off whichever list holds them and noted as left. */
   async function markLeftNow(rt: FolderRuntime, key: string, drive: Drive) {
     const leaver = (await albumPeople(rt)).find((p) => p.key === key)?.name;
-    setMoveOwed(rt, { key, owed: true });
     const registry = await readRegistryIn(rt.folderDrive);
+    const identity = await identityOfDrive(drive);
+    // Before the lists: a leave cut short here is found again while they are still listed.
+    const unfinished = await finishRemove(rt, { key, identity });
+    if (unfinished) return Either.left({ reason: unfinished });
     if (registry.members[key]) {
-      const identity = await identityOfDrive(drive);
       await noteFormer(rt, markLeft(await formerSnapshot(rt, key)), identity);
       const [removeErr] = await removeAlbumMember(rt.folderDrive, { memberKey: key, log });
       if (removeErr) {
@@ -3249,9 +3298,8 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
         return Either.left({ reason: removeErr.message });
       }
       if (identity !== undefined) setAnswer(rt, identity, undefined);
-      dropWaysBackIn(rt, { identity });
+      dropWaysBackIn(rt, { identity, going: key });
     } else {
-      const identity = await identityOfDrive(drive);
       const snapshot = await formerSnapshot(rt, key);
       // Re-read right before the write: a Viewer seated during the awaits above
       // must not be overwritten by the stale copy.
@@ -3267,7 +3315,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       await noteFormer(rt, markLeft(snapshot), identity);
       rt.viewers = next.viewers;
       if (identity !== undefined) setAnswer(rt, identity, undefined);
-      dropWaysBackIn(rt, { identity });
+      dropWaysBackIn(rt, { identity, going: key });
     }
     if (leaver !== undefined) {
       const whoLeft = [...(rt.record.whoLeft ?? []), peerName(leaver, leaver)];
@@ -3275,15 +3323,6 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
         if (target) target.whoLeft = whoLeft;
       }
       saveState();
-    }
-    // Runs inside the album's lock already (membershipPort.markLeft); the move must not take it again.
-    // A failed move keeps the owed mark, and the leave itself still counts.
-    const moveErr = needsOwedMove(rt.record)
-      ? await moveAfterRemove(rt, { removedKey: key })
-      : undefined;
-    if (moveErr) {
-      log("error", { where: "move.afterLeave", folder: short(rt.record.id), err: moveErr });
-      scheduleOwedMove(rt, 0);
     }
     await refreshMembersFor(rt);
     deps.onChanged({ cause: "enroll", folderId: rt.record.id, memberKey: key });
@@ -8694,10 +8733,12 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       for (const key of runtime.record.moveOwed ?? []) {
         if (key in members || key in runtime.viewers) setMoveOwed(runtime, { key, owed: false });
       }
-      const [removedKey] = runtime.record.moveOwed ?? [];
-      if (removedKey === undefined) return undefined;
-      const moveErr = await moveAfterRemove(runtime, { removedKey });
-      if (moveErr) return moveErr;
+      const owedKeys = runtime.record.moveOwed ?? [];
+      if (owedKeys.length === 0) return undefined;
+      for (const key of owedKeys) {
+        const failure = await finishCutShort(runtime, key);
+        if (failure) return failure;
+      }
       await refreshMembersFor(runtime);
       armFolderWatchers(runtime);
       deps.onChanged({ cause: "enroll", folderId: runtime.record.id });
@@ -8710,6 +8751,23 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       log("move.owedFailed", { folder: short(runtime.record.id), err: failed });
       scheduleOwedMove(runtime, attempt + 1);
     }
+  }
+
+  /** Finishes a Remove that was cut short after the lists were written: the note, then the rest. */
+  async function finishCutShort(rt: FolderRuntime, key: string): Promise<string | undefined> {
+    const identity = await identityOfMember(rt, key);
+    // An earlier version marked a leave as owed too: a person who left is not told they were removed.
+    const drive = rt.memberDrives.get(key) ?? viewerDeviceDrives.get(key)?.drive;
+    const left = drive && (await readLeftNote(drive, { log, timeoutMs: 2_000 }));
+    if (!left) {
+      const [noteErr] = await addRemovedPerson(rt.folderDrive, {
+        key,
+        ...(identity === undefined ? {} : { identity }),
+        log,
+      });
+      if (noteErr) return noteErr.reason;
+    }
+    return finishRemove(rt, { key, identity });
   }
 
   /** How many Removes are tapped and not finished, by album. */

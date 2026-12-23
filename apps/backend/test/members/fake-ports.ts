@@ -160,8 +160,7 @@ export async function fakePorts(): Promise<{
       log("noteRemoval", identity, options.name),
     noteFormer: (leaving, options: NoteFormerOptions) =>
       answer(undefined, "noteFormer", leaving?.name, options.identity),
-    checkRoom: async () => world.noRoom,
-    moveAfterRemove: (key) => answer(world.moveFailure, "moveAfterRemove", key),
+    finishRemove: (key) => answer(world.moveFailure, "finishRemove", key),
     refreshMembers: () => answer(undefined, "refreshMembers"),
     refreshViewers: () => answer(world.viewers, "refreshViewers"),
     isSelf: (key) => world.selfKeys.includes(key),
