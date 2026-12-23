@@ -7280,6 +7280,10 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       // The first member refresh may wait on list bytes no phone online has; start-up goes on and the refresh finishes when they arrive (a drive change refreshes again).
       await withTimeout(refreshMembersFor(rt), 10_000);
       watchDrive(fd, record.id, fd.key, isCreator ? "enroll" : "add");
+      // It may have arrived since the look above, before anything watched the drive.
+      void checkDeleteNote(rt, 2_000).catch((e) =>
+        log("error", { where: "checkDeleteNote", folder: short(record.id), err: errText(e) }),
+      );
     }
     void fillGonePeople().catch((e) => log("error", { where: "gone.people", err: errText(e) }));
     // An album this phone deleted is still offered to members who were away.

@@ -15,6 +15,7 @@ import {
 import { isTimeout } from "../ports/drive-timeout";
 import { BLOCK_BYTES, openDriveWriter, sweepOpenWrite } from "./drive-writer";
 import { createIdleCompactor } from "./idle-compactor";
+import { keepProofs } from "./kept-proofs";
 import { outside } from "./outside-range";
 import { createPlacedCores } from "./placed-cores";
 import { storedDrivesUnder } from "./stored-drives";
@@ -729,6 +730,7 @@ function wrap(raw: any, wrapOpts: WrapOptions = {}): { drive: Drive; closeReads(
 export function createHyperDriveStore(dir: string, log: P2pLog = () => {}): HyperDriveStore {
   const corestore = new Corestore(dir);
   keepUsedCoresOpen(corestore);
+  keepProofs(corestore);
   const compactor = createIdleCompactor({
     compact: () => corestore.storage.compact(),
     minBytes: COMPACT_MIN_BYTES,
