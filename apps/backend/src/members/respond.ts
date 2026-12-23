@@ -157,8 +157,8 @@ export async function respond(
   const isRefused = found.some(
     (request) => request.request.requesterKey === key && ports.isRefusedReturn(request),
   );
-  // Someone removed gets back in only by asking again through the invite link.
-  const asksAgain = options.approve && filed && askedBy !== undefined;
+  // Someone removed is answered, Yes or No, only when they asked again through the invite link.
+  const asksAgain = filed && askedBy !== undefined;
   const start = startOf({ listed, removed: isRefused || (isRemoved && !asksAgain), waiting });
   const reply = replyTo({ askedBy, enrolled: false }, { approve: options.approve });
   // The row the Admin tapped must still be the ask held here: same identity, or no ask held and none shown.

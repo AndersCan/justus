@@ -58,6 +58,16 @@ describe("respond", () => {
     expect(world.calls).toEqual(["readRequests", "readRegistry"]);
   });
 
+  it("takes a No to a removed person's new ask, and leaves them on the removed note", async () => {
+    const { world, ports } = await fakePorts();
+    const note = JSON.stringify({ version: 1, keys: [KEY] });
+    await ports.folderDrive.put(DRIVE_PATH_REMOVED, Buffer.from(note));
+    world.found = [foundRequest({ requesterKey: KEY, identity: DRIVE_IDENTITY, viaInvite: true })];
+    world.requesters[KEY] = { identity: DRIVE_IDENTITY, viaInvite: true };
+    expect(await respond(ports, { ...base, approve: false })).toEqual(ok({ ok: true }));
+    expect(await ports.folderDrive.readSmall(DRIVE_PATH_REMOVED, 10_000)).toBe(note);
+  });
+
   it("puts every entry back on the removed note when the seat fails", async () => {
     const { world, ports } = await fakePorts();
     const earlierKey = "9".repeat(64);
