@@ -9,6 +9,8 @@ import { eventually, type Net, realNet } from "./real-peers.ts";
 
 /** Cy's identity in the `deleted` data. */
 const CY = "19feab25d5683d232f239e43401de7f96995841cb1fcae3773124a6a979dc18b";
+/** Ben's identity in the `removed` data. */
+const BEN = "9e9acf1af7197a3880eaf4aa0688419fc0bde49b425abd6170e83912864961b2";
 const FIRST_PHOTOS = ["ada.jpg", "ben.jpg", "cy.jpg"];
 
 let net: Net;
@@ -43,6 +45,21 @@ async function isToldOfTheDelete(peer: Peer) {
     30_000,
   );
   expect(deleted.map(({ name }) => name)).toEqual(["Trip"]);
+}
+
+async function isToldOfTheRemove(peer: Peer) {
+  await eventually(
+    () => peer.store.folders(),
+    ({ folders }) => folders[0]?.notice?.kind === "removed",
+    `${peer.name} hears of the Remove`,
+    30_000,
+  );
+}
+
+/** What the newest note on this phone says about `identity`. */
+function noteAbout(peer: Peer, identity: string): string | undefined {
+  const saved = JSON.parse(readFileSync(join(peer.storageDir, "justus.json"), "utf8"));
+  return saved.folders[0]?.notes?.[identity]?.state;
 }
 
 describe("an album from v0.6.0", { timeout: 120_000 }, () => {
@@ -101,5 +118,23 @@ describe("an album from v0.6.0", { timeout: 120_000 }, () => {
       "Cy's phone is done with the album",
       30_000,
     );
+  });
+
+  it("tells somebody who was off when the Admin removed them", async () => {
+    await startOld(net, { state: "removed", name: "Ada" });
+    await isToldOfTheRemove(await startOld(net, { state: "removed", name: "Ben" }));
+  });
+
+  it("tells them too when only a member is on, once the Admin's updated phone was on", async () => {
+    const cy = await startOld(net, { state: "removed", name: "Cy" });
+    const ada = await startOld(net, { state: "removed", name: "Ada" });
+    await eventually(
+      async () => noteAbout(cy, BEN),
+      (state) => state === "out",
+      "Cy's phone holds the note of the Remove",
+      30_000,
+    );
+    await ada.stop();
+    await isToldOfTheRemove(await startOld(net, { state: "removed", name: "Ben" }));
   });
 });
