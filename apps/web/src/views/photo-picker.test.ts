@@ -103,6 +103,40 @@ describe("startAdd in the native shell", () => {
     expect(toast).not.toHaveBeenCalled();
   });
 
+  test.each([
+    [1, () => copy("add_photos.1_photo_couldn_t_be")],
+    [3, () => copy("add_photos.photos_couldn_t_be_added", { failed: 3 })],
+  ])("%i photo(s) left out by the phone: one toast says so", async (skipped, text) => {
+    (window as { BareShell?: boolean }).BareShell = true;
+    vi.spyOn(gallery, "addMany").mockImplementation(() => {});
+    vi.spyOn(foldersActor, "snapshot").mockReturnValue({
+      context: { folders: [{ id: "f1", name: "Trip", role: "creator", members: 1 }] },
+    } as never);
+    hoisted.gateway.media.pickMany.mockResolvedValueOnce([
+      undefined,
+      { items: [{ path: "/a.jpg", name: "a.jpg" }], skipped },
+    ]);
+    vi.mocked(toast).mockClear();
+    await startAdd("f1", "library");
+    expect(toast).toHaveBeenCalledTimes(1);
+    expect(toast).toHaveBeenCalledWith(text());
+  });
+
+  test("nothing left out: no toast", async () => {
+    (window as { BareShell?: boolean }).BareShell = true;
+    vi.spyOn(gallery, "addMany").mockImplementation(() => {});
+    vi.spyOn(foldersActor, "snapshot").mockReturnValue({
+      context: { folders: [{ id: "f1", name: "Trip", role: "creator", members: 1 }] },
+    } as never);
+    hoisted.gateway.media.pickMany.mockResolvedValueOnce([
+      undefined,
+      { items: [{ path: "/a.jpg", name: "a.jpg" }] },
+    ]);
+    vi.mocked(toast).mockClear();
+    await startAdd("f1", "library");
+    expect(toast).not.toHaveBeenCalled();
+  });
+
   test("a batch already running: the pick does not tell the page", async () => {
     (window as { BareShell?: boolean }).BareShell = true;
     const addMany = vi.spyOn(gallery, "addMany").mockImplementation(() => {});

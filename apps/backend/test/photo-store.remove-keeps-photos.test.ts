@@ -13,6 +13,7 @@ import {
   joinAsMember,
   restarted,
 } from "./fakes/fake-store-deps.ts";
+import { handOver } from "./fakes/handed-over-album.ts";
 
 type Phone = ReturnType<typeof fakeStoreDeps>;
 
@@ -34,6 +35,14 @@ function full(): Error {
 
 async function until(isDone: () => boolean | Promise<boolean>): Promise<void> {
   await expect.poll(isDone, { timeout: 10_000, interval: 5 }).toBe(true);
+}
+
+/** The album's first key id as the phone saved it. */
+function savedKeyId(phone: Phone, folderId: string): string | undefined {
+  const saved: { folders: { id: string; albumKeys?: { id: string }[] }[] } = JSON.parse(
+    phone.fs.readFileSync(join(phone.storageDir, "justus.json"), "utf8"),
+  );
+  return saved.folders.find((folder) => folder.id === folderId)?.albumKeys?.[0]?.id;
 }
 
 async function albumIdOf(store: PhotoStore): Promise<string> {
@@ -101,7 +110,7 @@ async function handedAlbum() {
   const clearedByCy: unknown[] = [];
   const phones = { zoe: phone("Zoe"), ada: phone("Ada"), ben: phone("Ben"), cy: phone("Cy") };
   const zoe = createPhotoStore(phones.zoe);
-  const ada = createPhotoStore(phones.ada);
+  let ada = createPhotoStore(phones.ada);
   const ben = createPhotoStore(phones.ben);
   const cyStore = createPhotoStore(phones.cy);
   const stores = [zoe, ada, ben, cyStore];
@@ -116,8 +125,16 @@ async function handedAlbum() {
   }
   const { id: zoeAlbum, shareKey } = present((await zoe.createFolder("Trip"))[1]).folder;
   await addPhoto({ store: zoe, phone: phones.zoe, name: "zoe.jpg" });
-  const adaKey = await joinAsMember(zoe, zoeAlbum, ada, shareKey);
-  expect((await zoe.handOver(zoeAlbum, adaKey))[0]).toBeNull();
+  await joinAsMember(zoe, zoeAlbum, ada, shareKey);
+  const [from, to] = [
+    { deps: phones.zoe, store: zoe },
+    { deps: phones.ada, store: ada, makesKeys: false },
+  ];
+  await handOver({ from, to, folderId: zoeAlbum });
+  to.makesKeys = true;
+  ada = to.store;
+  Object.assign(phones, { zoe: from.deps, ada: to.deps });
+  stores.splice(0, 2, from.store, to.store);
   await until(async () => (await ada.folders()).folders[0]?.role === "creator");
   const folder = present((await ada.folders()).folders[0]);
   const benKey = await joinAsMember(ada, folder.id, ben, folder.shareKey);
@@ -210,9 +227,11 @@ it("keeps an earlier Admin's photos when they could not be copied, and clears th
   await Promise.all([again.close(), ...stores.map((store) => store.close())]);
 }, 60_000);
 
-it("changes nothing when the move cannot be saved, and the next Remove works", async () => {
+it("changes nothing when the move cannot be saved, and the removal finishes by itself after a restart", async () => {
   const { phones, stores, ada, benKey, albumId, targets, othersOff } = await handedAlbum();
   othersOff();
+  const keyIdBefore = savedKeyId(phones.ada, albumId);
+  expect(keyIdBefore).toBeDefined();
   let isFull = true;
   failSaves(phones.ada, {
     isFull: (text) => isFull && targets.some((drive) => text.includes(drive.key)),
@@ -229,8 +248,11 @@ it("changes nothing when the move cannot be saved, and the next Remove works", a
   await again.ready();
   await settled();
   await expectAllPhotos(again, phones.ada);
-  expect((await again.removeMember(albumId, benKey))[0]).toBeNull();
+  await until(() => savedKeyId(phones.ada, albumId) !== keyIdBefore);
   await settled();
+  expect(
+    (await again.status()).members.some((member: SomeoneListed) => member.name === "Ben"),
+  ).toBe(false);
   await expectAllPhotos(again, phones.ada);
   await Promise.all([again.close(), ...stores.map((store) => store.close())]);
 }, 60_000);

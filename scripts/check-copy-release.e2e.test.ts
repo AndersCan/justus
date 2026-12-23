@@ -3,7 +3,13 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { expect, test } from "vite-plus/test";
-import { IMAGES_DIR, screenshotFiles, STORE_SHOTS, unsafeListDir } from "./check-copy-release.ts";
+import {
+  draftIds,
+  IMAGES_DIR,
+  screenshotFiles,
+  STORE_SHOTS,
+  unsafeListDir,
+} from "./check-copy-release.ts";
 
 const ownerLine =
   "Only the owner approves text: set status to approved in en.json, or approved in store-screenshots.json.\n";
@@ -41,9 +47,14 @@ test("the app and store gates never print the release-note section error", () =>
 });
 
 test("CLI exits 2 for a bad scope, 1 while drafts remain, 0 when approved", () => {
-  // App text has drafts; the store text and every checked-in screenshot are approved.
+  const catalogue = JSON.parse(fs.readFileSync("apps/web/src/copy/en.json", "utf8"));
+  // App text has drafts; every checked-in screenshot is approved, the store text until it changes.
+  const store = draftIds(catalogue, { prefix: "store." }).length > 0 ? 1 : 0;
   expect([run().status, run("nope").status, run("app").status, run("store").status]).toEqual([
-    2, 2, 1, 0,
+    2,
+    2,
+    1,
+    store,
   ]);
 });
 

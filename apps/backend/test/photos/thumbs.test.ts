@@ -83,7 +83,28 @@ describe("thumbsToFetch", () => {
 });
 
 function stubDrive(script: (path: string) => DownloadResult | Promise<DownloadResult>): Drive {
-  return { download: async (path: string) => script(path) } as unknown as Drive;
+  return {
+    download: async (path: string) => script(path),
+    readRange: async () => ({ kind: "outside", size: 0, metadata: {} }),
+  } as unknown as Drive;
+}
+
+/** A drive whose file at every path is `size` bytes; `downloads` counts the full downloads. */
+function sizedDrive(size: number, downloads: string[]): Drive {
+  return {
+    readRange: async () => ({
+      kind: "open",
+      size,
+      metadata: {},
+      start: 0,
+      end: 0,
+      stream: { destroy() {}, on() {} },
+    }),
+    download: async (path: string) => {
+      downloads.push(path);
+      return "here";
+    },
+  } as unknown as Drive;
 }
 const items = (n: number) =>
   Array.from({ length: n }, (_, i) => ({
@@ -199,5 +220,37 @@ describe("fetchThumbs", () => {
       log: noLog,
     });
     expect(run).toEqual({ fetched: 1 });
+  });
+});
+
+describe("fetchThumbs size bound", () => {
+  const LIMIT = 2 * 1024 * 1024;
+
+  it("downloads a preview just under 2 MiB", async () => {
+    const downloads: string[] = [];
+    const landed: string[] = [];
+    const run = await fetchThumbs({
+      todo: items(1),
+      driveOf: () => sizedDrive(LIMIT - 1, downloads),
+      landed: async (id) => void landed.push(id),
+      log: noLog,
+    });
+    expect(downloads).toEqual(["/thumbs/p0.jpg"]);
+    expect(landed).toEqual(["p0"]);
+    expect(run).toEqual({ fetched: 1 });
+  });
+
+  it("refuses a preview over 2 MiB before it downloads, as for a missing one", async () => {
+    const downloads: string[] = [];
+    const landed: string[] = [];
+    const run = await fetchThumbs({
+      todo: items(1),
+      driveOf: () => sizedDrive(LIMIT + 1, downloads),
+      landed: async (id) => void landed.push(id),
+      log: noLog,
+    });
+    expect(downloads).toEqual([]);
+    expect(landed).toEqual([]);
+    expect(run).toEqual({ fetched: 0 });
   });
 });

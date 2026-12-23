@@ -29,6 +29,9 @@ export type AddExtras = {
 
 type AddArgs = { path?: string; name?: string; folderId?: string } & AddExtras;
 
+/** `id` is a photo this phone added to the album `fromFolderId`. */
+export type CopyToArgs = { id: string; fromFolderId: string; toFolderId: string };
+
 /** A video the host has shrunk. `name`, `sha256`, `size` and `takenAt` describe the file the person picked. */
 export type AddVideoArgs = {
   /** The shrunk MP4 and its JPEG poster, both in the app's cache folder; deleted when the add ends. */
@@ -103,6 +106,13 @@ export const photoSpecs = {
     name: "photos.remove",
     args: {} as { id: string; folderId?: string },
     result: {} as { id: string },
+  },
+  copyTo: {
+    pluginId: "justus.photos",
+    name: "photos.copyTo",
+    args: {} as CopyToArgs,
+    // false: the other album has this photo already.
+    result: {} as { copied: boolean },
   },
   join: {
     pluginId: "justus.photos",
@@ -185,18 +195,6 @@ export const photoSpecs = {
     args: {} as { folderId: string; memberKey: string },
     result: {} as { ok: boolean },
   },
-  handOver: {
-    pluginId: "justus.photos",
-    name: "photos.handOver",
-    args: {} as { folderId: string; memberKey: string },
-    result: {} as { ok: boolean },
-  },
-  stayAdmin: {
-    pluginId: "justus.photos",
-    name: "photos.stayAdmin",
-    args: {} as { folderId: string },
-    result: {} as { ok: boolean },
-  },
   removeMember: {
     pluginId: "justus.photos",
     name: "photos.removeMember",
@@ -229,7 +227,13 @@ export const photoSpecs = {
   respond: {
     pluginId: "justus.photos",
     name: "photos.respond",
-    args: {} as { folderId: string; requesterKey: string; approve: boolean; role?: Role },
+    args: {} as {
+      folderId: string;
+      requesterKey: string;
+      approve: boolean;
+      role?: Role;
+      askedBy?: string;
+    },
     result: {} as { ok: boolean },
   },
   turnOffInvite: {
@@ -410,6 +414,10 @@ export const photoEvents = {
         PHOTOS_SHORT_TIMEOUT_MS,
       );
     },
+    /** Copies one of this phone's own photos to another album; anyone else's is refused. */
+    copyTo(args: CopyToArgs): InvokeEnvelope<"photos.copyTo", CopyToArgs, { copied: boolean }> {
+      return invokeEvent(photoSpecs.copyTo, args, null, PHOTOS_ADD_VIDEO_TIMEOUT_MS);
+    },
     enroll(
       key: string,
       name: string,
@@ -494,22 +502,6 @@ export const photoEvents = {
         PHOTOS_SHORT_TIMEOUT_MS,
       );
     },
-    handOver(
-      folderId: string,
-      memberKey: string,
-    ): InvokeEnvelope<"photos.handOver", { folderId: string; memberKey: string }, { ok: boolean }> {
-      return invokeEvent(
-        photoSpecs.handOver,
-        { folderId, memberKey },
-        null,
-        PHOTOS_SHORT_TIMEOUT_MS,
-      );
-    },
-    stayAdmin(
-      folderId: string,
-    ): InvokeEnvelope<"photos.stayAdmin", { folderId: string }, { ok: boolean }> {
-      return invokeEvent(photoSpecs.stayAdmin, { folderId }, null, PHOTOS_SHORT_TIMEOUT_MS);
-    },
     removeMember(
       folderId: string,
       memberKey: string,
@@ -563,16 +555,21 @@ export const photoEvents = {
       requesterKey: string,
       approve: boolean,
       role?: Role,
+      askedBy?: string,
     ): InvokeEnvelope<
       "photos.respond",
-      { folderId: string; requesterKey: string; approve: boolean; role?: Role },
+      { folderId: string; requesterKey: string; approve: boolean; role?: Role; askedBy?: string },
       { ok: boolean }
     > {
       return invokeEvent(
         photoSpecs.respond,
-        role === undefined
-          ? { folderId, requesterKey, approve }
-          : { folderId, requesterKey, approve, role },
+        {
+          folderId,
+          requesterKey,
+          approve,
+          ...(role === undefined ? {} : { role }),
+          ...(askedBy === undefined ? {} : { askedBy }),
+        },
         null,
         PHOTOS_SHORT_TIMEOUT_MS,
       );

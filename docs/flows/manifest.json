@@ -1,6 +1,9 @@
 {
   "first-run": ["apps/web/src/machines/onboarding-machine.ts"],
-  "make-an-album": ["apps/web/src/machines/folders-machine.ts"],
+  "make-an-album": [
+    "apps/web/src/machines/folders-machine.ts",
+    "apps/web/src/machines/sharing/album-from-album-machine.ts"
+  ],
   "invite-someone": [
     "apps/web/src/machines/people-machine.ts",
     "apps/web/src/machines/presence-clock-machine.ts",
@@ -21,6 +24,7 @@
     "apps/web/src/machines/seen-machine.ts",
     "apps/web/src/machines/shared-photos-machine.ts",
     "apps/web/src/machines/picked-photos-machine.ts",
+    "apps/web/src/machines/copy-photos/copy-photos-machine.ts",
     "apps/web/src/machines/report-machine.ts",
     "apps/web/src/machines/flags-machine.ts",
     "apps/web/src/machines/video/add-video-machine.ts",

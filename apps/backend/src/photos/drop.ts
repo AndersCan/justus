@@ -10,6 +10,8 @@ export type DropInput = {
   selfKey: string;
   /** This phone's own album drive: photos the Admin tombstoned are cleared and deleted from it. */
   selfDrive: Drive;
+  /** Kept (`openAt`) copies of other phones' drives, each at a fixed version: read-only, so only `clearEveryVersion` runs on them. */
+  kept: ReadonlyArray<{ key: string; drive: Drive }>;
   /** Parsed `/removed.json` of the folder drive: "<driveKey>:<id>" -> entry. */
   removed: Readonly<Record<string, unknown>>;
   /** Base names in the album's spool dir; [] when it does not exist. */
@@ -30,8 +32,39 @@ export type DropResult = {
   clearedDrives: ReadonlySet<string>;
 };
 
+type AddDropIdOptions = { driveKey: string; id: string };
+
+function addDropId(dropIds: Map<string, Set<string>>, options: AddDropIdOptions): void {
+  const ids = dropIds.get(options.driveKey) ?? new Set<string>();
+  ids.add(options.id);
+  dropIds.set(options.driveKey, ids);
+}
+
 function message(thrown: unknown): string {
   return thrown instanceof Error ? thrown.message : String(thrown);
+}
+
+type ClearDroppedOptions = {
+  drive: Drive;
+  driveKey: string;
+  ids: readonly string[];
+  timeoutMs: number;
+  log: DropInput["log"];
+};
+
+/** Clears every version of the dropped photos' bytes on one drive, when the drive can do it. Never rejects. */
+async function clearDroppedVersions(options: ClearDroppedOptions): Promise<void> {
+  const { drive, driveKey, ids, timeoutMs, log } = options;
+  const canClear = drive.clearEveryVersion !== undefined && ids.length > 0;
+  if (!canClear) return;
+  try {
+    const result = await drive.clearEveryVersion?.(ids, { timeoutMs });
+    if (result?.[0]) {
+      log("error", { where: "dropDeleted", drive: driveKey.slice(0, 8), err: result[0].message });
+    }
+  } catch (thrown: unknown) {
+    log("error", { where: "dropDeleted", drive: driveKey.slice(0, 8), err: message(thrown) });
+  }
 }
 
 /**
@@ -59,6 +92,26 @@ export async function dropDeleted(input: DropInput): Promise<DropResult> {
         log("error", { where: "dropDeleted", drive: key.slice(0, 8), err: message(thrown) });
       }
     }
+
+    // Ids the Admin deleted, per drive key: a kept copy at a fixed version still lists them.
+    const tombIds = new Map<string, Set<string>>();
+    for (const tombKey of Object.keys(removed)) {
+      const sep = tombKey.indexOf(":");
+      if (sep > 0)
+        addDropId(tombIds, { driveKey: tombKey.slice(0, sep), id: tombKey.slice(sep + 1) });
+    }
+    // Only a kept copy needs this: the adder's own drive and others' latest versions lose the bytes above.
+    await Promise.all(
+      input.kept.map((target) =>
+        clearDroppedVersions({
+          drive: target.drive,
+          driveKey: target.key,
+          ids: [...(tombIds.get(target.key) ?? [])],
+          timeoutMs,
+          log,
+        }),
+      ),
+    );
 
     // The Admin's tombstones: the entry still exists on the adder's drive.
     for (const [rk, drive] of byKey) {

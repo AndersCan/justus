@@ -36,6 +36,8 @@ export type ShareSheetView = {
   videos?: number;
   /** The share had more files than the phone takes at once. */
   isCut?: boolean;
+  /** The heading, when it is not "Add 5 photos to". */
+  title?: string;
   /** "loading": the album list has not arrived; "failed": it could not be read. */
   albums: "loading" | "failed" | FolderSummary[];
 };
@@ -49,14 +51,15 @@ const sheetModal = modalDialog();
 
 /** "Add 5 photos to", for photos, videos or both. */
 function sheetTitle(v: ShareSheetView): string {
-  const { count, videos = 0 } = v;
+  const { count, videos = 0, title } = v;
+  if (title !== undefined) return title;
   if (videos === 0) return copy("share_to_album.add_photos_to", { count });
   if (count === 0) return copy("share_to_album.add_videos_to", { videos });
   return copy("share_to_album.add_photos_and_videos_to", { count, videos });
 }
 
 function rowLabel(view: ShareSheetView, folder: FolderSummary): string {
-  return view.videos
+  return view.videos || view.title !== undefined
     ? `${sheetTitle(view)} ${folder.name}`
     : copy("share_to_album.add_photos_to_album", { count: view.count, name: folder.name });
 }
@@ -168,7 +171,8 @@ const actions: ShareSheetActions = {
   notNow: sharedPhotos.notNow,
 };
 
-function albumsOf(f: Parameters<typeof foldersViewModel>[0]): ShareSheetView["albums"] {
+/** The albums of a sheet, or why there are none yet. */
+export function albumsOf(f: Parameters<typeof foldersViewModel>[0]): ShareSheetView["albums"] {
   const vm = foldersViewModel(f);
   return vm.state === "albumsNotLoaded" || vm.state === "loadingAlbums"
     ? "loading"

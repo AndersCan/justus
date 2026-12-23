@@ -168,7 +168,7 @@ export type FolderSummary = {
   whoJoined?: string[];
   /** Not the Admin: the album's Admin changed while this phone was in it. Kept in memory only, so it is gone when the app restarts or `dismissWhoJoined` is called. Unset otherwise. */
   adminChanged?: AdminChange;
-  /** Admin only: the album is being handed to this person and is still the Admin's until their phone has it. `final` is true once the new Admin is written down: Stay Admin no longer works. */
+  /** Admin only: the album is being handed to this person and is still the Admin's until their phone has it. `final` is true once the new Admin is written down. */
   handingOver?: { key: string; name: string; final: boolean };
   /** Admin only: identity keys of friends whose invite is waiting for them to open Justus, oldest first. */
   waitingFor?: string[];

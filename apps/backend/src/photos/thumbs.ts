@@ -9,6 +9,11 @@ import { errText } from "../p2p-log.ts";
 /** One preview over a slow phone link. */
 export const THUMB_TIMEOUT_MS = 20_000;
 export const THUMBS_AT_ONCE = 4;
+/** A preview larger than this is never fetched. */
+export const THUMB_MAX_BYTES = 2 * 1024 * 1024;
+
+/** Previews refused for size, by drive key and path: not probed again for the rest of the session. */
+const refusedThumbs = new Set<string>();
 
 export type ThumbToFetch = { id: string; driveKey: string; path: string };
 
@@ -65,7 +70,24 @@ export async function fetchThumbs(input: {
       if (!item) break;
       const drive = input.driveOf(item.driveKey);
       if (!drive) continue;
+      const refusedKey = `${item.driveKey}\n${item.path}`;
+      if (refusedThumbs.has(refusedKey)) continue;
       try {
+        const probe = await drive.readRange(item.path, {
+          start: 0,
+          end: 0,
+          timeoutMs: THUMB_TIMEOUT_MS,
+        });
+        if (probe.kind === "timedOut") {
+          run.stopped ??= "timedOut";
+          continue;
+        }
+        if (probe.kind === "missing") continue;
+        if (probe.kind === "open") probe.stream.destroy();
+        if (probe.size > THUMB_MAX_BYTES) {
+          refusedThumbs.add(refusedKey);
+          continue;
+        }
         const found = await drive.download(item.path, { timeoutMs: THUMB_TIMEOUT_MS });
         if (found === "here") {
           await input.landed(item.id);

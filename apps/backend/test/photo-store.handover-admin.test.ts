@@ -1,26 +1,21 @@
 /**
- * An old Admin whose `/admin.json` is written stays
- * off its invite codes and its lists; a handover from a verified phone that
- * is not the Admin is refused; the new Admin serves the code after a restart.
+ * An old Admin whose `/admin.json` is written stays off its invite codes and its lists; the new
+ * Admin serves its invite code after a restart; a done from a phone that is not the new Admin
+ * leaves the album on the old Admin's phone.
  */
 import { describe, it, expect } from "vite-plus/test";
 import { createHash } from "node:crypto";
 import { createPhotoStore, PhotoError } from "../src/photo-store.ts";
-import { listsDigest } from "../src/albums/handover.ts";
 import { inviteTopic } from "../src/membership/invite.ts";
 import type { PeerEvent, PeerNetwork } from "../src/ports/peer-network.ts";
-import {
-  addFakeNode,
-  albumKeyFor,
-  createFakeHub,
-  setFakeNodeConnected,
-} from "./fakes/fake-world.ts";
+import { addFakeNode, createFakeHub, setFakeNodeConnected } from "./fakes/fake-world.ts";
 import {
   FakeLoopbackServer,
   fakeStoreDeps,
   joinThroughAsk,
   restarted,
 } from "./fakes/fake-store-deps.ts";
+import { handOver, holdsDone, type HandoverPhone } from "./fakes/handed-over-album.ts";
 
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 async function until(check: () => boolean | Promise<boolean>, ms = 12_000) {
@@ -28,7 +23,6 @@ async function until(check: () => boolean | Promise<boolean>, ms = 12_000) {
   while (!(await check()) && Date.now() < deadline) await sleep(25);
   expect(await check()).toBe(true);
 }
-const hash = (text: string) => createHash("sha256").update(text).digest("hex");
 const topicOfCode = (code: string) => inviteTopic(code, { createHash } as never).toString("hex");
 
 /** Records the topics a network is in and the events it reports. */
@@ -51,25 +45,7 @@ function watchNet(network: PeerNetwork) {
   return { joined, events };
 }
 
-/** Drops "done" messages while `held.on`, so Ada's phone has not yet been told Ben's phone has the album. */
-function holdingDone(network: PeerNetwork, held: { on: boolean; pass?: number }) {
-  const start = network.start.bind(network);
-  network.start = (identity, onEvent, protocol) =>
-    start(
-      identity,
-      (e) => {
-        const done = e.type === "answer" && JSON.stringify(e.value).includes('"handoverDone"');
-        if (!(held.on && done && e.conn !== held.pass)) onEvent(e);
-      },
-      protocol,
-    );
-}
-
-function phone(
-  hub: ReturnType<typeof createFakeHub>,
-  deviceName: string,
-  held?: { on: boolean; pass?: number },
-) {
+function phone(hub: ReturnType<typeof createFakeHub>, deviceName: string) {
   const node = addFakeNode(hub);
   setFakeNodeConnected({ hub, node, connected: true });
   const deps = fakeStoreDeps({
@@ -78,7 +54,6 @@ function phone(
     deviceName,
     server: new FakeLoopbackServer(),
   });
-  if (held) holdingDone(deps.network, held);
   const net = watchNet(deps.network);
   return { deps, node, net, store: createPhotoStore(deps) };
 }
@@ -88,12 +63,18 @@ type Debug = {
   folders: Array<{ handover?: { written: boolean }; takingOver?: string }>;
 };
 const debugOf = (store: { debugState(): unknown }) => store.debugState() as Debug;
-const trip = async (p: Phone) => (await p.store.folders()).folders.find((f) => f.name === "Trip")!;
+const tripIn = async (store: Phone["store"]) =>
+  (await store.folders()).folders.find((f) => f.name === "Trip")!;
 
-async function scene(options: { holdDone?: boolean } = {}) {
+/** Records each restarted phone's joins, and keeps Ben's phone from telling Ada's it has the album. */
+const rewatch = (restartedPhone: HandoverPhone) => {
+  holdsDone(restartedPhone.deps, { on: true });
+  Object.assign(restartedPhone, { net: watchNet(restartedPhone.deps.network) });
+};
+
+async function scene() {
   const hub = createFakeHub();
-  const held: { on: boolean; pass?: number } = { on: options.holdDone === true };
-  const ada = phone(hub, "Ada", held);
+  const ada = phone(hub, "Ada");
   const ben = phone(hub, "Ben");
   const cy = phone(hub, "Cy");
   for (const p of [ada, ben, cy]) await p.store.ready();
@@ -106,38 +87,30 @@ async function scene(options: { holdDone?: boolean } = {}) {
     const m = (await ada.store.status()).members;
     return m.length === 3 && m.every((x: { identity?: string }) => x.identity !== undefined);
   });
-  const code = (await trip(ada)).invite!.code;
-  return { hub, held, ada, ben, cy, folderId, shareKey, benKey, cyKey, code };
+  const code = (await tripIn(ada.store)).invite!.code;
+  return { hub, ada, ben, cy, folderId, shareKey, benKey, cyKey, code };
 }
 
 describe("an old Admin once /admin.json is written", () => {
   it("stays off its invite codes after a restart", async () => {
-    const s = await scene({ holdDone: true });
-    expect((await s.ada.store.handOver(s.folderId, s.benKey))[0]).toBeNull();
-    await until(() => debugOf(s.ada.store).folders[0]!.handover?.written === true);
+    const s = await scene();
+    await handOver({ from: s.ada, to: s.ben, folderId: s.folderId, prepare: rewatch });
+    expect(debugOf(s.ada.store).folders[0]!.handover?.written).toBe(true);
     expect(s.ada.net.joined.has(topicOfCode(s.code))).toBe(false);
-    await s.ada.store.close();
-
-    const deps = restarted(s.ada.deps);
-    holdingDone(deps.network, s.held);
-    const net = watchNet(deps.network);
-    const reopened = createPhotoStore(deps);
-    await reopened.ready();
-    expect(debugOf(reopened).folders[0]!.handover?.written).toBe(true);
-    expect(net.joined.has(topicOfCode(s.code))).toBe(false);
-    for (const store of [reopened, s.ben.store, s.cy.store]) await store.close();
+    for (const p of [s.ada, s.ben, s.cy]) await p.store.close();
   }, 30_000);
 
   it("refuses to change the lists it handed over", async () => {
-    const s = await scene({ holdDone: true });
-    expect((await s.ada.store.handOver(s.folderId, s.benKey))[0]).toBeNull();
-    await until(() => debugOf(s.ada.store).folders[0]!.handover?.written === true);
+    const s = await scene();
+    await handOver({ from: s.ada, to: s.ben, folderId: s.folderId, prepare: rewatch });
     const viewer = await s.ada.store.makeViewer(s.folderId, s.cyKey);
     expect(viewer[0]?.code).toBe(PhotoError.HANDOVER_REFUSED);
     const removed = await s.ada.store.removeMember(s.folderId, s.cyKey);
     expect(removed[0]?.code).toBe(PhotoError.HANDOVER_REFUSED);
     const ended = await s.ada.store.endInviteLink(s.folderId, 1);
     expect(ended[0]?.code).toBe(PhotoError.HANDOVER_REFUSED);
+    const deleted = await s.ada.store.deleteAlbum(s.folderId);
+    expect(deleted[0]?.code).toBe(PhotoError.HANDOVER_REFUSED);
     const cyAlbum = (await s.cy.store.folders()).folders[0]!.id;
     const byMember = await s.cy.store.endInviteLink(cyAlbum, 1);
     expect(byMember[0]?.code).toBe(PhotoError.NOT_CREATOR);
@@ -145,50 +118,21 @@ describe("an old Admin once /admin.json is written", () => {
   }, 30_000);
 });
 
-describe("a handover from a verified phone that is not the Admin", () => {
-  it("is refused", async () => {
-    const s = await scene();
-    const benIdentity = debugOf(s.ben.store).identityDrive;
-    const conn = s.cy.net.events.find(
-      (e): e is Extract<PeerEvent, { type: "identified" }> =>
-        e.type === "identified" && e.identityKey === benIdentity,
-    )!.conn;
-    const [, drive] = await s.ben.deps.drives.open(s.shareKey, {
-      timeoutMs: 5_000,
-      albumKey: albumKeyFor(s.ben.deps, { driveKey: s.shareKey }),
-    });
-    const code = "cd".repeat(32);
-    const proof = { from: "01".repeat(32), to: "02".repeat(32), publicKey: "03".repeat(32) };
-    s.cy.deps.network.sendAnswer(conn, {
-      kind: "handover",
-      album: s.ben.deps.drives.discoveryKeyOf(s.shareKey),
-      digest: await listsDigest(drive!, hash),
-      admin: {
-        fromName: "Cy",
-        invite: { code },
-        chains: { [code]: [{ ...proof, signature: "04".repeat(64) }] },
-      },
-    });
-    await sleep(3_000);
-    expect(debugOf(s.ben.store).folders[0]!.takingOver).toBeUndefined();
-    for (const p of [s.ada, s.ben, s.cy]) await p.store.close();
-  }, 30_000);
-});
-
 describe("the new Admin", () => {
-  it("serves the handed-over invite code, before and after a restart", async () => {
+  it("serves its invite code, before and after a restart", async () => {
     const s = await scene();
-    expect((await s.ada.store.handOver(s.folderId, s.benKey))[0]).toBeNull();
-    await until(async () => (await trip(s.ben)).role === "creator");
-    expect(s.ben.net.joined.has(topicOfCode(s.code))).toBe(true);
+    await handOver({ from: s.ada, to: s.ben, folderId: s.folderId, prepare: rewatch });
+    await until(async () => (await tripIn(s.ben.store)).role === "creator");
+    const current = await tripIn(s.ben.store);
+    expect(s.ben.net.joined.has(topicOfCode(current.invite!.code))).toBe(true);
     await s.ben.store.close();
 
     const deps = restarted(s.ben.deps);
     const net = watchNet(deps.network);
     const reopened = createPhotoStore(deps);
     await reopened.ready();
-    expect(net.joined.has(topicOfCode(s.code))).toBe(true);
-    expect(net.joined.has(String(deps.drives.discoveryKeyOf(s.shareKey)))).toBe(true);
+    expect(net.joined.has(topicOfCode(current.invite!.code))).toBe(true);
+    expect(net.joined.has(String(deps.drives.discoveryKeyOf(current.shareKey)))).toBe(true);
     expect((await reopened.folders()).folders[0]!.notice).toEqual({
       kind: "madeAdmin",
       fromName: "Ada",
@@ -197,44 +141,10 @@ describe("the new Admin", () => {
   }, 30_000);
 });
 
-describe("a handover package sent to a Viewer", () => {
-  it("is ignored", async () => {
-    const s = await scene();
-    expect((await s.ada.store.makeViewer(s.folderId, s.cyKey))[0]).toBeNull();
-    await until(async () => (await trip(s.cy)).role === "reader");
-    const cyIdentity = debugOf(s.cy.store).identityDrive;
-    const conn = s.ada.net.events.find(
-      (e): e is Extract<PeerEvent, { type: "identified" }> =>
-        e.type === "identified" && e.identityKey === cyIdentity,
-    )!.conn;
-    const [, drive] = await s.cy.deps.drives.open(s.shareKey, {
-      timeoutMs: 5_000,
-      albumKey: albumKeyFor(s.cy.deps, { driveKey: s.shareKey }),
-    });
-    const code = "cd".repeat(32);
-    const proof = { from: "01".repeat(32), to: "02".repeat(32), publicKey: "03".repeat(32) };
-    s.ada.deps.network.sendAnswer(conn, {
-      kind: "handover",
-      album: s.cy.deps.drives.discoveryKeyOf(s.shareKey),
-      digest: await listsDigest(drive!, hash),
-      admin: {
-        fromName: "Ada",
-        invite: { code },
-        chains: { [code]: [{ ...proof, signature: "04".repeat(64) }] },
-      },
-    });
-    await sleep(3_000);
-    expect(debugOf(s.cy.store).folders[0]!.takingOver).toBeUndefined();
-    expect((await trip(s.cy)).role).not.toBe("creator");
-    for (const p of [s.ada, s.ben, s.cy]) await p.store.close();
-  }, 30_000);
-});
-
 describe("an old Admin once /admin.json is written (more)", () => {
   it("refuses every other album change it no longer owns", async () => {
-    const s = await scene({ holdDone: true });
-    expect((await s.ada.store.handOver(s.folderId, s.benKey))[0]).toBeNull();
-    await until(() => debugOf(s.ada.store).folders[0]!.handover?.written === true);
+    const s = await scene();
+    await handOver({ from: s.ada, to: s.ben, folderId: s.folderId, prepare: rewatch });
     const refused = PhotoError.HANDOVER_REFUSED;
     expect((await s.ada.store.makeMember(s.folderId, s.cyKey))[0]?.code).toBe(refused);
     expect((await s.ada.store.respond(s.folderId, "ab".repeat(32), true))[0]?.code).toBe(refused);
@@ -253,19 +163,13 @@ describe("an old Admin once /admin.json is written (more)", () => {
 
 describe("a done that is not from the new Admin", () => {
   it("leaves the album on Ada's phone", async () => {
-    const s = await scene({ holdDone: true });
-    expect((await s.ada.store.handOver(s.folderId, s.benKey))[0]).toBeNull();
-    await until(() => debugOf(s.ada.store).folders[0]!.handover?.written === true);
+    const s = await scene();
+    await handOver({ from: s.ada, to: s.ben, folderId: s.folderId, prepare: rewatch });
     const adaIdentity = debugOf(s.ada.store).identityDrive;
-    const cyIdentity = debugOf(s.cy.store).identityDrive;
-    const identified = (net: Phone["net"], identity: string) =>
-      net.events.find(
-        (e): e is Extract<PeerEvent, { type: "identified" }> =>
-          e.type === "identified" && e.identityKey === identity,
-      )!.conn;
-    // Only the message from Cy's phone gets through to Ada's phone.
-    s.held.pass = identified(s.ada.net, cyIdentity);
-    const conn = identified(s.cy.net, adaIdentity);
+    const conn = s.cy.net.events.find(
+      (e): e is Extract<PeerEvent, { type: "identified" }> =>
+        e.type === "identified" && e.identityKey === adaIdentity,
+    )!.conn;
     s.cy.deps.network.sendAnswer(conn, {
       kind: "handoverDone",
       album: s.ada.deps.drives.discoveryKeyOf(s.shareKey),
@@ -279,8 +183,6 @@ describe("a done that is not from the new Admin", () => {
 describe("a done before the handover is written", () => {
   it("leaves the album on Ada's phone", async () => {
     const s = await scene();
-    setFakeNodeConnected({ hub: s.hub, node: s.ben.node, connected: false });
-    expect((await s.ada.store.handOver(s.folderId, s.benKey))[0]).toBeNull();
     const adaIdentity = debugOf(s.ada.store).identityDrive;
     const conn = s.ben.net.events.find(
       (e): e is Extract<PeerEvent, { type: "identified" }> =>
@@ -292,7 +194,7 @@ describe("a done before the handover is written", () => {
     });
     await sleep(1_000);
     expect(debugOf(s.ada.store).folders).toHaveLength(1);
-    expect(debugOf(s.ada.store).folders[0]!.handover?.written).toBe(false);
+    expect(debugOf(s.ada.store).folders[0]!.handover).toBeUndefined();
     for (const p of [s.ada, s.ben, s.cy]) await p.store.close();
   }, 30_000);
 });

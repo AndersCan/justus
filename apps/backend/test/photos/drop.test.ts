@@ -37,6 +37,7 @@ function run(overrides: Partial<DropInput>) {
   const logs: string[] = [];
   const input: DropInput = {
     others: [],
+    kept: [],
     selfKey: "self",
     selfDrive: stubDrive({}),
     removed: {},

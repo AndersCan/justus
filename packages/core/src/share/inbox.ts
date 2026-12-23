@@ -26,6 +26,8 @@ export type SharedInManifest = {
   id: string;
   receivedAt: string;
   items: SharedInFile[];
+  /** Photos the host left out of the batch because it could not prepare them. */
+  skipped?: number;
   /** How many files the share had past `MAX_PICK`. Absent when all fitted. */
   leftOut?: number;
 };
@@ -42,5 +44,7 @@ export type SharedBatch = {
   receivedAt: string;
   photos: SharedPhoto[];
   videos?: number;
+  /** Photos the host left out of the batch because it could not prepare them. */
+  skipped?: number;
   leftOut?: number;
 };

@@ -4,6 +4,7 @@ import { copyFile } from "../drive-copy";
 import { blobsWithin, fetchFile, hasFile, localBytes, openRange } from "./drive-range";
 import { BLOCK_BYTES, openDriveWriter, sweepOpenWrite } from "./drive-writer";
 import { createIdleCompactor } from "./idle-compactor";
+import { outside } from "./outside-range";
 import type {
   ByteRange,
   Drive,
@@ -60,6 +61,10 @@ interface TrackOptions {
 
 interface OpenOwnOptions {
   albumKey?: Uint8Array;
+}
+
+interface NamesIdOptions {
+  ids: readonly string[];
 }
 
 function errText(e: unknown): string {
@@ -153,6 +158,28 @@ interface WrapOptions {
   onUsed?: () => void;
 }
 
+/** Folders a photo's files and thumbnails are stored in. */
+const DRIVE_DIR_PHOTOS = "/photos";
+const DRIVE_DIR_THUMBS = "/thumbs";
+
+/** What Hyperdrive puts before a file's path in its index. */
+const INDEX_KEY_PREFIX = "files\0";
+
+interface EveryFileOptions {
+  version: number;
+  timeoutMs: number;
+}
+
+interface WrittenFile {
+  path: string;
+  range: [number, number] | undefined;
+}
+
+interface EveryFile {
+  files: WrittenFile[];
+  complete: boolean;
+}
+
 function wrap(raw: any, wrapOpts: WrapOptions = {}): { drive: Drive; closeReads(): Promise<void> } {
   const readOnly = wrapOpts.readOnly === true;
   /** The live download of the file index that `keepOnly` runs, and the block it starts from. */
@@ -161,6 +188,47 @@ function wrap(raw: any, wrapOpts: WrapOptions = {}): { drive: Drive; closeReads(
   /** Reads under way, and the clear of stored bytes that holds new reads back. A clear that overlaps a read can leave the read waiting for a block for good. */
   const reading = new Set<Promise<unknown>>();
   let clearing: Promise<unknown> | undefined;
+  /** The drive version up to which `clearEveryVersion` cleared each photo id. */
+  const clearedAt = new Map<string, number>();
+  /**
+   * Every file written up to `version`, oldest first, each with the blocks of its bytes, or none for
+   * a delete. One read per entry of the index, so it grows with the drive and not with its square.
+   * `complete` is false when a block of the index is on no phone that answers.
+   */
+  async function everyFile(options: EveryFileOptions): Promise<EveryFile> {
+    const files: WrittenFile[] = [];
+    let complete = true;
+    // Block 0 is the header of the index.
+    for (let seq = 1; seq < options.version; seq++) {
+      // Asked by reading it: on a drive opened at a version, `has` misses blocks that are here.
+      const canArrive = complete && (raw.core.peers?.length ?? 0) > 0;
+      const wait = canArrive ? { timeout: options.timeoutMs } : { wait: false };
+      const block = await raw.db.core.get(seq, wait).catch(() => undefined);
+      if (!block) {
+        complete = false;
+        continue;
+      }
+      const { key, value } = await raw.db.getBySeq(seq);
+      const blob = value?.blob;
+      files.push({
+        path: String(key).slice(INDEX_KEY_PREFIX.length),
+        range: blob ? [blob.blockOffset, blob.blockOffset + blob.blockLength] : undefined,
+      });
+    }
+    return { files, complete };
+  }
+  /** True when a photo or thumbnail entry key (`/photos/<id>.ext`, `/thumbs/<id>.jpg`) belongs to one of the ids. */
+  function namesId(key: string, options: NamesIdOptions): boolean {
+    for (const dir of [DRIVE_DIR_PHOTOS, DRIVE_DIR_THUMBS]) {
+      if (!key.startsWith(`${dir}/`)) continue;
+      const base = key.slice(dir.length + 1);
+      if (
+        options.ids.some((i) => base === i || base.startsWith(`${i}.`) || base.startsWith(`${i}/`))
+      )
+        return true;
+    }
+    return false;
+  }
   async function whileReading<T>(read: () => Promise<T>): Promise<T> {
     while (clearing) await clearing;
     wrapOpts.onUsed?.();
@@ -174,6 +242,21 @@ function wrap(raw: any, wrapOpts: WrapOptions = {}): { drive: Drive; closeReads(
       return await running;
     } finally {
       reading.delete(tracked);
+    }
+  }
+  /** Runs `clear` while no read is under way and holds new reads back; an error when reads outlast `timeoutMs`. */
+  async function clearingBlobs<T>(timeoutMs: number, clear: () => Promise<T>): Promise<T> {
+    while (clearing) await clearing;
+    let release = () => {};
+    clearing = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    try {
+      if (!(await readsDone(timeoutMs))) throw new Error("reads are under way");
+      return await clear();
+    } finally {
+      clearing = undefined;
+      release();
     }
   }
   /** True when no read is under way, waiting at most `timeoutMs` for the ones that are. */
@@ -422,17 +505,11 @@ function wrap(raw: any, wrapOpts: WrapOptions = {}): { drive: Drive; closeReads(
         }
         if (blobs) {
           ranges.sort((x, y) => x[0] - y[0]);
-          while (clearing) await clearing;
-          let release = () => {};
-          clearing = new Promise<void>((resolve) => {
-            release = resolve;
-          });
-          try {
-            if (!(await readsDone(timeoutMs))) throw new Error("reads are under way");
+          const cleared = await clearingBlobs(timeoutMs, async () => {
             let at = 0;
-            let cleared = 0;
+            let bytes = 0;
             const clearGap = async (to: number) => {
-              cleared += await localBytes(blobs.core, { from: at, to });
+              bytes += await localBytes(blobs.core, { from: at, to });
               await blobs.core.clear(at, to);
             };
             for (const [from, to] of ranges) {
@@ -440,13 +517,50 @@ function wrap(raw: any, wrapOpts: WrapOptions = {}): { drive: Drive; closeReads(
               at = Math.max(at, to);
             }
             if (at < end) await clearGap(end);
-            wrapOpts.onCleared?.(cleared);
-          } finally {
-            clearing = undefined;
-            release();
-          }
+            return bytes;
+          });
+          wrapOpts.onCleared?.(cleared);
         }
         return [null, { paths }];
+      } catch (e: unknown) {
+        return [e instanceof Error ? e : new Error(String(e)), null];
+      }
+    },
+    async clearEveryVersion(ids, { timeoutMs }): Promise<OpenResult<{ cleared: number }>> {
+      try {
+        const version: number = raw.version;
+        const pending = ids.filter((id) => (clearedAt.get(id) ?? 0) < version);
+        if (pending.length === 0) return [null, { cleared: 0 }];
+        const blobs = await raw.getBlobs();
+        const { files, complete } = await everyFile({ version, timeoutMs });
+        // Without its missing blocks the walk still clears what it found; the next call looks for the rest.
+        function markDone() {
+          if (complete) for (const id of pending) clearedAt.set(id, version);
+        }
+        if (!blobs) {
+          markDone();
+          return [null, { cleared: 0 }];
+        }
+        const found = files.filter((file) => namesId(file.path, { ids: pending }));
+        /** Ranges a live entry of another id still uses stay: the same bytes can be added under two ids. */
+        const latest = new Map(files.map((file) => [file.path, file.range]));
+        const live: Array<[number, number]> = [];
+        for (const [filePath, range] of latest) {
+          if (range && !namesId(filePath, { ids: pending })) live.push(range);
+        }
+        const pieces: Array<[number, number]> = [];
+        for (const { range } of found) if (range) pieces.push(...outside(range, live));
+        const cleared = await clearingBlobs(timeoutMs, async () => {
+          let bytes = 0;
+          for (const [a, b] of pieces) {
+            bytes += await localBytes(blobs.core, { from: a, to: b });
+            await blobs.core.clear(a, b);
+          }
+          return bytes;
+        });
+        markDone();
+        wrapOpts.onCleared?.(cleared);
+        return [null, { cleared }];
       } catch (e: unknown) {
         return [e instanceof Error ? e : new Error(String(e)), null];
       }

@@ -107,6 +107,7 @@ describe("removeMember contract", () => {
       `markMoveOwed:${KEY}`,
       `leaving:${KEY}`,
       `identityOf:${KEY}`,
+      `clearAnswer:${IDENTITY}`,
       `noteRemoval:${IDENTITY}:Nils`,
       `noteFormer:Nils:${IDENTITY}`,
       `denyForSession:${KEY}`,
@@ -187,6 +188,7 @@ describe("removeMember contract", () => {
       "readRegistry",
       `leaving:${KEY}`,
       `identityOf:${KEY}`,
+      `clearAnswer:${IDENTITY}`,
       `noteFormer:Nils:${IDENTITY}`,
       `denyForSession:${KEY}`,
       `moveAfterRemove:${KEY}`,
@@ -209,6 +211,7 @@ describe("removeMember contract", () => {
       `markMoveOwed:${KEY}`,
       `leaving:${KEY}`,
       `identityOf:${KEY}`,
+      `clearAnswer:${IDENTITY}`,
       `noteRemoval:${IDENTITY}:Nils`,
       `noteFormer:Nils:${IDENTITY}`,
       `denyForSession:${KEY}`,
@@ -233,6 +236,7 @@ describe("removeMember contract", () => {
       `markMoveOwed:${KEY}`,
       `leaving:${KEY}`,
       `identityOf:${KEY}`,
+      "clearAnswer:none",
       "noteFormer:Nils:none",
       `denyForSession:${KEY}`,
       `moveAfterRemove:${KEY}`,
@@ -262,6 +266,7 @@ describe("removeMember contract", () => {
       `leaving:${KEY}`,
       `keepViewers:${OTHER_KEY}`,
       `identityOf:${KEY}`,
+      `clearAnswer:${IDENTITY}`,
       `noteRemoval:${IDENTITY}:Mira`,
       `noteFormer:Mira:${IDENTITY}`,
       `denyForSession:${KEY}`,
@@ -271,7 +276,7 @@ describe("removeMember contract", () => {
     ]);
   });
 
-  it("takes a person on both lists off the Collaborators list only, named as the Collaborators list names them", async () => {
+  it("takes a person on both lists off both lists, named as the Collaborators list names them", async () => {
     const { world, ports } = await collaborator();
     world.viewers = { [KEY]: { key: KEY, name: "Mira", addedAt: 1 } };
     const result = await removeMember(ports, {
@@ -285,7 +290,9 @@ describe("removeMember contract", () => {
       "readRegistry",
       `markMoveOwed:${KEY}`,
       `leaving:${KEY}`,
+      "keepViewers:",
       `identityOf:${KEY}`,
+      `clearAnswer:${IDENTITY}`,
       `noteRemoval:${IDENTITY}:Nils`,
       `noteFormer:Nils:${IDENTITY}`,
       `denyForSession:${KEY}`,
@@ -347,6 +354,7 @@ describe("removeMember contract", () => {
       `markMoveOwed:${KEY}`,
       `leaving:${KEY}`,
       `identityOf:${KEY}`,
+      `clearAnswer:${IDENTITY}`,
       `noteRemoval:${IDENTITY}:Nils`,
       `noteFormer:Nils:${IDENTITY}`,
       `denyForSession:${KEY}`,

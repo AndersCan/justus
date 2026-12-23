@@ -153,6 +153,7 @@ export async function fakePorts(): Promise<{
     requester: (key) => world.requesters[key] ?? { identity: undefined, viaInvite: false },
     markMoveOwed: (key) => log("markMoveOwed", key),
     clearMoveOwed: (key) => log("clearMoveOwed", key),
+    clearAnswer: (identity) => log("clearAnswer", identity),
     leaving: (key) => answer(world.leaving, "leaving", key),
     identityOf: (key) => answer(world.identity, "identityOf", key),
     noteRemoval: (identity, options: NoteRemovalOptions) =>

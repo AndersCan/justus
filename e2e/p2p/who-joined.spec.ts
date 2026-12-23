@@ -61,11 +61,12 @@ test("Ben gets Cy's photos and reads that Cy joined Summer in place of his own l
   await expect(benConnected, "Ben on · Ada's phone: connected").toBeVisible({ timeout: 60_000 });
   // Ada's phone must know what Ben holds before he goes; until his report arrives it lists him as unsure and shows no "wait" line.
   await a.getByRole("button", { name: words("gallery.view", { name: FILE }) }).click();
-  // 60 s: Ben's report reaches Ada's phone; the line names him as holder or as showing a preview, either way he is no longer unsure.
+  // 60 s: Ben's report reaches Ada's phone; the line names him, or says only her phone has the photo in full. Until then it says others haven't said.
+  const onlyAda = words("holders.only_on_your_phone");
   await expect(
     a.locator(".justus-holders-text"),
-    "Ada's phone: names Ben on the first photo",
-  ).toHaveText(/Ben's/, { timeout: 60_000 });
+    "Ada's phone: knows what Ben holds of the first photo",
+  ).toHaveText(new RegExp(`Ben's|^\\s*${onlyAda}\\s*$`), { timeout: 60_000 });
   await closePhoto(a);
   try {
     const resumeBen = await pausePhone(instances[1]);

@@ -18,8 +18,6 @@ func navigationRule(
   allowedHost: String?,
   allowedPort: Int?
 ) -> NavigationRuleResult {
-  // Sub-frame navigations (assets, sockets) stay as they are.
-  if !isMainFrame && !isNewWindow { return .allow }
   guard let url else { return .cancel }
 
   let scheme = url.scheme?.lowercased() ?? ""
@@ -29,6 +27,9 @@ func navigationRule(
     let port = components?.port ?? (scheme == "https" ? 443 : 80)
     return host == allowedHost && port == allowedPort
   }()
+
+  // A sub-frame may show only the app's own origin; other frames are cancelled.
+  if !isMainFrame && !isNewWindow { return isOwnOrigin ? .allow : .cancel }
 
   if scheme == "http" || scheme == "https" {
     if isMainFrame {

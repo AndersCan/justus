@@ -32,3 +32,4 @@ export * from "./video/is-shorter";
 export type { VideoFacts, VideoRejection } from "./video/check-format";
 export type { ReadBytes, VideoFile } from "./video/mp4/read-exactly";
 export type { Rotation } from "./video/mp4/track-headers";
+export * from "./text/peer-text";

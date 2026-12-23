@@ -16,14 +16,11 @@ import { membersChanged, presenceClockActor } from "../machines/presence-clock-m
 import { requests, requestsActor } from "../machines/requests-machine";
 import { folders, foldersActor } from "../machines/folders-machine";
 import { gateway } from "../gateway";
-import type { Person } from "../utils/people";
 import { gallery, galleryActor, galleryViewModel } from "../machines/gallery-machine";
 import {
   acceptAllToast,
   albumMenuItems,
   removedDeleteSheet,
-  handOverAlbum,
-  handOverChoices,
   handingLine,
   albumView,
   declinedToast,
@@ -40,7 +37,6 @@ import { memberColor } from "../utils/palette";
 import { inviteLink, inviteLinkActor, inviteLinkViewOf } from "../machines/sharing/invite-link";
 import { toast } from "./toast";
 import { confirmAction } from "./confirm";
-import { chooseNewAdmin } from "./hand-over-sheet";
 
 /** A press and release on the dim area: the dialog itself is the target. */
 function tapOutside(dialog: Element) {
@@ -49,7 +45,6 @@ function tapOutside(dialog: Element) {
 }
 
 vi.mock("./toast", () => ({ toast: vi.fn() }));
-vi.mock("./hand-over-sheet", () => ({ chooseNewAdmin: vi.fn() }));
 vi.mock("./confirm", () => ({ confirmAction: vi.fn().mockResolvedValue(true) }));
 
 vi.mock("../gateway", () => ({
@@ -122,40 +117,7 @@ describe("Stop adding photos and videos", () => {
 
   test("a Collaborator row shows Stop Nils adding photos and videos before Remove Nils", () => {
     const row = memberRows(open()).find((r) => r.textContent?.includes("Nils"));
-    expect(controls(row!).slice(-3)).toEqual([
-      "Stop Nils adding photos and videos",
-      "Hand Trip to Nils",
-      "Remove Nils",
-    ]);
-  });
-
-  test("each row has Hand Trip to Nils between the role button and Remove", () => {
-    const rows = memberRows(open());
-    const of = (name: string) =>
-      controls(rows.find((r) => r.textContent?.includes(name))!).slice(-3);
-    expect(of("Nils")).toEqual([
-      "Stop Nils adding photos and videos",
-      "Hand Trip to Nils",
-      "Remove Nils",
-    ]);
-    expect(of("Vi")).toEqual(["Let Vi add photos and videos", "Hand Trip to Vi", "Remove Vi"]);
-  });
-
-  test("tapping Hand Trip to Vi opens only the confirm and hands over on yes, not on no", async () => {
-    const spy = vi.spyOn(folders, "handOver").mockImplementation(() => {});
-    vi.mocked(chooseNewAdmin).mockClear();
-    vi.mocked(confirmAction).mockClear().mockResolvedValueOnce(false);
-    buttonNamed(open(), /^Hand Trip to Vi$/)?.click();
-    await vi.waitFor(() =>
-      expect(confirmAction).toHaveBeenCalledWith(
-        expect.objectContaining({ title: "Hand Trip to Vi and leave?", tone: "danger" }),
-      ),
-    );
-    expect(chooseNewAdmin).not.toHaveBeenCalled();
-    expect(spy).not.toHaveBeenCalled();
-    vi.mocked(confirmAction).mockResolvedValueOnce(true);
-    buttonNamed(open(), /^Hand Trip to Vi$/)?.click();
-    await vi.waitFor(() => expect(spy).toHaveBeenCalledWith("f1", "Trip", "k2", "Vi"));
+    expect(controls(row!).slice(-2)).toEqual(["Stop Nils adding photos and videos", "Remove Nils"]);
   });
 
   test("confirm copy names the person", async () => {
@@ -515,7 +477,7 @@ describe("album join requests", () => {
   const ask = (requesterKey: string, viaInvite: boolean, checkCode?: string) => ({
     declinedEarlier: undefined as boolean | undefined,
     removedEarlier: undefined as JoinRequest["removedEarlier"],
-    requesterIdentity: undefined as string | undefined,
+    requesterIdentity: `id-${requesterKey}` as string | undefined,
     folderId: "f1",
     folderName: "Trip",
     requesterKey,
@@ -664,6 +626,19 @@ describe("album join requests", () => {
     expect(text).not.toContain("wants to join");
     render(requestIdentity(row, html`wants to join Trip`), host);
     expect(flat(host)).toContain("Dad wants to join Trip");
+  });
+
+  test("the names on a request are isolated with bdi so they keep their own direction", () => {
+    const host = document.createElement("div");
+    const row = {
+      ...ask("a", true, "maple river stone"),
+      name: "דני",
+      friend: true,
+      requesterName: "שרה",
+    };
+    render(requestIdentity(row, null), host);
+    const bdis = [...host.querySelectorAll("bdi")].map((el) => el.textContent);
+    expect(bdis).toEqual(["דני", "שרה"]);
   });
 
   test("a request through a link says its kind and the time it was made", () => {
@@ -817,7 +792,7 @@ describe("album join requests", () => {
     );
     button(host, "Accept, can only look")!.click();
     await vi.waitFor(() =>
-      expect(gateway.respond).toHaveBeenCalledWith("f1", "nils", true, "reader"),
+      expect(gateway.respond).toHaveBeenCalledWith("f1", "nils", true, "reader", "id-nils"),
     );
   });
 
@@ -1012,7 +987,7 @@ describe("album join requests", () => {
     const host = await show([ask("nils", true)]);
     button(host, "Accept, can add photos and videos")!.click();
     await vi.waitFor(() =>
-      expect(gateway.respond).toHaveBeenCalledWith("f1", "nils", true, "member"),
+      expect(gateway.respond).toHaveBeenCalledWith("f1", "nils", true, "member", "id-nils"),
     );
   });
 
@@ -1033,7 +1008,9 @@ describe("album join requests", () => {
     expect(gateway.respond).not.toHaveBeenCalled();
     storeKeeps([], [ask("ola", true)]);
     declineToast().onClose();
-    await vi.waitFor(() => expect(gateway.respond).toHaveBeenCalledWith("f1", "nils", false));
+    await vi.waitFor(() =>
+      expect(gateway.respond).toHaveBeenCalledWith("f1", "nils", false, undefined, "id-nils"),
+    );
     await requestsActor.settled();
     expect(flat(host)).not.toContain("nils wants");
   });
@@ -1085,7 +1062,9 @@ describe("album join requests", () => {
     requests.refresh();
     storeKeeps([kept("nils")]);
     declineToast().onClose();
-    await vi.waitFor(() => expect(gateway.respond).toHaveBeenCalledWith("f1", "nils", false));
+    await vi.waitFor(() =>
+      expect(gateway.respond).toHaveBeenCalledWith("f1", "nils", false, undefined, "id-nils"),
+    );
     await new Promise((r) => setTimeout(r, 50));
     staleLoad([null, { requests: [], declined: [] }]);
     await requestsActor.settled();
@@ -1198,7 +1177,7 @@ describe("album join requests", () => {
     expect(gateway.respond).not.toHaveBeenCalled();
     button(host, "Accept, can only look")!.click();
     await vi.waitFor(() =>
-      expect(gateway.respond).toHaveBeenCalledWith("f1", "nils", true, "reader"),
+      expect(gateway.respond).toHaveBeenCalledWith("f1", "nils", true, "reader", "id-nils"),
     );
     expect(gateway.respond).toHaveBeenCalledTimes(1);
     await requestsActor.settled();
@@ -1271,7 +1250,7 @@ describe("album join requests", () => {
     [...card("nils").querySelectorAll("button")].find((b) => name(b) === "Retry")!.click();
     await vi.waitFor(() => expect(gateway.respond).toHaveBeenCalledTimes(2));
     expect(toast).not.toHaveBeenCalled();
-    expect(gateway.respond).toHaveBeenLastCalledWith("f1", "nils", true, "reader");
+    expect(gateway.respond).toHaveBeenLastCalledWith("f1", "nils", true, "reader", "id-nils");
     await requestsActor.settled();
     await vi.waitFor(() => expect(card("nils")).toBeUndefined());
   });
@@ -1369,8 +1348,8 @@ describe("album join requests", () => {
     await vi.waitFor(() => expect(toast).toHaveBeenCalledWith("2 people are in and can only look"));
     expect(toast).toHaveBeenCalledTimes(1);
     expect(vi.mocked(gateway.respond).mock.calls).toEqual([
-      ["f1", "nils", true, "reader"],
-      ["f1", "ola", true, "reader"],
+      ["f1", "nils", true, "reader", "id-nils"],
+      ["f1", "ola", true, "reader", "id-ola"],
     ]);
     await requestsActor.settled();
     vi.mocked(gateway.respond).mockResolvedValue([null, { ok: true }] as never);
@@ -1398,8 +1377,8 @@ describe("album join requests", () => {
       expect(toast).toHaveBeenCalledWith("2 people are in and can add photos and videos"),
     );
     expect(vi.mocked(gateway.respond).mock.calls).toEqual([
-      ["f1", "nils", true, "member"],
-      ["f1", "ola", true, "member"],
+      ["f1", "nils", true, "member", "id-nils"],
+      ["f1", "ola", true, "member", "id-ola"],
     ]);
     await requestsActor.settled();
   });
@@ -1626,7 +1605,7 @@ describe("album join requests", () => {
     expect(button(host, "Accept, can only look")).toBeUndefined();
     button(host, "Accept")!.click();
     await vi.waitFor(() =>
-      expect(gateway.respond).toHaveBeenCalledWith("f1", "ola", true, "member"),
+      expect(gateway.respond).toHaveBeenCalledWith("f1", "ola", true, "member", "id-ola"),
     );
   });
 });
@@ -1649,11 +1628,7 @@ describe("album viewer rows", () => {
     expect(row.querySelector('[role="img"]')?.getAttribute("aria-label")).toBe(
       copy("people.connected"),
     );
-    expect(controls(row).slice(-3)).toEqual([
-      "Let Kimmy add photos and videos",
-      "Hand Trip to Kimmy",
-      "Remove Kimmy",
-    ]);
+    expect(controls(row).slice(-2)).toEqual(["Let Kimmy add photos and videos", "Remove Kimmy"]);
   });
 
   /** A status with the Admin and one Viewer, Kimmy, who has the given ask fields. */
@@ -1684,10 +1659,9 @@ describe("album viewer rows", () => {
     expect(flat(row.querySelector("[data-row-ask]")!).trim()).toBe(
       "Kimmy asked to add photos and videos",
     );
-    expect(controls(row).slice(-4)).toEqual([
+    expect(controls(row).slice(-3)).toEqual([
       "Let Kimmy add photos and videos",
       "Not now",
-      "Hand Trip to Kimmy",
       "Remove Kimmy",
     ]);
   });
@@ -1703,11 +1677,7 @@ describe("album viewer rows", () => {
       "Kimmy asked to add photos and videos. You said not now.",
     );
     expect(controls(row)).not.toContain("Not now");
-    expect(controls(row).slice(-3)).toEqual([
-      "Let Kimmy add photos and videos",
-      "Hand Trip to Kimmy",
-      "Remove Kimmy",
-    ]);
+    expect(controls(row).slice(-2)).toEqual(["Let Kimmy add photos and videos", "Remove Kimmy"]);
   });
 
   test("a Viewer with no ask has no ask line and no Not now", () => {
@@ -1993,16 +1963,13 @@ describe("album viewer rows", () => {
     render(albumView("f1"), host);
     const letButton = () => buttonNamed(host, /^Let .+ add photos and videos$/);
     const removeButton = () => buttonNamed(host, /^Remove /);
-    const handButton = () => buttonNamed(host, /^Hand Trip to /);
     expect(letButton()?.disabled).toBe(false);
     expect(removeButton()?.disabled).toBe(false);
-    expect(handButton()?.disabled).toBe(false);
     letButton()?.click();
     await vi.waitFor(() => expect(gateway.makeMember).toHaveBeenCalled());
     render(albumView("f1"), host);
     expect(letButton()?.disabled).toBe(true);
     expect(removeButton()?.disabled).toBe(true);
-    expect(handButton()?.disabled).toBe(true);
   });
 
   test("non-Viewers have no Let add photos button", () => {
@@ -2329,20 +2296,18 @@ describe("album menu items", () => {
     expect(albumMenuItems(role, pending, removed).map((i) => i.label)).toEqual(labels);
   });
 
-  test.each([
-    [{ handing: false, collaborators: 0 }, ["Archive", "Delete album"]],
-    [{ handing: false, collaborators: 1 }, ["Archive", "Leave album", "Delete album"]],
-    [{ handing: true, collaborators: 2 }, ["Archive"]],
-  ])("creator with %j", (handover, labels) => {
-    expect(albumMenuItems("creator", false, false, handover).map((i) => i.label)).toEqual(labels);
+  test("an Admin's menu is Archive and Delete, whoever is in the album", () => {
+    expect(albumMenuItems("creator", false, false).map((i) => i.label)).toEqual([
+      "Archive",
+      "Delete album",
+    ]);
   });
 
-  test("a Collaborator's menu ignores handover", () => {
-    expect(
-      albumMenuItems("member", false, false, { handing: false, collaborators: 3 }).map(
-        (i) => i.label,
-      ),
-    ).toEqual(["Archive", "Leave album"]);
+  test("a Collaborator's menu is Archive and Leave", () => {
+    expect(albumMenuItems("member", false, false).map((i) => i.label)).toEqual([
+      "Archive",
+      "Leave album",
+    ]);
   });
 
   test("a removed person's dialog says the photos go and how to come back", () => {
@@ -2360,15 +2325,32 @@ describe("album menu items", () => {
     render(albumView("f1"), host);
     expect(host.querySelector("[aria-label='More options']")?.className).toBe("ui-icon-btn");
     const items = [...host.querySelectorAll("wa-dropdown-item")];
-    expect(items.map(itemLabel)).toEqual(["Archive", "Leave album", "Delete album"]);
-    expect(items[0]?.querySelector("span")?.textContent).toBe(
+    expect(items.map(itemLabel)).toEqual([
+      "Copy your photos to another album",
+      "Archive",
+      "New album with these people",
+      "Delete album",
+    ]);
+    expect(items[1]?.querySelector("span")?.textContent).toBe(
       copy("album.archive_hint", { name: status.folder.name }),
     );
-    expect(items.slice(1).some((i) => i.querySelector("span"))).toBe(false);
+    expect(items[2]?.querySelector("span")).toBeNull();
+  });
+
+  test("an album that was handed over never offers Delete", () => {
+    const handingOver = { key: "k1", name: "Kim", final: true };
+    const handed = { ...status, folder: { ...status.folder, handingOver } };
+    syncActor.send(statusSeen.create({ status: handed }));
+    const host = document.createElement("div");
+    render(albumView("f1"), host);
+    expect([...host.querySelectorAll("wa-dropdown-item")].map(itemLabel)).toEqual([
+      "Copy your photos to another album",
+      "Archive",
+    ]);
   });
 
   test("an archived album's menu offers only Restore", () => {
-    expect(albumMenuItems("creator", false, false, undefined, true, "Trip")).toEqual([
+    expect(albumMenuItems("creator", false, false, true, "Trip")).toEqual([
       { value: "restore", label: copy("albums.restore_2"), danger: false },
     ]);
   });
@@ -3119,71 +3101,8 @@ describe("Add photos waits for the gallery", () => {
   });
 });
 
-describe("Leave album for the Admin", () => {
-  const person = (key: string, name: string, role: Person["role"], you = false) =>
-    ({ key, name, role, you, admin: role === "admin" }) as Person;
-  const ada = person("a", "Ada", "admin", true);
-  const ben = person("b", "Ben", "collaborator");
-  const cy = person("c", "Cy", "collaborator");
-  const dee = person("d", "Dee", "viewer");
-  const st = { folder: { id: "f1", name: "Summer", role: "creator" } } as never;
-
-  test("only Collaborators can take over", () => {
-    expect(handOverChoices([ada, ben, cy, dee]).map((p) => p.name)).toEqual(["Ben", "Cy"]);
-  });
-
-  test("with one Collaborator the confirm names them and leaving hands over", async () => {
-    const spy = vi.spyOn(folders, "handOver").mockImplementation(() => {});
-    vi.mocked(confirmAction).mockClear().mockResolvedValueOnce(true);
-    await handOverAlbum(st, [ada, ben, dee]);
-    expect(chooseNewAdmin).not.toHaveBeenCalled();
-    expect(vi.mocked(confirmAction).mock.calls[0]?.[0]).toMatchObject({
-      title: "Hand Summer to Ben and leave?",
-      cancelLabel: "Stay Admin",
-      confirmLabel: "Hand over and leave",
-      tone: "danger",
-    });
-    expect(spy).toHaveBeenCalledWith("f1", "Summer", "b", "Ben");
-  });
-
-  test("the confirm says when the album leaves Ada's phone, not that it can't be undone", async () => {
-    vi.mocked(confirmAction).mockClear().mockResolvedValueOnce(false);
-    await handOverAlbum(st, [ada, ben]);
-    const detail = vi.mocked(confirmAction).mock.calls[0]?.[0].detail ?? "";
-    expect(detail).toContain("It leaves this phone once Ben's phone has them.");
-    expect(detail).not.toContain("take it back");
-  });
-
-  test("the confirm says Ada's photos stay", async () => {
-    vi.mocked(confirmAction).mockClear().mockResolvedValueOnce(false);
-    await handOverAlbum(st, [ada, ben]);
-    expect(vi.mocked(confirmAction).mock.calls[0]?.[0].detail).toContain(
-      "The photos and videos you added stay in Summer.",
-    );
-  });
-
-  test("with two Collaborators the pick comes first and the chosen one is handed to", async () => {
-    const spy = vi.spyOn(folders, "handOver").mockImplementation(() => {});
-    vi.mocked(chooseNewAdmin).mockResolvedValueOnce("c");
-    vi.mocked(confirmAction).mockClear().mockResolvedValueOnce(true);
-    await handOverAlbum(st, [ada, ben, cy]);
-    expect(vi.mocked(confirmAction).mock.calls[0]?.[0].title).toBe("Hand Summer to Cy and leave?");
-    expect(spy).toHaveBeenLastCalledWith("f1", "Summer", "c", "Cy");
-  });
-
-  test("closing the pick or Stay Admin changes nothing", async () => {
-    const spy = vi
-      .spyOn(folders, "handOver")
-      .mockClear()
-      .mockImplementation(() => {});
-    vi.mocked(chooseNewAdmin).mockResolvedValueOnce(null);
-    await handOverAlbum(st, [ada, ben, cy]);
-    vi.mocked(confirmAction).mockResolvedValueOnce(false);
-    await handOverAlbum(st, [ada, ben]);
-    expect(spy).not.toHaveBeenCalled();
-  });
-
-  test("the waiting line has Stay Admin until it is written", () => {
+describe("the handover line", () => {
+  test("the waiting line has no button once it is written", () => {
     const folder = { id: "f1", name: "Summer" };
     const draw = (final: boolean) => {
       const host = document.createElement("div");
@@ -3193,81 +3112,9 @@ describe("Leave album for the Admin", () => {
     expect(draw(false).textContent).toContain(
       "Handing Summer to Ben. It finishes once Ben's phone is connected and has your photos and videos.",
     );
-    expect(draw(false).querySelector("button")?.textContent?.trim()).toBe("Stay Admin");
+    expect(draw(false).querySelector("button")).toBeNull();
     expect(draw(true).querySelector("button")).toBeNull();
     expect(handingLine(folder)).toBeNull();
-  });
-});
-
-describe("Admin handover on the album page", () => {
-  const handing = {
-    ...status,
-    folder: { ...status.folder, handingOver: { key: "k1", name: "Kim", final: false } },
-  } as unknown as SyncStatus;
-  const page = (s: SyncStatus) => {
-    syncActor.send(statusSeen.create({ status: s }));
-    people.open();
-    const host = document.createElement("div");
-    render(albumView("f1"), host);
-    return host;
-  };
-
-  test("while handing over the page shows the line and the menu is only Archive", () => {
-    const host = page(handing);
-    expect(flat(host)).toContain(
-      "Handing Trip to Kim. It finishes once Kim's phone is connected and has your photos and videos.",
-    );
-    expect([...host.querySelectorAll("wa-dropdown-item")].map(itemLabel)).toEqual(["Archive"]);
-  });
-
-  test("Kim's row offers neither Stop adding photos and videos nor Remove while the handover waits; Zed keeps both", () => {
-    const rows = memberRows(page(handing));
-    const kim = rows.find((r) => r.textContent?.includes("Kim"))!;
-    const zed = rows.find((r) => r.textContent?.includes("Zed"))!;
-    expect(buttonNamed(kim, /^(Remove|Stop|Let) /)).toBeUndefined();
-    expect(buttonNamed(zed, /^Stop .* adding photos and videos$/)).toBeDefined();
-    expect(buttonNamed(zed, /^Remove /)).toBeDefined();
-  });
-
-  test("no Hand button on any row while a handover runs", () => {
-    expect(buttonNamed(page(handing), /^Hand Trip to/)).toBeUndefined();
-  });
-
-  test("after Stay Admin Kim's row offers both again", () => {
-    const kim = memberRows(page(status)).find((r) => r.textContent?.includes("Kim"))!;
-    expect(buttonNamed(kim, /^Stop .* adding photos and videos$/)).toBeDefined();
-    expect(buttonNamed(kim, /^Remove /)).toBeDefined();
-  });
-
-  test("Stay Admin on the line calls the handover off", () => {
-    const spy = vi.spyOn(folders, "stayAdmin").mockImplementation(() => {});
-    buttonNamed(page(handing), /^Stay Admin$/)?.click();
-    expect(spy).toHaveBeenCalledWith("f1", "Trip");
-  });
-
-  test("Stay Admin moves focus to More options so it is not lost with the line", () => {
-    vi.spyOn(folders, "stayAdmin").mockImplementation(() => {});
-    const host = page(handing);
-    document.body.append(host);
-    buttonNamed(host, /^Stay Admin$/)?.click();
-    expect(document.activeElement?.getAttribute("aria-label")).toBe("More options");
-    host.remove();
-  });
-
-  test("Leave album in the Admin's menu asks whom to hand it to, not the plain Leave", async () => {
-    vi.mocked(chooseNewAdmin).mockClear().mockResolvedValueOnce(null);
-    vi.mocked(confirmAction).mockClear();
-    const host = page(status);
-    host
-      .querySelector("wa-dropdown")
-      ?.dispatchEvent(new CustomEvent("wa-select", { detail: { item: { value: "leave" } } }));
-    await vi.waitFor(() =>
-      expect(chooseNewAdmin).toHaveBeenCalledWith("Trip", [
-        expect.objectContaining({ key: "k1" }),
-        expect.objectContaining({ key: "k2" }),
-      ]),
-    );
-    expect(confirmAction).not.toHaveBeenCalled();
   });
 });
 

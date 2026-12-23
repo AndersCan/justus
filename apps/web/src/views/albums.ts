@@ -7,8 +7,6 @@ import { onOutput } from "@mantaq/sugar";
 import { repeat } from "lit-html/directives/repeat.js";
 import {
   FOLDERS_STATES,
-  HANDOVER_PHONE_UNPROVEN_CODE,
-  HANDOVER_REFUSED_CODE,
   folders,
   foldersActor,
   foldersViewModel,
@@ -91,8 +89,6 @@ const changeVerbs = {
   archive: "archive",
   restore: "restore",
   leave: "leave",
-  handOver: copy("albums.verb_hand_over"),
-  stayAdmin: copy("albums.verb_stay_admin"),
   delete: "delete",
   dismiss: copy("albums.dismiss_the_notice_for"),
   dismissWhoLeft: copy("albums.dismiss_the_notice_for"),
@@ -108,27 +104,6 @@ onStateChange(foldersActor, FOLDERS_STATES, (next, prev) => {
   if (!change) return;
   const { kind, folderId, name } = change;
   if (next === "couldNotChangeAlbum") {
-    const { changeCode } = foldersActor.snapshot().context;
-    if (kind === "stayAdmin" && changeCode === HANDOVER_REFUSED_CODE) {
-      const who = foldersActor.snapshot().context.folders.find((f) => f.id === folderId)
-        ?.handingOver?.name;
-      toast(
-        copy("albums.already_with_the_new_admin", {
-          who: who || copy("albums.the_new_admin"),
-          name,
-        }),
-      );
-      return;
-    }
-    if (kind === "handOver" && change.memberName && changeCode === HANDOVER_PHONE_UNPROVEN_CODE) {
-      toast(
-        copy("albums.hand_over_phone_off", {
-          who: change.memberName,
-          name,
-        }),
-      );
-      return;
-    }
     toast(copy("albums.couldn_t_try_again", { action: changeVerbs[kind], name }));
     return;
   }
@@ -139,7 +114,6 @@ onStateChange(foldersActor, FOLDERS_STATES, (next, prev) => {
       action: { label: copy("albums.undo"), run: () => folders.restore(folderId, name) },
     });
   }
-  if (prev === "stayingAdmin") toast(copy("album.stays_with_you", { album: name }));
   if (prev === "restoringAlbum") toast(copy("albums.is_back_in_your_albums", { name }));
   if (prev === "leavingAlbum") {
     open("/sharing");

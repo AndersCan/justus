@@ -107,13 +107,13 @@ describe("answers: proving who a connection is", () => {
     const [a, b] = await phones(["a", "b"]);
     await meet(a, b);
     const c = connTo(a, b);
-    expect(await prove(a, () => ({ ...c, verified: false }))).toBe(b.identity.key);
+    expect(await prove(a, () => ({ ...c }))).toBe(b.identity.key);
   });
 
   it("proof: a phone that claims another identity is never proven", async () => {
     const [a, b, c] = await phones(["a", "b", "c"]);
     await meet(a, c);
-    const lying = { identity: b.identity.key, peerKey: connTo(a, c).peerKey, verified: false };
+    const lying = { identity: b.identity.key, peerKey: connTo(a, c).peerKey };
     let reads = 0;
     expect(await prove(a, () => (reads++, lying), 3)).toBeUndefined();
     expect(reads).toBe(3);
@@ -142,7 +142,7 @@ describe("answers: proving who a connection is", () => {
 
   it("proof: our own identity is never proven", async () => {
     const [a] = await phones(["a"]);
-    const own = { identity: a.identity.key, peerKey: a.network.peerKey(), verified: false };
+    const own = { identity: a.identity.key, peerKey: a.network.peerKey() };
     expect(await prove(a, () => own)).toBeUndefined();
   });
 
@@ -151,7 +151,7 @@ describe("answers: proving who a connection is", () => {
     const logs: string[] = [];
     const result = await proveIdentity(async () => [new Error("unreachable"), null], {
       connId: 4,
-      conn: () => ({ identity: hex("9"), peerKey: hex("8"), verified: false }),
+      conn: () => ({ identity: hex("9"), peerKey: hex("8") }),
       ownIdentity: a.identity.key,
       attempts: 1,
       waitMs: 1,
@@ -169,7 +169,7 @@ describe("answers: proving who a connection is", () => {
       },
       {
         connId: 1,
-        conn: () => ({ identity: hex("9"), peerKey: undefined, verified: true }),
+        conn: () => ({ identity: hex("9"), peerKey: undefined, verifiedAs: hex("9") }),
         ownIdentity: a.identity.key,
         attempts: 1,
         waitMs: 1,
@@ -248,7 +248,6 @@ async function adminAndJoiners() {
         return {
           identity: claims.find((x) => x.conn === conn)?.identity,
           peerKey: c.peerKey,
-          verified: false,
         };
       }),
     sendAnswer: admin.network.sendAnswer.bind(admin.network),

@@ -68,9 +68,10 @@ object SharedIn {
 
     /**
      * Compact JSON in the fixture's key order (packages/core/fixtures/shared-in-batch.v1.json).
-     * [leftOut] counts the files past [MAX_ITEMS], so the person reads that they did not come along.
+     * [skipped] counts the photos that could not be prepared, [leftOut] the files past [MAX_ITEMS]:
+     * the person reads a different line for each.
      */
-    fun manifestJson(id: String, receivedAt: String, items: List<Item>, leftOut: Int = 0): String {
+    fun manifestJson(id: String, receivedAt: String, items: List<Item>, skipped: Int = 0, leftOut: Int = 0): String {
         val entries = items.joinToString(",") { item ->
             val fields = buildList {
                 add("\"file\":${quote(item.file)}")
@@ -82,8 +83,9 @@ object SharedIn {
             }
             "{${fields.joinToString(",")}}"
         }
+        val left = if (skipped > 0) ",\"skipped\":$skipped" else ""
         val rest = if (leftOut > 0) ",\"leftOut\":$leftOut" else ""
-        return "{\"version\":1,\"id\":${quote(id)},\"receivedAt\":${quote(receivedAt)},\"items\":[$entries]$rest}"
+        return "{\"version\":1,\"id\":${quote(id)},\"receivedAt\":${quote(receivedAt)},\"items\":[$entries]$left$rest}"
     }
 
     private fun quote(s: String): String {
@@ -149,7 +151,8 @@ object SharedIn {
         copyVideo: (Source, File) -> VideoError?,
     ): Int {
         val items = mutableListOf<Item>()
-        for (source in sources.take(MAX_ITEMS)) {
+        val taken = sources.take(MAX_ITEMS)
+        for (source in taken) {
             if (source.mime?.lowercase()?.startsWith("video/") == true) {
                 val dest = File(tmp, "${items.size}.$VIDEO_EXT")
                 val error = copyVideo(source, dest)
@@ -165,18 +168,25 @@ object SharedIn {
                 continue
             }
             val copies = makeCopies(dest, tmp)
+            if (copies == null) {
+                // No shareable copy: the original is not shared either.
+                dest.delete()
+                continue
+            }
             items.add(
                 Item(
                     file = dest.name,
                     name = cleanName(source.displayName),
-                    display = copies?.display?.name,
-                    thumb = copies?.thumb?.name,
-                    takenAt = copies?.takenAt,
+                    display = copies.display.name,
+                    thumb = copies.thumb.name,
+                    takenAt = copies.takenAt,
                 ),
             )
         }
         if (items.isNotEmpty()) {
-            File(tmp, MANIFEST).writeText(manifestJson(id, receivedAt, items, sources.size - MAX_ITEMS))
+            File(tmp, MANIFEST).writeText(
+                manifestJson(id, receivedAt, items, skipped = taken.size - items.size, leftOut = sources.size - taken.size),
+            )
         }
         return items.size
     }

@@ -76,4 +76,35 @@ describe("oneAtATime", () => {
     first.done();
     await a;
   });
+
+  it("with a turn limit, a run that never ends lets the next one go, and only then", async () => {
+    const run = oneAtATime({ turnMs: 40 });
+    const stuck = deferred();
+    const log: string[] = [];
+    const a = run("k", async () => {
+      await stuck.promise;
+      log.push("a end");
+    });
+    const b = run("k", async () => {
+      log.push("b start");
+    });
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    expect(log).toEqual([]);
+    await b;
+    stuck.done();
+    await a;
+    expect(log).toEqual(["b start", "a end"]);
+  });
+
+  it("starts the turn limit when the run starts, not when it is asked for", async () => {
+    const run = oneAtATime({ turnMs: 60 });
+    const log: string[] = [];
+    const work = (name: string) => async () => {
+      log.push(`${name} start`);
+      await new Promise((resolve) => setTimeout(resolve, 40));
+      log.push(`${name} end`);
+    };
+    await Promise.all([run("k", work("a")), run("k", work("b")), run("k", work("c"))]);
+    expect(log).toEqual(["a start", "a end", "b start", "b end", "c start", "c end"]);
+  });
 });

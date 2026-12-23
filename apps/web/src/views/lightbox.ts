@@ -1,6 +1,7 @@
 import { html, nothing } from "lit-html";
 import { when } from "lit-html/directives/when.js";
 import { watch } from "@mantaq/lit";
+import { copyPhotos } from "../machines/copy-photos/copy-photos";
 import type { Photo, SyncStatus } from "@justus/core";
 import {
   gallery,
@@ -368,7 +369,9 @@ function lightboxBody(
       ${watch(foldersActor, (f) => {
         const removable = canRemove(photo, roleFor(photo, f.context.folders));
         const reportable = !photo.mine && photo.folderId !== undefined;
-        return removable || reportable
+        const { folderId } = photo;
+        const copyable = photo.mine === true && folderId !== undefined;
+        return removable || reportable || copyable
           ? watch(galleryActor, (s) => {
               const removing = galleryViewModel(s, null).state === "removingPhoto";
               return html`<wa-dropdown
@@ -376,6 +379,9 @@ function lightboxBody(
                 @wa-select=${(e: CustomEvent<{ item: { value: string } }>) => {
                   if (e.detail.item.value === "delete") void deleteFromLightbox(photo);
                   if (e.detail.item.value === "report") reportPhoto(photo);
+                  if (e.detail.item.value === "copy" && copyable) {
+                    copyPhotos.start({ fromFolderId: folderId, ids: [photo.id] });
+                  }
                 }}
               >
                 <button
@@ -395,6 +401,11 @@ function lightboxBody(
                     <circle cx="12" cy="19" r="2" />
                   </svg>
                 </button>
+                ${
+                  copyable
+                    ? html`<wa-dropdown-item value="copy">${copy("copy_photos.one_photo")}</wa-dropdown-item>`
+                    : nothing
+                }
                 ${
                   reportable
                     ? html`<wa-dropdown-item value="report">${copy("lightbox.report")}</wa-dropdown-item>`

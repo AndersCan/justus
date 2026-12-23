@@ -7,6 +7,9 @@ import { repeat } from "lit-html/directives/repeat.js";
 import { ref } from "lit-html/directives/ref.js";
 import { keyed } from "lit-html/directives/keyed.js";
 import { watch } from "@mantaq/lit";
+import { copyPhotos } from "../machines/copy-photos/copy-photos";
+import { ownPhotoIds } from "./copy-photos-sheet";
+import { blocksActor } from "../machines/blocks-machine";
 import { onOutput } from "@mantaq/sugar";
 import { friends, friendsActor } from "../machines/friends-machine";
 import { folders, foldersActor, foldersViewModel } from "../machines/folders-machine";
@@ -41,11 +44,12 @@ import { formatRelative, linkEndText, linkMadeAtText, linkMadeText } from "../ut
 import { memberBadge } from "./avatar";
 import { roleLabel } from "./albums";
 import { confirmAction } from "./confirm";
-import { chooseNewAdmin } from "./hand-over-sheet";
 import { errorBanner } from "./error-banner";
 import { adminName, copyInviteLink, invitePanel } from "./invite";
 import { albumNotice } from "./notices";
 import { addFriendSheetView } from "./add-friend-sheet";
+import { albumFromAlbum } from "../machines/sharing/album-from-album";
+import { albumFromAlbumSheetView, peopleToAsk } from "./album-from-album-sheet";
 import { friendSheetView, rememberFocus } from "./friend-sheet";
 import { acceptAllSheetView } from "./accept-all-sheet";
 import { toast } from "./toast";
@@ -148,11 +152,11 @@ export function albumMenuItems(
   role: "creator" | "member" | "reader",
   pending: boolean,
   removed = false,
-  handover: { handing: boolean; collaborators: number } = { handing: false, collaborators: 0 },
   archived = false,
   name = "",
+  others = 0,
 ): {
-  value: "archive" | "leave" | "delete" | "restore";
+  value: "archive" | "leave" | "delete" | "restore" | "newAlbum";
   label: string;
   hint?: string;
   danger: boolean;
@@ -165,50 +169,18 @@ export function albumMenuItems(
     danger: false,
   } as const;
   if (pending) return [archive];
+  const newAlbum = {
+    value: "newAlbum",
+    label: copy("album_from_album.menu"),
+    danger: false,
+  } as const;
+  const starts = others > 0 && !removed ? [archive, newAlbum] : [archive];
   if (role === "creator") {
-    if (handover.handing) return [archive];
-    const del = { value: "delete", label: copy("album.delete_album"), danger: true } as const;
-    if (handover.collaborators === 0) return [archive, del];
-    return [archive, { value: "leave", label: copy("album.leave_album"), danger: false }, del];
+    return [...starts, { value: "delete", label: copy("album.delete_album"), danger: true }];
   }
   if (removed)
     return [archive, { value: "leave", label: copy("album.delete_from_this_phone"), danger: true }];
-  return [archive, { value: "leave", label: copy("album.leave_album"), danger: true }];
-}
-
-/** The people an Admin can hand the album to: Collaborators other than themselves. */
-export function handOverChoices(people: readonly Person[]): Person[] {
-  return people.filter((p) => p.role === "collaborator" && !p.you && !p.admin);
-}
-
-export async function handOverAlbum(status: Status, people: readonly Person[]) {
-  const { id, name } = status.folder;
-  const choices = handOverChoices(people);
-  const key =
-    choices.length > 1
-      ? await chooseNewAdmin(
-          name,
-          choices.map((c) => ({ key: c.key, name: c.name })),
-        )
-      : (choices[0]?.key ?? null);
-  const chosen = choices.find((c) => c.key === key);
-  if (!chosen) return;
-  await confirmHandOver({ id, name }, chosen);
-}
-
-/** Ask Ada to confirm, then hand the album to this person. */
-export async function confirmHandOver(
-  folder: { id: string; name: string },
-  person: Pick<Person, "key" | "name">,
-) {
-  const ok = await confirmAction({
-    title: copy("album.hand_over_title", { album: folder.name, name: person.name }),
-    detail: copy("album.hand_over_detail", { album: folder.name, name: person.name }),
-    cancelLabel: copy("album.hand_over_stay"),
-    confirmLabel: copy("album.hand_over_confirm"),
-    tone: "danger",
-  });
-  if (ok) folders.handOver(folder.id, folder.name, person.key, person.name);
+  return [...starts, { value: "leave", label: copy("album.leave_album"), danger: true }];
 }
 
 /** Restore redraws the page; the new More options button is not focusable at once, so retry for a few seconds. */
@@ -229,10 +201,24 @@ const refocusMenu = ref((el) => {
   if (el instanceof HTMLElement) queueMicrotask(() => tryRefocus(el));
 });
 
+function ownPhotosIn(folderId: string) {
+  const { photos } = galleryViewModel(galleryActor.snapshot(), null);
+  return ownPhotoIds(photos, { folderId });
+}
+
 async function chooseAlbumAction(value: string, status: Status, people: readonly Person[]) {
   const { id, name, role } = status.folder;
+  if (value === "copyPhotos") {
+    copyPhotos.start({ fromFolderId: id, ids: ownPhotosIn(id) });
+    return;
+  }
   if (value === "archive") {
     folders.archive(id, name);
+    return;
+  }
+  if (value === "newAlbum") {
+    const { blocked } = blocksActor.snapshot().context;
+    albumFromAlbum.start({ name, people: peopleToAsk(people, { blocked }) });
     return;
   }
   if (value === "restore") {
@@ -246,10 +232,6 @@ async function chooseAlbumAction(value: string, status: Status, people: readonly
       tone: "danger",
     });
     if (ok) folders.leave(id, name, true);
-    return;
-  }
-  if (value === "leave" && role === "creator") {
-    await handOverAlbum(status, people);
     return;
   }
   if (value === "leave") {
@@ -294,18 +276,34 @@ function menuReady(vm: ReturnType<typeof foldersViewModel>) {
   return vm.settled || (vm.state === "loadingAlbums" && known);
 }
 
-function albumMenu(status: Status, people: readonly Person[], busy: boolean, archived: boolean) {
-  const items = albumMenuItems(
+interface AlbumMenuOptions {
+  people: readonly Person[];
+  blocked: Record<string, string>;
+  busy: boolean;
+  archived: boolean;
+  /** Whether this phone added photos to the album: only those can be copied. */
+  hasOwnPhotos: boolean;
+}
+
+function albumMenu(status: Status, options: AlbumMenuOptions) {
+  const { people, blocked, busy, archived, hasOwnPhotos } = options;
+  const canCopy = hasOwnPhotos && !archived && !status.folder.pending;
+  const copyItem = {
+    value: "copyPhotos",
+    label: copy("copy_photos.your_photos"),
+    hint: undefined,
+    danger: false,
+  };
+  const others = albumMenuItems(
     status.folder.role,
-    Boolean(status.folder.pending),
+    // An album handed over in an earlier version is no longer this phone's to delete.
+    Boolean(status.folder.pending) || status.folder.handingOver !== undefined,
     status.folder.notice?.kind === "removed",
-    {
-      handing: Boolean(status.folder.handingOver),
-      collaborators: handOverChoices(people).length,
-    },
     archived,
     status.folder.name,
+    peopleToAsk(people, { blocked }).length,
   );
+  const items = canCopy ? [copyItem, ...others] : others;
   return html`<wa-dropdown
     placement="bottom-end"
     @wa-select=${(e: CustomEvent<{ item: { value: string } }>) =>
@@ -314,6 +312,7 @@ function albumMenu(status: Status, people: readonly Person[], busy: boolean, arc
     <button
       slot="trigger"
       class="ui-icon-btn"
+      data-album-menu
       aria-label=${copy("album.more_options")}
       ${refocusMenu}
     >
@@ -591,8 +590,8 @@ function memberLine(p: PeopleVm["people"][number], album: string) {
   }
 }
 
-/** Ada's line while Summer is being handed to Ben: it ends when his phone is on, and Stay Admin calls it off until Ben's phone has confirmed. */
-export function handingLine(folder: Pick<FolderSummary, "id" | "name" | "handingOver">) {
+/** Ada's line while Summer is being handed to Ben: it ends once his phone is on and has the photos. */
+export function handingLine(folder: Pick<FolderSummary, "name" | "handingOver">) {
   const h = folder.handingOver;
   if (!h) return null;
   return html`<div
@@ -601,21 +600,6 @@ export function handingLine(folder: Pick<FolderSummary, "id" | "name" | "handing
     <p class="min-w-0 flex-1 text-sm text-fg" role="status">
       ${copy("album.handing_over", { album: folder.name, name: h.name })}
     </p>
-    ${
-      h.final
-        ? null
-        : html`<button
-            class="ui-btn-ghost shrink-0"
-            @click=${() => {
-              folders.stayAdmin(folder.id, folder.name);
-              document
-                .querySelector<HTMLElement>(`[aria-label="${copy("album.more_options")}"]`)
-                ?.focus();
-            }}
-          >
-            ${t("album.hand_over_stay")}
-          </button>`
-    }
   </div>`;
 }
 
@@ -733,19 +717,6 @@ function memberRow(vm: PeopleVm, p: PeopleVm["people"][number]) {
                   </button>`
             }
             ${notNow}
-            ${
-              vm.folder && !vm.folder.handingOver
-                ? html`<button
-                    class=${roleButtonClass}
-                    ?disabled=${vm.busy}
-                    @click=${() => {
-                      if (vm.folder) void confirmHandOver(vm.folder, p);
-                    }}
-                  >
-                    ${t("album.hand_over_to", { album: vm.folder.name, name: p.name })}
-                  </button>`
-                : null
-            }
             <button
               class="${roleButtonClass} text-danger-fg"
               ?disabled=${vm.busy}
@@ -822,7 +793,7 @@ function removedLine(removed: { name: string; at: number; by?: string }): Templa
 /** Who is asking: name, Friend tag, removed earlier, warning, real name, when, three words and declined earlier. The card and the sheet share it. */
 export function requestIdentity(r: PeopleVm["requests"][number], joining: TemplateResult | null) {
   return html` <p class="text-sm text-fg">
-      <span class="font-semibold">${r.name}</span>
+      <span class="font-semibold"><bdi>${r.name}</bdi></span>
       ${joining}${
         r.friend ? html`<span class="ml-1 text-xs text-muted">${t("album.friend")}</span>` : null
       }
@@ -832,7 +803,7 @@ export function requestIdentity(r: PeopleVm["requests"][number], joining: Templa
     ${r.clash ? html`<p class="text-xs font-semibold text-warn-fg">${t("album.not_your_friend", { clash: r.clash })}</p>` : null}
     ${
       r.friend && r.requesterName !== r.name
-        ? html`<p class="text-xs text-muted">${r.requesterName}</p>`
+        ? html`<p class="text-xs text-muted"><bdi>${r.requesterName}</bdi></p>`
         : null
     }
     <p class="mt-1 text-xs text-muted">${askedLine(r)}</p>
@@ -861,7 +832,7 @@ function checkSentence(r: PeopleVm["requests"][number]) {
 
 function requestRow(r: PeopleVm["requests"][number], busy = false, failure: string | null = null) {
   const accept = (role: "reader" | "member") => () =>
-    requests.respond(r.folderId, r.requesterKey, true, role);
+    requests.respond(r.folderId, r.requesterKey, true, role, r.requesterIdentity);
   return html`<li class="ui-request-card" data-motion-key=${requestKey(r)}>
     ${requestIdentity(r, t("album.wants_to_join", { folderName: r.folderName }))}
     ${checkSentence(r)}
@@ -908,19 +879,21 @@ function requestRow(r: PeopleVm["requests"][number], busy = false, failure: stri
 interface AcceptAllButtons {
   folderId: string;
   requesterKeys: string[];
+  /** The identity each row showed when the sheet was opened. */
+  askedBy: Record<string, string | undefined>;
   /** An answer or a reload is under way, so a tap now would be dropped. */
   busy: boolean;
 }
 
 /** Accept all as Viewers and as Collaborators: each opens the sheet that names everyone first. */
 function acceptAllButtons(options: AcceptAllButtons): TemplateResult {
-  const { folderId, requesterKeys, busy } = options;
+  const { folderId, requesterKeys, askedBy, busy } = options;
   const count = requesterKeys.length;
   function acceptAllAsViewers() {
-    requests.acceptAll({ folderId, requesterKeys, role: "reader" });
+    requests.acceptAll({ folderId, requesterKeys, role: "reader", askedBy });
   }
   function acceptAllAsCollaborators() {
-    requests.acceptAll({ folderId, requesterKeys, role: "member" });
+    requests.acceptAll({ folderId, requesterKeys, role: "member", askedBy });
   }
   return html`<div class="mt-2 flex flex-wrap gap-x-4 gap-y-1">
     <button
@@ -951,6 +924,11 @@ function requestsSection(vm: PeopleVm, id: string, reqVm: ReturnType<typeof requ
       ? acceptAllButtons({
           folderId: id,
           requesterKeys: keys,
+          askedBy: Object.fromEntries(
+            vm.requests
+              .filter((r) => r.folderId === id)
+              .map((r) => [r.requesterKey, r.requesterIdentity]),
+          ),
           busy: reqVm.responding || reqVm.loading,
         })
       : nothing;
@@ -1244,11 +1222,17 @@ function albumBody(
       name: status.folder.name,
       role: waitingLabel,
       menu: html`${watch(foldersActor, (fs) =>
-        albumMenu(
-          status,
-          vm.people,
-          !menuReady(foldersViewModel(fs)),
-          foldersViewModel(fs).archived.some((f) => f.id === id),
+        watch(blocksActor, (bs) =>
+          watch(galleryActor, (g) =>
+            albumMenu(status, {
+              people: vm.people,
+              blocked: bs.context.blocked,
+              busy: !menuReady(foldersViewModel(fs)),
+              archived: foldersViewModel(fs).archived.some((f) => f.id === id),
+              hasOwnPhotos:
+                ownPhotoIds(galleryViewModel(g, null).photos, { folderId: id }).length > 0,
+            }),
+          ),
         ),
       )}`,
       about: html`${albumNotice(status.folder.notice, status.folder.name)} ${handingLine(status.folder)}`,
@@ -1290,7 +1274,7 @@ function albumBody(
       </div>`,
       members: html`${removed ? null : membersSection(vm, id)}`,
       advanced: html`${advancedSection(status, settled, busy)}`,
-      sheets: html`${friendSheetView()} ${addFriendSheetView()}
+      sheets: html`${friendSheetView()} ${addFriendSheetView()} ${albumFromAlbumSheetView()}
       ${acceptAllSheetView(vm.requests, id, reqVm.acceptAllSheet)}
       ${watch(flagsActor, reportsSheetSlot)}`,
     })}

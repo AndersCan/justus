@@ -95,7 +95,7 @@ function isWaiting(result: unknown): boolean {
 const allowAll: AddFriendPort = { offerAlbum: async () => [undefined, {}] };
 
 /** Asks one friend's phone and says what happened; never throws. */
-async function askFriend(
+export async function askFriend(
   port: AddFriendPort,
   ask: { folderId: string; friend: FriendChoice; role: FriendRole },
 ): Promise<FriendAnswer> {
