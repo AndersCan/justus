@@ -46,8 +46,9 @@ async function upload(page: Page, options: UploadOptions): Promise<string> {
 
 /** Both browsers use one album, so each brings files and names of its own. */
 function ownVideo() {
-  const { project, outputDir } = test.info();
-  return { browser: project.name, folder: outputDir, seed: project.name === "firefox" ? 1 : 2 };
+  const { project, outputDir, repeatEachIndex: at } = test.info();
+  const seed = (project.name === "firefox" ? 1 : 2) + 2 * at + (process.env.GST_DEBUG ? 100 : 0);
+  return { browser: `${project.name}${seed}`, folder: outputDir, seed };
 }
 
 /** Goes on until the video has played after a jump, and presses play where a person would. */
@@ -55,7 +56,9 @@ async function play(page: Page): Promise<PlayFacts> {
   let said = "";
   await expect
     .poll(async () => {
-      said = await page.evaluate(() => window.videoCheck.step());
+      const next = await page.evaluate(() => window.videoCheck.step());
+      if (next !== said) console.log(Date.now() % 1e6, next.slice(0, 230));
+      said = next;
       const [word, x, y] = said.split(" ");
       if (word === "press") {
         await page.mouse.click(Number(x), Number(y));
