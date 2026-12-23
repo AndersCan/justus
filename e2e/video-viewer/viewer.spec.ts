@@ -300,6 +300,37 @@ test("Back after stepping keeps the grid where it is, with the last photo's tile
   await expect(tiles.last()).toBeInViewport();
 });
 
+test.describe("on a phone", () => {
+  test.use({ isMobile: true });
+
+  test("turned on its side, a wide video gets larger, and Close and the steps stay beside it", async ({
+    page,
+  }) => {
+    await tileOf(page).click();
+    const video = page.locator("video");
+    const details = page.getByRole("button", { name: copyText("album.more_options") });
+    const upright = await video.boundingBox();
+    expect(upright?.width).toBe(390);
+    await expect(details).toBeVisible();
+    await playButton(page).click();
+    await expect.poll(async () => timeOf(await videoOn(page))).toBeGreaterThan(0.2);
+
+    await page.setViewportSize({ width: 844, height: 390 });
+    // The clip is 16:9: as high as the screen it is 693 px wide.
+    await expect.poll(async () => (await video.boundingBox())?.width).toBeGreaterThan(690);
+    await expect(details).toBeHidden();
+    const next = page.getByRole("button", { name: copyText("lightbox.next_photo") });
+    await expect(next).toBeInViewport({ ratio: 1 });
+    expect((await next.boundingBox())?.y).toBeCloseTo(175, -1);
+    const close = closeButton(page);
+    await expect(close).toBeInViewport({ ratio: 1 });
+    await page.keyboard.press("Shift+Tab");
+    await expect(close).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect(video).toHaveCount(0);
+  });
+});
+
 /** Last: the photo is gone from the album after it. */
 test("Delete in the viewer stops the video and takes it out of the album", async ({ page }) => {
   const tiles = page.locator("figure");
