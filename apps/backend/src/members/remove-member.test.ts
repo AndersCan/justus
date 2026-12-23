@@ -27,6 +27,7 @@ describe("removeMember", () => {
       `leaving:${KEY}`,
       `keepViewers:${OTHER_KEY}`,
       "clearAnswer:none",
+      `noteUnknownRemoval:${KEY}:Mira`,
       "noteFormer:Mira:none",
       `denyForSession:${KEY}`,
       `finishRemove:${KEY}`,

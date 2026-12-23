@@ -49,7 +49,7 @@ afterEach(() => {
 });
 
 describe("takeOffLists", () => {
-  it("does not note a removal when the identity is unknown", async () => {
+  it("notes the removal by drive key when the identity is unknown", async () => {
     const { world, ports } = await fakePorts();
     world.leaving = LEAVING;
     await seedMembers(ports.folderDrive, { keys: [KEY] });
@@ -59,6 +59,7 @@ describe("takeOffLists", () => {
       `markMoveOwed:${KEY}`,
       `leaving:${KEY}`,
       "clearAnswer:none",
+      `noteUnknownRemoval:${KEY}:Nils`,
       "noteFormer:Nils:none",
       `denyForSession:${KEY}`,
       `finishRemove:${KEY}`,

@@ -223,7 +223,7 @@ describe("removeMember contract", () => {
     ]);
   });
 
-  it("skips the removal note when the identity of the Collaborator is unknown", async () => {
+  it("notes the removal by drive key when the identity of the Collaborator is unknown", async () => {
     const { world, ports } = await collaborator();
     world.identity = undefined;
     const result = await removeMember(ports, {
@@ -239,6 +239,7 @@ describe("removeMember contract", () => {
       `markMoveOwed:${KEY}`,
       `leaving:${KEY}`,
       "clearAnswer:none",
+      `noteUnknownRemoval:${KEY}:Nils`,
       "noteFormer:Nils:none",
       `denyForSession:${KEY}`,
       `finishRemove:${KEY}`,
