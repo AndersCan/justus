@@ -15,3 +15,25 @@ describe("photoEvents.photos.list", () => {
     expect(args).toEqual([{ all: true }, {}]);
   });
 });
+
+describe("calls that wait while a video is written", () => {
+  const { photos } = photoEvents;
+  const addVideoLimit = photos.addVideo({ path: "v.mp4" } as never).timeoutMs;
+
+  test.each([
+    photos.copyTo({} as never),
+    photos.remove("p1", "f1"),
+    photos.respond("f1", "k1", true, "member"),
+    photos.respond("f1", "k1", false),
+    photos.removeMember("f1", "k1"),
+    photos.makeMember("f1", "k1"),
+    photos.makeViewer("f1", "k1"),
+    photos.putAskAway("f1", "k1", 1),
+    photos.setName("Ada"),
+    photos.enroll("k1", "Ben"),
+    photos.leaveAlbum("f1"),
+    photos.deleteAlbum("f1"),
+  ])("$event waits as long as the video may take", (call) => {
+    expect(call.timeoutMs).toBe(addVideoLimit);
+  });
+});

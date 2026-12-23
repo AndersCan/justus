@@ -52,11 +52,16 @@ export type AddVideoArgs = {
 
 /** Checking and storing up to 250 MB. */
 const PHOTOS_ADD_VIDEO_TIMEOUT_MS = 10 * 60_000;
+/**
+ * Calls that change an album or write to its drive stand in line behind a video being written there.
+ * A shorter limit would tell the person that the change failed, and the backend would still make it afterwards.
+ */
+const PHOTOS_BEHIND_VIDEO_TIMEOUT_MS = PHOTOS_ADD_VIDEO_TIMEOUT_MS;
 /** Importing a photo (read + hash + put) can take a while. */
 const PHOTOS_ADD_TIMEOUT_MS = 120_000;
 /** list/status read every member's drive listing — network pulls can be slow. */
 const PHOTOS_LIST_TIMEOUT_MS = 30_000;
-/** remove/enroll/respond/create touch local drives — still, don't be stingy. */
+/** Calls that touch local drives and do not wait for a video — still, don't be stingy. */
 const PHOTOS_SHORT_TIMEOUT_MS = 15_000;
 /** offerAlbum waits up to 30 s for the friend's phone to answer. */
 export const PHOTOS_OFFER_TIMEOUT_MS = 45_000;
@@ -411,18 +416,18 @@ export const photoEvents = {
         photoSpecs.remove,
         folderId ? { id, folderId } : { id },
         null,
-        PHOTOS_SHORT_TIMEOUT_MS,
+        PHOTOS_BEHIND_VIDEO_TIMEOUT_MS,
       );
     },
     /** Copies one of this phone's own photos to another album; anyone else's is refused. */
     copyTo(args: CopyToArgs): InvokeEnvelope<"photos.copyTo", CopyToArgs, { copied: boolean }> {
-      return invokeEvent(photoSpecs.copyTo, args, null, PHOTOS_ADD_VIDEO_TIMEOUT_MS);
+      return invokeEvent(photoSpecs.copyTo, args, null, PHOTOS_BEHIND_VIDEO_TIMEOUT_MS);
     },
     enroll(
       key: string,
       name: string,
     ): InvokeEnvelope<"photos.enroll", { key: string; name: string }, SyncStatus> {
-      return invokeEvent(photoSpecs.enroll, { key, name }, null, PHOTOS_SHORT_TIMEOUT_MS);
+      return invokeEvent(photoSpecs.enroll, { key, name }, null, PHOTOS_BEHIND_VIDEO_TIMEOUT_MS);
     },
     status(): InvokeEnvelope<"photos.status", Record<string, never>, SyncStatus> {
       return invokeEvent(photoSpecs.status, {}, null, PHOTOS_LIST_TIMEOUT_MS);
@@ -463,7 +468,7 @@ export const photoEvents = {
       return invokeEvent(photoSpecs.setActive, { folderId }, null, PHOTOS_SHORT_TIMEOUT_MS);
     },
     setName(name: string): InvokeEnvelope<"photos.setName", { name: string }, { name: string }> {
-      return invokeEvent(photoSpecs.setName, { name }, null, PHOTOS_SHORT_TIMEOUT_MS);
+      return invokeEvent(photoSpecs.setName, { name }, null, PHOTOS_BEHIND_VIDEO_TIMEOUT_MS);
     },
     requests(): InvokeEnvelope<
       "photos.requests",
@@ -484,7 +489,7 @@ export const photoEvents = {
         photoSpecs.makeMember,
         { folderId, memberKey },
         null,
-        PHOTOS_SHORT_TIMEOUT_MS,
+        PHOTOS_BEHIND_VIDEO_TIMEOUT_MS,
       );
     },
     makeViewer(
@@ -499,7 +504,7 @@ export const photoEvents = {
         photoSpecs.makeViewer,
         { folderId, memberKey },
         null,
-        PHOTOS_SHORT_TIMEOUT_MS,
+        PHOTOS_BEHIND_VIDEO_TIMEOUT_MS,
       );
     },
     removeMember(
@@ -514,7 +519,7 @@ export const photoEvents = {
         photoSpecs.removeMember,
         { folderId, memberKey },
         null,
-        PHOTOS_SHORT_TIMEOUT_MS,
+        PHOTOS_BEHIND_VIDEO_TIMEOUT_MS,
       );
     },
     report(
@@ -571,7 +576,7 @@ export const photoEvents = {
           ...(askedBy === undefined ? {} : { askedBy }),
         },
         null,
-        PHOTOS_SHORT_TIMEOUT_MS,
+        PHOTOS_BEHIND_VIDEO_TIMEOUT_MS,
       );
     },
     turnOffInvite(
@@ -684,12 +689,17 @@ export const photoEvents = {
     deleteAlbum(
       folderId: string,
     ): InvokeEnvelope<"photos.deleteAlbum", { folderId: string }, { ok: boolean }> {
-      return invokeEvent(photoSpecs.deleteAlbum, { folderId }, null, PHOTOS_OFFER_TIMEOUT_MS);
+      return invokeEvent(
+        photoSpecs.deleteAlbum,
+        { folderId },
+        null,
+        PHOTOS_BEHIND_VIDEO_TIMEOUT_MS,
+      );
     },
     leaveAlbum(
       folderId: string,
     ): InvokeEnvelope<"photos.leaveAlbum", { folderId: string }, { ok: boolean }> {
-      return invokeEvent(photoSpecs.leaveAlbum, { folderId }, null, PHOTOS_OFFER_TIMEOUT_MS);
+      return invokeEvent(photoSpecs.leaveAlbum, { folderId }, null, PHOTOS_BEHIND_VIDEO_TIMEOUT_MS);
     },
     dismissAlbumNotice(
       folderId: string,
@@ -739,7 +749,7 @@ export const photoEvents = {
         photoSpecs.putAskAway,
         { folderId, memberKey, askedAt },
         null,
-        PHOTOS_SHORT_TIMEOUT_MS,
+        PHOTOS_BEHIND_VIDEO_TIMEOUT_MS,
       );
     },
     dismissDeclinedAsk(
