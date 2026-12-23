@@ -7,7 +7,12 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { expect, it } from "vite-plus/test";
 import { createPhotoStore } from "../src/photo-store.ts";
-import { addFakeNode, createFakeHub, setFakeNodeConnected } from "./fakes/fake-world.ts";
+import {
+  addFakeNode,
+  albumKeyFor,
+  createFakeHub,
+  setFakeNodeConnected,
+} from "./fakes/fake-world.ts";
 import { FakeLoopbackServer, fakeStoreDeps, restarted } from "./fakes/fake-store-deps.ts";
 
 const MP4 = readFileSync(
@@ -25,6 +30,8 @@ interface SavedAlbumOptions {
 
 interface SavedAlbum {
   id: string;
+  shareKey: string;
+  notes?: Record<string, { state: string }>;
   albumKeys?: { id: string }[];
   moveOwed?: string[];
   whoLeft?: string[];
@@ -265,4 +272,53 @@ it("a person let back in stays in, also when the note of their removal was left 
   await anna.store.addBytes("after.jpg", new Uint8Array([4, 5, 6]));
   await until(async () => (await s.cleo.store.list()).some((photo) => photo.name === "after.jpg"));
   await Promise.all([anna.store.close(), s.nils.store.close(), s.cleo.store.close()]);
+}, 90_000);
+
+/** The app is killed as soon as the album drive got its first write of `path`: no later write reaches the disk until `revive`. */
+async function killedAfter(victim: Phone, options: { shareKey: string; path: string }) {
+  const { deps } = victim;
+  let isKilled = false;
+  const rename = deps.fs.renameSync.bind(deps.fs);
+  deps.fs.renameSync = (from: string, to: string) => {
+    if (isKilled) throw new Error("the app was killed");
+    rename(from, to);
+  };
+  const [failed, drive] = await deps.drives.open(options.shareKey, {
+    albumKey: albumKeyFor(deps, { driveKey: options.shareKey }),
+  });
+  if (failed) throw failed;
+  const put = drive.put.bind(drive);
+  drive.put = async (...file: Parameters<typeof put>) => {
+    if (isKilled) throw new Error("the app was killed");
+    const done = await put(...file);
+    if (file[0] === options.path) isKilled = true;
+    return done;
+  };
+  return {
+    revive: () => {
+      isKilled = false;
+      drive.put = put;
+    },
+  };
+}
+
+it("a Remove of a person in the album twice, killed between their two places, takes both at the next start", async () => {
+  const s = await threeInAlbum();
+  const { anna, cleo, first } = await letCleoInTwice(s);
+  const { shareKey } = savedAlbum(anna, { folderId: s.folderId });
+  const app = await killedAfter(anna, { shareKey, path: "/removed-people.json" });
+
+  await anna.store.removeMember(s.folderId, first).catch(() => undefined);
+  await anna.store.close();
+  app.revive();
+  const deps = restarted(anna.deps);
+  const again = { deps, store: createPhotoStore(deps) };
+  await again.store.ready();
+  await again.store.setActive(s.folderId);
+
+  await until(async () => (await cleosPlaces(again)).length === 0);
+  await until(
+    () => savedAlbum(again, { folderId: s.folderId }).notes?.[identityOf(cleo)]?.state === "out",
+  );
+  await Promise.all([again.store.close(), s.nils.store.close(), cleo.store.close()]);
 }, 90_000);

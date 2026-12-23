@@ -3411,15 +3411,25 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     patchRecord(rt, { earlier: rest.length > 0 ? rest : undefined });
   }
 
+  interface StartRemovalOptions extends MarkRemovalOptions {
+    key: string;
+    /** The other drive keys the album lists them under, marked in the same save: a Remove stopped after the first place still takes the rest. */
+    alsoTheirs: readonly string[];
+  }
+
   /** Admin: saves a Remove before its first list changes. Kept by drive key until it is finished, also when it is known who they are: after a restart only the key is sure to be known. */
-  function startRemoval(rt: FolderRuntime, options: MarkRemovalOptions & { key: string }): void {
-    const { key, identity, at } = options;
+  function startRemoval(rt: FolderRuntime, options: StartRemovalOptions): void {
+    const { key, alsoTheirs, identity, at } = options;
     const owed = rt.record.moveOwed ?? [];
     const before = owed.includes(key) ? rt.record.unknownRemovals?.[key] : undefined;
     const removal = before ?? { name: options.name || "Unknown device", at };
+    const places = [key, ...alsoTheirs];
     patchRecord(rt, {
-      moveOwed: [key, ...owed.filter((each) => each !== key)],
-      unknownRemovals: { ...rt.record.unknownRemovals, [key]: removal },
+      moveOwed: [...places, ...owed.filter((each) => !places.includes(each))],
+      unknownRemovals: {
+        ...rt.record.unknownRemovals,
+        ...Object.fromEntries(places.map((each) => [each, removal])),
+      },
       ...(identity !== undefined && {
         removals: { ...rt.record.removals, [identity]: removal },
       }),
@@ -3465,16 +3475,20 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     return finishRemove(rt, options);
   }
 
-  /** What removing a person from `rt` needs from this store. */
-  function removePorts(rt: FolderRuntime): RemoveMemberPorts {
+  /** What removing a person from `rt` needs from this store. `alsoTheirs`: their other places in the album, still to be taken. */
+  function removePorts(rt: FolderRuntime, alsoTheirs: readonly string[] = []): RemoveMemberPorts {
     return {
       folderDrive: rt.folderDrive,
       log,
       keepViewers: (viewers) => {
         rt.viewers = viewers;
       },
-      markMoveOwed: (key, removal) => startRemoval(rt, { key, ...removal }),
-      clearMoveOwed: (key, options) => takeBackRemoval(rt, { key, identity: options.identity }),
+      markMoveOwed: (key, removal) => startRemoval(rt, { key, alsoTheirs, ...removal }),
+      clearMoveOwed: (key, options) => {
+        for (const each of [key, ...alsoTheirs]) {
+          takeBackRemoval(rt, { key: each, identity: options.identity });
+        }
+      },
       leaving: (key) => formerSnapshot(rt, key),
       identityOf: (key) => identityOfMember(rt, key),
       clearAnswer: (identity) => {
@@ -11149,8 +11163,9 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
         const identities = await Promise.all(others.map((each) => identityOfMember(rt, each)));
         // Someone let in twice has two places in the album: both go.
         const alsoTheirs = others.filter((_, index) => identities[index] === who);
-        for (const each of [key, ...alsoTheirs]) {
-          const removed = await removeFromAlbum(removePorts(rt), {
+        const places = [key, ...alsoTheirs];
+        for (const [index, each] of places.entries()) {
+          const removed = await removeFromAlbum(removePorts(rt, places.slice(index + 1)), {
             memberKey: each,
             isAdmin: rt.record.role === "creator",
             handedOver: Boolean(rt.record.handover?.written),
