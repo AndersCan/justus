@@ -663,12 +663,20 @@ class MainActivity : AppCompatActivity() {
         registry.register("vendor.media", "media.capture") { args, _, respond ->
             launchCapture(args?.optString("kind") ?: "image", respond, named = false)
         }
-        registry.register("justus.media", "media.pickMany") { _, _, respond ->
+        registry.register(
+            "justus.media",
+            "media.pickMany",
+            HostPluginRegistry.INTERACTIVE_TIMEOUT_MS,
+        ) { _, _, respond ->
             pendingMedia = respond
             val request = PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
             mainHandler.post { ownScreenOpen = true; pickManyLauncher.launch(request) }
         }
-        registry.register("justus.media", "media.capture") { args, _, respond ->
+        registry.register(
+            "justus.media",
+            "media.capture",
+            HostPluginRegistry.INTERACTIVE_TIMEOUT_MS,
+        ) { args, _, respond ->
             launchCapture(args?.optString("kind") ?: "image", respond, named = true)
         }
     }
