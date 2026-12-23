@@ -64,6 +64,40 @@ describe("clearDeleted and an open range", () => {
   }, 30_000);
 });
 
+describe("clearDeleted and a photo that waits for its phone", () => {
+  it("clears meanwhile when the read gives way", async () => {
+    const holder = createHyperDriveStore(dir());
+    const near = createHyperDriveStore(dir());
+    undo.push(
+      () => holder.close(),
+      () => near.close(),
+    );
+    const own = await holder.openOwn("x");
+    await own.put("/keep.bin", randomBytes(MEGABYTE));
+    await own.put("/away.bin", randomBytes(MEGABYTE));
+    const toCopy: any = holder.replicate(true as never);
+    const toOwner: any = near.replicate(false as never);
+    toCopy.pipe(toOwner).pipe(toCopy);
+    toCopy.on("error", () => {});
+    toOwner.on("error", () => {});
+    const [openErr, copy] = await near.open(own.key, { timeoutMs: 5_000 });
+    if (openErr) throw openErr;
+    while (copy.version() < own.version()) await sleep(20);
+    expect(await copy.download("/keep.bin", { timeoutMs: 5_000 })).toBe("here");
+    toCopy.destroy();
+    toOwner.destroy();
+    await sleep(100);
+
+    const range = { start: 0, end: MEGABYTE - 1, timeoutMs: 1_500 };
+    const counted = copy.readRange("/away.bin", range);
+    expect((await copy.clearDeleted({ timeoutMs: 200 }))[0]?.message).toBe("reads are under way");
+    expect((await counted).kind).toBe("timedOut");
+    const givesWay = copy.readRange("/away.bin", { ...range, givesWay: true });
+    expect((await copy.clearDeleted({ timeoutMs: 200 }))[0]).toBeNull();
+    expect((await givesWay).kind).toBe("timedOut");
+  }, 30_000);
+});
+
 describe("a fetch that cannot end well", () => {
   it("rejects at once when the drive closes mid-fetch", async () => {
     const a: any = new Corestore(dir());

@@ -397,8 +397,28 @@ function wrap(raw: any, wrapOpts: WrapOptions = {}): { drive: Drive; closeReads(
     return fetchFile(from, path, { timeoutMs, entryMs: left({ timeoutMs, started }) });
   }
 
+  /** Counts as a read under way only from its first bytes until the stream closes. */
+  async function readGivingWay(
+    path: string,
+    opts: ByteRange & { timeoutMs: number },
+  ): Promise<RangeRead> {
+    while (clearing) await clearing;
+    wrapOpts.onUsed?.();
+    const read = await openRange(await readFrom(opts.timeoutMs), path, opts);
+    if (read.kind === "open") {
+      const closed = new Promise<void>((done) => read.stream.on("close", () => done()));
+      reading.add(closed);
+      void closed.then(() => reading.delete(closed));
+    }
+    return read;
+  }
+
   /** Counts as a read under way until the stream closes, so `clearDeleted` waits for it. */
-  function readRangeNow(path: string, opts: ByteRange & { timeoutMs: number }): Promise<RangeRead> {
+  function readRangeNow(
+    path: string,
+    opts: ByteRange & { timeoutMs: number; givesWay?: true },
+  ): Promise<RangeRead> {
+    if (opts.givesWay) return readGivingWay(path, opts);
     return new Promise((resolve, reject) => {
       whileReading(async () => {
         const from = await readFrom(opts.timeoutMs);

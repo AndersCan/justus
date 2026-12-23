@@ -79,9 +79,13 @@ export type Drive = {
   /**
    * Opens part of a file once its first bytes are on this device, never holding the whole file.
    * The stream gives an error when a later part takes longer than `timeoutMs`.
-   * It counts as a read under way until it ends or is destroyed.
+   * It counts as a read under way until it ends or is destroyed; with `givesWay` only once its first
+   * bytes are here, so waiting for a phone that is away does not hold up `clearDeleted`.
    */
-  readRange(path: string, opts: ByteRange & { timeoutMs: number }): Promise<RangeRead>;
+  readRange(
+    path: string,
+    opts: ByteRange & { timeoutMs: number; givesWay?: true },
+  ): Promise<RangeRead>;
   /**
    * Writes a file piece by piece, never holding the whole file. Other writes of file bytes to
    * this drive wait until `end` or `abort`, so open it only when the bytes are at hand.

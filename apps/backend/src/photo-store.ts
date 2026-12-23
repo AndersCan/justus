@@ -263,6 +263,8 @@ import {
   writeKeyEntry,
 } from "./albums/keyring";
 import { COPY_STALL_MS } from "./drive-copy";
+import { isTimeout } from "./adapters/drive-range";
+import { openPhoto } from "./photos/spool-photo";
 import { clearOldAlbumOffIdentity, entriesIn } from "./rotate-album";
 import {
   createPresence,
@@ -4355,8 +4357,12 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       const spoolPath = path.join(spoolDirFor(rt.record.id), spoolName);
       lazyMedia.serve(route, {
         mime,
-        open: async () => {
-          await spoolToFile(drive, drivePath, spoolPath);
+        open: async (asked) => {
+          await spoolToFile(drive, {
+            drivePath,
+            spoolPath,
+            isWanted: () => !closed && lazyMedia.has(route) && asked.isWanted(),
+          });
           log("photo.spooled", {
             folder: short(rt.record.id),
             photo: short(p.id),
@@ -4571,20 +4577,45 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     }
   }
 
-  async function spoolToFile(drive: Drive, drivePath: string, spoolPath: string) {
+  interface SpoolOptions {
+    drivePath: string;
+    spoolPath: string;
+    isWanted: () => boolean;
+  }
+
+  /** Copies a photo off its drive to the cache. A photo that stops arriving is asked for again while somebody waits for it; what arrived is not fetched twice. */
+  async function spoolToFile(drive: Drive, options: SpoolOptions): Promise<void> {
+    for (;;) {
+      try {
+        return await spoolOnce(drive, options);
+      } catch (thrown: unknown) {
+        if (!isTimeout(thrown) || !options.isWanted()) throw thrown;
+      }
+    }
+  }
+
+  async function spoolOnce(drive: Drive, options: SpoolOptions): Promise<void> {
+    const { drivePath, spoolPath, isWanted } = options;
     if (fs.existsSync(spoolPath)) return;
     fs.mkdirSync(path.dirname(spoolPath), { recursive: true });
     // Unique tmp per call so concurrent spools of the same photo never collide;
     // rename is atomic (last write wins, content is identical).
     const tmp = `${spoolPath}.${Date.now()}.${Math.random().toString(36).slice(2, 8)}.tmp`;
     let ok = false;
+    let stream: Awaited<ReturnType<typeof openPhoto>> | undefined;
     try {
-      const stream = drive.createReadStream(drivePath);
-      await pumpToFile(stream, tmp, MAX_SPOOL_BYTES, fs);
+      stream = await openPhoto(
+        { readRange: (range) => drive.readRange(drivePath, range) },
+        { maxBytes: MAX_SPOOL_BYTES, waitMs: COPY_STALL_MS, isWanted },
+      );
+      if (stream === "empty") fs.writeFileSync(tmp, "");
+      else await pumpToFile(stream, tmp, MAX_SPOOL_BYTES, fs);
       fs.renameSync(tmp, spoolPath);
       ok = true;
     } finally {
       if (!ok) {
+        // Ends the fetch too: a stream left open brings the rest of the photo.
+        if (stream && stream !== "empty") stream.destroy();
         // A failed or oversized/capped spool (e.g. a malicious photo past
         // MAX_SPOOL_BYTES, or a disk error) must not leave its staging file
         // behind — clean it up so the cache spool dir never accumulates orphan
