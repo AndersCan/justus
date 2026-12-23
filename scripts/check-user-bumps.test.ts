@@ -1,5 +1,5 @@
 import { expect, test } from "vite-plus/test";
-import { userBumpGaps } from "./check-user-bumps.ts";
+import { bumpNamesIn, report, userBumpGaps } from "./check-user-bumps.ts";
 
 function web(text: string) {
   return { name: ".bumpy/a.md", text: `---\n"@justus/web": patch\n---\n\n${text}\n` };
@@ -38,4 +38,42 @@ test("a [user] mention mid-line or indented is not a [user] line", () => {
 test("only the bump files with [user] lines are named", () => {
   const plain = { name: ".bumpy/d.md", text: '---\n"@justus/web": patch\n---\n\nNo user.\n' };
   expect(userBumpGaps([plain, web("[user]: Hi.")])).toEqual([".bumpy/a.md"]);
+});
+
+test("only changed .md bump files are read, never the README or other files", () => {
+  expect(bumpNamesIn(".bumpy/a.md\n.bumpy/README.md\n.bumpy/_config.json\n.bumpy/b.md\n")).toEqual([
+    ".bumpy/a.md",
+    ".bumpy/b.md",
+  ]);
+  expect(bumpNamesIn("")).toEqual([]);
+});
+
+test("a gap fails with exit 1 and names the bump files and the android fix", () => {
+  const logs: string[] = [];
+  const errs: string[] = [];
+  expect(
+    report(
+      [".bumpy/a.md"],
+      (l) => logs.push(l),
+      (l) => errs.push(l),
+    ),
+  ).toBe(1);
+  expect(logs).toEqual([]);
+  expect(errs[0]).toContain(".bumpy/a.md");
+  expect(errs[0]).toContain("FAIL");
+  expect(errs[1]).toContain("@justus/android");
+});
+
+test("no gap passes with exit 0 and prints ok", () => {
+  const logs: string[] = [];
+  const errs: string[] = [];
+  expect(
+    report(
+      [],
+      (l) => logs.push(l),
+      (l) => errs.push(l),
+    ),
+  ).toBe(0);
+  expect(logs).toEqual(["ok    no [user] bump without a @justus/android bump"]);
+  expect(errs).toEqual([]);
 });

@@ -27,33 +27,42 @@ export function userBumpGaps(bumps: BumpFile[]): string[] {
   return gaps;
 }
 
+/** Bump file names from `git diff --name-only` output, without the README. */
+export function bumpNamesIn(diffNames: string): string[] {
+  return diffNames
+    .split("\n")
+    .filter((name) => name.endsWith(".md") && !name.endsWith("/README.md"));
+}
+
 function changedBumps(base: string): BumpFile[] {
   const out = execFileSync(
     "git",
     ["diff", "--name-only", "--diff-filter=AM", `${base}...HEAD`, "--", ".bumpy/"],
     { encoding: "utf8" },
   );
-  const bumps: BumpFile[] = [];
-  for (const name of out.split("\n")) {
-    if (!name.endsWith(".md") || name.endsWith("/README.md")) continue;
-    bumps.push({ name, text: readFileSync(name, "utf8") });
+  return bumpNamesIn(out).map((name) => ({ name, text: readFileSync(name, "utf8") }));
+}
+
+/** Prints the verdict and returns the exit code: 0 when no gap, 1 when there is one. */
+export function report(
+  gaps: string[],
+  log: (line: string) => void,
+  err: (line: string) => void,
+): number {
+  if (gaps.length === 0) {
+    log(`ok    no [user] bump without a ${ANDROID} bump`);
+    return 0;
   }
-  return bumps;
+  err(`FAIL  ${gaps.join(", ")} has a [user]: line, but no bump in this PR names ${ANDROID}.`);
+  err(
+    `Add a bump for ${ANDROID} (pnpm bumpy add --packages "${ANDROID}:patch" ...), or drop the [user] line.`,
+  );
+  return 1;
 }
 
 function main(): void {
   const base = process.argv[2] ?? "origin/main";
-  const gaps = userBumpGaps(changedBumps(base));
-  if (gaps.length === 0) {
-    console.log(`ok    no [user] bump without a ${ANDROID} bump`);
-    return;
-  }
-  const names = gaps.join(", ");
-  console.error(`FAIL  ${names} has a [user]: line, but no bump in this PR names ${ANDROID}.`);
-  console.error(
-    `Add a bump for ${ANDROID} (pnpm bumpy add --packages "${ANDROID}:patch" ...), or drop the [user] line.`,
-  );
-  process.exit(1);
+  process.exitCode = report(userBumpGaps(changedBumps(base)), console.log, console.error);
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) main();
