@@ -27,9 +27,7 @@ function album(serving: Partial<AlbumServing> = {}, options: AlbumOptions = {}):
     id,
     drives: new Set(drives),
     unknownHolders: new Set(unknownHolders),
-    openToUnknown: new Set(unknownHolders),
     serving: {
-      isOurs: true,
       areListsRead: true,
       admin: ADMIN,
       notes: {},
@@ -128,9 +126,9 @@ describe("which drive a core belongs to", () => {
     expect(isServed(BEN, { drive: BENS_DRIVE })).toBe(false);
   });
 
-  it("gives only the drive whose holder is unknown", () => {
+  it("gives a drive whose holder is unknown to no stranger", () => {
     const { isServed } = setUp([album({}, { unknownHolders: [BENS_DRIVE] })]);
-    expect(isServed(BEN, { drive: BENS_DRIVE })).toBe(true);
+    expect(isServed(BEN, { drive: BENS_DRIVE })).toBe(false);
     expect(isServed(BEN, { drive: SHARE })).toBe(false);
   });
 

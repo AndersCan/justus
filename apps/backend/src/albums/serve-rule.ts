@@ -6,8 +6,6 @@ import type { MembershipNote } from "./membership-note";
 
 /** What this phone knows of one album when a peer asks for one of its drives. Identities are lower-case hex. */
 export type AlbumServing = {
-  /** False once the album is locked or already left. */
-  isOurs: boolean;
   /** False until the album's lists were looked for once since start, also when they turned out not to be here. */
   areListsRead: boolean;
   /** The Admin's identity, when known. */
@@ -25,13 +23,11 @@ export type AlbumServing = {
 export type ServeReason =
   | "unproven"
   | "removed"
-  | "notOurs"
   | "admin"
   | "listsUnread"
   | "noteIn"
   | "holder"
   | "arriving"
-  | "holderUnknown"
   | "stranger";
 
 export type ServeDecision = { isServed: boolean; reason: ServeReason };
@@ -44,12 +40,6 @@ function serve(reason: ServeReason): ServeDecision {
   return { isServed: true, reason };
 }
 
-interface DecideOptions {
-  album: AlbumServing;
-  /** The drive asked for is on the album's lists, and nobody knows yet whose it is. The peer may be its holder, and its device file is what tells. */
-  isHolderUnknown?: boolean;
-}
-
 /** An "in" note beats the removed list only when it is provably newer. Without a counter on the list, the list wins. */
 function isRemoved(identity: string, album: AlbumServing): boolean {
   const note = album.notes[identity];
@@ -59,18 +49,24 @@ function isRemoved(identity: string, album: AlbumServing): boolean {
   return !note || listedAt === undefined || note.counter <= listedAt;
 }
 
-/** First match wins. */
-export function decideServing(identity: string | undefined, options: DecideOptions): ServeDecision {
-  const { album, isHolderUnknown = false } = options;
+/** Everybody who gets the album's drives now, for a phone that puts the album away and keeps no list of it. */
+export function peopleServed(album: AlbumServing): string[] {
+  const { admin, notes, holders, arriving } = album;
+  const named = [...Object.keys(notes), ...holders, ...arriving];
+  const people = new Set(admin === undefined ? named : [admin, ...named]);
+  const known = { ...album, areListsRead: true };
+  return [...people].filter((identity) => decideServing(identity, known).isServed);
+}
+
+/** First match wins. Not knowing somebody is never a yes. */
+export function decideServing(identity: string | undefined, album: AlbumServing): ServeDecision {
   if (identity === undefined) return refuse("unproven");
   if (isRemoved(identity, album)) return refuse("removed");
-  if (album.isOurs && identity === album.admin) return serve("admin");
+  if (identity === album.admin) return serve("admin");
   // The list may still name this person as removed.
   if (!album.areListsRead) return refuse("listsUnread");
-  if (!album.isOurs) return serve("notOurs");
   if (album.notes[identity]?.state === "in") return serve("noteIn");
   if (album.holders.has(identity)) return serve("holder");
   if (album.arriving.has(identity)) return serve("arriving");
-  if (isHolderUnknown) return serve("holderUnknown");
   return refuse("stranger");
 }

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vite-plus/test";
 import type { MembershipNote } from "./membership-note";
-import { type AlbumServing, decideServing, type ServeReason } from "./serve-rule";
+import { type AlbumServing, decideServing, peopleServed, type ServeReason } from "./serve-rule";
 
 const ADMIN = "aa".repeat(32);
 const BEN = "bb".repeat(32);
@@ -33,14 +33,29 @@ type Row = {
   name: string;
   identity?: string;
   album?: Partial<AlbumServing>;
-  isHolderUnknown?: boolean;
   expected: [boolean, ServeReason];
 };
 
 const rows: Row[] = [
   { name: "no proof", expected: [false, "unproven"] },
-  { name: "no proof, album not ours", album: { isOurs: false }, expected: [false, "unproven"] },
+  {
+    name: "no proof, lists unread",
+    album: { areListsRead: false },
+    expected: [false, "unproven"],
+  },
   { name: "nobody we know", identity: BEN, expected: [false, "stranger"] },
+  {
+    name: "nobody we know, lists unread",
+    identity: BEN,
+    album: { areListsRead: false },
+    expected: [false, "listsUnread"],
+  },
+  {
+    name: "holder, lists unread",
+    identity: BEN,
+    album: { holders: ben, areListsRead: false },
+    expected: [false, "listsUnread"],
+  },
   { name: "the Admin", identity: ADMIN, expected: [true, "admin"] },
   {
     name: "the Admin, lists unread",
@@ -98,59 +113,34 @@ const rows: Row[] = [
     album: { removed: listed(2), notes: note("in", { counter: 3 }) },
     expected: [true, "noteIn"],
   },
-  { name: "album not ours", identity: BEN, album: { isOurs: false }, expected: [true, "notOurs"] },
-  {
-    name: "album not ours, lists unread",
-    identity: BEN,
-    album: { isOurs: false, areListsRead: false },
-    expected: [false, "listsUnread"],
-  },
-  {
-    name: "album not ours, removed",
-    identity: BEN,
-    album: { isOurs: false, removed: listed() },
-    expected: [false, "removed"],
-  },
-  {
-    name: "a listed drive nobody knows the holder of",
-    identity: BEN,
-    isHolderUnknown: true,
-    expected: [true, "holderUnknown"],
-  },
-  {
-    name: "a listed drive nobody knows the holder of, no proof",
-    isHolderUnknown: true,
-    expected: [false, "unproven"],
-  },
-  {
-    name: "a listed drive nobody knows the holder of, removed",
-    identity: BEN,
-    isHolderUnknown: true,
-    album: { removed: listed() },
-    expected: [false, "removed"],
-  },
-  {
-    name: "a listed drive nobody knows the holder of, lists unread",
-    identity: BEN,
-    isHolderUnknown: true,
-    album: { areListsRead: false },
-    expected: [false, "listsUnread"],
-  },
 ];
 
+const nobody: AlbumServing = {
+  areListsRead: true,
+  admin: undefined,
+  notes: {},
+  removed: new Map(),
+  holders: new Set(),
+  arriving: new Set(),
+};
+
+describe("the people an album put away still goes to", () => {
+  it("names the Admin and everybody known to be in it, once each, also with the lists unread", () => {
+    const album = { ...nobody, areListsRead: false, admin: ADMIN, holders: new Set([ADMIN, BEN]) };
+    expect(peopleServed(album)).toEqual([ADMIN, BEN]);
+    expect(peopleServed({ ...nobody, notes: note("in", { counter: 1 }) })).toEqual([BEN]);
+  });
+
+  it("leaves out who was removed", () => {
+    expect(peopleServed({ ...nobody, holders: ben, removed: listed() })).toEqual([]);
+    expect(peopleServed({ ...nobody, notes: note("out", { counter: 1 }) })).toEqual([]);
+  });
+});
+
 describe("who gets an album's drives", () => {
-  it.each(rows)("$name", ({ identity, album, isHolderUnknown, expected }) => {
-    const known: AlbumServing = {
-      isOurs: true,
-      areListsRead: true,
-      admin: ADMIN,
-      notes: {},
-      removed: new Map(),
-      holders: new Set(),
-      arriving: new Set(),
-      ...album,
-    };
-    const { isServed, reason } = decideServing(identity, { album: known, isHolderUnknown });
+  it.each(rows)("$name", ({ identity, album, expected }) => {
+    const known: AlbumServing = { ...nobody, admin: ADMIN, ...album };
+    const { isServed, reason } = decideServing(identity, known);
     expect([isServed, reason]).toEqual(expected);
   });
 });

@@ -5,7 +5,7 @@ import {
   DRIVE_PATH_VIEWERS,
   readRecord,
 } from "../membership/join";
-import { parseRegistry, parseViewers } from "../membership/records";
+import { isHexKey, isTextJSON, parseRegistry, parseViewers } from "../membership/records";
 import type { Drive } from "../ports/drive-store";
 import type { MembershipNote } from "./membership-note";
 import { DRIVE_PATH_REMOVED, removedPeopleIn, type RemovedPerson } from "./removed-people";
@@ -74,10 +74,34 @@ export type ServingRecord = {
   moving?: Record<string, { key: string }>;
   movingUnknown?: Record<string, { key: string }>;
   notes?: Record<string, MembershipNote>;
+  holders?: SavedHolders;
+  /** An album put away: who was in it then. */
+  people?: string[];
 };
 
+/** Drive key to the identity its signed device file proved, so that a restart does not make its holder a stranger. */
+export type SavedHolders = Record<string, string>;
+
+/** Entries that are not two keys are left out. */
+export function parseHolders(raw: unknown): SavedHolders {
+  if (!isTextJSON(raw)) return {};
+  return Object.fromEntries(
+    Object.entries(raw).flatMap(([key, identity]) => {
+      if (!isHexKey(key) || typeof identity !== "string" || !isHexKey(identity)) return [];
+      return [[key.toLowerCase(), identity.toLowerCase()]];
+    }),
+  );
+}
+
+/** Undefined for a record from before people were saved. */
+export function parsePeople(raw: unknown): string[] | undefined {
+  if (!Array.isArray(raw)) return undefined;
+  return raw.flatMap((identity: unknown) => {
+    return typeof identity === "string" && isHexKey(identity) ? [identity.toLowerCase()] : [];
+  });
+}
+
 export interface ServingAlbumOptions {
-  isOurs: boolean;
   /** Undefined until the lists were looked for once. */
   lists: ServingLists | undefined;
   /** Drives open for this album. */
@@ -85,6 +109,7 @@ export interface ServingAlbumOptions {
   /** The Admin's drive and this phone's own, once the album is open. */
   adminDrive: string | undefined;
   selfDrive: string | undefined;
+  /** Whose drive this is, by its signed device file as read since start. */
   identityOf(driveKey: string): string | undefined;
 }
 
@@ -130,32 +155,44 @@ function acceptedBy(record: ServingRecord): string[] {
   return Object.keys(answers).filter((identity) => answers[identity] === "accepted");
 }
 
-export function servingAlbumOf(record: ServingRecord, options: ServingAlbumOptions): ServingAlbum {
-  const { lists, adminDrive, selfDrive, identityOf } = options;
-  const isAdmin = record.role === "creator";
-  const holders = new Set<string>();
-  const unknownHolders = new Set<string>();
+/** The drives of the people in the album, without this phone's own. */
+function listedDrives(record: ServingRecord, options: ServingAlbumOptions): string[] {
+  const { lists, adminDrive, selfDrive } = options;
   const waiting = Object.values(record.movingUnknown ?? {}).map(({ key }) => key);
-  const listed = [adminDrive, ...(lists?.members ?? []), ...(lists?.viewers ?? []), ...waiting];
-  for (const key of listed) {
-    if (key === undefined || key === selfDrive) continue;
-    const identity = identityOf(key);
-    if (identity === undefined) unknownHolders.add(key);
-    else holders.add(identity);
-  }
+  // Lists that cannot be read take nobody off.
+  const hasNoLists = lists?.members === undefined && lists?.viewers === undefined;
+  const saved = hasNoLists ? Object.keys(record.holders ?? {}) : [];
+  const people = [...(lists?.members ?? []), ...(lists?.viewers ?? [])];
+  const listed = [adminDrive, ...people, ...waiting, ...saved];
+  return [...new Set(listed)].filter((key): key is string => {
+    return key !== undefined && key !== selfDrive;
+  });
+}
+
+/** The holders to save with the album: of the drives listed now, and no others. */
+export function holdersOf(record: ServingRecord, options: ServingAlbumOptions): SavedHolders {
+  return Object.fromEntries(
+    listedDrives(record, options).flatMap((key) => {
+      const identity = options.identityOf(key) ?? record.holders?.[key];
+      return identity === undefined ? [] : [[key, identity]];
+    }),
+  );
+}
+
+export function servingAlbumOf(record: ServingRecord, options: ServingAlbumOptions): ServingAlbum {
+  const { lists } = options;
+  const known = holdersOf(record, options);
+  const unknown = listedDrives(record, options).filter((key) => known[key] === undefined);
   return {
     id: record.id,
     drives: drivesOf(record, options),
-    unknownHolders,
-    // Only somebody the Admin added by their drive's key: everybody else brings a note.
-    openToUnknown: isAdmin ? unknownHolders : new Set(),
+    unknownHolders: new Set(unknown),
     serving: {
-      isOurs: options.isOurs,
       areListsRead: lists !== undefined,
       admin: record.invite?.owner,
       notes: record.notes ?? {},
       removed: removedOf(record, options),
-      holders,
+      holders: new Set([...Object.values(known), ...(record.people ?? [])]),
       arriving: new Set([...acceptedBy(record), ...Object.keys(record.moving ?? {})]),
     },
   };
