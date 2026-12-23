@@ -358,6 +358,12 @@ jobs:
       - name: Playwright across real worklets (PR smoke)
         if: ${{ github.event_name == 'pull_request' && !contains(github.event.pull_request.labels.*.name, 'e2e') }}
         run: pnpm test:e2e-p2p e2e/p2p/cross-instance.spec.ts
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        if: ${{ failure() }}
+        with:
+          name: playwright-p2p-traces
+          path: test-results/
+          retention-days: 14
 
   e2e-p2p:
     name: e2e (full p2p, shard ${{ matrix.shard }} of 4)
@@ -434,7 +440,7 @@ jobs:
   video-encoder:
     name: video encoder (Google Chrome, Linux, shard ${{ matrix.shard }}/2)
     if: github.event_name != 'pull_request' || !github.event.pull_request.draft
-    # Two shards on two runners: each runs half of the 43 tests (pnpm test:video --shard).
+    # Playwright splits the files over two runners; every file runs in exactly one shard.
     strategy:
       fail-fast: false
       matrix:
