@@ -90,11 +90,30 @@ test("a video from the backend plays, and goes on after a jump over bytes not fe
   expect(facts.wasBuffered).toBe(false);
 });
 
-test("a picked video is shrunk by the browser itself, and plays", async ({ page }) => {
+/** Hands a video to the app as the browser's file picker does, and answers its name. */
+async function pick(page: Page): Promise<string> {
   const { browser, ...options } = ownVideo();
   const name = `${browser}-picked.mp4`;
   const file = { name, mimeType: "video/mp4", buffer: readFileSync(writeFullHdClip(options)) };
   await page.locator("input[type=file]").setInputFiles(file);
+  return name;
+}
+
+test("a picked video is refused where the browser has no file storage", async ({
+  page,
+  browserName,
+}) => {
+  test.skip(browserName !== "webkit", "Firefox has file storage");
+  expect(await page.evaluate(() => "getDirectory" in (navigator.storage ?? {}))).toBe(false);
+  await expect(page.locator("input[type=file]")).toHaveAttribute("accept", "image/*");
+  const name = await pick(page);
+  await expect(page.getByText(copyText("video_add.not_on_this_computer"))).toBeVisible();
+  await expect(rowOf(page, { name })).toHaveCount(0);
+});
+
+test("a picked video is shrunk by the browser itself, and plays", async ({ page, browserName }) => {
+  test.skip(browserName === "webkit", "WebKit on Linux has no file storage to shrink a video in");
+  const name = await pick(page);
   await expect(rowOf(page, { name })).toContainText(copyText("video_add.added"), SLOW);
   await tileOf(page, { name }).click();
   await page.getByRole("button", { name: /^Play / }).click();

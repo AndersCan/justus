@@ -5,9 +5,15 @@
  */
 (() => {
   const { port, add, refusal } = window.videoCheckOptions;
+  /** How long a video may play without passing before the page tells what is wrong. */
+  const PLAY_LIMIT_MS = 60_000;
   let lastSaid;
+  let playsSince;
 
-  /** The page may load nothing from another origin, so it navigates. "204 No Content" leaves it as it is. */
+  /**
+   * The page may load nothing from another origin, so it navigates. "204 No Content" leaves it as it is, but the web
+   * view stops every load of the page meanwhile, also the bytes that a jump asks for.
+   */
   function say(text) {
     if (text === lastSaid) return;
     lastSaid = text;
@@ -44,8 +50,20 @@
     return `upload ${await upload()}`;
   }
 
+  /** True while a video plays and has not passed yet: saying so would stop its loading. */
+  function isPlayingOn(said) {
+    if (!document.querySelector("video")?.currentSrc || said.startsWith("done ")) return false;
+    playsSince ??= Date.now();
+    return Date.now() - playsSince < PLAY_LIMIT_MS;
+  }
+
   async function run() {
-    const said = await follow().catch((error) => `error ${error}`);
+    let said = await follow().catch((error) => `error ${error}`);
+    if (isPlayingOn(said)) {
+      setTimeout(run, 500);
+      return;
+    }
+    if (playsSince && !said.startsWith("done ")) said = `error ${said}`;
     say(said);
     if (/^(done|error) /.test(said)) return;
     const isPress = said.startsWith("press ");
