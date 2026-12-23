@@ -3,7 +3,7 @@ import { err, ErrorCode, ok } from "@ekrooh/bare/core";
 import { fakePorts, IDENTITY, KEY, OTHER_KEY, readJson } from "../../test/members/fake-ports.ts";
 import {
   type Leaving,
-  type NoteRemovalOptions,
+  type MarkRemovalOptions,
   takeOffLists,
   type TakeOffOptions,
 } from "./take-off-lists.ts";
@@ -56,10 +56,9 @@ describe("takeOffLists", () => {
     const result = await takeOffLists(ports, take({ isMember: true, removedName: "Nils" }));
     expect(world.calls).toEqual([
       `identityOf:${KEY}`,
-      `markMoveOwed:${KEY}`,
+      `markMoveOwed:${KEY}:none:Nils`,
       `leaving:${KEY}`,
       "clearAnswer:none",
-      `noteUnknownRemoval:${KEY}:Nils`,
       "noteFormer:Nils:none",
       `denyForSession:${KEY}`,
       `finishRemove:${KEY}`,
@@ -69,18 +68,18 @@ describe("takeOffLists", () => {
     expect(result).toEqual(ok({ ok: true }));
   });
 
-  it("notes the removal at the time it happens", async () => {
+  it("saves the removal with who, their name and the time it happens", async () => {
     Date.now = () => 1234;
     const { world, ports } = await fakePorts();
     world.leaving = LEAVING;
     world.identity = IDENTITY;
     await seedMembers(ports.folderDrive, { keys: [KEY] });
-    const notes: NoteRemovalOptions[] = [];
+    const notes: MarkRemovalOptions[] = [];
     await takeOffLists(
-      { ...ports, noteRemoval: (_identity, options) => notes.push(options) },
+      { ...ports, markMoveOwed: (_key, removal) => notes.push(removal) },
       take({ isMember: true, removedName: "Nils" }),
     );
-    expect(notes).toEqual([{ name: "Nils", at: 1234 }]);
+    expect(notes).toEqual([{ identity: IDENTITY, name: "Nils", at: 1234 }]);
   });
 
   it("keeps only the other Viewers on the list it writes", async () => {

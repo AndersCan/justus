@@ -29,6 +29,11 @@ export interface LoadMemberDriveOptions {
   name: string;
 }
 
+export interface ForgetFormerOptions {
+  /** Lowercase hex drive key they are in the album with. */
+  key: string;
+}
+
 /** What answering one request needs from the album; photo-store fills it per album. */
 export interface AnswerPorts {
   /** The album's own drive: both lists are written to it. */
@@ -55,8 +60,8 @@ export interface AnswerPorts {
   ): Promise<Drive | undefined>;
   /** The identity a drive's `/device.json` proves, or undefined. */
   identityOfDrive(drive: Drive): Promise<string | undefined>;
-  /** The person is back in the album: no longer listed as removed or former. Undefined does nothing. */
-  forgetFormer(identity: string | undefined): Promise<void>;
+  /** The person is back in the album with drive `key`: no longer listed as removed or former, and no unfinished Remove takes them off again. */
+  forgetFormer(identity: string | undefined, options: ForgetFormerOptions): Promise<void>;
   changed(change: MemberChange): void;
   /** Sends what is owed to `identity`, in the background. */
   deliverAnswers(identity: string): void;
@@ -134,7 +139,7 @@ export async function acceptAsViewer(
     return err(ErrorCode.HOST_ERROR, "Cannot add the Viewer: " + seatError.message);
   }
   ports.keepViewers(seated.viewers.viewers);
-  await ports.forgetFormer(identity);
+  await ports.forgetFormer(identity, { key: requesterKey });
   ports.changed({ cause: "enroll", memberKey: requesterKey });
   ports.deliverAnswers(identity);
   return ok({ ok: true });
@@ -168,7 +173,7 @@ export async function acceptAsCollaborator(
   const drive = await ports.loadMemberDrive(requesterKey, { name: joined.member.name });
   const known = identity ?? learned;
   const former = known ?? (drive ? await ports.identityOfDrive(drive) : undefined);
-  await ports.forgetFormer(former);
+  await ports.forgetFormer(former, { key: requesterKey });
   ports.changed({ cause: "enroll", memberKey: requesterKey });
   if (identity !== undefined) ports.deliverAnswers(identity);
   return ok({ ok: true });

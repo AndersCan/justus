@@ -5,11 +5,7 @@
  * drive is the checked in-memory drive, with one path that can be made to fail.
  */
 import { addFakeNode, createFakeDriveStore, createFakeHub } from "../fakes/fake-world.ts";
-import type {
-  Leaving,
-  NoteFormerOptions,
-  NoteRemovalOptions,
-} from "../../src/members/take-off-lists.ts";
+import type { Leaving, NoteFormerOptions } from "../../src/members/take-off-lists.ts";
 import type {
   LoadMemberDriveOptions,
   RecordAnswerOptions,
@@ -152,15 +148,11 @@ export async function fakePorts(): Promise<{
     readRegistry: () => answer(world.registry, "readRegistry"),
     requester: (key) => world.requesters[key] ?? { identity: undefined, viaInvite: false },
     isRefusedReturn: () => world.refusesReturns ?? false,
-    markMoveOwed: (key) => log("markMoveOwed", key),
+    markMoveOwed: (key, removal) => log("markMoveOwed", key, removal.identity, removal.name),
     clearMoveOwed: (key) => log("clearMoveOwed", key),
     clearAnswer: (identity) => log("clearAnswer", identity),
     leaving: (key) => answer(world.leaving, "leaving", key),
     identityOf: (key) => answer(world.identity, "identityOf", key),
-    noteRemoval: (identity, options: NoteRemovalOptions) =>
-      log("noteRemoval", identity, options.name),
-    noteUnknownRemoval: (key, options: NoteRemovalOptions) =>
-      log("noteUnknownRemoval", key, options.name),
     noteFormer: (leaving, options: NoteFormerOptions) =>
       answer(undefined, "noteFormer", leaving?.name, options.identity),
     finishRemove: (key) => answer(world.moveFailure, "finishRemove", key),
