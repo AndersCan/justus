@@ -3477,7 +3477,10 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       clearMoveOwed: (key, options) => takeBackRemoval(rt, { key, identity: options.identity }),
       leaving: (key) => formerSnapshot(rt, key),
       identityOf: (key) => identityOfMember(rt, key),
-      clearAnswer: (identity) => dropWaysBackIn(rt, { identity }),
+      clearAnswer: (identity) => {
+        dropWaysBackIn(rt, { identity });
+        dropAcceptsWithoutPlace(rt);
+      },
       noteFormer: (leaving, options: NoteFormerOptions) =>
         noteFormer(
           rt,
@@ -3593,6 +3596,20 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     for (const each of identity === undefined ? couldBeTheirs : [identity]) {
       if (answers[each] === "accepted") setAnswer(runtime, each, undefined);
       dropInvitation(runtime, { identity: each });
+    }
+  }
+
+  /** Admin, at a Remove: ends each open accept of an identity that holds no drive staying in the album. The person removed may have asked under it too. */
+  function dropAcceptsWithoutPlace(runtime: FolderRuntime): void {
+    const { record } = runtime;
+    const holders = holdersOf(record, servingOptionsOf(runtime));
+    const staying = Object.keys(holders).filter((key) => !record.moveOwed?.includes(key));
+    const placed = new Set([
+      ...staying.map((key) => holders[key]),
+      ...Object.keys(record.moving ?? {}),
+    ]);
+    for (const [identity, answer] of Object.entries(record.answers ?? {})) {
+      if (answer === "accepted" && !placed.has(identity)) setAnswer(runtime, identity, undefined);
     }
   }
 
@@ -5930,7 +5947,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     await refreshFormer(rt);
   }
 
-  /** The identity behind a person's drive key: who is connected, else their drive's verified device file. */
+  /** The identity behind a person's drive key: who is connected, else their drive's verified device file, else the one saved with the album. */
   async function identityOfMember(rt: FolderRuntime, key: string): Promise<string | undefined> {
     // Someone on their way to the new drives is on no list, but their entry names them.
     const onTheirWay = Object.entries(rt.record.moving ?? {}).find(
@@ -5938,7 +5955,8 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     );
     if (onTheirWay) return onTheirWay[0];
     const gone = rt.memberDrives.get(key) ?? viewerDeviceDrives.get(key)?.drive;
-    return presence.identities.get(key) ?? (gone ? await identityOfDrive(gone) : undefined);
+    const proven = presence.identities.get(key) ?? (gone && (await identityOfDrive(gone)));
+    return proven ?? rt.record.holders?.[key];
   }
 
   /** The identity a drive's `/device.json` proves, if any. Undefined too when the file does not arrive in 5 s: Remove, Accept and taking a person who left off the lists hold the album's lock while they ask, and the only phone with the file may be off. */
