@@ -121,40 +121,47 @@ describe("a deleted photo's bytes after the drop pass", () => {
     expect(await servesBytes(own.key, a, v1, KEPT)).toBe(true);
   }, 90_000);
 
-  it("a kept viewer copy at a fixed version keeps no old version of the photo", async () => {
-    const m = createHyperDriveStore(dir());
-    const v = createHyperDriveStore(dir());
-    const adminOwn = createHyperDriveStore(dir());
-    undo.push(
-      () => m.close(),
-      () => v.close(),
-      () => adminOwn.close(),
-    );
-    const own = await m.openOwn("member-m");
-    await own.put(PHOTO, randomBytes(2 * MEGABYTE));
-    await own.put(THUMB, randomBytes(100 * 1024));
-    const v0 = own.version();
-    await own.put(KEPT, randomBytes(MEGABYTE));
-    const v1 = own.version();
-    link(m, v);
-    const [oe, kept] = await v.openAt(own.key, v1, { timeoutMs: 5_000 });
-    if (oe || !kept) throw oe ?? new Error("no kept copy");
-    expect(await kept.download(PHOTO, { timeoutMs: 3_000 })).toBe("here");
-    expect(await kept.download(THUMB, { timeoutMs: 3_000 })).toBe("here");
-    expect(await kept.download(KEPT, { timeoutMs: 3_000 })).toBe("here");
-    const adminDrive = await adminOwn.openOwn("admin");
-    await drop({
-      kept: [{ key: own.key, drive: kept }],
-      selfKey: adminDrive.key,
-      selfDrive: adminDrive,
-      removed: { [`${own.key}:p1`]: {} },
-    });
-    expect(await servesBytes(own.key, v, v0, PHOTO)).toBe(false);
-    expect(await servesBytes(own.key, v, v0, THUMB)).toBe(false);
-    expect(await servesBytes(own.key, v, v1, KEPT)).toBe(true);
-    const listed: string[] = [];
-    for await (const e of kept.list("/photos")) listed.push(e.path);
-    expect(listed).toContain(KEPT);
-    expect(await kept.download(KEPT, { timeoutMs: 3_000 })).toBe("here");
-  }, 90_000);
+  it.each([
+    ["photo", PHOTO],
+    ["video", "/photos/p1.mp4"],
+  ])(
+    "a kept viewer copy at a fixed version keeps no old version of the %s",
+    async (_kind, path) => {
+      const m = createHyperDriveStore(dir());
+      const v = createHyperDriveStore(dir());
+      const adminOwn = createHyperDriveStore(dir());
+      undo.push(
+        () => m.close(),
+        () => v.close(),
+        () => adminOwn.close(),
+      );
+      const own = await m.openOwn("member-m");
+      await own.put(path, randomBytes(2 * MEGABYTE));
+      await own.put(THUMB, randomBytes(100 * 1024));
+      const v0 = own.version();
+      await own.put(KEPT, randomBytes(MEGABYTE));
+      const v1 = own.version();
+      link(m, v);
+      const [oe, kept] = await v.openAt(own.key, v1, { timeoutMs: 5_000 });
+      if (oe || !kept) throw oe ?? new Error("no kept copy");
+      expect(await kept.download(path, { timeoutMs: 3_000 })).toBe("here");
+      expect(await kept.download(THUMB, { timeoutMs: 3_000 })).toBe("here");
+      expect(await kept.download(KEPT, { timeoutMs: 3_000 })).toBe("here");
+      const adminDrive = await adminOwn.openOwn("admin");
+      await drop({
+        kept: [{ key: own.key, drive: kept }],
+        selfKey: adminDrive.key,
+        selfDrive: adminDrive,
+        removed: { [`${own.key}:p1`]: {} },
+      });
+      expect(await servesBytes(own.key, v, v0, path)).toBe(false);
+      expect(await servesBytes(own.key, v, v0, THUMB)).toBe(false);
+      expect(await servesBytes(own.key, v, v1, KEPT)).toBe(true);
+      const listed: string[] = [];
+      for await (const e of kept.list("/photos")) listed.push(e.path);
+      expect(listed).toContain(KEPT);
+      expect(await kept.download(KEPT, { timeoutMs: 3_000 })).toBe("here");
+    },
+    90_000,
+  );
 });

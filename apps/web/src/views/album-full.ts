@@ -26,17 +26,17 @@ function roleBadge(role: string | undefined): TemplateResult | typeof nothing {
 export function renderAlbumFull(props: AlbumFullProps): TemplateResult {
   return html`<div class="flex flex-col gap-5 max-w-2xl">
     <a class="self-start text-sm text-muted hover:text-fg" href="/sharing">${props.back}</a>
-    <div class="flex items-center justify-between gap-3">
-      <h1
-        class="min-w-0 truncate text-2xl font-semibold tracking-tight text-fg outline-none"
-        tabindex="-1"
-      >
-        ${props.name}
-      </h1>
-      <div class="flex shrink-0 items-center gap-1">
+    <div class="flex items-start justify-between gap-3">
+      <div class="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 py-1.5">
+        <h1
+          class="line-clamp-2 min-w-0 text-2xl font-semibold tracking-tight text-fg outline-none [overflow-wrap:anywhere]"
+          tabindex="-1"
+        >
+          ${props.name}
+        </h1>
         ${roleBadge(props.role)}
-        <div class="contents">${props.menu}</div>
       </div>
+      <div class="flex shrink-0 items-center">${props.menu}</div>
     </div>
     <div class="contents">${props.about}</div>
     <div class="contents">${props.actions}</div>

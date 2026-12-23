@@ -9,6 +9,8 @@ import { probeFile } from "./probe-file.ts";
 /** The whole way of a video: the app's own screen, the real encoder and the real backend. Nothing is made up. */
 test.use(seenApp);
 
+/** While a copy is made; the sizes depend on the clip. */
+const SHRINKING = /Shrinking from .+ to about/;
 const ENCODING = { timeout: 120_000 };
 const STARTING = { timeout: 30_000 };
 const CLOSED = copyText("video_add.closed_while_adding");
@@ -38,7 +40,7 @@ test.beforeEach(async ({ page }) => {
 /** Plays the video from the album, then reads the file it played. */
 async function playSaved(page: Page, options: NamedVideo) {
   await tileOf(page, options).click();
-  const shown = await page.getByText(/^\d+:\d\d · \d+(\.\d+)? MB$/).textContent();
+  const shown = await page.getByText(/^Size: \d+(\.\d+)? MB/).textContent();
   await page.getByRole("button", { name: /^Play / }).click();
   const video = page.locator("video");
   await expect
@@ -82,6 +84,16 @@ test("one video at the default quality and one at High are saved and play", asyn
   }
 });
 
+test("clips of a few kilobytes are added", async ({ page }) => {
+  await pick(page, [
+    { name: "wave.mp4", from: "tiny.mp4" },
+    { name: "wink.webm", from: "tiny.webm" },
+  ]);
+  for (const name of ["wave.mp4", "wink.webm"]) {
+    await expect(rowOf(page, { name })).toContainText(copyText("video_add.added"), ENCODING);
+  }
+});
+
 /** A slow way to the backend, so that a save can be seen and stopped. */
 async function slowUploads(page: Page): Promise<void> {
   const session = await page.context().newCDPSession(page);
@@ -94,13 +106,13 @@ async function slowUploads(page: Page): Promise<void> {
 }
 
 test("a cancel leaves nothing in the album, while shrinking and while saving", async ({ page }) => {
-  for (const state of ["video_add.shrinking", "video_add.saving"] as const) {
-    if (state === "video_add.saving") {
+  for (const state of [SHRINKING, copyText("video_add.saving")]) {
+    if (state !== SHRINKING) {
       await slowUploads(page);
     }
     await pick(page, [{ name: "fog.mp4", from: "full-hd.mp4" }]);
     const row = rowOf(page, { name: "fog.mp4" });
-    await expect(row).toContainText(copyText(state), ENCODING);
+    await expect(row).toContainText(state, ENCODING);
     await row.getByRole("button").click();
     await expect(row).toHaveCount(0);
   }
@@ -118,6 +130,24 @@ async function openTab(context: BrowserContext, url: string): Promise<Page> {
   return tab;
 }
 
+/** The names of the locks that tabs of this browser hold. An open tab holds some for as long as it lives. */
+function heldLocks(page: Page): Promise<string[]> {
+  return page.evaluate(async () => {
+    const { held = [] } = await navigator.locks.query();
+    return held.map((lock) => lock.name ?? "");
+  });
+}
+
+/** Closes a tab that is shrinking a video. Its locks can outlive it for half a second, and until then it counts as open. */
+async function closeTab(tab: Page, options: { locks: string[]; other: Page }): Promise<void> {
+  const { locks, other } = options;
+  expect(locks.length).toBeGreaterThan(0);
+  await tab.close();
+  await expect
+    .poll(async () => (await heldLocks(other)).filter((name) => locks.includes(name)))
+    .toEqual([]);
+}
+
 test("a second tab leaves the first one's videos alone, and names them once it is gone", async ({
   page,
   context,
@@ -126,14 +156,12 @@ test("a second tab leaves the first one's videos alone, and names them once it i
     { name: "hike.mp4", from: "long.mp4" },
     { name: "camp.mp4", from: "full-hd.mp4" },
   ]);
-  await expect(rowOf(page, { name: "hike.mp4" })).toContainText(
-    copyText("video_add.shrinking"),
-    ENCODING,
-  );
+  await expect(rowOf(page, { name: "hike.mp4" })).toContainText(SHRINKING, ENCODING);
+  const locks = await heldLocks(page);
   const second = await openTab(context, page.url());
   await second.waitForTimeout(2000);
   await expect(second.getByText(CLOSED)).toHaveCount(0);
-  await page.close();
+  await closeTab(page, { locks, other: second });
   await second.reload();
   for (const name of ["hike.mp4", "camp.mp4"]) {
     await expect(rowOf(second, { name })).toContainText(CLOSED);

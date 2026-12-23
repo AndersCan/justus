@@ -19,6 +19,11 @@ struct VideoStore {
     return VideoStore(root: root)
   }
 
+  /// The videos that have files here.
+  var ids: [String] {
+    (try? FileManager.default.contentsOfDirectory(atPath: root.path)) ?? []
+  }
+
   /// Nil unless `id` is one we could have made, so it can never name another folder.
   func folder(for id: String) -> URL? {
     guard let uuid = UUID(uuidString: id) else { return nil }

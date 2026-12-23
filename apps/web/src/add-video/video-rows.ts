@@ -34,7 +34,7 @@ export interface VideoRow {
   percent: number;
   /** Estimated bytes of each quality. Unset until the video is checked, and once it has ended. */
   sizes: VideoSizes | undefined;
-  /** Whether the person can choose High now. */
+  /** Whether the person can choose High now: from the pick on, until a check finds that it is no option. */
   canChooseHigh: boolean;
   /** The chosen quality. */
   quality: VideoQuality;
@@ -48,12 +48,20 @@ export interface VideoRow {
 
 /** One row per video: first those that have ended, then the running one, then those that wait. */
 export function videoRowsOf(snapshot: Snapshot<AddVideoContext>): VideoRow[] {
-  const { outcomes, waiting, photosAdding } = snapshot.context;
+  const { outcomes, waiting, waitingInHigh, photosAdding } = snapshot.context;
   const state = photosAdding ? "waitingForPhotos" : "waiting";
   return [
     ...outcomes.map(endedRow),
     ...runningRows(snapshot),
-    ...waiting.map((video): VideoRow => ({ ...emptyRow(video), state, canCancel: true })),
+    ...waiting.map(
+      (video): VideoRow => ({
+        ...emptyRow(video),
+        state,
+        canChooseHigh: true,
+        quality: waitingInHigh.includes(video.id) ? "high" : "default",
+        canCancel: true,
+      }),
+    ),
   ];
 }
 
@@ -87,14 +95,15 @@ function runningRows(snapshot: Snapshot<AddVideoContext>): VideoRow[] {
     return [];
   }
   const state = runningState(snapshot.path[0]);
+  const isFallback = quality === "high" && temp?.quality === "default";
   return [
     {
       ...emptyRow(current),
       state,
       percent: state === "saving" ? 100 : Math.round(progress * 100),
       sizes,
-      canChooseHigh: sizes?.high !== undefined,
-      quality,
+      canChooseHigh: !isFallback && (sizes === undefined || sizes.high !== undefined),
+      quality: isFallback ? "default" : quality,
       poster: temp?.poster,
       canCancel: true,
     },

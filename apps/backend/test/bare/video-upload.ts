@@ -6,7 +6,11 @@ import http from "bare-http1";
 import bareFs from "bare-fs";
 import path from "bare-path";
 import { createLoopbackServer } from "@ekrooh/bare/runtime";
-import type { VideoUploadWorld } from "../contracts/video-upload.contract.ts";
+import {
+  sendZeros,
+  type PostAnswer,
+  type VideoUploadWorld,
+} from "../contracts/video-upload.contract.ts";
 import type { Files } from "../../src/ports/files.ts";
 import { bareNet } from "./net.ts";
 
@@ -14,23 +18,36 @@ import { bareNet } from "./net.ts";
 function postTo(port: number): VideoUploadWorld["post"] {
   return (url, options) =>
     new Promise((resolve, reject) => {
-      const { body, stopAfter = body.length } = options;
-      const headers = { "content-length": String(body.length), ...options.headers };
+      const { body, stopAfter = body.length, zerosAfter } = options;
+      const length: Record<string, string> =
+        zerosAfter === undefined
+          ? { "content-length": String(body.length) }
+          : { connection: "keep-alive" };
+      const headers = { ...length, ...options.headers };
       let hasHungUp = false;
+      let answer: PostAnswer | undefined;
       const request = http.request(
         { host: "127.0.0.1", port, path: url, method: "POST", headers, agent: false },
         (response) => {
           const chunks: Uint8Array[] = [];
           response.on("data", (chunk: unknown) => chunks.push(chunk as Uint8Array));
           response.on("end", () => {
-            resolve({ status: response.statusCode ?? 0, text: Buffer.concat(chunks).toString() });
-            request.destroy();
+            answer = { status: response.statusCode ?? 0, text: Buffer.concat(chunks).toString() };
+            if (zerosAfter === undefined) {
+              resolve(answer);
+              request.destroy();
+            }
           });
         },
       );
-      request.on("error", (error: Error) => (hasHungUp ? undefined : reject(error)));
+      request.on("error", (error: Error) => (hasHungUp || answer ? undefined : reject(error)));
       request.write(Buffer.from(body.subarray(0, stopAfter)));
-      if (stopAfter === body.length) {
+      if (zerosAfter !== undefined) {
+        const countSent = sendZeros(request, zerosAfter);
+        request.on("close", () =>
+          resolve({ status: 0, text: "", ...answer, zerosSent: countSent() }),
+        );
+      } else if (stopAfter === body.length) {
         request.end();
       }
       void options.hangUp?.then(() => {

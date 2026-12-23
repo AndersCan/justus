@@ -1,13 +1,7 @@
 import type { CoreError } from "@ekrooh/bare/core";
-import type { VideoFile } from "@justus/core";
+import { VIDEO_LIMITS, type VideoFile } from "@justus/core";
 import type { Files } from "../ports/files.ts";
-import {
-  MAX_POSTER_BYTES,
-  addVideo,
-  type AddVideoDeps,
-  type AddedVideo,
-  type VideoClaim,
-} from "./add-video.ts";
+import { addVideo, type AddVideoDeps, type AddedVideo, type VideoClaim } from "./add-video.ts";
 import type { CancelSwitch } from "./cancel-switch.ts";
 import { refuse, toCoreError } from "./video-refusal.ts";
 
@@ -47,7 +41,7 @@ export async function addVideoFiles(
     if (posterError) {
       return [posterError, null];
     }
-    if (poster.size > MAX_POSTER_BYTES) {
+    if (poster.size > VIDEO_LIMITS.posterBytes) {
       return [toCoreError(refuse("bad-poster")), null];
     }
     return await addOpened(request, { ...deps, video, posterFile: poster });

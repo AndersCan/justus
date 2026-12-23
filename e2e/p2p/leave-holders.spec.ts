@@ -61,8 +61,10 @@ test("Ben reads his Leave sheet, leaves, and Ada's album drops his photo", async
 
   const sheetText = b.locator("wa-dialog[open] p");
   const expected =
-    words("album.leave_takes_your_photos", { count: words("album.1_photo") }) +
-    words("album.leave_photos_removed_everywhere", { count: words("album.1_photo") }) +
+    words("album.leave_takes_your_photos", { count: words("count.photos", { photos: 1 }) }) +
+    words("album.leave_photos_removed_everywhere", {
+      count: words("count.photos", { photos: 1 }),
+    }) +
     words("album.leave_lose_them_now", { list: "Ada", n: 1, k: 1 }) +
     words("album.leave_come_back", { adminName: "Ada" });
 

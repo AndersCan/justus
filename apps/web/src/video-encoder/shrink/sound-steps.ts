@@ -20,6 +20,7 @@ interface SoundTimes {
 export interface CopySoundOptions extends SoundTimes {
   track: InputAudioTrack;
   source: EncodedAudioPacketSource;
+  onPiece(bytes: number): void;
 }
 
 export interface EncodeSoundOptions extends SoundTimes {
@@ -44,6 +45,7 @@ export async function* copySoundSteps(options: CopySoundOptions): TrackSteps {
     }
     const timestamp = packet.timestamp - origin;
     await source.add(packet.clone({ timestamp }), { decoderConfig });
+    options.onPiece(packet.byteLength);
     yield timestamp;
   }
   source.close();

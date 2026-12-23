@@ -25,11 +25,6 @@ export interface Picture {
   height: number;
 }
 
-/** A clip's picture and length. */
-export interface Clip extends Picture {
-  durationMs: number;
-}
-
 /** The profile the planning uses. */
 export interface ProfileOptions {
   profile: VideoProfile;
@@ -39,6 +34,9 @@ export interface ProfileOptions {
 export interface DurationOptions {
   durationMs: number;
 }
+
+/** What bounds a finished file: its length and the profile it was made for. */
+export interface OutputLimitOptions extends DurationOptions, ProfileOptions {}
 
 /** A size change as a fraction, numerator over denominator. */
 export interface PictureScale {
@@ -52,20 +50,7 @@ export interface Rates {
   audioBitrate: number;
 }
 
-/** A finished encode as the caller measured it. */
-export interface FinishedEncode {
-  target: EncodeTarget;
-  outputBytes: number;
-  sourceBytes: number;
-  attempt: "first" | "retry";
-}
-
 export type LimitProblem = "too-long" | "too-big";
-
-export type EncodeVerdict =
-  | { action: "keep" }
-  | { action: "retry"; target: EncodeTarget }
-  | { action: "refuse"; reason: "larger-than-source" | "too-big" };
 
 /** Everything one plan needs, computed once. */
 interface PlanContext extends ProfileOptions {
@@ -74,9 +59,12 @@ interface PlanContext extends ProfileOptions {
 }
 
 const MAX_SIDE = 16_384;
-/** Room for the index and for a short, noisy clip whose encoder needs a moment to settle on its rate. */
-const FIXED_ALLOWANCE_BYTES = 262_144;
 const SIZE_SAFETY_FACTOR = 1.1;
+/**
+ * Extra length every clip is budgeted for. An encoder overshoots most in its first seconds, and on a
+ * short clip nothing after them evens it out. It costs at most 1.6 MB a clip at the default, 3.2 MB at High.
+ */
+const SETTLING_SECONDS = 5;
 
 /**
  * Output size, frame rate and bitrates for a source. Fits the profile's short
@@ -105,14 +93,17 @@ export function scaledVideoBitrate(picture: Picture, options: ProfileOptions): n
 }
 
 /**
- * Upper bound on a clip's output size at this profile: video and audio rate over
- * its length, with a 10% margin and a fixed allowance. An unusable length is
- * budgeted as the longest clip the limits allow.
+ * The most bytes a finished file of this length may have: the profile's rates over the length with a
+ * 10% margin, over a few seconds more, and never above the upload limit. The picture does not count:
+ * a smaller one is the way out for an encoder that cannot go lower at the same picture. An unusable
+ * length is budgeted as the longest clip the limits allow.
  */
-export function maxOutputBytes(clip: Clip, options: ProfileOptions): number {
-  const seconds = knownDuration(clip.durationMs) / 1000;
-  const totalRate = scaledVideoBitrate(clip, options) + options.profile.audioBitrate;
-  return Math.floor(((totalRate * seconds) / 8) * SIZE_SAFETY_FACTOR + FIXED_ALLOWANCE_BYTES);
+export function maxOutputBytes(options: OutputLimitOptions): number {
+  const { profile } = options;
+  const seconds = knownDuration(options.durationMs) / 1000;
+  const bytesPerSecond = (profile.videoBitrate + profile.audioBitrate) / 8;
+  const bytes = bytesPerSecond * (seconds * SIZE_SAFETY_FACTOR + SETTLING_SECONDS);
+  return Math.min(Math.floor(bytes), VIDEO_LIMITS.bytes);
 }
 
 /** Estimated output size of a target over a clip length, rounded up. */
@@ -144,59 +135,6 @@ export function checkFinishedSize(bytes: number): "too-big" | undefined {
     return undefined;
   }
   return "too-big";
-}
-
-/**
- * What to do with a finished encode: keep it when it is not larger than the
- * source, retry one step lower when that is allowed, or refuse. Too big is
- * refused first.
- */
-export function judgeEncode(finished: FinishedEncode, options: ProfileOptions): EncodeVerdict {
-  if (checkFinishedSize(finished.outputBytes) === "too-big") {
-    return { action: "refuse", reason: "too-big" };
-  }
-  if (finished.outputBytes <= finished.sourceBytes) {
-    return { action: "keep" };
-  }
-  const lower = finished.attempt === "first" ? lowerTarget(finished.target, options) : undefined;
-  if (lower === undefined) {
-    return { action: "refuse", reason: "larger-than-source" };
-  }
-  return { action: "retry", target: lower };
-}
-
-/** The same shape one step lower, with the video rate scaled by pixel count. Undefined when no cheaper step exists. */
-function lowerTarget(target: EncodeTarget, options: ProfileOptions): EncodeTarget | undefined {
-  const targetShort = Math.min(target.width, target.height);
-  const step = nextStepBelow(targetShort, options);
-  if (step === undefined) {
-    return undefined;
-  }
-  const picture = scalePicture(target, { numerator: step, denominator: targetShort });
-  const pixels = picture.width * picture.height;
-  const videoBitrate = Math.max(
-    1,
-    Math.floor((target.videoBitrate * pixels) / (target.width * target.height)),
-  );
-  if (videoBitrate >= target.videoBitrate) {
-    return undefined;
-  }
-  return {
-    width: picture.width,
-    height: picture.height,
-    framesPerSecond: target.framesPerSecond,
-    videoBitrate,
-    audioBitrate: target.audioBitrate,
-  };
-}
-
-function nextStepBelow(shortSide: number, options: ProfileOptions): number | undefined {
-  for (const step of options.profile.steps) {
-    if (step < shortSide) {
-      return step;
-    }
-  }
-  return undefined;
 }
 
 /** The natural size first, then each step below its short side, in the source's shape. */
@@ -280,7 +218,7 @@ function fitPicture(source: Picture, options: ProfileOptions): Picture {
 }
 
 /** A picture scaled by a fraction. Multiplies before dividing, then makes sides even. */
-function scalePicture(picture: Picture, scale: PictureScale): Picture {
+export function scalePicture(picture: Picture, scale: PictureScale): Picture {
   return evenPicture({
     width: (picture.width * scale.numerator) / scale.denominator,
     height: (picture.height * scale.numerator) / scale.denominator,
@@ -322,7 +260,8 @@ function knownRate(rate: number | undefined): number | undefined {
   return undefined;
 }
 
-function knownDuration(durationMs: number): number {
+/** The length, or the longest one allowed when it is unusable. */
+export function knownDuration(durationMs: number): number {
   if (durationMs >= 0 && durationMs <= Number.MAX_SAFE_INTEGER) {
     return durationMs;
   }

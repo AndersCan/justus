@@ -80,3 +80,11 @@ it("keepOnly tells running out of time from a file that is not here", async () =
   expect(await drive.has("/deleted.json")).toBe(true);
   expect((await drive.keepOnly("/deleted.json"))[0]).toBeNull();
 }, 20_000);
+
+it("counting the bytes here gives an error once its time is up, not 0", async () => {
+  const drive = await driveWith(["/photos/v1.mp4"]);
+  expect(await drive.bytesHere("/photos/v1.mp4")).toBe(3);
+
+  answerLate();
+  await expect(drive.bytesHere("/photos/v1.mp4")).rejects.toSatisfy(isTimeout);
+}, 20_000);

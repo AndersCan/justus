@@ -320,6 +320,18 @@ describe("deleted push", () => {
       }),
     ).toContain("args.deleted.photos[0].mine");
   });
+
+  it("accepts a deleted video or preview, and names one of a wrong type", () => {
+    const [photo] = deleted.photos;
+    const pushOf = (flags: Record<string, unknown>) => ({
+      cause: "deleted",
+      folderId: "f",
+      deleted: { ...deleted, photos: [{ ...photo, ...flags }] },
+    });
+    expect(checkPhotoChanged(pushOf({ video: true, preview: true }))).toBeNull();
+    expect(checkPhotoChanged(pushOf({ video: "yes" }))).toContain("args.deleted.photos[0].video");
+    expect(checkPhotoChanged(pushOf({ preview: 1 }))).toContain("args.deleted.photos[0].preview");
+  });
 });
 
 describe("dropped push", () => {

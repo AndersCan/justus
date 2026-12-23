@@ -9,6 +9,7 @@ import { friendOffer, friendOfferActor } from "../machines/sharing/friend-offer"
 import { join, joinActor } from "../machines/sharing/join-request";
 import { buildInviteLink } from "../utils/invite-link";
 import { copy } from "../copy/copy";
+import { lightboxActor, lightboxEvents } from "../machines/lightbox-machine";
 import { requests, requestsActor } from "../machines/requests-machine";
 import { sharingView, waitingForYou } from "./sharing";
 import {
@@ -1219,8 +1220,8 @@ describe("archived and deleted sections", () => {
     expect(host.querySelector("[aria-label='Restore Album z']")).not.toBeNull();
     const notices = [...host.querySelectorAll("[role=status]")].map((n) => n.textContent?.trim());
     expect(notices).toEqual([
-      "Nils deleted “Newer”. The album and its photos were removed from this phone.",
-      "Nils deleted “Old”. The album and its photos were removed from this phone.",
+      "Nils deleted “Newer”. The album and its photos and videos were removed from this phone.",
+      "Nils deleted “Old”. The album and its photos and videos were removed from this phone.",
     ]);
     expect(host.querySelector("[aria-label='Dismiss notice about Old']")).not.toBeNull();
   });
@@ -1306,6 +1307,30 @@ describe("an album that vanishes under an open page", () => {
     expect(albumVanished(before, ["a", "b"], "b")).toBe(false);
     expect(albumVanished(before, ["a"], "never")).toBe(false);
     expect(albumVanished(before, [], null)).toBe(false);
+  });
+
+  test("closes its open photo and gives its place in history to Your albums, so Back does not lead to it", async () => {
+    const { open } = await import("../machines/router-machine");
+    mock.setActive.mockResolvedValue([null, { folder: album("b"), members: [] }]);
+    await load(["a", "b"]);
+    open("/albums/b");
+    await foldersActor.settled();
+    const entries = history.length;
+    const photo = {
+      id: "p1",
+      folderId: "b",
+      url: "blob:p1",
+      name: "p1",
+      mime: "image/jpeg",
+      size: 1,
+      addedAt: 0,
+      member: { key: "m", name: "M" },
+    };
+    lightboxActor.send(lightboxEvents.opened.create({ photo, within: undefined }));
+    await load(["a"]);
+    expect(lightboxActor.snapshot().context.photo).toBeUndefined();
+    await vi.waitFor(() => expect(location.pathname).toBe("/sharing"));
+    expect(history.length).toBe(entries);
   });
 });
 

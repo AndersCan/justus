@@ -4,9 +4,11 @@
  * write there would reach them. The add waits for the move, or is refused if the move is still owed.
  */
 import { expect, it } from "vite-plus/test";
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { createPhotoStore, PhotoError } from "../src/photo-store.ts";
 import type { Drive, DriveStore } from "../src/ports/drive-store.ts";
+import type { VideoRequest } from "../src/video/add-video-files.ts";
 import { addFakeNode, createFakeHub, setFakeNodeConnected } from "./fakes/fake-world.ts";
 import {
   FakeLoopbackServer,
@@ -72,12 +74,17 @@ function watchDrive(drive: Drive, rec: Recorder): void {
   if (rec.phase === "before") rec.oldDrives.add(drive.key);
   const put = drive.put.bind(drive);
   const copyTo = drive.copyTo.bind(drive);
+  const writeStream = drive.writeStream.bind(drive);
   drive.put = async (...args) => {
     const seen = rec.puts.get(drive.key) ?? [];
     seen.push(args[0]);
     rec.puts.set(drive.key, seen);
     if (!rec.oldDrives.has(drive.key)) await rec.gate?.hold();
     return put(...args);
+  };
+  drive.writeStream = (...args) => {
+    rec.puts.set(drive.key, [...(rec.puts.get(drive.key) ?? []), args[0]]);
+    return writeStream(...args);
   };
   drive.copyTo = async (...args) => {
     const [, to] = args;
@@ -136,7 +143,8 @@ function cutMoveDrives(deps: PhoneDeps, cut: CutShort): DriveStore {
 function phone(hub: Hub, deviceName: string, options: { cut?: CutShort; rec?: Recorder } = {}) {
   const node = addFakeNode(hub);
   setFakeNodeConnected({ hub, node, connected: true });
-  const deps = fakeStoreDeps({ hub, node, deviceName, server: new FakeLoopbackServer() });
+  const server = new FakeLoopbackServer();
+  const deps = fakeStoreDeps({ hub, node, deviceName, server, videoSwitch: "on" });
   let drives = deps.drives;
   if (options.cut) drives = cutMoveDrives({ ...deps, drives }, options.cut);
   if (options.rec) drives = recordingDrives({ ...deps, drives }, options.rec);
@@ -195,6 +203,26 @@ function photosPutOnOldDrives(rec: Recorder): string[] {
   );
 }
 
+/** Photo and video files written, since the removal began, to any drive. */
+function photosPut(rec: Recorder): string[] {
+  // A drive opened twice is watched twice.
+  return [...new Set([...rec.puts.values()].flat())].filter((path) => path.startsWith("/photos/"));
+}
+
+const CLEAN_VIDEO = readFileSync(
+  new URL("../../../packages/core/fixtures/video/clean.mp4", import.meta.url),
+);
+
+/** A shrunk video and its poster in the cache folder, as the host leaves them. */
+function videoOn(deps: PhoneDeps): VideoRequest {
+  const path = join(deps.cacheDir, "shrunk.mp4");
+  const poster = join(deps.cacheDir, "shrunk.jpg");
+  deps.fs.writeFileSync(path, CLEAN_VIDEO);
+  deps.fs.writeFileSync(poster, Buffer.concat([Buffer.from("ffd8ff", "hex"), Buffer.alloc(320)]));
+  const source = { name: "Beach.mov", sha256: "ab".repeat(32), size: 9_000_000 };
+  return { path, poster, quality: "default", source };
+}
+
 /** From here on puts are recorded afresh, and drives opened now are the move's. */
 function removalBegins(rec: Recorder): void {
   rec.phase = "after";
@@ -223,6 +251,28 @@ it("a photo added while the Admin moves the album after a removal never lands on
   await until(async () =>
     (await album.cleo.store.list()).some((photo) => photo.name === "later.jpg"),
   );
+  await Promise.all([album.ada.store.close(), album.ben.store.close(), album.cleo.store.close()]);
+}, 60_000);
+
+it("a video added while the Admin moves the album after a removal waits and lands on the new drives", async () => {
+  const rec: Recorder = { phase: "before", oldDrives: new Set(), puts: new Map() };
+  const album = await threeInAlbum({ rec });
+  removalBegins(rec);
+  rec.gate = holdFirstCopy();
+  const removing = album.ada.store.removeMember(album.folderId, album.benKey);
+  await rec.gate.reached;
+
+  const adding = album.ada.store.addVideo(videoOn(album.ada.deps));
+  await settled();
+  expect(photosPut(rec)).toEqual([]);
+  rec.gate.release();
+  await removing;
+  const [error, video] = await adding;
+
+  expect(error).toBeNull();
+  expect(photosPutOnOldDrives(rec)).toEqual([]);
+  expect(photosPut(rec)).toEqual([`/photos/${video?.id}.mp4`]);
+  await until(async () => (await album.cleo.store.list()).some(({ id }) => id === video?.id));
   await Promise.all([album.ada.store.close(), album.ben.store.close(), album.cleo.store.close()]);
 }, 60_000);
 

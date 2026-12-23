@@ -8,6 +8,7 @@ import type { LoopbackRouteHandler } from "@ekrooh/bare/runtime";
 import { createPhotoStore } from "../src/photo-store.ts";
 import {
   cases,
+  sendZeros,
   type PostAnswer,
   type VideoUploadWorld,
 } from "./contracts/video-upload.contract.ts";
@@ -25,23 +26,36 @@ const closers: Array<() => Promise<unknown>> = [];
 function postTo(port: number): VideoUploadWorld["post"] {
   return (url, options) =>
     new Promise<PostAnswer>((resolve, reject) => {
-      const { body, stopAfter = body.length } = options;
-      const headers = { "content-length": String(body.length), ...options.headers };
+      const { body, stopAfter = body.length, zerosAfter } = options;
+      const length: Record<string, string> =
+        zerosAfter === undefined
+          ? { "content-length": String(body.length) }
+          : { connection: "keep-alive" };
+      const headers = { ...length, ...options.headers };
       let hasHungUp = false;
+      let answer: PostAnswer | undefined;
       const request = http.request(
         { host: "127.0.0.1", port, path: url, method: "POST", headers, agent: false },
         (response) => {
           const chunks: Uint8Array[] = [];
           response.on("data", (chunk: Uint8Array) => chunks.push(chunk));
           response.on("end", () => {
-            resolve({ status: response.statusCode ?? 0, text: Buffer.concat(chunks).toString() });
-            request.destroy();
+            answer = { status: response.statusCode ?? 0, text: Buffer.concat(chunks).toString() };
+            if (zerosAfter === undefined) {
+              resolve(answer);
+              request.destroy();
+            }
           });
         },
       );
-      request.on("error", (error) => (hasHungUp ? undefined : reject(error)));
+      request.on("error", (error) => (hasHungUp || answer ? undefined : reject(error)));
       request.write(body.subarray(0, stopAfter));
-      if (stopAfter === body.length) {
+      if (zerosAfter !== undefined) {
+        const countSent = sendZeros(request, zerosAfter);
+        request.on("close", () =>
+          resolve({ status: 0, text: "", ...answer, zerosSent: countSent() }),
+        );
+      } else if (stopAfter === body.length) {
         request.end();
       }
       void options.hangUp?.then(() => {

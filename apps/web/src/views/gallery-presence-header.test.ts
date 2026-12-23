@@ -103,7 +103,7 @@ describe("album header still-to-drop line", () => {
       { key: "k1", name: "Ben", connected: false, stillToDrop: ["p1"] },
     ],
   };
-  const line = "Ben's phone still has a deleted photo.";
+  const line = "Ben's phone still has a deleted photo or video.";
   const textOf = (page: object, a: object = album) => {
     const host = document.createElement("div");
     render(albumHeader(page as never, a as never), host);

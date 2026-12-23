@@ -1,5 +1,5 @@
 import { CoreError } from "@ekrooh/bare/core";
-import { errText } from "../p2p-log";
+import { errCode, errText } from "../p2p-log";
 import { PhotoError } from "../photo-error.ts";
 
 /** Why a video was not added. */
@@ -60,6 +60,5 @@ export function refuseThrown(thrown: unknown): VideoRefusal {
   if (code === "ENOSPC" || /no space left/i.test(errText(thrown))) {
     return refuse("no-space");
   }
-  // A file error's text holds the path, and so the file's name.
-  return refuse("failed", { detail: typeof code === "string" ? code : errText(thrown) });
+  return refuse("failed", { detail: errCode(thrown) });
 }

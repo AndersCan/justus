@@ -78,3 +78,32 @@ test("picked videos are shrunk and sent: one switched to High, one cancelled", a
   expect(left.names.filter((name) => /\.(mp4|jpg)$/.test(name))).toEqual([]);
   expect(left.marker).toBeNull();
 });
+
+for (const quality of ["default", "high"] as const) {
+  test(`a scene the encoder makes too large is made again until the backend takes it: ${quality}`, async ({
+    page,
+  }) => {
+    await page.goto("/");
+    await page.locator("input").setInputFiles([clip("confetti.mp4")]);
+    await page.evaluate((folderId) => window.encoderPage.pickInto(folderId), quality);
+    await expect
+      .poll(() => lines(page), { intervals: [20] })
+      .toEqual(["confetti.mp4 shrinking default"]);
+    await page.evaluate((chosen) => {
+      const [row] = window.encoderPage.rows();
+      window.encoderPage.adding().chooseQuality({ id: row?.id ?? "", quality: chosen });
+    }, quality);
+    await expect
+      .poll(() => lines(page), { timeout: 120_000 })
+      .toEqual(["confetti.mp4 added default"]);
+    // Even at the default's picture no High copy fits, so the video is added as the default.
+    const { checked, quality: saved } = await received(`${quality}-confetti.mp4`, "default");
+    expect([saved, checked.ok]).toEqual(["default", true]);
+    const height = checked.ok ? checked.facts.height : 0;
+    /**
+     * Up to 538 fits. 48 runs, idle and on four busy cores, gave 484 to 490. Lower means that the size
+     * of a stopped encode was guessed wrong: a guess a fifth too low cost a third try, at 380 to 412.
+     */
+    expect(height).toBeGreaterThan(460);
+  });
+}

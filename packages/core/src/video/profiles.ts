@@ -37,8 +37,16 @@ export const VIDEO_PROFILES = {
 /** Name of a row in VIDEO_PROFILES. */
 export type VideoProfileName = keyof typeof VIDEO_PROFILES;
 
-/** Limits on a clip accepted for upload. */
-export const VIDEO_LIMITS = { durationMs: 10 * 60_000, bytes: 250_000_000 } as const;
+/**
+ * Limits on a clip accepted for upload. Every member's phone fetches the poster, so its limit is
+ * close to what the encoders make: 10 to 70 kB for a real frame, 311 kB
+ * for a 640 x 640 picture of pure noise in Chrome.
+ */
+export const VIDEO_LIMITS = {
+  durationMs: 10 * 60_000,
+  bytes: 250_000_000,
+  posterBytes: 512 * 1024,
+} as const;
 
 /** Time between two keyframes that every encode asks for. */
 export const VIDEO_KEYFRAME_SECONDS = 2;

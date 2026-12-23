@@ -24,9 +24,10 @@ describe("toFailure", () => {
     });
   });
 
-  it("maps a file that cannot be read to unreadable", () => {
-    expect(toFailure(named("NotReadableError", "busy")).error).toBe("unreadable");
-    expect(toFailure(named("NotFoundError", "gone")).error).toBe("unreadable");
+  it("says when the browser does not hand over the file", () => {
+    for (const name of ["NotReadableError", "NotFoundError", "NotAllowedError"]) {
+      expect(toFailure(named(name, "busy")).error).toBe("no-access");
+    }
   });
 
   it("names unknown errors in the detail", () => {

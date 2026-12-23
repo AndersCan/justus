@@ -129,8 +129,12 @@ test("Ada reads her Remove sheet, removes Ben, and his photo leaves her album an
   const benRow = rows.locator("[data-member-key]", { hasText: "Ben" });
   // The lines for this album, written out: a wording change to the Remove sheet fails here.
   const expected = [
-    words("album.remove_phone_keeps", { name: "Ben", count: words("album.photos", { n: 2 }) }),
-    words("album.remove_added_leave_now", { count: words("album.1_photo"), name: "Ben", a: 1 }),
+    words("album.remove_phone_keeps", { name: "Ben", count: words("count.photos", { photos: 2 }) }),
+    words("album.remove_added_leave_now", {
+      count: words("count.photos", { photos: 1 }),
+      name: "Ben",
+      a: 1,
+    }),
     words("album.remove_others_drop_now", { list: "Cy's", n: 1, k: 1 }),
   ].join("\n");
 

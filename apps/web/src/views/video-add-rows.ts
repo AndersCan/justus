@@ -8,7 +8,8 @@ import { type VideoRow, videoRowsOf } from "../add-video/video-rows";
 import { copy, t } from "../copy/copy";
 import type { AddVideoContext } from "../machines/video/add-video-machine";
 import { inNativeShell } from "./photo-picker";
-import { megabytes, videoStateText } from "./video-add-words";
+import { pressFilter } from "./press-filter";
+import { highSwitchText, videoStateText } from "./video-add-words";
 
 /** The videos picked for these albums, one row each, under the add button. */
 export function videoAddRows(folderIds: readonly string[]) {
@@ -24,9 +25,11 @@ export function videoAddRows(folderIds: readonly string[]) {
     if (rows.length === 0 && reading === nothing) {
       return nothing;
     }
-    const keepOpen = rows.some(isBusy)
-      ? html`<p class="mb-2 text-sm text-muted">${copy("gallery.you_can_leave_this_page")}</p>`
-      : nothing;
+    const busyCount = rows.filter(isBusy).length;
+    const keepOpen =
+      busyCount > 0
+        ? html`<p class="mb-2 text-sm text-muted">${keepOpenText(busyCount)}</p>`
+        : nothing;
     return html`<div class="my-3 max-w-xl">
       ${reading}${keepOpen}
       <ul class="flex flex-col gap-2" aria-label=${copy("video_add.list")}>
@@ -34,6 +37,13 @@ export function videoAddRows(folderIds: readonly string[]) {
       </ul>
     </div>`;
   });
+}
+
+/** A phone may stop the app once another one is in front; a browser tab or a computer window keeps going. */
+function keepOpenText(count: number): string {
+  return inNativeShell()
+    ? copy("video_add.stay_on_phone", { n: count })
+    : copy("video_add.keep_open", { n: count });
 }
 
 /** Long files take seconds to read, and no row exists yet. */
@@ -110,9 +120,9 @@ function videoRow(row: VideoRow, options: RowOptions) {
   const high = row.canChooseHigh ? highSwitch(row, addVideo) : nothing;
   const ended = canDismiss ? endedButtons(row, addVideo) : nothing;
   return html`<li class="rounded-2xl bg-surface p-3 ring-1 ${ring}" data-video-row>
-    <div class="flex items-center gap-3">
+    <div class="flex flex-wrap items-center gap-3">
       ${rowPicture(row)}
-      <div class="min-w-0 flex-1">
+      <div class="min-w-0 flex-1 basis-[8ch]">
         <p id=${nameId(row)} class="truncate text-sm font-medium text-fg">${row.name}</p>
         <p class="text-sm text-muted">${videoStateText(row)}</p>
       </div>
@@ -154,11 +164,19 @@ function nameId(row: VideoRow): string {
   return `video-name-${row.id}`;
 }
 
+/** One for all rows: the second tap of a double tap lands on the row that slid up. */
+const isNewPress = pressFilter();
+
 function cancelButton(row: VideoRow, addVideo: AddVideo) {
+  function cancel(press: MouseEvent) {
+    if (isNewPress({ id: row.id, at: Date.now(), x: press.clientX, y: press.clientY })) {
+      addVideo.cancel(row.id);
+    }
+  }
   return html`<button
-    class="ui-btn-ghost min-h-11 shrink-0"
+    class="ui-btn-ghost ml-auto min-h-11 shrink-0"
     aria-label=${copy("video_add.cancel_name", { name: row.name })}
-    @click=${() => addVideo.cancel(row.id)}
+    @click=${cancel}
   >
     ${t("video_add.cancel")}
   </button>`;
@@ -172,7 +190,7 @@ function endedButtons(row: VideoRow, addVideo: AddVideo) {
       aria-describedby=${nameId(row)}
       @click=${() => addVideo.dismiss(row.id)}
     >
-      ${t("gallery.dismiss")}
+      ${t("video_add.ok")}
     </button>
     ${retry}
   </div>`;
@@ -205,28 +223,23 @@ function progressBar(row: VideoRow) {
 }
 
 function highSwitch(row: VideoRow, addVideo: AddVideo) {
-  const { id, sizes } = row;
-  if (sizes?.high === undefined) {
-    return nothing;
-  }
-  const isHigh = row.quality === "high";
+  const { id, sizes, quality } = row;
+  const isHigh = quality === "high";
+  const effect = highSwitchText(sizes, { quality });
   return html`<button
     type="button"
     role="switch"
     aria-checked=${isHigh ? "true" : "false"}
+    aria-labelledby="video-high-${id}"
+    aria-describedby="video-high-size-${id}"
     class="mt-3 flex min-h-11 w-full items-center justify-between gap-4 text-left ${
       isHigh ? "ui-radio-card-checked" : "ui-radio-card"
     }"
     @click=${() => addVideo.chooseQuality({ id, quality: isHigh ? "default" : "high" })}
   >
     <span>
-      <span class="block text-sm font-medium">${t("video_add.high")}</span>
-      <span class="block text-sm text-muted"
-        >${t("video_add.sizes", {
-          size: megabytes(sizes.default),
-          high: megabytes(sizes.high),
-        })}</span
-      >
+      <span id="video-high-${id}" class="block text-sm font-medium">${t("video_add.high")}</span>
+      <span id="video-high-size-${id}" class="block text-sm text-balance text-muted">${effect}</span>
     </span>
     <span aria-hidden="true">${isHigh ? copy("app_lock.on") : copy("app_lock.off")}</span>
   </button>`;

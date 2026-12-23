@@ -15,7 +15,7 @@ test("A video plays to the end", async () => {
   await actor.settled();
   expect({ state: actor.state.name, context: actor.snapshot().context }).toEqual({
     state: "poster",
-    context: { position: 0, held: false, holderConnected: true, reason: undefined },
+    context: { position: 0, held: false, holderConnected: true, isSlow: false, reason: undefined },
   });
 });
 
@@ -32,7 +32,7 @@ test("The phone with the video drops off, then comes back at the same place", as
   await actor.settled();
   expect({ state: actor.state.name, context: actor.snapshot().context }).toEqual({
     state: "playing",
-    context: { position: 42, held: false, holderConnected: true, reason: undefined },
+    context: { position: 42, held: false, holderConnected: true, isSlow: false, reason: undefined },
   });
 });
 
@@ -44,7 +44,7 @@ test("Nobody connected has the video, then someone connects", async () => {
   await actor.settled();
   expect({ state: actor.state.name, context: actor.snapshot().context }).toEqual({
     state: "fetchingVideo",
-    context: { position: 0, held: false, holderConnected: true, reason: undefined },
+    context: { position: 0, held: false, holderConnected: true, isSlow: false, reason: undefined },
   });
 });
 
@@ -58,7 +58,7 @@ test("The app goes to the background while a video plays", async () => {
   await actor.settled();
   expect({ state: actor.state.name, context: actor.snapshot().context }).toEqual({
     state: "fetchingVideo",
-    context: { position: 0, held: false, holderConnected: true, reason: undefined },
+    context: { position: 0, held: false, holderConnected: true, isSlow: false, reason: undefined },
   });
 });
 
@@ -72,7 +72,7 @@ test("The whole video has arrived, so it plays on when the other phone leaves", 
   await actor.settled();
   expect({ state: actor.state.name, context: actor.snapshot().context }).toEqual({
     state: "playing",
-    context: { position: 0, held: true, holderConnected: false, reason: undefined },
+    context: { position: 0, held: true, holderConnected: false, isSlow: false, reason: undefined },
   });
 });
 
@@ -84,7 +84,13 @@ test("This phone cannot play the video", async () => {
   await actor.settled();
   expect({ state: actor.state.name, context: actor.snapshot().context }).toEqual({
     state: "cannotPlay",
-    context: { position: 0, held: false, holderConnected: true, reason: "cannotDecode" },
+    context: {
+      position: 0,
+      held: false,
+      holderConnected: true,
+      isSlow: false,
+      reason: "cannotDecode",
+    },
   });
 });
 
@@ -114,4 +120,56 @@ test("A part could not be fetched, and play is pressed again", async () => {
   actor.send({ type: "PLAYBACK_BEGAN" });
   await actor.settled();
   expect(actor.state.name).toBe("playing");
+});
+
+test("The link drops without an error, and the video goes on by itself", async () => {
+  const actor = make.create();
+  actor.send({ type: "HOLDERS_CHANGED", payload: { connected: true } });
+  actor.send({ type: "PLAY_PRESSED" });
+  actor.send({ type: "FETCH_FAILED" });
+  actor.send({ type: "RETRY_DUE" });
+  actor.send({ type: "FETCH_FAILED" });
+  actor.send({ type: "RETRY_DUE" });
+  await actor.settled();
+  expect({ state: actor.state.name, isSlow: actor.snapshot().context.isSlow }).toEqual({
+    state: "fetchingVideo",
+    isSlow: true,
+  });
+  actor.send({ type: "PLAYBACK_BEGAN" });
+  await actor.settled();
+  expect({ state: actor.state.name, isSlow: actor.snapshot().context.isSlow }).toEqual({
+    state: "playing",
+    isSlow: false,
+  });
+});
+
+test("A jump never lands, and the video goes on at the place it went to", async () => {
+  const actor = make.create();
+  actor.send({ type: "HOLDERS_CHANGED", payload: { connected: true } });
+  actor.send({ type: "PLAY_PRESSED" });
+  actor.send({ type: "PLAYBACK_BEGAN" });
+  actor.send({ type: "POSITION_CHANGED", payload: { seconds: 5 } });
+  actor.send({ type: "POSITION_CHANGED", payload: { seconds: 175 } });
+  actor.send({ type: "STALLED" });
+  actor.send({ type: "FETCH_FAILED" });
+  actor.send({ type: "RETRY_DUE" });
+  actor.send({ type: "PLAYBACK_BEGAN" });
+  await actor.settled();
+  expect({ state: actor.state.name, position: actor.snapshot().context.position }).toEqual({
+    state: "playing",
+    position: 175,
+  });
+});
+
+test("The phone is nearly full, and play is pressed again once there is room", async () => {
+  const actor = make.create();
+  actor.send({ type: "HOLDERS_CHANGED", payload: { connected: true } });
+  actor.send({ type: "PLAY_PRESSED" });
+  actor.send({ type: "NO_SPACE_FOUND" });
+  await actor.settled();
+  const stopped = actor.state.name;
+  actor.send({ type: "PLAY_PRESSED" });
+  actor.send({ type: "PLAYBACK_BEGAN" });
+  await actor.settled();
+  expect([stopped, actor.state.name]).toEqual(["noSpace", "playing"]);
 });

@@ -34,6 +34,7 @@ const createFakeStore = (freeBytes: number | undefined) => {
           files.set(path, next);
         },
         read: () => new Uint8Array(),
+        truncate: () => undefined,
         close: () => undefined,
       };
     },
@@ -227,6 +228,19 @@ describe("encoder service", () => {
     const { service, progress } = makeService();
     const [id] = await pickIds(service, ["a.mov"]);
     await service.shrink(args(id));
-    expect(progress.at(-1)).toEqual({ id, percent: 100 });
+    expect(progress.at(-1)).toEqual({ id, percent: 100, bytes: 3 });
+  });
+
+  it("progress counts what was made, though the file has none of it yet", async () => {
+    function shrink(job: ShrinkJob) {
+      job.onPiece(700);
+      job.onPiece(300);
+      job.onProgress(0.5);
+      return Promise.resolve(finish(job));
+    }
+    const { service, progress } = makeService({ shrink });
+    const [id] = await pickIds(service, ["a.mov"]);
+    await service.shrink(args(id));
+    expect(progress[0]).toEqual({ id, percent: 50, bytes: 1000 });
   });
 });

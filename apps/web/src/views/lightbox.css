@@ -13,3 +13,27 @@
 html[data-page-zoomed]:has([data-lightbox]) {
   overflow: hidden;
 }
+
+/* A phone on its side is too low for the bars and a wide video: the video takes the height, Close and
+ * the steps lie at its sides, and the details wait until the phone is upright again. */
+@media (orientation: landscape) and (max-height: 30rem) and (pointer: coarse) {
+  [data-lightbox]:has([data-part="player"]) [data-part="top"] {
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    padding-inline: env(safe-area-inset-left) env(safe-area-inset-right);
+    pointer-events: none;
+  }
+
+  [data-lightbox]:has([data-part="player"]) [data-part="top"] button {
+    pointer-events: auto;
+  }
+
+  [data-lightbox]:has([data-part="player"]) [data-part="info"] {
+    display: none;
+  }
+
+  [data-lightbox] [data-part="player"] {
+    padding-inline: 4rem;
+  }
+}

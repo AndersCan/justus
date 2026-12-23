@@ -68,7 +68,7 @@ test("gallery loads seeded photos, all decodable, no console errors", async ({ p
 
   // The gallery must not be stuck in loading (the actor-wedge failure mode).
   await expect(page.getByText(copyText("album.loading"))).toHaveCount(0, { timeout: 20_000 });
-  await expect(page.getByText("No photos yet")).toHaveCount(0);
+  await expect(page.getByText(copyText("gallery.no_photos_yet"))).toHaveCount(0);
 
   expect(consoleErrors, `console errors:\n${consoleErrors.join("\n")}`).toEqual([]);
 });
@@ -585,7 +585,7 @@ test("Albums shows loading tiles, not New album, until the album list arrives", 
   await page.goto("/albums");
   const tiles = page.locator("[data-loading-tiles]");
   await expect(tiles).toHaveCount(1);
-  await expect(page.getByText("No photos yet")).toHaveCount(0);
+  await expect(page.getByText(copyText("gallery.no_photos_yet"))).toHaveCount(0);
   await expect(page.getByRole("button", { name: copyText("gallery.start_an_album") })).toHaveCount(
     0,
   );

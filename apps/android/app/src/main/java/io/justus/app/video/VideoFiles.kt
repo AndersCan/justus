@@ -10,10 +10,26 @@ import java.util.UUID
 class Staged(val id: String, val dir: File) {
     val source: File get() = File(dir, SOURCE_NAME)
 
+    /** Holds the path a shared video was taken from. */
+    internal val origin: File get() = File(dir, ORIGIN_NAME)
+
     companion object {
         const val SOURCE_NAME = "source"
+        private const val ORIGIN_NAME = "origin"
     }
 }
+
+/**
+ * A video another app holds, picked or shared. [name], [bytes] and [lengthMs] are what that app
+ * says; each may be missing. Asking for the length may read the start of the file.
+ */
+class OutsideVideo(
+    val name: String?,
+    val bytes: Long?,
+    val isStoredOnline: Boolean = false,
+    val lengthMs: () -> Long? = { null },
+    val open: () -> InputStream?,
+)
 
 data class Copied(val bytes: Long, val sha256: String)
 
@@ -23,9 +39,27 @@ data class Copied(val bytes: Long, val sha256: String)
  */
 class VideoFiles(private val root: File) {
 
-    /** Removes leftovers from an earlier run. Called once at start. */
-    fun clear() {
+    /**
+     * Removes what an earlier run or page left. A shared video goes back to its
+     * batch when that still waits. Answers whether any did.
+     */
+    fun clear(): Boolean {
+        val returned = root.listFiles().orEmpty().count { returnToBatch(Staged(it.name, it)) }
         root.deleteRecursively()
+        return returned > 0
+    }
+
+    /** Like [release], for a video the page never heard of: a shared one goes back to its batch. */
+    fun giveBack(id: String) {
+        find(id)?.let { returnToBatch(it) }
+        release(id)
+    }
+
+    private fun returnToBatch(staged: Staged): Boolean {
+        if (!staged.origin.isFile || !staged.source.isFile) return false
+        val waiting = File(staged.origin.readText())
+        // The batch is gone once the page has its videos, or when the person said no.
+        return waiting.parentFile?.isDirectory == true && staged.source.renameTo(waiting)
     }
 
     /** A new, empty directory for one video. */
@@ -50,6 +84,31 @@ class VideoFiles(private val root: File) {
     /** Fails with no-space unless [bytes] plus the reserve fit in the free space of [dir]. */
     fun requireSpace(dir: File, bytes: Long) {
         if (dir.usableSpace < bytes + RESERVE_BYTES) throw VideoFailure(VideoError.NO_SPACE, "space")
+    }
+
+    /**
+     * Fails with too-long when [lengthMs] is clearly over [maxLengthMs]. Another app may round the
+     * length it names, so a video close to the limit passes, and the page decides about it.
+     */
+    fun requireLength(lengthMs: Long?, maxLengthMs: Long) {
+        if (lengthMs != null && lengthMs - ROUNDING_MS > maxLengthMs) throw VideoFailure(VideoError.TOO_LONG, "length")
+    }
+
+    /**
+     * Copies [video] to [dest]. Picked and shared videos both come in here, so
+     * both meet the same rule: any size, as long as it fits. A video over
+     * [maxLengthMs] is refused first: the copy can take minutes, and a full
+     * disk must not hide that the video is too long.
+     */
+    fun copyFrom(video: OutsideVideo, dest: File, stop: () -> Boolean, maxLengthMs: Long = Long.MAX_VALUE): Copied {
+        requireLength(video.lengthMs(), maxLengthMs)
+        video.bytes?.let { requireSpace(dest.absoluteFile.parentFile!!, it) }
+        return try {
+            val input = video.open() ?: throw VideoFailure(VideoError.UNREADABLE, "open")
+            input.use { copyIn(it, dest, stop) }
+        } catch (e: Exception) {
+            throw copyFailure(e, video.isStoredOnline)
+        }
     }
 
     /**
@@ -83,6 +142,27 @@ class VideoFiles(private val root: File) {
         return Copied(total, hex(digest.digest()))
     }
 
+    /**
+     * Moves the shared [file] out of its batch into [staged] and answers its
+     * sha256. A second copy would take the space twice. Where it came from is
+     * written first, so [clear] can return it if the app is killed.
+     */
+    fun moveIn(file: File, staged: Staged): String {
+        val dest = staged.source
+        staged.origin.writeText(file.absolutePath)
+        if (!file.renameTo(dest)) throw VideoFailure(VideoError.UNREADABLE, "move")
+        val digest = MessageDigest.getInstance(SHA_256)
+        val buffer = ByteArray(COPY_BUFFER_BYTES)
+        dest.inputStream().use { input ->
+            while (true) {
+                val read = readChunk(input, buffer)
+                if (read < 0) break
+                digest.update(buffer, 0, read)
+            }
+        }
+        return hex(digest.digest())
+    }
+
     private fun readChunk(input: InputStream, buffer: ByteArray): Int =
         try {
             input.read(buffer)
@@ -106,6 +186,7 @@ class VideoFiles(private val root: File) {
     companion object {
         /** Free space kept back so a full disk does not break the rest of the app. */
         const val RESERVE_BYTES = 100L * 1024 * 1024
+        private const val ROUNDING_MS = 1000L
         const val COPY_BUFFER_BYTES = 64 * 1024
         private const val SHA_256 = "SHA-256"
         private const val ENOSPC_TEXT = "No space left"

@@ -90,7 +90,10 @@ test("a batch lands in the order picked on both phones, Ada is told, Ben's album
   }
 
   await expect(b.locator("[data-new-photos-line]"), "Ben's line").toHaveText(
-    words("gallery.new_photos_from_one", { count: 6, name: "Ada" }),
+    words("gallery.new_photos_from_one", {
+      items: words("count.photos", { photos: 6 }),
+      name: "Ada",
+    }),
     { timeout: 60_000 },
   );
 });
