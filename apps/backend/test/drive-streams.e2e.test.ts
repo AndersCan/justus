@@ -7,8 +7,9 @@ import Corestore from "corestore";
 import Hyperdrive from "hyperdrive";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 import { createHyperDriveStore } from "../src/adapters/hyper-drive-store.ts";
-import { fetchFile, hasFile, openRange } from "../src/adapters/drive-range.ts";
+import { countBytesHere, fetchFile, hasFile, openRange } from "../src/adapters/drive-range.ts";
 import { openDriveWriter, sweepOpenWrite } from "../src/adapters/drive-writer.ts";
+import { copyFile } from "../src/drive-copy.ts";
 import { steadyWire } from "./steady-wire.ts";
 
 const MB = 1024 * 1024;
@@ -547,6 +548,56 @@ describe("a file with a block of another size than its place needs", { timeout: 
     expect(await openRange(copy, "/wrong.mp4", range)).toEqual({ kind: "missing" });
     expect(await bytesHeld(copy)).toBe(0);
   });
+});
+
+/** Files no version is known to write. On the phone's own drive they must stay whatever they look like. */
+const ODD_OWN_FILES = [
+  { name: "short blocks before its end", sizes: [BLOCK, BLOCK - 1, 6] },
+  { name: "more blocks than its size needs", sizes: [100, 100, 100] },
+  { name: "a block larger than a full one", sizes: [BLOCK, BLOCK + 1, 6] },
+];
+
+describe("a file on the phone's own drive", { timeout: 60_000 }, () => {
+  for (const { name, sizes } of ODD_OWN_FILES) {
+    it(`with ${name} is read, copied and kept`, async () => {
+      const { own } = await setup();
+      const blocks = sizes.map((size) => randomBytes(size));
+      const whole = Buffer.concat(blocks);
+      const { core } = await own.getBlobs();
+      const place = { blockOffset: core.length, byteOffset: core.byteLength };
+      await core.append(blocks);
+      const blob = { ...place, blockLength: blocks.length, byteLength: whole.length };
+      await own.putEntry("/odd.jpg", { blob });
+
+      const copied: Buffer[] = [];
+      const result = await copyFile({
+        from: {
+          readRange: (path: string, options: Parameters<typeof openRange>[2]) =>
+            openRange(own, path, options),
+        },
+        to: {
+          writeStream: () => ({
+            write: (chunk: Uint8Array) => Promise.resolve(void copied.push(Buffer.from(chunk))),
+            end: () => Promise.resolve(),
+            abort: () => Promise.resolve(),
+          }),
+        },
+        path: "/odd.jpg",
+        timeoutMs: 1_000,
+      });
+      expect(result).toBe("copied");
+      expect(Buffer.concat(copied).equals(whole)).toBe(true);
+      const from = blocks[0].length + 1;
+      const range = { start: from, end: whole.length - 1, timeoutMs: 1_000 };
+      const read = await openRange(own, "/odd.jpg", range);
+      if (read.kind !== "open") throw new Error(`the read is ${read.kind}`);
+      const chunks: Uint8Array[] = [];
+      for await (const chunk of read.stream) chunks.push(chunk);
+      expect(Buffer.concat(chunks).equals(whole.subarray(from))).toBe(true);
+      expect(await hasFile(own, "/odd.jpg")).toBe(true);
+      expect(await countBytesHere(own, "/odd.jpg")).toBe(whole.length);
+    });
+  }
 });
 
 describe("giving disk space back", () => {

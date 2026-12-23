@@ -14,6 +14,8 @@ type CoreSession = {
 };
 
 export interface BlobCore {
+  /** True when this phone writes the drive. */
+  writable: boolean;
   on(event: "download", listener: (index: number, byteLength: number) => void): unknown;
   clear(start: number, end: number): Promise<unknown>;
   session(options: object): CoreSession;
@@ -47,9 +49,12 @@ function oddBlocksOf(core: BlobCore): Map<number, number> {
   return odd;
 }
 
-/** From now on the size of each block that arrives is checked; one above BLOCK_BYTES is deleted at once. */
+/**
+ * From now on the size of each block that arrives is checked; one above BLOCK_BYTES is deleted at once.
+ * Not on a drive this phone writes: its blocks can be the only copy.
+ */
 export function watchBlocks(core: BlobCore): void {
-  if (oddBlocks.has(core)) return;
+  if (core.writable || oddBlocks.has(core)) return;
   const odd = oddBlocksOf(core);
   core.on("download", (index, byteLength) => {
     if (byteLength === BLOCK_BYTES) return;
@@ -78,16 +83,18 @@ export class WrongBlockError extends Error {
 
 /** Deletes the blocks of a file with a wrong block from this device, and ends what reads it. */
 export async function refuseFile(core: BlobCore, file: Blob): Promise<never> {
-  await core.clear(file.blockOffset, file.blockOffset + file.blockLength);
+  if (!core.writable) await core.clear(file.blockOffset, file.blockOffset + file.blockLength);
   throw new WrongBlockError();
 }
 
 /**
  * The core as a read stream of one file needs it. The library goes by bytes: it searches the block a
  * byte is in and reads on until it has enough of them, so wrong blocks take it past the file's end.
- * Here the place follows from the size of a full block, and the first wrong block ends the read.
+ * Here the place follows from the size of a full block, and the first wrong block ends the read. A
+ * drive this phone writes is read as the library does it.
  */
 export function coreOfFile(core: BlobCore, file: Blob) {
+  if (core.writable) return core;
   return {
     session(options: object) {
       const session = core.session(options);
