@@ -9,7 +9,7 @@ An item in an album: a still image, or a **Video**. Photos enter the app only th
 _Avoid_: media, file, asset
 
 **Video**:
-A photo that plays: its record has a `video` field with codec, quality, length and size. The adder's device shrinks it, with the default profile or with High, and only the shrunk copy is stored and shared; the original stays where it was. It enters through the picker, or a drop or paste in the browser, not yet through the camera or a share menu. Its bytes reach another phone only after someone there presses play, or when the album moves to new drives. See `docs/adr/0005-video-format-and-playback.md`.
+A photo that plays: its record has a `video` field with codec, quality, length and size. The adder's device shrinks it, with the default profile or with High, and only the shrunk copy is stored and shared; the original stays where it was. It enters through the picker, on Android another app's share menu, or a drop or paste in the browser, not yet through the camera. Its bytes reach another phone only after someone there presses play, or when the album moves to new drives. See `docs/adr/0005-video-format-and-playback.md`.
 _Avoid_: clip, movie, media
 
 **Poster**:

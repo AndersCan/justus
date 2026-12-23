@@ -3,11 +3,14 @@ import { afterEach, describe, expect, test, vi } from "vite-plus/test";
 import { render } from "lit-html";
 
 const m = vi.hoisted(() => ({
-  view: { asking: true, batches: [] as unknown[], count: 2 },
+  view: { asking: true, batches: [] as unknown[], count: 2, videos: 0, isCut: false },
   vm: { state: "showingAlbums", fatal: false as unknown, folders: [] as unknown[] },
   notNow: vi.fn(),
   addableAlbum: vi.fn(),
   addPicked: vi.fn(),
+  addSharedVideos: vi.fn(),
+  addStarted: vi.fn(),
+  addEnded: vi.fn(),
   startAlbum: vi.fn(),
   actor: { snapshot: () => ({}), on: () => () => {} },
 }));
@@ -16,25 +19,32 @@ vi.mock("../machines/folders-machine", async (orig) => ({
   foldersViewModel: () => m.vm,
 }));
 vi.mock("../machines/shared-photos-machine", () => ({
-  sharedPhotos: { addStarted: vi.fn(), notNow: m.notNow },
+  sharedPhotos: { addStarted: m.addStarted, addEnded: m.addEnded, notNow: m.notNow },
   sharedPhotosActor: m.actor,
   sharedPhotosViewOf: () => m.view,
 }));
 vi.mock("./photo-picker", () => ({
   addableAlbum: m.addableAlbum,
   addPicked: m.addPicked,
+  addSharedVideos: m.addSharedVideos,
   dropVideos: () => {},
 }));
 vi.mock("./start-album", () => ({ startAlbum: m.startAlbum }));
 
 import { copy } from "../copy/copy";
 import { pickedPhotos, pickedPhotosActor } from "../machines/picked-photos-machine";
-import { addPickedTo, albumSheet, createAndAdd, sharedPhotosSheet } from "./share-to-album";
+import {
+  addPickedTo,
+  addToAlbum,
+  albumSheet,
+  createAndAdd,
+  sharedPhotosSheet,
+} from "./share-to-album";
 
 afterEach(() => {
   pickedPhotos.cancel();
   vi.clearAllMocks();
-  m.view = { asking: true, batches: [], count: 2 };
+  m.view = { asking: true, batches: [], count: 2, videos: 0, isCut: false };
   m.vm = { state: "showingAlbums", fatal: false, folders: [] };
 });
 
@@ -235,5 +245,61 @@ describe("the live sheet", () => {
       expect(m.addPicked).toHaveBeenCalledWith("new", picks, "library");
       expect(pickedPhotosActor.snapshot().context.photos).toEqual([]);
     });
+  });
+});
+
+describe("videos from another app", () => {
+  const photo = { path: "/in/0.jpeg", name: "0.jpeg" };
+
+  test("a share over the limit says to share the rest again, where the album is chosen", () => {
+    m.view = { ...m.view, isCut: true };
+    m.vm = { ...m.vm, folders: [folder] };
+    const line = "Only the first 50 were taken. Share the rest again.";
+    expect(draw().querySelector("dialog")?.textContent).toContain(line);
+    m.view = { ...m.view, isCut: false };
+    expect(draw().querySelector("dialog")?.textContent).not.toContain("Only the first");
+  });
+
+  test("the row names photos and videos", () => {
+    m.view = { ...m.view, videos: 1 };
+    m.vm = { ...m.vm, folders: [folder] };
+    expect(draw().querySelector("li button")?.getAttribute("aria-label")).toBe(
+      `${copy("share_to_album.add_photos_and_videos_to", { count: 2, videos: 1 })} Summer`,
+    );
+  });
+
+  test("the phone takes the videos of the shown batches once an album is chosen", async () => {
+    m.view = {
+      asking: true,
+      batches: [{ id: "b1", photos: [photo] }],
+      count: 1,
+      videos: 2,
+      isCut: false,
+    };
+    m.addableAlbum.mockReturnValue("s");
+    m.addPicked.mockReturnValue(true);
+    m.addSharedVideos.mockResolvedValue(true);
+    addToAlbum("s");
+    expect(m.addStarted).toHaveBeenCalledWith("s", 2);
+    expect(m.addSharedVideos).toHaveBeenCalledWith("s", { batchIds: ["b1"], count: 2 });
+    await tick();
+    expect(m.addEnded).toHaveBeenCalledWith(0);
+  });
+
+  test("videos alone start no photo batch, and stay shared when the phone could not take them", async () => {
+    m.view = {
+      asking: true,
+      batches: [{ id: "b1", photos: [] }],
+      count: 0,
+      videos: 2,
+      isCut: false,
+    };
+    m.addableAlbum.mockReturnValue("s");
+    m.addSharedVideos.mockResolvedValue(false);
+    addToAlbum("s");
+    expect(m.addPicked).not.toHaveBeenCalled();
+    expect(m.addStarted).toHaveBeenCalledWith("s", 1);
+    await tick();
+    expect(m.addEnded).toHaveBeenCalledWith(2);
   });
 });
