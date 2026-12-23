@@ -1,0 +1,278 @@
+{
+  "albumFromAlbum": [
+    {
+      "name": "Ben's phone is off, and the new album opens without waiting for him",
+      "end": "notStarting",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "START_ALBUM_FROM",
+          "payload": {
+            "name": "Hytta",
+            "people": [
+              {
+                "identity": "nils",
+                "name": "Nils",
+                "role": "member"
+              },
+              {
+                "identity": "ben",
+                "name": "Ben",
+                "role": "reader"
+              }
+            ]
+          }
+        },
+        {
+          "kind": "event",
+          "event": "CREATE_ALBUM",
+          "payload": {
+            "name": "Hytta 2027"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "ALBUM_MADE",
+          "payload": {
+            "albumId": "hytta-2"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "EVERYONE_ASKED",
+          "payload": {
+            "answers": [
+              {
+                "identity": "nils",
+                "name": "Nils",
+                "outcome": "asked"
+              },
+              {
+                "identity": "ben",
+                "name": "Ben",
+                "outcome": "waiting"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Maya changes her mind and nothing is made",
+      "end": "notStarting",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "START_ALBUM_FROM",
+          "payload": {
+            "name": "Hytta",
+            "people": [
+              {
+                "identity": "nils",
+                "name": "Nils",
+                "role": "member"
+              },
+              {
+                "identity": "ben",
+                "name": "Ben",
+                "role": "reader"
+              }
+            ]
+          }
+        },
+        {
+          "kind": "event",
+          "event": "CANCEL",
+          "payload": {}
+        }
+      ]
+    },
+    {
+      "name": "Maya leaves Nils out of the new album",
+      "end": "notStarting",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "START_ALBUM_FROM",
+          "payload": {
+            "name": "Hytta",
+            "people": [
+              {
+                "identity": "nils",
+                "name": "Nils",
+                "role": "member"
+              },
+              {
+                "identity": "ben",
+                "name": "Ben",
+                "role": "reader"
+              }
+            ]
+          }
+        },
+        {
+          "kind": "event",
+          "event": "TOGGLE_PERSON",
+          "payload": {
+            "identity": "nils"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "CREATE_ALBUM",
+          "payload": {
+            "name": "Hytta 2027"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "ALBUM_MADE",
+          "payload": {
+            "albumId": "hytta-2"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "EVERYONE_ASKED",
+          "payload": {
+            "answers": [
+              {
+                "identity": "ben",
+                "name": "Ben",
+                "outcome": "asked"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Maya starts a new album with everyone from Hytta and they are all asked",
+      "end": "notStarting",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "START_ALBUM_FROM",
+          "payload": {
+            "name": "Hytta",
+            "people": [
+              {
+                "identity": "nils",
+                "name": "Nils",
+                "role": "member"
+              },
+              {
+                "identity": "ben",
+                "name": "Ben",
+                "role": "reader"
+              }
+            ]
+          }
+        },
+        {
+          "kind": "event",
+          "event": "CREATE_ALBUM",
+          "payload": {
+            "name": "Hytta 2027"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "ALBUM_MADE",
+          "payload": {
+            "albumId": "hytta-2"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "EVERYONE_ASKED",
+          "payload": {
+            "answers": [
+              {
+                "identity": "nils",
+                "name": "Nils",
+                "outcome": "asked"
+              },
+              {
+                "identity": "ben",
+                "name": "Ben",
+                "outcome": "asked"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "The album cannot be made, nobody is asked, and Maya tries again",
+      "end": "notStarting",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "START_ALBUM_FROM",
+          "payload": {
+            "name": "Hytta",
+            "people": [
+              {
+                "identity": "nils",
+                "name": "Nils",
+                "role": "member"
+              },
+              {
+                "identity": "ben",
+                "name": "Ben",
+                "role": "reader"
+              }
+            ]
+          }
+        },
+        {
+          "kind": "event",
+          "event": "CREATE_ALBUM",
+          "payload": {
+            "name": "Hytta 2027"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "MAKE_FAILED",
+          "payload": {
+            "message": "No space left"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "CREATE_ALBUM",
+          "payload": {
+            "name": "Hytta 2027"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "ALBUM_MADE",
+          "payload": {
+            "albumId": "hytta-2"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "EVERYONE_ASKED",
+          "payload": {
+            "answers": [
+              {
+                "identity": "nils",
+                "name": "Nils",
+                "outcome": "asked"
+              },
+              {
+                "identity": "ben",
+                "name": "Ben",
+                "outcome": "asked"
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

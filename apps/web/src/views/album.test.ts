@@ -2294,6 +2294,7 @@ describe("album menu items", () => {
     expect(items.map(itemLabel)).toEqual([
       "Copy your photos to another album",
       "Archive",
+      "New album with these people",
       "Delete album",
     ]);
     expect(items[1]?.querySelector("span")?.textContent).toBe(

@@ -143,7 +143,7 @@ test("after Ada declines Ben, her page says he can ask again with his link; endi
   const { linkB } = await makeTwoLinks(a);
   const rows = a.locator("[data-link-row]");
   await expect(rows).toHaveCount(2, { timeout: 20_000 });
-  const endMatch = /Works until (.+?), for everyone/s.exec(await rows.first().innerText());
+  const endMatch = /Works until (.+)\./.exec(await rows.first().innerText());
   if (!endMatch) throw new Error("the first link row does not say when it works until");
   const end = endMatch[1];
 

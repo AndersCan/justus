@@ -213,7 +213,7 @@ import {
   checkMoveSpace,
   clearMovedPhotos,
   copyOwnEntries,
-  countShownPhotos,
+  holdsAllPhotos,
   moveAlbum,
 } from "./albums/move";
 import { carryOverChanges, catchUpChanges } from "./albums/move-changes";
@@ -2711,8 +2711,8 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
 
   const droppingEarlier = new Set<string>();
 
-  /** Admin: a person whose new drive is in the album and lists at least as
-   * many photos as their old one no longer needs the old one as a source. That
+  /** Admin: a person whose new drive is in the album and lists every photo of
+   * their old one that was not deleted no longer needs the old one as a source. That
    * includes this phone's own old drive, when a handover came before the last
    * Admin dropped it. Drops it from the album's earlier list. True when
    * something was dropped. */
@@ -2735,9 +2735,14 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
         const next = provenSuccessorOf(rt, people, e);
         const newDrive = next && currentDrive(rt, next.key);
         if (!oldDrive || !newDrive) continue;
-        const have = await countShownPhotos(newDrive, removedIds(next.key));
-        const had = await countShownPhotos(oldDrive, removedIds(e.key));
-        if (have < had) continue;
+        const ownDeletes = await readDeleted(newDrive, { timeoutMs: 2_000, log });
+        const deleted = new Set([
+          ...removedIds(e.key),
+          ...removedIds(next.key),
+          ...(ownDeletes ?? []),
+        ]);
+        // Photo by photo, never by count: a new photo would make up for one that was not copied, and the clear below would take its last copy.
+        if (!(await holdsAllPhotos(newDrive, { of: oldDrive, deleted }))) continue;
         // Cleared first: once off the list nothing visits this drive again, and a removed person's phone could still ask for its photos.
         const why = { folderId: rt.record.id, why: "copied" } as const;
         if (await clearOldDrive(oldDrive, why)) done.add(e.key);
@@ -7591,6 +7596,8 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
 
   /** An Admin waiting for a friend's phone to answer an invite, by `identity:code`. */
   const offerWaiters = new Map<string, (reply: "seen" | "refused" | "declined") => void>();
+  /** Invites taken back while they were being sent, by the same key. */
+  const takenBackOffers = new Set<string>();
   const invitePorts: InvitePorts = {
     connections: () => Array.from(conns, ([conn, c]) => ({ conn, identity: c.identityKey })),
     provenIdentity: (conn, { timeoutMs }) => withTimeout(verifiedIdentity(conn), timeoutMs),
@@ -8547,7 +8554,9 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
 
   /** Sends the waiting friend invites to `identity` on every connection proven to be them. */
   async function deliverOwedOffers(identity: string, attempt = 0): Promise<void> {
+    const isBlocked = deps.isBlocked?.(identity) ?? false;
     if (closed || !setupDone) return;
+    if (isBlocked) return;
     let waiting = false;
     const now = Date.now();
     for (const rt of Array.from(runtimes.values())) {
@@ -8632,8 +8641,11 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       for (let attempt = 0; attempt < 5 && !closed; attempt++) {
         for (const rt of Array.from(runtimes.values())) {
           const moving = rt.record.moving?.[identity];
-          if (rt.record.role !== "creator" || (!rt.record.invited?.includes(identity) && !moving))
-            continue;
+          // Blocked since they were invited: their ask is declined like any other of theirs. Someone already in the album still follows its move.
+          const isWanted =
+            rt.record.invited?.includes(identity) && !(deps.isBlocked?.(identity) ?? false);
+          const isExpected = isWanted || moving !== undefined;
+          if (rt.record.role !== "creator" || !isExpected) continue;
           await openPeerOutbox(identity).catch(() => undefined);
           await withTimeout(peerOutboxDrives.get(identity)?.update() ?? Promise.resolve(), 2_000);
           const found = (await readRequestsFromPeers(rt)).find(
@@ -8680,6 +8692,14 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
   /** Moves being followed, by invite code. */
   const following = new Set<string>();
 
+  /** The identity of the album's Admin. Unset for a handed-over album whose lists cannot be read yet: its record may name the earlier Admin. */
+  async function adminOf(album: FolderRuntime): Promise<string | undefined> {
+    const proven = await identityOfDrive(album.folderDrive).catch(() => undefined);
+    if (proven !== undefined) return proven;
+    const isHandedOver = (album.record.adminChain?.length ?? 0) > 1;
+    return isHandedOver ? undefined : album.record.invite?.owner;
+  }
+
   /** The Admin moved an album this phone is in: copy this phone's own photos
    * to a new drive, ask through the new code and join the new key as the same
    * local album. Only the album's own Admin can send this. */
@@ -8698,7 +8718,9 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       while (!closed && advancing.has(r.record.id)) await sleep(50);
       if (!closed) await advanceAdmin(r).catch(answerErr("advance"));
     }
-    const rt = held.find((r) => r.record.invite?.owner === sender);
+    // The drive with the album's lists says who the Admin is: a saved record may still name an earlier one.
+    const admins = await Promise.all(held.map((album) => adminOf(album)));
+    const rt = held.find((_album, index) => admins[index] === sender);
     if (!rt) {
       const already = state.folders.some(
         (f) => f.invite?.code === code && f.invite.owner === sender,
@@ -8996,6 +9018,9 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
         ? [key, ...followed.hops.map((h) => h.drive.key)]
         : undefined;
     const handedTo = said ?? followed.hops.at(-1)?.drive;
+    // The link's maker may have handed the album on since: the record names who the Admin is now.
+    const joinedOwner =
+      (said ? undefined : followed.hops.at(-1)?.next.identity) ?? via?.invite.owner;
     if (handedTo) {
       drive = handedTo;
       registry = await readRegistryIn(handedTo);
@@ -9119,7 +9144,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
             ? {}
             : { joinedUpTo: old.record.joinedUpTo }
           : { joinedUpTo: 0 }),
-        ...(via ? { invite: via.invite, selfNs: via.selfNs } : {}),
+        ...(via ? { invite: { ...via.invite, owner: joinedOwner }, selfNs: via.selfNs } : {}),
         ...(via?.albumKeys?.length
           ? { albumKeys: keysStartingWith(via.albumKeys, { first: albumKey }) }
           : {}),
@@ -9740,6 +9765,29 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       const reply = new Promise<"seen" | "refused" | "declined">((resolve) =>
         offerWaiters.set(key, resolve),
       );
+      /** Read each time: the album may move to a new record while the invite is on its way. */
+      function saved() {
+        return [runtimes.get(folderId)?.record, state.folders.find((f) => f.id === folderId)];
+      }
+      // Saved before it is sent: an app closed while it looks for the friend's phone still asks them at the next start.
+      for (const target of saved()) {
+        if (!target) continue;
+        target.offerOwed = holdOwed(target.offerOwed, identity, Date.now());
+        target.invitedRoles = { ...target.invitedRoles, [identity]: role };
+      }
+      saveState();
+      function forgetOwed() {
+        for (const target of saved()) {
+          if (!target) continue;
+          target.offerOwed = dropOwed(target.offerOwed, identity);
+          target.invitedRoles = keepInvitedRoles(
+            target.invitedRoles,
+            target.invited,
+            target.offerOwed,
+          );
+        }
+        saveState();
+      }
       try {
         const [offerErr, offerResult] = await offerAlbumTo(invitePorts, {
           identity,
@@ -9754,13 +9802,23 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
           resendMs: OFFER_RESEND_MS,
           isClosed: () => closed,
         });
-        const isEnded = runtimes.get(folderId)?.record.invite?.code !== invite.code;
-        if (isEnded || rt.record.moveOwed?.length)
+        if (offerErr?.kind === "refused") {
+          forgetOwed();
+          return err(PhotoError.FRIEND_REFUSED, offerErr.message);
+        }
+        // The friend's phone declined it again: the lists stay as the decline left them.
+        if (offerResult === "declined") return ok({ ok: true });
+        // Asked directly, never read off the waiting list: that one drops its oldest when many people are invited at once.
+        const current = runtimes.get(folderId)?.record;
+        const isEnded = takenBackOffers.has(key) || current?.invite?.code !== invite.code;
+        if (isEnded || current?.moveOwed?.length) {
+          // The Admin is told it was not sent, so nothing of it may still ask them later.
+          forgetOwed();
           return err(PhotoError.FRIEND_UNREACHABLE, "The invite ended while it was being sent");
-        if (offerErr?.kind === "refused") return err(PhotoError.FRIEND_REFUSED, offerErr.message);
+        }
         if (offerErr?.kind === "unreachable") {
           const now = Date.now();
-          for (const target of [rt.record, state.folders.find((f) => f.id === folderId)]) {
+          for (const target of saved()) {
             if (!target) continue;
             target.offerOwed = holdOwed(target.offerOwed, identity, now);
             target.invitedRoles = { ...target.invitedRoles, [identity]: role };
@@ -9773,9 +9831,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
           return ok({ ok: true, waiting: true });
         }
         if (offerErr) return err(PhotoError.FRIEND_UNREACHABLE, offerErr.message);
-        // The friend's phone declined it again: the lists stay as the decline left them.
-        if (offerResult === "declined") return ok({ ok: true });
-        for (const target of [rt.record, state.folders.find((f) => f.id === folderId)]) {
+        for (const target of saved()) {
           if (!target) continue;
           target.offerOwed = dropOwed(target.offerOwed, identity);
           if (!target.invited?.includes(identity)) {
@@ -9789,6 +9845,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
         return ok({ ok: true });
       } finally {
         offerWaiters.delete(key);
+        takenBackOffers.delete(key);
       }
     },
 
@@ -9804,8 +9861,12 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
         return err(PhotoError.INVALID_KEY, "Friend key must be a 64-char hex key");
       const invite = rt.record.invite;
       if (!invite) return err(PhotoError.FOLDER_NOT_FOUND, `No invite for album ${folderId}`);
-      if (!rt.record.invited?.includes(identity) && !rt.record.offerOwed?.[identity])
+      const sending = `${identity}:${invite.code}`;
+      const isBeingSent = offerWaiters.has(sending);
+      const isInvited = rt.record.invited?.includes(identity) || rt.record.offerOwed?.[identity];
+      if (!isInvited && !isBeingSent)
         return err(PhotoError.OFFER_GONE, "No invite to take back for that friend");
+      if (isBeingSent) takenBackOffers.add(sending);
       const cardCode = rt.record.heldAsks?.[identity] ?? invite.code;
       dropInvitation(rt, { identity });
       log("offer.takenBack", { friend: short(identity), folder: short(folderId) });

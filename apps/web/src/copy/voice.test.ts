@@ -40,7 +40,7 @@ const KEPT = new Set([
 ]);
 
 /** The most words the app may hold. Cut a line before raising it; lower it when text goes. */
-const MOST_WORDS = 5156;
+const MOST_WORDS = 5228;
 const MOST_WORDS_IN_ONE = 32;
 
 const words = (text: string) => text.split(/\s+/).filter(Boolean).length;
