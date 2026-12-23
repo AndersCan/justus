@@ -139,11 +139,23 @@ export function createVideoPort(options: VideoPortOptions): VideoPort {
         return { reason: "alreadyThere" };
       }
       const offer = offerSizes(picked);
-      if ("reason" in offer || picked.canEncode.short720) {
+      if ("reason" in offer) {
         return offer;
       }
       const isCopied = await canCopy(host, { picked, quality: "default" });
-      return isCopied ? offer : { reason: "cannotEncode" };
+      if (!isCopied && !picked.canEncode.short720) {
+        return { reason: "cannotEncode" };
+      }
+      const { sizes } = offer;
+      const isHighCopied =
+        sizes.high !== undefined && (await canCopy(host, { picked, quality: "high" }));
+      return {
+        sizes: {
+          ...sizes,
+          ...(isCopied ? { default: sizes.original } : {}),
+          ...(isHighCopied ? { high: sizes.original } : {}),
+        },
+      };
     },
     shrink(request) {
       const picked = findReadable(request.video.id);

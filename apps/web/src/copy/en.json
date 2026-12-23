@@ -6174,7 +6174,14 @@
     "screen": ""
   },
   "video_add.shrinking": {
-    "text": "Making a smaller copy…",
+    "text": "Shrinking from {original} to about {size}…",
+    "status": "draft",
+    "where": "Photos › text",
+    "who": "Everyone who can add to the album",
+    "screen": ""
+  },
+  "video_add.copying": {
+    "text": "Making a copy that stays about {size}…",
     "status": "draft",
     "where": "Photos › text",
     "who": "Everyone who can add to the album",
@@ -6236,8 +6243,15 @@
     "who": "Everyone who can add to the album",
     "screen": ""
   },
-  "video_add.sizes": {
-    "text": "Sharper, but takes more space and data on your phone and everyone else's: about {high} instead of {size}.",
+  "video_add.high_off": {
+    "text": "Turn on for a sharper copy: about {high} instead of {size}.",
+    "status": "draft",
+    "where": "Photos › text",
+    "who": "Everyone who can add to the album",
+    "screen": ""
+  },
+  "video_add.high_on": {
+    "text": "Turn off for a smaller copy: about {size} instead of {high}.",
     "status": "draft",
     "where": "Photos › text",
     "who": "Everyone who can add to the album",
