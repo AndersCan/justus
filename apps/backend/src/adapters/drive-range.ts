@@ -1,10 +1,12 @@
 import { BLOCK_BYTES } from "./drive-writer";
 import {
   type Blob,
-  hasLargeBlock,
+  coreOfFile,
   hasOurShape,
-  LargeBlockError,
-  refuseLargeBlocks,
+  hasWrongBlock,
+  refuseFile,
+  watchBlocks,
+  WrongBlockError,
 } from "./file-blocks";
 import type { ByteRange, DownloadResult, RangeRead } from "../ports/drive-store";
 
@@ -45,7 +47,7 @@ interface FetchOptions {
   range: BlockRange;
 }
 
-/** Fetches blocks in order, a few at a time. A block that is too large ends it and deletes the file's blocks. */
+/** Fetches blocks in order, a few at a time. A wrong block ends it and deletes the file's blocks. */
 function fetchInOrder(core: any, options: FetchOptions): BlockFetch {
   const { file, range } = options;
   const running = new Set<{ done(): Promise<unknown>; destroy(): void }>();
@@ -54,23 +56,21 @@ function fetchInOrder(core: any, options: FetchOptions): BlockFetch {
   async function fetchNext(): Promise<void> {
     while (next < range.to && !isStopped) {
       const index = next++;
-      if (await core.has(index)) continue;
-      if (isStopped) return;
-      const block = core.download({ start: index, end: index + 1 });
-      running.add(block);
-      await block.done();
-      running.delete(block);
-      if (hasLargeBlock(core, file)) await refuseFile();
+      if (!(await core.has(index))) {
+        if (isStopped) return;
+        const block = core.download({ start: index, end: index + 1 });
+        running.add(block);
+        await block.done();
+        running.delete(block);
+      }
+      if (!hasWrongBlock(core, file)) continue;
+      stop();
+      await refuseFile(core, file);
     }
   }
   function stop(): void {
     isStopped = true;
     for (const block of running) block.destroy();
-  }
-  async function refuseFile(): Promise<never> {
-    stop();
-    await core.clear(file.blockOffset, file.blockOffset + file.blockLength);
-    throw new LargeBlockError();
   }
   const lanes = Array.from({ length: BLOCKS_AT_ONCE }, fetchNext);
   return { done: Promise.all(lanes).then(() => undefined), stop };
@@ -118,8 +118,8 @@ async function findBlob(raw: any, path: string, timeoutMs: number): Promise<Foun
   const left = Math.max(0, timeoutMs - (Date.now() - started));
   const blobs = await blobsWithin(raw, left);
   if (!blobs) return { kind: "timedOut" };
-  refuseLargeBlocks(blobs.core);
-  if (blob && hasLargeBlock(blobs.core, blob)) return { kind: "missing" };
+  watchBlocks(blobs.core);
+  if (blob && hasWrongBlock(blobs.core, blob)) return { kind: "missing" };
   return { kind: "found", metadata: node.value.metadata ?? {}, blob, blobs };
 }
 
@@ -162,7 +162,9 @@ export async function openRange(
   if (!blob || options.start >= size) return { kind: "outside", size, metadata: found.metadata };
   const start = options.start;
   const end = Math.min(options.end, size - 1);
+  const { core } = found.blobs;
   const stream = found.blobs.createReadStream(blob, {
+    core: coreOfFile(core, blob),
     start,
     end,
     timeout: options.timeoutMs,
@@ -170,22 +172,18 @@ export async function openRange(
   });
   // An error between here and the reader's first listener must not end the process.
   stream.on("error", () => {});
-  // Not before the stream has found its place: that search, next to a fetch, brings a block nobody asked for.
-  stream.on("open", () => {
-    const range = blocksOf(blob, { start, end });
-    const ahead = fetchInOrder(found.blobs.core, { file: blob, range });
-    // The stream asks for each block itself and gives any other error.
-    ahead.done.catch((err: unknown) => {
-      if (err instanceof LargeBlockError) stream.destroy(err);
-    });
-    stream.on("close", ahead.stop);
+  const ahead = fetchInOrder(core, { file: blob, range: blocksOf(blob, { start, end }) });
+  // The stream asks for each block itself and gives any other error.
+  ahead.done.catch((err: unknown) => {
+    if (err instanceof WrongBlockError) stream.destroy(err);
   });
+  stream.on("close", ahead.stop);
   let ready: boolean;
   try {
     ready = await firstBytes(stream);
   } catch (err) {
     stream.destroy();
-    if (err instanceof LargeBlockError) return { kind: "missing" };
+    if (err instanceof WrongBlockError) return { kind: "missing" };
     throw err;
   }
   if (!ready) {
@@ -288,7 +286,7 @@ function fetchBlocks(core: any, file: Blob, timeoutMs: number): Promise<Download
       if (stop()) resolve(result);
     };
     const fail = (err: unknown) => {
-      if (err instanceof LargeBlockError) done("missing");
+      if (err instanceof WrongBlockError) done("missing");
       else if (stop()) reject(err);
     };
     const arm = () => {

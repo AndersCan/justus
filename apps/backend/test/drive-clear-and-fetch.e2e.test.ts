@@ -104,7 +104,7 @@ describe("a fetch that cannot end well", () => {
       has: async () => false,
       download: () => ({ done: async () => true, destroy() {} }),
     });
-    const blob = { blockOffset: 0, blockLength: 2, byteLength: 2 * BLOCK_BYTES };
+    const blob = { blockOffset: 0, blockLength: 2, byteOffset: 0, byteLength: 2 * BLOCK_BYTES };
     const drive = {
       entry: async () => ({ value: { blob } }),
       getBlobs: async () => ({ core }),

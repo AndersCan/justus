@@ -8,11 +8,15 @@ export type Blob = {
   blockMap?: boolean;
 };
 
-type FileBlocks = Pick<Blob, "blockOffset" | "blockLength">;
+type CoreSession = {
+  get(index: number): Promise<Uint8Array | null>;
+  close(): Promise<unknown>;
+};
 
-interface BlobCore {
+export interface BlobCore {
   on(event: "download", listener: (index: number, byteLength: number) => void): unknown;
   clear(start: number, end: number): Promise<unknown>;
+  session(options: object): CoreSession;
 }
 
 /**
@@ -21,37 +25,87 @@ interface BlobCore {
  * would bring. A block map lists blocks of any size from anywhere; no version writes one.
  */
 export function hasOurShape(blob: Blob): boolean {
-  return !blob.blockMap && blob.blockLength === Math.ceil(blob.byteLength / BLOCK_BYTES);
+  const { blockOffset, blockLength, byteOffset, byteLength } = blob;
+  const numbers = [blockOffset, blockLength, byteOffset, byteLength];
+  if (!numbers.every((count) => Number.isSafeInteger(count) && count >= 0)) return false;
+  return !blob.blockMap && blockLength === Math.ceil(byteLength / BLOCK_BYTES);
 }
 
-/** The blocks above BLOCK_BYTES that arrived, by core. A block never changes, so they stay listed. */
-const largeBlocks = new WeakMap<BlobCore, Set<number>>();
+/** What a block of a file holds: every block is full, but the last one ends with the file. */
+function bytesOfBlock(file: Blob, index: number): number {
+  return Math.min(BLOCK_BYTES, file.byteLength - (index - file.blockOffset) * BLOCK_BYTES);
+}
 
-/** From now on a block larger than any writer makes is deleted as soon as it arrives. */
-export function refuseLargeBlocks(core: BlobCore): void {
-  if (largeBlocks.has(core)) return;
-  const large = new Set<number>();
-  largeBlocks.set(core, large);
+/** The sizes of the blocks seen that are not full, by core. A block never changes, so they stay listed. */
+const oddBlocks = new WeakMap<BlobCore, Map<number, number>>();
+
+function oddBlocksOf(core: BlobCore): Map<number, number> {
+  const known = oddBlocks.get(core);
+  if (known) return known;
+  const odd = new Map<number, number>();
+  oddBlocks.set(core, odd);
+  return odd;
+}
+
+/** From now on the size of each block that arrives is checked; one above BLOCK_BYTES is deleted at once. */
+export function watchBlocks(core: BlobCore): void {
+  if (oddBlocks.has(core)) return;
+  const odd = oddBlocksOf(core);
   core.on("download", (index, byteLength) => {
-    if (byteLength <= BLOCK_BYTES) return;
-    large.add(index);
-    core.clear(index, index + 1).catch(() => {});
+    if (byteLength === BLOCK_BYTES) return;
+    odd.set(index, byteLength);
+    if (byteLength > BLOCK_BYTES) core.clear(index, index + 1).catch(() => {});
   });
 }
 
-/** True when a block of this file was refused. */
-export function hasLargeBlock(core: BlobCore, file: FileBlocks): boolean {
+/** True when a block of this file was seen that no writer makes at its place. */
+export function hasWrongBlock(core: BlobCore, file: Blob): boolean {
   const end = file.blockOffset + file.blockLength;
-  for (const index of largeBlocks.get(core) ?? []) {
-    if (index >= file.blockOffset && index < end) return true;
+  for (const [index, byteLength] of oddBlocks.get(core) ?? []) {
+    const isOfFile = index >= file.blockOffset && index < end;
+    if (isOfFile && byteLength !== bytesOfBlock(file, index)) return true;
   }
   return false;
 }
 
-/** Ends a fetch of a file with a block larger than any writer makes. */
-export class LargeBlockError extends Error {
+/** Ends a read of a file with a block that no writer makes at its place. */
+export class WrongBlockError extends Error {
   constructor() {
-    super("a block of this file is larger than any writer makes");
-    this.name = "LargeBlockError";
+    super("a block of this file has another size than its place needs");
+    this.name = "WrongBlockError";
   }
+}
+
+/** Deletes the blocks of a file with a wrong block from this device, and ends what reads it. */
+export async function refuseFile(core: BlobCore, file: Blob): Promise<never> {
+  await core.clear(file.blockOffset, file.blockOffset + file.blockLength);
+  throw new WrongBlockError();
+}
+
+/**
+ * The core as a read stream of one file needs it. The library goes by bytes: it searches the block a
+ * byte is in and reads on until it has enough of them, so wrong blocks take it past the file's end.
+ * Here the place follows from the size of a full block, and the first wrong block ends the read.
+ */
+export function coreOfFile(core: BlobCore, file: Blob) {
+  return {
+    session(options: object) {
+      const session = core.session(options);
+      return {
+        seek(byte: number): Promise<[index: number, offset: number]> {
+          const at = byte - file.byteOffset;
+          const index = file.blockOffset + Math.floor(at / BLOCK_BYTES);
+          return Promise.resolve([index, at % BLOCK_BYTES]);
+        },
+        async get(index: number): Promise<Uint8Array | null> {
+          const block = await session.get(index);
+          if (!block || block.byteLength === bytesOfBlock(file, index)) return block;
+          // It can have been here already, and then it did not arrive under the watch.
+          oddBlocksOf(core).set(index, block.byteLength);
+          return refuseFile(core, file);
+        },
+        close: () => session.close(),
+      };
+    },
+  };
 }
