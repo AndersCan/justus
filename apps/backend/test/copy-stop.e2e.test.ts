@@ -1,5 +1,5 @@
 /** A video that is being copied to another album stops for whatever else the person does there, on real drives. */
-import {
+import nodeFs, {
   existsSync,
   mkdirSync,
   mkdtempSync,
@@ -74,7 +74,12 @@ function slowWrites(peer: Peer) {
   return slow;
 }
 
-async function phones(options: { enrolmentWaitMs?: number } = {}) {
+interface PhonesOptions {
+  enrolmentWaitMs?: number;
+  fs?: typeof nodeFs;
+}
+
+async function phones(options: PhonesOptions = {}) {
   const net = await realNet();
   nets.push(net);
   const slows = new Map<string, Slow>();
@@ -93,7 +98,7 @@ async function phones(options: { enrolmentWaitMs?: number } = {}) {
 }
 
 /** Ada's album with Ben and Cy in it. `removeCy` ends once Ben has the album's new drives. */
-async function phonesWithCy(options: { enrolmentWaitMs?: number } = {}) {
+async function phonesWithCy(options: PhonesOptions = {}) {
   const album = await phones(options);
   const { admin, joiner, folderId, joinerFolderId, slowNet } = album;
   const cy = await slowNet.peer("Cy");
@@ -492,6 +497,35 @@ it("a video copied again right after the Admin removed somebody else is in the a
   await sleep(1_000);
   expect(await namesIn(joiner, joinerFolderId)).toEqual(["Trip.mov", "a.jpg"]);
   expect(again).toEqual([null, { copied: false }]);
+}, 120_000);
+
+it("a copy into an album does not wait for the old photos to be cleared, which a state that can't be saved puts off", async () => {
+  let unsavedDir: string | undefined;
+  function writeState(...args: Parameters<typeof writeFileSync>) {
+    const path = String(args[0]);
+    if (unsavedDir !== undefined && path.startsWith(join(unsavedDir, "justus.json"))) {
+      throw new Error("ENOSPC: no space left on device");
+    }
+    writeFileSync(...args);
+  }
+  const { joiner, slows, joinerFolderId, removeCy } = await phonesWithCy({
+    fs: { ...nodeFs, writeFileSync: writeState },
+  });
+  const toFolderId = await startAlbum(joiner, "Best");
+  const { id, fromFolderId, copy, slow } = await startCopy(joiner, {
+    toFolderId,
+    slow: slows.get("Ben"),
+  });
+  slow.isOn = false;
+  expect(await copy).toEqual([null, { copied: true }]);
+
+  unsavedDir = joiner.storageDir;
+  await removeCy();
+  const again = await soon("The copy", () =>
+    joiner.store.copyTo(id, { fromFolderId, toFolderId: joinerFolderId }),
+  );
+  expect(again).toEqual([null, { copied: true }]);
+  unsavedDir = undefined;
 }, 120_000);
 
 /** Ben's phone in an album whose new drives his own video is still slowly coming to. */

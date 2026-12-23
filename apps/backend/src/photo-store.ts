@@ -2856,8 +2856,14 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
   }
 
   /** Options for `clearFormerDrive`. */
-  interface ClearFormerDriveOptions {
+  interface ClearFormerDriveOptions extends ClearFormerSelfOptions {
     key: string;
+  }
+
+  /** Options for `clearFormerSelf`. */
+  interface ClearFormerSelfOptions {
+    /** Called once this phone's photos are on its current drive, before the old bytes are cleared. */
+    endCatchUp?: () => void;
   }
 
   /** The follower whose enrolment arrived after the join copies its photos here. */
@@ -2901,6 +2907,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
             err: errText(caughtUp),
           });
         }
+        options.endCatchUp?.();
       }
       await clearOldDrive(old, {
         folderId: runtime.record.id,
@@ -2913,12 +2920,15 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
   }
 
   /** A Collaborator's phone just enrolled in the moved album: its own old drives lose the photo bytes its current drive holds too. */
-  async function clearFormerSelf(runtime: FolderRuntime): Promise<void> {
+  async function clearFormerSelf(
+    runtime: FolderRuntime,
+    options: ClearFormerSelfOptions = {},
+  ): Promise<void> {
     const formerDrives = (runtime.record.formerSelf ?? []).filter(
       (key) => key !== selfKeyOf(runtime),
     );
     // One drive at a time, newest first: its catch-up copy finishes before older drives are cleared.
-    for (const key of formerDrives) await clearFormerDrive(runtime, { key });
+    for (const key of formerDrives) await clearFormerDrive(runtime, { ...options, key });
   }
 
   /** Re-derive a pending `reader` folder's role when the creator has since
@@ -2953,9 +2963,12 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     } finally {
       awaitingEnrolment.delete(rt.record.id);
     }
-    void trackCatchUp(rt.record.id, clearFormerSelf(rt)).catch((e) =>
-      log("error", { where: "move.clear", folder: short(rt.record.id), err: errText(e) }),
-    );
+    const endCatchUp = startCatchUp(rt.record.id);
+    void clearFormerSelf(rt, { endCatchUp })
+      .finally(endCatchUp)
+      .catch((e) =>
+        log("error", { where: "move.clear", folder: short(rt.record.id), err: errText(e) }),
+      );
     await pruneJoinRequests();
     if (wasViewer) roleChangePush(rt, "reader", "member", adminName);
     else deps.onChanged({ cause: "enroll", folderId: rt.record.id, memberKey: selfKey });
@@ -7700,16 +7713,17 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
   /** Albums followed to new drives before the Admin's list there names this phone, by local id, and since when. Until it does, a Collaborator counts as a reader and the photos stay behind. */
   const awaitingEnrolment = new Map<string, number>();
 
-  /** Counts `run` as a catch-up of the album until it ends. */
-  async function trackCatchUp(folderId: string, run: Promise<void>): Promise<void> {
+  /** Counts a catch-up of the album from now until the returned function is called; calling that again does nothing. */
+  function startCatchUp(folderId: string): () => void {
     catchingUp.set(folderId, (catchingUp.get(folderId) ?? 0) + 1);
-    try {
-      await run;
-    } finally {
+    let isRunning = true;
+    return () => {
+      if (!isRunning) return;
+      isRunning = false;
       const left = (catchingUp.get(folderId) ?? 1) - 1;
       if (left > 0) catchingUp.set(folderId, left);
       else catchingUp.delete(folderId);
-    }
+    };
   }
 
   /** True while the album was just followed to new drives and this phone's own photos are not all there yet. False once this phone left it, was removed, may only look or waited too long to be named there: nothing is to be waited for then. */
@@ -9436,6 +9450,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       }
       if (catchUp) {
         const { from, removedIds, own } = catchUp;
+        const endCatchUp = startCatchUp(folderId);
         const run = copyHeld(from, selfDrive, { previewsOnly: true }).then(async () => {
           // The album's photos are on new drives now: a mark is kept once the bytes are found there.
           const before = await readHeld(from, { timeoutMs: 2_000, log });
@@ -9445,9 +9460,11 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
           }
           if (!own) return;
           await copyOwnEntries(from, selfDrive, removedIds);
+          // The clear can wait long for a save, and nobody has to wait for it.
+          endCatchUp();
           await clearOldDrive(from, { folderId, why: "own", copiedTo: selfDrive });
         });
-        void trackCatchUp(folderId, run).catch((e) =>
+        void run.finally(endCatchUp).catch((e) =>
           log("error", { where: "move.caughtup", folder: short(folderId), err: errText(e) }),
         );
       }
