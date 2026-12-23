@@ -106,6 +106,8 @@ import {
   holdersOf,
   joiningAlbumOf,
   parseHolders,
+  hasPlace,
+  holdersReplaced,
   parsePeople,
   peopleListed,
   NO_LISTS,
@@ -571,6 +573,8 @@ type FolderRecord = {
   removals?: Record<string, Removal>;
   /** Creator only: people removed while this phone did not know who they are, by drive key. Moved to `removals` once it learns. */
   unknownRemovals?: Record<string, Removal>;
+  /** Creator only: identities whose drive turned out to be somebody else's, until their "out" note is signed. */
+  outOwed?: string[];
   /** Creator only, while deleting the album: see `ToDrop`. */
   toDrop?: ToDrop;
   /** Creator only: invite codes turned off. A joiner that asked through one
@@ -1385,6 +1389,12 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     if (unknownRemovals && Object.keys(unknownRemovals).length > 0) {
       out.unknownRemovals = unknownRemovals;
     }
+    if (Array.isArray(f.outOwed)) {
+      const outOwed = f.outOwed.flatMap((identity: unknown) =>
+        typeof identity === "string" && isHexKey(identity) ? [identity.toLowerCase()] : [],
+      );
+      if (outOwed.length > 0) out.outOwed = outOwed;
+    }
     if (isTextJSON(f.toDrop)) out.toDrop = parseToDrop(f.toDrop);
     if (isTextJSON(f.heldAsks)) {
       const heldAsks: Record<string, string> = {};
@@ -1988,7 +1998,20 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
   function keepHolders(rt: FolderRuntime): void {
     const holders = holdersOf(rt.record, servingOptionsOf(rt));
     if (JSON.stringify(holders) === JSON.stringify(rt.record.holders ?? {})) return;
-    patchRecord(rt, { holders });
+    const going = rt.record.moveOwed ?? [];
+    const outOwed = withOutsOwed(rt, holdersReplaced(rt.record, { holders, going }));
+    // One save: a phone stopped here still knows whose "out" to sign.
+    patchRecord(rt, { holders, outOwed });
+    if (outOwed) void learnRemoved().catch(answerErr("notes"));
+  }
+
+  /** Admin: `rt`'s owed "out" notes with those of `identities` added. */
+  function withOutsOwed(rt: FolderRuntime, identities: readonly string[]): string[] | undefined {
+    const { role, outOwed = [] } = rt.record;
+    if (role !== "creator") return undefined;
+    const added = identities.filter((identity) => identity !== ownDrive.key);
+    const all = [...new Set([...outOwed, ...added])];
+    return all.length > 0 ? all : undefined;
   }
 
   /** Album id to this phone's own drive with the note that it left. */
@@ -2739,9 +2762,14 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     const text = await readText(folderDrive, DRIVE_PATH_EARLIER);
     // The album changed drives during the read: the old list would drop the photos only the new one names.
     if (rt.folderDrive !== folderDrive) return refreshEarlier(rt);
-    // The Admin's phone wrote the list itself: no answer never means an empty one.
-    if (text === null && rt.record.role === "creator") return false;
-    const earlier = parseEarlier(text, () => log("earlier.unsupported", {}));
+    // Not here yet is not "none". An Admin who ends the last entry writes an empty list.
+    if (text === null) return false;
+    let isReadable = true;
+    const earlier = parseEarlier(text, () => {
+      isReadable = false;
+      log("earlier.unsupported", {});
+    });
+    if (!isReadable) return false;
     const before = JSON.stringify(rt.record.earlier ?? []);
     if (JSON.stringify(earlier) === before) return false;
     rt.record.earlier = earlier.length > 0 ? earlier : undefined;
@@ -3411,15 +3439,36 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     patchRecord(rt, { earlier: rest.length > 0 ? rest : undefined });
   }
 
+  interface StartRemovalOptions extends MarkRemovalOptions {
+    key: string;
+    /** The other drive keys the album lists them under, marked in the same save: a Remove stopped after the first place still takes the rest. */
+    alsoTheirs: readonly string[];
+  }
+
   /** Admin: saves a Remove before its first list changes. Kept by drive key until it is finished, also when it is known who they are: after a restart only the key is sure to be known. */
-  function startRemoval(rt: FolderRuntime, options: MarkRemovalOptions & { key: string }): void {
-    const { key, identity, at } = options;
+  function startRemoval(rt: FolderRuntime, options: StartRemovalOptions): void {
+    const { key, alsoTheirs, identity, at } = options;
     const owed = rt.record.moveOwed ?? [];
     const before = owed.includes(key) ? rt.record.unknownRemovals?.[key] : undefined;
     const removal = before ?? { name: options.name || "Unknown device", at };
+    const places = [key, ...alsoTheirs];
+    const moveOwed = [...places, ...owed.filter((each) => !places.includes(each))];
+    // The Remove can be the first to read whose drive it is: whoever it was saved for goes too.
+    const others = places
+      .flatMap((each) => [rt.record.holders?.[each] ?? [], presence.identities.get(each) ?? []])
+      .flat()
+      .filter((each) => each !== identity);
+    const holders = holdersOf(rt.record, servingOptionsOf(rt));
+    const withoutPlace = others.filter(
+      (each) => !hasPlace(rt.record, { identity: each, holders, going: moveOwed }),
+    );
     patchRecord(rt, {
-      moveOwed: [key, ...owed.filter((each) => each !== key)],
-      unknownRemovals: { ...rt.record.unknownRemovals, [key]: removal },
+      moveOwed,
+      outOwed: withOutsOwed(rt, withoutPlace),
+      unknownRemovals: {
+        ...rt.record.unknownRemovals,
+        ...Object.fromEntries(places.map((each) => [each, removal])),
+      },
       ...(identity !== undefined && {
         removals: { ...rt.record.removals, [identity]: removal },
       }),
@@ -3461,24 +3510,33 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
   async function endRemoval(rt: FolderRuntime, options: GoneOptions): Promise<string | undefined> {
     const unsigned = await writeOutNote(rt, options);
     if (unsigned) return unsigned;
+    const stillOwed = await signOutsOwed(rt);
+    if (stillOwed) return stillOwed;
     // Before the mark goes: a Remove still marked is finished without it, a finished one is never looked at again.
     keepRemoval(rt, options);
     return finishRemove(rt, options);
   }
 
-  /** What removing a person from `rt` needs from this store. */
-  function removePorts(rt: FolderRuntime): RemoveMemberPorts {
+  /** What removing a person from `rt` needs from this store. `alsoTheirs`: their other places in the album, still to be taken. */
+  function removePorts(rt: FolderRuntime, alsoTheirs: readonly string[] = []): RemoveMemberPorts {
     return {
       folderDrive: rt.folderDrive,
       log,
       keepViewers: (viewers) => {
         rt.viewers = viewers;
       },
-      markMoveOwed: (key, removal) => startRemoval(rt, { key, ...removal }),
-      clearMoveOwed: (key, options) => takeBackRemoval(rt, { key, identity: options.identity }),
+      markMoveOwed: (key, removal) => startRemoval(rt, { key, alsoTheirs, ...removal }),
+      clearMoveOwed: (key, options) => {
+        for (const each of [key, ...alsoTheirs]) {
+          takeBackRemoval(rt, { key: each, identity: options.identity });
+        }
+      },
       leaving: (key) => formerSnapshot(rt, key),
       identityOf: (key) => identityOfMember(rt, key),
-      clearAnswer: (identity) => dropWaysBackIn(rt, { identity }),
+      clearAnswer: (identity) => {
+        dropWaysBackIn(rt, { identity });
+        dropAcceptsWithoutPlace(rt);
+      },
       noteFormer: (leaving, options: NoteFormerOptions) =>
         noteFormer(
           rt,
@@ -3594,6 +3652,20 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     for (const each of identity === undefined ? couldBeTheirs : [identity]) {
       if (answers[each] === "accepted") setAnswer(runtime, each, undefined);
       dropInvitation(runtime, { identity: each });
+    }
+  }
+
+  /** Admin, at a Remove: ends each open accept of an identity that holds no drive staying in the album. The person removed may have asked under it too. */
+  function dropAcceptsWithoutPlace(runtime: FolderRuntime): void {
+    const { record } = runtime;
+    const holders = holdersOf(record, servingOptionsOf(runtime));
+    const staying = Object.keys(holders).filter((key) => !record.moveOwed?.includes(key));
+    const placed = new Set([
+      ...staying.map((key) => holders[key]),
+      ...Object.keys(record.moving ?? {}),
+    ]);
+    for (const [identity, answer] of Object.entries(record.answers ?? {})) {
+      if (answer === "accepted" && !placed.has(identity)) setAnswer(runtime, identity, undefined);
     }
   }
 
@@ -5931,7 +6003,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     await refreshFormer(rt);
   }
 
-  /** The identity behind a person's drive key: who is connected, else their drive's verified device file. */
+  /** The identity behind a person's drive key: who is connected, else their drive's verified device file, else the one saved with the album. */
   async function identityOfMember(rt: FolderRuntime, key: string): Promise<string | undefined> {
     // Someone on their way to the new drives is on no list, but their entry names them.
     const onTheirWay = Object.entries(rt.record.moving ?? {}).find(
@@ -5939,7 +6011,8 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     );
     if (onTheirWay) return onTheirWay[0];
     const gone = rt.memberDrives.get(key) ?? viewerDeviceDrives.get(key)?.drive;
-    return presence.identities.get(key) ?? (gone ? await identityOfDrive(gone) : undefined);
+    const proven = presence.identities.get(key) ?? (gone && (await identityOfDrive(gone)));
+    return proven ?? rt.record.holders?.[key];
   }
 
   /** The identity a drive's `/device.json` proves, if any. Undefined too when the file does not arrive in 5 s: Remove, Accept and taking a person who left off the lists hold the album's lock while they ask, and the only phone with the file may be off. */
@@ -5957,6 +6030,8 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     const { key, identity } = options;
     // Also a Remove still to be finished: it would take them off again.
     takeBackRemoval(rt, { key, identity });
+    // The Remove silenced their key: a later ask of theirs is heard again.
+    deniedRequesters.delete(key);
     if (identity === undefined) return;
     const [dropErr, dropped] = await dropFormer(rt.folderDrive, identity, log);
     if (dropErr) log("error", { where: "forgetFormer", err: dropErr.message });
@@ -8506,11 +8581,38 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     return undefined;
   }
 
+  /** Admin: signs the "out" of each identity whose drive turned out to be somebody else's. Runs inside `oneChangePerAlbum`. Resolves to why one failed; it stays owed. */
+  async function signOutsOwed(rt: FolderRuntime): Promise<string | undefined> {
+    for (const identity of rt.record.outOwed ?? []) {
+      if (closed || !signsNotes(rt)) return undefined;
+      const holders = holdersOf(rt.record, servingOptionsOf(rt));
+      const going = rt.record.moveOwed ?? [];
+      // Let in with a drive of their own meanwhile: they stay.
+      if (!hasPlace(rt.record, { identity, holders, going })) {
+        dropWaysBackIn(rt, { identity });
+        const [error] = await writeNote(rt, (album) =>
+          claimOwed(album, { identity, state: "out", now: Date.now(), verify: verifyNote }),
+        );
+        if (error) return error.message;
+        giveNotesToConnected();
+      }
+      if (closed) return undefined;
+      const left = (rt.record.outOwed ?? []).filter((each) => each !== identity);
+      patchRecord(rt, { outOwed: left.length > 0 ? left : undefined });
+    }
+    return undefined;
+  }
+
   const learningRemoved = new Set<string>();
 
-  /** Admin: finds out who was removed while their phone had never said who they are, and signs their "out". */
+  /** Admin: signs the "out" notes still owed, and finds out who was removed while their phone had never said who they are, and signs theirs. */
   async function learnRemoved(): Promise<void> {
     if (closed || !setupDone) return;
+    for (const rt of runtimes.values()) {
+      if (!rt.record.outOwed || !signsNotes(rt)) continue;
+      const failed = await oneChangePerAlbum(rt.record.id, () => signOutsOwed(rt));
+      if (failed) log("error", { where: "signOutsOwed", folder: short(rt.record.id), err: failed });
+    }
     const albums = [...runtimes.values()].filter(
       (rt) => signsNotes(rt) && !learningRemoved.has(rt.record.id),
     );
@@ -11131,8 +11233,9 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
         const identities = await Promise.all(others.map((each) => identityOfMember(rt, each)));
         // Someone let in twice has two places in the album: both go.
         const alsoTheirs = others.filter((_, index) => identities[index] === who);
-        for (const each of [key, ...alsoTheirs]) {
-          const removed = await removeFromAlbum(removePorts(rt), {
+        const places = [key, ...alsoTheirs];
+        for (const [index, each] of places.entries()) {
+          const removed = await removeFromAlbum(removePorts(rt, places.slice(index + 1)), {
             memberKey: each,
             isAdmin: rt.record.role === "creator",
             handedOver: Boolean(rt.record.handover?.written),
