@@ -1,0 +1,377 @@
+{
+  "personInAlbum": [
+    {
+      "name": "Ana asks, and gets no photo before Nils answers",
+      "end": "asked",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "askRead",
+          "payload": {}
+        }
+      ]
+    },
+    {
+      "name": "Ana leaves on her own",
+      "end": "left",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "askRead",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "acceptStarted",
+          "payload": {
+            "key": "abababababababababababababababababababababababababababababababab",
+            "role": "member"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "noteHeard",
+          "payload": {
+            "says": "in",
+            "counter": 1
+          }
+        },
+        {
+          "kind": "event",
+          "event": "seated",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "leaveRead",
+          "payload": {}
+        }
+      ]
+    },
+    {
+      "name": "Ben's phone has Ana's note before the lists name her",
+      "end": "inAlbum",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "noteHeard",
+          "payload": {
+            "says": "in",
+            "counter": 1
+          }
+        },
+        {
+          "kind": "event",
+          "event": "listsRead",
+          "payload": {
+            "says": "absent"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Ben's phone has only the lists, and Ana is no longer on them",
+      "end": "left",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "listsRead",
+          "payload": {
+            "says": "listed"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "listsRead",
+          "payload": {
+            "says": "absent"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Ben's phone hears late that Ana was let in, after her Remove",
+      "end": "removed",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "noteHeard",
+          "payload": {
+            "says": "out",
+            "counter": 2
+          }
+        },
+        {
+          "kind": "event",
+          "event": "noteHeard",
+          "payload": {
+            "says": "in",
+            "counter": 1
+          }
+        }
+      ]
+    },
+    {
+      "name": "Nils lets Ana in",
+      "end": "inAlbum",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "askRead",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "acceptStarted",
+          "payload": {
+            "key": "abababababababababababababababababababababababababababababababab",
+            "role": "member"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "noteHeard",
+          "payload": {
+            "says": "in",
+            "counter": 1
+          }
+        },
+        {
+          "kind": "event",
+          "event": "seated",
+          "payload": {}
+        }
+      ]
+    },
+    {
+      "name": "Nils lets Ana in again after a Remove",
+      "end": "inAlbum",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "askRead",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "acceptStarted",
+          "payload": {
+            "key": "abababababababababababababababababababababababababababababababab",
+            "role": "member"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "noteHeard",
+          "payload": {
+            "says": "in",
+            "counter": 1
+          }
+        },
+        {
+          "kind": "event",
+          "event": "seated",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "removeStarted",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "noteHeard",
+          "payload": {
+            "says": "out",
+            "counter": 2
+          }
+        },
+        {
+          "kind": "event",
+          "event": "acceptStarted",
+          "payload": {
+            "key": "abababababababababababababababababababababababababababababababab",
+            "role": "member"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "noteHeard",
+          "payload": {
+            "says": "in",
+            "counter": 3
+          }
+        },
+        {
+          "kind": "event",
+          "event": "seated",
+          "payload": {}
+        }
+      ]
+    },
+    {
+      "name": "Nils removes Ana, and it is written down",
+      "end": "removed",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "askRead",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "acceptStarted",
+          "payload": {
+            "key": "abababababababababababababababababababababababababababababababab",
+            "role": "member"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "noteHeard",
+          "payload": {
+            "says": "in",
+            "counter": 1
+          }
+        },
+        {
+          "kind": "event",
+          "event": "seated",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "removeStarted",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "noteHeard",
+          "payload": {
+            "says": "out",
+            "counter": 2
+          }
+        }
+      ]
+    },
+    {
+      "name": "Nils removes Ana, and she gets nothing from the tap on",
+      "end": "removing",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "askRead",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "acceptStarted",
+          "payload": {
+            "key": "abababababababababababababababababababababababababababababababab",
+            "role": "member"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "noteHeard",
+          "payload": {
+            "says": "in",
+            "counter": 1
+          }
+        },
+        {
+          "kind": "event",
+          "event": "seated",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "removeStarted",
+          "payload": {}
+        }
+      ]
+    },
+    {
+      "name": "Nils says no to Ana",
+      "end": "unknown",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "askRead",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "askGone",
+          "payload": {}
+        }
+      ]
+    },
+    {
+      "name": "Nils's Remove of Ana cannot be written, so she stays",
+      "end": "inAlbum",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "askRead",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "acceptStarted",
+          "payload": {
+            "key": "abababababababababababababababababababababababababababababababab",
+            "role": "member"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "noteHeard",
+          "payload": {
+            "says": "in",
+            "counter": 1
+          }
+        },
+        {
+          "kind": "event",
+          "event": "seated",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "removeStarted",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "removeTakenBack",
+          "payload": {}
+        }
+      ]
+    },
+    {
+      "name": "Nils's yes to Ana cannot be written, so she waits again",
+      "end": "asked",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "askRead",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "acceptStarted",
+          "payload": {
+            "key": "abababababababababababababababababababababababababababababababab",
+            "role": "member"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "seatFailed",
+          "payload": {}
+        }
+      ]
+    }
+  ]
+}

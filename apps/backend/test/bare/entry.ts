@@ -17,6 +17,7 @@ import { bareVideoMedia } from "./video-media.ts";
 import { createBareFiles } from "../../src/adapters/bare-files.ts";
 import bareFs from "bare-fs";
 import { makeCheck, scenarios } from "../p2p-scenarios.ts";
+import { personInAlbumMachine } from "../../src/albums/person-in-album-machine.ts";
 import { membershipMachine } from "../../src/membership/membership-machine.ts";
 import { Either } from "@mantaq/utils";
 
@@ -262,6 +263,29 @@ await Promise.race([wiredWorlds.destroy(), new Promise((r) => setTimeout(r, 5_00
     failed++;
     console.log(
       `FAIL membership-machine: ${e instanceof Error ? (e.stack ?? e.message) : String(e)}`,
+    );
+  }
+}
+{
+  const started = Date.now();
+  try {
+    const actor = personInAlbumMachine.create({});
+    const seat = { key: "ab".repeat(32), role: "member" } as const;
+    const states: string[] = [];
+    actor.send({ type: "acceptStarted", payload: seat });
+    states.push(String(actor.state.name));
+    actor.send({ type: "seated" });
+    states.push(String(actor.state.name));
+    actor.send({ type: "removeStarted" });
+    actor.send({ type: "noteHeard", payload: { says: "out", counter: 2 } });
+    states.push(String(actor.state.name));
+    const got = states.join(",");
+    if (got !== "lettingIn,inAlbum,removed") throw new Error(`unexpected states ${got}`);
+    console.log(`ok   person-in-album-machine: accept, Remove (${Date.now() - started}ms)`);
+  } catch (e) {
+    failed++;
+    console.log(
+      `FAIL person-in-album-machine: ${e instanceof Error ? (e.stack ?? e.message) : String(e)}`,
     );
   }
 }

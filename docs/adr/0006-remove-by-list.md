@@ -26,9 +26,17 @@ All that cost fell on the people who stay.
    time. The highest counter wins; the time is only shown. "In" comes with the accept, so a
    phone that has not synced yet knows the new person. "Out" tells the removed phone, which is
    served no drive any more, and phones that have not synced.
-5. **Coming back is the Admin's choice.** An ask through a link from before the Remove is
+5. **One machine per person decides.** Each phone saves where every person of an album stands
+   (`personInAlbum`), and only that state says whether they get its drives. An accept, a
+   Remove, a note and a read of the lists are its events. An album saved by an earlier
+   version gets the standings worked out once, at the first start.
+6. **A core belongs to the drive that proves it.** Which files' core a drive has follows from
+   the drive's own signers, and is worked out from the disk before the first peer is answered.
+   A drive that albums of two Admins list needs a yes from both: one of the lists is false. A
+   phone's own drive is only in the album it was made for.
+7. **Coming back is the Admin's choice.** An ask through a link from before the Remove is
    ignored. One through a later link reaches the Admin, and an accept takes them off the list.
-6. **Albums that moved the old way stay readable** through `/earlier.json`. An album from
+8. **Albums that moved the old way stay readable** through `/earlier.json`. An album from
    before album keys still moves once, to get its key.
 
 ## Consequences
@@ -45,4 +53,9 @@ All that cost fell on the people who stay.
   before an earlier version of Justus handed the album over, when the earlier Admin never comes
   back. They keep the album as it was. It ends when the earlier Admin's phone is on once, or
   with an invite link from the new Admin.
+- A removed person can list a drive of the album in an album of their own. A phone in both then
+  refuses that drive to the people who are only in the first, except its own drives. Nobody
+  gets a photo by it; leaving the false album ends it.
+- When only a member's phone is on, it tells a deleted album only to people it has met: it
+  knows nobody else to be in the album. The Admin's phone tells the others.
 - Part of peer protocol 7.
