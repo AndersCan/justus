@@ -142,6 +142,73 @@ it.each([
   240_000,
 );
 
+/** Cy is removed, and what the phones that stay got since is not on Cy's phone. */
+async function albumWithoutCy() {
+  const { net, admin, joiner: ben, third: cy, folderId, joinerFolderId } = await albumOfThree();
+  const { peer: dee, folderId: deeFolder } = await joinAlbum({ net, admin, name: "Dee" });
+  await addPhoto(dee, deeFolder, "d1.jpg", 20);
+  await addPhoto(ben, joinerFolderId, "b1.jpg", 25);
+  const before = ["a.jpg", "b1.jpg", "d1.jpg"];
+  for (const peer of [admin, ben, cy, dee]) await untilLists(peer, before);
+  const { folders } = await admin.store.folders();
+  const benKey = await keyOf(admin, "Ben");
+  const drives = [folders[0]?.shareKey ?? "", benKey, await keyOf(admin, "Dee")];
+  await ok(admin.store.removeMember(folderId, await keyOf(admin, "Cy")));
+  for (const peer of [ben, dee]) {
+    await eventually(
+      () => peer.store.status(),
+      ({ members }) => members.length === 3,
+      `${peer.name} lists Cy no more`,
+    );
+  }
+  await cy.stop();
+  const cores = await coresIn({ storageDir: cy.storageDir, driveKeys: drives });
+  await addPhoto(dee, deeFolder, "d2.jpg", 40);
+  for (const peer of [admin, ben]) await untilLists(peer, [...before, "d2.jpg"]);
+  return { net, admin, ben, dee, benKey, folderId, joinerFolderId, cores };
+}
+
+it.each(["Ada", "Ben"])(
+  "after a restart of %s, who stays, an app with every key and a new identity gets nothing",
+  async (name) => {
+    const { net, admin, ben, dee, cores } = await albumWithoutCy();
+    await Promise.all([admin.stop(), ben.stop(), dee.stop()]);
+
+    // The app is there first, so it asks while the phone knows least.
+    const app = await changedApp({ net, cores });
+    const phone = await net.peer(name, (name === "Ben" ? ben : admin).storageDir);
+    await untilMet(phone, { app, from: 0 });
+    await pause(QUIET_MS);
+    expect(app.connections()).toBeGreaterThan(0);
+    expect(await app.blocks()).toEqual({});
+  },
+  240_000,
+);
+
+it.each([
+  { who: "a new identity", isSilent: false, isRestarted: false },
+  { who: "no proof of who it is", isSilent: true, isRestarted: false },
+])(
+  "an app with every key and $who gets nothing from a phone that left",
+  async ({ isSilent, isRestarted }) => {
+    const { net, admin, ben, dee, joinerFolderId, cores } = await albumWithoutCy();
+    await Promise.all([admin.stop(), dee.stop()]);
+    const app = await changedApp({ net, cores, isSilent });
+    await untilMet(ben, { app, from: 0, isSilent });
+    await ok(ben.store.leaveAlbum(joinerFolderId));
+    if (isRestarted) {
+      await pause(1_000);
+      await ben.stop();
+      const again = await net.peer("Ben", ben.storageDir);
+      await untilMet(again, { app, from: 0 });
+    }
+    await pause(QUIET_MS);
+    expect(app.connections()).toBeGreaterThan(0);
+    expect(await app.blocks()).toEqual({});
+  },
+  240_000,
+);
+
 it("the people who stay go on getting each other's photos, also after a restart of both", async () => {
   const album = await albumOfThree();
   const { net, folderId, joinerFolderId } = album;

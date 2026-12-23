@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vite-plus/test";
 import { removedPeopleIn } from "./removed-people";
 import {
+  holdersOf,
+  parseHolders,
   type ServingAlbumOptions,
   servingAlbumOf,
   type ServingLists,
@@ -30,7 +32,6 @@ function lists(overrides: Partial<ServingLists> = {}): ServingLists {
 
 function known(overrides: Partial<ServingAlbumOptions> = {}): ServingAlbumOptions {
   return {
-    isOurs: true,
     lists: lists(),
     openDrives: [],
     adminDrive: SHARE,
@@ -47,10 +48,29 @@ describe("what this phone knows of an album", () => {
     expect([...unknownHolders]).toEqual([CYS_DRIVE]);
   });
 
-  it("exchanges a drive of an unknown holder with anybody only on the Admin's phone", () => {
-    expect([...servingAlbumOf(record(), known()).openToUnknown]).toEqual([]);
-    const onAdmins = servingAlbumOf(record({ role: "creator" }), known());
-    expect([...onAdmins.openToUnknown]).toContain(CYS_DRIVE);
+  it("knows a holder from before the restart, and believes what it read since before that", () => {
+    const holders = { [CYS_DRIVE]: CYRUS, [BENS_DRIVE]: CYRUS };
+    const { serving, unknownHolders } = servingAlbumOf(record({ holders }), known());
+    expect([...serving.holders]).toEqual([ADMIN, BEN, CYRUS]);
+    expect([...unknownHolders]).toEqual([]);
+  });
+
+  it("forgets the holder of a drive that left the lists, and nobody while there are no lists", () => {
+    const before = record({ holders: { [CYS_DRIVE]: CYRUS } });
+    const left = lists({ members: [SELF, BENS_DRIVE] });
+    expect(holdersOf(before, known({ lists: left }))).toEqual({
+      [SHARE]: ADMIN,
+      [BENS_DRIVE]: BEN,
+    });
+    const none = lists({ members: undefined, viewers: undefined });
+    expect(holdersOf(before, known({ lists: none }))).toEqual({
+      [SHARE]: ADMIN,
+      [CYS_DRIVE]: CYRUS,
+    });
+  });
+
+  it("saves no holder for a drive nobody proved", () => {
+    expect(holdersOf(record(), known())).not.toHaveProperty(CYS_DRIVE);
   });
 
   it("does not count the holder of an earlier drive as in the album", () => {
@@ -91,6 +111,23 @@ describe("what this phone knows of an album", () => {
     const removals = { [BEN]: { at: 1 } };
     const { serving } = servingAlbumOf(record({ role: "creator", removals }), known());
     expect(serving.removed.has(BEN)).toBe(true);
+  });
+});
+
+describe("the saved holders", () => {
+  it.each([
+    { name: "no entries", raw: undefined },
+    { name: "a list", raw: [[CYS_DRIVE, CYRUS]] },
+    { name: "a short drive key", raw: { "04": CYRUS } },
+    { name: "a short identity", raw: { [CYS_DRIVE]: "cc" } },
+    { name: "an identity that is no text", raw: { [CYS_DRIVE]: 4 } },
+  ])("reads nobody from $name", ({ raw }) => {
+    expect(parseHolders(raw)).toEqual({});
+  });
+
+  it("reads the good entries in lower case, and leaves out the rest", () => {
+    const raw = { [CYS_DRIVE]: CYRUS.toUpperCase(), [BENS_DRIVE]: "nobody" };
+    expect(parseHolders(raw)).toEqual({ [CYS_DRIVE]: CYRUS });
   });
 });
 

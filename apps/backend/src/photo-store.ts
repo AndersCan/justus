@@ -102,9 +102,13 @@ import {
 import { parseToDrop, type ToDrop, withoutDropped } from "./albums/to-drop";
 import { createServing, type ServingAlbum } from "./albums/serving";
 import {
+  holdersOf,
+  parseHolders,
   peopleListed,
   NO_LISTS,
   readServingLists,
+  type SavedHolders,
+  type ServingAlbumOptions,
   type ServingLists,
   servingAlbumOf,
 } from "./albums/serving-album";
@@ -646,6 +650,8 @@ type FolderRecord = {
   handoverChains?: Record<string, HandoverProof[]>;
   /** The newest checked membership note about each person, by identity key. */
   notes?: SavedNotes;
+  /** Whose drives the listed ones are, as their signed device files proved. */
+  holders?: SavedHolders;
 };
 
 /** A notice that stops the album's background work (a `madeAdmin` notice only tells the new Admin). */
@@ -1591,6 +1597,8 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       const notes = readSavedNotes(f.notes, { shareKey: f.shareKey });
       if (Object.keys(notes).length > 0) out.notes = notes;
     }
+    const holders = parseHolders(f.holders);
+    if (Object.keys(holders).length > 0) out.holders = holders;
     if (Array.isArray(f.whoLeft)) {
       const names = f.whoLeft.flatMap((n) => {
         const name = typeof n === "string" ? peerName(n, "") : "";
@@ -1918,6 +1926,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     void resolveSwarmKeys()
       .then((learned) => {
         if (!learned) return;
+        for (const rt of runtimes.values()) keepHolders(rt);
         servingMayHaveChanged();
         saveLastSeen();
         announcePresence();
@@ -1945,32 +1954,35 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     if (!closed) serving.mayHaveChanged(identity);
   }
 
+  function servingOptionsOf(rt: FolderRuntime | undefined): ServingAlbumOptions {
+    return {
+      lists: rt?.servingLists,
+      openDrives: [...(rt?.memberDrives.keys() ?? [])],
+      adminDrive: rt && adminKeyOf(rt),
+      selfDrive: rt && selfKeyOf(rt),
+      identityOf: (key) => presence.identities.get(key),
+    };
+  }
+
+  /** Saves whose drives the listed ones are, for after a restart. */
+  function keepHolders(rt: FolderRuntime): void {
+    const holders = holdersOf(rt.record, servingOptionsOf(rt));
+    if (JSON.stringify(holders) === JSON.stringify(rt.record.holders ?? {})) return;
+    patchRecord(rt, { holders });
+  }
+
   function servingAlbums(): ServingAlbum[] {
-    const identityOf = (key: string) => presence.identities.get(key);
     const held = state.folders.map((saved) => {
       const rt = runtimes.get(saved.id);
-      const record = rt?.record ?? saved;
-      return servingAlbumOf(record, {
-        // The drives an album moved away from: people follow from there, and their lists are not kept.
-        isOurs: !record.moved,
-        lists: rt?.servingLists,
-        openDrives: [...(rt?.memberDrives.keys() ?? [])],
-        adminDrive: rt && adminKeyOf(rt),
-        selfDrive: rt && selfKeyOf(rt),
-        identityOf,
-      });
+      return servingAlbumOf(rt?.record ?? saved, servingOptionsOf(rt));
     });
     const gone = state.gone.map(({ id, shareKey }) =>
       servingAlbumOf(
         { id, shareKey, role: "reader" },
         {
-          isOurs: false,
           // This phone put the album away: there are no lists left to look for.
+          ...servingOptionsOf(undefined),
           lists: NO_LISTS,
-          openDrives: [],
-          adminDrive: undefined,
-          selfDrive: undefined,
-          identityOf,
         },
       ),
     );
@@ -2017,6 +2029,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     if (rt.servingReads !== read) return;
     const listed = peopleListed(rt.servingLists);
     rt.servingLists = lists;
+    keepHolders(rt);
     servingMayHaveChanged();
     // Somebody connected can be in the album now, and gets this phone's note.
     if (peopleListed(lists) !== listed) giveNotesToConnected();

@@ -5,7 +5,7 @@
  */
 import type { MayServe } from "../ports/peer-network";
 import type { P2pLog } from "../p2p-log";
-import { type AlbumServing, decideServing, type ServeDecision } from "./serve-rule";
+import { type AlbumServing, decideServing } from "./serve-rule";
 
 /** One album as this phone knows it now. */
 export type ServingAlbum = {
@@ -14,8 +14,6 @@ export type ServingAlbum = {
   drives: ReadonlySet<string>;
   /** Drives on the album's lists whose holder's identity is not known yet. */
   unknownHolders: ReadonlySet<string>;
-  /** Those of them that any proven identity may exchange with this phone, so that their holder can be learned. */
-  openToUnknown: ReadonlySet<string>;
   serving: AlbumServing;
 };
 
@@ -104,13 +102,7 @@ export function createServing(ports: ServingPorts): Serving {
     const ids = albumsOfDrive.get(drive);
     const holding = albums.filter(({ id }) => ids?.has(id));
     if (holding.length === 0) return true;
-    const decisions = holding.map(({ serving, openToUnknown }): ServeDecision => {
-      return decideServing(identity, {
-        album: serving,
-        isHolderUnknown: openToUnknown.has(drive),
-      });
-    });
-    return decisions.some(({ isServed }) => isServed);
+    return holding.some(({ serving }) => decideServing(identity, serving).isServed);
   }
 
   function hasNewAnswer(identity: string): boolean {
