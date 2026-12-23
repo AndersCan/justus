@@ -26,6 +26,11 @@ export const NO_LISTS: ServingLists = {
   removed: undefined,
 };
 
+/** The drives of the people listed, as one text to compare two readings by. */
+export function peopleListed(lists: ServingLists | undefined): string {
+  return [...(lists?.members ?? []), ...(lists?.viewers ?? [])].toSorted().join();
+}
+
 interface ReadListsOptions {
   log: JoinLog;
   timeoutMs: number;

@@ -102,6 +102,7 @@ import {
 import { parseToDrop, type ToDrop, withoutDropped } from "./albums/to-drop";
 import { createServing, type ServingAlbum } from "./albums/serving";
 import {
+  peopleListed,
   NO_LISTS,
   readServingLists,
   type ServingLists,
@@ -1976,6 +1977,10 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     return [...held, ...gone];
   }
 
+  function servingAlbum(rt: FolderRuntime): ServingAlbum | undefined {
+    return servingAlbums().find(({ id }) => id === rt.record.id);
+  }
+
   /** `watchDrive` stops for an album that is not shown, and a Remove must be heard there too. */
   function watchServing(rt: FolderRuntime): void {
     const drive = rt.folderDrive;
@@ -2010,8 +2015,11 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       before: rt.servingLists,
     });
     if (rt.servingReads !== read) return;
+    const listed = peopleListed(rt.servingLists);
     rt.servingLists = lists;
     servingMayHaveChanged();
+    // Somebody connected can be in the album now, and gets this phone's note.
+    if (peopleListed(lists) !== listed) giveNotesToConnected();
   }
 
   function onPeerEvent(e: PeerEvent) {
@@ -8519,6 +8527,18 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     return received ? { notes: received.notes } : {};
   }
 
+  /**
+   * Whether `identity` is in the album, or may be: somebody listed is not known yet. Two members who
+   * never met refuse each other their own drives, so only a note can tell them who the other is. It
+   * tells a stranger nothing new: this phone proved its identity to them, and they met on the album's topic.
+   * Answers from memory: with no phone on that has the lists, reading them would never end.
+   */
+  function mayShareAlbum(rt: FolderRuntime, identity: string): boolean {
+    const album = servingAlbum(rt);
+    if (!album || album.serving.removed.has(identity)) return false;
+    return album.serving.holders.has(identity) || album.unknownHolders.size > 0;
+  }
+
   /** Hands `identity`, on every connection proven to be them, the notes they should have. */
   async function giveNotes(identity: string): Promise<void> {
     if (closed || !setupDone || identity === ownDrive.key) return;
@@ -8527,7 +8547,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       const isGoing = lifecycle === "leaving" || lifecycle === "deleting";
       const isPaused = rt.locked || isGoing || (role === "creator" && !signsNotes(rt));
       if (isPaused || !notes) continue;
-      const sharesAlbum = (await listedIdentities(rt)).includes(identity);
+      const sharesAlbum = mayShareAlbum(rt, identity);
       const given = notesFor(identity, { album: noteAlbumOf(rt), self: ownDrive.key, sharesAlbum });
       for (const note of given) {
         await tellIdentity(invitePorts, {
