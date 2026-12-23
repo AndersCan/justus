@@ -1969,6 +1969,10 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     if (!closed) serving.mayHaveChanged(identity);
   }
 
+  function cutOffRemoved() {
+    if (!closed) serving.cutOffRemoved();
+  }
+
   function servingOptionsOf(rt: FolderRuntime | undefined): ServingAlbumOptions {
     return {
       lists: rt?.servingLists,
@@ -2059,6 +2063,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     const listed = peopleListed(rt.servingLists);
     rt.servingLists = lists;
     keepHolders(rt);
+    cutOffRemoved();
     servingMayHaveChanged();
     // Somebody connected can be in the album now, and gets this phone's note.
     if (peopleListed(lists) !== listed) giveNotesToConnected();
@@ -3419,6 +3424,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
         removals: { ...rt.record.removals, [identity]: removal },
       }),
     });
+    cutOffRemoved();
   }
 
   /** Admin: they are in the album, after a Remove that wrote nothing or because they were let in again. */
@@ -8432,6 +8438,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
 
   function keepNotes(rt: FolderRuntime, options: KeepNotesOptions): void {
     patchRecord(rt, { notes: options.notes });
+    cutOffRemoved();
     servingMayHaveChanged(options.identity);
   }
 

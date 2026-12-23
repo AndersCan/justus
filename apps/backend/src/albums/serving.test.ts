@@ -186,6 +186,28 @@ describe("when an answer may have changed", () => {
     expect(closed).toEqual([BEN]);
   });
 
+  it("closes a removed person's connections at once, and once", () => {
+    const { known, serving, closed, isServed } = setUp([album(holder)]);
+    isServed(BEN, { drive: SHARE });
+    known.albums = [album({ ...holder, removed: new Map([[BEN, 1]]) })];
+    serving.mayHaveChanged();
+    serving.cutOffRemoved();
+    expect(closed).toEqual([BEN]);
+    vi.advanceTimersByTime(SERVING_SETTLE_MAX_MS);
+    expect(closed).toEqual([BEN]);
+  });
+
+  it("cuts off nobody who was not removed, or who was given nothing of that album", () => {
+    const other = album(holder, { id: "other", drives: [OTHER] });
+    const { known, serving, closed, isServed } = setUp([album(holder), other]);
+    isServed(BEN, { drive: OTHER });
+    known.albums = [album({ ...holder, removed: new Map([[BEN, 1]]) }), other];
+    serving.cutOffRemoved();
+    known.albums = [album(holder), album({}, { id: "other", drives: [OTHER] })];
+    serving.cutOffRemoved();
+    expect(closed).toEqual([]);
+  });
+
   it("closes nothing when the peer asked again and got the new answer", () => {
     const { known, serving, closed, isServed } = setUp([album()]);
     isServed(BEN, { drive: SHARE });
