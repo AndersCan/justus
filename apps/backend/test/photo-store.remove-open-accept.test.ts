@@ -37,6 +37,7 @@ interface Reach {
 interface SavedAlbum {
   answers?: Record<string, string>;
   holders?: Record<string, string>;
+  notes?: Record<string, { state: string }>;
 }
 
 function phone(hub: Hub, deviceName: string): Phone {
@@ -155,5 +156,30 @@ it("a Remove of somebody nothing says the identity of ends every accept still wa
   expect((await adaAgain.store.removeMember(id, doraKey))[0]).toBeNull();
 
   expect(savedAlbum(adaAgain.deps).answers ?? {}).toEqual({});
+  await adaAgain.store.close();
+}, 40_000);
+
+it("a Remove also signs out the identity somebody asked under when their drive turned out to be another's", async () => {
+  const { ada, eve, id, doraKey, eveId } = await eveAccepted();
+  // Eve's phone fetches the accept, and her "in" with it.
+  const [adaOn, eveOn] = [
+    await turnOn(ada, { devices: true }),
+    await turnOn(eve, { devices: true }),
+  ];
+  const noteOfEve = () => savedAlbum(adaOn.deps).notes?.[eveId]?.state;
+  await expect.poll(noteOfEve, { timeout: 8_000 }).toBe("in");
+  await Promise.all([turnOff(adaOn), turnOff(eveOn)]);
+  const { holders = {} } = savedAlbum(ada.deps);
+  const eveKey = Object.keys(holders).find((key) => holders[key] === eveId) ?? "";
+  // The drive's own file, read after the accept, proves somebody else.
+  const proven = "cd".repeat(32);
+  changeSaved(ada.deps, (album) => ({ ...album, holders: { ...holders, [eveKey]: proven } }));
+  const adaAgain = await turnOn(ada, { devices: false });
+  expect((await adaAgain.store.removeMember(id, eveKey))[0]).toBeNull();
+
+  const after = savedAlbum(adaAgain.deps).notes ?? {};
+  expect(after[proven]?.state).toBe("out");
+  expect(after[eveId]?.state).toBe("out");
+  expect(after[holders[doraKey] ?? ""]?.state).toBe("in");
   await adaAgain.store.close();
 }, 40_000);
