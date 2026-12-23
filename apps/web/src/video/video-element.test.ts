@@ -256,6 +256,21 @@ describe("a video element joined to the player", () => {
     vi.useRealTimers();
   });
 
+  test("notices a jump that never lands though the browser says nothing", () => {
+    vi.useFakeTimers();
+    const { video, state } = attachPlayingAt(5);
+    video.element.currentTime = 175;
+    video.emit("seeking");
+    vi.advanceTimersByTime(2_000);
+    expect(state()).toBe("fetchingVideo");
+    vi.advanceTimersByTime(20_000);
+    expect(state()).toBe("holderDropped");
+    vi.advanceTimersByTime(1_000);
+    video.emit("loadedmetadata");
+    expect([loadsOf(video), video.element.currentTime]).toEqual([2, 175]);
+    vi.useRealTimers();
+  });
+
   test("goes on at the same place after a failed fetch, and never reports the reset to 0", () => {
     const { video, actor, state } = attachPlayingAt(42);
     video.fail(2);

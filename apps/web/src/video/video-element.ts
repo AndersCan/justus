@@ -66,7 +66,7 @@ interface VideoLink extends AttachVideoOptions {
   dataTimer: ReturnType<typeof setTimeout> | undefined;
   /** The place last seen, by playing or by a jump. A clock that moves on from it plays. */
   clockAt: number;
-  /** Runs out when the clock stands still; set only while the clock, not the browser, says that the video plays. */
+  /** Runs out when the clock stands still; set only after a jump, or while the clock and not the browser says that the video plays. */
   clockTimer: ReturnType<typeof setTimeout> | undefined;
 }
 
@@ -124,7 +124,7 @@ function listenToVideo(link: VideoLink): void {
     pause: () => pauseSeen(link),
     timeupdate: () => clockSeen(link),
     // A jump counts from its start: one that never lands is tried again at the place it went to.
-    seeking: () => jumpSeen(link),
+    seeking: () => jumpStarted(link),
     seeked: () => jumpSeen(link),
     progress: () => dataSeen(link),
     loadedmetadata: () => opened(link),
@@ -265,6 +265,14 @@ function playingSeen(link: VideoLink): void {
 function begin(link: VideoLink): void {
   link.retries = 0;
   link.actor.send(videoPlayerEvents.started.create());
+}
+
+/** WebKit says nothing more when the bytes for a jump never come, so the clock tells whether it landed. */
+function jumpStarted(link: VideoLink): void {
+  jumpSeen(link);
+  if (link.lastState === "playing") {
+    watchClock(link);
+  }
 }
 
 function jumpSeen(link: VideoLink): void {
