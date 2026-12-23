@@ -80,5 +80,7 @@ must include `libatomic1` (or use a base image that already provides it).
 
 ## Status and roadmap
 
+What comes next is in the [roadmap](docs/ROADMAP.md).
+
 See the [wayfinder map](https://github.com/AndersCan/justus/issues/1) for
 decisions and remaining work. Agents: read `AGENTS.md`.
