@@ -777,28 +777,18 @@ describe("someone who asked through the invite link before a Remove", () => {
   });
 
   it("Turn off clears a request kept by an earlier build", async () => {
-    const s = await album();
-    const kim = phone(s.hub, "Kim");
-    await kim.store.ready();
-    const folder = (await s.admin.store.folders()).folders.find((f) => f.id === s.folderId)!;
-    expect(
-      (
-        await kim.store.ask({
-          code: folder.invite!.code,
-          owner: identityOf(s.admin),
-        })
-      )[0],
-    ).toBeNull();
-    await until(async () => (await s.admin.store.requests()).requests.length === 1);
-    setFakeNodeConnected({ hub: s.hub, node: kim.node, connected: false });
-    expect((await s.admin.store.removeMember(s.folderId, s.keys.ben))[0]).toBeNull();
-    const retired = s.record().retiredInvites[0] as string;
+    const s = await waiting({ remove: false });
     await s.admin.store.close();
+    // As an earlier build saved it: the Remove replaced the link and held Kim's request.
+    const saved = savedAlbums(s.admin.deps);
+    const code = s.folder.invite!.code;
+    const invite = { code: "c".repeat(64) };
+    const held = { invite, retiredInvites: [code], heldAsks: { [identityOf(s.kim)]: code } };
+    Object.assign(
+      saved.folders.find((f) => f.id === s.folderId)!,
+      held,
+    );
     const file = join(s.admin.deps.storageDir, "justus.json");
-    const saved = JSON.parse(s.admin.deps.fs.readFileSync(file, "utf8"));
-    saved.folders.find((f: { id: string }) => f.id === s.folderId).heldAsks = {
-      [identityOf(kim)]: retired,
-    };
     s.admin.deps.fs.writeFileSync(file, JSON.stringify(saved));
     const admin = createPhotoStore(restarted(s.admin.deps));
     await admin.ready();
@@ -806,14 +796,11 @@ describe("someone who asked through the invite link before a Remove", () => {
     expect((await admin.requests()).requests).toHaveLength(1);
     expect((await admin.turnOffInvite(s.folderId))[0]).toBeNull();
     expect((await admin.requests()).requests).toHaveLength(0);
-    setFakeNodeConnected({ hub: s.hub, node: kim.node, connected: true });
-    await until(async () => (await kim.store.folders()).asks?.[0]?.status === "linkOff", 10_000);
-    expect((await kim.store.folders()).asks?.[0]).toMatchObject({ status: "linkOff" });
-    const after = JSON.parse(s.admin.deps.fs.readFileSync(file, "utf8"));
-    expect(after.folders.find((f: { id: string }) => f.id === s.folderId).heldAsks).toBeUndefined();
+    await until(async () => (await s.kim.store.folders()).asks?.[0]?.status === "linkOff", 10_000);
+    expect((await s.kim.store.folders()).asks?.[0]?.status).toBe("linkOff");
+    expect(s.record().heldAsks).toBeUndefined();
     await admin.close();
-    await kim.store.close();
-    for (const p of [s.nils, s.ben, s.vera]) await p.store.close();
+    for (const p of [s.kim, s.nils, s.ben, s.vera]) await p.store.close();
   }, 30_000);
 });
 
