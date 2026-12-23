@@ -166,11 +166,7 @@ async function run(name: string, wanted: Case): Promise<void> {
     ...process.env,
     XDG_DATA_HOME: path.join(folder, "data"),
     XDG_CACHE_HOME: path.join(folder, "cache"),
-    GST_DEBUG: "webkitwebsrc:5,downloadbuffer:5,webkitmediaplayer:4,queue2:4",
-    GST_DEBUG_NO_COLOR: "1",
-    GST_DEBUG_FILE: path.join(screenshots, `gst-${name}.log`),
   };
-  mkdirSync(screenshots, { recursive: true });
   const app = spawn(path.join(built, "bin/justus"), args, { stdio: "inherit", env });
   const timer = setTimeout(() => ended.resolve(`nothing after ${timeoutMs} ms`), timeoutMs);
   const problem = await ended.promise;
