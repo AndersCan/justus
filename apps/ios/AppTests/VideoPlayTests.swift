@@ -64,6 +64,7 @@ final class VideoPlayTests: XCTestCase {
       const close = [...document.querySelectorAll('[role=dialog] button')]
         .find((it) => /^Close$/.test(it.getAttribute('aria-label') ?? it.textContent.trim()));
       close.click();
+      while (document.querySelector('video')) await new Promise((next) => setTimeout(next, 50));
       window.broken = [];
       const src = Object.getOwnPropertyDescriptor(HTMLMediaElement.prototype, 'src');
       Object.defineProperty(HTMLMediaElement.prototype, 'src', {
