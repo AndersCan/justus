@@ -881,49 +881,69 @@ describe("someone who asked through the invite link before a Remove", () => {
   }, 30_000);
 });
 
-describe("a Remove whose move fails", () => {
-  it("can be retried and still moves the album", async () => {
-    const s = await album();
-    const before = (await s.admin.store.folders()).folders.find((f) => f.id === s.folderId)!;
-    const drives = s.admin.deps.drives;
-    const realOpen = drives.open.bind(drives);
+describe("a Remove cut short", () => {
+  /** Makes the Admin's phone fail to write one of the album's files until `mend()`. */
+  async function failWrites(s: Awaited<ReturnType<typeof album>>, broken: string) {
+    const { shareKey } = s.record();
+    const albumKey = albumKeyFor(s.admin.deps, { driveKey: shareKey });
+    const drive = (await s.admin.deps.drives.open(shareKey, { timeoutMs: 1000, albumKey }))[1]!;
+    const put = drive.put.bind(drive);
     let failing = true;
-    drives.open = (async (...args: Parameters<typeof realOpen>) => {
-      if (failing) return [new Error("drive offline"), null];
-      return realOpen(...args);
-    }) as typeof drives.open;
-    const [first] = await s.admin.store.removeMember(s.folderId, s.keys.ben);
-    expect(first).not.toBeNull();
-    expect(s.record().moveOwed).toEqual([s.keys.ben]);
-    expect(s.record().shareKey).toBe(before.shareKey);
-    failing = false;
-    const [retry] = await s.admin.store.removeMember(s.folderId, s.keys.ben);
-    expect(retry).toBeNull();
-    const record = s.record();
-    expect(record.shareKey).not.toBe(before.shareKey);
-    expect(record.pastKeys).toEqual([before.shareKey]);
-    expect(record.moveOwed).toBeUndefined();
-    expect(Object.values(record.moving ?? {}).map((m) => (m as { key: string }).key)).not.toContain(
-      s.keys.ben,
-    );
-    await s.close();
-  });
+    drive.put = async (path, ...rest) => {
+      if (failing && path === broken) throw new Error("disk full");
+      return put(path, ...rest);
+    };
+    return () => {
+      failing = false;
+    };
+  }
 
-  it("keeps the owed move across a restart", async () => {
+  const listedKeys = async (store: ReturnType<typeof createPhotoStore>) =>
+    (await store.status()).members.map((m: { key: string }) => m.key);
+
+  it.each([
+    ["ben", "/members.json"],
+    ["vera", "/viewers.json"],
+  ] as const)(
+    "takes nobody off when %s's list cannot be written, and a retry does",
+    async (who, file) => {
+      const s = await album();
+      const before = await listedKeys(s.admin.store);
+      const mend = await failWrites(s, file);
+      // A Collaborator's failed write is thrown, a Viewer's is returned.
+      const failed = await s.admin.store.removeMember(s.folderId, s.keys[who]).then(
+        ([error]) => error,
+        (thrown: Error) => thrown,
+      );
+      expect(failed?.message).toMatch(/disk full/);
+      expect(await listedKeys(s.admin.store)).toEqual(before);
+      expect(s.record().moveOwed).toBeUndefined();
+      mend();
+      expect((await s.admin.store.removeMember(s.folderId, s.keys[who]))[0]).toBeNull();
+      expect(await listedKeys(s.admin.store)).toEqual(before.filter((key) => key !== s.keys[who]));
+      await s.close();
+    },
+  );
+
+  it("is finished by the phone itself after a restart once the list is written", async () => {
     const s = await album();
-    const drives = s.admin.deps.drives;
-    drives.open = (async () => [new Error("drive offline"), null]) as unknown as typeof drives.open;
-    await s.admin.store.removeMember(s.folderId, s.keys.vera);
+    await failWrites(s, "/removed-people.json");
+    const [error] = await s.admin.store.removeMember(s.folderId, s.keys.vera);
+    expect(error?.code).toBe(ErrorCode.HOST_ERROR);
     expect(s.record().moveOwed).toEqual([s.keys.vera]);
     await s.admin.store.close();
     const again = createPhotoStore(restarted(s.admin.deps));
     await again.ready();
-    // The phone finishes the owed move by itself: nobody has to press Remove again.
+    // Nobody has to press Remove again.
     await until(() => s.record().moveOwed === undefined, 10_000);
-    expect(s.record().moves).toBe(1);
+    expect(s.record().moveOwed).toBeUndefined();
+    expect(await listedKeys(again)).not.toContain(s.keys.vera);
+    const notice = async () => (await s.vera.store.folders()).folders[0]!.notice?.kind;
+    await until(async () => (await notice()) === "removed", 10_000);
+    expect(await notice()).toBe("removed");
     await again.close();
     for (const p of [s.nils, s.ben, s.vera]) await p.store.close();
-  });
+  }, 30_000);
 });
 
 describe("the other phones follow the move by themselves", () => {
