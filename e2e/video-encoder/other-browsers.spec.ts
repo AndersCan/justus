@@ -28,6 +28,7 @@ interface PlayFacts {
 
 interface UploadOptions {
   clip: string;
+  name: string;
 }
 
 /** Puts a finished video into the open album, from the page itself. */
@@ -69,7 +70,10 @@ test("a video from the backend plays, and goes on after a jump over bytes not fe
   );
   expect(canPlay).toBe("probably");
   const clip = writeLongClip(test.info().outputDir);
-  expect(await upload(page, { clip })).toMatch(/^200 /);
+  // Both browsers use one album.
+  const name = `${test.info().project.name}.mp4`;
+  expect(await upload(page, { clip, name })).toMatch(/^200 /);
+  await tileOf(page, { name }).click();
   const facts = await play(page);
   console.log(JSON.stringify(facts));
   expect(facts).toMatchObject({ width: 1280, height: 720, sound: true, part: "206 1000" });

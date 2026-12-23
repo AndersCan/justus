@@ -120,8 +120,8 @@ function takeScreenshot(name: string): void {
 /** Calls `hear` with each message of the page, until the test ends. */
 async function listen(hear: (said: string) => void): Promise<number> {
   const server = createServer((request, response) => {
-    hear(decodeURIComponent((request.url ?? "").slice("/?".length)));
     response.writeHead(204).end();
+    hear(decodeURIComponent((request.url ?? "").slice("/?".length)));
   });
   await new Promise<void>((resolve) => {
     server.listen(0, "127.0.0.1", resolve);
@@ -147,7 +147,7 @@ async function run(name: string, wanted: Case): Promise<void> {
     }
   });
   const resources = copyResources(folder, { add: wanted.add, port });
-  const args = ["--storage", path.join(folder, "storage"), "--resources", resources];
+  const args = ["--storage", path.join(folder, "storage"), "--resources", resources, "--debug"];
   // The web view keeps "the first screens were seen" for this person, so each run is a new person.
   const env = {
     ...process.env,

@@ -26,6 +26,36 @@
     return videoCheck.upload({ video, poster, name: "waves.mp4" });
   }
 
+  async function probe() {
+    const video = {
+      codec: "avc1.640028",
+      width: 1280,
+      height: 720,
+      bitrate: 2_500_000,
+      framerate: 30,
+    };
+    const out = [];
+    out.push(
+      await VideoDecoder.isConfigSupported({ codec: "avc1.640028" }).then(
+        (it) => `dec ${it.supported}`,
+        String,
+      ),
+    );
+    out.push(
+      await VideoEncoder.isConfigSupported(video).then((it) => `enc ${it.supported}`, String),
+    );
+    out.push(
+      await AudioEncoder.isConfigSupported({
+        codec: "mp4a.40.2",
+        sampleRate: 48000,
+        numberOfChannels: 2,
+        bitrate: 96000,
+      }).then((it) => `aenc ${it.supported}`, String),
+    );
+    out.push(await navigator.storage.getDirectory().then(() => "opfs", String));
+    return out.join(", ");
+  }
+
   /** Hands the file to the app as the system's file picker does. */
   async function pick() {
     const input = document.querySelector("input[type=file]");
@@ -33,7 +63,7 @@
     picked.items.add(new File([await read(MOVIE)], "waves.mp4", { type: "video/mp4" }));
     input.files = picked.files;
     input.dispatchEvent(new Event("change", { bubbles: true }));
-    return "picked";
+    return `picked ${await probe()}`;
   }
 
   function rowText() {
@@ -62,7 +92,11 @@
   async function run() {
     const said = await follow().catch((error) => `error ${error}`);
     say(said);
-    if (!/^(done|error) /.test(said)) setTimeout(run, 500);
+    if (said.startsWith("press ")) {
+      // Ask again if the press did not reach the button.
+      lastSaid = undefined;
+      setTimeout(run, 3000);
+    } else if (!/^(done|error) /.test(said)) setTimeout(run, 500);
   }
 
   // The app's first page only logs in, and loads the app after that.
