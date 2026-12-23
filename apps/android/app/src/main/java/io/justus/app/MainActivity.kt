@@ -469,7 +469,10 @@ class MainActivity : AppCompatActivity() {
             Log.i("JUSTUS_ANDROID", "share-in staged id=${staged?.id} items=${staged?.items ?: 0} dropped=$skipped")
             if (staged == null) {
                 // The page never hears of a share with nothing in it, so the person is told here.
-                val text = resources.getQuantityString(R.plurals.share_nothing_added, uris.size, uris.size)
+                val (photos, videos) = SharedIn.notAdded(uris.size, sources)
+                val text = listOf(R.plurals.share_no_photo_added to photos, R.plurals.share_no_video_added to videos)
+                    .filter { (_, count) -> count > 0 }
+                    .joinToString("\n") { (line, count) -> resources.getQuantityString(line, count, count) }
                 runOnUiThread { Toast.makeText(this, text, Toast.LENGTH_LONG).show() }
             } else {
                 runOnUiThread { current?.nudgeShared() }
