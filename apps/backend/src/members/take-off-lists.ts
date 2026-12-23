@@ -136,6 +136,9 @@ export async function takeOffLists(
       ports.noteRemoval(identity, { name: removedName, at: Date.now() });
     }
     await ports.noteFormer(leaving, { identity });
+  } else {
+    // On no list, still on their way to the new drives: an open invitation would let them back in.
+    ports.clearAnswer(await ports.identityOf(memberKey));
   }
   ports.denyForSession(memberKey);
   const moved = await ports.moveAfterRemove(memberKey);
