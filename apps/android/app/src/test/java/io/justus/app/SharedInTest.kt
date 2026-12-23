@@ -227,6 +227,31 @@ class SharedInTest {
     }
 
     @Test
+    fun aPhotoOverTheCapBesideAVideoIsLeftOutAndTheNextTakesItsNumber() {
+        val root = tempDir()
+        val copy: (SharedIn.Source, File) -> Long? = { s, f ->
+            f.writeText(s.uri)
+            if (s.uri == "content://x/1") SharedIn.MAX_BYTES + 1 else 1L
+        }
+        val sources = listOf(src(0), vid(0), src(1, "image/png"), src(2, "image/png"), vid(1))
+        val staged = SharedIn.stage(root, "id", "t", sources, copy, copied, writeVideo)
+        assertEquals(SharedIn.Staged("id", 4, 1), staged)
+        assertEquals(listOf("0.jpeg", "1.video", "2.png", "3.video", "batch.json"), File(root, "id").list()!!.sorted())
+        assertEquals("content://x/2", File(root, "id/2.png").readText())
+        val text = File(root, "id/batch.json").readText()
+        assertTrue(text, text.contains("{\"file\":\"2.png\",\"name\":\"p2.jpg\""))
+        assertTrue(text, text.endsWith("],\"skipped\":1}"))
+    }
+
+    @Test
+    fun aShareThatLeftNothingCountsItsVideosApart() {
+        val videos = listOf(vid(0), vid(1, "VIDEO/quicktime"))
+        assertEquals(SharedIn.NotAdded(photos = 0, videos = 2), SharedIn.notAdded(2, videos))
+        // One of the four was never opened.
+        assertEquals(SharedIn.NotAdded(photos = 2, videos = 2), SharedIn.notAdded(4, videos + src(0, null)))
+    }
+
+    @Test
     fun aBatchThatCannotBeWrittenLeavesNothingAndDoesNotThrow() {
         val root = tempDir()
         val losesTheFolder: (SharedIn.Source, File) -> VideoError? = { _, f ->

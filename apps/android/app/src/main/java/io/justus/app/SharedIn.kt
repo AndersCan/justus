@@ -38,6 +38,16 @@ object SharedIn {
 
     data class Staged(val id: String, val items: Int, val dropped: Int)
 
+    data class NotAdded(val photos: Int, val videos: Int)
+
+    fun isVideo(source: Source): Boolean = source.mime?.lowercase()?.startsWith("video/") == true
+
+    /** What a share of [shared] files that left nothing in the inbox is counted as. A file that is not in [sources] was never opened, and counts as a photo. */
+    fun notAdded(shared: Int, sources: List<Source>): NotAdded {
+        val videos = sources.count(::isVideo)
+        return NotAdded(photos = shared - videos, videos = videos)
+    }
+
     /** Only content:// from another app. Never file://, and never Justus's own
      * provider, so a sender cannot make Justus copy its private files. */
     fun acceptedSource(scheme: String?, authority: String?, ownAuthority: String): Boolean =
@@ -153,7 +163,7 @@ object SharedIn {
         val items = mutableListOf<Item>()
         val taken = sources.take(MAX_ITEMS)
         for (source in taken) {
-            if (source.mime?.lowercase()?.startsWith("video/") == true) {
+            if (isVideo(source)) {
                 val dest = File(tmp, "${items.size}.$VIDEO_EXT")
                 val error = copyVideo(source, dest)
                 if (error != null) dest.writeBytes(ByteArray(0))
