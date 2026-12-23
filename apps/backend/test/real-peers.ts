@@ -105,6 +105,7 @@ export async function realNet(): Promise<Net> {
     opts: {
       peerProtocol?: number;
       legacy?: boolean;
+      isProtocol6?: boolean;
       friends?: string[];
       offerReachMs?: number;
       enrolmentWaitMs?: number;
@@ -124,13 +125,20 @@ export async function realNet(): Promise<Net> {
       createHyperPeerNetwork({
         bootstrap: testnet.bootstrap,
         replicate: (conn, mayOffer) => drives.replicate(conn, mayOffer),
-        identity: drives,
+        identity: opts.isProtocol6 ? undefined : drives,
         log: createP2pLog((e: P2pEvent) => events.push(e)),
         // A legacy phone never opens the version channel.
         openVersion: opts.legacy ? () => {} : undefined,
       }),
       opts.legacy,
     );
+    if (opts.isProtocol6) {
+      const { start } = network;
+      network.start = (...args: Parameters<typeof start>) => {
+        const [identity, onEvent, protocol] = args;
+        start(identity, onEvent, protocol);
+      };
+    }
     networks.push(network);
     const deps = fakeStoreDeps({
       storageDir: dir,
@@ -140,7 +148,7 @@ export async function realNet(): Promise<Net> {
       onChanged: (c) => changes.push(c),
       drives,
       network,
-      peerProtocol: opts.peerProtocol,
+      peerProtocol: opts.isProtocol6 ? 6 : opts.peerProtocol,
       isFriend: (identity: string) => opts.friends?.includes(identity) ?? false,
       offerReachMs: opts.offerReachMs,
       enrolmentWaitMs: opts.enrolmentWaitMs,

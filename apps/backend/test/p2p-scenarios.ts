@@ -36,6 +36,8 @@ export type Net = {
     opts?: {
       peerProtocol?: number;
       legacy?: boolean;
+      /** An app of peer protocol 6: it has no proof of identity and offers its drives to everybody. */
+      isProtocol6?: boolean;
       /** Identities this device saved as friends; read on every call, so a list may grow after boot. */
       friends?: string[];
       offerReachMs?: number;
@@ -973,6 +975,31 @@ export const scenarios: Scenario[] = [
       t.eq((await current.store.list({ all: true })).length, 0, "the photo never reaches it");
     },
   },
+  ...["older", "current"].map((asks) => ({
+    name: `V1p: an app without a proof of identity and this one say at once who must update, the ${asks} one asks`,
+    async run(net: Net, t: Check) {
+      const older = await net.peer("Older", undefined, { isProtocol6: true });
+      const current = await net.peer("Current");
+      const [asker, admin] = asks === "older" ? [older, current] : [current, older];
+      const [error, created] = await admin.store.createFolder("Lisbon");
+      if (error) throw error;
+      const code = created.folder.invite?.code ?? "";
+      const { identityDrive: owner } = admin.store.debugState() as { identityDrive: string };
+      t.noErr(await asker.store.ask({ code, owner }), "ask");
+      await eventually(
+        async () => current.events.some(({ event }) => event === "conn.open"),
+        (isOpen) => isOpen,
+        "the two phones connect",
+      );
+      // Far below the 30 s that a silent peer gets for its proof.
+      await eventually(
+        () => Promise.all([older.store.status(), current.store.status()]),
+        ([old, now]) => old.updateNeeded && now.peersBehind.length > 0,
+        "both phones say that the older one must update",
+        5_000,
+      );
+    },
+  })),
   {
     name: "V1c: a joiner on an older version learns its Admin must be updated by it",
     async run(net, t) {
