@@ -261,6 +261,7 @@ import {
   rotateAlbum,
 } from "./albums/albums";
 import {
+  deleteKeyEntry,
   hasKeyEntry,
   type KeyringFilesSnapshot,
   keyringNamespace,
@@ -3100,6 +3101,12 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     const { key, identity } = options;
     try {
       await dropEarlierOf(rt, options);
+      // A key they have not fetched yet must not be there for them later.
+      if (identity !== undefined && rt.record.keyEntries?.[identity.toLowerCase()]) {
+        const [entryError] = await deleteKeyEntry(await adminKeyring(rt.record.id), { identity });
+        if (entryError) return entryError.message;
+        noteKeyEntries(rt.record, { sealed: {}, dropped: [identity] });
+      }
     } catch (thrown: unknown) {
       log("error", { where: "finishRemove", folder: short(rt.record.id), err: errText(thrown) });
       return errText(thrown);
