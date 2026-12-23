@@ -22,7 +22,7 @@ it("does not promise a smaller copy when the size stays the same", () => {
     "Making a copy that stays about 8.0 MB…",
   );
   expect(highSwitchText(sizes, { quality: "default" })).toBe(
-    "Turn on for a sharper copy: about 8.0 MB instead of 4.0 MB.",
+    "Turn on for a sharper copy: about 8.0 MB instead of 4.0 MB. Everyone who plays the video downloads the copy too, so it also uses their data and storage.",
   );
 });
 

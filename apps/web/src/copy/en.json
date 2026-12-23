@@ -6320,6 +6320,13 @@
     "who": "Everyone who can add to the album",
     "screen": ""
   },
+  "video_add.high_cost": {
+    "text": "Everyone who plays the video downloads the copy too, so it also uses their data and storage.",
+    "status": "draft",
+    "where": "Photos › videos being added › text, after the sizes of the High quality switch",
+    "who": "Everyone who can add to the album",
+    "screen": ""
+  },
   "video_add.high_off_no_size": {
     "text": "Turn on to make a sharper copy. It takes more space.",
     "status": "draft",
