@@ -109,7 +109,7 @@ there are several. Joining or creating lands in that album.
   confirm: _"You'll see every photo in this album, old and new, and a copy is
   kept on this phone. People in the album can see when you have Justus open."_
   The invite alone grants viewing; approval is only needed to add photos.
-- After joining, the requester sees _"You can look, but not add photos yet."_
+- After joining, the requester sees _"You can look, but not add anything yet."_
   naming the Admin who needs to approve.
 - Admin approves in the album's People sheet (§2.6) with "Let them add".
 - The Admin's device decides who can add photos. If it is lost, no one new can be

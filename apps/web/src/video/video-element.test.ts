@@ -365,7 +365,7 @@ describe("a video element joined to the player", () => {
     // The clock is read itself, so a browser that reports it late is left alone too.
     const unsaid = attachLandedAt(175);
     unsaid.video.element.currentTime = 194;
-    vi.advanceTimersByTime(20_000);
+    vi.advanceTimersByTime(60_000);
     expect(loadsOf(unsaid.video)).toBe(1);
     vi.useRealTimers();
   });
