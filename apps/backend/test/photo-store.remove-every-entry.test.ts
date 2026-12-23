@@ -174,6 +174,8 @@ async function letCleoInTwice(s: Awaited<ReturnType<typeof threeInAlbum>>) {
   expect((await anna.store.respond(s.folderId, second, true, "member"))[0]).toBeNull();
   await until(async () => (await cleo.store.folders()).folders.length === 1);
   await until(async () => (await cleosPlaces(anna)).length === 2);
+  // The list that names her new place arrives a moment after the album itself.
+  await until(async () => (await cleo.store.folders()).folders[0]?.role === "member");
   await cleo.store.setActive((await cleo.store.folders()).folders[0]?.id ?? "");
 
   return { anna, cleo, first };
