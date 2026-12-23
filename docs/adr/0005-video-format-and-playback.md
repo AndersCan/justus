@@ -111,16 +111,75 @@ adder's phone can serve it whole. Caption tracks in the source are dropped.
 
 ## Measured
 
-- **Quality:** four 20-second clips, 1080p at 30 frames a second, encoded with x264 as a
-  stand-in for a phone's encoder and scored with VMAF at 1080p. 720p at 2.5 Mbit/s
-  averaged 78 and 19 MB a minute; 1080p at 5 Mbit/s averaged 87 and 38 MB a minute. The
-  gap was large for two clips and about 3 points for the other two. No phone encoder has
-  been scored.
+- **Size and quality:** see the table below.
 - **Playing:** two backends on one computer over a slowed link. The first frame came
   after 413 ms at 10 Mbit/s and 599 ms at 3 Mbit/s; a seek took 1.5 s and 3.1 s. A file
   with its index at the end started after 877 ms at 10 Mbit/s.
+- **Sending in a browser:** a 240 MB result took the page from 340 to 341 MB, since the browser
+  reads it from disk piece by piece. Read whole first, it would take 811 MB.
 - **Memory:** shrinking a 4K video in Chrome without a graphics card took about 950 MB,
   whatever the size of the file.
+
+### What shrinking saves
+
+Four public clips of 20 seconds, first made into what a phone films: 1080p, 30 frames a second,
+HEVC at 8 Mbit/s, no sound. VMAF compares each result with that file at 1080p; 100 is the same.
+
+| Clip           | Filmed  | Default | Saved | VMAF | High    | Saved | VMAF |
+| -------------- | ------- | ------- | ----- | ---- | ------- | ----- | ---- |
+| Bar scene      | 20.1 MB | 6.2 MB  | 69%   | 91   | 12.4 MB | 39%   | 95   |
+| Dancers        | 20.1 MB | 6.3 MB  | 69%   | 93   | 12.5 MB | 38%   | 96   |
+| Driving        | 20.5 MB | 6.6 MB  | 68%   | 78   | 13.0 MB | 36%   | 89   |
+| Toddler, water | 18.0 MB | 6.3 MB  | 65%   | 50   | 12.4 MB | 31%   | 68   |
+
+x264 stands in for a phone's encoder, and no phone encoder has been scored. Water is the worst
+case: soft at the default, and still visibly worse at High. To repeat it, with an ffmpeg that has
+libx264, libx265 and libvmaf:
+
+```bash
+for clip in BarScene Dancers DrivingPOV ToddlerFountain; do
+  curl -O "https://media.xiph.org/video/derf/webm/Netflix_${clip}_4096x2160_60fps_10bit_420.webm"
+done
+node scripts/video/video-sizes.ts Netflix_*.webm
+```
+
+The clips are Netflix Open Content (CC BY-NC-ND 4.0), so they are not in this repo.
+
+## What each platform makes
+
+At the time of writing. The numbers live in `packages/core/src/video/profiles.ts`.
+
+| Platform        | Encoder                             | Picture            | Sound             |
+| --------------- | ----------------------------------- | ------------------ | ----------------- |
+| Android         | Media3 Transformer                  | H.264 High, to 4.1 | AAC-LC, 96 kbit/s |
+| iOS             | AVAssetReader and AVAssetWriter     | H.264 High, to 4.1 | AAC-LC, 96 kbit/s |
+| Web and desktop | WebCodecs with Mediabunny, a worker | H.264 High, to 4.1 | AAC-LC, 96 kbit/s |
+
+| Limit            | Default       | High              |
+| ---------------- | ------------- | ----------------- |
+| Picture          | 1280 x 720    | 1920 x 1080       |
+| Frames a second  | 30            | 30                |
+| Picture rate     | 2.5 Mbit/s    | 5 Mbit/s          |
+| Size of a minute | about 19.5 MB | about 38 MB       |
+| Longest video    | 10 minutes    | about 6.5 minutes |
+
+A video may last 10 minutes and take 250 MB. Ten minutes at the default is about 195 MB, so there
+the time runs out first; at High the size does.
+
+- **Slow motion:** no more than 30 frames a second are kept. Android asks Media3 to slow down the
+  parts that the phone marked as slow. iOS keeps a part slow when the file's own edit list says so,
+  tested with a clip made for it. Browsers refuse a file with such an edit list; one without it plays
+  at the speed of its frames. Not tried with a video from a phone's slow-motion camera.
+- **Live Photos:** the iOS picker for videos asks for videos only, and Android's does too. A Live
+  Photo is added as a photo, without its moving part.
+- **Leaving the app while it shrinks:** Android goes on for as long as the system lets it. iOS asks
+  for time to finish, which is enough for a short video. When the system stops the work, the video
+  starts again from its beginning once the app is in front; after a second stop it ends with a Retry.
+- **The picked file on Android** is copied into app storage first. The app may lose its access to
+  the original, which may also be in the cloud, or change or be deleted, while High and Retry read
+  it again. Some file apps hand over a stream that cannot be read out of order, as the encoder must.
+  The cost is free space for the whole original. The copy goes when the video is added, cancelled or
+  dismissed, and at the next start if the app was closed.
 
 ## Tested where
 
