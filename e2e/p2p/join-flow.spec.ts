@@ -184,27 +184,24 @@ test("B asks to join A's album by link, A accepts, B sees the photo", async ({ i
   test.setTimeout(150_000);
   const [a, b] = instancePages;
   await skipIntro([a, b]);
-  await b.addInitScript(() => {
+  await b.addInitScript((viewerLine) => {
     const win = window;
     win.__sawViewer = false;
     new MutationObserver(() => {
-      if (document.body?.textContent?.includes("decides who can add photos")) {
+      if (document.body?.textContent?.includes(viewerLine)) {
         win.__sawViewer = true;
       }
     }).observe(document, { childList: true, subtree: true, characterData: true });
-  });
-  await b.addInitScript(() => {
+  }, copyText("gallery.you_re_a_viewer_you"));
+  await b.addInitScript((nobodyLine) => {
     const win = window;
     win.__nobodyAt = undefined;
     new MutationObserver(() => {
-      if (
-        win.__nobodyAt === undefined &&
-        document.body?.textContent?.includes(copyText("gallery.nobody_connected_right_now"))
-      ) {
+      if (win.__nobodyAt === undefined && document.body?.textContent?.includes(nobodyLine)) {
         win.__nobodyAt = Date.now();
       }
     }).observe(document, { childList: true, subtree: true, characterData: true });
-  });
+  }, copyText("gallery.nobody_connected_right_now"));
   await createAlbum(a, { name: ALBUM, file: PHOTO, colour: 11 });
   const link = await copyInviteLink(a);
   await a.getByRole("link", { name: copyText("app.photos"), exact: true }).click();
@@ -646,7 +643,7 @@ test("Back trip: A removes B while C waits on the same link; C is told the link 
   await expect(a.getByText(copyText("album.wants_to_join", { folderName: album }))).toHaveCount(0, {
     timeout: 30_000,
   });
-  const replacedSheet = c.getByRole("dialog", { name: /replaced this link\.$/ });
+  const replacedSheet = c.getByRole("dialog", { name: /turned off this link\.$/ });
   await expect(replacedSheet).toBeVisible({ timeout: 60_000 });
   await expect(
     replacedSheet.getByText(copyText("join_request.your_request_wasn_t_answered")),
@@ -678,7 +675,7 @@ test("Back trip: A removes B while C waits on the same link; C is told the link 
   await b.getByLabel(copyText("albums.invite_link")).fill(link);
   await b.getByRole("button", { name: copyText("albums.ask_to_join"), exact: true }).click();
   await expect(b.getByRole("alert")).toHaveText(
-    /^.+ replaced this link\. Ask .+ for the new link\.$/,
+    /^.+ turned off this link\. Ask .+ for the new link\.$/,
     { timeout: 20_000 },
   );
 
@@ -810,7 +807,9 @@ test("B asks by link, A declines, B taps Ask again, A sees Declined earlier and 
   ).toBeVisible({ timeout: 60_000 });
   await a.getByRole("button", { name: copyText("album.decline") }).click();
 
-  await expect(b.getByText(/didn.t accept your request/)).toBeVisible({ timeout: 60_000 });
+  await expect(b.getByText(pattern("invite.didn_t_accept_your_request"))).toBeVisible({
+    timeout: 60_000,
+  });
   await expect(a.locator(".justus-toast", { hasText: /^Declined/ })).toHaveCount(0, {
     timeout: 10_000,
   });
@@ -1102,7 +1101,9 @@ test("B reloads while waiting, A declines, B sees the decline on Photos", async 
   ).toBeVisible({ timeout: 60_000 });
   await a.getByRole("button", { name: copyText("album.decline") }).click();
 
-  await expect(b.getByText(/didn.t accept your request/)).toBeVisible({ timeout: 60_000 });
+  await expect(b.getByText(pattern("invite.didn_t_accept_your_request"))).toBeVisible({
+    timeout: 60_000,
+  });
   await b.getByRole("button", { name: copyText("gallery.ask_not_now"), exact: true }).click();
   await expect(waitingRow).toHaveCount(0);
   await expect(
