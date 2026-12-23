@@ -283,16 +283,16 @@ the time runs out first; at High the size does.
 
 ## Tested where
 
-| Where            | Shrinking                                                   | Playing                    |
-| ---------------- | ----------------------------------------------------------- | -------------------------- |
-| Chrome on Linux  | In CI, each file checked with ffprobe; no AAC encoder there | In CI, from a real backend |
-| Chrome on macOS  | In CI, on `main` or with the `macos-video` label            | Not tested                 |
-| Android          | In CI on an emulator; no phone                              | In CI on an emulator       |
-| iOS              | In CI on a simulator, with the `ios-video` label; no phone  | Not tested                 |
-| Firefox on Linux | In CI, one short video without sound                        | In CI, from a real backend |
-| Safari           | Not tested                                                  | Not tested                 |
-| macOS app        | Not tested                                                  | Not tested                 |
-| Linux app        | Cannot, see below                                           | In CI, inside the app      |
+| Where            | Shrinking                                                                                          | Playing                                                    |
+| ---------------- | -------------------------------------------------------------------------------------------------- | ---------------------------------------------------------- |
+| Chrome on Linux  | In CI, each file checked with ffprobe; no AAC encoder there                                        | In CI, from a real backend                                 |
+| Chrome on macOS  | In CI, on `main` or with the `macos-video` label                                                   | Not tested                                                 |
+| Android          | In CI on an emulator; no phone                                                                     | In CI on an emulator                                       |
+| iOS              | In CI on a simulator, with the `ios-video` label; no phone                                         | Not tested                                                 |
+| Firefox on Linux | In CI, one short video without sound                                                               | In CI, from a real backend                                 |
+| Safari           | Not tested                                                                                         | Not tested                                                 |
+| macOS app        | In CI, on `main` or with the `macos` label; one H.264 video, not picked in the system's file panel | In CI, inside the app, on `main` or with the `macos` label |
+| Linux app        | Cannot, see below                                                                                  | In CI, inside the app                                      |
 
 The Linux app cannot add videos: its web view (WebKitGTK 2.50 and 2.54) has no private file
 storage (`navigator.storage`), where the encoder writes its copy. It offers photos only and

@@ -121,7 +121,7 @@ async function phones(world: VideoMediaWorld, t: Check, size: number): Promise<P
   let whole = 0;
   media.serve(route, {
     readRange: (range: ReadRange) => copy.readRange(PATH, range),
-    maySend: () => Promise.resolve(true),
+    whyNotSend: () => Promise.resolve(undefined),
     isWhole: () => copy.has(PATH),
     onWhole: () => void whole++,
   });

@@ -239,7 +239,7 @@ describe("a video that this phone should not fetch", { timeout: 180_000 }, () =>
     freeBytes = SPARE_BYTES + size - 1;
     const before = diskUse(joiner);
     const refused = await server?.get(routeOf(video.url));
-    expect(refused?.status).toBe(503);
+    expect(refused?.status).toBe(507);
     expect(diskUse(joiner) - before).toBeLessThan(MB);
     freeBytes = SPARE_BYTES + size;
     const played = await server?.get(routeOf(video.url));
