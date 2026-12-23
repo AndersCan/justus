@@ -1,0 +1,53 @@
+<!doctype html><meta name="viewport" content="width=device-width" /><video
+  playsinline
+  controls
+  style="width: 100%"
+></video>
+<script type="module">
+  const say = (text) => fetch("/say", { method: "POST", body: text });
+  const wait = (ms) => new Promise((next) => setTimeout(next, ms));
+  const video = document.querySelector("video");
+  const now = () => {
+    const { buffered: b } = video,
+      q = video.getVideoPlaybackQuality?.();
+    return `${video.videoWidth}x${video.videoHeight} time ${video.currentTime.toFixed(2)} of ${video.duration} fetched ${[...Array(b.length).keys()].map((i) => `${b.start(i).toFixed(0)}-${b.end(i).toFixed(0)}`)} frames ${q?.totalVideoFrames} ready ${video.readyState} error ${video.error?.code}`;
+  };
+  await say(`page ${navigator.userAgent}`);
+  for (const type of ["error", "stalled", "playing", "seeked"])
+    video.addEventListener(type, () => void say(`${type} ${now()}`));
+  video.src = "/clip.mp4";
+  await video.play().catch((error) => say(`play refused ${error}`));
+  for (let i = 0; i < 5; i += 1) {
+    await say(`plays ${now()}`);
+    await wait(1000);
+  }
+  try {
+    const context = new AudioContext();
+    void context.resume();
+    const meter = new AnalyserNode(context, { fftSize: 8192 });
+    context.createMediaElementSource(video).connect(meter).connect(context.destination);
+    const levels = new Uint8Array(meter.frequencyBinCount);
+    let heard = "nothing";
+    for (let i = 0; i < 20 && heard === "nothing"; i += 1) {
+      await wait(250);
+      meter.getByteFrequencyData(levels);
+      const top = levels.indexOf(Math.max(...levels));
+      if (levels[top] > 100) heard = `${Math.round((top * context.sampleRate) / meter.fftSize)} Hz`;
+    }
+    await say(`heard ${heard} ${context.state}`);
+  } catch (error) {
+    await say(`heard error ${error}`);
+  }
+  await say(`before jump ${now()}`);
+  video.currentTime = 50;
+  for (let i = 0; i < 6; i += 1) {
+    await wait(1000);
+    await say(`after jump ${now()}`);
+  }
+  const other = document.createElement("video");
+  other.addEventListener("error", () => void say(`missing clip error ${other.error?.code}`));
+  other.src = "/missing.mp4";
+  other.load();
+  await wait(3000);
+  await say("end");
+</script>
