@@ -77,10 +77,35 @@ function askAlbumName(options: AskAlbumNameOptions): Promise<string | undefined>
   });
 }
 
+/** The longest wait for the list of albums, which the app also reads when it opens. */
+const SETTLE_WAIT_MS = 10_000;
+
+function isSettled(): boolean {
+  return foldersViewModel(foldersActor.snapshot()).settled;
+}
+
+/** Whether the albums can be changed now, once a list still being read is in. */
+function albumsSettled(): Promise<boolean> {
+  if (isSettled()) return Promise.resolve(true);
+  return new Promise((resolve) => {
+    function end() {
+      stop();
+      clearTimeout(limit);
+      resolve(isSettled());
+    }
+    const stop = foldersActor.on("change", {
+      fn: () => {
+        if (isSettled()) end();
+      },
+    });
+    const limit = setTimeout(end, SETTLE_WAIT_MS);
+  });
+}
+
 /** Creates an album through the folders actor and resolves its id once the
  * create lands (null if it fails or the actor is busy). */
-function createAlbum(name: string): Promise<string | null> {
-  if (!foldersViewModel(foldersActor.snapshot()).settled) return Promise.resolve(null);
+async function createAlbum(name: string): Promise<string | null> {
+  if (!(await albumsSettled())) return null;
   return new Promise((resolve) => {
     let started = false;
     const stop = onStateChange(foldersActor, FOLDERS_STATES, (state) => {
