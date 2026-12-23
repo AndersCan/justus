@@ -1,5 +1,10 @@
 import { goneSince, vanishedDrives, type Listing } from "./photos/deleted";
-import { compareGalleryOrder, deriveGallery, type DriveScan } from "./gallery-order";
+import {
+  compareGalleryOrder,
+  type DerivedPhoto,
+  deriveGallery,
+  type DriveScan,
+} from "./gallery-order";
 import {
   DRIVE_PATH_PHOTOS,
   DRIVE_PATH_REMOVED,
@@ -2850,6 +2855,55 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     }
   }
 
+  interface FindOwnOptions {
+    sha256: string;
+  }
+
+  interface OwnPhoto {
+    photo: DerivedPhoto;
+    drive: Drive;
+  }
+
+  /** The photo or video made of these bytes on one of this phone's own drives. */
+  async function findOwn(drive: Drive, options: FindOwnOptions): Promise<OwnPhoto | undefined> {
+    const entries = await listPhotosInTime(drive);
+    if (entries === "timeout") return undefined;
+    const photos = deriveGallery([{ key: drive.key, entries }], {}, () => state.name);
+    const photo = photos.find((own) => own.sha256 === options.sha256);
+    return photo && { photo, drive };
+  }
+
+  /**
+   * As `findOwn`, on the drive the album left, while a catch-up still brings this phone's photos from there.
+   * The album lists each from that drive until it arrives, also when the catch-up fails, so nothing is lost
+   * by not adding it again. One that was deleted, or whose bytes are not all there, does not count.
+   */
+  async function findOnItsWay(
+    runtime: FolderRuntime,
+    options: FindOwnOptions,
+  ): Promise<OwnPhoto | undefined> {
+    const key = runtime.record.formerSelf?.[0];
+    if (key === undefined || !catchingUp.has(runtime.record.id)) return undefined;
+    const albumKey = driveAlbumKey(runtime.record, key);
+    const [openErr, old] = await deps.drives.open(key, { timeoutMs: 2_000, albumKey });
+    if (openErr) return undefined;
+    try {
+      const own = await findOwn(old, options);
+      if (!own) return undefined;
+      const { id, ext } = own.photo;
+      const selfKey = selfKeyOf(runtime);
+      const removed = await readRemovedIn(runtime.folderDrive);
+      const isRemoved = [key, selfKey].some((drive) => removed[`${drive}:${id}`] !== undefined);
+      if (isRemoved || ownDeletesOf(runtime).get(selfKey)?.has(id)) return undefined;
+      return (await old.has(`${DRIVE_PATH_PHOTOS}/${id}${ext}`)) ? own : undefined;
+    } catch (thrown: unknown) {
+      log("error", { where: "onItsWay", folder: short(runtime.record.id), err: errText(thrown) });
+      return undefined;
+    } finally {
+      await deps.drives.release(old).catch(() => {});
+    }
+  }
+
   /** Options for `catchUpFormerSelf`. */
   interface CatchUpFormerSelfOptions {
     old: Drive;
@@ -4766,7 +4820,10 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       const isCurrent = runtimes.get(rt.record.id) === rt && rt.selfDrive === drive;
       return isCurrent ? undefined : refuse("album-moved");
     };
-    return { drive, findRefusal };
+    async function isOnItsWay(sha256: string) {
+      return (await findOnItsWay(rt, { sha256 })) !== undefined;
+    }
+    return { drive, findRefusal, isOnItsWay };
   }
 
   /** `id`: of the copy, or of the photo when the other album has it already. */
@@ -5138,25 +5195,31 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       const ownIdx = contentIndex
         .get(sha256)
         ?.find((e) => e.driveKey === selfKey && e.folderId === rt.record.id);
-      if (ownIdx) {
+      // After a move the index misses what came to the new drive since. The old drive first: one may arrive in between.
+      const isUnknown = !ownIdx && rt.record.formerSelf !== undefined;
+      const onItsWay = isUnknown ? await findOnItsWay(rt, { sha256 }) : undefined;
+      const moved = isUnknown ? ((await findOwn(targetDrive, { sha256 })) ?? onItsWay) : undefined;
+      const held = ownIdx ?? moved?.photo;
+      if (held) {
         // Serve the same route the original add did, so the re-add's URL matches
         // what `listPhotosIn` derives (issues #81/#83/#87).
         return ok({
-          id: ownIdx.id,
-          ...(await servePhoto(rt, targetDrive, selfKey, {
-            id: ownIdx.id,
-            ext: ownIdx.ext,
-            mime: ownIdx.mime,
-            ...(ownIdx.hasThumb ? { hasThumb: true as const } : {}),
+          id: held.id,
+          ...(await servePhoto(rt, moved?.drive ?? targetDrive, held.driveKey, {
+            id: held.id,
+            ext: held.ext,
+            mime: held.mime,
+            ...(held.hasThumb ? { hasThumb: true as const } : {}),
           })),
-          name: ownIdx.name,
-          mime: ownIdx.mime,
-          size: ownIdx.size,
-          addedAt: ownIdx.addedAt,
-          member: { key: ownIdx.driveKey, name: state.name },
-          ...(ownIdx.sha256 ? { sha256: ownIdx.sha256 } : {}),
+          name: held.name,
+          mime: held.mime,
+          size: held.size,
+          addedAt: held.addedAt,
+          member: { key: held.driveKey, name: state.name },
+          ...(held.sha256 ? { sha256: held.sha256 } : {}),
           folderId: rt.record.id,
-          mine: true,
+          // As the list has it: one on its way is still on the drive the album left.
+          mine: held.driveKey === selfKey,
         });
       }
       const id = newId(deps.crypto);

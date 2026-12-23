@@ -53,6 +53,8 @@ export interface VideoTarget {
   drive: Drive;
   /** Why this phone may not add to the album at this moment. */
   findRefusal: () => VideoRefusal | undefined;
+  /** Whether this phone's own video made of these bytes still comes from the drive the album left. */
+  isOnItsWay?: (sha256: string) => Promise<boolean>;
 }
 
 export interface AddVideoDeps {
@@ -123,7 +125,10 @@ export async function findEarlyRefusal(
   if (refusal) {
     return refusal;
   }
-  if (await hasSource(check.target.drive, { sha256: claim.source.sha256 })) {
+  const { drive, isOnItsWay } = check.target;
+  // First what is on its way: a video that arrives in between is on the drive.
+  const isTwinComing = await isOnItsWay?.(claim.source.sha256);
+  if (isTwinComing || (await hasSource(drive, { sha256: claim.source.sha256 }))) {
     return refuse("duplicate");
   }
   const free = check.freeBytes();
