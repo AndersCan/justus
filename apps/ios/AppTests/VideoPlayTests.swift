@@ -56,6 +56,40 @@ final class VideoPlayTests: XCTestCase {
     XCTAssertEqual(facts.part, "206 1000")
   }
 
+  /// Runs after the test above, on the same video, with an address that the backend does not know.
+  func testBrokenAddressIsNotReportedAsPlaying() async throws {
+    executionTimeAllowance = 120
+    let page = try XCTUnwrap(webView())
+    let broke = """
+      const close = [...document.querySelectorAll('[role=dialog] button')]
+        .find((it) => /^Close$/.test(it.getAttribute('aria-label') ?? it.textContent.trim()));
+      close.click();
+      window.broken = [];
+      const src = Object.getOwnPropertyDescriptor(HTMLMediaElement.prototype, 'src');
+      Object.defineProperty(HTMLMediaElement.prototype, 'src', {
+        ...src,
+        set(url) { const bad = `${url}x`; window.broken.push(bad); src.set.call(this, bad); },
+      });
+      delete window.videoCheck;
+      return 'broke';
+      """
+    let did = try await text(page, broke)
+    XCTAssertEqual(did, "broke")
+    let again = try await openAlbum()
+    do {
+      let done = try await wait(for: "done ", seconds: 20) { try await self.step(on: again) }
+      XCTFail("played: \(done)")
+    } catch let missing as NotSeen {
+      let hits = try await text(again, """
+        const answers = await Promise.all(window.broken.map(async (url) => (await fetch(url)).status));
+        return `${answers.length} addresses, first answers ${answers[0]}`;
+        """)
+      XCTAssertTrue(hits.hasSuffix("first answers 404"), hits)
+      let seen = try await text(again, "return document.querySelector('[role=dialog]').innerText")
+      print("MEASURE broken: \(hits) | \(missing.last) | \(seen.replacingOccurrences(of: "\n", with: " / "))")
+    }
+  }
+
   /// A clip that went through the app's own encoder.
   private func shrunkClip(in folder: URL) async throws -> VideoShrinkJob.Output {
     let source = try await VideoClips.make(clip, in: folder)
@@ -128,7 +162,21 @@ final class VideoPlayTests: XCTestCase {
       } catch {
         last = "\(error)"  // The page can change while it is asked.
       }
-      if last != told { print("PAGE \(last.prefix(300))") }
+      if last != told {
+        print("PAGE \(last.prefix(300))")
+        if let page = webView() {
+          let probe = """
+            const it = document.querySelector('video');
+            if (!it) return `no video, ${document.visibilityState}`;
+            return JSON.stringify({ ready: it.readyState, net: it.networkState, error: it.error?.message,
+              code: it.error?.code, paused: it.paused, seeking: it.seeking, at: it.currentTime,
+              ends: [...Array(it.buffered.length).keys()].map((at) => it.buffered.end(at)),
+              can: it.canPlayType('video/mp4; codecs="avc1.4d401f, mp4a.40.2"'), shown: document.visibilityState });
+            """
+          let state = (try? await text(page, probe)) ?? "no answer"
+          print("STATE \(state) url \(page.url?.path ?? "none") loading \(page.isLoading)")
+        }
+      }
       told = last
       if last.hasPrefix(wanted) { return last }
       try await Task.sleep(nanoseconds: 100_000_000)
