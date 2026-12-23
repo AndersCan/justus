@@ -48,7 +48,7 @@ const pressPlay = (page: Page) => page.getByRole("button", { name: /^Play / }).c
 async function playStart(page: Page): Promise<void> {
   await pressPlay(page);
   await expect
-    .poll(() => page.locator("video").evaluate((it: HTMLVideoElement) => it.currentTime))
+    .poll(() => page.locator("video").evaluate((it: HTMLVideoElement) => it.currentTime), STARTING)
     .toBeGreaterThan(1);
 }
 
