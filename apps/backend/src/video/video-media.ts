@@ -22,6 +22,9 @@ export type VideoWaits = {
 
 const WAITS: VideoWaits = { firstPieceMs: 4_000, nextPieceMs: 10_000, closedAfterMs: 5_000 };
 
+/** The page waits up to 30 s between two tries of a stalled video, and its viewer closes meanwhile. A video that closed this recently is still the one being watched. */
+const SAME_WATCH_MS = 60_000;
+
 export type VideoMedia = {
   /** Serve `route` from `source`. A second call changes the source and keeps open answers. */
   serve(route: string, source: VideoSource): void;
@@ -32,7 +35,12 @@ export type VideoMedia = {
   isGone(route: string): Promise<boolean>;
 };
 
-type Served = { source: VideoSource; viewer?: Promise<ViewerFound> };
+type Served = {
+  source: VideoSource;
+  viewer?: Promise<ViewerFound>;
+  /** When its last viewer closed; undefined when that one ended for lack of space. */
+  closedAt?: number;
+};
 type ViewerFound =
   | { kind: "open"; viewer: VideoViewer }
   | { kind: "missing" | "timedOut" | NotSent };
@@ -48,6 +56,10 @@ const REFUSALS = {
   503: "Video unavailable",
   507: "Not enough space",
 };
+
+function closedJustNow(entry: Served): boolean {
+  return entry.closedAt !== undefined && Date.now() - entry.closedAt < SAME_WATCH_MS;
+}
 
 /** The page has a text of its own for 507, so only a phone without space for the video gives it. */
 const STATUS_OF = { missing: 404, timedOut: 503, tooLarge: 503, noSpace: 507 } as const;
@@ -125,13 +137,16 @@ export function createVideoMedia(
   async function openViewer(entry: Served): Promise<ViewerFound> {
     const read = await readSize(entry.source, { timeoutMs: waits.firstPieceMs });
     if (read.kind === "missing" || read.kind === "timedOut") return read;
-    const whyNot = await entry.source.whyNotSend(read.size);
+    const whyNot = await entry.source.whyNotSend({
+      size: read.size,
+      isRunning: closedJustNow(entry),
+    });
     if (whyNot !== undefined) return { kind: whyNot };
     const viewer = createVideoViewer({
       // Looked up per call: an album change can open the drive again.
       source: {
         readRange: (range) => entry.source.readRange(range),
-        whyNotSend: (size) => entry.source.whyNotSend(size),
+        whyNotSend: (check) => entry.source.whyNotSend(check),
         isWhole: () => entry.source.isWhole(),
         onWhole: () => entry.source.onWhole(),
       },
@@ -140,6 +155,7 @@ export function createVideoMedia(
       closedAfterMs: waits.closedAfterMs,
       onClosed: () => {
         entry.viewer = undefined;
+        entry.closedAt = Date.now();
       },
     });
     return { kind: "open", viewer };
@@ -160,9 +176,11 @@ export function createVideoMedia(
 
   /** Bytes did not come. When the space ran out, the viewer ends, so the next request says why. */
   async function endIfFull(entry: Served, viewer: VideoViewer): Promise<boolean> {
-    const whyNot = await entry.source.whyNotSend(viewer.size).catch(() => undefined);
+    const check = { size: viewer.size, isRunning: true };
+    const whyNot = await entry.source.whyNotSend(check).catch(() => undefined);
     if (whyNot !== "noSpace") return false;
     viewer.end();
+    entry.closedAt = undefined;
     return true;
   }
 
