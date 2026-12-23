@@ -47,7 +47,7 @@ export type ShrunkVideo = {
   poster?: string;
   /** The streams were copied from the picked file, not encoded again. */
   isCopy?: true;
-  /** What made the copy, for the log. */
+  /** What made the copy, `COPY_ENCODER` when nothing was encoded: the backend allows such a file an index of its own. */
   encoder?: string;
 };
 

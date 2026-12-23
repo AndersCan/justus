@@ -1,7 +1,9 @@
 import {
+  COPY_ENCODER,
   TAKEN_AT_RE,
   VIDEO_LIMITS,
   findVideoProfile,
+  fitsAsCopy,
   isSha256Hex,
   isVideoProfileName,
   validateVideo,
@@ -38,7 +40,7 @@ export interface VideoSourceClaim {
   takenAt?: string;
   /** For the log line only. */
   codec?: string;
-  /** For the log line only. */
+  /** For the log line, and `COPY_ENCODER` for a copy, which may be a little larger than its source. */
   encoder?: string;
 }
 
@@ -147,7 +149,7 @@ async function checkAndStore(claim: VideoClaim, deps: AddVideoDeps): Promise<Add
   if (deps.file.size > VIDEO_LIMITS.bytes) {
     return refuse("too-big");
   }
-  if (deps.file.size > claim.source.size) {
+  if (isLargerThanSource(claim, { bytes: deps.file.size })) {
     return refuse("larger-than-source");
   }
   const profile = findVideoProfile(claim.quality);
@@ -168,6 +170,19 @@ async function checkAndStore(claim: VideoClaim, deps: AddVideoDeps): Promise<Add
     const late = await findEarlyRefusal(claim, early);
     return late ?? store({ claim, video }, deps);
   });
+}
+
+interface FinishedFile {
+  bytes: number;
+}
+
+/** The size the person was shown is the most an encode may have; a copy may need room for its index. */
+function isLargerThanSource(claim: VideoClaim, file: FinishedFile): boolean {
+  const { size: sourceBytes, encoder } = claim.source;
+  if (encoder === COPY_ENCODER) {
+    return !fitsAsCopy(file.bytes, { sourceBytes });
+  }
+  return file.bytes > sourceBytes;
 }
 
 /** The file, with nothing more to read after a cancel, so the check of a long video ends at once. */
