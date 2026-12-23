@@ -39,10 +39,11 @@ async function upload(page: Page, options: UploadOptions): Promise<string> {
   const clip = await page.evaluateHandle(async () => (await fetch("/long-clip.mp4")).arrayBuffer());
   await page.unroute("**/long-clip.mp4");
   const poster = readFileSync(POSTER).toString("base64");
-  return page.evaluate(
-    ({ clip: video, ...rest }) => window.videoCheck.upload({ video, ...rest }),
-    { clip, poster, name: options.name },
-  );
+  return page.evaluate(({ clip: video, ...rest }) => window.videoCheck.upload({ video, ...rest }), {
+    clip,
+    poster,
+    name: options.name,
+  });
 }
 
 /** Both browsers use one album, so each brings files and names of its own. */
