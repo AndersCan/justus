@@ -1,6 +1,6 @@
 import c from "compact-encoding";
 import { randomBytes } from "node:crypto";
-import { appendFileSync, mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import createTestnet from "hyperdht/testnet";
@@ -10,6 +10,7 @@ import Protomux from "protomux";
 import { afterEach, describe, expect, test } from "vite-plus/test";
 import { createHyperDriveStore, type HyperDriveStore } from "../src/adapters/hyper-drive-store.ts";
 import { createHyperPeerNetwork } from "../src/adapters/hyper-peer-network.ts";
+import { greetPeer } from "../src/adapters/peer-identity.ts";
 import { PROOF_PROTOCOL, proofMessage, provePeer } from "../src/adapters/peer-proof.ts";
 import type { Drive, IdentityProof } from "../src/ports/drive-store.ts";
 import type { MayServe, PeerEvent } from "../src/ports/peer-network.ts";
@@ -163,7 +164,12 @@ describe("the proof of an identity", () => {
     const message = channel.addMessage({ encoding: c.buffer });
     channel.open();
     message.send(make(theirs, ours));
-    await new Promise((r) => setTimeout(r, 200));
+    await eventually(
+      async () => settled.length > 0 || ours.destroyed,
+      Boolean,
+      "the phone's answer to the proof",
+      5_000,
+    );
     return { settled, closed: ours.destroyed };
   }
 
@@ -229,7 +235,7 @@ describe("the proof of an identity", () => {
     const channel = Protomux.from(theirs).createChannel({ protocol: PROOF_PROTOCOL });
     channel.addMessage({ encoding: c.buffer });
     channel.open();
-    await new Promise((r) => setTimeout(r, 800));
+    await eventually(async () => outcomes.length, Boolean, "an outcome", 5_000);
     expect([outcomes, ours.destroyed]).toEqual([["silent"], true]);
   });
 
@@ -244,13 +250,19 @@ describe("the proof of an identity", () => {
       onSettled: () => {},
       onSignError: (error) => errors.push(error.message),
     });
-    await new Promise((r) => setTimeout(r, 200));
+    await eventually(async () => errors.length, Boolean, "the error", 5_000);
     expect([errors, ours.destroyed]).toEqual([["no key"], true]);
   });
 });
 
 describe("a serving rule on the swarm", () => {
-  type Options = { rule?: MayServe; signDelayMs?: number; proves?: boolean };
+  type Options = {
+    rule?: MayServe;
+    signDelayMs?: number;
+    proves?: boolean;
+    /** The identity this phone greets with, when it is not its own. */
+    claims?: string;
+  };
 
   async function mesh() {
     const testnet = await createTestnet(3);
@@ -264,6 +276,8 @@ describe("a serving rule on the swarm", () => {
       const network = createHyperPeerNetwork({
         bootstrap: testnet.bootstrap,
         replicate: (conn, mayOffer) => drives.replicate(conn, mayOffer),
+        greetPeer: (...[conn, own, onIdentity]: Parameters<typeof greetPeer>) =>
+          greetPeer(conn, options.claims ? Buffer.from(options.claims, "hex") : own, onIdentity),
         log: ((event: string, fields: { ms: number }) => {
           if (event === "identity.proven") provenAfter.push(fields.ms);
         }) as never,
@@ -334,6 +348,22 @@ describe("a serving rule on the swarm", () => {
     expect(ben.network.connectionCount()).toBeGreaterThan(0);
   }, 60_000);
 
+  test("a peer that says one identity and proves another is cut off", async () => {
+    const node = await mesh();
+    const ada = await node({ rule: () => false });
+    const mallory = await node({ claims: (await node()).identity });
+    ada.join();
+    mallory.join();
+    await eventually(
+      async () => ada.events.some((e) => e.type === "disconnected"),
+      Boolean,
+      "cut off",
+      15_000,
+    );
+    // It was the proof that Ada judged, not a peer that went away.
+    expect(ada.provenAfter.length).toBeGreaterThan(0);
+  }, 60_000);
+
   test("a drive that is stored but closed reaches a peer that asked before the proof", async () => {
     const node = await mesh();
     const ada = await node({ rule: () => true });
@@ -341,6 +371,7 @@ describe("a serving rule on the swarm", () => {
     const closed = await albumWith(ada.drives, "closed");
     await ada.drives.release(closed);
     const reading = read(ben.drives, { of: closed, ms: 15_000 });
+    // Corestore closes a released core after 8 s without use, and does not say when.
     await new Promise((r) => setTimeout(r, 9_000));
     ada.join();
     ben.join();
@@ -368,7 +399,7 @@ describe("a serving rule on the swarm", () => {
       10_000,
     );
     const video = drive!.readBytes("/file");
-    await new Promise((r) => setTimeout(r, 30));
+    while ((await drive!.bytesHere("/file")) === 0) await new Promise((r) => setTimeout(r, 1));
 
     const openBefore = ada.network.connectionCount();
     ada.network.servingChanged("00".repeat(32));
@@ -381,12 +412,6 @@ describe("a serving rule on the swarm", () => {
     await eventually(async () => reopened(), Boolean, "connected again", 30_000);
     const reopenMs = reopened()!.at - changedAt;
     expect(reopenMs).toBeLessThan(10_000);
-    if (process.env.SERVE_MS)
-      appendFileSync(
-        process.env.SERVE_MS,
-        `${reopenMs} ${ada.provenAfter}
-`,
-      );
 
     expect((await video)?.byteLength).toBe(bytes.byteLength);
     await left.put("/file", Buffer.from("newer"));
