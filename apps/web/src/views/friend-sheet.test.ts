@@ -191,28 +191,34 @@ describe("friend sheet as a dialog", () => {
 });
 
 describe("friend sheet matching words", () => {
-  const WORDS = "early steel produce clap";
+  const WORDS = "early steel produce clap ocean lamp";
   const wordsOf = (host: HTMLElement) =>
     host.querySelector("[data-friend-words]")?.textContent?.trim();
 
   test("a saved friend shows Check it's Ben B, the words and the sentence", async () => {
-    hoisted.words.mockResolvedValue([null, { words: WORDS }]);
+    hoisted.words.mockResolvedValue([
+      null,
+      { words: { theirs: WORDS, yours: "maple river stone goat unit zoo" } },
+    ]);
     const { host } = await open(BEN);
     await vi.waitFor(() => expect(wordsOf(host)).toBe(WORDS));
     expect(host.textContent).toContain("Check it's Ben B");
     expect(host.textContent).toContain(
-      "Ask Ben B to tap your name. Different words? Then it isn't Ben B.",
+      "Ask Ben B to tap your name and read out “Your words”. Not the same? Then it isn't Ben B.",
     );
   });
 
   test("a person with no name gets the unnamed lines", async () => {
-    hoisted.words.mockResolvedValue([null, { words: WORDS }]);
+    hoisted.words.mockResolvedValue([
+      null,
+      { words: { theirs: WORDS, yours: "maple river stone goat unit zoo" } },
+    ]);
     for (const ownName of ["", "Unknown device"]) {
       const { host } = await open(CAL, ownName);
       await vi.waitFor(() => expect(wordsOf(host)).toBe(WORDS));
       expect(host.textContent).toContain("Check who this is");
       expect(host.textContent).toContain(
-        "Ask them to tap your name. Different words? Then it isn't who you think.",
+        "Ask them to tap your name and read out “Your words”. Not the same? Then it isn't who you think.",
       );
       expect(host.textContent).not.toContain("Check it's");
     }
@@ -230,7 +236,10 @@ describe("friend sheet matching words", () => {
   });
 
   test("while naming, the words sit above the Name field and focus is on the field", async () => {
-    hoisted.words.mockResolvedValue([null, { words: WORDS }]);
+    hoisted.words.mockResolvedValue([
+      null,
+      { words: { theirs: WORDS, yours: "maple river stone goat unit zoo" } },
+    ]);
     const { host, friendsActor } = await open(CAL, "Cal");
     document.body.append(host);
     await friendsActor.settled();

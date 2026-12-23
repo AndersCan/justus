@@ -153,8 +153,8 @@ test("Ada hands the album to Ben and leaves; Ben is the Admin, accepts Cy, and C
     // Cy asks with the same link and waits.
     await askToJoin(c, { link });
     const cyDialog = c.getByRole("dialog", { name: pattern("invite.waiting_for_to_let_you_in") });
-    // The three words show once the stored ask has them.
-    await expect(cyDialog.getByText(/^[a-z]+ [a-z]+ [a-z]+$/)).toBeVisible({ timeout: 20_000 });
+    // The six words show once the stored ask has them.
+    await expect(cyDialog.getByText(/^[a-z]+( [a-z]+){5}$/)).toBeVisible({ timeout: 20_000 });
     const cyWords = await cyDialog.innerText();
     await c.goto("/sharing");
     await expect(
@@ -209,7 +209,7 @@ test("Ada hands the album to Ben and leaves; Ben is the Admin, accepts Cy, and C
     ).toHaveCount(0);
     await pausePhone(instances[0]);
 
-    // Ben reads the notice and sees Cy's request with the same three words.
+    // Ben reads the notice and sees Cy's request with the same six words.
     await b.goto(benAlbumPath.replace("/albums/", "/sharing/"));
     await expect(b.getByText(words("notices.made_admin", { fromName: "Ada", album }))).toBeVisible({
       timeout: 60_000,
@@ -811,10 +811,10 @@ test("Ada's links sent before she hands the album on: an old link after a handov
     await expect(card).toHaveCount(0);
     await ended.getByRole("button", { name: words("invite.close") }).click();
 
-    // Cy opens the live link: Ben sees the request with the same three words.
+    // Cy opens the live link: Ben sees the request with the same six words.
     await askToJoin(c, { link: linkLive });
     const cyDialog = c.getByRole("dialog", { name: pattern("invite.waiting_for_to_let_you_in") });
-    await expect(cyDialog.getByText(/^[a-z]+ [a-z]+ [a-z]+$/)).toBeVisible({ timeout: 20_000 });
+    await expect(cyDialog.getByText(/^[a-z]+( [a-z]+){5}$/)).toBeVisible({ timeout: 20_000 });
     const cyWords = await cyDialog.innerText();
     // 60 s: Cy's request travels to Ben's phone.
     await expect(card.getByText(words("album.check_code"))).toBeVisible({ timeout: 60_000 });

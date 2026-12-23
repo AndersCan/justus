@@ -1,5 +1,5 @@
 import { invokeEvent, type EventSpec } from "@ekrooh/bare/core";
-import type { Friend } from "./types";
+import type { Friend, FriendWords } from "./types";
 
 /** Local, never replicated: the names this device gave to people, keyed by
  * their identity key. Both calls are fast file reads or writes. */
@@ -34,7 +34,7 @@ export const friendSpecs = {
     pluginId: "justus.friends",
     name: "friends.words",
     args: {} as { identity: string },
-    result: {} as { words?: string },
+    result: {} as { words?: FriendWords },
   },
 } as const satisfies Record<string, EventSpec<any, any>>;
 

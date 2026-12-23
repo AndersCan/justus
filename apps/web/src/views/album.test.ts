@@ -610,14 +610,14 @@ describe("album join requests", () => {
     );
   });
 
-  test("rows show their three words and the section says what it is for", async () => {
+  test("rows show their six words and the section says what it is for", async () => {
     const host = await show([
       { ...ask("a", true, "maple river stone"), requesterName: "Ben" },
       { ...ask("b", true, "lamp ocean tiger"), requesterName: "Ben" },
     ]);
     const rows = [...host.querySelectorAll<HTMLElement>('li[data-motion-key^="request:"]')];
-    expect(flat(rows[0]!)).toContain("Three words on the phone that asked maple river stone");
-    expect(flat(rows[1]!)).toContain("Three words on the phone that asked lamp ocean tiger");
+    expect(flat(rows[0]!)).toContain("Six words on the phone that asked maple river stone");
+    expect(flat(rows[1]!)).toContain("Six words on the phone that asked lamp ocean tiger");
     expect(flat(rows[0]!)).toContain(copy("album.ask_for_the_words", { name: "Ben" }));
     expect(flat(rows[1]!)).toContain(copy("album.ask_for_the_words", { name: "Ben" }));
     expect(rows[0]!.querySelector(".text-lg")?.textContent?.trim()).toBe("maple river stone");
@@ -639,7 +639,7 @@ describe("album join requests", () => {
     expect(mixed.textContent).not.toContain("people asked with your invite link");
   });
 
-  test("the identity line alone has name, three words and no wants to join", () => {
+  test("the identity line alone has name, six words and no wants to join", () => {
     const host = document.createElement("div");
     const row = {
       ...ask("a", true, "maple river stone"),
@@ -652,8 +652,8 @@ describe("album join requests", () => {
     expect(text).toContain("Dad");
     expect(text).toContain("· Friend");
     expect(text).toContain("Ben");
-    expect(text).toContain("Three words on the phone that asked maple river stone");
-    expect(text).not.toContain("· Three words on the phone that asked");
+    expect(text).toContain("Six words on the phone that asked maple river stone");
+    expect(text).not.toContain("· Six words on the phone that asked");
     expect(text).not.toContain("Then it's");
     expect(text).not.toContain("wants to join");
     render(requestIdentity(row, html`wants to join Trip`), host);
@@ -747,10 +747,10 @@ describe("album join requests", () => {
     await vi.waitFor(() => expect(host.textContent).toContain("Not your friend Dad"));
     const rows = [...host.querySelectorAll<HTMLElement>('li[data-motion-key^="request:"]')];
     const rowB = rows.find((r) =>
-      flat(r).includes("Three words on the phone that asked lamp ocean tiger"),
+      flat(r).includes("Six words on the phone that asked lamp ocean tiger"),
     )!;
     const rowA = rows.find((r) =>
-      flat(r).includes("Three words on the phone that asked maple river stone"),
+      flat(r).includes("Six words on the phone that asked maple river stone"),
     )!;
     expect(rowB.textContent).toContain("Not your friend Dad");
     expect(rowA.textContent).not.toContain("Not your friend");
@@ -767,9 +767,9 @@ describe("album join requests", () => {
     ).toHaveLength(2);
   });
 
-  test("without codes there is no three words text", async () => {
+  test("without codes there is no six words text", async () => {
     const host = await show([ask("nils", true)]);
-    expect(host.textContent).not.toContain("Three words");
+    expect(host.textContent).not.toContain("Six words");
     expect(host.textContent).not.toContain("same words");
     expect(host.textContent).not.toContain("Not sure who it is?");
   });
@@ -1430,8 +1430,8 @@ describe("album join requests", () => {
     expect(flat(dialog)).toContain("nils");
     expect(flat(dialog)).toContain("ola");
     expect(flat(dialog)).toContain("Asked");
-    expect(flat(dialog)).toContain("Three words on the phone that asked maple river stone");
-    expect(flat(dialog)).toContain("Three words on the phone that asked lamp ocean tiger");
+    expect(flat(dialog)).toContain("Six words on the phone that asked maple river stone");
+    expect(flat(dialog)).toContain("Six words on the phone that asked lamp ocean tiger");
     expect(flat(dialog)).not.toContain("Then it's");
     expect([...dialog.querySelectorAll(".text-lg")].map((x) => x.textContent?.trim())).toEqual([
       "maple river stone",

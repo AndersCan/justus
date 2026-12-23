@@ -56,7 +56,7 @@ Use the word on the left, for that thing only. New words need the owner.
 | phone                          | what Justus runs on                                            | device                                         |
 | connected / not connected      | whether two phones reach each other now                        | online, reachable, nearby, phone off, syncing  |
 | WiFi                           | wireless internet                                              | Wi-Fi, wireless                                |
-| the words                      | the three or four words two phones compare                     | code, check code, fingerprint                  |
+| the words                      | the six words two phones compare                               | code, check code, fingerprint                  |
 | small copy                     | what a phone has before the full photo arrives                 | preview                                        |
 
 ## Set phrases

@@ -2,6 +2,7 @@ import { describe, expect, test } from "vite-plus/test";
 import { CoreError } from "@ekrooh/bare/core";
 import { createFriendsPlugin } from "./friends-plugin";
 import { createHash } from "node:crypto";
+import type { FriendWords } from "@justus/core";
 import type { FriendsStore } from "./friends-store";
 
 const crypto = { createHash } as unknown as Parameters<typeof createFriendsPlugin>[0]["crypto"];
@@ -69,11 +70,16 @@ describe("justus.friends plugin", () => {
     const as = (own: string | undefined) =>
       createFriendsPlugin({ store, ownIdentity: () => own, crypto });
 
-    test("both phones get the same words", async () => {
+    test("each phone gets as its own words what the other reads for it", async () => {
       const [, ab] = await invoke(as(A), "friends.words", { identity: B });
       const [, ba] = await invoke(as(B), "friends.words", { identity: A });
-      expect((ab as { words: string }).words).toMatch(/^[a-z]+( [a-z]+){3}$/);
-      expect(ab).toEqual(ba);
+      const onA = (ab as { words: FriendWords }).words;
+      expect(onA.theirs).toMatch(/^[a-z]+( [a-z]+){5}$/);
+      expect((ba as { words: FriendWords }).words).toEqual({
+        theirs: onA.yours,
+        yours: onA.theirs,
+      });
+      expect(onA.yours).not.toBe(onA.theirs);
     });
 
     test("uppercase identity gives the same words", async () => {

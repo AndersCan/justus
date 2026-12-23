@@ -32,7 +32,15 @@ async function mount(
   const port = {
     list: vi.fn(async () => [null, { friends }]),
     add: vi.fn(),
-    words: vi.fn(async () => [null, { words: "early steel produce clap" }]),
+    words: vi.fn(async () => [
+      null,
+      {
+        words: {
+          theirs: "early steel produce clap ocean lamp",
+          yours: "maple river stone goat unit zoo",
+        },
+      },
+    ]),
     remove: vi.fn(async () => [null, { removed: true }]),
   };
   const removeMember = vi.fn(async () => [null, {}] as [null, unknown]);
@@ -195,7 +203,15 @@ describe("Settings › Friends open the sheet", () => {
 
   test("the sheet opens titled with the name and Close returns focus to it", async () => {
     hoisted.gateway.list.mockResolvedValue([null, { friends: [{ identity: SAM, name: "Sam" }] }]);
-    hoisted.gateway.words.mockResolvedValue([null, { words: "early steel produce clap" }]);
+    hoisted.gateway.words.mockResolvedValue([
+      null,
+      {
+        words: {
+          theirs: "early steel produce clap ocean lamp",
+          yours: "maple river stone goat unit zoo",
+        },
+      },
+    ]);
     vi.resetModules();
     const { friendsSection } = await import("./settings");
     const { friendSheetView } = await import("./friend-sheet");
@@ -208,7 +224,7 @@ describe("Settings › Friends open the sheet", () => {
     sam.click();
     await vi.waitFor(() =>
       expect(host.querySelector("[data-friend-words]")?.textContent).toBe(
-        "early steel produce clap",
+        "early steel produce clap ocean lamp",
       ),
     );
     expect(host.querySelector("dialog")!.textContent).toContain("Sam");
@@ -228,7 +244,15 @@ describe("Settings › Friends open the sheet", () => {
         ],
       },
     ]);
-    hoisted.gateway.words.mockResolvedValue([null, { words: "early steel produce clap" }]);
+    hoisted.gateway.words.mockResolvedValue([
+      null,
+      {
+        words: {
+          theirs: "early steel produce clap ocean lamp",
+          yours: "maple river stone goat unit zoo",
+        },
+      },
+    ]);
     (hoisted.gateway as Record<string, unknown>).rename = vi.fn(async () => [
       null,
       { friend: { identity: SAM, name: "Abe" } },

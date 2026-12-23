@@ -2,7 +2,7 @@ import { definePlugin, err } from "@ekrooh/bare/core";
 import { FriendError, friendSpecs } from "@justus/core";
 import type { FriendsStore } from "./friends-store";
 import { isHexKey } from "./membership/records";
-import { pairWords } from "./membership/pair-words";
+import { checkCode } from "./membership/check-code";
 
 /** The `justus.friends` plugin: the names this device gave to people. */
 export function createFriendsPlugin(deps: {
@@ -37,7 +37,8 @@ export function createFriendsPlugin(deps: {
         if (own === undefined || own.toLowerCase() === args.identity.toLowerCase()) {
           return [null, {}];
         }
-        return [null, { words: pairWords(own, args.identity, deps.crypto) }];
+        const theirs = checkCode(args.identity, deps.crypto);
+        return [null, { words: { theirs, yours: checkCode(own, deps.crypto) } }];
       },
     },
   });

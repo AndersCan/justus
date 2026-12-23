@@ -1,5 +1,5 @@
 import { Actor, event, state, type Snapshot, machine } from "@mantaq/core";
-import { FriendError, type Friend } from "@justus/core";
+import { FriendError, type Friend, type FriendWords } from "@justus/core";
 import type { FriendAlbum } from "../utils/friend-albums";
 import { gateway } from "../gateway";
 import { runInvoke } from "./actor-utils";
@@ -11,8 +11,8 @@ import { copy } from "../copy/copy";
  * The friends list is loaded once when the app starts.
  */
 
-/** `words` are the four words both phones show for this person; absent until read or if they cannot be. */
-export type FriendTarget = { identity: string; ownName: string; words?: string };
+/** `words` are the six words of this person and of you; absent until read or if they cannot be. */
+export type FriendTarget = { identity: string; ownName: string; words?: FriendWords };
 export type FriendsPort = Pick<
   typeof gateway.friends,
   "list" | "add" | "rename" | "remove" | "words"
@@ -71,8 +71,8 @@ const removed = event("REMOVED")();
 const removeFailed = event("REMOVE_FAILED")<{ message: string }>();
 /** The friend being renamed is no longer on the list. */
 const friendGone = event("FRIEND_GONE")();
-/** The four matching words for the person in the sheet were worked out. */
-const wordsRead = event("WORDS_READ")<{ identity: string; words: string }>();
+/** The words of the person in the sheet, and your own, were worked out. */
+const wordsRead = event("WORDS_READ")<{ identity: string; words: FriendWords }>();
 /** The friend could not be saved. */
 const saveFailed = event("SAVE_FAILED")<{ message: string }>();
 /** A new friend was saved under this name, so the app can say so. */
@@ -181,7 +181,7 @@ export const friendsMachine = machine("friends", {
             },
           });
         m.state(showingMember)
-          /** The matching words are read once per sheet opening; a failure leaves the sheet without them. */
+          /** The words are read once per sheet opening; a failure leaves the sheet without them. */
           .effect({
             name: "readingWords",
             sends: [wordsRead],
@@ -192,8 +192,8 @@ export const friendsMachine = machine("friends", {
                 signal,
                 () => port.words(identity),
                 (result) => {
-                  const found = (result as { words?: string } | null)?.words;
-                  if (typeof found === "string" && found !== "") {
+                  const found = (result as { words?: FriendWords } | null)?.words;
+                  if (found?.theirs && found.yours) {
                     emit(wordsRead.create({ identity, words: found }));
                   }
                 },

@@ -338,7 +338,7 @@ function qrCode(link: string) {
   </svg>`;
 }
 
-/** The joiner's three words and what to do with them if the inviter asks; on the waiting and update screens; null until the stored ask has them. */
+/** The joiner's six words and what to do with them if the inviter asks; on the waiting and update screens; null until the stored ask has them. */
 export function checkCodeLine(code: string | undefined, ownerName: string) {
   if (!code) return null;
   const owner = ownerShown(ownerName, "mid");
