@@ -9,19 +9,25 @@ export interface VideoPaths {
   poster: string;
 }
 
-/** Where the two files of a video are in an album drive. */
-export function videoPathsOf(id: string): VideoPaths {
-  return { video: `/photos/${id}${VIDEO_EXT}`, poster: `/thumbs/${id}${RENDITION_EXT}` };
+interface PathOptions {
+  /** Of the shared file, for a photo; a video's when unset. */
+  ext?: string;
 }
 
-interface EraseOptions {
+/** Where the two files of a video are in an album drive. */
+export function videoPathsOf(id: string, options: PathOptions = {}): VideoPaths {
+  const { ext = VIDEO_EXT } = options;
+  return { video: `/photos/${id}${ext}`, poster: `/thumbs/${id}${RENDITION_EXT}` };
+}
+
+interface EraseOptions extends PathOptions {
   id: string;
   log: P2pLog;
 }
 
-/** Deletes a video's bytes and entries, whichever there are. False when a step failed. */
+/** Deletes a video's (or with `ext` a photo's) bytes and entries, whichever there are. False when a step failed. */
 export async function eraseVideo(drive: Drive, options: EraseOptions): Promise<boolean> {
-  const { video, poster } = videoPathsOf(options.id);
+  const { video, poster } = videoPathsOf(options.id, options);
   // An entry goes even when its bytes could not be cleared.
   const steps = [
     () => drive.clear(video),
