@@ -11,6 +11,7 @@ import { FakeLoopbackServer } from "./fakes/fake-store-deps.ts";
 import { nodeRouteServer, type NodeRouteServer } from "./node-video-client.ts";
 import { eventually, sharedAlbum, type Net, type Peer } from "./p2p-scenarios.ts";
 import { realNet } from "./real-peers.ts";
+import { joinAlbum, keyOf } from "./video-album.ts";
 
 const MB = 1024 * 1024;
 const BLOCK = 64 * 1024;
@@ -101,6 +102,8 @@ function diskUse(peer: Peer): number {
 type Playing = {
   /** Resolves with how the answer ended, once the server closed it. */
   closed(): Promise<VideoAnswer["end"]>;
+  /** Plays on from where it stopped reading. */
+  readToEnd(): Promise<VideoAnswer>;
 };
 
 /** Starts playing and stops reading, as a paused player does. */
@@ -123,6 +126,10 @@ async function play(name: string, url: string): Promise<Playing> {
       );
       readOn();
       return (await answer).end;
+    },
+    readToEnd() {
+      readOn();
+      return answer;
     },
   };
 }
@@ -226,24 +233,27 @@ describe("a video in a shared album", { timeout: 60_000 }, () => {
     expect(await playing.closed()).toBe("cut");
   });
 
-  it("ends when the album moves, and plays from the new drive", async () => {
-    const { admin, joiner, folderId, shareKey } = await sharedAlbum(net);
+  it("goes on for who stays when the Admin removes somebody else", async () => {
+    const { admin, folderId, shareKey } = await sharedAlbum(net);
+    const { peer: cy } = await joinAlbum({ net, admin, name: "Cy" });
     const size = 40 * MB;
     await putVideo(admin, { driveKey: shareKey, id: "clip", size });
-    const before = await listed(admin, "clip");
-    const playing = await play("Phone", before.url);
-    const [addError, added] = await joiner.store.addBytes("b.jpg", new Uint8Array([9, 9, 9]));
-    if (addError) throw addError;
-    const key = (await listed(admin, added.id)).member?.key ?? "";
-    const [error] = await admin.store.removeMember(folderId, key);
+    const before = await listed(cy, "clip");
+    const onAdmin = await play("Phone", (await listed(admin, "clip")).url);
+    const onCy = await play("Cy", before.url);
+    const desktop = await keyOf(admin, "Desktop");
+    const [error] = await admin.store.removeMember(folderId, desktop);
     expect(error).toBeFalsy();
-    expect(await playing.closed()).toBe("cut");
-    const after = await listed(admin, "clip");
-    expect(after.url).not.toBe(before.url);
-    const server = servers.get("Phone");
-    const old = await server?.get(routeOf(before.url), { range: "bytes=0-1" });
-    const moved = await server?.get(routeOf(after.url));
-    expect([old?.status, moved?.status, moved?.body.length]).toEqual([404, 200, size]);
+    await eventually(
+      () => cy.store.status(),
+      ({ members }) => members.every((member: { name: string }) => member.name !== "Desktop"),
+      "Cy hears of the Remove",
+    );
+    expect((await listed(cy, "clip")).url).toBe(before.url);
+    for (const playing of [onAdmin, onCy]) {
+      const { end, body } = await playing.readToEnd();
+      expect([end, body.length]).toEqual(["whole", size]);
+    }
   });
 });
 

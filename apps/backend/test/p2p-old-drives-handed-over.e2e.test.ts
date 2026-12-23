@@ -1,5 +1,5 @@
 /**
- * Old drives after a Remove, split by what the tests cover. Shared helpers live in
+ * Old drives of albums that moved: with an earlier version, or once a handed-over album gets its key. Helpers:
  * `p2p-old-drives.helpers.ts`. Real Corestore and Hyperswarm.
  */
 import { afterEach, describe, expect, it } from "vite-plus/test";
@@ -16,34 +16,28 @@ afterEach(async () => {
   for (const net of nets.splice(0)) await net.destroy();
 });
 
-describe("old drives after a Remove", () => {
-  it("an Admin whose phone restarted before it cleared the old drive clears it at the next start", async () => {
+describe("the old drives of an album that moved", () => {
+  it("an album that moved with an earlier version gives back the old drive's photos at the next start", async () => {
     const net = await realNet();
     nets.push(net);
     const ada = await net.peer("Ada");
-    const ben = await net.peer("Ben");
-    const created = await ok(ada.store.createFolder("Trip"));
-    const { id: folderId, shareKey, invite } = created.folder;
-    await ok(ada.store.setActive(folderId));
-    const benKey = await letIn(ada, ben, folderId, invite!.code);
-    await addPhoto(ada, folderId, "one.jpg", 10);
-
-    await ok(ada.store.removeMember(folderId, benKey));
-    await eventually(
-      async () => ada.events.some((e) => e.event === "move.cleared" && e.fields.why === "moved"),
-      Boolean,
-      "Ada to clear the old drive",
-      60_000,
-    );
-
-    // The restart that cut the clear short, as the drive would have been left: the bytes are back.
-    const old = await open(ada, { key: shareKey, albumKey: albumKeyOn(ada, shareKey) });
-    const [one] = await pathsOn(old, 1);
-    for await (const e of old.list(one!.photo)) {
-      await old.put(e.path, new Uint8Array([10, 11, 12]), { metadata: e.metadata });
-    }
-    await old.put("/photos/late.jpg", new Uint8Array([9, 9]));
+    const { folder } = await ok(ada.store.createFolder("Trip"));
+    await addPhoto(ada, folder.id, "one.jpg", 10);
+    const albumKey = albumKeyOn(ada, folder.shareKey);
+    const [one] = await pathsOn(await open(ada, { key: folder.shareKey, albumKey }), 1);
     await ada.stop();
+
+    // As the move left it when the app closed before the clear: the album's photo is on both drives.
+    const drives = createHyperDriveStore(join(ada.storageDir, "corestore"));
+    const old = await drives.openOwn("moved-from", { albumKey });
+    await old.put(one!.photo, new Uint8Array([10, 11, 12]));
+    await old.put("/photos/late.jpg", new Uint8Array([9, 9]));
+    await drives.close();
+    const statePath = join(ada.storageDir, "justus.json");
+    const saved = JSON.parse(fs.readFileSync(statePath, "utf8"));
+    saved.folders[0].pastKeys = [old.key];
+    fs.writeFileSync(statePath, JSON.stringify(saved));
+
     const back = await net.peer("Ada", ada.storageDir);
     await eventually(
       async () => back.events.some((e) => e.event === "move.cleared" && e.fields.why === "start"),
@@ -51,8 +45,9 @@ describe("old drives after a Remove", () => {
       "Ada to clear the old drive at start",
       30_000,
     );
-    const after = await open(back, { key: shareKey, albumKey: albumKeyOn(back, shareKey) });
+    const after = await open(back, { key: old.key, albumKey });
     expect(await ask(after, one!.photo)).toBe("timedOut");
+    // The only copy of a photo is never cleared.
     expect(await ask(after, "/photos/late.jpg")).toBe("here");
   }, 90_000);
 
