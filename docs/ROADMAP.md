@@ -18,8 +18,8 @@ on the phone alone.
 
 ## Now
 
-1. **From an invite to shared photos in five minutes (M).** First, the invite page: it still says there
-   is no iPhone app and that Android is only a test.
+1. **From an invite to shared photos in five minutes (M).** The invite page links to
+   both stores since 23 December 2026. Next: try the whole path with newcomers.
 
    _Done when:_ the live page links to both stores, and two newcomers share a photo unaided, on real
    phones.
