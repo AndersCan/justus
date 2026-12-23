@@ -77,6 +77,7 @@ function phone(hub: Hub, options: PhoneOptions) {
     server: new FakeLoopbackServer(),
     owedRetryMs: options.owedRetryMs,
   });
+  deps.isFriend = () => true;
   const store = createPhotoStore(
     options.cut ? { ...deps, drives: cutMoveDrives(deps, options.cut) } : deps,
   );
@@ -134,7 +135,7 @@ async function threeInAlbum(anna: Omit<PhoneOptions, "deviceName">) {
   await annaPhone.store.setActive(folderId);
   await cleo.store.setActive(cleoId);
   await nils.store.setActive((await nils.store.folders()).folders[0]?.id ?? "");
-  return { anna: annaPhone, nils, cleo, folderId, cleoKey, inviteCode };
+  return { hub, anna: annaPhone, nils, cleo, folderId, cleoKey, inviteCode };
 }
 
 it("a removal whose key change was cut short is finished after a restart", async () => {
@@ -218,6 +219,31 @@ it("a person let in again while the key change is owed gets in only once it is d
   expect(saved().moveOwed).toBeUndefined();
   expect(saved().albumKeys?.[0]?.id).not.toBe(oldKeyId);
   for (const member of [album.anna, album.nils, album.cleo]) await member.store.close();
+}, 60_000);
+
+it("an invite sent while the key change is owed lets nobody in, and one from before stays", async () => {
+  const cut: CutShort = { stuck: true };
+  const album = await threeInAlbum({ cut });
+  const kim = phone(album.hub, { deviceName: "Kim" });
+  const liv = phone(album.hub, { deviceName: "Liv" });
+  await Promise.all([kim.store.ready(), liv.store.ready()]);
+  function invite(person: Phone, options: { role: "reader" | "member" }) {
+    return album.anna.store.offerAlbum(album.folderId, identityOf(person), options.role);
+  }
+  expect((await invite(liv, { role: "reader" }))[0]).toBeNull();
+  cut.armed = true;
+  await album.anna.store.removeMember(album.folderId, album.cleoKey);
+
+  expect((await invite(kim, { role: "reader" }))[0]?.code).toBe(PhotoError.FRIEND_UNREACHABLE);
+  expect((await invite(liv, { role: "member" }))[0]?.code).toBe(PhotoError.FRIEND_UNREACHABLE);
+  // Kim's phone has the card: the invite did reach it.
+  expect((await kim.store.folders()).offers).toHaveLength(1);
+  const saved = savedAlbum(album.anna.deps, { folderId: album.folderId });
+  expect(saved.invited).toEqual([identityOf(liv)]);
+  expect(saved.invitedRoles).toEqual({ [identityOf(liv)]: "reader" });
+  expect((await album.anna.store.folders()).folders[0]?.waitingFor).toBeUndefined();
+  const phones = [album.anna, album.nils, album.cleo, kim, liv];
+  await Promise.all(phones.map((each) => each.store.close()));
 }, 60_000);
 
 it("a removed or departed person's standing invitation ends with their place in the album", async () => {

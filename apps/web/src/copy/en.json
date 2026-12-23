@@ -860,6 +860,90 @@
     "who": "The album's Admin",
     "screen": ""
   },
+  "album_from_album.menu": {
+    "text": "New album with these people",
+    "status": "draft",
+    "where": "Album › ••• menu",
+    "who": "Anyone in an album with other people",
+    "screen": ""
+  },
+  "album_from_album.title": {
+    "text": "New album with people from {album}",
+    "status": "draft",
+    "where": "Album › ••• › New album with these people",
+    "who": "Anyone in an album with other people",
+    "screen": ""
+  },
+  "album_from_album.what_happens": {
+    "text": "You become the Admin. The new album starts empty.",
+    "status": "draft",
+    "where": "Album › ••• › New album with these people",
+    "who": "Anyone in an album with other people",
+    "screen": ""
+  },
+  "album_from_album.name": {
+    "text": "Album name",
+    "status": "draft",
+    "where": "Album › ••• › New album with these people",
+    "who": "Anyone in an album with other people",
+    "screen": ""
+  },
+  "album_from_album.people": {
+    "text": "Ask to join",
+    "status": "draft",
+    "where": "Album › ••• › New album with these people",
+    "who": "Anyone in an album with other people",
+    "screen": ""
+  },
+  "album_from_album.create": {
+    "text": "Create album",
+    "status": "draft",
+    "where": "Album › ••• › New album with these people",
+    "who": "Anyone in an album with other people",
+    "screen": ""
+  },
+  "album_from_album.creating": {
+    "text": "Creating…",
+    "status": "draft",
+    "where": "Album › ••• › New album with these people",
+    "who": "Anyone in an album with other people",
+    "screen": ""
+  },
+  "album_from_album.close": {
+    "text": "Close",
+    "status": "draft",
+    "where": "Album › ••• › New album with these people",
+    "who": "Anyone in an album with other people",
+    "screen": ""
+  },
+  "album_from_album.could_not_make": {
+    "text": "Couldn't create the album. Try again.",
+    "status": "draft",
+    "where": "Album › ••• › New album with these people",
+    "who": "Anyone in an album with other people",
+    "screen": ""
+  },
+  "album_from_album.asked": {
+    "text": "Asked {names} to join {album}.",
+    "status": "draft",
+    "where": "Toast after a new album is made from an album",
+    "who": "Anyone in an album with other people",
+    "screen": ""
+  },
+  "album_from_album.waiting": {
+    "text": "{names} will be asked once you both have Justus open.",
+    "status": "draft",
+    "where": "Toast after a new album is made from an album",
+    "who": "Anyone in an album with other people",
+    "screen": ""
+  },
+  "album_from_album.not_asked": {
+    "text": "{names} couldn't be asked. Send them the invite link.",
+    "status": "draft",
+    "where": "Toast after a new album is made from an album",
+    "who": "Anyone in an album with other people",
+    "screen": ""
+  },
   "add_friend_sheet.asked": {
     "text": "Asked {name}.",
     "status": "draft",
@@ -3339,7 +3423,7 @@
     "screen": ""
   },
   "help.if_the_lost_phone_belonged": {
-    "text": "If the lost phone was the Admin's, nobody new can be accepted. Everyone already in the album keeps their photos and keeps getting new ones.",
+    "text": "If the lost phone was the Admin's, nobody new can be accepted. Everyone already in the album keeps their photos and keeps getting new ones. To add someone, use “New album with these people” in the album's menu.",
     "status": "draft",
     "where": "Help › text",
     "who": "People who open Help from Settings",
