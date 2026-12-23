@@ -300,7 +300,7 @@ test("Back after stepping keeps the grid where it is, with the last photo's tile
   await expect(tiles.last()).toBeInViewport();
 });
 
-test.describe("on a phone", () => {
+test.describe("on a phone screen", () => {
   test.use({ isMobile: true });
 
   test("turned on its side, a wide video gets larger, and Close and the steps stay beside it", async ({
