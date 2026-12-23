@@ -62,9 +62,21 @@ export function addableAlbum(folderId: string): string | null {
 /** How many videos one pick on a phone can take. */
 const VIDEO_PICK_LIMIT = 10;
 
-/** The videos among these files; none while videos are switched off. */
+/** The videos among these files. Where videos cannot be added there are none, and a toast says why. */
 export function addableVideos(files: Parameters<typeof videoFiles>[0]): File[] {
-  return currentAddVideo() ? videoFiles(files) : [];
+  const videos = videoFiles(files);
+  if (currentAddVideo() || videos.length === 0) {
+    return videos;
+  }
+  toast(copy("video_add.not_on_this_computer"));
+  return [];
+}
+
+/** Says that these files are neither photos nor videos. A refused video was already explained. */
+export function refuseOtherFiles(files: Parameters<typeof videoFiles>[0]): void {
+  if (videoFiles(files).length === 0) {
+    toast(copy("gallery.only_photos_can_be_added"));
+  }
 }
 
 async function readAndAdd(request: PickOptions) {
@@ -231,11 +243,12 @@ export function pickedPhotosInput(onPicked: PickedListener) {
       const input = e.target as HTMLInputElement;
       const images = imageFiles(input.files);
       const videos = addableVideos(input.files);
-      input.value = "";
       if (images.length + videos.length === 0) {
-        toast(copy("gallery.only_photos_can_be_added"));
+        refuseOtherFiles(input.files);
+        input.value = "";
         return;
       }
+      input.value = "";
       const photos = images.map((file): AddSource => ({ kind: "file", file }));
       if (videos.length === 0) onPicked(photos);
       else onPicked(photos, { videos: { files: videos } });

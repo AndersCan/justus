@@ -99,10 +99,10 @@ describe("videos in an album", () => {
     expect(fake.lines()).toEqual(["party.mp4 shrinking", "party.mp4 waiting"]);
   });
 
-  test("while videos are off, a dropped video is refused", () => {
+  test("where videos cannot be added, a dropped video is refused once, with what to do instead", () => {
     render(galleryView({ kind: "album", id: "summer" }) as never, host);
     drop([video]);
-    expect(toast).toHaveBeenCalledWith(copy("gallery.only_photos_can_be_added"));
+    expect(vi.mocked(toast).mock.calls).toEqual([[copy("video_add.not_on_this_computer")]]);
   });
 });
 

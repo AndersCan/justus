@@ -21,10 +21,17 @@ export interface StartOptions {
   videos?: VideoSwitch;
 }
 
-/** Starts adding videos for the whole app. Call once; undefined while videos are switched off. */
+/** The web view of the Linux app has no private file storage, where the encoder writes its copies. */
+function hasFileStorage(): boolean {
+  const storage: Partial<StorageManager> | undefined = navigator.storage;
+  return storage?.getDirectory !== undefined;
+}
+
+/** Starts adding videos for the whole app. Call once; undefined where videos cannot be added. */
 export function startAddVideo(options: StartOptions): AddVideo | undefined {
-  const { videos = VIDEO_SWITCH } = options;
-  if (videos === "off") {
+  const { videos = VIDEO_SWITCH, shell } = options;
+  const canShrink = shell === "phone" || hasFileStorage();
+  if (videos === "off" || !canShrink) {
     return undefined;
   }
   const host = createHost(options);
