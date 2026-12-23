@@ -1,4 +1,6 @@
 /** Who still tells a member who was off that the album was deleted, after the phones that know restarted. */
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { afterEach, it } from "vite-plus/test";
 import { ok } from "./p2p-old-drives.helpers.ts";
 import type { Peer } from "./p2p-scenarios.ts";
@@ -16,11 +18,26 @@ function untilDeleted(peer: Peer) {
   );
 }
 
+/** Until then `peer` may give `other` nothing, also not the news. */
+function untilKnows(peer: Peer, other: Peer) {
+  const { identityDrive } = other.store.debugState() as { identityDrive: string };
+  return eventually(
+    async () => readFileSync(join(peer.storageDir, "justus.json"), "utf8"),
+    (saved) => {
+      const { folders } = JSON.parse(saved) as { folders: { holders?: Record<string, string> }[] };
+      return folders.some(({ holders }) => Object.values(holders ?? {}).includes(identityDrive));
+    },
+    `${peer.name} knows ${other.name}`,
+    30_000,
+  );
+}
+
 it.each([["Ada"], ["Ben"], ["Ada", "Ben"]])(
   "a member who was off hears of the delete from restarted %s %s",
   async (...names) => {
     const { net, admin, joiner: ben, third: cy, folderId } = await albumOfThree();
     for (const peer of [ben, cy]) await untilLists(peer, ["a.jpg"]);
+    await untilKnows(ben, cy);
     await cy.stop();
     await ok(admin.store.deleteAlbum(folderId));
     await untilDeleted(ben);
