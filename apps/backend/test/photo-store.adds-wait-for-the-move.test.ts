@@ -14,12 +14,7 @@ import {
   createFakeHub,
   setFakeNodeConnected,
 } from "./fakes/fake-world.ts";
-import {
-  FakeLoopbackServer,
-  fakeStoreDeps,
-  joinThroughAsk,
-  restarted,
-} from "./fakes/fake-store-deps.ts";
+import { FakeLoopbackServer, fakeStoreDeps, restarted } from "./fakes/fake-store-deps.ts";
 import { startMove } from "./fakes/move-album.ts";
 
 type Hub = ReturnType<typeof createFakeHub>;
