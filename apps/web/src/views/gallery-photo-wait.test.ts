@@ -86,6 +86,25 @@ describe("albumHeader photo wait line", () => {
       "1 photo waits for Ada's phone",
     );
   });
+  it.each([
+    ["Ada's phone lacks them", photo.holders],
+    [
+      "their still pictures are on the way here",
+      { ...photo.holders, here: false, waiting: [], others: photo.holders.waiting },
+    ],
+  ])("shows no line for an album with only videos when %s", (_case, holders) => {
+    const video = { ...photo, holders, video: { codec: "h264", durationMs: 1000 } };
+    const host = draw({ id: "f1", name: "Trip", role: "member" }, [video, { ...video, id: "q" }]);
+    expect(host.querySelector("[data-photo-wait], [data-photo-status]")).toBeNull();
+    expect(host.textContent).not.toMatch(/0 photos|coming|wait/);
+  });
+  it("counts only the photos beside a video", () => {
+    const video = { ...photo, id: "v", video: { codec: "h264", durationMs: 1000 } };
+    const line = draw({ id: "f1", name: "Trip", role: "member" }, [photo, video]).querySelector(
+      "[data-photo-wait]",
+    );
+    expect(line?.textContent?.trim()).toBe("1 photo waits for Ada's phone");
+  });
   it("shows nothing for an album with a notice", () => {
     const album = { id: "f1", name: "Trip", role: "member", notice: { kind: "moved" } };
     expect(draw(album).querySelector("[data-photo-wait]")).toBeNull();

@@ -11,6 +11,8 @@ interface Device {
   isLinuxComputer?: boolean;
 }
 
+const SLOW = "This video is slow to load. Justus keeps trying.";
+
 /** The player drawn beside a Close button, as in the viewer. */
 function draw(facts: VideoFacts = {}, device: Device = {}) {
   const escapes: string[] = [];
@@ -19,7 +21,7 @@ function draw(facts: VideoFacts = {}, device: Device = {}) {
     canPlayType: () => device.format ?? "probably",
     fetchPart: () => Promise.reject(new TypeError("offline")),
   });
-  const open = videos.openVideoFor({ photo, now: 0 });
+  const open = videos.openVideoFor(photo);
   const host = document.createElement("div");
   host.innerHTML = `<div data-part="top"><button>Close</button></div><main></main>`;
   document.body.append(host);
@@ -63,13 +65,21 @@ describe("the video player before play", () => {
       hasSource: video.hasAttribute("src"),
       ...controlsOf(video),
     }).toEqual({
-      label: "Play video, 0:42, 12 MB",
-      text: "0:42 · 12 MB",
+      label: "Play video, 0:42, uses 12 MB of data",
+      text: "0:42 · uses 12 MB of data",
       hasSource: false,
       controls: false,
       isHidden: true,
       tabindex: "-1",
     });
+  });
+
+  test("says nothing of data for a video this phone has", () => {
+    const { slot } = draw({ here: true });
+    expect([playButton(slot)?.getAttribute("aria-label"), slot.textContent?.trim()]).toEqual([
+      "Play video, 0:42, 12 MB",
+      "0:42",
+    ]);
   });
 
   test("never mutes the video or starts it by itself", () => {
@@ -114,7 +124,7 @@ describe("the video player after play", () => {
     playButton(slot)?.click();
     open.actor.send(videoPlayerEvents.decodeFailed.create());
     await Promise.resolve();
-    expect(status(slot)).toBe("This phone can't play this video");
+    expect(status(slot)).toBe("Justus can't play this video here. Try another phone or computer.");
     expect(document.activeElement?.textContent).toBe("Close");
   });
 
@@ -122,7 +132,7 @@ describe("the video player after play", () => {
     const { slot, open } = draw();
     playButton(slot)?.click();
     open.actor.send(videoPlayerEvents.holdersChanged.create({ connected: false }));
-    expect(status(slot)).toBe("Waiting for a phone that has this video");
+    expect(status(slot)).toBe("Ben's phone isn't connected. The video plays when it is.");
     expect(slot.querySelector("[data-spinner]")).not.toBeNull();
     expect(playButton(slot)).toBeNull();
   });
@@ -137,25 +147,57 @@ describe("the video player after play", () => {
 });
 
 describe("a video that cannot start", () => {
+  test("says a video is slow to come while a phone with it is connected, and the line stands still on each try", () => {
+    const { open, slot } = draw();
+    open.play();
+    open.actor.send(videoPlayerEvents.fetchFailed.create());
+    const line = slot.querySelector("[role=status] p");
+    expect(status(slot)).toBe(SLOW);
+    open.actor.send(videoPlayerEvents.retryDue.create());
+    expect([status(slot), slot.querySelector("[role=status] p") === line]).toEqual([SLOW, true]);
+    open.actor.send(videoPlayerEvents.holdersChanged.create({ connected: false }));
+    expect(status(slot)).toBe("Ben's phone isn't connected. The video plays when it is.");
+  });
+
   test("says nobody connected has it, and offers play once someone does", () => {
     const { slot, videos, open } = draw({ isFriendConnected: false });
     playButton(slot)?.click();
-    expect(status(slot)).toBe("No phone that has this video is connected");
+    expect(status(slot)).toBe(
+      "No phone with this video is connected. Ask someone who has it to open Justus.",
+    );
     expect(document.activeElement?.textContent).toBe("Close");
-    videos.photoRefreshed({ photo: videoPhoto(), now: 0 });
+    videos.photoRefreshed(videoPhoto());
     expect({ state: open.actor.snapshot().path[0], hasButton: playButton(slot) !== null }).toEqual({
       state: "poster",
       hasButton: true,
     });
   });
 
+  test("says there is no space, with play and no spinner, and play tries again", async () => {
+    const { slot, open } = draw();
+    playButton(slot)?.click();
+    open.actor.send(videoPlayerEvents.noSpaceFound.create());
+    await Promise.resolve();
+    expect({
+      status: status(slot),
+      hasSpinner: slot.querySelector("[data-spinner]") !== null,
+      hasFocus: document.activeElement === playButton(slot),
+    }).toEqual({
+      status: "Not enough free space to download this video. Make some room, then play it again.",
+      hasSpinner: false,
+      hasFocus: true,
+    });
+    playButton(slot)?.click();
+    expect(status(slot)).toBe("Loading video");
+  });
+
   test.each([
     [{ codec: "av1" }, {}, "Update Justus to play this video"],
-    [{}, { format: "" }, "This phone can't play this video"],
+    [{}, { format: "" }, "Justus can't play this video here. Try another phone or computer."],
     [
       {},
       { format: "", isLinuxComputer: true },
-      "To play videos, install the GStreamer H.264 and AAC packages on this computer",
+      "This computer is missing software to play videos. Installing “GStreamer libav” may help. Or play it on your phone.",
     ],
   ])("says why, without a play button: %o %o", (facts, device, message) => {
     const { slot } = draw(facts, device);

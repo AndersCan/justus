@@ -180,6 +180,15 @@ describe("readTrim", () => {
     expect(error).toMatchObject({ code: "unreadable" });
   });
 
+  it("refuses a file cut off in its footage behind a box with a rare name", async () => {
+    const full = concat(ftyp, moov(trimmedTrack()), box("udta", u32(0)), mdat(4096));
+    const { trims } = await trimsOf(full);
+    expect(trims.has(2)).toBe(true);
+    const { readBytes } = readerFor(full.slice(0, -1));
+    const error = await errorOf(readTrim(readBytes, { size: full.length - 1 }));
+    expect(error).toMatchObject({ code: "unreadable" });
+  });
+
   it("returns an empty map for a non-MP4 file", async () => {
     const bytes = new TextEncoder().encode("RIFF\0\0\0\0WAVEfmt ");
     const { trims } = await trimsOf(bytes);

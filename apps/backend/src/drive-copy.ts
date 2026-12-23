@@ -12,6 +12,8 @@ export interface CopyFileOptions {
   timeoutMs: number;
   /** Where the copy goes and what it says of itself; the same as the file when unset. */
   as?: { path: string; metadata?: Record<string, unknown> };
+  /** Asked before each piece and before the file is finished. True ends the copy, which then throws. */
+  shouldStop?: () => boolean;
 }
 
 /** Copies one file with its metadata (or `as`), a piece at a time. Anything but "copied" leaves nothing on `to`. */
@@ -26,14 +28,20 @@ export async function copyFile(options: CopyFileOptions): Promise<CopyResult> {
     return "copied";
   }
   let writer: DriveWriter | undefined;
+  function throwIfStopped() {
+    if (options.shouldStop?.()) throw new Error(`copy: ${path} was stopped`);
+  }
   try {
+    throwIfStopped();
     writer = to.writeStream(target, file);
     let copied = 0;
     for await (const chunk of read.stream) {
+      throwIfStopped();
       copied += chunk.byteLength;
       await writer.write(chunk);
     }
     if (copied !== read.size) throw new Error(`copy: ${path} has ${copied} of ${read.size} bytes`);
+    throwIfStopped();
     await writer.end();
     return "copied";
   } catch (thrown: unknown) {

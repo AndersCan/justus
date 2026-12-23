@@ -230,6 +230,37 @@ describe("video player machine", () => {
     expect([failed, stateOf(player)]).toEqual(["holderDropped", "fetchingVideo"]);
   });
 
+  test("a failed fetch counts as slow through every new try, until the video plays", () => {
+    const actor = videoPlayerMachine.create({ holderConnected: true });
+    function isSlow() {
+      return actor.snapshot().context.isSlow;
+    }
+    actor.send(ev.playPressed.create());
+    actor.send(ev.fetchFailed.create());
+    const seen = [isSlow()];
+    actor.send(ev.retryDue.create());
+    seen.push(isSlow());
+    actor.send(ev.started.create());
+    seen.push(isSlow());
+    expect(seen).toEqual([true, true, false]);
+  });
+
+  test("a phone that comes back starts afresh, and so does play after a pause", () => {
+    const actor = videoPlayerMachine.create({ holderConnected: true });
+    function isSlow() {
+      return actor.snapshot().context.isSlow;
+    }
+    actor.send(ev.playPressed.create());
+    actor.send(ev.fetchFailed.create());
+    actor.send(ev.holdersChanged.create({ connected: false }));
+    actor.send(ev.holdersChanged.create({ connected: true }));
+    expect(isSlow()).toBe(false);
+    actor.send(ev.fetchFailed.create());
+    actor.send(ev.pausePressed.create());
+    actor.send(ev.playPressed.create());
+    expect(isSlow()).toBe(false);
+  });
+
   test("a due retry fetches again only while a holder seems connected, and never starts a paused video", () => {
     const outcomes = [true, false].map((holderConnected) => {
       const player = make({ holderConnected: true });
@@ -322,6 +353,45 @@ describe("video player machine", () => {
     holderDropped.send(ev.holdersChanged.create({ connected: false }));
     holderDropped.send(ev.playerHidden.create());
     expect(stateOf(holderDropped)).toBe("paused");
+  });
+
+  test.each([
+    ["fetchingVideo", []],
+    ["playing", [ev.started.create()]],
+    ["holderDropped", [ev.fetchFailed.create()]],
+  ])("no space found in %s stops the tries until play is pressed again", (from, events) => {
+    const player = make({ holderConnected: true });
+    player.send(ev.playPressed.create());
+    player.send(ev.positionChanged.create({ seconds: 7 }));
+    for (const event of events) {
+      player.send(event);
+    }
+    expect(stateOf(player)).toBe(from);
+    player.send(ev.noSpaceFound.create());
+    player.send(ev.retryDue.create());
+    player.send(ev.holdersChanged.create({ connected: true }));
+    expect(stateOf(player)).toBe("noSpace");
+    player.send(ev.playPressed.create());
+    const { isSlow, position } = player.snapshot().context;
+    expect([stateOf(player), isSlow, position]).toEqual(["fetchingVideo", false, 7]);
+  });
+
+  test("play without space and without a phone that has the video says that nobody has it", () => {
+    const player = make({ holderConnected: true });
+    player.send(ev.playPressed.create());
+    player.send(ev.noSpaceFound.create());
+    player.send(ev.holdersChanged.create({ connected: false }));
+    expect(stateOf(player)).toBe("noSpace");
+    player.send(ev.playPressed.create());
+    expect(stateOf(player)).toBe("nobodyHasIt");
+  });
+
+  test("a video that is on this phone after all goes from noSpace to the poster", () => {
+    const player = make({ holderConnected: true });
+    player.send(ev.playPressed.create());
+    player.send(ev.noSpaceFound.create());
+    player.send(ev.wholeVideoArrived.create());
+    expect(stateOf(player)).toBe("poster");
   });
 
   test("a decode failure while fetchingVideo or playing goes to cannotPlay with cannotDecode", () => {

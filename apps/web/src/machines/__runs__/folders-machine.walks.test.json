@@ -1,7 +1,7 @@
 {
   "folders": [
     {
-      "name": "A Viewer asks to add photos",
+      "name": "A Viewer asks to add photos and videos",
       "end": "showingAlbums",
       "steps": [
         {

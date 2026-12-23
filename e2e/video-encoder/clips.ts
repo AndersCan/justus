@@ -32,6 +32,14 @@ function picture({ size = "1280x720", rate = 30, seconds = 3 }: Picture = {}): s
   return ["-f", "lavfi", "-i", [source, ...boxes].join(",")];
 }
 
+/** Coloured dots, somewhere else in every frame. */
+function confetti(seconds: number): string[] {
+  const dots = [1, 2, 3].map((seed) => `255*gt(random(${seed})\\,0.985)`);
+  const channels = `geq=r=${dots[0]}:g=${dots[1]}:b=${dots[2]}`;
+  const blank = `color=c=black:size=960x540:rate=30:duration=${seconds}`;
+  return ["-f", "lavfi", "-i", `${blank},format=gbrp,${channels},scale=1920:1080:flags=neighbor`];
+}
+
 const tone = (seconds = 3) => ["-f", "lavfi", "-i", `sine=frequency=440:duration=${seconds}`];
 const h264 = ["-c:v", "libx264", "-preset", "veryfast", "-pix_fmt", "yuv420p", "-g", "60"];
 const aac = ["-c:a", "aac", "-b:a", "128k", "-ac", "2"];
@@ -124,7 +132,19 @@ const CLIPS = {
   "fps60.mp4": { args: [...picture({ rate: 60 }), ...tone(), ...h264, ...aac] },
   "fps24.mp4": { args: [...picture({ rate: 24 }), ...tone(), ...h264, ...aac] },
   "variable.mp4": { args: [...picture(), "-vf", variableRate, "-fps_mode", "vfr", ...h264] },
+  // Dots that jump about, like confetti: no rate keeps this small, so the picture has to shrink.
+  "confetti.mp4": {
+    args: [...confetti(6), ...h264, "-b:v", "40M"],
+  },
   "odd.webm": { args: [...picture({ size: "641x359" }), "-c:v", "libvpx-vp9", "-cpu-used", "8"] },
+  // So few bytes that an encoder's first try comes out larger.
+  "tiny.webm": {
+    args: [...picture({ size: "320x240", seconds: 2 }), "-c:v", "libvpx-vp9", "-b:v", "60k"],
+  },
+  // It fits as it is, and a copy has to stay as small.
+  "tiny.mp4": {
+    args: [...picture({ size: "176x144", seconds: 4 }), ...tone(4), ...h264, "-crf", "35", ...aac],
+  },
   "hevc.mp4": { args: [...picture(), "-c:v", "libx265", "-preset", "ultrafast", "-tag:v", "hvc1"] },
   "opus.mp4": { args: [...picture(), ...tone(), ...h264, "-c:a", "libopus"] },
   "surround.mp4": {
@@ -148,6 +168,15 @@ const CLIPS = {
   },
   "still.mp4": {
     args: [...picture(), "-vf", "select='eq(n,0)+gte(t,2)'", "-fps_mode", "vfr", ...h264],
+  },
+  "protected.mp4": {
+    args: [
+      ...picture({ seconds: 1 }),
+      ...h264,
+      ...["-encryption_scheme", "cenc-aes-ctr"],
+      ...["-encryption_key", "76a6c65c5ea762046bd749a2e632ccbb"],
+      ...["-encryption_kid", "a7e61c373e219033c21091fa607bf3b8"],
+    ],
   },
   "fade-in.mp4": { args: [...picture(), "-vf", "fade=in:st=0.5:d=0.2", ...h264] },
   "hlg.webm": hdr("arib-std-b67"),

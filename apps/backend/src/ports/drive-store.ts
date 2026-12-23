@@ -78,6 +78,11 @@ export type Drive = {
    */
   has(path: string): Promise<boolean>;
   /**
+   * How many bytes of `path` are on this device, counted in whole stored blocks; 0 when there is no such
+   * file. Never waits for a peer. Throws a timeout, as `has` does, when that could not be found out in time.
+   */
+  bytesHere(path: string): Promise<number>;
+  /**
    * Opens part of a file once its first bytes are on this device, never holding the whole file.
    * The stream gives an error when a later part takes longer than `timeoutMs`.
    * It counts as a read under way until it ends or is destroyed.

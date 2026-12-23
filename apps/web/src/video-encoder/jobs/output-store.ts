@@ -25,6 +25,7 @@ export interface StorageEstimateLike {
 export interface OutputWriter {
   write(data: Uint8Array, position: number): void;
   read(position: number, length: number): Uint8Array;
+  truncate(size: number): void;
   close(): void;
 }
 
@@ -38,6 +39,7 @@ export interface OutputStore {
   /** A path relative to the storage root, e.g. `video-work/<session>/<id>/video.mp4`. */
   pathOf(id: string, fileName: string): string;
   openWriter(path: string): Promise<OutputWriter>;
+  /** Reads the blob whole, so it is for a poster. A video goes through `openWriter`, piece by piece. */
   writeBlob(path: string, blob: Blob): Promise<void>;
   readFile(path: string): Promise<File>;
   /** Removes every file of one id. Safe to call when nothing is there. */
@@ -87,6 +89,9 @@ async function openWriter(
     read(position, length) {
       const target = new Uint8Array(length);
       return target.subarray(0, access.read(target, { at: position }));
+    },
+    truncate(size) {
+      access.truncate(size);
     },
     close() {
       if (closed) return;

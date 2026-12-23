@@ -22,12 +22,42 @@ export interface PostOptions {
   stopAfter?: number;
   /** Drops the connection when it resolves. */
   hangUp?: Promise<unknown>;
+  /** Names no length, and goes on with this many zeros after the body. Ends when the server closes. */
+  zerosAfter?: number;
 }
 
 export interface PostAnswer {
   /** 0 when the caller hung up before the answer. */
   status: number;
   text: string;
+  /** Of `zerosAfter`, those sent before the connection closed. */
+  zerosSent?: number;
+}
+
+/** The part of a request that both runtimes have. */
+interface Sending {
+  write(data: Uint8Array): boolean;
+  end(): unknown;
+  once(event: "drain", listener: () => void): unknown;
+}
+
+const ZEROS = new Uint8Array(64 * 1024);
+
+/** Sends zeros as fast as the server takes them, and tells how many it took so far. */
+export function sendZeros(request: Sending, count: number): () => number {
+  let sent = 0;
+  function sendMore() {
+    while (sent < count) {
+      sent += ZEROS.length;
+      if (!request.write(ZEROS)) {
+        request.once("drain", sendMore);
+        return;
+      }
+    }
+    request.end();
+  }
+  sendMore();
+  return () => sent;
 }
 
 export interface VideoUploadWorld {
@@ -56,14 +86,14 @@ interface Upload extends Omit<PostOptions, "body"> {
   query?: Record<string, string>;
 }
 
-interface OpenOptions extends Pick<VideoUploadDeps, "quietMs"> {
+interface OpenOptions extends Pick<VideoUploadDeps, "quietMs" | "videoBytes"> {
   /** Stands in for the store's. */
   addVideo?: PhotoStore["addVideo"];
 }
 
 /** Registers the route on an album of its own. */
 async function open(world: VideoUploadWorld, options: OpenOptions = {}) {
-  const { addVideo, quietMs } = options;
+  const { addVideo, quietMs, videoBytes } = options;
   const { fs, path, dir, server, store } = world;
   const [failure] = await store.createFolder("Trip");
   if (failure) throw failure;
@@ -74,6 +104,7 @@ async function open(world: VideoUploadWorld, options: OpenOptions = {}) {
     server,
     uploadsDir: dir,
     quietMs,
+    videoBytes,
     newId: () => String((count += 1)),
     store: {
       addVideo: addVideo ?? ((request) => store.addVideo(request)),
@@ -104,7 +135,7 @@ async function open(world: VideoUploadWorld, options: OpenOptions = {}) {
     });
     // The loopback server refuses another site by itself, in plain text.
     const { code, id } = answer.text.startsWith("{") ? JSON.parse(answer.text) : {};
-    return { status: answer.status, code, id };
+    return { status: answer.status, code, id, zerosSent: answer.zerosSent };
   };
 }
 
@@ -168,6 +199,13 @@ export const cases: VideoUploadCase[] = [
         await refused({ query: { poster: "0" } }),
         [422, PhotoError.VIDEO_BAD_POSTER],
         "no poster",
+      );
+      const largePoster = new Uint8Array(512 * 1024 + 1);
+      largePoster.set(POSTER);
+      t.eq(
+        await refused({ poster: largePoster }),
+        [422, PhotoError.VIDEO_BAD_POSTER],
+        "a poster every phone would wait for",
       );
       t.eq(
         await refused({ query: { poster: String(POSTER.length + 1) } }),
@@ -287,6 +325,18 @@ export const cases: VideoUploadCase[] = [
       t.eq([stopped.status, stopped.code], [500, PhotoError.VIDEO_FAILED], "the answer");
       t.eq(await settled(world, 0), [0, []], "what is left");
       t.eq((await upload()).status, 200, "the same video again");
+    },
+  },
+  {
+    name: "V8 an upload that names no length is refused and cut off at the limit",
+    async run(world, t) {
+      const upload = await open(world, { videoBytes: world.mp4.length });
+      const zerosAfter = 200_000_000;
+      const cut = await upload({ zerosAfter });
+      t.eq([cut.status, cut.code], [413, PhotoError.VIDEO_TOO_BIG], "the answer");
+      t.ok((cut.zerosSent ?? zerosAfter) < zerosAfter, "cut off before its end");
+      t.eq(await settled(world, 0), [0, []], "what is left");
+      t.eq((await upload()).status, 200, "one of exactly the limit");
     },
   },
 ];

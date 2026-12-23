@@ -1,10 +1,23 @@
 package io.justus.app.video
 
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class VideoHostRuleTest {
+    /** An interrupted job is answered when the app is opened again, so the bridge must still be waiting. */
+    @Test
+    fun aShrinkInterruptedOvernightCanStillBeAnswered() {
+        assertTrue(VideoHost.SHRINK_TIMEOUT_MS > 12L * 60 * 60 * 1000)
+    }
+
+    @Test
+    fun aVideoAskedForAgainTakesUpItsJobAndAnotherOneIsRefused() {
+        val steps = listOf(null, "a", "b").map { shrinkStep("a", runningId = it) }
+        assertEquals(listOf(ShrinkStep.START, ShrinkStep.TAKE_UP, ShrinkStep.REFUSE), steps)
+    }
+
     private val codecError = systemMayStop(3001)
 
     @Test

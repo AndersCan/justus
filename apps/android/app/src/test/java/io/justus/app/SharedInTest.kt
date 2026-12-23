@@ -1,5 +1,6 @@
 package io.justus.app
 
+import io.justus.app.video.VideoError
 import java.io.File
 import java.nio.file.Files
 import org.junit.Assert.assertEquals
@@ -13,7 +14,8 @@ class SharedInTest {
     private val fixture = File("../../../packages/core/fixtures/shared-in-batch.v1.json")
     private fun tempDir(): File = Files.createTempDirectory("shared-in").toFile()
     private fun src(i: Int, mime: String? = "image/jpeg") = SharedIn.Source("content://x/$i", mime, "p$i.jpg")
-    private val writeBytes: (SharedIn.Source, File, Long) -> Long? = { _, f, _ -> f.writeText("x"); 1L }
+    private val writeBytes: (SharedIn.Source, File) -> Long? = { _, f -> f.writeText("x"); 1L }
+    private val writeVideo: (SharedIn.Source, File) -> VideoError? = { _, f -> f.writeText("x"); null }
     private val noCopies: (File, File) -> SharedCopies.Copies? = { _, _ -> null }
     private val copied: (File, File) -> SharedCopies.Copies? = { original, dir ->
         SharedCopies.Copies(File(dir, "${original.name}-d.jpg"), File(dir, "${original.name}-t.jpg"), null)
@@ -87,7 +89,7 @@ class SharedInTest {
     @Test
     fun stageWritesTheBatchAndManifestLast() {
         val root = tempDir()
-        val staged = SharedIn.stage(root, "id1", "t", listOf(src(0), src(1, "image/png")), writeBytes, copied)
+        val staged = SharedIn.stage(root, "id1", "t", listOf(src(0), src(1, "image/png")), writeBytes, copied, writeVideo)
         assertEquals(SharedIn.Staged("id1", 2, 0), staged)
         val dir = File(root, "id1")
         assertEquals(listOf("0.jpeg", "1.png", "batch.json"), dir.list()!!.sorted())
@@ -101,10 +103,30 @@ class SharedInTest {
     @Test
     fun stageKeepsTheFirst50() {
         val root = tempDir()
-        val staged = SharedIn.stage(root, "id", "t", (0 until 51).map { src(it) }, writeBytes, copied)
+        val staged = SharedIn.stage(root, "id", "t", (0 until 51).map { src(it) }, writeBytes, copied, writeVideo)
         assertEquals(50, staged?.items)
         assertEquals(1, staged?.dropped)
         assertEquals(51, File(root, "id").list()!!.size)
+        val text = File(root, "id/batch.json").readText()
+        assertTrue(text, text.endsWith("],\"leftOut\":1}"))
+    }
+
+    @Test
+    fun aFileThatCouldNotBeCopiedIsNotPastTheLimit() {
+        val root = tempDir()
+        SharedIn.stage(root, "id", "t", listOf(src(0), src(1, "image/svg+xml")), writeBytes, copied, writeVideo)
+        val text = File(root, "id/batch.json").readText()
+        assertTrue(text, text.endsWith("],\"skipped\":1}"))
+    }
+
+    @Test
+    fun aShareWithBothCountsEachFileOnce() {
+        val root = tempDir()
+        val sources = listOf(src(0, "image/svg+xml")) + (1 until 52).map { src(it) }
+        val staged = SharedIn.stage(root, "id", "t", sources, writeBytes, copied, writeVideo)
+        assertEquals(SharedIn.Staged("id", 49, 3), staged)
+        val text = File(root, "id/batch.json").readText()
+        assertTrue(text, text.endsWith("],\"skipped\":1,\"leftOut\":2}"))
     }
 
     @Test
@@ -113,7 +135,7 @@ class SharedInTest {
         val made: (File, File) -> SharedCopies.Copies? = { f, dir ->
             if (f.extension == "jpeg") null else SharedCopies.Copies(File(dir, "d.jpg"), File(dir, "t.jpg"), null)
         }
-        val staged = SharedIn.stage(root, "id", "t", listOf(src(0), src(1, "image/png")), writeBytes, made)
+        val staged = SharedIn.stage(root, "id", "t", listOf(src(0), src(1, "image/png")), writeBytes, made, writeVideo)
         assertEquals(SharedIn.Staged("id", 1, 1), staged)
         assertEquals(listOf("0.png", "batch.json"), File(root, "id").list()!!.sorted())
         assertFalse(File(root, "id/0.jpeg").exists())
@@ -123,7 +145,7 @@ class SharedInTest {
     fun stageDropsACopyFailureAnAnUnsupportedTypeAndAnOversizedFile() {
         val root = tempDir()
         val sources = listOf(src(0), src(1, "image/svg+xml"), src(2), src(3))
-        val copy: (SharedIn.Source, File, Long) -> Long? = { s, f, _ ->
+        val copy: (SharedIn.Source, File) -> Long? = { s, f ->
             f.writeText("x")
             when (s.uri) {
                 "content://x/0" -> null
@@ -131,7 +153,7 @@ class SharedInTest {
                 else -> 1L
             }
         }
-        val staged = SharedIn.stage(root, "id", "t", sources, copy, copied)
+        val staged = SharedIn.stage(root, "id", "t", sources, copy, copied, writeVideo)
         assertEquals(SharedIn.Staged("id", 1, 3), staged)
         assertEquals(listOf("0.jpeg", "batch.json"), File(root, "id").list()!!.sorted())
     }
@@ -139,18 +161,18 @@ class SharedInTest {
     @Test
     fun stageRemovesAFailedCopyWhenItIsTheLast() {
         val root = tempDir()
-        val copy: (SharedIn.Source, File, Long) -> Long? = { s, f, _ ->
+        val copy: (SharedIn.Source, File) -> Long? = { s, f ->
             f.writeText("x")
             if (s.uri == "content://x/1") SharedIn.MAX_BYTES + 1 else 1L
         }
-        SharedIn.stage(root, "id", "t", listOf(src(0), src(1, "image/png")), copy, copied)
+        SharedIn.stage(root, "id", "t", listOf(src(0), src(1, "image/png")), copy, copied, writeVideo)
         assertEquals(listOf("0.jpeg", "batch.json"), File(root, "id").list()!!.sorted())
     }
 
     @Test
     fun stageWithNothingUsableLeavesNoDir() {
         val root = tempDir()
-        assertNull(SharedIn.stage(root, "id", "t", listOf(src(0)), { _, _, _ -> null }, noCopies))
+        assertNull(SharedIn.stage(root, "id", "t", listOf(src(0)), { _, _ -> null }, noCopies, writeVideo))
         assertEquals(0, root.list()!!.size)
     }
 
@@ -160,7 +182,7 @@ class SharedInTest {
         val make: (File, File) -> SharedCopies.Copies? = { _, dir ->
             SharedCopies.Copies(File(dir, "copy-0-display.jpg"), File(dir, "copy-0-thumb.jpg"), "2026-08-01T12:00:00")
         }
-        assertNotNull(SharedIn.stage(root, "id", "t", listOf(src(0)), writeBytes, make))
+        assertNotNull(SharedIn.stage(root, "id", "t", listOf(src(0)), writeBytes, make, writeVideo))
         assertTrue(
             File(root, "id/batch.json").readText().contains(
                 "\"display\":\"copy-0-display.jpg\",\"thumb\":\"copy-0-thumb.jpg\",\"takenAt\":\"2026-08-01T12:00:00\"",
@@ -168,95 +190,86 @@ class SharedInTest {
         )
     }
 
-    private val videoLimits = SharedIn.VideoShareLimits(maxItems = 2, maxBytes = 100L * 1024 * 1024)
-    private val mb60 = 60L * 1024 * 1024
     private fun vid(i: Int, mime: String = "video/mp4") = SharedIn.Source("content://x/v$i", mime, "v$i.mp4")
 
     @Test
-    fun extForVideoMime() {
-        assertEquals("mp4", SharedIn.extForVideoMime("video/mp4"))
-        assertEquals("mov", SharedIn.extForVideoMime("video/quicktime"))
-        assertEquals("webm", SharedIn.extForVideoMime("VIDEO/WEBM"))
-        assertEquals("3gp", SharedIn.extForVideoMime("video/3gpp"))
-        assertEquals("mkv", SharedIn.extForVideoMime("video/x-matroska"))
-        assertNull(SharedIn.extForVideoMime("video/avi"))
-        assertNull(SharedIn.extForVideoMime("image/jpeg"))
-    }
-
-    @Test
-    fun videosAreDroppedWhenLimitsAreNull() {
+    fun aVideoGoesThroughItsOwnCopyWithNoCap() {
         val root = tempDir()
-        assertNull(SharedIn.stage(root, "id", "t", listOf(vid(0)), writeBytes, noCopies))
-        assertEquals(0, root.list()!!.size)
-    }
-
-    @Test
-    fun videoOf60MbIsAllowedUnderVideoLimits() {
-        val root = tempDir()
-        var seenCap = 0L
-        val copy: (SharedIn.Source, File, Long) -> Long? = { _, f, cap ->
-            seenCap = cap
-            f.writeText("x")
-            mb60
-        }
-        val staged = SharedIn.stage(root, "id", "t", listOf(vid(0)), copy, noCopies, videoLimits)
+        val noPhoto: (SharedIn.Source, File) -> Long? = { _, _ -> error("a video is not copied as a photo") }
+        val staged = SharedIn.stage(root, "id", "t", listOf(vid(0)), noPhoto, noCopies, writeVideo)
         assertEquals(SharedIn.Staged("id", 1, 0), staged)
-        assertEquals(videoLimits.maxBytes, seenCap)
-        assertEquals(listOf("0.mp4", "batch.json"), File(root, "id").list()!!.sorted())
-        assertTrue(File(root, "id/batch.json").readText().contains("{\"file\":\"0.mp4\",\"name\":\"v0.mp4\"}"))
+        assertEquals(listOf("0.video", "batch.json"), File(root, "id").list()!!.sorted())
+        assertTrue(File(root, "id/batch.json").readText().contains("{\"file\":\"0.video\",\"name\":\"v0.mp4\"}"))
     }
 
     @Test
-    fun videoOverTheVideoCapIsDroppedAndRemoved() {
+    fun aVideoThatCannotBeCopiedStaysAsAnEmptyFileWithItsReason() {
         val root = tempDir()
-        val limits = SharedIn.VideoShareLimits(maxItems = 2, maxBytes = mb60)
-        val copy: (SharedIn.Source, File, Long) -> Long? = { _, f, _ ->
-            f.writeText("x")
-            mb60 + 1
+        val refuse: (SharedIn.Source, File) -> VideoError? = { s, f ->
+            f.writeText("part")
+            if (s.uri == "content://x/v0") VideoError.NO_SPACE else VideoError.UNREADABLE
         }
-        assertNull(SharedIn.stage(root, "id", "t", listOf(vid(0)), copy, noCopies, limits))
+        SharedIn.stage(root, "id", "t", listOf(vid(0), vid(1)), writeBytes, noCopies, refuse)
+        val text = File(root, "id/batch.json").readText()
+        listOf("no-space", "unreadable").forEachIndexed { i, code ->
+            assertTrue(text, text.contains("{\"file\":\"$i.video\",\"name\":\"v$i.mp4\",\"error\":\"$code\"}"))
+            assertEquals(0L, File(root, "id/$i.video").length())
+        }
+    }
+
+    @Test
+    fun photosAndVideosShareOneLimit() {
+        val root = tempDir()
+        val videos = SharedIn.stage(root, "a", "t", List(51) { vid(it) }, writeBytes, noCopies, writeVideo)
+        assertEquals(SharedIn.Staged("a", 50, 1), videos)
+        val mixed = SharedIn.stage(root, "b", "t", List(30) { vid(it) } + List(30) { src(it) }, writeBytes, copied, writeVideo)
+        assertEquals(SharedIn.Staged("b", 50, 10), mixed)
+    }
+
+    @Test
+    fun aPhotoOverTheCapBesideAVideoIsLeftOutAndTheNextTakesItsNumber() {
+        val root = tempDir()
+        val copy: (SharedIn.Source, File) -> Long? = { s, f ->
+            f.writeText(s.uri)
+            if (s.uri == "content://x/1") SharedIn.MAX_BYTES + 1 else 1L
+        }
+        val sources = listOf(src(0), vid(0), src(1, "image/png"), src(2, "image/png"), vid(1))
+        val staged = SharedIn.stage(root, "id", "t", sources, copy, copied, writeVideo)
+        assertEquals(SharedIn.Staged("id", 4, 1), staged)
+        assertEquals(listOf("0.jpeg", "1.video", "2.png", "3.video", "batch.json"), File(root, "id").list()!!.sorted())
+        assertEquals("content://x/2", File(root, "id/2.png").readText())
+        val text = File(root, "id/batch.json").readText()
+        assertTrue(text, text.contains("{\"file\":\"2.png\",\"name\":\"p2.jpg\""))
+        assertTrue(text, text.endsWith("],\"skipped\":1}"))
+    }
+
+    @Test
+    fun aShareThatLeftNothingCountsItsVideosApart() {
+        val videos = listOf(vid(0), vid(1, "VIDEO/quicktime"))
+        assertEquals(SharedIn.NotAdded(photos = 0, videos = 2), SharedIn.notAdded(2, videos))
+        // One of the four was never opened.
+        assertEquals(SharedIn.NotAdded(photos = 2, videos = 2), SharedIn.notAdded(4, videos + src(0, null)))
+    }
+
+    @Test
+    fun aBatchThatCannotBeWrittenLeavesNothingAndDoesNotThrow() {
+        val root = tempDir()
+        val losesTheFolder: (SharedIn.Source, File) -> VideoError? = { _, f ->
+            f.parentFile!!.deleteRecursively()
+            null
+        }
+        assertNull(SharedIn.stage(root, "id", "t", listOf(vid(0)), writeBytes, noCopies, losesTheFolder))
         assertEquals(0, root.list()!!.size)
     }
 
     @Test
-    fun videoCountIsCappedByMaxItems() {
+    fun onlyUnfinishedCopiesAreRemovedAtStart() {
         val root = tempDir()
-        val limits = SharedIn.VideoShareLimits(maxItems = 1, maxBytes = videoLimits.maxBytes)
-        val staged = SharedIn.stage(root, "id", "t", listOf(vid(0), vid(1, "video/webm")), writeBytes, noCopies, limits)
-        assertEquals(SharedIn.Staged("id", 1, 1), staged)
-    }
-
-    @Test
-    fun photoCapIsUnchangedInAMixedBatch() {
-        val root = tempDir()
-        val caps = mutableListOf<Pair<String, Long>>()
-        val copy: (SharedIn.Source, File, Long) -> Long? = { s, f, cap ->
-            caps.add(s.uri to cap)
-            f.writeText("x")
-            when (s.uri) {
-                "content://x/p2" -> SharedIn.MAX_BYTES + 1
-                "content://x/v0" -> mb60
-                else -> 1L
-            }
-        }
-        val sources = listOf(
-            SharedIn.Source("content://x/p0", "image/jpeg", "p0.jpg"),
-            vid(0),
-            SharedIn.Source("content://x/p2", "image/png", "p2.png"),
-            SharedIn.Source("content://x/p3", "image/png", "p3.png"),
-        )
-        val staged = SharedIn.stage(root, "id", "t", sources, copy, copied, videoLimits)
-        assertEquals(SharedIn.Staged("id", 3, 1), staged)
-        assertEquals(listOf("0.jpeg", "1.mp4", "2.png", "batch.json"), File(root, "id").list()!!.sorted())
-        assertEquals(
-            listOf(
-                "content://x/p0" to SharedIn.MAX_BYTES,
-                "content://x/v0" to videoLimits.maxBytes,
-                "content://x/p2" to SharedIn.MAX_BYTES,
-                "content://x/p3" to SharedIn.MAX_BYTES,
-            ),
-            caps,
-        )
+        SharedIn.stage(root, "id", "t", listOf(vid(0)), writeBytes, noCopies, writeVideo)
+        File(root, ".tmp-killed").mkdirs()
+        File(root, ".tmp-killed/0.video").writeText("part")
+        SharedIn.removeUnfinished(root)
+        assertEquals(listOf("id"), root.list()!!.toList())
     }
 
     @Test
@@ -267,9 +280,8 @@ class SharedInTest {
             makeCalls++
             SharedCopies.Copies(File(dir, "copy-0-display.jpg"), File(dir, "copy-0-thumb.jpg"), null)
         }
-        val sources = listOf(src(0), vid(0))
-        assertNotNull(SharedIn.stage(root, "id", "t", sources, writeBytes, make, videoLimits))
+        assertNotNull(SharedIn.stage(root, "id", "t", listOf(src(0), vid(0)), writeBytes, make, writeVideo))
         assertEquals(1, makeCalls)
-        assertTrue(File(root, "id/batch.json").readText().contains("{\"file\":\"1.mp4\",\"name\":\"v0.mp4\"}"))
+        assertTrue(File(root, "id/batch.json").readText().contains("{\"file\":\"1.video\",\"name\":\"v0.mp4\"}"))
     }
 }

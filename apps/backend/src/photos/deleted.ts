@@ -11,7 +11,15 @@ export type Listing = {
   /** Drive key -> the drive object listed. */
   sources: ReadonlyMap<string, object>;
   /** "<driveKey>:<id>" */
-  photos: ReadonlyMap<string, { id: string; driveKey: string; name: string; adderName: string }>;
+  photos: ReadonlyMap<string, ListedPhoto>;
+};
+
+type ListedPhoto = {
+  id: string;
+  driveKey: string;
+  name: string;
+  adderName: string;
+  video?: true;
 };
 
 /** Names shown while a phone's real name is not known yet. */
@@ -74,6 +82,7 @@ export function goneSince(
         name: photo.name,
         adderName: photo.adderName,
         mine,
+        ...(photo.video ? { video: photo.video } : {}),
         ...(held !== undefined ? { held } : {}),
         ...(held === false && ctx.previewHere(photo.driveKey, photo.id)
           ? ({ preview: true } satisfies Pick<DeletedPhoto, "preview">)

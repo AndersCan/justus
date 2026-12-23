@@ -70,3 +70,22 @@ test("an add still running can be stopped however many landed since it began", a
   expect(await jobs.cancel("slow")).toBe(true);
   expect((await slow)[1]).toBe(null);
 });
+
+test("a copy that landed stays when its Stop comes late, and its name can be used again", async () => {
+  const { jobs, removed } = jobsWithAlbum();
+  const late: Array<Promise<boolean>> = [];
+  const copy = { jobId: "photo", isCopy: true };
+  for (const _ of [1, 2]) {
+    const [error] = await jobs.run(copy, (cancelSwitch) => {
+      cancelSwitch.settle();
+      late.push(
+        jobs.cancel("photo"),
+        Promise.resolve().then(() => jobs.cancel("photo")),
+      );
+      return Promise.resolve([null, VIDEO]);
+    });
+    expect(error).toBeNull();
+  }
+  expect(await Promise.all(late)).toEqual([false, false, false, false]);
+  expect(removed).toEqual([]);
+});

@@ -92,7 +92,10 @@ test("the tile and the poster say how long and how large it is, and nothing is f
   await expect(tileOf(page)).toContainText(LENGTH);
   await tileOf(page).click();
   await expect(playButton(page)).toBeVisible();
-  await expect(page.getByText(`${LENGTH} · ${SIZE}`)).toBeVisible();
+  // This phone has the video, so play names no data use; the details name the size.
+  const viewer = page.getByRole("dialog", { name: NAME });
+  await expect(viewer.getByText(LENGTH, { exact: true })).toBeVisible();
+  await expect(viewer.getByText(SIZE)).toBeVisible();
   await page.waitForTimeout(1_000);
   expect(media.starts).toEqual([]);
 });
@@ -141,21 +144,62 @@ test("leaving the page pauses it at its place", async ({ page }) => {
   expect(await timeOf(video)).toBeGreaterThan(0.5);
 });
 
-test("when the phone with the video goes away it waits, and play goes on from the same place", async ({
+test("when the video stops coming it says so, and goes on by itself from the same place", async ({
   page,
 }) => {
   const video = await playIt(page);
   media.goAway();
-  await expect(page.getByText(copyText("lightbox.video_waiting"))).toBeVisible({ timeout: 30_000 });
+  // The phone that has it still counts as connected, so the viewer does not wait for one.
+  await expect(page.getByText(copyText("lightbox.video_slow"))).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByText(copyText("lightbox.video_waiting"))).toHaveCount(0);
   const place = await timeOf(video);
   expect(place).toBeGreaterThan(0.5);
 
   media.comeBack();
-  await playButton(page).click();
-  await expect.poll(() => timeOf(video), { timeout: 15_000 }).toBeGreaterThan(place + 0.5);
+  await expect.poll(() => timeOf(video), { timeout: 40_000 }).toBeGreaterThan(place + 0.5);
+  await expect(page.getByText(copyText("lightbox.video_slow"))).toHaveCount(0);
   expect(await isPaused(video)).toBe(false);
   // Started again from the beginning, it would need as long as before to pass the place.
   expect(await timeOf(video)).toBeLessThan(place + 5);
+});
+
+test("without space for the video it says so and stops, and play works once there is room", async ({
+  page,
+}) => {
+  media.fillUp();
+  await tileOf(page).click();
+  await playButton(page).click();
+  const message = page.getByText(copyText("lightbox.video_no_space"));
+  await expect(message).toBeVisible();
+  await expect(page.locator("[data-spinner]")).toHaveCount(0);
+  const asked = media.starts.length;
+  await page.waitForTimeout(3_000);
+  expect(media.starts).toHaveLength(asked);
+
+  media.comeBack();
+  await playButton(page).click();
+  const video = await videoOn(page);
+  await expect.poll(() => timeOf(video)).toBeGreaterThan(0.5);
+  await expect(message).toHaveCount(0);
+});
+
+test("when the space runs out halfway it says so and stops, and goes on from the same place", async ({
+  page,
+}) => {
+  const video = await playIt(page);
+  media.fillUp();
+  const message = page.getByText(copyText("lightbox.video_no_space"));
+  await expect(message).toBeVisible({ timeout: 30_000 });
+  const place = await timeOf(video);
+  const asked = media.starts.length;
+  await page.waitForTimeout(3_000);
+  await expect(message).toBeVisible();
+  expect(media.starts).toHaveLength(asked);
+
+  media.comeBack();
+  await playButton(page).click();
+  await expect.poll(() => timeOf(video)).toBeGreaterThan(place + 0.5);
+  await expect(message).toHaveCount(0);
 });
 
 test("the keyboard alone opens, plays, pauses, seeks and closes it", async ({ page }) => {
@@ -199,6 +243,138 @@ test("a screen reader hears a name for every button and for the video", async ({
   // Until the file is asked for, Chrome names any video "Unable to play media".
   const named = [expect.stringContaining(LENGTH)];
   await expect.poll(() => spokenNames(page, "Video")).toEqual(named);
+});
+
+/** The open photo or video: the only dialog named after a file. */
+function viewerOf(page: Page): Locator {
+  return page.getByRole("dialog", { name: /\.(?:jpg|png)$/ });
+}
+
+/** Opens the album from the list of albums, so Back has a page to leave for. */
+async function openFromAlbums(page: Page): Promise<string> {
+  await page.goto("/albums");
+  const albums = page.getByRole("list", { name: copyText("gallery.albums") });
+  await albums.getByRole("link").first().click();
+  await expect(tileOf(page)).toBeVisible();
+  return page.url();
+}
+
+test("Back closes a playing video and leaves its album as it was, a second Back leaves the album", async ({
+  page,
+}) => {
+  const album = await openFromAlbums(page);
+  const video = await playIt(page);
+
+  await page.goBack();
+  await expect(viewerOf(page)).toHaveCount(0);
+  await expectStopped(video);
+  expect(page.url()).toBe(album);
+  await expect(tileOf(page)).toBeFocused();
+
+  await page.goBack();
+  await expect(page).toHaveURL(/\/albums$/);
+});
+
+test("Back closes a photo's sheet, then the photo; a photo closed by hand leaves nothing to go back through", async ({
+  page,
+}) => {
+  const album = await openFromAlbums(page);
+  const viewer = viewerOf(page);
+  const photo = page.locator("[data-photo-tile]").last();
+  await photo.click();
+  await expect(viewer).toHaveCount(1);
+  await page.getByRole("button", { name: copyText("album.more_options") }).click();
+  await page.getByRole("menuitem", { name: copyText("lightbox.delete_2") }).click();
+  await expect(page.getByRole("dialog", { name: /^Delete/ })).toBeVisible();
+
+  await page.goBack();
+  await expect(page.getByRole("dialog", { name: /^Delete/ })).toHaveCount(0);
+  await expect(viewer).toHaveCount(1);
+  await page.goBack();
+  await expect(viewer).toHaveCount(0);
+  expect(page.url()).toBe(album);
+
+  await photo.click();
+  await closeButton(page).click();
+  await expect(viewer).toHaveCount(0);
+  await page.goBack();
+  await expect(page).toHaveURL(/\/albums$/);
+});
+
+test("Back after a reload with a video open leaves the album at once", async ({ page }) => {
+  await openFromAlbums(page);
+  await tileOf(page).click();
+  await expect(playButton(page)).toBeVisible();
+  await page.reload();
+  await expect(tileOf(page)).toBeVisible();
+  await page.goBack();
+  await expect(page).toHaveURL(/\/albums$/);
+});
+
+test("Back in full screen leaves the video and full screen, not the album", async ({ page }) => {
+  const album = await openFromAlbums(page);
+  const video = await playIt(page);
+  await video.evaluate((element) => element.requestFullscreen());
+  await page.goBack();
+  await expect(viewerOf(page)).toHaveCount(0);
+  expect(await page.evaluate(() => document.fullscreenElement)).toBeNull();
+  expect(page.url()).toBe(album);
+});
+
+test("Back after stepping keeps the grid where it is, with the last photo's tile in view", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 320 });
+  await openFromAlbums(page);
+  const tiles = page.locator("[data-photo-tile]");
+  await tiles.first().click();
+  await expect(viewerOf(page)).toHaveCount(1);
+  for (let step = 1; step < (await tiles.count()); step += 1) {
+    await page.keyboard.press("ArrowRight");
+  }
+  await page.goBack();
+  await expect(viewerOf(page)).toHaveCount(0);
+  await expect(tiles.last()).toBeFocused();
+  // Chrome puts the scroll back a moment after Back.
+  await page.evaluate(
+    () => new Promise((drawn) => requestAnimationFrame(() => requestAnimationFrame(drawn))),
+  );
+  await expect(tiles.last()).toBeInViewport();
+});
+
+test.describe("on a phone screen", () => {
+  test.use({ isMobile: true });
+
+  test("turned on its side, a wide video gets larger, and Close and the steps stay beside it", async ({
+    page,
+  }) => {
+    await tileOf(page).click();
+    const video = page.locator("video");
+    const details = page.getByRole("button", { name: copyText("album.more_options") });
+    const upright = await video.boundingBox();
+    expect(upright?.width).toBe(390);
+    await expect(details).toBeVisible();
+    await playButton(page).click();
+    await expect.poll(async () => timeOf(await videoOn(page))).toBeGreaterThan(0.2);
+
+    await page.setViewportSize({ width: 844, height: 390 });
+    // The clip is 16:9: as high as the screen it is 693 px wide.
+    await expect.poll(async () => (await video.boundingBox())?.width).toBeGreaterThan(690);
+    await expect(details).toBeHidden();
+    const next = page.getByRole("button", { name: copyText("lightbox.next_photo") });
+    await expect(next).toBeInViewport({ ratio: 1 });
+    expect((await next.boundingBox())?.y).toBeCloseTo(175, -1);
+    const close = closeButton(page);
+    await expect(close).toBeInViewport({ ratio: 1 });
+    // The camera notch of an iPhone lies at the side now: Close moves clear of it.
+    const phone = await page.context().newCDPSession(page);
+    await phone.send("Emulation.setSafeAreaInsetsOverride", { insets: { left: 47 } });
+    await expect.poll(async () => (await close.boundingBox())?.x).toBeGreaterThanOrEqual(47);
+    await page.keyboard.press("Shift+Tab");
+    await expect(close).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect(video).toHaveCount(0);
+  });
 });
 
 /** Last: the photo is gone from the album after it. */

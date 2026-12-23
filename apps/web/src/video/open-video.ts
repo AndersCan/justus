@@ -8,6 +8,9 @@ import { type AttachedVideo, attachVideo, type FetchPart, type VideoPlayer } fro
 /** The one format videos are shared in: H.264 High 4.1 with AAC sound. */
 const SHARED_FORMAT = 'video/mp4; codecs="avc1.640029, mp4a.40.2"';
 
+/** A phone that changes networks may lose its connection and open the next one within a second or two. */
+const SHORT_DROP_MS = 2000;
+
 /** The video open in the viewer. */
 export interface OpenVideo {
   key: string;
@@ -24,22 +27,19 @@ export interface VideoBrowser {
   fetchPart: FetchPart;
 }
 
-export interface PhotoMoment {
-  photo: Photo;
-  now: number;
-}
-
 export interface OpenVideos {
   /** The open video for this photo: the current one, or a new one in its place. */
-  openVideoFor: (moment: PhotoMoment) => OpenVideo;
-  /** The photo's holders were read again, or time moved on. */
-  photoRefreshed: (moment: PhotoMoment) => void;
+  openVideoFor: (photo: Photo) => OpenVideo;
+  /** The photo's holders were read again. */
+  photoRefreshed: (photo: Photo) => void;
   /** Stops the open video and its fetching. */
   closeVideo: () => void;
 }
 
 interface CurrentVideo extends OpenVideo {
   isHeld: boolean;
+  /** Runs while the last phone with the video is gone, but for too short a time to say so. */
+  dropTimer: ReturnType<typeof setTimeout> | undefined;
   letGo: () => void;
 }
 
@@ -53,20 +53,21 @@ interface JoinedVideo {
 export function openVideos(browser: VideoBrowser): OpenVideos {
   let current: CurrentVideo | undefined;
   function closeVideo(): void {
+    clearTimeout(current?.dropTimer);
     current?.letGo();
     current = undefined;
   }
-  function openVideoFor(moment: PhotoMoment): OpenVideo {
-    if (current?.key === photoKey(moment.photo)) {
+  function openVideoFor(photo: Photo): OpenVideo {
+    if (current?.key === photoKey(photo)) {
       return current;
     }
     closeVideo();
-    current = newVideo(moment, { browser });
+    current = newVideo(photo, { browser });
     return current;
   }
-  function photoRefreshed(moment: PhotoMoment): void {
-    if (current?.key === photoKey(moment.photo)) {
-      tellHolders(current, moment);
+  function photoRefreshed(photo: Photo): void {
+    if (current?.key === photoKey(photo)) {
+      tellHolders(current, photo);
     }
   }
   return { openVideoFor, photoRefreshed, closeVideo };
@@ -76,13 +77,12 @@ interface NewVideoOptions {
   browser: VideoBrowser;
 }
 
-function newVideo(moment: PhotoMoment, options: NewVideoOptions): CurrentVideo {
-  const { photo } = moment;
+function newVideo(photo: Photo, options: NewVideoOptions): CurrentVideo {
   const { browser } = options;
   const isHeld = isHeldHere(photo);
   const actor = videoPlayerMachine.create({
     held: isHeld,
-    holderConnected: isHolderConnected(moment),
+    holderConnected: isHolderConnected(photo),
     codecKnown: photo.video !== undefined && canPlayRecord(photo.video),
     canDecode: browser.canPlayType(SHARED_FORMAT) !== "",
   });
@@ -110,15 +110,22 @@ function newVideo(moment: PhotoMoment, options: NewVideoOptions): CurrentVideo {
       focusAfterPress({ video: joined.video, actor });
     }
   }
-  return { key: photoKey(photo), actor, isHeld, joinElement, letGo, play };
+  return { key: photoKey(photo), actor, isHeld, dropTimer: undefined, joinElement, letGo, play };
 }
 
-/** A connected holder is told each time, so a wait after a failed fetch tries again. */
-function tellHolders(video: CurrentVideo, moment: PhotoMoment): void {
-  if (!video.isHeld && isHeldHere(moment.photo)) {
+/** A connected holder is told each time, so a wait after a failed fetch tries again. A lost one is told once the drop has lasted. */
+function tellHolders(video: CurrentVideo, photo: Photo): void {
+  if (!video.isHeld && isHeldHere(photo)) {
     video.isHeld = true;
     video.actor.send(videoPlayerEvents.wholeVideoArrived.create());
   }
-  const connected = isHolderConnected(moment);
-  video.actor.send(videoPlayerEvents.holdersChanged.create({ connected }));
+  if (isHolderConnected(photo)) {
+    clearTimeout(video.dropTimer);
+    video.dropTimer = undefined;
+    video.actor.send(videoPlayerEvents.holdersChanged.create({ connected: true }));
+    return;
+  }
+  video.dropTimer ??= setTimeout(() => {
+    video.actor.send(videoPlayerEvents.holdersChanged.create({ connected: false }));
+  }, SHORT_DROP_MS);
 }

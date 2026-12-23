@@ -148,6 +148,7 @@ function phoneHost(album: VideoAlbumCalls, page = new EventTarget()) {
     invoke: () => Promise.resolve([{ code: "TIMEOUT" }, null]),
     album,
     page,
+    wait: () => Promise.resolve(),
   });
 }
 
@@ -216,6 +217,24 @@ describe("phone", () => {
       { error: "failed", detail: "TIMEOUT" },
       { reason: "writeFailed" },
     ]);
+  });
+
+  test("shared batches are asked for by id, and a busy phone is a failure", async () => {
+    const asked: unknown[] = [];
+    const host = createPhoneHost({
+      invoke(envelope) {
+        asked.push(envelope.args);
+        return Promise.resolve([null, JSON.parse('{ "error": "busy" }')]);
+      },
+      album: {
+        addVideo: () => new Promise<never>(() => {}),
+        cancelAddVideo: () => new Promise<never>(() => {}),
+      },
+      page: new EventTarget(),
+      wait: () => Promise.resolve(),
+    });
+    expect(await host.pick({ limit: 10, shared: ["b1"] })).toEqual({ failure: "busy" });
+    expect(asked).toEqual([{ limit: 10, maxDurationMs: 600_000, shared: ["b1"] }]);
   });
 
   test("progress comes as events on the page, until nobody listens", () => {

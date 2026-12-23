@@ -243,7 +243,7 @@ test("B asks to join A's album by link, A accepts, B sees the photo", async ({ i
   });
   await expect(
     b.getByRole("button", {
-      name: copyText("friend_sheet.add_to_album_label", { name: "photos", albumName: ALBUM }),
+      name: copyText("gallery.add_photos_or_videos_to", { name: ALBUM }),
     }),
   ).toBeVisible({
     timeout: 60_000,
@@ -346,13 +346,18 @@ test("A accepts B as a Viewer: B sees the photo, has no Add photos button, A's M
   const [a, b] = instancePages;
   await skipIntro([a, b]);
   const album = "Viewer trip";
-  // A's first answer never leaves A's phone; frames are decoded as text to find it.
-  let blockAnswer = true;
+  // A's connection to its backend breaks before its first answer gets there; frames are decoded as text to find it.
+  let isAnswerLost = false;
   await a.routeWebSocket(/.*/, (ws) => {
     const server = ws.connectToServer();
     ws.onMessage((m) => {
       const text = typeof m === "string" ? m : Buffer.from(m).toString("latin1");
-      if (blockAnswer && text.includes('"photos.respond"')) return;
+      if (!isAnswerLost && text.includes('"photos.respond"')) {
+        isAnswerLost = true;
+        void server.close();
+        void ws.close();
+        return;
+      }
       server.send(m);
     });
     server.onMessage((m) => ws.send(m));
@@ -367,10 +372,12 @@ test("A accepts B as a Viewer: B sees the photo, has no Add photos button, A's M
   await a.getByRole("button", { name: copyText("album.accept_as_viewer"), exact: true }).click();
 
   const card = a.locator("li", { hasText: copyText("album.wants_to_join", { folderName: album }) });
-  await expect(card.getByRole("alert")).toContainText("Couldn't connect", { timeout: 40_000 });
+  await expect(card.getByRole("alert")).toContainText(
+    copyText("error.something_went_wrong_try_again"),
+    { timeout: 5_000 },
+  );
   await expect(a.locator("[data-member-key]")).toHaveCount(1);
   expect(b.url()).not.toMatch(/\/albums\//);
-  blockAnswer = false;
   // A phone.
   await a.setViewportSize({ width: 390, height: 844 });
   await card.getByRole("button", { name: copyText("error_banner.retry") }).click();
@@ -391,7 +398,7 @@ test("A accepts B as a Viewer: B sees the photo, has no Add photos button, A's M
   await expect(bImg).toBeAttached({ timeout: 60_000 });
   await expect(
     b.getByRole("button", {
-      name: copyText("friend_sheet.add_to_album_label", { name: "photos", albumName: album }),
+      name: copyText("gallery.add_photos_or_videos_to", { name: album }),
     }),
   ).toHaveCount(0);
   const bToasts = await recordToasts(b);
@@ -403,17 +410,17 @@ test("A accepts B as a Viewer: B sees the photo, has no Add photos button, A's M
   await expect(row).toBeVisible({ timeout: 60_000 });
   await expect(row.locator(connectedDot())).toBeVisible({ timeout: 30_000 });
 
-  await row.getByRole("button", { name: /^Let .* add photos$/ }).click();
+  await row.getByRole("button", { name: /^Let .* add photos and videos$/ }).click();
   await expect(
     b.getByRole("button", {
-      name: copyText("friend_sheet.add_to_album_label", { name: "photos", albumName: album }),
+      name: copyText("gallery.add_photos_or_videos_to", { name: album }),
     }),
   ).toBeVisible({
     timeout: 60_000,
   });
   await expect
     .poll(async () =>
-      (await bToasts()).filter((t) => t.endsWith("let you add photos to Viewer trip")),
+      (await bToasts()).filter((t) => t.endsWith("let you add photos and videos to Viewer trip")),
     )
     .toHaveLength(1);
   expect((await bToasts()).filter((t) => /stopped you adding photos/.test(t))).toEqual([]);
@@ -446,7 +453,7 @@ test("A makes B a Viewer: B loses Add photos, B's photo stays on both phones; A 
   await expect(b).toHaveURL(/\/albums\/[^/]+$/, { timeout: 60_000 });
   await expect(
     b.getByRole("button", {
-      name: copyText("friend_sheet.add_to_album_label", { name: "photos", albumName: album }),
+      name: copyText("gallery.add_photos_or_videos_to", { name: album }),
     }),
   ).toBeVisible({
     timeout: 60_000,
@@ -477,13 +484,13 @@ test("A makes B a Viewer: B loses Add photos, B's photo stays on both phones; A 
   });
   await expect(members).toBeVisible({ timeout: 60_000 });
   await expectRowFits(a, LONG_NAME);
-  await members.getByRole("button", { name: /^Stop .* adding photos$/ }).click();
+  await members.getByRole("button", { name: /^Stop .* adding photos and videos$/ }).click();
   await a.getByRole("button", { name: copyText("album.make_viewer"), exact: true }).click();
   await expect(a.getByText(/can only look now$/)).toBeVisible({ timeout: 60_000 });
 
   await expect(
     b.getByRole("button", {
-      name: copyText("friend_sheet.add_to_album_label", { name: "photos", albumName: album }),
+      name: copyText("gallery.add_photos_or_videos_to", { name: album }),
     }),
   ).toHaveCount(0, {
     timeout: 60_000,
@@ -493,7 +500,9 @@ test("A makes B a Viewer: B loses Add photos, B's photo stays on both phones; A 
   });
   await expect
     .poll(async () =>
-      (await bFirst()).filter((t) => t.endsWith("stopped you adding photos to Kept trip")),
+      (await bFirst()).filter((t) =>
+        t.endsWith("stopped you adding photos and videos to Kept trip"),
+      ),
     )
     .toHaveLength(1);
 
@@ -512,7 +521,7 @@ test("A makes B a Viewer: B loses Add photos, B's photo stays on both phones; A 
   ).toBeVisible({ timeout: 60_000 });
   await expect(
     b.getByRole("button", {
-      name: copyText("friend_sheet.add_to_album_label", { name: "photos", albumName: album }),
+      name: copyText("gallery.add_photos_or_videos_to", { name: album }),
     }),
   ).toHaveCount(0);
 
@@ -549,7 +558,7 @@ test("A makes B a Viewer: B loses Add photos, B's photo stays on both phones; A 
   await expect(b.locator("[data-presence-dots]")).toHaveCount(0);
   await expect(
     b.getByRole("button", {
-      name: copyText("friend_sheet.add_to_album_label", { name: "photos", albumName: album }),
+      name: copyText("gallery.add_photos_or_videos_to", { name: album }),
     }),
   ).toHaveCount(0);
   await expect(
@@ -612,7 +621,7 @@ test("Back trip: A removes B while C waits on the same link; C is told the link 
     .click();
   await expect(
     b.getByRole("button", {
-      name: copyText("friend_sheet.add_to_album_label", { name: "photos", albumName: album }),
+      name: copyText("gallery.add_photos_or_videos_to", { name: album }),
     }),
   ).toBeVisible({
     timeout: 60_000,
@@ -1197,7 +1206,7 @@ test("A adds friend B to a new album without a link; B joins and sees the photo"
     .toBeGreaterThan(0);
   await expect(
     b.getByRole("button", {
-      name: copyText("friend_sheet.add_to_album_label", { name: "photos", albumName: lisbon }),
+      name: copyText("gallery.add_photos_or_videos_to", { name: lisbon }),
     }),
   ).toHaveCount(0);
   await b.goto("/");
@@ -1272,7 +1281,7 @@ test("A accepts B and C in one tap as Viewers: both land, A's waiting list is em
     await expect(p).toHaveURL(/\/albums\/[^/]+$/, { timeout: 60_000 });
     await expect(
       p.getByRole("button", {
-        name: copyText("friend_sheet.add_to_album_label", { name: "photos", albumName: album }),
+        name: copyText("gallery.add_photos_or_videos_to", { name: album }),
       }),
     ).toHaveCount(0);
   }

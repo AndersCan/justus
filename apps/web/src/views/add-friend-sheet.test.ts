@@ -166,7 +166,7 @@ describe("add a friend", () => {
     expect((button(host, "Add Kari and ole, can only look") as HTMLButtonElement).disabled).toBe(
       false,
     );
-    expect(button(host, "Add Kari and ole, can add photos")).toBeTruthy();
+    expect(button(host, "Add Kari and ole, can add photos and videos")).toBeTruthy();
     box(host, "Kari").click();
     box(host, "ole").click();
     await vi.waitFor(() => expect(viewers().disabled).toBe(true));
@@ -223,15 +223,17 @@ describe("add a friend", () => {
     button(host, "Add a friend")!.click();
     await vi.waitFor(() => expect(box(host, "Kari")).toBeTruthy());
     box(host, "Kari").click();
-    await vi.waitFor(() => expect(button(host, "Add Kari, can add photos")).toBeTruthy());
+    await vi.waitFor(() =>
+      expect(button(host, "Add Kari, can add photos and videos")).toBeTruthy(),
+    );
     expect(host.querySelector("dialog")!.getAttribute("aria-label")).toBe(
       "Add a friend to “Lisbon trip”",
     );
     expect(gateway.offerAlbum).not.toHaveBeenCalled();
-    button(host, "Add Kari, can add photos")!.click();
+    button(host, "Add Kari, can add photos and videos")!.click();
     await vi.waitFor(() => expect(gateway.offerAlbum).toHaveBeenCalledWith("f1", "i1", "member"));
     await vi.waitFor(() =>
-      expect(toast).toHaveBeenCalledWith("Asked Kari to join. They can add photos."),
+      expect(toast).toHaveBeenCalledWith("Asked Kari to join. They can add photos and videos."),
     );
   });
 

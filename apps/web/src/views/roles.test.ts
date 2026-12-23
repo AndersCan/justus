@@ -5,7 +5,7 @@ import { adminName } from "./invite";
 describe("roleLabel", () => {
   it("uses the plain role words", () => {
     expect(roleLabel("creator")).toBe("Yours");
-    expect(roleLabel("member")).toBe("Can add photos");
+    expect(roleLabel("member")).toBe("Can add photos and videos");
     expect(roleLabel("reader")).toBe("Can only look");
   });
 

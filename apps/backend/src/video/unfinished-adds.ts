@@ -1,4 +1,4 @@
-import { errText, type P2pLog } from "../p2p-log";
+import { errCode, type P2pLog } from "../p2p-log";
 import type { Drive } from "../ports/drive-store.ts";
 import type { Files, Paths } from "../ports/files.ts";
 import { eraseVideo, videoPathsOf } from "./video-paths.ts";
@@ -54,7 +54,7 @@ export function createUnfinishedAdds(deps: UnfinishedAddsDeps): UnfinishedAdds {
         forget(nameOf(add));
       } catch (thrown: unknown) {
         // The add itself is done; the next start finds the video whole and forgets it then.
-        log("error", { where: "video.end", err: errText(thrown) });
+        log("error", { where: "video.end", err: errCode(thrown) });
       }
     },
     async sweep(drive) {
@@ -65,7 +65,7 @@ export function createUnfinishedAdds(deps: UnfinishedAddsDeps): UnfinishedAdds {
           await sweepOne(drive, { name });
         } catch (thrown: unknown) {
           // The file stays, so the next start tries again.
-          log("error", { where: "video.sweep", err: errText(thrown) });
+          log("error", { where: "video.sweep", err: errCode(thrown) });
         }
       }
     },

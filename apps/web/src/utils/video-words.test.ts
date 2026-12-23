@@ -58,32 +58,28 @@ describe("videoSize", () => {
 });
 
 describe("isHolderConnected", () => {
-  const now = 1_000_000;
-
   test("is true while the holders are not known yet", () => {
-    expect(isHolderConnected({ photo: {}, now })).toBe(true);
+    expect(isHolderConnected({})).toBe(true);
   });
 
   test("is false for a removed phone", () => {
     const holders: PhotoHolders = { kind: "removed", here: false };
-    expect(isHolderConnected({ photo: { holders }, now })).toBe(false);
+    expect(isHolderConnected({ holders })).toBe(false);
   });
 
   test("is true when any other holder is connected now", () => {
     const carol: HolderMember = { key: "carol", name: "Carol", connected: true };
-    expect(isHolderConnected({ photo: { holders: inAlbum([ben, carol]) }, now })).toBe(true);
+    expect(isHolderConnected({ holders: inAlbum([ben, carol]) })).toBe(true);
   });
 
-  test("is true for a holder seen 10 s ago and false for one seen 30 s ago", () => {
-    const seenRecently: HolderMember = { ...ben, lastSeenAt: now - 10_000 };
-    const seenLongAgo: HolderMember = { ...ben, lastSeenAt: now - 30_000 };
-    expect(isHolderConnected({ photo: { holders: inAlbum([seenRecently]) }, now })).toBe(true);
-    expect(isHolderConnected({ photo: { holders: inAlbum([seenLongAgo]) }, now })).toBe(false);
+  test("is false as soon as the holder's connection closed", () => {
+    const seenJustNow: HolderMember = { ...ben, lastSeenAt: Date.now() };
+    expect(isHolderConnected({ holders: inAlbum([seenJustNow]) })).toBe(false);
   });
 
   test("is false when no other holder is connected", () => {
-    expect(isHolderConnected({ photo: { holders: inAlbum([ben]) }, now })).toBe(false);
-    expect(isHolderConnected({ photo: { holders: inAlbum([]) }, now })).toBe(false);
+    expect(isHolderConnected({ holders: inAlbum([ben]) })).toBe(false);
+    expect(isHolderConnected({ holders: inAlbum([]) })).toBe(false);
   });
 });
 

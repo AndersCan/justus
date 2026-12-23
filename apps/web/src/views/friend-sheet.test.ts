@@ -395,7 +395,7 @@ describe("friend sheet albums", () => {
     const roles = [...addHost.querySelectorAll<HTMLButtonElement>("button.ui-btn-primary")];
     expect(roles.map((b) => [b.textContent?.replace(/\s+/g, " ").trim(), b.disabled])).toEqual([
       ["Add Ben B, can only look", false],
-      ["Add Ben B, can add photos", false],
+      ["Add Ben B, can add photos and videos", false],
     ]);
     host.remove();
     addHost.remove();

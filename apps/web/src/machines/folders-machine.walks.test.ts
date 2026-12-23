@@ -28,7 +28,7 @@ const listed = {
 
 const ask = { type: "ASK_TO_ADD_PHOTOS", payload: { folderId: "summer", name: "Summer" } } as const;
 
-test("A Viewer asks to add photos", async () => {
+test("A Viewer asks to add photos and videos", async () => {
   const actor = make.create();
   actor.send({ type: "REFRESH" });
   actor.inject(listed);

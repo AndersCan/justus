@@ -4,6 +4,7 @@ import { copyFile } from "../drive-copy";
 import {
   LOCAL_LOOKUP_MS,
   blobsWithin,
+  countBytesHere,
   eachWithin,
   fetchFile,
   hasFile,
@@ -483,6 +484,11 @@ function wrap(raw: any, wrapOpts: WrapOptions = {}): { drive: Drive; closeReads(
       if (await hasFile(raw, path)) return true;
       // Behind the newest version the entry is readable only in the version reads go through.
       return behind !== undefined && (await hasFile(await behind.ready, path));
+    },
+    async bytesHere(path) {
+      const newest = await countBytesHere(raw, path);
+      if (newest > 0 || behind === undefined) return newest;
+      return countBytesHere(await behind.ready, path);
     },
     readRange: readRangeNow,
     writeStream(path, opts) {

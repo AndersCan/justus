@@ -4,7 +4,14 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, expect, it } from "vite-plus/test";
 import type { VideoRequest } from "../src/video/add-video-files.ts";
-import { sharedAlbum, type Peer, type SyncStatus } from "./p2p-scenarios.ts";
+import {
+  albumIn,
+  askToJoin,
+  eventually,
+  sharedAlbum,
+  type Peer,
+  type SyncStatus,
+} from "./p2p-scenarios.ts";
 import { realNet, type Net } from "./real-peers.ts";
 
 /** Longer than one storage block, so the drive is taken from its first piece on. */
@@ -27,26 +34,39 @@ function createGate() {
   return { opened, open };
 }
 
-/** Holds the first video open in each drive the phone makes from now on: `begun` says it is being written. */
-function holdVideoWrites(peer: Peer) {
+/** Holds one video open: `begun` says it is being written, and it waits there until `release`. */
+function createHold() {
   const begun = createGate();
   const release = createGate();
+  async function onPiece(): Promise<void> {
+    begun.open();
+    await release.opened;
+  }
+  return { begun: begun.opened, release: release.open, onPiece };
+}
+
+/** Holds the first and the second video the phone writes into drives it makes from now on. */
+function holdVideoWrites(peer: Peer) {
+  const first = createHold();
+  const second = createHold();
+  const waiting = [first, second];
   const openOwn = peer.drives.openOwn.bind(peer.drives);
   peer.drives.openOwn = async (...args) => {
     const drive = await openOwn(...args);
     const writeStream = drive.writeStream.bind(drive);
     drive.writeStream = (path, options) => {
       const writer = writeStream(path, options);
-      const write = async (piece: Uint8Array) => {
+      const hold = path.endsWith(".mp4") ? waiting.shift() : undefined;
+      if (!hold) return writer;
+      async function write(piece: Uint8Array): Promise<void> {
         await writer.write(piece);
-        begun.open();
-        await release.opened;
-      };
-      return path.endsWith(".mp4") ? { ...writer, write } : writer;
+        await hold?.onPiece();
+      }
+      return { ...writer, write };
     };
     return drive;
   };
-  return { begun: begun.opened, release: release.open };
+  return { first, second };
 }
 
 interface WantedVideo {
@@ -65,7 +85,8 @@ function videoOn(peer: Peer, wanted: WantedVideo): VideoRequest {
   return { path, poster, quality: "default", source: { ...wanted, size: 9_000_000 } };
 }
 
-it("a photo add, a delete, a Remove and a second video all end while a video is being written", async () => {
+/** An album two people share, on phones that may add videos; the first two videos on the Admin's phone are held. */
+async function albumWithHeldVideo() {
   const net = await realNet();
   nets.push(net);
   const holds: Array<ReturnType<typeof holdVideoWrites>> = [];
@@ -77,8 +98,14 @@ it("a photo add, a delete, a Remove and a second video all end while a video is 
       return peer;
     },
   };
-  const { admin, joiner, folderId } = await sharedAlbum(videoNet, "Ada", "Ben");
-  const [hold] = holds;
+  const album = await sharedAlbum(videoNet, "Ada", "Ben");
+  const [held] = holds;
+  if (!held) throw new Error("no phone was made");
+  return { ...album, net: videoNet, ...held };
+}
+
+it("a photo add, a delete, a Remove and a second video all end while a video is being written", async () => {
+  const { admin, joiner, folderId, first, second } = await albumWithHeldVideo();
   const [, old] = await admin.store.addBytes("old.jpg", new Uint8Array([212, 2, 3]), folderId);
   const { members } = await admin.store.status();
   const ben = members.find((member: SyncStatus["members"][number]) => member.name === joiner.name);
@@ -87,7 +114,7 @@ it("a photo add, a delete, a Remove and a second video all end while a video is 
     ...videoOn(admin, { name: "First.mov", sha256: "ab".repeat(32) }),
     folderId,
   });
-  await hold?.begun;
+  await first.begun;
   const work = Promise.all([
     video,
     admin.store.addBytes("new.jpg", new Uint8Array([213, 2, 3]), folderId),
@@ -100,7 +127,8 @@ it("a photo add, a delete, a Remove and a second video all end while a video is 
   ]);
   // Long enough for each to stand in line behind the video.
   await new Promise((resolve) => setTimeout(resolve, 500));
-  hold?.release();
+  first.release();
+  second.release();
 
   const hung = new Promise<"hung">((resolve) => setTimeout(resolve, HUNG_MS, "hung"));
   const ended = await Promise.race([work, hung]);
@@ -115,3 +143,42 @@ it("a photo add, a delete, a Remove and a second video all end while a video is 
   const names = (await admin.store.list(folderId)).map((photo) => photo.name);
   expect(names.toSorted()).toEqual(["First.mov", "Second.mov", "a.jpg", "new.jpg"]);
 }, 60_000);
+
+it("a person let in between two long videos gets in, also when their key waits for the second one", async () => {
+  const { net, admin, folderId, shareKey, first, second } = await albumWithHeldVideo();
+  const cleo = await net.peer("Cleo");
+  await askToJoin(admin, folderId, cleo);
+  const { requests } = await eventually(
+    () => admin.store.requests(),
+    (waiting) => waiting.requests.length === 1,
+    "the join request on the Admin",
+  );
+  const firstVideo = admin.store.addVideo({
+    ...videoOn(admin, { name: "First.mov", sha256: "ab".repeat(32) }),
+    folderId,
+  });
+  await first.begun;
+  const letIn = admin.store.respond(folderId, requests[0]?.requesterKey ?? "", true, "member");
+  const secondVideo = admin.store.addVideo({
+    ...videoOn(admin, { name: "Second.mov", sha256: "cd".repeat(32) }),
+    folderId,
+  });
+  // Long enough for both to stand in line behind the first video.
+  await new Promise((resolve) => setTimeout(resolve, 500));
+  first.release();
+  expect((await firstVideo)[0]).toBeNull();
+  expect((await letIn)[0]).toBeNull();
+  await second.begun;
+
+  // Longer than the 15 s the answer waits for the key, which is written after the second video.
+  await new Promise((resolve) => setTimeout(resolve, 16_500));
+  const early = await albumIn(cleo.store, shareKey);
+  expect(early?.role === "member" && !early.pending).toBe(false);
+  second.release();
+  expect((await secondVideo)[0]).toBeNull();
+  await eventually(
+    () => albumIn(cleo.store, shareKey),
+    (album) => album?.role === "member" && !album.pending,
+    "Cleo's upgrade to member",
+  );
+}, 90_000);

@@ -139,11 +139,12 @@ async function shrinkToStore(
   await requireSpace(store, bytesNeeded(args, source.item));
   const path = store.pathOf(args.id, "video.mp4");
   const posterPath = store.pathOf(args.id, "poster.jpg");
+  const writer = await store.openWriter(path);
+  let bytes = 0;
   const report = createProgressReporter({
     now,
-    onPercent: (percent) => options.onProgress({ id: args.id, percent }),
+    onPercent: (percent) => options.onProgress({ id: args.id, percent, bytes }),
   });
-  const writer = await store.openWriter(path);
   try {
     const { encoder, poster } = await options.shrink({
       file: source.file,
@@ -153,14 +154,17 @@ async function shrinkToStore(
       readOutput: () => store.readFile(path),
       signal,
       onProgress: report.update,
+      onPiece(pieceBytes) {
+        bytes += pieceBytes;
+      },
     });
     await store.writeBlob(posterPath, poster);
     if (signal.aborted) {
       throw new EncoderError("cancelled");
     }
-    const { size } = await store.readFile(path);
+    bytes = (await store.readFile(path)).size;
     report.finish();
-    return { path, posterPath, bytes: size, encoder, elapsedMs: Math.round(now() - startedAt) };
+    return { path, posterPath, bytes, encoder, elapsedMs: Math.round(now() - startedAt) };
   } finally {
     // An open file cannot be removed.
     writer.close();

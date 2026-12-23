@@ -1,5 +1,6 @@
 import { Actor, event, state, machine } from "@mantaq/core";
 import { albumSwap } from "../views/album-transition";
+import { createPageHold } from "./page-hold";
 
 /**
  * Which page is on screen. The URL is the source of truth; the machine holds
@@ -99,26 +100,46 @@ export function currentPage(): AppPage | undefined {
   return routerActor.snapshot().context.page;
 }
 
+let shownHref = hasWindow ? location.href : "";
+
 function sync(): void {
+  // An open photo has its own history entry on its page's address: the page under it stays as it is.
+  if (location.href === shownHref) {
+    return;
+  }
+  shownHref = location.href;
   const to = parsePath(location.pathname);
   albumSwap(currentPage(), to, () =>
     routerActor.send(navigated.create({ page: parsePath(location.pathname) })),
   );
 }
 
+/** Held while an open photo or video is stepping its own entry out of history. */
+export const pageHold = createPageHold();
+
+interface OpenOptions {
+  replace?: boolean;
+}
+
 /** Goes to `path`, adding a history entry (or replacing the current one). No-op on the current URL. */
-export function open(path: string, o?: { replace?: boolean }): void {
+export function open(path: string, options?: OpenOptions): void {
+  pageHold.whenFree(() => openNow(path, options));
+}
+
+function openNow(path: string, options?: OpenOptions): void {
   if (new URL(path, location.href).href === location.href) return;
-  if (o?.replace) history.replaceState(null, "", path);
+  if (options?.replace) history.replaceState(null, "", path);
   else history.pushState({ from: normalize(location.pathname) }, "", path);
   sync();
 }
 
 /** Goes back when the previous entry is `path`, so Back does not return here; otherwise opens it. */
 export function backTo(path: string): void {
-  const from = (history.state as { from?: string } | null)?.from;
-  if (from === normalize(path)) history.back();
-  else open(path);
+  pageHold.whenFree(() => {
+    const from = (history.state as { from?: string } | null)?.from;
+    if (from === normalize(path)) history.back();
+    else openNow(path);
+  });
 }
 
 /** Calls `fn` whenever the page changes. Not called on subscribe. */

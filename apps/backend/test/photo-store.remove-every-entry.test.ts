@@ -2,11 +2,18 @@
  * Someone can be in an album under two drives. Removing them takes out both, so
  * neither one brings them back with the album's new key.
  */
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { expect, it } from "vite-plus/test";
 import { createPhotoStore } from "../src/photo-store.ts";
 import { addFakeNode, createFakeHub, setFakeNodeConnected } from "./fakes/fake-world.ts";
 import { FakeLoopbackServer, fakeStoreDeps, restarted } from "./fakes/fake-store-deps.ts";
+
+const MP4 = readFileSync(
+  fileURLToPath(new URL("../../../packages/core/fixtures/video/clean.mp4", import.meta.url)),
+);
+const POSTER = Buffer.concat([Buffer.from("ffd8ff", "hex"), Buffer.alloc(320, 0x61)]);
 
 interface PhoneOptions {
   deviceName: string;
@@ -34,6 +41,7 @@ function phone(hub: Hub, options: PhoneOptions) {
     node,
     deviceName: options.deviceName,
     server: new FakeLoopbackServer(),
+    videoSwitch: "on",
   });
   return { deps, store: createPhotoStore(deps) };
 }
@@ -54,6 +62,31 @@ function savedAlbum(saver: Phone, options: SavedAlbumOptions): SavedAlbum {
   const album = saved.folders.find((folder) => folder.id === options.folderId);
   if (!album) throw new Error("album not saved");
   return album;
+}
+
+interface AddBothOptions {
+  name: string;
+  /** Any number no other call uses: the same photo or video is not added twice. */
+  seed: number;
+}
+
+/** Adds a photo and a video, each called `name`, to the album that is open. */
+async function addBoth(adder: Phone, options: AddBothOptions): Promise<void> {
+  const { name, seed } = options;
+  const { store, deps } = adder;
+  expect((await store.addBytes(`${name}.jpg`, new Uint8Array([seed, 5, 6])))[0]).toBeNull();
+  const path = join(deps.cacheDir, "shrunk.mp4");
+  const poster = join(deps.cacheDir, "shrunk.jpg");
+  deps.fs.writeFileSync(path, MP4);
+  deps.fs.writeFileSync(poster, POSTER);
+  const sha256 = seed.toString(16).padStart(2, "0").repeat(32);
+  const source = { name: `${name}.mov`, sha256, size: 9_000_000, takenAt: "2026-07-01" };
+  expect((await store.addVideo({ path, poster, quality: "default", source }))[0]).toBeNull();
+}
+
+async function namesOn(viewer: Phone): Promise<string[]> {
+  const names = (await viewer.store.list()).map((photo) => photo.name);
+  return names.toSorted((one, other) => one.localeCompare(other));
 }
 
 function identityOf(holder: Phone): string {
@@ -117,9 +150,9 @@ async function cleosPlaces(anna: Phone): Promise<string[]> {
     .map((member: { key: string }) => member.key);
 }
 
-it("removing a person who is in the album twice takes both places, so the new key is not theirs", async () => {
-  const s = await threeInAlbum();
-  const before = await cleosPlaces(s.anna);
+/** Cleo is let in a second time, under another drive; `first` is her first place. */
+async function letCleoInTwice(s: Awaited<ReturnType<typeof threeInAlbum>>) {
+  const [first = ""] = await cleosPlaces(s.anna);
   const [, turnedOff] = await s.anna.store.turnOffInvite(s.folderId);
   const code = turnedOff?.invite.code ?? "";
   // Anna's album is from before the app kept its answers, so a new ask of someone in it is shown to her.
@@ -141,16 +174,53 @@ it("removing a person who is in the album twice takes both places, so the new ke
   expect((await anna.store.respond(s.folderId, second, true, "member"))[0]).toBeNull();
   await until(async () => (await cleo.store.folders()).folders.length === 1);
   await until(async () => (await cleosPlaces(anna)).length === 2);
-  const [first] = before;
   await cleo.store.setActive((await cleo.store.folders()).folders[0]?.id ?? "");
 
-  expect((await anna.store.removeMember(s.folderId, first ?? ""))[0]).toBeNull();
+  return { anna, cleo, first };
+}
+
+it("removing a person who is in the album twice takes both places, so the new key is not theirs", async () => {
+  const s = await threeInAlbum();
+  const { anna, cleo, first } = await letCleoInTwice(s);
+
+  expect((await anna.store.removeMember(s.folderId, first))[0]).toBeNull();
   await until(() => savedAlbum(anna, { folderId: s.folderId }).moveOwed === undefined);
   await anna.store.addBytes("after.jpg", new Uint8Array([4, 5, 6]));
   await until(async () => (await s.nils.store.list()).some((photo) => photo.name === "after.jpg"));
   await new Promise((resolve) => setTimeout(resolve, 8_000));
   expect((await cleo.store.list()).map((photo) => photo.name)).not.toContain("after.jpg");
   expect(await cleosPlaces(anna)).toEqual([]);
+  await Promise.all([anna.store.close(), s.nils.store.close(), cleo.store.close()]);
+}, 90_000);
+
+it("the videos of a person who is in the album twice go with their photos, and no new video reaches them", async () => {
+  const s = await threeInAlbum();
+  await addBoth(s.cleo, { name: "first", seed: 11 });
+  await until(async () => (await namesOn(s.anna)).length === 2);
+  const { anna, cleo, first } = await letCleoInTwice(s);
+  await addBoth(cleo, { name: "second", seed: 12 });
+  await addBoth(s.nils, { name: "nils", seed: 13 });
+  const everything = ["first", "nils", "second"].flatMap((name) => [`${name}.jpg`, `${name}.mov`]);
+  await expect.poll(() => namesOn(anna), { timeout: 15_000 }).toEqual(everything);
+
+  expect((await anna.store.removeMember(s.folderId, first))[0]).toBeNull();
+  await until(() => savedAlbum(anna, { folderId: s.folderId }).moveOwed === undefined);
+  await addBoth(anna, { name: "after", seed: 14 });
+  const staying = ["after.jpg", "after.mov", "nils.jpg", "nils.mov"];
+  await expect.poll(() => namesOn(s.nils), { timeout: 15_000 }).toEqual(staying);
+  await expect.poll(() => namesOn(anna), { timeout: 15_000 }).toEqual(staying);
+  const after = (await anna.store.list()).find((photo) => photo.name === "after.mov");
+  await new Promise((resolve) => setTimeout(resolve, 8_000));
+  expect(await namesOn(cleo)).not.toContain("after.mov");
+  const [nilsHas, cleoHas] = [s.nils, cleo].map(({ deps }) =>
+    [...deps.node.replicas.values()].flatMap((replica) =>
+      [...replica.files.keys()].filter((path) => path.includes(after?.id ?? "no id")),
+    ),
+  );
+  expect(nilsHas).toEqual(
+    expect.arrayContaining([`/photos/${after?.id}.mp4`, `/thumbs/${after?.id}.jpg`]),
+  );
+  expect(cleoHas).toEqual([]);
   await Promise.all([anna.store.close(), s.nils.store.close(), cleo.store.close()]);
 }, 90_000);
 

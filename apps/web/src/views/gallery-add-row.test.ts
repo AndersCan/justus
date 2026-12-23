@@ -1,6 +1,9 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, test, vi } from "vite-plus/test";
 import { render } from "lit-html";
+import type { AddVideo } from "../add-video/create-add-video";
+import { useAddVideo } from "../add-video/current-add-video";
+import { addVideoMachine } from "../machines/video/add-video-machine";
 import { albumAddRow } from "./gallery";
 
 vi.mock("../gateway", () => ({
@@ -26,13 +29,29 @@ const rowFor = (album: typeof holiday, batch: object | null) => {
   return host;
 };
 
-afterEach(() => document.body.replaceChildren());
+const addButtonText = () =>
+  rowFor(holiday, null).querySelector("[data-add-photos]")?.textContent?.trim();
+
+afterEach(() => {
+  document.body.replaceChildren();
+  useAddVideo(undefined);
+  vi.unstubAllGlobals();
+});
 
 describe("add row progress", () => {
   test("idle: named button, no progress", () => {
     const host = rowFor(holiday, null);
     expect(host.textContent).toContain("Add photos to Holiday");
     expect(host.querySelector('[role="progressbar"]')).toBeNull();
+  });
+
+  test("a browser that takes videos names both, a phone app keeps photos", () => {
+    const never = () => new Promise<never>(() => {});
+    const port = { check: never, shrink: never, save: never, cleanUp: never };
+    useAddVideo({ actor: addVideoMachine.create({ port }) } as unknown as AddVideo);
+    expect(addButtonText()).toBe("Add photos or videos to Holiday");
+    vi.stubGlobal("BareShell", true);
+    expect(addButtonText()).toBe("Add photos to Holiday");
   });
 
   test("adding here: button counts, bar and leave line show for any size", () => {

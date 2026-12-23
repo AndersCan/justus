@@ -22,8 +22,8 @@ type Out = { type: string; payload: unknown };
 type CheckResult = { sizes: VideoSizes } | { reason: VideoReason };
 
 /** A check that passes with only the default size, and one that also offers High. */
-const PASS: CheckResult = { sizes: { default: 100 } };
-const PASS_HIGH: CheckResult = { sizes: { default: 100, high: 300 } };
+const PASS: CheckResult = { sizes: { original: 900, default: 100 } };
+const PASS_HIGH: CheckResult = { sizes: { original: 900, default: 100, high: 300 } };
 
 /** The shrunk copy with this file name, and its poster. */
 function copyOf(path: string): ShrunkVideo {
@@ -290,7 +290,8 @@ test("one interruption restarts the video from checking", async () => {
     copyRefused: false,
     temp: undefined,
     quality: "default",
-    sizes: { default: 100 },
+    waitingInHigh: [],
+    sizes: { original: 900, default: 100 },
     restarting: false,
     outcomes: [],
   });
@@ -733,7 +734,6 @@ test.each([
   ["the same quality", "shrinking", "a", "default", "shrinking", 0],
   ["a video whose sizes have no High", "no High", "a", "high", "shrinking", 0],
   ["another video", "shrinking", "b", "high", "shrinking", 0],
-  ["a check still running", "checking", "a", "high", "checking", 0],
   ["a save that already finished", "after save", "a", "high", "cleaningUp", 1],
 ] as const)(
   "a quality pick for %s is ignored",
@@ -752,7 +752,7 @@ test.each([
       state,
       quality: "default",
       restarting: false,
-      shrinks: setup === "checking" ? 0 : 1,
+      shrinks: 1,
       cleanUps,
       outputs: setup === "after save" ? ["VIDEO_ADDED"] : [],
     });
@@ -884,6 +884,30 @@ test("INTERRUPTED keeps High, and falls back to default when the new check offer
   }).toEqual({
     quality: "default",
     shrink: "default",
+  });
+});
+
+test("retry shrinks a video in High again when it was in High", async () => {
+  const { actor, calls } = await highShrinking();
+  last(calls.shrink).pending.resolve({ interrupted: true });
+  await tick();
+  last(calls.check).pending.resolve(PASS_HIGH);
+  await tick();
+  last(calls.shrink).pending.resolve({ interrupted: true });
+  await tick();
+  last(calls.cleanUp).pending.resolve();
+  await tick();
+  const [ended] = contextOf(actor).outcomes;
+  actor.send({ type: "RETRY_PRESSED", payload: { id: ended.video.id } });
+  actor.send({ type: "CANCEL_PRESSED", payload: { id: "b" } });
+  await tick();
+  last(calls.cleanUp).pending.resolve();
+  await tick();
+  last(calls.check).pending.resolve(PASS_HIGH);
+  await tick();
+  expect({ id: last(calls.shrink).video.id, quality: last(calls.shrink).quality }).toEqual({
+    id: ended.video.id,
+    quality: "high",
   });
 });
 

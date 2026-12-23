@@ -39,6 +39,7 @@ export type Net = {
       /** Identities this device saved as friends; read on every call, so a list may grow after boot. */
       friends?: string[];
       offerReachMs?: number;
+      enrolmentWaitMs?: number;
       videoSwitch?: "on" | "off";
     },
   ): Promise<Peer>;
@@ -95,7 +96,7 @@ export const albumIn = async (store: PhotoStore, shareKey: string) =>
 
 /** `joiner` asks to join the Admin's album `folderId` with the Admin's invite
  * code. The Admin still has to accept the ask before the joiner gets the key. */
-async function askToJoin(admin: Peer, folderId: string, joiner: Peer): Promise<void> {
+export async function askToJoin(admin: Peer, folderId: string, joiner: Peer): Promise<void> {
   const code = (await admin.store.folders()).folders.find((f) => f.id === folderId)!.invite!.code;
   const owner = (admin.store.debugState() as { identityDrive: string }).identityDrive;
   const asked = await joiner.store.ask({ code, owner });
