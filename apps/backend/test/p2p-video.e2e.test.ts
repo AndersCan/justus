@@ -22,9 +22,12 @@ let servers: Map<string, NodeRouteServer>;
 let freeBytes: number | undefined;
 /** The largest video a phone fetches; undefined: the app's own limit. */
 let videoFetchBytes: number | undefined;
+/** The people blocked on the Admin's phone, by identity. */
+const blocked = new Set<string>();
 beforeEach(async () => {
   freeBytes = undefined;
   videoFetchBytes = undefined;
+  blocked.clear();
   servers = new Map();
   const real = await realNet();
   undo.push(real.destroy);
@@ -43,7 +46,11 @@ beforeEach(async () => {
         statfsSync: (dir: string) =>
           freeBytes === undefined ? nodeFs.statfsSync(dir) : { bavail: freeBytes, bsize: 1 },
       };
-      return real.peer(name, storageDir, { ...opts, server, fs, videoFetchBytes } as typeof opts);
+      function isBlocked(identity: string): boolean {
+        return name === "Phone" && blocked.has(identity);
+      }
+      const ours = { ...opts, server, fs, videoFetchBytes, isBlocked } as typeof opts;
+      return real.peer(name, storageDir, ours);
     },
   };
 });
@@ -169,6 +176,33 @@ describe("a video in a shared album", { timeout: 60_000 }, () => {
     expect(error).toBeFalsy();
     expect(await onAdmin.closed()).toBe("cut");
     expect(await onJoiner.closed()).toBe("cut");
+  });
+
+  it("ends when the Admin blocks who added it, and is back after the unblock", async () => {
+    const { admin, joiner } = await sharedAlbum(net);
+    const [addError, added] = await joiner.store.addBytes("b.jpg", new Uint8Array([9, 9, 9]));
+    if (addError) throw addError;
+    const { member } = await listed(joiner, added.id);
+    const size = 40 * MB;
+    await putVideo(joiner, { driveKey: member?.key ?? "", id: "clip", size });
+    const before = await listed(admin, "clip");
+    const playing = await play("Phone", before.url);
+
+    const { identityDrive } = joiner.store.debugState() as { identityDrive: string };
+    blocked.add(identityDrive);
+    admin.store.blocksChanged();
+    // The page lists again when a block changes.
+    const whileBlocked = await admin.store.list({ all: true });
+    expect(whileBlocked.map(({ id }) => id)).not.toContain("clip");
+    expect(await playing.closed()).toBe("cut");
+    const old = await servers.get("Phone")?.get(routeOf(before.url), { range: "bytes=0-1" });
+    expect(old?.status).toBe(404);
+
+    blocked.delete(identityDrive);
+    admin.store.blocksChanged();
+    const after = await listed(admin, "clip");
+    const whole = await servers.get("Phone")?.get(routeOf(after.url));
+    expect([whole?.status, whole?.body.length]).toEqual([200, size]);
   });
 
   it("ends when this phone leaves the album", async () => {

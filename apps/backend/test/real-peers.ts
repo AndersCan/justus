@@ -110,6 +110,7 @@ export async function realNet(): Promise<Net> {
       enrolmentWaitMs?: number;
       videoSwitch?: "on" | "off";
       videoFetchBytes?: number;
+      isBlocked?: (identity: string) => boolean;
       server?: PhotoStoreDeps["server"];
       fs?: PhotoStoreDeps["fs"];
     } = {},
@@ -122,7 +123,8 @@ export async function realNet(): Promise<Net> {
     const network = legacyNetwork(
       createHyperPeerNetwork({
         bootstrap: testnet.bootstrap,
-        replicate: (conn) => drives.replicate(conn),
+        replicate: (conn, mayOffer) => drives.replicate(conn, mayOffer),
+        identity: drives,
         log: createP2pLog((e: P2pEvent) => events.push(e)),
         // A legacy phone never opens the version channel.
         openVersion: opts.legacy ? () => {} : undefined,
@@ -144,6 +146,7 @@ export async function realNet(): Promise<Net> {
       enrolmentWaitMs: opts.enrolmentWaitMs,
       videoSwitch: opts.videoSwitch,
       videoFetchBytes: opts.videoFetchBytes,
+      isBlocked: opts.isBlocked,
       ...(opts.server ? { server: opts.server } : {}),
       driveOpenTimeoutMs: 10_000,
       log: (e: P2pEvent) => events.push(e),

@@ -31,6 +31,7 @@ import Corestore from "corestore";
 import Hypercore from "hypercore";
 import crypto from "hypercore-crypto";
 import Hyperdrive from "hyperdrive";
+import Protomux from "protomux";
 import { type XwingKeyPair, xwingKeyPair, xwingOpen, xwingSeal } from "./x-wing";
 
 /** `albumKey` is the hex encryption key the drive was opened with, or undefined for a plain drive. */
@@ -43,8 +44,13 @@ type Entry = {
 };
 
 export type HyperDriveStore = DriveStore & {
-  /** Replicates every core over a connection. Not on the port: only the composition root hands it to the network. */
-  replicate(conn: unknown): unknown;
+  /**
+   * Replicates every core over a connection, or those `mayOffer` allows by discovery key (64 hex).
+   * Not on the port: only the composition root hands it to the network.
+   */
+  replicate(conn: unknown, mayOffer?: (discoveryKey: string) => boolean): unknown;
+  /** Keeps the cores a peer asks for before `replicate` waiting instead of refused. Call `answer` once, after `replicate`. */
+  holdAsks(conn: unknown): { answer(): void };
 };
 
 interface AcquireOptions {
@@ -131,6 +137,18 @@ function verifyIdentityProof(proof: IdentityProof): boolean {
   } catch {
     return false;
   }
+}
+
+/**
+ * Every core goes onto a connection through `createChannel`, whether it was open before the connection,
+ * opened later or was asked for by the peer, and Hypercore takes null as "not on this one". The peer's
+ * channel for that core closes; the connection and its other cores go on. Only cores give a channel an id.
+ */
+function refuseCores(conn: unknown, mayOffer: (discoveryKey: string) => boolean): void {
+  const mux = Protomux.from(conn);
+  const createChannel = mux.createChannel.bind(mux);
+  mux.createChannel = (options: { id?: Uint8Array | null }) =>
+    options.id && !mayOffer(toHex(options.id)) ? null : createChannel(options);
 }
 
 /** Maps a raw Hyperdrive list entry to the port's `DriveEntry`. */
@@ -788,6 +806,31 @@ export function createHyperDriveStore(dir: string, log: P2pLog = () => {}): Hype
     return raw.core.keyPair?.secretKey;
   }
 
+  function holdAsks(conn: unknown): { answer(): void } {
+    let answer = () => {};
+    const answered = new Promise<void>((resolve) => {
+      answer = resolve;
+    });
+    Hypercore.createProtocolStream(conn, {
+      ondiscoverykey: async (discoveryKey: Uint8Array) => {
+        await answered;
+        await answerAsk(conn, discoveryKey);
+      },
+    });
+    return { answer };
+  }
+
+  /** `replicate` offers only open cores: a stored one that the peer asked for earlier is opened here. */
+  async function answerAsk(conn: unknown, discoveryKey: Uint8Array): Promise<void> {
+    const core: any = corestore.get({ discoveryKey: Buffer.from(discoveryKey), active: false });
+    const [missing] = await settled<void>(core.ready());
+    if (missing) return;
+    core.replicate(Protomux.from(conn));
+    // The channel opens a tick later, and holds the core open from then on.
+    await sleep(0);
+    await core.close();
+  }
+
   /** The x25519 pair for sealed messages, derived from the identity key pair. */
   async function boxPair(
     openOwn: () => Promise<Drive>,
@@ -806,7 +849,11 @@ export function createHyperDriveStore(dir: string, log: P2pLog = () => {}): Hype
   }
 
   return {
-    replicate: (conn) => corestore.replicate(conn as never),
+    replicate(conn, mayOffer) {
+      if (mayOffer) refuseCores(conn, mayOffer);
+      return corestore.replicate(conn as never);
+    },
+    holdAsks,
     ready: () => corestore.ready(),
     discoveryKeyOf: (key) => toHex(Hypercore.discoveryKey(Buffer.from(key, "hex"))),
     async keyOf(namespace: string): Promise<string> {

@@ -970,6 +970,9 @@ export function createFakePeerNetwork(options: { hub: FakeHub; legacy?: boolean 
     drop(conn) {
       dropConn({ state, conn });
     },
+    servingChanged() {
+      // This network carries no drives, so there is nothing to serve differently.
+    },
     join(topic, opts) {
       if (state.closed) return;
       const existing = state.joins.get(topic);
