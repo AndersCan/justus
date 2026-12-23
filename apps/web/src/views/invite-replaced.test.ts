@@ -99,7 +99,7 @@ describe("invite card after a removal", () => {
     vi.stubGlobal("navigator", { clipboard: { writeText } });
     await copyInviteLink(folder("f1", "d"), "Nils");
     expect(writeText).not.toHaveBeenCalled();
-    expect(mock.toast).toHaveBeenCalledWith("Couldn't copy the invite link");
+    expect(mock.toast).toHaveBeenCalledWith("Couldn't copy the invite link. Try again.");
   });
 });
 
@@ -107,7 +107,7 @@ describe("copyInviteLink", () => {
   test("a failed save toasts that the link could not be copied", async () => {
     mock.saveInviteLink.mockResolvedValue([new Error("no"), null]);
     await copyInviteLink(folder("f1", "c"), "Nils");
-    expect(mock.toast).toHaveBeenCalledWith("Couldn't copy the invite link");
+    expect(mock.toast).toHaveBeenCalledWith("Couldn't copy the invite link. Try again.");
   });
 
   test("a refused clipboard toasts that the link could not be copied", async () => {
@@ -119,7 +119,7 @@ describe("copyInviteLink", () => {
       },
     });
     await copyInviteLink(folder("f1", "c"), "Nils");
-    expect(mock.toast).toHaveBeenCalledWith("Couldn't copy the invite link");
+    expect(mock.toast).toHaveBeenCalledWith("Couldn't copy the invite link. Try again.");
     vi.unstubAllGlobals();
   });
 

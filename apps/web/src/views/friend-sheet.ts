@@ -254,8 +254,7 @@ export function friendSheetView() {
     if (sheet.state === "showingMember") {
       const albums =
         known === undefined ? nothing : albumsBlock({ identity: target.identity, name: title });
-      body = html` ${known !== undefined ? html`<p class="mt-1 text-sm text-muted">${t("friend_sheet.saved_as_a_friend_2")}</p>` : null}
-        ${wordsBlock(title, target.words)}
+      body = html` ${wordsBlock(title, target.words)}
         ${albums}
         ${blockControl({ identity: target.identity, name: title })}
         ${reportControl({ identity: target.identity, name: title })}

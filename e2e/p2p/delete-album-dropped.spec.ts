@@ -97,7 +97,7 @@ async function benJoins(options: BenJoins) {
   ).toBeVisible({ timeout: 60_000 });
   // 60 s: Ben's row has a presence line only while his phone is not connected; connected means Ada's phone has verified him.
   const members = a.locator("section", {
-    has: a.getByRole("heading", { name: words("album.members") }),
+    has: a.getByRole("heading", { name: words("album.members"), exact: true }),
   });
   const benPresence = members
     .locator("[data-member-key]", { hasText: "Ben" })

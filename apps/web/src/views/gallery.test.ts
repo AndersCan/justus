@@ -260,24 +260,8 @@ describe("missingAlbumText", () => {
 });
 
 describe("viewerLine", () => {
-  const status = {
-    folder: { id: "f1" },
-    members: [
-      { name: "Me", admin: false },
-      { name: "Maya", admin: true },
-    ],
-  } as never;
-
-  test("names the Admin of the album on screen", () => {
-    expect(viewerLine({ status }, { id: "f1" })).toBe(
-      "You can see every photo but not add any. Maya decides who can add photos.",
-    );
-  });
-
-  test("says The Admin when the status is for another album or missing", () => {
-    const line = "You can see every photo but not add any. The Admin decides who can add photos.";
-    expect(viewerLine({ status }, { id: "f2" })).toBe(line);
-    expect(viewerLine({ status: null }, { id: "f1" })).toBe(line);
+  test("is the same sentence for every album", () => {
+    expect(viewerLine()).toBe("You can see every photo but not add any.");
   });
 });
 
@@ -324,7 +308,7 @@ describe("albumHeader after Create album", () => {
   test("the album name has focus", async () => {
     const album = { id: "f1", name: "Trip", role: "creator", members: 1 };
     const status = { folder: { id: "f1" }, members: [{ key: "k0", name: "Me", connected: true }] };
-    const page = { status, folders: [album], requests: [], photos: [], lastSync: Date.now() };
+    const page = { status, folders: [album], requests: [], photos: [] };
     focusOnArrival("f1");
     const host = document.createElement("div");
     render(albumHeader(page as never, album as never), host);
@@ -342,7 +326,6 @@ describe("albumHeader when people left", () => {
       folders: [album],
       requests: [],
       photos: [],
-      lastSync: Date.now(),
       foldersSettled,
     };
     render(albumHeader(page as never, album as never), host);
@@ -395,7 +378,7 @@ describe("albumHeader for a removed album", () => {
   };
   const render_ = (album: Record<string, unknown>) => {
     const host = document.createElement("div");
-    const page = { status, folders: [album], requests: [], photos: [], lastSync: Date.now() };
+    const page = { status, folders: [album], requests: [], photos: [] };
     render(albumHeader(page as never, album as never), host);
     return { host, text: host.textContent?.replace(/\s+/g, " ") ?? "" };
   };
@@ -432,9 +415,9 @@ describe("albumAddRow for a reader whose role is not known yet", () => {
     return { host, text: host.textContent?.replace(/\s+/g, " ").trim() };
   };
 
-  test("says Getting your access…, with no Viewer text and no add button", () => {
+  test("says Opening the album…, with no Viewer text and no add button", () => {
     const { host, text } = row(null);
-    expect(text).toBe("Getting your access…");
+    expect(text).toBe("Opening the album…");
     expect(host.querySelector("button")).toBeNull();
   });
 
@@ -447,7 +430,7 @@ describe("albumAddRow for a reader whose role is not known yet", () => {
       ],
     };
     expect(row(status).text).toBe(
-      "You can see every photo but not add any. Maya decides who can add photos. Ask Maya to let you add photos",
+      "You can see every photo but not add any. Ask Maya to let you add photos",
     );
   });
 });
@@ -462,12 +445,12 @@ describe("albumAddRow for a pending album", () => {
 
   test("names the Admin once the member list has them", () => {
     const status = { folder: { id: "f1" }, members: [{ name: "Ada", admin: true }] };
-    expect(text(status)).toBe("You can add photos once Ada lets you in.");
+    expect(text(status)).toBe("You can add photos once Ada accepts you.");
   });
 
   test("names the person who invited you when the status is for another album", () => {
     const status = { folder: { id: "f2" }, members: [{ name: "Ada", admin: true }] };
-    expect(text(status)).toBe("You can add photos once the person who invited you lets you in.");
+    expect(text(status)).toBe("You can add photos once the person who invited you accepts you.");
   });
 });
 
@@ -695,7 +678,6 @@ describe("albumHeader join request line", () => {
       folders: [a],
       requests: over.requests ?? [ask],
       photos: [],
-      lastSync: Date.now(),
     };
     render(albumHeader(page as never, a as never), host);
     return { host, text: host.textContent?.replace(/\s+/g, " ") ?? "" };
@@ -756,7 +738,7 @@ describe("albumHeader line for a joined album", () => {
   const album = { id: "f1", name: "Summer", role: "reader", members: 2 };
   const draw = (a: Record<string, unknown>) => {
     const host = document.createElement("div");
-    const page = { status: null, folders: [a], requests: [], photos: [], lastSync: Date.now() };
+    const page = { status: null, folders: [a], requests: [], photos: [] };
     render(albumHeader(page as never, a as never), host);
     return host.textContent?.replace(/\s+/g, " ") ?? "";
   };
@@ -813,7 +795,6 @@ describe("albumHeader when people joined", () => {
       folders: [album],
       requests: [],
       photos: [],
-      lastSync: Date.now(),
       foldersSettled,
     };
     render(albumHeader(page as never, album as never), host);

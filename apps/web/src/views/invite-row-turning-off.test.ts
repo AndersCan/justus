@@ -31,7 +31,7 @@ afterEach(() => {
 });
 
 describe("invite row while links are being turned off", () => {
-  test("Send and Copy link are both off", async () => {
+  test("Send and Copy invite link are both off", async () => {
     vi.stubGlobal("navigator", { ...navigator, share: vi.fn() });
     inviteLink.turnOffLink("f1", "c");
     await new Promise((r) => setTimeout(r, 0));
@@ -39,7 +39,10 @@ describe("invite row while links are being turned off", () => {
     document.body.append(host);
     render(inviteRow(folder, "Nils"), host);
     const buttons = [...host.querySelectorAll("button")];
-    expect(buttons.map((b) => b.textContent?.trim())).toEqual(["Send invite link", "Copy link"]);
+    expect(buttons.map((b) => b.textContent?.trim())).toEqual([
+      "Send invite link",
+      "Copy invite link",
+    ]);
     expect(buttons.map((b) => b.disabled)).toEqual([true, true]);
   });
 });

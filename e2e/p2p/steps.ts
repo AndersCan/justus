@@ -49,7 +49,7 @@ export async function createAlbum(a: Page, options: CreateAlbumOptions) {
 export async function copyInviteLink(a: Page): Promise<string> {
   await a.context().grantPermissions(["clipboard-read", "clipboard-write"]);
   await a
-    .getByRole("link", { name: /Invite & members/ })
+    .getByRole("link", { name: /People/ })
     .first()
     .click();
   await a.evaluate(() => navigator.clipboard.writeText(""));
@@ -232,7 +232,7 @@ export async function setName(page: Page, options: SetNameOptions): Promise<stri
   }
   await expect(field).toHaveValue(options.name);
   // Settings draws the saved name as avatar initials; the field alone only echoes the typing, so
-  // the phone could still send its device name in a join request.
+  // the phone could still send its phone name in a join request.
   await expect(page.locator(".ui-avatar-lg")).toHaveText(initialsOf(options.name));
   return was;
 }

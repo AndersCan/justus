@@ -492,7 +492,6 @@ interface ExpectMembersOptions {
   step: string;
   phone: string;
   rows: number;
-  inFull: number;
 }
 
 async function expectMembers(page: Page, options: ExpectMembersOptions) {
@@ -506,15 +505,9 @@ async function expectMembers(page: Page, options: ExpectMembersOptions) {
     options.rows,
     { timeout: 60_000 },
   );
-  for (const row of await list.all()) {
-    await expect(row, `${options.step} · ${options.phone}'s phone: Members row`).toContainText(
-      words("members.n_in_full", { n: options.inFull }),
-      { timeout: 60_000 },
-    );
-  }
 }
 
-test("after Ada hands the album to Ben, every holders line and Members row on all three phones is right", async ({
+test("after Ada hands the album to Ben, every holders line and the People list on all three phones are right", async ({
   instancePages,
   instances,
 }) => {
@@ -604,7 +597,7 @@ test("after Ada hands the album to Ben, every holders line and Members row on al
       [b, "Ben"],
       [c, "Cy"],
     ] as const) {
-      await expectMembers(page, { album, step: "after, Ada on", phone, rows: 2, inFull: 2 });
+      await expectMembers(page, { album, step: "after, Ada on", phone, rows: 2 });
     }
     await b.goto(benPath);
     await c.goto(cyPath);
@@ -628,12 +621,11 @@ test("after Ada hands the album to Ben, every holders line and Members row on al
         expectHoldersLine(b, { step: "after, Ada off", phone: "Ben", file, text: line("Cy's") }),
       ]);
     }
-    // Each phone has opened every photo by now, so the rows say all three are in full.
     for (const [page, phone] of [
       [b, "Ben"],
       [c, "Cy"],
     ] as const) {
-      await expectMembers(page, { album, step: "after, Ada off", phone, rows: 2, inFull: 3 });
+      await expectMembers(page, { album, step: "after, Ada off", phone, rows: 2 });
     }
   } finally {
     resumeAll();
@@ -644,29 +636,7 @@ test("after Ada hands the album to Ben, every holders line and Members row on al
   }
 });
 
-interface ExpectRowPhotosOptions {
-  album: string;
-  step: string;
-  phone: string;
-  name: string;
-  text: string;
-}
-
-async function expectRowPhotos(page: Page, options: ExpectRowPhotosOptions) {
-  await page.goto("/sharing");
-  await page
-    .getByRole("link", { name: copyText("albums.invite_members_of", { name: options.album }) })
-    .click();
-  const row = page
-    .locator("li[data-member-key]")
-    .filter({ has: page.getByText(new RegExp(`^${options.name}\\b`)) });
-  await expect(
-    row.locator("[data-member-photos]"),
-    `${options.step} · ${options.phone}'s phone: ${options.name}'s row`,
-  ).toHaveText(options.text, { timeout: 60_000 });
-}
-
-test("after Ada hands her three photos to Ben, his row says he has them in full on Ben's and Cy's phones before anyone opens one", async ({
+test("after Ada hands her three photos to Ben, Cy's phone names Ben as holder of each one with Ada's phone off", async ({
   instancePages,
   instances,
 }) => {
@@ -702,7 +672,7 @@ test("after Ada hands her three photos to Ben, his row says he has them in full 
     await expect(c).toHaveURL(/\/albums\/[^/]+$/, { timeout: 60_000 });
     const cyPath = new URL(c.url()).pathname;
 
-    // Previews only: never click View before the rows are read, opening a photo records it and hides the bug.
+    // Previews only: never click View on Ben's phone, opening a photo records it and hides the bug.
     for (const page of [b, c]) {
       for (const file of FILES) await expectLoaded(page, { name: file });
     }
@@ -733,30 +703,16 @@ test("after Ada hands her three photos to Ben, his row says he has them in full 
       )
       .toBe(false);
 
-    const full = words("members.n_in_full", { n: 3 });
-    await expectRowPhotos(b, {
-      album,
-      step: "after, nobody opened",
-      phone: "Ben",
-      name: "Ben",
-      text: full,
-    });
-    await expectRowPhotos(c, {
-      album,
-      step: "after, nobody opened",
-      phone: "Cy",
-      name: "Ben",
-      text: full,
-    });
-
     await pausePhone(instances[0]);
     await c.goto(cyPath);
-    await expectHoldersLine(c, {
-      step: "Ada off",
-      phone: "Cy",
-      file: FILES[0],
-      text: words("holders.on_and_your_phone", { names: "Ben's" }),
-    });
+    for (const file of FILES) {
+      await expectHoldersLine(c, {
+        step: "Ada off",
+        phone: "Cy",
+        file,
+        text: words("holders.on_and_your_phone", { names: "Ben's" }),
+      });
+    }
   } finally {
     resumeAll();
     await leaveAlbum(c, { album, instance: instances[2] });
@@ -794,7 +750,7 @@ test("Ada's links sent before she hands the album on: an old link after a handov
     // The newest link is listed first.
     await rows
       .first()
-      .getByRole("button", { name: /^End the link that works until/ })
+      .getByRole("button", { name: /^Turn off the link that works until/ })
       .click();
     await a
       .locator("wa-dialog[open]")

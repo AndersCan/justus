@@ -48,7 +48,10 @@ describe("invite row while links are turned off", () => {
     inviteLink.turnOffLink("f1", "c");
     await settle();
     const buttons = rowButtons("c");
-    expect(buttons.map((b) => b.textContent?.trim())).toEqual(["Send invite link", "Copy link"]);
+    expect(buttons.map((b) => b.textContent?.trim())).toEqual([
+      "Send invite link",
+      "Copy invite link",
+    ]);
     expect(buttons.map((b) => b.disabled)).toEqual([true, true]);
   });
 

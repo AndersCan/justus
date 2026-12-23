@@ -4,7 +4,7 @@ import { syncMachine } from "./sync-machine";
 
 const make = recordRuns(syncMachine);
 
-test("Anna opens Trip's Invite & members page and it is up to date", async () => {
+test("Anna opens Trip's People page and it is up to date", async () => {
   const actor = make.create();
   actor.send({ type: "REFRESH" });
   actor.inject({

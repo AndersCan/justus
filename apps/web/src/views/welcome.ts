@@ -200,8 +200,9 @@ function cardsStep(card: number) {
 }
 
 function avatar(name: string, size: "lg" | "sm" = "lg") {
+  const sizeClass = size === "lg" ? "ui-avatar-lg" : "h-8 w-8 text-xs";
   return html`<span
-    class="ui-avatar ${size === "lg" ? "ui-avatar-lg" : "h-8 w-8 text-xs"}"
+    class="ui-avatar ${sizeClass}"
     style="background:${avatarColor(name)}"
     aria-hidden="true"
     >${initialsOf(name)}</span
@@ -209,6 +210,7 @@ function avatar(name: string, size: "lg" | "sm" = "lg") {
 }
 
 function profileStep(vm: ReturnType<typeof onboardingViewModel>) {
+  const isUnnamed = vm.draftName.trim() === "";
   return html`
     <form
       class="ui-card mx-auto max-w-md space-y-4 p-6"
@@ -225,7 +227,7 @@ function profileStep(vm: ReturnType<typeof onboardingViewModel>) {
       <h1 class="text-xl font-bold text-fg">${t("welcome.what_should_we_call_you")}</h1>
       <p class="text-sm text-fg">${t("welcome.your_name_is_shared_only")}</p>
       <div class="flex items-center gap-4">
-        <span data-avatar>${avatar(vm.draftName)}</span>
+        <span data-avatar ?hidden=${isUnnamed}>${avatar(vm.draftName)}</span>
         <input
           class="ui-input flex-1"
           placeholder=${copy("welcome.your_name")}
@@ -238,7 +240,6 @@ function profileStep(vm: ReturnType<typeof onboardingViewModel>) {
           @input=${(e: Event) => onboarding.editName((e.currentTarget as HTMLInputElement).value)}
         />
       </div>
-      <p class="text-xs text-muted">${t("welcome.your_colour_and_initials_come")}</p>
       ${vm.error ? html`<p class="text-xs text-danger-fg" role="alert">${friendlyError(vm.error)}</p>` : null}
       <div class="flex justify-between gap-3">
         <button class="ui-btn-ghost" type="button" @click=${() => onboarding.back()}>
@@ -310,7 +311,6 @@ export function chooseStep() {
               if (name) folders.create(name);
             }}
           >
-            <h2 class="ui-label">${t("welcome.create_an_album")}</h2>
             <input
               class="ui-input"
               data-album-name
@@ -323,8 +323,8 @@ export function chooseStep() {
             <wa-button
               variant="neutral"
               appearance="outlined"
-              data-create-album
               class="w-full"
+              data-create-album
               type="submit"
               ?disabled=${busy}
             >

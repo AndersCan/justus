@@ -10,7 +10,7 @@ describe("roleLabel", () => {
   });
 
   it("calls a pending join a request, not a Viewer", () => {
-    expect(roleLabel("reader", true)).toBe("Waiting for approval");
+    expect(roleLabel("reader", true)).toBe("Waiting for an answer");
   });
 });
 

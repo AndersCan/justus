@@ -138,11 +138,7 @@ export function addToAlbum(albumId: string) {
 }
 
 export async function createAndAdd() {
-  const { count } = sharedPhotosViewOf(sharedPhotosActor.snapshot());
-  const id = await startAlbum(
-    copy("share_to_album.start_one_for_them", { count }),
-    copy("start_album.create_album"),
-  );
+  const id = await startAlbum(copy("start_album.create_album"));
   if (id) addToAlbum(id);
 }
 
@@ -191,16 +187,10 @@ interface PickedCounts {
 
 function pickedPhotosSheet(picked: PickedCounts): unknown {
   const { count, videos } = picked;
-  const nextStep =
-    videos === 0
-      ? copy("share_to_album.start_one_for_them", { count })
-      : copy("share_to_album.start_one_for_your_pick");
   const actions: ShareSheetActions = {
     add: addPickedTo,
     create: () =>
-      void startAlbum(nextStep, copy("start_album.create_album")).then(
-        (id) => id && addPickedTo(id),
-      ),
+      void startAlbum(copy("start_album.create_album")).then((id) => id && addPickedTo(id)),
     notNow: () => {
       sheetModal();
       dropVideos(pickedPhotosActor.snapshot().context.videos);
