@@ -100,7 +100,7 @@ import {
   PASS_ON_DELETE_MS,
 } from "./albums/lifecycle";
 import { parseToDrop, type ToDrop, withoutDropped } from "./albums/to-drop";
-import { peopleServed } from "./albums/serve-rule";
+import { mayBeInAlbum, peopleServed } from "./albums/serve-rule";
 import { createServing, type ServingAlbum } from "./albums/serving";
 import {
   holdersOf,
@@ -8619,15 +8619,17 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
   }
 
   /**
-   * Whether `identity` is in the album, or may be: somebody listed is not known yet. Two members who
-   * never met refuse each other their own drives, so only a note can tell them who the other is. It
-   * tells a stranger nothing new: this phone proved its identity to them, and they met on the album's topic.
+   * Whether `identity` is in the album, or may be. Two members who never met refuse each other their
+   * own drives, so only a note can tell them who the other is: one who got the other's note knows
+   * them by it and answers with their own. It tells a stranger nothing new: this phone proved its
+   * identity to them, and they met on the album's topic.
    * Answers from memory: with no phone on that has the lists, reading them would never end.
    */
   function mayShareAlbum(rt: FolderRuntime, identity: string): boolean {
     const album = servingAlbum(rt);
-    if (!album || album.serving.removed.has(identity)) return false;
-    return album.serving.holders.has(identity) || album.unknownHolders.size > 0;
+    if (!album) return false;
+    const isSomebodyUnknown = album.unknownHolders.size > 0;
+    return mayBeInAlbum(identity, { album: album.serving, isSomebodyUnknown });
   }
 
   /** Hands `identity`, on every connection proven to be them, the notes they should have. */

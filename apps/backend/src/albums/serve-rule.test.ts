@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vite-plus/test";
 import type { MembershipNote } from "./membership-note";
-import { type AlbumServing, decideServing, peopleServed, type ServeReason } from "./serve-rule";
+import {
+  type AlbumServing,
+  decideServing,
+  mayBeInAlbum,
+  peopleServed,
+  type ServeReason,
+} from "./serve-rule";
 
 const ADMIN = "aa".repeat(32);
 const BEN = "bb".repeat(32);
@@ -142,5 +148,26 @@ describe("who gets an album's drives", () => {
     const known: AlbumServing = { ...nobody, admin: ADMIN, ...album };
     const { isServed, reason } = decideServing(identity, known);
     expect([isServed, reason]).toEqual(expected);
+  });
+});
+
+describe("who is shown this phone's own note", () => {
+  const maybe = (album: Partial<AlbumServing>, isSomebodyUnknown = false) =>
+    mayBeInAlbum(BEN, { album: { ...nobody, ...album }, isSomebodyUnknown });
+
+  it("shows it to somebody known by a note alone, or by a drive", () => {
+    expect(maybe({ notes: note("in", { counter: 1 }) })).toBe(true);
+    expect(maybe({ holders: ben, areListsRead: false })).toBe(true);
+  });
+
+  it("shows it to a stranger only while somebody listed is not known", () => {
+    expect(maybe({})).toBe(false);
+    expect(maybe({}, true)).toBe(true);
+  });
+
+  it("does not show it to somebody removed, unless let in again since", () => {
+    expect(maybe({ holders: ben, removed: listed() }, true)).toBe(false);
+    expect(maybe({ notes: note("out", { counter: 2 }) }, true)).toBe(false);
+    expect(maybe({ notes: note("in", { counter: 3 }), removed: listed(2) })).toBe(true);
   });
 });
