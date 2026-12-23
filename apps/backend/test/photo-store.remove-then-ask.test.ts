@@ -9,7 +9,9 @@ const DAY_MS = 86_400_000;
 function phone(hub: ReturnType<typeof createFakeHub>, deviceName: string): PhotoStore {
   const node = addFakeNode(hub);
   setFakeNodeConnected({ hub, node, connected: true });
-  return createPhotoStore(fakeStoreDeps({ hub, node, deviceName, server: new FakeLoopbackServer() }));
+  return createPhotoStore(
+    fakeStoreDeps({ hub, node, deviceName, server: new FakeLoopbackServer() }),
+  );
 }
 
 async function until(done: () => Promise<boolean>): Promise<void> {
