@@ -23,7 +23,8 @@ interface AlbumOptions {
 export function ownPhotoIds(photos: readonly Photo[], options: AlbumOptions): string[] {
   const { folderId } = options;
   const own = photos.filter((photo) => photo.mine && photo.folderId === folderId);
-  return own.toSorted((a, b) => a.addedAt - b.addedAt).map(({ id }) => id);
+  own.sort((a, b) => a.addedAt - b.addedAt);
+  return own.map(({ id }) => id);
 }
 
 export function sayWhatWasCopied(ended: CopyTally & { name: string }) {
@@ -75,11 +76,10 @@ interface CopyingOptions {
   current: number;
   count: number;
   album: string;
-  isStopping: boolean;
 }
 
 function copying(options: CopyingOptions): TemplateResult {
-  const { current, count, album, isStopping } = options;
+  const { current, count, album } = options;
   const title = copy("copy_photos.copying_to", { album });
   return html`<dialog class="ui-sheet-dialog" aria-label=${title} ${ref(copyingModal)}>
     <div class="justus-sheet ui-sheet">
@@ -92,7 +92,6 @@ function copying(options: CopyingOptions): TemplateResult {
           class="ui-btn-ghost"
           type="button"
           data-dismiss
-          ?disabled=${isStopping}
           @click=${copyPhotos.cancel}
         >
           ${t("copy_photos.stop")}
@@ -108,9 +107,10 @@ export function copyPhotosSheet() {
     const { ids, fromFolderId, copied, alreadyThere, failures, isStopping } = snapshot.context;
     const count = ids.length;
     if (snapshot.path[0] === "choosingAlbumToCopyTo") return chooseAlbum({ count, fromFolderId });
-    if (snapshot.path[0] !== "copyingPhotos") return null;
+    // Stopped: the photo on its way may take minutes, so the sheet goes now and the toast follows.
+    if (snapshot.path[0] !== "copyingPhotos" || isStopping) return undefined;
     const current = Math.min(copied + alreadyThere + failures.length + 1, count);
     const { name } = snapshot.payload as { name: string };
-    return copying({ current, count, album: name, isStopping });
+    return copying({ current, count, album: name });
   });
 }
