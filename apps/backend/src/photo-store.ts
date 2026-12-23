@@ -5955,6 +5955,21 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     const [dropErr, dropped] = await dropFormer(rt.folderDrive, identity, log);
     if (dropErr) log("error", { where: "forgetFormer", err: dropErr.message });
     if (dropped) await refreshFormer(rt);
+    await keepAccepted(rt, { key, identity });
+  }
+
+  interface AcceptedPerson {
+    key: string;
+    identity: string;
+  }
+
+  /** Saves whose drive `key` is by the proven identity of their ask, so they get the album before this phone read their drive. */
+  async function keepAccepted(rt: FolderRuntime, options: AcceptedPerson): Promise<void> {
+    // The lists read before the accept do not name the drive yet, and would drop its holder again.
+    await refreshServing(rt);
+    const { key, identity } = options;
+    patchRecord(rt, { holders: { ...rt.record.holders, [key]: identity } });
+    servingMayHaveChanged(identity);
   }
 
   function refreshHeldOfEveryone(rt: FolderRuntime) {
