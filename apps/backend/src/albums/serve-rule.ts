@@ -64,10 +64,10 @@ export function decideServing(identity: string | undefined, options: DecideOptio
   const { album, isHolderUnknown = false } = options;
   if (identity === undefined) return refuse("unproven");
   if (isRemoved(identity, album)) return refuse("removed");
-  if (!album.isOurs) return serve("notOurs");
-  if (identity === album.admin) return serve("admin");
+  if (album.isOurs && identity === album.admin) return serve("admin");
   // The list may still name this person as removed.
   if (!album.areListsRead) return refuse("listsUnread");
+  if (!album.isOurs) return serve("notOurs");
   if (album.notes[identity]?.state === "in") return serve("noteIn");
   if (album.holders.has(identity)) return serve("holder");
   if (album.arriving.has(identity)) return serve("arriving");

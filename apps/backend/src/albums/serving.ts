@@ -4,6 +4,7 @@
  * closed when one of them changed.
  */
 import type { MayServe } from "../ports/peer-network";
+import type { P2pLog } from "../p2p-log";
 import { type AlbumServing, decideServing, type ServeDecision } from "./serve-rule";
 
 /** One album as this phone knows it now. */
@@ -16,17 +17,17 @@ export type ServingAlbum = {
   serving: AlbumServing;
 };
 
-type ServingLog = (event: string, fields: Record<string, unknown>) => void;
-
 export type ServingPorts = {
   /** This phone's identity drive, which everybody gets. */
   ownDriveKey(): string;
+  /** This phone's drives for its waiting asks. They can be asked for before they are open. */
+  askDriveKeys(): Iterable<string>;
   albums(): ServingAlbum[];
   discoveryKeyOf(driveKey: string): string;
   driveOfCore(discoveryKey: string): string | undefined;
   /** Closes the connections with this identity, so they open again under the new answers. */
   servingChanged(identity: string): void;
-  log: ServingLog;
+  log: P2pLog;
 };
 
 export type Serving = {
@@ -75,7 +76,7 @@ export function createServing(ports: ServingPorts): Serving {
 
   /** An album's own list of drives comes first: what a drive's header says about its files' core is only a claim. */
   function driveOf(discoveryKey: string): string | undefined {
-    for (const drive of [ports.ownDriveKey(), ...albumsOfDrive.keys()]) {
+    for (const drive of [ports.ownDriveKey(), ...albumsOfDrive.keys(), ...ports.askDriveKeys()]) {
       if (discoveryKeyOf(drive) === discoveryKey) return drive;
     }
     return ports.driveOfCore(discoveryKey);
@@ -96,7 +97,8 @@ export function createServing(ports: ServingPorts): Serving {
       logUnplaced(discoveryKey);
       return false;
     }
-    if (drive === ports.ownDriveKey()) return true;
+    // Somebody's own identity drive holds their asks, so it goes to and from them also after a Remove.
+    if (drive === ports.ownDriveKey() || drive === identity) return true;
     const ids = albumsOfDrive.get(drive);
     const holding = albums.filter(({ id }) => ids?.has(id));
     if (holding.length === 0) return true;

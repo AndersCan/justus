@@ -12,6 +12,7 @@ const ADMIN = "aa".repeat(32);
 const BEN = "bb".repeat(32);
 const SHARE = "01".repeat(32);
 const BENS_DRIVE = "02".repeat(32);
+const ASK = "04".repeat(32);
 const OTHER = "03".repeat(32);
 
 interface AlbumOptions {
@@ -49,6 +50,7 @@ function setUp(albums: ServingAlbum[]) {
   const logged: string[] = [];
   const serving = createServing({
     ownDriveKey: () => OWN,
+    askDriveKeys: () => [ASK],
     albums: () => known.albums,
     discoveryKeyOf: (key) => `disc:${key}`,
     driveOfCore: (core) => known.placed.get(core),
@@ -75,6 +77,22 @@ describe("which drive a core belongs to", () => {
   it("gives this phone's identity drive to everybody", () => {
     const { isServed } = setUp([album({}, { drives: [OWN] })]);
     expect(isServed(undefined, { drive: OWN })).toBe(true);
+  });
+
+  it("gives an ask's drive to everybody before it opens, and under the album's rule once it is part of one", () => {
+    const { known, isServed } = setUp([]);
+    expect(isServed(OTHER, { drive: ASK })).toBe(true);
+    known.albums = [album(holder, { drives: [ASK] })];
+    expect(isServed(OTHER, { drive: ASK })).toBe(false);
+    expect(isServed(BEN, { drive: ASK })).toBe(true);
+  });
+
+  it("exchanges a removed person's own identity drive with them, and with nobody else", () => {
+    const removed = new Map([[BEN, undefined]]);
+    const { isServed } = setUp([album({ removed }, { drives: [BEN] })]);
+    expect(isServed(BEN, { drive: BEN })).toBe(true);
+    expect(isServed(OTHER, { drive: BEN })).toBe(false);
+    expect(isServed(undefined, { drive: BEN })).toBe(false);
   });
 
   it("gives a placed drive of no album to everybody", () => {

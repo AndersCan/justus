@@ -100,6 +100,12 @@ const rows: Row[] = [
   },
   { name: "album not ours", identity: BEN, album: { isOurs: false }, expected: [true, "notOurs"] },
   {
+    name: "album not ours, lists unread",
+    identity: BEN,
+    album: { isOurs: false, areListsRead: false },
+    expected: [false, "listsUnread"],
+  },
+  {
     name: "album not ours, removed",
     identity: BEN,
     album: { isOurs: false, removed: listed() },
