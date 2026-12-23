@@ -7,11 +7,11 @@ import {
   eachWithin,
   fetchFile,
   hasFile,
-  isTimeout,
   localBytes,
   openRange,
   withinOrThrow,
 } from "./drive-range";
+import { isTimeout } from "../ports/drive-timeout";
 import { BLOCK_BYTES, openDriveWriter, sweepOpenWrite } from "./drive-writer";
 import { createIdleCompactor } from "./idle-compactor";
 import { outside } from "./outside-range";
@@ -434,7 +434,11 @@ function wrap(raw: any, wrapOpts: WrapOptions = {}): { drive: Drive; closeReads(
     try {
       const node: any = await withinOrThrow(raw.entry(path, { wait: false }), {
         ms: LOCAL_LOOKUP_MS,
-      }).catch(() => undefined);
+      }).catch((thrown: unknown) => {
+        // Not known in time is not "not here": callers delete the drive on that.
+        if (isTimeout(thrown)) throw thrown;
+        return undefined;
+      });
       const blob = node?.value?.blob;
       if (!blob) return missing;
       const blobs = await raw.getBlobs();
@@ -497,7 +501,8 @@ function wrap(raw: any, wrapOpts: WrapOptions = {}): { drive: Drive; closeReads(
     },
     async clear(path) {
       if (readOnly) readOnlyCopy();
-      const wasHere = await hasFile(raw, path);
+      // Only counts the bytes: the clear itself goes on when the lookup ran out of time.
+      const wasHere = await hasFile(raw, path).catch(() => false);
       const node = wasHere ? await raw.entry(path) : undefined;
       await raw.clear(path);
       wrapOpts.onCleared?.(node?.value?.blob?.byteLength ?? 0);

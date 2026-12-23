@@ -1,5 +1,6 @@
 import { BLOCK_BYTES } from "./drive-writer";
 import type { ByteRange, DownloadResult, RangeRead } from "../ports/drive-store";
+import { isTimeout } from "../ports/drive-timeout";
 
 type Blob = { blockOffset: number; blockLength: number; byteOffset: number; byteLength: number };
 
@@ -107,10 +108,6 @@ export async function* eachWithin<T>(
     // Not awaited: closing waits for a step that may never end.
     if (!isDone) void iterator.return?.().catch(() => {});
   }
-}
-
-export function isTimeout(err: unknown): boolean {
-  return (err as { code?: unknown } | null)?.code === "REQUEST_TIMEOUT";
 }
 
 /**
@@ -226,7 +223,10 @@ export async function localBytes(core: any, range: BlockRange): Promise<number> 
   return blocks * BLOCK_BYTES;
 }
 
-/** True when the file's entry and every block are local. Never waits for a peer. */
+/**
+ * True when the file's entry and every block are local. Never waits for a peer. Throws when the lookup
+ * ran out of time: false would say the file is not here, and callers delete on that.
+ */
 export async function hasFile(raw: any, path: string): Promise<boolean> {
   try {
     const node: any = await withinOrThrow(raw.entry(path, { wait: false }), {
@@ -239,7 +239,8 @@ export async function hasFile(raw: any, path: string): Promise<boolean> {
     if (!raw.blobs && !(await raw.core.has(0))) return false;
     const blobs = await raw.getBlobs();
     return await blobs.core.has(blob.blockOffset, blob.blockOffset + blob.blockLength);
-  } catch {
+  } catch (thrown: unknown) {
+    if (isTimeout(thrown)) throw thrown;
     return false;
   }
 }

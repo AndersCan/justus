@@ -111,7 +111,7 @@ export function createVideoMedia(
         onWhole: () => entry.source.onWhole(),
       },
       size: read.size,
-      whole: await entry.source.isWhole(),
+      whole: await entry.source.isWhole().catch(() => false),
       closedAfterMs: waits.closedAfterMs,
       onClosed: () => {
         entry.viewer = undefined;
