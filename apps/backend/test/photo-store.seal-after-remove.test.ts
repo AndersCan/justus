@@ -1,7 +1,7 @@
 /**
  * Sealing the album key to someone just let in waits for their phone's details.
- * If they are removed meanwhile, the key the album changed to is not sealed to them.
- * If someone else is, the person who stays ends up with the new key, whichever write was slower.
+ * If they are removed meanwhile, no key is sealed to them.
+ * If someone else is, the person who stays still ends up with the key.
  * Someone let in during a long photo write is told once their key is written, however late that is.
  */
 import { join } from "node:path";
@@ -138,7 +138,7 @@ async function sealingTo(stopped: Phone, options: HeldReadsOptions) {
 }
 
 interface SlowWriteOptions extends HeldReadsOptions {
-  /** Their entry's removal waits for the slow write, so the change of key ends last. */
+  /** Their entry's removal waits for the slow write, so the Remove ends last. */
   removed: string;
 }
 
@@ -150,7 +150,7 @@ async function untilOrLate(done: () => boolean): Promise<void> {
   }
 }
 
-/** Anna's phone started again, its first write of `identity`'s entry slower than the next one. */
+/** Anna's phone started again, its first write of `identity`'s entry slow. */
 async function slowlySealingTo(stopped: Phone, options: SlowWriteOptions) {
   const { identity, removed } = options;
   await forgetEntry(stopped, options);
@@ -174,7 +174,7 @@ async function slowlySealingTo(stopped: Phone, options: SlowWriteOptions) {
     };
     drive.del = async (...delArgs: Parameters<typeof del>) => {
       if (delArgs[0].includes(removed)) {
-        await untilOrLate(() => puts.finished >= 2);
+        await untilOrLate(() => puts.finished >= 1);
         await settled();
       }
       return del(...delArgs);
@@ -186,7 +186,7 @@ async function slowlySealingTo(stopped: Phone, options: SlowWriteOptions) {
   return { anna: { deps, store }, puts };
 }
 
-it("a person removed while the key is being sealed to them does not get the key the album changed to", async () => {
+it("a person removed while the key is being sealed to them does not get it", async () => {
   const s = await threeInAlbum();
   const { folderId } = s;
   const cleo = identityOf(s.cleo);
@@ -196,20 +196,16 @@ it("a person removed while the key is being sealed to them does not get the key 
   await anna.store.setActive(folderId);
   const { members } = await anna.store.status();
   const cleosKey = members.find((member: { name: string }) => member.name === "Cleo")?.key ?? "";
-  const oldKeyId = savedAlbum(anna, { folderId }).albumKeys?.[0]?.id;
 
   expect((await anna.store.removeMember(folderId, cleosKey))[0]).toBeNull();
-  const album = savedAlbum(anna, { folderId });
-  expect(album.albumKeys?.[0]?.id).not.toBe(oldKeyId);
   letGo();
   await settled();
-  // Not the new key above all, and no entry at all: Cleo is not in the album.
-  expect(savedAlbum(anna, { folderId }).keyEntries?.[cleo]).not.toBe(album.albumKeys?.[0]?.id);
+  // No entry at all: Cleo is not in the album.
   expect(savedAlbum(anna, { folderId }).keyEntries?.[cleo]).toBeUndefined();
   await Promise.all([anna.store.close(), s.nils.store.close(), s.cleo.store.close()]);
 }, 60_000);
 
-it("a person who stays gets new photos when the album changes its key while the old one is being sealed to them", async () => {
+it("a person who stays gets the key and new photos when someone else is removed while it is being sealed to them", async () => {
   const s = await threeInAlbum();
   const { folderId } = s;
   const nils = identityOf(s.nils);
@@ -225,8 +221,12 @@ it("a person who stays gets new photos when the album changes its key while the 
   const cleosKey = members.find((member: { name: string }) => member.name === "Cleo")?.key ?? "";
 
   expect((await anna.store.removeMember(folderId, cleosKey))[0]).toBeNull();
-  // Both keys were written: the slow one, and the one the album changed to.
-  await until(() => puts.finished >= 2);
+  await until(() => puts.finished >= 1);
+  const album = savedAlbum(anna, { folderId });
+  await until(() => savedAlbum(anna, { folderId }).keyEntries?.[nils] !== undefined);
+  expect(savedAlbum(anna, { folderId }).keyEntries?.[nils]).toBe(album.albumKeys?.[0]?.id);
+  const cleo = identityOf(s.cleo);
+  await until(() => savedAlbum(anna, { folderId }).keyEntries?.[cleo] === undefined);
   await anna.store.addBytes("after.jpg", new Uint8Array([4, 5, 6]));
   await until(async () => {
     const photos = await s.nils.store.list();
