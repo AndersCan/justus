@@ -678,7 +678,7 @@ test("Back trip: A removes B while C waits on the same link; C is told the link 
   await b.getByLabel(copyText("albums.invite_link")).fill(link);
   await b.getByRole("button", { name: copyText("albums.ask_to_join"), exact: true }).click();
   await expect(b.getByRole("alert")).toHaveText(
-    /^.+ replaced this link\. Ask .+ for the new link\.$/,
+    /^.+ turned off this link\. Ask .+ for the new link\.$/,
     { timeout: 20_000 },
   );
 
