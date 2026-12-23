@@ -33,7 +33,7 @@ export type Person = {
   connected: boolean;
   /** This phone has an open connection to theirs at this moment; no 30 s grace. False when unknown. Read by sentences that promise "now", such as the Delete sheet. */
   connectionOpen: boolean;
-  /** "connected", "Phone off, last seen 2h ago" or "not connected yet"; empty on your own row. */
+  /** "connected", "last seen 2h ago" or "not connected yet"; empty on your own row. */
   presence: string;
   /** The row prints its presence words: always when the phone is not connected, else only for a same-name row. False on your own row. */
   showPresence: boolean;

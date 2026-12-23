@@ -41,7 +41,6 @@ const draw = (over: { status?: unknown; album?: object } = {}) => {
     folders: [shown],
     requests: [],
     photos: [],
-    lastSync: Date.now(),
   };
   render(albumHeader(page as never, shown as never), host);
   return host;

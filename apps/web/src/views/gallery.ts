@@ -289,7 +289,6 @@ function photosPageOf(
     ...galleryViewModel(g, status),
     ...albums,
     status,
-    lastSync: g.context.lastSyncAt ?? null,
     batch: g.context.batch,
     requests,
     ...prefs,
@@ -697,7 +696,7 @@ function midSentenceAdmin(page: { status: SyncStatus | null }, album: { id: stri
   return page.status?.folder.id === album.id ? adminName(page.status) : copy("gallery.the_admin");
 }
 
-/** What a Viewer reads in place of the add row; names the Admin when this device knows them. */
+/** What a Viewer reads in place of the add row. */
 export function viewerLine(): string {
   return copy("gallery.you_re_a_viewer_you");
 }

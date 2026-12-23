@@ -56,7 +56,7 @@ const line = async (list: unknown[]) => {
   const { albumHeader } = await import("./gallery");
   const album = { id: "f1", name: "Trip", role: "viewer", members: 2 };
   const status = { folder: { id: "f1" }, members: [] };
-  const page = { status, folders: [album], requests: [], photos: list, lastSync: Date.now() };
+  const page = { status, folders: [album], requests: [], photos: list };
   const host = draw(albumHeader(page as never, album as never));
   return host.querySelector("[data-new-photos-line]")?.textContent?.replace(/\s+/g, " ").trim();
 };

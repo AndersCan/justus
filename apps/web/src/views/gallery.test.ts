@@ -308,7 +308,7 @@ describe("albumHeader after Create album", () => {
   test("the album name has focus", async () => {
     const album = { id: "f1", name: "Trip", role: "creator", members: 1 };
     const status = { folder: { id: "f1" }, members: [{ key: "k0", name: "Me", connected: true }] };
-    const page = { status, folders: [album], requests: [], photos: [], lastSync: Date.now() };
+    const page = { status, folders: [album], requests: [], photos: [] };
     focusOnArrival("f1");
     const host = document.createElement("div");
     render(albumHeader(page as never, album as never), host);
@@ -326,7 +326,6 @@ describe("albumHeader when people left", () => {
       folders: [album],
       requests: [],
       photos: [],
-      lastSync: Date.now(),
       foldersSettled,
     };
     render(albumHeader(page as never, album as never), host);
@@ -379,7 +378,7 @@ describe("albumHeader for a removed album", () => {
   };
   const render_ = (album: Record<string, unknown>) => {
     const host = document.createElement("div");
-    const page = { status, folders: [album], requests: [], photos: [], lastSync: Date.now() };
+    const page = { status, folders: [album], requests: [], photos: [] };
     render(albumHeader(page as never, album as never), host);
     return { host, text: host.textContent?.replace(/\s+/g, " ") ?? "" };
   };
@@ -679,7 +678,6 @@ describe("albumHeader join request line", () => {
       folders: [a],
       requests: over.requests ?? [ask],
       photos: [],
-      lastSync: Date.now(),
     };
     render(albumHeader(page as never, a as never), host);
     return { host, text: host.textContent?.replace(/\s+/g, " ") ?? "" };
@@ -740,7 +738,7 @@ describe("albumHeader line for a joined album", () => {
   const album = { id: "f1", name: "Summer", role: "reader", members: 2 };
   const draw = (a: Record<string, unknown>) => {
     const host = document.createElement("div");
-    const page = { status: null, folders: [a], requests: [], photos: [], lastSync: Date.now() };
+    const page = { status: null, folders: [a], requests: [], photos: [] };
     render(albumHeader(page as never, a as never), host);
     return host.textContent?.replace(/\s+/g, " ") ?? "";
   };
@@ -797,7 +795,6 @@ describe("albumHeader when people joined", () => {
       folders: [album],
       requests: [],
       photos: [],
-      lastSync: Date.now(),
       foldersSettled,
     };
     render(albumHeader(page as never, album as never), host);

@@ -17,7 +17,7 @@ interface AskAlbumNameOptions {
   confirmLabel: string;
 }
 
-/** "New album" sheet, for "New album" and "New album" in Photos.
+/** The "New album" sheet in Photos.
  * Resolves the new album's name, or
  * undefined on Cancel / Escape / backdrop tap. Same overlay pattern as
  * `confirmAction`. */

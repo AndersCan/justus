@@ -2735,7 +2735,7 @@ describe("album member status", () => {
     expect(section.textContent).not.toContain("Viewers see every photo");
   });
 
-  test("a friend whose phone is off reads Phone off, last seen on the row; a connected one has no line", async () => {
+  test("a friend whose phone is off reads last seen on the row; a connected one has no line", async () => {
     const offStatus = {
       ...status,
       members: status.members.map((m) =>
@@ -2753,7 +2753,7 @@ describe("album member status", () => {
     expect(zed!.querySelector('[aria-label="' + line + '"]')).not.toBeNull();
   });
 
-  test("a friend lost 10 s ago has no line, and the row turns to Phone off when the clock moves past 30 s", async () => {
+  test("a friend lost 10 s ago has no line, and the row turns to last seen when the clock moves past 30 s", async () => {
     const lost = Date.now() - 10_000;
     const blip = {
       ...status,

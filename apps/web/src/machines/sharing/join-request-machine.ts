@@ -97,25 +97,25 @@ const sendingRequestAgain = state("sendingRequestAgain")<JoinScreen>();
 const decidingToAsk = state("decidingToAsk")<JoinScreen>();
 /** The request is being sent; the buttons are disabled. */
 const sendingRequest = state("sendingRequest")<JoinScreen>();
-/** "Waiting for <owner>". Shown with no timer until an answer comes. */
+/** "Waiting for <owner> to accept." Shown with no timer until an answer comes. */
 const waitingForAdminToAccept = state("waitingForAdminToAccept")<JoinScreen>();
-/** This phone's Justus is older than the Admin's: "Update Justus to join". The request stays and goes out once both match. */
+/** This phone's Justus is older than the Admin's: "Update Justus to join <album>". The request stays and goes out once both match. */
 const waitingForYouToUpdate = state("waitingForYouToUpdate")<JoinScreen>();
-/** "<owner> didn't accept your request." OK takes the request off this phone; the link can be asked through again. */
+/** "<owner> didn't accept." OK takes the request off this phone; the link can be asked through again. */
 const declinedByAdmin = state("declinedByAdmin")<JoinScreen>();
-/** "<owner> didn't accept your request twice." Only Close: the request comes off this phone. */
+/** "<owner> didn't accept this time either." Only Close: the request comes off this phone. */
 const declinedTwiceByAdmin = state("declinedTwiceByAdmin")<JoinScreen>();
 /** The link's end time has passed; nothing is sent. */
 const linkExpired = state("linkExpired")<JoinScreen>();
 /** "<owner> turned off this link." The request was not answered; "Ask <owner> for a new link if you still want to join." */
 const linkTurnedOffByAdmin = state("linkTurnedOffByAdmin")<JoinScreen>();
-/** "<owner> ended this link." The request was not answered; "Ask <owner> for a new link if you still want to join." */
+/** The Admin ended it; reads "<owner> turned off this link." The request was not answered; "Ask <owner> for a new link if you still want to join." */
 const linkEndedByAdmin = state("linkEndedByAdmin")<JoinScreen>();
-/** "<owner> replaced this link." The request was not answered; "Ask <owner> for the new link." */
+/** The Admin replaced it; reads "<owner> turned off this link." The request was not answered; "Ask <owner> for the new link." */
 const linkReplacedByAdmin = state("linkReplacedByAdmin")<JoinScreen>();
 /** "<owner> deleted this album." "There is nothing to join any more." */
 const albumDeletedByAdmin = state("albumDeletedByAdmin")<JoinScreen>();
-/** "This invite link no longer works. Ask <owner> for a new one." The Admin's phone gave no reason (an older Justus, or a link turned off before reasons were kept). */
+/** "This link no longer works. Ask <owner> for a new invite link." The Admin's phone gave no reason (an older Justus, or a link turned off before reasons were kept). */
 const linkStoppedForUnknownReason = state("linkStoppedForUnknownReason")<JoinScreen>();
 const stoppedStates = [
   linkTurnedOffByAdmin,
