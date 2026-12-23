@@ -22,6 +22,6 @@ it("does not promise a smaller copy when the size stays the same", () => {
     "Making a copy that stays about 8.0 MB…",
   );
   expect(highSwitchText(sizes, { quality: "default" })).toBe(
-    "Sharper. Stays about 8.0 MB instead of shrinking to 4.0 MB.",
+    "Turn on for a sharper copy: about 8.0 MB instead of 4.0 MB.",
   );
 });

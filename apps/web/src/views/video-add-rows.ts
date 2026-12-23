@@ -221,14 +221,16 @@ function highSwitch(row: VideoRow, addVideo: AddVideo) {
     type="button"
     role="switch"
     aria-checked=${isHigh ? "true" : "false"}
+    aria-labelledby="video-high-${id}"
+    aria-describedby="video-high-size-${id}"
     class="mt-3 flex min-h-11 w-full items-center justify-between gap-4 text-left ${
       isHigh ? "ui-radio-card-checked" : "ui-radio-card"
     }"
     @click=${() => addVideo.chooseQuality({ id, quality: isHigh ? "default" : "high" })}
   >
     <span>
-      <span class="block text-sm font-medium">${t("video_add.high")}</span>
-      <span class="block text-sm text-muted">${effect}</span>
+      <span id="video-high-${id}" class="block text-sm font-medium">${t("video_add.high")}</span>
+      <span id="video-high-size-${id}" class="block text-sm text-balance text-muted">${effect}</span>
     </span>
     <span aria-hidden="true">${isHigh ? copy("app_lock.on") : copy("app_lock.off")}</span>
   </button>`;

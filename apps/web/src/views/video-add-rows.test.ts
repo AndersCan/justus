@@ -117,13 +117,25 @@ describe("videos being added", () => {
     await settle();
     expect(sizeLines()).toEqual([
       "Shrinking from 120 MB to about 24 MB…",
-      "Sharper. Shrinks to about 60 MB instead of 24 MB.",
+      "Turn on for a sharper copy: about 60 MB instead of 24 MB.",
     ]);
     button("[role=switch]")?.click();
     await settle();
     expect(sizeLines()).toEqual([
       "Shrinking from 120 MB to about 60 MB…",
-      "Sharper. Turn off to shrink to about 24 MB.",
+      "Turn off for a smaller copy: about 24 MB instead of 60 MB.",
+    ]);
+  });
+
+  it("reads the switch as its name, and the sizes after it", async () => {
+    start().send({ type: "VIDEOS_PICKED", payload: { videos: [beach] } });
+    await settle();
+    const toggle = button("[role=switch]");
+    const textOf = (attribute: string) =>
+      document.getElementById(toggle?.getAttribute(attribute) ?? "")?.textContent;
+    expect([textOf("aria-labelledby"), textOf("aria-describedby")]).toEqual([
+      "High quality",
+      "Turn on for a sharper copy: about 60 MB instead of 24 MB.",
     ]);
   });
 

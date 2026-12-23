@@ -6236,22 +6236,15 @@
     "who": "Everyone who can add to the album",
     "screen": ""
   },
-  "video_add.high_shrinks": {
-    "text": "Sharper. Shrinks to about {high} instead of {size}.",
-    "status": "draft",
-    "where": "Photos › text",
-    "who": "Everyone who can add to the album",
-    "screen": ""
-  },
-  "video_add.high_stays": {
-    "text": "Sharper. Stays about {high} instead of shrinking to {size}.",
+  "video_add.high_off": {
+    "text": "Turn on for a sharper copy: about {high} instead of {size}.",
     "status": "draft",
     "where": "Photos › text",
     "who": "Everyone who can add to the album",
     "screen": ""
   },
   "video_add.high_on": {
-    "text": "Sharper. Turn off to shrink to about {size}.",
+    "text": "Turn off for a smaller copy: about {size} instead of {high}.",
     "status": "draft",
     "where": "Photos › text",
     "who": "Everyone who can add to the album",
