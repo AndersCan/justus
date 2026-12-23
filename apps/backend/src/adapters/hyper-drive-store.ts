@@ -17,6 +17,15 @@ import { BLOCK_BYTES, openDriveWriter, sweepOpenWrite } from "./drive-writer";
 import { createIdleCompactor } from "./idle-compactor";
 import { outside } from "./outside-range";
 import { createPlacedCores } from "./placed-cores";
+import { keepUsedCoresOpen } from "./used-cores";
+import {
+  type Need,
+  createReadableVersions,
+  entryOf,
+  lastBlock,
+  smallFile,
+  wholeFolder,
+} from "./readable-version";
 import type {
   ReadRangeOptions,
   Drive,
@@ -25,6 +34,7 @@ import type {
   DriveStore,
   IdentityProof,
   IdentitySignature,
+  ListOptions,
   OpenResult,
   RangeRead,
 } from "../ports/drive-store";
@@ -187,10 +197,15 @@ function readOnlyCopy(): never {
   throw new Error("read-only copy");
 }
 
-/** The most versions behind the newest that a read looks for one whose last block is here. */
-const MAX_BEHIND_WALK = 64;
-/** How long a read waits for connected peers to send a copy's newest block before it reads the version this device has. */
-const NEWEST_BLOCK_WAIT_MS = 5_000;
+/** How long a read without a limit waits for connected peers to send what it lacks before it reads an older version. */
+const NEWEST_WAIT_MS = 5_000;
+
+interface ReadFromOptions {
+  /** What the read needs of the version it goes through. */
+  need: Need;
+  /** How long the read may wait for peers. */
+  waitMs?: number;
+}
 
 /** A read's timeout and when the read started. */
 interface ReadBudget {
@@ -326,61 +341,60 @@ function wrap(raw: any, wrapOpts: WrapOptions = {}): { drive: Drive; closeReads(
     }
   }
 
-  /** The checkout that reads go through while the copy is behind, and the version it is at. */
-  let behind: { v: number; ready: Promise<any> } | undefined;
-  let lastRead: any = raw;
+  /** The checkouts that reads go through where the copy is behind, by version. */
+  const behind = new Map<number, Promise<any>>();
+  /** What the last list for the screen went through; a page's pictures are read there too. */
+  let lastListed: any = raw;
+  const lateListeners = new Set<() => void>();
+  const versions = createReadableVersions(raw, {
+    onLate() {
+      for (const listener of lateListeners) listener();
+    },
+  });
+
+  function checkoutAt(version: number): Promise<any> {
+    const known = behind.get(version);
+    if (known) return known;
+    const checkout = raw.checkout(version);
+    const ready = checkout.ready().then(() => checkout);
+    ready.catch(() => behind.delete(version));
+    behind.set(version, ready);
+    return ready;
+  }
+
   /**
-   * What reads go through. A copy of another device's drive can know a length whose last block never
-   * arrived: with nobody connected every read at that length waits for a peer, and so does it when the
-   * peers that are connected do not have the block either. Then it reads the newest version whose last
-   * block is here, the one this device last read; `onChange` fires when a peer returns.
+   * What a read goes through. A copy of another device's drive can know a version of which only part
+   * arrived, and when no phone gives the rest a read of it never ends. Then the read goes through the
+   * newest version that has all it needs here: what this device had stays readable. `onChange` fires
+   * when a peer returns or the missing part comes. With no such version it is the newest, which waits.
    */
-  async function readFrom(waitMs = NEWEST_BLOCK_WAIT_MS): Promise<any> {
-    lastRead = raw;
-    if (readOnly || raw.core.writable) return raw;
-    const length: number = raw.core.length;
-    if (length === 0) return raw;
-    if (await raw.core.has(length - 1)) return raw;
-    if ((raw.core.peers?.length ?? 0) > 0) {
-      const arrived = await raw.core.get(length - 1, { timeout: waitMs }).then(
-        () => true,
-        () => false,
-      );
-      if (arrived) return raw;
-    }
-    let version = 0;
-    for (let block = length - 1; block > 1 && block > length - 1 - MAX_BEHIND_WALK; block--) {
-      if (await raw.core.has(block - 1)) {
-        version = block;
-        break;
-      }
-    }
-    if (version === 0) return raw;
-    if (!behind || behind.v !== version) {
-      const old = behind;
-      const checkout = raw.checkout(version);
-      behind = { v: version, ready: checkout.ready().then(() => checkout) };
-      behind.ready.catch(() => {});
-      if (old)
-        await old.ready.then(
-          (c) => c.close(),
-          () => {},
-        );
-    }
-    const checkout = await behind.ready;
-    lastRead = checkout;
-    return checkout;
+  async function readFrom(options: ReadFromOptions): Promise<any> {
+    const { need, waitMs = NEWEST_WAIT_MS } = options;
+    if (readOnly || raw.core.writable || raw.core.length === 0) return raw;
+    const newest: number = raw.core.length;
+    const version = await versions.find({ need, waitMs });
+    if (version === undefined || version >= newest) return raw;
+    return checkoutAt(version);
+  }
+
+  /** `readFrom` for one file with a time limit: an older version without the file does not mean that there is none. */
+  async function readFileFrom(path: string, options: Required<ReadFromOptions>): Promise<any> {
+    const from = await readFrom(options);
+    return from === raw || (await from.entry(path, { wait: false })) ? from : raw;
+  }
+
+  /** What a listing goes through. One that waits for no peer goes through an older version only when told to. */
+  function listFrom(dir: string, options: ListOptions | undefined): Promise<any> | any {
+    if (options?.older) return readFrom({ need: wholeFolder(raw, dir), waitMs: 0 });
+    return options?.wait === false ? raw : readFrom({ need: lastBlock(raw) });
   }
 
   async function closeReads(): Promise<void> {
-    const old = behind;
-    behind = undefined;
-    lastRead = raw;
-    if (old)
-      await old.ready.then(
-        (c) => c.close(),
-        () => {},
-      );
+    versions.forget();
+    const old = [...behind.values()];
+    behind.clear();
+    lastListed = raw;
+    await Promise.allSettled(old.map(async (ready) => (await ready).close()));
   }
 
   /** True when `path` is the only file and the last write put it; then every block between the header and that write is cleared. The header is already local: `getBlobs` read it. */
@@ -391,6 +405,7 @@ function wrap(raw: any, wrapOpts: WrapOptions = {}): { drive: Drive; closeReads(
     });
     if (!node || node.seq !== len - 1) return false;
     for await (const e of raw.list("/")) if (e.key !== path) return false;
+    versions.forget();
     if (len > 2) await raw.core.clear(1, len - 1);
     return true;
   }
@@ -421,7 +436,10 @@ function wrap(raw: any, wrapOpts: WrapOptions = {}): { drive: Drive; closeReads(
     opts: { timeoutMs: number } | undefined,
   ): Promise<string | undefined> {
     const started = Date.now();
-    const from = await readFrom(opts?.timeoutMs);
+    const need = smallFile(raw, { path, maxBytes });
+    const from = await (opts
+      ? readFileFrom(path, { need, waitMs: opts.timeoutMs })
+      : readFrom({ need }));
     const node = await (opts
       ? entryWithin(from, { path, timeoutMs: left({ timeoutMs: opts.timeoutMs, started }) })
       : from.entry(path));
@@ -448,7 +466,7 @@ function wrap(raw: any, wrapOpts: WrapOptions = {}): { drive: Drive; closeReads(
 
   async function downloadNow(path: string, timeoutMs: number): Promise<DownloadResult> {
     const started = Date.now();
-    const from = await readFrom(timeoutMs);
+    const from = await readFileFrom(path, { need: entryOf(raw, path), waitMs: timeoutMs });
     return fetchFile(from, path, { timeoutMs, entryMs: left({ timeoutMs, started }) });
   }
 
@@ -456,11 +474,11 @@ function wrap(raw: any, wrapOpts: WrapOptions = {}): { drive: Drive; closeReads(
   function readRangeNow(path: string, opts: ReadRangeOptions): Promise<RangeRead> {
     if (opts.patient) {
       wrapOpts.onUsed?.();
-      return openRange(lastRead, path, opts);
+      return openRange(lastListed, path, opts);
     }
     return new Promise((resolve, reject) => {
       whileReading(async () => {
-        const from = await readFrom(opts.timeoutMs);
+        const from = await readFileFrom(path, { need: entryOf(raw, path), waitMs: opts.timeoutMs });
         const read = await openRange(from, path, opts);
         const closed =
           read.kind === "open"
@@ -519,7 +537,10 @@ function wrap(raw: any, wrapOpts: WrapOptions = {}): { drive: Drive; closeReads(
     readSmall: (path, maxBytes, opts) => whileReading(() => readSmallNow(path, maxBytes, opts)),
     download: (path, opts) => whileReading(() => downloadNow(path, opts.timeoutMs)),
     readBytes: (path) =>
-      whileReading(async () => (await (await readFrom()).get(path)) ?? undefined),
+      whileReading(async () => {
+        const need = smallFile(raw, { path, maxBytes: Number.POSITIVE_INFINITY });
+        return (await (await readFrom({ need })).get(path)) ?? undefined;
+      }),
     async put(path, bytes, opts) {
       if (readOnly) readOnlyCopy();
       wrapOpts.onUsed?.();
@@ -527,13 +548,15 @@ function wrap(raw: any, wrapOpts: WrapOptions = {}): { drive: Drive; closeReads(
     },
     async has(path) {
       if (await hasFile(raw, path)) return true;
-      // Behind the newest version the entry is readable only in the version reads go through.
-      return behind !== undefined && (await hasFile(await behind.ready, path));
+      // Behind the newest version the entry is readable only in the versions reads go through.
+      for (const older of behind.values()) if (await hasFile(await older, path)) return true;
+      return false;
     },
     async bytesHere(path) {
       const newest = await countBytesHere(raw, path);
-      if (newest > 0 || behind === undefined) return newest;
-      return countBytesHere(await behind.ready, path);
+      if (newest > 0) return newest;
+      const counts = [...behind.values()].map(async (older) => countBytesHere(await older, path));
+      return Math.max(0, ...(await Promise.all(counts)));
     },
     readRange: readRangeNow,
     writeStream(path, opts) {
@@ -646,9 +669,10 @@ function wrap(raw: any, wrapOpts: WrapOptions = {}): { drive: Drive; closeReads(
       }
     },
     async *list(dir, opts): AsyncGenerator<DriveEntry> {
-      const from = await readFrom();
-      const entries = from.list(dir, opts);
       const isLocal = opts?.wait === false;
+      const from = await listFrom(dir, opts);
+      if (isLocal || from !== raw) lastListed = from;
+      const entries = from.list(dir, isLocal ? { wait: false } : {});
       for await (const e of isLocal ? eachWithin<any>(entries, { ms: LOCAL_LOOKUP_MS }) : entries) {
         yield toDriveEntry(e);
       }
@@ -669,21 +693,23 @@ function wrap(raw: any, wrapOpts: WrapOptions = {}): { drive: Drive; closeReads(
       }
     },
     createReadStream(path) {
-      return lastRead.createReadStream(path);
+      return lastListed.createReadStream(path);
     },
     /** Hyperdrive emits no "update": its index core emits "append" (and "truncate" when a writer forks). */
     onChange(cb) {
       if (readOnly) return () => {};
       const onPeer = () => {
-        if (lastRead !== raw) cb();
+        if (behind.size > 0 && raw.core.contiguousLength < raw.core.length) cb();
       };
       raw.core.on("append", cb);
       raw.core.on("truncate", cb);
       raw.core.on("peer-add", onPeer);
+      lateListeners.add(cb);
       return () => {
         raw.core.removeListener("append", cb);
         raw.core.removeListener("truncate", cb);
         raw.core.removeListener("peer-add", onPeer);
+        lateListeners.delete(cb);
       };
     },
     version() {
@@ -701,6 +727,7 @@ function wrap(raw: any, wrapOpts: WrapOptions = {}): { drive: Drive; closeReads(
 
 export function createHyperDriveStore(dir: string, log: P2pLog = () => {}): HyperDriveStore {
   const corestore = new Corestore(dir);
+  keepUsedCoresOpen(corestore);
   const compactor = createIdleCompactor({
     compact: () => corestore.storage.compact(),
     minBytes: COMPACT_MIN_BYTES,
