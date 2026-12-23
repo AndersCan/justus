@@ -91,6 +91,8 @@ describe("takeOffLists contract", () => {
     const result = await takeOffLists(ports, take({ viewers: VIEWERS }));
     expect(world.calls).toEqual([
       `leaving:${KEY}`,
+      `identityOf:${KEY}`,
+      "clearAnswer:none",
       `denyForSession:${KEY}`,
       `moveAfterRemove:${KEY}`,
       "refreshMembers",
