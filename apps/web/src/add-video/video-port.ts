@@ -353,9 +353,6 @@ function defaultPlan(picked: PickedVideo) {
   };
 }
 
-/** The bytes at the last report count the index too, which may still shrink a little. */
-const INDEX_ROOM = 1.02;
-
 interface EncodeWithinOptions extends EncodeStep {
   picked: PickedVideo;
   signal: AbortSignal;
@@ -380,7 +377,7 @@ async function encodeWithin(
   let stopped: (StoppedEncode & { ended: Promise<void> }) | undefined;
   const stopListening = host.encoder.onVideoProgress(({ id, percent, bytes = 0 }) => {
     const isRunning = id === picked.id && !stopped && percent < 100;
-    if (!isRunning || bytes <= mostBytes * INDEX_ROOM) {
+    if (!isRunning || bytes <= mostBytes) {
       return;
     }
     const ended = host.encoder

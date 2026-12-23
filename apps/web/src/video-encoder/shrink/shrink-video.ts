@@ -159,7 +159,10 @@ async function addPicture(plan: Plan): Promise<{ steps: TrackSteps; encoder: str
     await requireCopyable(plan);
     const source = new EncodedVideoPacketSource("avc");
     output.addVideoTrack(source, { rotation: await track.getRotation(), maximumPacketCount });
-    return { steps: copyPictureSteps({ track, source, origin }), encoder: "remux" };
+    return {
+      steps: copyPictureSteps({ track, source, origin, onPiece: job.onPiece }),
+      encoder: "remux",
+    };
   }
   await requireWholePictures(track, job.signal);
   const { width, height, videoBitrate, keyframeSeconds, maxFps } = job.args;
@@ -176,6 +179,7 @@ async function addPicture(plan: Plan): Promise<{ steps: TrackSteps; encoder: str
     keyFrameInterval: keyframeSeconds,
     fullCodecString: codec,
     latencyMode: "quality",
+    onEncodedPacket: (packet) => job.onPiece(packet.byteLength),
   });
   output.addVideoTrack(source, { maximumPacketCount });
   const steps = encodePictureSteps({
@@ -206,7 +210,7 @@ async function addSound(plan: Plan, sound: Exclude<Sound, { kind: "none" }>): Pr
     const packets = await track.computePacketStats();
     const source = new EncodedAudioPacketSource("aac");
     output.addAudioTrack(source, { maximumPacketCount: packets.packetCount + PACKET_MARGIN });
-    return copySoundSteps({ track, source, range, origin });
+    return copySoundSteps({ track, source, range, origin, onPiece: job.onPiece });
   }
   const sampleRate = Math.min(MAX_SOUND_RATE, await track.getSampleRate());
   const source = new AudioSampleSource({
@@ -216,6 +220,7 @@ async function addSound(plan: Plan, sound: Exclude<Sound, { kind: "none" }>): Pr
       numberOfChannels: Math.min(MAX_SOUND_CHANNELS, sound.track.channels),
       sampleRate,
     },
+    onEncodedPacket: (packet) => job.onPiece(packet.byteLength),
   });
   const samples = (await track.computeDuration()) * sampleRate;
   const maximumPacketCount = Math.ceil(samples / AAC_FRAME_SAMPLES) + PACKET_MARGIN;
