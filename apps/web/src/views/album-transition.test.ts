@@ -251,7 +251,7 @@ describe("a press while the viewer grows", () => {
   /** Opens a viewer that holds this button, with the press landing over it. */
   function openOver(button: HTMLElement) {
     reduceMotion(false);
-    tile();
+    vi.spyOn(tile(), "getBoundingClientRect").mockReturnValue(new DOMRect(100, 100, 80, 80));
     const calls: string[] = [];
     let end = (): void => {};
     const finished = new Promise<void>((resolve) => {
@@ -272,19 +272,49 @@ describe("a press while the viewer grows", () => {
     return { calls, finish };
   }
 
-  function pressRoot(): void {
-    document.documentElement.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+  interface Press {
+    clientX: number;
+    clientY: number;
+    /** How long after the opening. */
+    afterMs?: number;
+  }
+
+  function pressRoot(press: Press = { clientX: 300, clientY: 300 }): void {
+    const event = new MouseEvent("click", { bubbles: true, ...press });
+    const timeStamp = performance.now() + (press.afterMs ?? 0);
+    Object.defineProperty(event, "timeStamp", { value: timeStamp });
+    document.documentElement.dispatchEvent(event);
+  }
+
+  function playButton(): HTMLElement {
+    const button = document.createElement("button");
+    button.dataset.playVideo = "";
+    return button;
   }
 
   test("reaches a video's play button, once the growing has ended", async () => {
-    const button = document.createElement("button");
-    button.dataset.playVideo = "";
-    const { calls, finish } = openOver(button);
+    const { calls, finish } = openOver(playButton());
     pressRoot();
     expect(calls).toEqual(["skip", "click"]);
     await finish();
     pressRoot();
     expect(calls).toEqual(["skip", "click"]);
+  });
+
+  test("does nothing when it is the second tap of a double tap on the tile", async () => {
+    const { calls, finish } = openOver(playButton());
+    pressRoot({ clientX: 140, clientY: 140, afterMs: 200 });
+    // A finger does not land on the same spot twice.
+    pressRoot({ clientX: 190, clientY: 140, afterMs: 200 });
+    expect(calls).toEqual([]);
+    await finish();
+  });
+
+  test("reaches the play button over the tile once it is too late for a double tap", async () => {
+    const { calls, finish } = openOver(playButton());
+    pressRoot({ clientX: 140, clientY: 140, afterMs: 700 });
+    expect(calls).toEqual(["skip", "click"]);
+    await finish();
   });
 
   test("reaches no other button", async () => {

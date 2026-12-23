@@ -179,10 +179,13 @@ async function run(name: string, wanted: Case): Promise<void> {
     restoreNetwork();
   }
   takeScreenshot(name);
+  // Said first, so that a helper that does not end cannot hide it.
+  if (problem) {
+    console.error(`FAIL: ${name}: ${problem}`);
+  }
   await endApp(app);
   rmSync(folder, { recursive: true, force: true });
   if (problem) {
-    console.error(`FAIL: ${name}: ${problem}`);
     process.exit(1);
   }
   console.log(`ok: ${name}`);

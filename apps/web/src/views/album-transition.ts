@@ -78,15 +78,40 @@ export function tileOf(key: string): HTMLElement | undefined {
 
 export type PhotoMove = "open" | "close";
 
+/** The longest time between the two taps of a double tap. */
+const DOUBLE_TAP_MS = 500;
+
+/** How far outside the tile the second tap can land when the first one was at its edge. */
+const DOUBLE_TAP_PX = 24;
+
+/** The tap that opened the viewer: when, and on which tile. */
+interface OpeningTap {
+  at: number;
+  tile: DOMRect;
+}
+
+/** Whether this press is the second tap of a double tap on the tile, meant for the tile and not for what grew over it. */
+function isSecondTap(event: MouseEvent, opening: OpeningTap): boolean {
+  const { left, right, top, bottom } = opening.tile;
+  const { clientX: x, clientY: y } = event;
+  return (
+    event.timeStamp - opening.at < DOUBLE_TAP_MS &&
+    x > left - DOUBLE_TAP_PX &&
+    x < right + DOUBLE_TAP_PX &&
+    y > top - DOUBLE_TAP_PX &&
+    y < bottom + DOUBLE_TAP_PX
+  );
+}
+
 /**
  * While the viewer grows, the page below takes no press: each one lands on the page's root. A press
  * on a video's play button ends the growing and is passed on, inside the same click, since sound
  * starts only from there. Other buttons get nothing, or a double tap on a tile could press them.
  */
-function passPlayOn(transition: ViewTransition): void {
+function passPlayOn(transition: ViewTransition, opening: OpeningTap): void {
   const root = document.documentElement;
   function press(event: MouseEvent): void {
-    if (event.target !== root) return;
+    if (event.target !== root || isSecondTap(event, opening)) return;
     transition.skipTransition();
     const under = document.elementFromPoint(event.clientX, event.clientY);
     under?.closest<HTMLElement>("[data-play-video]")?.click();
@@ -110,6 +135,7 @@ export function photoSwap(key: string, move: PhotoMove, apply: () => void): void
   }
   const root = document.documentElement;
   root.setAttribute("data-vt-photo", "");
+  const opening = { at: performance.now(), tile: tile.getBoundingClientRect() };
   if (move === "open") tile.setAttribute(NAME, "photo");
   const transition = document.startViewTransition(() => {
     tile.removeAttribute(NAME);
@@ -117,7 +143,7 @@ export function photoSwap(key: string, move: PhotoMove, apply: () => void): void
     if (move === "close") tileOf(key)?.setAttribute(NAME, "photo");
   });
   photoTransition = transition;
-  if (move === "open") passPlayOn(transition);
+  if (move === "open") passPlayOn(transition, opening);
   transition.ready.catch(() => {});
   transition.finished
     .catch(() => {})

@@ -7,7 +7,7 @@ import { endApp } from "./end-app.ts";
 const APP = `
 const { spawn } = require("node:child_process");
 const helper = spawn(process.execPath, ["-e", "setTimeout(() => {}, 60_000)"]);
-helper.on("spawn", () => console.log(helper.pid));
+helper.on("spawn", () => console.log(String(helper.pid)));
 `;
 
 function isAlive(pid: number): boolean {

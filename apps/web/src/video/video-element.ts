@@ -44,6 +44,9 @@ const NO_DATA_LIMIT_MS = 20_000;
 /** The clock is reported about four times a second, so one that stands still this long has nothing left to play. */
 const CLOCK_LIMIT_MS = 2_000;
 
+/** A load that plays this long works. One that plays for a moment only may be the same fault again, so the wait before the next try goes on growing. */
+const STEADY_PLAY_MS = 20_000;
+
 /** From this ready state on, the element has video to play and waits for no data. */
 const HAS_VIDEO_TO_PLAY = 3;
 
@@ -58,8 +61,10 @@ interface VideoLink extends AttachVideoOptions {
   lastFetchFailed: boolean;
   /** How often in a row the video would not open although it is sent. */
   refusals: number;
-  /** Fetches tried again without a press since the video last played. */
+  /** Fetches tried again without a press since the video last played for a while. */
   retries: number;
+  /** Runs out when the video has played for a while; set only while it plays. */
+  steadyTimer: ReturnType<typeof setTimeout> | undefined;
   /** Where to go on once the video that was loaded again knows its length. */
   resumeAt: number | undefined;
   /** Runs out when no data came for too long; set only while the video is fetched. */
@@ -68,6 +73,8 @@ interface VideoLink extends AttachVideoOptions {
   clockAt: number;
   /** Runs out when the clock stands still; set only after a jump, or while the clock and not the browser says that the video plays. */
   clockTimer: ReturnType<typeof setTimeout> | undefined;
+  /** The clock has not moved since the last jump. */
+  isJumpPending: boolean;
 }
 
 /** Joins a video element to the player machine. Nothing is fetched before the first play. */
@@ -80,10 +87,12 @@ export function attachVideo(options: AttachVideoOptions): AttachedVideo {
     lastFetchFailed: false,
     refusals: 0,
     retries: 0,
+    steadyTimer: undefined,
     resumeAt: undefined,
     dataTimer: undefined,
     clockAt: 0,
     clockTimer: undefined,
+    isJumpPending: false,
   };
   const stopWatching = link.actor.on("change", { fn: () => followState(link) });
   listenToVideo(link);
@@ -109,6 +118,7 @@ function detachVideo(link: VideoLink): void {
   }
   link.listening.abort();
   clearTimeout(link.dataTimer);
+  clearTimeout(link.steadyTimer);
   stopWatchingClock(link);
   link.video.pause();
   link.video.removeAttribute("src");
@@ -158,9 +168,15 @@ function followState(link: VideoLink): void {
   }
   link.lastState = state;
   clearTimeout(link.dataTimer);
+  clearTimeout(link.steadyTimer);
   stopWatchingClock(link);
   if (state === "fetchingVideo") {
     startFetching(link);
+  }
+  if (state === "playing") {
+    link.steadyTimer = setTimeout(() => {
+      link.retries = 0;
+    }, STEADY_PLAY_MS);
   }
   if (state === "paused") {
     link.video.pause();
@@ -184,13 +200,22 @@ function dataSeen(link: VideoLink): void {
 function waitForData(link: VideoLink): void {
   clearTimeout(link.dataTimer);
   link.dataTimer = setTimeout(() => {
-    // During a jump WebKit still reports the readiness of the place it came from.
-    if (!link.video.seeking && link.video.readyState >= HAS_VIDEO_TO_PLAY) {
+    if (hasVideoToPlay(link)) {
       waitForData(link);
       return;
     }
     fetchFailed(link);
   }, NO_DATA_LIMIT_MS);
+}
+
+function hasVideoToPlay(link: VideoLink): boolean {
+  const { video } = link;
+  // During a jump WebKit still reports the readiness of the place it came from.
+  if (video.seeking || video.readyState < HAS_VIDEO_TO_PLAY) {
+    return false;
+  }
+  const isStuck = link.isJumpPending && !video.paused && video.currentTime === link.clockAt;
+  return !isStuck;
 }
 
 function startFetching(link: VideoLink): void {
@@ -263,14 +288,17 @@ function playingSeen(link: VideoLink): void {
   }
 }
 
+/** A load that plays works, so what failed before is over. */
 function begin(link: VideoLink): void {
-  link.retries = 0;
+  link.lastFetchFailed = false;
+  link.isJumpPending = false;
   link.actor.send(videoPlayerEvents.started.create());
 }
 
 /** WebKit says nothing more when the bytes for a jump never come, so the clock tells whether it landed. */
 function jumpStarted(link: VideoLink): void {
   jumpSeen(link);
+  link.isJumpPending = true;
   if (link.lastState === "playing") {
     watchClock(link);
   }
@@ -293,6 +321,7 @@ function clockSeen(link: VideoLink): void {
 
 /** After a jump WebKit on Linux can play on without saying so, and then does not say either when it runs out of video. */
 function clockMoved(link: VideoLink): void {
+  link.isJumpPending = false;
   const isWaiting = link.lastState === "fetchingVideo" || link.lastState === "holderDropped";
   const isUnsaid = isWaiting && link.video.videoWidth !== 0;
   if (isUnsaid) {

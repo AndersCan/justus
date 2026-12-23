@@ -274,6 +274,102 @@ describe("a video element joined to the player", () => {
     vi.useRealTimers();
   });
 
+  test("keeps the load that plays again before the next try, when it runs out of video soon after", () => {
+    vi.useFakeTimers();
+    const { video, state } = attachJumpedTo(175);
+    vi.advanceTimersByTime(20_000);
+    expect(state()).toBe("holderDropped");
+    video.element.currentTime += 0.5;
+    video.emit("timeupdate");
+    expect(state()).toBe("playing");
+    vi.advanceTimersByTime(2_000);
+    expect([state(), loadsOf(video)]).toEqual(["fetchingVideo", 1]);
+    vi.advanceTimersByTime(19_999);
+    expect([state(), loadsOf(video)]).toEqual(["fetchingVideo", 1]);
+    vi.useRealTimers();
+  });
+
+  /** The video plays for these seconds, then runs out until it is said to be slow. */
+  function playThenRunOut(player: ReturnType<typeof attach>, options: ClockRun): void {
+    player.video.emit("playing");
+    runClock(player.video, options);
+    player.video.emit("waiting");
+    vi.advanceTimersByTime(20_000);
+    expect(player.state()).toBe("holderDropped");
+  }
+
+  /** How many seconds pass before the next try. */
+  function waitForTry(player: ReturnType<typeof attach>): number {
+    let seconds = 0;
+    while (player.state() === "holderDropped" && seconds < 60) {
+      vi.advanceTimersByTime(1_000);
+      seconds += 1;
+    }
+    return seconds;
+  }
+
+  test("waits longer each time when every load plays for a moment only", () => {
+    vi.useFakeTimers();
+    const player = attachPlayingAt(5);
+    const waits = Array.from({ length: 7 }, () => {
+      playThenRunOut(player, { seconds: 2 });
+      return waitForTry(player);
+    });
+    expect(waits).toEqual([1, 2, 4, 8, 16, 30, 30]);
+    vi.useRealTimers();
+  });
+
+  test("tries again soon once the video has played for a while", () => {
+    vi.useFakeTimers();
+    const player = attachPlayingAt(5);
+    playThenRunOut(player, { seconds: 2 });
+    expect(waitForTry(player)).toBe(1);
+    playThenRunOut(player, { seconds: 2 });
+    expect(waitForTry(player)).toBe(2);
+    playThenRunOut(player, { seconds: 20 });
+    expect(waitForTry(player)).toBe(1);
+    vi.useRealTimers();
+  });
+
+  /** WebKit after a jump that landed: the video is there, and the browser says that it is ready. */
+  function attachLandedAt(seconds: number) {
+    const player = attachPlayingAt(5);
+    Object.defineProperty(player.video.element, "readyState", { value: 4 });
+    player.video.element.currentTime = seconds;
+    for (const name of ["seeking", "waiting", "seeked"]) {
+      player.video.emit(name);
+    }
+    return player;
+  }
+
+  test("loads again when a jump lands but the clock stands still", () => {
+    vi.useFakeTimers();
+    const { video, state } = attachLandedAt(175);
+    vi.advanceTimersByTime(20_000);
+    expect(state()).toBe("holderDropped");
+    vi.advanceTimersByTime(1_000);
+    video.emit("loadedmetadata");
+    expect([loadsOf(video), video.element.currentTime]).toEqual([2, 175]);
+    vi.useRealTimers();
+  });
+
+  test("never loads again a landed jump that plays or is paused", () => {
+    vi.useFakeTimers();
+    const playing = attachLandedAt(175);
+    runClock(playing.video, { seconds: 50 });
+    expect([playing.state(), loadsOf(playing.video)]).toEqual(["playing", 1]);
+    const paused = attachLandedAt(175);
+    paused.video.element.pause();
+    vi.advanceTimersByTime(60_000);
+    expect(loadsOf(paused.video)).toBe(1);
+    // The clock is read itself, so a browser that reports it late is left alone too.
+    const unsaid = attachLandedAt(175);
+    unsaid.video.element.currentTime = 194;
+    vi.advanceTimersByTime(20_000);
+    expect(loadsOf(unsaid.video)).toBe(1);
+    vi.useRealTimers();
+  });
+
   test("goes on at the same place after a failed fetch, and never reports the reset to 0", () => {
     const { video, actor, state } = attachPlayingAt(42);
     video.fail(2);
