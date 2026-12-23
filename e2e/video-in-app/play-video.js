@@ -47,7 +47,11 @@ window.videoCheck = (() => {
     return location.pathname.startsWith("/albums/") ? "in album" : pageText();
   }
 
-  const bytesOf = (base64) => Uint8Array.from(atob(base64), (char) => char.charCodeAt(0));
+  /** Base64 text, or the bytes of a file too large to pass as text. */
+  function bytesOf(file) {
+    if (typeof file !== "string") return new Uint8Array(file);
+    return Uint8Array.from(atob(file), (char) => char.charCodeAt(0));
+  }
 
   /** Sends a finished video to the app's own backend, as the app does after shrinking. */
   async function upload({ video, poster, name }) {
@@ -74,6 +78,15 @@ window.videoCheck = (() => {
     [...Array(video.buffered.length).keys()].some(
       (at) => video.buffered.start(at) <= seconds && seconds <= video.buffered.end(at),
     );
+
+  /** What a jump that does not land still waits for. */
+  function loadOf(video) {
+    const parts = [...Array(video.buffered.length).keys()].map(
+      (at) => `${Math.floor(video.buffered.start(at))}-${Math.floor(video.buffered.end(at))}`,
+    );
+    const { seeking, readyState, networkState, paused } = video;
+    return JSON.stringify({ seeking, readyState, networkState, paused, parts, part: jump.part });
+  }
 
   /** Asks for bytes near the end, as a player does for a jump. */
   async function askForPart(video) {
@@ -108,9 +121,11 @@ window.videoCheck = (() => {
     return Boolean(document.querySelector("[data-video-frame] img"));
   }
 
-  /** Chrome counts decoded sound; WebKit lists the tracks. */
+  /** Chrome counts decoded sound; WebKit lists the tracks; Firefox only says that there is one. */
   const hasSound = (video) =>
-    (video.webkitAudioDecodedByteCount ?? 0) > 0 || (video.audioTracks?.length ?? 0) > 0;
+    (video.webkitAudioDecodedByteCount ?? 0) > 0 ||
+    (video.audioTracks?.length ?? 0) > 0 ||
+    video.mozHasAudio === true;
 
   /** What is wrong with the playback after the jump. Sound and the clock go on over a frozen or covered picture. */
   function faultsOf(video, now) {
@@ -139,7 +154,8 @@ window.videoCheck = (() => {
       return "jumped";
     }
     const isPast = currentTime > jump.to + 0.2 && !video.seeking;
-    if (!isPast || !jump.part) return `after the jump at ${currentTime} of ${duration}`;
+    if (!isPast || !jump.part)
+      return `after the jump at ${currentTime} of ${duration}, ${loadOf(video)}`;
     jump.landed ??= now;
     const facts = {
       width: videoWidth,

@@ -48,6 +48,8 @@ On Android, videos can also come from another app's share menu, alone or with ph
 
 A video is made smaller on the phone that adds it. Everyone in the album gets its poster by itself, and the video when they press play. A video in a format this Justus does not know goes straight to `videoPlayer.cannotPlay`.
 
+The Linux app can play videos but not add them; add them from a phone. On Ubuntu, playing also needs the package `gstreamer1.0-libav`; on Fedora, `gstreamer1-plugin-libav` and `openh264`.
+
 | What the person sees                                                                          | What they do                           | State                                                                    |
 | --------------------------------------------------------------------------------------------- | -------------------------------------- | ------------------------------------------------------------------------ |
 | The video is checked, then made smaller                                                       | Waits                                  | `addVideo.checking`, `addVideo.shrinking`                                |
