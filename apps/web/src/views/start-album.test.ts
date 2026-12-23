@@ -53,8 +53,40 @@ test("an album whose list of albums never comes is not made, is told, and keeps 
 
 test("an album the phone cannot make is told, and the next try starts with its name", async () => {
   hoisted.createFolder.mockResolvedValue([new Error("disk full"), null]);
+  hoisted.folders.mockResolvedValue([null, none]);
   const starting = startAlbum();
   expect(nameField().value).toBe("Trip");
+  submit();
+  expect(await starting).toBeNull();
+  expect(hoisted.toast.mock.calls).toEqual(NOT_MADE);
+});
+
+test("closing the sheet forgets the name that could not be made", async () => {
+  const closing = startAlbum();
+  expect(nameField().value).toBe("Trip");
+  document.querySelector<HTMLButtonElement>("[data-dismiss]")?.click();
+  expect(await closing).toBeNull();
+  const next = startAlbum();
+  expect(nameField().value).toBe("");
+  document.querySelector<HTMLButtonElement>("[data-dismiss]")?.click();
+  await next;
+});
+
+test("an album the phone made after the app stopped waiting is taken, not told as failed", async () => {
+  hoisted.createFolder.mockResolvedValue([new Error("Timed out"), null]);
+  hoisted.folders.mockResolvedValue([null, { ...none, folders: [trip] }]);
+  const starting = startAlbum();
+  nameField().value = "Trip";
+  submit();
+  expect(await starting).toBe("trip");
+  expect(hoisted.toast).not.toHaveBeenCalled();
+});
+
+test("an album of the same name from before is not taken for the one that failed", async () => {
+  hoisted.createFolder.mockResolvedValue([new Error("Timed out"), null]);
+  hoisted.folders.mockResolvedValue([null, { ...none, folders: [trip] }]);
+  const starting = startAlbum();
+  nameField().value = "Trip";
   submit();
   expect(await starting).toBeNull();
   expect(hoisted.toast.mock.calls).toEqual(NOT_MADE);

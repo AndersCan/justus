@@ -14,7 +14,7 @@ import { toast } from "./toast";
 
 const albumModal = modalDialog();
 
-/** The name of an album that could not be made, so the next try starts with it. */
+/** The name of an album that could not be made, so the next try starts with it. Closing that sheet forgets it. */
 let nameNotMade = "";
 
 interface AskAlbumNameOptions {
@@ -100,17 +100,41 @@ function albumsSettled(): Promise<boolean> {
     }
     const stop = foldersActor.on("change", {
       fn: () => {
-        if (isSettled()) end();
+        const { settled, state } = foldersViewModel(foldersActor.snapshot());
+        if (settled || state === "couldNotLoadAlbums") end();
       },
     });
     const limit = setTimeout(end, SETTLE_WAIT_MS);
   });
 }
 
+interface MadeAfterAllOptions {
+  /** The ids of the albums there were before the create. */
+  before: ReadonlySet<string>;
+}
+
+/** The id of the album `name` when the phone made it although the create failed here, as when the answer took too long. */
+async function madeAfterAll(
+  name: string,
+  options: MadeAfterAllOptions,
+): Promise<string | undefined> {
+  folders.refresh();
+  if (!(await albumsSettled())) return undefined;
+  const { folders: albums } = foldersActor.snapshot().context;
+  return albums.find((album) => album.name === name && !options.before.has(album.id))?.id;
+}
+
 /** Creates an album through the folders actor and resolves its id once the
  * create lands (null if it fails or the actor is busy). */
 async function createAlbum(name: string): Promise<string | null> {
   if (!(await albumsSettled())) return null;
+  const before = new Set(foldersActor.snapshot().context.folders.map((album) => album.id));
+  const id = await sendCreate(name);
+  return id ?? (await madeAfterAll(name, { before })) ?? null;
+}
+
+/** Sends the create and resolves the new album's id, or null when it failed or was refused. */
+function sendCreate(name: string): Promise<string | null> {
   return new Promise((resolve) => {
     let started = false;
     const stop = onStateChange(foldersActor, FOLDERS_STATES, (state) => {
@@ -138,7 +162,10 @@ export async function startAlbum(
   confirmLabel = copy("start_album.create_album"),
 ): Promise<string | null> {
   const name = await askAlbumName({ confirmLabel });
-  if (!name) return null;
+  if (!name) {
+    nameNotMade = "";
+    return null;
+  }
   const id = await createAlbum(name);
   nameNotMade = id ? "" : name;
   if (!id) toast(copy("album_from_album.could_not_make"));
