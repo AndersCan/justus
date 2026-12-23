@@ -3,6 +3,8 @@
  * Plays a video in the built app on a simulator (`play-check/PlayCheck.swift` does it from inside
  * the app), without XCTest, which costs a small Mac minutes. `apps/ios/build/play-video` holds what
  * it saw so far. Usage: node apps/ios/scripts/play-video.ts <simulator id> <Justus.app>
+ * In parts: `--library` only builds what goes into the app, and `--launched <simulator id>` waits
+ * for an app that somebody else launched with it, then judges.
  */
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -136,6 +138,10 @@ async function play(options: PlayOptions): Promise<void> {
       SIMCTL_CHILD_PLAY_CHECK_SCRIPT: path.join(iosDir, "../../e2e/video-in-app/play-video.js"),
     },
   });
+  await watch(udid);
+}
+
+async function watch(udid: string): Promise<void> {
   const end = Date.now() + 6 * minute;
   await waitFor("played", { end });
   takeScreenshot({ udid, name: "played" });
@@ -144,19 +150,29 @@ async function play(options: PlayOptions): Promise<void> {
 }
 
 async function main(): Promise<void> {
-  const [udid, app] = process.argv.slice(2);
-  if (!udid || !app) {
+  const [first, second] = process.argv.slice(2);
+  mkdirSync(out, { recursive: true });
+  if (first === "--library") return buildLibrary();
+  if (!first || !second) {
     console.error("Usage: node apps/ios/scripts/play-video.ts <simulator id> <Justus.app>");
     process.exit(2);
   }
-  mkdirSync(out, { recursive: true });
+  if (first === "--launched") await watch(second);
+  else await launchAndWatch({ udid: first, app: second });
+  judge();
+}
+
+async function launchAndWatch(options: PlayOptions): Promise<void> {
   writeFileSync(log, "");
   try {
     if (!existsSync(library)) buildLibrary();
-    await play({ udid, app });
+    await play(options);
   } catch (error: unknown) {
     console.error(String(error));
   }
+}
+
+function judge(): void {
   console.log(readFileSync(log, "utf8"));
   const wrong = wanted.filter(([name, isGood]) => !isGood(saidOf(name) ?? ""));
   for (const [name] of wrong) {

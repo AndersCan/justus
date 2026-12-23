@@ -23,20 +23,15 @@ permissions:
 
 jobs:
   simulator:
-    name: ios play trace (${{ matrix.what }})
+    name: ios play trace
     # Swift unit tests need an iOS Simulator (macOS runner); no physical device is used.
     # On PRs only with the `ios` label, or `ios-video` to run the video tests too
     # (label, then push or re-run); everything on manual dispatch.
     if: ${{ github.event_name != 'pull_request' || (!github.event.pull_request.draft && (contains(github.event.pull_request.labels.*.name, 'ios') || contains(github.event.pull_request.labels.*.name, 'ios-video'))) }}
     runs-on: macos-15
-    timeout-minutes: 60
-    strategy:
-      fail-fast: false
-      matrix:
-        what: [control, app]
+    timeout-minutes: 90
     env:
       DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
-      WITH_VIDEO: ${{ github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'ios-video') }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
@@ -56,24 +51,19 @@ jobs:
           cache: pnpm
 
       - name: Install xcodegen
-        if: matrix.what == 'app'
         run: command -v xcodegen || brew install xcodegen
 
       - name: Install dependencies
-        if: matrix.what == 'app'
         run: pnpm install --frozen-lockfile
 
       # The release lanes only run on a tag; catch a broken Fastfile on the PR.
       - name: Check the fastlane files parse
-        if: matrix.what == 'app'
         run: ruby -c apps/ios/fastlane/Fastfile apps/ios/fastlane/Appfile
 
       - name: Build the iOS inputs and project
-        if: matrix.what == 'app'
         run: node apps/ios/scripts/build-ios.ts
 
       - name: Resolve Swift packages (retry on download errors)
-        if: matrix.what == 'app'
         run: |
           for attempt in 1 2 3 4; do
             xcodebuild -resolvePackageDependencies -project apps/ios/justus.xcodeproj -scheme justus \
@@ -82,132 +72,110 @@ jobs:
           done
           exit 1
 
-      - name: Pick the simulator
+      - name: Pick the simulators
         run: |
-          UDID=$(xcrun simctl list devices available -j | jq -r '[.devices | to_entries[] | select(.key | endswith("iOS-18-5")) | .value[] | select(.name == "iPhone 16")][0].udid')
           xcrun simctl list runtimes
-          [ "$UDID" != null ] && echo "UDID=$UDID" >> "$GITHUB_ENV"
+          xcrun simctl list devices available -j > devices.json
+          pick() {
+            jq -r --arg os "$1" --arg phone "$2" '[.devices | to_entries[] | select(.key | contains($os))
+              | {version: (.key | split("-") | last | tonumber), phone: .value[]} | select(.phone.name | test($phone))]
+              | max_by(.version).phone.udid // empty' devices.json
+          }
+          { echo "UDID_18=$(pick iOS-18-5 '^iPhone 16$')"; echo "UDID_26=$(pick iOS-26- '^iPhone 1[67]$')"; } | tee -a "$GITHUB_ENV"
 
-      - name: Build
-        if: matrix.what == 'app'
+      - name: Build the app
         timeout-minutes: 20
         run: |
-          build() {
-            xcodebuild build -project apps/ios/justus.xcodeproj -scheme justus -destination "id=$UDID" \
-              -derivedDataPath apps/ios/build/dd CODE_SIGNING_ALLOWED=NO
-          }
-          build && exit 0
-          echo "Again with Xcode 16.4"
-          export DEVELOPER_DIR=/Applications/Xcode_16.4.app/Contents/Developer
-          echo "DEVELOPER_DIR=$DEVELOPER_DIR" >> "$GITHUB_ENV"
-          build
+          xcodebuild build -project apps/ios/justus.xcodeproj -scheme justus -destination "id=$UDID_18" \
+            -derivedDataPath apps/ios/build/dd CODE_SIGNING_ALLOWED=NO
+          ditto apps/ios/build/dd/Build/Products/Debug-iphonesimulator/Justus.app apps/ios/build/plain/Justus.app
 
+      - name: Build the check as a library
+        continue-on-error: true
+        timeout-minutes: 7
+        run: node apps/ios/scripts/play-video.ts --library
+
+      - name: Build the app with the check inside
+        continue-on-error: true
+        timeout-minutes: 10
+        run: |
+          perl -0pi -e 's/(      - path: app\n)/$1      - path: play-check\n      - path: Tests\/VideoClips.swift\n/' apps/ios/project.yml
+          grep -A2 'path: app$' apps/ios/project.yml | grep play-check
+          (cd apps/ios && xcodegen generate)
+          xcodebuild build -project apps/ios/justus.xcodeproj -scheme justus -destination "id=$UDID_18" \
+            -derivedDataPath apps/ios/build/dd CODE_SIGNING_ALLOWED=NO
+          ditto apps/ios/build/dd/Build/Products/Debug-iphonesimulator/Justus.app apps/ios/build/inside/Justus.app
+
+      # Goes on by itself, so that a step that hangs or ends does not take it along.
       - name: Start
         timeout-minutes: 2
         run: |
-          nohup .github/play-trace.sh ${{ matrix.what }} > /dev/null 2>&1 < /dev/null &
-          sleep 1
+          nohup .github/play-trace.sh run > /dev/null 2>&1 < /dev/null &
+          sleep 3; [ -f apps/ios/build/trace/facts.txt ]
 
       - name: Look 1
-        if: always()
-        timeout-minutes: 6
-        run: |
-          cd apps/ios/build/trace
-          for turn in $(seq 22); do [ -f end ] && break; sleep 10; done
-          cat phases.txt; tail -9 cpu.txt; tail -40 page.txt | cut -c1-300 || true
+        if: ${{ !cancelled() }}
+        continue-on-error: true
+        timeout-minutes: 11
+        run: .github/play-trace.sh follow
 
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
-        if: always()
+        if: ${{ !cancelled() }}
         continue-on-error: true
         timeout-minutes: 3
         with:
-          name: ${{ matrix.what }}-1
+          name: look-1
           path: apps/ios/build/trace/
 
       - name: Look 2
-        if: always()
-        timeout-minutes: 6
-        run: |
-          cd apps/ios/build/trace
-          for turn in $(seq 22); do [ -f end ] && break; sleep 10; done
-          cat phases.txt; tail -9 cpu.txt; tail -40 page.txt | cut -c1-300 || true
+        if: ${{ !cancelled() }}
+        continue-on-error: true
+        timeout-minutes: 11
+        run: .github/play-trace.sh follow
 
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
-        if: always()
+        if: ${{ !cancelled() }}
         continue-on-error: true
         timeout-minutes: 3
         with:
-          name: ${{ matrix.what }}-2
+          name: look-2
           path: apps/ios/build/trace/
 
       - name: Look 3
-        if: always()
-        timeout-minutes: 6
-        run: |
-          cd apps/ios/build/trace
-          for turn in $(seq 22); do [ -f end ] && break; sleep 10; done
-          cat phases.txt; tail -9 cpu.txt; tail -40 page.txt | cut -c1-300 || true
+        if: ${{ !cancelled() }}
+        continue-on-error: true
+        timeout-minutes: 11
+        run: .github/play-trace.sh follow
 
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
-        if: always()
+        if: ${{ !cancelled() }}
         continue-on-error: true
         timeout-minutes: 3
         with:
-          name: ${{ matrix.what }}-3
+          name: look-3
           path: apps/ios/build/trace/
 
       - name: Look 4
+        if: ${{ !cancelled() }}
+        continue-on-error: true
+        timeout-minutes: 11
+        run: .github/play-trace.sh follow
+
+      - name: Stop the simulators
         if: always()
-        timeout-minutes: 6
-        run: |
-          cd apps/ios/build/trace
-          for turn in $(seq 22); do [ -f end ] && break; sleep 10; done
-          cat phases.txt; tail -9 cpu.txt; tail -40 page.txt | cut -c1-300 || true
+        continue-on-error: true
+        timeout-minutes: 2
+        run: .github/play-trace.sh stop "end of the job"
 
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         if: always()
         continue-on-error: true
         timeout-minutes: 3
         with:
-          name: ${{ matrix.what }}-4
-          path: apps/ios/build/trace/
-
-      - name: Look 5
-        if: always()
-        timeout-minutes: 6
-        run: |
-          cd apps/ios/build/trace
-          for turn in $(seq 22); do [ -f end ] && break; sleep 10; done
-          cat phases.txt; tail -9 cpu.txt; tail -40 page.txt | cut -c1-300 || true
-
-      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
-        if: always()
-        continue-on-error: true
-        timeout-minutes: 3
-        with:
-          name: ${{ matrix.what }}-5
-          path: apps/ios/build/trace/
-
-      - name: Look 6
-        if: always()
-        timeout-minutes: 6
-        run: |
-          cd apps/ios/build/trace
-          for turn in $(seq 22); do [ -f end ] && break; sleep 10; done
-          cat phases.txt; tail -9 cpu.txt; tail -40 page.txt | cut -c1-300 || true
-
-      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
-        if: always()
-        continue-on-error: true
-        timeout-minutes: 3
-        with:
-          name: ${{ matrix.what }}-6
+          name: trace
           path: apps/ios/build/trace/
 
       - name: Result
         if: always()
-        timeout-minutes: 3
-        run: |
-          cd apps/ios/build/trace
-          pkill -9 -x launchd_sim || true
-          grep LOOK cpu.txt; cut -c1-300 run.txt; cut -c1-400 page.txt; exit "$(cat code)"
+        timeout-minutes: 1
+        run: .github/play-trace.sh result
