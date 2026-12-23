@@ -19,7 +19,11 @@ import android.webkit.WebSettings
 import android.webkit.WebView
 import androidx.activity.OnBackPressedCallback
 import io.justus.app.video.FullscreenVideo
+import io.justus.app.video.VideoError
+import io.justus.app.video.VideoFailure
+import io.justus.app.video.VideoFiles
 import io.justus.app.video.VideoHost
+import io.justus.app.video.outsideVideo
 import androidx.activity.result.ActivityResultLauncher
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -41,6 +45,7 @@ import to.holepunch.bare.kit.Worklet
 import org.json.JSONArray
 import java.io.File
 import java.util.UUID
+import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 
 /**
@@ -145,7 +150,9 @@ class MainActivity : AppCompatActivity() {
         importsDir.deleteRecursively()
         importsDir.mkdirs()
         sharedInDir = File(workletCache, SharedIn.DIR).apply { mkdirs() }
-        sharedInDir.listFiles { f -> f.name.startsWith(".tmp-") }?.forEach { it.deleteRecursively() }
+        // Queued behind a copy that a recreated activity left running.
+        shareExecutor.execute { SharedIn.removeUnfinished(sharedInDir) }
+        current = this
         webappDir = File(cacheDir, "webapp")
         copyWebAssets(webappDir)
 
@@ -429,13 +436,13 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    /** Copies photos another app shared into the inbox, then nudges the page. */
+    /** Copies photos and videos another app shared into the inbox, then nudges the page. */
     private fun stageShared(intent: Intent?) {
         if (intent == null || intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0) return
         val uris = shareUris(intent)
         if (uris.isEmpty()) return
         val own = "$packageName.fileprovider"
-        stagingExecutor.execute {
+        shareExecutor.execute {
             val sources = uris
                 .filter { SharedIn.acceptedSource(it.scheme, it.authority, own) }
                 .map { SharedIn.Source(it.toString(), contentResolver.getType(it), displayNameOf(it)) }
@@ -445,19 +452,18 @@ class MainActivity : AppCompatActivity() {
                 id,
                 SharedIn.receivedAt(java.time.Instant.now()),
                 sources,
-                { source, dest, cap -> copyShared(Uri.parse(source.uri), dest, cap) },
+                { source, dest -> copyShared(Uri.parse(source.uri), dest) },
                 { original, dir -> SharedCopies.make(original, dir) },
+                { source, dest -> copySharedVideo(Uri.parse(source.uri), dest) },
             )
             val skipped = uris.size - (staged?.items ?: 0)
             Log.i("JUSTUS_ANDROID", "share-in staged id=${staged?.id} items=${staged?.items ?: 0} dropped=$skipped")
-            if (staged != null) {
-                runOnUiThread {
-                    if (pageLoaded) {
-                        webView.evaluateJavascript("window.dispatchEvent(new CustomEvent('justus:shared'))", null)
-                    }
-                }
-            }
+            if (staged != null) runOnUiThread { current?.nudgeShared() }
         }
+    }
+
+    private fun nudgeShared() {
+        if (pageLoaded) webView.evaluateJavascript(VideoHost.SHARED_NUDGE, null)
     }
 
     private fun shareUris(intent: Intent): List<Uri> =
@@ -478,8 +484,18 @@ class MainActivity : AppCompatActivity() {
             null
         }
 
-    /** Copies a shared file, stopping at the 50 MB cap. Null when it failed or was too big. */
-    private fun copyShared(uri: Uri, dest: File, cap: Long): Long? =
+    /** The same copy as for a picked video, so the same files are taken. Null when it went well. */
+    private fun copySharedVideo(uri: Uri, dest: File): VideoError? =
+        try {
+            VideoFiles(sharedInDir).copyFrom(contentResolver.outsideVideo(uri), dest) { false }
+            null
+        } catch (e: Exception) {
+            Log.w("JUSTUS_ANDROID", "Failed to copy shared video", e)
+            (e as? VideoFailure)?.error ?: VideoError.FAILED
+        }
+
+    /** Copies a shared photo, stopping at the 50 MB cap. Null when it failed or was too big. */
+    private fun copyShared(uri: Uri, dest: File): Long? =
         try {
             contentResolver.openInputStream(uri)?.use { input ->
                 dest.outputStream().use { output ->
@@ -489,7 +505,7 @@ class MainActivity : AppCompatActivity() {
                         val n = input.read(buf)
                         if (n < 0) break
                         total += n
-                        if (total > cap) return@use total
+                        if (total > SharedIn.MAX_BYTES) return@use total
                         output.write(buf, 0, n)
                     }
                     total
@@ -567,6 +583,7 @@ class MainActivity : AppCompatActivity() {
         videoHost?.close()
         super.onDestroy()
         stagingExecutor.shutdown()
+        if (current === this) current = null
         mainHandler.removeCallbacksAndMessages(null)
         if (::ipc.isInitialized) ipc.close()
         if (::worklet.isInitialized) worklet.terminate()
@@ -579,6 +596,7 @@ class MainActivity : AppCompatActivity() {
             this,
             pageScript = { js -> if (pageLoaded) webView.evaluateJavascript(js, null) },
             beforeOwnScreen = { ownScreenOpen = true },
+            sharedInDir = sharedInDir,
         ).also { it.register(registry) }
         pickLauncher = registerForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
             val respond = pendingMedia ?: return@registerForActivityResult
@@ -797,5 +815,11 @@ class MainActivity : AppCompatActivity() {
         const val MAX_PICK = 50
         const val K_LOCKED = "app_lock_locked"
         const val K_STOPPED = "app_lock_stopped_at"
+
+        /** Copies shared files. A long video goes on when the activity is recreated, so this outlives it. */
+        val shareExecutor: ExecutorService = Executors.newSingleThreadExecutor()
+
+        /** The activity whose page hears of a finished copy. Main thread only. */
+        var current: MainActivity? = null
     }
 }
