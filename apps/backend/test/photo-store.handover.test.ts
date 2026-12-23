@@ -4,6 +4,7 @@
  * copies agree, and the Collaborator's phone becomes the Admin. Phones on the
  * checked fakes share one hub.
  */
+import type { Drive, DriveStore } from "../src/ports/drive-store.ts";
 import { describe, it, expect, vi } from "vite-plus/test";
 import { join } from "node:path";
 import { createPhotoStore, PhotoError } from "../src/photo-store.ts";
@@ -896,6 +897,18 @@ describe("handing an album to a Viewer", () => {
     (kim.deps as { isFriend?: (id: string) => boolean }).isFriend = (id) =>
       id === identityOf(s.ada);
     await kim.store.ready();
+    // Ada's phone may or may not hold the file that proves whose phone it is by the time it goes off: here it never does.
+    let isOff = false;
+    const openDrive = s.ada.deps.drives.open.bind(s.ada.deps.drives);
+    s.ada.deps.drives.open = async (...args: Parameters<DriveStore["open"]>) => {
+      const opened = await openDrive(...args);
+      const drive = opened[1];
+      if (!drive) return opened;
+      const readSmall = drive.readSmall.bind(drive);
+      drive.readSmall = (...asked: Parameters<Drive["readSmall"]>) =>
+        isOff && asked[0] === "/device.json" ? Promise.resolve(null) : readSmall(...asked);
+      return opened;
+    };
     expect((await s.ada.store.offerAlbum(s.folderId, identityOf(kim), "reader"))[0]).toBeNull();
     await until(async () => (await kim.store.folders()).offers.length === 1);
     const card = (await kim.store.folders()).offers[0]!;
@@ -908,6 +921,7 @@ describe("handing an album to a Viewer", () => {
       kimKey = m?.viewer ? m.key : undefined;
       return kimKey !== undefined;
     });
+    isOff = true;
     setFakeNodeConnected({ hub: s.hub, node: kim.node, connected: false });
     const [error] = await s.ada.store.handOver(s.folderId, kimKey!);
     expect(error?.code).toBe(PhotoError.HANDOVER_PHONE_UNPROVEN);
