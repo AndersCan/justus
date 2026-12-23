@@ -812,7 +812,7 @@ describe("a Remove cut short", () => {
     const drive = (await s.admin.deps.drives.open(shareKey, { timeoutMs: 1000, albumKey }))[1]!;
     const put = drive.put.bind(drive);
     let failing = true;
-    drive.put = async (path, ...rest) => {
+    drive.put = async (path: string, ...rest: never[]) => {
       if (failing && path === broken) throw new Error("disk full");
       return put(path, ...rest);
     };
@@ -843,7 +843,9 @@ describe("a Remove cut short", () => {
       expect(s.record().moveOwed).toBeUndefined();
       mend();
       expect((await s.admin.store.removeMember(s.folderId, s.keys[who]))[0]).toBeNull();
-      expect(await listedKeys(s.admin.store)).toEqual(before.filter((key) => key !== s.keys[who]));
+      expect(await listedKeys(s.admin.store)).toEqual(
+        before.filter((key: string) => key !== s.keys[who]),
+      );
       await s.close();
     },
   );
