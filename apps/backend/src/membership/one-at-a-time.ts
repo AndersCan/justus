@@ -1,5 +1,6 @@
 export interface OneAtATime {
-  <T>(key: string, run: () => Promise<T>): Promise<T>;
+  /** Once `givenUp` resolves, a run still in line no longer counts as waiting. */
+  <T>(key: string, run: () => Promise<T>, givenUp?: Promise<unknown>): Promise<T>;
   /** True when work for `key` stands in line behind the work that runs now. */
   isWaitedFor(key: string): boolean;
 }
@@ -11,10 +12,23 @@ export function oneAtATime(options: { turnMs?: number } = {}): OneAtATime {
   const { turnMs } = options;
   const running = new Map<string, Promise<void>>();
   const unfinished = new Map<string, number>();
-  function takeTurn<T>(key: string, run: () => Promise<T>): Promise<T> {
+  function takeTurn<T>(key: string, run: () => Promise<T>, givenUp?: Promise<unknown>): Promise<T> {
     unfinished.set(key, (unfinished.get(key) ?? 0) + 1);
+    let isCounted = true;
+    function uncount() {
+      if (!isCounted) return;
+      isCounted = false;
+      const left = (unfinished.get(key) ?? 1) - 1;
+      if (left > 0) unfinished.set(key, left);
+      else unfinished.delete(key);
+    }
+    let hasStarted = false;
+    void givenUp?.then(() => hasStarted || uncount());
     const before = running.get(key) ?? Promise.resolve();
-    const result = before.then(run);
+    const result = before.then(() => {
+      hasStarted = true;
+      return run();
+    });
     const ended = result.then(
       () => undefined,
       () => undefined,
@@ -23,9 +37,7 @@ export function oneAtATime(options: { turnMs?: number } = {}): OneAtATime {
     running.set(key, settled);
     void settled.then(() => {
       if (running.get(key) === settled) running.delete(key);
-      const left = (unfinished.get(key) ?? 1) - 1;
-      if (left > 0) unfinished.set(key, left);
-      else unfinished.delete(key);
+      uncount();
     });
     return result;
   }

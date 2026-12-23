@@ -107,6 +107,7 @@ export async function realNet(): Promise<Net> {
       legacy?: boolean;
       friends?: string[];
       offerReachMs?: number;
+      enrolmentWaitMs?: number;
       videoSwitch?: "on" | "off";
       server?: PhotoStoreDeps["server"];
       fs?: PhotoStoreDeps["fs"];
@@ -139,6 +140,7 @@ export async function realNet(): Promise<Net> {
       peerProtocol: opts.peerProtocol,
       isFriend: (identity: string) => opts.friends?.includes(identity) ?? false,
       offerReachMs: opts.offerReachMs,
+      enrolmentWaitMs: opts.enrolmentWaitMs,
       videoSwitch: opts.videoSwitch,
       ...(opts.server ? { server: opts.server } : {}),
       driveOpenTimeoutMs: 10_000,

@@ -659,6 +659,8 @@ export type PhotoStoreDeps = {
    * (e.g. when reading a peer's join-request outbox in `requests()`). Defaults
    * to 45_000. Test seams lower it so latency regressions surface quickly. */
   driveOpenTimeoutMs?: number;
+  /** How long copies wait for the Admin's list on an album's new drives to name this phone. Defaults to {@link FOLLOW_TURN_MS}. */
+  enrolmentWaitMs?: number;
   /** First wait before retrying a failed identity-drive settle; doubles up to 5 min. Defaults to 5_000. */
   identityRetryMs?: number;
   /** First wait before an owed move is tried again; doubles up to 30 minutes. */
@@ -4772,6 +4774,11 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     keepsTurn: boolean;
   }
 
+  interface AlbumTurn {
+    folderId: string;
+    cancelSwitch: CancelSwitch;
+  }
+
   interface VideoAddRequest {
     request: VideoRequest;
     cancelSwitch: CancelSwitch;
@@ -4805,6 +4812,14 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     return err(PhotoError.ALBUM_NOT_CHANGED, why);
   }
 
+  /** Runs `run` in the album's turn. Cancelled while in line, it makes no running copy give way. */
+  function inTurnUntilCancelled<T>(run: () => Promise<T>, turn: AlbumTurn): Promise<T> {
+    const { folderId, cancelSwitch } = turn;
+    const { whenCancelled } = cancelSwitch;
+    const inPhotoTurn = () => onePhotoChange(folderId, run, whenCancelled);
+    return oneChangePerAlbum(folderId, inPhotoTurn, whenCancelled);
+  }
+
   async function addVideoTo(
     before: FolderRuntime,
     options: VideoAddRequest,
@@ -4835,7 +4850,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       freeBytes: () => freeBytesIn(fs, deps.storageDir),
       unfinished: unfinishedVideos,
       // The photo lock inside, as everywhere, and before the first byte: a photo that holds it waits for the drive.
-      inTurn: (run) => oneChangePerAlbum(rt.record.id, () => onePhotoChange(rt.record.id, run)),
+      inTurn: (run) => inTurnUntilCancelled(run, { folderId: rt.record.id, cancelSwitch }),
       newId: () => newId(deps.crypto),
       nextAddedAt,
       now: Date.now,
@@ -4995,14 +5010,15 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     id: string,
     options: CopyRequest,
   ): Promise<EitherResult<CopiedPhoto>> {
-    const { toFolderId, cancelSwitch } = options;
-    function inTurn<T>(run: () => Promise<T>): Promise<T> {
-      return oneChangePerAlbum(toFolderId, () => onePhotoChange(toFolderId, run));
-    }
+    const { fromFolderId, toFolderId, cancelSwitch } = options;
+    const inTurn = <T>(run: () => Promise<T>) =>
+      inTurnUntilCancelled(run, { folderId: toFolderId, cancelSwitch });
     for (let timesGivenWay = 0; !closed; timesGivenWay += 1) {
       await settleAlbums(options);
       if (closed) break;
       if (cancelSwitch.isCancelled()) return stoppedCopy(refuse("cancelled"), options);
+      const unlisted = [fromFolderId, toFolderId].find(lacksEnrolment);
+      if (unlisted) return moveOwedRefusal(unlisted);
       const to = runtimeFor(toFolderId);
       const refusedEarly = findAddRefusal(to);
       if (refusedEarly) return refusedEarly;
@@ -7678,8 +7694,8 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
   /** How many runs still bring this phone's own photos to an album's new drives, by local id. */
   const catchingUp = new Map<string, number>();
 
-  /** Albums followed to new drives before the Admin's list there names this phone, by local id. Until it does, a Collaborator counts as a reader and the photos stay behind. */
-  const awaitingEnrolment = new Set<string>();
+  /** Albums followed to new drives before the Admin's list there names this phone, by local id, and since when. Until it does, a Collaborator counts as a reader and the photos stay behind. */
+  const awaitingEnrolment = new Map<string, number>();
 
   /** Counts `run` as a catch-up of the album until it ends. */
   async function trackCatchUp(folderId: string, run: Promise<void>): Promise<void> {
@@ -7693,13 +7709,22 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     }
   }
 
-  /** True while the album was just followed to new drives and this phone's own photos are not all there yet. False once this phone left it, was removed or may only look: nothing is to be waited for then. */
+  /** True while the album was just followed to new drives and this phone's own photos are not all there yet. False once this phone left it, was removed, may only look or waited too long to be named there: nothing is to be waited for then. */
   function isCatchingUp(folderId: string): boolean {
     if (switching.has(folderId)) return true;
     const rt = runtimes.get(folderId);
     if (!rt || !isStaying(rt)) return false;
     if (catchingUp.has(folderId)) return true;
-    return awaitingEnrolment.has(folderId) && rt.viewers[selfKeyOf(rt)] === undefined;
+    const since = awaitingEnrolment.get(folderId) ?? 0;
+    const enrolmentWaitMs = deps.enrolmentWaitMs ?? FOLLOW_TURN_MS;
+    return lacksEnrolment(folderId) && Date.now() - since < enrolmentWaitMs;
+  }
+
+  /** True while the Admin's list on the album's new drives does not name this phone, which was a Collaborator there. */
+  function lacksEnrolment(folderId: string): boolean {
+    const rt = runtimes.get(folderId);
+    if (!rt || !isStaying(rt) || !awaitingEnrolment.has(folderId)) return false;
+    return rt.viewers[selfKeyOf(rt)] === undefined;
   }
 
   /** Joins the album an accepted ask opened. A failure leaves the ask accepted:
@@ -9330,7 +9355,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     }
     if (old) {
       const wasMember = old.record.role === "member" || awaitingEnrolment.has(folderId);
-      if (wasMember && !enrolled) awaitingEnrolment.add(folderId);
+      if (wasMember && !enrolled) awaitingEnrolment.set(folderId, Date.now());
       else awaitingEnrolment.delete(folderId);
       switching.add(folderId);
       await retireMovedAlbum(old);
