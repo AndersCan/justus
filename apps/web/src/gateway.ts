@@ -21,6 +21,7 @@ import {
   type FlagReason,
   type LogLevel,
   type AddVideoArgs,
+  type CopyToArgs,
 } from "@justus/core";
 import { guardResult } from "./contract-guard";
 import { listAllPhotos } from "./photo-list/list-all-photos";
@@ -103,6 +104,7 @@ export const gateway = {
   addVideo: (args: AddVideoArgs) => invoke(photoEvents.photos.addVideo(args)),
   cancelAddVideo: (jobId: string) => invoke(photoEvents.photos.cancelAddVideo(jobId)),
   remove: (id: string, folderId?: string) => invoke(photoEvents.photos.remove(id, folderId)),
+  copyTo: (args: CopyToArgs) => invoke(photoEvents.photos.copyTo(args)),
   enroll: (key: string, name: string) => invoke(photoEvents.photos.enroll(key, name)),
   status: () => invoke(photoEvents.photos.status()),
   folders: () => invoke(photoEvents.photos.folders()),

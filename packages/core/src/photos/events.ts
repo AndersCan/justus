@@ -29,6 +29,9 @@ export type AddExtras = {
 
 type AddArgs = { path?: string; name?: string; folderId?: string } & AddExtras;
 
+/** `id` is a photo this phone added to the album `fromFolderId`. */
+export type CopyToArgs = { id: string; fromFolderId: string; toFolderId: string };
+
 /** A video the host has shrunk. `name`, `sha256`, `size` and `takenAt` describe the file the person picked. */
 export type AddVideoArgs = {
   /** The shrunk MP4 and its JPEG poster, both in the app's cache folder; deleted when the add ends. */
@@ -103,6 +106,13 @@ export const photoSpecs = {
     name: "photos.remove",
     args: {} as { id: string; folderId?: string },
     result: {} as { id: string },
+  },
+  copyTo: {
+    pluginId: "justus.photos",
+    name: "photos.copyTo",
+    args: {} as CopyToArgs,
+    // false: the other album has this photo already.
+    result: {} as { copied: boolean },
   },
   join: {
     pluginId: "justus.photos",
@@ -403,6 +413,10 @@ export const photoEvents = {
         null,
         PHOTOS_SHORT_TIMEOUT_MS,
       );
+    },
+    /** Copies one of this phone's own photos to another album; anyone else's is refused. */
+    copyTo(args: CopyToArgs): InvokeEnvelope<"photos.copyTo", CopyToArgs, { copied: boolean }> {
+      return invokeEvent(photoSpecs.copyTo, args, null, PHOTOS_ADD_VIDEO_TIMEOUT_MS);
     },
     enroll(
       key: string,

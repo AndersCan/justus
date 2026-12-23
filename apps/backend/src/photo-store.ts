@@ -41,7 +41,7 @@ import {
   TAKEN_AT_RE,
   type VideoSwitch,
 } from "@justus/core";
-import type { Flag, FlagReason } from "@justus/core";
+import type { CopyToArgs, Flag, FlagReason } from "@justus/core";
 import {
   FLAGS_PATH,
   dismissFlag as dismissReport,
@@ -190,8 +190,9 @@ import {
   xwingKeyOf,
 } from "./membership/records";
 import { followAdmin, parseChains, parseSavedHandover } from "./albums/handover";
+import { copyOwnPhoto, type OwnPhotoCopy } from "./photos/copy-own-photo.ts";
 import { dropDeleted } from "./photos/drop";
-import { freeBytesIn } from "./albums/move-space";
+import { freeBytesIn, SPARE_BYTES } from "./albums/move-space";
 import { lockedDrive } from "./albums/locked-drive";
 import { unfinishedMoves } from "./albums/unfinished-moves";
 import type { VideoRequest } from "./video/add-video-files";
@@ -661,6 +662,8 @@ export type PhotoStoreDeps = {
   log?: P2pLogSink;
 };
 
+export type CopyToAlbums = Omit<CopyToArgs, "id">;
+
 export interface PhotoStore {
   ready(): Promise<void>;
   /** The active album's photos, or with `all` every album's, newest first. */
@@ -689,6 +692,8 @@ export interface PhotoStore {
   /** Stops the add with this `jobId`, or removes its video when that landed just before. False when there was neither. */
   cancelAddVideo(jobId: string): Promise<boolean>;
   remove(id: string, folderId?: string): Promise<EitherResult<{ id: string }>>;
+  /** Copies one of this phone's own photos to another album. `copied` is false when that album has it already. */
+  copyTo(id: string, albums: CopyToAlbums): Promise<EitherResult<{ copied: boolean }>>;
   /** `nameHint` is the album name from the invite, used until the Admin's
    * `/folder.json` replicates in. */
   join(key: string, nameHint?: string): Promise<EitherResult<SyncStatus>>;
@@ -4785,6 +4790,85 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       folderId: rt.record.id,
       mine: true,
     });
+  }
+
+  /** Why nothing may be added to the album now, or undefined. */
+  function findAddRefusal(rt: FolderRuntime | null): EitherResult<never> | undefined {
+    if (!rt) return err(PhotoError.FOLDER_NOT_FOUND, "The album is not on this phone");
+    if (lacksAddRight(rt)) return err(PhotoError.NOT_A_MEMBER, "Readers cannot add photos");
+    if (rt.locked) return lockedRefusal();
+    if (rt.record.handover?.written)
+      return err(PhotoError.HANDOVER_REFUSED, "The album has been handed over");
+    return undefined;
+  }
+
+  /** Puts a copy just written to this phone's drive in the index, so adding its bytes again finds it. */
+  function indexCopy(album: FolderRuntime, copy: Extract<OwnPhotoCopy, { kind: "copied" }>) {
+    const { name, mime, sha256, addedAt } = copy.metadata;
+    if (typeof sha256 !== "string") return;
+    indexPhoto({
+      id: copy.id,
+      driveKey: selfKeyOf(album),
+      folderId: album.record.id,
+      name: typeof name === "string" ? name : copy.id,
+      mime: typeof mime === "string" ? mime : "application/octet-stream",
+      size: copy.size,
+      addedAt: Number(addedAt),
+      sha256,
+      ext: copy.ext,
+      hasThumb: true,
+    });
+  }
+
+  async function copyOwnPhotoTo(
+    id: string,
+    albums: CopyToAlbums,
+  ): Promise<EitherResult<{ copied: boolean }>> {
+    const { fromFolderId, toFolderId } = albums;
+    const refusedEarly = findAddRefusal(runtimeFor(toFolderId));
+    if (refusedEarly) return refusedEarly;
+    await finishMove(toFolderId);
+    return oneChangePerAlbum(toFolderId, () =>
+      onePhotoChange(toFolderId, async (): Promise<EitherResult<{ copied: boolean }>> => {
+        // Read again: either album may have moved, or been left, while this copy waited.
+        const to = runtimeFor(toFolderId);
+        const refused = findAddRefusal(to);
+        if (refused || !to) return refused ?? lockedRefusal();
+        if (isBeingMoved(to.record)) return moveOwedRefusal(toFolderId);
+        const from = runtimeFor(fromFolderId);
+        if (!from || from.locked || from === to)
+          return err(PhotoError.NOT_FOUND, `No photo ${id} to copy`);
+        const copy = await copyOwnPhoto({
+          // Only this phone's own drive: another person's photo was shared with that album alone.
+          from: from.selfDrive,
+          to: to.selfDrive,
+          id,
+          newId: () => newId(deps.crypto),
+          nextAddedAt,
+          hasRoom(bytes) {
+            const free = freeBytesIn(fs, deps.storageDir);
+            return free === undefined || free >= bytes + SPARE_BYTES;
+          },
+        });
+        log("photo.copied", { folder: short(toFolderId), photo: short(id), outcome: copy.kind });
+        switch (copy.kind) {
+          case "copied":
+            indexCopy(to, copy);
+            deps.onChanged({ cause: "add", folderId: toFolderId, memberKey: selfKeyOf(to) });
+            return ok({ copied: true });
+          case "already-there":
+            return ok({ copied: false });
+          case "not-found":
+            return err(PhotoError.NOT_FOUND, `No photo ${id} of this phone's`);
+          case "no-small-copy":
+            return err(PhotoError.UNSUPPORTED_FORMAT, "The photo has no small copy");
+          case "no-room":
+            return err(PhotoError.VIDEO_NO_SPACE, "disk full: no room for the copy");
+          case "failed":
+            return err(ErrorCode.PLUGIN_ERROR, `Could not copy the photo: ${copy.reason}`);
+        }
+      }),
+    );
   }
 
   async function addFromPath(
@@ -9322,6 +9406,11 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
 
     cancelAddVideo: (jobId) => videoJobs.cancel(jobId),
 
+    async copyTo(id, albums) {
+      await readyPromise;
+      return copyOwnPhotoTo(id, albums);
+    },
+
     async remove(id, folderId) {
       await readyPromise;
       const rt = runtimeFor(folderId);
@@ -10309,6 +10398,7 @@ function updateRequiredStore(inner: PhotoStore): PhotoStore {
     runVideoJob: () => Promise.resolve(err(PhotoError.UPDATE_REQUIRED, UPDATE_REQUIRED_TEXT)),
     cancelAddVideo: () => Promise.resolve(false),
     remove: refuse,
+    copyTo: refuse,
     join: refuse,
     enroll: refuse,
     status: fail,

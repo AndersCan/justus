@@ -7,6 +7,8 @@ import { repeat } from "lit-html/directives/repeat.js";
 import { ref } from "lit-html/directives/ref.js";
 import { keyed } from "lit-html/directives/keyed.js";
 import { watch } from "@mantaq/lit";
+import { copyPhotos } from "../machines/copy-photos/copy-photos";
+import { ownPhotoIds } from "./copy-photos-sheet";
 import { blocksActor } from "../machines/blocks-machine";
 import { onOutput } from "@mantaq/sugar";
 import { friends, friendsActor } from "../machines/friends-machine";
@@ -199,8 +201,17 @@ const refocusMenu = ref((el) => {
   if (el instanceof HTMLElement) queueMicrotask(() => tryRefocus(el));
 });
 
+function ownPhotosIn(folderId: string) {
+  const { photos } = galleryViewModel(galleryActor.snapshot(), null);
+  return ownPhotoIds(photos, { folderId });
+}
+
 async function chooseAlbumAction(value: string, status: Status, people: readonly Person[]) {
   const { id, name, role } = status.folder;
+  if (value === "copyPhotos") {
+    copyPhotos.start({ fromFolderId: id, ids: ownPhotosIn(id) });
+    return;
+  }
   if (value === "archive") {
     folders.archive(id, name);
     return;
@@ -265,11 +276,20 @@ interface AlbumMenuOptions {
   blocked: Record<string, string>;
   busy: boolean;
   archived: boolean;
+  /** Whether this phone added photos to the album: only those can be copied. */
+  hasOwnPhotos: boolean;
 }
 
 function albumMenu(status: Status, options: AlbumMenuOptions) {
-  const { people, blocked, busy, archived } = options;
-  const items = albumMenuItems(
+  const { people, blocked, busy, archived, hasOwnPhotos } = options;
+  const canCopy = hasOwnPhotos && !archived && !status.folder.pending;
+  const copyItem = {
+    value: "copyPhotos",
+    label: copy("copy_photos.your_photos"),
+    hint: undefined,
+    danger: false,
+  };
+  const others = albumMenuItems(
     status.folder.role,
     // An album handed over in an earlier version is no longer this phone's to delete.
     Boolean(status.folder.pending) || status.folder.handingOver !== undefined,
@@ -278,6 +298,7 @@ function albumMenu(status: Status, options: AlbumMenuOptions) {
     status.folder.name,
     peopleToAsk(people, { blocked }).length,
   );
+  const items = canCopy ? [copyItem, ...others] : others;
   return html`<wa-dropdown
     placement="bottom-end"
     @wa-select=${(e: CustomEvent<{ item: { value: string } }>) =>
@@ -1197,12 +1218,16 @@ function albumBody(
       role: waitingLabel,
       menu: html`${watch(foldersActor, (fs) =>
         watch(blocksActor, (bs) =>
-          albumMenu(status, {
-            people: vm.people,
-            blocked: bs.context.blocked,
-            busy: !menuReady(foldersViewModel(fs)),
-            archived: foldersViewModel(fs).archived.some((f) => f.id === id),
-          }),
+          watch(galleryActor, (g) =>
+            albumMenu(status, {
+              people: vm.people,
+              blocked: bs.context.blocked,
+              busy: !menuReady(foldersViewModel(fs)),
+              archived: foldersViewModel(fs).archived.some((f) => f.id === id),
+              hasOwnPhotos:
+                ownPhotoIds(galleryViewModel(g, null).photos, { folderId: id }).length > 0,
+            }),
+          ),
         ),
       )}`,
       about: html`${albumNotice(status.folder.notice, status.folder.name)} ${handingLine(status.folder)}`,

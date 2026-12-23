@@ -15,6 +15,7 @@ import { reachMachine, wireReachToSync } from "./reach-hint-machine";
 import { reportMachine } from "./report-machine";
 import { refresh, requestsMachine, wireRequestsToSync } from "./requests-machine";
 import { routerMachine } from "./router-machine";
+import { copyPhotosMachine } from "./copy-photos/copy-photos-machine";
 import { seenMachine } from "./seen-machine";
 import { pickedPhotosMachine } from "./picked-photos-machine";
 import { sharedPhotosMachine } from "./shared-photos-machine";
@@ -78,6 +79,7 @@ export const justusMachine = machine("justus", {
       inviteLink: inviteLinkMachine.create({ clock }),
       join,
       addVideo,
+      copyPhotos: copyPhotosMachine.create({}),
     };
   },
 });

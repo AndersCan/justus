@@ -74,6 +74,7 @@ export function createPhotosPlugin(deps: { store: PhotoStore; checkContract?: bo
       cancelAddVideo: async (args) =>
         ok({ cancelled: await deps.store.cancelAddVideo(args.jobId) }),
       remove: async (args) => deps.store.remove(args.id, args.folderId),
+      copyTo: async ({ id, ...albums }) => deps.store.copyTo(id, albums),
       join: async (args) => deps.store.join(args.key, args.name),
       enroll: async (args) => deps.store.enroll(args.key, args.name),
       status: async () => {
