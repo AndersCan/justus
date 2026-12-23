@@ -153,3 +153,39 @@ it("removing a person who is in the album twice takes both places, so the new ke
   expect(await cleosPlaces(anna)).toEqual([]);
   await Promise.all([anna.store.close(), s.nils.store.close(), cleo.store.close()]);
 }, 90_000);
+
+it("a person let back in moves along, also when the note of their removal was left behind", async () => {
+  const s = await threeInAlbum();
+  const [cleosKey] = await cleosPlaces(s.anna);
+  expect((await s.anna.store.removeMember(s.folderId, cleosKey ?? ""))[0]).toBeNull();
+  const removals = { [identityOf(s.cleo)]: { name: "Cleo", at: Date.now() } };
+  const code = (await s.anna.store.folders()).folders[0]?.invite?.code ?? "";
+  await s.cleo.store.ask({ code, owner: identityOf(s.anna) });
+  await until(async () => (await s.anna.store.requests()).requests.length === 1);
+  const [request] = (await s.anna.store.requests()).requests;
+  const asked = request?.requesterKey ?? "";
+  expect((await s.anna.store.respond(s.folderId, asked, true, "member"))[0]).toBeNull();
+  await until(async () => (await cleosPlaces(s.anna)).length === 1);
+  const { shareKey } = (await s.anna.store.folders()).folders[0] ?? {};
+  async function albumAgain() {
+    const { folders } = await s.cleo.store.folders();
+    return folders.find((folder) => folder.role === "member" && folder.shareKey === shareKey);
+  }
+  await until(async () => (await albumAgain()) !== undefined);
+  await s.cleo.store.setActive((await albumAgain())?.id ?? "");
+  // Anna's app closed before it cleared the note.
+  const anna = await startedWith(s.anna, {
+    change: (saved) => ({
+      ...saved,
+      folders: saved.folders.map((folder) => ({ ...folder, removals })),
+    }),
+  });
+  await anna.store.setActive(s.folderId);
+  const { members } = await anna.store.status();
+  const nilsKey = members.find((member: { name: string }) => member.name === "Nils")?.key ?? "";
+
+  expect((await anna.store.removeMember(s.folderId, nilsKey))[0]).toBeNull();
+  await anna.store.addBytes("after.jpg", new Uint8Array([4, 5, 6]));
+  await until(async () => (await s.cleo.store.list()).some((photo) => photo.name === "after.jpg"));
+  await Promise.all([anna.store.close(), s.nils.store.close(), s.cleo.store.close()]);
+}, 90_000);

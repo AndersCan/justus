@@ -72,6 +72,7 @@ import {
 } from "./members/remove-member.ts";
 import { type RespondPorts, respond as respondToRequest } from "./members/respond.ts";
 import { declineRequest } from "./members/answer-request.ts";
+import { wasRemoved } from "./members/was-removed.ts";
 import { parseSpoolName, spoolNameFor } from "./spool-name";
 import type { LoopbackServer } from "@ekrooh/bare/runtime";
 import { CoreError, ErrorCode, err, ok } from "@ekrooh/bare/core";
@@ -8071,11 +8072,6 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     );
   }
 
-  /** Whether the Admin removed `identity` and has not let them in since. */
-  function wasRemoved(record: FolderRecord, identity: string | undefined): boolean {
-    return identity !== undefined && record.removals?.[identity] !== undefined;
-  }
-
   /** The work of `moveAfterRemove`. */
   async function moveToNewDrives(
     rt: FolderRuntime,
@@ -8097,8 +8093,9 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     const people = new Map<string, MovingEntry>();
     const unknownNow: MovingEntry[] = [];
     // Someone can be listed under two drives: once removed, neither moves along.
-    const isGone = ({ key }: { key: string }) =>
-      key === removedKey || wasRemoved(record, presence.identities.get(key));
+    const isGone = ({ key, addedAt }: { key: string; addedAt?: number }) =>
+      key === removedKey ||
+      wasRemoved(record.removals, { identity: presence.identities.get(key), addedAt });
     const members = Object.fromEntries(
       Object.entries(registry.members).filter(([, member]) => !isGone(member)),
     );
@@ -8132,7 +8129,8 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     const moving: Record<string, MovingEntry> = {};
     const owed = record.moveOwed ?? [];
     for (const [identity, m] of Object.entries(record.moving ?? {})) {
-      const isLeftOut = m.key === removedKey || wasRemoved(record, identity);
+      const isLeftOut =
+        m.key === removedKey || wasRemoved(record.removals, { identity, addedAt: m.addedAt });
       if (!isLeftOut && !owed.includes(m.key)) moving[identity] = m;
     }
     for (const [identity, m] of people) moving[identity] = m;
@@ -8516,7 +8514,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       for (const entry of waiting) {
         const identity = presence.identities.get(entry.key);
         if (!identity) continue;
-        const isRemoved = wasRemoved(rt.record, identity);
+        const isRemoved = wasRemoved(rt.record.removals, { identity, addedAt: entry.addedAt });
         hasChanged = true;
         for (const target of persisted ? [rt.record, persisted] : [rt.record]) {
           if (!isRemoved && !target.moving?.[identity]) {
