@@ -4267,6 +4267,8 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
         const actor = lifecycles.get(id);
         const selfNs = rt.record.selfNs ?? `member/${rt.record.shareKey}`;
         const list = rt.record.role === "reader" ? "viewers" : "members";
+        // The Admin reads there that this phone left, also when it left before anybody asked for the drive.
+        goneSelfDrives.set(id, rt.selfDrive.key);
         moveToGone(
           rt,
           "waitingForAdminToSeeYouLeft",
