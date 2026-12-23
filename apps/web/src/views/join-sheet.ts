@@ -182,14 +182,6 @@ export function renderJoinSheet(
   }
   if (state === "waitingForAdminToAccept" || state === "waitingForYouToUpdate") {
     const update = state === "waitingForYouToUpdate";
-    const timeLimitLine = update
-      ? nothing
-      : html`<p class="mt-1 text-sm text-muted">
-          ${t("invite.request_has_no_time_limit", { owner })}
-        </p>`;
-    const closeLine = update
-      ? nothing
-      : html`<p class="mt-1 text-sm text-muted">${t("invite.close_keeps_request")}</p>`;
     const unnamed = invite.album === "";
     const title = update
       ? unnamed
@@ -239,9 +231,7 @@ export function renderJoinSheet(
               : t("invite.keep_justus_open_until", { owner })
           }
         </p>
-        ${timeLimitLine}
         ${lines.checkCode}
-        ${closeLine}
         <div class=${rowClass}>
           <button
             class=${warn ? "ui-btn-primary" : "ui-btn-ghost"}
@@ -286,7 +276,6 @@ export function renderJoinSheet(
     title,
     html`<h3 class="break-words text-base font-semibold text-fg">${title}</h3>
       <p class="mt-3 text-sm text-fg">${t("invite.nothing_was_shared_with_you")}</p>
-      <p class="mt-2 text-sm text-muted">${t("invite.you_can_ask_again", { owner })}</p>
       ${error ? html`<p class="mt-2 text-xs text-danger-fg" role="alert">${error}</p>` : null}
       <div class="mt-4 flex justify-end gap-2">
         <button

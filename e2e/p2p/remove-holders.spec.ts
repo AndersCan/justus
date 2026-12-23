@@ -120,7 +120,7 @@ test("Ada reads her Remove sheet, removes Ben, and his photo leaves her album an
   ).toBeAttached({ timeout: 60_000 });
 
   await a
-    .getByRole("link", { name: /Invite & members/ })
+    .getByRole("link", { name: /People/ })
     .first()
     .click();
   const rows = a.locator("section", {

@@ -114,7 +114,7 @@ describe("the video player after play", () => {
     playButton(slot)?.click();
     open.actor.send(videoPlayerEvents.decodeFailed.create());
     await Promise.resolve();
-    expect(status(slot)).toBe("This device can't play this video");
+    expect(status(slot)).toBe("This phone can't play this video");
     expect(document.activeElement?.textContent).toBe("Close");
   });
 
@@ -151,7 +151,7 @@ describe("a video that cannot start", () => {
 
   test.each([
     [{ codec: "av1" }, {}, "Update Justus to play this video"],
-    [{}, { format: "" }, "This device can't play this video"],
+    [{}, { format: "" }, "This phone can't play this video"],
     [
       {},
       { format: "", isLinuxComputer: true },

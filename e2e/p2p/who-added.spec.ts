@@ -80,7 +80,7 @@ test("who added: Ben's tiles carry Ada's and Cy's Members colours and say who ad
   const adaTile = await fill(adaDot);
 
   await b
-    .getByRole("link", { name: /Invite & members/ })
+    .getByRole("link", { name: /People/ })
     .first()
     .click();
   const members = b.locator("section", {

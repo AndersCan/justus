@@ -104,7 +104,7 @@ describe("album page: a Viewer asks to add photos", () => {
     expect(putAskAway).toHaveBeenCalledWith("f1", { memberKey: "k1", askedAt: 2 });
     await vi.waitFor(() =>
       expect(vi.mocked(toast).mock.calls).toEqual([
-        ["Put away Ben's ask. Let Ben add photos from Invite & members whenever you like."],
+        ["Ben still can't add photos. You can change that in People."],
       ]),
     );
   });
@@ -128,7 +128,7 @@ describe("album page: a Viewer asks to add photos", () => {
     const host = draw();
     (document.querySelector('[data-ask-not-now="k1"]') as HTMLButtonElement).click();
     await vi.waitFor(() =>
-      expect(vi.mocked(toast).mock.calls).toEqual([["Couldn't put away Ben's ask. Try again."]]),
+      expect(vi.mocked(toast).mock.calls).toEqual([["Couldn't answer Ben. Try again."]]),
     );
     expect(host.querySelector('[data-add-ask="k1"]')).not.toBeNull();
   });

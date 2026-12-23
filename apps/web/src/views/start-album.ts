@@ -17,11 +17,11 @@ interface AskAlbumNameOptions {
   confirmLabel: string;
 }
 
-/** "Start an album" sheet, for "New album" and "Start an album" in Photos.
+/** "New album" sheet, for "New album" and "New album" in Photos.
  * Resolves the new album's name, or
  * undefined on Cancel / Escape / backdrop tap. Same overlay pattern as
  * `confirmAction`. */
-function askAlbumName(detail: string, options: AskAlbumNameOptions): Promise<string | undefined> {
+function askAlbumName(options: AskAlbumNameOptions): Promise<string | undefined> {
   return new Promise((resolve) => {
     const host = document.createElement("div");
     document.body.appendChild(host);
@@ -50,7 +50,6 @@ function askAlbumName(detail: string, options: AskAlbumNameOptions): Promise<str
             }}
           >
             <h3 class="text-base font-semibold text-fg">${t("start_album.start_an_album")}</h3>
-            <p class="mt-1 text-sm text-muted">${detail}</p>
             <input
               class="ui-input mt-4 w-full"
               placeholder=${copy("start_album.album_name_e_g_summer")}
@@ -106,10 +105,9 @@ function createAlbum(name: string): Promise<string | null> {
 
 /** Asks for a name and creates the album. Resolves its id, or null. */
 export async function startAlbum(
-  detail: string,
   confirmLabel = copy("start_album.create_album"),
 ): Promise<string | null> {
-  const name = await askAlbumName(detail, { confirmLabel });
+  const name = await askAlbumName({ confirmLabel });
   if (!name) return null;
   return createAlbum(name);
 }

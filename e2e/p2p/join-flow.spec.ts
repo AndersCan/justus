@@ -150,7 +150,7 @@ async function createAlbum(a: Page, options: CreateAlbumOptions) {
 async function copyInviteLink(a: Page): Promise<string> {
   await a.context().grantPermissions(["clipboard-read", "clipboard-write"]);
   await a
-    .getByRole("link", { name: /Invite & members/ })
+    .getByRole("link", { name: /People/ })
     .first()
     .click();
   await a.evaluate(() => navigator.clipboard.writeText(""));
@@ -227,8 +227,6 @@ test("B asks to join A's album by link, A accepts, B sees the photo", async ({ i
   });
   await expect(askRow).toBeVisible({ timeout: 60_000 });
   await expect(askRow).toContainText(`${words("album.check_code")} ${code}`);
-  const oneDay = words("link_kind.1_day");
-  await expect(askRow.locator('[data-copy-id="album.asked_with_link"]')).toContainText(oneDay);
   await a
     .getByRole("button", { name: copyText("album.accept_as_collaborator"), exact: true })
     .click();
@@ -293,7 +291,6 @@ test("A sees B's request on the album page, the line opens the card, Accept lets
   });
   const row = a.locator("[data-link-row]").first();
   await expect(row).toContainText("Works until");
-  await expect(row).toContainText("Anyone with it can ask to join.");
 });
 
 const LONG_NAME = "Alexandra Montgomery-Featherstonehaugh";
@@ -370,7 +367,6 @@ test("A accepts B as a Viewer: B sees the photo, has no Add photos button, A's M
   await expect(a.getByText(copyText("album.wants_to_join", { folderName: album }))).toBeVisible({
     timeout: 60_000,
   });
-  await expect(a.getByText(copyText("add_friend_sheet.viewer_meaning"))).toBeVisible();
   await a.getByRole("button", { name: copyText("album.accept_as_viewer"), exact: true }).click();
 
   const card = a.locator("li", { hasText: copyText("album.wants_to_join", { folderName: album }) });
@@ -396,9 +392,6 @@ test("A accepts B as a Viewer: B sees the photo, has no Add photos button, A's M
     .getByRole("button", { name: copyText("gallery.view", { name: PHOTO }) })
     .locator("img");
   await expect(bImg).toBeAttached({ timeout: 60_000 });
-  await expect(b.getByText(copyText("album.you_can_see_every_photo"))).toBeVisible({
-    timeout: 60_000,
-  });
   await expect(
     b.getByRole("button", {
       name: copyText("friend_sheet.add_to_album_label", { name: "photos", albumName: album }),
@@ -475,7 +468,7 @@ test("A makes B a Viewer: B loses Add photos, B's photo stays on both phones; A 
     a.getByRole("button", { name: copyText("gallery.view", { name: kept }) }),
   ).toBeVisible({ timeout: 60_000 });
   await a
-    .getByRole("link", { name: /Invite & members/ })
+    .getByRole("link", { name: /People/ })
     .first()
     .click();
 
@@ -496,9 +489,6 @@ test("A makes B a Viewer: B loses Add photos, B's photo stays on both phones; A 
       name: copyText("friend_sheet.add_to_album_label", { name: "photos", albumName: album }),
     }),
   ).toHaveCount(0, {
-    timeout: 60_000,
-  });
-  await expect(b.getByText(copyText("album.you_can_see_every_photo"))).toBeVisible({
     timeout: 60_000,
   });
   await expect(members.locator("li", { hasText: copyText("albums.viewer") })).toBeVisible({
@@ -540,7 +530,7 @@ test("A makes B a Viewer: B loses Add photos, B's photo stays on both phones; A 
   await b.getByRole("button", { name: copyText("add_friend_sheet.close") }).click();
 
   await a
-    .getByRole("link", { name: /Invite & members/ })
+    .getByRole("link", { name: /People/ })
     .first()
     .click();
   const people = a.locator("section", {
@@ -776,7 +766,7 @@ test("A saves B as a friend from the Members list and the name stays after a rel
   await expect(row.getByText(words("album.friend"), { exact: true })).toBeVisible();
   await expect(row.getByText(ownName, { exact: true })).toBeVisible();
 
-  await b.getByRole("link", { name: /^Invite & members/ }).click();
+  await b.getByRole("link", { name: /^People/ }).click();
   const bMembers = b.locator("section", {
     has: b.getByRole("heading", { name: copyText("album.members") }),
   });
@@ -891,7 +881,6 @@ test("B asks by link, A declines twice, B reads it and has only Close", async ({
   await expect(b.getByRole("button", { name: words("invite.ask_again"), exact: true })).toHaveCount(
     0,
   );
-  await expect(twice.getByText(pattern("invite.you_can_ask_again"))).toHaveCount(0);
 
   await twice.getByRole("button", { name: words("invite.close"), exact: true }).click();
   await expect(twice).toHaveCount(0);
@@ -935,7 +924,7 @@ test("B asks by link, A turns off the links: B is told the link no longer works 
   ).toBeVisible();
   await expect(b.locator("img")).toHaveCount(0);
   await expect(b.getByText(PHOTO)).toHaveCount(0);
-  await expect(b.getByRole("link", { name: /Invite & members/ })).toHaveCount(0);
+  await expect(b.getByRole("link", { name: /People/ })).toHaveCount(0);
 
   await sheet
     .getByRole("button", { name: copyText("add_friend_sheet.close"), exact: true })
@@ -1148,7 +1137,7 @@ test("A adds friend B to a new album without a link; B joins and sees the photo"
   await tap.click();
   // The instances outlive a test, so an earlier test may already have saved B as Sam.
   const add = a.getByRole("button", { name: copyText("friend_sheet.add_to_friends"), exact: true });
-  const known = a.getByText(copyText("friend_sheet.saved_as_a_friend_2"));
+  const known = a.getByRole("button", { name: copyText("friend_sheet.rename"), exact: true });
   await expect(add.or(known)).toBeVisible();
   if (await add.isVisible()) {
     await add.click();
@@ -1165,7 +1154,7 @@ test("A adds friend B to a new album without a link; B joins and sees the photo"
   const lisbonPhoto = "hub-lisbon.png";
   await createAlbum(a, { name: lisbon, file: lisbonPhoto, colour: 83 });
   await a
-    .getByRole("link", { name: /Invite & members/ })
+    .getByRole("link", { name: /People/ })
     .first()
     .click();
   await a.getByRole("button", { name: copyText("invite.add_a_friend") }).click();
@@ -1205,9 +1194,6 @@ test("A adds friend B to a new album without a link; B joins and sees the photo"
   await expect
     .poll(() => bImg.evaluate((i: HTMLImageElement) => i.naturalWidth), { timeout: 60_000 })
     .toBeGreaterThan(0);
-  await expect(b.getByText(copyText("album.you_can_see_every_photo"))).toBeVisible({
-    timeout: 60_000,
-  });
   await expect(
     b.getByRole("button", {
       name: copyText("friend_sheet.add_to_album_label", { name: "photos", albumName: lisbon }),
@@ -1283,9 +1269,6 @@ test("A accepts B and C in one tap as Viewers: both land, A's waiting list is em
 
   for (const p of [b, c]) {
     await expect(p).toHaveURL(/\/albums\/[^/]+$/, { timeout: 60_000 });
-    await expect(p.getByText(copyText("album.you_can_see_every_photo"))).toBeVisible({
-      timeout: 60_000,
-    });
     await expect(
       p.getByRole("button", {
         name: copyText("friend_sheet.add_to_album_label", { name: "photos", albumName: album }),
@@ -1329,7 +1312,7 @@ test("A saved friend and a stranger with the friend's name ask by link: only the
   await tap.click();
   // The instances outlive a test, so an earlier test may already have saved B as Sam.
   const add = a.getByRole("button", { name: copyText("friend_sheet.add_to_friends"), exact: true });
-  const known = a.getByText(copyText("friend_sheet.saved_as_a_friend_2"));
+  const known = a.getByRole("button", { name: copyText("friend_sheet.rename"), exact: true });
   await expect(add.or(known)).toBeVisible();
   if (await add.isVisible()) {
     await add.click();
@@ -1418,7 +1401,7 @@ test("A takes back the invite sent to friend B: the row goes on A and the invite
   await tap.click();
   // The instances outlive a test, so an earlier test may already have saved B as Sam.
   const add = a.getByRole("button", { name: copyText("friend_sheet.add_to_friends"), exact: true });
-  const known = a.getByText(copyText("friend_sheet.saved_as_a_friend_2"));
+  const known = a.getByRole("button", { name: copyText("friend_sheet.rename"), exact: true });
   await expect(add.or(known)).toBeVisible();
   if (await add.isVisible()) {
     await add.click();
@@ -1434,7 +1417,7 @@ test("A takes back the invite sent to friend B: the row goes on A and the invite
   const porto = "Porto trip";
   await createAlbum(a, { name: porto, file: "hub-lisbon.png", colour: 84 });
   await a
-    .getByRole("link", { name: /Invite & members/ })
+    .getByRole("link", { name: /People/ })
     .first()
     .click();
   await a.getByRole("button", { name: copyText("invite.add_a_friend") }).click();

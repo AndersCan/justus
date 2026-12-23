@@ -1,7 +1,7 @@
 {
   "sync": [
     {
-      "name": "Anna opens Trip's Invite & members page and it is up to date",
+      "name": "Anna opens Trip's People page and it is up to date",
       "end": "showingAlbum",
       "steps": [
         {

@@ -1,5 +1,5 @@
 /**
- * Two real bare instances: Ben joins, his phone is taken off, Ada waits for his row to say Phone off, removes him,
+ * Two real bare instances: Ben joins, his phone is taken off, Ada waits for his row to say when it was last seen, removes him,
  * and reads that his phone learns it the next time it connects. Ben's phone comes back and shows he is out.
  *
  *   pnpm test:e2e-p2p e2e/p2p/remove-told.spec.ts
@@ -23,7 +23,7 @@ test.afterEach(() => resumeAll());
 
 /** The Members row line for a friend whose phone is off. */
 function phoneOff(when: string) {
-  return words("people.phone_off_last_seen", { when: words("people.last_seen", { when }) });
+  return words("people.last_seen", { when });
 }
 
 test("Ada removes Ben while his phone is off, reads that it learns later, and Ben's phone then shows he is out", async ({

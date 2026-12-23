@@ -45,23 +45,18 @@ function closeSheet() {
   addFriend.closePicker();
 }
 
-function roleButton(
-  label: string,
-  meaning: string,
-  id: string,
-  role: FriendRole,
-  disabled: boolean,
-) {
+interface RoleButtonOptions {
+  role: FriendRole;
+  disabled: boolean;
+}
+
+function roleButton(label: string, options: RoleButtonOptions) {
   return html`<button
     class="ui-btn-primary w-full"
-    ?disabled=${disabled}
-    aria-describedby=${id}
-    @click=${() => addFriend.pickRole(role)}
+    ?disabled=${options.disabled}
+    @click=${() => addFriend.pickRole(options.role)}
   >
-    <span class="flex w-full flex-col items-start text-left">
-      <span>${label}</span>
-      <span class="text-xs font-normal" id=${id} aria-hidden="true">${meaning}</span>
-    </span>
+    ${label}
   </button>`;
 }
 
@@ -133,20 +128,14 @@ export function addFriendSheetView() {
           ${t("add_friend_sheet.they_see_who_is_in", { albumName: p.albumName })}
         </p>
         <div class="mt-3 flex flex-col gap-2">
-          ${roleButton(
-            copy("add_friend_sheet.add_as_viewers", { names }),
-            copy("add_friend_sheet.viewer_meaning"),
-            "add-friend-viewer-meaning",
-            "reader",
-            none,
-          )}
-          ${roleButton(
-            copy("add_friend_sheet.add_as_collaborators", { names }),
-            copy("add_friend_sheet.collaborator_meaning"),
-            "add-friend-collaborator-meaning",
-            "member",
-            none,
-          )}
+          ${roleButton(copy("add_friend_sheet.add_as_viewers", { names }), {
+            role: "reader",
+            disabled: none,
+          })}
+          ${roleButton(copy("add_friend_sheet.add_as_collaborators", { names }), {
+            role: "member",
+            disabled: none,
+          })}
         </div>
         <div class="mt-4 flex justify-end">
           <button class="ui-btn-ghost" data-dismiss @click=${closeSheet}>

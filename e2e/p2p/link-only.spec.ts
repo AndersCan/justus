@@ -724,7 +724,7 @@ test("a removed person never gets the new key or a later photo, even after a Col
     .toBe(true);
   const p0 = p0All();
   await a
-    .getByRole("link", { name: /Invite & members/ })
+    .getByRole("link", { name: /People/ })
     .first()
     .click();
 
