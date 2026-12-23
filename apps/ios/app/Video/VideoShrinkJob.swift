@@ -44,6 +44,7 @@ final class VideoShrinkJob {
   private let folder: URL
   private let request: Request
   private let onPercent: (Int) -> Void
+  private let stallLooks: Int
 
   /// Guards the values below: `stop` comes from another thread.
   private let lock = NSLock()
@@ -51,12 +52,21 @@ final class VideoShrinkJob {
   private var wentToBackground = false
   private var reader: AVAssetReader?
   private var problem: VideoFailure?
+  private var samplesWritten: Int64 = 0
+
+  private static let lookEveryNanoseconds: UInt64 = 250_000_000
+  /// Two minutes of looks.
+  static let stallLooks = 480
 
   /// `folder` holds the output and the poster, and temporary files while the job runs.
-  init(source: URL, folder: URL, request: Request, onPercent: @escaping (Int) -> Void) {
+  init(
+    source: URL, folder: URL, request: Request, stallLooks: Int = VideoShrinkJob.stallLooks,
+    onPercent: @escaping (Int) -> Void
+  ) {
     self.source = source
     self.folder = folder
     self.request = request
+    self.stallLooks = stallLooks
     self.onPercent = onPercent
   }
 
@@ -358,6 +368,8 @@ final class VideoShrinkJob {
     // A stop that came before `reader` was set could not reach it.
     if stoppedEarly { reader.cancelReading() }
     writer.startSession(atSourceTime: .zero)
+    let copyWatch = watch(writer) { self.fail(Self.stalled, reader) }
+    defer { copyWatch.cancel() }
 
     var progress = PercentSteps()
     async let pictures = pump(plan.video, reader: reader, writer: writer) { [onPercent] sample in
@@ -371,6 +383,7 @@ final class VideoShrinkJob {
     }
     async let sounds = pump(plan.audio, reader: reader, writer: writer) { _ in true }
     let (pictureCount, soundCount) = await (pictures, sounds)
+    copyWatch.cancel()
 
     let problem = lock.withLock {
       self.reader = nil
@@ -390,10 +403,43 @@ final class VideoShrinkJob {
       writer.cancelWriting()
       throw error
     }
-    await writer.finishWriting()
-    guard writer.status == .completed else {
-      throw VideoFailure.from(writer.error, fallback: .cannotEncode)
+    let finishWatch = watch(writer) {
+      self.fail(Self.stalled, reader)
+      writer.cancelWriting()
     }
+    await writer.finishWriting()
+    finishWatch.cancel()
+    guard writer.status == .completed else {
+      throw lock.withLock { self.problem }
+        ?? VideoFailure.from(writer.error, fallback: .cannotEncode)
+    }
+  }
+
+  private static let stalled = VideoFailure(.failed, "stalled")
+
+  /// Calls `onStall` once when nothing was written for too long. The caller cancels it when the
+  /// work it watches ends.
+  private func watch(_ writer: AVAssetWriter, onStall: @escaping () -> Void) -> Task<Void, Never> {
+    let folder = writer.directoryForTemporaryFiles
+    let file = writer.outputURL
+    return Task { [self] in
+      var stall = StallCount(limit: stallLooks)
+      while true {
+        try? await Task.sleep(nanoseconds: Self.lookEveryNanoseconds)
+        guard !Task.isCancelled else { return }
+        // The samples stop once all are handed over; then only the files still grow.
+        let done = lock.withLock { samplesWritten } + Self.bytes(in: folder)
+          + VideoStore.size(of: file)
+        if stall.isStalled(at: done) { return onStall() }
+      }
+    }
+  }
+
+  private static func bytes(in folder: URL?) -> Int64 {
+    let files = folder.flatMap {
+      try? FileManager.default.contentsOfDirectory(at: $0, includingPropertiesForKeys: nil)
+    }
+    return (files ?? []).reduce(0) { $0 + VideoStore.size(of: $1) }
   }
 
   private static func isStandardRange(_ sample: CMSampleBuffer) -> Bool {
@@ -433,6 +479,7 @@ final class VideoShrinkJob {
               return false
             }
             written += 1
+            self.lock.withLock { self.samplesWritten += 1 }
             return true
           }
         }

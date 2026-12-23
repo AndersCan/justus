@@ -36,6 +36,7 @@ final class VideoShrinkTests: XCTestCase {
   /// Copies the source (so the test keeps it), stages the copy and builds a job for it.
   private func prepare(
     _ source: URL, _ request: VideoShrinkJob.Request,
+    stallLooks: Int = VideoShrinkJob.stallLooks,
     onPercent: @escaping (Int) -> Void = { _ in }
   ) throws -> Run {
     let id = UUID().uuidString
@@ -44,7 +45,9 @@ final class VideoShrinkTests: XCTestCase {
     try FileManager.default.copyItem(at: source, to: picked)
     let staged = try store.stage(picked, id: id)
     guard let folder = store.folder(for: id) else { throw VideoFailure(.failed, "no folder") }
-    let job = VideoShrinkJob(source: staged, folder: folder, request: request, onPercent: onPercent)
+    let job = VideoShrinkJob(
+      source: staged, folder: folder, request: request, stallLooks: stallLooks,
+      onPercent: onPercent)
     return Run(job: job, store: store, id: id, folder: folder)
   }
 
@@ -316,6 +319,19 @@ final class VideoShrinkTests: XCTestCase {
       return
     }
     XCTAssertEqual(failure.code, .cancelled)
+  }
+
+  func testAJobThatStandsStillEnds() async throws {
+    let clip = try await VideoClips.make(ClipSpec(seconds: 2), in: dir)
+    // Holds up the pictures far longer than the four looks, which take a second.
+    let run = try prepare(clip, VideoShrinkTests.defaultRequest, stallLooks: 4) { _ in
+      Thread.sleep(forTimeInterval: 10)
+    }
+    guard case .failure(let failure) = await run.job.run() else {
+      return XCTFail("a job that stood still for ten seconds went on")
+    }
+    XCTAssertEqual(failure.code, .failed)
+    XCTAssertEqual(failure.detail, "stalled")
   }
 
   func testBackgroundNoteAloneDoesNotFailAGoodJob() async throws {

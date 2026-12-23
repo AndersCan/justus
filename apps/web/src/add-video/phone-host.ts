@@ -1,4 +1,4 @@
-import type { Either, InvokeEnvelope } from "@ekrooh/bare/core";
+import { type Either, ErrorCode, type InvokeEnvelope } from "@ekrooh/bare/core";
 import {
   type AddVideoArgs,
   isVideoEncoderFailure,
@@ -56,7 +56,13 @@ export function createPhoneHost(options: PhoneHostOptions): VideoHost {
     encoder: {
       async shrinkVideo(args) {
         const [failure, result] = await options.invoke(media.shrinkVideo(args));
-        return result ?? { error: "failed", detail: codeOf(failure) };
+        if (result) {
+          return result;
+        }
+        const code = codeOf(failure);
+        // A phone drops the page's connection while the app is away. That says nothing about the video.
+        const error = code === ErrorCode.TRANSPORT_ERROR ? "interrupted" : "failed";
+        return { error, detail: code };
       },
       async cancelVideo(args) {
         await options.invoke(media.cancelVideo(args));
