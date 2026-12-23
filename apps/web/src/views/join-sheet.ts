@@ -20,7 +20,7 @@ export type JoinSheetActions = {
 export type JoinSheetLines = {
   /** Under a stopped-link title when the caller knows this phone asked; omitted = no line. */
   asked?: unknown;
-  /** The three-word check code under the waiting text; omitted = no line. */
+  /** The six words under the waiting text; omitted = no line. */
   checkCode?: unknown;
   /** The store page for this phone when its Justus is too old; omitted = no update button. */
   storeUrl?: string;

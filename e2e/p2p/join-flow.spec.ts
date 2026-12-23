@@ -215,7 +215,7 @@ test("B asks to join A's album by link, A accepts, B sees the photo", async ({ i
   await expect(asked).toHaveCount(0);
   const codeSpan = b
     .getByRole("dialog", { name: pattern("invite.waiting_for_to_let_you_in") })
-    .getByText(/^[a-z]+ [a-z]+ [a-z]+$/);
+    .getByText(/^[a-z]+( [a-z]+){5}$/);
   await expect(codeSpan).toBeVisible({ timeout: 20_000 });
   const code = must((await codeSpan.textContent()) ?? undefined, { what: "invite code text" });
 

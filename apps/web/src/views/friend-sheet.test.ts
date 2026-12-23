@@ -203,6 +203,9 @@ describe("friend sheet matching words", () => {
     const { host } = await open(BEN);
     await vi.waitFor(() => expect(wordsOf(host)).toBe(WORDS));
     expect(host.textContent).toContain("Check it's Ben B");
+    expect(host.querySelector("[data-own-words]")?.textContent).toBe(
+      "maple river stone goat unit zoo",
+    );
     expect(host.textContent).toContain(
       "Ask Ben B to tap your name and read out “Your words”. Not the same? Then it isn't Ben B.",
     );

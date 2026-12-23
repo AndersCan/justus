@@ -5,7 +5,7 @@ const WORD_OFFSETS = [0, 2, 4, 6, 8, 10];
 
 /**
  * The six words both phones show for one person, worked out from that person's identity key alone,
- * so they are the same in every album. Versions up to 1.0.1 show only the first three.
+ * so they are the same in every album. Older versions show only the first three.
  */
 export function checkCode(
   identity: string,
