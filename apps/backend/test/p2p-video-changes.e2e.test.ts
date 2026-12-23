@@ -220,3 +220,33 @@ it("videos stay whole for who stays after a Remove, and the removed phone gets n
     })),
   );
 }, 60_000);
+
+it.each([
+  { first: "the third phone", last: "the Admin" },
+  { first: "the Admin", last: "the third phone" },
+])(
+  "a Collaborator's video plays for $first, and then from there for $last once its adder is away",
+  async ({ first }) => {
+    const { admin, joiner: adder, third, joinerFolderId } = await albumOfThree();
+    const [early, late] = first === "the Admin" ? [admin, third] : [third, admin];
+    const [failure] = await adder.store.addVideo(
+      videoOn(adder, { name: "First.mov", folderId: joinerFolderId }),
+    );
+    expect(failure).toBeNull();
+    await untilLists(early, ["First.mov", "a.jpg"]);
+    await untilLists(late, ["First.mov", "a.jpg"]);
+
+    expect(await playable(early)).toMatchObject([{ name: "First.mov", isWhole: true }]);
+    await eventually(
+      () => playable(early),
+      ([video]) => video?.isHere === true,
+      `${early.name} holds the whole video`,
+    );
+    const lateBefore = (await late.store.list({ all: true })).find(({ video }) => video);
+    expect(lateBefore?.holders).not.toMatchObject({ here: true });
+    await adder.stop();
+
+    expect(await playable(late)).toMatchObject([{ name: "First.mov", isWhole: true }]);
+  },
+  60_000,
+);

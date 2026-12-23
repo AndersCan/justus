@@ -39,6 +39,7 @@ export interface OutputStore {
   /** A path relative to the storage root, e.g. `video-work/<session>/<id>/video.mp4`. */
   pathOf(id: string, fileName: string): string;
   openWriter(path: string): Promise<OutputWriter>;
+  /** Reads the blob whole, so it is for a poster. A video goes through `openWriter`, piece by piece. */
   writeBlob(path: string, blob: Blob): Promise<void>;
   readFile(path: string): Promise<File>;
   /** Removes every file of one id. Safe to call when nothing is there. */

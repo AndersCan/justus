@@ -26,7 +26,6 @@ import { refuse, refuseThrown, type VideoRefusal } from "./video-refusal.ts";
 const VIDEO_MIME = "video/mp4";
 /** One storage block, so no block of the album is shorter than it has to be. */
 const PIECE_BYTES = 65_536;
-export const MAX_POSTER_BYTES = 2 * 1024 * 1024;
 const MAX_NAME_LENGTH = 255;
 const JPEG_START = [0xff, 0xd8, 0xff];
 const LOG_WORD = /^[\w.-]{1,40}$/;
@@ -354,7 +353,7 @@ async function hasSource(drive: Drive, source: SourceHash): Promise<boolean> {
 }
 
 function isPoster(poster: Uint8Array): boolean {
-  if (poster.byteLength > MAX_POSTER_BYTES) {
+  if (poster.byteLength > VIDEO_LIMITS.posterBytes) {
     return false;
   }
   return JPEG_START.every((byte, index) => poster[index] === byte);
