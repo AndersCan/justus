@@ -37,10 +37,10 @@ describe("the Remove sheet's drop line with two phones of one name", () => {
   };
 
   test("two different phones named Sam are counted, not named twice", () => {
-    expect(lastLine("Sam")).toBe("2 phones drop them now.");
+    expect(lastLine("Sam")).toBe("2 phones delete them now.");
   });
 
   test("two differently named phones are still named", () => {
-    expect(lastLine("Lee")).toBe("Sam's and Lee's phones drop them now.");
+    expect(lastLine("Lee")).toBe("Sam's and Lee's phones delete them now.");
   });
 });

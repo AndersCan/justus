@@ -38,7 +38,7 @@ test("A friend's sheet lists the albums you share and adds them to another", asy
   await expect(b, "Ada's accept reaches Ben").toHaveURL(/\/albums\/[^/]+$/, { timeout: 60_000 });
 
   const members = a.locator("section", {
-    has: a.getByRole("heading", { name: words("album.members") }),
+    has: a.getByRole("heading", { name: words("album.members"), exact: true }),
   });
   const tap = members.locator("li").filter({ hasText: ben }).getByRole("button").first();
   await expect(tap, "Ben's name reaches Ada's Members").toContainText(

@@ -2,7 +2,6 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vite-plus/test";
 import { render } from "lit-html";
 import type { FolderSummary, InviteLinkSummary } from "@justus/core";
-import { linkMadeAtText } from "../utils/time";
 
 const mock = vi.hoisted(() => ({
   endInviteLink: vi.fn(),
@@ -75,24 +74,20 @@ describe("the links you sent", () => {
     const ends = rows(host).map((r) => r.querySelectorAll("button")[1]?.getAttribute("aria-label"));
     expect(new Set(ends).size).toBe(2);
     expect(rows(host)[0]?.textContent).toContain("Works until");
-    for (const r of rows(host)) expect(r.textContent).toContain("Anyone with it can ask to join.");
     expect(host.textContent).toContain("Nobody sees a photo until you accept them.");
     expect(host.querySelector("select")).not.toBeNull();
     expect(button(host, /^\s*Make a new link\s*$/)).toBeDefined();
-    expect(button(host, /Copy invite link|Copy link/)).toBeUndefined();
+    expect(button(host, /Copy invite link|Copy invite link/)).toBeUndefined();
   });
 
-  test("under Live invite links, each row first says which link it is and who made it", () => {
+  test("a row says who made its link when someone else did", () => {
     const host = mount([
       { madeAt: LATER - 7 * DAY, endsAt: LATER, madeBy: "Ada" },
       { madeAt: SOON - DAY, endsAt: SOON },
     ]);
     expect(host.querySelector("h3")?.textContent?.trim()).toBe("Live invite links");
     const lines = rows(host).map((row) => row.querySelector("span > span.block")?.textContent);
-    expect(lines).toEqual([
-      `7\u2011day link Ada made ${linkMadeAtText(LATER - 7 * DAY)}`,
-      `1\u2011day link you made ${linkMadeAtText(SOON - DAY)}`,
-    ]);
+    expect(lines).toEqual(["7\u2011day link by Ada", undefined]);
     for (const row of rows(host)) expect(row.textContent).toContain("Works until");
   });
 
@@ -100,7 +95,7 @@ describe("the links you sent", () => {
     const host = mount([{ madeAt: NOW - 2 * DAY, endsAt: NOW - DAY }]);
     expect(rows(host)).toHaveLength(0);
     expect(button(host, /Make a new link/)).toBeUndefined();
-    expect(button(host, /Copy invite link|Copy link/)).toBeDefined();
+    expect(button(host, /Copy invite link|Copy invite link/)).toBeDefined();
   });
 
   test("a row's Copy copies that row's end", async () => {

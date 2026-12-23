@@ -1,6 +1,6 @@
 /**
  * Two real bare instances, driven through the real UI: after the Admin opens
- * Invite & members from Photos and taps Sharing, the Sharing list stays
+ * People from Photos and taps Sharing, the Sharing list stays
  * on screen when the other phone adds photos.
  *
  *   pnpm test:e2e-p2p -g "Back from the invite page"
@@ -53,7 +53,7 @@ test("Back from the invite page shows Sharing after Ben adds photos", async ({
   const adds = addPushes(a);
 
   await a.goto("/albums");
-  // Start an album while Photos has no albums, New album once it has one (repeat runs share the instance)
+  // New album while Photos has no albums, New album once it has one (repeat runs share the instance)
   await a
     .getByRole("button", {
       name: new RegExp(
@@ -74,7 +74,7 @@ test("Back from the invite page shows Sharing after Ben adds photos", async ({
   await a.getByRole("button", { name: copyText("album.accept_as_viewer"), exact: true }).click();
 
   const members = a.locator("section", {
-    has: a.getByRole("heading", { name: copyText("album.members") }),
+    has: a.getByRole("heading", { name: copyText("album.members"), exact: true }),
   });
   const row = members.locator("li", { hasText: copyText("albums.viewer") });
   await expect(row).toBeVisible({ timeout: 60_000 });

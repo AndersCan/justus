@@ -48,7 +48,7 @@ describe("onboarding machine", () => {
     expect(onboarding.state()).toBe("askingForName");
   });
 
-  test("the profile field is not prefilled with the generated device name", () => {
+  test("the profile field is not prefilled with the generated phone name", () => {
     expect(vm("Quiet Otter").draftName).toBe("");
   });
 

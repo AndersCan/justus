@@ -198,12 +198,12 @@ class StoreCaptures {
     var opened = false
     for (attempt in 1..4) {
       if (opened) break
-      val invite = device.wait(Until.findObject(By.desc("Invite & members")), 10000) ?: fail("invite link", "Invite")
+      val invite = device.wait(Until.findObject(By.desc("People")), 10000) ?: fail("invite link", "Invite")
       invite.click()
       opened = device.wait(Until.hasObject(By.text(Pattern.compile("Copy (invite )?link"))), 5000)
       Thread.sleep(1000)
     }
-    if (!opened) fail("invite page did not open", "Copy link")
+    if (!opened) fail("invite page did not open", "Copy invite link")
     capture("invite")
 
     // App lock is only usable on a phone with a screen lock: set a PIN for the Settings capture and clear it after.
