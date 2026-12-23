@@ -1,10 +1,10 @@
 /** Two members who were never on together meet once the Admin's phone is off for good. */
 import { afterEach, describe, it } from "vite-plus/test";
 import type { DriveStore } from "../src/ports/drive-store.ts";
-import { addPhoto } from "./p2p-old-drives.helpers.ts";
-import { sharedAlbum, type Peer } from "./p2p-scenarios.ts";
+import { addPhoto, letIn } from "./p2p-old-drives.helpers.ts";
+import { albumIn, sharedAlbum, type Peer } from "./p2p-scenarios.ts";
 import { eventually } from "./real-peers.ts";
-import { albumNet, closeAlbums, joinAlbum, servers } from "./video-album.ts";
+import { albumNet, closeAlbums, servers } from "./video-album.ts";
 
 afterEach(closeAlbums);
 
@@ -36,48 +36,70 @@ async function untilOpen(phones: Peer[], photos: Record<string, string>): Promis
   }
 }
 
-/** Until `isAdaOff` says yes, this phone cannot read Cy's device file. */
-function hideCysDevice(ben: Peer, isAdaOff: () => boolean): void {
-  const open = ben.drives.open.bind(ben.drives);
-  ben.drives.open = async (...args: Parameters<DriveStore["open"]>) => {
+interface SmallFile {
+  path: string;
+  text: string | undefined;
+}
+
+type IsHidden = (file: SmallFile) => boolean;
+
+/** `phone` finds nothing where `isHidden` says so. */
+function hideFrom(phone: Peer, isHidden: IsHidden): void {
+  const open = phone.drives.open.bind(phone.drives);
+  phone.drives.open = async (...args: Parameters<DriveStore["open"]>) => {
     const opened = await open(...args);
     const drive = opened[1];
     if (drive) {
       const readSmall = drive.readSmall.bind(drive);
       drive.readSmall = async (path, ...rest) => {
         const text = await readSmall(path, ...rest);
-        const isHidden = path === "/device.json" && !isAdaOff() && text?.includes('"Cy"');
-        return isHidden ? undefined : text;
+        return isHidden({ path, text }) ? undefined : text;
       };
     }
     return opened;
   };
 }
 
+const isCysDevice: IsHidden = ({ path, text = "" }) =>
+  path === "/device.json" && text.includes('"Cy"');
+const isMemberList: IsHidden = ({ path }) => path === "/members.json";
+
 interface MeetOptions {
-  /** Whether Ben reads Cy's device file while the Admin's phone is on. */
-  readsDeviceFile: boolean;
+  /** What Ben's phone did not get to read before the Admin's phone went off. */
+  isUnread: IsHidden;
 }
 
-async function meetWithoutAda({ readsDeviceFile }: MeetOptions) {
+async function meetWithoutAda({ isUnread }: MeetOptions) {
   let isAdaOff = false;
   const net = await albumNet((peer) => {
-    if (peer.name === "Ben" && !readsDeviceFile) hideCysDevice(peer, () => isAdaOff);
+    if (peer.name === "Ben") hideFrom(peer, (file) => !isAdaOff && isUnread(file));
   });
-  const { admin: ada, joiner: cy, joinerFolderId } = await sharedAlbum(net, "Ada", "Cy");
+  const { admin: ada, joiner: cy, folderId: adaFolder, shareKey, joinerFolderId } = await sharedAlbum(net, "Ada", "Cy");
   // `sharedAlbum` gives Ada this one.
   const before = { "a.jpg": "211,2,3", "cy.jpg": "21,22,23" };
   await addPhoto(cy, joinerFolderId, "cy.jpg", 21);
   await untilOpen([ada, cy], before);
   await cy.stop();
 
-  const { peer: ben, folderId } = await joinAlbum({ net, admin: ada, name: "Ben" });
-  await untilOpen([ben], before);
+  const ben = await net.peer("Ben");
+  const { folders } = await ada.store.folders();
+  await letIn(ada, ben, adaFolder, folders[0]?.invite?.code ?? "");
+  const joined = await eventually(
+    () => albumIn(ben.store, shareKey),
+    (album) => album !== undefined && !album.pending && (album.role === "member" || isUnread === isMemberList),
+    "Ben in the album",
+  );
+  const folderId = joined?.id ?? "";
   await ada.stop();
   isAdaOff = true;
 
   const cyAgain = await net.peer("Cy", cy.storageDir);
   await addPhoto(cyAgain, joinerFolderId, "cy2.jpg", 41);
+  await eventually(
+    () => albumIn(ben.store, shareKey),
+    (album) => album?.role === "member",
+    "Ben a Collaborator",
+  );
   await addPhoto(ben, folderId, "ben.jpg", 61);
   const photos = { ...before, "cy2.jpg": "41,42,43", "ben.jpg": "61,62,63" };
   return { net, photos, ben, cy: cyAgain, benFolder: folderId, cyFolder: joinerFolderId };
@@ -85,7 +107,7 @@ async function meetWithoutAda({ readsDeviceFile }: MeetOptions) {
 
 describe("two members who meet for the first time with the Admin's phone off for good", () => {
   it("get each other's photos, also after both restart", async () => {
-    const met = await meetWithoutAda({ readsDeviceFile: true });
+    const met = await meetWithoutAda({ isUnread: () => false });
     await untilOpen([met.ben, met.cy], met.photos);
     await met.ben.stop();
     await met.cy.stop();
@@ -97,8 +119,11 @@ describe("two members who meet for the first time with the Admin's phone off for
     await untilOpen([ben, cy], { ...met.photos, "late-ben.jpg": "81,82,83", "late-cy.jpg": "101,102,103" });
   }, 240_000);
 
-  it("get each other's photos when the new one never read the other's device file", async () => {
-    const met = await meetWithoutAda({ readsDeviceFile: false });
+  it.each([
+    { file: "the other's device file", isUnread: isCysDevice },
+    { file: "the list of members", isUnread: isMemberList },
+  ])("get each other's photos when the new one had not read $file", async ({ isUnread }) => {
+    const met = await meetWithoutAda({ isUnread });
     await untilOpen([met.ben, met.cy], met.photos);
   }, 240_000);
 });
