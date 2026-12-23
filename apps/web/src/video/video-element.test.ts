@@ -514,17 +514,25 @@ describe("a video that gives an error", () => {
     vi.useRealTimers();
   });
 
-  test("goes on at the same place after the space ran out halfway", async () => {
+  test("stops when the space runs out halfway, and goes on at the same place", async () => {
     const { video, attached, state } = attachPlayingAt(12, () => respond(507));
     video.fail(2);
-    expect(state()).toBe("holderDropped");
-    attached.play();
-    video.fail(4);
     await vi.waitFor(() => expect(state()).toBe("noSpace"));
+    expect(loadsOf(video)).toBe(1);
     attached.play();
     video.emit("loadedmetadata");
     video.emit("playing");
     expect([state(), video.element.currentTime]).toEqual(["playing", 12]);
+  });
+
+  test("is silent when no data comes, without an error, because there is no space", async () => {
+    vi.useFakeTimers();
+    const { video, attached, state } = attach(() => respond(507));
+    attached.play();
+    vi.advanceTimersByTime(20_000);
+    await vi.waitFor(() => expect(state()).toBe("noSpace"));
+    expect(video.element.paused).toBe(true);
+    vi.useRealTimers();
   });
 
   test("waits when even one byte cannot be asked for", async () => {

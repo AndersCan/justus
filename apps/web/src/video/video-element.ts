@@ -184,7 +184,8 @@ function followState(link: VideoLink): void {
       link.retries = 0;
     }, STEADY_PLAY_MS);
   }
-  if (state === "paused") {
+  // A load without an error may still get data, and would play behind the message.
+  if (state === "paused" || state === "noSpace") {
     link.video.pause();
   }
   if (WITHOUT_VIDEO.has(state)) {
@@ -210,7 +211,7 @@ function waitForData(link: VideoLink): void {
       waitForData(link);
       return;
     }
-    fetchFailed(link);
+    void fetchStopped(link);
   }, NO_DATA_LIMIT_MS);
 }
 
@@ -374,7 +375,7 @@ function sendPosition(link: VideoLink): void {
 async function errorSeen(link: VideoLink): Promise<void> {
   const code = link.video.error?.code;
   if (code === NETWORK_ERROR) {
-    fetchFailed(link);
+    await fetchStopped(link);
   }
   if (code === DECODE_ERROR) {
     link.actor.send(videoPlayerEvents.decodeFailed.create());
@@ -432,6 +433,17 @@ function askFirstByte(link: VideoLink): Promise<FirstByteAnswer> {
     },
     () => "notSent",
   );
+}
+
+/** A fetch that stops halfway gives no reason, and Chrome plays what it kept on each new load, so the space is asked about at once. */
+async function fetchStopped(link: VideoLink): Promise<void> {
+  fetchFailed(link);
+  const load = link.loads;
+  const answer = await askFirstByte(link);
+  const isCurrent = !link.listening.signal.aborted && load === link.loads;
+  if (isCurrent && answer === "noSpace") {
+    link.actor.send(videoPlayerEvents.noSpaceFound.create());
+  }
 }
 
 function fetchFailed(link: VideoLink): void {

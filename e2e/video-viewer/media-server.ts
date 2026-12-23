@@ -20,7 +20,7 @@ export interface MediaServer {
   starts: number[];
   /** Cuts what is being sent and answers 503 from now on. */
   goAway: () => void;
-  /** Answers 507 from now on, as a phone without space for the video does. */
+  /** Cuts what is being sent and answers 507 from now on, as a phone without space for the video does. */
   fillUp: () => void;
   comeBack: () => void;
   close: () => Promise<void>;
@@ -99,6 +99,7 @@ export async function startMediaServer(): Promise<MediaServer> {
     },
     fillUp() {
       isFull = true;
+      for (const response of sending) response.destroy();
     },
     comeBack() {
       isAway = false;
