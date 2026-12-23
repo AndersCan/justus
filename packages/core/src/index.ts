@@ -22,6 +22,7 @@ export * from "./video/profiles";
 export * from "./video/video-switch";
 export * from "./video/encode-target";
 export * from "./video/copy-size";
+export * from "./video/judge-encode";
 export * from "./video/profile-offer";
 export * from "./video/video-record";
 export * from "./video/validate-video";

@@ -1,11 +1,6 @@
 import { describe, expect, it, test } from "vite-plus/test";
-import {
-  type EncodeTarget,
-  estimateBytes,
-  judgeEncode,
-  maxOutputBytes,
-  planEncode,
-} from "./encode-target";
+import { type EncodeTarget, estimateBytes, maxOutputBytes, planEncode } from "./encode-target";
+import { judgeEncode } from "./judge-encode";
 import { VIDEO_LIMITS, VIDEO_PROFILES, type VideoProfile } from "./profiles";
 
 interface Encoder {

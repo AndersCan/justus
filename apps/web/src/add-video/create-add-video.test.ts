@@ -245,7 +245,7 @@ describe("which copy is made", () => {
       await settle();
     }
     expect([fake.events, fake.lines()]).toEqual([
-      ["shrink a 720", "shrink a 540", "shrink a 480", "shrink a 360", "release a"],
+      ["shrink a 720", "shrink a 720", "shrink a 616", "shrink a 430", "release a"],
       ["a notAdded cannotEncode"],
     ]);
   });
@@ -262,6 +262,39 @@ describe("which copy is made", () => {
     fake.lastShrink().answer(madeCopy("a", 19_000_000));
     await settle();
     expect(fake.events).toEqual(["shrink a 720", "shrink a 720", "save a default to home"]);
+  });
+
+  test("an encode that is already too large is stopped, and made again at once", async () => {
+    const fake = fakeAddVideo();
+    await fake.pick("home", [phoneClip("a")]);
+    fake.report({ id: "a", percent: 10, bytes: 8_000_000 });
+    expect(fake.events).toEqual(["shrink a 720"]);
+    fake.report({ id: "a", percent: 30, bytes: 24_000_000 });
+    fake.report({ id: "a", percent: 31, bytes: 25_000_000 });
+    fake.lastShrink().answer({ error: "cancelled" });
+    await settle();
+    const [shortSide] = [fake.lastShrink().args.height];
+    expect(fake.events).toEqual(["shrink a 720", "stop a", `shrink a ${shortSide}`]);
+    expect(shortSide).toBeLessThan(400);
+    fake.lastShrink().answer(madeCopy("a", 19_000_000));
+    await settle();
+    expect(fake.lines()).toEqual(["a saving"]);
+  });
+
+  test("High that does not fit ends as the default, on the row and in the album", async () => {
+    const fake = fakeAddVideo();
+    await fake.pick("home", [phoneClip("a")]);
+    fake.addVideo.chooseQuality({ id: "a", quality: "high" });
+    fake.lastShrink().answer({ error: "cancelled" });
+    await settle();
+    for (const bytes of [130_000_000, 80_000_000]) {
+      fake.lastShrink().answer(madeCopy("a", bytes));
+      await settle();
+    }
+    fake.lastShrink().answer(madeCopy("a", 19_000_000));
+    await settle();
+    expect(fake.events.at(-1)).toBe("save a default to home");
+    expect(fake.rows()).toMatchObject([{ quality: "default", canChooseHigh: false }]);
   });
 
   test("the numbers of a job are those of the core table", async () => {
