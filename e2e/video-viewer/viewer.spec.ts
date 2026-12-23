@@ -324,6 +324,10 @@ test.describe("on a phone", () => {
     expect((await next.boundingBox())?.y).toBeCloseTo(175, -1);
     const close = closeButton(page);
     await expect(close).toBeInViewport({ ratio: 1 });
+    // The camera notch of an iPhone lies at the side now: Close moves clear of it.
+    const phone = await page.context().newCDPSession(page);
+    await phone.send("Emulation.setSafeAreaInsetsOverride", { insets: { left: 47 } });
+    await expect.poll(async () => (await close.boundingBox())?.x).toBeGreaterThanOrEqual(47);
     await page.keyboard.press("Shift+Tab");
     await expect(close).toBeFocused();
     await page.keyboard.press("Enter");

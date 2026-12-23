@@ -70,7 +70,6 @@ afterEach(() => {
   host.remove();
   useAddVideo(undefined);
   vi.unstubAllGlobals();
-  vi.restoreAllMocks();
 });
 
 const threePicked = {
@@ -99,19 +98,27 @@ describe("Cancel", () => {
   });
 });
 
+function switches() {
+  return [...document.querySelectorAll<HTMLElement>('[role="switch"]')];
+}
+
+/** Whether each High quality switch is on, top to bottom. */
+function answers() {
+  return switches().map((one) => one.getAttribute("aria-checked"));
+}
+
 describe("High quality on videos that wait", () => {
   it("is offered on each, for itself, and is off for the next pick", async () => {
     const actor = start();
     actor.send(threePicked);
     await settle();
-    const switches = () => [...document.querySelectorAll<HTMLElement>('[role="switch"]')];
-    const answers = () => switches().map((one) => one.getAttribute("aria-checked"));
     expect(answers()).toEqual(["false", "false", "false"]);
     expect(sizeLines().at(-1)).toBe(copy("video_add.high_off_no_size"));
 
     switches()[1]?.click();
     expect(answers()).toEqual(["false", "true", "false"]);
-    expect(sizeLines()).toContain(copy("video_add.high_on_no_size"));
+    const turnedOn = copy("video_add.high_on_no_size");
+    expect(sizeLines().filter((line) => line === turnedOn)).toEqual([turnedOn]);
 
     actor.send({ type: "VIDEOS_PICKED", payload: { videos: [{ ...beach, id: "d" }] } });
     expect(answers()).toEqual(["false", "true", "false", "false"]);
@@ -249,13 +256,14 @@ describe("videos being added", () => {
     const actor = start();
     actor.send({ type: "VIDEOS_PICKED", payload: { videos: [beach, party] } });
     await settle();
-    // Two presses, not one double tap.
-    let now = 0;
-    vi.spyOn(Date, "now").mockImplementation(() => (now += 1_000));
-    for (const place of ["party.mov", "Add"]) {
+    // Two presses at different places, not one double tap.
+    for (const [y, place] of [
+      [100, "party.mov"],
+      [200, "Add"],
+    ] as const) {
       const cancel = button("[data-video-row] button");
       cancel?.focus();
-      cancel?.click();
+      cancel?.dispatchEvent(new MouseEvent("click", { bubbles: true, clientY: y }));
       await settle();
       const active = document.activeElement;
       expect(active?.getAttribute("aria-label") ?? active?.textContent).toContain(place);

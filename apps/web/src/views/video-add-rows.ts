@@ -164,11 +164,11 @@ function nameId(row: VideoRow): string {
 const isNewPress = pressFilter();
 
 function cancelButton(row: VideoRow, addVideo: AddVideo) {
-  const cancel = (press: MouseEvent) => {
+  function cancel(press: MouseEvent) {
     if (isNewPress({ id: row.id, at: Date.now(), x: press.clientX, y: press.clientY })) {
       addVideo.cancel(row.id);
     }
-  };
+  }
   return html`<button
     class="ui-btn-ghost ml-auto min-h-11 shrink-0"
     aria-label=${copy("video_add.cancel_name", { name: row.name })}
