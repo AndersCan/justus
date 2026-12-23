@@ -329,6 +329,10 @@ describe("backend -> web contract, from real backend output", () => {
     );
     await a("photos.dismissFlag", { folderId: folder.id, id: flags[0].id });
 
+    // The share-key join is the old protocol: a phone in the album that taps it gets the album
+    // it has. After the delete it cannot: the phone still holds the drive with the delete note.
+    await w("photos.join", { key: folder.shareKey, name: "From invite" });
+
     // The Admin archives the album and brings it back, then deletes it for everyone.
     await a("photos.archiveAlbum", { folderId: folder.id });
     await a("photos.folders");
@@ -340,10 +344,6 @@ describe("backend -> web contract, from real backend output", () => {
       "the delete notice on the asker",
     );
     await c("photos.dismissAlbumNotice", { folderId: deleted[0].id });
-
-    // The share-key join is the old protocol: a phone that taps it still gets a
-    // result the web reads, even though the album key only comes from the ask.
-    await w("photos.join", { key: folder.shareKey, name: "From invite" });
 
     const [, own] = await watcher.store.createFolder("Videos");
     const cache = join(watcher.storageDir, "cache");
