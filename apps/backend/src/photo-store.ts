@@ -3106,9 +3106,6 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
 
   // --- Answering requests and removing people: ports for src/members/. ---
 
-  /** Says that what the album's phones may give `identity` could have changed. */
-  function servingMayHaveChanged(_identity: string): void {}
-
   /** What decides whether a removed person's ask is refused. */
   function returnFacts(rt: FolderRuntime) {
     return {
