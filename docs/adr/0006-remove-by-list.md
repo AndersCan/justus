@@ -20,8 +20,8 @@ All that cost fell on the people who stay.
 3. **Peers prove who they are.** Both sides of a connection sign its handshake hash, their
    role and both connection keys. A phone gives an album's drives only to a proven identity
    that belongs to that album. Without a proof: none of any album.
-4. **A signed note says who is in or out** of an album: `{album, identity, state, counter,
-   time}`, signed by the Admin. The highest counter wins; the time is only shown. "In" comes
+4. **A signed note says who is in or out** of an album: signed by the Admin:
+   album, identity, state, counter and time. The highest counter wins; the time is only shown. "In" comes
    with the accept, so a phone that has not synced yet knows the new person. "Out" tells the
    removed phone, which is served no drive any more, and phones that have not synced.
 5. **Coming back is the Admin's choice.** An ask through a link from before the Remove is

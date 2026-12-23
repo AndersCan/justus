@@ -16,6 +16,7 @@ import { isTimeout } from "../ports/drive-timeout";
 import { BLOCK_BYTES, openDriveWriter, sweepOpenWrite } from "./drive-writer";
 import { createIdleCompactor } from "./idle-compactor";
 import { outside } from "./outside-range";
+import { createPlacedCores } from "./placed-cores";
 import type {
   ByteRange,
   Drive,
@@ -707,6 +708,7 @@ export function createHyperDriveStore(dir: string, log: P2pLog = () => {}): Hype
   });
   /** The one cache: every open, own or remote, goes through the drive's key. A second Hyperdrive on a held core waits forever. */
   const byKey = new Map<string, Promise<Entry>>();
+  const placedCores = createPlacedCores();
 
   async function closeEntry(entry: Entry): Promise<void> {
     byKey.delete(entry.drive.key);
@@ -889,6 +891,8 @@ export function createHyperDriveStore(dir: string, log: P2pLog = () => {}): Hype
     holdAsks,
     ready: () => corestore.ready(),
     discoveryKeyOf: (key) => toHex(Hypercore.discoveryKey(Buffer.from(key, "hex"))),
+    driveOfCore: placedCores.driveOfCore,
+    onDrivePlaced: placedCores.onDrivePlaced,
     async keyOf(namespace: string): Promise<string> {
       await corestore.ready();
       return driveKey(namespace ? corestore.namespace(namespace) : corestore);
@@ -906,8 +910,10 @@ export function createHyperDriveStore(dir: string, log: P2pLog = () => {}): Hype
 
       /** Closing a Hyperdrive closes the store it was built on: give it a session of its own, never the root. */
       async function makeOwn(): Promise<Entry> {
-        const raw = new Hyperdrive(namespace ? store : store.session(), {
-          encryptionKey: options?.albumKey,
+        const raw = placedCores.openDrive(namespace ? store : store.session(), {
+          key,
+          isOwn: true,
+          albumKey: options?.albumKey,
         });
         await raw.ready();
         await sweepOpenWrite(raw).then(
@@ -1040,8 +1046,10 @@ export function createHyperDriveStore(dir: string, log: P2pLog = () => {}): Hype
   };
 
   async function openRemote(key: string, options: OpenRemoteOptions): Promise<Entry> {
-    const raw = new Hyperdrive(corestore.session(), Buffer.from(key, "hex"), {
-      encryptionKey: options.albumKey,
+    const raw = placedCores.openDrive(corestore.session(), {
+      key,
+      isOwn: false,
+      albumKey: options.albumKey,
     });
     const startedAt = Date.now();
     log("drive.open.start", { drive: short(key), topic: short(raw.discoveryKey) });

@@ -101,6 +101,13 @@ import {
 } from "./albums/lifecycle";
 import { parseToDrop, type ToDrop, withoutDropped } from "./albums/to-drop";
 import { addRemovedPerson, readRemovedPeople } from "./albums/removed-people";
+import { createServing, type ServingAlbum } from "./albums/serving";
+import {
+  NO_LISTS,
+  readServingLists,
+  type ServingLists,
+  servingAlbumOf,
+} from "./albums/serving-album";
 import { PEER_PROTOCOL } from "./versions";
 import { STATE_VERSION, stateVersionOf } from "./versions";
 import {
@@ -928,6 +935,11 @@ type FolderRuntime = {
   memberNameCache: Map<string, string>;
   /** Viewers the Admin listed in `/viewers.json`; their drives are never opened. */
   viewers: ViewersFile["viewers"];
+  /** The lists that say who gets this album's drives, unset until looked for once; `servingReads` counts those reads, and the newest one is kept. */
+  servingLists?: ServingLists;
+  servingReads?: number;
+  /** Watches the Admin's drive for new lists, also while another album is shown. */
+  servingWatch?: { drive: Drive; stop(): void };
   /** Set while a check is turning this phone's Viewer into a Collaborator, so an overlapping check still reports it as a role change. */
   upgradingViewer?: boolean;
   /** Loopback routes served for this folder's photos (see `lazyMedia`). */
@@ -1722,6 +1734,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
 
   /** Saves the state; false when it could not be written, and the file is then as it was. */
   function saveState(): boolean {
+    servingMayHaveChanged();
     if (tooNew) return false;
     try {
       const folders = state.folders.map(withDamagedAlbumKeys);
@@ -1865,11 +1878,101 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     void resolveSwarmKeys()
       .then((learned) => {
         if (!learned) return;
+        servingMayHaveChanged();
         saveLastSeen();
         announcePresence();
         announceHolders();
       })
       .catch((e) => console.error(`[justus] presence refresh failed: ${errMsg(e)}`));
+  }
+
+  // --- Who gets which drive (see albums/serving.ts). ----------------------
+  /** This phone's own drives for its asks, learned when their topic is served. */
+  const askDriveKeys = new Set<string>();
+  const serving = createServing({
+    ownDriveKey: () => ownDrive.key,
+    askDriveKeys: () => askDriveKeys,
+    albums: servingAlbums,
+    discoveryKeyOf: (key) => deps.drives.discoveryKeyOf(key),
+    driveOfCore: (core) => deps.drives.driveOfCore(core),
+    servingChanged: (identity) => network.servingChanged(identity),
+    log,
+  });
+  const stopHearingPlaced = deps.drives.onDrivePlaced(() => servingMayHaveChanged());
+
+  /** What a peer may get can be different now. Without an identity: for everybody. */
+  function servingMayHaveChanged(identity?: string) {
+    if (!closed) serving.mayHaveChanged(identity);
+  }
+
+  function servingAlbums(): ServingAlbum[] {
+    const identityOf = (key: string) => presence.identities.get(key);
+    const held = state.folders.map((saved) => {
+      const rt = runtimes.get(saved.id);
+      const record = rt?.record ?? saved;
+      const isLeaving = record.lifecycle === "leaving" || record.lifecycle === "deleting";
+      return servingAlbumOf(record, {
+        isOurs: !rt?.locked && !record.moved && !freezesAlbum(record) && !isLeaving,
+        lists: rt?.servingLists,
+        openDrives: [...(rt?.memberDrives.keys() ?? [])],
+        adminDrive: rt && adminKeyOf(rt),
+        selfDrive: rt && selfKeyOf(rt),
+        identityOf,
+      });
+    });
+    const gone = state.gone.map(({ id, shareKey }) =>
+      servingAlbumOf(
+        { id, shareKey, role: "reader" },
+        {
+          isOurs: false,
+          // This phone put the album away: there are no lists left to look for.
+          lists: NO_LISTS,
+          openDrives: [],
+          adminDrive: undefined,
+          selfDrive: undefined,
+          identityOf,
+        },
+      ),
+    );
+    return [...held, ...gone];
+  }
+
+  /** `watchDrive` stops for an album that is not shown, and a Remove must be heard there too. */
+  function watchServing(rt: FolderRuntime): void {
+    const drive = rt.folderDrive;
+    if (closed || rt.servingWatch?.drive === drive) return;
+    rt.servingWatch?.stop();
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const off = drive.onChange(() => {
+      timer ??= setTimeout(() => {
+        timer = undefined;
+        if (runtimes.get(rt.record.id) !== rt) return rt.servingWatch?.stop();
+        void refreshServing(rt);
+        catchUpMembers(rt);
+      }, 400);
+    });
+    rt.servingWatch = {
+      drive,
+      stop() {
+        clearTimeout(timer);
+        off();
+      },
+    };
+  }
+
+  /** Reads who is in the album and who was removed. Never throws. */
+  async function refreshServing(rt: FolderRuntime): Promise<void> {
+    watchServing(rt);
+    const read = (rt.servingReads ?? 0) + 1;
+    rt.servingReads = read;
+    const lists = await readServingLists(rt.folderDrive, {
+      log,
+      timeoutMs: 2_000,
+      before: rt.servingLists,
+    });
+    if (rt.servingReads !== read) return;
+    rt.servingLists = lists;
+    servingMayHaveChanged();
   }
 
   function onPeerEvent(e: PeerEvent) {
@@ -1892,7 +1995,11 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
         void onAnswerMessage(e.conn, e.value).catch(answerErr("answer"));
       }
     } else {
+      const identity = conns.get(e.conn)?.identityKey;
       conns.delete(e.conn);
+      // A greeting is only a claim, so one that has not greeted yet may be this person too.
+      const mayBeHere = [...conns.values()].some((c) => (c.identityKey ?? identity) === identity);
+      if (identity && !mayBeHere) serving.forget(identity);
       onPeerDown(e.peerKey);
     }
   }
@@ -2597,6 +2704,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
   }
 
   async function refreshMembersFor(rt: FolderRuntime) {
+    void refreshServing(rt);
     await refreshViewers(rt);
     await refreshEarlier(rt);
     const text = await readText(rt.folderDrive, DRIVE_PATH_MEMBERS);
@@ -6566,7 +6674,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
   /** Starts the network and reopens the folders; runs once the identity drive is clean. */
   async function startUp(): Promise<void> {
     // Registered before any topic join so early connections replicate too.
-    whenClean(() => network.start(ownDrive.key, onPeerEvent, deps.peerProtocol));
+    whenClean(() => network.start(ownDrive.key, onPeerEvent, deps.peerProtocol, serving.mayServe));
     joinTopic(topicOf(ownDrive));
     rediscover(topicOf(ownDrive), ownDrive);
     await openFolders();
@@ -6718,6 +6826,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
         former: [],
       };
       runtimes.set(record.id, rt);
+      void refreshServing(rt);
       void unfinishedVideos.sweep(rt.selfDrive);
       if (isCreator && record.albumKeys?.length) {
         void adminKeyring(record.id).catch(answerErr("keyring"));
@@ -6928,6 +7037,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       former: [],
     };
     runtimes.set(folderId, rt);
+    void refreshServing(rt);
     state.folders.push(rt.record);
     state.activeFolderId = folderId;
     saveState();
@@ -7046,6 +7156,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
   /** Joins the ask drive's topic without opening the drive: it stays empty until the album key comes. */
   async function serveAskTopic(code: string): Promise<void> {
     const askKey = await deps.drives.keyOf(`ask/${code}`);
+    askDriveKeys.add(askKey);
     whenClean(() => network.join(deps.drives.discoveryKeyOf(askKey), { server: true }));
   }
 
@@ -7761,6 +7872,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       folderDrive,
       selfDrive,
       locked: true,
+      servingLists: NO_LISTS,
       memberDrives: new Map(),
       keptAt: new Map(),
       memberNameCache: new Map(),
@@ -9372,6 +9484,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
             former: [],
           };
           runtimes.set(existing.id, rt);
+          void refreshServing(rt);
           await refreshMembersFor(rt);
           watchDrive(fd, rt.record.id, fd.key, "add");
           // The Admin's drive may have replicated in while we joined, before the
@@ -9606,6 +9719,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       former: [],
     };
     runtimes.set(folderId, rt);
+    void refreshServing(rt);
     switching.delete(folderId);
     // A newer move this phone still has to follow leaves these drives too: adds stay refused, with no moment in between.
     const position = state.asks.findIndex((ask) => ask.code === via?.invite.code);
@@ -10779,6 +10893,9 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
 
     async close() {
       closed = true;
+      stopHearingPlaced();
+      for (const rt of runtimes.values()) rt.servingWatch?.stop();
+      serving.close();
       for (const t of retryTimers) clearTimeout(t);
       retryTimers.clear();
       for (const wake of clearUnreadWakers) wake();

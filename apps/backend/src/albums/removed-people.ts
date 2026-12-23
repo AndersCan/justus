@@ -51,10 +51,11 @@ export async function readRemovedPeople(
   }
 }
 
-/** One removed person: their drive key, and who they are when this phone knew. */
+/** One removed person: their drive key, who they are when this phone knew, and the counter of the "out" note behind the entry. */
 export interface RemovedPerson {
   key: string;
   identity?: string;
+  counter?: number;
 }
 
 /** Why the note could not be changed, or the entries taken off it. */
@@ -85,9 +86,18 @@ function parseNote(text: string | null): RemovedNote | undefined {
       typeof entry.identity === "string" && isHexKey(entry.identity)
         ? { identity: entry.identity.toLowerCase() }
         : {};
-    people.push({ key: entry.key.toLowerCase(), ...identity });
+    const { counter } = entry;
+    const isCounter = typeof counter === "number" && Number.isSafeInteger(counter) && counter >= 0;
+    people.push({ key: entry.key.toLowerCase(), ...identity, ...(isCounter ? { counter } : {}) });
   }
   return { keys: parseRemovedPeople(text), people };
+}
+
+/** Everyone the note lists. A key without an entry of its own comes without an identity; an unreadable note lists nobody. */
+export function removedPeopleIn(text: string | null): RemovedPerson[] {
+  const { keys, people } = parseNote(text) ?? { keys: [], people: [] };
+  const named = new Set(people.map(({ key }) => key));
+  return [...people, ...keys.filter((key) => !named.has(key)).map((key) => ({ key }))];
 }
 
 /** Admin: reads the note to change it. Throws when it cannot be read or is not a note. */

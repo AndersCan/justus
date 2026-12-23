@@ -142,9 +142,7 @@ for (const how of ["after a restart", "without a restart"] as const) {
       await anna.store.ready();
     }
     stop.isStuck = false;
-    await until(
-      () => savedAlbum(anna.deps, { folderId: album.folderId }).moveOwed === undefined,
-    );
+    await until(() => savedAlbum(anna.deps, { folderId: album.folderId }).moveOwed === undefined);
     // Cleo is told, so the album stops there.
     await until(
       async () => (await album.cleo.store.folders()).folders[0]?.notice?.kind === "removed",
