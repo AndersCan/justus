@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vite-plus/test";
 import type { MembershipNote } from "./membership-note";
-import { type AlbumServing, decideServing, type ServeReason } from "./serve-rule";
+import { type AlbumServing, decideServing, peopleServed, type ServeReason } from "./serve-rule";
 
 const ADMIN = "aa".repeat(32);
 const BEN = "bb".repeat(32);
@@ -115,17 +115,31 @@ const rows: Row[] = [
   },
 ];
 
+const nobody: AlbumServing = {
+  areListsRead: true,
+  admin: undefined,
+  notes: {},
+  removed: new Map(),
+  holders: new Set(),
+  arriving: new Set(),
+};
+
+describe("the people an album put away still goes to", () => {
+  it("names the Admin and everybody known to be in it, once each, also with the lists unread", () => {
+    const album = { ...nobody, areListsRead: false, admin: ADMIN, holders: new Set([ADMIN, BEN]) };
+    expect(peopleServed(album)).toEqual([ADMIN, BEN]);
+    expect(peopleServed({ ...nobody, notes: note("in", { counter: 1 }) })).toEqual([BEN]);
+  });
+
+  it("leaves out who was removed", () => {
+    expect(peopleServed({ ...nobody, holders: ben, removed: listed() })).toEqual([]);
+    expect(peopleServed({ ...nobody, notes: note("out", { counter: 1 }) })).toEqual([]);
+  });
+});
+
 describe("who gets an album's drives", () => {
   it.each(rows)("$name", ({ identity, album, expected }) => {
-    const known: AlbumServing = {
-      areListsRead: true,
-      admin: ADMIN,
-      notes: {},
-      removed: new Map(),
-      holders: new Set(),
-      arriving: new Set(),
-      ...album,
-    };
+    const known: AlbumServing = { ...nobody, admin: ADMIN, ...album };
     const { isServed, reason } = decideServing(identity, known);
     expect([isServed, reason]).toEqual(expected);
   });

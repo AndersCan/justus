@@ -75,6 +75,8 @@ export type ServingRecord = {
   movingUnknown?: Record<string, { key: string }>;
   notes?: Record<string, MembershipNote>;
   holders?: SavedHolders;
+  /** An album put away: who was in it then. */
+  people?: string[];
 };
 
 /** Drive key to the identity its signed device file proved, so that a restart does not make its holder a stranger. */
@@ -89,6 +91,14 @@ export function parseHolders(raw: unknown): SavedHolders {
       return [[key.toLowerCase(), identity.toLowerCase()]];
     }),
   );
+}
+
+/** Undefined for a record from before people were saved. */
+export function parsePeople(raw: unknown): string[] | undefined {
+  if (!Array.isArray(raw)) return undefined;
+  return raw.flatMap((identity: unknown) => {
+    return typeof identity === "string" && isHexKey(identity) ? [identity.toLowerCase()] : [];
+  });
 }
 
 export interface ServingAlbumOptions {
@@ -182,7 +192,7 @@ export function servingAlbumOf(record: ServingRecord, options: ServingAlbumOptio
       admin: record.invite?.owner,
       notes: record.notes ?? {},
       removed: removedOf(record, options),
-      holders: new Set(Object.values(known)),
+      holders: new Set([...Object.values(known), ...(record.people ?? [])]),
       arriving: new Set([...acceptedBy(record), ...Object.keys(record.moving ?? {})]),
     },
   };

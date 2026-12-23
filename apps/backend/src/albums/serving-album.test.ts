@@ -2,7 +2,9 @@ import { describe, expect, it } from "vite-plus/test";
 import { removedPeopleIn } from "./removed-people";
 import {
   holdersOf,
+  NO_LISTS,
   parseHolders,
+  parsePeople,
   type ServingAlbumOptions,
   servingAlbumOf,
   type ServingLists,
@@ -123,6 +125,14 @@ describe("the saved holders", () => {
     { name: "an identity that is no text", raw: { [CYS_DRIVE]: 4 } },
   ])("reads nobody from $name", ({ raw }) => {
     expect(parseHolders(raw)).toEqual({});
+  });
+
+  it("reads the people of an album put away the same way, and none from an older record", () => {
+    expect(parsePeople([CYRUS.toUpperCase(), "cc", 4])).toEqual([CYRUS]);
+    expect(parsePeople(undefined)).toBeUndefined();
+    const away = record({ role: "reader", invite: {}, people: [CYRUS] });
+    const { serving } = servingAlbumOf(away, known({ adminDrive: undefined, lists: NO_LISTS }));
+    expect([...serving.holders]).toEqual([CYRUS]);
   });
 
   it("reads the good entries in lower case, and leaves out the rest", () => {

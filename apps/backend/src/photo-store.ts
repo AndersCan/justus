@@ -100,10 +100,12 @@ import {
   PASS_ON_DELETE_MS,
 } from "./albums/lifecycle";
 import { parseToDrop, type ToDrop, withoutDropped } from "./albums/to-drop";
+import { peopleServed } from "./albums/serve-rule";
 import { createServing, type ServingAlbum } from "./albums/serving";
 import {
   holdersOf,
   parseHolders,
+  parsePeople,
   peopleListed,
   NO_LISTS,
   readServingLists,
@@ -431,6 +433,8 @@ type GoneRecord = {
   selfNs?: string;
   /** The Admin's identity, for `waitingForAdminToHearYouDeleted`. */
   admin?: string;
+  /** Identities of the people in the album when it was put away, the Admin too: they still get its notes. Absent on older records, which only the Admin gets. */
+  people?: string[];
   /** Which Admin list the leaver was on; absent means `/members.json`. */
   listedIn?: "viewers";
   /** The album's keys, newest first, so its drives reopen with them. */
@@ -1625,6 +1629,11 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     return (raw as unknown[]).filter((c): c is string => typeof c === "string" && isHexKey(c));
   }
 
+  function withPeople(raw: unknown): { people?: string[] } {
+    const people = parsePeople(raw);
+    return people ? { people } : {};
+  }
+
   function loadGone(raw: unknown): GoneRecord[] {
     if (!Array.isArray(raw)) return [];
     const out: GoneRecord[] = [];
@@ -1653,6 +1662,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
         ...(albumKeys.length > 0 ? { albumKeys } : {}),
         ...(typeof g.selfNs === "string" ? { selfNs: g.selfNs } : {}),
         ...(typeof g.admin === "string" ? { admin: g.admin } : {}),
+        ...withPeople(g.people),
         ...(g.listedIn === "viewers" ? { listedIn: "viewers" as const } : {}),
         ...(typeof g.adminName === "string"
           ? { adminName: peerName(g.adminName, DEFAULT_ASK_OWNER) }
@@ -1971,18 +1981,22 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     patchRecord(rt, { holders });
   }
 
+  /** Album id to this phone's own drive with the note that it left. */
+  const goneSelfDrives = new Map<string, string>();
+
   function servingAlbums(): ServingAlbum[] {
     const held = state.folders.map((saved) => {
       const rt = runtimes.get(saved.id);
       return servingAlbumOf(rt?.record ?? saved, servingOptionsOf(rt));
     });
-    const gone = state.gone.map(({ id, shareKey }) =>
+    const gone = state.gone.map(({ id, shareKey, admin, people }) =>
       servingAlbumOf(
-        { id, shareKey, role: "reader" },
+        { id, shareKey, role: "reader", invite: { owner: admin }, people },
         {
           // This phone put the album away: there are no lists left to look for.
           ...servingOptionsOf(undefined),
           lists: NO_LISTS,
+          selfDrive: goneSelfDrives.get(id),
         },
       ),
     );
@@ -3989,6 +4003,8 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     passOn?: true,
   ) {
     const id = rt.record.id;
+    const served = servingAlbum(rt)?.serving;
+    const people = served ? peopleServed(served) : [];
     const inviteCodes =
       kind === "deletedForEveryone"
         ? deletedCodes([rt.record.invite?.code, ...(rt.record.retiredInvites ?? [])])
@@ -4001,6 +4017,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
         name: rt.record.name,
         shareKey: rt.record.shareKey,
         kind,
+        people,
         ...(rt.record.albumKeys?.length ? { albumKeys: rt.record.albumKeys } : {}),
         ...(adminName === undefined ? {} : { adminName }),
         ...(selfNs === undefined ? {} : { selfNs }),
@@ -7037,8 +7054,10 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       }
       if (gone.kind === "waitingForAdminToSeeYouLeft") {
         try {
+          const selfNs = gone.selfNs ?? `member/${gone.shareKey}`;
+          goneSelfDrives.set(gone.id, await deps.drives.keyOf(selfNs));
           const self = await openSelfDrive(gone.shareKey, {
-            selfNs: gone.selfNs,
+            selfNs,
             albumKey: goneAlbumKey(gone),
           });
           const album = await openDriveWithTopic(gone.shareKey, {

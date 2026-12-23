@@ -49,6 +49,15 @@ function isRemoved(identity: string, album: AlbumServing): boolean {
   return !note || listedAt === undefined || note.counter <= listedAt;
 }
 
+/** Everybody who gets the album's drives now, for a phone that puts the album away and keeps no list of it. */
+export function peopleServed(album: AlbumServing): string[] {
+  const { admin, notes, holders, arriving } = album;
+  const named = [...Object.keys(notes), ...holders, ...arriving];
+  const people = new Set(admin === undefined ? named : [admin, ...named]);
+  const known = { ...album, areListsRead: true };
+  return [...people].filter((identity) => decideServing(identity, known).isServed);
+}
+
 /** First match wins. Not knowing somebody is never a yes. */
 export function decideServing(identity: string | undefined, album: AlbumServing): ServeDecision {
   if (identity === undefined) return refuse("unproven");

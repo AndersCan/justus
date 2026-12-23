@@ -188,6 +188,7 @@ it.each(["Ada", "Ben"])(
 it.each([
   { who: "a new identity", isSilent: false, isRestarted: false },
   { who: "no proof of who it is", isSilent: true, isRestarted: false },
+  { who: "a new identity after a restart", isSilent: false, isRestarted: true },
 ])(
   "an app with every key and $who gets nothing from a phone that left",
   async ({ isSilent, isRestarted }) => {
