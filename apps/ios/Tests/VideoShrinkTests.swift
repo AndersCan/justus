@@ -420,8 +420,9 @@ final class VideoShrinkTests: XCTestCase {
   }
 
   func testLastFrameThatStaysLongIsNoLostEnd() async throws {
-    let clip = try await VideoClips.make(
-      ClipSpec(seconds: 2, soundSeconds: 2, lastFrameSeconds: 3), in: dir)
+    let short = try await VideoClips.make(ClipSpec(seconds: 2, sound: false), in: dir)
+    let clip = dir.appendingPathComponent("still-end.mp4")
+    try await VideoClips.withLastFrame(staying: 3, in: short, to: clip)
     let source = try await VideoProbe.facts(of: clip)
     XCTAssertGreaterThan(source.durationMs, 4_500)
     for mode in [VideoShrinkJob.Request.Mode.encode, .remux] {
