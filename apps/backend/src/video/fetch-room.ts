@@ -8,6 +8,8 @@ export interface FetchRoomOptions {
   path: string;
   /** Length of the stored file, not what its record says. */
   size: number;
+  /** The largest video to fetch; unset: the limit for adding one. */
+  limitBytes?: number;
   /** Free bytes where the drives are stored; undefined when the phone does not say. */
   freeBytes: () => number | undefined;
   log: P2pLog;
@@ -18,8 +20,8 @@ export interface FetchRoomOptions {
  * follows the rules for adding one: the same size limit, and the same space left free.
  */
 export async function mayFetchVideo(options: FetchRoomOptions): Promise<boolean> {
-  const { drive, path, size, freeBytes, log } = options;
-  if (size > VIDEO_LIMITS.bytes) {
+  const { drive, path, size, limitBytes = VIDEO_LIMITS.bytes, freeBytes, log } = options;
+  if (size > limitBytes) {
     log("video.notFetched", { why: "too-big", bytes: size });
     return false;
   }

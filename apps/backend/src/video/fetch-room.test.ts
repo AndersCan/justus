@@ -33,5 +33,7 @@ describe("fetching another person's video", () => {
     expect(await ask({ size: 1_000, here: 600, free: SPARE_BYTES + 400 })).toBe(true);
     expect(await ask({ size: 1_000, here: 600, free: SPARE_BYTES + 399 })).toBe(false);
     expect(await ask({ size: 1_000, here: 1_000, free: 0 })).toBe(true);
+    // The phone does not say how much is free: allowed, as adding a video is.
+    expect(await ask({ size: 1_000, free: undefined })).toBe(true);
   });
 });
