@@ -2719,9 +2719,14 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     const text = await readText(folderDrive, DRIVE_PATH_EARLIER);
     // The album changed drives during the read: the old list would drop the photos only the new one names.
     if (rt.folderDrive !== folderDrive) return refreshEarlier(rt);
-    // The Admin's phone wrote the list itself: no answer never means an empty one.
-    if (text === null && rt.record.role === "creator") return false;
-    const earlier = parseEarlier(text, () => log("earlier.unsupported", {}));
+    // Not here yet is not "none". An Admin who ends the last entry writes an empty list.
+    if (text === null) return false;
+    let isReadable = true;
+    const earlier = parseEarlier(text, () => {
+      isReadable = false;
+      log("earlier.unsupported", {});
+    });
+    if (!isReadable) return false;
     const before = JSON.stringify(rt.record.earlier ?? []);
     if (JSON.stringify(earlier) === before) return false;
     rt.record.earlier = earlier.length > 0 ? earlier : undefined;
