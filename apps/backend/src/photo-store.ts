@@ -925,6 +925,8 @@ type FolderRuntime = {
   /** For each `memberDrives` entry that is a read-only copy of a Viewer's drive,
    * the version it was opened at. Absent = the live drive. */
   keptAt: Map<string, number>;
+  /** Entries off the Admin's list of earlier drives whose drives may still be open here, by key. */
+  leftEarlier?: Map<string, EarlierEntry>;
   memberNameCache: Map<string, string>;
   /** Viewers the Admin listed in `/viewers.json`; their drives are never opened. */
   viewers: ViewersFile["viewers"];
@@ -2523,6 +2525,19 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     }
   }
 
+  /** Before the list of earlier drives changes: one off the list stays open a moment longer, and its photos must not count as somebody else's. */
+  function noteLeftEarlier(rt: FolderRuntime): void {
+    const left = (rt.leftEarlier ??= new Map<string, EarlierEntry>());
+    for (const entry of rt.record.earlier ?? []) {
+      if (rt.memberDrives.has(entry.key)) left.set(entry.key, entry);
+    }
+  }
+
+  /** The album's earlier drives, with those off the list that are still open. */
+  function openEarlier(rt: FolderRuntime): EarlierEntry[] {
+    return [...(rt.leftEarlier?.values() ?? []), ...(rt.record.earlier ?? [])];
+  }
+
   /** Reads the Admin's list of earlier drives, on her own phone too: a saved
    * list that lost an entry gets it back. True when it changed. */
   async function refreshEarlier(rt: FolderRuntime): Promise<boolean> {
@@ -2535,6 +2550,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     const earlier = parseEarlier(text, () => log("earlier.unsupported", {}));
     const before = JSON.stringify(rt.record.earlier ?? []);
     if (JSON.stringify(earlier) === before) return false;
+    noteLeftEarlier(rt);
     rt.record.earlier = earlier.length > 0 ? earlier : undefined;
     const persisted = state.folders.find((f) => f.id === rt.record.id);
     if (persisted) persisted.earlier = rt.record.earlier;
@@ -2616,6 +2632,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
           : live.has(key) && !rt.keptAt.has(key);
       if (stays) continue;
       rt.memberDrives.delete(key);
+      rt.leftEarlier?.delete(key);
       rt.keptAt.delete(key);
       rt.memberNameCache.delete(key);
       try {
@@ -2778,6 +2795,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       const rest = earlier.filter((e) => !done.has(e.key));
       const file: EarlierFile = { version: 1, earlier: rest };
       await folderDrive.put(DRIVE_PATH_EARLIER, Buffer.from(JSON.stringify(file)));
+      noteLeftEarlier(rt);
       const persisted = state.folders.find((f) => f.id === rt.record.id);
       for (const target of persisted ? [rt.record, persisted] : [rt.record]) {
         target.earlier = rest.length > 0 ? rest : undefined;
@@ -2864,10 +2882,16 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     drive: Drive;
   }
 
+  /** "unknown": the drive could not be read in time, so the photo may be there. */
+  type OwnPhotoLookup = OwnPhoto | "unknown" | undefined;
+
   /** The photo or video made of these bytes on one of this phone's own drives. */
-  async function findOwn(drive: Drive, options: FindOwnOptions): Promise<OwnPhoto | undefined> {
+  async function findOwn(drive: Drive, options: FindOwnOptions): Promise<OwnPhotoLookup> {
     const entries = await listPhotosInTime(drive);
-    if (entries === "timeout") return undefined;
+    if (entries === "timeout") {
+      log("error", { where: "drive.scan", drive: short(drive.key), err: "list timed out" });
+      return "unknown";
+    }
     const photos = deriveGallery([{ key: drive.key, entries }], {}, () => state.name);
     const photo = photos.find((own) => own.sha256 === options.sha256);
     return photo && { photo, drive };
@@ -2881,15 +2905,18 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
   async function findOnItsWay(
     runtime: FolderRuntime,
     options: FindOwnOptions,
-  ): Promise<OwnPhoto | undefined> {
+  ): Promise<OwnPhotoLookup> {
     const key = runtime.record.formerSelf?.[0];
     if (key === undefined || !catchingUp.has(runtime.record.id)) return undefined;
     const albumKey = driveAlbumKey(runtime.record, key);
     const [openErr, old] = await deps.drives.open(key, { timeoutMs: 2_000, albumKey });
-    if (openErr) return undefined;
+    if (openErr) {
+      log("error", { where: "onItsWay", folder: short(runtime.record.id), err: errText(openErr) });
+      return "unknown";
+    }
     try {
       const own = await findOwn(old, options);
-      if (!own) return undefined;
+      if (own === undefined || own === "unknown") return own;
       const { id, ext } = own.photo;
       const selfKey = selfKeyOf(runtime);
       const removed = await readRemovedIn(runtime.folderDrive);
@@ -2898,7 +2925,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       return (await old.has(`${DRIVE_PATH_PHOTOS}/${id}${ext}`)) ? own : undefined;
     } catch (thrown: unknown) {
       log("error", { where: "onItsWay", folder: short(runtime.record.id), err: errText(thrown) });
-      return undefined;
+      return "unknown";
     } finally {
       await deps.drives.release(old).catch(() => {});
     }
@@ -3029,13 +3056,17 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     rt.upgradingViewer = false;
     rt.record.pending = false;
     rt.record.driveKey = selfKey;
+    // From the same moment this phone may add: an add has to know that its photos are still to come.
+    const endCatchUp = startCatchUp(rt.record.id);
     try {
       await forgetAddAsk(rt);
       await refreshMembersFor(rt);
+    } catch (thrown: unknown) {
+      endCatchUp();
+      throw thrown;
     } finally {
       awaitingEnrolment.delete(rt.record.id);
     }
-    const endCatchUp = startCatchUp(rt.record.id);
     void clearFormerSelf(rt, { endCatchUp })
       .finally(endCatchUp)
       .catch((e) =>
@@ -4198,15 +4229,22 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     );
   }
 
+  interface WithoutCopiedEarlierOptions<P> {
+    members: Record<string, { key: string; name: string }>;
+    /** The earlier drives when `photos` were read. */
+    earlier: EarlierEntry[];
+    photos: P[];
+  }
+
   /** After a move a Collaborator's old drive is read until their new one catches up. A photo the new drive already holds (same sha256) is listed once, from the new drive. */
   function withoutCopiedEarlier<P extends { driveKey: string; sha256?: string }>(
     rt: FolderRuntime,
-    members: Record<string, { key: string; name: string }>,
-    photos: P[],
+    options: WithoutCopiedEarlierOptions<P>,
   ): P[] {
+    const { photos } = options;
     const hidden = new Map<string, Set<string>>();
-    for (const e of rt.record.earlier ?? []) {
-      const next = successorOf(rt, withAdmin(rt, members), e);
+    for (const e of options.earlier) {
+      const next = successorOf(rt, withAdmin(rt, options.members), e);
       if (!next) continue;
       const have = new Set<string>();
       for (const p of photos) if (p.driveKey === next.key && p.sha256) have.add(p.sha256);
@@ -4290,6 +4328,8 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       memberDrives: rt.memberDrives,
       removed,
     });
+    // Taken with the drives: the Admin may drop one from her list while they are read.
+    const earlier = openEarlier(rt);
     const gallery = await listGallery(sources, {
       removedFrom: rt.folderDrive,
       memberName: (k) => (k === selfKey ? state.name : rt.memberNameCache.get(k)),
@@ -4298,7 +4338,11 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     });
     for (const source of gallery.unread) void fetchUnread(rt, source);
     const registry = await readRegistryIn(rt.folderDrive);
-    const derived = withoutCopiedEarlier(rt, registry.members, gallery.photos);
+    const derived = withoutCopiedEarlier(rt, {
+      members: registry.members,
+      earlier,
+      photos: gallery.photos,
+    });
     const driveByKey = new Map(sources.map((s) => [s.key, s.drive]));
 
     const people = await albumPeople(rt);
@@ -4837,10 +4881,12 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       const isCurrent = runtimes.get(rt.record.id) === rt && rt.selfDrive === drive;
       return isCurrent ? undefined : refuse("album-moved");
     };
-    async function isOnItsWay(sha256: string) {
-      return (await findOnItsWay(rt, { sha256 })) !== undefined;
+    async function findTwinOnItsWay(sha256: string) {
+      const onItsWay = await findOnItsWay(rt, { sha256 });
+      if (onItsWay === "unknown") return refuse("album-moved");
+      return onItsWay && refuse("duplicate");
     }
-    return { drive, findRefusal, isOnItsWay };
+    return { drive, findRefusal, findTwinOnItsWay };
   }
 
   /** `id`: of the copy, or of the photo when the other album has it already. */
@@ -5213,9 +5259,13 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
         .get(sha256)
         ?.find((e) => e.driveKey === selfKey && e.folderId === rt.record.id);
       // The index misses what a catch-up has brought so far. The old drive first: one may arrive in between.
-      const isUnknown = !ownIdx && catchingUp.has(albumId);
-      const onItsWay = isUnknown ? await findOnItsWay(rt, { sha256 }) : undefined;
-      const moved = isUnknown ? ((await findOwn(targetDrive, { sha256 })) ?? onItsWay) : undefined;
+      const isIndexBehind = !ownIdx && catchingUp.has(albumId);
+      const onItsWay = isIndexBehind ? await findOnItsWay(rt, { sha256 }) : undefined;
+      const arrived = isIndexBehind ? await findOwn(targetDrive, { sha256 }) : undefined;
+      const lookups = [arrived, onItsWay].filter((lookup) => lookup !== undefined);
+      const moved = lookups.find((lookup) => lookup !== "unknown");
+      // Not known to be new: added now it could be there twice, so it waits like any add during a change of the album.
+      if (!moved && lookups.length > 0) return moveOwedRefusal(albumId);
       const held = ownIdx ?? moved?.photo;
       if (held) {
         // Serve the same route the original add did, so the re-add's URL matches
