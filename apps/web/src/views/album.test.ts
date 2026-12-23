@@ -1700,7 +1700,7 @@ describe("album viewer rows", () => {
     render(albumView("f1"), host);
     const row = memberRows(host)[1];
     expect(flat(row.querySelector("[data-row-ask]")!).trim()).toBe(
-      "Kimmy asked to add photos. You said not now.",
+      "Kimmy asked to add photos and videos. You said not now.",
     );
     expect(controls(row)).not.toContain("Not now");
     expect(controls(row).slice(-3)).toEqual([

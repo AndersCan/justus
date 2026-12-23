@@ -1260,7 +1260,7 @@
     "screen": ""
   },
   "album.row_ask_put_away": {
-    "text": "{name} asked to add photos. You said not now.",
+    "text": "{name} asked to add photos and videos. You said not now.",
     "status": "draft",
     "where": "Album › People › Viewer row, under the role line",
     "who": "The album's Admin, on a Viewer's row after Not now",
