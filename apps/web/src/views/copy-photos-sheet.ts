@@ -15,6 +15,7 @@ import { copyPhotos, copyPhotosActor } from "../machines/copy-photos/copy-photos
 import {
   lastCopyStillRuns,
   photosCopied,
+  type CopyFailure,
   type CopyTally,
   type PhotosToCopy,
 } from "../machines/copy-photos/copy-photos-machine";
@@ -58,6 +59,17 @@ function copiedText(count: ItemCount, options: { album: string }): string {
     : copy("copy_photos.copied_with_videos", { items: itemsText(count), album });
 }
 
+function addItAgainText(unprepared: readonly CopyFailure[]): string {
+  const count = unprepared.length;
+  const videos = unprepared.filter(({ isVideo }) => isVideo).length;
+  return videos === 0
+    ? copy("copy_photos.add_it_again", { count })
+    : copy("copy_photos.add_it_again_with_videos", {
+        items: itemsText({ photos: count - videos, videos }),
+        count,
+      });
+}
+
 export function sayWhatWasCopied(ended: CopyTally & { name: string }) {
   const { name: album, copied, copiedVideos, alreadyThere, videosThere, failures } = ended;
   if (copied > 0) {
@@ -70,10 +82,10 @@ export function sayWhatWasCopied(ended: CopyTally & { name: string }) {
         : copy("copy_photos.already_there", { album }),
     );
   }
-  const others = failures.filter((message) => !/small copy/.test(message));
-  const unprepared = failures.length - others.length;
-  if (unprepared > 0) toast(copy("copy_photos.add_it_again", { count: unprepared }));
-  const reasons = new Set(others.map((message) => friendlyError(message)));
+  const unprepared = failures.filter(({ message }) => /small copy/.test(message));
+  const others = failures.filter(({ message }) => !/small copy/.test(message));
+  if (unprepared.length > 0) toast(addItAgainText(unprepared));
+  const reasons = new Set(others.map(({ message }) => friendlyError(message)));
   for (const reason of reasons) toast(reason);
 }
 

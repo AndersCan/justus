@@ -6369,6 +6369,13 @@
     "who": "Everyone, about photos they added",
     "screen": ""
   },
+  "copy_photos.add_it_again_with_videos": {
+    "text": "Couldn't copy {items}. Add {count?it:them} from your phone instead.",
+    "status": "draft",
+    "where": "Album or photo › ••• › Copy to another album",
+    "who": "Everyone, about photos and videos they added",
+    "screen": ""
+  },
   "copy_photos.already_there_videos": {
     "text": "Already in {album}.",
     "status": "draft",
@@ -6391,7 +6398,7 @@
     "screen": ""
   },
   "copy_photos.what_you_added": {
-    "text": "Copy what you added to another album",
+    "text": "Copy your photos and videos to another album",
     "status": "draft",
     "where": "Album › •••, when a video is among it",
     "who": "Everyone, about photos and videos they added",
