@@ -52,7 +52,9 @@ async function playOn(page: Page): Promise<unknown> {
       intervals: [100],
     })
     .toMatch(/^done /);
-  return JSON.parse(answer.slice("done ".length));
+  const seen = JSON.parse(answer.slice("done ".length));
+  // A decoder that fails can leave one flat colour.
+  return { ...seen, hasPicture: seen.colours > 8 };
 }
 
 /** Plays the video from the album, then reads the file it played. */
@@ -91,12 +93,13 @@ test("one video at the default quality and one at High are saved and play", asyn
     await expect(rowOf(page, { name })).toContainText(copyText("video_add.added"), ENCODING);
   }
   // The short one is on the page before the jump; of the long one, only the start.
-  for (const [name, height, wasBuffered] of [
-    ["beach.mp4", 720, true],
-    ["lake.mp4", 1080, false],
+  for (const [name, width, height, wasBuffered] of [
+    ["beach.mp4", 1280, 720, true],
+    ["lake.mp4", 1920, 1080, false],
   ] as const) {
     const { shownMegabytes, bytes, played, probe } = await playSaved(page, { name });
-    expect(played).toMatchObject({ sound: true, part: "206 1000", wasBuffered });
+    const seen = { width, height, hasPicture: true, sound: true, part: "206 1000", wasBuffered };
+    expect(played).toMatchObject(seen);
     expect(Math.abs(shownMegabytes - bytes / 1_000_000)).toBeLessThan(0.51);
     expect(probe.streams.map((stream) => stream.codec_name)).toEqual(["h264", expect.any(String)]);
     expect(probe.streams[0]?.height).toBe(height);

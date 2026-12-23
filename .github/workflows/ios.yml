@@ -96,11 +96,11 @@ jobs:
       # Inside the app: its own page plays a video that its own backend serves.
       - name: Play a video in the app on a simulator
         if: ${{ env.WITH_VIDEO == 'true' }}
-        timeout-minutes: 15
+        timeout-minutes: 10
         run: |
           xcodebuild test -project apps/ios/justus.xcodeproj -scheme justus -destination "id=$UDID" \
             -only-testing:JustusAppTests \
-            -test-timeouts-enabled YES -default-test-execution-time-allowance 480 \
+            -test-timeouts-enabled YES -default-test-execution-time-allowance 240 -collect-test-diagnostics never \
             -derivedDataPath apps/ios/build/dd -resultBundlePath apps/ios/build/play-tests.xcresult CODE_SIGNING_ALLOWED=NO
 
       # The shrunk clip the tests attach is the sample the other players are tested with.
@@ -133,6 +133,7 @@ jobs:
 
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         if: ${{ failure() }}
+        timeout-minutes: 5
         with:
           name: ios-test-results
           path: apps/ios/build/*.xcresult

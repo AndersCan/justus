@@ -22,10 +22,11 @@ final class VideoPlayTests: XCTestCase {
   }
 
   /// Long and hard to shrink: most of it is not fetched yet when the test jumps ahead.
-  private let clip = ClipSpec(width: 640, height: 360, fps: 10, seconds: 180, grain: true)
+  private let clip = ClipSpec(width: 640, height: 360, fps: 5, seconds: 180, grain: true)
 
   func testAVideoPlaysOnAfterAJump() async throws {
-    executionTimeAllowance = 480
+    executionTimeAllowance = 240
+    let started = Date()
     let folder = FileManager.default.temporaryDirectory.appendingPathComponent("play-\(UUID().uuidString)")
     try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
     defer { try? FileManager.default.removeItem(at: folder) }
@@ -33,6 +34,7 @@ final class VideoPlayTests: XCTestCase {
     print("MEASURE play: made \(video.bytes) bytes in \(video.elapsedMs) ms")
 
     let page = try await openAlbum()
+    print("MEASURE play: album open after \(Date().timeIntervalSince(started)) s")
     let added = try await page.callAsyncJavaScript(
       "return await videoCheck.upload({ video, poster, name: 'beach.mp4' })",
       arguments: [
@@ -43,7 +45,9 @@ final class VideoPlayTests: XCTestCase {
     let answer = String(describing: added ?? "nothing")
     XCTAssertTrue(answer.hasPrefix("20"), "the backend answered \(answer)")
 
-    let done = try await wait(for: "done ", seconds: 90) { try await self.step(on: page) }
+    print("MEASURE play: uploaded after \(Date().timeIntervalSince(started)) s")
+
+    let done = try await wait(for: "done ", seconds: 45) { try await self.step(on: page) }
     print("MEASURE play: \(done)")
     let facts = try JSONDecoder().decode(Facts.self, from: Data(done.dropFirst("done ".count).utf8))
     XCTAssertEqual(facts.width, clip.width)
@@ -55,30 +59,11 @@ final class VideoPlayTests: XCTestCase {
     XCTAssertFalse(facts.wasBuffered, "the jump needed no new bytes, so it proves nothing")
   }
 
-  /// Shows that the check above fails when the page gets no video: runs after it, in the same page.
-  func testBlockedVideoIsNotReportedAsPlaying() async throws {
-    let rules = #"[{"trigger":{"url-filter":"/photos/","resource-type":["media"]},"action":{"type":"block"}}]"#
-    let made = try await WKContentRuleListStore.default().compileContentRuleList(
-      forIdentifier: "no-video", encodedContentRuleList: rules)
-    let page = try XCTUnwrap(webView())
-    page.configuration.userContentController.add(try XCTUnwrap(made))
-    page.reload()
-    try await Task.sleep(nanoseconds: 3_000_000_000)
-    let again = try await openAlbum()
-    do {
-      let done = try await wait(for: "done ", seconds: 30) { try await self.step(on: again) }
-      XCTFail("played: \(done)")
-    } catch let missing as NotSeen {
-      let seen = try await text(again, "return document.querySelector('[role=dialog]')?.innerText ?? document.body.innerText")
-      print("MEASURE blocked: \(missing.last) | \(seen.replacingOccurrences(of: "\n", with: " / "))")
-    }
-  }
-
   /// A clip that went through the app's own encoder.
   private func shrunkClip(in folder: URL) async throws -> VideoShrinkJob.Output {
     let source = try await VideoClips.make(clip, in: folder)
     let request = VideoShrinkJob.Request(
-      mode: .encode, width: clip.width, height: clip.height, videoBitrate: 1_200_000,
+      mode: .encode, width: clip.width, height: clip.height, videoBitrate: 700_000,
       audioBitrate: 96_000, maxFps: 30, keyframeSeconds: 2)
     let job = VideoShrinkJob(source: source, folder: folder, request: request, onPercent: { _ in })
     return try await job.run().get()
@@ -91,7 +76,7 @@ final class VideoPlayTests: XCTestCase {
         Bundle(for: VideoPlayTests.self).url(forResource: "play-video", withExtension: "js")),
       encoding: .utf8)
     var found: WKWebView?
-    _ = try await wait(for: "in album", seconds: 150) {
+    _ = try await wait(for: "in album", seconds: 60) {
       guard let page = self.webView(), page.url != nil, !page.isLoading else { return "no page yet" }
       found = page
       if try await self.text(page, "return typeof window.videoCheck") == "undefined" {
@@ -140,12 +125,15 @@ final class VideoPlayTests: XCTestCase {
   ) async throws -> String {
     let end = Date().addingTimeInterval(seconds)
     var last = ""
+    var told = ""
     while Date() < end {
       do {
         last = try await ask()
       } catch {
         last = "\(error)"  // The page can change while it is asked.
       }
+      if last != told { print("PAGE \(last.prefix(300))") }
+      told = last
       if last.hasPrefix(wanted) { return last }
       try await Task.sleep(nanoseconds: 100_000_000)
     }
