@@ -269,13 +269,19 @@ export const cases: VideoMediaCase[] = [
   {
     name: "V6 a video that stops being served ends the open answer and the fetching",
     async run(world, t) {
-      const { route, media, whole } = await phones(world, t, 32 * MB);
-      const playing = world.get(route, {
-        range: "bytes=0-",
-        pause: { at: BLOCK, until: sleep(300) },
+      const { route, media, copy, whole } = await phones(world, t, 32 * MB);
+      let release = () => {};
+      const until = new Promise<void>((resolve) => {
+        release = resolve;
       });
-      await sleep(100);
+      const playing = world.get(route, { range: "bytes=0-", pause: { at: BLOCK, until } });
+      await eventually(
+        async () => (await copy.readRange(PATH, { start: 0, end: 0, timeoutMs: 20 })).kind,
+        (kind) => kind === "open",
+        "the start is here",
+      );
       media.drop(route);
+      release();
       t.eq((await playing).end, "cut", "the open answer");
       t.eq((await world.get(route)).status, 404, "the next one");
       t.eq(media.has(route), false, "no longer served");
