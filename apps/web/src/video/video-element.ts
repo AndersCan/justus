@@ -56,6 +56,9 @@ const HAS_VIDEO_TO_PLAY = 3;
 /** The states that show the poster or a message, which full screen would hide. */
 const WITHOUT_VIDEO = new Set(["poster", "noSpace", "cannotPlay"]);
 
+/** The states in which the device's own play button, on a headphone or the lock screen, counts as a press on play. */
+const PLAYABLE_BY_DEVICE = new Set(["paused", "holderDropped", "noSpace"]);
+
 const FIRST_BYTE = { method: "GET", headers: { Range: "bytes=0-0" } };
 
 /** What the joined video keeps between events. */
@@ -126,9 +129,13 @@ function detachVideo(link: VideoLink): void {
   clearTimeout(link.dataTimer);
   clearTimeout(link.steadyTimer);
   stopWatchingClock(link);
-  link.video.pause();
-  link.video.removeAttribute("src");
-  link.video.load();
+  dropSource(link.video);
+}
+
+function dropSource(video: HTMLVideoElement): void {
+  video.pause();
+  video.removeAttribute("src");
+  video.load();
 }
 
 function listenToVideo(link: VideoLink): void {
@@ -187,6 +194,10 @@ function followState(link: VideoLink): void {
   // A load without an error may still get data, and would play behind the message.
   if (state === "paused" || state === "noSpace") {
     link.video.pause();
+  }
+  // The device's own play button would start what was fetched before, behind the message.
+  if (state === "nobodyHasIt") {
+    dropSource(link.video);
   }
   if (WITHOUT_VIDEO.has(state)) {
     leaveFullScreen(link.video);
@@ -276,8 +287,7 @@ function playRefused(link: VideoLink, refusal: PlayRefusal): void {
 
 /** The device's own controls started the video. */
 function playSeen(link: VideoLink): void {
-  const canPress = link.lastState === "paused" || link.lastState === "holderDropped";
-  if (canPress && !link.video.paused) {
+  if (PLAYABLE_BY_DEVICE.has(link.lastState) && !link.video.paused) {
     pressPlay(link);
   }
 }
@@ -440,7 +450,8 @@ async function fetchStopped(link: VideoLink): Promise<void> {
   fetchFailed(link);
   const load = link.loads;
   const answer = await askFirstByte(link);
-  const isCurrent = !link.listening.signal.aborted && load === link.loads;
+  // Playing again, or new data, clears the failure that this answer is about.
+  const isCurrent = !link.listening.signal.aborted && load === link.loads && link.lastFetchFailed;
   if (isCurrent && answer === "noSpace") {
     link.actor.send(videoPlayerEvents.noSpaceFound.create());
   }

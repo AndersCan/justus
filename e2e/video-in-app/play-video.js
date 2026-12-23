@@ -4,16 +4,27 @@
  * Load it once in the page, then call `videoCheck.step()` until it answers `done <facts>`. It
  * answers `press <x> <y>` where a person must press play, because some web views start sound only
  * after a real touch, and anything else while it waits. A fault in the playback keeps it from
- * `done`; the last answer then names the fault. The clip must be too large to be fetched before the
- * jump, and its picture must change all the time. Plain JavaScript: Android, iOS and desktop all
- * load this file as it is.
+ * `done`; the last answer then names the fault. Whether the sound was really decoded is in the
+ * facts, for the test to judge: `sound` is "heard", "listed only" (there is a track, but the page
+ * could not hear it) or "none". The clip must be too large to be fetched before the jump, its
+ * picture must change all the time, and its sound must be one tone of 440 Hz. Plain JavaScript:
+ * Android, iOS and desktop all load this file as it is.
  */
 window.videoCheck = (() => {
   /** How far into the video the jump goes. Not a round part, or a clip made of repeats lands on a picture it already had. */
   const JUMP_TO = 0.73;
   /** Of the 32 x 18 points compared, how many must change before it counts as another picture. */
   const CHANGED_POINTS = 10;
+  /** The pitch of the clip's sound. */
+  const TONE_HZ = 440;
+  /** The clip's tone is at about -25 dB, and what a page gets without sound far below -100 dB. */
+  const HEARD_DB = -60;
+  /** How long the page listens at most. The shortest clip has ten seconds left after the jump. */
+  const LISTEN_LIMIT_MS = 6000;
   let jump;
+  /** Made in the press on play, since a web view may let a page listen only after one. */
+  let audio;
+  let listening;
   /** The poster was found over the video before play, so not finding it later means that it is gone. */
   let wasPosterSeen = false;
 
@@ -121,11 +132,54 @@ window.videoCheck = (() => {
     return Boolean(document.querySelector("[data-video-frame] img"));
   }
 
+  window.addEventListener(
+    "click",
+    (event) => {
+      if (!event.target.closest("[data-play-video]")) return;
+      audio ??= new AudioContext();
+      void audio.resume();
+    },
+    { capture: true },
+  );
+
   /** Chrome counts decoded sound; WebKit lists the tracks; Firefox only says that there is one. */
-  const hasSound = (video) =>
-    (video.webkitAudioDecodedByteCount ?? 0) > 0 ||
-    (video.audioTracks?.length ?? 0) > 0 ||
-    video.mozHasAudio === true;
+  function isSoundListed(video) {
+    const isDecodedOrListed =
+      video.webkitAudioDecodedByteCount > 0 || video.audioTracks?.length > 0;
+    return isDecodedOrListed || video.mozHasAudio === true;
+  }
+
+  /** From here on the sound goes through a meter to the speaker, and the video must play on. */
+  function startListening(video) {
+    listening = { since: Date.now(), isHeard: false };
+    // A context that does not run would hold the video up.
+    const state = audio?.state ?? "no press on play seen";
+    if (state !== "running") {
+      listening.told = `the page may not listen: ${state}`;
+      return;
+    }
+    listening.meter = new AnalyserNode(audio, { fftSize: 8192, smoothingTimeConstant: 0 });
+    const source = audio.createMediaElementSource(video);
+    source.connect(listening.meter).connect(audio.destination);
+  }
+
+  /** Only the clip's own tone counts: a track that is silent, or decoded to noise, is not heard. */
+  function listen() {
+    const { meter } = listening;
+    if (!meter || listening.isHeard) return;
+    const levels = new Float32Array(meter.frequencyBinCount);
+    meter.getFloatFrequencyData(levels);
+    const top = levels.indexOf(Math.max(...levels));
+    const binHz = audio.sampleRate / meter.fftSize;
+    const [hz, level] = [Math.round(top * binHz), Math.round(levels[top])];
+    listening.isHeard = Math.abs(hz - TONE_HZ) < 2 * binHz && level > HEARD_DB;
+    listening.told = `loudest ${hz} Hz at ${level} dB`;
+  }
+
+  function soundOf(video) {
+    if (listening.isHeard) return "heard";
+    return isSoundListed(video) ? "listed only" : "none";
+  }
 
   /** What is wrong with the playback after the jump. Sound and the clock go on over a frozen or covered picture. */
   function faultsOf(video, now) {
@@ -157,20 +211,32 @@ window.videoCheck = (() => {
     if (!isPast || !jump.part)
       return `after the jump at ${currentTime} of ${duration}, ${loadOf(video)}`;
     jump.landed ??= now;
+    const faults = faultsOf(video, now);
+    if (!listening && faults.length === 0) {
+      startListening(video);
+      // The picture must move on from here once more.
+      jump.landed = now;
+      return "listening";
+    }
+    if (listening) listen();
     const facts = {
       width: videoWidth,
       height: videoHeight,
       duration,
       at: currentTime,
       colours: coloursIn(now),
-      sound: hasSound(video),
+      sound: listening && soundOf(video),
+      hearing: listening?.told,
       part: jump.part,
       wasBuffered: jump.wasBuffered,
       agent: navigator.userAgent,
     };
-    const faults = faultsOf(video, now);
-    const verdict = faults.length > 0 ? `not yet: ${faults.join(", ")}` : "done";
-    return `${verdict} ${JSON.stringify(facts)}`;
+    const told = JSON.stringify(facts);
+    const fault = faults.join(", ");
+    if (fault) return `not yet: ${fault} ${told}`;
+    const isListening = !listening.isHeard && Date.now() - listening.since < LISTEN_LIMIT_MS;
+    const verdict = isListening ? "listening" : "done";
+    return `${verdict} ${told}`;
   }
 
   let firstLook;
@@ -188,6 +254,16 @@ window.videoCheck = (() => {
     ];
     const fault = checks.find(([isGood]) => !isGood);
     return fault ? `${fault[1]}, at ${video.currentTime}` : "moving picture";
+  }
+
+  /** What the video element and the screen say, for a press on play that led to nothing. */
+  function state() {
+    const video = document.querySelector("video");
+    if (!video) return `no video element, ${pageText()}`;
+    const { paused, readyState, networkState, currentTime, error } = video;
+    const fault = error && `${error.code} ${error.message}`;
+    const element = { paused, readyState, networkState, currentTime, error: fault };
+    return `${JSON.stringify(element)} ${pageText()}`;
   }
 
   /** One step towards a playing video. */
@@ -208,5 +284,5 @@ window.videoCheck = (() => {
     return pageText();
   }
 
-  return { openAlbum, upload, look, step };
+  return { openAlbum, upload, look, step, state };
 })();

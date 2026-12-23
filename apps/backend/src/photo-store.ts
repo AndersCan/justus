@@ -4412,7 +4412,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       const route = `/photos/${rt.record.id}/${options.spoolName}`;
       videoMedia.serve(route, {
         readRange: (range) => drive.readRange(drivePath, range),
-        whyNotSend(size) {
+        whyNotSend({ size, isRunning }) {
           if (driveKey === selfKeyOf(rt)) return Promise.resolve(undefined);
           return whyNotFetchVideo({
             drive,
@@ -4420,6 +4420,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
             size,
             limitBytes: deps.videoFetchBytes,
             freeBytes: () => freeBytesIn(fs, deps.storageDir),
+            isRunning,
             log,
           });
         },

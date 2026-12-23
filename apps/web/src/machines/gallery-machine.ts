@@ -598,14 +598,16 @@ export const galleryMachine = machine("gallery", {
               return { state: c.reloadAfterAdd || uploaded ? loadingPhotos : showingPhotos };
             },
           });
-        m.state(loadingPhotos)
-          /** The album synced while loading: the photos reload once more afterwards. */
-          .on(load, {
-            handler: (_e, opts) => {
-              opts.context.set({ ...opts.context.get(), reloadAfterAdd: true });
-              return {};
-            },
-          });
+        for (const at of [loadingPhotos, removingPhoto]) {
+          m.state(at)
+            /** The album synced while loading or while a delete waits: the photos reload once more afterwards. */
+            .on(load, {
+              handler: (_e, opts) => {
+                opts.context.set({ ...opts.context.get(), reloadAfterAdd: true });
+                return {};
+              },
+            });
+        }
 
         for (const at of [showingPhotos, couldNotRemovePhoto]) {
           m.state(at)

@@ -27,6 +27,13 @@ describe("deletedNoteText", () => {
     );
   });
 
+  test("a video of which this phone only had the still picture never arrived", () => {
+    const still = photo({ video: true, deletedBy: "Ada", held: false, preview: true });
+    expect(deletedNoteText([album([still])])).toBe(
+      "Ada deleted “Sunset” from Trip. It had not reached your phone.",
+    );
+  });
+
   test("photos and videos deleted together are counted apart", () => {
     const several = [photo(), photo(), photo({ video: true })];
     expect(deletedNoteText([album(several)])).toBe(

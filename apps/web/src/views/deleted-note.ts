@@ -15,13 +15,13 @@ export function deletedNoteText(albums: readonly DeletedPhotos[]): string {
   return `${what} ${afterText(albums)}`;
 }
 
-/** Whether the one deleted photo was on this phone; the plain line when that is not known or there are several. */
+/** Whether the one deleted photo or video was on this phone; the plain line when that is not known or there are several. A video's still picture is not the video. */
 function afterText(albums: readonly DeletedPhotos[]): string {
   const only = albums.length === 1 ? albums[0]?.photos : undefined;
   const one = only?.length === 1 ? only[0] : undefined;
   const held = one?.held;
-  if (held === true || (held === false && one?.preview === true))
-    return copy("deleted_note.removed_from_your_phone");
+  const wasShown = held === false && one?.preview === true && one.video !== true;
+  if (held === true || wasShown) return copy("deleted_note.removed_from_your_phone");
   if (held === false) return copy("deleted_note.never_arrived");
   return copy("deleted_note.no_longer_shows");
 }

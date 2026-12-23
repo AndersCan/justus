@@ -7,6 +7,7 @@ import {
   onPageChange,
   open,
   parsePath,
+  pageHold,
   pathFor,
   routerActor,
 } from "./router-machine";
@@ -73,6 +74,17 @@ describe("open", () => {
     expect(history.length).toBe(before);
     expect(fn).not.toHaveBeenCalled();
     off();
+  });
+
+  test("waits while an open photo steps its entry out of history", () => {
+    history.replaceState(null, "", "/albums/q");
+    open("/help", { replace: true });
+    pageHold.hold();
+    open("/sharing");
+    expect(location.pathname).toBe("/help");
+    pageHold.release();
+    expect(location.pathname).toBe("/sharing");
+    expect(currentPage()?.route).toBe("sharing");
   });
 
   test("an unknown path shows no page", () => {
