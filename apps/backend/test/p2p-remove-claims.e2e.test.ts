@@ -8,8 +8,11 @@ import { afterEach, expect, it } from "vite-plus/test";
 import { createHyperDriveStore, type HyperDriveStore } from "../src/adapters/hyper-drive-store.ts";
 import { createServing, type ServingAlbum } from "../src/albums/serving.ts";
 import type { Drive } from "../src/ports/drive-store.ts";
-import { eventually } from "./p2p-scenarios.ts";
+import { addPhoto, ok } from "./p2p-old-drives.helpers.ts";
+import { eventually, type Peer, sharedAlbum } from "./p2p-scenarios.ts";
+import { realNet } from "./real-peers.ts";
 import { makeTmpDir } from "./tmp-dirs.ts";
+import { joinAlbum, keyOf, namesOn, untilLists } from "./video-album.ts";
 
 const PHOTO = Buffer.from("a photo of Ben");
 const ALBUM_KEY = randomBytes(32);
@@ -236,3 +239,41 @@ it("a member still gets a photo whose core somebody else's drive names too", asy
   await untilRead(drive);
   expect(await drive.readSmall("/photo", 100)).toBe(PHOTO.toString());
 }, 60_000);
+
+it("phones on peer protocol 6 and 7 exchange no photo, and two on 6 still do after a Remove", async () => {
+  const net = await realNet();
+  cleanups.push(() => net.destroy());
+  const {
+    admin: ada,
+    joiner: ben,
+    folderId,
+    joinerFolderId,
+  } = await sharedAlbum(net, "Ada", "Ben");
+  const { peer: cy } = await joinAlbum({ net, admin: ada, name: "Cy" });
+  await addPhoto(ben, joinerFolderId, "b1.jpg", 20);
+  for (const peer of [ada, ben, cy]) await untilLists(peer, ["a.jpg", "b1.jpg"]);
+  const cysKey = await keyOf(ada, "Cy");
+  await ben.stop();
+  await cy.stop();
+  await ok(ada.store.removeMember(folderId, cysKey));
+  await addPhoto(ada, folderId, "a2.jpg", 40);
+
+  const from = ada.events.length;
+  const older = (peer: Peer) => net.peer(peer.name, peer.storageDir, { isProtocol6: true });
+  const [benOn6, cyOn6] = [await older(ben), await older(cy)];
+  await addPhoto(benOn6, joinerFolderId, "b2.jpg", 60);
+  await untilLists(cyOn6, ["a.jpg", "b1.jpg", "b2.jpg"]);
+  await eventually(
+    () => Promise.resolve(ada.events.slice(from)),
+    (events) =>
+      events.some(({ event, fields }) => {
+        return event === "identity.proven" && fields.identity === undefined;
+      }),
+    "Ada meets a phone on 6",
+    30_000,
+  );
+  await new Promise((resolve) => setTimeout(resolve, QUIET_MS));
+  expect((await namesOn(ada)).toSorted()).toEqual(["a.jpg", "a2.jpg", "b1.jpg"]);
+  expect((await namesOn(benOn6)).toSorted()).toEqual(["a.jpg", "b1.jpg", "b2.jpg"]);
+  expect((await namesOn(cyOn6)).toSorted()).toEqual(["a.jpg", "b1.jpg", "b2.jpg"]);
+}, 120_000);
