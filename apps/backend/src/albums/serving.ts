@@ -162,12 +162,17 @@ export function createServing(ports: ServingPorts): Serving {
 
   /**
    * Every person has a drive of their own in each album, so a drive that albums of two Admins name is in one
-   * of them by a false list. Nobody can tell which, so both must say yes. One Admin's albums agree.
+   * of them by a false list. Nobody can tell which, so both must say yes. One Admin's albums agree, and so do
+   * the records of one album: a deleted one has a second for the news it still owes, and not each names the Admin.
    */
   function isServedByAll(identity: string | undefined, holding: readonly ServingAlbum[]): boolean {
     const byAdmin = new Map<string, boolean>();
+    const adminOf = new Map(holding.map(({ id, serving }) => [id, serving.admin]));
     for (const { id, serving } of holding) {
-      const admin = serving.admin ?? id;
+      if (serving.admin !== undefined) adminOf.set(id, serving.admin);
+    }
+    for (const { id, serving } of holding) {
+      const admin = adminOf.get(id) ?? id;
       const isServed = decideServing(identity, serving).isServed;
       byAdmin.set(admin, isServed || byAdmin.get(admin) === true);
     }

@@ -167,6 +167,15 @@ describe("which drive a core belongs to", () => {
     expect(isServed(BEN, { drive: BENS_DRIVE })).toBe(false);
   });
 
+  it("takes two records of one album as one, also when only one of them names the Admin", () => {
+    const deleted = album({ admin: undefined, ...holder });
+    const newsOwed = album({ standings: {} });
+    const { known, isServed } = setUp([deleted, newsOwed]);
+    const first = isServed(BEN, { drive: SHARE });
+    known.albums = [newsOwed, deleted];
+    expect([first, isServed(BEN, { drive: SHARE })]).toEqual([true, true]);
+  });
+
   it("keeps this phone's own drive under its own album, whatever another album lists", () => {
     const own = album(holder, { ownDrives: [SHARE] });
     const falseAlbum = album({ admin: OTHER }, { id: "false", drives: [SHARE] });
