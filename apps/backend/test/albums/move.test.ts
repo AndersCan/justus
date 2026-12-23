@@ -360,6 +360,29 @@ describe("copyOwnEntries and holdsAllPhotos", () => {
     expect(paths).toEqual(["/photos/p1.jpg", "/photos/p3.jpg", "/thumbs/p1.jpg", "/thumbs/p3.jpg"]);
   });
 
+  /** `from`, where the photo p2 is deleted as soon as its copy starts. */
+  function losingP2(from: Drive): Drive {
+    return {
+      ...from,
+      copyTo: async (path, to, opts) => {
+        if (path !== "/photos/p2.jpg") return from.copyTo(path, to, opts);
+        await from.del(path);
+        return "timedOut";
+      },
+    };
+  }
+
+  it("goes on with the others when a photo is deleted from the old drive during its copy", async () => {
+    const { from, to } = await twoDrives();
+    const losing = losingP2(from);
+    expect(await copyOwnEntries(losing, to, async () => new Set())).toBe(2);
+    const photos = (await listAll(to)).filter((entry) => entry.startsWith("/photos/"));
+    expect(photos.map((entry) => entry.split(":")[0])).toEqual([
+      "/photos/p1.jpg",
+      "/photos/p3.jpg",
+    ]);
+  });
+
   it("is repeatable: a second run copies nothing", async () => {
     const { from, to } = await twoDrives();
     await copyOwnEntries(from, to, async () => new Set());
@@ -672,7 +695,7 @@ describe("a file that cannot be copied stops the move", () => {
       (["missing", "timedOut"] as const).map(async (result) => {
         const { from, to } = await unreadableSource(result);
         await expect(copyOwnEntries(from, to, async () => new Set())).rejects.toThrow(
-          "follow: cannot read /photos/a.jpg",
+          "cannot read /photos/a.jpg",
         );
       }),
     );

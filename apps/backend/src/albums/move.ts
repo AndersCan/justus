@@ -15,9 +15,8 @@ import {
   type ViewersFile,
 } from "../membership/records";
 import { copyFormer, copyHeld } from "../photos/holders";
-import { COPY_STALL_MS } from "../drive-copy";
 import { missingMoveSpace } from "./move-space";
-import { copyAlbumEntries } from "../rotate-album";
+import { copyAlbumEntries, copyListed } from "../rotate-album";
 import type { AlbumPorts, AlbumResult } from "./albums";
 import { errText, type P2pLog } from "../p2p-log.ts";
 import { readRecord } from "../membership/join.ts";
@@ -338,15 +337,17 @@ export async function copyOwnEntries(
       if (have.get(entry.path) === entry.size) continue;
       const id = idOfPath(entry.path);
       if ((await deletedIds()).has(id)) continue;
-      const copy = await from.copyTo(entry.path, to, { timeoutMs: COPY_STALL_MS });
+      // A photo deleted meanwhile does not end the copy of the others.
+      const copy = await copyListed(entry, { from, to }).catch(async (thrown: unknown) => {
+        if ((await deletedIds()).has(id)) return "deleted" as const;
+        throw thrown;
+      });
+      if (copy === "deleted") continue;
       if ((await deletedIds()).has(id)) {
-        if (copy === "copied") {
-          await to.clear(entry.path);
-          await to.del(entry.path);
-        }
+        await to.clear(entry.path);
+        await to.del(entry.path);
         continue;
       }
-      if (copy !== "copied") throw new Error(`follow: cannot read ${entry.path}`);
       if (dir === "/photos") copied++;
     }
   }
