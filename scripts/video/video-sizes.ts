@@ -127,12 +127,12 @@ async function measure(clip: string, options: MeasureOptions): Promise<string[]>
   return rows;
 }
 
-/** One at a time, so each encode has the whole machine. */
 async function shrinkInChrome(film: string, options: ChromeOptions): Promise<EncodeRequest[]> {
   const { folder, chrome } = options;
   const copy = join(folder, "for-chrome.mp4");
   copyForChrome({ from: film, to: copy });
   const made: EncodeRequest[] = [];
+  // In order: one encode at a time, so each has the whole machine.
   for (const profile of PROFILES) {
     const name = `${basename(film, ".mp4")}-${profile}-chrome`;
     made.push({ from: film, to: await chrome.shrink({ from: copy, name, profile }) });
@@ -148,7 +148,7 @@ function tableRow(row: TableRow): string {
     return `${size} MB | ${saved}% | ${vmaf}`;
   });
   const filmed = megabytes(row.results[0].from).toFixed(1);
-  return `| ${row.name} | ${filmed} MB | ${cells.join(" | ")} |`;
+  return ["", row.name, `${filmed} MB`, ...cells, ""].join(" | ").trim();
 }
 
 function isFilmed(name: string): name is keyof typeof FILMED {
@@ -174,6 +174,7 @@ async function main(): Promise<void> {
     const chrome = values.chrome ? await openChromeEncoder(values.chrome) : undefined;
     console.log("| Clip | Filmed | Default | Saved | VMAF | High | Saved | VMAF |");
     console.log("| --- | --- | --- | --- | --- | --- | --- | --- |");
+    // In order: one encode at a time, and each clip overwrites the copy made for Chrome.
     for (const clip of clips) {
       const rows = await measure(clip, { folder, filmed, ...(chrome ? { chrome } : {}) });
       console.log(rows.join("\n"));
@@ -181,8 +182,8 @@ async function main(): Promise<void> {
   } finally {
     rmSync(folder, { recursive: true, force: true });
   }
+  // Chrome and its page's server would keep the script open.
+  process.exit();
 }
 
 await main();
-// Chrome and its page's server would keep the script open.
-process.exit();
