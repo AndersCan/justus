@@ -1,6 +1,6 @@
 import type { PickedVideo } from "../media/video-encoder";
 import { FRAME_RATE_TOLERANCE, MAX_KEYFRAME_GAP_MS } from "./check-format";
-import { checkFinishedSize, maxOutputBytes } from "./encode-target";
+import { maxOutputBytes } from "./encode-target";
 import { VIDEO_LIMITS, type VideoProfile } from "./profiles";
 
 /** The profile the delivered copy must fit. */
@@ -46,7 +46,6 @@ function hasDeliverySize(picked: PickedVideo, options: PickedFitOptions): boolea
   return (
     durationMs > 0 &&
     durationMs <= VIDEO_LIMITS.durationMs &&
-    checkFinishedSize(bytes) === undefined &&
-    bytes <= maxOutputBytes(picked, options)
+    bytes <= maxOutputBytes({ durationMs, profile: options.profile })
   );
 }
