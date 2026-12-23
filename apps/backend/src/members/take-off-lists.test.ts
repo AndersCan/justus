@@ -58,6 +58,7 @@ describe("takeOffLists", () => {
       `markMoveOwed:${KEY}`,
       `leaving:${KEY}`,
       `identityOf:${KEY}`,
+      "clearAnswer:undefined",
       "noteFormer:Nils:none",
       `denyForSession:${KEY}`,
       `moveAfterRemove:${KEY}`,

@@ -10,6 +10,9 @@ rm -f app/build/video-*.txt
 status=0
 
 if ./gradlew :app:installDebug :app:installDebugAndroidTest; then
+  # Play services updates and restarts itself on a fresh emulator. Android then also ends every
+  # app that uses its font provider, ours included, which reads as a crash of the test.
+  adb shell pm disable-user --user 0 com.google.android.gms || status=1
   adb logcat -c
   runner=no.cankode.justus.test/androidx.test.runner.AndroidJUnitRunner
   # The activity starts the worklet, so its test gets a process of its own.
@@ -22,6 +25,7 @@ if ./gradlew :app:installDebug :app:installDebugAndroidTest; then
     grep -qE 'OK \([1-9]' app/build/video-instrument.txt || status=1
     grep -qE 'FAILURES|Process crashed' app/build/video-instrument.txt && status=1
   done
+  adb shell pm enable --user 0 com.google.android.gms || true
 else
   status=1
 fi

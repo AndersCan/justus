@@ -993,8 +993,6 @@ function withoutHeld(
 
 /** How long the next Admin waits with nothing new of a photo or preview of the leaving Admin arriving before it stops and tries on the next message. */
 const HANDOVER_PHOTO_MS = 30_000;
-/** How long a read of who a drive belongs to may take: their phone can be off and the file not here. */
-const IDENTITY_READ_MS = 5_000;
 /** How long an add waits for this phone to follow the album's move before it is refused. */
 const FOLLOW_WAIT_MS = 5_000;
 /** How long one join of a moved album may keep a newer one waiting. */
@@ -3223,7 +3221,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     const registry = await readRegistryIn(rt.folderDrive);
     if (registry.members[key]) {
       const device = verifiedDeviceIdentity(
-        (await readText(drive, DRIVE_PATH_DEVICE, { timeout: IDENTITY_READ_MS })) ?? "",
+        (await readText(drive, DRIVE_PATH_DEVICE, { timeout: 5_000 })) ?? "",
         {
           driveKey: drive.key,
           verify: (p) => deps.drives.verifyIdentity(p),
@@ -5277,21 +5275,19 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     await refreshFormer(rt);
   }
 
-  /** The identity a drive's `/device.json` proves, if any. */
   /** The identity behind a person's drive key: who is connected, else their drive's verified device file. */
   async function identityOfMember(rt: FolderRuntime, key: string): Promise<string | undefined> {
     const gone = rt.memberDrives.get(key) ?? viewerDeviceDrives.get(key)?.drive;
     return presence.identities.get(key) ?? (gone ? await identityOfDrive(gone) : undefined);
   }
 
+  /** The identity a drive's `/device.json` proves, if any. Undefined too when the file does not arrive in 5 s: Remove and Accept hold the album's lock while they ask, and the only phone with the file may be off. */
   async function identityOfDrive(drive: Drive): Promise<string | undefined> {
-    const device = verifiedDeviceIdentity(
-      (await readText(drive, DRIVE_PATH_DEVICE, { timeout: IDENTITY_READ_MS })) ?? "",
-      {
-        driveKey: drive.key,
-        verify: (p) => deps.drives.verifyIdentity(p),
-      },
-    );
+    const text = await readText(drive, DRIVE_PATH_DEVICE, { timeout: 5_000 });
+    const device = verifiedDeviceIdentity(text ?? "", {
+      driveKey: drive.key,
+      verify: (p) => deps.drives.verifyIdentity(p),
+    });
     return device.status === "verified" ? device.identityKey : undefined;
   }
 
