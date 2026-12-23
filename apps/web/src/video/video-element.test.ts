@@ -51,8 +51,12 @@ function attachJumpedTo(seconds: number) {
   return player;
 }
 
+interface ClockRun {
+  seconds: number;
+}
+
 /** The clock runs for this many seconds, reported once a second. */
-function runClock(video: FakeVideo, options: { seconds: number }): void {
+function runClock(video: FakeVideo, options: ClockRun): void {
   for (let count = 0; count < options.seconds; count += 1) {
     vi.advanceTimersByTime(1_000);
     video.element.currentTime += 1;

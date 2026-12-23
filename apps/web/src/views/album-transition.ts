@@ -78,6 +78,23 @@ export function tileOf(key: string): HTMLElement | undefined {
 
 export type PhotoMove = "open" | "close";
 
+/**
+ * While the viewer grows, the page below takes no press: each one lands on the page's root. A press
+ * on a video's play button ends the growing and is passed on, inside the same click, since sound
+ * starts only from there. Other buttons get nothing, or a double tap on a tile could press them.
+ */
+function passPlayOn(transition: ViewTransition): void {
+  const root = document.documentElement;
+  function press(event: MouseEvent): void {
+    if (event.target !== root) return;
+    transition.skipTransition();
+    const under = document.elementFromPoint(event.clientX, event.clientY);
+    under?.closest<HTMLElement>("[data-play-video]")?.click();
+  }
+  root.addEventListener("click", press);
+  transition.finished.catch(() => {}).finally(() => root.removeEventListener("click", press));
+}
+
 /** The photo transition running now; a skipped one must not clear its names. */
 let photoTransition: ViewTransition | undefined;
 
@@ -100,6 +117,7 @@ export function photoSwap(key: string, move: PhotoMove, apply: () => void): void
     if (move === "close") tileOf(key)?.setAttribute(NAME, "photo");
   });
   photoTransition = transition;
+  if (move === "open") passPlayOn(transition);
   transition.ready.catch(() => {});
   transition.finished
     .catch(() => {})

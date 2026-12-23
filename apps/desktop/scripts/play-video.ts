@@ -135,6 +135,7 @@ async function run(name: string, wanted: Case): Promise<void> {
   const folder = mkdtempSync(path.join(tmpdir(), "justus-play-video-"));
   const ended = Promise.withResolvers<string>();
   let isSlow = false;
+  let presses = 0;
   const port = await listen((said) => {
     console.log("page:", said.replaceAll("\n", " "));
     if (name === "plays" && said.startsWith("upload ")) {
@@ -142,7 +143,13 @@ async function run(name: string, wanted: Case): Promise<void> {
       isSlow = true;
     }
     if (said.startsWith("press ")) {
+      presses += 1;
       press(said.slice("press ".length));
+    }
+    // A person presses play once.
+    if (presses > 1) {
+      ended.resolve("the first press on play did nothing");
+      return;
     }
     if (wanted.isPassed(said)) {
       ended.resolve("");

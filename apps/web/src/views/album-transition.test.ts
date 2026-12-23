@@ -247,6 +247,54 @@ test("a close started during the open keeps the page marked when the open is ski
   expect(document.querySelectorAll("[data-photo-tile][data-vt]")).toHaveLength(0);
 });
 
+describe("a press while the viewer grows", () => {
+  /** Opens a viewer that holds this button, with the press landing over it. */
+  function openOver(button: HTMLElement) {
+    reduceMotion(false);
+    tile();
+    const calls: string[] = [];
+    let end = (): void => {};
+    const finished = new Promise<void>((resolve) => {
+      end = resolve;
+    });
+    (document as Doc).startViewTransition = (apply: () => void) => {
+      apply();
+      return { ready: Promise.resolve(), finished, skipTransition: () => calls.push("skip") };
+    };
+    button.addEventListener("click", () => calls.push("click"));
+    const find = vi.spyOn(document, "elementFromPoint").mockReturnValue(button);
+    photoSwap("/a", "open", () => document.body.append(button));
+    async function finish(): Promise<void> {
+      end();
+      await new Promise((resolve) => setTimeout(resolve));
+      find.mockRestore();
+    }
+    return { calls, finish };
+  }
+
+  function pressRoot(): void {
+    document.documentElement.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+  }
+
+  test("reaches a video's play button, once the growing has ended", async () => {
+    const button = document.createElement("button");
+    button.dataset.playVideo = "";
+    const { calls, finish } = openOver(button);
+    pressRoot();
+    expect(calls).toEqual(["skip", "click"]);
+    await finish();
+    pressRoot();
+    expect(calls).toEqual(["skip", "click"]);
+  });
+
+  test("reaches no other button", async () => {
+    const { calls, finish } = openOver(document.createElement("button"));
+    pressRoot();
+    expect(calls).toEqual(["skip"]);
+    await finish();
+  });
+});
+
 describe("Members from a scrolled album page", () => {
   /** Records window.scrollTo calls; restores the real one when `run` returns. */
   function recordScroll(run: () => void): number[][] {
