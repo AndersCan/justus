@@ -186,9 +186,9 @@ the time runs out first; at High the size does.
 | Where                | Shrinking                                                   | Playing                    |
 | -------------------- | ----------------------------------------------------------- | -------------------------- |
 | Chrome on Linux      | In CI, each file checked with ffprobe; no AAC encoder there | In CI, from a real backend |
-| Chrome on macOS      | In CI, on `main` or with the `macos-video` label            | Not tested                 |
+| Chrome on macOS      | In CI, on `main` or with the `macos-video` label            | In CI, from a real backend |
 | Android              | In CI on an emulator; no phone                              | Not tested                 |
-| iOS                  | In CI on a simulator, with the `ios-video` label; no phone  | Not tested                 |
+| iOS                  | In CI on a simulator, with the `ios-video` label; no phone  | In CI, inside the app      |
 | Safari and Firefox   | Not tested                                                  | Not tested                 |
 | macOS and Linux apps | Not tested                                                  | Not tested                 |
 
