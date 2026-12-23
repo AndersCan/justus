@@ -256,6 +256,16 @@ window.videoCheck = (() => {
     return fault ? `${fault[1]}, at ${video.currentTime}` : "moving picture";
   }
 
+  /** What the video element and the screen say, for a press on play that led to nothing. */
+  function state() {
+    const video = document.querySelector("video");
+    if (!video) return `no video element, ${pageText()}`;
+    const { paused, readyState, networkState, currentTime, error } = video;
+    const fault = error && `${error.code} ${error.message}`;
+    const element = { paused, readyState, networkState, currentTime, error: fault };
+    return `${JSON.stringify(element)} ${pageText()}`;
+  }
+
   /** One step towards a playing video. */
   function step() {
     const video = document.querySelector("video");
@@ -274,5 +284,5 @@ window.videoCheck = (() => {
     return pageText();
   }
 
-  return { openAlbum, upload, look, step };
+  return { openAlbum, upload, look, step, state };
 })();
