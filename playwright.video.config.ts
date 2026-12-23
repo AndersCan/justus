@@ -5,6 +5,7 @@ import { defineConfig } from "@playwright/test";
  * AAC. `CHROME_PATH` names a Chrome that is not installed where Playwright looks.
  */
 const chromePath = process.env.CHROME_PATH;
+const OTHER_BROWSERS = "**/other-browsers.spec.ts";
 
 export default defineConfig({
   testDir: "./e2e/video-encoder",
@@ -16,9 +17,19 @@ export default defineConfig({
   reporter: "list",
   use: {
     baseURL: "http://127.0.0.1:8096",
-    browserName: "chromium",
-    ...(chromePath ? { launchOptions: { executablePath: chromePath } } : { channel: "chrome" }),
   },
+  projects: [
+    {
+      name: "chrome",
+      testIgnore: OTHER_BROWSERS,
+      use: {
+        browserName: "chromium",
+        ...(chromePath ? { launchOptions: { executablePath: chromePath } } : { channel: "chrome" }),
+      },
+    },
+    { name: "firefox", testMatch: OTHER_BROWSERS, use: { browserName: "firefox" } },
+    { name: "webkit", testMatch: OTHER_BROWSERS, use: { browserName: "webkit" } },
+  ],
   webServer: [
     {
       command:

@@ -236,7 +236,13 @@ function playSeen(link: VideoLink): void {
   }
 }
 
+/** Without a decoder for the picture some web views play the sound alone, over black, and give no error. */
 function playingSeen(link: VideoLink): void {
+  if (link.video.videoWidth === 0) {
+    link.actor.send(videoPlayerEvents.decodeFailed.create());
+    link.video.pause();
+    return;
+  }
   if (!link.video.paused) {
     link.retries = 0;
     link.actor.send(videoPlayerEvents.started.create());

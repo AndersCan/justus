@@ -333,8 +333,10 @@ class VideoHost(
         private const val MAX_LENGTH_KEY = "maxDurationMs"
         private const val SHARED_KEY = "shared"
         private const val FALLBACK_NAME = "video"
-        private const val PICK_TIMEOUT_MS = 30L * 60 * 1000
-        private const val SHRINK_TIMEOUT_MS = 3L * 60 * 60 * 1000
+
+        // As long as the page waits, see packages/core/src/media/events.ts.
+        internal const val PICK_TIMEOUT_MS = 60L * 60 * 1000
+        internal const val SHRINK_TIMEOUT_MS = 24L * 60 * 60 * 1000
 
         /** Tells the page that something waits in the inbox of shared files. */
         const val SHARED_NUDGE = "window.dispatchEvent(new CustomEvent('justus:shared'))"

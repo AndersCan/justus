@@ -6103,6 +6103,13 @@
     "who": "Everyone who can add to the album",
     "screen": ""
   },
+  "video_add.not_on_this_computer": {
+    "text": "Can't add videos on this computer. Add them from your phone.",
+    "status": "draft",
+    "where": "Photos › toast",
+    "who": "Someone in the Linux app who picks, drops or pastes a video",
+    "screen": ""
+  },
   "video_add.could_not_open": {
     "text": "Couldn't open the videos. Pick them again.",
     "status": "draft",

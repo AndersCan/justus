@@ -240,6 +240,15 @@ describe("a video that gives an error", () => {
     expect(state()).toBe("cannotPlay");
   });
 
+  test("cannot play, and is silent, when there is sound but no picture", () => {
+    const { video, attached, state } = attach();
+    Object.defineProperty(video.element, "videoWidth", { value: 0 });
+    attached.play();
+    video.element.dispatchEvent(new Event("playing"));
+    expect(state()).toBe("cannotPlay");
+    expect(video.element.paused).toBe(true);
+  });
+
   test("cannot play when the source is refused twice although it is sent", async () => {
     const { video, attached, asked, state } = attach();
     attached.play();

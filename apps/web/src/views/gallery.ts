@@ -61,6 +61,7 @@ import { toast } from "./toast";
 import {
   addableAlbum,
   addableVideos,
+  refuseOtherFiles,
   addFiles,
   addVideos,
   inNativeShell,
@@ -135,7 +136,7 @@ function addDropped(scope: PhotoScope, files: FileList | File[] | null | undefin
   const images = imageFiles(files);
   const videos = addableVideos(files);
   if (images.length + videos.length === 0) {
-    toast(copy("gallery.only_photos_can_be_added"));
+    refuseOtherFiles(files);
     return;
   }
   if (scope.kind !== "album") {
