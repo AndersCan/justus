@@ -661,9 +661,9 @@ describe("a video", () => {
       h({ others: [m("Ben")], waiting: [w("Cy"), w("Dan", false)] }),
     ].map((holders) => videoHoldersLine(holders, now).text);
     expect(lines).toEqual([
-      "On Ben's phone. Playing it downloads it to yours. On Wi-Fi, that uses no mobile data.",
-      "On Ana's and Ben's phones. Playing it downloads it to yours. On Wi-Fi, that uses no mobile data.",
-      "On 2 phones. Playing it downloads it to yours. On Wi-Fi, that uses no mobile data.",
+      "On Ben's phone. Playing it downloads it to yours. On WiFi, that uses no mobile data.",
+      "On Ana's and Ben's phones. Playing it downloads it to yours. On WiFi, that uses no mobile data.",
+      "On 2 phones. Playing it downloads it to yours. On WiFi, that uses no mobile data.",
       "Not on your phone yet. It downloads when you play it.",
       "On Ben's and your phone",
     ]);

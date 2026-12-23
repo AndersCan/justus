@@ -630,7 +630,7 @@
     "screen": ""
   },
   "holders.video_on_names": {
-    "text": "On {names} {n?phone:phones}. Playing it downloads it to yours. On Wi-Fi, that uses no mobile data.",
+    "text": "On {names} {n?phone:phones}. Playing it downloads it to yours. On WiFi, that uses no mobile data.",
     "status": "draft",
     "where": "Video viewer › Who has this video › text",
     "who": "People who tap the video's holders",
