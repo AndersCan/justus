@@ -1,0 +1,185 @@
+/**
+ * Which membership notes a phone keeps, hands on and writes. Pure rules: the
+ * album's record holds the notes, and the caller saves, signs and sends.
+ * On the wire a note's `album` is the discovery key of the share key, so a
+ * note never gives the share key to a phone that does not have it.
+ * Every key here is 64 lower-case hex.
+ */
+import type { IdentityProof, OpenResult } from "../ports/drive-store";
+import {
+  checkNote,
+  type MembershipClaim,
+  type MembershipNote,
+  newerNote,
+  nextCounter,
+  readNote,
+} from "./membership-note";
+
+/** The newest note this phone has about each person of one album, by identity key. */
+export type SavedNotes = Readonly<Record<string, MembershipNote>>;
+
+/** The parts of an album the rules need. */
+export type NoteAlbum = {
+  shareKey: string;
+  /** Identity key of the Admin now. Missing when this phone does not know it. */
+  admin?: string;
+  notes: SavedNotes;
+};
+
+type Verify = (proof: IdentityProof) => boolean;
+type DiscoveryKeyOf = (key: string) => string;
+
+interface SavedNotesOptions {
+  shareKey: string;
+}
+
+interface NewsOptions {
+  known: MembershipNote | undefined;
+  isByAdminNow: (note: MembershipNote) => boolean;
+}
+
+interface ReceiveOptions {
+  album: NoteAlbum;
+  /** Proven identity of the phone that sent the note. */
+  sender: string;
+  /** Identity of this phone's owner. */
+  self: string;
+  verify: Verify;
+  discoveryKeyOf: DiscoveryKeyOf;
+}
+
+interface PeerOptions {
+  album: NoteAlbum;
+  self: string;
+  /** This phone knows the peer to be in the album. */
+  sharesAlbum: boolean;
+}
+
+interface ClaimOptions {
+  identity: string;
+  state: "in" | "out";
+  now: number;
+}
+
+interface WriteOptions {
+  self: string;
+  /** Who the album lists now, without the removed; undefined for an identity not known yet. */
+  listed: readonly (string | undefined)[];
+  now: number;
+  verify: Verify;
+}
+
+export type ReceivedNote = {
+  /** False when the note told nothing new; `notes` is then unchanged. */
+  isKept: boolean;
+  notes: SavedNotes;
+  /** Who the note is about. */
+  identity: string;
+  /** The note is about this phone's owner, and the newest one says "out". */
+  amRemoved: boolean;
+};
+
+/** `notes` with `note` as the one that counts for its person. */
+export function putNote(notes: SavedNotes, note: MembershipNote): SavedNotes {
+  return { ...notes, [note.identity]: note };
+}
+
+/** The notes saved in an album's record. Drops every entry that is damaged, filed under someone else, or about another share key. Never throws. */
+export function readSavedNotes(saved: unknown, options: SavedNotesOptions): SavedNotes {
+  if (typeof saved !== "object" || saved === null) return {};
+  const album = options.shareKey.toLowerCase();
+  let notes: SavedNotes = {};
+  for (const [identity, entry] of Object.entries(saved)) {
+    const [error, note] = readNote(entry);
+    if (error) continue;
+    const isInPlace = note.identity === identity && note.album === album;
+    if (isInPlace) notes = putNote(notes, note);
+  }
+  return notes;
+}
+
+/** The text of a kept note as it goes to another phone, without the share key. */
+export function wireTextOf(note: MembershipNote, discoveryKeyOf: DiscoveryKeyOf): string {
+  return JSON.stringify({ ...note, album: discoveryKeyOf(note.album) });
+}
+
+/** Whether `note`, signed by the Admin now, counts over `known`. Counters of two Admins do not compare: the Admin now wins. */
+function isNews(note: MembershipNote, options: NewsOptions): boolean {
+  const { known, isByAdminNow } = options;
+  if (known === undefined || !isByAdminNow(known)) return true;
+  if (known.counter === note.counter && known.state === note.state) return false;
+  return newerNote(known, note) === note;
+}
+
+/**
+ * Checks a note from another phone and keeps it when it is news. `wire` comes
+ * from `parseNote`. The error says why the note is refused.
+ */
+export function receiveNote(
+  wire: MembershipNote,
+  options: ReceiveOptions,
+): OpenResult<ReceivedNote> {
+  const { album, sender, self, verify, discoveryKeyOf } = options;
+  const { admin, shareKey, notes } = album;
+  const { identity, state } = wire;
+  if (admin === undefined) return [new Error("the album's Admin is not known"), null];
+  const isThisAlbum = wire.album === discoveryKeyOf(shareKey);
+  if (!isThisAlbum) return [new Error("membership note is about another album"), null];
+  // Only its owner shows an "in" note.
+  const isAboutUs = identity === sender || identity === self;
+  if (state === "in" && !isAboutUs) return [new Error('an "in" note about somebody else'), null];
+
+  const check = { album: shareKey, admin, verify };
+  const [error, note] = checkNote({ ...wire, album: shareKey.toLowerCase() }, check);
+  if (error) return [error, null];
+
+  const isKept = isNews(note, {
+    known: notes[identity],
+    isByAdminNow: (known) => checkNote(known, check)[0] === null,
+  });
+  const after = isKept ? putNote(notes, note) : notes;
+  const amRemoved = identity === self && self !== admin && after[identity]?.state === "out";
+  return [null, { isKept, notes: after, identity, amRemoved }];
+}
+
+/** The notes to hand to a connected phone; `peer` is its proven identity. */
+export function notesFor(peer: string, options: PeerOptions): MembershipNote[] {
+  const { album, self, sharesAlbum } = options;
+  const { admin, notes } = album;
+  if (peer === self) return [];
+  const theirs = notes[peer];
+  if (theirs?.state === "out") return [theirs];
+  if (self === admin) {
+    if (theirs === undefined) return [];
+    return [theirs, ...Object.values(notes).filter((note) => note.state === "out")];
+  }
+  const own = notes[self];
+  const isShown = own?.state === "in" && (sharesAlbum || peer === admin);
+  return isShown ? [own] : [];
+}
+
+/** Admin: the claim to sign next about a person. */
+export function nextClaim(album: NoteAlbum, options: ClaimOptions): MembershipClaim {
+  const { identity, state, now } = options;
+  const counter = nextCounter(album.notes[identity]);
+  return { album: album.shareKey, identity, state, counter, at: now };
+}
+
+/**
+ * Admin's start: the "in" claims to sign. One for each listed person who has no
+ * note, or only one signed by an earlier Admin. An own "out" stays: the Remove
+ * may have been cut short.
+ */
+export function notesToWrite(album: NoteAlbum, options: WriteOptions): MembershipClaim[] {
+  const { self, listed, now, verify } = options;
+  const { admin, shareKey, notes } = album;
+  if (admin !== self) return [];
+  const claims: MembershipClaim[] = [];
+  for (const identity of new Set(listed)) {
+    if (identity === undefined || identity === self) continue;
+    const known = notes[identity];
+    const isDone = known && checkNote(known, { album: shareKey, admin, verify })[0] === null;
+    if (!isDone) claims.push(nextClaim(album, { identity, state: "in", now }));
+  }
+  return claims;
+}

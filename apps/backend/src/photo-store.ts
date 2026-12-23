@@ -100,6 +100,7 @@ import {
   PASS_ON_DELETE_MS,
 } from "./albums/lifecycle";
 import { parseToDrop, type ToDrop, withoutDropped } from "./albums/to-drop";
+import { readSavedNotes, type SavedNotes } from "./albums/keep-notes";
 import { addRemovedPerson, readRemovedPeople } from "./albums/removed-people";
 import { PEER_PROTOCOL } from "./versions";
 import { STATE_VERSION, stateVersionOf } from "./versions";
@@ -605,6 +606,8 @@ type FolderRecord = {
   earlierAdmins?: string[];
   /** New Admin: the proof chain for each invite code the earlier Admin handed over. */
   handoverChains?: Record<string, HandoverProof[]>;
+  /** The newest checked membership note about each person, by identity key. */
+  notes?: SavedNotes;
 };
 
 /** A notice that stops the album's background work (a `madeAdmin` notice only tells the new Admin). */
@@ -1536,6 +1539,10 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     if (isTextJSON(f.handoverChains)) {
       const chains = parseChains(f.handoverChains);
       if (Object.keys(chains).length > 0) out.handoverChains = chains;
+    }
+    if (typeof f.shareKey === "string") {
+      const notes = readSavedNotes(f.notes, { shareKey: f.shareKey });
+      if (Object.keys(notes).length > 0) out.notes = notes;
     }
     if (Array.isArray(f.whoLeft)) {
       const names = f.whoLeft.flatMap((n) => {

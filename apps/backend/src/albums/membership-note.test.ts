@@ -9,9 +9,9 @@ import {
   type FakeHub,
 } from "../../test/fakes/fake-world";
 import { createHyperDriveStore } from "../adapters/hyper-drive-store";
+import { MAX_MEMBERSHIP_NOTE_CHARS } from "../membership/records";
 import type { DriveStore } from "../ports/drive-store";
 import {
-  MAX_MEMBERSHIP_NOTE_CHARS,
   checkNote,
   makeNote,
   newerNote,

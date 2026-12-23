@@ -543,6 +543,14 @@ export function invitesAsked(text: string): Array<{ code: string; requestedAt: n
   return out;
 }
 
+/** The longest text of a membership note; a real one is about 500 characters. Peers control these bytes. */
+export const MAX_MEMBERSHIP_NOTE_CHARS = 1024;
+
+/** True for text short enough to be a membership note. The receiver checks the rest with `parseNote`. */
+function isNoteText(value: unknown): value is string {
+  return typeof value === "string" && value.length > 0 && value.length <= MAX_MEMBERSHIP_NOTE_CHARS;
+}
+
 /** What an Admin tells a joiner who asked through an invite code (`justus/answer/v1`). */
 export type Answer =
   | {
@@ -554,6 +562,8 @@ export type Answer =
       adminDrive?: string;
       /** The album's keyring drive (64 hex) when the album is encrypted: the asker reads its album keys there. */
       keyring?: string;
+      /** The text of the joiner's "in" note, its `album` the discovery key of the share key. */
+      note?: string;
     }
   | { code: string; answer: "declined"; askedAt?: number }
   /** The Admin handed the album on: `chain` signs the asker's code over to the new Admin's identity. */
@@ -646,7 +656,15 @@ export function parseAnswer(value: unknown): Answer | undefined {
       typeof keyringText === "string" && isHexKey(keyringText)
         ? { keyring: keyringText.toLowerCase() }
         : {};
-    return { code, answer, shareKey, ...(moved ? { movedFrom } : {}), ...handed, ...keyringField };
+    return {
+      code,
+      answer,
+      shareKey,
+      ...(moved ? { movedFrom } : {}),
+      ...handed,
+      ...keyringField,
+      ...(isNoteText(value.note) ? { note: value.note } : {}),
+    };
   }
   return undefined;
 }
@@ -680,7 +698,9 @@ export type FriendMessage =
   /** The Admin's phone handled `copyDeleted` for `album`; the sender can stop telling it. */
   | { kind: "copyDeletedSeen"; album: string }
   /** Next Admin to the Admin: the next Admin's phone is the Admin now. */
-  | { kind: "handoverDone"; album: string };
+  | { kind: "handoverDone"; album: string }
+  /** `note` is the text of a membership note, its `album` the discovery key of the share key. */
+  | { kind: "membershipNote"; note: string };
 
 export type MoveOffer = { from: string[]; role: "member" | "reader" };
 
@@ -750,6 +770,9 @@ export function parseFriendMessage(value: unknown): FriendMessage | undefined {
   }
   if (kind === "copyDeleted" || kind === "copyDeletedSeen") {
     return typeof album === "string" && isHexKey(album) ? { kind, album } : undefined;
+  }
+  if (kind === "membershipNote") {
+    return isNoteText(value.note) ? { kind, note: value.note } : undefined;
   }
   if (typeof code !== "string" || !isHexKey(code)) return undefined;
   if (kind === "offer") {

@@ -4,13 +4,11 @@
  * The counter orders the notes of one person in one album. `at` is only shown:
  * a clock set back must not let an old "in" beat a newer "out".
  */
-import { isTextJSON } from "../membership/records";
+import { isTextJSON, MAX_MEMBERSHIP_NOTE_CHARS } from "../membership/records";
 import type { IdentityProof, IdentitySignature, OpenResult } from "../ports/drive-store";
 
 const NOTE_VERSION = 1;
 const SIGNING_CONTEXT = "justus/membership/v1";
-/** A note is about 500 characters; peers control these bytes. */
-export const MAX_MEMBERSHIP_NOTE_CHARS = 1024;
 
 const LOWER_HEX_KEY = /^[0-9a-f]{64}$/;
 const LOWER_HEX_SIGNATURE = /^[0-9a-f]{128}$/;
@@ -93,6 +91,11 @@ export function parseNote(text: unknown): OpenResult<MembershipNote> {
   } catch {
     return [new Error("membership note is not JSON"), null];
   }
+  return readNote(raw);
+}
+
+/** A note out of parsed JSON, with the known fields only. Checks its shape only. Never throws. */
+export function readNote(raw: unknown): OpenResult<MembershipNote> {
   if (!isTextJSON(raw)) return [new Error("membership note is not an object"), null];
   if (raw.version !== NOTE_VERSION)
     return [new Error("membership note has an unknown version"), null];
