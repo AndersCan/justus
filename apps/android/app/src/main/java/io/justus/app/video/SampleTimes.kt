@@ -9,7 +9,7 @@ import kotlin.math.min
  * Reordered frames move the start away from zero, so a media edit alone does not
  * say whether anything is hidden.
  */
-internal data class SampleTimes(val start: Long, val end: Long, val count: Long) {
+internal data class SampleTimes(val start: Long, val end: Long, val lastFrom: Long, val count: Long) {
     companion object {
         /** Far more than any real track; keeps the sums below inside a long. */
         private const val MAX_SAMPLES = 1L shl 30
@@ -27,6 +27,7 @@ internal data class SampleTimes(val start: Long, val end: Long, val count: Long)
 
             var start = Long.MAX_VALUE
             var end = Long.MIN_VALUE
+            var lastFrom = Long.MIN_VALUE
             var decodeTime = 0L
             var at = 0
             var left = shifts[0].count
@@ -41,11 +42,12 @@ internal data class SampleTimes(val start: Long, val end: Long, val count: Long)
                     start = min(start, decodeTime + shift)
                     decodeTime += step * length
                     end = max(end, decodeTime + shift)
+                    lastFrom = max(lastFrom, decodeTime + shift - length)
                     todo -= step
                     left -= step
                 }
             }
-            return SampleTimes(start, end, total)
+            return SampleTimes(start, end, lastFrom, total)
         }
 
         private class Run(val count: Long, val value: Int)

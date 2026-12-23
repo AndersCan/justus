@@ -176,6 +176,11 @@ describe("a refused video leaves nothing behind", () => {
       code: PhotoError.UNSUPPORTED_FORMAT,
     },
     {
+      why: "cut off, with an index that points past its end",
+      wanted: { bytes: CLEAN.subarray(0, CLEAN.length / 2) },
+      code: PhotoError.VIDEO_DAMAGED,
+    },
+    {
       why: "a poster that is no JPEG",
       wanted: { posterBytes: Buffer.from("hello") },
       code: PhotoError.VIDEO_BAD_POSTER,

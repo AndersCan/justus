@@ -14,6 +14,20 @@ on:
         default: true
   push:
     tags: ["v*"]
+  workflow_call:
+    inputs:
+      version_name:
+        description: "versionName shown in Play (e.g. 0.2.0)"
+        type: string
+        required: true
+      upload:
+        description: "Upload to Play internal track (off for the first, manual upload)"
+        type: boolean
+        default: true
+    outputs:
+      version_code:
+        description: "versionCode uploaded to the internal track (empty when upload is off)"
+        value: ${{ jobs.bundle.outputs.version_code }}
 
 concurrency:
   group: release-android
@@ -27,6 +41,8 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     environment: play
+    outputs:
+      version_code: ${{ steps.upload.outputs.version_code }}
     defaults:
       run:
         working-directory: apps/android
@@ -81,15 +97,18 @@ jobs:
         run: |
           echo "$UPLOAD_KEYSTORE_BASE64" | base64 -d > "$JUSTUS_UPLOAD_STORE_FILE"
           printf '%s' "$PLAY_SERVICE_ACCOUNT_JSON" > "$SUPPLY_JSON_KEY"
+      # inputs.upload is empty on a tag push, so test for the literal 'false'
+      # (inputs.upload == false would also match empty: null == false here).
       - name: Build and upload to internal track
-        if: ${{ github.event_name == 'push' || inputs.upload }}
+        id: upload
+        if: ${{ format('{0}', inputs.upload) != 'false' }}
         env:
           JUSTUS_UPLOAD_STORE_PASSWORD: ${{ secrets.JUSTUS_UPLOAD_STORE_PASSWORD }}
           JUSTUS_UPLOAD_KEY_ALIAS: ${{ secrets.JUSTUS_UPLOAD_KEY_ALIAS }}
           JUSTUS_UPLOAD_KEY_PASSWORD: ${{ secrets.JUSTUS_UPLOAD_KEY_PASSWORD }}
         run: bundle exec fastlane internal version_name:"$VERSION_NAME"
       - name: Show release note
-        if: ${{ github.event_name == 'push' || inputs.upload }}
+        if: ${{ format('{0}', inputs.upload) != 'false' }}
         working-directory: .
         run: |
           note=$(ls -t apps/android/fastlane/metadata/android/en-US/changelogs/*.txt | head -n 1)
@@ -102,7 +121,7 @@ jobs:
       # First release: Play's API can't see the app yet, so build only and
       # upload the artifact by hand. versionCode 1 is fine for that one.
       - name: Build only
-        if: ${{ github.event_name != 'push' && !inputs.upload }}
+        if: ${{ format('{0}', inputs.upload) == 'false' }}
         env:
           JUSTUS_UPLOAD_STORE_PASSWORD: ${{ secrets.JUSTUS_UPLOAD_STORE_PASSWORD }}
           JUSTUS_UPLOAD_KEY_ALIAS: ${{ secrets.JUSTUS_UPLOAD_KEY_ALIAS }}

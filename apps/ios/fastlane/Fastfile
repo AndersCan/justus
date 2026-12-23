@@ -1,11 +1,16 @@
 # iOS release lanes. Runbook: docs/release-ios.md
 # Run from apps/ios after `node apps/ios/scripts/build-ios.ts` (with DEVELOPMENT_TEAM set):
 # `bundle exec fastlane <lane>`.
+require "tmpdir"
+
 default_platform(:ios)
 
 PROJECT = File.expand_path("../justus.xcodeproj", __dir__)
 OUTPUT_DIR = File.expand_path("../build/release", __dir__)
 IPA = File.join(OUTPUT_DIR, "Justus.ipa")
+RELEASE_NOTE_SCRIPT = File.expand_path("../../../scripts/release-note.ts", __dir__)
+# Same default as apps/ios/scripts/build-ios.ts, so the uploaded app is the one built.
+BUNDLE_ID = ENV.fetch("JUSTUS_BUNDLE_ID", "no.cankode.justus")
 # deliver reads screenshots per language. Committed; `pnpm store:render` output is copied here by hand.
 SHOTS_DIR = File.expand_path("screenshots/en-US", __dir__)
 # The image ids in store-listing.json, in store order; design's `npm run store -- render` draws them.
@@ -75,17 +80,74 @@ platform :ios do
       export_xcargs: auth
     )
     UI.success("Built Justus #{version} (#{build_number})")
+    # Returned to the caller (the beta lane writes it to GITHUB_OUTPUT).
+    build_number
   end
 
   desc "Build and upload to TestFlight. Options: version_name"
   lane :beta do |options|
-    build(version_name: options[:version_name])
+    build_number = build(version_name: options[:version_name])
     upload_to_testflight(
       api_key: api_key,
       ipa: IPA,
       # Processing takes minutes; the build shows up in TestFlight on its own.
       skip_waiting_for_build_processing: true
     )
+    File.open(ENV["GITHUB_OUTPUT"], "a") { |f| f.puts("build_number=#{build_number}") } if ENV["GITHUB_OUTPUT"]
+  end
+
+  desc "Submit an uploaded TestFlight build for App Store review; Apple's approval releases it. Options: version_name, build_number"
+  lane :submit do |options|
+    version = marketing_version(options[:version_name])
+    build_number = options[:build_number].to_s
+    UI.user_error!("build_number must be a number (got #{build_number.inspect})") unless build_number.match?(/\A\d+\z/)
+    # The same note as on Play. Fails when the changelog has no section for this version.
+    note = sh("node", RELEASE_NOTE_SCRIPT, version, log: false).strip
+    UI.user_error!("no release note for #{version}") if note.empty?
+
+    key = api_key
+    Spaceship::ConnectAPI.token = Spaceship::ConnectAPI::Token.from(hash: key)
+    app = Spaceship::ConnectAPI::App.find(BUNDLE_ID)
+    UI.user_error!("No App Store Connect app for #{BUNDLE_ID}") unless app
+    # Same check deliver runs before it creates a review submission (submit_for_review.rb:33-36). Runs before any change.
+    in_progress = app.get_in_progress_review_submissions(platform: Spaceship::ConnectAPI::Platform::IOS)
+    UI.user_error!("A review submission is already in progress; resolve it in App Store Connect first") unless in_progress.all?(&:items_only?)
+
+    # Raises after 45 minutes. A FAILED or INVALID build is returned, not raised. spaceship renews an expired token itself.
+    build = FastlaneCore::BuildWatcher.wait_for_build_processing_to_be_complete(
+      app_id: app.id,
+      platform: "ios",
+      app_version: version,
+      build_version: build_number,
+      poll_interval: 30,
+      timeout_duration: 45 * 60,
+      return_spaceship_testflight_build: false
+    )
+    UI.user_error!("Build #{build_number} did not process (#{build.processing_state}); upload a new build") unless build.processing_state == "VALID"
+
+    # The live version's languages: a new version has none to read until deliver creates it.
+    live = app.get_live_app_store_version(platform: Spaceship::ConnectAPI::Platform::IOS)
+    UI.user_error!("No live App Store version to take the languages from") unless live
+    locales = live.get_app_store_version_localizations.map(&:locale)
+    notes = locales.to_h { |locale| [locale, note] }
+
+    Dir.mktmpdir do |empty|
+      upload_to_app_store(
+        api_key: key,
+        app_identifier: BUNDLE_ID,
+        app_version: version,
+        build_number: build_number,
+        metadata_path: empty,
+        release_notes: notes,
+        skip_binary_upload: true,
+        skip_screenshots: true,
+        submit_for_review: true,
+        automatic_release: true,
+        phased_release: false,
+        run_precheck_before_submit: false,
+        force: true # no HTML preview to confirm in CI
+      )
+    end
   end
 
   desc "Upload the listing text from fastlane/metadata and the committed screenshots from fastlane/screenshots (no build, no review)"

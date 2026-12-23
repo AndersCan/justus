@@ -15,6 +15,8 @@ struct ClipSpec {
   var quietSeconds = 0.0              // no tone at the start
   var location = false                // quickTimeMetadataLocationISO6709 "+59.9139+010.7522/"
   var takenAt: String? = nil          // quickTimeMetadataCreationDate
+  var indexFirst = false              // opens although its end is missing
+  var soundSeconds: Double? = nil     // sound that ends before the picture
   var noisy = false                   // random blocks every frame
 }
 
@@ -28,10 +30,11 @@ enum VideoClips {
   static func make(_ spec: ClipSpec, in dir: URL) async throws -> URL {
     let url = dir.appendingPathComponent("clip-\(UUID().uuidString).mov")
     let writer = try AVAssetWriter(outputURL: url, fileType: .mov)
+    writer.shouldOptimizeForNetworkUse = spec.indexFirst
     let w = spec.width, h = spec.height
     let c = Coder(hlg: spec.hlg)
     let frames = Int((spec.seconds * spec.fps).rounded())
-    let audioTotal = Int((spec.seconds * Double(audioRate)).rounded())
+    let audioTotal = Int(((spec.soundSeconds ?? spec.seconds) * Double(audioRate)).rounded())
 
     let vSettings = videoSettings(spec)
     guard writer.canApply(outputSettings: vSettings, forMediaType: .video) else {
@@ -174,6 +177,39 @@ enum VideoClips {
     input.markAsFinished()
     await writer.finishWriting()
     guard writer.status == .completed else { throw writer.error ?? fail("text clip") }
+  }
+
+  /// The picture of a 30 fps clip, with a last frame that stays, as in a screen recording.
+  static func withLastFrame(staying stays: Double, in clip: URL, to out: URL) async throws {
+    let asset = AVURLAsset(url: clip)
+    let tracks = try await asset.loadTracks(withMediaType: .video)
+    guard let track = tracks.first else { throw fail("no video track") }
+    let (range, formats) = try await track.load(.timeRange, .formatDescriptions)
+    let reader = try AVAssetReader(asset: asset)
+    let output = AVAssetReaderTrackOutput(track: track, outputSettings: nil)
+    reader.add(output)
+    let writer = try AVAssetWriter(outputURL: out, fileType: .mp4)
+    let input = AVAssetWriterInput(
+      mediaType: .video, outputSettings: nil, sourceFormatHint: formats.first)
+    writer.add(input)
+    guard reader.startReading(), writer.startWriting() else { throw fail("copy did not start") }
+    writer.startSession(atSourceTime: .zero)
+    var end = range.end
+    while let sample = output.copyNextSampleBuffer() {
+      if CMSampleBufferGetNumSamples(sample) == 0 { continue }
+      while !input.isReadyForMoreMediaData { try await Task.sleep(nanoseconds: 1_000_000) }
+      var timing = try sample.sampleTimingInfos()
+      for index in timing.indices
+      where (range.end - timing[index].presentationTimeStamp).seconds < 0.05 {
+        timing[index].duration = CMTime(seconds: stays, preferredTimescale: 90_000)
+        end = timing[index].presentationTimeStamp + timing[index].duration
+      }
+      let changed = try CMSampleBuffer(copying: sample, withNewTiming: timing)
+      guard input.append(changed) else { throw fail("append") }
+    }
+    writer.endSession(atSourceTime: end)
+    await writer.finishWriting()
+    guard writer.status == .completed else { throw writer.error ?? fail("long last frame") }
   }
 
   /// Names of the stored corners (TL red, TR green, BL blue, BR white) after the turn, in order TL, TR, BL, BR.
