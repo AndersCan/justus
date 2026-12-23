@@ -1,7 +1,7 @@
 import { Readable } from "node:stream";
 import { expect, it } from "vite-plus/test";
 import type { RangeRead } from "../ports/drive-store";
-import { openPhoto, type PhotoSource } from "./spool-photo";
+import { endWhenUnwanted, openPhoto, type PhotoSource } from "./spool-photo";
 
 const MAX_BYTES = 10;
 
@@ -60,4 +60,27 @@ it("stops waiting once nobody wants the photo", async () => {
   });
   await expect(opening).rejects.toThrow("nobody waits");
   expect(seen).toEqual({ reads: 3, fetches: 0 });
+});
+
+it("ends a photo that stopped arriving once nobody wants it", async () => {
+  const stream = new Readable({ read() {} });
+  const ended = new Promise((resolve) => stream.on("error", resolve));
+  let isWanted = true;
+  const stopLooking = endWhenUnwanted(stream, { everyMs: 10, isWanted: () => isWanted });
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  expect(stream.destroyed).toBe(false);
+  isWanted = false;
+  expect(await ended).toMatchObject({ message: "nobody waits for the photo any more" });
+  stopLooking();
+});
+
+it("lets a photo that still arrives finish although nobody waits for it", async () => {
+  const stream = new Readable({ read() {} });
+  const stopLooking = endWhenUnwanted(stream, { everyMs: 60, isWanted: () => false });
+  for (let piece = 0; piece < 20; piece++) {
+    stream.push(new Uint8Array(1));
+    await new Promise((resolve) => setTimeout(resolve, 10));
+  }
+  expect(stream.destroyed).toBe(false);
+  stopLooking();
 });

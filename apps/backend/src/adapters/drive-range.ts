@@ -6,7 +6,7 @@ import {
   LargeBlockError,
   refuseLargeBlocks,
 } from "./file-blocks";
-import type { ByteRange, DownloadResult, RangeRead } from "../ports/drive-store";
+import type { ByteRange, DownloadResult, RangeRead, ReadRangeOptions } from "../ports/drive-store";
 
 type Found =
   | { kind: "found"; metadata: Record<string, unknown>; blob: Blob | null; blobs: any }
@@ -153,7 +153,7 @@ function firstBytes(stream: Listened): Promise<boolean> {
 export async function openRange(
   raw: any,
   path: string,
-  options: ByteRange & { timeoutMs: number },
+  options: ReadRangeOptions,
 ): Promise<RangeRead> {
   const found = await findBlob(raw, path, options.timeoutMs);
   if (found.kind !== "found") return found;
@@ -165,7 +165,8 @@ export async function openRange(
   const stream = found.blobs.createReadStream(blob, {
     start,
     end,
-    timeout: options.timeoutMs,
+    // A patient stream waits for each part; its first bytes are timed below.
+    timeout: options.patient ? undefined : options.timeoutMs,
     prefetch: false,
   });
   // An error between here and the reader's first listener must not end the process.
@@ -182,7 +183,8 @@ export async function openRange(
   });
   let ready: boolean;
   try {
-    ready = await firstBytes(stream);
+    const first = firstBytes(stream);
+    ready = options.patient ? (await within(first, options.timeoutMs)) === true : await first;
   } catch (err) {
     stream.destroy();
     if (err instanceof LargeBlockError) return { kind: "missing" };

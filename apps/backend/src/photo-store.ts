@@ -263,8 +263,7 @@ import {
   writeKeyEntry,
 } from "./albums/keyring";
 import { COPY_STALL_MS } from "./drive-copy";
-import { isTimeout } from "./adapters/drive-range";
-import { openPhoto } from "./photos/spool-photo";
+import { endWhenUnwanted, openPhoto } from "./photos/spool-photo";
 import { clearOldAlbumOffIdentity, entriesIn } from "./rotate-album";
 import {
   createPresence,
@@ -4583,18 +4582,8 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     isWanted: () => boolean;
   }
 
-  /** Copies a photo off its drive to the cache. A photo that stops arriving is asked for again while somebody waits for it; what arrived is not fetched twice. */
+  /** Copies a photo off its drive to the cache, waiting for its phone while somebody wants the photo. */
   async function spoolToFile(drive: Drive, options: SpoolOptions): Promise<void> {
-    for (;;) {
-      try {
-        return await spoolOnce(drive, options);
-      } catch (thrown: unknown) {
-        if (!isTimeout(thrown) || !options.isWanted()) throw thrown;
-      }
-    }
-  }
-
-  async function spoolOnce(drive: Drive, options: SpoolOptions): Promise<void> {
     const { drivePath, spoolPath, isWanted } = options;
     if (fs.existsSync(spoolPath)) return;
     fs.mkdirSync(path.dirname(spoolPath), { recursive: true });
@@ -4609,7 +4598,11 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
         { maxBytes: MAX_SPOOL_BYTES, waitMs: COPY_STALL_MS, isWanted },
       );
       if (stream === "empty") fs.writeFileSync(tmp, "");
-      else await pumpToFile(stream, tmp, MAX_SPOOL_BYTES, fs);
+      else {
+        const pumped = pumpToFile(stream, tmp, MAX_SPOOL_BYTES, fs);
+        const stopLooking = endWhenUnwanted(stream, { everyMs: COPY_STALL_MS, isWanted });
+        await pumped.finally(stopLooking);
+      }
       fs.renameSync(tmp, spoolPath);
       ok = true;
     } finally {
