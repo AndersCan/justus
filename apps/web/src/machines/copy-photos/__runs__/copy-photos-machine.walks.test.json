@@ -264,7 +264,8 @@
           "kind": "event",
           "event": "PHOTO_FAILED",
           "payload": {
-            "message": "no small copy"
+            "message": "no small copy",
+            "isVideo": false
           }
         },
         {

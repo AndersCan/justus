@@ -346,13 +346,18 @@ test("A accepts B as a Viewer: B sees the photo, has no Add photos button, A's M
   const [a, b] = instancePages;
   await skipIntro([a, b]);
   const album = "Viewer trip";
-  // A's first answer never leaves A's phone; frames are decoded as text to find it.
-  let blockAnswer = true;
+  // A's connection to its backend breaks before its first answer gets there; frames are decoded as text to find it.
+  let isAnswerLost = false;
   await a.routeWebSocket(/.*/, (ws) => {
     const server = ws.connectToServer();
     ws.onMessage((m) => {
       const text = typeof m === "string" ? m : Buffer.from(m).toString("latin1");
-      if (blockAnswer && text.includes('"photos.respond"')) return;
+      if (!isAnswerLost && text.includes('"photos.respond"')) {
+        isAnswerLost = true;
+        void server.close();
+        void ws.close();
+        return;
+      }
       server.send(m);
     });
     server.onMessage((m) => ws.send(m));
@@ -367,10 +372,12 @@ test("A accepts B as a Viewer: B sees the photo, has no Add photos button, A's M
   await a.getByRole("button", { name: copyText("album.accept_as_viewer"), exact: true }).click();
 
   const card = a.locator("li", { hasText: copyText("album.wants_to_join", { folderName: album }) });
-  await expect(card.getByRole("alert")).toContainText("Couldn't connect", { timeout: 40_000 });
+  await expect(card.getByRole("alert")).toContainText(
+    copyText("error.something_went_wrong_try_again"),
+    { timeout: 5_000 },
+  );
   await expect(a.locator("[data-member-key]")).toHaveCount(1);
   expect(b.url()).not.toMatch(/\/albums\//);
-  blockAnswer = false;
   // A phone.
   await a.setViewportSize({ width: 390, height: 844 });
   await card.getByRole("button", { name: copyText("error_banner.retry") }).click();

@@ -49,6 +49,16 @@ describe("fetching another person's video", () => {
     expect(await ask({ size: 1_000, bytesHere, free: SPARE_BYTES + 999 })).toBe("noSpace");
   });
 
+  it("goes on with a running video when that look runs out of time, while there is spare space", async () => {
+    const late = Object.assign(new Error("no answer"), { code: "REQUEST_TIMEOUT" });
+    function bytesHere() {
+      return Promise.reject(late);
+    }
+    const running = { size: 200 * 1024 * 1024, bytesHere, isRunning: true };
+    expect(await ask({ ...running, free: SPARE_BYTES / 2 })).toBeUndefined();
+    expect(await ask({ ...running, free: SPARE_BYTES / 2 - 1 })).toBe("noSpace");
+  });
+
   it("does not hide another failure of that look", async () => {
     function bytesHere() {
       return Promise.reject(new Error("drive closed"));

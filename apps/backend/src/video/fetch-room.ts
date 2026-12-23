@@ -28,6 +28,15 @@ export interface FetchRoomOptions {
 }
 
 /**
+ * What counts as missing when the drive does not say in time what is here. A new video asks for room for all
+ * of it: too much, never too little. A running one had its room when it started, so it ends only when the
+ * spare space is being used up.
+ */
+function missingWhenUnknown(options: FetchRoomOptions): number {
+  return options.isRunning ? 0 : options.size;
+}
+
+/**
  * Why this phone may not fetch another person's video, if it may not. Playing keeps every byte of it, so it
  * follows the rules for adding one: the same size limit, and the same space left free when it starts.
  */
@@ -37,13 +46,12 @@ export async function whyNotFetchVideo(options: FetchRoomOptions): Promise<NotSe
     log("video.notFetched", { why: "too-big", bytes: size });
     return "tooLarge";
   }
-  // Not known in time counts as nothing here: that asks for too much room, never for too little.
   const here = await drive.bytesHere(path).catch((thrown: unknown) => {
-    if (isTimeout(thrown)) return 0;
+    if (isTimeout(thrown)) return undefined;
     throw thrown;
   });
-  const missing = size - here;
-  if (missing <= 0) return undefined;
+  if (here !== undefined && here >= size) return undefined;
+  const missing = here === undefined ? missingWhenUnknown(options) : size - here;
   const free = freeBytes();
   const needed = missing + (isRunning ? RUNNING_SPARE_BYTES : SPARE_BYTES);
   if (free === undefined || free >= needed) return undefined;

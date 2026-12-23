@@ -39,6 +39,7 @@ export type Net = {
       /** Identities this device saved as friends; read on every call, so a list may grow after boot. */
       friends?: string[];
       offerReachMs?: number;
+      enrolmentWaitMs?: number;
       videoSwitch?: "on" | "off";
     },
   ): Promise<Peer>;

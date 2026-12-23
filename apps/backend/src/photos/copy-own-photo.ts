@@ -6,9 +6,11 @@
 import { RENDITION_EXT } from "@justus/core";
 import { copyFile } from "../drive-copy.ts";
 import { errText, type P2pLog } from "../p2p-log";
-import type { CopyResult, Drive, DriveEntry } from "../ports/drive-store.ts";
+import type { Drive, DriveEntry } from "../ports/drive-store.ts";
+import type { CancelSwitch } from "../video/cancel-switch.ts";
 import type { UnfinishedAdds } from "../video/unfinished-adds.ts";
-import { eraseVideo, VIDEO_EXT } from "../video/video-paths.ts";
+import { eraseVideo, VIDEO_EXT, videoPathsOf } from "../video/video-paths.ts";
+import { refuse, refuseThrown, type VideoRefusal } from "../video/video-refusal.ts";
 import { DRIVE_PATH_PHOTOS, DRIVE_PATH_THUMBS } from "./gallery.ts";
 
 /** The longest wait for a next part of a file. Both drives are on this phone. */
@@ -26,13 +28,20 @@ export interface CopyOwnPhotoOptions {
   hasRoom: (bytes: number) => boolean;
   /** Videos being written. One the app is killed in is erased at the next start. */
   unfinished: Pick<UnfinishedAdds, "begin" | "end">;
+  /** Settled when the copy counts as done. */
+  cancelSwitch: Pick<CancelSwitch, "settle">;
+  /** Why the copy must stop now, asked between the pieces of a file. */
+  findStop: () => CopyStop | undefined;
   log: P2pLog;
 }
 
+/** "give-way": other work waits for the album, so this copy starts again after it. "not-found": the photo's album is going. */
+export type CopyStop = VideoRefusal | { kind: "give-way" } | { kind: "not-found" };
+
 export type OwnPhotoCopy =
+  | CopyStop
   | { kind: "copied"; id: string; ext: string; size: number; metadata: DriveEntry["metadata"] }
   | { kind: "already-there" }
-  | { kind: "not-found" }
   | { kind: "no-small-copy" }
   | { kind: "no-room" }
   | { kind: "failed"; reason: string };
@@ -51,7 +60,7 @@ export async function copyOwnPhoto(options: CopyOwnPhotoOptions): Promise<OwnPho
   const copyId = options.newId();
   const ext = source.path.slice(`${DRIVE_PATH_PHOTOS}/${id}`.length);
   const files: PhotoFiles = { source, copyId, ext };
-  return ext === VIDEO_EXT ? writeVideo(files, options) : writeCopy(files, options);
+  return writeAll(files, options);
 }
 
 interface PhotoFiles {
@@ -60,37 +69,68 @@ interface PhotoFiles {
   ext: string;
 }
 
-/** A video takes long to write, so the app can be killed in it: what is there then is erased at the next start. */
-async function writeVideo(files: PhotoFiles, options: CopyOwnPhotoOptions): Promise<OwnPhotoCopy> {
+/** Erases what it wrote when the copy fails or stops. A video takes long to write, so the app can be killed in it: what is there then is erased at the next start. */
+async function writeAll(files: PhotoFiles, options: CopyOwnPhotoOptions): Promise<OwnPhotoCopy> {
   const { to, unfinished, log } = options;
-  const add = { driveKey: to.key, id: files.copyId };
-  unfinished.begin(add);
-  const copy = await writeCopy(files, options);
-  const isClean = copy.kind === "copied" || (await eraseVideo(to, { id: add.id, log }));
-  if (isClean) {
+  const { copyId, ext } = files;
+  const isVideo = ext === VIDEO_EXT;
+  const add = { driveKey: to.key, id: copyId };
+  let copy: OwnPhotoCopy;
+  try {
+    if (isVideo) {
+      unfinished.begin(add);
+    }
+    copy = await writeCopy(files, options);
+  } catch (thrown: unknown) {
+    copy = toFailure(thrown, { file: "photo" });
+  }
+  const isClean = copy.kind === "copied" || (await eraseVideo(to, { id: copyId, ext, log }));
+  if (isVideo && isClean) {
     unfinished.end(add);
   }
   return copy;
 }
 
+/** What a failed or stopped copy wrote is left for `writeAll` to erase. */
 async function writeCopy(files: PhotoFiles, options: CopyOwnPhotoOptions): Promise<OwnPhotoCopy> {
-  const { from, to, id } = options;
+  const { from, to, id, cancelSwitch } = options;
   const { source, copyId, ext } = files;
   const metadata = { ...source.metadata, addedAt: options.nextAddedAt() };
-  const smallCopy = smallCopyPath(copyId);
-  const drives = { from, to, timeoutMs: COPY_WAIT_MS };
-  const small = await tryCopy({ ...drives, path: smallCopyPath(id), as: { path: smallCopy } });
-  if (small !== "copied") return { kind: "failed", reason: `small copy: ${small}` };
-  const full = await tryCopy({
-    ...drives,
-    path: source.path,
-    as: { path: `${DRIVE_PATH_PHOTOS}/${copyId}${ext}`, metadata },
-  });
-  if (full !== "copied") {
-    await to.del(smallCopy);
-    return { kind: "failed", reason: `photo: ${full}` };
+  let stop: CopyStop | undefined;
+  const drives = {
+    from,
+    to,
+    timeoutMs: COPY_WAIT_MS,
+    shouldStop() {
+      stop = options.findStop();
+      return stop !== undefined;
+    },
+  };
+  const paths = videoPathsOf(copyId, { ext });
+  const steps = [
+    { file: "small copy", path: smallCopyPath(id), as: { path: paths.poster } },
+    { file: "photo", path: source.path, as: { path: paths.video, metadata } },
+  ];
+  for (const { file, path, as } of steps) {
+    try {
+      const outcome = await copyFile({ ...drives, path, as });
+      if (outcome !== "copied") return { kind: "failed", reason: `${file}: ${outcome}` };
+    } catch (thrown: unknown) {
+      return stop ?? toFailure(thrown, { file });
+    }
   }
+  if (!cancelSwitch.settle()) return refuse("cancelled");
   return { kind: "copied", id: copyId, ext, size: source.size, metadata };
+}
+
+interface FailedFile {
+  file: string;
+}
+
+function toFailure(thrown: unknown, options: FailedFile): OwnPhotoCopy {
+  return refuseThrown(thrown).code === "no-space"
+    ? { kind: "no-room" }
+    : { kind: "failed", reason: `${options.file}: ${errText(thrown)}` };
 }
 
 function smallCopyPath(id: string): string {
@@ -112,9 +152,4 @@ async function findPhoto(drive: Drive, options: FindPhotoOptions): Promise<Drive
     if (options.matches(entry)) return entry;
   }
   return undefined;
-}
-
-/** `copyFile`, with what it throws as text. */
-function tryCopy(options: Parameters<typeof copyFile>[0]): Promise<CopyResult | string> {
-  return copyFile(options).catch(errText);
 }
