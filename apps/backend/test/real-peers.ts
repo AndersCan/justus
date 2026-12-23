@@ -122,7 +122,8 @@ export async function realNet(): Promise<Net> {
     const network = legacyNetwork(
       createHyperPeerNetwork({
         bootstrap: testnet.bootstrap,
-        replicate: (conn) => drives.replicate(conn),
+        replicate: (conn, mayOffer) => drives.replicate(conn, mayOffer),
+        identity: drives,
         log: createP2pLog((e: P2pEvent) => events.push(e)),
         // A legacy phone never opens the version channel.
         openVersion: opts.legacy ? () => {} : undefined,
