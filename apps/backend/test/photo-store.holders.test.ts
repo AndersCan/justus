@@ -962,12 +962,10 @@ describe("who has each photo", () => {
     expect(holders.left).toEqual([]);
     expect(holders.others.map((m: { name: string }) => m.name)).toEqual([]);
     expect(holders.here).toBe(true);
-    const moved = (await s.anna.store.folders()).folders[0].driveKey;
-    const drive = await keyedOwn(
-      s.anna.deps,
-      movedNamespace(s.anna.deps, { folderId: s.folderId, moves: 1 }),
-    );
-    expect(moved).toBe(drive.key);
+    const drive = await keyedOwn(s.anna.deps, `folder/${s.folderId}`);
+    // The album stays where it was.
+    expect((await s.anna.store.folders()).folders[0].driveKey).toBe(before);
+    expect(drive.key).toBe(before);
     const text = (await drive.readSmall("/former.json", 1_000_000))!;
     expect(text).toContain("Cleo");
     expect(JSON.parse(text).former[0].album).toBe(s.anna.deps.drives.discoveryKeyOf(before));
@@ -1107,12 +1105,10 @@ describe("who has each photo", () => {
   it("drops the name when the person is accepted again", async () => {
     const s = await threePhones();
     const annasKey = async () => (await s.anna.store.folders()).folders[0].shareKey;
-    const oldKey = await annasKey();
+    const shareKey = await annasKey();
     expect((await s.cleo.store.leaveAlbum(s.cleoFolderId))[0]).toBeNull();
     await until(async () => (await s.anna.store.list(s.folderId))[0].holders!.left.length === 1);
-    // A leave moves the album to new drives.
-    await until(async () => (await annasKey()) !== oldKey);
-    const shareKey = await annasKey();
+    expect(await annasKey()).toBe(shareKey);
     const key = await joinThroughAsk(s.anna.store, s.folderId, s.cleo.store, shareKey);
     expect(key).toBeTruthy();
     await until(async () => (await s.anna.store.list(s.folderId))[0].holders!.left.length === 0);
@@ -1125,6 +1121,9 @@ describe("who has each photo", () => {
     const shareKey = (await s.cleo.store.folders()).folders[0].shareKey;
     expect((await s.anna.store.removeMember(s.folderId, s.cleoKey))[0]).toBeNull();
     await until(async () => (await s.anna.store.list(s.folderId))[0].holders!.former.length === 1);
+    const notice = async () => (await s.cleo.store.folders()).folders[0]?.notice?.kind;
+    await until(async () => (await notice()) === "removed");
+    expect(await notice()).toBe("removed");
     const key = await joinThroughAsk(s.anna.store, s.folderId, s.cleo.store, shareKey);
     expect(key).toBeTruthy();
     await until(async () => (await s.anna.store.list(s.folderId))[0].holders!.former.length === 0);
@@ -1189,10 +1188,7 @@ describe("who has each photo", () => {
         async () => (await s.anna.store.list(s.folderId))[0].holders!.former.length === 0,
       );
       expect((await s.anna.store.list(s.folderId))[0].holders!.former).toEqual([]);
-      const drive = await keyedOwn(
-        s.anna.deps,
-        movedNamespace(s.anna.deps, { folderId: s.folderId, moves: 1 }),
-      );
+      const drive = await keyedOwn(s.anna.deps, `folder/${s.folderId}`);
       expect(await drive.readSmall("/former.json", 1_000_000)).toContain(identityOf(s.cleo));
       await s.close();
     }, 30_000);

@@ -1,6 +1,6 @@
 /**
- * When a member leaves by themselves, the Admin's phone changes the album key and
- * moves the album to new drives, so the leaver cannot read photos added afterwards.
+ * When a member leaves by themselves, the album stays where it is for everybody
+ * else, the leaver gets no photos added afterwards, and can ask to come back.
  */
 import { join } from "node:path";
 import { expect, it } from "vite-plus/test";
@@ -91,33 +91,29 @@ async function threeInAlbum() {
   return { anna, nils, cleo, folderId, cleoId, inviteCode };
 }
 
-it("a member who leaves changes the album key, and photos added afterwards stay from them", async () => {
+it("photos added after a member leaves stay from them, and they can come back through the same link", async () => {
   const s = await threeInAlbum();
   await s.anna.store.addBytes("before.jpg", new Uint8Array([1, 2, 3]));
   await until(async () => (await s.cleo.store.list()).length === 1);
   const oldKeyId = savedAlbum(s.anna, { folderId: s.folderId }).albumKeys?.[0]?.id;
   expect(oldKeyId).toBeDefined();
-  const oldDrive = (await s.cleo.store.list())[0]?.member.key;
 
   expect((await s.cleo.store.leaveAlbum(s.cleoId))[0]).toBeNull();
   await until(
     () => savedAlbum(s.anna, { folderId: s.folderId }).whoLeft?.includes("Cleo") === true,
   );
-  await until(() => savedAlbum(s.anna, { folderId: s.folderId }).albumKeys?.[0]?.id !== oldKeyId);
   await until(() => savedAlbum(s.anna, { folderId: s.folderId }).moveOwed === undefined);
 
   await s.anna.store.addBytes("after.jpg", new Uint8Array([4, 5, 6]));
   await until(async () => (await s.nils.store.list()).some((photo) => photo.name === "after.jpg"));
   await settled();
-  // The leaver's old album key and old drive keys cannot read the new photo.
   expect((await s.cleo.store.list()).map((photo) => photo.name)).not.toContain("after.jpg");
-  const newPhoto = (await s.anna.store.list()).find((photo) => photo.name === "after.jpg");
-  expect(newPhoto?.member.key).not.toBe(oldDrive);
+  // The album did not move: same key, and the link others were given still works.
+  expect(savedAlbum(s.anna, { folderId: s.folderId }).albumKeys?.[0]?.id).toBe(oldKeyId);
+  const invite = (await s.anna.store.folders()).folders[0]?.invite?.code;
+  expect(invite).toBe(s.inviteCode);
 
-  // The old link ended with the move; the leaver asks through the new one and is let back in.
-  const newCode = (await s.anna.store.folders()).folders[0]?.invite?.code ?? "";
-  expect(newCode).not.toBe(s.inviteCode);
-  await s.cleo.store.ask({ code: newCode, owner: identityOf(s.anna) });
+  await s.cleo.store.ask({ code: s.inviteCode, owner: identityOf(s.anna) });
   let requesterKey = "";
   await until(async () => {
     requesterKey = (await s.anna.store.requests()).requests[0]?.requesterKey ?? "";

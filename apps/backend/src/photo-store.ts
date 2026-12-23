@@ -3250,11 +3250,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       denyForSession: (key) => {
         deniedRequesters.add(key);
       },
-      finishRemove: async (key, options) => {
-        const failed = await finishRemove(rt, { key, identity: options.identity });
-        if (failed) scheduleOwedMove(rt, 0);
-        return failed;
-      },
+      finishRemove: (key, options) => finishRemove(rt, { key, identity: options.identity }),
       refreshMembers: async () => {
         await refreshMembersFor(rt);
         armFolderWatchers(rt);
@@ -10474,11 +10470,14 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
         const rt = runtimes.get(folderId);
         if (!rt) return err(PhotoError.FOLDER_NOT_FOUND, `No album ${folderId}`);
         if (rt.locked) return lockedRefusal();
-        return removeFromAlbum(removePorts(rt), {
+        const answer = await removeFromAlbum(removePorts(rt), {
           memberKey,
           isAdmin: rt.record.role === "creator",
           handedOver: Boolean(rt.record.handover?.written),
         });
+        // Stopped halfway, off the lists and not yet noted as removed: finished later.
+        if (answer[0] && needsOwedMove(rt.record)) scheduleOwedMove(rt, 0);
+        return answer;
       }).finally(() => {
         const left = (beingRemovedFrom.get(folderId) ?? 1) - 1;
         if (left > 0) beingRemovedFrom.set(folderId, left);
