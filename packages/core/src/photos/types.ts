@@ -188,6 +188,8 @@ export type InviteLinkSummary = {
   endsAt: number;
   /** The name of the earlier Admin who made it; absent for a link this phone made. */
   madeBy?: string;
+  /** Set when somebody was removed after the link was made: an ask from them through it is not shown, so the app sends a newer one. */
+  beforeRemove?: boolean;
 };
 
 /** A friend the Admin invited who has not joined yet. */

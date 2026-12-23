@@ -78,14 +78,19 @@ export function inviteLinkFor(
   });
 }
 
-/** Makes the album's link (or reuses the one already made) and returns it once its end time is saved. */
+/** Whether the app may send this link itself. One from before a Remove works for everybody but the person removed. */
+function isSendable(link: InviteLinkSummary): boolean {
+  return link.endsAt > Date.now() && link.beforeRemove !== true;
+}
+
+/** Makes the album's link (or reuses the newest one already made that anybody can use) and returns it once its end time is saved. */
 async function madeLink(
   folder: FolderSummary,
   myName: string,
   another = false,
 ): Promise<{ link: string; expiresAt: number } | null> {
   if (!another) {
-    const newest = (folder.invite?.links ?? []).find((l) => l.endsAt > Date.now())?.endsAt ?? null;
+    const newest = (folder.invite?.links ?? []).find(isSendable)?.endsAt ?? null;
     if (newest !== null) {
       const link = inviteLinkFor(folder, myName, newest);
       return link === null ? null : { link, expiresAt: newest };
@@ -573,13 +578,17 @@ function invitePanelBody(
     taken,
   );
   const waiting = waitingLine(folder.waitingFor);
-  const link = expiresAt === null ? null : inviteLinkFor(folder, myName, expiresAt);
+  const isBeforeRemove = folder.invite?.links?.some(
+    (l) => l.endsAt === expiresAt && l.beforeRemove === true,
+  );
+  const link =
+    expiresAt === null || isBeforeRemove ? null : inviteLinkFor(folder, myName, expiresAt);
   // Until the album shows its new code, a fresh link would carry the one just turned off.
   const linksOff = view.offFolderId === folder.id;
   const linkBlocked = linkBlockedFor(folder, view);
   const now = Date.now();
   const liveLinks = (folder.invite?.links ?? []).filter((l) => l.endsAt > now);
-  const hasLive = liveLinks.length > 0;
+  const hasSendable = liveLinks.some(isSendable);
   return html`
     <section class="ui-card p-5">
       <h2 class="ui-label ui-focus mb-1" data-invite-heading tabindex="-1">
@@ -631,7 +640,7 @@ function invitePanelBody(
         </select>
       </label>
       ${
-        hasLive
+        hasSendable
           ? html`<button
               class="ui-btn-ghost"
               ?disabled=${linkBlocked}

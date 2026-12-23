@@ -202,6 +202,7 @@ const inviteLinkSchema = s.object({
   madeAt: s.number,
   endsAt: s.number,
   madeBy: s.optional(s.string),
+  beforeRemove: s.optional(s.boolean),
 });
 
 export const folderSummarySchema = s.object({

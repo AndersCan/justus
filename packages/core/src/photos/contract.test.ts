@@ -369,6 +369,19 @@ describe("invite link maker", () => {
   });
 });
 
+describe("invite link from before a Remove", () => {
+  const created = (beforeRemove: unknown) => {
+    const { folder } = fixture.results["photos.createFolder"][0]!;
+    const links = [{ madeAt: 0, endsAt: 1, beforeRemove }];
+    return { folder: { ...folder, invite: { ...folder.invite, links } } };
+  };
+
+  it("accepts the mark on an album's links and names a bad one", () => {
+    expect(checkPhotoResult("photos.createFolder", created(true))).toBeNull();
+    expect(checkPhotoResult("photos.createFolder", created(1))).toContain("links[0].beforeRemove");
+  });
+});
+
 describe("declined asks", () => {
   const declined = { folderId: "f", requesterKey: "k", requesterName: "Ben", declinedAt: 1 };
 

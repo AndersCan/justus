@@ -449,9 +449,9 @@ export function linkTurnsAway(
   return state === "works" ? undefined : state;
 }
 
-/** Whether an ask is from somebody removed who did not ask again through a newer link: one filed before
- * the Remove, or made through a link from before it. An open friend invite was sent after the Remove, which
- * ends the earlier ones, so it lets them ask. The Admin is told nothing about a refused one. */
+/** Whether an ask is from somebody removed who did not ask again through a newer link: it names a link
+ * from before the Remove or one this album does not have, or it names none and was filed before the Remove. An open
+ * friend invite was sent after the Remove, which ends the earlier ones, so it lets them ask. The Admin is told nothing about a refused one. */
 export function isRefusedReturn(
   f: FoundJoinRequest,
   options: {
@@ -465,13 +465,15 @@ export function isRefusedReturn(
   const removal =
     options.removals?.[f.identity] ?? options.unknownRemovals?.[f.request.requesterKey];
   if (!removal || options.invited?.has(f.identity)) return false;
-  const { requestedAt } = f.request;
-  if (!f.viaInvite || f.held || requestedAt <= removal.at) return true;
+  if (!f.viaInvite || f.held) return true;
   const links = options.linkTimes ?? [];
   if (f.linkEnd !== undefined) {
-    const link = linkOf(f, links);
-    return link === undefined || link.madeAt <= removal.at;
+    // Both times are the Admin's own. The time of the ask comes from the asker's clock, which may be behind.
+    const link = links.find((each) => each.to === f.linkEnd);
+    return link === undefined || link.from <= removal.at;
   }
+  const { requestedAt } = f.request;
+  if (requestedAt <= removal.at) return true;
   // An older app names no link: some link from after the Remove must have worked when it asked. An album without link times has only the time of the ask.
   const newer = links.filter((link) => link.from > removal.at);
   if (links.length === 0) return false;

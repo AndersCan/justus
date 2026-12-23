@@ -20,6 +20,8 @@ import {
   openWithTopic,
   applyAskMemory,
   noteListedAsks,
+  isRefusedReturn,
+  linkTurnsAway,
   pendingJoinRequests,
   readJoinRequests,
   rememberedIdentities,
@@ -732,15 +734,22 @@ describe("pendingJoinRequests after a decline", () => {
     const NEW_LINK = { from: 6_000_000, to: 95_000_000 };
     const removal = { name: "Bo", at: REMOVED_AT, by: "Ada" };
     type Options = Parameters<typeof pendingJoinRequests>[1];
-    function listed(ask: Partial<FoundJoinRequest>, options: Partial<Options> = {}) {
+    interface RemovedAsk extends Partial<FoundJoinRequest> {
+      requestedAt?: number;
+    }
+    function askOf(options: RemovedAsk): FoundJoinRequest {
+      const { requestedAt = 7_000_000, ...ask } = options;
       const request = {
         folderId: "f1",
         folderName: "Trip",
         requesterKey: key,
         requesterName: "Bo",
-        requestedAt: 7_000_000,
+        requestedAt,
       };
-      return pendingJoinRequests([{ request, identity: "i", viaInvite: true, ...ask }], {
+      return { request, identity: "i", viaInvite: true, ...ask };
+    }
+    function listed(ask: RemovedAsk, options: Partial<Options> = {}) {
+      return pendingJoinRequests([askOf(ask)], {
         registry: { version: 1, members: {} },
         denied: new Set(),
         answers: undefined,
@@ -778,6 +787,32 @@ describe("pendingJoinRequests after a decline", () => {
     it("lists one through a newer link, marked, though the Remove denied the key", () => {
       const found = listed({ linkEnd: NEW_LINK.to }, { denied: new Set([key]) });
       expect(found.map((ask) => ask.removedEarlier)).toEqual([removal]);
+    });
+
+    it("lists one through a newer link though the asker's clock is behind the Remove", () => {
+      const justAfter = { from: REMOVED_AT + 60_000, to: 95_000_000 };
+      const ask = { linkEnd: justAfter.to, requestedAt: REMOVED_AT - 60_000 };
+      expect(listed(ask, { linkTimes: [OLD_LINK, justAfter] })).toHaveLength(1);
+    });
+
+    it("tells one whose clock is too far behind that the link does not work", () => {
+      const requestedAt = NEW_LINK.from - 3_600_000;
+      const ask = askOf({ linkEnd: NEW_LINK.to, requestedAt });
+      const links = { linkTimes: [OLD_LINK, NEW_LINK] };
+      expect(isRefusedReturn(ask, { ...links, removals: { i: removal } })).toBe(false);
+      expect(linkTurnsAway(ask, links)).toBe("expired");
+    });
+
+    it("does not list one that names an old or unknown link, whatever time it claims, or no link before the Remove", () => {
+      const times = [0, REMOVED_AT - 1, REMOVED_AT + 1, NEW_LINK.from, NEW_LINK.to];
+      for (const requestedAt of times) {
+        const unknownEnd = NEW_LINK.to + 1000;
+        expect(listed({ linkEnd: OLD_LINK.to, requestedAt })).toEqual([]);
+        expect(listed({ linkEnd: unknownEnd, requestedAt })).toEqual([]);
+        const noLinks = { linkTimes: undefined };
+        expect(listed({ linkEnd: NEW_LINK.to, requestedAt }, noLinks)).toEqual([]);
+      }
+      expect(listed({ requestedAt: REMOVED_AT })).toEqual([]);
     });
 
     it("judges a person of unknown identity by their drive key", () => {
