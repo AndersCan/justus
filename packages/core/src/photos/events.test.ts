@@ -21,6 +21,7 @@ describe("calls that wait while a video is written", () => {
   const addVideoLimit = photos.addVideo({ path: "v.mp4" } as never).timeoutMs;
 
   test.each([
+    photos.add("p.jpg"),
     photos.copyTo({} as never),
     photos.remove("p1", "f1"),
     photos.respond("f1", "k1", true, "member"),
@@ -32,6 +33,7 @@ describe("calls that wait while a video is written", () => {
     photos.setName("Ada"),
     photos.report("f1", { driveKey: "k1" }, "other"),
     photos.enroll("k1", "Ben"),
+    photos.askToAddPhotos("f1"),
     photos.leaveAlbum("f1"),
     photos.deleteAlbum("f1"),
   ])("$event waits as long as the video may take", (call) => {

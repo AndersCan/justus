@@ -53,12 +53,10 @@ export type AddVideoArgs = {
 /** Checking and storing up to 250 MB. */
 const PHOTOS_ADD_VIDEO_TIMEOUT_MS = 10 * 60_000;
 /**
- * Calls that change an album or write to its drive stand in line behind a video being written there.
+ * Calls that add to an album, change it or write to its drive stand in line behind a video being written there.
  * A shorter limit would tell the person that the change failed, and the backend would still make it afterwards.
  */
 const PHOTOS_BEHIND_VIDEO_TIMEOUT_MS = PHOTOS_ADD_VIDEO_TIMEOUT_MS;
-/** Importing a photo (read + hash + put) can take a while. */
-const PHOTOS_ADD_TIMEOUT_MS = 120_000;
 /** list/status read every member's drive listing — network pulls can be slow. */
 const PHOTOS_LIST_TIMEOUT_MS = 30_000;
 /** Calls that touch local drives and do not wait for a video — still, don't be stingy. */
@@ -397,7 +395,7 @@ export const photoEvents = {
         photoSpecs.add,
         { path, ...(name ? { name } : {}), ...(folderId ? { folderId } : {}), ...extras },
         null,
-        PHOTOS_ADD_TIMEOUT_MS,
+        PHOTOS_BEHIND_VIDEO_TIMEOUT_MS,
       );
     },
     addVideo(args: AddVideoArgs): InvokeEnvelope<"photos.addVideo", AddVideoArgs, Photo> {
@@ -734,7 +732,12 @@ export const photoEvents = {
     askToAddPhotos(
       folderId: string,
     ): InvokeEnvelope<"photos.askToAddPhotos", { folderId: string }, { askedAt: number }> {
-      return invokeEvent(photoSpecs.askToAddPhotos, { folderId }, null, PHOTOS_SHORT_TIMEOUT_MS);
+      return invokeEvent(
+        photoSpecs.askToAddPhotos,
+        { folderId },
+        null,
+        PHOTOS_BEHIND_VIDEO_TIMEOUT_MS,
+      );
     },
     putAskAway(
       folderId: string,

@@ -52,12 +52,20 @@ async function startVideo(peer: Peer, folderId: string) {
 
 type Phone = { peer: Peer; folderId: string; otherKey: string };
 
+/** Adds a photo of its own to the album. */
+function addPhoto(phone: Phone) {
+  const path = join(phone.peer.storageDir, "cache", "photo.jpg");
+  writeFileSync(path, Buffer.from("ffd8ffe001", "hex"));
+  return phone.peer.store.add(path, "photo.jpg", phone.folderId);
+}
+
 const changes: Array<[string, "admin" | "joiner", (phone: Phone) => Promise<unknown[]>]> = [
   [
     "makeViewer",
     "admin",
     ({ peer, folderId, otherKey }) => peer.store.makeViewer(folderId, otherKey),
   ],
+  ["add", "admin", addPhoto],
   ["setName", "admin", ({ peer }) => peer.store.setName("Ada Two")],
   ["enroll", "admin", ({ peer }) => peer.store.enroll("e".repeat(64), "Cat")],
   [
