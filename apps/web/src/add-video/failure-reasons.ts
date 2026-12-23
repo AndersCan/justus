@@ -27,6 +27,7 @@ const SAVE_REASONS = new Map<string, VideoReason>([
   ["justus.photos/video-too-big", "tooBig"],
   ["justus.photos/video-larger-than-source", "cannotShrink"],
   ["justus.photos/unsupported-format", "cannotShrink"],
+  ["justus.photos/video-damaged", "cannotRead"],
   ["justus.photos/not-a-member", "addRightLost"],
   ["justus.photos/handover-refused", "addRightLost"],
   ["justus.photos/folder-not-found", "addRightLost"],

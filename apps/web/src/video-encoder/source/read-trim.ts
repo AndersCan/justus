@@ -36,6 +36,10 @@ const KNOWN_TOP_LEVEL_BOXES = new Set([
 /** Only the header of a top-level box is read, so a large mdat is never loaded. */
 const TOP_LEVEL_HEADER_BYTES = 16;
 const MAX_HEADER_BYTES = 16;
+/** The boxes that hold the video. Another one may be cut off without a loss. */
+const FOOTAGE_BOXES = new Set(["moov", "mdat", "moof"]);
+/** The length of a box that says it runs to the end of the file. */
+const OPEN_END = Number.MAX_SAFE_INTEGER;
 const MALFORMED = "malformed MP4 box structure";
 
 interface ParseHeaderOptions {
@@ -84,7 +88,8 @@ interface EditEntry {
 }
 
 /**
- * Finds the footage a player shows for each track, from the `elst` edit lists in `moov`.
+ * Finds the footage a player shows for each track, from the `elst` edit lists in `moov`. Refuses a
+ * file that ends inside a box: it was cut off, and its index may still promise the whole video.
  * Reads box headers and `moov` only. A file that is not MP4 has no trims: the map is empty.
  */
 export async function readTrim(
@@ -103,6 +108,7 @@ async function findMoov(
   readBytes: ReadBytes,
   size: number,
 ): Promise<{ start: number; headerBytes: number; length: number } | undefined> {
+  let moov: { start: number; headerBytes: number; length: number } | undefined;
   let offset = 0;
   while (offset < size) {
     const wanted = Math.min(TOP_LEVEL_HEADER_BYTES, size - offset);
@@ -110,13 +116,28 @@ async function findMoov(
     if (offset === 0 && !isKnownFirstBox(head)) {
       return undefined;
     }
-    const header = parseHeader(head, { offset: 0, limit: size - offset });
-    if (header.type === "moov") {
-      return { start: offset, headerBytes: header.headerBytes, length: header.length };
+    if (moov && !isBoxStart(head)) {
+      return moov;
     }
-    offset += header.length;
+    const header = parseHeader(head, { offset: 0, limit: OPEN_END });
+    const length = header.length === OPEN_END ? size - offset : header.length;
+    if (offset + length > size) {
+      if (moov && !FOOTAGE_BOXES.has(header.type)) {
+        return moov;
+      }
+      throw new EncoderError("unreadable", `cut off in ${header.type}`);
+    }
+    if (header.type === "moov") {
+      moov ??= { start: offset, headerBytes: header.headerBytes, length };
+    }
+    offset += length;
   }
-  return undefined;
+  return moov;
+}
+
+/** Some cameras leave bytes after the last box, which every player skips. */
+function isBoxStart(head: Uint8Array): boolean {
+  return head.length >= 8 && KNOWN_TOP_LEVEL_BOXES.has(ascii(head, 4));
 }
 
 function isKnownFirstBox(head: Uint8Array): boolean {

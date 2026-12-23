@@ -159,7 +159,8 @@ async function checkAndStore(claim: VideoClaim, deps: AddVideoDeps): Promise<Add
     return refuse("cancelled");
   }
   if (!checked.ok) {
-    return refuse("not-shareable", { detail: checked.reason });
+    const code = checked.reason === "truncated" ? "damaged" : "not-shareable";
+    return refuse(code, { detail: checked.reason });
   }
   const video = toRecord(checked.facts, { quality: claim.quality });
   return takeTurn(deps, async () => {

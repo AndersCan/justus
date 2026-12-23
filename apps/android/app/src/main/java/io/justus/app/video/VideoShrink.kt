@@ -231,7 +231,7 @@ class VideoShrink(private val context: Context) {
     private fun verifyAndPost(job: Job, export: ExportResult) {
         try {
             ReservedSpace.close(job.output)
-            OutputCheck.verify(job.output, job.source, job.request, export)
+            OutputCheck.verify(job.output, job.staged.source, job.source, job.request, export)
             VideoPoster.write(job.output, job.poster)
             val encoder = export.videoEncoderName ?: "copy"
             main.post {

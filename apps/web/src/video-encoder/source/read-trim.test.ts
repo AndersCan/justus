@@ -163,14 +163,21 @@ describe("readTrim", () => {
     expect((await trimsOf(fast)).trims.get(2)).toEqual(expected);
   });
 
-  it("throws unsupported-source for a truncated file", async () => {
+  it("refuses a file cut off in its index as unreadable", async () => {
     const full = concat(ftyp, moov(trimmedTrack()));
     const truncated = full.slice(0, full.length - 10);
     const error = await errorOf(
       readTrim(readerFor(truncated).readBytes, { size: truncated.length }),
     );
     expect(error).toBeInstanceOf(EncoderError);
-    expect(error).toMatchObject({ code: "unsupported-source" });
+    expect(error).toMatchObject({ code: "unreadable" });
+  });
+
+  it("refuses a file cut off after its index", async () => {
+    const full = concat(ftyp, moov(trimmedTrack()), mdat(4096));
+    const { readBytes } = readerFor(full.slice(0, -1));
+    const error = await errorOf(readTrim(readBytes, { size: full.length - 1 }));
+    expect(error).toMatchObject({ code: "unreadable" });
   });
 
   it("returns an empty map for a non-MP4 file", async () => {

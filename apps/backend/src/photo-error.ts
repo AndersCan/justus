@@ -36,6 +36,7 @@ export const PhotoError = {
   VIDEO_BAD_POSTER: "justus.photos/video-bad-poster",
   VIDEO_TOO_BIG: "justus.photos/video-too-big",
   VIDEO_LARGER_THAN_SOURCE: "justus.photos/video-larger-than-source",
+  VIDEO_DAMAGED: "justus.photos/video-damaged",
   VIDEO_DUPLICATE: "justus.photos/video-duplicate",
   VIDEO_NO_SPACE: "justus.photos/video-no-space",
   VIDEO_FAILED: "justus.photos/video-failed",

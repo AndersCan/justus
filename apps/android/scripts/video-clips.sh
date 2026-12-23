@@ -115,6 +115,20 @@ ff -f lavfi -i "color=c=black:s=640x360:r=30:d=1" \
    -c:v libx264 -pix_fmt yuv420p -preset veryfast -crf 20 -r 30 -g 30 \
    -bf 3 -x264-params b-adapt=0:scenecut=0 "${ENC_A[@]}" reordered.mp4
 
+# As a website or another app sends it: the index comes first, so a cut file still opens.
+ff -f lavfi -i "testsrc2=size=640x360:rate=30:duration=10" \
+   -f lavfi -i "sine=frequency=440:sample_rate=48000:duration=10" \
+   -map 0:v -map 1:a "${ENC_V[@]}" "${ENC_A[@]}" -movflags +faststart index-first.mp4
+ff -f lavfi -i "testsrc2=size=640x360:rate=30:duration=10" \
+   -f lavfi -i "sine=frequency=440:sample_rate=48000:duration=7" \
+   -map 0:v -map 1:a "${ENC_V[@]}" "${ENC_A[@]}" short-sound.mp4
+
+# A screen recording gets no new frames while nothing moves, so its last one stays long.
+ff -f lavfi -i "testsrc2=size=640x360:rate=30:duration=2" "${ENC_V[@]}" .still-src.mp4
+ff -i .still-src.mp4 -c copy \
+   -bsf:v 'setts=duration=if(eq(N\,59)\,3/TB\,DURATION)' still-end.mp4
+rm -f .still-src.mp4
+
 # A timed metadata track with places in it, as action cameras write.
 printf 'GPS-MARKER-59.9139' > .places.raw
 ff -i corners-0.mp4 -f data -i .places.raw -map 0 -map 1 -c copy \
