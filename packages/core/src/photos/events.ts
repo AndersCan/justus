@@ -541,7 +541,7 @@ export const photoEvents = {
         photoSpecs.report,
         { folderId, about, reason, ...(note === undefined ? {} : { note }) },
         null,
-        PHOTOS_SHORT_TIMEOUT_MS,
+        PHOTOS_BEHIND_VIDEO_TIMEOUT_MS,
       );
     },
     flags(

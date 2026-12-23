@@ -30,6 +30,7 @@ describe("calls that wait while a video is written", () => {
     photos.makeViewer("f1", "k1"),
     photos.putAskAway("f1", "k1", 1),
     photos.setName("Ada"),
+    photos.report("f1", { driveKey: "k1" }, "other"),
     photos.enroll("k1", "Ben"),
     photos.leaveAlbum("f1"),
     photos.deleteAlbum("f1"),

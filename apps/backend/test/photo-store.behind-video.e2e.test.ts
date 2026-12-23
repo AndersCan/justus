@@ -60,6 +60,12 @@ const changes: Array<[string, "admin" | "joiner", (phone: Phone) => Promise<unkn
   ],
   ["setName", "admin", ({ peer }) => peer.store.setName("Ada Two")],
   ["enroll", "admin", ({ peer }) => peer.store.enroll("e".repeat(64), "Cat")],
+  [
+    "report",
+    "admin",
+    ({ peer, folderId, otherKey }) =>
+      peer.store.report({ folderId, about: { driveKey: otherKey }, reason: "other" }),
+  ],
   ["deleteAlbum", "admin", ({ peer, folderId }) => peer.store.deleteAlbum(folderId)],
   ["leaveAlbum", "joiner", ({ peer, folderId }) => peer.store.leaveAlbum(folderId)],
 ];
