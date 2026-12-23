@@ -2091,7 +2091,7 @@ describe("leave and delete copy", () => {
     leaveDetail({ role: "member", adminName: "Ada", mine: mine as never, people: who });
   const base = (n: string) =>
     `It disappears from this phone, along with the ${n} you added. Your ${n} will be deleted for everyone.`;
-  const back = " To come back you need a new invite link from Ada.";
+  const back = " To come back you need an invite link from Ada.";
   const adaHas = { others: [ada] };
 
   test("A: Ada's phone is on, Cy has previews", () => {
@@ -2127,7 +2127,7 @@ describe("leave and delete copy", () => {
 
   test("D: a Viewer reads the plain sheet", () => {
     expect(leaveDetail({ role: "reader", adminName: "the Admin", mine: undefined, people })).toBe(
-      "It disappears from this phone. To come back you need a new invite link from the Admin.",
+      "It disappears from this phone. To come back you need an invite link from the Admin.",
     );
   });
 
@@ -2824,7 +2824,7 @@ describe("the Leave sheet reads this phone's photos", () => {
         expect.objectContaining({
           title: "Leave “Trip”?",
           detail:
-            "It disappears from this phone, along with the 1 photo you added. Your 1 photo will be deleted for everyone. Ada loses it now. To come back you need a new invite link from Ada.",
+            "It disappears from this phone, along with the 1 photo you added. Your 1 photo will be deleted for everyone. Ada loses it now. To come back you need an invite link from Ada.",
         }),
       ),
     );
@@ -2883,7 +2883,7 @@ describe("the Leave sheet counts only this phone's photos in this album", () => 
       expect(confirmAction).toHaveBeenCalledWith(
         expect.objectContaining({
           detail:
-            "It disappears from this phone, along with the 1 photo you added. Your 1 photo will be deleted for everyone. Ada loses it now. To come back you need a new invite link from Ada.",
+            "It disappears from this phone, along with the 1 photo you added. Your 1 photo will be deleted for everyone. Ada loses it now. To come back you need an invite link from Ada.",
         }),
       ),
     );
@@ -2901,7 +2901,7 @@ describe("the Leave sheet counts only this phone's photos in this album", () => 
       expect(confirmAction).toHaveBeenCalledWith(
         expect.objectContaining({
           detail:
-            "It disappears from this phone, along with the photos and videos you added. To come back you need a new invite link from Ada.",
+            "It disappears from this phone, along with the photos and videos you added. To come back you need an invite link from Ada.",
         }),
       ),
     );
