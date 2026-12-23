@@ -29,7 +29,7 @@ it("does not promise a smaller copy when the size stays the same", () => {
 it("tells a person what to do about a file that Justus did not get", () => {
   const reasons = ["notDownloaded", "noAccess", "copyProtected"] as const;
   const texts = reasons.map((reason) =>
-    videoStateText({ state: "notAdded", reason, quality: "default" }),
+    videoStateText({ state: "notAdded", reason, quality: "default", sizes: undefined }),
   );
   expect(texts).toEqual([
     "Not added. This video is stored online, and this device couldn't download it. Check your internet connection, then pick it again.",
