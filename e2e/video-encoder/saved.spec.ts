@@ -40,7 +40,7 @@ test.beforeEach(async ({ page }) => {
 /** Plays the video from the album, then reads the file it played. */
 async function playSaved(page: Page, options: NamedVideo) {
   await tileOf(page, options).click();
-  const shown = await page.getByText(/^\d+:\d\d · \d+(\.\d+)? MB$/).textContent();
+  const shown = await page.getByText(/^Size: \d+(\.\d+)? MB/).textContent();
   await page.getByRole("button", { name: /^Play / }).click();
   const video = page.locator("video");
   await expect

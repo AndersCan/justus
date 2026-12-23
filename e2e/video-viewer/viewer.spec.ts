@@ -92,7 +92,10 @@ test("the tile and the poster say how long and how large it is, and nothing is f
   await expect(tileOf(page)).toContainText(LENGTH);
   await tileOf(page).click();
   await expect(playButton(page)).toBeVisible();
-  await expect(page.getByText(`${LENGTH} · ${SIZE}`)).toBeVisible();
+  // This phone has the video, so play names no data use; the details name the size.
+  const viewer = page.getByRole("dialog", { name: NAME });
+  await expect(viewer.getByText(LENGTH, { exact: true })).toBeVisible();
+  await expect(viewer.getByText(SIZE)).toBeVisible();
   await page.waitForTimeout(1_000);
   expect(media.starts).toEqual([]);
 });
