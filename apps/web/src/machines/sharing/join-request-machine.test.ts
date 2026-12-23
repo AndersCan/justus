@@ -1160,11 +1160,11 @@ describe("askWithPastedLink", () => {
     ],
     [
       "ended",
-      "The person who invited you ended this link. Ask the person who invited you for a new link if you still want to join.",
+      "The person who invited you turned off this link. Ask the person who invited you for a new link if you still want to join.",
     ],
     [
       "replaced",
-      "The person who invited you replaced this link. Ask the person who invited you for the new link.",
+      "The person who invited you turned off this link. Ask the person who invited you for the new link.",
     ],
     [
       "albumDeleted",

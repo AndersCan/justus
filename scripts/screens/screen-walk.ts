@@ -151,5 +151,5 @@ function sampleAlbumLink(page: Page) {
 }
 
 function membersLink(page: Page) {
-  return page.getByRole("link", { name: "Invite & members of Sample photos" });
+  return page.getByRole("link", { name: "People in Sample photos" });
 }

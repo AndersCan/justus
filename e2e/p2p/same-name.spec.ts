@@ -37,8 +37,8 @@ function escaped(text: string): string {
   return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
-/** The words for a Ben who was connected and is gone: "Phone off, last seen …". */
-const NOT_CONNECTED = `(?:${escaped(words("people.phone_off_last_seen", { when: words("people.last_seen", { when: "§" }) }).split("§")[0])}.+)`;
+/** The words for a Ben who was connected and is gone (`people.last_seen`). */
+const NOT_CONNECTED = `(?:${escaped(words("people.last_seen", { when: "§" }).split("§")[0])}.+)`;
 
 /** A regex for `id`'s text with the not-connected words in place of the presence placeholder. */
 function withNotConnected(id: string, params: Record<string, string>): RegExp {

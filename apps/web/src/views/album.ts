@@ -34,17 +34,9 @@ import { inviteLink } from "../machines/sharing/invite-link";
 import { sync, syncActor, syncViewModel } from "../machines/sync-machine";
 import { friendlyError } from "../utils/friendly-error";
 import { nameKey, nameList, requestRowOf, requestsHint, type Person } from "../utils/people";
-import {
-  leaverHolders,
-  memberKeeps,
-  memberHoldings,
-  memberPhotosLine,
-  type MemberHolding,
-} from "../utils/holders";
+import { leaverHolders, memberKeeps } from "../utils/holders";
 import { photosInScope } from "../utils/photo-scope";
 import { formatRelative, linkEndText, linkMadeAtText, linkMadeText } from "../utils/time";
-import { linkKindOf } from "../machines/sharing/invite-link-machine";
-import { linkName } from "../utils/link-name";
 import { memberBadge } from "./avatar";
 import { roleLabel } from "./albums";
 import { confirmAction } from "./confirm";
@@ -622,24 +614,7 @@ export function handingLine(folder: Pick<FolderSummary, "id" | "name" | "handing
   </div>`;
 }
 
-export function roleCaption(folder: Pick<FolderSummary, "role" | "pending" | "notice">) {
-  if (folder.pending || folder.notice?.kind === "removed") return null;
-  switch (folder.role) {
-    case "creator":
-      return html`<p class="text-sm text-muted">${t("album.you_re_the_admin_you_add")}</p>`;
-    case "member":
-      return html`<p class="text-sm text-muted">${t("album.you_can_add_photos")}</p>`;
-    case "reader":
-      return html`<p class="text-sm text-muted">${t("album.you_can_see_every_photo")}</p>`;
-  }
-}
-
-function memberRow(
-  vm: PeopleVm,
-  p: PeopleVm["people"][number],
-  holding: MemberHolding | undefined,
-) {
-  const photosLine = memberPhotosLine(holding);
+function memberRow(vm: PeopleVm, p: PeopleVm["people"][number]) {
   const identity = p.identity;
   const dot = presenceDot({
     tone: p.connected ? "success" : "neutral",
@@ -655,7 +630,7 @@ function memberRow(
         ${p.you ? null : p.showPresence ? html`<span aria-hidden="true">${dot}</span>` : dot}
         ${p.friend ? html`<span class="shrink-0 text-xs font-normal text-muted">${t("album.friend")}</span>` : null}
       </p>
-      ${memberLine(p, vm.folder?.name ?? "")}${askLine(p)}${photosLine === "" ? null : html`<p class="text-xs text-muted" data-member-photos>${photosLine}</p>`}${p.showPresence ? html`<p class="text-xs text-muted" data-member-presence>${p.presence}</p>` : null}
+      ${memberLine(p, vm.folder?.name ?? "")}${askLine(p)}${p.showPresence ? html`<p class="text-xs text-muted" data-member-presence>${p.presence}</p>` : null}
       ${
         p.clash
           ? html`<p class="truncate text-xs font-semibold text-warn-fg">
@@ -812,31 +787,23 @@ function requestKey(request: InviteRequest) {
 interface InviteAcceptOptions {
   busy: boolean;
   label: string;
-  meaning: string;
   onClick: () => void;
   buttonClass: string;
 }
 
-function inviteAccept(request: InviteRequest, options: InviteAcceptOptions) {
-  const descriptionId = `${requestKey(request)}:${options.label}`;
+function inviteAccept(options: InviteAcceptOptions) {
   return html`<button
     class=${options.buttonClass}
-    aria-describedby=${descriptionId}
     ?disabled=${options.busy}
     @click=${options.onClick}
   >
-    <span class="flex w-full flex-col items-start text-left">
-      <span>${options.label}</span>
-      <span id=${descriptionId} class="text-xs font-normal" aria-hidden="true">${options.meaning}</span>
-    </span>
+    ${options.label}
   </button>`;
 }
 
-/** "Asked 5 min ago", with which of the album's links it came through and when it was made, when the phone could tell. */
+/** "Asked 5 min ago", when the request came in. */
 function askedLine(r: PeopleVm["requests"][number]): TemplateResult {
-  const when = formatRelative(r.requestedAt);
-  if (!r.link || !linkKindOf(r.link)) return t("album.asked", { when });
-  return t("album.asked_with_link", { when, link: linkName(r.link) });
+  return t("album.asked", { when: formatRelative(r.requestedAt) });
 }
 
 /** "You removed Bo this morning", or "Ada removed Bo on 12 Nov" when an earlier Admin did it. */
@@ -876,15 +843,14 @@ export function requestIdentity(r: PeopleVm["requests"][number], joining: Templa
 }
 
 /**
- * Under the three words: what to check, or for a name clash, why to be careful.
- * Without a clash it also says to ask for the words if the requester is not in the room.
+ * Under the three words: for a name clash, why to be careful; otherwise to ask for the words.
  * Nothing without words.
  */
 function checkSentence(r: PeopleVm["requests"][number]) {
   if (!r.checkCode) return null;
   const sentence = r.clash
     ? t("people.someone_not_in_your_friends")
-    : html`${t("album.same_words_on_phone", { name: r.name })} ${t("album.ask_for_the_words", { name: r.name })}`;
+    : t("album.ask_for_the_words", { name: r.name });
   return html`<p class="mt-1 text-xs text-muted">${sentence}</p>`;
 }
 
@@ -897,17 +863,15 @@ function requestRow(r: PeopleVm["requests"][number], busy = false, failure: stri
     ${
       r.viaInvite
         ? html`<div class="mt-2 flex flex-col gap-2">
-            ${inviteAccept(r, {
+            ${inviteAccept({
               busy,
               label: copy("album.accept_as_viewer"),
-              meaning: copy("album.sees_every_photo_can_t"),
               onClick: accept("reader"),
               buttonClass: "ui-btn-primary w-full",
             })}
-            ${inviteAccept(r, {
+            ${inviteAccept({
               busy,
               label: copy("album.accept_as_collaborator"),
-              meaning: copy("album.sees_every_photo_and_can"),
               onClick: accept("member"),
               buttonClass: "ui-btn-ghost w-full",
             })}
@@ -1084,14 +1048,9 @@ function keptDeclineLine(options: KeptDeclineLineOptions) {
     ${canAskAgain}`;
 }
 
-function membersSection(vm: PeopleVm, id: string, holdings: Map<string, MemberHolding>) {
-  const anyPreviews = vm.people.some((p) => (holdings.get(p.key)?.previews ?? 0) > 0);
-  const previewMeans = anyPreviews
-    ? html`<p class="mt-2 text-xs text-muted">${t("members.preview_means")}</p>`
-    : nothing;
+function membersSection(vm: PeopleVm, id: string) {
   return html`<section class="ui-card p-5" data-motion-key="section:members">
     <h2 class="ui-label">${t("album.members")}</h2>
-    <p class="mb-2 mt-1 text-xs text-muted">${t("album.everyone_in_the_album_sees")}</p>
     ${vm.error ? html`<p class="mb-2 text-xs text-danger-fg" role="alert">${friendlyError(vm.error)}</p>` : null}
     <ul
       class="divide-y divide-line"
@@ -1100,11 +1059,9 @@ function membersSection(vm: PeopleVm, id: string, holdings: Map<string, MemberHo
       ${repeat(
         vm.people,
         (p) => p.key,
-        (p) => memberRow(vm, p, holdings.get(p.key)),
+        (p) => memberRow(vm, p),
       )}
     </ul>
-    ${previewMeans}
-    <p class="mt-2 text-xs text-muted">${t("album.connected_means_they_have_justus")}</p>
   </section>`;
 }
 
@@ -1277,6 +1234,8 @@ function albumBody(
   }
   const removed = status.folder.notice?.kind === "removed";
   const inviteLinks = status.folder.invite?.links ?? [];
+  const isWaiting = !removed && status.folder.pending;
+  const waitingLabel = isWaiting ? roleLabel(status.folder.role, true) : undefined;
   return html`<div
     class="contents"
     ${gridMotion({ keys: vm.requests.map(requestKey), settle: id })}
@@ -1285,7 +1244,7 @@ function albumBody(
     ${renderAlbumFull({
       back: copy("album.sharing"),
       name: status.folder.name,
-      role: removed ? undefined : roleLabel(status.folder.role, status.folder.pending),
+      role: waitingLabel,
       menu: html`${watch(foldersActor, (fs) =>
         albumMenu(
           status,
@@ -1294,8 +1253,7 @@ function albumBody(
           foldersViewModel(fs).archived.some((f) => f.id === id),
         ),
       )}`,
-      about: html`${roleCaption(status.folder)}
-      ${albumNotice(status.folder.notice, status.folder.name)} ${handingLine(status.folder)}`,
+      about: html`${albumNotice(status.folder.notice, status.folder.name)} ${handingLine(status.folder)}`,
       actions: html`${watch(foldersActor, (fs) =>
         foldersViewModel(fs).archived.some((f) => f.id === id)
           ? null
@@ -1332,7 +1290,7 @@ function albumBody(
           vm.takeBackError,
         )}
       </div>`,
-      members: html`${removed ? null : watch(galleryActor, (g) => membersSection(vm, id, memberHoldings(photosInScope(galleryViewModel(g, null).photos, { kind: "album", id }), vm.people)))}`,
+      members: html`${removed ? null : membersSection(vm, id)}`,
       advanced: html`${advancedSection(status, settled, busy)}`,
       sheets: html`${friendSheetView()} ${addFriendSheetView()}
       ${acceptAllSheetView(vm.requests, id, reqVm.acceptAllSheet)}

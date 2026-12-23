@@ -575,7 +575,7 @@ describe("Not now after another change", () => {
     expect(peopleActor.snapshot().context.error).toBeNull();
   });
 
-  test("Not now from the album page, then Invite & members while it saves: the sheet is open once saved, and Remove there still runs", async () => {
+  test("Not now from the album page, then People while it saves: the sheet is open once saved, and Remove there still runs", async () => {
     let answer!: (r: unknown) => void;
     mock.putAskAway.mockReturnValue(new Promise((r) => (answer = r)));
     people.putAskAway("f1", { memberKey: "k1", askedAt: 2, name: "Ben" });

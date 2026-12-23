@@ -2,7 +2,6 @@
 import { afterEach, describe, expect, test, vi } from "vite-plus/test";
 import { html, render } from "lit-html";
 import type { SyncStatus } from "@justus/core";
-import { copy } from "../copy/copy";
 import { people } from "../machines/people-machine";
 import { requests } from "../machines/requests-machine";
 import { friends, friendsActor } from "../machines/friends-machine";
@@ -83,14 +82,6 @@ afterEach(() => {
 });
 
 describe("album join request copy hints", () => {
-  test("the check line tells the Admin to match the words on the asker's phone", async () => {
-    const host = await show([ask("a", "maple river stone")]);
-    const row = host.querySelector<HTMLElement>('li[data-motion-key^="request:"]')!;
-    const check = row.querySelector('[data-copy-id="album.same_words_on_phone"]');
-    expect(check?.textContent).toBe(copy("album.same_words_on_phone", { name: "Ben" }));
-    expect(check?.textContent).toBe("Check the words match on Ben's phone. If not, decline.");
-  });
-
   test("the name is followed by a space before wants to join", () => {
     const host = document.createElement("div");
     const row = { name: "Ben", friend: false, requesterName: "Ben" } as never;
@@ -100,17 +91,11 @@ describe("album join request copy hints", () => {
     expect(name?.nextSibling?.textContent ?? "").toMatch(/^\s+$/);
   });
 
-  test("with words and no name clash the card asks the Admin to ask for the words, after the check sentence", async () => {
+  test("with words and no name clash the card asks the Admin to ask for the words", async () => {
     const host = await show([ask("a", "maple river stone")]);
     const row = host.querySelector<HTMLElement>('li[data-motion-key^="request:"]');
     const hint = row?.querySelector('[data-copy-id="album.ask_for_the_words"]');
-    expect({ hint: hint?.textContent, paragraph: hint?.closest("p")?.textContent }).toEqual({
-      hint: "Unsure this is Ben? Ask them for the three words.",
-      paragraph: `${copy("album.same_words_on_phone", { name: "Ben" })} ${copy("album.ask_for_the_words", { name: "Ben" })}`,
-    });
-    expect(copy("album.ask_for_the_words", { name: "Ben" })).toBe(
-      "Unsure this is Ben? Ask them for the three words.",
-    );
+    expect(hint?.textContent).toBe("Unsure this is Ben? Ask them for the three words.");
   });
 
   test("a name clash shows the friends warning and no ask for the words", async () => {

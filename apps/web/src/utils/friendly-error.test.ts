@@ -46,7 +46,7 @@ describe("friendlyError", () => {
   });
 
   it("keeps messages that are already written for people", () => {
-    const own = "That invite doesn't look right. Check you copied all of it.";
+    const own = "That invite link doesn't look right. Check you copied all of it.";
     expect(friendlyError(own)).toBe(own);
   });
 
