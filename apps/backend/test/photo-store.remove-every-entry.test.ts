@@ -227,12 +227,14 @@ it("the videos of a person who is in the album twice go with their photos, and n
   await Promise.all([anna.store.close(), s.nils.store.close(), cleo.store.close()]);
 }, 90_000);
 
-it("a person let back in moves along, also when the note of their removal was left behind", async () => {
+it("a person let back in stays in, also when the note of their removal was left behind", async () => {
   const s = await threeInAlbum();
   const [cleosKey] = await cleosPlaces(s.anna);
   expect((await s.anna.store.removeMember(s.folderId, cleosKey ?? ""))[0]).toBeNull();
   const removals = { [identityOf(s.cleo)]: { name: "Cleo", at: Date.now() } };
   const code = (await s.anna.store.folders()).folders[0]?.invite?.code ?? "";
+  // Cleo asks as a removed person: her phone knows it by now.
+  await until(async () => (await s.cleo.store.folders()).folders[0]?.notice?.kind === "removed");
   await s.cleo.store.ask({ code, owner: identityOf(s.anna) });
   await until(async () => (await s.anna.store.requests()).requests.length === 1);
   const [request] = (await s.anna.store.requests()).requests;
