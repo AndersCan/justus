@@ -30,8 +30,8 @@ it("tells a person what to do about a file that Justus did not get", () => {
     videoStateText({ state: "notAdded", reason, quality: "default", sizes: undefined }),
   );
   expect(texts).toEqual([
-    "Not added. The video isn't on this phone and didn't download. Check your internet, then pick it again.",
-    "Not added. Your phone didn't let Justus open the video. If it isn't on this phone yet, download it first, then pick it again.",
-    "Not added. This video is protected against copying, so no phone can add it.",
+    "Not added. The video had to be downloaded first, and that didn't work. Check your internet, then pick it again.",
+    "Not added. Justus wasn't allowed to open the video. If it isn't downloaded yet, download it first, then pick it again.",
+    "Not added. This video is protected against copying, so no phone or computer can add it.",
   ]);
 });

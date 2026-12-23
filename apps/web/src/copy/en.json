@@ -3486,7 +3486,7 @@
     "screen": ""
   },
   "help.when_does_a_video_come_answer": {
-    "text": "When you play it and a phone that has it is connected. Once you have played all of it, it stays on your phone. Photos come by themselves.",
+    "text": "When you play it, from the phone of someone who has it. You both need Justus open. Once you have played all of it, it stays on your phone. Photos come by themselves.",
     "status": "draft",
     "where": "Help › text",
     "who": "People who open Help from Settings",
@@ -4207,7 +4207,7 @@
     "screen": "lightbox"
   },
   "lightbox.video_cannot_play": {
-    "text": "This phone can't play this video. Try another phone or a computer.",
+    "text": "Justus can't play this video here. Try another phone or computer.",
     "status": "draft",
     "where": "Photo viewer › message",
     "who": "Everyone who opens a video this device cannot decode",
@@ -6118,42 +6118,42 @@
     "screen": ""
   },
   "video_add.not_downloaded": {
-    "text": "Not added. The video isn't on this phone and didn't download. Check your internet, then pick it again.",
+    "text": "Not added. The video had to be downloaded first, and that didn't work. Check your internet, then pick it again.",
     "status": "draft",
     "where": "Photos › text",
     "who": "Everyone who can add to the album",
     "screen": ""
   },
   "video_add.no_access": {
-    "text": "Not added. Your phone didn't let Justus open the video. If it isn't on this phone yet, download it first, then pick it again.",
+    "text": "Not added. Justus wasn't allowed to open the video. If it isn't downloaded yet, download it first, then pick it again.",
     "status": "draft",
     "where": "Photos › text",
     "who": "Everyone who can add to the album",
     "screen": ""
   },
   "video_add.copy_protected": {
-    "text": "Not added. This video is protected against copying, so no phone can add it.",
+    "text": "Not added. This video is protected against copying, so no phone or computer can add it.",
     "status": "draft",
     "where": "Photos › text",
     "who": "Everyone who can add to the album",
     "screen": ""
   },
   "video_add.cannot_decode": {
-    "text": "Not added. This phone can't open this kind of video. Try the phone that filmed it, or another one.",
+    "text": "Not added. Justus can't open this kind of video here. Try the phone that filmed it, or another one.",
     "status": "draft",
     "where": "Photos › text",
     "who": "Everyone who can add to the album",
     "screen": ""
   },
   "video_add.cannot_encode": {
-    "text": "Not added. This phone can't make a smaller copy of the video. Try another phone or a computer.",
+    "text": "Not added. Justus can't make a smaller copy of the video here. Try another phone or computer.",
     "status": "draft",
     "where": "Photos › text",
     "who": "Everyone who can add to the album",
     "screen": ""
   },
   "video_add.cannot_convert_hdr": {
-    "text": "Not added. This phone can't make a smaller copy of this kind of video. Try the phone that filmed it, or another one.",
+    "text": "Not added. Justus can't make a smaller copy of this kind of video here. Try the phone that filmed it, or another one.",
     "status": "draft",
     "where": "Photos › text",
     "who": "Everyone who can add to the album",
@@ -6167,7 +6167,7 @@
     "screen": ""
   },
   "video_add.sound_lost": {
-    "text": "Not added. This phone can't copy the sound. Your original still has it. Try the phone that filmed it, or another one.",
+    "text": "Not added. Justus can't copy the sound here. Your original still has its sound. Try the phone that filmed it, or another one.",
     "status": "draft",
     "where": "Photos › text",
     "who": "Everyone who can add to the album",
@@ -6181,14 +6181,14 @@
     "screen": ""
   },
   "video_add.too_big": {
-    "text": "Not added. Even the smaller copy is over {size}. Make it shorter in your photo app, then pick it again.",
+    "text": "Not added. Even the smaller copy is over {size}. Make the video shorter in your photo app, then pick it again.",
     "status": "draft",
     "where": "Photos › text",
     "who": "Everyone who can add to the album",
     "screen": ""
   },
   "video_add.no_space": {
-    "text": "Not added. Not enough free space on this phone. Make some room, then pick it again.",
+    "text": "Not added. Not enough free space here. Make some room, then pick it again.",
     "status": "draft",
     "where": "Photos › text",
     "who": "Everyone who can add to the album",
