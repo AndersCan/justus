@@ -73,9 +73,10 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-const pick = [
-  { type: "VIDEOS_PICKED", payload: { videos: [beach, party, { ...beach, id: "c" }] } },
-] as const;
+const threePicked = {
+  type: "VIDEOS_PICKED" as const,
+  payload: { videos: [beach, party, { ...beach, id: "c" }] },
+};
 
 function cancelButtonOf(index: number) {
   const cancel = [...(rows()[index]?.querySelectorAll("button") ?? [])].find(
@@ -90,7 +91,7 @@ function cancelButtonOf(index: number) {
 describe("Cancel", () => {
   it("a double tap cancels one video, not the next one that slides under the finger", async () => {
     const actor = start();
-    actor.send(pick[0]);
+    actor.send(threePicked);
     await settle();
     cancelButtonOf(1).click();
     cancelButtonOf(1).click();
@@ -101,7 +102,7 @@ describe("Cancel", () => {
 describe("High quality on videos that wait", () => {
   it("is offered on each, for itself, and is off for the next pick", async () => {
     const actor = start();
-    actor.send(pick[0]);
+    actor.send(threePicked);
     await settle();
     const switches = () => [...document.querySelectorAll<HTMLElement>('[role="switch"]')];
     const answers = () => switches().map((one) => one.getAttribute("aria-checked"));

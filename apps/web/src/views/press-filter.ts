@@ -27,5 +27,6 @@ export function pressFilter(): (press: Press) => boolean {
 
 function isSameTap(first: Press, second: Press): boolean {
   const distance = Math.hypot(second.x - first.x, second.y - first.y);
-  return second.at - first.at < DOUBLE_TAP_MS && distance <= DOUBLE_TAP_PX;
+  // The phone's clock may be set back between the two.
+  return Math.abs(second.at - first.at) < DOUBLE_TAP_MS && distance <= DOUBLE_TAP_PX;
 }
