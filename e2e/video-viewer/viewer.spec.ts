@@ -203,6 +203,103 @@ test("a screen reader hears a name for every button and for the video", async ({
   await expect.poll(() => spokenNames(page, "Video")).toEqual(named);
 });
 
+/** The open photo or video: the only dialog named after a file. */
+function viewerOf(page: Page): Locator {
+  return page.getByRole("dialog", { name: /\.(?:jpg|png)$/ });
+}
+
+/** Opens the album from the list of albums, so Back has a page to leave for. */
+async function openFromAlbums(page: Page): Promise<string> {
+  await page.goto("/albums");
+  const albums = page.getByRole("list", { name: copyText("gallery.albums") });
+  await albums.getByRole("link").first().click();
+  await expect(tileOf(page)).toBeVisible();
+  return page.url();
+}
+
+test("Back closes a playing video and leaves its album as it was, a second Back leaves the album", async ({
+  page,
+}) => {
+  const album = await openFromAlbums(page);
+  const video = await playIt(page);
+
+  await page.goBack();
+  await expect(viewerOf(page)).toHaveCount(0);
+  await expectStopped(video);
+  expect(page.url()).toBe(album);
+  await expect(tileOf(page)).toBeFocused();
+
+  await page.goBack();
+  await expect(page).toHaveURL(/\/albums$/);
+});
+
+test("Back closes a photo's sheet, then the photo; a photo closed by hand leaves nothing to go back through", async ({
+  page,
+}) => {
+  const album = await openFromAlbums(page);
+  const viewer = viewerOf(page);
+  const photo = page.locator("[data-photo-tile]").last();
+  await photo.click();
+  await expect(viewer).toHaveCount(1);
+  await page.getByRole("button", { name: copyText("album.more_options") }).click();
+  await page.getByRole("menuitem", { name: copyText("lightbox.delete_2") }).click();
+  await expect(page.getByRole("dialog", { name: /^Delete/ })).toBeVisible();
+
+  await page.goBack();
+  await expect(page.getByRole("dialog", { name: /^Delete/ })).toHaveCount(0);
+  await expect(viewer).toHaveCount(1);
+  await page.goBack();
+  await expect(viewer).toHaveCount(0);
+  expect(page.url()).toBe(album);
+
+  await photo.click();
+  await closeButton(page).click();
+  await expect(viewer).toHaveCount(0);
+  await page.goBack();
+  await expect(page).toHaveURL(/\/albums$/);
+});
+
+test("Back after a reload with a video open leaves the album at once", async ({ page }) => {
+  await openFromAlbums(page);
+  await tileOf(page).click();
+  await expect(playButton(page)).toBeVisible();
+  await page.reload();
+  await expect(tileOf(page)).toBeVisible();
+  await page.goBack();
+  await expect(page).toHaveURL(/\/albums$/);
+});
+
+test("Back in full screen leaves the video and full screen, not the album", async ({ page }) => {
+  const album = await openFromAlbums(page);
+  const video = await playIt(page);
+  await video.evaluate((element) => element.requestFullscreen());
+  await page.goBack();
+  await expect(viewerOf(page)).toHaveCount(0);
+  expect(await page.evaluate(() => document.fullscreenElement)).toBeNull();
+  expect(page.url()).toBe(album);
+});
+
+test("Back after stepping keeps the grid where it is, with the last photo's tile in view", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 320 });
+  await openFromAlbums(page);
+  const tiles = page.locator("[data-photo-tile]");
+  await tiles.first().click();
+  await expect(viewerOf(page)).toHaveCount(1);
+  for (let step = 1; step < (await tiles.count()); step += 1) {
+    await page.keyboard.press("ArrowRight");
+  }
+  await page.goBack();
+  await expect(viewerOf(page)).toHaveCount(0);
+  await expect(tiles.last()).toBeFocused();
+  // Chrome puts the scroll back a moment after Back.
+  await page.evaluate(
+    () => new Promise((drawn) => requestAnimationFrame(() => requestAnimationFrame(drawn))),
+  );
+  await expect(tiles.last()).toBeInViewport();
+});
+
 /** Last: the photo is gone from the album after it. */
 test("Delete in the viewer stops the video and takes it out of the album", async ({ page }) => {
   const tiles = page.locator("figure");
