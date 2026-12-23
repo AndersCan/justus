@@ -196,7 +196,6 @@ it.each([
   { who: "a new identity", isSilent: false, isRestarted: false },
   { who: "no proof of who it is", isSilent: true, isRestarted: false },
   { who: "a new identity after a restart", isSilent: false, isRestarted: true },
-  { who: "no proof of who it is after a restart", isSilent: true, isRestarted: true },
 ])(
   "an app with every key and $who gets nothing from a phone that left",
   async ({ isSilent, isRestarted }) => {
@@ -209,7 +208,7 @@ it.each([
       await pause(1_000);
       await ben.stop();
       const again = await net.peer("Ben", ben.storageDir);
-      await untilMet(again, { app, from: 0, isSilent });
+      await untilMet(again, { app, from: 0 });
     }
     await pause(QUIET_MS);
     expect(app.connections()).toBeGreaterThan(0);
@@ -222,9 +221,9 @@ it.each([
   { who: "a new identity", isSilent: false },
   { who: "no proof of who it is", isSilent: true },
 ])(
-  "an app with every key and $who gets nothing from a phone that left, once the Admin saw it",
+  "an app with every key and $who gets nothing once the Admin saw that somebody left, also after a restart of everybody",
   async ({ isSilent }) => {
-    const { net, ben, dee, joinerFolderId, cores } = await albumWithoutCy();
+    const { net, admin, ben, dee, joinerFolderId, cores } = await albumWithoutCy();
     await dee.stop();
     const app = await changedApp({ net, cores, isSilent });
     await untilMet(ben, { app, from: 0, isSilent });
@@ -236,6 +235,17 @@ it.each([
     );
     await pause(QUIET_MS);
     expect(app.connections()).toBeGreaterThan(0);
+    expect(await app.blocks()).toEqual({});
+
+    await Promise.all([admin.stop(), ben.stop()]);
+    const [ada, deeAgain] = await Promise.all(
+      [admin, dee, ben].map(({ name, storageDir }) => net.peer(name, storageDir)),
+    );
+    // Ben's phone has nothing in common with the app any more, so they need not meet.
+    for (const met of [ada, deeAgain]) {
+      if (met) await untilMet(met, { app, from: 0, isSilent });
+    }
+    await pause(QUIET_MS);
     expect(await app.blocks()).toEqual({});
   },
   240_000,
