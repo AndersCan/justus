@@ -455,6 +455,8 @@ const CLEAR_UNREAD_MAX_MS = 5 * 60_000;
 const CLEAR_UNREAD_RETRY_MS = 15_000;
 /** Pause before each retry of the follow-clear, so a burst of writes is one retry. */
 const CLEAR_UNREAD_GAP_MS = 1_000;
+/** The wait before the album's delete list is read again after it could not be read during a copy. */
+const UNREAD_LIST_RETRY_MS = 10_000;
 
 /** How many earlier keys of a moved album are kept for people still to follow. */
 const MAX_PAST_KEYS = 10;
@@ -2854,6 +2856,8 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
   /** Options for `catchUpFormerSelf`. */
   interface CatchUpFormerSelfOptions {
     old: Drive;
+    /** The ids known as deleted when the album moved. */
+    removedIds?: ReadonlySet<string>;
   }
 
   /** Options for `clearFormerDrive`. */
@@ -2881,29 +2885,48 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     return all;
   }
 
-  /** Tells the ids of this phone's own photos that are deleted by now, by the Admin or here. The list is read again only when the Admin's drive has grown, so one that cannot be read holds up a copy once. */
+  /** Tells the ids of this phone's own photos that are deleted by now, by the Admin or here. The list is read again when the Admin's drive has grown. One that could not be read is tried again after a while, so it does not hold up every copy. */
   function deletedOwnIds(runtime: FolderRuntime): () => Promise<ReadonlySet<string>> {
     const { folderDrive } = runtime;
     let readAt: number | undefined;
+    let retryAt = 0;
     let byAdmin: ReadonlySet<string> = new Set();
     return async () => {
       const { length } = folderDrive.stats();
-      if (length !== readAt) {
-        const text = await readText(folderDrive, DRIVE_PATH_REMOVED, { timeout: 2_000 });
-        const removed = withFormerSelf(runtime, parseRemoved(text));
-        byAdmin = new Set([...byAdmin, ...removedOn(removed, selfKeyOf(runtime))]);
-        readAt = length;
+      if (length !== readAt && Date.now() >= retryAt) {
+        const read = await folderDrive
+          .readSmall(DRIVE_PATH_REMOVED, MAX_PEER_JSON_BYTES, { timeoutMs: 2_000 })
+          .then(
+            (text) => ({ text }),
+            (thrown: unknown) => ({ thrown }),
+          );
+        if ("thrown" in read) {
+          retryAt = Date.now() + UNREAD_LIST_RETRY_MS;
+          log("error", { where: "move.deletedList", err: errText(read.thrown) });
+        } else {
+          const removed = withFormerSelf(runtime, parseRemoved(read.text ?? null));
+          byAdmin = new Set([...byAdmin, ...removedOn(removed, selfKeyOf(runtime))]);
+          readAt = length;
+        }
       }
       return new Set([...byAdmin, ...(ownDeletesOf(runtime).get(selfKeyOf(runtime)) ?? [])]);
     };
   }
 
-  /** The follower whose enrolment arrived after the join copies its photos here. */
+  /** Copies this phone's own photos from `old` to its current drive, leaving out `removedIds` and the ones deleted by now. */
   async function catchUpFormerSelf(
     runtime: FolderRuntime,
     options: CatchUpFormerSelfOptions,
   ): Promise<void> {
-    await copyOwnEntries(options.old, runtime.selfDrive, deletedOwnIds(runtime));
+    const { old, removedIds = [] } = options;
+    const deletedSince = deletedOwnIds(runtime);
+    await copyOwnEntries(
+      old,
+      runtime.selfDrive,
+      async () => new Set([...removedIds, ...(await deletedSince())]),
+    );
+    // A list that came too late for the copies still counts, also when no drive changes any more.
+    void dropIn(runtime);
   }
 
   /** One former drive of a Collaborator's phone: the photo bytes its current drive holds are cleared. */
@@ -9529,12 +9552,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
             deps.onChanged({ cause: "holders", folderId });
           }
           if (!own) return;
-          const deletedSince = deletedOwnIds(rt);
-          await copyOwnEntries(
-            from,
-            selfDrive,
-            async () => new Set([...removedIds, ...(await deletedSince())]),
-          );
+          await catchUpFormerSelf(rt, { old: from, removedIds });
           // The clear can wait long for a save, and nobody has to wait for it.
           endCatchUp();
           await clearOldDrive(from, { folderId, why: "own", copiedTo: selfDrive });

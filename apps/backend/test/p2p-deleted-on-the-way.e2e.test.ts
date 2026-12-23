@@ -22,6 +22,8 @@ function holdCopies(peer: Peer) {
   let isOpen = false;
   /** While set, the lists of members on every other album read as not here yet. */
   let listedOnlyOn: string | undefined;
+  /** Counts the reads of the delete list by a copy; while set, they run out of time. */
+  let unreadLists: number | undefined;
   function hold(drive: Drive): Drive {
     if (held.has(drive)) return drive;
     held.add(drive);
@@ -34,6 +36,11 @@ function holdCopies(peer: Peer) {
     };
     const readSmall = drive.readSmall.bind(drive);
     drive.readSmall = async (path, ...rest) => {
+      const isCopysRead = path === "/removed.json" && rest[1]?.timeoutMs === 2_000;
+      if (unreadLists !== undefined && isCopysRead) {
+        unreadLists++;
+        throw new Error("read timed out");
+      }
       const isLate = listedOnlyOn !== undefined && drive.key !== listedOnlyOn;
       return isLate && path === "/members.json" ? undefined : readSmall(path, ...rest);
     };
@@ -61,6 +68,10 @@ function holdCopies(peer: Peer) {
     membersOnlyOn(shareKey: string | undefined) {
       listedOnlyOn = shareKey;
     },
+    loseLists() {
+      unreadLists = 0;
+    },
+    unreadLists: () => unreadLists,
     letOneThrough: () => waiting.shift()?.go(),
     letAllThrough() {
       isOpen = true;
@@ -250,6 +261,16 @@ describe("a photo deleted while its owner's phone copies it to the album's new d
     m.copies.letAllThrough();
     await m.copiedAll();
     await expectOnlyGone(m, later);
+  }, 90_000);
+
+  it("stays deleted when the list of deletes cannot be read during the copies", async () => {
+    const m = await moving();
+    m.copies.loseLists();
+    await deletesOnOldDrive(m, m.first);
+    m.copies.letAllThrough();
+    await m.copiedAll();
+    expect(m.copies.unreadLists()).toBe(1);
+    await expectOnlyGone(m, m.first);
   }, 90_000);
 
   it("copies every photo when none is deleted", async () => {
