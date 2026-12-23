@@ -43,9 +43,7 @@ export interface FakeWorld {
   /** What `identityOf` resolves to. */
   identity: string | undefined;
   leaving: Leaving | undefined;
-  /** What `checkRoom` resolves to. */
-  noRoom?: string;
-  /** What `moveAfterRemove` resolves to. */
+  /** What `finishRemove` resolves to. */
   moveFailure: string | undefined;
   selfKeys: string[];
   moving: string[];

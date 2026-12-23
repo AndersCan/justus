@@ -22,14 +22,14 @@ describe("removeMember", () => {
     expect(world.calls).toEqual([
       "refreshViewers",
       "readRegistry",
+      `identityOf:${KEY}`,
       `markMoveOwed:${KEY}`,
       `leaving:${KEY}`,
       `keepViewers:${OTHER_KEY}`,
-      `identityOf:${KEY}`,
       "clearAnswer:none",
       "noteFormer:Mira:none",
       `denyForSession:${KEY}`,
-      `moveAfterRemove:${KEY}`,
+      `finishRemove:${KEY}`,
       "refreshMembers",
       `changed:{"cause":"enroll","memberKey":"${KEY}"}`,
     ]);
