@@ -9484,9 +9484,11 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
           endCatchUp();
           await clearOldDrive(from, { folderId, why: "own", copiedTo: selfDrive });
         });
-        void run.finally(endCatchUp).catch((e) =>
-          log("error", { where: "move.caughtup", folder: short(folderId), err: errText(e) }),
-        );
+        void run
+          .finally(endCatchUp)
+          .catch((e) =>
+            log("error", { where: "move.caughtup", folder: short(folderId), err: errText(e) }),
+          );
       }
     }
 
