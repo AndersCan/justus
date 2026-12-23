@@ -242,7 +242,7 @@ it("a video copied from another album plays from the new one, also on a phone th
   expect(await playable(admin)).toMatchObject([{ name: "First.mov", isWhole: true }]);
   const [seen] = (await joiner.store.list({ all: true })).filter((photo) => photo.video);
   const poster = await servers.get(joiner.name)?.get(new URL(seen?.thumbUrl ?? "").pathname);
-  expect(poster?.body.subarray(0, 4)).toEqual(Buffer.from("ffd8ffe0", "hex"));
+  expect(Buffer.from(poster?.body ?? []).toString("hex")).toBe("ffd8ffe0");
 }, 60_000);
 
 it.each([
