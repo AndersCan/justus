@@ -368,6 +368,18 @@ describe("list: live invite links", () => {
     ]);
   });
 
+  it("marks the links from before the last Remove", () => {
+    const album = source("creator", links);
+    const removals = { ben: { name: "Ben", at: now - 4000 } };
+    const unknownRemovals = { key: { name: "Cy", at: now - 2000 } };
+    const record = { ...album.record, removals, unknownRemovals };
+    const summary = albumSummary({ ...album, record }, { ownIdentity: "me" });
+    expect(summary.invite?.links).toEqual([
+      { madeAt: now - 1000, endsAt: now + 120_000 },
+      { madeAt: now - 3000, endsAt: now + 60_000, beforeRemove: true },
+    ]);
+  });
+
   it("is an empty list when none works", () => {
     const summary = albumSummary(source("creator", [links[1]!, links[3]!]), { ownIdentity: "me" });
     expect(summary.invite?.links).toEqual([]);
