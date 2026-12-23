@@ -12,18 +12,51 @@ export interface FitLogEntriesOptions {
   maxBytes: number;
 }
 
-/** Keeps the newest entries whose JSON fits in `options.maxBytes`, preserving order. */
+const ELLIPSIS = "\u2026";
+
+function entryBytes(entry: LogEntry): number {
+  return Buffer.byteLength(JSON.stringify(entry), "utf8") + 1;
+}
+
+/**
+ * Returns `entry` unchanged when its JSON fits in `limit` bytes; otherwise the
+ * longest message prefix (whole code points) plus an ellipsis that does.
+ */
+function clampEntry(entry: LogEntry, limit: number): LogEntry {
+  if (entryBytes(entry) <= limit) return entry;
+  const chars = Array.from(entry.message);
+  const withPrefix = (count: number): LogEntry => ({
+    ...entry,
+    message: `${chars.slice(0, count).join("")}${ELLIPSIS}`,
+  });
+  let lo = 0;
+  let hi = chars.length;
+  while (lo < hi) {
+    const mid = Math.ceil((lo + hi) / 2);
+    if (entryBytes(withPrefix(mid)) <= limit) lo = mid;
+    else hi = mid - 1;
+  }
+  return withPrefix(lo);
+}
+
+/**
+ * Keeps the newest entries whose JSON fits in `options.maxBytes`, preserving order.
+ * An entry larger than a quarter of the budget has its message cut with an ellipsis,
+ * so one oversized line cannot empty the result.
+ */
 export function fitLogEntries(entries: LogEntry[], options: FitLogEntriesOptions): LogEntry[] {
   const { maxBytes } = options;
+  const perEntry = Math.floor(maxBytes / 4);
+  const clamped = entries.map((entry) => clampEntry(entry, perEntry));
   let bytes = 0;
-  let start = entries.length;
+  let start = clamped.length;
   while (start > 0) {
-    const size = Buffer.byteLength(JSON.stringify(entries[start - 1]), "utf8") + 1;
+    const size = entryBytes(clamped[start - 1]);
     if (bytes + size > maxBytes) break;
     bytes += size;
     start -= 1;
   }
-  return start === 0 ? entries : entries.slice(start);
+  return start === 0 ? clamped : clamped.slice(start);
 }
 
 function errResult(error: unknown): [CoreError, null] {
