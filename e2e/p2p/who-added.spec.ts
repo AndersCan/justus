@@ -90,7 +90,14 @@ test("who added: Ben's tiles carry Ada's and Cy's Members colours and say who ad
     return members.locator("[data-member-key]", { hasText: name }).locator(".ui-avatar");
   }
   await expect(row("Cy")).toBeVisible({ timeout: 60_000 });
-  expect(cyTile, "Cy's tile dot matches his Members row").toBe(await fill(row("Cy")));
-  expect(adaTile, "Ada's tile dot matches her Members row").toBe(await fill(row("Ada")));
+  // Read again until it holds: a row drawn anew in the same moment has no colour.
+  await expect(row("Cy"), "Cy's row has his tile dot's colour").toHaveCSS(
+    "background-color",
+    cyTile,
+  );
+  await expect(row("Ada"), "Ada's row has her tile dot's colour").toHaveCSS(
+    "background-color",
+    adaTile,
+  );
   expect(adaTile, "Ada and Cy have different colours").not.toBe(cyTile);
 });

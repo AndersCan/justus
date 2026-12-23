@@ -151,17 +151,17 @@ describe("videos being added", () => {
     [
       false,
       [beach],
-      "You can open other pages in Justus. If you close Justus before it's done, the video isn't added. Then pick it again. Your original is safe.",
+      "You can open other pages in Justus. If you close Justus before it's done, the video isn't added.",
     ],
     [
       true,
       [beach],
-      "You can open other pages in Justus. If you leave Justus before it's done, the video may not be added. Then pick it again. Your original is safe.",
+      "You can open other pages in Justus. If you leave Justus before it's done, the video may not be added.",
     ],
     [
       true,
       [beach, party],
-      "You can open other pages in Justus. If you leave Justus before they're done, the rest may not be added. Then pick them again. Your originals are safe.",
+      "You can open other pages in Justus. If you leave Justus before they're done, the rest may not be added.",
     ],
   ])("says what closing the app does, in a phone app: %s", async (isPhoneApp, videos, text) => {
     vi.stubGlobal("BareShell", isPhoneApp);
