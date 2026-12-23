@@ -868,7 +868,7 @@
     "screen": ""
   },
   "album_from_album.what_happens": {
-    "text": "You become the Admin. {album} stays as it is. The new album starts empty, and each person adds their own photos.",
+    "text": "You become the Admin. The new album starts empty.",
     "status": "draft",
     "where": "Album › ••• › New album with these people",
     "who": "Anyone in an album with other people",
@@ -910,7 +910,7 @@
     "screen": ""
   },
   "album_from_album.could_not_make": {
-    "text": "The album couldn't be created. Nobody was asked. Try again.",
+    "text": "Couldn't create the album. Try again.",
     "status": "draft",
     "where": "Album › ••• › New album with these people",
     "who": "Anyone in an album with other people",
@@ -3416,7 +3416,7 @@
     "screen": ""
   },
   "help.if_the_lost_phone_belonged": {
-    "text": "If the lost phone was the Admin's, nobody new can be accepted. Everyone already in the album keeps their photos and keeps getting new ones. To add someone, start a new album: open the album's menu and tap “New album with these people”.",
+    "text": "If the lost phone was the Admin's, nobody new can be accepted. Everyone already in the album keeps their photos and keeps getting new ones. To add someone, use “New album with these people” in the album's menu.",
     "status": "draft",
     "where": "Help › text",
     "who": "People who open Help from Settings",

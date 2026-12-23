@@ -97,7 +97,7 @@ function sheet({ draft, isMaking, hasFailed }: SheetState): TemplateResult {
     <form class="justus-sheet ui-sheet" @submit=${submit}>
       <h3 class="break-words text-base font-semibold text-fg">${title}</h3>
       <p class="mt-2 text-sm text-muted">
-        ${t("album_from_album.what_happens", { album: draft.from })}
+        ${t("album_from_album.what_happens")}
       </p>
       <input
         class="ui-input mt-3 w-full"
