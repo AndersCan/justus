@@ -141,6 +141,7 @@ import {
 } from "./membership/join";
 import type { Drive, DriveStore, OpenResult } from "./ports/drive-store";
 import type { DriveEntry } from "./ports/drive-store";
+import { isTimeout } from "./ports/drive-timeout";
 import {
   DEFAULT_ASK_ALBUM,
   DEFAULT_ASK_OWNER,
@@ -3449,7 +3450,8 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       const [error] = await rt.folderDrive
         .keepOnly(DRIVE_PATH_DELETED)
         .catch((e): [Error, null] => [e instanceof Error ? e : new Error(errText(e)), null]);
-      if (error) {
+      // Not known in time: the note may be here, and the next start keeps only it.
+      if (error && !isTimeout(error)) {
         keys.add(rt.folderDrive.key);
         leaveTopic(hex(topicOf(rt.folderDrive)));
       } else {
@@ -6471,8 +6473,9 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
               albumKey: goneAlbumKey(gone),
             });
             const [keepErr] = openErr ? [openErr] : await fd.keepOnly(DRIVE_PATH_DELETED);
-            keep = !keepErr;
-            if (!keepErr && fd) {
+            // Not known in time: the note may be here, so it stays and is passed on.
+            keep = !keepErr || isTimeout(keepErr);
+            if (keep && fd) {
               joinTopic(topicOf(fd), { server: true });
               rediscover(topicOf(fd), fd);
             }
