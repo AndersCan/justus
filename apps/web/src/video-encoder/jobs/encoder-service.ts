@@ -9,7 +9,7 @@ import type {
 import { isVideoEncoderFailure } from "@justus/core";
 import { EncoderError, toFailure } from "../encoder-error";
 import type { OutputStore } from "./output-store";
-import type { FinishedJob, JobWriter, ShrinkJob } from "../shrink/shrink-job";
+import type { FinishedJob, ShrinkJob } from "../shrink/shrink-job";
 import { createProgressReporter } from "./progress-reporter";
 
 export interface EncoderServiceOptions {
@@ -139,15 +139,8 @@ async function shrinkToStore(
   await requireSpace(store, bytesNeeded(args, source.item));
   const path = store.pathOf(args.id, "video.mp4");
   const posterPath = store.pathOf(args.id, "poster.jpg");
-  const output = await store.openWriter(path);
+  const writer = await store.openWriter(path);
   let bytes = 0;
-  const writer: JobWriter = {
-    ...output,
-    write(data, position) {
-      output.write(data, position);
-      bytes = Math.max(bytes, position + data.length);
-    },
-  };
   const report = createProgressReporter({
     now,
     onPercent: (percent) => options.onProgress({ id: args.id, percent, bytes }),
@@ -161,14 +154,17 @@ async function shrinkToStore(
       readOutput: () => store.readFile(path),
       signal,
       onProgress: report.update,
+      onPiece(pieceBytes) {
+        bytes += pieceBytes;
+      },
     });
     await store.writeBlob(posterPath, poster);
     if (signal.aborted) {
       throw new EncoderError("cancelled");
     }
-    const { size } = await store.readFile(path);
+    bytes = (await store.readFile(path)).size;
     report.finish();
-    return { path, posterPath, bytes: size, encoder, elapsedMs: Math.round(now() - startedAt) };
+    return { path, posterPath, bytes, encoder, elapsedMs: Math.round(now() - startedAt) };
   } finally {
     // An open file cannot be removed.
     writer.close();

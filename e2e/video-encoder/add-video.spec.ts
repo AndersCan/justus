@@ -100,7 +100,10 @@ for (const quality of ["default", "high"] as const) {
     const { checked, quality: saved } = await received(`${quality}-confetti.mp4`, "default");
     expect([saved, checked.ok]).toEqual(["default", true]);
     const height = checked.ok ? checked.facts.height : 0;
-    // 360 would fit too, but it is a third smaller than needed.
-    expect(height).toBeGreaterThan(400);
+    /**
+     * Up to 538 fits. 48 runs, idle and on four busy cores, gave 484 to 490. Lower means that the size
+     * of a stopped encode was guessed wrong: a guess a fifth too low cost a third try, at 380 to 412.
+     */
+    expect(height).toBeGreaterThan(460);
   });
 }
