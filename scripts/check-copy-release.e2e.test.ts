@@ -48,12 +48,14 @@ test("the app and store gates never print the release-note section error", () =>
 
 test("CLI exits 2 for a bad scope, 1 while drafts remain, 0 when approved", () => {
   const catalogue = JSON.parse(fs.readFileSync("apps/web/src/copy/en.json", "utf8"));
-  // App text has drafts; every checked-in screenshot is approved, the store text until it changes.
-  const store = draftIds(catalogue, { prefix: "store." }).length > 0 ? 1 : 0;
+  // Every checked-in screenshot is approved; a text is a draft from its change until the owner approves it.
+  const storeDrafts = draftIds(catalogue, { prefix: "store." });
+  const store = storeDrafts.length > 0 ? 1 : 0;
+  const app = draftIds(catalogue).length > storeDrafts.length ? 1 : 0;
   expect([run().status, run("nope").status, run("app").status, run("store").status]).toEqual([
     2,
     2,
-    1,
+    app,
     store,
   ]);
 });
