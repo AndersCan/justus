@@ -167,8 +167,9 @@ A video may last 10 minutes and take 250 MB. Ten minutes at the default is about
 the time runs out first; at High the size does.
 
 - **Slow motion:** no more than 30 frames a second are kept. Android asks Media3 to slow down the
-  parts that the phone marked as slow. iOS and browsers do not look for such marks, so the video
-  plays at the speed the file itself has. Not tried with a real slow-motion video.
+  parts that the phone marked as slow. iOS keeps a part slow when the file's own edit list says so,
+  tested with a clip made for it. Browsers refuse a file with such an edit list; one without it plays
+  at the speed of its frames. Not tried with a video from a phone's slow-motion camera.
 - **Live Photos:** the iOS picker for videos asks for videos only, and Android's does too. A Live
   Photo is added as a photo, without its moving part.
 - **Leaving the app while it shrinks:** Android goes on for as long as the system lets it. iOS asks
