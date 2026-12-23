@@ -12,7 +12,7 @@ import kotlin.math.roundToInt
  * source, so the picture cannot disagree with the video that was actually delivered.
  */
 object VideoPoster {
-    private const val MAX_EDGE = 640
+    internal const val MAX_EDGE = 640
     private const val JPEG_QUALITY = 78
     private const val NEAR_BLACK = 24
     private const val SAMPLE_SIZE = 16
@@ -33,11 +33,7 @@ object VideoPoster {
             try {
                 val scaled = scaleToEdge(frame)
                 try {
-                    FileOutputStream(tmp).use { out ->
-                        if (!scaled.compress(Bitmap.CompressFormat.JPEG, JPEG_QUALITY, out)) {
-                            throw IOException("jpeg encode failed")
-                        }
-                    }
+                    save(scaled, tmp)
                     if (!tmp.renameTo(dest)) throw IOException("rename failed")
                 } finally {
                     if (scaled !== frame) scaled.recycle()
@@ -52,6 +48,14 @@ object VideoPoster {
         } finally {
             retriever.release()
             tmp.delete()
+        }
+    }
+
+    internal fun save(picture: Bitmap, dest: File) {
+        FileOutputStream(dest).use { out ->
+            if (!picture.compress(Bitmap.CompressFormat.JPEG, JPEG_QUALITY, out)) {
+                throw IOException("jpeg encode failed")
+            }
         }
     }
 
