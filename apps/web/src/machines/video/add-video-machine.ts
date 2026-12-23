@@ -35,6 +35,8 @@ export type VideoOutcome = {
   video: VideoRef;
   added: boolean;
   reason?: VideoReason;
+  /** The person had switched this interrupted video to High, so Retry does too. */
+  retryInHigh?: true;
   /** The picture of an added video, on a host that can show it. */
   poster?: string;
 };
@@ -267,6 +269,7 @@ function requeue(c: AddVideoContext, options: RetryOptions): AddVideoContext {
     ...c,
     outcomes: c.outcomes.filter((o) => o !== retried),
     waiting: [...c.waiting, retried.video],
+    waitingInHigh: retried.retryInHigh ? [...c.waitingInHigh, retried.video.id] : c.waitingInHigh,
   };
 }
 
@@ -331,9 +334,16 @@ function recordNotAdded(c: AddVideoContext, options: NotAdded): Ended {
   };
 }
 
-/** Records the current video as not added with a reason. */
+/** Records the current video as not added with a reason. One that can be tried again keeps its quality. */
 function endCurrent(c: AddVideoContext, reason: VideoReason): Ended {
-  return recordNotAdded(c, { videos: c.current ? [c.current] : [], reason });
+  const { context, emit } = recordNotAdded(c, { videos: c.current ? [c.current] : [], reason });
+  if (c.quality !== "high") {
+    return { context, emit };
+  }
+  const outcomes = context.outcomes.map((o) =>
+    o.video === c.current && canRetry(o) ? { ...o, retryInHigh: true as const } : o,
+  );
+  return { context: { ...context, outcomes }, emit };
 }
 
 /** What leaving the queue needs: the context, which videos leave and the reason. */
