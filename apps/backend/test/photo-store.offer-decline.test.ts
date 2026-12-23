@@ -200,6 +200,25 @@ async function createAlbum(store: ReturnType<typeof createPhotoStore>, name: str
   return created.folder;
 }
 
+it("invites a friend whose phone is on, however many others are asked at the same time", async () => {
+  const { ada, ben, benIdentity } = await invitedPair();
+  Object.assign(ada.deps, { offerReachMs: 3_000 });
+  const album = await createAlbum(ada.store, "Hytta");
+  const away = Array.from({ length: 24 }, (_, n) => n.toString(16).padStart(64, "0"));
+  const asked = [benIdentity, ...away].map((identity) => ada.store.offerAlbum(album.id, identity));
+  const [toBen] = await Promise.all(asked);
+  expect(toBen).toEqual([null, { ok: true }]);
+  const [card] = (await ben.store.folders()).offers.filter((offer) => offer.albumName === "Hytta");
+  if (!card) throw new Error("Ben holds no invite to Hytta");
+  expect((await ben.store.joinOffer(card.code, card.owner))[0]).toBeNull();
+  // Joining from the invite lets Ben in at once, without the Admin saying yes.
+  await expect
+    .poll(async () => (await ben.store.folders()).folders.map((f) => f.name), { timeout: 5_000 })
+    .toEqual(["Hytta"]);
+  await ada.store.close();
+  await ben.store.close();
+});
+
 /** The first album a phone lists. */
 async function firstAlbum(phone: Phone) {
   const [album] = (await phone.store.folders()).folders;

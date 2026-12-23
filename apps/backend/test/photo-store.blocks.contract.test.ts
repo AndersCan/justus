@@ -194,4 +194,26 @@ describe("a blocked person's ask", () => {
     await anna.store.close();
     await cara.store.close();
   });
+
+  it("is not let in when they were blocked after being invited", async () => {
+    const hub = createFakeHub();
+    const blocked = new Set<string>();
+    const anna = buildStore("Anna", { hub, deps: { isBlocked: (id) => blocked.has(id) } });
+    const cara = buildStore("Cara", { hub, deps: { isFriend: () => true } });
+    await anna.store.ready();
+    await cara.store.ready();
+    const created = await anna.store.createFolder("Trip");
+    const folder = created[1]?.folder;
+    if (!folder) throw new Error("createFolder returned no folder");
+    expect(await anna.store.offerAlbum(folder.id, identityOf(cara))).toEqual([null, { ok: true }]);
+    await until(async () => (await cara.store.folders()).offers.length === 1);
+    blocked.add(identityOf(cara));
+    const [card] = (await cara.store.folders()).offers;
+    expect((await cara.store.joinOffer(card.code, card.owner))[0]).toBeNull();
+    await new Promise((resolve) => setTimeout(resolve, 2_500));
+    expect((await anna.store.status()).members).toHaveLength(1);
+    expect((await anna.store.requests()).requests).toHaveLength(0);
+    await anna.store.close();
+    await cara.store.close();
+  });
 });

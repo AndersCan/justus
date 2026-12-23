@@ -2291,7 +2291,11 @@ describe("album menu items", () => {
     render(albumView("f1"), host);
     expect(host.querySelector("[aria-label='More options']")?.className).toBe("ui-icon-btn");
     const items = [...host.querySelectorAll("wa-dropdown-item")];
-    expect(items.map(itemLabel)).toEqual(["Archive", "Delete album"]);
+    expect(items.map(itemLabel)).toEqual([
+      "Archive",
+      "New album with these people",
+      "Delete album",
+    ]);
     expect(items[0]?.querySelector("span")?.textContent).toBe(
       copy("album.archive_hint", { name: status.folder.name }),
     );

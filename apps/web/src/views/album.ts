@@ -7,6 +7,7 @@ import { repeat } from "lit-html/directives/repeat.js";
 import { ref } from "lit-html/directives/ref.js";
 import { keyed } from "lit-html/directives/keyed.js";
 import { watch } from "@mantaq/lit";
+import { blocksActor } from "../machines/blocks-machine";
 import { onOutput } from "@mantaq/sugar";
 import { friends, friendsActor } from "../machines/friends-machine";
 import { folders, foldersActor, foldersViewModel } from "../machines/folders-machine";
@@ -44,6 +45,8 @@ import { errorBanner } from "./error-banner";
 import { adminName, copyInviteLink, invitePanel } from "./invite";
 import { albumNotice } from "./notices";
 import { addFriendSheetView } from "./add-friend-sheet";
+import { albumFromAlbum } from "../machines/sharing/album-from-album";
+import { albumFromAlbumSheetView, peopleToAsk } from "./album-from-album-sheet";
 import { friendSheetView, rememberFocus } from "./friend-sheet";
 import { acceptAllSheetView } from "./accept-all-sheet";
 import { toast } from "./toast";
@@ -149,8 +152,9 @@ export function albumMenuItems(
   removed = false,
   archived = false,
   name = "",
+  others = 0,
 ): {
-  value: "archive" | "leave" | "delete" | "restore";
+  value: "archive" | "leave" | "delete" | "restore" | "newAlbum";
   label: string;
   hint?: string;
   danger: boolean;
@@ -163,11 +167,18 @@ export function albumMenuItems(
     danger: false,
   } as const;
   if (pending) return [archive];
-  if (role === "creator")
-    return [archive, { value: "delete", label: copy("album.delete_album"), danger: true }];
+  const newAlbum = {
+    value: "newAlbum",
+    label: copy("album_from_album.menu"),
+    danger: false,
+  } as const;
+  const starts = others > 0 && !removed ? [archive, newAlbum] : [archive];
+  if (role === "creator") {
+    return [...starts, { value: "delete", label: copy("album.delete_album"), danger: true }];
+  }
   if (removed)
     return [archive, { value: "leave", label: copy("album.delete_from_this_phone"), danger: true }];
-  return [archive, { value: "leave", label: copy("album.leave_album"), danger: true }];
+  return [...starts, { value: "leave", label: copy("album.leave_album"), danger: true }];
 }
 
 /** Restore redraws the page; the new More options button is not focusable at once, so retry for a few seconds. */
@@ -192,6 +203,11 @@ async function chooseAlbumAction(value: string, status: Status, people: readonly
   const { id, name, role } = status.folder;
   if (value === "archive") {
     folders.archive(id, name);
+    return;
+  }
+  if (value === "newAlbum") {
+    const { blocked } = blocksActor.snapshot().context;
+    albumFromAlbum.start({ name, people: peopleToAsk(people, { blocked }) });
     return;
   }
   if (value === "restore") {
@@ -244,7 +260,15 @@ function menuReady(vm: ReturnType<typeof foldersViewModel>) {
   return vm.settled || (vm.state === "loadingAlbums" && known);
 }
 
-function albumMenu(status: Status, people: readonly Person[], busy: boolean, archived: boolean) {
+interface AlbumMenuOptions {
+  people: readonly Person[];
+  blocked: Record<string, string>;
+  busy: boolean;
+  archived: boolean;
+}
+
+function albumMenu(status: Status, options: AlbumMenuOptions) {
+  const { people, blocked, busy, archived } = options;
   const items = albumMenuItems(
     status.folder.role,
     // An album handed over in an earlier version is no longer this phone's to delete.
@@ -252,6 +276,7 @@ function albumMenu(status: Status, people: readonly Person[], busy: boolean, arc
     status.folder.notice?.kind === "removed",
     archived,
     status.folder.name,
+    peopleToAsk(people, { blocked }).length,
   );
   return html`<wa-dropdown
     placement="bottom-end"
@@ -261,6 +286,7 @@ function albumMenu(status: Status, people: readonly Person[], busy: boolean, arc
     <button
       slot="trigger"
       class="ui-icon-btn"
+      data-album-menu
       aria-label=${copy("album.more_options")}
       ${refocusMenu}
     >
@@ -1170,11 +1196,13 @@ function albumBody(
       name: status.folder.name,
       role: waitingLabel,
       menu: html`${watch(foldersActor, (fs) =>
-        albumMenu(
-          status,
-          vm.people,
-          !menuReady(foldersViewModel(fs)),
-          foldersViewModel(fs).archived.some((f) => f.id === id),
+        watch(blocksActor, (bs) =>
+          albumMenu(status, {
+            people: vm.people,
+            blocked: bs.context.blocked,
+            busy: !menuReady(foldersViewModel(fs)),
+            archived: foldersViewModel(fs).archived.some((f) => f.id === id),
+          }),
         ),
       )}`,
       about: html`${albumNotice(status.folder.notice, status.folder.name)} ${handingLine(status.folder)}`,
@@ -1216,7 +1244,7 @@ function albumBody(
       </div>`,
       members: html`${removed ? null : membersSection(vm, id)}`,
       advanced: html`${advancedSection(status, settled, busy)}`,
-      sheets: html`${friendSheetView()} ${addFriendSheetView()}
+      sheets: html`${friendSheetView()} ${addFriendSheetView()} ${albumFromAlbumSheetView()}
       ${acceptAllSheetView(vm.requests, id, reqVm.acceptAllSheet)}
       ${watch(flagsActor, reportsSheetSlot)}`,
     })}

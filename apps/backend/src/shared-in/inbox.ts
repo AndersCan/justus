@@ -177,7 +177,7 @@ function readItem(opts: {
 
   const display = copyPath(opts, item.display);
   const thumb = copyPath(opts, item.thumb);
-  // A bad copy drops both copies; the original is still shared as it is.
+  // A bad copy drops both copies. The original is only listed then: adding it is refused, and the person is told it was left out.
   const copies = display !== "none" && display !== "bad" && thumb !== "bad";
 
   const photo: SharedPhoto = {
