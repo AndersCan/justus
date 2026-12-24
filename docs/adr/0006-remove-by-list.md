@@ -35,10 +35,15 @@ All that cost fell on the people who stay.
    version gets the standings worked out once, at the first start.
 6. **A core belongs to the drive that proves it.** Which files' core a drive has follows from
    the drive's own signers, and is worked out from the disk before the first peer is answered.
-   A drive that albums of two Admins list needs a yes from both: one of the lists is false. A
-   phone's own drive is only in the album it was made for.
+   A drive that several albums list needs a yes from each of them, also from two of one Admin:
+   one of the lists is false. A phone's own drive is only in the album it was made for. Until
+   the lists of every album were looked for after a start, a drive nobody is known to hold is
+   given to nobody.
 7. **Coming back is the Admin's choice.** An ask through a link from before the Remove is
    ignored. One through a later link reaches the Admin, and an accept takes them off the list.
+   Their phone goes on with the drive it asked with, and copies its photos over when that is
+   another one than before. Times saved while the Admin's clock ran ahead are put back when the
+   next link is made, so that link counts as later.
 8. **Albums that moved the old way stay readable** through `/earlier.json`. An album from
    before album keys still moves once, to get its key.
 
@@ -66,8 +71,12 @@ All that cost fell on the people who stay.
   person, also photos added after the Remove, until they update.
 - Somebody removed on v0.6.0 while they were off hears of it once their own phone is updated
   too. When the Admin's phone never learned who they are, nobody can sign a note for them.
-- When nothing says who was removed, every accept still waiting for its phone ends: one of
-  them could be theirs. Those people ask again.
+- When nothing says who was removed, each accept of somebody without a known place in the album
+  ends: it could be theirs. Those people ask again, and the Admin sees that ask although the
+  lists still name them.
+- An entry on the removed list without an identity was written before the Admin knew who it
+  was. Any signed note about the person counts as newer, and the entry goes once they turn out
+  to be in the album with another drive.
 - An invite link from before a Remove still lets its reader ask when it is copied by hand from
   its row; the Admin's answer decides.
 - A member's phone passes the news of a deleted album on. It keeps the signed notes for that when

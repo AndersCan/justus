@@ -60,6 +60,14 @@ function shapeOf(value: unknown, path = "$", out = new Set<string>()): Set<strin
   return out;
 }
 
+/**
+ * These answer with the status too. Whether somebody is on at that moment, and so whether they have a
+ * `lastSeenAt`, differs per run: a field the fixture has for `photos.status` is known for them as well.
+ */
+function asStatus(line: string): string {
+  return line.replace(/^\$\.results\.photos\.(setActive|join)\[\]/, "$.results.photos.status[]");
+}
+
 describe("backend -> web contract, from real backend output", () => {
   it("every payload passes the core validators and matches the checked-in fixture", async () => {
     const net = await realNet();
@@ -395,7 +403,9 @@ describe("backend -> web contract, from real backend output", () => {
     }
 
     const have = shapeOf(JSON.parse(readFileSync(FIXTURE, "utf8")));
-    const missing = [...shapeOf(fresh)].filter((line) => !have.has(line));
+    const missing = [...shapeOf(fresh)].filter((line) => {
+      return !have.has(line) && !have.has(asStatus(line));
+    });
     expect(
       missing,
       "backend output has fields the web fixture lacks: regenerate with JUSTUS_UPDATE_FIXTURES=1 and check the web consumers",
