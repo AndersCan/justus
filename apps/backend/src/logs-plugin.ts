@@ -4,7 +4,7 @@ import type { LogCollector } from "./log-collector";
 import { isAppEnded } from "./uncaught-log";
 
 /** The collector surface the plugin needs (kept narrow so tests can stub it). */
-export type LogCollectorLike = Pick<LogCollector, "view" | "clear">;
+export type LogCollectorLike = Pick<LogCollector, "view" | "save" | "clear">;
 
 /** Byte budget for the `logs.view` result; the framed response header caps at 65535. */
 export const LOGS_VIEW_MAX_BYTES = 48 * 1024;
@@ -82,6 +82,13 @@ export function createLogsPlugin(deps: { collector: LogCollectorLike }) {
             ...(Array.isArray(args.sources) ? { sources: args.sources } : {}),
           });
           return [null, { entries: fitLogEntries(entries, { maxBytes: LOGS_VIEW_MAX_BYTES }) }];
+        } catch (e) {
+          return errResult(e);
+        }
+      },
+      save: async (args) => {
+        try {
+          return [null, { name: await deps.collector.save(args) }];
         } catch (e) {
           return errResult(e);
         }

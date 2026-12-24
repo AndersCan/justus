@@ -4,6 +4,7 @@ import { repeat } from "lit-html/directives/repeat.js";
 import type { LogEntry, LogLevel } from "@justus/core";
 import { LOGS_VIEW_MAX_ENTRIES } from "@justus/core";
 import { gateway } from "../gateway";
+import { isStoreApp } from "../utils/is-store-app";
 import {
   availableSources,
   logsMachine,
@@ -48,18 +49,17 @@ function errorMessage(e: unknown): string {
   }
 }
 
-/** Build the loopback bulk-download URL (GET /__logs). Same-origin in the shell. */
-export function buildLogDownloadUrl(opts: {
-  level?: LogLevel | "all";
-  sources?: ReadonlySet<string>;
-  tail?: number;
-}): string {
-  const q = new URLSearchParams();
-  q.set("format", "text");
-  if (opts.level && opts.level !== "all") q.set("level", opts.level);
-  if (opts.tail && opts.tail > 0) q.set("tail", String(opts.tail));
-  if (opts.sources && opts.sources.size > 0) q.set("sources", [...opts.sources].join(","));
+/** Every kept line that passes the filters, not only what the page shows. Same-origin in the shell. */
+export function buildLogDownloadUrl(filter: LogFilter): string {
+  const q = new URLSearchParams({ files: "all" });
+  if (filter.level) q.set("level", filter.level);
+  if (filter.sources?.length) q.set("sources", filter.sources.join(","));
   return `/__logs?${q.toString()}`;
+}
+
+interface LogFilter {
+  level?: LogLevel;
+  sources?: string[];
 }
 
 export type LogsFetch = (opts: {
@@ -178,24 +178,34 @@ async function copyAll(entries: LogEntry[]) {
   }
 }
 
-async function downloadLogs(level: LogLevel | "all", sources: ReadonlySet<string>) {
+/** The store apps' web views save no files, so there the worklet writes one and the phone's share sheet takes it. */
+async function shareLogFile(filter: LogFilter): Promise<boolean> {
+  const [saveError, saved] = await gateway.logs.save(filter);
+  if (saveError || !saved) return false;
+  const [sendError] = await gateway.share.sendLogs(saved.name);
+  return !sendError;
+}
+
+async function downloadLogFile(filter: LogFilter): Promise<boolean> {
   try {
-    const res = await fetch(buildLogDownloadUrl({ level, sources }));
-    if (!res.ok) {
-      toast(copy("logs.couldn_t_download_logs"));
-      return;
-    }
-    const text = await res.text();
-    const blob = new Blob([text], { type: "text/plain;charset=utf-8" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `justus-logs-${new Date().toISOString().slice(0, 19).replace(/[:T]/g, "-")}.txt`;
-    a.click();
+    const response = await fetch(buildLogDownloadUrl(filter));
+    if (!response.ok) return false;
+    const url = URL.createObjectURL(await response.blob());
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = `justus-logs-${new Date().toISOString().slice(0, 19).replace(/[:T]/g, "-")}.txt`;
+    link.click();
     URL.revokeObjectURL(url);
+    return true;
   } catch {
-    toast(copy("logs.couldn_t_download_logs"));
+    return false;
   }
+}
+
+export async function downloadLogs(level: LogLevel | "all", sources: string[]): Promise<void> {
+  const filter = { ...(level === "all" ? {} : { level }), ...(sources.length ? { sources } : {}) };
+  const isDone = isStoreApp() ? await shareLogFile(filter) : await downloadLogFile(filter);
+  if (!isDone) toast(copy("logs.couldn_t_download_logs"));
 }
 
 /** The Logs live-tail panel — rendered inside Settings' "Advanced" disclosure. */
@@ -285,7 +295,7 @@ function logsBody(ctx: {
           </button>
           <button
             class="ui-btn-ghost"
-            @click=${() => void downloadLogs(level, new Set(sources))}
+            @click=${() => void downloadLogs(level, sources)}
             ?disabled=${visible.length === 0}
           >
             ${t("logs.download")}

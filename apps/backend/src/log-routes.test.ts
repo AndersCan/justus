@@ -1,5 +1,6 @@
 import { describe, expect, test } from "vite-plus/test";
-import { Readable } from "node:stream";
+import { PassThrough, Readable } from "node:stream";
+import { text } from "node:stream/consumers";
 import { registerLogRoutes } from "./log-routes";
 import { createLogCollector } from "./log-collector";
 import type { LoopbackRouteHandler } from "@ekrooh/bare/runtime";
@@ -51,6 +52,42 @@ function mockRes() {
 const tick = () => new Promise((r) => setTimeout(r, 0));
 
 describe("log-routes", () => {
+  test("GET /__logs?files=all sends the lines that pass as text, and stops for a page that left", async () => {
+    const server = fakeServer();
+    const collector = createLogCollector({ now: () => 1000 });
+    collector.append({ source: "backend", level: "error", message: "one" });
+    collector.append({ source: "web", level: "error", message: "two" });
+    collector.append({ source: "backend", message: "three" });
+    registerLogRoutes({ server: server as never, collector });
+    const url = "/__logs?files=all&level=warn&sources=backend";
+
+    const response = new PassThrough();
+    const heads: unknown[] = [];
+    Object.assign(response, { writeHead: (...head: unknown[]) => heads.push(head) });
+    server.routes["GET /__logs"](getReq(url), response as never);
+    expect(await text(response)).toBe("1970-01-01T00:00:01.000Z ERROR (backend) one\n");
+    expect(heads).toEqual([
+      [200, expect.objectContaining({ "Content-Type": "text/plain; charset=utf-8" })],
+    ]);
+
+    const broken = Object.assign(new PassThrough(), { writeHead: () => {} });
+    async function* textOfFiles(): AsyncGenerator<string> {
+      yield "one";
+      throw new Error("unreadable");
+    }
+    registerLogRoutes({ server: server as never, collector: { ...collector, textOfFiles } });
+    server.routes["GET /__logs"](getReq(url), broken as never);
+    await tick();
+    expect(broken.destroyed).toBe(true);
+
+    registerLogRoutes({ server: server as never, collector });
+    const left = Object.assign(new PassThrough(), { writeHead: () => {} });
+    server.routes["GET /__logs"](getReq(url), left as never);
+    left.destroy();
+    await tick();
+    expect(left.errored).toBeNull();
+  });
+
   test("GET /__logs returns captured entries as jsonl by default", async () => {
     const server = fakeServer();
     const collector = createLogCollector({ now: () => 1000 });

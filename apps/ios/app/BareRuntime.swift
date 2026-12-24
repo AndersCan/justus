@@ -18,6 +18,7 @@ final class BareRuntime {
   private var terminated = false
   private let handoffURL: URL
   private var navigationDelegate: BareNavigationDelegate?
+  private let cacheURL: URL
   private let videosURL: URL
   private var videoHost: VideoHost?
 
@@ -41,6 +42,7 @@ final class BareRuntime {
     // Ephemeral cache dir: kept outside the durable storage dir so the worklet
     // can treat it as disposable (asset cache, photo spool, temp).
     let bareCacheDir = documents.appendingPathComponent("bare-cache", isDirectory: true)
+    self.cacheURL = bareCacheDir
     // Inside the cache dir, so the worklet may import the shrunk videos.
     self.videosURL = bareCacheDir.appendingPathComponent("videos", isDirectory: true)
 
@@ -145,7 +147,7 @@ final class BareRuntime {
     registerDefaultHostPlugins(hostPlugins)
     registerMediaHostPlugins(hostPlugins)
     registerLockHostPlugins(hostPlugins, lock: lock)
-    registerShareHostPlugins(hostPlugins)
+    registerShareHostPlugins(hostPlugins, cache: cacheURL)
     registerVideos(hostPlugins)
 
     coordinator = HostIpcCoordinator(ipc: ipc, hostPlugins: hostPlugins)

@@ -187,6 +187,7 @@ export const gateway = {
   },
   share: {
     send: (text: string) => invoke(justusShareEvents.share.send(text)),
+    sendLogs: (name: string) => invoke(justusShareEvents.share.sendLogs(name)),
   },
   lock: {
     status: () => invoke(justusLockEvents.lock.status()),
@@ -195,6 +196,7 @@ export const gateway = {
   logs: {
     view: (opts?: { tail?: number; level?: LogLevel; sources?: string[] }) =>
       invoke(logEvents.view(opts)),
+    save: (opts?: { level?: LogLevel; sources?: string[] }) => invoke(logEvents.save(opts)),
     clear: () => invoke(logEvents.clear()),
   },
   friends: {

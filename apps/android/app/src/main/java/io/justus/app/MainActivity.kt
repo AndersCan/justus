@@ -1,6 +1,7 @@
 package io.justus.app
 
 import android.annotation.SuppressLint
+import android.content.ClipData
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.graphics.Bitmap
@@ -403,7 +404,7 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    /** justus.share host handler: opens the system share sheet and answers once it is shown. */
+    /** justus.share host handlers: open the system share sheet and answer once it is shown. */
     private fun registerShareHostPlugins(registry: HostPluginRegistry) {
         registry.register("justus.share", "share.send") { args, _, respond ->
             mainHandler.post {
@@ -412,19 +413,39 @@ class MainActivity : AppCompatActivity() {
                     respond(HostPluginRegistry.HostInvokeOutcome.Fail(ErrorCodes.HOST_ERROR, "Missing text"))
                     return@post
                 }
-                try {
-                    val send = Intent(Intent.ACTION_SEND).apply {
-                        type = "text/plain"
-                        putExtra(Intent.EXTRA_TEXT, text)
-                    }
-                    startActivity(Intent.createChooser(send, null))
-                    Log.i("JUSTUS_ANDROID", "share opened")
-                    respond(HostPluginRegistry.HostInvokeOutcome.Ok(JSONObject().put("shown", true)))
-                } catch (e: Exception) {
-                    Log.w("JUSTUS_ANDROID", "share failed", e)
-                    respond(HostPluginRegistry.HostInvokeOutcome.Fail(ErrorCodes.HOST_ERROR, "Couldn't open the share sheet: ${e.message}"))
+                showShareSheet(respond) { putExtra(Intent.EXTRA_TEXT, text) }
+            }
+        }
+        registry.register("justus.share", "share.send_logs") { args, _, respond ->
+            mainHandler.post {
+                val file = (args?.opt("name") as? String)?.let { savedLogs(File(cacheDir, "bare-cache"), it) }
+                if (file == null) {
+                    respond(HostPluginRegistry.HostInvokeOutcome.Fail(ErrorCodes.HOST_ERROR, "No such file"))
+                    return@post
+                }
+                showShareSheet(respond) {
+                    val uri = FileProvider.getUriForFile(this@MainActivity, "$packageName.fileprovider", file)
+                    putExtra(Intent.EXTRA_STREAM, uri)
+                    // The app that is chosen may read the file through this, and no other file.
+                    clipData = ClipData.newRawUri(null, uri)
+                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                 }
             }
+        }
+    }
+
+    private fun showShareSheet(respond: (HostPluginRegistry.HostInvokeOutcome) -> Unit, fill: Intent.() -> Unit) {
+        try {
+            val send = Intent(Intent.ACTION_SEND).apply {
+                type = "text/plain"
+                fill()
+            }
+            startActivity(Intent.createChooser(send, null))
+            Log.i("JUSTUS_ANDROID", "share opened")
+            respond(HostPluginRegistry.HostInvokeOutcome.Ok(JSONObject().put("shown", true)))
+        } catch (e: Exception) {
+            Log.w("JUSTUS_ANDROID", "share failed", e)
+            respond(HostPluginRegistry.HostInvokeOutcome.Fail(ErrorCodes.HOST_ERROR, "Couldn't open the share sheet: ${e.message}"))
         }
     }
 

@@ -1,6 +1,6 @@
 import type { LoopbackServer, LoopbackRouteHandler } from "@ekrooh/bare/runtime";
 import { classifyOrigin } from "./cors";
-import type { LogCollector, LogLevel, LogQuery } from "./log-collector";
+import type { LogCollector, LogFilter, LogLevel, LogQuery } from "./log-collector";
 
 const BASE_HEADERS = {
   "Content-Type": "application/json",
@@ -11,6 +11,7 @@ const BASE_HEADERS = {
  * Registers the debug-log HTTP surface (`/__logs`) on the worklet's loopback
  * server (issue #13):
  *   GET  /__logs?format=jsonl|text&tail=N&level=  -> captured entries
+ *   GET  /__logs?files=all&level=&sources=a,b      -> every line of the kept files, as text
  *   POST /__logs                                   -> ingest a batch (loopback origin)
  *   GET  /__state                                  -> p2p state snapshot (same gate)
  *   GET  /__keyring                                -> files of each keyring drive this phone is Admin of (same gate)
@@ -109,6 +110,14 @@ function parseQuery(url: string | undefined): LogQuery {
   };
 }
 
+/** What the page's filters ask for, or undefined when the request is not for the kept files. */
+function parseFilesQuery(url: string | undefined): LogFilter | undefined {
+  const q = new URL(url ?? "/", "http://localhost").searchParams;
+  if (q.get("files") !== "all") return undefined;
+  const sources = (q.get("sources") ?? "").split(",").filter(Boolean);
+  return { level: parseQuery(url).level, sources };
+}
+
 function LOG_LEVELS_INCLUDES(v: string | null): v is LogLevel {
   return v === "debug" || v === "info" || v === "warn" || v === "error";
 }
@@ -175,6 +184,19 @@ function readBody(
   });
 }
 
+async function sendFiles(
+  texts: AsyncGenerator<string>,
+  response: Parameters<LoopbackRouteHandler>[1],
+): Promise<void> {
+  let isGone = false;
+  response.on("close", () => (isGone = true));
+  for await (const text of texts) {
+    if (isGone) return;
+    response.write(text);
+  }
+  if (!isGone) response.end();
+}
+
 function makeGetHandler(collector: LogCollector): LoopbackRouteHandler {
   return (req, res) => {
     const origin = req.headers?.origin;
@@ -183,6 +205,17 @@ function makeGetHandler(collector: LogCollector): LoopbackRouteHandler {
     if (!verdict.allowed) {
       res.writeHead(403, BASE_HEADERS);
       res.end(JSON.stringify({ ok: false, error: "cross-origin request forbidden" }));
+      return;
+    }
+    const filter = parseFilesQuery(req.url);
+    if (filter) {
+      res.writeHead(200, {
+        ...BASE_HEADERS,
+        "Content-Type": "text/plain; charset=utf-8",
+        ...(verdict.corsOrigin ? { "Access-Control-Allow-Origin": verdict.corsOrigin } : {}),
+      });
+      // An error nothing catches would end the app: the page is told by a broken download instead.
+      sendFiles(collector.textOfFiles(filter), res).catch(() => res.destroy());
       return;
     }
     const { contentType, body } = collector.query(parseQuery(req.url));

@@ -8,3 +8,11 @@ describe("justusShareEvents.share.send", () => {
     expect(envelope.args).toEqual({ text: "Join me" });
   });
 });
+
+describe("justusShareEvents.share.sendLogs", () => {
+  it("names the saved file and nothing else", () => {
+    const envelope = justusShareEvents.share.sendLogs("justus-logs-1.txt");
+    expect(envelope).toMatchObject({ pluginId: "justus.share", event: "share.send_logs" });
+    expect(envelope.args).toEqual({ name: "justus-logs-1.txt" });
+  });
+});
