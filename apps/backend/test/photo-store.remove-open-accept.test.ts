@@ -1,5 +1,6 @@
 /** Accepts whose phones are off while the Admin removes somebody: only those that could let that person back in end. */
 import { expect, it } from "vite-plus/test";
+import { DRIVE_PATH_REQUESTS } from "../src/membership/join.ts";
 import { identityMessage } from "../src/membership/records.ts";
 import {
   changeSaved,
@@ -48,7 +49,7 @@ it("a Remove of somebody nothing says the identity of ends each accept that coul
     const { [doraKey]: _dora, ...others } = holders;
     return { ...album, holders: others, answers: { ...answers, [other]: "accepted" } };
   });
-  const reach = { devices: false };
+  const reach = { devices: false, unread: new Set([DRIVE_PATH_REQUESTS]) };
   const adaAgain = await turnOn(ada, reach);
   expect((await adaAgain.store.removeMember(id, doraKey))[0]).toBeNull();
 

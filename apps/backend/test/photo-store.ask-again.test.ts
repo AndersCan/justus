@@ -1,7 +1,8 @@
 /** Somebody has to be able to come (back) in after a Remove: their own, or one of somebody else. */
 import { join } from "node:path";
 import { expect, it, vi } from "vite-plus/test";
-import { DRIVE_PATH_REQUESTS } from "../src/membership/join.ts";
+import { DRIVE_PATH_REMOVED } from "../src/albums/removed-people.ts";
+import { DRIVE_PATH_MEMBERS, DRIVE_PATH_REQUESTS } from "../src/membership/join.ts";
 import { joinAsMember } from "./fakes/fake-store-deps.ts";
 import { createFakeHub } from "./fakes/fake-world.ts";
 import {
@@ -167,6 +168,27 @@ it("somebody removed comes back through a link made after every older link was t
   await expectInAlbum(dora);
   await expect.poll(photosOnAda, { timeout: 8_000 }).toEqual(["dora.jpg"]);
   await Promise.all([ada.store.close(), dora.store.close()]);
+}, 40_000);
+
+it("somebody removed while they were off, and let in again before their phone read the lists, comes back", async () => {
+  const { ada, dora, id, doraKey } = await doraInAdasAlbum();
+  await turnOff(dora);
+  expect((await ada.store.removeMember(id, doraKey))[0]).toBeNull();
+  expect((await ada.store.turnOffInvite(id))[0]).toBeNull();
+  const unread = new Set([DRIVE_PATH_MEMBERS, DRIVE_PATH_REMOVED]);
+  const doraAgain = await turnOn(dora, { devices: true, unread, isWithoutNotes: true });
+  await askThroughNewLink(doraAgain, { admin: ada, albumId: id });
+  const newKey = await acceptAsk(ada, { albumId: id });
+  await new Promise((resolve) => setTimeout(resolve, 1_000));
+
+  unread.clear();
+  // Any change on the Admin's drive makes the phone look again.
+  expect((await ada.store.addBytes("a.jpg", new Uint8Array([1, 2, 3]), id))[0]).toBeNull();
+  const driveKeys = async () =>
+    (await doraAgain.store.folders()).folders.map((one) => one.driveKey);
+  await expect.poll(driveKeys, { timeout: 10_000 }).toEqual([newKey]);
+  await expectInAlbum(doraAgain);
+  await Promise.all([ada.store.close(), doraAgain.store.close()]);
 }, 40_000);
 
 it("somebody removed before anybody knew who they are stays in after they were let in again", async () => {
