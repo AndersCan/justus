@@ -497,6 +497,53 @@ test("Back after stepping keeps the grid where it is, with the last photo's tile
 test.describe("on a phone screen", () => {
   test.use({ isMobile: true });
 
+  test("the steps are out of sight and out of the finger's way, and a keyboard and a screen reader reach them", async ({
+    page,
+  }) => {
+    await openIt(page);
+    const viewer = viewerOf(page);
+    const previous = viewer.getByRole("button", {
+      name: copyText("lightbox.previous_photo"),
+      exact: true,
+    });
+    const next = viewer.getByRole("button", { name: copyText("lightbox.next_photo"), exact: true });
+    /** The sizes on the screen, and whether a finger on the place of each meets the picture. */
+    async function stepsOnScreen() {
+      const steps = [previous, next].map((step) =>
+        step.evaluate((button) => {
+          const box = button.closest("[data-part]")?.getBoundingClientRect() ?? new DOMRect();
+          const isLeft = box.x < innerWidth / 2;
+          const met = document.elementFromPoint(isLeft ? 30 : innerWidth - 30, innerHeight / 2);
+          const isPictureMet = met?.closest("[data-part=photo]") !== null;
+          return { width: box.width, isPictureMet };
+        }),
+      );
+      return Promise.all(steps);
+    }
+    const outOfSight = { width: 1, isPictureMet: true };
+    await expect(page.locator("[data-play-video]")).toBeVisible();
+    expect(await stepsOnScreen()).toEqual([outOfSight, outOfSight]);
+
+    await expect(closeButton(page)).toBeFocused();
+    await page.keyboard.press("Tab");
+    await expect(previous).toBeFocused();
+    expect((await previous.boundingBox())?.width).toBeGreaterThanOrEqual(44);
+    await expect(previous).toBeInViewport({ ratio: 1 });
+    await page.keyboard.press("Tab");
+    await expect(next).toBeFocused();
+    await expect(next).toBeInViewport({ ratio: 1 });
+    expect(await stepsOnScreen()).toMatchObject([outOfSight, { isPictureMet: false }]);
+
+    // On from the video, and back from the photo to the video.
+    await page.keyboard.press("Enter");
+    await expect(page.locator("video")).toHaveCount(0);
+    await expect(next).toBeFocused();
+    await page.keyboard.press("Shift+Tab");
+    await expect(previous).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect(page.locator("video")).toHaveCount(1);
+  });
+
   test("turned on its side, a wide video gets larger, and Close and the steps stay beside it", async ({
     page,
   }) => {

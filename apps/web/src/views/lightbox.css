@@ -59,6 +59,21 @@ html[data-page-zoomed]:has([data-lightbox]) {
   transition: none;
 }
 
+/* A narrow screen has no room for the steps beside the picture, and a finger swipes instead. A screen reader,
+ * a switch and a keyboard still reach them; with focus on it, a step shows. Clipped, it takes no touches. */
+@media (width < 640px) {
+  [data-lightbox] :is([data-part="previous"], [data-part="next"]) {
+    display: block;
+  }
+
+  [data-lightbox] :is([data-part="previous"], [data-part="next"]):not(:has(:focus-visible)) {
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+}
+
 /* The bars are one row of buttons high (2.75rem, with 0.75rem above and below). A video keeps clear of
  * them, so they never cover its own controls. */
 [data-lightbox] [data-part="player"] {
