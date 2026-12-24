@@ -77,10 +77,6 @@ export type PickedVideoItem = PickedVideo | UnreadableVideo;
 
 export type PickVideosArgs = {
   limit: number;
-  /** A host that must copy a picked file answers `too-long` for a longer one before it copies. */
-  maxDurationMs?: number;
-  /** Take the videos of these shared batches out of the inbox instead of opening the picker. */
-  shared?: string[];
 };
 
 export interface PickVideosResult {

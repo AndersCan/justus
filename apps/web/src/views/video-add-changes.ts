@@ -16,10 +16,12 @@ export function followVideoRows(addVideo: AddVideo): void {
       if (lines.length > 0) {
         announce(lines.join(" "));
       }
-      keepFocus();
+      keepRowFocus();
     },
   });
 }
+
+const ROW = "[data-add-row]";
 
 function rowsById(addVideo: AddVideo): Map<string, VideoRow> {
   const rows = videoRowsOf(addVideo.actor.snapshot()).filter(isWorthShowing);
@@ -41,8 +43,8 @@ export function spokenLine(before: VideoRow | undefined, row: VideoRow): string[
 }
 
 /** When the focused button goes away, the focus moves to the row now in its place, or to the add button. */
-function keepFocus() {
-  const row = document.activeElement?.closest("[data-video-row]");
+export function keepRowFocus(): void {
+  const row = document.activeElement?.closest(ROW);
   if (!row) {
     return;
   }
@@ -63,5 +65,5 @@ function keepFocus() {
 }
 
 function allRows(): Element[] {
-  return [...document.querySelectorAll("[data-video-row]")];
+  return [...document.querySelectorAll(ROW)];
 }

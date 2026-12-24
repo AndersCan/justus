@@ -2,7 +2,7 @@ import Foundation
 import UniformTypeIdentifiers
 
 /// Photos from the picker, staged as files and made into the items an album
-/// gets. Shared by `media.pickMany` and `media.pickMedia`.
+/// gets. The camera's photo becomes the same kind of item.
 enum PhotoStaging {
   /// One `PickedMedia` per provider, in order; nil where the photo could not be
   /// loaded or ImageIO cannot read it. Loads run in parallel. The copies are made

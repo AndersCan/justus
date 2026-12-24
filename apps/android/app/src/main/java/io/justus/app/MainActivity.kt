@@ -43,7 +43,6 @@ import to.holepunch.bare.android.HostPluginRegistry
 import to.holepunch.bare.android.registerDefaultHostPlugins
 import to.holepunch.bare.kit.IPC
 import to.holepunch.bare.kit.Worklet
-import org.json.JSONArray
 import java.io.File
 import java.util.UUID
 import java.util.concurrent.ExecutorService
@@ -96,7 +95,6 @@ class MainActivity : AppCompatActivity() {
         if (BuildConfig.DEBUG) 90_000L else 15_000L
 
     private lateinit var pickLauncher: ActivityResultLauncher<PickVisualMediaRequest>
-    private lateinit var pickManyLauncher: ActivityResultLauncher<PickVisualMediaRequest>
     private lateinit var imageCaptureLauncher: ActivityResultLauncher<Uri>
     private lateinit var videoCaptureLauncher: ActivityResultLauncher<Uri>
     @Volatile
@@ -645,45 +643,6 @@ class MainActivity : AppCompatActivity() {
                 }
             }
         }
-        // justus.media pickMany: the system picker in multi-select mode. Each
-        // URI is staged in turn; any that fail to copy are dropped, and the
-        // invoke only fails when nothing could be staged.
-        pickManyLauncher =
-            registerForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(MAX_PICK)) { uris ->
-                val respond = pendingMedia ?: return@registerForActivityResult
-                pendingMedia = null
-                if (uris.isEmpty()) {
-                    respond(
-                        HostPluginRegistry.HostInvokeOutcome.Fail(
-                            ErrorCodes.HOST_ERROR,
-                            "Media pick cancelled",
-                        ),
-                    )
-                    return@registerForActivityResult
-                }
-                stagingExecutor.execute {
-                    // Answer on the main thread, where the picker callback started.
-                    val reply = { o: HostPluginRegistry.HostInvokeOutcome -> mainHandler.post { respond(o) } }
-                    val items = JSONArray()
-                    var skipped = 0
-                    for (uri in uris) {
-                        val item = copyUriToCache(uri)?.withCopies()
-                        if (item != null) items.put(item.toJson()) else skipped++
-                    }
-                    if (items.length() == 0) {
-                        reply(
-                            HostPluginRegistry.HostInvokeOutcome.Fail(
-                                ErrorCodes.HOST_ERROR,
-                                "Failed to copy picked media",
-                            ),
-                        )
-                    } else {
-                        val ok = JSONObject().put("items", items)
-                        if (skipped > 0) ok.put("skipped", skipped)
-                        reply(HostPluginRegistry.HostInvokeOutcome.Ok(ok))
-                    }
-                }
-            }
         imageCaptureLauncher = registerForActivityResult(ActivityResultContracts.TakePicture()) { ok ->
             finishCapture(ok)
         }
@@ -705,15 +664,6 @@ class MainActivity : AppCompatActivity() {
         }
         registry.register("vendor.media", "media.capture") { args, _, respond ->
             launchCapture(args?.optString("kind") ?: "image", respond, named = false)
-        }
-        registry.register(
-            "justus.media",
-            "media.pickMany",
-            HostPluginRegistry.INTERACTIVE_TIMEOUT_MS,
-        ) { _, _, respond ->
-            pendingMedia = respond
-            val request = PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
-            mainHandler.post { ownScreenOpen = true; pickManyLauncher.launch(request) }
         }
         registry.register(
             "justus.media",
@@ -860,8 +810,6 @@ class MainActivity : AppCompatActivity() {
     }
 
     private companion object {
-        /** Mirrors `MAX_PICK` in packages/core/src/media/events.ts. */
-        const val MAX_PICK = 50
         const val K_LOCKED = "app_lock_locked"
         const val K_STOPPED = "app_lock_stopped_at"
 

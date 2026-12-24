@@ -5,7 +5,7 @@ import { useAddVideo } from "../add-video/current-add-video";
 import type { AddVideo } from "../add-video/create-add-video";
 import { copy } from "../copy/copy";
 import { addVideoMachine, type AddVideoPort } from "../machines/video/add-video-machine";
-import { videoAddRows } from "./video-add-rows";
+import { addProgress } from "./add-progress";
 import { followVideoRows } from "./video-add-changes";
 
 const beach = { id: "a", name: "beach.mov", folderId: "home" };
@@ -28,31 +28,34 @@ function start(port: Partial<AddVideoPort> = {}) {
     cancel: (id) => actor.send({ type: "CANCEL_PRESSED", payload: { id } }),
     retry: (id) => actor.send({ type: "RETRY_PRESSED", payload: { id } }),
     chooseQuality: (choice) => actor.send({ type: "QUALITY_PICKED", payload: choice }),
-    readAhead: () => Promise.resolve("nothingPicked"),
+    whileReading: (_folderId, pick) => pick(),
     place: () => {},
     drop: () => {},
     dismiss: (id) => actor.send({ type: "DISMISS_PRESSED", payload: { id } }),
   };
   useAddVideo(addVideo);
   followVideoRows(addVideo);
-  render(html`<button data-add-photos>Add</button>${videoAddRows(["home"])}`, host);
+  render(
+    html`<button data-add-photos>Add</button>${addProgress({ batch: null, albums: [{ id: "home", name: "Home" }] })}`,
+    host,
+  );
   return actor;
 }
 
-const rows = () => [...document.querySelectorAll("[data-video-row]")];
+const rows = () => [...document.querySelectorAll("[data-add-row]")];
 const button = (selector: string) => document.querySelector<HTMLButtonElement>(selector);
 const settle = () => new Promise((resolve) => setTimeout(resolve, 40));
 
 /** What the row says under the video's name, then under High quality. */
 function sizeLines() {
-  return [...document.querySelectorAll("[data-video-row] .text-muted:not([aria-hidden])")].map(
+  return [...document.querySelectorAll("[data-add-row] .text-muted:not([aria-hidden])")].map(
     ({ textContent }) => textContent,
   );
 }
 
 function dismissButtons() {
-  return [...document.querySelectorAll<HTMLButtonElement>("[data-video-row] button")].filter(
-    ({ textContent }) => textContent.trim() === copy("video_add.ok"),
+  return [...document.querySelectorAll<HTMLButtonElement>("[data-add-row] button")].filter(
+    ({ textContent }) => textContent.trim() === copy("gallery.dismiss"),
   );
 }
 /** The text that tells a screen reader which video a button is for. */
@@ -127,7 +130,7 @@ describe("High quality on videos that wait", () => {
 
 describe("videos being added", () => {
   it("draws nothing while videos are off", () => {
-    render(html`${videoAddRows(["home"])}`, host);
+    render(html`${addProgress({ batch: null, albums: [{ id: "home", name: "Home" }] })}`, host);
     expect(document.body.textContent).toBe("");
   });
 
@@ -147,27 +150,12 @@ describe("videos being added", () => {
     expect(button("[role=switch]")?.getAttribute("aria-checked")).toBe("false");
   });
 
-  it.each([
-    [
-      false,
-      [beach],
-      "You can open other pages in Justus. If you close Justus before it's done, the video isn't added.",
-    ],
-    [
-      true,
-      [beach],
-      "You can open other pages in Justus. If you leave Justus before it's done, the video may not be added.",
-    ],
-    [
-      true,
-      [beach, party],
-      "You can open other pages in Justus. If you leave Justus before they're done, the rest may not be added.",
-    ],
-  ])("says what closing the app does, in a phone app: %s", async (isPhoneApp, videos, text) => {
-    vi.stubGlobal("BareShell", isPhoneApp);
-    start().send({ type: "VIDEOS_PICKED", payload: { videos } });
+  it("says to keep the app open until the last one is done", async () => {
+    const actor = start({ check: () => Promise.resolve({ reason: "soundLost" }) });
+    actor.send({ type: "VIDEOS_PICKED", payload: { videos: [beach] } });
+    expect(host.textContent).toContain(copy("gallery.you_can_leave_this_page"));
     await settle();
-    expect(host.querySelector("p")?.textContent).toBe(text);
+    expect(host.textContent).not.toContain(copy("gallery.you_can_leave_this_page"));
   });
 
   it("tells two small sizes apart", async () => {
@@ -274,7 +262,7 @@ describe("videos being added", () => {
       [100, "party.mov"],
       [200, "Add"],
     ] as const) {
-      const cancel = button("[data-video-row] button");
+      const cancel = button("[data-add-row] button");
       cancel?.focus();
       cancel?.dispatchEvent(new MouseEvent("click", { bubbles: true, clientY: y }));
       await settle();

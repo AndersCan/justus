@@ -12,9 +12,7 @@ import {
 
 /** What one video is doing. */
 export type VideoRowState =
-  /** Held back until the photos have been added. */
-  | "waitingForPhotos"
-  /** Behind another video. */
+  /** Behind the photos, or another video. */
   | "waiting"
   | "checking"
   | "shrinking"
@@ -46,17 +44,21 @@ export interface VideoRow {
   reason: VideoReason | undefined;
 }
 
+/** Whether nothing more happens to it unless the person asks. */
+export function hasEnded(row: Pick<VideoRow, "state">): boolean {
+  return row.state === "added" || row.state === "notAdded";
+}
+
 /** One row per video: first those that have ended, then the running one, then those that wait. */
 export function videoRowsOf(snapshot: Snapshot<AddVideoContext>): VideoRow[] {
-  const { outcomes, waiting, waitingInHigh, photosAdding } = snapshot.context;
-  const state = photosAdding ? "waitingForPhotos" : "waiting";
+  const { outcomes, waiting, waitingInHigh } = snapshot.context;
   return [
     ...outcomes.map(endedRow),
     ...runningRows(snapshot),
     ...waiting.map(
       (video): VideoRow => ({
         ...emptyRow(video),
-        state,
+        state: "waiting",
         canChooseHigh: true,
         quality: waitingInHigh.includes(video.id) ? "high" : "default",
         canCancel: true,

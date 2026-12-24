@@ -44,26 +44,24 @@ describe("planAdd", () => {
 
 describe("batchSummary", () => {
   test("counts what was added", () => {
-    expect(batchSummary({ added: 1, duplicates: 0, failed: [] }, "Trip")).toBe(
-      "Added a photo to Trip",
-    );
+    expect(batchSummary({ added: 1, duplicates: 0, failed: [] }, "Trip")).toBe("Added to Trip");
     expect(batchSummary({ added: 12, duplicates: 2, failed: [] }, "Trip")).toBe(
-      "Added 12 photos to Trip · 2 already there",
+      "Added 12 to Trip · 2 already there",
     );
   });
 
   test("a re-add of photos already there says so", () => {
     expect(batchSummary({ added: 0, duplicates: 3, failed: [] }, "Trip")).toBe(
-      "Those photos are already in Trip",
+      "Those are already in Trip",
     );
   });
 
   test("failures lead", () => {
     expect(batchSummary({ added: 3, duplicates: 0, failed: [1, 2] }, "Trip")).toBe(
-      "2 photos couldn't be added. 3 added to Trip.",
+      "2 couldn't be added. 3 added to Trip.",
     );
     expect(batchSummary({ added: 0, duplicates: 0, failed: [1] }, "Trip")).toBe(
-      "1 photo couldn't be added to Trip.",
+      "1 couldn't be added to Trip.",
     );
   });
 });

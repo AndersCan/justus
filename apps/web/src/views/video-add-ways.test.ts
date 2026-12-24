@@ -1,11 +1,13 @@
 // @vitest-environment happy-dom
 import { html, render } from "lit-html";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vite-plus/test";
+import type { PickedMediaItem } from "@justus/core";
 import type { AddVideo } from "../add-video/create-add-video";
 import { useAddVideo } from "../add-video/current-add-video";
 import { fakeAddVideo, phoneClip, settle } from "../add-video/testing-add-video";
 import { fakeBrowser } from "../add-video/testing-kill-marker";
 import { copy } from "../copy/copy";
+import { gateway } from "../gateway";
 import { foldersActor } from "../machines/folders-machine";
 import { gallery } from "../machines/gallery-machine";
 import { pickedPhotos, pickedPhotosActor } from "../machines/picked-photos-machine";
@@ -16,12 +18,18 @@ import { pickedPhotosInput, pickerInput } from "./photo-picker";
 import { addPickedTo, albumSheet } from "./share-to-album";
 import { toast } from "./toast";
 import { followVideoRows } from "./video-add-changes";
-import { videoAddRows } from "./video-add-rows";
+import { addProgress } from "./add-progress";
 
 vi.mock("./toast", () => ({ toast: vi.fn() }));
 vi.mock("../gateway", () => ({
   bus: {},
-  gateway: { list: vi.fn(), add: vi.fn(), upload: vi.fn(), remove: vi.fn() },
+  gateway: {
+    list: vi.fn(),
+    add: vi.fn(),
+    upload: vi.fn(),
+    remove: vi.fn(),
+    media: { pickMedia: vi.fn() },
+  },
 }));
 
 const summer = { id: "summer", name: "Summer", role: "creator", members: 3 };
@@ -141,29 +149,50 @@ describe("videos picked before an album", () => {
   describe("on a phone", () => {
     const page = { folders: [summer], batch: null, busy: false, settled: true } as never;
 
-    async function pickOnPhone() {
+    async function pickOnPhone(items: PickedMediaItem[]) {
       Object.defineProperty(window, "BareShell", { value: true, configurable: true });
       const fake = start();
-      fake.offer([phoneClip("party")]);
+      vi.mocked(gateway.media.pickMedia).mockResolvedValueOnce([null, { items }]);
       render(html`${photosAddRow(page)}${albumSheet()}`, host);
-      const button = [...host.querySelectorAll("button")].find(
-        ({ textContent }) => textContent.trim() === copy("video_add.add_videos"),
-      );
-      button?.click();
+      host.querySelector("wa-button")?.dispatchEvent(new Event("click"));
       await settle();
-      expect(host.querySelector("h3")?.textContent).toBe(
-        copy("share_to_album.add_videos_to", { videos: 1 }),
-      );
       return fake;
     }
+    const party: PickedMediaItem = { kind: "video", ...phoneClip("party") };
+    const beach: PickedMediaItem = { kind: "photo", path: "/beach.jpg", name: "beach.jpg" };
 
-    test("Add videos opens the phone's picker, then asks for the album", async () => {
-      const fake = await pickOnPhone();
+    test("one button picks a video and a photo together, then the chosen album gets both", async () => {
+      const fake = await pickOnPhone([party, beach]);
+      expect(host.querySelector("h3")?.textContent).toBe(
+        copy("share_to_album.add_photos_and_videos_to", { count: 1, videos: 1 }),
+      );
       expect(fake.lines()).toEqual([]);
       addPickedTo("summer");
       await settle();
+      expect(addedPhotos()).toEqual([
+        [[{ kind: "path", path: "/beach.jpg", name: "beach.jpg" }], "summer"],
+      ]);
       expect(fake.rows()).toMatchObject([{ id: "party", folderId: "summer", state: "shrinking" }]);
-      expect(addedPhotos()).toEqual([]);
+    });
+
+    test("while the phone reads the pick, the page says so and the button waits", async () => {
+      Object.defineProperty(window, "BareShell", { value: true, configurable: true });
+      start();
+      let answer: (items: PickedMediaItem[]) => void = () => {};
+      vi.mocked(gateway.media.pickMedia).mockReturnValueOnce(
+        new Promise((resolve) => {
+          answer = (items) => resolve([null, { items }]);
+        }),
+      );
+      render(photosAddRow(page), host);
+      const button = host.querySelector("wa-button");
+      button?.dispatchEvent(new Event("click"));
+      expect(host.textContent).toContain(copy("video_add.reading"));
+      expect(button?.hasAttribute("disabled")).toBe(true);
+      answer([]);
+      await settle();
+      expect(host.textContent).not.toContain(copy("video_add.reading"));
+      expect(button?.hasAttribute("disabled")).toBe(false);
     });
 
     test("photos picked while the videos are read: the sheet holds both", async () => {
@@ -177,7 +206,7 @@ describe("videos picked before an album", () => {
     });
 
     test("an album that became view-only still shows how its video ended", async () => {
-      const fake = await pickOnPhone();
+      const fake = await pickOnPhone([party]);
       addPickedTo("summer");
       await settle();
       fake.addVideo.actor.send({ type: "ADD_RIGHT_LOST", payload: { folderId: "summer" } });
@@ -186,13 +215,13 @@ describe("videos picked before an album", () => {
         { ...summer, id: "trip" },
       ];
       render(photosAddRow({ folders, batch: null, busy: false, settled: true } as never), host);
-      expect(host.querySelector("[data-video-row]")?.textContent).toContain(
+      expect(host.querySelector("[data-add-row]")?.textContent).toContain(
         copy("video_add.add_right_lost"),
       );
     });
 
     test("Not now deletes what the phone prepared", async () => {
-      const fake = await pickOnPhone();
+      const fake = await pickOnPhone([party]);
       host.querySelector<HTMLElement>("[data-dismiss]")?.click();
       await settle();
       expect(fake.events).toEqual(["release party"]);
@@ -205,7 +234,7 @@ describe("what is said and shown", () => {
   function show(addVideo: AddVideo) {
     useAddVideo(addVideo);
     followVideoRows(addVideo);
-    render(html`${statusRegion()}${videoAddRows(["summer"])}`, host);
+    render(html`${statusRegion()}${addProgress({ batch: null, albums: [summer] })}`, host);
   }
   const said = () => host.querySelector("[role=status]")?.textContent?.trim();
 
@@ -224,7 +253,7 @@ describe("what is said and shown", () => {
     await vi.waitFor(() =>
       expect(said()).toBe(copy("video_add.name_state", { name: phoneClip("party").name, state })),
     );
-    expect(host.querySelector("[data-video-row] img")?.getAttribute("src")).toBe("data:party.jpg");
+    expect(host.querySelector("[data-add-row] img")?.getAttribute("src")).toBe("data:party.jpg");
   });
 
   test("a video cut off when the app closed is named at the next start, and only then", async () => {
@@ -234,12 +263,12 @@ describe("what is said and shown", () => {
     closed.close();
     show(fakeAddVideo({ marker: browser.openPage().marker }).addVideo);
     await settle();
-    const row = host.querySelector("[data-video-row]");
+    const row = host.querySelector("[data-add-row]");
     expect(row?.textContent).toContain("party.mp4");
     expect(row?.textContent).toContain(copy("video_add.closed_while_adding"));
     expect(row?.querySelector(".ui-btn-primary")).toBeNull();
     show(fakeAddVideo({ marker: browser.openPage().marker }).addVideo);
     await settle();
-    expect(host.querySelector("[data-video-row]")).toBeNull();
+    expect(host.querySelector("[data-add-row]")).toBeNull();
   });
 });

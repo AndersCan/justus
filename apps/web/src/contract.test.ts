@@ -40,7 +40,7 @@ vi.mock("./gateway", () => ({
     add: vi.fn(),
     upload: vi.fn(),
     removeMember: vi.fn(),
-    media: { pickMany: vi.fn(), capture: vi.fn() },
+    media: { pickMedia: vi.fn(), capture: vi.fn() },
     lock: { status: vi.fn(), setEnabled: vi.fn() },
     logs: { view: vi.fn(), clear: vi.fn() },
   },

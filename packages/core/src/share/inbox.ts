@@ -32,11 +32,11 @@ export type SharedInManifest = {
   leftOut?: number;
 };
 
-/** What the web gets: the same shape `media.pickMany` returns, plus the original's type and a URL serving its bytes. */
+/** What the web gets: the same shape `media.pickMedia` returns for a photo, plus the original's type and a URL serving its bytes. */
 export type SharedPhoto = PickedMedia & { type: string; url: string };
 
 /**
- * `videos` counts the videos the phone has not taken yet with `media.pickVideos`; absent when there are none.
+ * `videos` counts the videos the phone has not taken yet with `media.takeSharedVideos`; absent when there are none.
  * `leftOut` counts the files past the `MAX_PICK` a share may have; absent when all fitted.
  */
 export type SharedBatch = {

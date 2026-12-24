@@ -1,16 +1,16 @@
 import { html } from "lit-html";
 import { createRef, ref } from "lit-html/directives/ref.js";
-import { gateway } from "../gateway";
 import { foldersActor } from "../machines/folders-machine";
 import { gallery, galleryActor, type AddSource } from "../machines/gallery-machine";
 import type { HeldVideos } from "../machines/picked-photos-machine";
 import { syncActor } from "../machines/sync-machine";
-import type { PickOptions } from "../add-video/create-add-video";
+import { NO_ALBUM_YET, type PickOptions } from "../add-video/create-add-video";
 import { currentAddVideo } from "../add-video/current-add-video";
 import { imageFiles, planAdd, videoFiles } from "../utils/add-photos";
 import { ownerShown } from "../utils/invite-link";
 import { knownAdminName } from "./invite";
-import { copy } from "../copy/copy";
+import { copy, t } from "../copy/copy";
+import { pickOnPhone, READ_AFTER_SHEET_MS, takePhoto } from "./phone-picker";
 import { toast } from "./toast";
 
 // Adding photos: check the album can take them (before any picker opens, so a
@@ -59,19 +59,13 @@ export function addableAlbum(folderId: string): string | null {
   return plan.folderId;
 }
 
-/** How many videos one pick on a phone can take. */
-const VIDEO_PICK_LIMIT = 10;
-
-/** The album sheet may open at the same time, so this toast stays long enough to be read after it. */
-const REFUSAL_TOAST_MS = 10_000;
-
 /** The videos among these files. Where videos cannot be added there are none, and a toast says why. */
 export function addableVideos(files: Parameters<typeof videoFiles>[0]): File[] {
   const videos = videoFiles(files);
   if (currentAddVideo() || videos.length === 0) {
     return videos;
   }
-  toast(copy("video_add.not_on_this_computer"), { duration: REFUSAL_TOAST_MS });
+  toast(copy("video_add.not_on_this_computer"), { duration: READ_AFTER_SHEET_MS });
   return [];
 }
 
@@ -90,10 +84,9 @@ async function readAndAdd(request: PickOptions) {
   return outcome;
 }
 
-/** Adds these videos to the album, and answers whether there were any. Without files the phone opens its own picker. */
-export async function addVideos(folderId: string, files?: File[]): Promise<boolean> {
-  const limit = files?.length ?? VIDEO_PICK_LIMIT;
-  return (await readAndAdd({ folderId, limit, files })) === "picked";
+/** Adds these videos to the album. */
+async function addVideoFiles(folderId: string, files: File[]): Promise<void> {
+  await readAndAdd({ folderId, limit: files.length, files });
 }
 
 interface SharedVideos {
@@ -110,20 +103,10 @@ export async function addSharedVideos(folderId: string, videos: SharedVideos): P
 
 type PickedListener = (photos: AddSource[], options?: { videos: HeldVideos }) => void;
 
-/** A phone's videos picked on Photos before an album is chosen; `onPicked` gets them once they are read. */
-export async function pickVideosAhead(onPicked: PickedListener): Promise<void> {
-  const videos = await currentAddVideo()?.readAhead({ limit: VIDEO_PICK_LIMIT });
-  if (videos === "pickFailed") {
-    toast(copy("video_add.could_not_open"));
-  } else if (videos && videos !== "nothingPicked") {
-    onPicked([], { videos });
-  }
-}
-
 /** Puts the videos held for the album sheet into the album. */
 export function placeVideos(folderId: string, videos: HeldVideos): void {
   if ("files" in videos) {
-    void addVideos(folderId, videos.files);
+    void addVideoFiles(folderId, videos.files);
   } else {
     currentAddVideo()?.place({ folderId, items: videos.items });
   }
@@ -141,7 +124,14 @@ export function addFiles(folderId: string, files: { images: File[]; videos: File
   const sources = files.images.map((file): AddSource => ({ kind: "file", file }));
   const isAddingPhotos = addPicked(folderId, sources, "library");
   if (files.videos.length === 0) return isAddingPhotos;
-  void addVideos(folderId, files.videos);
+  void addVideoFiles(folderId, files.videos);
+  return true;
+}
+
+/** Whether the last photos are still going in; then it says so. */
+function isAddingPhotos(): boolean {
+  if (!galleryActor.snapshot().context.batch?.running) return false;
+  toast(copy("gallery.still_adding_the_last_photos"));
   return true;
 }
 
@@ -152,44 +142,10 @@ export function addPicked(
   via: "library" | "camera" | "shared",
 ): boolean {
   if (sources.length === 0) return false;
-  if (galleryActor.snapshot().context.batch?.running) {
-    toast(copy("gallery.still_adding_the_last_photos"));
-    return false;
-  }
+  if (isAddingPhotos()) return false;
   batchVia = via;
   gallery.addMany(sources, folderId);
   return true;
-}
-
-/** The toast for photos a pick or a shared batch left out. */
-export function skippedText(skipped: number): string {
-  return skipped === 1
-    ? copy("add_photos.1_photo_couldn_t_be")
-    : copy("add_photos.photos_couldn_t_be_added", { failed: skipped });
-}
-
-const cancelled = (err: unknown) =>
-  err instanceof Error && err.message.toLowerCase().includes("cancelled");
-
-/** The native picker (many at once) or camera; null when cancelled. */
-async function pickNative(via: "library" | "camera"): Promise<AddSource[] | null> {
-  if (via === "camera") {
-    const [err, shot] = await gateway.media.capture();
-    if (err || !shot?.path) {
-      if (err instanceof Error && err.message === "Could not prepare the photo") {
-        toast(copy("add_photos.1_photo_couldn_t_be"));
-      } else if (!cancelled(err)) toast(copy("gallery.couldn_t_use_the_camera"));
-      return null;
-    }
-    return [{ kind: "path", ...shot }];
-  }
-  const [err, result] = await gateway.media.pickMany();
-  if (err || !result?.items?.length) {
-    if (!cancelled(err)) toast(copy("gallery.couldn_t_open_your_photos"));
-    return null;
-  }
-  if (result.skipped && result.skipped > 0) toast(skippedText(result.skipped));
-  return result.items.map((item) => ({ kind: "path", ...item }));
 }
 
 /** Opens the picker for the album; `onAdding` runs once a batch started. */
@@ -199,18 +155,25 @@ export async function startAdd(
   onAdding?: () => void,
 ) {
   const folderId = addableAlbum(albumId);
-  if (!folderId) return;
+  if (!folderId || isAddingPhotos()) return;
+  if (via === "camera") {
+    const shot = await takePhoto();
+    if (shot && addPicked(folderId, [shot], via)) onAdding?.();
+    return;
+  }
   if (inNativeShell()) {
-    const sources = await pickNative(via);
-    if (sources && addPicked(folderId, sources, via)) onAdding?.();
+    const { photos, videos } = await pickOnPhone(folderId);
+    const isAdding = addPicked(folderId, photos, via);
+    if (videos.length > 0) placeVideos(folderId, { items: videos });
+    if (isAdding || videos.length > 0) onAdding?.();
     return;
   }
   fileInputRef.value?.click();
 }
 
-/** Outside the phone apps one button takes both kinds; there videos have their own button. */
-export function picksVideosWithPhotos(): boolean {
-  return !inNativeShell() && currentAddVideo() !== undefined;
+/** The one label of every add button. */
+export function addLabel() {
+  return currentAddVideo() ? t("gallery.add_photos_or_videos") : t("gallery.add_photos");
 }
 
 function acceptedFiles(): string {
@@ -234,14 +197,18 @@ export function pickerInput(albumId: string, onAdding?: () => void) {
   />`;
 }
 
-/** Picks photos on Photos before an album is chosen; `onPicked` gets a non-empty set in picked order. */
-export async function pickPhotos(onPicked: (photos: AddSource[]) => void): Promise<void> {
-  if (inNativeShell()) {
-    const photos = await pickNative("library");
-    if (photos) onPicked(photos);
+/** Picks on Photos before an album is chosen; `onPicked` gets what was picked, in picked order. */
+export async function pickPhotos(onPicked: PickedListener): Promise<void> {
+  if (!inNativeShell()) {
+    pickedInputRef.value?.click();
     return;
   }
-  pickedInputRef.value?.click();
+  const { photos, videos } = await pickOnPhone(NO_ALBUM_YET);
+  if (videos.length > 0) {
+    onPicked(photos, { videos: { items: videos } });
+  } else if (photos.length > 0) {
+    onPicked(photos);
+  }
 }
 
 /** The hidden file input behind `pickPhotos` in a browser. */

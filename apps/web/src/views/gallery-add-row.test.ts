@@ -39,28 +39,26 @@ afterEach(() => {
 });
 
 describe("add row progress", () => {
-  test("idle: named button, no progress", () => {
+  test("idle: the button without the album's name, no progress", () => {
     const host = rowFor(holiday, null);
-    expect(host.textContent).toContain("Add photos to Holiday");
+    expect(host.querySelector("[data-add-photos]")?.textContent?.trim()).toBe("Add photos");
     expect(host.querySelector('[role="progressbar"]')).toBeNull();
   });
 
-  test("a browser that takes videos names both, a phone app keeps photos", () => {
+  test("where videos can be added the button names both, in a browser and on a phone", () => {
     const never = () => new Promise<never>(() => {});
     const port = { check: never, shrink: never, save: never, cleanUp: never };
     useAddVideo({ actor: addVideoMachine.create({ port }) } as unknown as AddVideo);
-    expect(addButtonText()).toBe("Add photos or videos to Holiday");
+    expect(addButtonText()).toBe("Add photos or videos");
     vi.stubGlobal("BareShell", true);
-    expect(addButtonText()).toBe("Add photos to Holiday");
+    expect(addButtonText()).toBe("Add photos or videos");
   });
 
-  test("adding here: button counts, bar and leave line show for any size", () => {
+  test("adding here: count, bar and leave line show for any size", () => {
     for (const total of [1, 36]) {
       const host = rowFor(holiday, { ...base, total, done: 11 % total, running: true });
       const shown = Math.min((11 % total) + 1, total);
-      expect(host.querySelector("wa-button")?.textContent).toContain(
-        `Adding ${shown} of ${total}…`,
-      );
+      expect(host.textContent).toContain(`Adding ${shown} of ${total}…`);
       const bar = host.querySelector('[role="progressbar"]');
       expect(bar?.getAttribute("aria-valuemax")).toBe(String(total));
       expect(bar?.getAttribute("aria-valuenow")).toBe(String(11 % total));
@@ -71,7 +69,7 @@ describe("add row progress", () => {
   test("adding to another album: normal label, disabled, no progress", () => {
     const host = rowFor(trip, { ...base, total: 36, done: 11, running: true });
     const button = host.querySelector("wa-button");
-    expect(button?.textContent).toContain("Add photos to Trip");
+    expect(button?.textContent).toContain("Add photos");
     expect(button?.hasAttribute("disabled")).toBe(true);
     expect(host.querySelector('[role="progressbar"]')).toBeNull();
   });

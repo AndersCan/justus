@@ -125,8 +125,8 @@ test("a photo and two videos in one pick: the photo first, High on one, the othe
 
   expect(blocked).toEqual([]);
 
-  await page.getByRole("button", { name: copyText("video_add.ok") }).click();
-  await expect(page.locator("[data-video-row]")).toHaveCount(0);
+  await page.getByRole("button", { name: copyText("gallery.dismiss") }).click();
+  await expect(page.locator("[data-add-row]")).toHaveCount(0);
 });
 
 test("a video the browser interrupted twice is added after Retry", async ({ page }) => {
@@ -153,12 +153,12 @@ test("with large text on a narrow phone, Cancel goes under the words instead of 
   await page.setViewportSize({ width: 320, height: 640 });
   await openAlbum(page);
   await page.setInputFiles("input[type=file]", clip("fps60.mp4"));
-  const row = page.locator("[data-video-row]");
+  const row = page.locator("[data-add-row]");
   await expect(row).toBeVisible();
   const cancel = row.getByRole("button").first();
   await expect(cancel).toBeVisible();
   const isBelow = await row.evaluate((node) => {
-    const words = node.querySelector("[id^=video-name-]")?.parentElement;
+    const words = node.querySelector("[id^=add-row-]")?.parentElement;
     const button = node.querySelector("button");
     if (!words || !button) return "gone";
     // Android's text size setting: letters and lines grow, spaces do not.

@@ -9,7 +9,7 @@ import UniformTypeIdentifiers
 /// `examples/ios-app/app/MediaHostPlugins.swift` and the Android host's
 /// `registerMediaHostPlugins`): pick/capture natively, then return a staged file
 /// path the worklet imports or serves — no media bytes cross the wire.
-/// `justus.media.pickMany` is the multi-select variant Justus's web layer uses.
+/// Justus's web layer picks many at once with `media.pickMedia` (VideoHostPlugins.swift).
 /// Simulators report a deterministic "camera unavailable" error
 /// (`UIImagePickerController.isSourceTypeAvailable(.camera)` is false).
 enum MediaHostPlugins {
@@ -23,22 +23,10 @@ enum MediaHostPlugins {
 
   static func register(_ registry: HostPluginRegistry) {
     registry.register(pluginId: "vendor.media", event: "media.pick") { args, _, respond in
-      MediaHostPlugins.pick(kind: Self.kind(from: args), limit: 1, respond: respond)
+      MediaHostPlugins.pick(kind: Self.kind(from: args), respond: respond)
     }
     registry.register(pluginId: "vendor.media", event: "media.capture") { args, _, respond in
       MediaHostPlugins.capture(kind: Self.kind(from: args), respond: respond)
-    }
-    registry.register(
-      pluginId: "justus.media", event: "media.pickMany",
-      timeout: HostPluginRegistry.userMediatedInvokeTimeout
-    ) { args, _, respond in
-      let asked = (args?["limit"] as? Int) ?? Self.maxPick
-      MediaHostPlugins.pick(
-        kind: Self.kind(from: args),
-        limit: min(max(asked, 1), Self.maxPick),
-        many: true,
-        respond: respond
-      )
     }
     registry.register(
       pluginId: "justus.media", event: "media.capture",
@@ -54,20 +42,14 @@ enum MediaHostPlugins {
 
   private static func pick(
     kind: String,
-    limit: Int,
-    many: Bool = false,
     respond: @escaping (HostPluginRegistry.HostInvokeOutcome) -> Void
   ) {
     Task { @MainActor in
       var config = PHPickerConfiguration(photoLibrary: .shared())
       config.filter = kind == "video" ? .videos : .images
-      config.selectionLimit = limit
-      if many, #available(iOS 15.0, *) { config.selection = .ordered }
+      config.selectionLimit = 1
       let picker = PHPickerViewController(configuration: config)
-      // justus.media (`many`) shares copies the host makes; vendor.media
-      // hands back the original.
-      let controller = MediaPickerController(
-        kind: kind, many: many, copies: many, respond: respond)
+      let controller = MediaPickerController(kind: kind, respond: respond)
       picker.delegate = controller
       guard let top = Self.topViewController() else {
         respond(
@@ -152,19 +134,16 @@ private final class MediaPickerController: NSObject, PHPickerViewControllerDeleg
   UIImagePickerControllerDelegate, UINavigationControllerDelegate
 {
   private let kind: String
-  /// Answer `{items: [...]}` (justus.media.pickMany) instead of one `{path}`.
-  private let many: Bool
   /// Answer with the copies the album shares (`PickedMedia` in
   /// packages/core/src/media/events.ts) instead of the original alone.
   private let copies: Bool
   private let respond: (HostPluginRegistry.HostInvokeOutcome) -> Void
 
   init(
-    kind: String, many: Bool = false, copies: Bool = false,
+    kind: String, copies: Bool = false,
     respond: @escaping (HostPluginRegistry.HostInvokeOutcome) -> Void
   ) {
     self.kind = kind
-    self.many = many
     self.copies = copies
     self.respond = respond
   }
@@ -206,10 +185,6 @@ private final class MediaPickerController: NSObject, PHPickerViewControllerDeleg
 
   func picker(_ picker: PHPickerViewController, didFinishPicking results: [PHPickerResult]) {
     picker.dismiss(animated: true)
-    if many {
-      finishMany(results)
-      return
-    }
     guard let result = results.first else {
       abort("No item selected")
       return
@@ -229,48 +204,6 @@ private final class MediaPickerController: NSObject, PHPickerViewControllerDeleg
       // Thread the picker's original display name through (#99) so the stored
       // photo keeps the user's file name instead of the temp staging name.
       self.finish(dest, name: result.itemProvider.suggestedName)
-    }
-  }
-
-  /// Stages every picked item in parallel, keeping the picker's order. Items
-  /// that fail to load are dropped; the invoke fails only if none staged.
-  private func finishMany(_ results: [PHPickerResult]) {
-    if results.isEmpty {
-      abort("Media pick cancelled")
-      return
-    }
-    let type = kind == "video" ? UTType.movie.identifier : UTType.image.identifier
-    var staged = [(url: URL, name: String?)?](repeating: nil, count: results.count)
-    let lock = NSLock()
-    let group = DispatchGroup()
-    for (index, result) in results.enumerated() {
-      group.enter()
-      // The URL is only valid inside the callback: stage it there.
-      result.itemProvider.loadFileRepresentation(forTypeIdentifier: type) {
-        [weak self] url, _ in
-        defer { group.leave() }
-        guard let self, let url, let dest = self.stage(from: url) else { return }
-        lock.lock()
-        staged[index] = (dest, result.itemProvider.suggestedName)
-        lock.unlock()
-      }
-    }
-    // One photo at a time: each decode holds a full-size bitmap, and fifty at
-    // once would get the app killed for memory.
-    group.notify(queue: .global(qos: .userInitiated)) { [weak self] in
-      guard let self else { return }
-      let items = staged.compactMap { $0 }.compactMap { self.item($0.url, name: $0.name) }
-      let skipped = results.count - items.count
-      DispatchQueue.main.async {
-        if items.isEmpty {
-          self.abort("Failed to stage picked files")
-          return
-        }
-        var payload: [String: Any] = ["items": items]
-        if skipped > 0 { payload["skipped"] = skipped }
-        self.respond(.ok(payload))
-        MediaHostPlugins.release(self)
-      }
     }
   }
 

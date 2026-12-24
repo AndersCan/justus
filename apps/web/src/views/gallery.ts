@@ -12,7 +12,6 @@ import {
   galleryViewModel,
   shownPhotos,
   photoKey,
-  sourceName,
   type GalleryActor,
   type AddBatch,
 } from "../machines/gallery-machine";
@@ -55,7 +54,7 @@ import { clashFriend, shownName } from "../utils/people";
 import { errorBanner } from "./error-banner";
 import { startAlbum } from "./start-album";
 import { NO_ALBUM_YET } from "../add-video/create-add-video";
-import { addVideosButton, videoAddRows } from "./video-add-rows";
+import { addProgress, isAddingVideos, withReading } from "./add-progress";
 import { batchSummary, imageFiles, planAdd } from "../utils/add-photos";
 import { toast } from "./toast";
 import {
@@ -63,15 +62,13 @@ import {
   addableVideos,
   refuseOtherFiles,
   addFiles,
-  addVideos,
   inNativeShell,
   pickedVia,
   pickedPhotosInput,
   pickPhotos,
-  pickVideosAhead,
   pickerInput,
   startAdd,
-  picksVideosWithPhotos,
+  addLabel,
 } from "./photo-picker";
 import { ownerShown } from "../utils/invite-link";
 import { joinActor, joinedNow } from "../machines/sharing/join-request";
@@ -249,6 +246,9 @@ galleryActor.on("change", {
             label: copy("add_photos.open_album", { album }),
             run: () => open(`/albums/${folderId}`),
           });
+    // The photos keep their row while videos of the same pick still go in, so the row says it.
+    const staysInRow = !failed && isAddingVideos(folderId);
+    if (staysInRow && (onAlbum || rowHere) && !camera) return;
     const quiet = onAlbum && !camera && batch.duplicates === 0 && batch.total < QUIET_BATCH_BELOW;
     if (!quiet) {
       toast(batchSummary(batch, album), {
@@ -256,7 +256,7 @@ galleryActor.on("change", {
         ...(batch.duplicates > 0 ? { duration: DUPLICATES_TOAST_MS } : {}),
       });
     }
-    if (!failed) gallery.dismissBatch();
+    if (!failed && !staysInRow) gallery.dismissBatch();
   },
 });
 
@@ -651,33 +651,20 @@ function emptyState(title: string, body: string, actions: unknown) {
   `;
 }
 
-/** "Add photos to <album>": the only way in, so the album is always named. */
-function addButton(page: PhotosPage, album: FolderSummary) {
-  const running = page.batch?.running ?? false;
-  const thisAlbum = running && page.batch?.folderId === album.id;
-  return html`<wa-button
-    variant="brand"
-    class="min-w-0 max-w-full"
-    ?disabled=${page.busy || !page.settled || running}
-    data-add-photos
-    @click=${() => void startAdd(album.id)}
-  >
-    ${
-      thisAlbum && page.batch
-        ? copy("gallery.adding", { current: page.batch.done + 1, total: page.batch.total })
-        : addToAlbumLabel(album.name)
-    }
-  </wa-button>`;
-}
-
-function addToAlbumLabel(name: string): string {
-  return picksVideosWithPhotos()
-    ? copy("gallery.add_photos_or_videos_to", { name })
-    : copy("gallery.add_photos_to", { name });
-}
-
-function addLabel() {
-  return picksVideosWithPhotos() ? t("gallery.add_photos_or_videos") : t("gallery.add_photos");
+/** The only way in, for photos and videos alike. */
+function addButton(page: PhotosPage, press: () => void) {
+  const isBusy = page.busy || !page.settled || (page.batch?.running ?? false);
+  return withReading(
+    (reading) => html`<wa-button
+      variant="brand"
+      class="min-w-0 max-w-full"
+      ?disabled=${isBusy || reading.length > 0}
+      data-add-photos
+      @click=${press}
+    >
+      ${addLabel()}
+    </wa-button>`,
+  );
 }
 
 /** Native shell only: snap a photo straight into the album. */
@@ -797,58 +784,10 @@ function albumAddBody(page: PhotosPage, album: FolderSummary) {
   const row = html`<div class="flex flex-wrap items-center gap-x-3 gap-y-1.5">
     ${pickerInput(album.id)}
     <div class="flex min-w-0 max-w-full gap-2">
-      ${cameraButton(page, album)} ${addButton(page, album)}
-    </div>
-    ${addVideosButton({ press: () => void addVideos(album.id) })}
-  </div>`;
-  return html`${row}${addProgress(page.batch, album)}${videoAddRows([album.id])}`;
-}
-
-/** Under the add row: progress while this album adds, then its failures (with Retry) if any. */
-function addProgress(batch: AddBatch | null, folder: FolderSummary) {
-  if (!batch || batch.folderId !== folder.id) return null;
-  const album = folder.name;
-  if (batch.running) {
-    return html`<div class="mt-2" role="status">
-      <p class="text-sm text-muted">${copy("gallery.you_can_leave_this_page")}</p>
-      <div
-        class="mt-2 h-1.5 overflow-hidden rounded-full bg-subtle"
-        role="progressbar"
-        aria-label=${copy("gallery.adding_photos")}
-        aria-valuemin="0"
-        aria-valuemax=${batch.total}
-        aria-valuenow=${batch.done}
-      >
-        <div
-          class="h-full rounded-full bg-accent transition-all duration-300"
-          style="width: ${Math.round((batch.done / batch.total) * 100)}%"
-        ></div>
-      </div>
-    </div>`;
-  }
-  if (batch.failed.length === 0) return null;
-  const names = batch.failed.map((f) => sourceName(f.source)).filter(Boolean);
-  return html`<div
-    class="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-surface p-4 ring-1 ring-danger/40"
-    role="alert"
-  >
-    <div class="min-w-0">
-      <p class="text-sm font-medium text-fg">${batchSummary(batch, album)}</p>
-      ${
-        names.length
-          ? html`<p class="mt-0.5 truncate text-xs text-muted">${names.join(", ")}</p>`
-          : null
-      }
-    </div>
-    <div class="flex shrink-0 gap-2">
-      <button class="ui-btn-ghost" @click=${() => gallery.dismissBatch()}>
-        ${t("gallery.dismiss")}
-      </button>
-      <button class="ui-btn-primary" @click=${() => gallery.retryFailed()}>
-        ${t("gallery.retry")}
-      </button>
+      ${cameraButton(page, album)} ${addButton(page, () => void startAdd(album.id))}
     </div>
   </div>`;
+  return html`${row}${addProgress({ batch: page.batch, albums: [album] })}`;
 }
 
 /** Shown over the page while photos are dragged onto it. */
@@ -972,34 +911,13 @@ function addRowBatchAlbum(folders: FolderSummary[], batch: AddBatch | null): Fol
   return folders.find((f) => f.id === batch.folderId) ?? null;
 }
 
-/** "Add photos" on All and Added by me: pick first, the sheet asks which album. */
+/** The add button on All and Added by me: pick first, the sheet asks which album. */
 export function photosAddRow(page: PhotosPage) {
   if (addableAlbums(page.folders).length === 0) return null;
-  const running = page.batch?.running ?? false;
-  const album = addRowBatchAlbum(page.folders, page.batch);
   return html`<div class="mt-3">
     ${pickedPhotosInput(pickedPhotos.picked)}
-    <div class="flex flex-wrap items-center gap-2">
-    <wa-button
-      variant="brand"
-      class="min-w-0 max-w-full"
-      ?disabled=${page.busy || !page.settled || running}
-      data-add-photos
-      @click=${() => void pickPhotos(pickedPhotos.picked)}
-    >
-      ${
-        running && page.batch
-          ? copy("gallery.adding", { current: page.batch.done + 1, total: page.batch.total })
-          : addLabel()
-      }
-    </wa-button>
-      ${addVideosButton({
-        busy: page.busy || !page.settled,
-        press: () => void pickVideosAhead(pickedPhotos.picked),
-      })}
-    </div>
-    ${album ? addProgress(page.batch, album) : null}
-    ${videoAddRows([NO_ALBUM_YET, ...page.folders.map((folder) => folder.id)])}
+    ${addButton(page, () => void pickPhotos(pickedPhotos.picked))}
+    ${addProgress({ batch: page.batch, albums: page.folders, noAlbum: NO_ALBUM_YET })}
   </div>`;
 }
 

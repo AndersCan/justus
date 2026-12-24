@@ -54,8 +54,8 @@ import { albumFromAlbumSheetView, peopleToAsk } from "./album-from-album-sheet";
 import { friendSheetView, rememberFocus } from "./friend-sheet";
 import { acceptAllSheetView } from "./accept-all-sheet";
 import { toast } from "./toast";
-import { addVideos, pickerInput, picksVideosWithPhotos, startAdd } from "./photo-picker";
-import { addVideosButton, videoReadingLine } from "./video-add-rows";
+import { addLabel, pickerInput, startAdd } from "./photo-picker";
+import { pickReadingLine, withReading } from "./add-progress";
 import { planAdd } from "../utils/add-photos";
 import { gridMotion } from "./grid-motion";
 
@@ -1298,22 +1298,22 @@ function reportsSheetSlot() {
   return flagsSheetOpen() ? reportsSheet() : nothing;
 }
 
-/** Add photos: pick for this album, then open it to watch them arrive. Disabled while the
+/** Pick for this album, then open it to watch them arrive. Disabled while the
  * gallery can't take a pick, as on the photos page. */
 function addPhotosButton(id: string) {
   const after = () => open(`/albums/${id}`);
   return html`${pickerInput(id, after)}${watch(galleryActor, (g) => {
     const vm = galleryViewModel(g, null);
-    return html`<button
-      class="ui-btn-action"
-      ?disabled=${!vm.settled}
-      @click=${() => void startAdd(id, "library", after)}
-    >
-      ${picksVideosWithPhotos() ? t("gallery.add_photos_or_videos") : t("album.add_photos")}
-    </button>`;
-  })}${addVideosButton({
-    press: () => void addVideos(id).then((isAdding) => isAdding && after()),
-  })}${videoReadingLine(id)}`;
+    return withReading(
+      (reading) => html`<button
+        class="ui-btn-action"
+        ?disabled=${!vm.settled || reading.length > 0}
+        @click=${() => void startAdd(id, "library", after)}
+      >
+        ${addLabel()}
+      </button>`,
+    );
+  })}${pickReadingLine(id)}`;
 }
 
 /** Leaving the page with the Accept all sheet open closes it, so no other album is left with disabled buttons. */

@@ -1,6 +1,6 @@
 import type { SharedBatch } from "@justus/core";
 import { gateway } from "../gateway";
-import { skippedText } from "./photo-picker";
+import { skippedText } from "./phone-picker";
 import { toast } from "./toast";
 
 /** Photos other apps shared to Justus wait in the inbox. Lists them at start and on every

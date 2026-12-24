@@ -65,7 +65,7 @@ vi.mock("../gateway", () => ({
     takeBackOffer: vi.fn().mockResolvedValue([null, { ok: true }]),
     respond: vi.fn().mockResolvedValue([null, { ok: true }]),
     logs: { view: vi.fn(), clear: vi.fn() },
-    media: { pickMany: vi.fn() },
+    media: { pickMedia: vi.fn() },
     list: vi.fn().mockResolvedValue([null, { photos: [] }]),
     add: vi.fn(),
     upload: vi.fn(),
@@ -3065,9 +3065,9 @@ describe("Add photos on the album page", () => {
       ...real,
       context: { ...real.context, folders: [status.folder] },
     } as never);
-    vi.mocked(gateway.media.pickMany).mockResolvedValueOnce([
+    vi.mocked(gateway.media.pickMedia).mockResolvedValueOnce([
       undefined,
-      { items: [{ path: "/a.jpg", name: "a.jpg" }] },
+      { items: [{ kind: "photo", path: "/a.jpg", name: "a.jpg" }] },
     ] as never);
     history.pushState(null, "", "/sharing/f1");
     await gallery.load();
