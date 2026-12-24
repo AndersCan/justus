@@ -53,8 +53,13 @@ export interface RespondOptions {
   askedBy?: string;
   /** The caller chose the key itself, with no row shown to a person: `askedBy` is not compared. Never set for an answer tapped in the app. */
   isUnseen?: boolean;
-  /** A No to somebody who asks with a listed drive that nobody is known to hold: it is answered as if not listed. */
-  staysListed?: boolean;
+  /** They ask with a drive that is still listed, though their accept ended: the ask is answered as if it was not. */
+  ownPlace?: OwnPlace;
+}
+
+export interface OwnPlace {
+  /** Takes that drive off the lists. Called only for an answer that counts. */
+  takeOff(): Promise<void>;
 }
 
 type WriteResult = EitherResult<{ ok: boolean }>;
@@ -151,7 +156,7 @@ export async function respond(
   const who = ports.requester(key);
   const filed = found.some((request) => request.request.requesterKey === key);
   let listed: Role | undefined;
-  if (options.staysListed) listed = undefined;
+  if (options.ownPlace) listed = undefined;
   else if (key in registry.members) listed = "member";
   else if (key in ports.viewers()) listed = "reader";
   const waiting = filed || who.identity === undefined;
@@ -184,14 +189,15 @@ export async function respond(
     start,
     port: {
       letIn: (seatRole) => {
-        const answer = {
-          requesterKey: key,
-          identity: askIdentity,
-          learned: who.identity,
-          registry,
-          found,
-        };
-        function seat(): Promise<WriteResult> {
+        async function seat(): Promise<WriteResult> {
+          await options.ownPlace?.takeOff();
+          const answer = {
+            requesterKey: key,
+            identity: askIdentity,
+            learned: who.identity,
+            registry: options.ownPlace ? await ports.readRegistry() : registry,
+            found,
+          };
           return seatRole === "reader"
             ? acceptAsViewer(ports, answer)
             : acceptAsCollaborator(ports, answer);
@@ -203,14 +209,12 @@ export async function respond(
         return write.then(toEither);
       },
       turnDown: () => {
-        const write = new Promise<WriteResult>((resolve) => {
-          if (!agreed) {
-            resolve(stale());
-            return;
-          }
+        async function decline(): Promise<WriteResult> {
+          await options.ownPlace?.takeOff();
           declineRequest(ports, { requesterKey: key, askedBy: declinedAsk, found });
-          resolve(ok({ ok: true }));
-        });
+          return ok({ ok: true });
+        }
+        const write = agreed ? decline() : Promise.resolve(stale());
         pending.write = write;
         return write.then(toEither);
       },

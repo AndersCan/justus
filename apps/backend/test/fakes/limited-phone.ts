@@ -14,6 +14,7 @@ import type { PeerEvent, PeerNetwork } from "../../src/ports/peer-network.ts";
 import { addFakeNode, createFakeHub, type FakeNode, setFakeNodeConnected } from "./fake-world.ts";
 
 const DEVICE = "/device.json";
+const DAY_MS = 86_400_000;
 
 type Hub = ReturnType<typeof createFakeHub>;
 
@@ -55,6 +56,7 @@ export interface SavedAlbum {
   removals?: Record<string, unknown>;
   unknownRemovals?: Record<string, unknown>;
   outOwed?: string[];
+  retiredInvites?: string[];
 }
 
 export function phone(hub: Hub, deviceName: string): Phone {
@@ -173,4 +175,68 @@ export async function eveAccepted() {
   expect((await ada.store.respond(id, eveKey, true, "reader"))[0]).toBeNull();
   await Promise.all([turnOff(ada), turnOff(dora)]);
   return { ada, eve, id, doraKey, doraId, eveId };
+}
+
+/** v0.6.0 saved no word about who stands where, signed nothing and did not keep whose drive is whose. */
+export function fromOldVersion(album: SavedAlbum): SavedAlbum {
+  const { standings: _standings, notes: _notes, holders: _holders, ...old } = album;
+  return old;
+}
+
+export async function doraInAdasAlbum() {
+  const hub = createFakeHub();
+  const [ada, dora] = [phone(hub, "Ada"), phone(hub, "Dora")];
+  await Promise.all([ada.store.ready(), dora.store.ready()]);
+  const [failed, created] = await ada.store.createFolder("Trip");
+  if (failed) throw new Error(failed.message);
+  const { id, shareKey } = created.folder;
+  const doraKey = await joinAsMember(ada.store, id, dora.store, shareKey);
+  return { hub, ada, dora, id, shareKey, doraKey, doraId: dora.store.identity() ?? "" };
+}
+
+interface AskOptions {
+  /** Whose album it is. */
+  admin: Phone;
+  albumId: string;
+}
+
+/** The Admin makes a new link, and `asker` asks through it. */
+export async function askThroughNewLink(asker: Phone, options: AskOptions): Promise<void> {
+  const { admin, albumId } = options;
+  const linkEnd = Date.now() + DAY_MS;
+  expect((await admin.store.saveInviteLink(albumId, linkEnd))[0]).toBeNull();
+  const code = (await admin.store.folders()).folders[0]?.invite?.code ?? "";
+  await asker.store.ask({ code, owner: admin.store.identity() ?? "", linkEnd });
+}
+
+interface AcceptOptions {
+  albumId: string;
+  /** Collaborator when missing. */
+  role?: "reader" | "member";
+}
+
+/** The Admin says yes to the one request there is. Resolves to the drive they asked with. */
+export async function acceptAsk(admin: Phone, options: AcceptOptions): Promise<string> {
+  const { albumId, role = "member" } = options;
+  const asks = async () => (await admin.store.requests()).requests;
+  await expect.poll(async () => (await asks()).length, { timeout: 8_000 }).toBe(1);
+  const [request] = await asks();
+  const { requesterKey = "", requesterIdentity } = request ?? {};
+  const [error] = await admin.store.respond(albumId, requesterKey, true, role, {
+    askedBy: requesterIdentity,
+  });
+  expect(error).toBeNull();
+  return requesterKey;
+}
+
+interface FileOnOptions {
+  /** The key of the drive it is on. */
+  drive: string;
+  path: string;
+}
+
+/** The text of a file as this phone has it; empty without one. */
+export function fileOn({ node }: Phone, options: FileOnOptions): string {
+  const { drive, path } = options;
+  return Buffer.from(node.replicas.get(drive)?.files.get(path)?.bytes ?? []).toString();
 }

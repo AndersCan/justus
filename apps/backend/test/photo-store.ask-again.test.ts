@@ -6,12 +6,16 @@ import { DRIVE_PATH_MEMBERS, DRIVE_PATH_REQUESTS } from "../src/membership/join.
 import { joinAsMember } from "./fakes/fake-store-deps.ts";
 import { createFakeHub } from "./fakes/fake-world.ts";
 import {
+  acceptAsk,
+  askThroughNewLink,
   changeSaved,
+  doraInAdasAlbum,
   eveAccepted,
+  fileOn,
+  fromOldVersion,
   phone,
   type Phone,
   type Reach,
-  type SavedAlbum,
   savedAlbum,
   turnOff,
   turnOn,
@@ -19,55 +23,15 @@ import {
 
 const DAY_MS = 86_400_000;
 
-/** v0.6.0 saved no word about who stands where, signed nothing and did not keep whose drive is whose. */
-function fromOldVersion(album: SavedAlbum): SavedAlbum {
-  const { standings: _standings, notes: _notes, holders: _holders, ...old } = album;
-  return old;
-}
-
-interface AskOptions {
-  /** Whose album it is. */
-  admin: Phone;
-  albumId: string;
-}
-
-/** The Admin makes a new link, and `asker` asks through it. */
-async function askThroughNewLink(asker: Phone, options: AskOptions): Promise<void> {
-  const { admin, albumId } = options;
-  const linkEnd = Date.now() + DAY_MS;
-  expect((await admin.store.saveInviteLink(albumId, linkEnd))[0]).toBeNull();
-  const code = (await admin.store.folders()).folders[0]?.invite?.code ?? "";
-  await asker.store.ask({ code, owner: admin.store.identity() ?? "", linkEnd });
-}
-
-/** The Admin says yes to the one request there is. Resolves to the drive they asked with. */
-async function acceptAsk(admin: Phone, options: { albumId: string }): Promise<string> {
-  const asks = async () => (await admin.store.requests()).requests;
-  await expect.poll(async () => (await asks()).length, { timeout: 8_000 }).toBe(1);
-  const [request] = await asks();
-  const { requesterKey = "", requesterIdentity } = request ?? {};
-  const [error] = await admin.store.respond(options.albumId, requesterKey, true, "member", {
-    askedBy: requesterIdentity,
-  });
-  expect(error).toBeNull();
-  return requesterKey;
-}
-
 /** The album is open on the phone, and nothing says that they were removed. */
 async function expectInAlbum(who: Phone): Promise<void> {
   const albums = async () => (await who.store.folders()).folders.map((one) => one.notice?.kind);
   await expect.poll(albums, { timeout: 10_000 }).toEqual([undefined]);
 }
 
-async function doraInAdasAlbum() {
-  const hub = createFakeHub();
-  const [ada, dora] = [phone(hub, "Ada"), phone(hub, "Dora")];
-  await Promise.all([ada.store.ready(), dora.store.ready()]);
-  const [failed, created] = await ada.store.createFolder("Trip");
-  if (failed) throw new Error(failed.message);
-  const { id, shareKey } = created.folder;
-  const doraKey = await joinAsMember(ada.store, id, dora.store, shareKey);
-  return { hub, ada, dora, id, shareKey, doraKey, doraId: dora.store.identity() ?? "" };
+async function expectRemoved(who: Phone): Promise<void> {
+  const notice = async () => (await who.store.folders()).folders[0]?.notice?.kind;
+  await expect.poll(notice, { timeout: 8_000 }).toBe("removed");
 }
 
 it("a Remove leaves the accept v0.6.0 gave somebody else whose phone is off", async () => {
@@ -136,9 +100,7 @@ it("a link made after the Admin's clock was put right brings somebody back who w
   } finally {
     clock.mockRestore();
   }
-  await expect
-    .poll(async () => (await dora.store.folders()).folders[0]?.notice?.kind, { timeout: 5_000 })
-    .toBe("removed");
+  await expectRemoved(dora);
 
   await askThroughNewLink(dora, { admin: ada, albumId: id });
   await acceptAsk(ada, { albumId: id });
@@ -158,9 +120,7 @@ async function doraRemovedWithAPhoto() {
   }
   await expect.poll(photosOnAda, { timeout: 5_000 }).toEqual(["dora.jpg"]);
   expect((await ada.store.removeMember(id, doraKey))[0]).toBeNull();
-  await expect
-    .poll(async () => (await dora.store.folders()).folders[0]?.notice?.kind, { timeout: 5_000 })
-    .toBe("removed");
+  await expectRemoved(dora);
   await expect.poll(photosOnAda, { timeout: 5_000 }).toEqual([]);
   expect((await ada.store.turnOffInvite(id))[0]).toBeNull();
   return { ada, dora, id, photosOnAda };
@@ -194,29 +154,41 @@ it("their photos come along too when the app is killed while they come back", as
   await Promise.all([ada.store.close(), doraAgain.store.close()]);
 }, 40_000);
 
-it("somebody removed while they were off, and let in again before their phone read the new lists, comes back", async () => {
-  const { ada, dora, id, shareKey, doraKey } = await doraInAdasAlbum();
-  await turnOff(dora);
-  const files = ada.deps.node.replicas.get(shareKey)?.files;
-  const old = new Map([[DRIVE_PATH_MEMBERS, String(files?.get(DRIVE_PATH_MEMBERS)?.bytes)]]);
-  expect((await ada.store.removeMember(id, doraKey))[0]).toBeNull();
-  expect((await ada.store.turnOffInvite(id))[0]).toBeNull();
-  const unread = new Set([DRIVE_PATH_REMOVED]);
-  const doraAgain = await turnOn(dora, { devices: true, old, unread, isWithoutNotes: true });
-  await askThroughNewLink(doraAgain, { admin: ada, albumId: id });
-  const newKey = await acceptAsk(ada, { albumId: id });
-  await new Promise((resolve) => setTimeout(resolve, 1_000));
+it.each([
+  { when: "while the app is open", isRestarted: false },
+  { when: "while the app is closed", isRestarted: true },
+])(
+  "somebody removed while they were off, and let in again, comes back when the new lists arrive $when",
+  async ({ isRestarted }) => {
+    const { ada, dora, id, shareKey, doraKey } = await doraInAdasAlbum();
+    await turnOff(dora);
+    const members = fileOn(ada, { drive: shareKey, path: DRIVE_PATH_MEMBERS });
+    expect(members).toContain(doraKey);
+    const old = new Map([[DRIVE_PATH_MEMBERS, members]]);
+    expect((await ada.store.removeMember(id, doraKey))[0]).toBeNull();
+    expect((await ada.store.turnOffInvite(id))[0]).toBeNull();
+    const unread = new Set([DRIVE_PATH_REMOVED]);
+    const doraAgain = await turnOn(dora, { devices: true, old, unread, isWithoutNotes: true });
+    await askThroughNewLink(doraAgain, { admin: ada, albumId: id });
+    const newKey = await acceptAsk(ada, { albumId: id });
+    await new Promise((resolve) => setTimeout(resolve, 1_000));
 
-  unread.clear();
-  old.clear();
-  // Any change on the Admin's drive makes the phone look again.
-  expect((await ada.store.addBytes("a.jpg", new Uint8Array([1, 2, 3]), id))[0]).toBeNull();
-  const driveKeys = async () =>
-    (await doraAgain.store.folders()).folders.map((one) => one.driveKey);
-  await expect.poll(driveKeys, { timeout: 10_000 }).toEqual([newKey]);
-  await expectInAlbum(doraAgain);
-  await Promise.all([ada.store.close(), doraAgain.store.close()]);
-}, 40_000);
+    if (isRestarted) await turnOff(doraAgain);
+    unread.clear();
+    old.clear();
+    const doraLast = isRestarted ? await turnOn(doraAgain, { devices: true }) : doraAgain;
+    if (!isRestarted) {
+      // Any change on the Admin's drive makes the phone look again.
+      expect((await ada.store.addBytes("a.jpg", new Uint8Array([1, 2, 3]), id))[0]).toBeNull();
+    }
+    const driveKeys = async () =>
+      (await doraLast.store.folders()).folders.map((one) => one.driveKey);
+    await expect.poll(driveKeys, { timeout: 10_000 }).toEqual([newKey]);
+    await expectInAlbum(doraLast);
+    await Promise.all([ada.store.close(), doraLast.store.close()]);
+  },
+  40_000,
+);
 
 it("somebody removed before anybody knew who they are stays in after they were let in again", async () => {
   const { hub, ada, dora, id, shareKey, doraKey, doraId } = await doraInAdasAlbum();
@@ -262,3 +234,34 @@ it("somebody removed before anybody knew who they are stays in after they were l
   await expectInAlbum(doraAgain);
   await Promise.all([adaLast, doraAgain, cyrusAgain].map(({ store }) => store.close()));
 }, 60_000);
+
+it("photos come along when somebody is let in as a Viewer first, removed again, and let in as a Collaborator", async () => {
+  const { ada, dora, id, photosOnAda } = await doraRemovedWithAPhoto();
+  await askThroughNewLink(dora, { admin: ada, albumId: id });
+  const viewerKey = await acceptAsk(ada, { albumId: id, role: "reader" });
+  await expectInAlbum(dora);
+  expect((await ada.store.removeMember(id, viewerKey))[0]).toBeNull();
+  await expectRemoved(dora);
+  expect((await ada.store.turnOffInvite(id))[0]).toBeNull();
+
+  await askThroughNewLink(dora, { admin: ada, albumId: id });
+  await acceptAsk(ada, { albumId: id });
+  await expectInAlbum(dora);
+  await expect.poll(photosOnAda, { timeout: 8_000 }).toEqual(["dora.jpg"]);
+  await Promise.all([ada.store.close(), dora.store.close()]);
+}, 40_000);
+
+it("somebody in the album who opens a newer link keeps no request for it, and can ask to come back later", async () => {
+  const { ada, dora, id, doraKey } = await doraInAdasAlbum();
+  expect((await ada.store.turnOffInvite(id))[0]).toBeNull();
+  await askThroughNewLink(dora, { admin: ada, albumId: id });
+  const asks = async () => (await dora.store.folders()).asks;
+  await expect.poll(asks, { timeout: 8_000 }).toEqual([]);
+
+  expect((await ada.store.removeMember(id, doraKey))[0]).toBeNull();
+  await expectRemoved(dora);
+  await askThroughNewLink(dora, { admin: ada, albumId: id });
+  await acceptAsk(ada, { albumId: id });
+  await expectInAlbum(dora);
+  await Promise.all([ada.store.close(), dora.store.close()]);
+}, 40_000);

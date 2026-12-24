@@ -150,7 +150,7 @@ export async function fakePorts(): Promise<{
     isRefusedReturn: () => world.refusesReturns ?? false,
     markMoveOwed: (key, removal) => log("markMoveOwed", key, removal.identity, removal.name),
     clearMoveOwed: (key) => log("clearMoveOwed", key),
-    clearAnswer: (identity) => log("clearAnswer", identity),
+    clearAnswer: (identity) => Promise.resolve(log("clearAnswer", identity)),
     leaving: (key) => answer(world.leaving, "leaving", key),
     identityOf: (key) => answer(world.identity, "identityOf", key),
     noteFormer: (leaving, options: NoteFormerOptions) =>

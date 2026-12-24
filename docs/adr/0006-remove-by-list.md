@@ -41,9 +41,10 @@ All that cost fell on the people who stay.
    given to nobody.
 7. **Coming back is the Admin's choice.** An ask through a link from before the Remove is
    ignored. One through a later link reaches the Admin, and an accept takes them off the list.
-   Their phone goes on with the drive it asked with, and copies its photos over when that is
-   another one than before. Times saved while the Admin's clock ran ahead are put back when the
-   next link is made, so that link counts as later.
+   Their phone goes on with the drive it asked with. When that is another one than before, it
+   copies its photos over first, so an app closed half-way starts the copy again. Times saved
+   while the Admin's clock ran ahead are put back when the next link is made, in the same order,
+   so that link counts as later.
 8. **Albums that moved the old way stay readable** through `/earlier.json`. An album from
    before album keys still moves once, to get its key.
 
@@ -72,8 +73,11 @@ All that cost fell on the people who stay.
 - Somebody removed on v0.6.0 while they were off hears of it once their own phone is updated
   too. When the Admin's phone never learned who they are, nobody can sign a note for them.
 - When nothing says who was removed, each accept of somebody without a known place in the album
-  ends: it could be theirs. Those people ask again, and the Admin sees that ask although the
-  lists still name them.
+  ends: it could be theirs. They get nothing from the Admin's phone until a list or a note names
+  them, and an "in" note one of them has gets an "out". Those people ask again, and the Admin
+  sees that ask although the lists still name them.
+- A drive named in an ask is only the asker's word. It can keep an accept at the Remove of
+  somebody known, and it never makes them the holder of a drive that another album lists.
 - An entry on the removed list without an identity was written before the Admin knew who it
   was. Any signed note about the person counts as newer, and the entry goes once they turn out
   to be in the album with another drive.

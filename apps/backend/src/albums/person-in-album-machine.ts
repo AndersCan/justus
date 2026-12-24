@@ -61,6 +61,8 @@ const acceptStarted = event("acceptStarted")<Seat>();
 const seated = event("seated")();
 /** The yes could not be written. */
 const seatFailed = event("seatFailed")();
+/** The Admin's yes ended with the Remove of somebody unknown: it could have been theirs. */
+const acceptEnded = event("acceptEnded")();
 /** The Admin tapped Remove. */
 const removeStarted = event("removeStarted")();
 /** The Remove could not be written, or the Admin let them in again before it was finished. */
@@ -101,6 +103,7 @@ export const personInAlbumMachine = machine("personInAlbum", {
         acceptStarted,
         seated,
         seatFailed,
+        acceptEnded,
         removeStarted,
         removeTakenBack,
         leaveRead,
@@ -181,7 +184,9 @@ export const personInAlbumMachine = machine("personInAlbum", {
         for (const inside of [lettingIn, inAlbum]) {
           m.state(inside)
             /** The Admin changes their mind. */
-            .on(removeStarted, { to: [removing], handler: () => ({ state: removing }) });
+            .on(removeStarted, { to: [removing], handler: () => ({ state: removing }) })
+            /** Nothing ties them to the album until the lists or a note name them. */
+            .on(acceptEnded, { to: [unknown], handler: () => ({ state: unknown }) });
         }
 
         m.state(inAlbum)

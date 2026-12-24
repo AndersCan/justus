@@ -42,7 +42,7 @@ export interface RemovePorts {
   /** Takes back {@link markMoveOwed}: the person stays in the album. */
   clearMoveOwed(key: string, options: { identity: string | undefined }): void;
   /** Clears the person's accepted answer, so it is not served to them after they are taken off. */
-  clearAnswer(identity: string | undefined): void;
+  clearAnswer(identity: string | undefined): Promise<void>;
   /** Their name and held photos, read before they leave; undefined when they hold none. */
   leaving(key: string): Promise<Leaving | undefined>;
   /** The identity behind drive key `key`, from who is connected or their drive; undefined when unknown. */
@@ -134,11 +134,11 @@ export async function takeOffLists(
       log: ports.log,
     });
     if (noteError) return err(ErrorCode.HOST_ERROR, `Cannot remove: ${noteError.reason}`);
-    ports.clearAnswer(identity);
+    await ports.clearAnswer(identity);
     await ports.noteFormer(leaving, { identity });
   } else {
     // On no list, still on their way to the new drives: an open invitation would let them back in.
-    ports.clearAnswer(identity);
+    await ports.clearAnswer(identity);
   }
   ports.denyForSession(memberKey);
   const unfinished = await ports.finishRemove(memberKey, { identity });
