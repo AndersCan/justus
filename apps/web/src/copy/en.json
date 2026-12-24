@@ -286,6 +286,20 @@
     "who": "Everyone adding photos",
     "screen": ""
   },
+  "add_photos.picked_not_added": {
+    "text": "{skipped} {skipped?photo or video:photos or videos} couldn't be added",
+    "status": "approved",
+    "where": "Add photos › toast, right after a pick",
+    "who": "Everyone who picks or shares something the phone can't read",
+    "screen": ""
+  },
+  "add_photos.taken_not_added": {
+    "text": "Couldn't add the photo. Try again.",
+    "status": "approved",
+    "where": "Add photos › Camera › toast",
+    "who": "People whose phone could not get the photo they took ready",
+    "screen": ""
+  },
   "add_photos.left_out": {
     "text": "You can pick {limit} at a time. {n} {n?was:were} left out",
     "status": "approved",
@@ -1757,7 +1771,7 @@
     "screen": "album"
   },
   "album.see_photos_in_this_album": {
-    "text": "See photos in this album",
+    "text": "See the album",
     "status": "approved",
     "where": "Album › People › link",
     "who": "Album members, whenever they open an album's people",
@@ -1894,6 +1908,13 @@
     "status": "approved",
     "where": "Your albums › text",
     "who": "Everyone, every time they open Your albums",
+    "screen": ""
+  },
+  "albums.only_you": {
+    "text": "Only you",
+    "status": "approved",
+    "where": "Your albums › text",
+    "who": "People whose album has nobody else in it yet",
     "screen": ""
   },
   "albums.invite_members_of": {
@@ -2961,7 +2982,7 @@
     "screen": ""
   },
   "gallery.you_can_leave_this_page": {
-    "text": "You can leave this page. Keep Justus open until it's done.",
+    "text": "Keep Justus open until it's done.",
     "status": "approved",
     "where": "Photos › text",
     "who": "Everyone adding photos",
@@ -3156,13 +3177,6 @@
     "who": "Everyone, on the Photos tab and inside an album",
     "screen": ""
   },
-  "gallery.start_an_album_for_a": {
-    "text": "Make an album, or join one with an invite link.",
-    "status": "approved",
-    "where": "Photos › text",
-    "who": "Everyone, on the Photos tab and inside an album",
-    "screen": ""
-  },
   "gallery.start_an_album": {
     "text": "New album",
     "status": "approved",
@@ -3296,6 +3310,13 @@
     "who": "Everyone, on the Photos tab and inside an album",
     "screen": "start-album"
   },
+  "gallery.only_you": {
+    "text": "· Only you",
+    "status": "approved",
+    "where": "Photos › Albums › under an album",
+    "who": "People whose album has nobody else in it yet",
+    "screen": ""
+  },
   "gallery.new_album": {
     "text": "New album",
     "status": "approved",
@@ -3360,7 +3381,7 @@
     "screen": ""
   },
   "help.why_don_t_i_see": {
-    "text": "Why don't I see my friend's new photos?",
+    "text": "Why don't I see what my friend added?",
     "status": "approved",
     "where": "Help › text",
     "who": "People who open Help from Settings",
@@ -4648,7 +4669,7 @@
     "screen": ""
   },
   "notices.update_justus_to_keep_syncing": {
-    "text": "Update Justus to see new photos",
+    "text": "Update Justus to see new photos and videos",
     "status": "approved",
     "where": "Banners › text",
     "who": "Everyone, when an album changes or Justus needs an update",
@@ -4794,15 +4815,8 @@
     "who": "People who tap the photo's holders",
     "screen": ""
   },
-  "photo_holders.no_server_keeps_a_copy": {
-    "text": "No server in the middle keeps a copy.",
-    "status": "approved",
-    "where": "Photo viewer › Details › under the list",
-    "who": "People who tap the photo's holders",
-    "screen": ""
-  },
   "photo_holders.copies_outside_justus_not_listed": {
-    "text": "Copies someone saved or sent outside Justus aren't on this list.",
+    "text": "Copies someone saved or sent outside Justus aren't shown here.",
     "status": "approved",
     "where": "Photo viewer › Details › under the list",
     "who": "People who tap the photo's holders",
@@ -5747,7 +5761,7 @@
     "screen": ""
   },
   "album.see_photos": {
-    "text": "See photos",
+    "text": "See the album",
     "status": "approved",
     "where": "Album › Join requests › link",
     "who": "Admins answering requests",
@@ -5929,7 +5943,7 @@
     "screen": ""
   },
   "video_add.waiting": {
-    "text": "Waiting",
+    "text": "Waiting for the one before",
     "status": "approved",
     "where": "Photos › text",
     "who": "Everyone who can add to the album",

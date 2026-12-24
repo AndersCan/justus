@@ -4,7 +4,8 @@ import { copy, t } from "../copy/copy";
 interface AddRow {
   /** Names the row's buttons for a screen reader. */
   id: string;
-  title: string;
+  /** Unset when the text says it all. */
+  title?: string;
   /** What is happening to it, or how it ended. */
   text: string;
   picture: unknown;
@@ -39,12 +40,16 @@ export function addRow(row: AddRow) {
         ${picture}
       </div>
       <div class="min-w-0 flex-1 basis-[8ch]">
-        <p id=${titleId(id)} class="truncate text-sm font-medium text-fg">${title}</p>
-        <p class="text-sm text-muted [overflow-wrap:anywhere]">${row.text}</p>
+        ${
+          title === undefined
+            ? html`<p id=${titleId(id)} class="text-sm text-fg [overflow-wrap:anywhere]">${row.text}</p>`
+            : html`<p id=${titleId(id)} class="truncate text-sm font-medium text-fg">${title}</p>
+                <p class="text-sm text-muted [overflow-wrap:anywhere]">${row.text}</p>`
+        }
       </div>
       ${row.action ?? nothing}${hasFailed ? nothing : dismissButton(row)}
     </div>
-    ${progress ? progressBar(title, progress) : nothing}${row.more ?? nothing}${hasFailed ? failedButtons(row) : nothing}
+    ${progress ? progressBar(title ?? row.text, progress) : nothing}${row.more ?? nothing}${hasFailed ? failedButtons(row) : nothing}
   </div></li>`;
 }
 

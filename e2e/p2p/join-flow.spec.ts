@@ -127,7 +127,10 @@ async function createAlbum(a: Page, options: CreateAlbumOptions) {
   await a.getByLabel(copyText("albums.album_name")).fill(options.name);
   await a.getByRole("button", { name: copyText("albums.create_album") }).click();
   await expect(a).toHaveURL(/\/sharing\/[^/]+$/, { timeout: 20_000 });
-  await a.getByRole("link", { name: copyText("album.see_photos_in_this_album") }).click();
+  await a
+    .getByRole("link", { name: copyText("album.see_photos_in_this_album") })
+    .first()
+    .click();
   await expect(a).toHaveURL(/\/albums\/[^/]+$/, { timeout: 20_000 });
   await a.setInputFiles("input[type=file]", {
     name: options.file,
@@ -387,7 +390,7 @@ test("A accepts B as a Viewer: B sees the photo, has no Add photos button, A's M
   await expect(isIn).toBeVisible({ timeout: 15_000 });
   await expect(a.locator("[data-member-key]")).toHaveCount(2);
   await expect(a.locator(".justus-toast")).toHaveCount(0);
-  await a.getByRole("link", { name: copyText("album.see_photos"), exact: true }).click();
+  await isIn.getByRole("link", { name: copyText("album.see_photos") }).click();
   await expect(a).toHaveURL(/\/albums\/[^/]+$/);
   await a.goBack();
   await expect(a.locator(`[data-motion-key="section:accepted"]`)).toHaveCount(0);
@@ -468,7 +471,10 @@ test("A makes B a Viewer: B loses Add photos, B's photo stays on both phones; A 
     mimeType: "image/png",
     buffer: pngOf(...runColour(23)),
   });
-  await a.getByRole("link", { name: copyText("album.see_photos_in_this_album") }).click();
+  await a
+    .getByRole("link", { name: copyText("album.see_photos_in_this_album") })
+    .first()
+    .click();
   await expect(
     a.getByRole("button", { name: copyText("gallery.view", { name: kept }) }),
   ).toBeVisible({ timeout: 60_000 });
@@ -507,7 +513,10 @@ test("A makes B a Viewer: B loses Add photos, B's photo stays on both phones; A 
     )
     .toHaveLength(1);
 
-  await a.getByRole("link", { name: copyText("album.see_photos_in_this_album") }).click();
+  await a
+    .getByRole("link", { name: copyText("album.see_photos_in_this_album") })
+    .first()
+    .click();
   for (const page of [a, b]) {
     await expect(
       page.getByRole("button", { name: copyText("gallery.view", { name: kept }) }),
@@ -516,7 +525,10 @@ test("A makes B a Viewer: B loses Add photos, B's photo stays on both phones; A 
   await b.goto("/sharing");
   const bAfter = await recordToasts(b);
   await b.getByText(album).click();
-  await b.getByRole("link", { name: copyText("album.see_photos_in_this_album") }).click();
+  await b
+    .getByRole("link", { name: copyText("album.see_photos_in_this_album") })
+    .first()
+    .click();
   await expect(
     b.getByRole("button", { name: copyText("gallery.view", { name: kept }) }),
   ).toBeVisible({ timeout: 60_000 });
@@ -583,7 +595,10 @@ test("A makes B a Viewer: B loses Add photos, B's photo stays on both phones; A 
   ).toEqual([]);
 
   // A deletes the photo B kept: B's phone still says only its own copy, also after a reload.
-  await a.getByRole("link", { name: copyText("album.see_photos_in_this_album") }).click();
+  await a
+    .getByRole("link", { name: copyText("album.see_photos_in_this_album") })
+    .first()
+    .click();
   await a.getByRole("button", { name: copyText("gallery.view", { name: PHOTO }) }).click();
   await a.getByRole("button", { name: copyText("lightbox.more_options") }).click();
   await a.getByRole("menuitem", { name: copyText("lightbox.delete_2") }).click();
@@ -598,7 +613,10 @@ test("A makes B a Viewer: B loses Add photos, B's photo stays on both phones; A 
   });
 
   await b.getByText(album).click();
-  await b.getByRole("link", { name: copyText("album.see_photos_in_this_album") }).click();
+  await b
+    .getByRole("link", { name: copyText("album.see_photos_in_this_album") })
+    .first()
+    .click();
   await b.getByRole("button", { name: copyText("gallery.view", { name: PHOTO }) }).click();
   await expectOwnCopyOnly(b);
   await b.reload();

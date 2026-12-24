@@ -183,6 +183,17 @@ export function holdersSheetRows(h: PhotoHolders | undefined): HoldersSheetRows 
   };
 }
 
+/** Whether there is nobody but you to say anything about, in an album you are still in. */
+export function isOnlyYours(holders: PhotoHolders): boolean {
+  if (holders.kind === "removed" || !holders.here) {
+    return false;
+  }
+  const { others, quiet, unsure, waiting, previews, former, left } = holders;
+  return [others, quiet, unsure, waiting, previews, former, left].every(
+    (people) => people.length === 0,
+  );
+}
+
 /** What a sentence about copies is about. */
 export type SharedItem = "photo" | "video";
 

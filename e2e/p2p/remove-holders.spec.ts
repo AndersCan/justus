@@ -184,7 +184,10 @@ test("Ada reads her Remove sheet, removes Ben, and his photo leaves her album an
   ).toBeVisible({
     timeout: 60_000,
   });
-  await a.getByRole("link", { name: copyText("album.see_photos_in_this_album") }).click();
+  await a
+    .getByRole("link", { name: copyText("album.see_photos_in_this_album") })
+    .first()
+    .click();
   await expect(
     a.getByRole("button", { name: copyText("gallery.view", { name: ADA_1 }) }),
     "after remove · Ada: her photo",

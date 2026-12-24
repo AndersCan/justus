@@ -641,12 +641,12 @@ export function whoIsIn(status: SyncStatus, friends: Readonly<Record<string, str
   </p>`;
 }
 
-function emptyState(title: string, body: string, actions: unknown) {
+function emptyState(title: string, body: string | typeof nothing, actions: unknown) {
   return html`
     <div class="ui-card mt-4 px-6 py-6 text-center sm:py-10">
       ${emptyIllustration()}
       <h2 class="text-xl font-semibold text-fg">${title}</h2>
-      <p class="mx-auto mt-2 max-w-sm text-sm text-fg">${body}</p>
+      ${body === nothing ? nothing : html`<p class="mx-auto mt-2 max-w-sm text-sm text-fg">${body}</p>`}
       <div class="mt-5 flex flex-wrap justify-center gap-2">${actions}</div>
     </div>
   `;
@@ -850,7 +850,7 @@ export function scopeEmptyState(page: PhotosPage, scope: PhotoScope, album: Fold
     if (page.foldersError !== null) return null;
     return emptyState(
       copy("gallery.no_photos_yet"),
-      copy("gallery.start_an_album_for_a"),
+      nothing,
       html`<wa-button variant="brand" @click=${() => void newAlbum()}
           >${t("gallery.start_an_album")}</wa-button
         >
@@ -1304,7 +1304,11 @@ function albumCard(card: AlbumCard, waiting: number, fresh: number) {
                 <span class="font-semibold text-warn-fg"
                   >${t("gallery.waiting_for_approval_2")}</span
                 >`
-            : html` ${t("gallery.member", { members: folder.members })}`
+            : html` ${
+                folder.members === 1
+                  ? t("gallery.only_you")
+                  : t("gallery.member", { members: folder.members })
+              }`
         }
       </p>
     </a>

@@ -84,9 +84,10 @@ function photosRow(photos: PhotosBeingAdded, joined: JoinedProgress) {
   const hasFailed = !batch.running && batch.failed.length > 0;
   const canDismiss = hasFailed || joined.closer === "photos";
   const names = hasFailed ? failedNames(batch) : "";
+  const hasTitle = batch.running || hasFailed;
   return addRow({
     id: "photos",
-    title: copy("add_progress.photos", { count: batch.total }),
+    ...(hasTitle ? { title: copy("add_progress.photos", { count: batch.total }) } : {}),
     text: photosText(photos),
     picture: PHOTO_ICON,
     hasFailed,

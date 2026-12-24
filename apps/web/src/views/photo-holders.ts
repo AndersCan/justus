@@ -3,7 +3,7 @@ import { ref } from "lit-html/directives/ref.js";
 import { keyed } from "lit-html/directives/keyed.js";
 import type { HolderMember, Photo } from "@justus/core";
 import { lightboxActor, lightboxEvents } from "../machines/lightbox-machine";
-import { holdersLine, holdersSheetRows, videoHoldersLine } from "../utils/holders";
+import { holdersLine, holdersSheetRows, isOnlyYours, videoHoldersLine } from "../utils/holders";
 import { nameList, shownName } from "../utils/people";
 import type { whyNoDelete } from "../utils/can-remove";
 import { takenTime } from "../utils/photo-scope";
@@ -167,9 +167,12 @@ function whoDeletes(reason: DetailsSheetViewer["noDelete"]) {
   return html`<p class="mt-3 text-sm text-muted">${line}</p>`;
 }
 
-/** The people by what their phones have; nothing while that is not known. */
+/** The people by what their phones have; nothing while that is not known, or while the line above says it all. */
 function holdersLists(photo: Photo, who: DetailsSheetViewer, now: number) {
   if (photo.holders === undefined) {
+    return nothing;
+  }
+  if (isOnlyYours(photo.holders)) {
     return nothing;
   }
   const rows = holdersSheetRows(photo.holders);
@@ -288,7 +291,6 @@ export function detailsSheet(photo: Photo, who: DetailsSheetViewer, now = Date.n
         ${whoDeletes(who.noDelete)}
       </div>
       <p class="mt-3 text-sm text-muted">
-        ${t("photo_holders.no_server_keeps_a_copy")}
         ${t("photo_holders.copies_outside_justus_not_listed")}
       </p>
       <div class="mt-4 flex justify-end">

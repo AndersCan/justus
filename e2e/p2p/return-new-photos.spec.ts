@@ -27,7 +27,10 @@ test("Ben's phone app opens on the album with Ada's 2 new photos marked New", as
     timeout: 60_000,
   });
   await a.getByRole("button", { name: copyText("album.accept_as_viewer"), exact: true }).click();
-  await a.getByRole("link", { name: copyText("album.see_photos_in_this_album") }).click();
+  await a
+    .getByRole("link", { name: copyText("album.see_photos_in_this_album") })
+    .first()
+    .click();
   await expect(b).toHaveURL(/\/albums\/[^/]+$/, { timeout: 60_000 });
   await expect(
     b.getByRole("button", { name: copyText("gallery.view", { name: FIRST }) }).locator("img"),

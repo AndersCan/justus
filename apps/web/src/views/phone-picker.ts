@@ -49,7 +49,7 @@ export async function takePhoto(): Promise<AddSource | undefined> {
   }
   const reason = failure instanceof Error ? failure.message : "";
   if (reason === "Could not prepare the photo") {
-    toast(skippedText(1));
+    toast(copy("add_photos.taken_not_added"));
   } else if (!reason.toLowerCase().includes("cancelled")) {
     toast(copy("gallery.couldn_t_use_the_camera"));
   }
@@ -58,7 +58,5 @@ export async function takePhoto(): Promise<AddSource | undefined> {
 
 /** The toast for what a pick or a shared batch left out. */
 export function skippedText(skipped: number): string {
-  return skipped === 1
-    ? copy("add_photos.1_photo_couldn_t_be")
-    : copy("add_photos.photos_couldn_t_be_added", { failed: skipped });
+  return copy("add_photos.picked_not_added", { skipped });
 }

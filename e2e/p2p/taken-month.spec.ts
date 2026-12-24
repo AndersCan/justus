@@ -51,7 +51,10 @@ test("taken month: Ben taps 4 taken in a past month on Photos and lands on it by
     timeout: 60_000,
   });
   await a.getByRole("button", { name: copyText("album.accept_as_viewer"), exact: true }).click();
-  await a.getByRole("link", { name: copyText("album.see_photos_in_this_album") }).click();
+  await a
+    .getByRole("link", { name: copyText("album.see_photos_in_this_album") })
+    .first()
+    .click();
   await expect(b).toHaveURL(/\/albums\/[^/]+$/, { timeout: 60_000 });
 
   const d = new Date();
