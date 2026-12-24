@@ -31,7 +31,10 @@ import type { FsLike, PathLike } from "./log-collector";
 import { registerLogRoutes } from "./log-routes";
 import { sendHandoff, watchParentDeath } from "./desktop";
 
-declare const Bare: { exit(code?: number): void };
+declare const Bare: {
+  exit(code?: number): void;
+  on(event: "suspend" | "resume", handler: () => void): void;
+};
 
 const config = resolveJustusConfig();
 
@@ -92,6 +95,11 @@ const network = createHyperPeerNetwork({
   replicate: (conn, mayOffer) => drives.replicate(conn, mayOffer),
   identity: drives,
 });
+
+// The iPhone app leaves (`suspend`) and returns (`resume`). iOS takes the sockets in between;
+// the runtime opens its own server again.
+Bare.on("suspend", () => void network.pause());
+Bare.on("resume", () => void network.resume());
 
 const bareFiles = createBareFiles();
 const friendsStore = createFriendsStore({

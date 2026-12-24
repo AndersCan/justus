@@ -106,6 +106,14 @@ function toHex(bytes: Uint8Array): string {
   return Buffer.from(bytes).toString("hex");
 }
 
+/** The swarm's own network, which a phone's system takes away while the app is out of sight. */
+export interface PausableNetwork {
+  /** Says goodbye to the peers and lets go of the sockets. */
+  pause(): Promise<void>;
+  /** Opens new sockets and finds the peers again. */
+  resume(): Promise<void>;
+}
+
 export function createHyperPeerNetwork(deps: {
   bootstrap?: string[];
   /** Replicates the drive store over a connection (the store adapter's `replicate`). */
@@ -121,7 +129,7 @@ export function createHyperPeerNetwork(deps: {
   greetPeer?: typeof greetPeer;
   openVersion?: typeof openVersion;
   openAnswers?: typeof openAnswers;
-}): PeerNetwork {
+}): PeerNetwork & PausableNetwork {
   const log = deps.log ?? createP2pLog();
   const swarm: any = new Hyperswarm(deps.bootstrap ? { bootstrap: deps.bootstrap } : undefined);
   const addresses = deps.recordAddresses ? emptyAddressLog() : undefined;
@@ -359,7 +367,19 @@ export function createHyperPeerNetwork(deps: {
     destroyHandle(topic, handle);
   }
 
+  let lastSwitch = Promise.resolve();
+  /** One at a time: a resume during an unfinished suspend would leave the DHT suspended. */
+  function switchNetwork(name: "suspend" | "resume"): Promise<void> {
+    lastSwitch = lastSwitch
+      .then(() => (closed ? undefined : swarm[name]()))
+      .then(() => log(`network.${name}`, dhtState(swarm)))
+      .catch((error: unknown) => log("error", { where: `network.${name}`, err: errText(error) }));
+    return lastSwitch;
+  }
+
   return {
+    pause: () => switchNetwork("suspend"),
+    resume: () => switchNetwork("resume"),
     peerKey() {
       return toHex(swarm.keyPair.publicKey);
     },
