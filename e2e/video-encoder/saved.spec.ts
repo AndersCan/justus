@@ -69,7 +69,11 @@ async function playThroughJump(page: Page): Promise<void> {
 /** Plays the video from the album with `play`, then reads the file it played. */
 async function playSaved(page: Page, options: NamedVideo, play: (page: Page) => Promise<void>) {
   await tileOf(page, options).click();
-  const shown = await page.getByText(/^Size: \d+(\.\d+)? MB/).textContent();
+  await page.getByRole("button", { name: copyText("lightbox.details"), exact: true }).click();
+  const details = page.getByRole("dialog", { name: copyText("lightbox.details") });
+  const shown = await details.getByText(/^Size: \d+(\.\d+)? MB/).textContent();
+  await details.getByRole("button", { name: copyText("photo_holders.close") }).click();
+  await expect(details).toHaveCount(0);
   await play(page);
   const video = page.locator("video");
   const address = await video.evaluate((it: HTMLVideoElement) => it.currentSrc);

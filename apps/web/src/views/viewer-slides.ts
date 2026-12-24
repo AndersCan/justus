@@ -1,7 +1,9 @@
 import type { Photo } from "@justus/core";
 import { html, nothing, type TemplateResult } from "lit-html";
 import { repeat } from "lit-html/directives/repeat.js";
+import { when } from "lit-html/directives/when.js";
 import { photoKey, samePhoto } from "../machines/gallery-machine";
+import { isHeldHere } from "../utils/video-words";
 import type { StepDirection } from "./viewer-drag";
 import { isVideoPhoto, videoPoster } from "./video-player";
 
@@ -79,14 +81,25 @@ function content(photo: Photo, options: ContentOptions) {
 /** The grid's thumbnail lies under the photo until the photo paints. */
 function photoLayers(photo: Photo, isOpen: boolean): TemplateResult {
   const alt = isOpen ? photo.name : "";
-  return html`${thumbnail(photo.thumbUrl)}<img
+  return html`${thumbnail(photo.thumbUrl)}${when(
+    isOpen || isLoadedAhead(photo),
+    () => html`<img
       class="relative h-full w-full object-contain"
       src=${photo.url}
       alt=${alt}
       referrerpolicy="no-referrer"
       draggable="false"
       ?data-open-photo=${isOpen}
-    />`;
+    />`,
+  )}`;
+}
+
+/**
+ * Asking for a photo in full brings it from another phone and keeps it on this one, which only opening it may do.
+ * So one beside the open photo is asked for only when it is here already, or when the grid has nothing smaller.
+ */
+function isLoadedAhead(photo: Photo): boolean {
+  return isHeldHere(photo) || photo.thumbUrl === undefined;
 }
 
 function thumbnail(url: string | undefined) {
@@ -102,13 +115,4 @@ function thumbnail(url: string | undefined) {
     referrerpolicy="no-referrer"
     draggable="false"
   />`;
-}
-
-/** A photo that failed to load while it lay beside the open one is asked for again when it opens. */
-export function retryOpenPhoto(root: ParentNode): void {
-  const image = root.querySelector<HTMLImageElement>("[data-open-photo]");
-  const hasFailed = image?.complete === true && image.naturalWidth === 0;
-  if (hasFailed) {
-    image.setAttribute("src", image.getAttribute("src") ?? "");
-  }
 }
