@@ -6,6 +6,8 @@ import { expect, test } from "../hub/fixtures.ts";
 import { pngOf, runColour } from "../add-photos.js";
 import { spokenSheet } from "../spoken.ts";
 import {
+  openDetails,
+  closeDetails,
   askToJoin,
   closePhoto,
   copyInviteLink,
@@ -82,10 +84,12 @@ test("Ada reads her Remove sheet, removes Ben, and his photo leaves her album an
   // Ben opens the first photo only, so he holds it in full and has a preview of the second.
   await b.getByRole("button", { name: copyText("gallery.view", { name: ADA_1 }) }).click();
   // 60 s: the full photo can take that long to arrive on a loaded runner.
-  await expect(b.locator(".justus-holders-text"), "open · Ben: holders line").toHaveText(
+  const benSheet = await openDetails(b);
+  await expect(benSheet.locator(".justus-holders-text"), "open · Ben: holders line").toHaveText(
     words("holders.on_and_your_phone", { names: "Ada's" }),
     { timeout: 60_000 },
   );
+  await closeDetails(b);
   await closePhoto(b);
 
   await askToJoin(c, { link });
@@ -199,17 +203,16 @@ test("Ada reads her Remove sheet, removes Ben, and his photo leaves her album an
   async function readNote(options: ReadNoteOptions) {
     const { file, id, params } = options;
     await b.getByRole("button", { name: copyText("gallery.view", { name: file }) }).click();
-    await expect(b.locator(".justus-holders-text"), `after remove · Ben: ${file} row`).toHaveText(
-      words("holders.on_your_phone_removed"),
-      { timeout: 60_000 },
-    );
-    await b.locator("[data-holders-row]").click();
-    const holders = b.getByRole("dialog", { name: words("photo_holders.who_has_this_photo") });
+    const holders = await openDetails(b);
+    await expect(
+      holders.locator(".justus-holders-text"),
+      `after remove · Ben: ${file} row`,
+    ).toHaveText(words("holders.on_your_phone_removed"), { timeout: 60_000 });
     await expect(
       holders.locator(`[data-copy-id="${id}"]`),
       `after remove · Ben: ${file} note`,
     ).toHaveText(words(id, params));
-    await holders.getByRole("button", { name: words("photo_holders.close") }).click();
+    await closeDetails(b);
     await closePhoto(b);
   }
   await readNote({

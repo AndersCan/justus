@@ -9,6 +9,8 @@
 import type { Page } from "@playwright/test";
 import { expect, test } from "../hub/fixtures.ts";
 import {
+  openDetails,
+  closeDetails,
   askToJoin,
   closePhoto,
   copyInviteLink,
@@ -76,10 +78,12 @@ test("a reinstalled Ben's request says a Ben is already in, and Members and the 
     await b
       .getByRole("button", { name: words("gallery.view", { name: FILE }) })
       .click({ timeout: 60_000 });
+    const oldBen = await openDetails(b);
     await expect(
-      b.locator(".justus-holders-text"),
+      oldBen.locator(".justus-holders-text"),
       "old Ben's phone: holders line has the photo",
     ).toHaveText(words("holders.on_and_your_phone", { names: "Ada's" }), { timeout: 60_000 });
+    await closeDetails(b);
     await closePhoto(b);
 
     // Ada's phone knows the old Ben holds the photo before his phone goes.
@@ -92,10 +96,12 @@ test("a reinstalled Ben's request says a Ben is already in, and Members and the 
     await a
       .getByRole("button", { name: words("gallery.view", { name: FILE }) })
       .click({ timeout: 60_000 });
+    const adaOld = await openDetails(a);
     await expect(
-      a.locator(".justus-holders-text"),
+      adaOld.locator(".justus-holders-text"),
       "Ada's phone: old Ben holds the photo",
     ).toHaveText(words("holders.on_and_your_phone", { names: "Ben's" }), { timeout: 60_000 });
+    await closeDetails(a);
     await closePhoto(a);
     await a.goBack();
 
@@ -140,10 +146,12 @@ test("a reinstalled Ben's request says a Ben is already in, and Members and the 
     await c
       .getByRole("button", { name: words("gallery.view", { name: FILE }) })
       .click({ timeout: 60_000 });
+    const newBen = await openDetails(c);
     await expect(
-      c.locator(".justus-holders-text"),
+      newBen.locator(".justus-holders-text"),
       "new Ben's phone: holders line has the photo",
     ).toContainText("Ada's", { timeout: 60_000 });
+    await closeDetails(c);
 
     await a.getByRole("link", { name: words("album.see_photos_in_this_album") }).click();
     await expect(a, "Ada opens the album").toHaveURL(/\/albums\/[^/]+$/, { timeout: 20_000 });
@@ -151,10 +159,12 @@ test("a reinstalled Ben's request says a Ben is already in, and Members and the 
     await a
       .getByRole("button", { name: words("gallery.view", { name: FILE }) })
       .click({ timeout: 60_000 });
+    const twoBens = await openDetails(a);
     await expect(
-      a.locator(".justus-holders-text"),
+      twoBens.locator(".justus-holders-text"),
       "Ada's phone: holders line counts the two Bens",
     ).toHaveText(words("holders.on_your_phone_and", { k: 2 }), { timeout: 60_000 });
+    await closeDetails(a);
   } finally {
     await setName(c, { name: cName });
   }

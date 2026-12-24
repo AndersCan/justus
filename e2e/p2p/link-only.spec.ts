@@ -691,7 +691,7 @@ test("a removed person never gets a later photo, even while connected to a Colla
   await b
     .getByRole("button", { name: words("gallery.view", { name: "link-removed-1.png" }) })
     .click({ timeout: 60_000 });
-  await expect(b.locator('div.fixed [data-part="photo"] > img:not([data-part])')).toBeVisible({
+  await expect(b.locator("[data-open-photo]")).toBeVisible({
     timeout: 30_000,
   });
   await b.keyboard.press("Escape");
@@ -711,7 +711,7 @@ test("a removed person never gets a later photo, even while connected to a Colla
   await a
     .getByRole("button", { name: words("gallery.view", { name: "link-removed-0.png" }) })
     .click({ timeout: 30_000 });
-  await expect(a.locator('div.fixed [data-part="photo"] > img:not([data-part])')).toBeVisible({
+  await expect(a.locator("[data-open-photo]")).toBeVisible({
     timeout: 30_000,
   });
   await a.keyboard.press("Escape");

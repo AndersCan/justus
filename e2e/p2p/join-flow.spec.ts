@@ -12,6 +12,7 @@ import { readFileSync } from "node:fs";
 import type { Page } from "@playwright/test";
 import { expect, test } from "../hub/fixtures.ts";
 import { pngOf, runColour } from "../add-photos.js";
+import { closeDetails, openDetails } from "./steps.ts";
 
 declare global {
   interface Window {
@@ -71,22 +72,17 @@ function pattern(id: string): RegExp {
 
 // A removed phone hears nobody: its line and sheet name only its own copy.
 async function expectOwnCopyOnly(page: Page) {
-  const row = page.locator("[data-holders-row]");
-  await expect(row).toHaveAccessibleName(
-    words("photo_holders.show_who_has_this_photo", {
-      text: words("holders.on_your_phone_removed"),
-    }),
+  const sheet = await openDetails(page);
+  await expect(sheet.locator(".justus-holders-text")).toHaveText(
+    words("holders.on_your_phone_removed"),
     { timeout: 60_000 },
   );
-  await row.click();
-  const sheet = page.getByRole("dialog", { name: words("photo_holders.who_has_this_photo") });
   await expect(sheet.locator("li")).toHaveCount(1);
   await expect(sheet.locator("li")).toContainText(words("photo_holders.you"));
   await expect(sheet.locator('[data-copy-id="photo_holders.no_longer_in_this_album"]')).toHaveCount(
     0,
   );
-  await sheet.locator('[data-copy-id="photo_holders.close"]').click();
-  await expect(sheet).toHaveCount(0);
+  await closeDetails(page);
 }
 
 const ALBUM = "Hub trip";
@@ -532,12 +528,14 @@ test("A makes B a Viewer: B loses Add photos, B's photo stays on both phones; A 
 
   // B gets A's full copy before the removal, so it is a photo B kept.
   await b.getByRole("button", { name: copyText("gallery.view", { name: PHOTO }) }).click();
-  await expect(b.locator("[data-holders-row]")).toContainText(
+  const bHolders = await openDetails(b);
+  await expect(bHolders.locator(".justus-holders-text")).toContainText(
     pattern("holders.on_and_your_phone"),
     {
       timeout: 60_000,
     },
   );
+  await closeDetails(b);
   await b.getByRole("button", { name: copyText("add_friend_sheet.close") }).click();
 
   await a

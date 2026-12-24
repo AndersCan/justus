@@ -42,7 +42,7 @@ function focusPlayOrClose(video: HTMLVideoElement): void {
   target?.focus();
 }
 
-/** Close is the last button of the viewer's top row; previous and next come before it when a video is open. */
+/** Close is the button of the viewer's top row. */
 export function closeButton(viewer: ParentNode): HTMLElement | undefined {
   return [...viewer.querySelectorAll<HTMLElement>("[data-part=top] button")].at(-1);
 }

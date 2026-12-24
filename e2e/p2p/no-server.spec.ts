@@ -121,7 +121,7 @@ test("runs with no server: Ada's photo stays on Ben's phone and every phone and 
 
   // 32 bytes of the display copy: noise, so found nowhere else.
   await a.getByRole("button", { name: words("gallery.view", { name: FILE }) }).click();
-  const src = await a.locator("[data-lightbox] img[src]").last().getAttribute("src");
+  const src = await a.locator("[data-open-photo]").getAttribute("src");
   if (!src) throw new Error("no lightbox image src");
   // The page reads it: the phone's photo route answers Playwright's own client with a doubled Content-Length.
   const copy = Buffer.from(
