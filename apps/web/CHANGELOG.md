@@ -1,5 +1,129 @@
 # Changelog
 
+## 0.2.0
+
+<sub>2026-12-24</sub>
+
+- _(minor)_
+  [user]: You can add videos of up to 10 minutes to an album. Your device makes them smaller first, and the others download a video only when they play it. Everyone in the album needs this update to keep getting new photos and videos.
+  Peer protocol 7: albums can hold videos. Deleted photos sent to the web layer say when they were a video.
+- _(minor)_
+  [user]: You can share videos from your gallery to Justus, alone or together with photos, and choose the album they go into.
+  [user]: When you share more than 50 photos and videos to Justus at once, it now says that only the first 50 were taken.
+  Shared videos wait in the shared-photos inbox (`SharedBatch.videos`), and `media.pickVideos` takes them out by batch id, so they join the same add flow as picked videos. A shared video is copied by the same rule as a picked one: any size that fits in the free space. One that is too long is refused before it is copied. A shared video goes back to the inbox when the app is closed before it was added.
+- _(minor)_
+  [user]: You now check a person with six words, the same six everywhere. Update both phones first.
+  `checkCode` gives six words, and the friend sheet shows the friend's and your own instead of four shared ones. `friends.words` returns `{ theirs, yours }`; `pairWords` is gone.
+- _(minor)_
+  [user]: Start a new album with the people of an album you are in: open the album's ••• menu and tap "New album with these people". You become its Admin.
+- _(minor)_
+  [user]: Copy your own photos to another album: open a photo's or an album's ••• menu.
+  New `photos.copyTo`. Only photos this phone added are copied, and only ones with a small copy.
+- _(patch)_ [user]: Before your first album, you agree to the terms once; Report and Block are explained there.
+- _(patch)_
+  [user]: You can block someone from their sheet in an album or from the friend list, confirm it, and unblock them later in Settings under Blocked people.
+- _(patch)_ [user]: You can report a photo or a person in an album, and the Admin sees and acts on reports.
+- _(patch)_ Draw the add-video and video player machines; nothing in the app uses them yet.
+- _(patch)_ A photo record can carry a video: the grid shows its poster and length, and the viewer plays it after a press on play.
+- _(patch)_ Video encoder port in core, and its implementation for browsers and the desktop app. Not used by any screen yet.
+- _(patch)_ The video player tries a failed fetch again by itself.
+- _(patch)_
+  Adding videos: the job that checks, shrinks and saves picked videos works in browsers and in the phone apps' page. Its rows show under Add photos in the album, on All and on Added by me, with a poster, Cancel, Retry and a High quality switch; a pick, drop or paste takes photos and videos together, and phones get an Add videos button. A phone copies a video that already fits, and encodes it once if the copy is refused. A video interrupted twice ends with a retry and the next one starts; videos wait until the photos of the same pick are added. After Justus was closed, the next start names every video that was not added, but none that landed or that another tab still adds.
+- _(patch)_
+  Picking a photo or video again while the Undo bar of its delete still shows takes the delete back: the item shows again, its Undo bar goes, and nothing is deleted. Before, the app said it was already in the album and then deleted it. A pick made while a delete runs is added after it, and a delete whose Undo bar closes while photos are being added is sent once they are in.
+- _(patch)_ Help ends with the software by others that videos brought into the app, each with its license.
+- _(patch)_
+  [user]: Albums now count photos and videos apart, and the words around adding, watching and deleting name videos too.
+  [user]: On a narrow phone or with large text, album names and album counts are no longer cut off or squeezed.
+- _(patch)_
+  The row of a video being added says how large the picked file is and how small the copy gets ("Shrinking from 120 MB to about 19 MB…"), and the High quality switch says what pressing it does to that size. A video that is copied as it is no longer says it is made smaller, and no estimate is larger than the picked file.
+- _(patch)_
+  A video that lost its end or has a hole in it is refused as one that cannot be read. Before, the part that was left was added as if it were the whole video.
+- _(patch)_
+  A video that is already small enough is added as it is, also when the copy comes out a few kilobytes larger.
+
+  A copied video may be larger than its source by the room its own index needs: 0.5% and 4 KiB. An encode may not be larger at all.
+
+- _(patch)_
+  Short videos of water, confetti and other busy scenes can be added too. Some of them were refused every time.
+  The app and the backend now apply one limit to a finished video: the profile's rates over its length plus 10%, with five seconds to spare. A copy over it is made again at a lower rate, then with a smaller picture.
+- _(patch)_
+  Videos of confetti, water and other busy scenes stay sharper when Justus makes a smaller copy, and it takes fewer tries.
+  A copy that is too large is made again by how far it was over: a lower rate while the encoder follows it, else a smaller picture at the same rate. The browser stops an encode once its file is over the limit. High falls back to the default when it cannot be better.
+- _(patch)_
+  A video upload that names no length is refused and cut off at the size limit, and a poster may have 512 KiB instead of 2 MiB.
+- _(patch)_
+  A video you add in high quality stays in high quality when it was stopped and you press Retry.
+  A cut MP4 is refused when it is picked, also when a box the reader does not know comes before its footage.
+  The log names a failed video file step by its error code: the text could hold a path with the drive's key.
+- _(patch)_ The High quality switch for a video now says that everyone who plays it also uses their data and storage.
+- _(patch)_
+  A video that is too long to add now says so right away on Android, also when the phone is nearly full.
+  The page sends the longest length with `media.pickVideos`, and Android reads the length before it copies the file. An unknown length is copied and checked afterwards, as before.
+- _(patch)_
+  The video texts follow the voice guide: phone, connected, deleted for everyone, and shorter. "Who has this video" says who only has a still picture.
+- _(patch)_
+  In the Linux app a picked, dropped or pasted video is refused at once, with the advice to add it from a phone. Before, it was read first and then the app said to pick it again.
+- _(patch)_ A computer that can play a video's sound but not its picture says so, instead of playing the sound over a black picture.
+- _(patch)_ [user]: Accept now lets in only the person you saw on the request, even if the request changes while you tap.
+- _(patch)_ [user]: Names from other phones can no longer hide or reorder letters.
+- _(patch)_
+  [user]: When an album can't take photos because someone is being removed, Justus now says so.
+  An invitation that ends while it is looked up or sent is not kept. A failed owed move gives its reason. Old copies are cleared in one pass over the index.
+- _(patch)_
+  [user]: When a photo can't be prepared for sharing, Justus now tells you it was left out.
+  An Admin's phone clears a person's old drive only once their new one lists each photo and small copy, not as many.
+  A `photos.add` always needs a prepared copy and its small copy; the in-band bytes path is gone. `PickManyResult` and the share inbox carry `skipped`.
+- _(patch)_
+  [user]: Someone you block after inviting them is no longer let into the album.
+  [user]: An invite you send to a friend whose phone is off is now kept, even if you close Justus right away.
+  An invite is saved as owed before it is sent, and one taken back while it is being sent stays taken back.
+- _(patch)_
+  [user]: An album stays with the Admin who made it. To hand things on, make a new album and invite the same people.
+
+  [user]: If someone made you the Admin of their album, its old invite links end once. Share a new one from the album.
+
+  Phones no longer start or take a handover. An album an earlier version handed over is still followed, and moves once to a new key at the new Admin's next start.
+
+- _(patch)_
+  [user]: An album you name right after opening Justus is now made. If one can't be made, Justus says so and keeps the name.
+  `startAlbum` waits for the list of albums still being read, up to 10 s.
+  After a failed create the list is read again, so an album the phone made late is taken instead of made twice. Cancel forgets the kept name.
+- _(patch)_
+  A video that comes out too large in the browser is made again from the size its pieces add up to, not from what has reached the file, so it ends less far below the size that fits.
+- _(patch)_
+  A video that plays on after a jump is no longer loaded again every 20 seconds in the Linux app and WebKit, and shows no spinner over the picture. A jump that never lands goes on at the place it went to. A video that stops again soon after each load is tried less and less often.
+- _(patch)_
+  The sheets for leaving an album and removing a person, and the note about a deleted video, no longer count a phone with only a video's still picture as having the video.
+- _(patch)_
+  The album page's line about photos on their way no longer counts videos: a video comes only when someone plays it, and the line went away as soon as its still picture had arrived.
+- _(patch)_
+  When your phone is too full to play someone's video, Justus now says so, and you can play it once you've made room.
+  The video route answers 507 when there is no space, and the player stops trying until play is pressed.
+- _(patch)_ The sheet that deletes an album keeps its count of photos and videos while the list loads again.
+- _(patch)_
+  A video from someone else no longer stops for lack of space while there is still enough for the rest of it.
+  Once let in, a video may use half of the spare space. The headphone and lock screen buttons try again like play does, and a late 507 no longer stops a video that plays.
+- _(patch)_
+  Deleting a photo or changing who is in an album no longer says it failed when it was only waiting for a video to be added.
+- _(patch)_
+  A page opened while the closing photo steps its entry out of history waits for that step, which used to undo it.
+  When an album is deleted while one of its photos is open, Your albums replaces the album's entry in history.
+- _(patch)_
+  Copying a video to another album stops at once when you tap Stop, and no longer holds up leaving, deleting or changing that album.
+  A copy gives way twice to photos and people let in, then keeps its turn; Stop, Leave, Delete and Remove always get in. A copy that waits behind another can be stopped too.
+- _(patch)_
+  A video that is already playing goes on when the phone cannot tell in time how much of it is here, instead of stopping with "not enough free space".
+- _(patch)_
+  A video that couldn't be copied to another album is called a video, not a photo, and the album's menu says "Copy your photos and videos to another album" when a video is among what you added.
+- _(patch)_ Shorter and clearer lines about videos: while one is being added, on who has it, and in Help.
+- _(patch)_
+  After a Remove the app sends a new invite link instead of one from before it, which the removed person cannot ask through. The album's links carry an optional `beforeRemove` mark for this. An ask through a new link also arrives when the asker's clock is a little behind.
+- _(patch)_
+  [user]: Removing someone from an album no longer changes anything for the people who stay, and the invite link keeps working.
+- _(patch)_
+  An album's open ••• menu keeps its entries. "Copy your photos" came in at the top once the photos were read, all others moved down, and a tap on Delete album opened New album with these people.
+
 ## 0.1.1
 
 <sub>2026-12-15</sub>
