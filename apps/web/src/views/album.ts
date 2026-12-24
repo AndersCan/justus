@@ -7,6 +7,7 @@ import { repeat } from "lit-html/directives/repeat.js";
 import { ref } from "lit-html/directives/ref.js";
 import { keyed } from "lit-html/directives/keyed.js";
 import { watch } from "@mantaq/lit";
+import { steadyEntries } from "./steady-menu";
 import { copyPhotos } from "../machines/copy-photos/copy-photos";
 import type { PhotosToCopy } from "../machines/copy-photos/copy-photos-machine";
 import { ownPhotosToCopy } from "./copy-photos-sheet";
@@ -333,7 +334,8 @@ function albumMenu(status: Status, options: AlbumMenuOptions) {
         <circle cx="12" cy="19" r="2" />
       </svg>
     </button>
-    ${items.map(
+    ${steadyEntries(
+      items,
       (item) =>
         html`<wa-dropdown-item
           value=${item.value}
