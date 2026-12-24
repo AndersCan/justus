@@ -62,6 +62,7 @@ window.videoCheck = (() => {
   /** Base64 text, or the bytes of a file too large to pass as text. */
   function bytesOf(file) {
     if (typeof file !== "string") return new Uint8Array(file);
+    if (Uint8Array.fromBase64) return Uint8Array.fromBase64(file);
     return Uint8Array.from(atob(file), (char) => char.charCodeAt(0));
   }
 
@@ -139,6 +140,7 @@ window.videoCheck = (() => {
       if (!event.target.closest("[data-play-video]")) return;
       audio ??= new AudioContext();
       void audio.resume();
+      jumpOncePlaying();
     },
     { capture: true },
   );
@@ -198,18 +200,31 @@ window.videoCheck = (() => {
     return checks.filter(([isGood]) => !isGood).map(([, fault]) => fault);
   }
 
+  /** Jumps ahead when the video plays; answers what it still waits for. */
+  function jumpIn(video) {
+    const { currentTime, duration } = video;
+    const now = pictureOf(video);
+    const isPlaying = currentTime >= 0.3 && !video.paused && coloursIn(now) > 1;
+    if (!isPlaying) return `starting at ${currentTime}, ${coloursIn(now)} colours`;
+    const to = duration * JUMP_TO;
+    jump = { to, before: now, wasBuffered: isBuffered(video, to) };
+    video.currentTime = to;
+    void askForPart(video).catch((error) => (jump.part = String(error)));
+    return "jumped";
+  }
+
+  /** A fast computer fetches the clip in the time between two steps, so the jump does not wait for one. */
+  function jumpOncePlaying() {
+    if (jump) return;
+    const video = document.querySelector("video");
+    if (video?.currentSrc) jumpIn(video);
+    requestAnimationFrame(jumpOncePlaying);
+  }
+
   function follow(video, listenMs) {
+    if (!jump) return jumpIn(video);
     const { currentTime, duration, videoWidth, videoHeight } = video;
     const now = pictureOf(video);
-    if (!jump) {
-      const isPlaying = currentTime >= 0.3 && !video.paused && coloursIn(now) > 1;
-      if (!isPlaying) return `starting at ${currentTime}, ${coloursIn(now)} colours`;
-      const to = duration * JUMP_TO;
-      jump = { to, before: now, wasBuffered: isBuffered(video, to) };
-      video.currentTime = to;
-      void askForPart(video).catch((error) => (jump.part = String(error)));
-      return "jumped";
-    }
     const isPast = currentTime > jump.to + 0.2 && !video.seeking;
     if (!isPast || !jump.part)
       return `after the jump at ${currentTime} of ${duration}, ${loadOf(video)}`;

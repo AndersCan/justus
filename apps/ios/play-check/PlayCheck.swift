@@ -22,8 +22,9 @@ private final class PlayCheck {
 
   nonisolated private static let started = Date()
 
-  /// Long, so that most of it is not fetched yet when the page jumps ahead. Every frame is new, so
-  /// a frozen picture shows, and few of them keep the encoder's work small.
+  /// Long and large, so that most of it is not fetched yet when the page jumps ahead: 11 MB were there
+  /// within the first second. Every frame is new, so a frozen picture shows, and few of them keep the
+  /// encoder's work small.
   private let clip = ClipSpec(width: 640, height: 360, fps: 5, seconds: 180, grain: true)
 
   nonisolated static func say(_ text: String) {
@@ -70,7 +71,7 @@ private final class PlayCheck {
   private func shrunkClip(in folder: URL) async throws -> VideoShrinkJob.Output {
     let source = try await VideoClips.make(clip, in: folder)
     let request = VideoShrinkJob.Request(
-      mode: .encode, width: clip.width, height: clip.height, videoBitrate: 400_000,
+      mode: .encode, width: clip.width, height: clip.height, videoBitrate: 2_000_000,
       audioBitrate: 96_000, maxFps: 30, keyframeSeconds: 2)
     let job = VideoShrinkJob(source: source, folder: folder, request: request, onPercent: { _ in })
     return try await job.run().get()
@@ -109,6 +110,8 @@ private final class PlayCheck {
       if answer != last { Self.say("step \(answer.prefix(400))") }
       last = answer
       if answer.hasPrefix("done ") { break }
+      // Nothing that comes later can change that.
+      if answer.contains("already fetched") { break }
       if answer.hasPrefix("press ") { try await press(answer, on: page) }
       try await Task.sleep(nanoseconds: 250_000_000)
     }
