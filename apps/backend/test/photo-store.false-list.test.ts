@@ -7,6 +7,8 @@ import type { Drive, DriveStore } from "../src/ports/drive-store.ts";
 import { joinAsMember, restarted } from "./fakes/fake-store-deps.ts";
 import { createFakeHub, setFakeNodeConnected } from "./fakes/fake-world.ts";
 import {
+  acceptAsk,
+  askThroughNewLink,
   cutLeaveShort,
   doraInAdasAlbum,
   type Phone,
@@ -289,3 +291,21 @@ it.each([{ how: "leave" }, { how: "delete" }] as const)(
   },
   30_000,
 );
+
+it("keeps this phone's own drive of an earlier time in the album when a leave is cut short", async () => {
+  const { ada, dora, id, shareKey, doraKey } = await doraInAdasAlbum();
+  await leaves(dora, { shareKey });
+  await expect.poll(() => goneOn(dora), { timeout: 8_000 }).toEqual([]);
+  expect((await ada.store.turnOffInvite(id))[0]).toBeNull();
+  await askThroughNewLink(dora, { admin: ada, albumId: id });
+  await acceptAsk(ada, { albumId: id });
+  const albums = async () => (await dora.store.folders()).folders.map((album) => album.shareKey);
+  await expect.poll(albums, { timeout: 8_000 }).toEqual([shareKey]);
+  const lengthOn = (who: Phone) => who.node.replicas.get(doraKey)?.length ?? 0;
+  const before = lengthOn(dora);
+  expect(before).toBeGreaterThan(0);
+
+  const first = await putsAwayAtStart(dora, { how: "leave", admin: ada, album: { id, shareKey } });
+  // Ada can have the old copy: a drive that starts anew under the same key would not match it.
+  expect(lengthOn(first)).toBeGreaterThanOrEqual(before);
+}, 40_000);

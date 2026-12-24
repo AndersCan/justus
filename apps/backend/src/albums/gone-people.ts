@@ -22,7 +22,7 @@ export async function gonePeopleOnDisk(
   const { drives, identityOf } = ports;
   const { albumKey, toDrop = {} } = album;
   const people = new Set(Object.values(toDrop).flatMap(({ identity }) => identity ?? []));
-  for (const key of albumKey ? await drives.drivesUnder(albumKey) : []) {
+  for (const { key } of albumKey ? await drives.drivesUnder(albumKey) : []) {
     const [error, drive] = await drives.open(key, { timeoutMs: 2_000, albumKey });
     if (error) continue;
     const identity = await identityOf(drive);
