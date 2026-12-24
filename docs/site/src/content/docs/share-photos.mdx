@@ -14,6 +14,7 @@ import Machine from "@mantaq/inspect/astro/Machine.astro";
 | "Can't reach anyone in this album yet. If you're on mobile data, try WiFi."                                                         | Switches to WiFi            | `reach.showingWifiHint`                     |
 | Photos shared from another app: a sheet "Add 3 photos to" with her albums                                                           | Taps an album               | `sharedPhotos.choosingAlbumForSharedPhotos` |
 | The album, "Adding 1 of 3"                                                                                                          | Waits                       | `sharedPhotos.addingSharedPhotos`           |
+| A spinner above the page while photos, albums, requests and sync status are read again                                              | Pulls to refresh            | `listRefresh.refreshing`                    |
 | The photos leave the inbox, whether they went in or she closed the sheet                                                            | Nothing                     | `sharedPhotos.clearingSharedPhotos`         |
 | The page as it was                                                                                                                  | Taps Not now                | `sharedPhotos.noSharedPhotos`               |
 | On Photos > All or Added by me, after picking: the sheet "Add 5 photos to" with her albums and Not now                              | Taps an album               | `pickedPhotos.choosingAlbumForPickedPhotos` |
@@ -29,6 +30,8 @@ import Machine from "@mantaq/inspect/astro/Machine.astro";
 | A photo could not be removed | `gallery.couldNotRemovePhoto` |
 
 <Machine src="apps/web/src/machines/gallery-machine.ts" />
+
+<Machine src="apps/web/src/machines/refresh-machine.ts" />
 
 <Machine src="apps/web/src/machines/reach-hint-machine.ts" />
 

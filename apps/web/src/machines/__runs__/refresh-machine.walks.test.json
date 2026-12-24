@@ -1,0 +1,118 @@
+{
+  "listRefresh": [
+    {
+      "name": "A slow read keeps the spinner until it is in, even after the shortest time",
+      "end": "resting",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "REFRESH_ASKED",
+          "payload": {}
+        },
+        {
+          "kind": "advance",
+          "ms": 1800
+        },
+        {
+          "kind": "event",
+          "event": "EVERYTHING_LOADED",
+          "payload": {}
+        }
+      ]
+    },
+    {
+      "name": "Maya pulls again while it is still refreshing, and nothing starts twice",
+      "end": "resting",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "REFRESH_ASKED",
+          "payload": {}
+        },
+        {
+          "kind": "advance",
+          "ms": 600
+        },
+        {
+          "kind": "event",
+          "event": "EVERYTHING_LOADED",
+          "payload": {}
+        }
+      ]
+    },
+    {
+      "name": "Maya pulls the page down, everything is read again, and the spinner goes",
+      "end": "resting",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "REFRESH_ASKED",
+          "payload": {}
+        },
+        {
+          "kind": "advance",
+          "ms": 600
+        },
+        {
+          "kind": "event",
+          "event": "EVERYTHING_LOADED",
+          "payload": {}
+        }
+      ]
+    },
+    {
+      "name": "One list never answers: the spinner still goes, and Maya is told",
+      "end": "resting",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "REFRESH_ASKED",
+          "payload": {}
+        },
+        {
+          "kind": "advance",
+          "ms": 10000
+        },
+        {
+          "kind": "event",
+          "event": "REFRESH_FAILED",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "REFRESH_ASKED",
+          "payload": {}
+        },
+        {
+          "kind": "advance",
+          "ms": 600
+        },
+        {
+          "kind": "event",
+          "event": "EVERYTHING_LOADED",
+          "payload": {}
+        }
+      ]
+    },
+    {
+      "name": "The album list cannot be read, and Maya is told",
+      "end": "resting",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "REFRESH_ASKED",
+          "payload": {}
+        },
+        {
+          "kind": "advance",
+          "ms": 600
+        },
+        {
+          "kind": "event",
+          "event": "REFRESH_FAILED",
+          "payload": {}
+        }
+      ]
+    }
+  ]
+}

@@ -83,6 +83,7 @@ import {
 import { adminName, knownAdminName, waitingForAdmin } from "./invite";
 import { pendingAsks } from "./albums";
 import { openLightbox } from "./lightbox";
+import { refreshButton } from "./pull-to-refresh";
 import { tabs } from "./tabs";
 import { lookedAt } from "./looked-at";
 import "./new-photos";
@@ -892,13 +893,7 @@ function pageHeader(page: PhotosPage, active: PhotoTab) {
   return html`
     <div class="flex items-center justify-between gap-3">
       <h1 class="text-2xl font-semibold tracking-tight text-fg">${t("gallery.photos")}</h1>
-      <button
-        class="ui-btn-ghost shrink-0"
-        ?disabled=${page.busy || page.state === "loadingPhotos" || page.fatal}
-        @click=${() => gallery.load()}
-      >
-        ${t("gallery.refresh")}
-      </button>
+      ${refreshButton({ disabled: page.fatal })}
     </div>
     ${page.folders.length === 0 ? null : photoTabs(active)}
     ${active === "album" ? null : photosAddRow(page)}

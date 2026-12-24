@@ -13,6 +13,8 @@ import { prefsMachine } from "./prefs-machine";
 import { presenceClockMachine, wirePresenceClock } from "./presence-clock-machine";
 import { reachMachine, wireReachToSync } from "./reach-hint-machine";
 import { reportMachine } from "./report-machine";
+import { refreshEverything } from "./refresh-everything";
+import { refreshMachine } from "./refresh-machine";
 import { refresh, requestsMachine, wireRequestsToSync } from "./requests-machine";
 import { routerMachine } from "./router-machine";
 import { copyPhotosMachine } from "./copy-photos/copy-photos-machine";
@@ -71,6 +73,10 @@ export const justusMachine = machine("justus", {
       seen: seenMachine.create({}),
       sharedPhotos: sharedPhotosMachine.create({}),
       pickedPhotos: pickedPhotosMachine.create(),
+      listRefresh: refreshMachine.create({
+        clock,
+        refreshAll: (signal) => refreshEverything({ gallery, sync, folders, requests }, signal),
+      }),
       requests,
       sync,
       addFriend: addFriendMachine.create(),

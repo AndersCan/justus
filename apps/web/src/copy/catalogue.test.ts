@@ -29,6 +29,7 @@ const NOT_COPY = [
   /^flags: action on report failed$/,
   /^friends: could not read words$/,
   /^seen: could not (save|read)$/,
+  /^refresh: a list did not load$/,
   /^canvas unavailable$/,
   /^gridMotion/,
   /^Internal error/,
