@@ -41,6 +41,32 @@ test("a thrown text is not repeated", () => {
   );
 });
 
+test.each(["name", "code", "stack", "message"])(
+  "an error whose %s cannot be read is still logged, and the listener does not throw another",
+  (field) => {
+    const runtime = new EventEmitter();
+    const lines: string[] = [];
+    logUncaught(runtime, (line) => lines.push(line));
+    const error = Object.defineProperty(new Error("x"), field, {
+      get() {
+        throw new Error("no");
+      },
+    });
+    expect(() => runtime.emit("unhandledRejection", error)).not.toThrow();
+    let raised: unknown;
+    try {
+      runtime.emit("uncaughtException", error);
+    } catch (thrown: unknown) {
+      raised = thrown;
+    }
+    expect(raised === error).toBe(true);
+    expect(lines).toEqual([
+      "[justus] the app went on after: unhandledRejection unreadable",
+      "[justus] the app ended: uncaughtException unreadable",
+    ]);
+  },
+);
+
 test("a thrown error goes on when its line cannot be written, and is logged once", () => {
   const runtime = new EventEmitter();
   let writes = 0;

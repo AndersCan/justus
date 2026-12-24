@@ -42,12 +42,21 @@ export function isAppEnded(entry: { source: string; message: string }): boolean 
   return entry.source === "backend" && entry.message.startsWith(APP_ENDED);
 }
 
+/** Never throws: Bare crashes when a listener for uncaught errors does, and reading a thrown thing can run its own code. */
 export function uncaughtLine(event: Uncaught, thrown: unknown): string {
   const start = `${LINE_STARTS[event]}${event}`;
-  if (!(thrown instanceof Error)) return `${start} ${typeof thrown}`;
+  try {
+    return `${start} ${describeThrown(thrown)}`;
+  } catch {
+    return `${start} unreadable`;
+  }
+}
+
+function describeThrown(thrown: unknown): string {
+  if (!(thrown instanceof Error)) return typeof thrown;
   const { name } = thrown;
   const code = "code" in thrown ? thrown.code : undefined;
-  const words = [start];
+  const words: string[] = [];
   if (ERROR_NAME.test(name)) words.push(name);
   if (typeof code === "string" && ERROR_CODE.test(code)) words.push(code);
   return [...words, "at", framesOf(thrown).join(" < ")].join(" ");
