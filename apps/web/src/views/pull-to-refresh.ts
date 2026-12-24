@@ -21,12 +21,12 @@ const PULLED_PAGES: ReadonlySet<AppPage["route"]> = new Set<AppPage["route"]>([
 /** A zoomed page moves under the finger; a pull there would fight it. */
 const ZOOMED_FROM = 1.01;
 
-/** A pull starts on a list page, not zoomed, with no sheet open and no refresh running; pull-gesture.ts sees to it that the page is at its top. */
+/** A pull starts on a list page, not zoomed, with no sheet open; pull-gesture.ts sees to it that the page is at its top. */
 function mayPull(target: EventTarget | null): boolean {
   const page = currentPage();
   if (page === undefined || !PULLED_PAGES.has(page.route)) return false;
   if ((window.visualViewport?.scale ?? 1) > ZOOMED_FROM) return false;
-  if (refresh.isRunning() || document.querySelector("dialog[open]") !== null) return false;
+  if (document.querySelector("dialog[open]") !== null) return false;
   return target instanceof Element;
 }
 
@@ -39,7 +39,11 @@ function askForRefresh() {
 
 /** Lets a finger pull `page` down to refresh, and says how every refresh ended, also one from the button. */
 export function startPullToRefresh(page: HTMLElement): void {
-  const pulls = followPulls(page, { mayPull, refresh: askForRefresh });
+  const pulls = followPulls(page, {
+    mayPull,
+    isRefreshing: refresh.isRunning,
+    refresh: askForRefresh,
+  });
   onPageChange(pulls.release);
   onOutput(refreshActor, (output) => {
     if (!refreshEnded.is(output)) return;

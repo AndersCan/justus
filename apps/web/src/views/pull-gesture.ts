@@ -27,6 +27,8 @@ export function pageMoveFor(length: PullLength): number {
 export interface PullGesture {
   /** Whether a finger put down on `target` now may pull: the page is one that refreshes, at its top, with nothing over it. */
   mayPull: (target: EventTarget | null) => boolean;
+  /** Whether a refresh is running: a pull then moves nothing and asks for nothing. */
+  isRefreshing: () => boolean;
   /** The person let go past the point that refreshes. */
   refresh: () => void;
 }
@@ -36,6 +38,11 @@ interface Finger {
   startY: number;
   /** How far the page has moved; undefined until the first move says that this is a pull. */
   moved: number | undefined;
+  /**
+   * Put down while a refresh ran. Its pull is taken from the browser and the page stays where it is: the
+   * iPhone's own bounce would add to the hold. That lasts until it lifts, also when the refresh ends first.
+   */
+  held: boolean;
 }
 
 /** At its top and at rest. Below 0 is the iPhone's own bounce, and that touch stays with the browser. */
@@ -76,7 +83,7 @@ export function followPulls(page: HTMLElement, gesture: PullGesture): { release:
   }
 
   function release() {
-    leaveToBrowser();
+    if (!finger?.held) leaveToBrowser();
     delete page.dataset.pull;
     listenForPull();
   }
@@ -109,7 +116,12 @@ export function followPulls(page: HTMLElement, gesture: PullGesture): { release:
     }
     putBack();
     const [touch] = event.touches;
-    finger = { startX: touch.clientX, startY: touch.clientY, moved: undefined };
+    finger = {
+      startX: touch.clientX,
+      startY: touch.clientY,
+      moved: undefined,
+      held: gesture.isRefreshing(),
+    };
   }
 
   function onMove(event: TouchEvent) {
@@ -130,8 +142,8 @@ export function followPulls(page: HTMLElement, gesture: PullGesture): { release:
       }
     }
     if (event.cancelable) event.preventDefault();
-    finger.moved = pageMoveFor({ finger: down, screen: window.innerHeight });
-    draw(finger.moved);
+    finger.moved = finger.held ? 0 : pageMoveFor({ finger: down, screen: window.innerHeight });
+    if (!finger.held) draw(finger.moved);
   }
 
   /** Listens for the next pull once no finger is on the page; one elsewhere, as on the tab bar, does not count. */

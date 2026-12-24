@@ -71,6 +71,7 @@ describe("followPulls", () => {
   let moveListenerOptions: AddEventListenerOptions | boolean | undefined;
   const mayPull = vi.fn<(target: EventTarget | null) => boolean>();
   const refresh = vi.fn<() => void>();
+  const isRefreshing = vi.fn<() => boolean>();
 
   beforeEach(() => {
     Object.defineProperty(window, "innerHeight", {
@@ -84,6 +85,7 @@ describe("followPulls", () => {
     attachedMoveListeners = new Set();
     moveListenerOptions = undefined;
     mayPull.mockReturnValue(true);
+    isRefreshing.mockReturnValue(false);
     refresh.mockClear();
   });
 
@@ -93,7 +95,7 @@ describe("followPulls", () => {
 
   function follow() {
     trackMoveListeners(page);
-    return followPulls(page, { mayPull, refresh });
+    return followPulls(page, { mayPull, isRefreshing, refresh });
   }
 
   /** Records the touchmove listeners added to and removed from `target`, and passes every call on. */
@@ -428,5 +430,58 @@ describe("followPulls", () => {
     send(page, { type: "touchend", points: [] });
     expect(refresh).not.toHaveBeenCalled();
     expect(moveListenerAttached()).toBe(true);
+  });
+
+  describe("while a refresh holds the page", () => {
+    /** A pull that asked for a refresh, let go; the refresh runs until `release`. */
+    function hold() {
+      const pulls = follow();
+      pullTo(400);
+      send(page, { type: "touchend", points: [] });
+      isRefreshing.mockReturnValue(true);
+      return pulls;
+    }
+
+    it("a new pull is taken from the iPhone's own bounce, the page stays, and nothing is asked twice", () => {
+      hold();
+      expect(pullTo(200)).toBe(false);
+      expect(send(page, { type: "touchmove", points: [{ x: 100, y: 500 }] })).toBe(false);
+      expect(page.dataset.pull).toBe("holding");
+
+      send(page, { type: "touchend", points: [] });
+      expect(page.dataset.pull).toBe("holding");
+      expect(refresh).toHaveBeenCalledTimes(1);
+    });
+
+    it("that finger still starts no bounce, and pulls nothing, once the refresh has ended under it", () => {
+      const { release } = hold();
+      pullTo(200);
+      isRefreshing.mockReturnValue(false);
+      release();
+      expect(page.dataset.pull).toBeUndefined();
+      expect(send(page, { type: "touchmove", points: [{ x: 100, y: 500 }] })).toBe(false);
+      expect(page.dataset.pull).toBeUndefined();
+
+      send(page, { type: "touchend", points: [] });
+      expect(refresh).toHaveBeenCalledTimes(1);
+      expect(pullTo(400)).toBe(false);
+      expect(page.dataset.pull).toBe("pulling");
+    });
+
+    it("a finger that moves up scrolls the page, which stays held", () => {
+      hold();
+      send(page, { type: "touchstart", points: [{ x: 100, y: 300 }] });
+      expect(send(page, { type: "touchmove", points: [{ x: 100, y: 250 }] })).toBe(true);
+      expect(moveListenerAttached()).toBe(false);
+      expect(page.dataset.pull).toBe("holding");
+    });
+
+    it("a finger in an open sheet is left to the sheet", () => {
+      hold();
+      mayPull.mockReturnValue(false);
+      expect(pullTo(200)).toBe(true);
+      expect(moveListenerAttached()).toBe(false);
+      expect(page.dataset.pull).toBe("holding");
+    });
   });
 });

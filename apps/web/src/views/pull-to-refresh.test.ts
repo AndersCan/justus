@@ -189,6 +189,23 @@ describe("startPullToRefresh", () => {
     await vi.waitFor(() => expect(statusText()).toBe("Refreshed"), { timeout: 3000 });
   });
 
+  it("a second pull while the first one refreshes is taken from the browser and asks nothing more", async () => {
+    startPullToRefresh(page);
+    pullDown(page, { toY: 400 });
+    expect(page.dataset.pull).toBe("holding");
+    const points = (y: number) => [{ clientX: 100, clientY: y }];
+    const start = new Event("touchstart", { bubbles: true });
+    Object.defineProperty(start, "touches", { value: points(100) });
+    page.dispatchEvent(start);
+    const move = new Event("touchmove", { bubbles: true, cancelable: true });
+    Object.defineProperty(move, "touches", { value: points(200) });
+    page.dispatchEvent(move);
+    expect(move.defaultPrevented).toBe(true);
+    expect(page.dataset.pull).toBe("holding");
+    expect(hoisted.refreshEverything).toHaveBeenCalledTimes(1);
+    await waitForRefreshToEnd();
+  });
+
   it("allows a pull on the sharing page", async () => {
     open("/sharing");
     startPullToRefresh(page);
