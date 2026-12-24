@@ -42,9 +42,9 @@ export function addRow(row: AddRow) {
         <p id=${titleId(id)} class="truncate text-sm font-medium text-fg">${title}</p>
         <p class="text-sm text-muted [overflow-wrap:anywhere]">${row.text}</p>
       </div>
-      ${row.action ?? nothing}
+      ${row.action ?? nothing}${hasFailed ? nothing : dismissButton(row)}
     </div>
-    ${progress ? progressBar(title, progress) : nothing}${row.more ?? nothing}${endedButtons(row)}
+    ${progress ? progressBar(title, progress) : nothing}${row.more ?? nothing}${hasFailed ? failedButtons(row) : nothing}
   </div></li>`;
 }
 
@@ -52,27 +52,31 @@ function titleId(id: string): string {
   return `add-row-${id}`;
 }
 
-function endedButtons(row: AddRow) {
-  const { id, dismiss, retry } = row;
-  if (!dismiss) {
-    return nothing;
-  }
-  return html`<div class="mt-2 flex justify-end gap-2">
-    <button class="ui-btn-ghost min-h-11" aria-describedby=${titleId(id)} @click=${dismiss}>
-      ${t("gallery.dismiss")}
-    </button>
-    ${
-      retry
-        ? html`<button
-            class="ui-btn-primary min-h-11"
-            aria-label=${retry.label}
-            @click=${() => retry.press()}
-          >
-            ${t("gallery.retry")}
-          </button>`
-        : nothing
-    }
-  </div>`;
+function dismissButton(row: AddRow) {
+  return row.dismiss
+    ? html`<button
+        class="ui-btn-ghost ml-auto min-h-11 shrink-0"
+        aria-describedby=${titleId(row.id)}
+        @click=${row.dismiss}
+      >
+        ${t("gallery.dismiss")}
+      </button>`
+    : nothing;
+}
+
+/** Under the reason, which needs the width. */
+function failedButtons(row: AddRow) {
+  const { retry } = row;
+  const retryButton = retry
+    ? html`<button
+        class="ui-btn-primary min-h-11"
+        aria-label=${retry.label}
+        @click=${() => retry.press()}
+      >
+        ${t("gallery.retry")}
+      </button>`
+    : nothing;
+  return html`<div class="mt-2 flex justify-end gap-2">${dismissButton(row)}${retryButton}</div>`;
 }
 
 function progressBar(title: string, progress: { value: number; max: number }) {

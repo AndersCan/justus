@@ -14,7 +14,7 @@ function isCut(element: Locator): Promise<boolean> {
   });
 }
 
-test("at 320 px the heading and the add button name the album in full, and its card the whole count", async ({
+test("at 320 px the heading names the album in full, the add button fits, and the card shows the whole count", async ({
   page,
 }) => {
   await page.goto("/sharing");

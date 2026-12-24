@@ -47,6 +47,7 @@ test("one button picks photos and videos on a phone, and one list shows them goi
 }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   let answerPick: (items: object[]) => void = () => {};
+  let endShrink: () => void = () => {};
   const asked: unknown[] = [];
   await actAsPhoneApp(page, {
     "media.pickMedia": (args) => {
@@ -55,8 +56,14 @@ test("one button picks photos and videos on a phone, and one list shows them goi
         answerPick = (items) => done({ items });
       });
     },
-    "media.shrinkVideo": () => new Promise(() => {}),
-    "media.cancelVideo": () => ({}),
+    "media.shrinkVideo": () =>
+      new Promise((done) => {
+        endShrink = () => done({ error: "cancelled" });
+      }),
+    "media.cancelVideo": () => {
+      endShrink();
+      return {};
+    },
     "media.releaseVideo": () => ({}),
   });
   const album = await openAlbum(page);
