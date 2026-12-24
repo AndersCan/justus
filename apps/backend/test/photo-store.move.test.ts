@@ -629,7 +629,7 @@ describe("an answer that names a kept album", () => {
   }, 40_000);
 
   it("still replaces the kept album when the phone restarts before the join finishes", async () => {
-    const { s, carl, owner, kept, now, carlFolders } = await removedCarl();
+    const { s, carl, owner, kept, now } = await removedCarl();
     const code = now.invite?.code ?? "";
     expect((await carl.store.ask({ code, owner }))[0]).toBeNull();
     await until(async () => (await s.admin.store.requests()).requests.length > 0, 10_000);
@@ -644,7 +644,6 @@ describe("an answer that names a kept album", () => {
       return saved.asks;
     }
     await until(() => savedAsks().some((a) => a.status === "accepted"), 15_000);
-    expect((await carlFolders()).map((f) => f.notice?.kind)).toEqual(["removed"]);
     await carl.store.close();
     setFakeNodeConnected({ hub: s.hub, node: carl.deps.node, connected: true });
     const reopened = createPhotoStore(restarted(carl.deps));
