@@ -21,7 +21,11 @@ import { personInAlbumMachine } from "../../src/albums/person-in-album-machine.t
 import { membershipMachine } from "../../src/membership/membership-machine.ts";
 import { Either } from "@mantaq/utils";
 
-declare const Bare: { argv: string[]; exit(code?: number): never };
+declare const Bare: {
+  argv: string[];
+  exit(code?: number): never;
+  on(event: "unhandledRejection", handler: (thrown: unknown) => void): void;
+};
 
 const arg = (name: string) =>
   Bare.argv.find((a) => a.startsWith(`${name}=`))?.slice(name.length + 1);
@@ -36,6 +40,17 @@ const only = arg("only");
 const SCENARIO_TIMEOUT_MS = 180_000;
 
 let failed = 0;
+/** What a read of a closing drive rejects with. */
+const CLOSING_CODES: ReadonlySet<unknown> = new Set(["SESSION_CLOSED", "REQUEST_CANCELLED"]);
+/** WORKAROUND(#1629): Bare calls a rejection uncaught although it has a handler, when a connection closes in the same turn. Reads that fail then are let through. */
+Bare.on("unhandledRejection", (thrown) => {
+  const isError = thrown instanceof Error;
+  const isClosing = isError && "code" in thrown && CLOSING_CODES.has(thrown.code);
+  if (!isClosing) failed++;
+  const verdict = isClosing ? "note" : "FAIL";
+  const text = isError ? (thrown.stack ?? thrown.message) : String(thrown);
+  console.log(`${verdict} uncaught rejection: ${text}`);
+});
 for (const s of scenarios) {
   if (only && !s.name.includes(only)) continue;
   if (s.limitation) {

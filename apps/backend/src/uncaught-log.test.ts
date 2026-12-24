@@ -1,6 +1,6 @@
 import { EventEmitter } from "node:events";
 import { expect, test } from "vite-plus/test";
-import { logUncaught, uncaughtLine } from "./uncaught-log.ts";
+import { isAppEnded, logUncaught, uncaughtLine } from "./uncaught-log.ts";
 
 const LINK = "justus://join/#i=aaaaaaaaaaaaaaaa&n=Garden";
 
@@ -37,7 +37,7 @@ test("a photo's file in the stack is left out, also when the message changed aft
 
 test("a thrown text is not repeated", () => {
   expect(uncaughtLine("unhandledRejection", LINK)).toBe(
-    "[justus] the app ended: unhandledRejection string",
+    "[justus] the app went on after: unhandledRejection string",
   );
 });
 
@@ -51,5 +51,28 @@ test("a thrown error goes on when its line cannot be written, and is logged once
   const error = failure("x");
   expect(() => runtime.emit("uncaughtException", error)).toThrow(error);
   expect(writes).toBe(1);
-  expect(runtime.eventNames()).toEqual([]);
+  expect(runtime.listenerCount("uncaughtException")).toBe(0);
+});
+
+test("a rejection is logged and not raised again, and is not taken for the end of the app", () => {
+  const runtime = new EventEmitter();
+  const lines: string[] = [];
+  logUncaught(runtime, (line) => lines.push(line));
+  runtime.emit("unhandledRejection", failure("x"));
+  const error = failure("x");
+  expect(() => runtime.emit("uncaughtException", error)).toThrow(error);
+  expect(lines.map((message) => isAppEnded({ source: "backend", message }))).toEqual([false, true]);
+});
+
+test("many rejections leave a few lines: the same one once, and at most 20", () => {
+  const runtime = new EventEmitter();
+  const lines: string[] = [];
+  logUncaught(runtime, (line) => lines.push(line));
+  const same = failure("x");
+  for (let i = 0; i < 100; i++) runtime.emit("unhandledRejection", same);
+  expect(lines).toHaveLength(1);
+  for (const letter of "ABCDEFGHIJKLMNOPQRSTUVWXYZ") {
+    runtime.emit("unhandledRejection", Object.assign(new Error("x"), { code: `E${letter}` }));
+  }
+  expect(lines).toHaveLength(20);
 });

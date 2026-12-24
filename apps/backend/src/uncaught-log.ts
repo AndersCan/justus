@@ -1,4 +1,4 @@
-/** What the worklet's last error may say in the log: never its message, which can hold a name, a link, a key or a file name. */
+/** What an error that nothing caught may say in the log: never its message, which can hold a name, a link, a key or a file name. */
 
 /** Kinds of error and system codes, such as "TypeError" and "EMFILE". Any other word could be a name. */
 const ERROR_NAME = /^[A-Za-z]{0,40}Error$/;
@@ -13,6 +13,13 @@ const FRAME =
 const APP_ENDED = "[justus] the app ended: ";
 
 type Uncaught = "uncaughtException" | "unhandledRejection";
+
+const LINE_STARTS: Record<Uncaught, string> = {
+  uncaughtException: APP_ENDED,
+  unhandledRejection: "[justus] the app went on after: ",
+};
+/** Different rejections logged in one run; more would push the other lines out. */
+const MAX_REJECTIONS = 20;
 
 interface Runtime {
   on(event: Uncaught, handler: (thrown: unknown) => void): void;
@@ -36,7 +43,7 @@ export function isAppEnded(entry: { source: string; message: string }): boolean 
 }
 
 export function uncaughtLine(event: Uncaught, thrown: unknown): string {
-  const start = `${APP_ENDED}${event}`;
+  const start = `${LINE_STARTS[event]}${event}`;
   if (!(thrown instanceof Error)) return `${start} ${typeof thrown}`;
   const { name } = thrown;
   const code = "code" in thrown ? thrown.code : undefined;
@@ -47,28 +54,30 @@ export function uncaughtLine(event: Uncaught, thrown: unknown): string {
 }
 
 /**
- * Logs what is about to end the process, then lets it end the way it does without this. Bare goes on
- * after an error that has a listener, so the listeners go first and the error is raised once more.
- * `write` must be done when it returns.
+ * Logs what nothing caught; `write` must be done when it returns. After an exception the process ends as
+ * it does without this: Bare goes on after an error that has a listener, so the listener goes first.
+ * After a rejection the app goes on.
  */
 export function logUncaught(runtime: Runtime, write: (line: string) => void): void {
-  function record(event: Uncaught, thrown: unknown): void {
-    runtime.off("uncaughtException", onException);
-    runtime.off("unhandledRejection", onRejection);
+  const rejections = new Set<string>();
+  function record(line: string): void {
     try {
-      write(uncaughtLine(event, thrown));
+      write(line);
     } catch {
       // The error itself matters more than its line.
     }
   }
   function onException(thrown: unknown): void {
-    record("uncaughtException", thrown);
+    runtime.off("uncaughtException", onException);
+    record(uncaughtLine("uncaughtException", thrown));
     throw thrown;
   }
+  /** WORKAROUND(#1629): Bare also reports a rejection that has a handler, when a connection closes in the same turn. */
   function onRejection(thrown: unknown): void {
-    record("unhandledRejection", thrown);
-    // Thrown from here, it would end Bare with a segmentation fault.
-    void Promise.reject(thrown);
+    const line = uncaughtLine("unhandledRejection", thrown);
+    if (rejections.has(line) || rejections.size >= MAX_REJECTIONS) return;
+    rejections.add(line);
+    record(line);
   }
   runtime.on("uncaughtException", onException);
   runtime.on("unhandledRejection", onRejection);
