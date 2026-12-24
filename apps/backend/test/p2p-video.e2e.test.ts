@@ -114,8 +114,14 @@ async function play(name: string, url: string): Promise<Playing> {
   const until = new Promise<void>((resolve) => {
     readOn = resolve;
   });
-  const answer = server.get(routeOf(url), { range: "bytes=0-", pause: { at: BLOCK, until } });
-  await new Promise((resolve) => setTimeout(resolve, 300));
+  let onPaused = () => {};
+  const paused = new Promise<void>((resolve) => {
+    onPaused = resolve;
+  });
+  const pause = { at: BLOCK, until, onPaused };
+  const answer = server.get(routeOf(url), { range: "bytes=0-", pause });
+  // An answer that ends before the pause is no video, and the next line says so.
+  await Promise.race([paused, answer]);
   expect(server.open()).toBe(1);
   return {
     async closed() {

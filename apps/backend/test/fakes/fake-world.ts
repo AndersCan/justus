@@ -356,9 +356,12 @@ function makeEntry(options: { hub: FakeHub; node: FakeNode; replica: Replica }):
   const drive: Drive = {
     key,
     discoveryKey: sha256Hex(`disc:${key}`),
-    async readSmall(path, maxBytes) {
+    async readSmall(path, maxBytes, opts) {
       assertOpen();
       const file = replica.files.get(path);
+      if (file?.clearedSize !== undefined && opts?.older === false) {
+        throw Object.assign(new Error(`${path} is not here`), { code: "REQUEST_TIMEOUT" });
+      }
       if (!file || file.clearedSize !== undefined || file.bytes.length > maxBytes) return undefined;
       return Buffer.from(file.bytes).toString("utf8");
     },
@@ -694,7 +697,10 @@ export function createFakeDriveStore(deps: FakeDriveStoreDeps): DriveStore {
     driveOfCore: (discoveryKey) => drivesOfCores.get(discoveryKey),
     async drivesUnder(albumKey) {
       const wanted = Buffer.from(albumKey).toString("hex");
-      return [...albumKeys.keys()].filter((key) => albumKeys.get(key) === wanted);
+      // Found on the disk by what the writer sealed it with, whoever opened it, and whether it is open now.
+      return [...node.replicas.values()].flatMap(({ key, length, writable }) =>
+        length > 0 && hub.writerAlbumKeys.get(key) === wanted ? { key, isOwn: writable } : [],
+      );
     },
     onDrivePlaced(listener) {
       placedListeners.add(listener);

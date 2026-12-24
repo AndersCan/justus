@@ -120,9 +120,12 @@ function limitTo(reach: Reach, deps: FakeStoreDeps): void {
       const readBytes = drive.readBytes.bind(drive);
       drive.readSmall = async (...asked: Parameters<Drive["readSmall"]>) => {
         const [path] = asked;
-        if (isHidden(path)) return undefined;
-        const oldText = reach.old?.get(path);
-        if (oldText !== undefined) return oldText;
+        const isHere = !isHidden(path);
+        const oldText = isHere ? reach.old?.get(path) : undefined;
+        const isNewest = isHere && oldText === undefined;
+        const [, , options] = asked;
+        if (!isNewest && options?.older === false) throw notHere(path);
+        if (!isNewest) return oldText;
         const { signedFor } = reach;
         if (path === DEVICE && signedFor && signedFor.driveKey === drive.key) return signedFor.text;
         return readSmall(...asked);
@@ -136,6 +139,10 @@ function limitTo(reach: Reach, deps: FakeStoreDeps): void {
     }
     return opened;
   };
+}
+
+function notHere(path: string): Error {
+  return Object.assign(new Error(`${path} is not here`), { code: "REQUEST_TIMEOUT" });
 }
 
 function kindOf(message: unknown): unknown {
@@ -153,6 +160,19 @@ export function savedAlbum(deps: FakeStoreDeps): SavedAlbum {
 export function changeSaved(deps: FakeStoreDeps, change: (album: SavedAlbum) => SavedAlbum): void {
   const state = JSON.parse(String(deps.fs.readFileSync(stateFile(deps), "utf8")));
   state.folders[0] = change(state.folders[0]);
+  deps.fs.writeFileSync(stateFile(deps), JSON.stringify(state));
+}
+
+interface CutShortOptions {
+  shareKey: string;
+}
+
+/** The app stopped in the middle of leaving this album. */
+export function cutLeaveShort(deps: FakeStoreDeps, options: CutShortOptions): void {
+  const state = JSON.parse(String(deps.fs.readFileSync(stateFile(deps), "utf8")));
+  for (const album of state.folders) {
+    if (album.shareKey === options.shareKey) album.lifecycle = "leaving";
+  }
   deps.fs.writeFileSync(stateFile(deps), JSON.stringify(state));
 }
 

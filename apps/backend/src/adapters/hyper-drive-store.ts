@@ -10,6 +10,7 @@ import {
   hasFile,
   localBytes,
   openRange,
+  noAnswerWithin,
   withinOrThrow,
 } from "./drive-range";
 import { isTimeout } from "../ports/drive-timeout";
@@ -201,6 +202,9 @@ function readOnlyCopy(): never {
 
 /** How long a read without a limit waits for connected peers to send what it lacks before it reads an older version. */
 const NEWEST_WAIT_MS = 5_000;
+
+/** How long such a read goes on in the newest version before it looks again which one is here. */
+const NEWEST_TRY_MS = 1_000;
 
 interface ReadFromOptions {
   /** What the read needs of the version it goes through. */
@@ -432,33 +436,105 @@ function wrap(raw: any, wrapOpts: WrapOptions = {}): { drive: Drive; closeReads(
     return withinOrThrow(from.entry(path, { timeout: timeoutMs }), { ms: timeoutMs });
   }
 
+  interface PatientOptions<T> {
+    need: Need;
+    read: (from: any, limit?: { timeout: number }) => Promise<T>;
+  }
+
+  /**
+   * A read without a time limit. A newer version can arrive in the middle of it, and the read goes on in that
+   * one. When the connection goes then, as at a Remove, the rest never comes, and a read that waits for it also
+   * keeps every later one waiting. So it gives up, and looks again for a version that is here.
+   */
+  async function readPatiently<T>({ need, read }: PatientOptions<T>): Promise<T> {
+    const isOwn = readOnly || raw.core.writable;
+    while (true) {
+      const from = await readFrom({ need });
+      if (from !== raw || isOwn) return read(from);
+      try {
+        return await withinOrThrow(read(raw, { timeout: NEWEST_TRY_MS }), { ms: NEWEST_TRY_MS });
+      } catch (thrown: unknown) {
+        if (!isTimeout(thrown)) throw thrown;
+      }
+    }
+  }
+
+  interface ReadPatientOptions {
+    maxBytes: number;
+  }
+
+  /** The bytes of a small file; undefined when it is missing or larger than `maxBytes`. */
+  function readWithoutLimit(
+    path: string,
+    { maxBytes }: ReadPatientOptions,
+  ): Promise<Uint8Array | undefined> {
+    return readPatiently({
+      need: smallFile(raw, { path, maxBytes }),
+      async read(from, limit) {
+        const node = await from.entry(path, limit);
+        if (!node?.value?.blob || node.value.blob.byteLength > maxBytes) return undefined;
+        const bytes: Uint8Array | null = await from.get(path, limit);
+        return bytes === null || bytes.byteLength > maxBytes ? undefined : bytes;
+      },
+    });
+  }
+
+  interface ReadNewestOptions {
+    maxBytes: number;
+    timeoutMs: number;
+  }
+
+  /** Whether a small file can be read as the newest version has it, after asking connected peers for what is missing. */
+  async function isNewestHere(path: string, options: ReadNewestOptions): Promise<boolean> {
+    const { maxBytes, timeoutMs } = options;
+    if (raw.core.writable) return true;
+    const newest: number = raw.core.length;
+    const need = smallFile(raw, { path, maxBytes });
+    const version = await versions.find({ need, waitMs: timeoutMs });
+    return version !== undefined && version >= newest;
+  }
+
+  /** Never an older version: an error when the newest one is not all here in time, or the file is too large. */
+  async function readNewestNow(
+    path: string,
+    options: ReadNewestOptions,
+  ): Promise<string | undefined> {
+    const { maxBytes, timeoutMs } = options;
+    if (!(await isNewestHere(path, options))) throw noAnswerWithin(timeoutMs);
+    const node = await entryWithin(raw, { path, timeoutMs: LOCAL_LOOKUP_MS });
+    const size = node?.value?.blob?.byteLength;
+    if (typeof size !== "number") return undefined;
+    if (size > maxBytes) throw new Error(`${path} is larger than ${maxBytes} bytes`);
+    const file = raw.get(path, { timeout: LOCAL_LOOKUP_MS });
+    const bytes = await withinOrThrow<Uint8Array | null>(file, { ms: LOCAL_LOOKUP_MS });
+    return bytes === null ? undefined : Buffer.from(bytes).toString("utf8");
+  }
+
   async function readSmallNow(
     path: string,
     maxBytes: number,
     opts: { timeoutMs: number } | undefined,
   ): Promise<string | undefined> {
+    if (!opts) {
+      const bytes = await readWithoutLimit(path, { maxBytes });
+      return bytes && Buffer.from(bytes).toString("utf8");
+    }
+    const { timeoutMs } = opts;
     const started = Date.now();
     const need = smallFile(raw, { path, maxBytes });
-    const from = await (opts
-      ? readFileFrom(path, { need, waitMs: opts.timeoutMs })
-      : readFrom({ need }));
-    const node = await (opts
-      ? entryWithin(from, { path, timeoutMs: left({ timeoutMs: opts.timeoutMs, started }) })
-      : from.entry(path));
+    const from = await readFileFrom(path, { need, waitMs: timeoutMs });
+    const node = await entryWithin(from, { path, timeoutMs: left({ timeoutMs, started }) });
     const size = node?.value?.blob?.byteLength;
     if (typeof size === "number" && size > maxBytes) return undefined;
     // `get` waits without an end when nobody has the block that names the file bytes' store.
-    if (opts && node?.value?.blob) {
-      const blobs = await blobsWithin(from, left({ timeoutMs: opts.timeoutMs, started }));
+    if (node?.value?.blob) {
+      const blobs = await blobsWithin(from, left({ timeoutMs, started }));
       if (!blobs) return undefined;
     }
     /** A blob nobody can serve inside the timeout reads as missing, like an absent path. */
-    const bytes = await (
-      opts
-        ? withinOrThrow<any>(from.get(path, { timeout: opts.timeoutMs }), { ms: opts.timeoutMs })
-        : from.get(path)
-    ).catch((e: unknown) => {
-      if (opts && isTimeout(e)) return undefined;
+    const file = withinOrThrow<any>(from.get(path, { timeout: timeoutMs }), { ms: timeoutMs });
+    const bytes = await file.catch((e: unknown) => {
+      if (isTimeout(e)) return undefined;
       throw e;
     });
     if (bytes === null || bytes === undefined || bytes.byteLength > maxBytes) return undefined;
@@ -536,13 +612,15 @@ function wrap(raw: any, wrapOpts: WrapOptions = {}): { drive: Drive; closeReads(
   const drive: Drive = {
     key: toHex(raw.key),
     discoveryKey: toHex(raw.discoveryKey),
-    readSmall: (path, maxBytes, opts) => whileReading(() => readSmallNow(path, maxBytes, opts)),
+    readSmall: (path, maxBytes, opts) =>
+      whileReading(() =>
+        opts?.older === false
+          ? readNewestNow(path, { maxBytes, timeoutMs: opts.timeoutMs })
+          : readSmallNow(path, maxBytes, opts),
+      ),
     download: (path, opts) => whileReading(() => downloadNow(path, opts.timeoutMs)),
     readBytes: (path) =>
-      whileReading(async () => {
-        const need = smallFile(raw, { path, maxBytes: Number.POSITIVE_INFINITY });
-        return (await (await readFrom({ need })).get(path)) ?? undefined;
-      }),
+      whileReading(() => readWithoutLimit(path, { maxBytes: Number.POSITIVE_INFINITY })),
     async put(path, bytes, opts) {
       if (readOnly) readOnlyCopy();
       wrapOpts.onUsed?.();
