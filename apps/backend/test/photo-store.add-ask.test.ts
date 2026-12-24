@@ -16,6 +16,7 @@ import {
   restarted,
 } from "./fakes/fake-store-deps.ts";
 import { handOver } from "./fakes/handed-over-album.ts";
+import { doraInAdasAlbum, turnOff, turnOn } from "./fakes/limited-phone.ts";
 
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 async function until(done: () => boolean | Promise<boolean>, ms = 4_000): Promise<void> {
@@ -480,3 +481,25 @@ describe("removing an ask from a drive", () => {
     expect(await removeAddAsk(drive)).toEqual([{ reason: "drive is closed" }, null]);
   });
 });
+
+it("an ask that arrives a moment after the news of it still reaches the Admin's phone", async () => {
+  const { ada, dora, id, doraKey } = await doraInAdasAlbum();
+  expect((await ada.store.makeViewer(id, doraKey))[0]).toBeNull();
+  await turnOff(ada);
+  const unread = new Set([DRIVE_PATH_ADD_ASK]);
+  const adaAgain = await turnOn(ada, { devices: true, unread });
+  const [album] = (await dora.store.folders()).folders;
+  async function hasAsked(): Promise<boolean> {
+    const [refused] = await dora.store.askToAddPhotos(album?.id ?? "");
+    return refused === null;
+  }
+  await expect.poll(hasAsked, { timeout: 5_000 }).toBe(true);
+  // Ada's phone looks 400 ms after the change, and the ask is not there yet.
+  await sleep(1_500);
+  expect(await askOf(adaAgain.store, doraKey)).toBeUndefined();
+
+  unread.clear();
+
+  await expect.poll(() => askOf(adaAgain.store, doraKey), { timeout: 5_000 }).toBeDefined();
+  await Promise.all([adaAgain, dora].map((each) => each.store.close()));
+}, 20_000);

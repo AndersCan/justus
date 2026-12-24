@@ -539,6 +539,8 @@ const CLEAR_UNREAD_RETRY_MS = 15_000;
 /** Pause before each retry of the follow-clear, so a burst of writes is one retry. */
 const CLEAR_UNREAD_GAP_MS = 1_000;
 
+/** How often the Admin's phone looks for a Viewer's ask after their drive changed, a second apart. */
+const ADD_ASK_LOOKS = 5;
 /** How many earlier keys of a moved album are kept for people still to follow. */
 const MAX_PAST_KEYS = 10;
 const MAX_LINK_TIMES = 50;
@@ -1246,12 +1248,23 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
   const viewerDeviceDrives = new Map<string, { drive: Drive; off: () => void }>();
   /** Viewer drive key -> when that Viewer asked to add photos. Read from their drives. */
   const viewerAddAsks = new Map<string, number>();
+  /** The newest look at each Viewer's drive for an ask: an earlier one that ends later says nothing any more. */
+  const addAskLooks = new Map<string, symbol>();
+  /** Reads a Viewer's ask. No ask can also mean that it is still on its way, and nothing tells when it is here: looks a few times more. */
   async function refreshAddAsk(keyHex: string, drive: Drive) {
-    const ask = await readAddAsk(drive);
-    if (viewerAddAsks.get(keyHex) === ask?.askedAt) return;
-    if (ask === undefined) viewerAddAsks.delete(keyHex);
-    else viewerAddAsks.set(keyHex, ask.askedAt);
-    announcePresence();
+    const look = Symbol("look");
+    addAskLooks.set(keyHex, look);
+    for (let attempt = 0; attempt < ADD_ASK_LOOKS; attempt++) {
+      if (attempt > 0) await sleep(1_000);
+      const ask = await readAddAsk(drive);
+      const isNewest = addAskLooks.get(keyHex) === look && viewerDeviceDrives.has(keyHex);
+      if (closed || !isNewest) return;
+      const isNew = viewerAddAsks.get(keyHex) !== ask?.askedAt;
+      if (ask === undefined) viewerAddAsks.delete(keyHex);
+      else viewerAddAsks.set(keyHex, ask.askedAt);
+      if (isNew) announcePresence();
+      if (ask !== undefined) return;
+    }
   }
   /** This phone may add photos, or is out: its own ask is over. The drive file goes too, since the Admin's phone reads the ask from there. */
   async function forgetAddAsk(rt: FolderRuntime): Promise<void> {
@@ -2000,6 +2013,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       if (wanted.has(key)) continue;
       viewerDeviceDrives.delete(key);
       viewerAddAsks.delete(key);
+      addAskLooks.delete(key);
       viewerDevices.delete(key);
       off();
       await deps.drives.release(drive).catch(() => {});
@@ -4167,6 +4181,21 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     saveState();
   }
 
+  /**
+   * Admin: signs the "out" notes that the leave of somebody unnamed owes. With another drive on the lists that
+   * nobody has named, one of them can be about its person: they stay owed, so that a name still comes in time.
+   */
+  async function signUnnamedOut(runtime: FolderRuntime): Promise<string | undefined> {
+    await refreshViewers(runtime);
+    await refreshServing(runtime);
+    const holders = holdersOf(runtime.record, servingOptionsOf(runtime));
+    function isUnnamed(key: string): boolean {
+      return (holders[key] ?? presence.identities.get(key)) === undefined;
+    }
+    const others = [...(await listedKeys(runtime))].filter((key) => key !== selfKeyOf(runtime));
+    return others.some(isUnnamed) ? undefined : signOutsOwed(runtime);
+  }
+
   /** Admin: a person whose drive says they left is taken off whichever list holds them and noted as left. */
   async function markLeftNow(rt: FolderRuntime, key: string, drive: Drive) {
     const leaver = (await albumPeople(rt)).find((p) => p.key === key)?.name;
@@ -4182,7 +4211,6 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       const standings = tellPerson(standingsIn(rt.record), { identity, news });
       patchRecord(rt, { standings, outOwed: withOutsOwed(rt, [identity]) });
     } else {
-      // The "out" notes this owes are signed later: a drive that gets a name until then keeps its person in.
       dropWaysBackIn(rt, { identity, going: key });
     }
     if (registry.members[key]) {
@@ -4213,7 +4241,8 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       dropWaysBackIn(rt, { identity, going: key });
     }
     // Every phone still has their "in" note, which would go on giving them the album.
-    const unsigned = await writeOutNote(rt, { key, identity });
+    const unsigned =
+      identity === undefined ? await signUnnamedOut(rt) : await writeOutNote(rt, { key, identity });
     if (unsigned) log("error", { where: "signLeaverOut", err: unsigned });
     else if (identity !== undefined) dropOutOwed(rt, { identity });
     if (leaver !== undefined) {
