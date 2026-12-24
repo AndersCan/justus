@@ -159,20 +159,21 @@ it("the Admin's start signs a note for everybody listed without one", async () =
   await untilNote(ada, { about: doraId, says: "in 1" });
 }, 30_000);
 
-it("a Remove of someone not known yet is signed once their phone says who they are", async () => {
+it("a Remove of someone not known yet ends the note of everybody it could be, and reaches them", async () => {
   const { ada, dora, id, doraKey, doraId } = await trip();
   await Promise.all([ada.off(), dora.off()]);
   // An album from before the app saved whose drive each one is.
   const state = ada.saved();
-  const folders = state.folders.map((folder) => ({ ...folder, holders: undefined }));
+  const folders = state.folders.map((folder) => {
+    return { ...folder, holders: undefined, answers: undefined };
+  });
   ada.save({ ...state, folders });
   ada.unreadable.add("/device.json");
   await ada.on();
   expect((await ada.store.removeMember(id, doraKey))[0]).toBeNull();
-  expect(noteOn(ada, doraId)).toBe("in 1");
+  expect(noteOn(ada, doraId)).toBe("out 2");
 
   ada.unreadable.clear();
   await dora.on();
-  await untilNote(ada, { about: doraId, says: "out 2" });
   await untilNote(dora, { about: doraId, says: "out 2" });
 }, 40_000);

@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { expect, it } from "vite-plus/test";
 import { DRIVE_PATH_MEMBERS, DRIVE_PATH_REQUESTS } from "../src/membership/join.ts";
 import { boxKeyOf, sealedAskBytes } from "../src/membership/records.ts";
+import type { DriveStore } from "../src/ports/drive-store.ts";
 import { joinAsMember } from "./fakes/fake-store-deps.ts";
 import {
   acceptAsk,
@@ -122,7 +123,7 @@ it("a Remove does not wait longer for each link that was turned off before", asy
   const { drives } = adaAgain.deps;
   const open = drives.open.bind(drives);
   // Eve's phone is off, and what she asked with never arrives.
-  drives.open = async (...args) => {
+  drives.open = async (...args: Parameters<DriveStore["open"]>) => {
     const opened = await open(...args);
     if (opened[1]?.key === eveId) opened[1].readSmall = () => new Promise(() => {});
     return opened;
@@ -146,7 +147,7 @@ it("an ask that names a drive of another album makes nobody its holder", async (
   const sealFor = drives.sealFor.bind(drives);
   const code = (await ada.store.folders()).folders.find((one) => one.id === id)?.invite?.code ?? "";
   const identity = mal.store.identity() ?? "";
-  drives.sealFor = (boxKey) =>
+  drives.sealFor = (boxKey: string) =>
     sealFor(boxKey, sealedAskBytes({ key: wimKey, identity, invite: code }));
   const owner = ada.store.identity() ?? "";
   await Promise.all([ada, wim].map(turnOff));

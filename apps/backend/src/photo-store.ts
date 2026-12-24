@@ -3936,8 +3936,13 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       (each) => !inAlbum.has(each),
     );
     if (identity === undefined) {
-      const ended = couldBeTheirs.filter((each) => answers[each] === "accepted");
-      endAccepts(runtime, { ended });
+      const accepted = couldBeTheirs.filter((each) => answers[each] === "accepted");
+      // Somebody let in whose drive is not known either: their note goes on giving them the album.
+      const { notes = {}, moving = {} } = record;
+      const noted = Object.keys(notes).filter((each) => {
+        return notes[each]?.state === "in" && !inAlbum.has(each) && moving[each] === undefined;
+      });
+      endAccepts(runtime, { ended: [...new Set([...accepted, ...noted])] });
     } else if (answers[identity] === "accepted") {
       setAnswer(runtime, identity, undefined);
     }
