@@ -3430,6 +3430,21 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
   /** Albums that `resumeReturn` is looking at now, by local id. */
   const returning = new Set<string>();
 
+  /**
+   * The way back in for a phone that says "removed" while it is in the album, with the drive it has: the lists of
+   * an earlier Remove can arrive after the accept that followed it. The lists here name the drive again then.
+   */
+  async function wronglyRemoved(runtime: FolderRuntime): Promise<JoinVia | undefined> {
+    const { invite, notes, notice, selfNs, shareKey } = runtime.record;
+    const isIn = notes?.[ownDrive.key]?.state === "in";
+    const isWrong = isIn && notice?.kind === "removed";
+    if (!isWrong || !invite?.owner) return undefined;
+    const removed = await readRemovedPeople(runtime.folderDrive, { log, timeoutMs: 5_000 });
+    if (removed.includes(selfKeyOf(runtime))) return undefined;
+    const { code, owner } = invite;
+    return { invite: { code, owner }, selfNs: selfNs ?? `member/${shareKey}` };
+  }
+
   /** An accept has arrived for an album this phone has, but the lists here did not name it then: tries again. */
   async function resumeReturn(rt: FolderRuntime): Promise<void> {
     const ask = state.asks.find(
@@ -3442,7 +3457,9 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     try {
       // An accept that looked needless when it came: this phone had not heard of a Remove before it.
       const listed = await listedKeys(rt);
-      const via = listed.has(selfKeyOf(rt)) ? undefined : await listedAsk(rt, { listed });
+      const via = listed.has(selfKeyOf(rt))
+        ? await wronglyRemoved(rt)
+        : await listedAsk(rt, { listed });
       if (via && (await takeUpAccept(rt, via))) await upgradePendingRole(rt);
     } finally {
       returning.delete(id);
@@ -3579,16 +3596,22 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       },
       recordAnswer: (identity, options: RecordAnswerOptions) => {
         const trail = answerTrail(rt, identity);
+        const isOutOwed = rt.record.outOwed?.includes(identity) ?? false;
         if (options.seat) {
           const news = { type: "acceptStarted", payload: options.seat } as const;
           const standings = tellPerson(standingsIn(rt.record), { identity, news });
           // `setAnswer` saves both in one go.
           for (const target of [rt.record, state.folders.find(({ id }) => id === rt.record.id)]) {
-            if (target) target.standings = standings;
+            if (!target) continue;
+            target.standings = standings;
+            // Let in again: an "out" still owed for an earlier leave would end this accept.
+            const owed = (target.outOwed ?? []).filter((each) => each !== identity);
+            target.outOwed = owed.length > 0 ? owed : undefined;
           }
         }
         setAnswer(rt, identity, options.answer);
         return () => {
+          if (isOutOwed) patchRecord(rt, { outOwed: withOutsOwed(rt, [identity]) });
           tell(rt, { identity, news: { type: "seatFailed" } });
           setAnswer(rt, identity, undefined);
           restoreAnswerTrail(rt, identity, trail);
@@ -4148,7 +4171,8 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
   async function markLeftNow(rt: FolderRuntime, key: string, drive: Drive) {
     const leaver = (await albumPeople(rt)).find((p) => p.key === key)?.name;
     const registry = await readRegistryIn(rt.folderDrive);
-    const identity = await identityOfDrive(drive);
+    const holders = holdersOf(rt.record, servingOptionsOf(rt));
+    const identity = (await identityOfDrive(drive)) ?? holders[key];
     // Before the lists: a leave cut short here is found again while they are still listed.
     const unfinished = await finishRemove(rt, { key, identity });
     if (unfinished) return Either.left({ reason: unfinished });
@@ -4158,6 +4182,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       const standings = tellPerson(standingsIn(rt.record), { identity, news });
       patchRecord(rt, { standings, outOwed: withOutsOwed(rt, [identity]) });
     } else {
+      // The "out" notes this owes are signed later: a drive that gets a name until then keeps its person in.
       dropWaysBackIn(rt, { identity, going: key });
     }
     if (registry.members[key]) {
@@ -4188,8 +4213,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       dropWaysBackIn(rt, { identity, going: key });
     }
     // Every phone still has their "in" note, which would go on giving them the album.
-    const unsigned =
-      identity === undefined ? await signOutsOwed(rt) : await writeOutNote(rt, { key, identity });
+    const unsigned = await writeOutNote(rt, { key, identity });
     if (unsigned) log("error", { where: "signLeaverOut", err: unsigned });
     else if (identity !== undefined) dropOutOwed(rt, { identity });
     if (leaver !== undefined) {

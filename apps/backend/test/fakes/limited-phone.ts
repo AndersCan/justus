@@ -36,6 +36,8 @@ export interface Reach {
   unreadOnce?: Set<string>;
   /** Only this drive does not say whose it is. */
   hidden?: string;
+  /** These drives do not say whose they are yet. */
+  unnamed?: Set<string>;
   /** A drive whose file somebody else signed: what a changed app can put there. */
   signedFor?: { driveKey: string; text: string };
   /** No note about anybody arrives from other phones. */
@@ -111,7 +113,8 @@ function limitTo(reach: Reach, deps: FakeStoreDeps): void {
     if (drive) {
       function isHidden(path: string): boolean {
         if (reach.unread?.has(path) || reach.unreadOnce?.delete(path)) return true;
-        return path === DEVICE && (!reach.devices || reach.hidden === drive.key);
+        const isUnnamed = reach.hidden === drive.key || reach.unnamed?.has(drive.key);
+        return path === DEVICE && (!reach.devices || isUnnamed === true);
       }
       const readSmall = drive.readSmall.bind(drive);
       const readBytes = drive.readBytes.bind(drive);
@@ -173,7 +176,7 @@ export async function eveAccepted() {
   const eveKey = (await asks())[0]?.requesterKey ?? "";
   expect((await ada.store.respond(id, eveKey, true, "reader"))[0]).toBeNull();
   await Promise.all([turnOff(ada), turnOff(dora)]);
-  return { ada, eve, id, doraKey, doraId, eveKey, eveId };
+  return { ada, dora, eve, id, doraKey, doraId, eveKey, eveId };
 }
 
 /** v0.6.0 saved no word about who stands where, signed nothing and did not keep whose drive is whose. */

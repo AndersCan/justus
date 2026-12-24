@@ -146,3 +146,30 @@ it("the Remove of somebody known leaves somebody else in whose drive nobody has 
   expect(savedAlbum(adaAgain.deps).standings?.[eveId]?.name).toBe("inAlbum");
   await adaAgain.store.close();
 }, 40_000);
+
+it("the lists of the Remove that arrive after somebody came back do not keep them out", async () => {
+  const { ada, dora, id, shareKey, doraKey } = await doraWithAPhoto();
+  await turnOff(dora);
+  const members = fileOn(ada, { drive: shareKey, path: DRIVE_PATH_MEMBERS });
+  expect((await ada.store.removeMember(id, doraKey))[0]).toBeNull();
+  const membersOfRemove = fileOn(ada, { drive: shareKey, path: DRIVE_PATH_MEMBERS });
+  const removed = fileOn(ada, { drive: shareKey, path: DRIVE_PATH_REMOVED });
+  const old = new Map([[DRIVE_PATH_MEMBERS, members]]);
+  const unread = new Set([DRIVE_PATH_REMOVED]);
+  const doraAgain = await turnOn(dora, { devices: true, old, unread });
+  await expectRemoved(doraAgain);
+  // The link is still the one she came in with, so she asks with the drive she had.
+  await askThroughNewLink(doraAgain, { admin: ada, albumId: id });
+  await acceptAsk(ada, { albumId: id });
+  await expectInAlbum(doraAgain);
+
+  old.set(DRIVE_PATH_MEMBERS, membersOfRemove).set(DRIVE_PATH_REMOVED, removed);
+  unread.clear();
+  await addPhoto(ada, { albumId: id, name: "first.jpg" });
+  await expectRemoved(doraAgain);
+  old.clear();
+  await addPhoto(ada, { albumId: id, name: "second.jpg" });
+
+  await expectInAlbum(doraAgain);
+  await Promise.all([ada, doraAgain].map((each) => each.store.close()));
+}, 60_000);
