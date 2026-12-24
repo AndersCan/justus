@@ -6,6 +6,7 @@
 import { join } from "node:path";
 import { DRIVE_PATH_MEMBERS } from "../../src/membership/join.ts";
 import { createPhotoStore, type PhotoStore } from "../../src/photo-store.ts";
+import type { Drive, DriveStore } from "../../src/ports/drive-store.ts";
 import type { MayServe, PeerEvent, PeerNetwork } from "../../src/ports/peer-network.ts";
 import {
   FakeLoopbackServer,
@@ -67,6 +68,8 @@ interface Phone {
   store: PhotoStore;
   isOn: boolean;
   hearsOutNotes: boolean;
+  /** This drive never says whose it is here. */
+  unnamedDrive?: string;
   /** The serving rule of before the last start: the phone answers by its own once the store has started its network. */
   oldRule?: MayServe;
 }
@@ -86,6 +89,7 @@ export interface AlbumWorld {
 
 /** Somebody who never had anything to do with the album. */
 const OUTSIDER = "ee".repeat(32);
+const DEVICE = "/device.json";
 const DAY_MS = 86_400_000;
 /** Longer than the store waits before it reads changed lists (400 ms) and looks at its answers again (300 ms). */
 const QUIET_MS = 900;
@@ -156,6 +160,40 @@ export interface WorldOptions {
   isBenIn: boolean;
   /** Everybody is in an album of Ben's too, and his changed app lists the drives of Ada's album in it. */
   hasBensOwnAlbum?: boolean;
+  /** Every phone was just updated from v0.6.0, which saved nothing about who stands where and who holds which drive. */
+  isFromOldVersion?: boolean;
+  /** With `isFromOldVersion`: Ada's phone cannot read whose drive the one Ben had then is, as the file that says so never came. */
+  isBenUnknown?: boolean;
+}
+
+/** The phone never reads whose drive `driveKey` is. */
+function cannotName(driveKey: string, deps: FakeStoreDeps): FakeStoreDeps {
+  const { drives } = deps;
+  const open = drives.open.bind(drives);
+  drives.open = async (...args: Parameters<DriveStore["open"]>) => {
+    const opened = await open(...args);
+    const [, drive] = opened;
+    if (drive?.key !== driveKey) return opened;
+    const { readSmall, readBytes } = drive;
+    drive.readSmall = (...asked: Parameters<Drive["readSmall"]>) => {
+      return asked[0] === DEVICE ? Promise.resolve(undefined) : readSmall.call(drive, ...asked);
+    };
+    drive.readBytes = (...asked: Parameters<Drive["readBytes"]>) => {
+      return asked[0] === DEVICE ? Promise.resolve(undefined) : readBytes.call(drive, ...asked);
+    };
+    return opened;
+  };
+  return deps;
+}
+
+function forgetWhatIsNew(phone: Phone): void {
+  const file = join(phone.deps.storageDir, "justus.json");
+  const saved: { folders: SavedAlbum[] } = JSON.parse(savedText(phone));
+  const folders = saved.folders.map((album) => {
+    const { standings: _standings, notes: _notes, holders: _holders, ...old } = album;
+    return old;
+  });
+  phone.deps.fs.writeFileSync(file, JSON.stringify({ ...saved, folders }));
 }
 
 /** The drives any phone holds. */
@@ -207,7 +245,16 @@ export async function openAlbumWorld(options: WorldOptions): Promise<AlbumWorld>
   await pause(QUIET_MS);
   const standing = options.isBenIn ? "in" : "stranger";
   const hasHeard = new Set(PEOPLE);
-  return { phones, folderId: id, shareKey, bensOwnAlbum, standing, hasHeard };
+  const world: AlbumWorld = { phones, folderId: id, shareKey, bensOwnAlbum, standing, hasHeard };
+  if (options.isFromOldVersion) {
+    const bensKey = options.isBenUnknown ? await bensMemberKey(world) : undefined;
+    await Promise.all(PEOPLE.map((person) => switchPower(world, person)));
+    for (const person of PEOPLE) forgetWhatIsNew(world.phones[person]);
+    if (bensKey !== undefined) phones.ada.unnamedDrive = bensKey;
+    await Promise.all(PEOPLE.map((person) => switchPower(world, person)));
+    await pause(QUIET_MS);
+  }
+  return world;
 }
 
 export async function closeAlbumWorld(world: AlbumWorld): Promise<void> {
@@ -395,12 +442,13 @@ async function switchPower(world: AlbumWorld, person: Person): Promise<void> {
     return;
   }
   setFakeNodeConnected({ hub, node, connected: true });
-  const { hearsOutNotes } = phone;
-  const deps = hearsOutNotes ? restarted(phone.deps) : withoutOutNotes(restarted(phone.deps));
+  const { hearsOutNotes, unnamedDrive } = phone;
+  const again = hearsOutNotes ? restarted(phone.deps) : withoutOutNotes(restarted(phone.deps));
+  const deps = unnamedDrive === undefined ? again : cannotName(unnamedDrive, again);
   const oldRule = node.mayServe;
   const disk: Disk = { left: undefined };
   const store = createPhotoStore(savingTo(deps, disk));
-  world.phones[person] = { disk, deps, store, isOn: true, hearsOutNotes, oldRule };
+  world.phones[person] = { disk, deps, store, isOn: true, hearsOutNotes, unnamedDrive, oldRule };
   await world.phones[person].store.ready();
 }
 

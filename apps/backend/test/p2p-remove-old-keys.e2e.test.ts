@@ -39,6 +39,13 @@ async function tripAndSide() {
   await letIn(ada, cy, folderId, invite!.code);
   const side = (await ok(cy.store.createFolder("Side"))).folder;
   await letIn(cy, ben, side.id, side.invite!.code);
+  // Until the accept reaches Ben, his phone has no key to open Side with.
+  await eventually(
+    () => albumIn(ben.store, side.shareKey),
+    (album) => album?.role === "member",
+    "Ben a member of Side",
+    30_000,
+  );
 
   await addPhoto(ada, folderId, "one.jpg", 10);
   await addPhoto(ada, folderId, "two.jpg", 40);

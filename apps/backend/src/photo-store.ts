@@ -10484,10 +10484,15 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
 
   /** Identities whose auto-accept is running, so a repeated Join tap doesn't start a second one. */
   const acceptingFriends = new Set<string>();
+  /** Those of them to look for once more after that: the running look may be past its last try. */
+  const acceptFriendAgain = new Set<string>();
 
   /** The friend tapped Join: find their link request on their own identity drive and accept it. */
   async function acceptOfferedFriend(identity: string): Promise<void> {
-    if (acceptingFriends.has(identity)) return;
+    if (acceptingFriends.has(identity)) {
+      acceptFriendAgain.add(identity);
+      return;
+    }
     acceptingFriends.add(identity);
     try {
       for (let attempt = 0; attempt < 5 && !closed; attempt++) {
@@ -10511,7 +10516,11 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
             moving?.role ?? rt.record.invitedRoles?.[identity] ?? "member",
             { askedBy: found.identity },
           );
-          if (error && error.code !== PhotoError.ALREADY_ENROLLED) continue;
+          if (error && error.code !== PhotoError.ALREADY_ENROLLED) {
+            const folder = short(rt.record.id);
+            log("error", { where: "acceptOffered", folder, err: error.message });
+            continue;
+          }
           for (const target of [rt.record, state.folders.find((f) => f.id === rt.record.id)]) {
             if (!target) continue;
             target.invited = target.invited?.filter((i) => i !== identity);
@@ -10538,6 +10547,10 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       }
     } finally {
       acceptingFriends.delete(identity);
+      const isAskedAgain = acceptFriendAgain.delete(identity);
+      if (isAskedAgain && !closed) {
+        void acceptOfferedFriend(identity).catch(answerErr("acceptOffered"));
+      }
     }
   }
 

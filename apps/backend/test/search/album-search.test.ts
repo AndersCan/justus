@@ -74,6 +74,21 @@ it.each<Search>([
     options: { doraHearsOutNotes: true, isBenIn: true, hasBensOwnAlbum: true },
     kills: [],
   },
+  {
+    name: "from v0.6.0",
+    options: { doraHearsOutNotes: true, isBenIn: true, isFromOldVersion: true },
+    kills: KILLED_STEPS,
+  },
+  {
+    name: "from v0.6.0, with a Ben that Ada cannot name",
+    options: {
+      doraHearsOutNotes: true,
+      isBenIn: true,
+      isFromOldVersion: true,
+      isBenUnknown: true,
+    },
+    kills: KILLED_STEPS,
+  },
 ])(
   "no phone gives the album to somebody outside it, or refuses somebody in it, $name",
   async ({ options, kills }) => {
