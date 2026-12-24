@@ -289,13 +289,7 @@ import {
   type HeldCheck,
   heldRetryDelay,
 } from "./photos/held-check";
-import {
-  checkMoveSpace,
-  clearMovedPhotos,
-  copyOwnEntries,
-  holdsAllPhotos,
-  moveAlbum,
-} from "./albums/move";
+import { clearMovedPhotos, copyOwnEntries, holdsAllPhotos, moveAlbum } from "./albums/move";
 import { carryOverChanges, catchUpChanges } from "./albums/move-changes";
 import {
   checkAsk,
@@ -9821,9 +9815,6 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     });
   }
 
-  /** What `moveAfterRemove` is told: the person removed, if anyone was. */
-  type MoveAfterRemoveOptions = { removedKey?: string };
-
   /** Accept, Decline and Remove for one album run one at a time, so a move never works from a member list an Accept is changing (or the reverse). Nothing run inside may await store.respond or store.removeMember: that would wait on itself. */
   const oneChangePerAlbum = oneAtATime();
   /** Adding or deleting a photo, and an album's change of drives: one at a time per album, so no photo lands on a drive it has left. Short work only; a move's switch may wait on a peer's copy. Taken after `oneChangePerAlbum`. */
@@ -9840,21 +9831,18 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
   /** Accept or Decline tapped and waiting for its turn, as folderId:requesterKey. */
   const answering = new Set<string>();
 
-  /** Admin: after someone was removed, or for an album from before album keys (nobody removed),
-   * moves the album to new drives and records who still has to follow. Returns an error text, or
+  /** Admin: moves an album from before album keys, or one handed over by an earlier Admin,
+   * to new drives and records who still has to follow. Returns an error text, or
    * undefined. The record changes only once every write succeeded; the drives of a move that
    * failed are deleted. */
-  async function moveAfterRemove(
-    rt: FolderRuntime,
-    options: MoveAfterRemoveOptions,
-  ): Promise<string | undefined> {
+  async function moveAndCleanUp(rt: FolderRuntime): Promise<string | undefined> {
     // The next Admin was offered the drives this leaves: taking them over would make a second album.
     if (rt.record.handover) {
       patchRecord(rt, { handover: undefined });
       log("handover.cancelled", { folder: short(rt.record.id) });
     }
     try {
-      return await moveToNewDrives(rt, options);
+      return await moveToNewDrives(rt);
     } finally {
       await clearUnfinishedMove(rt.record.id);
     }
@@ -9891,14 +9879,10 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     );
   }
 
-  /** The work of `moveAfterRemove`. */
-  async function moveToNewDrives(
-    rt: FolderRuntime,
-    options: MoveAfterRemoveOptions,
-  ): Promise<string | undefined> {
-    const { removedKey } = options;
+  /** The work of `moveAndCleanUp`. */
+  async function moveToNewDrives(rt: FolderRuntime): Promise<string | undefined> {
     const record = rt.record;
-    // Every move makes a fresh key, so the removed phone cannot read what is added from now on.
+    // Every move makes a fresh key: whoever had only the one before cannot read what is added from now on.
     const currentKey = record.albumKeys?.[0];
     const [keyErr, made] = deps.drives.newAlbumKey();
     if (keyErr) return `album key: ${keyErr.message}`;
@@ -9906,14 +9890,12 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     const keyring = await adminKeyring(record.id).catch(() => undefined);
     if (!keyring) return "the album's keyring cannot be opened";
     const nextKeys = parseAlbumKeys([nextKey, ...(record.albumKeys ?? [])]);
-    const removedIdentity = removedKey ? await identityOfMember(rt, removedKey) : undefined;
     const registry = await readRegistryIn(rt.folderDrive);
     await resolveSwarmKeys().catch(() => false);
     const people = new Map<string, MovingEntry>();
     const unknownNow: MovingEntry[] = [];
-    // Someone can be listed under two drives: once removed, neither moves along.
+    // Somebody removed on an earlier version can still be listed under a second drive.
     const isGone = ({ key, addedAt }: { key: string; addedAt?: number }) =>
-      key === removedKey ||
       wasRemoved(record.removals, { identity: presence.identities.get(key), addedAt });
     const members = Object.fromEntries(
       Object.entries(registry.members).filter(([, member]) => !isGone(member)),
@@ -9946,21 +9928,15 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       else unknownNow.push(entry);
     }
     const moving: Record<string, MovingEntry> = {};
-    const owed = record.moveOwed ?? [];
     for (const [identity, m] of Object.entries(record.moving ?? {})) {
-      const isLeftOut =
-        m.key === removedKey || wasRemoved(record.removals, { identity, addedAt: m.addedAt });
-      if (!isLeftOut && !owed.includes(m.key)) moving[identity] = m;
+      if (!wasRemoved(record.removals, { identity, addedAt: m.addedAt })) moving[identity] = m;
     }
     for (const [identity, m] of people) moving[identity] = m;
     const unknown: Record<string, MovingEntry> = {};
     for (const m of [...Object.values(record.movingUnknown ?? {}), ...unknownNow]) {
-      if (isGone(m)) continue;
-      if (owed.includes(m.key) && !unknownNow.includes(m)) continue;
-      unknown[m.key] = m;
+      if (!isGone(m)) unknown[m.key] = m;
     }
     for (const m of Object.values(record.movingUnknown ?? {})) {
-      if (owed.includes(m.key)) continue;
       const identity = presence.identities.get(m.key);
       if (identity && !isGone(m) && !moving[identity]) moving[identity] = m;
     }
@@ -9971,7 +9947,6 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
         record,
         oldDrive: rt.folderDrive,
         remaining: { members, viewers },
-        removedKey,
         device: (driveKey) => deviceJson(state.name, driveKey),
         inviteCode: newInviteCode(),
         freeBytes: () => freeBytesIn(fs, deps.storageDir),
@@ -10011,13 +9986,12 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       });
       for (const w of waiting) {
         const identity = w.requesterIdentity;
-        if (!w.viaInvite || !identity || identity === removedIdentity) continue;
+        if (!w.viaInvite || !identity) continue;
         if (answering.has(`${record.id}:${w.requesterKey.toLowerCase()}`)) {
           held[identity] = record.heldAsks?.[identity] ?? oldInvite;
         } else dropped.push(identity);
       }
       for (const identity of record.invited ?? []) {
-        if (identity === removedIdentity) continue;
         held[identity] = record.heldAsks?.[identity] ?? oldInvite;
       }
     }
@@ -10036,10 +10010,11 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       albumKey: Buffer.from(nextKey.key, "hex"),
     };
     const newKey = nextKey;
-    const stayingIds = Object.keys(moving).filter((identity) => identity !== removedIdentity);
     const staying = new Map(
       await Promise.all(
-        stayingIds.map(async (identity) => [identity, await peerXwingKey(identity)] as const),
+        Object.keys(moving).map(
+          async (identity) => [identity, await peerXwingKey(identity)] as const,
+        ),
       ),
     );
     const ports = { drives: deps.drives, log };
@@ -10052,11 +10027,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       if (carryErr) return carryErr.message;
       const [rotateErr, rotated] = await rotateKeyring(
         { keyring, drives: deps.drives },
-        {
-          keys: nextKeys,
-          staying,
-          removed: new Set(removedIdentity ? [removedIdentity] : []),
-        },
+        { keys: nextKeys, staying },
       );
       if (rotateErr) {
         log("error", { where: "move.keyring", folder: short(record.id), err: rotateErr.message });
@@ -10086,13 +10057,12 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       log("albumKey.rotated", {
         folder: short(record.id),
         resealed: rotated.resealed.length,
-        deleted: rotated.deleted.length,
         kept: rotated.kept.length,
         sealed: sealedIds.length,
       });
       noteKeyEntries(record, {
         sealed: Object.fromEntries(sealedIds.map((identity) => [identity, newKey.id])),
-        dropped: [...rotated.deleted, ...rotated.kept],
+        dropped: rotated.kept,
       });
       const pastKeys = [
         ...new Set([rt.folderDrive.key, record.shareKey, ...(record.pastKeys ?? [])]),
@@ -10126,7 +10096,6 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
         heldAsks: Object.keys(held).length > 0 ? held : undefined,
         moving: Object.keys(moving).length > 0 ? moving : undefined,
         movingUnknown: Object.keys(unknown).length > 0 ? unknown : undefined,
-        moveOwed: undefined,
         earlier: moved.earlier,
         earlierAdmins: moved.earlierAdmins.length > 0 ? moved.earlierAdmins : undefined,
         adminChain: undefined,
@@ -10197,7 +10166,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     return undefined;
   }
 
-  /** Admin: true for an album to give a new key at start: a plain one, or one handed over, whose earlier Admin holds its key. Not while a Remove's move is owed (it makes the key), nor on the identity drive, which the saved-state move leaves first. */
+  /** Admin: true for an album to give a new key at start: a plain one, or one handed over, whose earlier Admin holds its key. Not while a Remove is unfinished, nor on the identity drive, which the saved-state move leaves first. */
   function needsNewKey(record: FolderRecord): boolean {
     const isPlain = !albumEncrypted(record) && !record.albumKeys?.length;
     const wasHandedOver = (record.adminChain?.length ?? 0) > 1;
@@ -10212,7 +10181,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     );
   }
 
-  /** Admin, at start: each album from before album keys, or handed over by an earlier Admin, moves once to drives with a new key, by the move a Remove makes; members follow it as they follow a Remove. A failure leaves the album as it was, and the next start tries again. */
+  /** Admin, at start: each album from before album keys, or handed over by an earlier Admin, moves once to drives with a new key, and members follow it. A failure leaves the album as it was, and the next start tries again. */
   async function moveOldAlbums(): Promise<void> {
     const waiting = [...runtimes.values()].filter(
       (runtime) => !runtime.locked && needsNewKey(runtime.record),
@@ -10227,7 +10196,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     const failed = await oneChangePerAlbum(runtime.record.id, async () => {
       const canMove = !closed && !runtime.locked;
       if (!canMove || !needsNewKey(runtime.record)) return undefined;
-      const moveErr = await moveAfterRemove(runtime, {});
+      const moveErr = await moveAndCleanUp(runtime);
       if (moveErr) return moveErr;
       await refreshMembersFor(runtime);
       armFolderWatchers(runtime);

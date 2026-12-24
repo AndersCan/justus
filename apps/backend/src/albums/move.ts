@@ -1,6 +1,6 @@
 /**
- * Moves an album to new drives under a new album key, after a Remove or once for an album from
- * before album keys: a new own drive with the Admin's photos, every remaining person's old drive
+ * Moves an album to new drives under a new album key, once for an album from before album keys
+ * or handed over by an earlier Admin: a new own drive with the Admin's photos, every remaining person's old drive
  * a source in `/earlier.json`. Writes nothing to the old drive; `clearMovedPhotos` deletes this
  * device's copy of its photo bytes once the move is saved. Ports and records only.
  */
@@ -26,7 +26,7 @@ import { PHOTO_DIRS } from "./lifecycle";
 /** How many earlier drives one album lists. */
 export const MAX_EARLIER = MAX_EARLIER_ENTRIES;
 
-/** What an album this device started takes on when it moves because someone was removed. */
+/** What an album this device started takes on when it moves. */
 export type MovedAlbum = {
   shareKey: string;
   driveKey: string;
@@ -45,10 +45,8 @@ export interface MoveAlbumOptions {
   record: { id: string; name: string; moves?: number; earlier?: EarlierEntry[] };
   /** The album's current own drive. Only read. */
   oldDrive: Drive;
-  /** Collaborators and Viewers who stay, the removed person already out of both. */
+  /** The album's Collaborators and Viewers. */
   remaining: { members: RegistryFile["members"]; viewers: ViewersFile["viewers"] };
-  /** The person removed; absent when an album from before album keys moves to its first key, since nobody was removed. */
-  removedKey?: string;
   device: (driveKey: string) => Promise<Uint8Array>;
   inviteCode: string;
   /** Drives of the Admins before this phone, whose photos move to a drive of their own. */
@@ -100,8 +98,7 @@ export async function moveAlbum(
   options: MoveAlbumOptions,
 ): Promise<AlbumResult<MovedAlbum>> {
   const { drives, log } = ports;
-  const { record, oldDrive, remaining, removedKey, device, inviteCode, albumKey, newKey, keyring } =
-    options;
+  const { record, oldDrive, remaining, device, inviteCode, albumKey, newKey, keyring } = options;
   const newKeyIsFresh =
     newKey !== undefined &&
     albumKey !== undefined &&
@@ -182,10 +179,7 @@ export async function moveAlbum(
       if (v.keptVersion === undefined) continue;
       sources.set(v.key, { key: v.key, name: v.name, keptVersion: v.keptVersion, ...oldKeyId });
     }
-    const gone = [removedKey, oldDrive.key, target.key].filter(
-      (key): key is string => key !== undefined,
-    );
-    for (const goneKey of gone) sources.delete(goneKey);
+    for (const own of [oldDrive.key, target.key]) sources.delete(own);
     const earlier = [...sources.values()].slice(0, MAX_EARLIER);
 
     const keys = new Set(earlier.map((e) => e.key));
