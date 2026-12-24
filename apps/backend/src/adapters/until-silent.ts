@@ -4,7 +4,7 @@ const LOOK_MS = 1_000;
 /** Connected phones that send nothing for this long will not send the rest either. */
 const SILENT_MS = 30_000;
 
-/** Less than this is no data: a connection without any sends a few bytes now and then to stay open. */
+/** Less than this from one phone is no data: a connection without any brings about 360 bytes in 30 s. */
 const DATA_BYTES = 1_024;
 
 interface Peer {
@@ -16,12 +16,14 @@ interface PeeredCore {
   peers?: Peer[];
 }
 
-/** All bytes that came over the connections. The raw stream also counts the part of a message that is not whole yet. */
-function bytesFrom(peers: Peer[]): number {
-  let bytes = 0;
-  for (const { stream } of peers)
-    bytes += stream.rawStream?.bytesReceived ?? stream.rawBytesRead ?? 0;
-  return bytes;
+/** All bytes that came over a phone's connection. The raw stream also counts the part of a message that is not whole yet. */
+function bytesFrom({ stream }: Peer): number {
+  return stream.rawStream?.bytesReceived ?? stream.rawBytesRead ?? 0;
+}
+
+/** What each phone had sent, by its connection. */
+function countEach(peers: Peer[]): Map<Peer["stream"], number> {
+  return new Map(peers.map((peer) => [peer.stream, bytesFrom(peer)]));
 }
 
 interface Silence {
@@ -31,17 +33,20 @@ interface Silence {
 }
 
 export function untilSilent(core: PeeredCore): Silence {
-  let bytes = bytesFrom(core.peers ?? []);
+  let counts = countEach(core.peers ?? []);
   let lastData = Date.now();
   let timer: ReturnType<typeof setInterval> | undefined;
 
   function isSilent(): boolean {
     const peers = core.peers ?? [];
     if (peers.length === 0) return true;
-    const now = bytesFrom(peers);
-    // Fewer than before: a phone left, and the count starts again.
-    if (now < bytes || now - bytes >= DATA_BYTES) {
-      bytes = now;
+    const isSending = peers.some((peer) => {
+      const before = counts.get(peer.stream);
+      if (before === undefined) counts.set(peer.stream, bytesFrom(peer));
+      return before !== undefined && bytesFrom(peer) - before >= DATA_BYTES;
+    });
+    if (isSending) {
+      counts = countEach(peers);
       lastData = Date.now();
     }
     return Date.now() - lastData >= SILENT_MS;

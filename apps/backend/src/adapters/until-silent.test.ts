@@ -50,3 +50,14 @@ it("does not wait for a phone that only stays connected", async () => {
   expect(seen.isSilent).toBe(true);
   stop();
 });
+
+it("does not wait for many phones that only stay connected", async () => {
+  const peers = Array.from({ length: 20 }, () => ({ stream: { rawBytesRead: 0 } }));
+  const { seen, stop } = watch(peers);
+  for (let second = 0; second < 31; second++) {
+    for (const { stream } of peers) stream.rawBytesRead += 12;
+    await vi.advanceTimersByTimeAsync(1_000);
+  }
+  expect(seen.isSilent).toBe(true);
+  stop();
+});

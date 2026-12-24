@@ -434,37 +434,40 @@ function wrap(raw: any, wrapOpts: WrapOptions = {}): { drive: Drive; closeReads(
     return withinOrThrow(from.entry(path, { timeout: timeoutMs }), { ms: timeoutMs });
   }
 
-  interface PatientOptions<T> {
-    need: Need;
-    read: (from: any) => Promise<T>;
+  /** Keeps what a read opened, to close it when the read ends. */
+  interface Opened {
+    /** Throws once the read has ended: what opens later would stay open. */
+    keep(session: any): Promise<any>;
   }
 
-  /**
-   * Reads the newest version there is, for as long as phones send something. It stays in that version, also
-   * when a newer one comes, and closing the checkout ends a lookup that nobody answers. Undefined when given up.
-   */
-  async function readWhileSent<T>(
-    read: PatientOptions<T>["read"],
-  ): Promise<{ answer: T } | undefined> {
-    const silence = untilSilent(raw.core);
-    let from: any;
-    let isGivenUp = false;
-    async function readNewest(): Promise<{ answer: T } | undefined> {
-      await raw.update();
-      if (isGivenUp) return undefined;
-      from = raw.checkout(raw.version);
-      await from.ready();
-      return { answer: await read(from) };
-    }
-    const newest = readNewest();
-    // Closing the checkout makes a given up read fail.
-    newest.catch(() => {});
+  interface PatientOptions<T> {
+    need: Need;
+    read: (from: any, opened: Opened) => Promise<T>;
+  }
+
+  /** Runs a read, and closes what it opened when it ends or `silence` comes. That also drops what it asked phones for. */
+  async function readAndClose<T>(
+    read: (opened: Opened) => Promise<T>,
+    silence?: Promise<undefined>,
+  ): Promise<T | undefined> {
+    const sessions: any[] = [];
+    let isOver = false;
+    const answer = read({
+      async keep(session) {
+        sessions.push(session);
+        if (isOver) await session.close();
+        else await session.ready();
+        if (isOver) throw new Error("the read has ended");
+        return session;
+      },
+    });
+    // Closing makes a given up read fail.
+    answer.catch(() => {});
     try {
-      return await Promise.race([newest, silence.comes]);
+      return await (silence ? Promise.race([answer, silence]) : answer);
     } finally {
-      isGivenUp = true;
-      silence.stop();
-      await from?.close();
+      isOver = true;
+      await Promise.allSettled(sessions.map((session) => session.close()));
     }
   }
 
@@ -472,14 +475,25 @@ function wrap(raw: any, wrapOpts: WrapOptions = {}): { drive: Drive; closeReads(
    * A read without a time limit. When the connection goes in the middle of it, as at a Remove, the rest never
    * comes. So it gives up then, and looks again for a version that is here. While a phone goes on sending it
    * waits, however slow that is: an older version can lack the file, and that would read as "there is none".
+   * It stays in the version it began in, also when a newer one comes.
    */
   async function readPatiently<T>({ need, read }: PatientOptions<T>): Promise<T> {
     const isOwn = readOnly || raw.core.writable;
     while (true) {
       const from = await readFrom({ need });
-      if (from !== raw || isOwn) return read(from);
-      const done = await readWhileSent(read);
-      if (done) return done.answer;
+      const isHere = from !== raw || isOwn;
+      const silence = isHere ? undefined : untilSilent(raw.core);
+      try {
+        const done = await readAndClose(async (opened) => {
+          if (isHere) return { answer: await read(from, opened) };
+          await raw.update();
+          const newest = await opened.keep(raw.checkout(raw.version));
+          return { answer: await read(newest, opened) };
+        }, silence?.comes);
+        if (done) return done.answer;
+      } finally {
+        silence?.stop();
+      }
     }
   }
 
@@ -494,11 +508,19 @@ function wrap(raw: any, wrapOpts: WrapOptions = {}): { drive: Drive; closeReads(
   ): Promise<Uint8Array | undefined> {
     return readPatiently({
       need: smallFile(raw, { path, maxBytes }),
-      async read(from) {
+      async read(from, opened) {
         const node = await from.entry(path);
-        if (!node?.value?.blob || node.value.blob.byteLength > maxBytes) return undefined;
-        const bytes: Uint8Array | null = await from.get(path);
-        return bytes === null || bytes.byteLength > maxBytes ? undefined : bytes;
+        const blob = node?.value?.blob;
+        if (!blob || blob.byteLength > maxBytes) return undefined;
+        // An empty file can have one empty block; more blocks than bytes is a lie.
+        if (blob.blockLength > Math.max(1, blob.byteLength)) return undefined;
+        const blobs = await raw.getBlobs();
+        // A session of its own: closing it takes back what it asked phones for. `blobs.get` opens another one.
+        const core = await opened.keep(blobs.core.session());
+        const asked: Promise<Uint8Array>[] = [];
+        for (let i = 0; i < blob.blockLength; i++) asked.push(core.get(blob.blockOffset + i));
+        const bytes = Buffer.concat(await Promise.all(asked));
+        return bytes.byteLength > maxBytes ? undefined : bytes;
       },
     });
   }
