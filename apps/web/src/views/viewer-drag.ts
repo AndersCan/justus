@@ -60,6 +60,8 @@ export function viewerDrag(options: ViewerDragOptions): ViewerDrag {
   }
 
   function touchStarted(touchEvent: TouchEvent): void {
+    // A new touch: the click it ends in is its own.
+    clicksCountFrom = 0;
     if (touchEvent.touches.length > 1) {
       isPinch = true;
       springBack();
