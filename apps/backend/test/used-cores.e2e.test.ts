@@ -1,9 +1,7 @@
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import Corestore from "corestore";
 import { expect, it, onTestFinished } from "vite-plus/test";
 import { keepUsedCoresOpen } from "../src/adapters/used-cores.ts";
+import { makeTmpDir } from "./tmp-dirs.ts";
 
 /** Corestore closes an idle core at its fourth look, one every 2 s. */
 const LOOKS_BEFORE_CLOSE = 4;
@@ -13,12 +11,8 @@ function settle(): Promise<void> {
 }
 
 async function openStore(): Promise<any> {
-  const dir = mkdtempSync(join(tmpdir(), "used-cores-"));
-  const store: any = new Corestore(dir);
-  onTestFinished(async () => {
-    await store.close();
-    rmSync(dir, { recursive: true, force: true });
-  });
+  const store: any = new Corestore(makeTmpDir("used-cores-"));
+  onTestFinished(() => store.close());
   await store.ready();
   return store;
 }

@@ -1,9 +1,7 @@
 import Corestore from "corestore";
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import { afterEach, expect, it } from "vite-plus/test";
-import { keepProofs } from "./kept-proofs";
+import { keepProofs } from "../src/adapters/kept-proofs.ts";
+import { makeTmpDir } from "./tmp-dirs.ts";
 
 const cleanups: (() => unknown)[] = [];
 
@@ -12,14 +10,10 @@ afterEach(async () => {
 });
 
 async function phone(): Promise<any> {
-  const dir = mkdtempSync(join(tmpdir(), "justus-proofs-"));
-  const store: any = new Corestore(dir);
+  const store: any = new Corestore(makeTmpDir("justus-proofs-"));
   keepProofs(store);
   await store.ready();
-  cleanups.push(
-    () => rmSync(dir, { recursive: true }),
-    () => store.close(),
-  );
+  cleanups.push(() => store.close());
   return store;
 }
 

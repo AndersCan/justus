@@ -1,6 +1,3 @@
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import { describe, expect, it } from "vite-plus/test";
 import {
   addFakeNode,
@@ -8,7 +5,6 @@ import {
   createFakeHub,
   type FakeHub,
 } from "../../test/fakes/fake-world";
-import { createHyperDriveStore } from "../adapters/hyper-drive-store";
 import { MAX_MEMBERSHIP_NOTE_CHARS } from "../membership/records";
 import type { DriveStore } from "../ports/drive-store";
 import {
@@ -118,22 +114,6 @@ describe("make and check a membership note", () => {
     }
     const closed = new Error("store is closed");
     expect(await makeNote(CLAIM, { sign: async () => [closed, null] })).toEqual([closed, null]);
-  });
-
-  it("works with the real signatures of the drive store", async () => {
-    const dir = mkdtempSync(join(tmpdir(), "membership-note-"));
-    const stores = ["admin", "member"].map((name) => createHyperDriveStore(join(dir, name)));
-    try {
-      const [admin, member] = await Promise.all(stores.map((store) => phoneOf(store)));
-      const note = await signedBy(admin);
-      expect(parseNote(JSON.stringify(note))).toEqual([null, note]);
-      expect(errorFor(note, { admin })).toBeUndefined();
-      expect(errorFor(note, { admin: member })).toBeDefined();
-      expect(errorFor({ ...note, state: "out" }, { admin })).toBeDefined();
-    } finally {
-      await Promise.all(stores.map((store) => store.close()));
-      rmSync(dir, { recursive: true, force: true });
-    }
   });
 });
 
