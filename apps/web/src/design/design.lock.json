@@ -1,8 +1,8 @@
 {
   "version": "0.2.0",
-  "commit": "03104927f209cdf0b7c8f02f49f7f3c5cc20de52",
-  "date": "2026-12-22T16:14:05+01:00",
-  "ref": "main",
+  "commit": "441f714688b3213bf65297f8ce30cfa87cf84d34",
+  "date": "2026-12-24T16:43:26+01:00",
+  "ref": "draft",
   "files": {
     "components/avatar.ts": "95d13ecba72a1fafcc18d88b2148fc5a6488a473183bb60170a275e9313a7c8c",
     "components/badge.ts": "db1a40475cd1a404b8b3673323e4af949d630a7480b73853a4c400ab2171cc0f",
@@ -14,7 +14,7 @@
     "components/link.ts": "dea6b25b29404216e26d9f61b9bd2e4a8cc798bc5147916988ba5475a00438ce",
     "components/list-row.ts": "466b129d1ed1a3da405a5b11952dd3e1cab88a3369b79541ec45f9306651df5b",
     "components/photo-tile.ts": "7ee1682b0f9d1bd03d1a047fe47030a323820b003492e1f0b4255b6553caadeb",
-    "components/photo-viewer.ts": "be7c3213eb8aebf493290e393c87723df241bdf37e44c4382abef55b792919e1",
+    "components/photo-viewer.ts": "b43ddfe46f504a1242078c4e6398753222314ace1a51ea448ac4219cce9c093e",
     "components/presence-dot.ts": "a27ec694b9034aa0b5f63df8155c00eee5a7598d9a6224fceac3b85591956af8",
     "components/presence-dots.ts": "ed2b5d3fa4a49e9047e1b76c18c574a22935af25834c50f1251cc55361f5f725",
     "components/radio-cards.ts": "d09f53794ab375d6a310ef4763ff1bfb66a857f5de995bd5764484542967e1bb",
