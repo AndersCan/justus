@@ -2366,13 +2366,11 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
         // A member whose join was approved since we last ran is now a member —
         // re-read the registry and upgrade reader → member in-session (issue
         // #52) instead of waiting for a restart.
-        if (rt && rt.record.role !== "creator") {
-          void resumeReturn(rt).catch(answerErr("return"));
-        }
         if (rt && rt.record.role === "reader") {
           // Best-effort background upgrade; never block the watcher. Guard the
           // promise so a rejection (e.g. registry read failing) can't become an
           // unhandled rejection that crashes the process.
+          void resumeReturn(rt).catch(answerErr("return"));
           void upgradePendingRole(rt).catch((e) =>
             log("error", { where: "upgradePendingRole", folder: short(folderId), err: errText(e) }),
           );
