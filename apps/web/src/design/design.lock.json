@@ -1,8 +1,8 @@
 {
   "version": "0.2.0",
-  "commit": "441f714688b3213bf65297f8ce30cfa87cf84d34",
-  "date": "2026-12-24T16:43:26+01:00",
-  "ref": "draft",
+  "commit": "85352cfe38d677748d6ccda12be48dc6af6293c0",
+  "date": "2026-12-24T18:35:35+01:00",
+  "ref": "main",
   "files": {
     "components/avatar.ts": "95d13ecba72a1fafcc18d88b2148fc5a6488a473183bb60170a275e9313a7c8c",
     "components/badge.ts": "db1a40475cd1a404b8b3673323e4af949d630a7480b73853a4c400ab2171cc0f",
