@@ -186,6 +186,8 @@ The review notes (`apps/ios/fastlane/metadata/review_information/notes.txt`) cov
    with the version name and the build number from the upload job.
    Manual fallback: App Store Connect → **+ Version** with the same number, fill
    in What's New, choose the build, and submit for review.
+4. Once Apple has approved it, the version says **Pending Developer Release**:
+   App Store Connect → the app → the version → **Release This Version**.
 
 ## Local builds
 
