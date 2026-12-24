@@ -18,13 +18,13 @@ async function registrationLines() {
   return {
     tapAlone: lineOf("showingPhotoAlone-TAP_PHOTO-showingPhoto"),
     tapShown: lineOf("showingPhoto-TAP_PHOTO-showingPhotoAlone"),
-    holders: lineOf("showingPhoto-OPEN_HOLDERS-showingWhoHasThisPhoto"),
+    holders: lineOf("showingPhoto-OPEN_DETAILS-showingDetails"),
   };
 }
 
 describe("lightbox tap and holders registration order", () => {
   /** The site's arrow output depends on the holders sheet being registered after both photo taps, so a swap of those registrations fails here. */
-  test("OPEN_HOLDERS is registered after both TAP_PHOTO transitions", async () => {
+  test("OPEN_DETAILS is registered after both TAP_PHOTO transitions", async () => {
     const lines = await registrationLines();
     expect(lines.holders).toBeGreaterThan(lines.tapAlone);
     expect(lines.holders).toBeGreaterThan(lines.tapShown);

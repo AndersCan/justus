@@ -347,12 +347,13 @@ test.describe("holders", () => {
     await page.goto("/");
     await expect(page.locator("figure").first()).toBeAttached({ timeout: 20_000 });
     await page.locator("figure").first().click();
-    const row = page.getByRole("button", { name: /show who has this photo$/ });
-    await expect(row).toContainText(copyText("holders.only_on_your_phone"), { timeout: 20_000 });
-
-    await row.click();
-    const sheet = page.getByRole("dialog", { name: copyText("photo_holders.who_has_this_photo") });
+    await page.getByRole("button", { name: copyText("lightbox.details"), exact: true }).click();
+    const sheet = page.getByRole("dialog", { name: copyText("lightbox.details") });
     await expect(sheet).toBeVisible();
+    await expect(sheet.locator(".justus-holders-text")).toContainText(
+      copyText("holders.only_on_your_phone"),
+      { timeout: 20_000 },
+    );
     await page.keyboard.press("Escape");
     await expect(sheet).toHaveCount(0);
     await expect(
@@ -433,9 +434,7 @@ test.describe("photo alone", () => {
     const viewer = page.locator("[data-controls]");
     await expect(viewer).toHaveAttribute("data-controls", "shown", { timeout: 20_000 });
     await expect(page.locator("html[data-vt-photo]")).toHaveCount(0);
-    const image = await page
-      .locator('div.fixed [data-part="photo"] > img:not([data-part])')
-      .boundingBox();
+    const image = await page.locator("[data-open-photo]").boundingBox();
     expect(image).toMatchObject({ x: 0, y: 0, width: 320, height: 568 });
 
     await page.mouse.click(160, 250);

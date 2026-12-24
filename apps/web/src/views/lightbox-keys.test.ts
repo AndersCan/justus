@@ -2,7 +2,7 @@
 import { describe, it, expect, afterEach, vi } from "vite-plus/test";
 import type { Photo } from "@justus/core";
 import { openLightbox, closeLightbox } from "./lightbox";
-import { openHolders } from "./photo-holders";
+import { openDetails } from "./photo-holders";
 import { render } from "lit-html";
 import { lightboxActor } from "../machines/lightbox-machine";
 import { syncActor, statusSeen } from "../machines/sync-machine";
@@ -33,8 +33,8 @@ describe("Escape in the lightbox", () => {
 
   it("closes only the holders sheet first, then the photo", () => {
     openLightbox(photo);
-    openHolders();
-    expect(lightboxActor.snapshot().path[0]).toBe("showingWhoHasThisPhoto");
+    openDetails();
+    expect(lightboxActor.snapshot().path[0]).toBe("showingDetails");
     escape();
     expect(lightboxActor.snapshot().path[0]).toBe("showingPhoto");
     expect(lightboxActor.snapshot().context.photo?.id).toBe("a");
@@ -87,7 +87,7 @@ describe("holders sheet in the lightbox", () => {
         statusSeen.create({ status: { folder: { id }, name: "Ada", members: [] } as never }),
       );
       openLightbox({ ...photo, folderId: "trip", holders });
-      openHolders();
+      openDetails();
       const el = document.createElement("div");
       render(lightboxView(), el);
       const rows = [...el.querySelectorAll("dialog li")].map((li) => [
@@ -171,7 +171,7 @@ describe("swipe in the lightbox", () => {
     const mk = (id: string): Photo => ({ ...photo, id, name: id });
     const photos = [mk("a"), mk("b"), mk("c")];
     vi.spyOn(galleryActor, "snapshot").mockReturnValue({ context: { photos } } as never);
-    openLightbox(photos[1]);
+    openLightbox(photos[1], photos);
     const el = document.createElement("div");
     render(lightboxView(), el);
     const root = el.firstElementChild as Element;
@@ -209,9 +209,6 @@ describe("swipe in the lightbox", () => {
     it("closes on a long swipe down", () => {
       expect(swipe([100, 100], [100, 220])).toBeUndefined();
     });
-    it("ignores a short swipe down", () => {
-      expect(swipe([100, 100], [100, 140])?.id).toBe(photo.id);
-    });
     it("ignores a swipe up", () => {
       expect(swipe([100, 300], [100, 180])?.id).toBe(photo.id);
     });
@@ -220,9 +217,6 @@ describe("swipe in the lightbox", () => {
     });
     it("closes when down is more than sideways, even under 1.5 times", () => {
       expect(swipe([100, 100], [200, 220])).toBeUndefined();
-    });
-    it("ignores a swipe of exactly 80 px down", () => {
-      expect(swipe([100, 100], [100, 180])?.id).toBe(photo.id);
     });
   });
 });

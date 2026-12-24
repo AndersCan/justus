@@ -6,6 +6,8 @@ import { copyText } from "../copy.js";
 import { expect, test } from "../hub/fixtures.ts";
 import { pngOf, runColour } from "../add-photos.js";
 import {
+  openDetails,
+  closeDetails,
   askToJoin,
   copyInviteLink,
   closePhoto,
@@ -63,10 +65,12 @@ test("Ben gets Cy's photos and reads that Cy joined Summer in place of his own l
   await a.getByRole("button", { name: words("gallery.view", { name: FILE }) }).click();
   // 60 s: Ben's report reaches Ada's phone; the line names him, or says only her phone has the photo in full. Until then it says others haven't said.
   const onlyAda = words("holders.only_on_your_phone");
+  const knows = await openDetails(a);
   await expect(
-    a.locator(".justus-holders-text"),
+    knows.locator(".justus-holders-text"),
     "Ada's phone: knows what Ben holds of the first photo",
   ).toHaveText(new RegExp(`Ben's|^\\s*${onlyAda}\\s*$`), { timeout: 60_000 });
+  await closeDetails(a);
   await closePhoto(a);
   try {
     const resumeBen = await pausePhone(instances[1]);

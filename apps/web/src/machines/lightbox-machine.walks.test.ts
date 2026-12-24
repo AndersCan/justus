@@ -31,13 +31,13 @@ test("Anna opens a photo and steps to the next one", async () => {
   expect(actor.snapshot().context.photo).toEqual(picnic);
 });
 
-test("Anna opens Who has this photo, then closes it", async () => {
+test("Anna opens the details, then closes them", async () => {
   const actor = make.create();
   actor.send({ type: "OPEN", payload: { photo: beach, within: photos } });
-  actor.send({ type: "OPEN_HOLDERS" });
+  actor.send({ type: "OPEN_DETAILS" });
   await actor.settled();
-  expect(actor.state.name).toBe("showingWhoHasThisPhoto");
-  actor.send({ type: "CLOSE_HOLDERS" });
+  expect(actor.state.name).toBe("showingDetails");
+  actor.send({ type: "CLOSE_DETAILS" });
   await actor.settled();
   expect(actor.state.name).toBe("showingPhoto");
   expect(actor.snapshot().context.photo).toEqual(beach);

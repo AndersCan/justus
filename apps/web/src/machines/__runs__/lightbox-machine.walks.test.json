@@ -152,7 +152,7 @@
       ]
     },
     {
-      "name": "Anna opens Who has this photo, then closes it",
+      "name": "Anna opens the details, then closes them",
       "end": "showingPhoto",
       "steps": [
         {
@@ -204,12 +204,12 @@
         },
         {
           "kind": "event",
-          "event": "OPEN_HOLDERS",
+          "event": "OPEN_DETAILS",
           "payload": {}
         },
         {
           "kind": "event",
-          "event": "CLOSE_HOLDERS",
+          "event": "CLOSE_DETAILS",
           "payload": {}
         }
       ]

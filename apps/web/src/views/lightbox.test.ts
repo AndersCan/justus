@@ -11,6 +11,7 @@ import { syncActor } from "../machines/sync-machine";
 import { membersChanged, presenceClockActor } from "../machines/presence-clock-machine";
 import { friendsActor } from "../machines/friends-machine";
 import type { Photo } from "@justus/core";
+import { openDetails } from "./photo-holders";
 
 const hoisted = vi.hoisted(() => ({
   gateway: { list: vi.fn(), add: vi.fn(), upload: vi.fn(), remove: vi.fn(), folders: vi.fn() },
@@ -124,6 +125,32 @@ describe("lightbox follows the album", () => {
     openLightbox(b, [a, b, c]);
     await reload([a, c]);
     await vi.waitFor(() => expect(lightboxActor.snapshot().context.photo).toBeUndefined());
+  });
+
+  it("opened from no grid, a swipe and the pictures beside it go through every photo, as the arrows do", async () => {
+    const [a, b, c] = [photo("a"), photo("b"), photo("c")];
+    await reload([a, b, c]);
+    openLightbox(b);
+    const host = document.body.appendChild(document.createElement("div"));
+    render(lightboxView(), host);
+    const slides = [...host.querySelectorAll<HTMLElement>("[data-slide]")];
+    const places = slides.map((slide) => slide.dataset.slide);
+    for (const [type, clientX] of [
+      ["touchstart", 300],
+      ["touchend", 60],
+    ] as const) {
+      const touches = [{ clientX, clientY: 0 }];
+      const event = Object.assign(new Event(type, { bubbles: true }), {
+        touches,
+        changedTouches: touches,
+      });
+      host.querySelector("[data-viewer-stage]")?.dispatchEvent(event);
+    }
+    expect({
+      places,
+      open: lightboxActor.snapshot().context.photo?.id,
+    }).toEqual({ places: ["-1", "0", "1"], open: "c" });
+    host.remove();
   });
 
   it("after a delete elsewhere, stepping skips the deleted photo", async () => {
@@ -607,6 +634,7 @@ describe("the line reads the photo, not the open album", () => {
     setPhotos([p]);
     vi.spyOn(syncActor, "snapshot").mockReturnValue(statusFor(open));
     openLightbox(p);
+    openDetails();
     const host = document.createElement("div");
     render(lightboxView(), host);
     expect(host.querySelector(".justus-holders-text")?.textContent).toBe(
@@ -616,7 +644,7 @@ describe("the line reads the photo, not the open album", () => {
   });
 });
 
-describe("a removed phone's holders sheet", () => {
+describe("a removed phone's details", () => {
   afterEach(() => {
     closeLightbox();
     vi.restoreAllMocks();
@@ -653,7 +681,7 @@ describe("a removed phone's holders sheet", () => {
       },
     } as never);
     openLightbox(removed);
-    lightboxActor.send(lightboxEvents.holdersOpened.create());
+    lightboxActor.send(lightboxEvents.detailsOpened.create());
     const host = document.createElement("div");
     render(lightboxView(), host);
     return host;
@@ -662,9 +690,7 @@ describe("a removed phone's holders sheet", () => {
     return host.querySelector('[data-copy-id^="photo_holders.removed_"]')?.textContent;
   }
   function yourInitials(host: Element) {
-    return host
-      .querySelector('dialog[aria-label="Who has this photo"] li span')
-      ?.textContent?.trim();
+    return host.querySelector('dialog[aria-label="Details"] li span')?.textContent?.trim();
   }
 
   it("names the Admin of the photo's album", () => {
@@ -770,7 +796,7 @@ describe("pinch zoom of the page", () => {
     zoom.reset.mockClear();
     const photos = [photo("a"), photo("b")];
     setPhotos(photos);
-    openLightbox(photos[0]);
+    openLightbox(photos[0], photos);
     const el = document.createElement("div");
     document.body.append(el);
     render(lightboxView(), el);
@@ -947,6 +973,7 @@ describe("the line ages with the presence clock", () => {
     setPhotos([p]);
     presenceClockActor.send(membersChanged.create({ someoneNotConnected: true }));
     openLightbox(p);
+    openDetails();
     const host = document.createElement("div");
     render(lightboxView(), host);
     const line = () => host.querySelector(".justus-holders-text")?.textContent;

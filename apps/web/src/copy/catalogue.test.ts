@@ -37,6 +37,7 @@ const NOT_COPY = [
   /^(Sunday|Monday|Tuesday|Wednesday|Thursday|Friday|Saturday)$/,
   /^hsl\(/,
   /^translate\(/,
+  /^aspect-ratio:/,
   /^\(prefers/,
   /^input, textarea/,
   /^wa-dropdown/,

@@ -8,9 +8,9 @@ import { html, nothing, type TemplateResult } from "lit-html"
 export type PhotoViewerControls = "shown" | "hidden"
 export type PhotoViewerStep = { label: string; onClick?: (event: MouseEvent) => void }
 export type PhotoViewerProps = {
-  /** Not used with a player. */
+  /** Not used with a picture or a player. */
   src: string
-  /** Not used with a player. */
+  /** Not used with a picture or a player. */
   alt: string
   controls: PhotoViewerControls
   closeLabel: string
@@ -24,6 +24,8 @@ export type PhotoViewerProps = {
   info?: TemplateResult
   /** A click on the photo only; clicks on the controls and the info bar never reach it. Not used with a player. */
   onPhotoTap?: (event: MouseEvent) => void
+  /** Drawn in the photo's layer in place of the photo and its placeholder, e.g. the photo between its neighbours, which the app moves under the finger. Fills the viewer, under the controls. */
+  picture?: TemplateResult
   /** Drawn in place of the photo, with the top row and the info bar beside it, never over it. */
   player?: TemplateResult
   class?: string
@@ -40,6 +42,11 @@ function chip(step: PhotoViewerStep & { icon: TemplateResult }): TemplateResult 
   return iconButton({ ...step, variant: "soft", tone: "neutral", size: "md", radius: "full" })
 }
 
+function photo(props: PhotoViewerProps): TemplateResult {
+  return html`${props.placeholder === undefined ? "" : html`<img data-part="placeholder" class="absolute inset-0 h-full w-full object-contain" src=${props.placeholder} alt="" aria-hidden="true" referrerpolicy="no-referrer" draggable="false">`}
+      <img class="relative h-full w-full object-contain" src=${props.src} alt=${props.alt} referrerpolicy="no-referrer" draggable="false">`
+}
+
 export function photoViewer(props: PhotoViewerProps): TemplateResult {
   if (props.player !== undefined) return playerViewer(props, props.player)
   const shown = visibility[props.controls]
@@ -48,8 +55,7 @@ export function photoViewer(props: PhotoViewerProps): TemplateResult {
   const next = props.next
   return html`<div data-theme="dark" data-controls=${props.controls} class=${props.class === undefined ? root : `${root} ${props.class}`}>
     <div data-part="photo" class="absolute inset-0 flex touch-none select-none items-center justify-center" @click=${props.onPhotoTap}>
-      ${props.placeholder === undefined ? "" : html`<img data-part="placeholder" class="absolute inset-0 h-full w-full object-contain" src=${props.placeholder} alt="" aria-hidden="true" referrerpolicy="no-referrer" draggable="false">`}
-      <img class="relative h-full w-full object-contain" src=${props.src} alt=${props.alt} referrerpolicy="no-referrer" draggable="false">
+      ${props.picture ?? photo(props)}
     </div>
     <div data-part="top" class="pointer-events-none absolute inset-x-0 top-0 flex justify-end pt-[env(safe-area-inset-top)]">
       <div class="pointer-events-auto p-3 ${shown}">${chip({ icon: close, label: props.closeLabel, onClick: props.onClose })}</div>

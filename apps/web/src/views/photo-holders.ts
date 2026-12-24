@@ -1,64 +1,78 @@
-import { html, type TemplateResult } from "lit-html";
+import { html, nothing, type TemplateResult } from "lit-html";
 import { ref } from "lit-html/directives/ref.js";
 import { keyed } from "lit-html/directives/keyed.js";
 import type { HolderMember, Photo } from "@justus/core";
 import { lightboxActor, lightboxEvents } from "../machines/lightbox-machine";
 import { holdersLine, holdersSheetRows, videoHoldersLine } from "../utils/holders";
 import { nameList, shownName } from "../utils/people";
-import { formatDay } from "../utils/time";
+import type { whyNoDelete } from "../utils/can-remove";
+import { takenTime } from "../utils/photo-scope";
+import { formatDay, formatFullDate } from "../utils/time";
+import { isHeldHere, videoSize } from "../utils/video-words";
 import { memberBadge } from "./avatar";
 import { modalDialog } from "./modal-dialog";
 
 import { copy, t } from "../copy/copy";
-/** The "who has this photo" row on photo detail, and the sheet it opens. */
+/** The details button of the open photo or video, and the sheet it opens: its date, its size and who has it. */
 
-const holdersModal = modalDialog(() => document.querySelector("[data-holders-row]") ?? undefined);
+const detailsModal = modalDialog(
+  () => document.querySelector("[data-details-button]") ?? undefined,
+);
 
-export function openHolders(): void {
-  lightboxActor.send(lightboxEvents.holdersOpened.create());
+export function openDetails(): void {
+  lightboxActor.send(lightboxEvents.detailsOpened.create());
 }
 
-/** Close the sheet; focus goes back to the row that opened it. */
-export function closeHolders(): void {
-  lightboxActor.send(lightboxEvents.holdersClosed.create());
+/** Close the sheet; focus goes back to the button that opened it. */
+export function closeDetails(): void {
+  lightboxActor.send(lightboxEvents.detailsClosed.create());
 }
 
-/** The row's words: a video whose holders are not known yet is not called a photo. */
-function rowLine(photo: Photo, now: number): ReturnType<typeof holdersLine> {
-  if (photo.video) {
-    return photo.holders === undefined
-      ? { text: copy("holders.can_t_tell_who_has_video"), tappable: false }
-      : videoHoldersLine(photo.holders, now);
+/** Who has it, in one line. A video whose holders are not known yet is not called a photo. */
+function whoHasIt(photo: Photo, now: number): string {
+  if (photo.video === undefined) {
+    return holdersLine(photo.holders, now).text;
   }
-  return holdersLine(photo.holders, now);
+  return photo.holders === undefined
+    ? copy("holders.can_t_tell_who_has_video")
+    : videoHoldersLine(photo.holders, now).text;
 }
 
-/** A row at least 44px tall; long lines wrap rather than get cut. */
-export function holdersRow(photo: Photo, now: number) {
-  const { text, tappable } = rowLine(photo, now);
-  const label = html`<span
-    class="justus-holders-text min-w-0 flex-1 text-left text-xs ${
-      tappable ? "text-fg" : "text-muted"
-    }"
-    >${text}</span
-  >`;
-  const body = keyed(text, label);
-  if (!tappable) {
-    return html`<div class="mt-3 flex min-h-11 items-center gap-2 border-t border-line py-1">
-      ${body}
-    </div>`;
+function holdersText(photo: Photo, now: number) {
+  const text = whoHasIt(photo, now);
+  const line = html`<p class="justus-holders-text mb-3 mt-1 text-sm text-fg">${text}</p>`;
+  return keyed(text, line);
+}
+
+/** What the bar says of a photo or video that is not on this phone yet; nothing once it is. */
+export function notHereYet(photo: Photo, now: number) {
+  if (photo.holders === undefined || isHeldHere(photo)) {
+    return nothing;
   }
+  return html`<p class="mt-0.5 text-xs text-fg" data-not-here>${whoHasIt(photo, now)}</p>`;
+}
+
+export function detailsButton(): TemplateResult {
   return html`<button
-    class="ui-focus -mx-2 mt-3 flex min-h-11 w-[calc(100%+1rem)] items-center gap-2 rounded-lg border-t border-line px-2 py-1 hover:bg-subtle"
-    data-holders-row
-    aria-label=${
-      photo.video
-        ? copy("photo_holders.show_who_has_this_video", { text })
-        : copy("photo_holders.show_who_has_this_photo", { text })
-    }
-    @click=${openHolders}
+    class="ui-icon-btn"
+    data-details-button
+    aria-label=${copy("lightbox.details")}
+    @click=${openDetails}
   >
-    ${body}<span class="text-muted" aria-hidden="true">›</span>
+    <svg
+      width="20"
+      height="20"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      stroke-width="2"
+      stroke-linecap="round"
+      aria-hidden="true"
+    >
+      <circle cx="12" cy="12" r="9" />
+      <path d="M12 11v5" />
+      <path d="M12 8h.01" />
+    </svg>
   </button>`;
 }
 
@@ -73,20 +87,22 @@ function personRow(name: string, badge: TemplateResult, detail?: string) {
 }
 
 /** What the sheet knows about the phone showing it. */
-interface HoldersSheetViewer {
+interface DetailsSheetViewer {
   yourName: string;
   friends: Readonly<Record<string, string>>;
   /** The album's name on this phone; "" leaves the removed note out. */
   album: string;
   /** The Admin's name as the album's list gives it; "" says "the Admin". */
   admin: string;
+  /** Why this phone can't delete it; undefined when it can. */
+  noDelete?: ReturnType<typeof whyNoDelete>;
 }
 
 /**
  * Why a removed phone lists only itself: the Admin removed it, so for its own photo the Admin's
  * phone no longer shows it in that album. Follows from the removal; never a report from the Admin's phone.
  */
-function removedNote(photo: Photo, who: HoldersSheetViewer) {
+function removedNote(photo: Photo, who: DetailsSheetViewer) {
   if (photo.holders?.kind !== "removed" || who.album === "") return undefined;
   const adminInSentence = who.admin || copy("gallery.the_admin");
   const whose = `${adminInSentence}'s`;
@@ -107,7 +123,6 @@ function removedNote(photo: Photo, who: HoldersSheetViewer) {
 function sheetWords(photo: Photo) {
   if (photo.video) {
     return {
-      label: copy("photo_holders.who_has_this_video"),
       title: t("photo_holders.who_has_this_video"),
       has: t("full_photo.has_video"),
       lacks: t("full_photo.lacks_video"),
@@ -118,7 +133,6 @@ function sheetWords(photo: Photo) {
     };
   }
   return {
-    label: copy("photo_holders.who_has_this_photo"),
     title: t("photo_holders.who_has_this_photo"),
     has: t("full_photo.has"),
     lacks: t("full_photo.lacks"),
@@ -129,7 +143,35 @@ function sheetWords(photo: Photo) {
   };
 }
 
-export function holdersSheet(photo: Photo, who: HoldersSheetViewer, now = Date.now()) {
+/** The date and the size, as far as they are known. High is named, since it is why a video is larger than others. */
+function facts(photo: Photo): TemplateResult {
+  const taken =
+    photo.takenAt === undefined
+      ? nothing
+      : html`<p>${t("lightbox.taken", { date: formatFullDate(takenTime(photo)) })}</p>`;
+  const size = videoSize(photo.size);
+  const isHigh = photo.video?.quality === "high";
+  const sizeLine = isHigh ? t("lightbox.size_high", { size }) : t("lightbox.size", { size });
+  return html`<div class="mt-2 text-sm text-muted">
+    ${taken}
+    <p data-size>${sizeLine}</p>
+  </div>`;
+}
+
+function whoDeletes(reason: DetailsSheetViewer["noDelete"]) {
+  if (reason === undefined) {
+    return nothing;
+  }
+  const line =
+    reason === "viewer" ? t("lightbox.who_deletes_viewer") : t("lightbox.who_deletes_adder_admin");
+  return html`<p class="mt-3 text-sm text-muted">${line}</p>`;
+}
+
+/** The people by what their phones have; nothing while that is not known. */
+function holdersLists(photo: Photo, who: DetailsSheetViewer, now: number) {
+  if (photo.holders === undefined) {
+    return nothing;
+  }
   const rows = holdersSheetRows(photo.holders);
   const words = sheetWords(photo);
   const resolve = (m: HolderMember) => {
@@ -148,14 +190,7 @@ export function holdersSheet(photo: Photo, who: HoldersSheetViewer, now = Date.n
     ...others.map((r) => r.name),
     ...(rows.youArriving ? [] : [copy("photo_holders.you_in_a_sentence")]),
   ];
-  return html`<dialog
-    class="ui-sheet-dialog"
-    aria-label=${words.label}
-    ${ref(holdersModal)}
-  >
-    <div class="justus-sheet ui-sheet">
-      <h3 class="text-base font-semibold text-fg">${words.title}</h3>
-      <div class="max-h-[60vh] overflow-y-auto">
+  return html`
         ${
           !rows.youArriving || others.length > 0
             ? html`<h4 class="ui-label">${words.has}</h4>
@@ -232,7 +267,25 @@ export function holdersSheet(photo: Photo, who: HoldersSheetViewer, now = Date.n
                 </ul>`
             : null
         }
+  `;
+}
+
+export function detailsSheet(photo: Photo, who: DetailsSheetViewer, now = Date.now()) {
+  const words = sheetWords(photo);
+  return html`<dialog
+    class="ui-sheet-dialog"
+    aria-label=${copy("lightbox.details")}
+    ${ref(detailsModal)}
+  >
+    <div class="justus-sheet ui-sheet">
+      <h2 class="text-base font-semibold text-fg">${t("lightbox.details")}</h2>
+      <div class="max-h-[60vh] overflow-y-auto">
+        ${facts(photo)}
+        <h3 class="mt-4 text-sm font-semibold text-fg">${words.title}</h3>
+        ${holdersText(photo, now)}
+        ${holdersLists(photo, who, now)}
         ${removedNote(photo, who)}
+        ${whoDeletes(who.noDelete)}
       </div>
       <p class="mt-3 text-sm text-muted">
         ${t("photo_holders.no_server_keeps_a_copy")}
@@ -243,7 +296,7 @@ export function holdersSheet(photo: Photo, who: HoldersSheetViewer, now = Date.n
           class="ui-btn-ghost"
           data-dismiss
           autofocus
-          @click=${closeHolders}
+          @click=${closeDetails}
         >
           ${t("photo_holders.close")}
         </button>

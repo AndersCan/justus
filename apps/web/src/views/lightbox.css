@@ -14,26 +14,81 @@ html[data-page-zoomed]:has([data-lightbox]) {
   overflow: hidden;
 }
 
+/* The open picture between its neighbours. A finger sets the drag properties; without one the picture
+ * moves to its place in the time and easing of the motion tokens, which Reduce motion sets to none. */
+[data-viewer-stage] {
+  position: absolute;
+  inset: 0;
+  column-gap: 1rem;
+  transform: translate3d(var(--drag-x, 0), var(--drag-y, 0), 0);
+  transition: transform var(--duration-normal) var(--easing-enter);
+}
+
+[data-viewer-stage][data-dragged] {
+  transition: none;
+}
+
+[data-slide] {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+[data-slide="-1"] {
+  transform: translateX(calc(-100% - 1rem));
+}
+
+[data-slide="1"] {
+  transform: translateX(calc(100% + 1rem));
+}
+
+/* The neighbours lie outside the screen; the picture that shrinks into its tile must not take them along. */
+[data-lightbox] [data-part="photo"] {
+  overflow: clip;
+}
+
+/* The page shows through as the picture is dragged down. */
+[data-lightbox] [data-controls] {
+  background-color: color-mix(in srgb, black, transparent calc(var(--drag-away, 0) * 100%));
+  transition: background-color var(--duration-normal) var(--easing-enter);
+}
+
+[data-lightbox]:has([data-dragged]) [data-controls] {
+  transition: none;
+}
+
+/* A narrow screen has no room for the steps beside the picture, and a finger swipes instead. A screen reader,
+ * a switch and a keyboard still reach them; with focus on it, a step shows. Clipped, it takes no touches. */
+@media (width < 640px) {
+  [data-lightbox] :is([data-part="previous"], [data-part="next"]) {
+    display: block;
+  }
+
+  [data-lightbox] :is([data-part="previous"], [data-part="next"]):not(:has(:focus-visible)) {
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+}
+
+/* The bars are one row of buttons high (2.75rem, with 0.75rem above and below). A video keeps clear of
+ * them, so they never cover its own controls. */
+[data-lightbox] [data-part="player"] {
+  padding-block: calc(4.25rem + env(safe-area-inset-top))
+    calc(4.25rem + env(safe-area-inset-bottom));
+}
+
 /* A phone on its side is too low for the bars and a wide video: the video takes the height, Close and
  * the steps lie at its sides, and the details wait until the phone is upright again. */
 @media (orientation: landscape) and (max-height: 30rem) and (pointer: coarse) {
-  [data-lightbox]:has([data-part="player"]) [data-part="top"] {
-    position: absolute;
-    inset: 0;
-    z-index: 1;
-    padding-inline: env(safe-area-inset-left) env(safe-area-inset-right);
-    pointer-events: none;
-  }
-
-  [data-lightbox]:has([data-part="player"]) [data-part="top"] button {
-    pointer-events: auto;
-  }
-
-  [data-lightbox]:has([data-part="player"]) [data-part="info"] {
+  [data-lightbox]:has([data-slide="0"] [data-part="player"]) [data-part="info"] {
     display: none;
   }
 
   [data-lightbox] [data-part="player"] {
-    padding-inline: 4rem;
+    padding: 0 4rem;
   }
 }

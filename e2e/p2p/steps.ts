@@ -239,5 +239,20 @@ export async function setName(page: Page, options: SetNameOptions): Promise<stri
 
 export async function closePhoto(page: Page) {
   await page.getByRole("button", { name: copyText("lightbox.close") }).click();
-  await expect(page.locator(".justus-holders-text")).toHaveCount(0);
+  await expect(page.locator("[data-lightbox]")).toHaveCount(0);
+}
+
+/** Presses the viewer's Details button and returns the sheet it opens. */
+export async function openDetails(page: Page) {
+  await page.getByRole("button", { name: words("lightbox.details"), exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: words("lightbox.details") });
+  await expect(dialog).toBeVisible();
+  return dialog;
+}
+
+/** Presses Close on the Details sheet and waits until the sheet is gone. */
+export async function closeDetails(page: Page) {
+  const dialog = page.getByRole("dialog", { name: words("lightbox.details") });
+  await dialog.getByRole("button", { name: words("photo_holders.close") }).click();
+  await expect(dialog).toHaveCount(0);
 }

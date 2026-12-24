@@ -66,9 +66,13 @@ test("photos sort by date added or by the date taken in their EXIF", async ({ pa
     .toBeGreaterThan(0);
 
   await tile.click();
+  await page.getByRole("button", { name: copyText("lightbox.details"), exact: true }).click();
+  const details = page.getByRole("dialog", { name: copyText("lightbox.details") });
   await expect(
-    page.getByText(copyText("lightbox.taken", { date: "July 4, 1998" }), { exact: true }),
+    details.getByText(copyText("lightbox.taken", { date: "July 4, 1998" }), { exact: true }),
   ).toBeVisible();
+  await details.getByRole("button", { name: copyText("photo_holders.close") }).click();
+  await expect(details).toHaveCount(0);
   await page.keyboard.press("Escape");
 
   // Put the default back for later specs.

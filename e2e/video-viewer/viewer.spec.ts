@@ -76,14 +76,61 @@ async function expectStopped(video: JSHandle<HTMLVideoElement>): Promise<void> {
   expect(media.starts).toHaveLength(asked);
 }
 
-async function swipeLeft(page: Page, y: number): Promise<void> {
+interface FingerPath {
+  from: { x: number; y: number };
+  to: { x: number; y: number };
+}
+
+/** One finger down, along the path in steps; the returned function lifts it. */
+async function drag(page: Page, path: FingerPath): Promise<() => Promise<void>> {
+  const { from, to } = path;
   const cdp = await page.context().newCDPSession(page);
-  const touch = (type: "touchStart" | "touchMove" | "touchEnd", x?: number) =>
-    cdp.send("Input.dispatchTouchEvent", { type, touchPoints: x === undefined ? [] : [{ x, y }] });
-  await touch("touchStart", 320);
-  for (const x of [260, 200, 140, 80]) await touch("touchMove", x);
-  await touch("touchEnd");
-  await cdp.detach();
+  await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [from] });
+  for (let part = 0.25; part <= 1; part += 0.25) {
+    const x = from.x + (to.x - from.x) * part;
+    const y = from.y + (to.y - from.y) * part;
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x, y }] });
+  }
+  return async () => {
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+    await cdp.detach();
+  };
+}
+
+async function swipeLeft(page: Page, y: number): Promise<void> {
+  const lift = await drag(page, { from: { x: 320, y }, to: { x: 80, y } });
+  await lift();
+}
+
+async function swipeRight(page: Page, y: number): Promise<void> {
+  const lift = await drag(page, { from: { x: 60, y }, to: { x: 300, y } });
+  await lift();
+}
+
+/** How far left of its place the open picture is, once it is drawn. */
+function pulledBy(page: Page): Promise<number> {
+  return page
+    .locator('[data-slide="0"]')
+    .evaluate((slide) => Math.round(slide.getBoundingClientRect().x))
+    .then((x) => 0 - x);
+}
+
+/** Opens the clip unplayed; the picture has grown out of its tile once this ends, and takes a finger. */
+async function openIt(page: Page): Promise<void> {
+  await tileOf(page).click();
+  await expect(playButton(page)).toBeVisible();
+  await expect(page.locator("html[data-vt-photo]")).toHaveCount(0);
+}
+
+interface Frame {
+  middle: number;
+  bottom: number;
+}
+
+async function frameOf(page: Page): Promise<Frame> {
+  const box = await page.locator("[data-video-frame]").boundingBox();
+  if (box === null) throw new Error("The video has no place on the page");
+  return { middle: box.y + box.height / 2, bottom: box.y + box.height };
 }
 
 test("the tile and the poster say how long and how large it is, and nothing is fetched before play", async ({
@@ -95,7 +142,11 @@ test("the tile and the poster say how long and how large it is, and nothing is f
   // This phone has the video, so play names no data use; the details name the size.
   const viewer = page.getByRole("dialog", { name: NAME });
   await expect(viewer.getByText(LENGTH, { exact: true })).toBeVisible();
-  await expect(viewer.getByText(SIZE)).toBeVisible();
+  await page.getByRole("button", { name: copyText("lightbox.details"), exact: true }).click();
+  const details = page.getByRole("dialog", { name: copyText("lightbox.details") });
+  await expect(details.getByText(SIZE)).toBeVisible();
+  await details.getByRole("button", { name: copyText("photo_holders.close") }).click();
+  await expect(details).toHaveCount(0);
   await page.waitForTimeout(1_000);
   expect(media.starts).toEqual([]);
 });
@@ -116,14 +167,115 @@ test("a press on play plays it with its sound, and it seeks", async ({ page }) =
   expect(await isPaused(video)).toBe(false);
 });
 
-test("a swipe to the next photo stops it", async ({ page }) => {
+test("a swipe that starts on the playing video goes to the next photo and stops it", async ({
+  page,
+}) => {
   const video = await playIt(page);
-  const frame = await page.locator("[data-video-frame]").boundingBox();
-  if (frame === null) throw new Error("The video has no place on the page");
-  await swipeLeft(page, frame.y - 40);
+  const { middle } = await frameOf(page);
+  await swipeLeft(page, middle - 40);
   await expect(page.locator("video")).toHaveCount(0);
   await expect(closeButton(page)).toBeVisible();
   await expectStopped(video);
+});
+
+test("the picture follows the finger with the next one beside it, and glides to its place", async ({
+  page,
+}) => {
+  await playIt(page);
+  const { middle } = await frameOf(page);
+  const y = middle - 40;
+  const lift = await drag(page, { from: { x: 320, y }, to: { x: 120, y } });
+  expect(await pulledBy(page)).toBe(200);
+  const next = await page.locator('[data-slide="1"]').boundingBox();
+  // The next one lies 16 px beside it, on the screen already.
+  expect(next?.x).toBe(390 + 16 - 200);
+  // Records where the next one is in every frame after the finger lets go.
+  const glide = page.evaluate(async () => {
+    const places: number[] = [];
+    while (document.querySelector("video") !== null) await new Promise(requestAnimationFrame);
+    while (places.at(-1) !== 0) {
+      const slide = document.querySelector('[data-slide="0"]');
+      places.push(slide?.getBoundingClientRect().x ?? 0);
+      await new Promise(requestAnimationFrame);
+    }
+    return places;
+  });
+  await lift();
+  const places = await glide;
+  const isOnlyCloser = places.every((place, index) => index === 0 || place <= places[index - 1]);
+  expect({ isGliding: places.length > 3, isOnlyCloser }).toEqual({
+    isGliding: true,
+    isOnlyCloser: true,
+  });
+});
+
+test("a swipe that starts while the picture still glides takes it up where it is", async ({
+  page,
+}) => {
+  await openIt(page);
+  // Slow enough to be sure that the second finger comes during the glide.
+  await page.addStyleTag({ content: ":root { --duration-normal: 5s !important; }" });
+  const { middle } = await frameOf(page);
+  const y = middle - 60;
+  await swipeLeft(page, y);
+  await expect(page.locator("video")).toHaveCount(0);
+  const before = await pulledBy(page);
+  const lift = await drag(page, { from: { x: 200, y }, to: { x: 280, y } });
+  const taken = await pulledBy(page);
+  await lift();
+  // It was well to the right of its place, and the finger took it further there.
+  expect({ isGliding: before < -80, isTakenUp: taken < before }).toEqual({
+    isGliding: true,
+    isTakenUp: true,
+  });
+});
+
+test("a swipe goes on when what it started on leaves the page", async ({ page }) => {
+  await openIt(page);
+  const button = await playButton(page).boundingBox();
+  if (button === null) throw new Error("The play button has no place on the page");
+  const from = { x: button.x + button.width / 2, y: button.y + button.height / 2 };
+  const lift = await drag(page, { from, to: { x: 40, y: from.y } });
+  await playButton(page).evaluate((play: HTMLElement) => play.click());
+  await expect(playButton(page)).toHaveCount(0);
+  await lift();
+  await expect(page.locator("video")).toHaveCount(0);
+  await expect(page.locator("[data-dragged]")).toHaveCount(0);
+  await expect.poll(() => pulledBy(page)).toBe(0);
+});
+
+test("a finger on the video's own controls moves the scrubber, not the picture", async ({
+  page,
+}) => {
+  const video = await playIt(page);
+  const { bottom } = await frameOf(page);
+  const before = await timeOf(video);
+  // Chrome's scrubber lies along the foot of the video.
+  await swipeRight(page, bottom - 18);
+  await expect(page.locator("video")).toHaveCount(1);
+  expect(await pulledBy(page)).toBe(0);
+  await expect.poll(() => timeOf(video)).toBeGreaterThan(before + 3);
+});
+
+test("a drag down takes the picture along and closes it", async ({ page }) => {
+  await openIt(page);
+  const lift = await drag(page, { from: { x: 60, y: 300 }, to: { x: 60, y: 560 } });
+  const slide = await page.locator('[data-slide="0"]').boundingBox();
+  expect(slide?.y).toBe(260);
+  await lift();
+  await expect(page.locator("[data-lightbox]")).toHaveCount(0);
+});
+
+test("a tap beside the play button hides the bars, and another brings them back", async ({
+  page,
+}) => {
+  await openIt(page);
+  const { middle } = await frameOf(page);
+  await page.touchscreen.tap(60, middle);
+  await expect(closeButton(page)).toBeHidden();
+  await expect(playButton(page)).toBeVisible();
+  await page.touchscreen.tap(60, middle);
+  await expect(closeButton(page)).toBeVisible();
 });
 
 test("closing the viewer stops it", async ({ page }) => {
@@ -345,6 +497,53 @@ test("Back after stepping keeps the grid where it is, with the last photo's tile
 test.describe("on a phone screen", () => {
   test.use({ isMobile: true });
 
+  test("the steps are out of sight and out of the finger's way, and a keyboard and a screen reader reach them", async ({
+    page,
+  }) => {
+    await openIt(page);
+    const viewer = viewerOf(page);
+    const previous = viewer.getByRole("button", {
+      name: copyText("lightbox.previous_photo"),
+      exact: true,
+    });
+    const next = viewer.getByRole("button", { name: copyText("lightbox.next_photo"), exact: true });
+    /** The sizes on the screen, and whether a finger on the place of each meets the picture. */
+    async function stepsOnScreen() {
+      const steps = [previous, next].map((step) =>
+        step.evaluate((button) => {
+          const box = button.closest("[data-part]")?.getBoundingClientRect() ?? new DOMRect();
+          const isLeft = box.x < innerWidth / 2;
+          const met = document.elementFromPoint(isLeft ? 30 : innerWidth - 30, innerHeight / 2);
+          const isPictureMet = met?.closest("[data-part=photo]") !== null;
+          return { width: box.width, isPictureMet };
+        }),
+      );
+      return Promise.all(steps);
+    }
+    const outOfSight = { width: 1, isPictureMet: true };
+    await expect(page.locator("[data-play-video]")).toBeVisible();
+    expect(await stepsOnScreen()).toEqual([outOfSight, outOfSight]);
+
+    await expect(closeButton(page)).toBeFocused();
+    await page.keyboard.press("Tab");
+    await expect(previous).toBeFocused();
+    expect((await previous.boundingBox())?.width).toBeGreaterThanOrEqual(44);
+    await expect(previous).toBeInViewport({ ratio: 1 });
+    await page.keyboard.press("Tab");
+    await expect(next).toBeFocused();
+    await expect(next).toBeInViewport({ ratio: 1 });
+    expect(await stepsOnScreen()).toMatchObject([outOfSight, { isPictureMet: false }]);
+
+    // On from the video, and back from the photo to the video.
+    await page.keyboard.press("Enter");
+    await expect(page.locator("video")).toHaveCount(0);
+    await expect(next).toBeFocused();
+    await page.keyboard.press("Shift+Tab");
+    await expect(previous).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect(page.locator("video")).toHaveCount(1);
+  });
+
   test("turned on its side, a wide video gets larger, and Close and the steps stay beside it", async ({
     page,
   }) => {
@@ -370,8 +569,11 @@ test.describe("on a phone screen", () => {
     const phone = await page.context().newCDPSession(page);
     await phone.send("Emulation.setSafeAreaInsetsOverride", { insets: { left: 47 } });
     await expect.poll(async () => (await close.boundingBox())?.x).toBeGreaterThanOrEqual(47);
-    await page.keyboard.press("Shift+Tab");
-    await expect(close).toBeFocused();
+    // Close comes after the video's own controls, however many of those the browser has.
+    await expect(async () => {
+      await page.keyboard.press("Tab");
+      await expect(close).toBeFocused({ timeout: 100 });
+    }).toPass();
     await page.keyboard.press("Enter");
     await expect(video).toHaveCount(0);
   });

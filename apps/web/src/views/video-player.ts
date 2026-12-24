@@ -33,6 +33,8 @@ const NOTE = "rounded-2xl bg-black/70 px-3 py-1 text-center text-sm text-white";
 const COLUMN =
   "pointer-events-none absolute inset-0 flex flex-col items-center justify-center gap-2 p-4";
 
+const PLAY = "grid h-16 w-16 place-items-center rounded-full bg-black/70 text-white";
+
 const playIcon = html`<svg
   width="28"
   height="28"
@@ -55,21 +57,53 @@ export function isVideoPhoto(photo: Photo): photo is VideoPhoto {
   return photo.video !== undefined;
 }
 
-/** The open video for the viewer's player slot. The frame is as large as the picture, so a swipe beside it still steps. */
+/** The device's own controls lie in this much of the video's foot: the play time, the scrubber and full screen. */
+const CONTROLS_PX = 72;
+
+/** Whether this place is on the device's own controls, where a finger drags the scrubber and not the picture. */
+export function isOnVideoControls(target: EventTarget | null, y: number): boolean {
+  const hasOwnControls = target instanceof HTMLVideoElement && target.controls;
+  return hasOwnControls && y > target.getBoundingClientRect().bottom - CONTROLS_PX;
+}
+
+/** The open video in the viewer. */
 export function videoPlayer(photo: VideoPhoto, options: VideoPlayerOptions): TemplateResult {
   const { open } = options;
-  return html`<div
-    class="pointer-events-none grid h-full w-full place-items-center"
-    style="container-type:size"
-  >
-    ${keyed(open, videoFrame(photo, options))}
+  return placed(html`${keyed(open, videoFrame(photo, options))}`);
+}
+
+/** A video beside the open picture: what its player shows before play, with no video element, so nothing is loaded. */
+export function videoPoster(photo: VideoPhoto): TemplateResult {
+  const poster = html`<div class="relative" style=${frameSize(photo)}>
+    ${posterImage(photo)}
+    <div class=${COLUMN}>
+      <span class=${PLAY}>${playIcon}</span>
+      <span class="${PILL} tabular-nums">${videoLength(photo.video.durationMs)}</span>
+    </div>
+  </div>`;
+  return placed(html`${poster}`);
+}
+
+/** The place of a video in the viewer, clear of the bars. */
+function placed(frame: TemplateResult): TemplateResult {
+  return html`<div class="h-full w-full sm:px-16" data-part="player">
+    <div class="grid h-full w-full place-items-center" style="container-type:size">${frame}</div>
   </div>`;
 }
 
-function videoFrame(photo: VideoPhoto, options: VideoPlayerOptions): TemplateResult {
+/** As large as the picture fits, so the rest of the screen is not the video. */
+function frameSize(photo: VideoPhoto): string {
   const { width, height } = photo.video;
+  return `aspect-ratio:${width}/${height};width:100%;width:min(100cqw, calc(100cqh * ${width} / ${height}))`;
+}
+
+function videoFrame(photo: VideoPhoto, options: VideoPlayerOptions): TemplateResult {
   const { open, onEscape } = options;
   function keyPressed(event: KeyboardEvent): void {
+    // The arrows seek in the video, so they must not step to another one. Tab passes on.
+    if (event.key !== "Tab") {
+      event.stopPropagation();
+    }
     const isFullScreen = Boolean(document.fullscreenElement);
     if (event.key === "Escape" && !isFullScreen) {
       onEscape();
@@ -80,9 +114,9 @@ function videoFrame(photo: VideoPhoto, options: VideoPlayerOptions): TemplateRes
     return html`${videoElement(photo, face)}${posterPicture(photo, face)}${overPicture(photo, face)}`;
   }
   return html`<div
-    class="pointer-events-auto relative"
+    class="relative"
     data-video-frame
-    style="aspect-ratio:${width}/${height};width:100%;width:min(100cqw, calc(100cqh * ${width} / ${height}))"
+    style=${frameSize(photo)}
     @keydown=${keyPressed}
   >
     ${watch(open.actor, draw)}
@@ -115,7 +149,11 @@ function videoElement(photo: VideoPhoto, face: PlayerFace): TemplateResult {
 
 /** The element keeps its last frame after the end, so the poster is drawn over it. */
 function posterPicture(photo: VideoPhoto, face: PlayerFace) {
-  if (hasControls(face.state) || photo.thumbUrl === undefined) {
+  return hasControls(face.state) ? nothing : posterImage(photo);
+}
+
+function posterImage(photo: VideoPhoto) {
+  if (photo.thumbUrl === undefined) {
     return nothing;
   }
   return html`<img
@@ -174,7 +212,7 @@ function playButton(photo: VideoPhoto, face: PlayerFace): TemplateResult {
     ? html`<span class="${PILL} tabular-nums" aria-hidden="true">${shown}</span>`
     : nothing;
   return html`<button
-      class="pointer-events-auto grid h-16 w-16 place-items-center rounded-full bg-black/70 text-white focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-white"
+      class="${PLAY} pointer-events-auto focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-white"
       data-play-video
       aria-label=${label}
       @click=${face.options.open.play}

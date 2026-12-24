@@ -23,6 +23,8 @@ import { pngOf, runColour } from "../add-photos.js";
 import { spokenSheet } from "../spoken.ts";
 import type { HubInstance } from "../hub/registry-reader.ts";
 import {
+  openDetails,
+  closeDetails,
   askToJoin,
   copyInviteLink,
   createAlbum,
@@ -173,8 +175,7 @@ interface SheetRowsOptions {
 
 async function sheetRows(page: Page, options: SheetRowsOptions) {
   await page.getByRole("button", { name: words("gallery.view", { name: options.name }) }).click();
-  await page.locator("[data-holders-row]").click();
-  const sheet = page.getByRole("dialog", { name: words("photo_holders.who_has_this_photo") });
+  const sheet = await openDetails(page);
   const rows = await sheet
     .locator("li")
     .evaluateAll((lis) =>
@@ -183,7 +184,7 @@ async function sheetRows(page: Page, options: SheetRowsOptions) {
         li.querySelector("span[aria-hidden]")?.getAttribute("style") ?? "outline",
       ]),
     );
-  await sheet.getByRole("button", { name: words("photo_holders.close") }).click();
+  await closeDetails(page);
   await page.getByRole("button", { name: words("lightbox.close") }).click();
   return rows;
 }
@@ -261,22 +262,27 @@ test("a member deletes only their own photo, the Admin's delete closes Ben's ope
 
   // Ana opens her photo: Ben's phone does not have it in full. Her line then changes by itself, and the photo stays put, once Ben opens it.
   await a.getByRole("button", { name: copyText("gallery.view", { name: ANA }) }).click();
-  const anaLine = a.getByRole("button", { name: /show who has this photo$/ });
-  await expect(anaLine).toContainText(copyText("holders.only_on_your_phone"), {
-    timeout: 60_000,
-  });
-  const lightboxImage = a.locator('div.fixed [data-part="photo"] > img:not([data-part])');
+  const anaSheet = await openDetails(a);
+  await expect(anaSheet.locator(".justus-holders-text")).toContainText(
+    copyText("holders.only_on_your_phone"),
+    { timeout: 60_000 },
+  );
+  const lightboxImage = a.locator("[data-open-photo]");
   const before = await lightboxImage.boundingBox();
 
   // Ben (a member) has no menu on Ana's photo.
   await b.getByRole("button", { name: copyText("gallery.view", { name: ANA }) }).click();
-  await expect(b.getByRole("button", { name: /show who has this photo$/ })).toContainText(
-    /On .+'s and your phone/,
-    { timeout: 60_000 },
-  );
-  await expect(b.locator('[data-copy-id="lightbox.who_deletes_adder_admin"]')).toBeVisible();
-  await expect(anaLine).toContainText(/On .+'s and your phone/, { timeout: 60_000 });
+  const benSheet = await openDetails(b);
+  await expect(benSheet.locator(".justus-holders-text")).toContainText(/On .+'s and your phone/, {
+    timeout: 60_000,
+  });
+  await expect(benSheet.locator('[data-copy-id="lightbox.who_deletes_adder_admin"]')).toBeVisible();
+  await closeDetails(b);
+  await expect(anaSheet.locator(".justus-holders-text")).toContainText(/On .+'s and your phone/, {
+    timeout: 60_000,
+  });
   expect(await lightboxImage.boundingBox()).toEqual(before);
+  await closeDetails(a);
   await a.getByRole("button", { name: copyText("lightbox.close") }).click();
 
   await expect(b.getByRole("button", { name: copyText("lightbox.close") })).toBeVisible();
@@ -347,12 +353,11 @@ test("a member deletes only their own photo, the Admin's delete closes Ben's ope
 
   // Ben's sheet learns that Ana's phone only showed the preview.
   await b.getByRole("button", { name: copyText("gallery.view", { name: BEN }) }).click();
-  await b.getByRole("button", { name: /show who has this photo$/ }).click();
-  const sheet = b.getByRole("dialog", { name: copyText("photo_holders.who_has_this_photo") });
+  const sheet = await openDetails(b);
   await expect(sheet.locator('[data-copy-id="full_photo.only_preview"]')).toBeVisible({
     timeout: 60_000,
   });
-  await b.keyboard.press("Escape");
+  await closeDetails(b);
 
   // Ben deletes his own photo through the menu; it leaves both phones.
   await b.getByRole("button", { name: copyText("lightbox.more_options") }).click();
@@ -458,12 +463,14 @@ test("a photo the Admin deletes while Ben's phone is off leaves his phone when i
   async function benOpens(name: string) {
     await viewB(name).click();
     // 60 s: the full photo can take that long to arrive on a loaded runner.
-    await expect(b.locator(".justus-holders-text"), `Ben opens ${name}`).toHaveText(
+    const sheet = await openDetails(b);
+    await expect(sheet.locator(".justus-holders-text"), `Ben opens ${name}`).toHaveText(
       words("holders.on_and_your_phone", { names: "Ada's" }),
       { timeout: 60_000 },
     );
+    await closeDetails(b);
     await b.getByRole("button", { name: words("lightbox.close") }).click();
-    await expect(b.locator(".justus-holders-text")).toHaveCount(0);
+    await expect(b.locator("[data-lightbox]")).toHaveCount(0);
   }
   await benOpens(KEEP);
   const keepIds = spoolIds(instances[1].storageDir, { folderId: benFolder });
@@ -485,12 +492,14 @@ test("a photo the Admin deletes while Ben's phone is off leaves his phone when i
   // Ada's phone learns Ben has the full photo before he goes off; its delete warning names him only then.
   await view(GONE).click();
   // 60 s: Ben's phone tells Ada's phone it holds the photo.
-  await expect(a.locator(".justus-holders-text"), "Ben on · Ada's phone: holders line").toHaveText(
-    words("holders.on_and_your_phone", { names: "Ben's" }),
-    { timeout: 60_000 },
-  );
+  const aSheet = await openDetails(a);
+  await expect(
+    aSheet.locator(".justus-holders-text"),
+    "Ben on · Ada's phone: holders line",
+  ).toHaveText(words("holders.on_and_your_phone", { names: "Ben's" }), { timeout: 60_000 });
+  await closeDetails(a);
   await a.getByRole("button", { name: words("lightbox.close") }).click();
-  await expect(a.locator(".justus-holders-text")).toHaveCount(0);
+  await expect(a.locator("[data-lightbox]")).toHaveCount(0);
 
   // 60 s: Ada's phone shows Ben connected before he goes off; without this the off-wait below can pass at once.
   await expect(
@@ -666,10 +675,12 @@ test("a photo the Admin deletes while Ben's phone is off leaves his phone when i
     const who = page === a ? "Ada" : "Ben";
     await page.getByRole("button", { name: words("gallery.view", { name }) }).click();
     // 60 s: the full photo can take that long to arrive.
-    await expect(page.locator(".justus-holders-text"), `${who}'s phone: holders line`).toHaveText(
+    const sheet = await openDetails(page);
+    await expect(sheet.locator(".justus-holders-text"), `${who}'s phone: holders line`).toHaveText(
       words("holders.on_and_your_phone", { names }),
       { timeout: 60_000 },
     );
+    await closeDetails(page);
     await page.getByRole("button", { name: words("lightbox.close") }).click();
     await page
       .getByRole("link", { name: new RegExp(words("gallery.invite_members")) })
@@ -750,10 +761,12 @@ test("a photo Ben deletes while Ada's phone is off leaves her phone when it come
   const filesBefore = cacheOf();
   await viewA(GONE).click();
   // 60 s: Ben's phone tells Ada's phone it holds the photo, and the full photo arrives.
-  await expect(a.locator(".justus-holders-text"), "Ada on · Ada's phone: holders line").toHaveText(
-    words("holders.on_and_your_phone", { names: "Ben's" }),
-    { timeout: 60_000 },
-  );
+  const adaSheet = await openDetails(a);
+  await expect(
+    adaSheet.locator(".justus-holders-text"),
+    "Ada on · Ada's phone: holders line",
+  ).toHaveText(words("holders.on_and_your_phone", { names: "Ben's" }), { timeout: 60_000 });
+  await closeDetails(a);
   await a.getByRole("button", { name: words("lightbox.close") }).click();
   // 20 s: the full photo is written to Ada's cache.
   await expect
@@ -766,10 +779,12 @@ test("a photo Ben deletes while Ada's phone is off leaves her phone when it come
   // Ben's phone reads Ada's record naming the photo before she goes off; its delete warning and line name her only then.
   await viewB(GONE).click();
   // 60 s: Ada's phone tells Ben's phone it holds the full photo.
-  await expect(b.locator(".justus-holders-text"), "Ada on · Ben's phone: Ada has it").toHaveText(
-    words("holders.on_and_your_phone", { names: "Ada's" }),
-    { timeout: 60_000 },
-  );
+  const bSheet = await openDetails(b);
+  await expect(
+    bSheet.locator(".justus-holders-text"),
+    "Ada on · Ben's phone: Ada has it",
+  ).toHaveText(words("holders.on_and_your_phone", { names: "Ada's" }), { timeout: 60_000 });
+  await closeDetails(b);
   await b.getByRole("button", { name: words("lightbox.close") }).click();
 
   // 60 s: Ben's phone shows Ada connected before she goes off; without this the off-wait below can pass at once.

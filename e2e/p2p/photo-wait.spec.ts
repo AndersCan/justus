@@ -6,6 +6,7 @@
  *   pnpm test:e2e-p2p e2e/p2p/photo-wait.spec.ts
  */
 import {
+  openDetails,
   askToJoin,
   copyInviteLink,
   createAlbum,
@@ -52,13 +53,14 @@ test("Ada's waiting line appears while Ben's phone is paused and goes without a 
   await a
     .getByRole("button", { name: copyText("gallery.view", { name: "wait-first.png" }) })
     .click();
-  await a.getByRole("button", { name: /show who has this photo$/ }).click();
-  await expect(a.locator('[data-copy-id="full_photo.only_preview"]')).toBeVisible({
+  const details = await openDetails(a);
+  await expect(details.locator('[data-copy-id="full_photo.only_preview"]')).toBeVisible({
     timeout: 60_000,
   });
   await a.keyboard.press("Escape");
+  await expect(details).toHaveCount(0);
   await a.keyboard.press("Escape");
-  await expect(a.getByRole("button", { name: /show who has this photo$/ })).toHaveCount(0);
+  await expect(a.locator("[data-lightbox]")).toHaveCount(0);
 
   const resume = await pausePhone(instances[1]);
   await a.setInputFiles(
