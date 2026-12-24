@@ -23,7 +23,7 @@ final class VideoHost {
   private let store: VideoStore
   private let emit: (String) -> Void
   private var running: Running?
-  private var picker: VideoPicker?
+  private var picker: SystemPicker?
 
   /// `emit` runs a script in the page.
   init(store: VideoStore, emit: @escaping (String) -> Void) {
@@ -37,6 +37,43 @@ final class VideoHost {
   }
 
   func pick(limit: Int, respond: @escaping (HostPluginRegistry.HostInvokeOutcome) -> Void) {
+    present(.videos, limit: limit, respond: respond) { providers in
+      var items: [[String: Any]] = []
+      // One at a time: each may be several GB and is checked against the space left.
+      for provider in providers { items.append(await self.stage(provider)) }
+      return ["items": items]
+    }
+  }
+
+  /// Photos and videos from one picker, in picked order.
+  func pickMedia(
+    limit: Int, photosOnly: Bool, respond: @escaping (HostPluginRegistry.HostInvokeOutcome) -> Void
+  ) {
+    let filter: PHPickerFilter = photosOnly ? .images : .any(of: [.images, .videos])
+    present(filter, limit: limit, respond: respond) { providers in
+      // A Live Photo also carries a movie, so the picture is asked for first.
+      let isPhoto = providers.map { $0.hasItemConformingToTypeIdentifier(UTType.image.identifier) }
+      let photoProviders = zip(providers, isPhoto).filter { $0.1 }.map { $0.0 }
+      var photos = await PhotoStaging.prepare(
+        photoProviders, stagingDir: MediaHostPlugins.stagingDir
+      ).makeIterator()
+      var picks: [StagedPick] = []
+      for (provider, isPhoto) in zip(providers, isPhoto) {
+        if isPhoto {
+          picks.append(.photo(photos.next() ?? nil))
+        } else {
+          picks.append(.video(await self.stage(provider)))
+        }
+      }
+      return PickedReply.make(picks)
+    }
+  }
+
+  private func present(
+    _ filter: PHPickerFilter, limit: Int,
+    respond: @escaping (HostPluginRegistry.HostInvokeOutcome) -> Void,
+    prepare: @escaping @MainActor ([NSItemProvider]) async -> [String: Any]
+  ) {
     // A view on its way out presents nothing, and the picker would never answer.
     guard picker == nil, let top = MediaHostPlugins.topViewController(), !top.isBeingDismissed
     else {
@@ -45,22 +82,20 @@ final class VideoHost {
     }
     // No photo library is named, so the system asks for no permission.
     var config = PHPickerConfiguration()
-    config.filter = .videos
+    config.filter = filter
     config.selectionLimit = limit
     config.selection = .ordered
     // The file as it is: otherwise the system may convert it first.
     config.preferredAssetRepresentationMode = .current
     let controller = PHPickerViewController(configuration: config)
-    let picker = VideoPicker { [weak self] results in
+    let picker = SystemPicker { [weak self] results in
       guard let self else { return }
       self.picker = nil
-      Task {
-        let time = BackgroundTime(named: "stage videos") {}
-        var items: [[String: Any]] = []
-        // One at a time: each may be several GB and is checked against the space left.
-        for result in results { items.append(await self.stage(result.itemProvider)) }
+      Task { @MainActor in
+        let time = BackgroundTime(named: "stage picked files") {}
+        let reply = await prepare(results.map(\.itemProvider))
         time.end()
-        respond(.ok(["items": items]))
+        respond(.ok(reply))
       }
     }
     controller.delegate = picker
@@ -271,7 +306,7 @@ private final class ProgressRelay {
 
 /// Answers once, with no results when the picker is cancelled or swiped away.
 @MainActor
-private final class VideoPicker: NSObject, PHPickerViewControllerDelegate,
+private final class SystemPicker: NSObject, PHPickerViewControllerDelegate,
   UIAdaptivePresentationControllerDelegate
 {
   private var onPicked: (([PHPickerResult]) -> Void)?
@@ -313,6 +348,12 @@ func registerVideoHostPlugins(_ registry: HostPluginRegistry, host: VideoHost) {
   on("media.pickVideos") { args, respond in
     let limit = (args["limit"] as? NSNumber)?.intValue ?? MediaHostPlugins.maxPick
     host.pick(limit: min(max(limit, 1), MediaHostPlugins.maxPick), respond: respond)
+  }
+  on("media.pickMedia") { args, respond in
+    let limit = (args["limit"] as? NSNumber)?.intValue ?? MediaHostPlugins.maxPick
+    host.pickMedia(
+      limit: min(max(limit, 1), MediaHostPlugins.maxPick),
+      photosOnly: args["photosOnly"] as? Bool ?? false, respond: respond)
   }
   // An interrupted job answers when the app is opened again, which can take hours.
   on("media.shrinkVideo", timeout: HostPluginRegistry.maxInvokeTimeout) { args, respond in

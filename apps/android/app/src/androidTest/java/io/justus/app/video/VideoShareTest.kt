@@ -4,10 +4,14 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.pm.ResolveInfo
 import android.provider.MediaStore
+import androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia.ImageAndVideo
+import androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia.ImageOnly
+import androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia.VisualMediaType
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Test
 import org.junit.runner.RunWith
 
@@ -36,10 +40,20 @@ class VideoShareTest {
         assertFalse(asked.contains(android.Manifest.permission.WAKE_LOCK))
     }
 
+    private fun picker(limit: Int, shown: VisualMediaType) = PickSeveral().createIntent(app, PickRequest(limit, shown))
+
     @Test
     fun pickerOffersNoMoreThanTheLimit() {
-        fun most(limit: Int) = PickVideos().createIntent(app, limit).getIntExtra(MediaStore.EXTRA_PICK_IMAGES_MAX, 1)
+        fun most(limit: Int) = picker(limit, ImageAndVideo).getIntExtra(MediaStore.EXTRA_PICK_IMAGES_MAX, 1)
         assertEquals(1, most(1))
         assertEquals(5, most(5))
+    }
+
+    @Test
+    fun pickerShowsPhotosAloneOnlyWhenAsked() {
+        for (limit in listOf(1, 5)) {
+            assertEquals("image/*", picker(limit, ImageOnly).type)
+            assertNotEquals("image/*", picker(limit, ImageAndVideo).type)
+        }
     }
 }

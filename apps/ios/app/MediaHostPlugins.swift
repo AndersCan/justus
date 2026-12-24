@@ -173,18 +173,8 @@ private final class MediaPickerController: NSObject, PHPickerViewControllerDeleg
   /// original rides along only to be hashed and dated. Nil when a photo ImageIO
   /// can't read: its original is deleted, so it never reaches the album.
   private func item(_ staged: URL, name: String?) -> [String: Any]? {
-    var item: [String: Any] = ["path": staged.path]
-    if let name, !name.isEmpty { item["name"] = name }
-    guard copies, kind == "image" else { return item }
-    guard let made = SharedCopies.make(from: staged, in: MediaHostPlugins.stagingDir) else {
-      try? FileManager.default.removeItem(at: staged)
-      return nil
-    }
-    item["path"] = made.display.path
-    item["thumb"] = made.thumb.path
-    item["original"] = staged.path
-    if let takenAt = made.takenAt { item["takenAt"] = takenAt }
-    return item
+    guard copies, kind == "image" else { return PhotoStaging.plainItem(staged, name: name) }
+    return PhotoStaging.item(staged, name: name, in: MediaHostPlugins.stagingDir)
   }
 
   private func abort(_ message: String) {
@@ -208,17 +198,8 @@ private final class MediaPickerController: NSObject, PHPickerViewControllerDeleg
   }
 
   private func stage(from source: URL) -> URL? {
-    let ext =
-      source.pathExtension.isEmpty
-      ? (kind == "video" ? "mov" : "heic") : source.pathExtension
-    let dest = MediaHostPlugins.stagingDir
-      .appendingPathComponent("media-\(UUID().uuidString).\(ext)")
-    do {
-      try FileManager.default.copyItem(at: source, to: dest)
-      return dest
-    } catch {
-      return nil
-    }
+    PhotoStaging.stage(
+      source, fallbackExt: kind == "video" ? "mov" : "heic", in: MediaHostPlugins.stagingDir)
   }
 
   // MARK: - PHPickerViewControllerDelegate

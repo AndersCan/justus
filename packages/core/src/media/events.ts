@@ -1,9 +1,11 @@
 import { invokeEvent, type EventSpec, type InvokeEnvelope } from "@ekrooh/bare/core";
 import type {
+  PickedVideoItem,
   PickVideosArgs,
   PickVideosResult,
   ShrinkVideoArgs,
   ShrinkVideoResult,
+  VideoEncoderFailure,
   VideoIdArgs,
 } from "./video-encoder";
 
@@ -26,6 +28,29 @@ export type PickManyResult = {
   items: PickedMedia[];
   /** Photos picked that this phone could not prepare. */
   skipped?: number;
+};
+
+export type PickMediaArgs = {
+  /** Most photos and videos together that one pick may return. */
+  limit: number;
+  /** A host that must copy a picked video answers `too-long` for a longer one before it copies. */
+  maxDurationMs?: number;
+  /** Show no videos in the picker. */
+  photosOnly?: boolean;
+};
+
+export type PickedMediaItem =
+  | ({ kind: "photo" } & PickedMedia)
+  | ({ kind: "video" } & PickedVideoItem);
+
+/** What `media.pickMedia` answers with. */
+export type PickMediaResult = {
+  /** In picked order. Empty when the person closed the picker. */
+  items: PickedMediaItem[];
+  /** Photos picked that this phone could not prepare. */
+  skipped?: number;
+  /** Photos and videos picked past the limit, on a phone whose picker does not stop at it. */
+  leftOut?: number;
 };
 
 /** Pickers wait on the user; give them as long as ekrooh's `vendor.media`. */
@@ -58,6 +83,13 @@ export const mediaSpecs = {
     args: {} as { kind?: "image" | "video"; limit?: number },
     result: {} as { items: PickedMedia[] },
     hostTimeoutMs: MEDIA_TIMEOUT_MS,
+  },
+  pickMedia: {
+    pluginId: "justus.media",
+    name: "media.pickMedia",
+    args: {} as PickMediaArgs,
+    result: {} as PickMediaResult | VideoEncoderFailure,
+    hostTimeoutMs: PICK_VIDEOS_TIMEOUT_MS,
   },
   capture: {
     pluginId: "justus.media",
@@ -104,6 +136,12 @@ export const justusMediaEvents = {
       PickManyResult
     > {
       return invokeEvent(mediaSpecs.pickMany, { kind: "image", limit }, null, MEDIA_TIMEOUT_MS);
+    },
+    /** The system picker with photos and videos together. A phone still reading an earlier pick answers `busy`. */
+    pickMedia(
+      args: PickMediaArgs,
+    ): InvokeEnvelope<"media.pickMedia", PickMediaArgs, PickMediaResult | VideoEncoderFailure> {
+      return invokeEvent(mediaSpecs.pickMedia, args, null, PICK_VIDEOS_TIMEOUT_MS);
     },
     capture(): InvokeEnvelope<"media.capture", { kind?: "image" | "video" }, PickedMedia> {
       return invokeEvent(mediaSpecs.capture, { kind: "image" }, null, MEDIA_TIMEOUT_MS);
