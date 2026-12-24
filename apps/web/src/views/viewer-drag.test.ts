@@ -254,6 +254,14 @@ describe("a touch that is not a drag", () => {
     expect({ isPrevented, done, x: place().x }).toEqual({ isPrevented: false, done: [], x: "" });
   });
 
+  test("the next touch settles a drag whose end never came", () => {
+    const { press, move, place } = phone();
+    press(START);
+    move({ x: 20, y: 400 });
+    press(START);
+    expect(place()).toEqual(AT_REST);
+  });
+
   test("one the phone takes away springs back", () => {
     const { done, press, move, cancel, place } = phone();
     press(START);

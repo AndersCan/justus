@@ -74,11 +74,10 @@ export function viewerDrag(options: ViewerDragOptions): ViewerDrag {
     // A new touch: the click it ends in is its own.
     clicksCountFrom = 0;
     listenOn(touchEvent.target);
+    // Also ends a drag whose end the phone never told of.
+    springBack();
     isPinch = touchEvent.touches.length > 1;
-    if (isPinch) {
-      springBack();
-      return;
-    }
+    if (isPinch) return;
     const samples = [sampleOf(touchEvent.touches[0])];
     const started = { kind: undefined, samples, layer: stage(), base: STILL };
     drag = isLeftAlone(touchEvent) ? undefined : started;
@@ -137,7 +136,7 @@ export function viewerDrag(options: ViewerDragOptions): ViewerDrag {
     if (drag.kind === undefined) return;
     // The browser then sends no click for this touch, a video under the finger takes no part, and the page stays still.
     if (touchEvent.cancelable) touchEvent.preventDefault();
-    if (drag.kind !== "none") place(stage(), offsetOf(drag, move));
+    if (drag.kind !== "none") place(drag.layer, offsetOf(drag, move));
   }
 
   function offsetOf(running: Drag, move: Move): Move {
@@ -210,10 +209,10 @@ function widthOf(layer: HTMLElement | undefined): number {
 
 /** How far the picture is from its place on the screen now, also halfway through a glide. */
 function shownAt(layer: HTMLElement | undefined): Move {
-  const place = layer?.parentElement?.getBoundingClientRect();
-  if (layer === undefined || place === undefined) return STILL;
+  const around = layer?.parentElement?.getBoundingClientRect();
+  if (layer === undefined || around === undefined) return STILL;
   const shown = layer.getBoundingClientRect();
-  return { x: shown.x - place.x, y: shown.y - place.y };
+  return { x: shown.x - around.x, y: shown.y - around.y };
 }
 
 /** How far apart two pictures are: the width and the gap between them, as lightbox.css has it. */

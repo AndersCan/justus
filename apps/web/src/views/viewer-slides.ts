@@ -81,8 +81,9 @@ function content(photo: Photo, options: ContentOptions) {
 /** The grid's thumbnail lies under the photo until the photo paints. */
 function photoLayers(photo: Photo, isOpen: boolean): TemplateResult {
   const alt = isOpen ? photo.name : "";
+  const isInFull = isOpen || isLoadedAhead(photo);
   return html`${thumbnail(photo.thumbUrl)}${when(
-    isOpen || isLoadedAhead(photo),
+    isInFull,
     () => html`<img
       class="relative h-full w-full object-contain"
       src=${photo.url}
