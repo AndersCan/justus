@@ -718,8 +718,16 @@ test("a removed person never gets a later photo, even while connected to a Colla
   function isThumb(name: string) {
     return Buffer.from(name, "base64url").toString().includes(":thumb");
   }
+  function photoIdOf(name: string) {
+    return Buffer.from(name, "base64url").toString().split(":")[1];
+  }
+  const firstIds = firstPhotos.map((p) => photoIdOf(p.name));
+  /** By its id: Ada's phone keeps the first photo in full too once she opens the one beside it. */
+  function isFirst(photo: { name: string }) {
+    return firstIds.includes(photoIdOf(photo.name));
+  }
   function p0All() {
-    return photosOf(aInst, { id }).filter((p) => !firstPhotos.some((q) => q.bytes.equals(p.bytes)));
+    return photosOf(aInst, { id }).filter((p) => !isFirst(p));
   }
   await expect
     .poll(() => p0All().some((p) => !isThumb(p.name)), { message: "Ada keeps the older photo" })
@@ -769,7 +777,7 @@ test("a removed person never gets a later photo, even while connected to a Colla
   });
   function later() {
     return photosOf(aInst, { id }).filter(
-      (p) => ![...firstPhotos, ...p0].some((q) => q.bytes.equals(p.bytes)),
+      (p) => !isFirst(p) && !p0.some((q) => q.bytes.equals(p.bytes)),
     );
   }
   await expect
@@ -807,18 +815,19 @@ test("a removed person never gets a later photo, even while connected to a Colla
     .toBe(true);
   await c.keyboard.press("Escape");
 
+  const firstFiles = photosOf(aInst, { id }).filter(isFirst);
   const secrets: Secret[] = [
     ...adaLater.map((p) => ({
       label: "later photo bytes",
       bytes: p.bytes,
-      controls: [...firstPhotos, ...p0].map((q) => q.bytes),
+      controls: [...firstFiles, ...p0].map((q) => q.bytes),
     })),
     ...p0
       .filter((p) => !isThumb(p.name))
       .map((p) => ({
         label: "older photo never opened",
         bytes: p.bytes,
-        controls: firstPhotos.map((q) => q.bytes),
+        controls: firstFiles.map((q) => q.bytes),
       })),
   ];
   // The route a later photo would take: Ben is connected to Cleo while he is scanned.
