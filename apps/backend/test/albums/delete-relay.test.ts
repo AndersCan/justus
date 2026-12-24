@@ -89,18 +89,7 @@ async function album() {
     await joinThroughAsk(anna.store, id, p.store, shareKey);
     await until(async () => (await p.store.list({ all: true })).length === 1);
   }
-  // A member's phone tells only people it has met, as it knows nobody else to be in the album.
-  await until(() => hasMet(nils, maya));
-  expect(hasMet(nils, maya)).toBe(true);
   return { hub, anna, nils, maya, id, shareKey };
-}
-
-function hasMet(one: Phone, other: Phone): boolean {
-  const saved: { folders?: { holders?: Record<string, string> }[] } = JSON.parse(
-    one.deps.fs.readFileSync(join(one.deps.storageDir, "justus.json"), "utf8"),
-  );
-  const met = (saved.folders ?? []).flatMap(({ holders = {} }) => Object.values(holders));
-  return met.some((identity) => identity === other.store.identity());
 }
 
 const hasAlbum = async (p: Phone, shareKey: string) =>

@@ -1469,8 +1469,6 @@ export const scenarios: Scenario[] = [
   },
   {
     name: "delete: a Member who was away hears it from another Member when the Admin's phone is gone",
-    // LIMITATION(#1418): clearing the relayed copy's blob blocks drops tree nodes the away phone needs to catch up, at some blob counts.
-    limitation: "#1418",
     async run(net, t) {
       const { admin, joiner, folderId, shareKey } = await sharedAlbum(net);
       const tablet = await net.peer("Tablet");

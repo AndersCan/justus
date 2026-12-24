@@ -133,8 +133,7 @@ function sheetDetail(options: SheetDetailOptions) {
     .trim();
 }
 
-// LIMITATION(#1418): the Admin's clear of the deleted album drops tree nodes Ben's phone needs to read the note, at some block counts.
-test.fixme("Ben's phone is off when Ada deletes the album: her record lists Ben, then clears when his phone drops it", async ({
+test("Ben's phone is off when Ada deletes the album: her record lists Ben, then clears when his phone drops it", async ({
   instancePages,
   instances,
 }) => {

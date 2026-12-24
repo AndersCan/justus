@@ -70,6 +70,6 @@ All that cost fell on the people who stay.
   them could be theirs. Those people ask again.
 - An invite link from before a Remove still lets its reader ask when it is copied by hand from
   its row; the Admin's answer decides.
-- When only a member's phone is on, it tells a deleted album only to people it has met: it
-  knows nobody else to be in the album. The Admin's phone tells the others.
+- A member's phone passes the news of a deleted album on. It keeps the signed notes for that when
+  the album listed somebody it never met: the two then learn from each other's "in" note.
 - Part of peer protocol 7.

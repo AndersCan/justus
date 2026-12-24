@@ -471,6 +471,11 @@ type GoneRecord = {
   adminName?: string;
   /** `deletedByAdmin`: this phone keeps the Admin's album drive with only the delete note and serves it until `at` + PASS_ON_DELETE_MS. */
   passOn?: true;
+  /**
+   * `deletedByAdmin` with `passOn`: set when the album listed somebody this phone never met. The Admin's signed
+   * notes then tell the two phones who the other is, as in an album that is still there.
+   */
+  toMeet?: { notes: SavedNotes; standings: Standings };
   /** `deletedByAdmin`: the notice was dismissed; the record stays only to pass the note on. */
   dismissed?: true;
   /** `deletedForEveryone`: the deleted album's invite codes (live first, then turned-off ones). This phone keeps them announce-only and answers an ask through any of them that the link no longer works. */
@@ -1677,6 +1682,13 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     return people ? { people } : {};
   }
 
+  function withToMeet(raw: unknown, options: { shareKey: string }): Pick<GoneRecord, "toMeet"> {
+    if (!isTextJSON(raw)) return {};
+    const standings = parseStandings(raw.standings);
+    if (standings === undefined) return {};
+    return { toMeet: { notes: readSavedNotes(raw.notes, options), standings } };
+  }
+
   function withOwnNote(raw: unknown, options: { shareKey: string }): { ownNote?: MembershipNote } {
     const [error, note] = readNote(raw);
     if (error || note.album !== options.shareKey.toLowerCase()) return {};
@@ -1717,7 +1729,9 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
         ...(typeof g.adminName === "string"
           ? { adminName: peerName(g.adminName, DEFAULT_ASK_OWNER) }
           : {}),
-        ...(g.kind === "deletedByAdmin" && g.passOn === true ? { passOn: true as const } : {}),
+        ...(g.kind === "deletedByAdmin" && g.passOn === true
+          ? { passOn: true as const, ...withToMeet(g.toMeet, { shareKey: g.shareKey }) }
+          : {}),
         ...(g.kind === "deletedByAdmin" && g.dismissed === true
           ? { dismissed: true as const }
           : {}),
@@ -1734,7 +1748,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
   }
 
   function withoutPassOn(g: GoneRecord): GoneRecord {
-    const { passOn: _passOn, dismissed: _dismissed, ...rest } = g;
+    const { passOn: _passOn, dismissed: _dismissed, toMeet: _toMeet, ...rest } = g;
     return rest;
   }
 
@@ -1944,6 +1958,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
           timeoutMs: 1500,
           log,
           verify: (p) => deps.drives.verifyIdentity(p),
+          onLearned: () => tellWhoIsWho(rt),
         })) || learned;
     }
     for (const rt of runtimes.values()) {
@@ -1978,6 +1993,14 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     }
   }
 
+  /** Somebody in the album proved whose drive theirs is, so they can get its photos. */
+  function tellWhoIsWho(runtime: FolderRuntime): void {
+    if (closed || runtimes.get(runtime.record.id) !== runtime) return;
+    keepHolders(runtime);
+    tellWhatListsSay(runtime);
+    servingMayHaveChanged();
+  }
+
   /** Re-learn members' swarm keys and announce if any changed. Runs on every
    * connection and every drive change: a member approved after we connected,
    * or one that restarted with a new swarm key, only becomes known once its
@@ -1986,11 +2009,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     void resolveSwarmKeys()
       .then((learned) => {
         if (!learned) return;
-        for (const rt of runtimes.values()) {
-          keepHolders(rt);
-          tellWhatListsSay(rt);
-        }
-        servingMayHaveChanged();
+        for (const rt of runtimes.values()) tellWhoIsWho(rt);
         saveLastSeen();
         announcePresence();
         announceHolders();
@@ -2106,9 +2125,15 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       const rt = runtimes.get(saved.id);
       return servingAlbumOf(rt?.record ?? saved, servingOptionsOf(rt));
     });
-    const gone = state.gone.map(({ id, shareKey, admin, people }) =>
+    const gone = state.gone.map(({ id, shareKey, admin, people, toMeet }) =>
       servingAlbumOf(
-        { id, shareKey, role: "reader", invite: { owner: admin }, people },
+        {
+          id,
+          shareKey,
+          role: "reader",
+          invite: { owner: admin },
+          ...(toMeet ? { standings: toMeet.standings } : { people }),
+        },
         {
           // This phone put the album away: there are no lists left to look for.
           ...servingOptionsOf(undefined),
@@ -4207,6 +4232,17 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     await deps.drives.release(old).catch(() => {});
   }
 
+  /** What a member's phone keeps of a deleted album to get to know somebody listed whom it never met. */
+  function stillToMeet(runtime: FolderRuntime): Pick<GoneRecord, "admin" | "toMeet"> {
+    const { record, servingLists } = runtime;
+    const { invite, notes = {} } = record;
+    // Asked of this runtime: the album is closed by now, and its saved record has no lists.
+    const { unknownHolders } = servingAlbumOf(record, servingOptionsOf(runtime));
+    const hasMetAll = servingLists?.members !== undefined && unknownHolders.size === 0;
+    if (hasMetAll || invite?.owner === undefined) return {};
+    return { admin: invite.owner, toMeet: { notes, standings: standingsIn(record) } };
+  }
+
   /** Moves an album from the saved list to the gone records. */
   function moveToGone(
     rt: FolderRuntime,
@@ -4225,6 +4261,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       kind === "waitingForAdminToSeeYouLeft" && invite?.owner
         ? { admin: invite.owner, ownNote: notes?.[ownDrive.key] }
         : {};
+    const meets = passOn ? stillToMeet(rt) : {};
     const inviteCodes =
       kind === "deletedForEveryone"
         ? deletedCodes([rt.record.invite?.code, ...(rt.record.retiredInvites ?? [])])
@@ -4239,6 +4276,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
         kind,
         people,
         ...waitsFor,
+        ...meets,
         ...(rt.record.albumKeys?.length ? { albumKeys: rt.record.albumKeys } : {}),
         ...(adminName === undefined ? {} : { adminName }),
         ...(selfNs === undefined ? {} : { selfNs }),
@@ -4502,6 +4540,32 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       saveState();
       tellLeaveSeen(id);
     }
+    return true;
+  }
+
+  /** A note about a deleted album in which somebody is still to be met. False when there is no such album. */
+  function hearNoteOfDeleted(wire: MembershipNote, options: { sender: string }): boolean {
+    const gone = state.gone.find(({ shareKey, toMeet }) => {
+      return toMeet !== undefined && discoveryKeyOf(shareKey) === wire.album;
+    });
+    if (!gone?.toMeet) return false;
+    const { shareKey, admin, toMeet } = gone;
+    const [error, received] = receiveNote(wire, {
+      album: { shareKey, admin: admin?.toLowerCase(), notes: toMeet.notes },
+      sender: options.sender,
+      self: ownDrive.key,
+      verify: verifyNote,
+      discoveryKeyOf,
+    });
+    if (error || !received.isKept) return true;
+    const { identity, notes } = received;
+    const { state: says, counter } = wire;
+    const news = { type: "noteHeard", payload: { says, counter } } as const;
+    gone.toMeet = { notes, standings: tellPerson(toMeet.standings, { identity, news }) };
+    saveState();
+    cutOffRemoved();
+    servingMayHaveChanged(identity);
+    void giveNotes(identity).catch(answerErr("notes"));
     return true;
   }
 
@@ -9019,13 +9083,24 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
         removed: isAdmin ? Object.keys(removals) : undefined,
         isGivenAll: isAdmin && notes[identity]?.state === "in",
       });
-      for (const note of [...given, ...former]) {
-        await tellIdentity(invitePorts, {
-          identity,
-          message: { kind: "membershipNote", note: wireTextOf(note, discoveryKeyOf) },
-          timeoutMs: 2_000,
-        });
-      }
+      await sendNotes(identity, [...given, ...former]);
+    }
+    for (const { shareKey, admin, toMeet } of [...state.gone]) {
+      if (!toMeet) continue;
+      const album = { shareKey, notes: toMeet.notes, admin: admin?.toLowerCase() };
+      const known = { areListsRead: true, admin: album.admin, standings: toMeet.standings };
+      const sharesAlbum = mayBeInAlbum(identity, { album: known, isSomebodyUnknown: true });
+      await sendNotes(identity, notesFor(identity, { album, self: ownDrive.key, sharesAlbum }));
+    }
+  }
+
+  async function sendNotes(identity: string, notes: readonly MembershipNote[]): Promise<void> {
+    for (const note of notes) {
+      await tellIdentity(invitePorts, {
+        identity,
+        message: { kind: "membershipNote", note: wireTextOf(note, discoveryKeyOf) },
+        timeoutMs: 2_000,
+      });
     }
   }
 
@@ -9042,6 +9117,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     if (error) return log("note.refused", { from: short(sender), reason: error.message });
     const rt = runtimeOfAlbum(wire.album);
     if (!rt && hearLeaveSeen(wire, { sender })) return;
+    if (!rt && hearNoteOfDeleted(wire, { sender })) return;
     if (!rt && (await keepFormerKeyNote(wire))) return;
     if (!rt) return log("note.refused", { from: short(sender), reason: "no such album" });
     await hearNote(rt, { sender, text });
