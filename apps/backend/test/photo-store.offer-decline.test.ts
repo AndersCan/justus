@@ -334,7 +334,10 @@ describe("the Admin's answer", () => {
       firstSaved(saved).invited = [];
       firstSaved(saved).offerOwed = { [benIdentity]: Date.now() };
     });
-    await expect.poll(async () => (await firstAlbum(ada)).declinedFriends).toEqual([benIdentity]);
+    // Longer than the pause before an invite without an answer is sent again.
+    await expect
+      .poll(async () => (await firstAlbum(ada)).declinedFriends, { timeout: 10_000 })
+      .toEqual([benIdentity]);
     expect((await firstAlbum(ada)).waitingFor).toBeUndefined();
     await ada.store.close();
     await ben.store.close();
@@ -372,7 +375,9 @@ describe("the Admin's answer", () => {
     await sleep(200);
     release();
     await ready;
-    await expect.poll(async () => (await firstAlbum(ada)).declinedFriends).toEqual([benIdentity]);
+    await expect
+      .poll(async () => (await firstAlbum(ada)).declinedFriends, { timeout: 10_000 })
+      .toEqual([benIdentity]);
     await ada.store.close();
     await ben.store.close();
   });
