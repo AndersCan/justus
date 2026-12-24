@@ -25,6 +25,10 @@ on:
         description: "TestFlight build number to submit"
         type: string
         required: true
+      replace:
+        description: "Withdraw the submission now in review first"
+        type: boolean
+        default: false
 
 concurrency:
   group: submit-ios
@@ -43,6 +47,7 @@ jobs:
       ASC_KEY_PATH: ${{ github.workspace }}/../app-store-connect.p8
       VERSION_NAME: ${{ inputs.version_name }}
       BUILD_NUMBER: ${{ inputs.build_number }}
+      REPLACE: ${{ inputs.replace || false }}
     steps:
       - name: Validate inputs
         run: |
@@ -78,7 +83,7 @@ jobs:
         env:
           ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
           ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
-        run: bundle exec fastlane submit version_name:"$VERSION_NAME" build_number:"$BUILD_NUMBER"
+        run: bundle exec fastlane submit version_name:"$VERSION_NAME" build_number:"$BUILD_NUMBER" replace:"$REPLACE"
       - name: Remove the key
         if: ${{ always() }}
         run: rm -f "$ASC_KEY_PATH"

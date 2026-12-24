@@ -184,6 +184,8 @@ The review notes (`apps/ios/fastlane/metadata/review_information/notes.txt`) cov
 2. Try the build from TestFlight on two phones.
 3. Submit for review. The normal route is Actions > `submit-ios` > Run workflow,
    with the version name and the build number from the upload job.
+   Tick **replace** when an earlier build of it is still in review: that
+   submission is withdrawn first.
    Manual fallback: App Store Connect → **+ Version** with the same number, fill
    in What's New, choose the build, and submit for review.
 4. Once Apple has approved it, the version says **Pending Developer Release**:

@@ -96,11 +96,12 @@ platform :ios do
     File.open(ENV["GITHUB_OUTPUT"], "a") { |f| f.puts("build_number=#{build_number}") } if ENV["GITHUB_OUTPUT"]
   end
 
-  desc "Submit an uploaded TestFlight build for App Store review. Once Apple approves it, it waits for Release in App Store Connect. Options: version_name, build_number"
+  desc "Submit an uploaded TestFlight build for App Store review. Once Apple approves it, it waits for Release in App Store Connect. Options: version_name, build_number, replace (true withdraws the submission in progress first)"
   lane :submit do |options|
     version = marketing_version(options[:version_name])
     build_number = options[:build_number].to_s
     UI.user_error!("build_number must be a number (got #{build_number.inspect})") unless build_number.match?(/\A\d+\z/)
+    replace = options[:replace].to_s == "true"
     # The same note as on Play. Fails when the changelog has no section for this version.
     note = sh("node", RELEASE_NOTE_SCRIPT, version, log: false).strip
     UI.user_error!("no release note for #{version}") if note.empty?
@@ -111,7 +112,7 @@ platform :ios do
     UI.user_error!("No App Store Connect app for #{BUNDLE_ID}") unless app
     # Same check deliver runs before it creates a review submission (submit_for_review.rb:33-36). Runs before any change.
     in_progress = app.get_in_progress_review_submissions(platform: Spaceship::ConnectAPI::Platform::IOS)
-    UI.user_error!("A review submission is already in progress; resolve it in App Store Connect first") unless in_progress.all?(&:items_only?)
+    UI.user_error!("A review submission is already in progress; run again with replace to withdraw it") unless replace || in_progress.all?(&:items_only?)
 
     # Raises after 45 minutes. A FAILED or INVALID build is returned, not raised. spaceship renews an expired token itself.
     build = FastlaneCore::BuildWatcher.wait_for_build_processing_to_be_complete(
@@ -142,6 +143,7 @@ platform :ios do
         skip_binary_upload: true,
         skip_screenshots: true,
         submit_for_review: true,
+        reject_if_possible: replace,
         # "Manually release this version": phones on another PEER_PROTOCOL stop syncing, so both stores go live at a picked moment.
         automatic_release: false,
         phased_release: false,
