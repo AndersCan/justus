@@ -57,11 +57,13 @@ export function closeLightbox(): void {
   photoSwap(photoKey(open), "close", close);
 }
 
-/** Steps through the grid the lightbox was opened from, else every photo. */
+/** The grid the lightbox was opened from, else every photo. */
+function openSequence(): Photo[] {
+  return lightboxActor.snapshot().context.sequence ?? galleryActor.snapshot().context.photos;
+}
+
 export function step(dir: 1 | -1): void {
-  const photos =
-    lightboxActor.snapshot().context.sequence ?? galleryActor.snapshot().context.photos;
-  lightboxActor.send(lightboxEvents.stepped.create({ dir, photos }));
+  lightboxActor.send(lightboxEvents.stepped.create({ dir, photos: openSequence() }));
 }
 
 // A photo deleted elsewhere must not stay open: tell the lightbox whenever the album's list is replaced.
@@ -94,7 +96,8 @@ lightboxActor.on("change", {
 const drag = viewerDrag({
   stage: () => document.querySelector<HTMLElement>("[data-viewer-stage]") ?? undefined,
   hasNeighbour: (direction) => {
-    const { photo, sequence = [] } = lightboxActor.snapshot().context;
+    const { photo } = lightboxActor.snapshot().context;
+    const sequence = openSequence();
     return photo !== undefined && neighbourOf(photo, { sequence, direction }) !== undefined;
   },
   step,
@@ -540,7 +543,7 @@ export function lightboxView() {
         const people = peopleIn(sync.context.status, photo.folderId, pc.context);
         const body = lightboxBody(photo, {
           people,
-          sequence: s.context.sequence ?? [],
+          sequence: openSequence(),
           isHidden: s.path[0] === "showingPhotoAlone",
           now: pc.context.now,
         });

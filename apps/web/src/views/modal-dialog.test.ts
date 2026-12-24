@@ -122,6 +122,18 @@ describe("modalDialog", () => {
     expect(host.querySelector("dialog")!.open).toBe(true);
   });
 
+  it("a sheet that closes and removes itself is dismissed no second time", async () => {
+    const host = document.body.appendChild(document.createElement("div"));
+    let pressed = 0;
+    sheet(host, modalDialog(), () => pressed++);
+    await tick();
+    const dialog = host.querySelector("dialog");
+    // Browsers send the close event after the sheet's own code has run.
+    host.remove();
+    dialog?.close();
+    expect({ pressed, isOpen: dialog?.open }).toEqual({ pressed: 0, isOpen: false });
+  });
+
   it("a tap on the dim area dismisses", async () => {
     const host = document.body.appendChild(document.createElement("div"));
     let pressed = 0;
