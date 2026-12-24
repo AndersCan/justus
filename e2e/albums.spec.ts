@@ -4,7 +4,7 @@ import { copyText } from "./copy.js";
 
 /**
  * Photos is where you look; Sharing is where you manage. An album created in
- * Sharing opens on its People page, See photos opens it in Photos, the All tab keeps showing every photo, and the
+ * Sharing opens on its People page, See the album opens it in Photos, the All tab keeps showing every photo, and the
  * Albums tab narrows the grid to one album. Ends on the seed album so later
  * specs add photos there.
  */
