@@ -1027,7 +1027,7 @@ type FolderRuntime = {
   servingReads?: number;
   /** Watches the Admin's drive for new lists, also while another album is shown. */
   servingWatch?: { drive: Drive; readAgainLater(): void; stop(): void };
-  /** The drives it had when saved, for an album put away at start-up: that comes before they are opened. */
+  /** The other people's drives of an album put away at start-up: that comes before they are opened. */
   savedDrives?: string[];
   /** Set while a check is turning this phone's Viewer into a Collaborator, so an overlapping check still reports it as a role change. */
   upgradingViewer?: boolean;
@@ -2223,6 +2223,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     rt.servingWatch?.stop();
     let timer: ReturnType<typeof setTimeout> | undefined;
     let again: ReturnType<typeof setTimeout> | undefined;
+    let isStopped = false;
     const off = drive.onChange(() => {
       timer ??= setTimeout(() => {
         timer = undefined;
@@ -2233,6 +2234,8 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     });
     function readAgainLater(): void {
       clearTimeout(again);
+      // A read can end after the store closed or the album went.
+      if (isStopped) return;
       again = setTimeout(() => {
         if (runtimes.get(rt.record.id) !== rt) return rt.servingWatch?.stop();
         // Only a phone that is connected can have the rest.
@@ -2246,6 +2249,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       stop() {
         clearTimeout(timer);
         clearTimeout(again);
+        isStopped = true;
         off();
       },
     };
@@ -4452,7 +4456,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
   async function removeAlbumCopy(rt: FolderRuntime, keep: Keep): Promise<void> {
     const id = rt.record.id;
     const keys = new Set<string>([
-      ...rt.memberDrives.keys(),
+      ...openOrSavedDrives(rt),
       ...(rt.record.earlier ?? []).map((e) => e.key),
     ]);
     const own = new Map<string, Drive>([
@@ -4830,6 +4834,27 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
    */
   function drivesNow(runtime: FolderRuntime): string[] {
     return drivesPutAway.get(runtime.record.id) ?? openOrSavedDrives(runtime);
+  }
+
+  /** Found by the album's own keys, as its lists can name a drive of another album. None for an album without a key. */
+  async function drivesOnDisk(runtime: FolderRuntime): Promise<string[]> {
+    const { record, selfDrive, folderDrive } = runtime;
+    const kept = new Set([
+      ownDrive.key,
+      selfDrive.key,
+      folderDrive.key,
+      record.shareKey,
+      record.keyring,
+      ownKeyringKeys.get(record.id),
+      ...(record.adminChain ?? []),
+      ...(record.formerSelf ?? []),
+    ]);
+    const albumKeys = record.albumKeys ?? [];
+    const perKey = await Promise.all(
+      albumKeys.map(({ key }) => deps.drives.drivesUnder(Buffer.from(key, "hex"))),
+    );
+    const found = perKey.flat();
+    return found.filter((key) => !kept.has(key));
   }
 
   function openOrSavedDrives(runtime: FolderRuntime): string[] {
@@ -7779,7 +7804,10 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
         ? undefined
         : await readDeleteNote(fd, { log, timeoutMs: 2_000 });
       if (deleteNote || rt.record.lifecycle === "deleting" || rt.record.lifecycle === "leaving") {
-        rt.savedDrives = Object.keys(rt.record.holders ?? {});
+        rt.savedDrives = await drivesOnDisk(rt).catch((e) => {
+          log("error", { where: "drivesOnDisk", folder: short(record.id), err: errText(e) });
+          return [];
+        });
         await lifecycleOf(rt, deleteNote).settled();
         continue;
       }

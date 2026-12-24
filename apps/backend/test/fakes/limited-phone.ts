@@ -58,7 +58,6 @@ export interface SavedAlbum {
   removals?: Record<string, unknown>;
   unknownRemovals?: Record<string, unknown>;
   outOwed?: string[];
-  lifecycle?: string;
   retiredInvites?: string[];
 }
 
@@ -161,6 +160,19 @@ export function savedAlbum(deps: FakeStoreDeps): SavedAlbum {
 export function changeSaved(deps: FakeStoreDeps, change: (album: SavedAlbum) => SavedAlbum): void {
   const state = JSON.parse(String(deps.fs.readFileSync(stateFile(deps), "utf8")));
   state.folders[0] = change(state.folders[0]);
+  deps.fs.writeFileSync(stateFile(deps), JSON.stringify(state));
+}
+
+interface CutShortOptions {
+  shareKey: string;
+}
+
+/** The app stopped in the middle of leaving this album. */
+export function cutLeaveShort(deps: FakeStoreDeps, options: CutShortOptions): void {
+  const state = JSON.parse(String(deps.fs.readFileSync(stateFile(deps), "utf8")));
+  for (const album of state.folders) {
+    if (album.shareKey === options.shareKey) album.lifecycle = "leaving";
+  }
   deps.fs.writeFileSync(stateFile(deps), JSON.stringify(state));
 }
 

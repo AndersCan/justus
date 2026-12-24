@@ -32,5 +32,9 @@ it("finds the drives of one album on the disk, open or not", async () => {
   // Still opens for use afterwards.
   const [error] = await again.open(keys[0], { timeoutMs: 2_000, albumKey: trip });
   expect(error).toBeNull();
+  // Deletes them for good, also the one that was never opened in this run.
+  await Promise.all(keys.slice(0, 2).map((key) => again.purge(key, { albumKey: trip })));
+  expect(await again.drivesUnder(trip)).toEqual([]);
+  expect(await again.drivesUnder(other)).toEqual([keys[2]]);
   await again.close();
 });

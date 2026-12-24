@@ -697,7 +697,10 @@ export function createFakeDriveStore(deps: FakeDriveStoreDeps): DriveStore {
     driveOfCore: (discoveryKey) => drivesOfCores.get(discoveryKey),
     async drivesUnder(albumKey) {
       const wanted = Buffer.from(albumKey).toString("hex");
-      return [...albumKeys.keys()].filter((key) => albumKeys.get(key) === wanted);
+      // Found on the disk by what the writer sealed it with, whoever opened it, and whether it is open now.
+      return [...node.replicas.values()].flatMap(({ key, length }) =>
+        length > 0 && hub.writerAlbumKeys.get(key) === wanted ? key : [],
+      );
     },
     onDrivePlaced(listener) {
       placedListeners.add(listener);
