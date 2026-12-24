@@ -568,7 +568,11 @@ function onlyYouText(status: SyncStatus) {
   const { folder } = status;
   const text = t("gallery.only_you_so_far_invite");
   if (folder.role !== "creator") return text;
-  return html`<a class="ui-link" href="/sharing/${encodeURIComponent(folder.id)}">${text}</a>`;
+  return html`<a
+    class="ui-focus py-1 underline underline-offset-2 hover:text-fg"
+    href="/sharing/${encodeURIComponent(folder.id)}"
+    >${text}</a
+  >`;
 }
 
 export function presenceStrip(
