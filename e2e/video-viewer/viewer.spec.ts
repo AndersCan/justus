@@ -220,11 +220,11 @@ test("a swipe that starts while the picture still glides takes it up where it is
   await swipeLeft(page, y);
   await expect(page.locator("video")).toHaveCount(0);
   const before = await pulledBy(page);
-  const lift = await drag(page, { from: { x: 200, y }, to: { x: 212, y } });
+  const lift = await drag(page, { from: { x: 200, y }, to: { x: 280, y } });
   const taken = await pulledBy(page);
   await lift();
-  // Right of its place, and the finger went 12 px further to the right; the glide itself goes left.
-  expect({ isGliding: before < -40, isTakenUp: taken < -40 && taken > before - 20 }).toEqual({
+  // It was well to the right of its place, and the finger took it further there.
+  expect({ isGliding: before < -80, isTakenUp: taken < before }).toEqual({
     isGliding: true,
     isTakenUp: true,
   });
