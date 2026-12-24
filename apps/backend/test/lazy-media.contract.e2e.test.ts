@@ -35,6 +35,14 @@ describe("lazy media over node http", () => {
           path,
           dir: fs.mkdtempSync(path.join(root, "case-")),
           server: { registerRoute: (_method, route, handler) => routes.set(route, handler) },
+          ask(route) {
+            const req = http.get(origin + route, (res) => {
+              res.on("error", () => {});
+              res.resume();
+            });
+            req.on("error", () => {});
+            return () => req.destroy();
+          },
           get: (route, abortAfterBytes) =>
             new Promise((done, fail) => {
               const req = http.get(origin + route, (res) => {
