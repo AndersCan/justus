@@ -652,7 +652,7 @@
   },
   "people.someone_not_in_your_friends": {
     "text": "Someone not in your friends typed a friend's name. Ask which six words their phone shows. Decline if they differ.",
-    "status": "draft",
+    "status": "approved",
     "where": "Album › Join requests › text",
     "who": "Album members",
     "screen": ""
@@ -1478,14 +1478,14 @@
   },
   "album.check_code": {
     "text": "Six words on the phone that asked",
-    "status": "draft",
+    "status": "approved",
     "where": "Album › Join requests › text",
     "who": "Album members, whenever they open an album's people",
     "screen": ""
   },
   "album.ask_for_the_words": {
     "text": "Unsure this is {name}? Ask them for the six words.",
-    "status": "draft",
+    "status": "approved",
     "where": "Album › Join requests › text",
     "who": "Admins answering requests",
     "screen": ""
@@ -2598,7 +2598,7 @@
   },
   "friend_sheet.same_words_on_name": {
     "text": "Ask {name} to tap your name and read out “Your words”. Not the same? Then it isn't {name}.",
-    "status": "draft",
+    "status": "approved",
     "where": "Friends › sheet › text",
     "who": "People checking a friend is really them",
     "screen": ""
@@ -2612,14 +2612,14 @@
   },
   "friend_sheet.same_words_on_their_phone": {
     "text": "Ask them to tap your name and read out “Your words”. Not the same? Then it isn't who you think.",
-    "status": "draft",
+    "status": "approved",
     "where": "Friends › sheet › text",
     "who": "People checking a friend is really them",
     "screen": ""
   },
   "friend_sheet.your_words": {
     "text": "Your words",
-    "status": "draft",
+    "status": "approved",
     "where": "Friends › sheet › text",
     "who": "People checking a friend is really them",
     "screen": ""
@@ -3725,7 +3725,7 @@
   },
   "invite.may_ask_you_for_these": {
     "text": "If {owner} asks, read out these six words so they know it's you:",
-    "status": "draft",
+    "status": "approved",
     "where": "Invite & join › text",
     "who": "People joining by a link",
     "screen": ""
