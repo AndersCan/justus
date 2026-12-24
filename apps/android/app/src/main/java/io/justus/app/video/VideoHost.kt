@@ -25,21 +25,34 @@ import java.util.concurrent.Executors
 
 private typealias VideoReply = (HostPluginRegistry.HostInvokeOutcome) -> Unit
 
-/** The system video picker. The input is the most videos the user may choose. */
-internal class PickVideos : ActivityResultContract<Int, List<Uri>>() {
+/** What the picker shows, and the most the user may choose. */
+internal class PickRequest(val limit: Int, val shown: ActivityResultContracts.PickVisualMedia.VisualMediaType)
+
+/** The system picker for videos, photos or both. */
+internal class PickSeveral : ActivityResultContract<PickRequest, List<Uri>>() {
     private val many = ActivityResultContracts.PickMultipleVisualMedia()
 
-    override fun createIntent(context: Context, input: Int): Intent {
-        val request = PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly)
+    override fun createIntent(context: Context, input: PickRequest): Intent {
+        val request = PickVisualMediaRequest(input.shown)
         // The multiple picker refuses a limit of one.
-        if (input == 1) return ActivityResultContracts.PickVisualMedia().createIntent(context, request)
-        return ActivityResultContracts.PickMultipleVisualMedia(input).createIntent(context, request)
+        if (input.limit == 1) return ActivityResultContracts.PickVisualMedia().createIntent(context, request)
+        return ActivityResultContracts.PickMultipleVisualMedia(input.limit).createIntent(context, request)
     }
 
     override fun parseResult(resultCode: Int, intent: Intent?): List<Uri> = many.parseResult(resultCode, intent)
 }
 
 private class PickedItem(val json: JSONObject, val source: VideoSource?)
+
+/** What was picked, ready for the page: photos and videos together, or videos alone. */
+private class Picked(val items: List<PickedItem>, val skipped: Int = 0, val leftOut: Int = 0) {
+    fun toJson(): JSONObject {
+        val json = JSONObject().put("items", JSONArray(items.map { it.json }))
+        if (skipped > 0) json.put("skipped", skipped)
+        if (leftOut > 0) json.put("leftOut", leftOut)
+        return json
+    }
+}
 
 /**
  * Glue between the `justus.media` video methods and the video pipeline. Host
@@ -51,6 +64,8 @@ class VideoHost(
     private val pageScript: (String) -> Unit,
     private val beforeOwnScreen: () -> Unit,
     private val sharedInDir: File,
+    /** Copies a picked photo and makes the files an album shares. Runs on the worker; null when that failed. */
+    private val stagePhoto: (Uri) -> JSONObject?,
 ) {
     private val main = Handler(Looper.getMainLooper())
     private val worker = Executors.newSingleThreadExecutor()
@@ -58,6 +73,7 @@ class VideoHost(
     private val shrink = VideoShrink(activity)
     private val sources = HashMap<String, VideoSource>()
     private var pickLimit = MAX_PICK
+    private var picksPhotos = false
     private var maxLengthMs = Long.MAX_VALUE
     private var pickReply: VideoReply? = null
     private var jobId: String? = null
@@ -85,7 +101,7 @@ class VideoHost(
     @Volatile
     private var closed = false
 
-    private val pickLauncher = activity.registerForActivityResult(PickVideos()) { uris -> onPicked(uris) }
+    private val pickLauncher = activity.registerForActivityResult(PickSeveral()) { uris -> onPicked(uris) }
 
     init {
         // Leftovers from an earlier run go before anything new is staged.
@@ -95,7 +111,10 @@ class VideoHost(
 
     fun register(registry: HostPluginRegistry) {
         registry.register(PLUGIN, PICK_METHOD, PICK_TIMEOUT_MS) { args, _, respond ->
-            main.post { startPick(args, respond) }
+            main.post { startVideoPick(args, respond) }
+        }
+        registry.register(PLUGIN, PICK_MEDIA_METHOD, PICK_TIMEOUT_MS) { args, _, respond ->
+            main.post { startMediaPick(args, respond) }
         }
         registry.register(PLUGIN, SHRINK_METHOD, SHRINK_TIMEOUT_MS) { args, _, respond ->
             main.post { startShrink(args, respond) }
@@ -127,7 +146,7 @@ class VideoHost(
     fun pageRestarted() {
         if (closed) return
         stopJob(jobId)
-        pickReply?.let { finishPick(it, emptyList()) }
+        pickReply?.let { finishPick(it, Picked(emptyList())) }
         sources.clear()
         worker.execute { clearFiles() }
     }
@@ -137,20 +156,48 @@ class VideoHost(
         if (files.clear()) main.post { if (!closed) pageScript(SHARED_NUDGE) }
     }
 
-    private fun startPick(args: JSONObject?, reply: VideoReply) {
-        if (closed) return
-        if (pickReply != null) return reply(fail(VideoError.BUSY))
-        pickLimit = (args?.optInt(LIMIT_KEY, MAX_PICK) ?: MAX_PICK).coerceIn(1, MAX_PICK)
-        maxLengthMs = args?.optLong(MAX_LENGTH_KEY)?.takeIf { it > 0 } ?: Long.MAX_VALUE
-        pickReply = reply
+    private fun startVideoPick(args: JSONObject?, reply: VideoReply) {
+        if (!beginPick(args, reply)) return
+        picksPhotos = false
         args?.optJSONArray(SHARED_KEY)?.let { ids ->
             val batches = (0 until ids.length()).map { ids.optString(it) }
             val longest = maxLengthMs
-            return stageAll(reply) { sharedVideos(sharedInDir, batches).map { takeShared(it, longest) } }
+            return stageAll(reply) { Picked(sharedVideos(sharedInDir, batches).map { takeShared(it, longest) }) }
         }
+        openPicker(reply, ActivityResultContracts.PickVisualMedia.VideoOnly)
+    }
+
+    private fun startMediaPick(args: JSONObject?, reply: VideoReply) {
+        if (!beginPick(args, reply)) return
+        picksPhotos = true
+        val photosOnly = args?.optBoolean(PHOTOS_ONLY_KEY) == true
+        openPicker(
+            reply,
+            if (photosOnly) {
+                ActivityResultContracts.PickVisualMedia.ImageOnly
+            } else {
+                ActivityResultContracts.PickVisualMedia.ImageAndVideo
+            },
+        )
+    }
+
+    /** False when this call may not pick: the app is closing, or an earlier pick is still being read. */
+    private fun beginPick(args: JSONObject?, reply: VideoReply): Boolean {
+        if (closed) return false
+        if (pickReply != null) {
+            reply(fail(VideoError.BUSY))
+            return false
+        }
+        pickLimit = (args?.optInt(LIMIT_KEY, MAX_PICK) ?: MAX_PICK).coerceIn(1, MAX_PICK)
+        maxLengthMs = args?.optLong(MAX_LENGTH_KEY)?.takeIf { it > 0 } ?: Long.MAX_VALUE
+        pickReply = reply
+        return true
+    }
+
+    private fun openPicker(reply: VideoReply, shown: ActivityResultContracts.PickVisualMedia.VisualMediaType) {
         beforeOwnScreen()
         try {
-            pickLauncher.launch(pickLimit)
+            pickLauncher.launch(PickRequest(pickLimit, shown))
         } catch (e: ActivityNotFoundException) {
             pickReply = null
             reply(fail(VideoError.FAILED))
@@ -159,29 +206,49 @@ class VideoHost(
 
     private fun onPicked(uris: List<Uri>) {
         val reply = pickReply ?: return // closed, or the page restarted
-        if (uris.isEmpty()) return finishPick(reply, emptyList())
+        if (uris.isEmpty()) return finishPick(reply, Picked(emptyList()))
         val chosen = uris.take(pickLimit)
         val longest = maxLengthMs
-        stageAll(reply) { chosen.map { stagePicked(it, longest) } }
+        if (!picksPhotos) return stageAll(reply) { Picked(chosen.map { stagePicked(it, longest) }) }
+        val leftOut = uris.size - chosen.size
+        stageAll(reply) { stageMedia(chosen, longest, leftOut) }
     }
 
-    private fun stageAll(reply: VideoReply, stage: () -> List<PickedItem>) {
+    /** Runs on the worker. In picked order; a photo that cannot be prepared is counted, a video says why. */
+    private fun stageMedia(uris: List<Uri>, longest: Long, leftOut: Int): Picked {
+        val items = uris.mapNotNull { uri ->
+            if (isVideoType(typeOf(uri))) {
+                stagePicked(uri, longest).also { it.json.put(KIND_KEY, "video") }
+            } else {
+                stagePhoto(uri)?.let { PickedItem(it.put(KIND_KEY, "photo"), null) }
+            }
+        }
+        return Picked(items, skipped = uris.size - items.size, leftOut = leftOut)
+    }
+
+    private fun typeOf(uri: Uri): String? = try {
+        activity.contentResolver.getType(uri)
+    } catch (e: SecurityException) {
+        null
+    }
+
+    private fun stageAll(reply: VideoReply, stage: () -> Picked) {
         worker.execute {
             val picked = stage()
             // Closed while copying: tidy here, since the worker may be shut down by now.
-            if (closed) picked.forEach { files.giveBack(it.json.getString("id")) } else main.post { finishPick(reply, picked) }
+            if (closed) {
+                picked.items.mapNotNull { it.source }.forEach { files.giveBack(it.id) }
+            } else {
+                main.post { finishPick(reply, picked) }
+            }
         }
     }
 
-    private fun finishPick(reply: VideoReply, picked: List<PickedItem>) {
+    private fun finishPick(reply: VideoReply, picked: Picked) {
         if (pickReply !== reply) return // closed, or the page restarted
         pickReply = null
-        val items = JSONArray()
-        for (p in picked) {
-            p.source?.let { sources[it.id] = it }
-            items.put(p.json)
-        }
-        reply(ok(JSONObject().put("items", items)))
+        for (source in picked.items.mapNotNull { it.source }) sources[source.id] = source
+        reply(ok(picked.toJson()))
     }
 
     private fun stagePicked(uri: Uri, longest: Long): PickedItem {
@@ -333,6 +400,7 @@ class VideoHost(
         private const val TAG = "VideoHost"
         private const val PLUGIN = "justus.media"
         private const val PICK_METHOD = "media.pickVideos"
+        private const val PICK_MEDIA_METHOD = "media.pickMedia"
         private const val SHRINK_METHOD = "media.shrinkVideo"
         private const val CANCEL_METHOD = "media.cancelVideo"
         private const val RELEASE_METHOD = "media.releaseVideo"
@@ -340,6 +408,8 @@ class VideoHost(
         private const val LIMIT_KEY = "limit"
         private const val MAX_LENGTH_KEY = "maxDurationMs"
         private const val SHARED_KEY = "shared"
+        private const val PHOTOS_ONLY_KEY = "photosOnly"
+        private const val KIND_KEY = "kind"
         private const val FALLBACK_NAME = "video"
 
         // As long as the page waits, see packages/core/src/media/events.ts.
@@ -350,6 +420,9 @@ class VideoHost(
         const val SHARED_NUDGE = "window.dispatchEvent(new CustomEvent('justus:shared'))"
     }
 }
+
+/** Whether the picker's file is a video. One of an unknown type is tried as a photo, and counted when it is none. */
+internal fun isVideoType(mimeType: String?): Boolean = mimeType?.startsWith("video/", ignoreCase = true) == true
 
 internal enum class ShrinkStep { START, TAKE_UP, REFUSE }
 

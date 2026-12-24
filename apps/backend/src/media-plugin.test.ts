@@ -19,6 +19,7 @@ const shrink: ShrinkVideoArgs = {
 
 it.each([
   media.pickMany(),
+  media.pickMedia({ limit: 1 }),
   media.capture(),
   media.pickVideos({ limit: 1 }),
   media.shrinkVideo(shrink),
@@ -29,6 +30,7 @@ it.each([
 });
 
 it("leaves time for the phone to fetch the picked videos from the cloud", () => {
+  expect(media.pickMedia({ limit: 1 }).timeoutMs).toBeGreaterThanOrEqual(HOUR_MS);
   expect(media.pickVideos({ limit: 1 }).timeoutMs).toBeGreaterThanOrEqual(HOUR_MS);
 });
 

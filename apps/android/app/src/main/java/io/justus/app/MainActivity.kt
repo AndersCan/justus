@@ -615,6 +615,7 @@ class MainActivity : AppCompatActivity() {
             pageScript = { js -> if (pageLoaded) webView.evaluateJavascript(js, null) },
             beforeOwnScreen = { ownScreenOpen = true },
             sharedInDir = sharedInDir,
+            stagePhoto = { uri -> copyUriToCache(uri)?.withCopies()?.toJson() },
         ).also { it.register(registry) }
         pickLauncher = registerForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
             val respond = pendingMedia ?: return@registerForActivityResult

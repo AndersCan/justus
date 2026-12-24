@@ -18,6 +18,12 @@ class VideoHostRuleTest {
         assertEquals(listOf(ShrinkStep.START, ShrinkStep.TAKE_UP, ShrinkStep.REFUSE), steps)
     }
 
+    @Test
+    fun aPickedFileOfAnUnknownTypeIsTriedAsAPhoto() {
+        val types = listOf("video/mp4", "VIDEO/quicktime", "image/heic", null)
+        assertEquals(listOf(true, true, false, false), types.map(::isVideoType))
+    }
+
     private val codecError = systemMayStop(3001)
 
     @Test
