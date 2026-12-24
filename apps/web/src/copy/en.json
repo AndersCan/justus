@@ -20,6 +20,27 @@
     "who": "New people, once",
     "screen": ""
   },
+  "refresh.refreshing": {
+    "text": "Refreshing",
+    "status": "approved",
+    "where": "Photos and Sharing › screen reader only",
+    "who": "Everyone who refreshes",
+    "screen": ""
+  },
+  "refresh.refreshed": {
+    "text": "Refreshed",
+    "status": "approved",
+    "where": "Photos and Sharing › screen reader only",
+    "who": "Everyone who refreshes",
+    "screen": ""
+  },
+  "refresh.could_not_refresh": {
+    "text": "Couldn't refresh. Try again.",
+    "status": "approved",
+    "where": "Photos and Sharing › toast",
+    "who": "Everyone who refreshes, when something could not be read again",
+    "screen": ""
+  },
   "requests.them": {
     "text": "them",
     "status": "approved",

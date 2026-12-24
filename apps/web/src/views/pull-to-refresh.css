@@ -1,0 +1,57 @@
+/* The page follows the finger (`--pull`), stands `--pull-hold` lower while it refreshes, then slides home. */
+[data-pull-page] {
+  --pull-hold: 3.5rem;
+  position: relative;
+  transition: transform var(--duration-normal) var(--easing-standard);
+}
+
+[data-pull-page][data-pull="pulling"] {
+  transform: translateY(var(--pull));
+  transition: none;
+}
+
+[data-pull-page][data-pull="holding"] {
+  transform: translateY(var(--pull-hold));
+}
+
+/* Just above the page, so it comes down with it from under the status bar. */
+[data-pull-spinner] {
+  position: absolute;
+  inset-inline: 0;
+  top: calc(env(safe-area-inset-top) - var(--pull-hold));
+  height: var(--pull-hold);
+  display: grid;
+  place-items: center;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--duration-normal) var(--easing-standard);
+}
+
+[data-pull="pulling"] > [data-pull-spinner] {
+  opacity: var(--pull-done);
+  transition: none;
+}
+
+[data-pull="pulling"] > [data-pull-spinner] > * {
+  transform: rotate(calc(var(--pull-done) * 1turn));
+}
+
+[data-pull="holding"] > [data-pull-spinner] {
+  opacity: 1;
+}
+
+[data-pull-page]:not([data-pull="holding"]) > [data-pull-spinner] > * {
+  animation: none;
+}
+
+/* A finger pulls instead. A screen reader and a keyboard still reach the button. */
+@media (pointer: coarse) {
+  [data-refresh-button]:not(:focus-visible) {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+}

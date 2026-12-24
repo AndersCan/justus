@@ -32,7 +32,7 @@ test("the factory returns every machine the app has, the router as its actor", (
   expect(made.actor.snapshot().context).toHaveProperty("page");
 });
 
-test("fuzzing finds exactly the eleven wires between the app's machines", async () => {
+test("fuzzing finds exactly the fifteen wires between the app's machines", async () => {
   const loaded = await inspectFile(join(here, "app.ts"));
   const machine = loaded.machines.find((m) => m.id === "justus");
   expect(machine).toBeDefined();
@@ -46,6 +46,10 @@ test("fuzzing finds exactly the eleven wires between the app's machines", async 
     "folders → sync",
     "gallery → addVideo",
     "gallery → presenceClock",
+    "listRefresh → folders",
+    "listRefresh → gallery",
+    "listRefresh → requests",
+    "listRefresh → sync",
     "onboarding → folders",
     "people → requests",
     "sync → folders",
@@ -53,12 +57,12 @@ test("fuzzing finds exactly the eleven wires between the app's machines", async 
     "sync → reach",
     "sync → requests",
   ]);
-  expect(machine!.regions).toHaveLength(26);
+  expect(machine!.regions).toHaveLength(27);
 }, 60_000);
 
 const recorded = recordRuns(justusMachine);
 
-test("a saved name, an opened album, a sync status, a waiting request and an open sheet each reach the machine they are wired to", async () => {
+test("a saved name, an opened album, a sync status, a waiting request, an open sheet and a refresh each reach the machine they are wired to", async () => {
   const made = recorded.create({ clock: VirtualClock() });
   made.onboarding.send({ type: "SKIP" });
   made.onboarding.send({ type: "EDIT_NAME", payload: { name: "Maya" } });
@@ -127,6 +131,10 @@ test("a saved name, an opened album, a sync status, a waiting request and an ope
     type: "ALBUMS_LOADED",
     payload: { folders: [], asks: [], offers: [], activeId: null },
   } as never);
+  made.listRefresh.send({ type: "REFRESH_ASKED" });
+  expect(made.sync.snapshot().path[0]).toBe("checkingAlbum");
+  made.listRefresh.inject({ type: "EVERYTHING_LOADED" } as never);
+  expect(made.listRefresh.snapshot().path[0]).toBe("resting");
 });
 
 test("the whole-app walk names who sent each of its messages, in order", async () => {
@@ -180,6 +188,7 @@ test("every timed part runs on the clock the app is given", () => {
   expect(Object.fromEntries(timed)).toEqual({
     reach: true,
     presenceClock: true,
+    listRefresh: true,
     join: true,
     friendOffer: true,
     inviteLink: true,

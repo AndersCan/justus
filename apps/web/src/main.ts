@@ -44,6 +44,7 @@ import { listenForSharedPhotos } from "./views/shared-in";
 import { startWebLogCapture } from "./log-capture";
 import { wordmark } from "./views/wordmark";
 import { statusRegion } from "./views/announce";
+import { pullSpinner, startPullToRefresh } from "./views/pull-to-refresh";
 import { startPresenceAnnouncements } from "./views/presence-changes";
 import { isAppStart } from "./utils/app-start";
 import { inviteLinkFromAddress } from "./utils/invite-link";
@@ -277,8 +278,10 @@ render(
         aria-hidden="true"
       ></div>
       <main
-        class="mx-auto max-w-6xl px-4 pb-28 pt-[max(1.5rem,env(safe-area-inset-top))] sm:px-6 md:pb-10 md:pt-6"
+        class="mx-auto min-h-screen max-w-6xl px-4 pb-28 pt-[max(1.5rem,env(safe-area-inset-top))] sm:px-6 md:pb-10 md:pt-6"
+        data-pull-page
       >
+        ${pullSpinner()}
         ${watch(syncActor, (s) =>
           updateBanner(
             updateLines(s.context.status),
@@ -310,6 +313,8 @@ render(
   `,
   renderRoot!,
 );
+const pulledPage = renderRoot?.querySelector<HTMLElement>("[data-pull-page]");
+if (pulledPage) startPullToRefresh(pulledPage);
 
 function routeView(page: AppPage | undefined) {
   if (!page) {

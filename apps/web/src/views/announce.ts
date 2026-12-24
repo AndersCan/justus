@@ -5,7 +5,7 @@ export function statusRegion(): TemplateResult {
   return html`<p data-announce role="status" class="sr-only"></p>`;
 }
 
-/** Says `text` once to a screen reader, never drawn. Only for changes the person did not cause and is not looking at.
+/** Says `text` once to a screen reader, never drawn. Only for what a person who cannot see the page would miss: changes they did not cause, and a refresh that starts and ends.
  * With no status line (node, or a page without one) the message is dropped. */
 export function announce(text: string): void {
   if (typeof document === "undefined") return;

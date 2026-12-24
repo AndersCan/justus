@@ -1,7 +1,7 @@
 {
   "justus": [
     {
-      "name": "a saved name, an opened album, a sync status, a waiting request and an open sheet each reach the machine they are wired to",
+      "name": "a saved name, an opened album, a sync status, a waiting request, an open sheet and a refresh each reach the machine they are wired to",
       "end": "showingPage",
       "steps": [
         {
@@ -358,6 +358,54 @@
           },
           "actor": {
             "region": "addVideo"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "LOAD",
+          "payload": {},
+          "actor": {
+            "region": "gallery"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "REFRESH",
+          "payload": {},
+          "actor": {
+            "region": "sync"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "REFRESH",
+          "payload": {},
+          "actor": {
+            "region": "folders"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "REFRESH",
+          "payload": {},
+          "actor": {
+            "region": "requests"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "REFRESH_ASKED",
+          "payload": {},
+          "actor": {
+            "region": "listRefresh"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "EVERYTHING_LOADED",
+          "payload": {},
+          "actor": {
+            "region": "listRefresh"
           }
         }
       ]
