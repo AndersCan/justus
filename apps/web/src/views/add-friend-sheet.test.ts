@@ -126,12 +126,12 @@ describe("add a friend", () => {
     expect(host.textContent).toContain("Or send a link");
   });
 
-  test("the invite card has no coloured button", () => {
+  test("the invite card colours only the button that gives the link, with friends saved or not", () => {
     const host = mount("creator", { i1: "Kari" });
-    expect(primaries(host)).toEqual([]);
+    expect(primaries(host)).toEqual(["Copy invite link"]);
     expect(button(host, "Add a friend")!.className).toContain("ui-btn-ghost");
     document.body.replaceChildren();
-    expect(primaries(mount("creator"))).toEqual([]);
+    expect(primaries(mount("creator"))).toEqual(["Copy invite link"]);
   });
 
   test("friend rows in the picker are checkboxes named by the friend", async () => {

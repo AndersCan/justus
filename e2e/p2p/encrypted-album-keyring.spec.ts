@@ -155,7 +155,10 @@ test("B joins an encrypted album and reads the photo; A's keyring holds only cip
   await expect(b.getByText(copyText("gallery.you_re_no_longer_in", { name: ALBUM }))).toBeVisible({
     timeout: 60_000,
   });
-  await a.getByRole("link", { name: copyText("album.see_photos_in_this_album") }).click();
+  await a
+    .getByRole("link", { name: copyText("album.see_photos_in_this_album") })
+    .first()
+    .click();
   await a.setInputFiles("input[type=file]", {
     name: LATER,
     mimeType: "image/png",

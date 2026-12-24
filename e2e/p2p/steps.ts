@@ -30,7 +30,10 @@ export async function createAlbum(a: Page, options: CreateAlbumOptions) {
   await a.getByLabel(copyText("albums.album_name")).fill(options.name);
   await a.getByRole("button", { name: copyText("albums.create_album") }).click();
   await expect(a).toHaveURL(/\/sharing\/[^/]+$/, { timeout: 20_000 });
-  await a.getByRole("link", { name: copyText("album.see_photos_in_this_album") }).click();
+  await a
+    .getByRole("link", { name: copyText("album.see_photos_in_this_album") })
+    .first()
+    .click();
   await expect(a).toHaveURL(/\/albums\/[^/]+$/, { timeout: 20_000 });
   await a.setInputFiles("input[type=file]", {
     name: options.file,

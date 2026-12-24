@@ -65,7 +65,9 @@ test("a photo and a video of one pick: one count to the end, and one Dismiss clo
   await settle();
 
   expect(host.textContent).toContain(copy("gallery.adding", { current: 2, total: 2 }));
-  expect(rows()[0]).toContain(copy("add_photos.added_a_photo_to", { album: "Summer" }));
+  const photosRow = host.querySelector('[data-add-row="photos"]');
+  const lines = [...(photosRow?.querySelectorAll("p") ?? [])].map((line) => line.textContent);
+  expect(lines).toEqual([copy("add_photos.added_a_photo_to", { album: "Summer" })]);
   expect(rows()).toHaveLength(2);
   expect(toast).not.toHaveBeenCalled();
 

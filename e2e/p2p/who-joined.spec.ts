@@ -39,7 +39,10 @@ async function letIn(a: Page, options: LetInOptions) {
     timeout: 60_000,
   });
   await a.getByRole("button", { name: button, exact: true }).click();
-  await a.getByRole("link", { name: copyText("album.see_photos_in_this_album") }).click();
+  await a
+    .getByRole("link", { name: copyText("album.see_photos_in_this_album") })
+    .first()
+    .click();
   // 60 s: the album syncs to the joiner after Ada accepts.
   await expect(joiner).toHaveURL(/\/albums\/[^/]+$/, { timeout: 60_000 });
 }

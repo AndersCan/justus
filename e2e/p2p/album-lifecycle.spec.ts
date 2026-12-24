@@ -129,7 +129,10 @@ test("B joins A's album and is told so; B leaves: B reads that he left and A rea
   ).toBeVisible();
 
   await expect(members(a).locator("li")).toHaveCount(1, { timeout: 60_000 });
-  await a.getByRole("link", { name: copyText("album.see_photos_in_this_album") }).click();
+  await a
+    .getByRole("link", { name: copyText("album.see_photos_in_this_album") })
+    .first()
+    .click();
   await expect(a).toHaveURL(/\/albums\/[^/]+$/);
   const leftLine = a.getByRole("status").filter({ hasText: /left this album\./ });
   await expect(leftLine).toBeVisible({ timeout: 60_000 });
