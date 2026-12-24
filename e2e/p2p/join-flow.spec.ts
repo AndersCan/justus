@@ -148,11 +148,16 @@ async function createAlbum(a: Page, options: CreateAlbumOptions) {
 }
 
 async function copyInviteLink(a: Page): Promise<string> {
-  await a.context().grantPermissions(["clipboard-read", "clipboard-write"]);
   await a
     .getByRole("link", { name: /People/ })
     .first()
     .click();
+  return copyLinkOnPage(a);
+}
+
+/** On the album's People page. The button says something else while a link there still works. */
+async function copyLinkOnPage(a: Page): Promise<string> {
+  await a.context().grantPermissions(["clipboard-read", "clipboard-write"]);
   await a.evaluate(() => navigator.clipboard.writeText(""));
   await a
     .getByRole("button", {
@@ -671,12 +676,7 @@ test("Back trip: A removes B while C waits on the same link; the link and C's as
   await a.waitForTimeout(8_000);
   await expect(asking).toHaveCount(0);
 
-  await a.evaluate(() => navigator.clipboard.writeText(""));
-  await a.getByRole("button", { name: copyText("invite.make_a_new_link"), exact: true }).click();
-  await expect
-    .poll(() => a.evaluate(() => navigator.clipboard.readText()))
-    .toMatch(/^https:\/\/anderscan\.github\.io\/justus\/join\/#i=/);
-  const newLink = await a.evaluate(() => navigator.clipboard.readText());
+  const newLink = await copyLinkOnPage(a);
   expect(newLink).not.toBe(link);
 
   await askToJoin(b, { link: newLink, _album: album });

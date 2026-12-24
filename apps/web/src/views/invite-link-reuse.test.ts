@@ -115,6 +115,22 @@ describe("after somebody was removed", () => {
     await vi.waitFor(() => expect(mock.saveInviteLink).toHaveBeenCalledTimes(1));
   });
 
+  test("Copy makes a new link when the app itself made the old one, and then reuses that", async () => {
+    const first = await rowCopy(folder([]));
+    const endsAt: number = mock.saveInviteLink.mock.calls[0]?.[1];
+    document.body.replaceChildren();
+
+    const before = { madeAt: NOW, endsAt, beforeRemove: true };
+    const second = await rowCopy(folder([before]));
+    expect(second).not.toBe(first);
+    expect(mock.saveInviteLink).toHaveBeenCalledTimes(2);
+    document.body.replaceChildren();
+
+    // The album's list of links is not read again yet.
+    expect(await rowCopy(folder([before]))).toBe(second);
+    expect(mock.saveInviteLink).toHaveBeenCalledTimes(2);
+  });
+
   test("the panel stops offering the QR code of the link it made before", async () => {
     const host = document.createElement("div");
     document.body.append(host);
