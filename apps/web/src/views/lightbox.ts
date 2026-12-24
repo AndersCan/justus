@@ -33,7 +33,7 @@ import { photoViewer } from "#design/components/photo-viewer.ts";
 import { knownAdminName } from "./invite";
 import { isOnVideoControls, isVideoPhoto, videoPlayer } from "./video-player";
 import { viewerDrag } from "./viewer-drag";
-import { neighbourOf, viewerSlides } from "./viewer-slides";
+import { neighbourOf, retryOpenPhoto, viewerSlides } from "./viewer-slides";
 import { openVideos } from "../video/open-video";
 import { closeButton } from "../video/player-focus";
 import { isLinuxComputer, videoBrowser } from "../video/this-browser";
@@ -116,8 +116,6 @@ function isLeftAlone(touchEvent: TouchEvent): boolean {
 }
 
 const touchStart = { handleEvent: drag.touchStarted, passive: true };
-// Not passive: a drag tells the browser to leave the touch alone.
-const touchMove = { handleEvent: drag.touchMoved, passive: false };
 
 /** The click that ends a drag or a pinch presses nothing: not the picture, and not a play button under the finger. */
 const lateClick = {
@@ -463,9 +461,6 @@ function lightboxBody(photo: Photo, options: LightboxBodyOptions) {
       @pointerdown=${notePress}
       @click=${lateClick}
       @touchstart=${touchStart}
-      @touchmove=${touchMove}
-      @touchend=${drag.touchEnded}
-      @touchcancel=${drag.touchCancelled}
       @focusin=${focusMoved}
     >
       ${photoViewer({
@@ -505,6 +500,7 @@ lightboxActor.on("change", {
       queueMicrotask(() => focusTile(key));
     }
     const nextKey = photo ? photoKey(photo) : undefined;
+    if (nextKey !== undefined && nextKey !== key) queueMicrotask(() => retryOpenPhoto(document));
     // An open photo that closes or gives way to another leaves the page unzoomed.
     const photoLeft = key !== undefined && nextKey !== key;
     if (photoLeft) resetPageZoom(window.visualViewport ?? undefined, { doc: document });

@@ -105,6 +105,50 @@ describe("a photo in the viewer", () => {
   });
 });
 
+describe("a photo that failed to load beside the open one", () => {
+  test("is asked for again when it opens", async () => {
+    const next: Photo = { ...photo, id: "n", url: "http://phone.test/next", mine: true };
+    const host = mount([photo, next]);
+    await Promise.resolve();
+    const image = find(host, { selector: `[data-slide="1"] img[src="${next.url}"]` });
+    Object.defineProperties(image, { complete: { value: true }, naturalWidth: { value: 0 } });
+    const asked: string[] = [];
+    const set = image.setAttribute.bind(image);
+    image.setAttribute = (name, value) => {
+      asked.push(`${name} ${value}`);
+      set(name, value);
+    };
+    step(1);
+    await Promise.resolve();
+    expect(asked.filter((change) => change.startsWith("src"))).toEqual([`src ${next.url}`]);
+  });
+});
+
+describe("a finger on something that leaves the page", () => {
+  function touch(target: Element, options: { type: string; x: number }) {
+    const event = new Event(options.type, { bubbles: true, cancelable: true });
+    const touches = [{ clientX: options.x, clientY: 0 }];
+    target.dispatchEvent(Object.assign(event, { touches, changedTouches: touches }));
+  }
+
+  test("the play button gives way to the video, and the swipe goes on", () => {
+    const host = mount([video, photo]);
+    const play = find(host, { selector: "[data-play-video]" });
+    touch(play, { type: "touchstart", x: 300 });
+    touch(play, { type: "touchmove", x: 250 });
+    play.click();
+    const isGone = !play.isConnected;
+    touch(play, { type: "touchmove", x: 80 });
+    touch(play, { type: "touchend", x: 80 });
+    const stage = find(host, { selector: "[data-viewer-stage]" });
+    expect({ isGone, isDragged: stage.hasAttribute("data-dragged"), open: openId() }).toEqual({
+      isGone: true,
+      isDragged: false,
+      open: photo.id,
+    });
+  });
+});
+
 describe("a video in the viewer", () => {
   test("hides its bars after a photo's were hidden, and its details open once a tap brings them back", () => {
     const former = ["Test friend"];

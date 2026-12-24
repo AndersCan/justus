@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vite-plus/test";
-import { dragKind, goesOn, resisted, speedOf } from "./swipe";
+import { dragKind, goesOn, pullBehind, resisted, speedOf } from "./swipe";
 
 describe("what a drag does", () => {
   test.each([
@@ -22,8 +22,13 @@ describe("a pull with nothing to go to", () => {
     });
   });
 
+  test("is found back from how far the picture followed", () => {
+    const pulls = [120, -40, 0].map((distance) => pullBehind(resisted(distance, 390), 390));
+    expect(pulls.map(Math.round)).toEqual([120, -40, 0]);
+  });
+
   test("stays put without a size", () => {
-    expect(resisted(100, 0)).toBe(0);
+    expect([resisted(100, 0), pullBehind(0, 0)]).toEqual([0, 0]);
   });
 });
 

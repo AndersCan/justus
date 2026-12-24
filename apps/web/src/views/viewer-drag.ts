@@ -3,6 +3,7 @@ import {
   dragKind,
   goesOn,
   type Move,
+  pullBehind,
   resisted,
   type Sample,
   speedOf,
@@ -27,6 +28,10 @@ export interface ViewerDragOptions {
 interface Drag {
   kind: DragKind | undefined;
   samples: Sample[];
+  /** The viewer's layer as the finger came down. A viewer that closed and opened again has another. */
+  layer: HTMLElement | undefined;
+  /** The finger's way that would have brought the picture where the drag found it: none, unless it was still gliding. */
+  base: Move;
 }
 
 /** The part of the width the picture moves before it goes on without a flick. */
@@ -40,11 +45,17 @@ const STILL: Move = { x: 0, y: 0 };
 
 export interface ViewerDrag {
   touchStarted: (touchEvent: TouchEvent) => void;
-  touchMoved: (touchEvent: TouchEvent) => void;
-  touchEnded: (touchEvent: TouchEvent) => void;
-  touchCancelled: () => void;
   /** Whether a click now belongs to a drag or a pinch that just ended. */
   isLateClick: () => boolean;
+}
+
+/** An element that touches start on. */
+interface TouchSource {
+  addEventListener: (
+    type: "touchmove" | "touchend" | "touchcancel",
+    listener: (touchEvent: TouchEvent) => void,
+    options?: { passive: boolean },
+  ) => void;
 }
 
 export function viewerDrag(options: ViewerDragOptions): ViewerDrag {
@@ -62,13 +73,29 @@ export function viewerDrag(options: ViewerDragOptions): ViewerDrag {
   function touchStarted(touchEvent: TouchEvent): void {
     // A new touch: the click it ends in is its own.
     clicksCountFrom = 0;
-    if (touchEvent.touches.length > 1) {
-      isPinch = true;
+    listenOn(touchEvent.target);
+    isPinch = touchEvent.touches.length > 1;
+    if (isPinch) {
       springBack();
       return;
     }
-    const isIgnored = isPinch || isLeftAlone(touchEvent);
-    drag = isIgnored ? undefined : { kind: undefined, samples: [sampleOf(touchEvent.touches[0])] };
+    const samples = [sampleOf(touchEvent.touches[0])];
+    const started = { kind: undefined, samples, layer: stage(), base: STILL };
+    drag = isLeftAlone(touchEvent) ? undefined : started;
+  }
+
+  /**
+   * The rest of a touch goes to the element it started on, also when that left the page: a play button that gives way
+   * to the video, a picture whose photo is gone. From there it no longer reaches the viewer, so it is heard there.
+   */
+  function listenOn(target: EventTarget | null): void {
+    const isElement = target instanceof HTMLElement || target instanceof SVGElement;
+    if (!isElement) return;
+    const source: TouchSource = target;
+    // Not passive: a drag tells the browser to leave the touch alone. Listening twice is listening once.
+    source.addEventListener("touchmove", touchMoved, { passive: false });
+    source.addEventListener("touchend", touchEnded);
+    source.addEventListener("touchcancel", touchCancelled);
   }
 
   function sampleOf(touch: Touch): Sample {
@@ -81,33 +108,48 @@ export function viewerDrag(options: ViewerDragOptions): ViewerDrag {
     const sample = sampleOf(touch);
     running.samples.push(sample);
     const move = { x: sample.x - first.x, y: sample.y - first.y };
-    running.kind ??= dragKind(move);
+    if (running.kind === undefined) {
+      running.kind = dragKind(move);
+      running.base = baseOf(running.layer);
+    }
     return move;
   }
 
+  /** A picture still on its way to its place is taken up where it is, or fast swiping would make it jump. */
+  function baseOf(layer: HTMLElement | undefined): Move {
+    const { x, y } = shownAt(layer);
+    return { x: isResisted(x) ? pullBehind(x, widthOf(layer)) : x, y };
+  }
+
+  /** Whether there is nothing to go to on the side a picture moved this far would show. */
+  function isResisted(x: number): boolean {
+    return !hasNeighbour(x < 0 ? 1 : -1);
+  }
+
   function touchMoved(touchEvent: TouchEvent): void {
+    if (isOfAnother(touchEvent)) return;
     if (drag === undefined) return;
     if (isLeftAlone(touchEvent)) {
       springBack();
       return;
     }
     const move = follow(drag, touchEvent.touches[0]);
-    if (drag.kind === undefined || drag.kind === "none") return;
-    // The browser then sends no click for this touch, and a video under the finger takes no part.
+    if (drag.kind === undefined) return;
+    // The browser then sends no click for this touch, a video under the finger takes no part, and the page stays still.
     if (touchEvent.cancelable) touchEvent.preventDefault();
-    place(stage(), offsetOf(drag.kind, move));
+    if (drag.kind !== "none") place(stage(), offsetOf(drag, move));
   }
 
-  function offsetOf(kind: DragKind, move: Move): Move {
-    if (kind === "down") {
-      return { x: 0, y: Math.max(0, move.y) };
-    }
-    const direction = move.x < 0 ? 1 : -1;
-    const width = stage()?.clientWidth ?? 0;
-    return { x: hasNeighbour(direction) ? move.x : resisted(move.x, width), y: 0 };
+  function offsetOf(running: Drag, move: Move): Move {
+    const { base, layer } = running;
+    const isDown = running.kind === "down";
+    const x = isDown ? base.x : base.x + move.x;
+    const y = isDown ? Math.max(0, base.y + move.y) : base.y;
+    return { x: isResisted(x) ? resisted(x, widthOf(layer)) : x, y };
   }
 
   function touchEnded(touchEvent: TouchEvent): void {
+    if (isOfAnother(touchEvent)) return;
     const ended = drag;
     drag = undefined;
     if (isPinch) {
@@ -115,7 +157,8 @@ export function viewerDrag(options: ViewerDragOptions): ViewerDrag {
       clicksCountFrom = now() + LATE_CLICK_MS;
       return;
     }
-    if (ended === undefined) return;
+    // The viewer the drag began in is closed.
+    if (ended === undefined || ended.layer !== stage()) return;
     const move = follow(ended, touchEvent.changedTouches[0]);
     if (ended.kind === undefined) return;
     clicksCountFrom = now() + LATE_CLICK_MS;
@@ -124,7 +167,7 @@ export function viewerDrag(options: ViewerDragOptions): ViewerDrag {
 
   function letGo(ended: Drag, move: Move): void {
     const speed = speedOf(ended.samples);
-    const layer = stage();
+    const { layer } = ended;
     if (ended.kind === "down") {
       const limit = (layer?.clientHeight ?? 0) * CLOSE_PART;
       if (goesOn({ travel: Math.max(0, move.y), speed: speed.y, limit })) {
@@ -133,30 +176,44 @@ export function viewerDrag(options: ViewerDragOptions): ViewerDrag {
       }
     }
     const direction = move.x < 0 ? 1 : -1;
-    const limit = (layer?.clientWidth ?? 0) * STEP_PART;
     const isStep =
       ended.kind === "sideways" &&
       hasNeighbour(direction) &&
-      goesOn({ travel: move.x, speed: speed.x, limit });
+      goesOn({ travel: move.x, speed: speed.x, limit: widthOf(layer) * STEP_PART });
     if (isStep) {
+      const { x, y } = offsetOf(ended, move);
       step(direction);
       // The neighbour is the open picture now, so it starts from where the finger left it.
-      settle(layer, { x: move.x + direction * slideWidth(layer), y: 0 });
+      settle(layer, { x: x + direction * slideWidth(layer), y });
       return;
     }
     settle(layer, undefined);
   }
 
-  return {
-    touchStarted,
-    touchMoved,
-    touchEnded,
-    touchCancelled: () => {
-      isPinch = false;
-      springBack();
-    },
-    isLateClick: () => now() < clicksCountFrom,
-  };
+  function touchCancelled(touchEvent: TouchEvent): void {
+    if (isOfAnother(touchEvent)) return;
+    isPinch = false;
+    springBack();
+  }
+
+  return { touchStarted, isLateClick: () => now() < clicksCountFrom };
+}
+
+/** A touch on an element inside one touched before passes that one too; it was heard already. */
+function isOfAnother(touchEvent: TouchEvent): boolean {
+  return touchEvent.target !== touchEvent.currentTarget;
+}
+
+function widthOf(layer: HTMLElement | undefined): number {
+  return layer?.clientWidth ?? 0;
+}
+
+/** How far the picture is from its place on the screen now, also halfway through a glide. */
+function shownAt(layer: HTMLElement | undefined): Move {
+  const place = layer?.parentElement?.getBoundingClientRect();
+  if (layer === undefined || place === undefined) return STILL;
+  const shown = layer.getBoundingClientRect();
+  return { x: shown.x - place.x, y: shown.y - place.y };
 }
 
 /** How far apart two pictures are: the width and the gap between them, as lightbox.css has it. */

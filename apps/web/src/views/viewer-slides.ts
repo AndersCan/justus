@@ -96,10 +96,10 @@ function photoLayers(photo: Photo, isOpen: boolean): TemplateResult {
 
 /**
  * Asking for a photo in full brings it from another phone and keeps it on this one, which only opening it may do.
- * So one beside the open photo is asked for only when it is here already, or when the grid has nothing smaller.
+ * One without a small picture was shared as the camera's own file, which may be too large to hold three of.
  */
 function isLoadedAhead(photo: Photo): boolean {
-  return isHeldHere(photo) || photo.thumbUrl === undefined;
+  return isHeldHere(photo) && photo.thumbUrl !== undefined;
 }
 
 function thumbnail(url: string | undefined) {
@@ -115,4 +115,16 @@ function thumbnail(url: string | undefined) {
     referrerpolicy="no-referrer"
     draggable="false"
   />`;
+}
+
+/** A photo that failed to load while it lay beside the open one is asked for again when it opens. */
+export function retryOpenPhoto(root: ParentNode): void {
+  const image = root.querySelector<HTMLImageElement>("[data-open-photo]");
+  if (image === null) {
+    return;
+  }
+  const hasFailed = image.complete && image.naturalWidth === 0;
+  if (hasFailed) {
+    image.setAttribute("src", image.getAttribute("src") ?? "");
+  }
 }

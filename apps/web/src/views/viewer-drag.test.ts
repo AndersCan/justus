@@ -28,6 +28,8 @@ function phone(options: PhoneOptions = {}) {
   viewer.setAttribute("data-lightbox", "");
   const stage = document.createElement("div");
   Object.defineProperties(stage, { clientWidth: { value: 390 }, clientHeight: { value: 844 } });
+  const finger = document.createElement("span");
+  stage.append(finger);
   viewer.append(stage);
   document.body.append(viewer);
   const done: string[] = [];
@@ -41,29 +43,30 @@ function phone(options: PhoneOptions = {}) {
     now: () => clock,
   });
 
-  function touch(type: string, fingers: Fingers): TouchEvent {
+  viewer.addEventListener("touchstart", drag.touchStarted);
+
+  function touch(type: string, fingers: Fingers): Event {
     const { points, lifted = [] } = fingers;
-    const event = new Event(type, { cancelable: true });
+    const event = new Event(type, { bubbles: true, cancelable: true });
     const touches = points.map(({ x, y }) => ({ clientX: x, clientY: y }));
     const changedTouches = lifted.map(({ x, y }) => ({ clientX: x, clientY: y }));
-    return Object.assign(event, { touches, changedTouches }) as unknown as TouchEvent;
+    finger.dispatchEvent(Object.assign(event, { touches, changedTouches }));
+    return event;
   }
 
   function press(...points: Point[]) {
-    drag.touchStarted(touch("touchstart", { points }));
+    touch("touchstart", { points });
   }
 
   /** Moves there; true when the browser is told to leave the touch alone. */
   function move(point: Point): boolean {
     clock += point.after ?? 200;
-    const event = touch("touchmove", { points: [point] });
-    drag.touchMoved(event);
-    return event.defaultPrevented;
+    return touch("touchmove", { points: [point] }).defaultPrevented;
   }
 
   function lift(point: Point, left: Point[] = []) {
     clock += point.after ?? 200;
-    drag.touchEnded(touch("touchend", { points: left, lifted: [point] }));
+    touch("touchend", { points: left, lifted: [point] });
   }
 
   function place() {
@@ -73,7 +76,20 @@ function phone(options: PhoneOptions = {}) {
     return { x, y, isDragged: stage.hasAttribute("data-dragged") };
   }
 
-  return { drag, done, press, move, lift, place, wait: (ms: number) => (clock += ms) };
+  function cancel() {
+    touch("touchcancel", { points: [] });
+  }
+
+  /** Where a glide that is still running has the picture. */
+  function glideAt(x: number) {
+    stage.getBoundingClientRect = () => new DOMRect(x, 0, 390, 844);
+  }
+
+  function wait(ms: number) {
+    clock += ms;
+  }
+
+  return { drag, done, finger, press, move, lift, cancel, glideAt, place, wait };
 }
 
 const AT_REST = { x: "0px", y: "0px", isDragged: false };
@@ -137,6 +153,36 @@ describe("a drag to the side", () => {
       done: [],
       place: AT_REST,
     });
+  });
+});
+
+describe("a drag while the picture still glides", () => {
+  test("takes it up where it is and moves it with the finger", () => {
+    const { press, move, glideAt, place } = phone();
+    glideAt(100);
+    press(START);
+    move({ x: 188, y: 400, after: 16 });
+    const first = place().x;
+    move({ x: 80, y: 400, after: 16 });
+    expect([first, place().x]).toEqual(["88px", "-20px"]);
+  });
+
+  test("goes on to the next one when flicked", () => {
+    const { done, press, move, lift, glideAt } = phone();
+    glideAt(100);
+    press(START);
+    move({ x: 160, y: 400, after: 40 });
+    lift({ x: 150, y: 400, after: 10 });
+    expect(done).toEqual(["step 1"]);
+  });
+
+  test("does not jump at the end either, where the picture follows less", () => {
+    const { press, move, glideAt, place } = phone({ neighbours: [-1] });
+    glideAt(-60);
+    press(START);
+    move({ x: 211, y: 400, after: 16 });
+    const x = Number.parseFloat(place().x);
+    expect(x > -60 && x < -49).toBe(true);
   });
 });
 
@@ -209,11 +255,37 @@ describe("a touch that is not a drag", () => {
   });
 
   test("one the phone takes away springs back", () => {
-    const { drag, done, press, move, place } = phone();
+    const { done, press, move, cancel, place } = phone();
     press(START);
     move({ x: 20, y: 400 });
-    drag.touchCancelled();
+    cancel();
     expect({ done, place: place() }).toEqual({ done: [], place: AT_REST });
+  });
+});
+
+describe("a drag up", () => {
+  test("keeps the page behind still", () => {
+    const { press, move, place } = phone();
+    press(START);
+    const isPrevented = move({ x: 200, y: 300 });
+    expect({ isPrevented, x: place().x }).toEqual({ isPrevented: true, x: "" });
+  });
+});
+
+describe("a drag whose element leaves the page", () => {
+  test("still follows the finger and goes on", () => {
+    const { done, finger, press, move, lift, place } = phone();
+    press(START);
+    move({ x: 150, y: 400 });
+    finger.remove();
+    move({ x: 60, y: 400 });
+    const followed = place().x;
+    lift({ x: 60, y: 400 });
+    expect({ followed, done, place: place() }).toEqual({
+      followed: "-140px",
+      done: ["step 1"],
+      place: AT_REST,
+    });
   });
 });
 

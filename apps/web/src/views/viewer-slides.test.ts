@@ -59,9 +59,12 @@ describe("the photo beside the open one", () => {
     ]);
   });
 
-  test("is loaded in full when the grid shows it in full too", () => {
-    const host = show(open, [open, photo("next", { thumbUrl: undefined })]);
-    expect(picturesAt(host, "1")).toEqual(["/full/next"]);
+  test("is not loaded before it opens when it has no small picture: it may be the camera's own file", () => {
+    const next = photo("next", { thumbUrl: undefined, mine: true });
+    const host = show(open, [open, next]);
+    const beside = picturesAt(host, "1");
+    show(next, [open, next], host);
+    expect([beside, picturesAt(host, "0")]).toEqual([[], ["/full/next"]]);
   });
 
   test("keeps its small picture on screen as it opens, with the full one over it", () => {

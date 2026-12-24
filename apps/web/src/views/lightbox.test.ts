@@ -127,6 +127,32 @@ describe("lightbox follows the album", () => {
     await vi.waitFor(() => expect(lightboxActor.snapshot().context.photo).toBeUndefined());
   });
 
+  it("opened from no grid, a swipe and the pictures beside it go through every photo, as the arrows do", async () => {
+    const [a, b, c] = [photo("a"), photo("b"), photo("c")];
+    await reload([a, b, c]);
+    openLightbox(b);
+    const host = document.body.appendChild(document.createElement("div"));
+    render(lightboxView(), host);
+    const slides = [...host.querySelectorAll<HTMLElement>("[data-slide]")];
+    const places = slides.map((slide) => slide.dataset.slide);
+    for (const [type, clientX] of [
+      ["touchstart", 300],
+      ["touchend", 60],
+    ] as const) {
+      const touches = [{ clientX, clientY: 0 }];
+      const event = Object.assign(new Event(type, { bubbles: true }), {
+        touches,
+        changedTouches: touches,
+      });
+      host.querySelector("[data-viewer-stage]")?.dispatchEvent(event);
+    }
+    expect({
+      places,
+      open: lightboxActor.snapshot().context.photo?.id,
+    }).toEqual({ places: ["-1", "0", "1"], open: "c" });
+    host.remove();
+  });
+
   it("after a delete elsewhere, stepping skips the deleted photo", async () => {
     const [a, b, c] = [photo("a"), photo("b"), photo("c")];
     await reload([a, b, c]);

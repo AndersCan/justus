@@ -15,6 +15,9 @@ const SPEED_WINDOW_MS = 100;
 /** How much of the finger's way the picture still follows where there is nothing to go to. */
 const RESISTANCE = 0.55;
 
+/** The part of the size a resisted picture never gets past, so the way back to the finger stays a number. */
+const MOST_FOLLOWED = 0.9;
+
 export interface Move {
   x: number;
   y: number;
@@ -46,6 +49,13 @@ export function resisted(distance: number, size: number): number {
   const pulled = Math.abs(distance) * RESISTANCE;
   const followed = size === 0 ? 0 : (pulled * size) / (pulled + size);
   return Math.sign(distance) * followed;
+}
+
+/** The other way round: how far the finger has gone when the picture has followed this far. */
+export function pullBehind(followed: number, size: number): number {
+  const shown = Math.min(Math.abs(followed), size * MOST_FOLLOWED);
+  const pulled = size === 0 ? 0 : (shown * size) / (size - shown);
+  return Math.sign(followed) * (pulled / RESISTANCE);
 }
 
 /** The speed at the last sample, in px per ms, each way. */
