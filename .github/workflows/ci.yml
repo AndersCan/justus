@@ -548,7 +548,7 @@ jobs:
       - name: Install ffmpeg
         run: |
           for tool in ffmpeg ffprobe; do
-            curl -fsSL -o "$RUNNER_TEMP/$tool.zip" "https://evermeet.cx/ffmpeg/$tool-8.1.zip"
+            curl -fsSL --retry 5 --retry-all-errors --retry-delay 15 -o "$RUNNER_TEMP/$tool.zip" "https://evermeet.cx/ffmpeg/$tool-8.1.zip"
           done
           cd "$RUNNER_TEMP"
           shasum -a 256 -c <<'SUMS'
