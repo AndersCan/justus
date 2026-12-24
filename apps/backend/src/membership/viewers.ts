@@ -16,7 +16,7 @@ export type ViewerError =
 export type ViewerResult<T> = [ViewerError, null] | [null, T];
 
 /** Admin only: lists `requesterKey` as a Viewer. The name comes from their
- * request, else "New member". The inputs are not changed. */
+ * request, else `savedName`, else "New member". The inputs are not changed. */
 export async function seatViewer(
   folderDrive: Drive,
   options: {
@@ -24,16 +24,26 @@ export async function seatViewer(
     registry: RegistryFile;
     requesterKey: string;
     requests: JoinRequest[];
+    /** Their name when the request cannot be read any more. */
+    savedName?: string;
     color: number;
     /** Keeps the time they were first let in, when they are only moving. */
     addedAt?: number;
   },
 ): Promise<ViewerResult<{ viewers: ViewersFile; viewer: ViewersFile["viewers"][string] }>> {
-  const { viewers, registry, requesterKey, requests, color, addedAt } = options;
+  const {
+    viewers,
+    registry,
+    requesterKey,
+    requests,
+    savedName = "New member",
+    color,
+    addedAt,
+  } = options;
   if (registry.members[requesterKey] || viewers.viewers[requesterKey]) {
     return [{ kind: "already-enrolled", message: "Member already enrolled" }, null];
   }
-  const name = requests.find((r) => r.requesterKey === requesterKey)?.requesterName ?? "New member";
+  const name = requests.find((r) => r.requesterKey === requesterKey)?.requesterName ?? savedName;
   const next: ViewersFile = {
     ...viewers,
     viewers: {

@@ -8,7 +8,8 @@ import { ref } from "lit-html/directives/ref.js";
 import { keyed } from "lit-html/directives/keyed.js";
 import { watch } from "@mantaq/lit";
 import { copyPhotos } from "../machines/copy-photos/copy-photos";
-import { ownPhotoIds } from "./copy-photos-sheet";
+import type { PhotosToCopy } from "../machines/copy-photos/copy-photos-machine";
+import { ownPhotosToCopy } from "./copy-photos-sheet";
 import { blocksActor } from "../machines/blocks-machine";
 import { onOutput } from "@mantaq/sugar";
 import { friends, friendsActor } from "../machines/friends-machine";
@@ -33,18 +34,18 @@ import { galleryActor, galleryViewModel } from "../machines/gallery-machine";
 import { flags, flagsActor, flagsList, flagsSheetOpen } from "../machines/flags-machine";
 import { reportsSheet } from "./reports-sheet.ts";
 import { onPageChange, open } from "../machines/router-machine";
-import { inviteLink } from "../machines/sharing/invite-link";
 import { sync, syncActor, syncViewModel } from "../machines/sync-machine";
 import { friendlyError } from "../utils/friendly-error";
 import { nameKey, nameList, requestRowOf, requestsHint, type Person } from "../utils/people";
 import { leaverHolders, memberKeeps } from "../utils/holders";
+import { type ItemCount, countItems, itemsText } from "../utils/items-text";
 import { photosInScope } from "../utils/photo-scope";
 import { formatRelative, linkEndText, linkMadeAtText, linkMadeText } from "../utils/time";
 import { memberBadge } from "./avatar";
 import { roleLabel } from "./albums";
 import { confirmAction } from "./confirm";
 import { errorBanner } from "./error-banner";
-import { adminName, copyInviteLink, invitePanel } from "./invite";
+import { adminName, invitePanel } from "./invite";
 import { albumNotice } from "./notices";
 import { addFriendSheetView } from "./add-friend-sheet";
 import { albumFromAlbum } from "../machines/sharing/album-from-album";
@@ -52,7 +53,7 @@ import { albumFromAlbumSheetView, peopleToAsk } from "./album-from-album-sheet";
 import { friendSheetView, rememberFocus } from "./friend-sheet";
 import { acceptAllSheetView } from "./accept-all-sheet";
 import { toast } from "./toast";
-import { addVideos, pickerInput, startAdd } from "./photo-picker";
+import { addVideos, pickerInput, picksVideosWithPhotos, startAdd } from "./photo-picker";
 import { addVideosButton, videoReadingLine } from "./video-add-rows";
 import { planAdd } from "../utils/add-photos";
 import { gridMotion } from "./grid-motion";
@@ -72,7 +73,7 @@ export function leaveDetail(input: {
   if (mine === undefined) return copy("album.it_disappears_from_this_phone", { adminName });
   if (mine.length === 0) return copy("album.leave_no_photos_added") + comeBack;
   const k = mine.length;
-  const count = photoCount(k);
+  const count = itemsText(countItems(mine));
   const base =
     copy("album.leave_takes_your_photos", { count }) +
     copy("album.leave_photos_removed_everywhere", { count });
@@ -94,27 +95,26 @@ export function leaveDetail(input: {
           k,
         });
   const only =
-    holders.sole === 0
+    holders.sole.length === 0
       ? ""
       : copy("album.leave_only_on_your_phone", {
-          count: photoCount(holders.sole),
-          n: holders.sole,
+          count: itemsText(countItems(holders.sole)),
+          n: holders.sole.length,
         });
   return base + nowSays + laterSays + only + comeBack;
 }
 
-const photoCount = (n: number) => (n === 1 ? copy("album.1_photo") : copy("album.photos", { n }));
-
 /** The delete sheet: with others it names who loses the album now and who when their phone connects; alone it is just this phone. "Now" only for an open connection, so a phone closed seconds ago is never "now". */
 interface DeleteSheetOptions {
   name: string;
-  photos: number;
+  /** Undefined while this phone does not know how many are photos and how many are videos. */
+  items: ItemCount | undefined;
   others: readonly Pick<Person, "name" | "connectionOpen">[];
 }
 
 export function deleteSheet(options: DeleteSheetOptions) {
-  const { name, photos, others } = options;
-  const count = photoCount(photos);
+  const { name, items, others } = options;
+  const count = items === undefined ? copy("count.uncounted") : itemsText(items);
   if (others.length === 0) {
     return {
       title: copy("album.delete", { name }),
@@ -201,15 +201,15 @@ const refocusMenu = ref((el) => {
   if (el instanceof HTMLElement) queueMicrotask(() => tryRefocus(el));
 });
 
-function ownPhotosIn(folderId: string) {
+function ownPhotosIn(folderId: string): PhotosToCopy {
   const { photos } = galleryViewModel(galleryActor.snapshot(), null);
-  return ownPhotoIds(photos, { folderId });
+  return ownPhotosToCopy(photos, { folderId });
 }
 
 async function chooseAlbumAction(value: string, status: Status, people: readonly Person[]) {
   const { id, name, role } = status.folder;
   if (value === "copyPhotos") {
-    copyPhotos.start({ fromFolderId: id, ids: ownPhotosIn(id) });
+    copyPhotos.start(ownPhotosIn(id));
     return;
   }
   if (value === "archive") {
@@ -255,7 +255,15 @@ async function chooseAlbumAction(value: string, status: Status, people: readonly
   }
   if (value === "delete") {
     const others = people.filter((p) => !p.you);
-    const sheet = deleteSheet({ name, photos: status.photos, others });
+    const gallery = galleryViewModel(galleryActor.snapshot(), null);
+    // The status knows one total for both kinds; only the list tells them apart.
+    // A reload keeps the list already shown, so its count stays.
+    const listShown =
+      gallery.settled || (gallery.state === "loadingPhotos" && gallery.photos.length > 0);
+    const items = listShown
+      ? countItems(photosInScope(gallery.photos, { kind: "album", id }))
+      : undefined;
+    const sheet = deleteSheet({ name, items, others });
     const ok = await confirmAction({
       ...sheet,
       confirmLabel: copy("album.delete_album"),
@@ -276,16 +284,18 @@ interface AlbumMenuOptions {
   blocked: Record<string, string>;
   busy: boolean;
   archived: boolean;
-  /** Whether this phone added photos to the album: only those can be copied. */
-  hasOwnPhotos: boolean;
+  /** The photos and videos this phone added to the album: only those can be copied. */
+  own: PhotosToCopy;
 }
 
 function albumMenu(status: Status, options: AlbumMenuOptions) {
-  const { people, blocked, busy, archived, hasOwnPhotos } = options;
-  const canCopy = hasOwnPhotos && !archived && !status.folder.pending;
+  const { people, blocked, busy, archived, own } = options;
+  const canCopy = own.ids.length > 0 && !archived && !status.folder.pending;
   const copyItem = {
     value: "copyPhotos",
-    label: copy("copy_photos.your_photos"),
+    label: own.videoIds?.length
+      ? copy("copy_photos.what_you_added")
+      : copy("copy_photos.your_photos"),
     hint: undefined,
     danger: false,
   };
@@ -348,8 +358,6 @@ const removedPeople = new Map<
   {
     name: string;
     album: string;
-    folderId: string;
-    code: string;
     /** The row read as connected when the Admin tapped Remove; the toast says so. */
     connected: boolean;
   }
@@ -383,24 +391,11 @@ onOutput(peopleActor, (e) => {
   const removed = removedPeople.get(key);
   removedPeople.delete(key);
   if (!removed) return;
-  inviteLink.linkReplaced(removed.folderId, removed.code, removed.name);
   const text = removed.connected
     ? copy("album.no_longer_in_phone_on", { name: removed.name, album: removed.album })
     : copy("album.no_longer_in_phone_off", { name: removed.name, album: removed.album });
-  toast(text, {
-    action: { label: copy("album.copy_new_link"), run: () => void copyNewLink(removed.folderId) },
-  });
+  toast(text);
 });
-
-/** Reads the album at tap time, so the link is made with the refreshed code. */
-async function copyNewLink(folderId: string) {
-  const status = syncViewModel(syncActor.snapshot()).status;
-  if (status?.folder.id !== folderId) {
-    toast(copy("invite.couldn_t_copy_the_invite_2"));
-    return;
-  }
-  await copyInviteLink(status.folder, status.name);
-}
 
 /** The toast when Decline is tapped: who was declined, with Undo until it closes. */
 export function declinedToast(requesterName: string): string {
@@ -522,20 +517,20 @@ export function removeDetail(options: RemoveDetailOptions): string {
   const name = oneLine(person.name);
   const own = photos?.filter((p) => p.member?.key === person.key) ?? [];
   const keeps = photos === undefined ? undefined : memberKeeps(photos, person.key);
-  const kept = keeps?.kind === "known" ? keeps.yours + keeps.others + own.length : undefined;
+  const kept = keeps?.kind === "known" ? [...keeps.photos, ...own] : undefined;
   const line1 =
     kept === undefined
       ? copy("album.remove_phone_keeps_unknown", { name })
-      : kept === 0
+      : kept.length === 0
         ? copy("album.remove_phone_keeps_none", { name })
-        : copy("album.remove_phone_keeps", { name, count: photoCount(kept) });
+        : copy("album.remove_phone_keeps", { name, count: itemsText(countItems(kept)) });
   const line2 =
     photos === undefined
       ? copy("album.remove_added_leave_now_unknown", { name })
       : own.length === 0
         ? ""
         : copy("album.remove_added_leave_now", {
-            count: photoCount(own.length),
+            count: itemsText(countItems(own)),
             name,
             a: own.length,
           });
@@ -731,8 +726,6 @@ function memberRow(vm: PeopleVm, p: PeopleVm["people"][number]) {
                 removedPeople.set(p.key, {
                   name: p.name,
                   album: vm.folder.name,
-                  folderId: vm.folder.id,
-                  code: vm.folder.invite?.code ?? "",
                   connected: p.connected,
                 });
                 people.remove(vm.folder.id, p.key);
@@ -1224,8 +1217,7 @@ function albumBody(
               blocked: bs.context.blocked,
               busy: !menuReady(foldersViewModel(fs)),
               archived: foldersViewModel(fs).archived.some((f) => f.id === id),
-              hasOwnPhotos:
-                ownPhotoIds(galleryViewModel(g, null).photos, { folderId: id }).length > 0,
+              own: ownPhotosToCopy(galleryViewModel(g, null).photos, { folderId: id }),
             }),
           ),
         ),
@@ -1315,7 +1307,7 @@ function addPhotosButton(id: string) {
       ?disabled=${!vm.settled}
       @click=${() => void startAdd(id, "library", after)}
     >
-      ${t("album.add_photos")}
+      ${picksVideosWithPhotos() ? t("gallery.add_photos_or_videos") : t("album.add_photos")}
     </button>`;
   })}${addVideosButton({
     press: () => void addVideos(id).then((isAdding) => isAdding && after()),

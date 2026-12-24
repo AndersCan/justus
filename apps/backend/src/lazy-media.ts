@@ -4,7 +4,8 @@ import { servedPictureMime } from "./mime";
  * (spooling them off the member's drive on first use) and returns the file. */
 export type MediaSource = {
   mime: string;
-  open(): Promise<string>;
+  /** `isWanted`: false once the page that asked has gone away. */
+  open(asked: { isWanted(): boolean }): Promise<string>;
 };
 
 /** The part of a response the route writes. */
@@ -13,6 +14,7 @@ export type MediaResponse = {
   writeHead(status: number, headers: Record<string, string>): unknown;
   end(text?: string): unknown;
   destroy(): unknown;
+  on(event: "close", listener: () => void): unknown;
 };
 
 /** The part of the loopback server the route registers on. */
@@ -74,10 +76,14 @@ export function createLazyMedia(server: RouteServer, fs: FileSystem): LazyMedia 
               res.end("Not found");
               return;
             }
+            let isWanted = true;
+            res.on("close", () => {
+              isWanted = false;
+            });
             let file: string;
             let size: number;
             try {
-              file = await current.open();
+              file = await current.open({ isWanted: () => isWanted });
               size = fs.statSync(file).size;
             } catch (e) {
               const message = e instanceof Error ? e.message : String(e);

@@ -18,6 +18,7 @@ struct ClipSpec {
   var indexFirst = false              // opens although its end is missing
   var soundSeconds: Double? = nil     // sound that ends before the picture
   var noisy = false                   // random blocks every frame
+  var grain = false                   // random dots every frame, so the file is large; 8-bit only
 }
 
 struct ClipSkip: Error { let reason: String }   // the simulator cannot write this kind
@@ -470,6 +471,7 @@ private final class Painter {
   let fps: Double
   let blackSeconds: Double
   let noisy: Bool
+  let grain: Bool
   let normal: Planes
   let black: Planes?
   let corners: [Rect]
@@ -486,6 +488,7 @@ private final class Painter {
     fps = spec.fps
     blackSeconds = spec.blackSeconds
     noisy = spec.noisy
+    grain = spec.grain
     corners = cornerRects(ww, hh)
     side = max(4, hh / 10) & ~1
     blackY = cc.code(0, 0, 0).y
@@ -513,19 +516,38 @@ private final class Painter {
     }
     if !isBlack {
       if noisy { drawNoise(dy, pitchY) }
+      if grain { drawGrain(dy, pitchY) }
       drawSquare(dy, pitchY, n)
     }
     return true
+  }
+
+  private func randomLuma() -> Int {
+    rng ^= rng << 13
+    rng ^= rng >> 7
+    rng ^= rng << 17
+    return c.yOff + Int(rng % UInt64(c.yRange))
+  }
+
+  /// Random 4x4 luma blocks over the whole picture.
+  private func drawGrain(_ dy: UnsafeMutableRawPointer, _ pitch: Int) {
+    for y in stride(from: 0, to: h - 3, by: 4) {
+      let row = dy + y * pitch
+      for x in stride(from: 0, to: w - 3, by: 4) {
+        let fourPixels = UInt32(randomLuma()) &* 0x0101_0101
+        row.storeBytes(of: fourPixels, toByteOffset: x, as: UInt32.self)
+      }
+      for line in 1..<4 {
+        memcpy(row + line * pitch, row, w)
+      }
+    }
   }
 
   /// Random 32x32 luma blocks, skipped where they would touch a corner.
   private func drawNoise(_ dy: UnsafeMutableRawPointer, _ pitch: Int) {
     for by in stride(from: 0, to: h, by: 32) {
       for bx in stride(from: 0, to: w, by: 32) {
-        rng ^= rng << 13
-        rng ^= rng >> 7
-        rng ^= rng << 17
-        let v = c.yOff + Int(rng % UInt64(c.yRange))
+        let v = randomLuma()
         let r: Rect = (x0: bx, y0: by, x1: min(bx + 32, w), y1: min(by + 32, h))
         if corners.allSatisfy({ !overlaps(r, $0) }) {
           fillLuma(dy, pitch, c, r, v)

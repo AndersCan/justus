@@ -1,18 +1,42 @@
 import { Either } from "@mantaq/utils";
 import { short, type P2pLog } from "../p2p-log";
 import { copyFile } from "../drive-copy";
-import { blobsWithin, fetchFile, hasFile, localBytes, openRange } from "./drive-range";
+import {
+  LOCAL_LOOKUP_MS,
+  blobsWithin,
+  countBytesHere,
+  eachWithin,
+  fetchFile,
+  hasFile,
+  localBytes,
+  openRange,
+  withinOrThrow,
+} from "./drive-range";
+import { isTimeout } from "../ports/drive-timeout";
 import { BLOCK_BYTES, openDriveWriter, sweepOpenWrite } from "./drive-writer";
 import { createIdleCompactor } from "./idle-compactor";
+import { keepProofs } from "./kept-proofs";
 import { outside } from "./outside-range";
+import { createPlacedCores } from "./placed-cores";
+import { storedDrivesUnder } from "./stored-drives";
+import { keepUsedCoresOpen } from "./used-cores";
+import {
+  type Need,
+  createReadableVersions,
+  entryOf,
+  lastBlock,
+  smallFile,
+  wholeFolder,
+} from "./readable-version";
 import type {
-  ByteRange,
+  ReadRangeOptions,
   Drive,
   DownloadResult,
   DriveEntry,
   DriveStore,
   IdentityProof,
   IdentitySignature,
+  ListOptions,
   OpenResult,
   RangeRead,
 } from "../ports/drive-store";
@@ -20,6 +44,7 @@ import Corestore from "corestore";
 import Hypercore from "hypercore";
 import crypto from "hypercore-crypto";
 import Hyperdrive from "hyperdrive";
+import Protomux from "protomux";
 import { type XwingKeyPair, xwingKeyPair, xwingOpen, xwingSeal } from "./x-wing";
 
 /** `albumKey` is the hex encryption key the drive was opened with, or undefined for a plain drive. */
@@ -32,8 +57,13 @@ type Entry = {
 };
 
 export type HyperDriveStore = DriveStore & {
-  /** Replicates every core over a connection. Not on the port: only the composition root hands it to the network. */
-  replicate(conn: unknown): unknown;
+  /**
+   * Replicates every core over a connection, or those `mayOffer` allows by discovery key (64 hex).
+   * Not on the port: only the composition root hands it to the network.
+   */
+  replicate(conn: unknown, mayOffer?: (discoveryKey: string) => boolean): unknown;
+  /** Keeps the cores a peer asks for before `replicate` waiting instead of refused. Call `answer` once, after `replicate`. */
+  holdAsks(conn: { destroy(): void }): { answer(): void };
 };
 
 interface AcquireOptions {
@@ -122,6 +152,40 @@ function verifyIdentityProof(proof: IdentityProof): boolean {
   }
 }
 
+/**
+ * How many cores a peer may ask for before its identity is settled. Two per person and album:
+ * a hundred albums of ten people come to about 2,000. More than this is no honest phone.
+ */
+const MAX_HELD_ASKS = 10_000;
+
+interface RefuseOptions {
+  mayOffer: (discoveryKey: string) => boolean;
+  log: P2pLog;
+}
+
+/**
+ * Every core goes onto a connection through `createChannel`, whether it was open before the connection,
+ * opened later or was asked for by the peer, and Hypercore takes null as "not on this one". The peer's
+ * channel for that core closes; the connection and its other cores go on. Only cores give a channel an id.
+ */
+function refuseCores(conn: unknown, options: RefuseOptions): void {
+  const { mayOffer, log } = options;
+  const mux = Protomux.from(conn);
+  const createChannel = mux.createChannel.bind(mux);
+  mux.createChannel = (options: { id?: Uint8Array | null }) =>
+    options.id && !allows(options.id) ? null : createChannel(options);
+
+  /** A rule that throws refuses: most cores are attached where nobody catches. */
+  function allows(id: Uint8Array): boolean {
+    try {
+      return mayOffer(toHex(id));
+    } catch (error: unknown) {
+      log("error", { where: "replicate.rule", err: errText(error) });
+      return false;
+    }
+  }
+}
+
 /** Maps a raw Hyperdrive list entry to the port's `DriveEntry`. */
 export function toDriveEntry(e: any): DriveEntry {
   return {
@@ -135,10 +199,15 @@ function readOnlyCopy(): never {
   throw new Error("read-only copy");
 }
 
-/** The most versions behind the newest that a read looks for one whose last block is here. */
-const MAX_BEHIND_WALK = 64;
-/** How long a read waits for connected peers to send a copy's newest block before it reads the version this device has. */
-const NEWEST_BLOCK_WAIT_MS = 5_000;
+/** How long a read without a limit waits for connected peers to send what it lacks before it reads an older version. */
+const NEWEST_WAIT_MS = 5_000;
+
+interface ReadFromOptions {
+  /** What the read needs of the version it goes through. */
+  need: Need;
+  /** How long the read may wait for peers. */
+  waitMs?: number;
+}
 
 /** A read's timeout and when the read started. */
 interface ReadBudget {
@@ -274,69 +343,71 @@ function wrap(raw: any, wrapOpts: WrapOptions = {}): { drive: Drive; closeReads(
     }
   }
 
-  /** The checkout that reads go through while the copy is behind, and the version it is at. */
-  let behind: { v: number; ready: Promise<any> } | undefined;
-  let lastRead: any = raw;
+  /** The checkouts that reads go through where the copy is behind, by version. */
+  const behind = new Map<number, Promise<any>>();
+  /** What the last list for the screen went through; a page's pictures are read there too. */
+  let lastListed: any = raw;
+  const lateListeners = new Set<() => void>();
+  const versions = createReadableVersions(raw, {
+    onLate() {
+      for (const listener of lateListeners) listener();
+    },
+  });
+
+  function checkoutAt(version: number): Promise<any> {
+    const known = behind.get(version);
+    if (known) return known;
+    const checkout = raw.checkout(version);
+    const ready = checkout.ready().then(() => checkout);
+    ready.catch(() => behind.delete(version));
+    behind.set(version, ready);
+    return ready;
+  }
+
   /**
-   * What reads go through. A copy of another device's drive can know a length whose last block never
-   * arrived: with nobody connected every read at that length waits for a peer, and so does it when the
-   * peers that are connected do not have the block either. Then it reads the newest version whose last
-   * block is here, the one this device last read; `onChange` fires when a peer returns.
+   * What a read goes through. A copy of another device's drive can know a version of which only part
+   * arrived, and when no phone gives the rest a read of it never ends. Then the read goes through the
+   * newest version that has all it needs here: what this device had stays readable. `onChange` fires
+   * when a peer returns or the missing part comes. With no such version it is the newest, which waits.
    */
-  async function readFrom(waitMs = NEWEST_BLOCK_WAIT_MS): Promise<any> {
-    lastRead = raw;
-    if (readOnly || raw.core.writable) return raw;
-    const length: number = raw.core.length;
-    if (length === 0) return raw;
-    if (await raw.core.has(length - 1)) return raw;
-    if ((raw.core.peers?.length ?? 0) > 0) {
-      const arrived = await raw.core.get(length - 1, { timeout: waitMs }).then(
-        () => true,
-        () => false,
-      );
-      if (arrived) return raw;
-    }
-    let version = 0;
-    for (let block = length - 1; block > 1 && block > length - 1 - MAX_BEHIND_WALK; block--) {
-      if (await raw.core.has(block - 1)) {
-        version = block;
-        break;
-      }
-    }
-    if (version === 0) return raw;
-    if (!behind || behind.v !== version) {
-      const old = behind;
-      const checkout = raw.checkout(version);
-      behind = { v: version, ready: checkout.ready().then(() => checkout) };
-      behind.ready.catch(() => {});
-      if (old)
-        await old.ready.then(
-          (c) => c.close(),
-          () => {},
-        );
-    }
-    const checkout = await behind.ready;
-    lastRead = checkout;
-    return checkout;
+  async function readFrom(options: ReadFromOptions): Promise<any> {
+    const { need, waitMs = NEWEST_WAIT_MS } = options;
+    if (readOnly || raw.core.writable || raw.core.length === 0) return raw;
+    const newest: number = raw.core.length;
+    const version = await versions.find({ need, waitMs });
+    if (version === undefined || version >= newest) return raw;
+    return checkoutAt(version);
+  }
+
+  /** `readFrom` for one file with a time limit: an older version without the file does not mean that there is none. */
+  async function readFileFrom(path: string, options: Required<ReadFromOptions>): Promise<any> {
+    const from = await readFrom(options);
+    return from === raw || (await from.entry(path, { wait: false })) ? from : raw;
+  }
+
+  /** What a listing goes through. One that waits for no peer goes through an older version only when told to. */
+  function listFrom(dir: string, options: ListOptions | undefined): Promise<any> | any {
+    if (options?.older) return readFrom({ need: wholeFolder(raw, dir), waitMs: 0 });
+    return options?.wait === false ? raw : readFrom({ need: lastBlock(raw) });
   }
 
   async function closeReads(): Promise<void> {
-    const old = behind;
-    behind = undefined;
-    lastRead = raw;
-    if (old)
-      await old.ready.then(
-        (c) => c.close(),
-        () => {},
-      );
+    versions.forget();
+    const old = [...behind.values()];
+    behind.clear();
+    lastListed = raw;
+    await Promise.allSettled(old.map(async (ready) => (await ready).close()));
   }
 
   /** True when `path` is the only file and the last write put it; then every block between the header and that write is cleared. The header is already local: `getBlobs` read it. */
   async function clearOlderVersions(path: string): Promise<boolean> {
     const len: number = raw.core.length;
-    const node = await raw.entry(path, { wait: false });
+    const node: any = await withinOrThrow(raw.entry(path, { wait: false }), {
+      ms: LOCAL_LOOKUP_MS,
+    });
     if (!node || node.seq !== len - 1) return false;
     for await (const e of raw.list("/")) if (e.key !== path) return false;
+    versions.forget();
     if (len > 2) await raw.core.clear(1, len - 1);
     return true;
   }
@@ -355,18 +426,25 @@ function wrap(raw: any, wrapOpts: WrapOptions = {}): { drive: Drive; closeReads(
     return Math.max(1, budget.timeoutMs - (Date.now() - budget.started));
   }
 
+  /** The file's entry; an error once `timeoutMs` pass, also behind a lookup that waits without a limit. */
+  function entryWithin(from: any, options: { path: string; timeoutMs: number }): Promise<any> {
+    const { path, timeoutMs } = options;
+    return withinOrThrow(from.entry(path, { timeout: timeoutMs }), { ms: timeoutMs });
+  }
+
   async function readSmallNow(
     path: string,
     maxBytes: number,
     opts: { timeoutMs: number } | undefined,
   ): Promise<string | undefined> {
-    const readOpts = opts ? { timeout: opts.timeoutMs } : undefined;
     const started = Date.now();
-    const from = await readFrom(opts?.timeoutMs);
-    const node = await from.entry(
-      path,
-      opts && { timeout: left({ timeoutMs: opts.timeoutMs, started }) },
-    );
+    const need = smallFile(raw, { path, maxBytes });
+    const from = await (opts
+      ? readFileFrom(path, { need, waitMs: opts.timeoutMs })
+      : readFrom({ need }));
+    const node = await (opts
+      ? entryWithin(from, { path, timeoutMs: left({ timeoutMs: opts.timeoutMs, started }) })
+      : from.entry(path));
     const size = node?.value?.blob?.byteLength;
     if (typeof size === "number" && size > maxBytes) return undefined;
     // `get` waits without an end when nobody has the block that names the file bytes' store.
@@ -375,8 +453,12 @@ function wrap(raw: any, wrapOpts: WrapOptions = {}): { drive: Drive; closeReads(
       if (!blobs) return undefined;
     }
     /** A blob nobody can serve inside the timeout reads as missing, like an absent path. */
-    const bytes = await from.get(path, readOpts).catch((e: unknown) => {
-      if (opts && (e as { code?: string })?.code === "REQUEST_TIMEOUT") return undefined;
+    const bytes = await (
+      opts
+        ? withinOrThrow<any>(from.get(path, { timeout: opts.timeoutMs }), { ms: opts.timeoutMs })
+        : from.get(path)
+    ).catch((e: unknown) => {
+      if (opts && isTimeout(e)) return undefined;
       throw e;
     });
     if (bytes === null || bytes === undefined || bytes.byteLength > maxBytes) return undefined;
@@ -386,15 +468,19 @@ function wrap(raw: any, wrapOpts: WrapOptions = {}): { drive: Drive; closeReads(
 
   async function downloadNow(path: string, timeoutMs: number): Promise<DownloadResult> {
     const started = Date.now();
-    const from = await readFrom(timeoutMs);
+    const from = await readFileFrom(path, { need: entryOf(raw, path), waitMs: timeoutMs });
     return fetchFile(from, path, { timeoutMs, entryMs: left({ timeoutMs, started }) });
   }
 
   /** Counts as a read under way until the stream closes, so `clearDeleted` waits for it. */
-  function readRangeNow(path: string, opts: ByteRange & { timeoutMs: number }): Promise<RangeRead> {
+  function readRangeNow(path: string, opts: ReadRangeOptions): Promise<RangeRead> {
+    if (opts.patient) {
+      wrapOpts.onUsed?.();
+      return openRange(lastListed, path, opts);
+    }
     return new Promise((resolve, reject) => {
       whileReading(async () => {
-        const from = await readFrom(opts.timeoutMs);
+        const from = await readFileFrom(path, { need: entryOf(raw, path), waitMs: opts.timeoutMs });
         const read = await openRange(from, path, opts);
         const closed =
           read.kind === "open"
@@ -412,7 +498,13 @@ function wrap(raw: any, wrapOpts: WrapOptions = {}): { drive: Drive; closeReads(
       null,
     ];
     try {
-      const node = await raw.entry(path, { wait: false }).catch(() => undefined);
+      const node: any = await withinOrThrow(raw.entry(path, { wait: false }), {
+        ms: LOCAL_LOOKUP_MS,
+      }).catch((thrown: unknown) => {
+        // Not known in time is not "not here": callers delete the drive on that.
+        if (isTimeout(thrown)) throw thrown;
+        return undefined;
+      });
       const blob = node?.value?.blob;
       if (!blob) return missing;
       const blobs = await raw.getBlobs();
@@ -447,7 +539,10 @@ function wrap(raw: any, wrapOpts: WrapOptions = {}): { drive: Drive; closeReads(
     readSmall: (path, maxBytes, opts) => whileReading(() => readSmallNow(path, maxBytes, opts)),
     download: (path, opts) => whileReading(() => downloadNow(path, opts.timeoutMs)),
     readBytes: (path) =>
-      whileReading(async () => (await (await readFrom()).get(path)) ?? undefined),
+      whileReading(async () => {
+        const need = smallFile(raw, { path, maxBytes: Number.POSITIVE_INFINITY });
+        return (await (await readFrom({ need })).get(path)) ?? undefined;
+      }),
     async put(path, bytes, opts) {
       if (readOnly) readOnlyCopy();
       wrapOpts.onUsed?.();
@@ -455,8 +550,15 @@ function wrap(raw: any, wrapOpts: WrapOptions = {}): { drive: Drive; closeReads(
     },
     async has(path) {
       if (await hasFile(raw, path)) return true;
-      // Behind the newest version the entry is readable only in the version reads go through.
-      return behind !== undefined && (await hasFile(await behind.ready, path));
+      // Behind the newest version the entry is readable only in the versions reads go through.
+      for (const older of behind.values()) if (await hasFile(await older, path)) return true;
+      return false;
+    },
+    async bytesHere(path) {
+      const newest = await countBytesHere(raw, path);
+      if (newest > 0) return newest;
+      const counts = [...behind.values()].map(async (older) => countBytesHere(await older, path));
+      return Math.max(0, ...(await Promise.all(counts)));
     },
     readRange: readRangeNow,
     writeStream(path, opts) {
@@ -475,7 +577,8 @@ function wrap(raw: any, wrapOpts: WrapOptions = {}): { drive: Drive; closeReads(
     },
     async clear(path) {
       if (readOnly) readOnlyCopy();
-      const wasHere = await hasFile(raw, path);
+      // Only counts the bytes: the clear itself goes on when the lookup ran out of time.
+      const wasHere = await hasFile(raw, path).catch(() => false);
       const node = wasHere ? await raw.entry(path) : undefined;
       await raw.clear(path);
       wrapOpts.onCleared?.(node?.value?.blob?.byteLength ?? 0);
@@ -494,11 +597,13 @@ function wrap(raw: any, wrapOpts: WrapOptions = {}): { drive: Drive; closeReads(
         if (readOnly) throw new Error("read-only copy");
         if (raw.core.writable) throw new Error("this device writes the drive");
         if (raw.core.length === 0) throw new Error("the drive has not synced yet");
-        const blobs = await raw.getBlobs();
+        const blobs: any = await withinOrThrow(raw.getBlobs(), { ms: timeoutMs });
         const end: number = blobs ? blobs.core.length : 0;
         const paths = new Set<string>();
         const ranges: Array<[number, number]> = [];
-        for await (const e of raw.list("/", { timeout: timeoutMs })) {
+        for await (const e of eachWithin<any>(raw.list("/", { timeout: timeoutMs }), {
+          ms: timeoutMs,
+        })) {
           paths.add(e.key);
           const blob = e.value?.blob;
           if (blob) ranges.push([blob.blockOffset, blob.blockOffset + blob.blockLength]);
@@ -531,7 +636,7 @@ function wrap(raw: any, wrapOpts: WrapOptions = {}): { drive: Drive; closeReads(
         const version: number = raw.version;
         const pending = ids.filter((id) => (clearedAt.get(id) ?? 0) < version);
         if (pending.length === 0) return [null, { cleared: 0 }];
-        const blobs = await raw.getBlobs();
+        const blobs: any = await withinOrThrow(raw.getBlobs(), { ms: timeoutMs });
         const { files, complete } = await everyFile({ version, timeoutMs });
         // Without its missing blocks the walk still clears what it found; the next call looks for the rest.
         function markDone() {
@@ -566,8 +671,11 @@ function wrap(raw: any, wrapOpts: WrapOptions = {}): { drive: Drive; closeReads(
       }
     },
     async *list(dir, opts): AsyncGenerator<DriveEntry> {
-      const from = await readFrom();
-      for await (const e of from.list(dir, opts)) {
+      const isLocal = opts?.wait === false;
+      const from = await listFrom(dir, opts);
+      if (isLocal || from !== raw) lastListed = from;
+      const entries = from.list(dir, isLocal ? { wait: false } : {});
+      for await (const e of isLocal ? eachWithin<any>(entries, { ms: LOCAL_LOOKUP_MS }) : entries) {
         yield toDriveEntry(e);
       }
     },
@@ -587,21 +695,23 @@ function wrap(raw: any, wrapOpts: WrapOptions = {}): { drive: Drive; closeReads(
       }
     },
     createReadStream(path) {
-      return lastRead.createReadStream(path);
+      return lastListed.createReadStream(path);
     },
     /** Hyperdrive emits no "update": its index core emits "append" (and "truncate" when a writer forks). */
     onChange(cb) {
       if (readOnly) return () => {};
       const onPeer = () => {
-        if (lastRead !== raw) cb();
+        if (behind.size > 0 && raw.core.contiguousLength < raw.core.length) cb();
       };
       raw.core.on("append", cb);
       raw.core.on("truncate", cb);
       raw.core.on("peer-add", onPeer);
+      lateListeners.add(cb);
       return () => {
         raw.core.removeListener("append", cb);
         raw.core.removeListener("truncate", cb);
         raw.core.removeListener("peer-add", onPeer);
+        lateListeners.delete(cb);
       };
     },
     version() {
@@ -619,6 +729,8 @@ function wrap(raw: any, wrapOpts: WrapOptions = {}): { drive: Drive; closeReads(
 
 export function createHyperDriveStore(dir: string, log: P2pLog = () => {}): HyperDriveStore {
   const corestore = new Corestore(dir);
+  keepUsedCoresOpen(corestore);
+  keepProofs(corestore);
   const compactor = createIdleCompactor({
     compact: () => corestore.storage.compact(),
     minBytes: COMPACT_MIN_BYTES,
@@ -630,6 +742,11 @@ export function createHyperDriveStore(dir: string, log: P2pLog = () => {}): Hype
   });
   /** The one cache: every open, own or remote, goes through the drive's key. A second Hyperdrive on a held core waits forever. */
   const byKey = new Map<string, Promise<Entry>>();
+  const placedCores = createPlacedCores();
+  /** Nothing opens, and no peer is answered, before it is known which files on the disk are whose. */
+  const started = corestore.ready().then(() => placedCores.placeStored(corestore.storage));
+  // Whoever waits for it hears why it failed.
+  started.catch(() => {});
 
   async function closeEntry(entry: Entry): Promise<void> {
     byKey.delete(entry.drive.key);
@@ -751,6 +868,42 @@ export function createHyperDriveStore(dir: string, log: P2pLog = () => {}): Hype
     return raw.core.keyPair?.secretKey;
   }
 
+  function holdAsks(conn: { destroy(): void }): { answer(): void } {
+    let answer = () => {};
+    let held = 0;
+    let isAnswered = false;
+    const answered = new Promise<void>((resolve) => {
+      answer = resolve;
+    });
+    Hypercore.createProtocolStream(conn, {
+      ondiscoverykey: async (discoveryKey: Uint8Array) => {
+        if (!isAnswered && ++held > MAX_HELD_ASKS) {
+          if (held === MAX_HELD_ASKS + 1) log("asks.flood", { held: MAX_HELD_ASKS });
+          return conn.destroy();
+        }
+        await answered;
+        await answerAsk(conn, discoveryKey);
+      },
+    });
+    return {
+      answer() {
+        isAnswered = true;
+        answer();
+      },
+    };
+  }
+
+  /** `replicate` offers only open cores: a stored one that the peer asked for earlier is opened here. */
+  async function answerAsk(conn: unknown, discoveryKey: Uint8Array): Promise<void> {
+    const core: any = corestore.get({ discoveryKey: Buffer.from(discoveryKey), active: false });
+    const [missing] = await settled<void>(core.ready());
+    if (missing) return;
+    core.replicate(Protomux.from(conn));
+    // The channel opens a tick later, and holds the core open from then on.
+    await sleep(0);
+    await core.close();
+  }
+
   /** The x25519 pair for sealed messages, derived from the identity key pair. */
   async function boxPair(
     openOwn: () => Promise<Drive>,
@@ -769,17 +922,24 @@ export function createHyperDriveStore(dir: string, log: P2pLog = () => {}): Hype
   }
 
   return {
-    replicate: (conn) => corestore.replicate(conn as never),
-    ready: () => corestore.ready(),
+    replicate(conn, mayOffer) {
+      if (mayOffer) refuseCores(conn, { mayOffer, log });
+      return corestore.replicate(conn as never);
+    },
+    holdAsks,
+    ready: () => started,
     discoveryKeyOf: (key) => toHex(Hypercore.discoveryKey(Buffer.from(key, "hex"))),
+    driveOfCore: placedCores.driveOfCore,
+    drivesUnder: (albumKey) => storedDrivesUnder(corestore, { albumKey }),
+    onDrivePlaced: placedCores.onDrivePlaced,
     async keyOf(namespace: string): Promise<string> {
-      await corestore.ready();
+      await started;
       return driveKey(namespace ? corestore.namespace(namespace) : corestore);
     },
     async openOwn(namespace, options?: OpenOwnOptions) {
       const keyError = albumKeyError(options?.albumKey);
       if (keyError) throw keyError;
-      await corestore.ready();
+      await started;
       const store = namespace ? corestore.namespace(namespace) : corestore;
       const key = await driveKey(store);
       const albumKey = options?.albumKey && toHex(options.albumKey);
@@ -789,8 +949,10 @@ export function createHyperDriveStore(dir: string, log: P2pLog = () => {}): Hype
 
       /** Closing a Hyperdrive closes the store it was built on: give it a session of its own, never the root. */
       async function makeOwn(): Promise<Entry> {
-        const raw = new Hyperdrive(namespace ? store : store.session(), {
-          encryptionKey: options?.albumKey,
+        const raw = placedCores.openDrive(namespace ? store : store.session(), {
+          key,
+          isOwn: true,
+          albumKey: options?.albumKey,
         });
         await raw.ready();
         await sweepOpenWrite(raw).then(
@@ -888,8 +1050,9 @@ export function createHyperDriveStore(dir: string, log: P2pLog = () => {}): Hype
       }
     },
     verifyIdentity: (proof) => verifyIdentityProof(proof),
-    open: (key, options) => open(key, options),
-    openAt: (key, version, options) => openAt(key, { ...options, version }),
+    // One drive has one name here, however a list from another phone writes its key.
+    open: (key, options) => open(key.toLowerCase(), options),
+    openAt: (key, version, options) => openAt(key.toLowerCase(), { ...options, version }),
     release,
     async purge(key, options = {}) {
       const pending = byKey.get(key);
@@ -923,8 +1086,10 @@ export function createHyperDriveStore(dir: string, log: P2pLog = () => {}): Hype
   };
 
   async function openRemote(key: string, options: OpenRemoteOptions): Promise<Entry> {
-    const raw = new Hyperdrive(corestore.session(), Buffer.from(key, "hex"), {
-      encryptionKey: options.albumKey,
+    const raw = placedCores.openDrive(corestore.session(), {
+      key,
+      isOwn: false,
+      albumKey: options.albumKey,
     });
     const startedAt = Date.now();
     log("drive.open.start", { drive: short(key), topic: short(raw.discoveryKey) });

@@ -1,3 +1,4 @@
+import type { FoundJoinRequest } from "../../src/membership/join.ts";
 import { describe, expect, it, vi } from "vite-plus/test";
 import type { Drive, OpenResult } from "../../src/ports/drive-store.ts";
 import {
@@ -19,6 +20,8 @@ import {
   openWithTopic,
   applyAskMemory,
   noteListedAsks,
+  isRefusedReturn,
+  linkTurnsAway,
   pendingJoinRequests,
   readJoinRequests,
   rememberedIdentities,
@@ -119,7 +122,7 @@ describe("openAlbum", () => {
     const folder = await admin.ports.drives.openOwn("folder/a");
     const registry = {
       version: 1,
-      members: { k: { key: "k", name: "Ann", addedAt: 1 } },
+      members: { ["d".repeat(64)]: { key: "d".repeat(64), name: "Ann", addedAt: 1 } },
     };
     await folder.put("/folder.json", json({ version: 1, name: "Trip" }));
     await folder.put("/members.json", json(registry));
@@ -725,32 +728,98 @@ describe("pendingJoinRequests after a decline", () => {
     expect("declinedEarlier" in ask(false, { i: "declined" })).toBe(false);
   });
 
-  it("marks a request from a removed phone with when and by whom, and nothing else", () => {
-    const ask = (identity: string, viaInvite: boolean) =>
-      pendingJoinRequests(
-        [
-          {
-            request: {
-              folderId: "f1",
-              folderName: "Trip",
-              requesterKey: key,
-              requesterName: "Bo",
-              requestedAt: 200,
-            },
-            identity,
-            viaInvite,
-          },
-        ],
-        {
-          registry: { version: 1, members: {} },
-          denied: new Set(),
-          answers: undefined,
-          removals: { i: { name: "Bo", at: 5, by: "Ada" } },
-        },
-      )[0]!;
-    expect(ask("i", true).removedEarlier).toEqual({ name: "Bo", at: 5, by: "Ada" });
-    expect(ask("i", false).removedEarlier).toEqual({ name: "Bo", at: 5, by: "Ada" });
-    expect("removedEarlier" in ask("j", true)).toBe(false);
+  describe("asks from somebody removed", () => {
+    const REMOVED_AT = 5_000_000;
+    const OLD_LINK = { from: 1_000_000, to: 90_000_000 };
+    const NEW_LINK = { from: 6_000_000, to: 95_000_000 };
+    const removal = { name: "Bo", at: REMOVED_AT, by: "Ada" };
+    type Options = Parameters<typeof pendingJoinRequests>[1];
+    interface RemovedAsk extends Partial<FoundJoinRequest> {
+      requestedAt?: number;
+    }
+    function askOf(options: RemovedAsk): FoundJoinRequest {
+      const { requestedAt = 7_000_000, ...ask } = options;
+      const request = {
+        folderId: "f1",
+        folderName: "Trip",
+        requesterKey: key,
+        requesterName: "Bo",
+        requestedAt,
+      };
+      return { request, identity: "i", viaInvite: true, ...ask };
+    }
+    function listed(ask: RemovedAsk, options: Partial<Options> = {}) {
+      return pendingJoinRequests([askOf(ask)], {
+        registry: { version: 1, members: {} },
+        denied: new Set(),
+        answers: undefined,
+        linkTimes: [OLD_LINK, NEW_LINK],
+        removals: { i: removal },
+        ...options,
+      });
+    }
+
+    it("does not list one made through a link from before the Remove", () => {
+      expect(listed({ linkEnd: OLD_LINK.to })).toEqual([]);
+    });
+
+    it("lists a stranger's ask through that same link", () => {
+      expect(listed({ linkEnd: OLD_LINK.to, identity: "j" })).toHaveLength(1);
+    });
+
+    it("judges one that names no link by the links that worked when it was made", () => {
+      expect(listed({}, { linkTimes: [OLD_LINK] })).toEqual([]);
+      expect(listed({})).toHaveLength(1);
+    });
+
+    it("judges one in an album without link times by its own time", () => {
+      const albumWithout = { linkTimes: undefined };
+      expect(listed({}, albumWithout)).toHaveLength(1);
+      const early = { removals: { i: { ...removal, at: 8_000_000 } } };
+      expect(listed({}, { ...albumWithout, ...early })).toEqual([]);
+    });
+
+    it("does not list one that was held or came without a link", () => {
+      expect(listed({ linkEnd: NEW_LINK.to, held: true })).toEqual([]);
+      expect(listed({ viaInvite: false })).toEqual([]);
+    });
+
+    it("lists one through a newer link, marked, though the Remove denied the key", () => {
+      const found = listed({ linkEnd: NEW_LINK.to }, { denied: new Set([key]) });
+      expect(found.map((ask) => ask.removedEarlier)).toEqual([removal]);
+    });
+
+    it("lists one through a newer link though the asker's clock is behind the Remove", () => {
+      const justAfter = { from: REMOVED_AT + 60_000, to: 95_000_000 };
+      const ask = { linkEnd: justAfter.to, requestedAt: REMOVED_AT - 60_000 };
+      expect(listed(ask, { linkTimes: [OLD_LINK, justAfter] })).toHaveLength(1);
+    });
+
+    it("tells one whose clock is too far behind that the link does not work", () => {
+      const requestedAt = NEW_LINK.from - 3_600_000;
+      const ask = askOf({ linkEnd: NEW_LINK.to, requestedAt });
+      const links = { linkTimes: [OLD_LINK, NEW_LINK] };
+      expect(isRefusedReturn(ask, { ...links, removals: { i: removal } })).toBe(false);
+      expect(linkTurnsAway(ask, links)).toBe("expired");
+    });
+
+    it("does not list one that names an old or unknown link, whatever time it claims, or no link before the Remove", () => {
+      const times = [0, REMOVED_AT - 1, REMOVED_AT + 1, NEW_LINK.from, NEW_LINK.to];
+      for (const requestedAt of times) {
+        const unknownEnd = NEW_LINK.to + 1000;
+        expect(listed({ linkEnd: OLD_LINK.to, requestedAt })).toEqual([]);
+        expect(listed({ linkEnd: unknownEnd, requestedAt })).toEqual([]);
+        const noLinks = { linkTimes: undefined };
+        expect(listed({ linkEnd: NEW_LINK.to, requestedAt }, noLinks)).toEqual([]);
+      }
+      expect(listed({ requestedAt: REMOVED_AT })).toEqual([]);
+    });
+
+    it("judges a person of unknown identity by their drive key", () => {
+      const unknown = { removals: undefined, unknownRemovals: { [key]: removal } };
+      expect(listed({ linkEnd: OLD_LINK.to }, unknown)).toEqual([]);
+      expect(listed({ linkEnd: NEW_LINK.to }, unknown)[0]?.removedEarlier).toEqual(removal);
+    });
   });
 
   it("lists a newer ask, hides the answered one, an unknown time and an accepted one", () => {
@@ -794,7 +863,10 @@ describe("declinesShown", () => {
 });
 
 describe("acceptJoinRequest", () => {
-  const registry = { version: 1, members: { k: { key: "k", name: "Ann", addedAt: 1 } } };
+  const registry = {
+    version: 1,
+    members: { ["d".repeat(64)]: { key: "d".repeat(64), name: "Ann", addedAt: 1 } },
+  };
   const asked = (key: string, name: string) => ({
     folderId: "f1",
     folderName: "Trip",
@@ -825,7 +897,10 @@ describe("acceptJoinRequest", () => {
       }).toEqual({
         result: [null, { registry: next, member }],
         stored: next,
-        input: { version: 1, members: { k: { key: "k", name: "Ann", addedAt: 1 } } },
+        input: {
+          version: 1,
+          members: { ["d".repeat(64)]: { key: "d".repeat(64), name: "Ann", addedAt: 1 } },
+        },
       });
     } finally {
       vi.useRealTimers();
@@ -862,7 +937,7 @@ describe("acceptJoinRequest", () => {
     const folder = await admin.ports.drives.openOwn("folder/a");
     const result = await acceptJoinRequest(folder, {
       registry,
-      requesterKey: "k",
+      requesterKey: "d".repeat(64),
       requests: [],
       color: 1,
     });

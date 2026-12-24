@@ -6,6 +6,13 @@
 /** Why a pick or a job failed. The person sees a sentence chosen from this, never `detail`. */
 export const VIDEO_ENCODER_ERRORS = [
   "unreadable",
+  // The file is stored online, and the device could not fetch it.
+  "not-downloaded",
+  // The device refused to hand over the file.
+  "no-access",
+  // Longer than the pick allowed, found before the file was copied.
+  "too-long",
+  "copy-protected",
   "unsupported-source",
   "cannot-encode",
   "cannot-convert-hdr",
@@ -70,6 +77,10 @@ export type PickedVideoItem = PickedVideo | UnreadableVideo;
 
 export type PickVideosArgs = {
   limit: number;
+  /** A host that must copy a picked file answers `too-long` for a longer one before it copies. */
+  maxDurationMs?: number;
+  /** Take the videos of these shared batches out of the inbox instead of opening the picker. */
+  shared?: string[];
 };
 
 export interface PickVideosResult {
@@ -113,11 +124,16 @@ export interface VideoProgress {
   id: string;
   /** Whole numbers that only rise, at most four a second. */
   percent: number;
+  /** Picture and sound made so far, without the file's index. Absent where the host does not know. */
+  bytes?: number;
 }
 
 export interface VideoEncoder {
   pickVideos(args: PickVideosArgs): Promise<PickVideosResult>;
-  /** One job at a time: a second call queues nothing and answers `busy`. */
+  /**
+   * One job at a time: a second call queues nothing and answers `busy`. On a phone, a call for the
+   * video that is being shrunk takes up that job, and the earlier call ends as `interrupted`.
+   */
   shrinkVideo(args: ShrinkVideoArgs): Promise<ShrinkVideoResult>;
   /** Stops the job and removes its output. The source stays, so it can be shrunk again. */
   cancelVideo(args: VideoIdArgs): Promise<void>;

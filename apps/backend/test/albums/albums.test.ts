@@ -368,6 +368,18 @@ describe("list: live invite links", () => {
     ]);
   });
 
+  it("marks the links from before the last Remove", () => {
+    const album = source("creator", links);
+    const removals = { ben: { name: "Ben", at: now - 4000 } };
+    const unknownRemovals = { key: { name: "Cy", at: now - 2000 } };
+    const record = { ...album.record, removals, unknownRemovals };
+    const summary = albumSummary({ ...album, record }, { ownIdentity: "me" });
+    expect(summary.invite?.links).toEqual([
+      { madeAt: now - 1000, endsAt: now + 120_000 },
+      { madeAt: now - 3000, endsAt: now + 60_000, beforeRemove: true },
+    ]);
+  });
+
   it("is an empty list when none works", () => {
     const summary = albumSummary(source("creator", [links[1]!, links[3]!]), { ownIdentity: "me" });
     expect(summary.invite?.links).toEqual([]);
@@ -447,8 +459,8 @@ describe("remove", () => {
     await drive.put("/members.json", json({ version: 1, members }));
     return drive;
   }
-  const M = "m".repeat(64);
-  const N = "n".repeat(64);
+  const M = "1a".repeat(32);
+  const N = "1b".repeat(32);
 
   it("a removed member drops out of the album on every device", async () => {
     const [admin, friend] = devices(2);
@@ -496,8 +508,8 @@ describe("remove", () => {
 });
 
 describe("rotate", () => {
-  const M = "m".repeat(64);
-  const N = "n".repeat(64);
+  const M = "1a".repeat(32);
+  const N = "1b".repeat(32);
   const device = json({ name: "Maya" });
 
   // A plain album from before album keys: rotateAlbum only migrates these.
@@ -517,7 +529,7 @@ describe("rotate", () => {
     );
     await drive.put(
       "/removed.json",
-      json({ version: 1, removed: { [`${M}:1`]: { at: 1 }, [`${"z".repeat(64)}:1`]: { at: 2 } } }),
+      json({ version: 1, removed: { [`${M}:1`]: { at: 1 }, [`${"1c".repeat(32)}:1`]: { at: 2 } } }),
     );
     return drive;
   }

@@ -93,6 +93,13 @@ ff -f lavfi -i "testsrc2=size=1920x1080:rate=30:duration=12" \
    -c:v libx264 -pix_fmt yuv420p -preset veryfast -b:v 20M -maxrate 20M \
    -bufsize 40M -g 30 -r 30 "${ENC_A[@]}" noise.mp4
 
+# Long and detailed, so the shrunk video has parts that a player has not fetched when it starts.
+ff -f lavfi -i "testsrc2=size=1280x720:rate=30:duration=40" \
+   -f lavfi -i "sine=frequency=440:sample_rate=48000:duration=40" \
+   -map 0:v -map 1:a -vf "noise=alls=25:allf=t" \
+   -c:v libx264 -pix_fmt yuv420p -preset veryfast -b:v 8M -maxrate 8M \
+   -bufsize 16M -g 30 -r 30 "${ENC_A[@]}" long.mp4
+
 # Text stored inside the frames, beside the picture.
 ff -i corners-0.mp4 -c copy \
    -bsf:v "h264_metadata=sei_user_data=086f3693-b7b3-4f2c-9653-21492feee5b8+GPS-MARKER-59.9139" \

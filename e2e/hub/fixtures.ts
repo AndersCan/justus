@@ -22,6 +22,25 @@ interface HubFixtures {
   instancePages: Page[];
 }
 
+/** Long enough for a history step to land; a photo that is still open makes `goto` wait all of it. */
+const STEP_MS = 1_000;
+
+/**
+ * Closing a photo takes its entry out of the browser history a moment later. That step aborts or undoes a
+ * page load started in the same moment, so `goto` waits for it. No person types an address that fast.
+ */
+function waitsForClosedPhoto(page: Page): Page {
+  const goto = page.goto.bind(page);
+  page.goto = async (...args) => {
+    const landed = page.waitForFunction(() => history.state?.viewer !== true, undefined, {
+      timeout: STEP_MS,
+    });
+    await landed.catch(() => {});
+    return goto(...args);
+  };
+  return page;
+}
+
 export const test = base.extend<HubFixtures>({
   /** Parsed + validated hub registry (dht + instances). Loaded per test. */
   // eslint-disable-next-line no-empty-pattern — Playwright passes the (unused) fixture context first.
@@ -45,7 +64,7 @@ export const test = base.extend<HubFixtures>({
     try {
       for (const inst of hubRegistry.instances) {
         const ctx = await browser.newContext({ baseURL: inst.url });
-        const page = await ctx.newPage();
+        const page = waitsForClosedPhoto(await ctx.newPage());
         contexts.push(ctx);
         pages.push(page);
       }

@@ -5,7 +5,7 @@ import {
   type InputTrack,
   type InputVideoTrack,
 } from "mediabunny";
-import { EncoderError, toFailure } from "../encoder-error";
+import { EncoderError, isWithoutAccess, toFailure } from "../encoder-error";
 import { hashBlob } from "./hash-file";
 import { decodeFirstColor, isHdr, openSource, shownRange, type OpenSource } from "./open-source";
 import { filmedAt } from "./filmed-at";
@@ -25,6 +25,8 @@ const MAX_PADDING_SECONDS = 0.1;
 /** Of a frame: a file may round its times, but a whole hidden frame is a trim. */
 const MAX_HIDDEN_FRAME = 0.9;
 const LONG_SIDE_SHARE = 16 / 9;
+/** How an MP4 names an encrypted picture: the common way, and Apple's. */
+const PROTECTED_ENTRIES: readonly string[] = ["encv", "drmi"];
 
 /** Reads the file itself, not its name or type: it must open and its first frame must decode. */
 export async function probeSource(
@@ -77,7 +79,7 @@ async function probe({ id, file }: PickedFile, device: ProbeDevice): Promise<Pic
 }
 
 function rethrowUnreadable(error: unknown): never {
-  if (error instanceof EncoderError) {
+  if (error instanceof EncoderError || isWithoutAccess(error)) {
     throw error;
   }
   // An intact file in a format we do not open, such as AVI.
@@ -88,6 +90,9 @@ function rethrowUnreadable(error: unknown): never {
 async function requireDecodable(
   track: InputVideoTrack,
 ): Promise<Pick<PickedVideo, "codec" | "hdr">> {
+  if (PROTECTED_ENTRIES.includes(String(await track.getInternalCodecId()))) {
+    throw new EncoderError("copy-protected");
+  }
   const codec = await track.getCodecParameterString();
   if (!codec || !(await track.canDecode())) {
     throw new EncoderError("unsupported-source", `cannot decode ${codec ?? "an unknown codec"}`);

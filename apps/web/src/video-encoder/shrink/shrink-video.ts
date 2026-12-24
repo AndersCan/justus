@@ -11,7 +11,8 @@ import {
 import { avcCodecString } from "../picture/avc-level";
 import { checkOutput } from "./check-output";
 import { EncoderError } from "../encoder-error";
-import { clearSizeSlot } from "./clear-size-slot";
+import { clearSizeSlot } from "../mp4/clear-size-slot";
+import { closeGap } from "../mp4/close-gap";
 import { rethrowEncodeError } from "./codec-errors";
 import { createFramePainter } from "../picture/frame-painter";
 import { canConvertHdr } from "../picture/hdr-check";
@@ -29,7 +30,7 @@ import { copyPictureSteps, encodePictureSteps, requireWholePictures } from "./pi
 import { runTogether, type TrackSteps } from "./run-together";
 import type { FinishedJob, ShrinkDevice, ShrinkJob } from "./shrink-job";
 import { copySoundSteps, encodeSoundSteps } from "./sound-steps";
-import { createVideoOutput } from "./video-output";
+import { createVideoOutput } from "../mp4/video-output";
 
 /** Sound that starts a moment before the picture is cut; a longer lead is kept. */
 const MAX_CUT_SOUND_SECONDS = 0.1;
@@ -64,6 +65,7 @@ export async function shrinkVideo(job: ShrinkJob, device: ShrinkDevice): Promise
     const encoder = await writeTracks(plan);
     await output.finalize().catch(rethrowEncodeError);
     clearSizeSlot(job.writer);
+    closeGap(job.writer);
     job.writer.close();
     const finished = await job.readOutput();
     await checkOutput(finished, {
@@ -157,7 +159,10 @@ async function addPicture(plan: Plan): Promise<{ steps: TrackSteps; encoder: str
     await requireCopyable(plan);
     const source = new EncodedVideoPacketSource("avc");
     output.addVideoTrack(source, { rotation: await track.getRotation(), maximumPacketCount });
-    return { steps: copyPictureSteps({ track, source, origin }), encoder: "remux" };
+    return {
+      steps: copyPictureSteps({ track, source, origin, onPiece: job.onPiece }),
+      encoder: "remux",
+    };
   }
   await requireWholePictures(track, job.signal);
   const { width, height, videoBitrate, keyframeSeconds, maxFps } = job.args;
@@ -174,6 +179,7 @@ async function addPicture(plan: Plan): Promise<{ steps: TrackSteps; encoder: str
     keyFrameInterval: keyframeSeconds,
     fullCodecString: codec,
     latencyMode: "quality",
+    onEncodedPacket: (packet) => job.onPiece(packet.byteLength),
   });
   output.addVideoTrack(source, { maximumPacketCount });
   const steps = encodePictureSteps({
@@ -204,7 +210,7 @@ async function addSound(plan: Plan, sound: Exclude<Sound, { kind: "none" }>): Pr
     const packets = await track.computePacketStats();
     const source = new EncodedAudioPacketSource("aac");
     output.addAudioTrack(source, { maximumPacketCount: packets.packetCount + PACKET_MARGIN });
-    return copySoundSteps({ track, source, range, origin });
+    return copySoundSteps({ track, source, range, origin, onPiece: job.onPiece });
   }
   const sampleRate = Math.min(MAX_SOUND_RATE, await track.getSampleRate());
   const source = new AudioSampleSource({
@@ -214,6 +220,7 @@ async function addSound(plan: Plan, sound: Exclude<Sound, { kind: "none" }>): Pr
       numberOfChannels: Math.min(MAX_SOUND_CHANNELS, sound.track.channels),
       sampleRate,
     },
+    onEncodedPacket: (packet) => job.onPiece(packet.byteLength),
   });
   const samples = (await track.computeDuration()) * sampleRate;
   const maximumPacketCount = Math.ceil(samples / AAC_FRAME_SAMPLES) + PACKET_MARGIN;

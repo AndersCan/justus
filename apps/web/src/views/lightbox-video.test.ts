@@ -91,6 +91,16 @@ describe("a video in the viewer", () => {
     expect(host.innerHTML.includes(video.url)).toBe(false);
   });
 
+  test("says its size under it, and a photo says none", () => {
+    const sizeUnder = (host: ParentNode) =>
+      host.querySelector("[data-video-size]")?.textContent?.trim();
+    expect(sizeUnder(mount([video, photo]))).toBe("Size: 12 MB");
+    const { video: record } = video;
+    const sharp: Photo = { ...video, video: record && { ...record, quality: "high" } };
+    expect(sizeUnder(mount([sharp]))).toBe("Size: 12 MB, high quality");
+    expect(sizeUnder(mount([photo, video]))).toBeUndefined();
+  });
+
   test("puts focus on Close when it opens", async () => {
     mount([video, photo]);
     await Promise.resolve();

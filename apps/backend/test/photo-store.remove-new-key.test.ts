@@ -1,7 +1,7 @@
 /**
- * Removing a member moves an encrypted album to new drives under a new album
- * key. The removed phone holds no key that opens them, the people who stay
- * get the new key through the keyring, and no album key reaches a log line.
+ * An encrypted album that moves to new drives gets a new album key. A phone
+ * removed before holds no key that opens them, the people who stay get the new
+ * key through the keyring, and no album key reaches a log line.
  */
 import { join } from "node:path";
 import { describe, expect, it } from "vite-plus/test";
@@ -13,7 +13,13 @@ import {
   createFakeHub,
   setFakeNodeConnected,
 } from "./fakes/fake-world.ts";
-import { fakeStoreDeps, joinThroughAsk, restarted } from "./fakes/fake-store-deps.ts";
+import {
+  FakeLoopbackServer,
+  fakeStoreDeps,
+  joinThroughAsk,
+  restarted,
+} from "./fakes/fake-store-deps.ts";
+import { moveAlbum } from "./fakes/move-album.ts";
 
 type Hub = ReturnType<typeof createFakeHub>;
 type PhoneDeps = ReturnType<typeof phoneDeps>;
@@ -78,6 +84,7 @@ interface SharedAlbum {
   hub: Hub;
   annaDeps: PhoneDeps;
   benDeps: PhoneDeps;
+  benServer: FakeLoopbackServer;
   cyDeps: PhoneDeps;
   anna: Store;
   ben: Store;
@@ -170,7 +177,8 @@ async function encryptedAlbum(): Promise<SharedAlbum> {
   const hub = createFakeHub();
   const logs: LogEvent[] = [];
   const annaDeps = phoneDeps(hub, { deviceName: "Anna", logs });
-  const benDeps = phoneDeps(hub, { deviceName: "Ben", logs });
+  const benServer = new FakeLoopbackServer();
+  const benDeps = { ...phoneDeps(hub, { deviceName: "Ben", logs }), server: benServer };
   const cyDeps = phoneDeps(hub, { deviceName: "Cy", logs });
   const anna = createPhotoStore(annaDeps);
   const ben = createPhotoStore(benDeps);
@@ -190,6 +198,7 @@ async function encryptedAlbum(): Promise<SharedAlbum> {
     hub,
     annaDeps,
     benDeps,
+    benServer,
     cyDeps,
     anna,
     ben,
@@ -263,8 +272,8 @@ async function keyringKeysFor(
   }
 }
 
-/** Anna removes Ben; returns the album's old and new share keys and its newest album keys. */
-async function removeBen(album: SharedAlbum): Promise<RemovedAlbum> {
+/** Anna removes Ben, which moves nothing, and then her album moves; returns the album's old and new share keys and its newest album keys. */
+async function removeBenAndMove(album: SharedAlbum): Promise<RemovedAlbum> {
   const folderId = album.folderId;
   const oldShareKey = (await folderOf(album.anna, { folderId }))?.shareKey;
   if (!oldShareKey) throw new Error("album not listed");
@@ -272,8 +281,12 @@ async function removeBen(album: SharedAlbum): Promise<RemovedAlbum> {
   if (!oldKey) throw new Error("album key missing");
   const [removeError] = await album.anna.removeMember(folderId, album.benKey);
   if (removeError) throw removeError;
-  const newShareKey = (await folderOf(album.anna, { folderId }))?.shareKey;
-  if (!newShareKey || newShareKey === oldShareKey) throw new Error("album did not move");
+  expect((await folderOf(album.anna, { folderId }))?.shareKey).toBe(oldShareKey);
+  expect(savedAlbumKeys(album.annaDeps, { folderId })).toEqual([oldKey]);
+  const admin = { deps: album.annaDeps, store: album.anna };
+  const newShareKey = await moveAlbum(admin, { folderId });
+  album.annaDeps = admin.deps;
+  album.anna = admin.store;
   const [newKey] = savedAlbumKeys(album.annaDeps, { folderId });
   if (!newKey) throw new Error("new album key missing");
   return { oldShareKey, newShareKey, oldKey, newKey };
@@ -309,10 +322,10 @@ async function addAfterRemove(album: SharedAlbum, options: AfterRemoveOptions): 
   return cyFolder.id;
 }
 
-describe("an album's new key after a Remove", () => {
+describe("the new key of an album that moves after a Remove", () => {
   it("the removed phone cannot open the album's new drives with any key it holds", async () => {
     const album = await encryptedAlbum();
-    const removed = await removeBen(album);
+    const removed = await removeBenAndMove(album);
     const benKeys = heldKeys(album.benDeps, { folderId: album.benFolderId });
     expect(benKeys).toEqual([removed.oldKey]);
 
@@ -333,7 +346,7 @@ describe("an album's new key after a Remove", () => {
 
   it("the removed person's keyring entry is gone and the people who stay hold the new key first", async () => {
     const album = await encryptedAlbum();
-    const removed = await removeBen(album);
+    const removed = await removeBenAndMove(album);
     const newDrive = await openOwnKey({
       hub: album.hub,
       deps: album.annaDeps,
@@ -369,7 +382,12 @@ describe("an album's new key after a Remove", () => {
 
   it("people who stay see photos added after the Remove, and add to the new drives under the new key", async () => {
     const album = await encryptedAlbum();
-    const removed = await removeBen(album);
+    expect(await until(async () => (await namesOf(album.ben)).length === 1)).toBe(true);
+    // Ben opens the photo, so his phone holds it.
+    const [photo] = await album.ben.list();
+    if (!photo) throw new Error("photo not listed on Ben's phone");
+    await album.benServer.getForTest(new URL(photo.url).pathname);
+    const removed = await removeBenAndMove(album);
     const cyFolderId = await addAfterRemove(album, { newShareKey: removed.newShareKey });
 
     const cyFolder = await folderOf(album.cyPhone, { folderId: album.cyFolderId });
@@ -384,7 +402,7 @@ describe("an album's new key after a Remove", () => {
 
   it("no album key reaches a log line", async () => {
     const album = await encryptedAlbum();
-    const removed = await removeBen(album);
+    const removed = await removeBenAndMove(album);
     await addAfterRemove(album, { newShareKey: removed.newShareKey });
     await closeAll([album.anna, album.ben, album.cyPhone]);
 
@@ -396,7 +414,7 @@ describe("an album's new key after a Remove", () => {
 
   it("after a restart the Admin opens the old drives with the key they were made with", async () => {
     const album = await encryptedAlbum();
-    const removed = await removeBen(album);
+    const removed = await removeBenAndMove(album);
     await closeAll([album.anna, album.ben, album.cyPhone]);
 
     const restartLogs: LogEvent[] = [];

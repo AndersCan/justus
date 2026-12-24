@@ -15,10 +15,10 @@ export type ByteStream = {
   on(event: "data" | "end" | "error" | "close", listener: (...args: any[]) => void): unknown;
 };
 
-/** Bytes of one file. `destroy` ends it early and stops fetching what is still missing. */
+/** Bytes of one file. `destroy` ends it early and stops fetching what is still missing; with an error the reader gets that error. */
 export type RangeStream = ByteStream &
   AsyncIterable<Uint8Array> & {
-    destroy(): void;
+    destroy(error?: Error): void;
   };
 
 export type ByteRange = {
@@ -27,6 +27,8 @@ export type ByteRange = {
   /** Last byte wanted, inclusive as in an HTTP range; past the end means the last byte. */
   end: number;
 };
+
+export type ReadRangeOptions = ByteRange & { timeoutMs: number; patient?: true };
 
 /** What `Drive.readRange` found. "outside": the file has no byte at `start`. "timedOut": the entry or the first bytes did not arrive in time. */
 export type RangeRead =
@@ -55,6 +57,8 @@ export type CopyResult = "copied" | "missing" | "timedOut";
 /** What `Drive.download` found. */
 export type DownloadResult = "here" | "missing" | "timedOut";
 
+export type ListOptions = { wait?: boolean; older?: false } | { wait: false; older: true };
+
 export type Drive = {
   key: string;
   discoveryKey: string;
@@ -72,14 +76,24 @@ export type Drive = {
    * coming never times out. Other failures throw.
    */
   download(path: string, opts: { timeoutMs: number }): Promise<DownloadResult>;
-  /** True when every byte of `path` is on this device. Never waits for a peer. */
+  /**
+   * True when every byte of `path` is on this device. Never waits for a peer. Throws a timeout (see
+   * `isTimeout`) when that could not be found out in time; false always means "not here".
+   */
   has(path: string): Promise<boolean>;
+  /**
+   * How many bytes of `path` are on this device, counted in whole stored blocks; 0 when there is no such
+   * file. Never waits for a peer. Throws a timeout, as `has` does, when that could not be found out in time.
+   */
+  bytesHere(path: string): Promise<number>;
   /**
    * Opens part of a file once its first bytes are on this device, never holding the whole file.
    * The stream gives an error when a later part takes longer than `timeoutMs`.
    * It counts as a read under way until it ends or is destroyed.
+   * `patient`, for a picture a page loads: reads the version the last `list` read, `timeoutMs` ends
+   * only the wait for the first bytes, and it never counts as under way.
    */
-  readRange(path: string, opts: ByteRange & { timeoutMs: number }): Promise<RangeRead>;
+  readRange(path: string, opts: ReadRangeOptions): Promise<RangeRead>;
   /**
    * Writes a file piece by piece, never holding the whole file. Other writes of file bytes to
    * this drive wait until `end` or `abort`, so open it only when the bytes are at hand.
@@ -103,7 +117,8 @@ export type Drive = {
    * device's copy of every older version of the file index, so no older version can be read
    * from or served by this device (`olderVersionsCleared`); a device keeping someone else's
    * drive re-checks this each time the drive grows. Safe to run again, as after a restart.
-   * An error value when `path` or its bytes are not on this device. `openAt` copies throw.
+   * An error value when `path` or its bytes are not on this device, or a timeout (see `isTimeout`)
+   * when that could not be found out in time: then the copy may be here and must stay. `openAt` copies throw.
    */
   keepOnly(path: string): Promise<OpenResult<{ olderVersionsCleared: boolean }>>;
   /**
@@ -125,8 +140,11 @@ export type Drive = {
     ids: readonly string[],
     opts: { timeoutMs: number },
   ): Promise<OpenResult<{ cleared: number }>>;
-  /** `wait: false` throws for an entry whose block is not on this device instead of waiting for a peer. */
-  list(dir: string, opts?: { wait?: boolean }): AsyncIterable<DriveEntry>;
+  /**
+   * `wait: false` throws for an entry whose block is not on this device instead of waiting for a peer.
+   * With `older` it then lists the newest version whose list is all on this device, if there is one.
+   */
+  list(dir: string, opts?: ListOptions): AsyncIterable<DriveEntry>;
   /**
    * Fetches the parts of the file index that peers have and this device lacks, up to the length
    * known now. "nothing": none were missing, or this is an `openAt` copy. "fetched": all arrived.
@@ -210,6 +228,12 @@ export type DriveStore = {
   ): Promise<OpenResult<Drive>>;
   /** The topic a drive with this key is served on. Known before the drive opens, so a caller can join it first. */
   discoveryKeyOf(key: string): string;
+  /** The key of the drive a core (64 hex discovery key) belongs to, its index or its files, for every drive opened in this run, also after it closed, and for every files' core that was on the disk at the start together with its drive. Undefined for any other core. */
+  driveOfCore(discoveryKey: string): string | undefined;
+  /** The keys of the drives on this device that open with `albumKey`, also ones not open now. Reads this disk only. */
+  drivesUnder(albumKey: Uint8Array): Promise<string[]>;
+  /** Calls `listener` each time `driveOfCore` learns a core of a drive, before that core opens. For an own drive the core can be open already: ask again then for what was refused. `isMoved`: the core passed for a drive of its own until now, so what was given of it must stop at once. Returns a stop function. */
+  onDrivePlaced(listener: (driveKey: string, options: { isMoved: boolean }) => void): () => void;
   /** Deletes this device's copy of the drive with this key and closes every handle to it. Other devices' copies are untouched; opening the key again starts empty and fills from peers. A drive of an encrypted album that is not open needs `albumKey`: without it the files cannot be found, and stay on the disk. */
   purge(key: string, options?: PurgeOptions): Promise<void>;
   /** Drops one reference; the drive really closes at zero. */

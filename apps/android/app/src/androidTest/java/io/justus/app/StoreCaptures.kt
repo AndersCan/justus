@@ -158,7 +158,7 @@ class StoreCaptures {
     typeInField("Sam")
     find("Start sharing", 20)
     typeInField("Summer%s2026")
-    find("No photos in this album yet.", 20)
+    find("No photos or videos in this album yet.", 20)
     // The picker can open empty on a cold emulator: close it and open it again.
     var thumbs: List<UiObject2>? = null
     for (attempt in 1..3) {

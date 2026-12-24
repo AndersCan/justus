@@ -36,9 +36,12 @@ export type Net = {
     opts?: {
       peerProtocol?: number;
       legacy?: boolean;
+      /** An app of peer protocol 6: it has no proof of identity and offers its drives to everybody. */
+      isProtocol6?: boolean;
       /** Identities this device saved as friends; read on every call, so a list may grow after boot. */
       friends?: string[];
       offerReachMs?: number;
+      enrolmentWaitMs?: number;
       videoSwitch?: "on" | "off";
     },
   ): Promise<Peer>;
@@ -95,7 +98,7 @@ export const albumIn = async (store: PhotoStore, shareKey: string) =>
 
 /** `joiner` asks to join the Admin's album `folderId` with the Admin's invite
  * code. The Admin still has to accept the ask before the joiner gets the key. */
-async function askToJoin(admin: Peer, folderId: string, joiner: Peer): Promise<void> {
+export async function askToJoin(admin: Peer, folderId: string, joiner: Peer): Promise<void> {
   const code = (await admin.store.folders()).folders.find((f) => f.id === folderId)!.invite!.code;
   const owner = (admin.store.debugState() as { identityDrive: string }).identityDrive;
   const asked = await joiner.store.ask({ code, owner });
@@ -972,6 +975,31 @@ export const scenarios: Scenario[] = [
       t.eq((await current.store.list({ all: true })).length, 0, "the photo never reaches it");
     },
   },
+  ...["older", "current"].map((asks) => ({
+    name: `V1p: an app without a proof of identity and this one say at once who must update, the ${asks} one asks`,
+    async run(net: Net, t: Check) {
+      const older = await net.peer("Older", undefined, { isProtocol6: true });
+      const current = await net.peer("Current");
+      const [asker, admin] = asks === "older" ? [older, current] : [current, older];
+      const [error, created] = await admin.store.createFolder("Lisbon");
+      if (error) throw error;
+      const code = created.folder.invite?.code ?? "";
+      const { identityDrive: owner } = admin.store.debugState() as { identityDrive: string };
+      t.noErr(await asker.store.ask({ code, owner }), "ask");
+      await eventually(
+        async () => current.events.some(({ event }) => event === "conn.open"),
+        (isOpen) => isOpen,
+        "the two phones connect",
+      );
+      // Far below the 30 s that a silent peer gets for its proof.
+      await eventually(
+        () => Promise.all([older.store.status(), current.store.status()]),
+        ([old, now]) => old.updateNeeded && now.peersBehind.length > 0,
+        "both phones say that the older one must update",
+        5_000,
+      );
+    },
+  })),
   {
     name: "V1c: a joiner on an older version learns its Admin must be updated by it",
     async run(net, t) {
@@ -1441,8 +1469,6 @@ export const scenarios: Scenario[] = [
   },
   {
     name: "delete: a Member who was away hears it from another Member when the Admin's phone is gone",
-    // LIMITATION(#1418): clearing the relayed copy's blob blocks drops tree nodes the away phone needs to catch up, at some blob counts.
-    limitation: "#1418",
     async run(net, t) {
       const { admin, joiner, folderId, shareKey } = await sharedAlbum(net);
       const tablet = await net.peer("Tablet");
@@ -1612,7 +1638,7 @@ export const scenarios: Scenario[] = [
     },
   },
   {
-    name: "leave: after the Admin drops a Member, the new invite link starts a fresh ask the Admin can accept",
+    name: "leave: a Member who left asks again through the same invite link, and the Admin can accept",
     async run(net, t) {
       const { admin, joiner, folderId, shareKey, invite, adminIdentity } = await askedAlbum(net);
       const first = await eventually(
@@ -1640,29 +1666,25 @@ export const scenarios: Scenario[] = [
         (n) => n === 0,
         "the Admin takes back the answer",
       );
-      // A leave moves the album to a new key, and the old link ends with the old one.
-      const moved = await eventually(
-        () => admin.store.folders(),
-        (f) => f.folders.find((x) => x.id === folderId)?.invite?.code !== invite.code,
-        "a new link after the leave",
-      );
-      const now = moved.folders.find((x) => x.id === folderId)!;
+      const now = (await admin.store.folders()).folders.find((x) => x.id === folderId)!;
+      t.eq(now.shareKey, shareKey, "the album stays where it was");
+      t.eq(now.invite?.code, invite.code, "the invite link stays good");
       t.noErr(
-        await joiner.store.ask({ code: now.invite!.code, owner: adminIdentity }),
-        "the new link is used",
+        await joiner.store.ask({ code: invite.code, owner: adminIdentity }),
+        "the same link is used again",
       );
       const again = await eventually(
         () => admin.store.requests(),
         (r) => r.requests.length === 1,
         "a fresh ask on the Admin",
       );
-      t.eq(again.requests[0].viaInvite, true, "the fresh ask came through the new link");
+      t.eq(again.requests[0].viaInvite, true, "the fresh ask came through the link");
       t.noErr(
         await admin.store.respond(folderId, again.requests[0].requesterKey, true),
         "accept again",
       );
       await eventually(
-        () => albumIn(joiner.store, now.shareKey),
+        () => albumIn(joiner.store, shareKey),
         (f) => f?.role === "member" && !f.pending,
         "the joiner is a Member again",
       );
@@ -1726,7 +1748,7 @@ export const scenarios: Scenario[] = [
     },
   },
   {
-    name: "move: remove a Viewer and the rest follow the album to its new key",
+    name: "remove: a Viewer is removed, and the rest go on in the same album",
     async run(net, t) {
       const admin = await net.peer("Phone");
       const nils = await net.peer("Nils");
@@ -1784,32 +1806,16 @@ export const scenarios: Scenario[] = [
       );
 
       t.noErr(await admin.store.removeMember(folderId, keys.Ben), "remove Ben");
-      const moved = (await admin.store.folders()).folders.find((f) => f.id === folderId)!;
-      t.ok(moved.shareKey !== shareKey, "the album has a new key");
-      for (const [who, id] of [
-        [nils, nilsId],
-        [vera, veraId],
-      ] as const) {
-        await eventually(
-          async () => (await who.store.folders()).folders.find((f) => f.id === id),
-          (f) => f?.shareKey === moved.shareKey,
-          `${who.name} followed to the new key`,
-          60_000,
-        );
-      }
+      const after = (await admin.store.folders()).folders.find((f) => f.id === folderId)!;
+      t.eq(after.shareKey, shareKey, "the album stays where it was");
+      t.eq(after.invite?.code, invite!.code, "the invite link stays good");
 
       t.noErr(
         await admin.store.addBytes("from-admin.jpg", new Uint8Array([1, 1, 1]), folderId),
         "admin adds",
       );
-      const nilsNew = await eventually(
-        async () => (await nils.store.folders()).folders.find((f) => f.id === nilsId),
-        (f) => f?.role === "member" && !f.pending,
-        "Nils is a Collaborator on the new key",
-        60_000,
-      );
       t.noErr(
-        await nils.store.addBytes("from-nils.jpg", new Uint8Array([2, 2, 2]), nilsNew!.id),
+        await nils.store.addBytes("from-nils.jpg", new Uint8Array([2, 2, 2]), nilsId),
         "Nils adds",
       );
       const names = async (p: Peer, id: string) =>
@@ -1840,7 +1846,6 @@ export const scenarios: Scenario[] = [
         !seenByBen.includes("from-admin.jpg") && !seenByBen.includes("from-nils.jpg"),
         "Ben sees nothing added after Remove",
       );
-      t.ok((await albumIn(ben.store, moved.shareKey)) === undefined, "Ben never holds the new key");
       const benAlbum = await eventually(
         () => albumIn(ben.store, shareKey),
         (f) => f?.notice?.kind === "removed" && f.role === "reader",
@@ -1860,7 +1865,7 @@ export const scenarios: Scenario[] = [
     },
   },
   {
-    name: "move: a Collaborator removed while away hears it when back",
+    name: "remove: a Collaborator removed while away hears it when back",
     async run(net, t) {
       const admin = await net.peer("Phone");
       const vera = await net.peer("Vera");
@@ -1898,7 +1903,6 @@ export const scenarios: Scenario[] = [
         );
       }
       const nilsId = (await albumIn(nils.store, shareKey))!.id;
-      const veraId = (await albumIn(vera.store, shareKey))!.id;
       t.noErr(
         await nils.store.addBytes("nils-old.jpg", new Uint8Array([4, 4, 4]), nilsId),
         "Nils adds",
@@ -1913,12 +1917,10 @@ export const scenarios: Scenario[] = [
       );
       await nils.stop();
       t.noErr(await admin.store.removeMember(folderId, keys.Nils), "remove Nils");
-      const moved = (await admin.store.folders()).folders.find((f) => f.id === folderId)!;
       await eventually(
-        async () => (await vera.store.folders()).folders.find((f) => f.id === veraId),
-        (f) => f?.shareKey === moved.shareKey,
-        "Vera followed to the new key",
-        60_000,
+        () => vera.store.list({ all: true }),
+        (photos) => photos.every((photo) => photo.name !== "nils-old.jpg"),
+        "Nils's photo leaves Vera's phone",
       );
       await admin.stop();
       await net.peer("Phone", admin.storageDir);
@@ -1937,14 +1939,14 @@ export const scenarios: Scenario[] = [
     },
   },
   {
-    name: "remove: someone waiting through the invite link is dropped, told the link was replaced, and an Accept does not let them in",
+    name: "remove: someone else who waits through the invite link keeps waiting, and an Accept lets them in",
     async run(net, t) {
       const admin = await net.peer("Phone");
       const desktop = await net.peer("Desktop");
       const tablet = await net.peer("Tablet");
       const created = await admin.store.createFolder("Trip");
       if (created[0]) throw created[0];
-      const { id: folderId, invite } = created[1].folder;
+      const { id: folderId, shareKey, invite } = created[1].folder;
       const adminIdentity = (admin.store.debugState() as { identityDrive: string }).identityDrive;
       const askAs = (who: Peer) =>
         who.store.ask({
@@ -1975,21 +1977,20 @@ export const scenarios: Scenario[] = [
       const tabletKey = waiting.requests[0].requesterKey;
 
       t.noErr(await admin.store.removeMember(folderId, desktopKey), "remove Desktop");
+      const still = await admin.store.requests();
+      t.eq(still.requests.length, 1, "only Tablet waits after the Remove");
+      t.eq(still.requests[0].requesterKey, tabletKey, "Tablet still waits after the Remove");
+      t.eq(
+        (await tablet.store.folders()).asks[0]?.status,
+        "waiting",
+        "Tablet's ask goes on after the Remove",
+      );
+      t.noErr(await admin.store.respond(folderId, tabletKey, true, "reader"), "accept Tablet");
       await eventually(
-        () => admin.store.requests(),
-        (r) => !r.requests.some((x) => x.requesterKey === tabletKey),
-        "Tablet leaves the Admin's list after the Remove",
-        60_000,
+        () => albumIn(tablet.store, shareKey),
+        (f) => f?.role === "reader" && !f.pending,
+        "Tablet is a Viewer",
       );
-      const told = await eventually(
-        async () => (await tablet.store.folders()).asks[0],
-        (a) => a?.status === "linkOff",
-        "Tablet hears the link was replaced",
-        60_000,
-      );
-      t.eq(told?.why, "replaced", "Tablet is told why");
-      const [error] = await admin.store.respond(folderId, tabletKey, true, "reader");
-      t.ok(error !== null, "an Accept on the dropped request fails");
     },
   },
 ];

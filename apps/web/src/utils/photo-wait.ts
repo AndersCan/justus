@@ -1,6 +1,6 @@
 import type { Photo, PhotoMember, SyncMember } from "@justus/core";
 
-/** What the album page says about previews on their way. A part is unset when it would say nothing. */
+/** What the album page says about photos on their way. Videos are left out: a video comes only when a person plays it, so it is on its way to nobody by itself. A part is unset when it would say nothing. */
 export type PhotoWait = {
   /** Photos whose preview this phone lacks while a phone that has them is connected. */
   coming?: number;
@@ -18,6 +18,7 @@ export function photoWait(
   let waiting = 0;
   const phones = new Map<string, PhotoMember>();
   for (const photo of photos) {
+    if (photo.video !== undefined) continue;
     const holders = photo.holders;
     if (photo.thumbUrl === undefined || holders === undefined || holders.kind !== "inAlbum")
       continue;

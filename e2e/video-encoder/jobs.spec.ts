@@ -110,6 +110,18 @@ test("a crash removes the running job's files and keeps a finished video", async
   expect(await storedIds(page)).toEqual([]);
 });
 
+test("halfway, the bytes made so far tell how large the file will be", async ({ page }) => {
+  const confetti = await pickReadable(page, clip("confetti.mp4"));
+  const result = await shrink(page, defaultArgs(confetti));
+  const steps = await page.evaluate(() => window.encoderPage.progress);
+  const late = steps.filter(({ percent }) => percent >= 40 && percent < 100);
+  const estimates = late.map(({ percent, bytes = 0 }) => (bytes * 100) / percent);
+  const size = "bytes" in result ? result.bytes : 0;
+  expect(estimates.length).toBeGreaterThan(0);
+  expect(Math.min(...estimates) / size).toBeGreaterThan(0.9);
+  expect(Math.max(...estimates) / size).toBeLessThan(1.1);
+});
+
 test("second shrink while one runs is busy", async ({ page }) => {
   const item = await pickReadable(page, LONG());
   const args = defaultArgs(item);

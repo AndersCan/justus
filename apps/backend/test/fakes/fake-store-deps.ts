@@ -115,7 +115,7 @@ export function fakeStoreDeps(
     path: nodePath as unknown as typeof import("bare-path"),
     crypto: nodeCrypto as unknown as typeof import("bare-crypto"),
     drives: createFakeDriveStore({ hub, node }),
-    network: createFakePeerNetwork({ hub }),
+    network: createFakePeerNetwork({ hub, node }),
     ...overrides,
     hub,
     node,
@@ -130,7 +130,7 @@ export function restarted(deps: FakeStoreDeps): FakeStoreDeps {
   return fakeStoreDeps({
     ...deps,
     drives: createFakeDriveStore({ hub, node }),
-    network: createFakePeerNetwork({ hub }),
+    network: createFakePeerNetwork({ hub, node }),
   });
 }
 
@@ -167,7 +167,7 @@ export async function joinThroughAsk(
   joiner: PhotoStore,
   shareKey: string,
 ): Promise<string> {
-  const code = (await admin.folders()).folders.find((f) => f.id === folderId)!.invite.code;
+  const code = (await admin.folders()).folders.find((f) => f.id === folderId)!.invite!.code;
   const owner = (admin.debugState() as { identityDrive: string }).identityDrive;
   const asked = await joiner.ask({ code, owner });
   if (asked[0]) throw asked[0];

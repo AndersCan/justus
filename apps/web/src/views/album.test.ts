@@ -2,6 +2,9 @@
 import { focusOnArrival } from "./arrival-focus";
 import { afterEach, beforeEach, describe, expect, onTestFinished, test, vi } from "vite-plus/test";
 import { html, render } from "lit-html";
+import type { AddVideo } from "../add-video/create-add-video";
+import { useAddVideo } from "../add-video/current-add-video";
+import { addVideoMachine } from "../machines/video/add-video-machine";
 import type { DeclinedAsk, JoinRequest, Photo, PhotoHolders, SyncStatus } from "@justus/core";
 import { copy } from "../copy/copy";
 import { fakePhoneClock } from "../utils/phone-clock.fake";
@@ -95,7 +98,7 @@ const controls = (row: Element) => [...row.querySelectorAll("button")].map((b) =
 const buttonNamed = (host: ParentNode, re: RegExp) =>
   [...host.querySelectorAll<HTMLButtonElement>("button")].find((b) => re.test(flat(b).trim()));
 
-describe("Stop adding photos", () => {
+describe("Stop adding photos and videos", () => {
   const viewerStatus = {
     ...status,
     members: [
@@ -112,21 +115,20 @@ describe("Stop adding photos", () => {
     return host;
   };
 
-  test("a Collaborator row shows Stop Nils adding photos before Remove Nils", () => {
+  test("a Collaborator row shows Stop Nils adding photos and videos before Remove Nils", () => {
     const row = memberRows(open()).find((r) => r.textContent?.includes("Nils"));
-    expect(controls(row!).slice(-2)).toEqual(["Stop Nils adding photos", "Remove Nils"]);
+    expect(controls(row!).slice(-2)).toEqual(["Stop Nils adding photos and videos", "Remove Nils"]);
   });
 
   test("confirm copy names the person", async () => {
     vi.mocked(confirmAction).mockResolvedValueOnce(false);
-    buttonNamed(open(), /^Stop Nils adding photos$/)?.click();
+    buttonNamed(open(), /^Stop Nils adding photos and videos$/)?.click();
     await vi.waitFor(() =>
       expect(confirmAction).toHaveBeenCalledWith({
-        title: "Stop Nils adding photos?",
-        detail:
-          "Nils keeps seeing every photo but can't add more. The photos Nils already added stay in the album.",
-        confirmLabel: "Stop adding photos",
-        cancelLabel: "Keep adding photos",
+        title: "Stop Nils adding photos and videos?",
+        detail: "Nils keeps seeing the album but can't add more. What Nils already added stays.",
+        confirmLabel: "Stop adding photos and videos",
+        cancelLabel: "Keep adding photos and videos",
       }),
     );
   });
@@ -134,7 +136,7 @@ describe("Stop adding photos", () => {
   test("confirming calls makeViewer; cancelling does not", async () => {
     vi.mocked(confirmAction).mockResolvedValueOnce(false);
     const host = open();
-    const button = () => buttonNamed(host, /^Stop Nils adding photos$/);
+    const button = () => buttonNamed(host, /^Stop Nils adding photos and videos$/);
     button()?.click();
     await vi.waitFor(() => expect(confirmAction).toHaveBeenCalled());
     expect(gateway.makeViewer).not.toHaveBeenCalled();
@@ -185,7 +187,7 @@ describe("Stop adding photos", () => {
   test("Remove is a red ghost button; the role button is a plain ghost button", () => {
     const host = open();
     const remove = buttonNamed(host, /^Remove Nils$/)!;
-    const role = buttonNamed(host, /^Stop Nils adding photos$/)!;
+    const role = buttonNamed(host, /^Stop Nils adding photos and videos$/)!;
     for (const b of [remove, role]) {
       expect(b.classList.contains("ui-btn-ghost")).toBe(true);
       expect(b.classList.contains("ui-btn-primary")).toBe(false);
@@ -761,7 +763,7 @@ describe("album join requests", () => {
       expect(row.querySelectorAll(".ui-btn-primary")).toHaveLength(1);
       const by = (text: string) =>
         [...row.querySelectorAll("button")].find((b) => name(b)?.startsWith(text))!;
-      expect(by("Decline").className).toBe(by("Accept, can add photos").className);
+      expect(by("Decline").className).toBe(by("Accept, can add photos and videos").className);
       expect(by("Decline").className).toContain("w-full");
     }
   });
@@ -774,14 +776,14 @@ describe("album join requests", () => {
     for (const b of buttons) expect(b.className).toContain("flex-1");
   });
 
-  test("an invite request offers Accept, can only look, Accept, can add photos and Decline; Viewer sends reader", async () => {
+  test("an invite request offers Accept, can only look, Accept, can add photos and videos and Decline; Viewer sends reader", async () => {
     const host = await show([ask("nils", true)]);
     expect(
       [...host.querySelectorAll<HTMLElement>('li[data-motion-key^="request:"] button')].map(name),
-    ).toEqual(["Accept, can only look", "Accept, can add photos", "Decline"]);
+    ).toEqual(["Accept, can only look", "Accept, can add photos and videos", "Decline"]);
     expect(button(host, "Accept")).toBeUndefined();
     expect(button(host, "Accept, can only look")!.className).toContain("ui-btn-primary");
-    for (const n of ["Accept, can add photos", "Decline"]) {
+    for (const n of ["Accept, can add photos and videos", "Decline"]) {
       expect(button(host, n)!.className).toContain("ui-btn-ghost");
       expect(button(host, n)!.className).not.toContain("ui-btn-primary");
     }
@@ -981,9 +983,9 @@ describe("album join requests", () => {
     open("/");
   });
 
-  test("Accept, can add photos sends the member role", async () => {
+  test("Accept, can add photos and videos sends the member role", async () => {
     const host = await show([ask("nils", true)]);
-    button(host, "Accept, can add photos")!.click();
+    button(host, "Accept, can add photos and videos")!.click();
     await vi.waitFor(() =>
       expect(gateway.respond).toHaveBeenCalledWith("f1", "nils", true, "member", "id-nils"),
     );
@@ -1305,7 +1307,9 @@ describe("album join requests", () => {
     expect(
       host.querySelector("ul")!.compareDocumentPosition(all) & Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
-    expect([all, button(host, "Accept all 2, can add photos")].map((b) => b?.className)).toEqual([
+    expect(
+      [all, button(host, "Accept all 2, can add photos and videos")].map((b) => b?.className),
+    ).toEqual([
       "ui-link disabled:pointer-events-none disabled:opacity-50",
       "ui-link disabled:pointer-events-none disabled:opacity-50",
     ]);
@@ -1355,20 +1359,22 @@ describe("album join requests", () => {
     vi.mocked(toast).mockClear();
     vi.mocked(gateway.respond).mockClear();
     const host = await show([ask("nils", true), ask("ola", true)]);
-    button(host, "Accept all 2, can add photos")?.click();
-    await vi.waitFor(() => expect(button(host, "Accept 2, can add photos")).toBeDefined());
+    button(host, "Accept all 2, can add photos and videos")?.click();
+    await vi.waitFor(() =>
+      expect(button(host, "Accept 2, can add photos and videos")).toBeDefined(),
+    );
     const dialog = host.querySelector('dialog[aria-label^="Accept these"]');
     expect({
       title: dialog?.getAttribute("aria-label"),
       body: dialog?.querySelector('[data-copy-id="album.accept_all_sheet_body_collaborators"]')
         ?.textContent,
     }).toEqual({
-      title: "Accept these 2 people? They can add photos.",
-      body: "They'll see every photo in “Trip”, including the ones already there. They can add photos too. Anyone you don't know: cancel, then decline them.",
+      title: "Accept these 2 people? They can add photos and videos.",
+      body: "They'll see everything in “Trip”, including what's already there. They can add photos and videos. Anyone you don't know: cancel, then decline them.",
     });
-    button(host, "Accept 2, can add photos")?.click();
+    button(host, "Accept 2, can add photos and videos")?.click();
     await vi.waitFor(() =>
-      expect(toast).toHaveBeenCalledWith("2 people are in and can add photos"),
+      expect(toast).toHaveBeenCalledWith("2 people are in and can add photos and videos"),
     );
     expect(vi.mocked(gateway.respond).mock.calls).toEqual([
       ["f1", "nils", true, "member", "id-nils"],
@@ -1420,7 +1426,7 @@ describe("album join requests", () => {
       "maple river stone",
       "lamp ocean tiger",
     ]);
-    expect(flat(dialog)).toContain("every photo in “Trip”");
+    expect(flat(dialog)).toContain("everything in “Trip”");
     expect(gateway.respond).not.toHaveBeenCalled();
     await requestsActor.settled();
   });
@@ -1474,12 +1480,12 @@ describe("album join requests", () => {
     document.body.replaceChildren();
     const host = await show([ask("nils", true), ask("ola", true)]);
     document.body.append(host);
-    button(host, "Accept all 2, can add photos")?.click();
+    button(host, "Accept all 2, can add photos and videos")?.click();
     await vi.waitFor(() => expect(sheetOf(host)).not.toBeNull());
     sheetOf(host)?.dispatchEvent(new Event("cancel", { cancelable: true }));
     await requestsActor.settled();
     await vi.waitFor(() =>
-      expect(document.activeElement).toBe(button(host, "Accept all 2, can add photos")),
+      expect(document.activeElement).toBe(button(host, "Accept all 2, can add photos and videos")),
     );
   });
 
@@ -1565,9 +1571,11 @@ describe("album join requests", () => {
     expect(acceptAllToast({ count: 13, role: "reader" })).toBe(
       "13 people are in and can only look",
     );
-    expect(acceptAllToast({ count: 1, role: "member" })).toBe("1 person is in and can add photos");
+    expect(acceptAllToast({ count: 1, role: "member" })).toBe(
+      "1 person is in and can add photos and videos",
+    );
     expect(acceptAllToast({ count: 13, role: "member" })).toBe(
-      "13 people are in and can add photos",
+      "13 people are in and can add photos and videos",
     );
   });
 
@@ -1620,7 +1628,7 @@ describe("album viewer rows", () => {
     expect(row.querySelector('[role="img"]')?.getAttribute("aria-label")).toBe(
       copy("people.connected"),
     );
-    expect(controls(row).slice(-2)).toEqual(["Let Kimmy add photos", "Remove Kimmy"]);
+    expect(controls(row).slice(-2)).toEqual(["Let Kimmy add photos and videos", "Remove Kimmy"]);
   });
 
   /** A status with the Admin and one Viewer, Kimmy, who has the given ask fields. */
@@ -1648,8 +1656,14 @@ describe("album viewer rows", () => {
     const host = document.createElement("div");
     render(albumView("f1"), host);
     const row = memberRows(host)[1];
-    expect(flat(row.querySelector("[data-row-ask]")!).trim()).toBe("Kimmy asked to add photos");
-    expect(controls(row).slice(-3)).toEqual(["Let Kimmy add photos", "Not now", "Remove Kimmy"]);
+    expect(flat(row.querySelector("[data-row-ask]")!).trim()).toBe(
+      "Kimmy asked to add photos and videos",
+    );
+    expect(controls(row).slice(-3)).toEqual([
+      "Let Kimmy add photos and videos",
+      "Not now",
+      "Remove Kimmy",
+    ]);
   });
 
   test("a Viewer whose ask the Admin put away reads that, with Let and no Not now", () => {
@@ -1660,10 +1674,10 @@ describe("album viewer rows", () => {
     render(albumView("f1"), host);
     const row = memberRows(host)[1];
     expect(flat(row.querySelector("[data-row-ask]")!).trim()).toBe(
-      "Kimmy asked to add photos. You said not now.",
+      "Kimmy asked to add photos and videos. You said not now.",
     );
     expect(controls(row)).not.toContain("Not now");
-    expect(controls(row).slice(-2)).toEqual(["Let Kimmy add photos", "Remove Kimmy"]);
+    expect(controls(row).slice(-2)).toEqual(["Let Kimmy add photos and videos", "Remove Kimmy"]);
   });
 
   test("a Viewer with no ask has no ask line and no Not now", () => {
@@ -1769,17 +1783,21 @@ describe("album viewer rows", () => {
     people.open();
     const host = document.createElement("div");
     render(albumView("f1"), host);
-    const button = buttonNamed(host, /^Let .+ add photos$/);
-    expect(button && flat(button).trim()).toBe("Let Kimmy add photos");
+    const button = buttonNamed(host, /^Let .+ add photos and videos$/);
+    expect(button && flat(button).trim()).toBe("Let Kimmy add photos and videos");
     button?.click();
     await vi.waitFor(() => expect(gateway.makeMember).toHaveBeenCalledWith("f1", "k1"));
-    await vi.waitFor(() => expect(toast).toHaveBeenCalledWith("Kimmy can add photos now"));
+    await vi.waitFor(() =>
+      expect(toast).toHaveBeenCalledWith("Kimmy can add photos and videos now"),
+    );
   });
 
-  test("a let with no name says They can add photos now", async () => {
+  test("a let with no name says They can add photos and videos now", async () => {
     people.open();
     people.letViewerAddPhotos("f1", "k1");
-    await vi.waitFor(() => expect(toast).toHaveBeenCalledWith("They can add photos now"));
+    await vi.waitFor(() =>
+      expect(toast).toHaveBeenCalledWith("They can add photos and videos now"),
+    );
   });
 
   test("the Admin removes a Collaborator and gets a toast naming them", async () => {
@@ -1791,11 +1809,7 @@ describe("album viewer rows", () => {
     render(albumView("f1"), host);
     const remove = buttonNamed(memberRows(host)[1], /^Remove /);
     remove?.click();
-    await vi.waitFor(() =>
-      expect(toast).toHaveBeenCalledWith("Kimmy is no longer in Trip.", {
-        action: { label: "Copy new link", run: expect.any(Function) },
-      }),
-    );
+    await vi.waitFor(() => expect(toast).toHaveBeenCalledWith("Kimmy is no longer in Trip."));
   });
 
   test("a removed person whose row read not connected gets the next-connect toast", async () => {
@@ -1810,7 +1824,6 @@ describe("album viewer rows", () => {
     await vi.waitFor(() =>
       expect(toast).toHaveBeenCalledWith(
         "Zed is no longer in Trip. They'll see that the next time they connect.",
-        { action: { label: "Copy new link", run: expect.any(Function) } },
       ),
     );
   });
@@ -1840,18 +1853,13 @@ describe("album viewer rows", () => {
     } as unknown as SyncStatus;
     syncActor.send(statusSeen.create({ status: away }));
     finish([null, { ok: true }]);
-    await vi.waitFor(() =>
-      expect(toast).toHaveBeenCalledWith("Kimmy is no longer in Trip.", expect.anything()),
-    );
+    await vi.waitFor(() => expect(toast).toHaveBeenCalledWith("Kimmy is no longer in Trip."));
   });
 
-  test("Copy new link in the removal toast saves a time and copies a link", async () => {
+  test("a removal leaves the shown invite link as it is", async () => {
     vi.mocked(gateway.removeMember).mockResolvedValue([null, { ok: true }] as any);
-    vi.mocked(gateway.saveInviteLink).mockClear();
     vi.mocked(toast).mockClear();
     vi.mocked(confirmAction).mockResolvedValueOnce(true);
-    const writeText = vi.fn().mockResolvedValue(undefined);
-    Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
     const withInvite = {
       ...status,
       folder: { ...status.folder, invite: { code: "c1", owner: "o" } },
@@ -1862,59 +1870,14 @@ describe("album viewer rows", () => {
     render(albumView("f1"), host);
     inviteLink.createLink("f1", "c1");
     await inviteLinkActor.settled();
-    expect(inviteLinkViewOf(inviteLinkActor.snapshot()).state).toBe("linkMade");
+    const before = inviteLinkViewOf(inviteLinkActor.snapshot());
+    expect(before.state).toBe("linkMade");
     buttonNamed(memberRows(host)[1], /^Remove /)?.click();
-    await vi.waitFor(() => expect(toast).toHaveBeenCalledTimes(1));
-    expect(inviteLinkViewOf(inviteLinkActor.snapshot())).toMatchObject({
-      state: "noLinkYet",
-      replacedFolderId: "f1",
-      removedName: "Kimmy",
-    });
-    const options = vi.mocked(toast).mock.calls[0][1] as { action: { run: () => void } };
-    vi.mocked(toast).mockClear();
-    // The refresh after the removal brings the album's new code.
-    syncActor.send(
-      statusSeen.create({
-        status: {
-          ...withInvite,
-          folder: { ...withInvite.folder, invite: { code: "c2", owner: "o" } },
-        },
-      } as never),
-    );
-    options.action.run();
-    await vi.waitFor(() => expect(toast).toHaveBeenCalledWith("Invite link copied"));
-    expect(gateway.saveInviteLink).toHaveBeenCalledWith("f1", expect.any(Number));
-    expect(writeText).toHaveBeenCalledWith(
-      expect.stringContaining("https://anderscan.github.io/justus/join/#i="),
-    );
+    await vi.waitFor(() => expect(toast).toHaveBeenCalledWith("Kimmy is no longer in Trip."));
+    expect(inviteLinkViewOf(inviteLinkActor.snapshot())).toEqual(before);
   });
 
-  test("Copy new link on another album's page says it could not copy", async () => {
-    vi.mocked(gateway.removeMember).mockResolvedValue([null, { ok: true }] as any);
-    vi.mocked(gateway.saveInviteLink).mockClear();
-    vi.mocked(toast).mockClear();
-    vi.mocked(confirmAction).mockResolvedValueOnce(true);
-    const host = document.createElement("div");
-    syncActor.send(statusSeen.create({ status }));
-    people.open();
-    render(albumView("f1"), host);
-    buttonNamed(memberRows(host)[1], /^Remove /)?.click();
-    await vi.waitFor(() => expect(toast).toHaveBeenCalledTimes(1));
-    const options = vi.mocked(toast).mock.calls[0][1] as { action: { run: () => void } };
-    vi.mocked(toast).mockClear();
-    syncActor.send(
-      statusSeen.create({
-        status: { ...status, folder: { ...status.folder, id: "f2" } },
-      } as never),
-    );
-    options.action.run();
-    await vi.waitFor(() =>
-      expect(toast).toHaveBeenCalledWith("Couldn't copy the invite link. Try again."),
-    );
-    expect(gateway.saveInviteLink).not.toHaveBeenCalled();
-  });
-
-  test("a failed removal sends no toast and leaves the invite link alone", async () => {
+  test("a failed removal sends no toast", async () => {
     vi.mocked(gateway.removeMember).mockResolvedValue([new Error("no"), null] as any);
     vi.mocked(toast).mockClear();
     vi.mocked(confirmAction).mockResolvedValueOnce(true);
@@ -1926,7 +1889,6 @@ describe("album viewer rows", () => {
     await vi.waitFor(() => expect(gateway.removeMember).toHaveBeenCalled());
     await new Promise((r) => setTimeout(r, 20));
     expect(toast).not.toHaveBeenCalled();
-    expect(inviteLinkViewOf(inviteLinkActor.snapshot()).replacedFolderId).toBe("");
   });
 
   test("both member buttons are disabled while Let add photos is in progress", async () => {
@@ -1943,7 +1905,7 @@ describe("album viewer rows", () => {
     people.open();
     const host = document.createElement("div");
     render(albumView("f1"), host);
-    const letButton = () => buttonNamed(host, /^Let .+ add photos$/);
+    const letButton = () => buttonNamed(host, /^Let .+ add photos and videos$/);
     const removeButton = () => buttonNamed(host, /^Remove /);
     expect(letButton()?.disabled).toBe(false);
     expect(removeButton()?.disabled).toBe(false);
@@ -2124,12 +2086,12 @@ describe("leave and delete copy", () => {
       ...over,
     }) as never;
   const photo = (over: Record<string, unknown>) =>
-    ({ id: "p", mine: true, holders: holds(over) }) as never;
+    ({ id: "p", mine: true, holders: holds(over) }) as unknown as Photo;
   const sheet = (mine: unknown[] | undefined, who = people) =>
     leaveDetail({ role: "member", adminName: "Ada", mine: mine as never, people: who });
   const base = (n: string) =>
     `It disappears from this phone, along with the ${n} you added. Your ${n} will be deleted for everyone.`;
-  const back = " To come back you need a new invite link from Ada.";
+  const back = " To come back you need an invite link from Ada.";
   const adaHas = { others: [ada] };
 
   test("A: Ada's phone is on, Cy has previews", () => {
@@ -2147,13 +2109,25 @@ describe("leave and delete copy", () => {
     );
   });
 
+  test("a video of which others only have the still picture is only on this phone", () => {
+    const video = { ...photo({ previews: [ada, cy] }), video: { durationMs: 1000 } };
+    expect(sheet([video])).toBe(
+      `${base("1 video")} 1 video is on no other phone yet, so no one else can get it after you leave.${back}`,
+    );
+  });
+
+  test("a video Ada played all of is lost to her, not to Cy who has its still picture", () => {
+    const video = { ...photo({ others: [ada], previews: [cy] }), video: { durationMs: 1000 } };
+    expect(sheet([video])).toBe(`${base("1 video")} Ada loses it now.${back}`);
+  });
+
   test("C: a Collaborator who added nothing reads no photo sentence", () => {
     expect(sheet([])).toBe(`It disappears from this phone.${back}`);
   });
 
   test("D: a Viewer reads the plain sheet", () => {
     expect(leaveDetail({ role: "reader", adminName: "the Admin", mine: undefined, people })).toBe(
-      "It disappears from this phone. To come back you need a new invite link from the Admin.",
+      "It disappears from this phone. To come back you need an invite link from the Admin.",
     );
   });
 
@@ -2177,7 +2151,7 @@ describe("leave and delete copy", () => {
 
   test("an unloaded photo list says only what is always true", () => {
     expect(sheet(undefined)).toBe(
-      `It disappears from this phone, along with the photos you added.${back}`,
+      `It disappears from this phone, along with the photos and videos you added.${back}`,
     );
   });
 
@@ -2191,12 +2165,28 @@ describe("leave and delete copy", () => {
     ],
     [1, [], "Delete “Trip”?", `${tail} 1 photo are deleted from this phone. This can't be undone.`],
   ])("alone, %i photos", (photos, others, title, detail) => {
-    expect(deleteSheet({ name: "Trip", photos, others })).toEqual({ title, detail });
+    expect(deleteSheet({ name: "Trip", items: { photos, videos: 0 }, others })).toEqual({
+      title,
+      detail,
+    });
+  });
+
+  test("with videos in it, the delete sheet counts them apart", () => {
+    const others = [{ name: "Ben", connectionOpen: true }];
+    const { detail } = deleteSheet({ name: "Trip", items: { photos: 3, videos: 2 }, others });
+    expect(detail).toContain("The album and its 3 photos and 2 videos, including");
+  });
+
+  test("until the album's list is here, the delete sheet gives no number", () => {
+    const { detail } = deleteSheet({ name: "Trip", items: undefined, others: [] });
+    expect(detail).toBe(
+      "The album and its photos and videos are deleted from this phone. This can't be undone.",
+    );
   });
 
   const head = (photos: number) =>
     `${tail} ${photos === 1 ? "1 photo" : `${photos} photos`}, including the ones other people added, will be deleted for everyone.`;
-  const rest = " This can't be undone. Photos saved outside Justus stay.";
+  const rest = " This can't be undone. Copies saved outside Justus stay.";
   function openPhone(name: string) {
     return { name, connectionOpen: true };
   }
@@ -2230,7 +2220,7 @@ describe("leave and delete copy", () => {
       " Ann, Bo, Cy and Di lose it now. Ed and Flo lose it the next time their phones connect.",
     ],
   ])("with others, %i photos, %j", (photos, others, lose) => {
-    expect(deleteSheet({ name: "Trip", photos, others })).toEqual({
+    expect(deleteSheet({ name: "Trip", items: { photos, videos: 0 }, others })).toEqual({
       title: "Delete “Trip” for everyone?",
       detail: head(photos) + lose + rest,
     });
@@ -2280,7 +2270,7 @@ describe("album menu items", () => {
     expect(removedDeleteSheet("Trip", "Anna")).toEqual({
       title: "Delete “Trip” from this phone?",
       detail:
-        "You're no longer in this album. Its photos are deleted from this phone. To come back you need a new invite link from Anna.",
+        "You're no longer in this album. Its photos and videos are deleted from this phone. To come back you need a new invite link from Anna.",
       confirmLabel: "Delete",
     });
   });
@@ -2642,15 +2632,28 @@ describe("the Remove sheet", () => {
   test("Ben holds nothing: one line says no photos", () => {
     const previewOnly = [photo(true, "k0", holders({ previews: [hm("k1")] }))];
     expect(removeDetail({ person: ben, photos: previewOnly, people })).toBe(
-      "Ben's phone keeps no photos from this album.",
+      "Ben's phone keeps no photos or videos from this album.",
+    );
+  });
+
+  test("a phone with only the still picture of Ben's video deletes no video", () => {
+    const video = {
+      ...photo(false, "k1", holders({ others: [hm("k1")], previews: [hm("k2"), hm("k3")] })),
+      video: { durationMs: 1000 },
+    } as unknown as Photo;
+    expect(removeDetail({ person: ben, photos: [video], people })).toBe(
+      lines(
+        "Ben's phone keeps the 1 video it already has.",
+        "The 1 video Ben added leaves this album on your phone now.",
+      ),
     );
   });
 
   test("an unloaded photo list still says his photos leave", () => {
     expect(removeDetail({ person: ben, photos: undefined, people })).toBe(
       lines(
-        "Ben's phone keeps the photos it already has.",
-        "The photos Ben added leave this album on your phone now.",
+        "Ben's phone keeps what it already has.",
+        "What Ben added leaves this album on your phone now.",
       ),
     );
   });
@@ -2662,7 +2665,7 @@ describe("the Remove sheet", () => {
     ];
     expect(removeDetail({ person: ben, photos, people })).toBe(
       lines(
-        "Ben's phone keeps the photos it already has.",
+        "Ben's phone keeps what it already has.",
         "The 1 photo Ben added leaves this album on your phone now.",
       ),
     );
@@ -2821,7 +2824,7 @@ describe("the Leave sheet reads this phone's photos", () => {
         expect.objectContaining({
           title: "Leave “Trip”?",
           detail:
-            "It disappears from this phone, along with the 1 photo you added. Your 1 photo will be deleted for everyone. Ada loses it now. To come back you need a new invite link from Ada.",
+            "It disappears from this phone, along with the 1 photo you added. Your 1 photo will be deleted for everyone. Ada loses it now. To come back you need an invite link from Ada.",
         }),
       ),
     );
@@ -2880,7 +2883,7 @@ describe("the Leave sheet counts only this phone's photos in this album", () => 
       expect(confirmAction).toHaveBeenCalledWith(
         expect.objectContaining({
           detail:
-            "It disappears from this phone, along with the 1 photo you added. Your 1 photo will be deleted for everyone. Ada loses it now. To come back you need a new invite link from Ada.",
+            "It disappears from this phone, along with the 1 photo you added. Your 1 photo will be deleted for everyone. Ada loses it now. To come back you need an invite link from Ada.",
         }),
       ),
     );
@@ -2898,7 +2901,7 @@ describe("the Leave sheet counts only this phone's photos in this album", () => 
       expect(confirmAction).toHaveBeenCalledWith(
         expect.objectContaining({
           detail:
-            "It disappears from this phone, along with the photos you added. To come back you need a new invite link from Ada.",
+            "It disappears from this phone, along with the photos and videos you added. To come back you need an invite link from Ada.",
         }),
       ),
     );
@@ -2906,6 +2909,89 @@ describe("the Leave sheet counts only this phone's photos in this album", () => 
     await vi.waitFor(() =>
       expect(galleryViewModel(galleryActor.snapshot(), null).state).toBe("showingPhotos"),
     );
+  });
+});
+
+describe("the Delete sheet before and after the photo list is here", () => {
+  function openSheet() {
+    syncActor.send(
+      statusSeen.create({ status: { ...status, photos: 3 } as unknown as SyncStatus }),
+    );
+    people.open();
+    const host = document.createElement("div");
+    render(albumView("f1"), host);
+    vi.mocked(confirmAction).mockClear();
+    host
+      .querySelector("wa-dropdown")
+      ?.dispatchEvent(new CustomEvent("wa-select", { detail: { item: { value: "delete" } } }));
+  }
+  async function expectDetail(part: string) {
+    await vi.waitFor(() =>
+      expect(confirmAction).toHaveBeenCalledWith(
+        expect.objectContaining({ detail: expect.stringContaining(part) }),
+      ),
+    );
+  }
+  async function listIs(state: string) {
+    await vi.waitFor(() =>
+      expect(galleryViewModel(galleryActor.snapshot(), null).state).toBe(state),
+    );
+  }
+
+  test("a video is never called a photo while the list loads", async () => {
+    let finish: (v: unknown) => void = () => {};
+    vi.mocked(gateway.list).mockReturnValueOnce(new Promise((r) => (finish = r)) as never);
+    gallery.load();
+    await listIs("loadingPhotos");
+    openSheet();
+    await expectDetail("The album and its photos and videos");
+    const video = { bytes: 1, durationMs: 1000 };
+    const photos = [
+      { id: "a", folderId: "f1" },
+      { id: "b", folderId: "f1" },
+      { id: "c", folderId: "f1", video },
+    ];
+    finish([null, { photos }]);
+    await listIs("showingPhotos");
+    openSheet();
+    await expectDetail("The album and its 2 photos and 1 video");
+  });
+
+  test("a reload of a list already shown keeps its count: 1 photo", async () => {
+    vi.mocked(gateway.list).mockResolvedValueOnce([
+      null,
+      { photos: [{ id: "a", folderId: "f1" }] },
+    ] as never);
+    await gallery.load();
+    await listIs("showingPhotos");
+    let finish: (v: unknown) => void = () => {};
+    vi.mocked(gateway.list).mockReturnValueOnce(new Promise((r) => (finish = r)) as never);
+    gallery.load();
+    await listIs("loadingPhotos");
+    openSheet();
+    await expectDetail("The album and its 1 photo");
+    finish([null, { photos: [{ id: "a", folderId: "f1" }] }]);
+    await listIs("showingPhotos");
+  });
+
+  test("a reload of 2 photos and 1 video keeps both counts apart", async () => {
+    const video = { bytes: 1, durationMs: 1000 };
+    const shown = [
+      { id: "a", folderId: "f1" },
+      { id: "b", folderId: "f1" },
+      { id: "c", folderId: "f1", video },
+    ];
+    vi.mocked(gateway.list).mockResolvedValueOnce([null, { photos: shown }] as never);
+    await gallery.load();
+    await listIs("showingPhotos");
+    let finish: (v: unknown) => void = () => {};
+    vi.mocked(gateway.list).mockReturnValueOnce(new Promise((r) => (finish = r)) as never);
+    gallery.load();
+    await listIs("loadingPhotos");
+    openSheet();
+    await expectDetail("The album and its 2 photos and 1 video");
+    finish([null, { photos: shown }]);
+    await listIs("showingPhotos");
   });
 });
 
@@ -2947,6 +3033,17 @@ describe("Add photos on the album page", () => {
     const host = mountWith("creator");
     document.body.append(host);
     await vi.waitFor(() => expect(document.activeElement).toBe(host.querySelector("h1")));
+  });
+
+  test("in a browser that takes videos too, it says so", () => {
+    const never = () => new Promise<never>(() => {});
+    const port = { check: never, shrink: never, save: never, cleanUp: never };
+    const actor = addVideoMachine.create({ port });
+    useAddVideo({ actor } as unknown as AddVideo);
+    const host = mountWith("creator");
+    useAddVideo(undefined);
+    expect(buttonNamed(host, /^Add photos or videos$/)).toBeDefined();
+    expect(buttonNamed(host, /^Add photos$/)).toBeUndefined();
   });
 
   test("a Collaborator gets it too", () => {
@@ -3019,7 +3116,7 @@ describe("the handover line", () => {
       return host;
     };
     expect(draw(false).textContent).toContain(
-      "Handing Summer to Ben. It finishes once Ben's phone is connected and has your photos.",
+      "Handing Summer to Ben. It finishes once Ben's phone is connected and has your photos and videos.",
     );
     expect(draw(false).querySelector("button")).toBeNull();
     expect(draw(true).querySelector("button")).toBeNull();

@@ -3,7 +3,7 @@
  * Build the Justus desktop app (gitignored output under apps/desktop/dist).
  *
  * macOS:  dist/Justus.app/Contents/{MacOS/justus, Info.plist, Resources/…}
- * Linux:  dist/justus-linux-<arch>/{bin/justus, resources/…} + .tar.gz/.sha256
+ * Linux:  dist/justus-linux-<arch>/{bin/justus, resources/…, README.txt} + .tar.gz/.sha256
  *
  * resources/: `bare` (sidecar runtime), `desktop.bundle` (packed backend),
  * `node_modules/` (native addons offloaded by bare-pack), `WebAssets/`.
@@ -141,6 +141,7 @@ if (isMac) {
   console.log("Ad-hoc signing...");
   run("codesign", { args: ["--force", "--deep", "--sign", "-", outDir] });
 } else {
+  copyFileSync(path.join(appDir, "assets/README-linux.txt"), path.join(outDir, "README.txt"));
   console.log("Creating the tarball...");
   const name = path.basename(outDir);
   const tarball = `${name}.tar.gz`;

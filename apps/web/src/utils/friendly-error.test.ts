@@ -7,15 +7,13 @@ describe("friendlyError", () => {
     expect(friendlyError("Share key must be a 64-char hex key")).toBe(
       "That invite link doesn't look right. Check you copied all of it.",
     );
-    expect(friendlyError("Readers cannot add photos")).toBe(
-      "You can't add photos to this album yet.",
-    );
+    expect(friendlyError("Readers cannot add photos")).toBe("You can't add to this album yet.");
     expect(friendlyError("Only the creator can respond to requests")).toMatch(/^Only the Admin/);
   });
 
   it("says an album is changing while someone is being removed", () => {
     expect(friendlyError("The album is being changed")).toBe(
-      "This album is changing. Try again in a moment.",
+      "This album is being updated. Try again in a moment.",
     );
   });
 

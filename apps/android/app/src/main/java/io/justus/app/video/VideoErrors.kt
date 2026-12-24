@@ -3,6 +3,10 @@ package io.justus.app.video
 /** Every error the video host answers with. `code` is the wire string in the encoder contract. */
 enum class VideoError(val code: String) {
     UNREADABLE("unreadable"),
+    NOT_DOWNLOADED("not-downloaded"),
+    NO_ACCESS("no-access"),
+    TOO_LONG("too-long"),
+    COPY_PROTECTED("copy-protected"),
     UNSUPPORTED_SOURCE("unsupported-source"),
     CANNOT_ENCODE("cannot-encode"),
     CANNOT_CONVERT_HDR("cannot-convert-hdr"),

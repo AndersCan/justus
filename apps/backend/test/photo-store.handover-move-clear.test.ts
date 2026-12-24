@@ -1,4 +1,4 @@
-/** A handed Admin who removes someone clears his pre-Remove drive, at the Remove and, when cut short, at the next start. */
+/** A handed Admin whose album moves clears his drive from before, at the move and, when cut short, at the next start. */
 import path from "node:path";
 import { describe, it, expect } from "vite-plus/test";
 import { createPhotoStore } from "../src/photo-store.ts";
@@ -14,7 +14,9 @@ import {
   joinThroughAsk,
   restarted,
 } from "./fakes/fake-store-deps.ts";
+import type { Drive } from "../src/ports/drive-store.ts";
 import { handOver } from "./fakes/handed-over-album.ts";
+import { moveAlbum } from "./fakes/move-album.ts";
 
 type Ev = { event: string; fields: Record<string, unknown> };
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
@@ -36,7 +38,7 @@ const fdKeyOf = (s: Phone["store"]) =>
   (s.debugState() as { folders: Array<{ folderDrive: { key: string } }> }).folders[0]!.folderDrive
     .key;
 
-async function handedThenRemove(benLogs: Ev[]) {
+async function handed(benLogs: Ev[]) {
   const hub = createFakeHub();
   const ada = phone(hub, "Ada");
   const ben = phone(hub, "Ben", benLogs);
@@ -57,7 +59,6 @@ async function handedThenRemove(benLogs: Ev[]) {
     (await ben.store.addBytes("b.jpg", new Uint8Array([1, 2, 3, 4]), benFolder))[0],
   ).toBeNull();
   await handOver({ from: ada, to: ben, folderId });
-  Object.assign(ben, { makesKeys: true });
   await until(async () => (await trip(ben)).role === "creator");
   await sleep(500);
   const benOld = fdKeyOf(ben.store);
@@ -66,11 +67,30 @@ async function handedThenRemove(benLogs: Ev[]) {
   return { hub, ada, ben, cy, benFolder, cyKey, benOld, adaKey: shareKey };
 }
 
-describe("a handed Admin who removes someone", () => {
-  it("clears his pre-Remove drive at the Remove", async () => {
+type Scene = Awaited<ReturnType<typeof handed>>;
+
+/** Ben removes Cy, which moves nothing; then his phone moves the album it was handed. */
+async function removeAndMove(s: Scene, prepare?: (deps: Phone["deps"]) => void) {
+  expect((await s.ben.store.removeMember(s.benFolder, s.cyKey))[0]).toBeNull();
+  expect(fdKeyOf(s.ben.store)).toBe(s.benOld);
+  await moveAlbum(s.ben, { folderId: s.benFolder, prepare });
+}
+
+/** Changes the drive with `key` each time the phone opens it. */
+function onOpen(deps: Phone["deps"], key: string, change: (drive: Drive) => void) {
+  const open = deps.drives.open.bind(deps.drives);
+  deps.drives.open = async (...args: Parameters<typeof open>) => {
+    const opened = await open(...args);
+    if (opened[1] && args[0] === key) change(opened[1]);
+    return opened;
+  };
+}
+
+describe("a handed Admin whose album moves", () => {
+  it("clears his drive from before at the move", async () => {
     const logs: Ev[] = [];
-    const s = await handedThenRemove(logs);
-    expect((await s.ben.store.removeMember(s.benFolder, s.cyKey))[0]).toBeNull();
+    const s = await handed(logs);
+    await removeAndMove(s);
     await until(() =>
       logs.some(
         (e) =>
@@ -82,11 +102,11 @@ describe("a handed Admin who removes someone", () => {
     for (const p of [s.ada, s.cy, s.ben]) await p.store.close();
   }, 60_000);
 
-  it("keeps his pre-Remove drive in pastKeys, so a start after a cut-short clear still clears it", async () => {
+  it("keeps his drive from before in pastKeys, so a start after a cut-short clear still clears it", async () => {
     const logs: Ev[] = [];
-    const s = await handedThenRemove(logs);
-    expect((await s.ben.store.removeMember(s.benFolder, s.cyKey))[0]).toBeNull();
-    // Closed before the Remove's clear can finish.
+    const s = await handed(logs);
+    await removeAndMove(s);
+    // Closed before the move's clear can finish.
     for (const p of [s.ada, s.cy, s.ben]) await p.store.close();
     const rdeps = restarted(s.ben.deps);
     const saved = JSON.parse(
@@ -108,9 +128,9 @@ describe("a handed Admin who removes someone", () => {
     await back.close();
   }, 60_000);
 
-  it("does not name Ada as holding her photos after the Remove", async () => {
-    const s = await handedThenRemove([]);
-    expect((await s.ben.store.removeMember(s.benFolder, s.cyKey))[0]).toBeNull();
+  it("does not name Ada as holding her photos after the move", async () => {
+    const s = await handed([]);
+    await removeAndMove(s);
     await sleep(1500);
     const a = (await s.ben.store.list({ all: true })).find((p) => p.name === "a.jpg")!;
     expect(a.member?.name).toBe("Ada");
@@ -119,16 +139,17 @@ describe("a handed Admin who removes someone", () => {
   }, 60_000);
   it("keeps Ada's photos on her drive when her copy is incomplete", async () => {
     const logs: Ev[] = [];
-    const s = await handedThenRemove(logs);
+    const s = await handed(logs);
+    await removeAndMove(s, (deps) =>
+      onOpen(deps, s.adaKey, (drive) => {
+        drive.copyTo = async () => "timedOut";
+      }),
+    );
+    await sleep(1500);
     const [, adaDrive] = await s.ben.deps.drives.open(s.adaKey, {
       timeoutMs: 2_000,
       albumKey: albumKeyFor(s.ben.deps, { driveKey: s.adaKey }),
     });
-    const real = adaDrive!.copyTo.bind(adaDrive);
-    adaDrive!.copyTo = async () => "timedOut";
-    expect((await s.ben.store.removeMember(s.benFolder, s.cyKey))[0]).toBeNull();
-    await sleep(1500);
-    adaDrive!.copyTo = real;
     expect(logs.find((e) => e.event === "move.start")?.fields.kept).toBe(1);
     const got: string[] = [];
     for await (const e of adaDrive!.list("/photos", { wait: false })) {
@@ -138,17 +159,16 @@ describe("a handed Admin who removes someone", () => {
     for (const p of [s.ada, s.cy, s.ben]) await p.store.close();
   }, 60_000);
 
-  it("clears Ada's old drive at the next start when the Remove's clear was cut short", async () => {
-    const s = await handedThenRemove([]);
-    const [, adaDrive] = await s.ben.deps.drives.open(s.adaKey, {
-      timeoutMs: 2_000,
-      albumKey: albumKeyFor(s.ben.deps, { driveKey: s.adaKey }),
-    });
-    // The Remove's clear of Ada's drive fails, as if the phone stopped first.
-    adaDrive!.clear = async () => {
-      throw new Error("stopped");
-    };
-    expect((await s.ben.store.removeMember(s.benFolder, s.cyKey))[0]).toBeNull();
+  it("clears Ada's old drive at the next start when the move's clear was cut short", async () => {
+    const s = await handed([]);
+    // The move's clear of Ada's drive fails, as if the phone stopped first.
+    await removeAndMove(s, (deps) =>
+      onOpen(deps, s.adaKey, (drive) => {
+        drive.clear = async () => {
+          throw new Error("stopped");
+        };
+      }),
+    );
     await sleep(500);
     for (const p of [s.ada, s.cy, s.ben]) await p.store.close();
     const rdeps = restarted(s.ben.deps);

@@ -43,10 +43,6 @@ type InviteLinkContext = {
   offCode: string;
   /** The album whose links were just turned off; its panel says so until a link is made for it. Empty when none. */
   offFolderId: string;
-  /** The album whose shown link was replaced by a removal; its panel says so until a link is made for it. Empty when none. */
-  replacedFolderId: string;
-  /** The latest person removed, for that line. */
-  removedName: string;
   /** The latest end time given to a link; a new link with the same end gets a second more. */
   lastExpiresAt: number;
 };
@@ -119,15 +115,6 @@ export const endLink = event("endLink")<{
   /** When the link ends; names the link. */
   endsAt: number;
 }>();
-/** A person was removed, so the album's invite code `code` no longer works; `name` is who. */
-export const linkReplaced = event("linkReplaced")<{
-  /** The album the person was removed from. */
-  folderId: string;
-  /** The album's invite code that no longer works. */
-  code: string;
-  /** Who was removed. */
-  name: string;
-}>();
 /** The owner confirmed turning off every link sent for an album; `code` is the album's current one. */
 export const turnOffLink = event("turnOffLink")<{
   /** The album whose links are turned off. */
@@ -179,7 +166,7 @@ export const inviteLinkMachine = machine("inviteLink", {
   create: (options: { clock: Clock; port?: InviteLinkPort }) => {
     const { clock, port = noPort } = options;
     return Actor({
-      inputs: [chooseLinkTime, createLink, makeNewLink, endLink, turnOffLink, linkReplaced],
+      inputs: [chooseLinkTime, createLink, makeNewLink, endLink, turnOffLink],
       internal: [
         timeRanOut,
         linkOff,
@@ -198,8 +185,6 @@ export const inviteLinkMachine = machine("inviteLink", {
         validFor: "1d",
         offCode: "",
         offFolderId: "",
-        replacedFolderId: "",
-        removedName: "",
         lastExpiresAt: 0,
       } as InviteLinkContext,
       setup: (m) => {
@@ -224,9 +209,6 @@ export const inviteLinkMachine = machine("inviteLink", {
             folderId: payload.folderId,
             lastExpiresAt: expiresAt,
             offFolderId: current.offFolderId === payload.folderId ? "" : current.offFolderId,
-            ...(current.replacedFolderId === payload.folderId
-              ? { replacedFolderId: "", removedName: "" }
-              : {}),
           });
           return {
             state: savingLinkTime.create({
@@ -268,21 +250,6 @@ export const inviteLinkMachine = machine("inviteLink", {
             handler: (e) => {
               if (e.payload.folderId === "" || e.payload.code === "") return {};
               return { state: turningOff.create(e.payload) };
-            },
-          })
-          /** A removal before any link is shown: the old code is refused; a second removal names the new person. */
-          .on(linkReplaced, {
-            handler: (e, { context }) => {
-              if (e.payload.folderId === "" || e.payload.code === "") return {};
-              const current = context.get();
-              context.set({
-                ...current,
-                offCode: e.payload.code,
-                ...(current.replacedFolderId === e.payload.folderId
-                  ? { removedName: e.payload.name }
-                  : {}),
-              });
-              return {};
             },
           });
         m.state(linkMade)
@@ -334,26 +301,6 @@ export const inviteLinkMachine = machine("inviteLink", {
               if (e.payload.folderId === "" || e.payload.code === "") return {};
               const { expiresAt, code } = state.payload as { expiresAt: number; code: string };
               return { state: turningOff.create({ ...e.payload, before: { expiresAt, code } }) };
-            },
-          })
-          /** A removal while a link is shown: another album's link stays; this album's goes back to the picker. */
-          .on(linkReplaced, {
-            to: [noLinkYet, linkMade],
-            handler: (e, { context }) => {
-              if (e.payload.folderId === "" || e.payload.code === "") return {};
-              const current = context.get();
-              if (e.payload.folderId !== current.folderId) {
-                context.set({ ...current, offCode: e.payload.code });
-                return {};
-              }
-              context.set({
-                ...current,
-                offCode: e.payload.code,
-                replacedFolderId: e.payload.folderId,
-                removedName: e.payload.name,
-                validFor: "1d",
-              });
-              return { state: noLinkYet };
             },
           })
           /** The time ran out, so the panel offers the picker again. */
@@ -481,9 +428,6 @@ export const inviteLinkMachine = machine("inviteLink", {
                 offCode: e.payload.code,
                 offFolderId: e.payload.folderId,
                 validFor: keep ? current.validFor : "1d",
-                ...(current.replacedFolderId === e.payload.folderId
-                  ? { replacedFolderId: "", removedName: "" }
-                  : {}),
               });
               return {
                 state: keep ? linkMade.create(before) : noLinkYet,

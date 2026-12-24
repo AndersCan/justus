@@ -110,11 +110,23 @@ describe("sharedPhotos", () => {
     actor.send(started);
     actor.send(ended(1));
     await actor.settled();
-    expect(sharedPhotosViewOf(actor.snapshot())).toEqual({ asking: false, batches: [], count: 0 });
+    expect(sharedPhotosViewOf(actor.snapshot())).toEqual({
+      asking: false,
+      batches: [],
+      count: 0,
+      videos: 0,
+      isCut: false,
+    });
     actor.send(listed([batch("a", 3)]));
     actor.send(notNow);
     await actor.settled();
-    expect(sharedPhotosViewOf(actor.snapshot())).toEqual({ asking: false, batches: [], count: 0 });
+    expect(sharedPhotosViewOf(actor.snapshot())).toEqual({
+      asking: false,
+      batches: [],
+      count: 0,
+      videos: 0,
+      isCut: false,
+    });
   });
 
   test("a page shown while no welcome is up opens nothing when nothing waits", async () => {
@@ -148,8 +160,26 @@ describe("sharedPhotos errors", () => {
     await actor.settled();
     expect(warn).toHaveBeenCalledWith("justus:share-in.remove-failed", "boom");
     expect(actor.state.name).toBe("noSharedPhotos");
-    expect(sharedPhotosViewOf(actor.snapshot())).toEqual({ asking: false, batches: [], count: 0 });
+    expect(sharedPhotosViewOf(actor.snapshot())).toEqual({
+      asking: false,
+      batches: [],
+      count: 0,
+      videos: 0,
+      isCut: false,
+    });
     warn.mockRestore();
+  });
+
+  test("a share that came during a failed add is asked about", async () => {
+    const { actor, remove } = setup();
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    actor.send(listed([batch("a", 3)]));
+    actor.send(started);
+    actor.send(listed([batch("a", 3), batch("b", 2)]));
+    actor.send(ended(1));
+    await actor.settled();
+    expect(remove).not.toHaveBeenCalled();
+    expect(sharedPhotosViewOf(actor.snapshot())).toMatchObject({ asking: true, count: 2 });
   });
 
   test("a failed add warns with the count", async () => {
@@ -161,5 +191,52 @@ describe("sharedPhotos errors", () => {
     await actor.settled();
     expect(warn).toHaveBeenCalledWith("justus:share-in.add-failed", 2);
     warn.mockRestore();
+  });
+});
+
+test("the sheet knows when any of its shares had more files than the phone takes", () => {
+  const whole = setup().actor;
+  whole.send(listed([batch("a", 2)]));
+  expect(sharedPhotosViewOf(whole.snapshot()).isCut).toBe(false);
+  const cut = setup().actor;
+  cut.send(listed([batch("a", 2), { ...batch("b", 50), leftOut: 4 }]));
+  expect(sharedPhotosViewOf(cut.snapshot()).isCut).toBe(true);
+});
+
+describe("a share with videos", () => {
+  const mixed = { ...batch("a", 2), videos: 1 };
+  const bothStarted = { type: "ADD_STARTED", payload: { folderId: "f", parts: 2 } } as never;
+
+  test("videos alone ask for an album, and are counted apart", () => {
+    const { actor } = setup();
+    actor.send(listed([{ ...batch("a", 0), videos: 2 }]));
+    expect(sharedPhotosViewOf(actor.snapshot())).toMatchObject({
+      asking: true,
+      count: 0,
+      videos: 2,
+    });
+  });
+
+  test("the shared copies stay until both the photos and the videos are done", async () => {
+    const { actor, remove } = setup();
+    actor.send(listed([mixed]));
+    actor.send(bothStarted);
+    actor.send(ended(0));
+    await actor.settled();
+    expect(remove).not.toHaveBeenCalled();
+    actor.send(ended(0));
+    await actor.settled();
+    expect(remove).toHaveBeenCalledWith(["a"]);
+  });
+
+  test("a failure in the first part keeps the copies", async () => {
+    const { actor, remove } = setup();
+    actor.send(listed([mixed]));
+    actor.send(bothStarted);
+    actor.send(ended(1));
+    actor.send(ended(0));
+    await actor.settled();
+    expect(remove).not.toHaveBeenCalled();
+    expect(actor.state.name).toBe("noSharedPhotos");
   });
 });

@@ -45,26 +45,26 @@ function draw(over: DrawOver = {}) {
 const words = (el: Element | null) => el?.textContent?.replace(/\s+/g, " ").trim();
 const ask = (host: Element) => host.querySelector<HTMLButtonElement>("[data-ask-to-add]");
 const asked = (host: Element) => host.querySelector("[data-asked-to-add]");
-const line = "You can see every photo but not add any.";
+const line = "You can see everything here but not add to it.";
 
 afterEach(() => {
   vi.restoreAllMocks();
 });
 
-describe("album page: a Viewer asks to add photos", () => {
+describe("album page: a Viewer asks to add photos and videos", () => {
   test("the button names the Admin", () => {
     const host = draw();
-    expect(words(ask(host))).toBe("Ask Maya to let you add photos");
+    expect(words(ask(host))).toBe("Ask Maya to let you add photos and videos");
     expect(ask(host)?.disabled).toBe(false);
     expect(asked(host)).toBeNull();
-    expect(words(host)).toBe(`${line} Ask Maya to let you add photos`);
+    expect(words(host)).toBe(`${line} Ask Maya to let you add photos and videos`);
   });
 
   test("says the Admin when the status is for another album or missing", () => {
     const other = { ...status, folder: { id: "f2" } };
     for (const s of [other, null]) {
       expect(words(ask(draw({ status: s, album: { invite: undefined } })))).toBe(
-        "Ask the Admin to let you add photos",
+        "Ask the Admin to let you add photos and videos",
       );
     }
   });
@@ -102,7 +102,9 @@ describe("album page: a Viewer asks to add photos", () => {
 
   test("once the Admin puts the ask away, the Viewer reads it and can ask again", () => {
     const host = draw({ album: { askedToAdd: 5, askPutAway: true } });
-    expect(words(host.querySelector("[data-ask-put-away]"))).toBe("You can't add photos for now.");
+    expect(words(host.querySelector("[data-ask-put-away]"))).toBe(
+      "You can't add to this album for now.",
+    );
     expect(asked(host)).toBeNull();
     expect(ask(host)).toBeNull();
     expect(host.querySelector<HTMLButtonElement>("[data-ask-again]")?.textContent?.trim()).toBe(
@@ -117,7 +119,7 @@ describe("album page: a Viewer asks to add photos", () => {
 
   test("the status region stays the same element when the answer arrives, so it is announced", () => {
     const askedLine = "Asked Maya. You'll see the answer when you both have Justus open.";
-    const putAwayLine = "You can't add photos for now.";
+    const putAwayLine = "You can't add to this album for now.";
     const cases: [object, object, string][] = [
       [{}, { askedToAdd: 5 }, askedLine],
       [{ askedToAdd: 5 }, { askedToAdd: 5, askPutAway: true }, putAwayLine],
@@ -155,7 +157,7 @@ describe("album page: a Viewer asks to add photos", () => {
     await vi.waitFor(() => expect(folders.state()).toBe("couldNotChangeAlbum"));
     expect(gateway.askToAddPhotos).toHaveBeenCalledWith("f1");
     expect(vi.mocked(toast).mock.calls).toEqual([
-      ["Couldn't ask to add photos to “Summer”. Try again."],
+      ["Couldn't ask to add photos and videos to “Summer”. Try again."],
     ]);
     expect(ask(draw())?.disabled).toBe(false);
     ask(draw())!.click();

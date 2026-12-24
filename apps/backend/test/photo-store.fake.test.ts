@@ -11,7 +11,7 @@ import { createFakeFiles } from "./fakes/fake-files.ts";
 import { describe, it, expect } from "vite-plus/test";
 import { join } from "node:path";
 import { createPhotoStore } from "../src/photo-store.ts";
-import { albumKeyFor, createFakeHub, type FakeHub, type FakeNode } from "./fakes/fake-world.ts";
+import { albumKeyFor, createFakeHub, type FakeNode } from "./fakes/fake-world.ts";
 import { fakeStoreDeps, joinThroughAsk, restarted } from "./fakes/fake-store-deps.ts";
 import type { DriveStore } from "../src/ports/drive-store.ts";
 

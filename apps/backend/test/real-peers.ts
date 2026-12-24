@@ -105,10 +105,15 @@ export async function realNet(): Promise<Net> {
     opts: {
       peerProtocol?: number;
       legacy?: boolean;
+      isProtocol6?: boolean;
       friends?: string[];
       offerReachMs?: number;
+      enrolmentWaitMs?: number;
       videoSwitch?: "on" | "off";
+      videoFetchBytes?: number;
+      isBlocked?: (identity: string) => boolean;
       server?: PhotoStoreDeps["server"];
+      fs?: PhotoStoreDeps["fs"];
     } = {},
   ): Promise<Peer> {
     const dir = storageDir ?? trackTmpPath(mkdtempSync(join(tmpdir(), `justus-real-${name}-`)));
@@ -119,26 +124,37 @@ export async function realNet(): Promise<Net> {
     const network = legacyNetwork(
       createHyperPeerNetwork({
         bootstrap: testnet.bootstrap,
-        replicate: (conn) => drives.replicate(conn),
+        replicate: (conn, mayOffer) => drives.replicate(conn, mayOffer),
+        identity: opts.isProtocol6 ? undefined : drives,
         log: createP2pLog((e: P2pEvent) => events.push(e)),
         // A legacy phone never opens the version channel.
         openVersion: opts.legacy ? () => {} : undefined,
       }),
       opts.legacy,
     );
+    if (opts.isProtocol6) {
+      const { start } = network;
+      network.start = (...args: Parameters<typeof start>) => {
+        const [identity, onEvent, protocol] = args;
+        start(identity, onEvent, protocol);
+      };
+    }
     networks.push(network);
     const deps = fakeStoreDeps({
       storageDir: dir,
       cacheDir: join(dir, "cache"),
-      fs: nodeFs,
+      fs: opts.fs ?? nodeFs,
       deviceName: name,
       onChanged: (c) => changes.push(c),
       drives,
       network,
-      peerProtocol: opts.peerProtocol,
+      peerProtocol: opts.isProtocol6 ? 6 : opts.peerProtocol,
       isFriend: (identity: string) => opts.friends?.includes(identity) ?? false,
       offerReachMs: opts.offerReachMs,
+      enrolmentWaitMs: opts.enrolmentWaitMs,
       videoSwitch: opts.videoSwitch,
+      videoFetchBytes: opts.videoFetchBytes,
+      isBlocked: opts.isBlocked,
       ...(opts.server ? { server: opts.server } : {}),
       driveOpenTimeoutMs: 10_000,
       log: (e: P2pEvent) => events.push(e),

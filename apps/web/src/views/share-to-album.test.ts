@@ -15,6 +15,7 @@ const mocks = vi.hoisted(() => ({
 vi.mock("./photo-picker", () => ({
   addableAlbum: mocks.addableAlbum,
   addPicked: mocks.addPicked,
+  addSharedVideos: vi.fn(),
 }));
 vi.mock("./start-album", () => ({ startAlbum: mocks.startAlbum }));
 vi.mock("../machines/router-machine", async (importOriginal) => ({
@@ -24,7 +25,7 @@ vi.mock("../machines/router-machine", async (importOriginal) => ({
 vi.mock("../machines/shared-photos-machine", () => ({
   sharedPhotos: { addStarted: mocks.addStarted, notNow: mocks.notNow },
   sharedPhotosActor: { snapshot: () => ({}) },
-  sharedPhotosViewOf: () => ({ asking: true, batches: mocks.batches, count: 3 }),
+  sharedPhotosViewOf: () => ({ asking: true, batches: mocks.batches, count: 3, videos: 0 }),
 }));
 
 import { addableAlbums, addToAlbum, createAndAdd, shareSheetPanel } from "./share-to-album";
@@ -89,7 +90,10 @@ describe("shareSheetPanel", () => {
     const lines = Array.from(host.querySelectorAll("li button span.text-xs")).map((s) =>
       s.textContent?.trim(),
     );
-    expect(lines).toEqual(["Yours · Only on your phone", "Can add photos · Goes to 1 phone"]);
+    expect(lines).toEqual([
+      "Yours · Only on your phone",
+      "Can add photos and videos · Goes to 1 phone",
+    ]);
     // The line wraps: cut off, it would not say how many phones.
     expect(host.querySelector("li button span.text-xs")?.classList.contains("truncate")).toBe(
       false,
@@ -176,7 +180,7 @@ describe("the live sheet's actions", () => {
       thumb: "/t/a.jpg",
       takenAt: "2026-01-05",
     });
-    expect(mocks.addStarted).toHaveBeenCalledWith("f1");
+    expect(mocks.addStarted).toHaveBeenCalledWith("f1", 1);
     expect(mocks.open).toHaveBeenCalledWith("/albums/f1");
   });
 
@@ -186,7 +190,7 @@ describe("the live sheet's actions", () => {
     mocks.startAlbum.mockResolvedValueOnce("new-id");
     await createAndAdd();
     expect(mocks.startAlbum).toHaveBeenCalledTimes(1);
-    expect(mocks.addStarted).toHaveBeenCalledWith("new-id");
+    expect(mocks.addStarted).toHaveBeenCalledWith("new-id", 1);
     vi.clearAllMocks();
     mocks.startAlbum.mockResolvedValueOnce(null);
     await createAndAdd();

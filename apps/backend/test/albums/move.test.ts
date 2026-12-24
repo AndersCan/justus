@@ -74,7 +74,6 @@ const run = (drives: DriveStore, old: Drive, over: Record<string, unknown> = {})
       record: { id: "f1", name: "Trip" },
       oldDrive: old,
       remaining,
-      removedKey: GONE,
       device: async () => device,
       inviteCode: "code-2",
       ...over,
@@ -203,17 +202,14 @@ describe("moveAlbum", () => {
     ).toEqual(moved!.earlier);
   });
 
-  it("lists remaining people's drives, keeps keptVersion, and never the removed one", async () => {
+  it("lists remaining people's drives, keeps keptVersion, and the earlier ones", async () => {
     const drives = phone();
     const old = await oldAlbum(drives);
     const [, moved] = await run(drives, old, {
       record: {
         id: "f1",
         name: "Trip",
-        earlier: [
-          { key: GONE, name: "Ben" },
-          { key: "f".repeat(64), name: "Old" },
-        ],
+        earlier: [{ key: "f".repeat(64), name: "Old" }],
       },
     });
     expect(moved!.earlier, "move: earlier list").toEqual([
@@ -595,7 +591,7 @@ describe("moveAlbum under a new album key", () => {
     const { hub, drives } = phoneWithHub();
     const old = await oldAlbum(drives);
     const newKey = freshKey();
-    const moved = movedOrThrow(await run(drives, old, { removedKey: undefined, newKey }));
+    const moved = movedOrThrow(await run(drives, old, { newKey }));
     expect(hub.writerAlbumKeys.get(moved.shareKey)).toBe(newKey.key);
     // Everyone who stays is listed, each a plain drive: no key id.
     function byKey(first: KeyIdPair, second: KeyIdPair): number {

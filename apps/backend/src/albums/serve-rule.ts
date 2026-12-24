@@ -1,0 +1,63 @@
+/**
+ * Who gets an album's drives: the pure rule behind `mayServe`. The photo store
+ * finds which album a core belongs to and what this phone knows of that album.
+ */
+import type { Standings } from "./album-standings";
+import { isGivenAlbum, type StandingName } from "./person-in-album-machine";
+
+/** What this phone knows of one album when a peer asks for one of its drives. Identities are lower-case hex. */
+export type AlbumServing = {
+  /** False until the album's lists were looked for once since start, also when they turned out not to be here. */
+  areListsRead: boolean;
+  /** The Admin's identity, when known. */
+  admin: string | undefined;
+  standings: Standings;
+};
+
+export type ServeReason = "unproven" | "admin" | "listsUnread" | StandingName;
+
+export type ServeDecision = { isServed: boolean; reason: ServeReason };
+
+interface MayBeInOptions {
+  album: AlbumServing;
+  /** The album lists somebody whose identity this phone does not know. */
+  isSomebodyUnknown: boolean;
+}
+
+function nameOf(identity: string, album: AlbumServing): StandingName {
+  return album.standings[identity]?.name ?? "unknown";
+}
+
+/** Whether the Admin's word or their own is that they are not in the album. */
+export function isOut(name: ServeReason): boolean {
+  return name === "removing" || name === "removed" || name === "left";
+}
+
+/**
+ * Whether to show `identity` this phone's own "in" note: they are in the album, or may be,
+ * because somebody listed is not known yet. It gives no drive, so unread lists do not matter.
+ */
+export function mayBeInAlbum(identity: string, options: MayBeInOptions): boolean {
+  const { album, isSomebodyUnknown } = options;
+  const name = nameOf(identity, album);
+  return !isOut(name) && (isSomebodyUnknown || name === "inAlbum");
+}
+
+/** Everybody who gets the album's drives now, for a phone that puts the album away and keeps no list of it. */
+export function peopleServed(album: AlbumServing): string[] {
+  const { admin, standings } = album;
+  const people = new Set([...(admin === undefined ? [] : [admin]), ...Object.keys(standings)]);
+  const known = { ...album, areListsRead: true };
+  return [...people].filter((identity) => decideServing(identity, known).isServed);
+}
+
+/** First match wins. Not knowing somebody is never a yes. */
+export function decideServing(identity: string | undefined, album: AlbumServing): ServeDecision {
+  if (identity === undefined) return { isServed: false, reason: "unproven" };
+  const name = nameOf(identity, album);
+  if (isOut(name)) return { isServed: false, reason: name };
+  if (identity === album.admin) return { isServed: true, reason: "admin" };
+  // The lists may say by now that this person is out.
+  if (!album.areListsRead) return { isServed: false, reason: "listsUnread" };
+  return { isServed: isGivenAlbum(name), reason: name };
+}

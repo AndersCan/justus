@@ -320,6 +320,18 @@ describe("deleted push", () => {
       }),
     ).toContain("args.deleted.photos[0].mine");
   });
+
+  it("accepts a deleted video or preview, and names one of a wrong type", () => {
+    const [photo] = deleted.photos;
+    const pushOf = (flags: Record<string, unknown>) => ({
+      cause: "deleted",
+      folderId: "f",
+      deleted: { ...deleted, photos: [{ ...photo, ...flags }] },
+    });
+    expect(checkPhotoChanged(pushOf({ video: true, preview: true }))).toBeNull();
+    expect(checkPhotoChanged(pushOf({ video: "yes" }))).toContain("args.deleted.photos[0].video");
+    expect(checkPhotoChanged(pushOf({ preview: 1 }))).toContain("args.deleted.photos[0].preview");
+  });
 });
 
 describe("dropped push", () => {
@@ -354,6 +366,19 @@ describe("invite link maker", () => {
     expect(checkPhotoResult("photos.createFolder", created("Ada"))).toBeNull();
     expect(checkPhotoResult("photos.requests", requests(1))).toContain("link.madeBy");
     expect(checkPhotoResult("photos.createFolder", created(1))).toContain("links[0].madeBy");
+  });
+});
+
+describe("invite link from before a Remove", () => {
+  const created = (beforeRemove: unknown) => {
+    const { folder } = fixture.results["photos.createFolder"][0]!;
+    const links = [{ madeAt: 0, endsAt: 1, beforeRemove }];
+    return { folder: { ...folder, invite: { ...folder.invite, links } } };
+  };
+
+  it("accepts the mark on an album's links and names a bad one", () => {
+    expect(checkPhotoResult("photos.createFolder", created(true))).toBeNull();
+    expect(checkPhotoResult("photos.createFolder", created(1))).toContain("links[0].beforeRemove");
   });
 });
 

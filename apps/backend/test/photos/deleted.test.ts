@@ -50,6 +50,14 @@ describe("deletedSince", () => {
     ]);
   });
 
+  it("says a deleted video was a video", () => {
+    const [[key, photo]] = listing().photos;
+    const prev = listing({ photos: new Map([[key, { ...photo, video: true }]]) });
+    expect(deletedSince(prev, empty, ctx)).toEqual([
+      { name: "A:p1.jpg", adderName: "Ann", mine: false, video: true, deletedBy: "Ann" },
+    ]);
+  });
+
   it("names the Admin for a photo in the removed list, and sets mine", () => {
     expect(
       deletedSince(listing({ keys: ["ME:p2"] }), empty, {

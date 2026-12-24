@@ -110,15 +110,26 @@ describe("parseRegistry", () => {
   const empty = { version: 1, members: {} };
   const members = { m1: { key: KEY_A, name: "Ann", addedAt: 5 } };
   test("returns the contents of a version 1 file", () => {
-    expect(parseRegistry(JSON.stringify({ version: 1, members }))).toEqual({ version: 1, members });
-  });
-  test("keeps the other entries when one entry is not an object", () => {
-    const text = JSON.stringify({
+    expect(parseRegistry(JSON.stringify({ version: 1, members }))).toEqual({
       version: 1,
-      members: { a: { key: KEY_A, name: "A", addedAt: 1, color: 2 }, b: null },
+      members: { [KEY_A]: members.m1 },
     });
-    expect(Object.keys(parseRegistry(text).members)).toEqual(["a", "b"]);
-    expect(parseRegistry(text).members.a).toMatchObject({ color: 2 });
+  });
+  test("keeps the other entries when one entry names no drive", () => {
+    const entry = { key: KEY_A, name: "A", addedAt: 1, color: 2 };
+    const broken = { b: null, c: {}, d: { ...entry, key: "short" }, e: { ...entry, key: 7 } };
+    const text = JSON.stringify({ version: 1, members: { ...broken, [KEY_A]: entry } });
+    expect(parseRegistry(text).members).toEqual({ [KEY_A]: entry });
+  });
+  test("reads a drive's key in upper case as the same drive, in every list", () => {
+    const key = "ab".repeat(32);
+    const written = key.toUpperCase();
+    const entry = { key: written, name: "A", addedAt: 1 };
+    const registry = JSON.stringify({ version: 1, members: { [written]: entry } });
+    const viewers = JSON.stringify({ version: 1, viewers: { [written]: entry } });
+    expect(parseRegistry(registry).members).toEqual({ [key]: { ...entry, key } });
+    expect(Object.keys(parseViewers(viewers).viewers)).toEqual([key]);
+    expect(parseViewers(viewers).viewers[key]?.key).toBe(key);
   });
   test("returns an empty registry when missing, malformed, wrong-version or non-object", () => {
     expect(parseRegistry(null)).toEqual(empty);
@@ -634,7 +645,7 @@ describe("parseViewers", () => {
     });
     const { viewers } = parseViewers(text);
     expect(viewers[KEY_A].name).toHaveLength(80);
-    expect(viewers[KEY_B].name).toBe("New member");
+    expect(viewers[KEY_B.toLowerCase()].name).toBe("New member");
   });
 });
 

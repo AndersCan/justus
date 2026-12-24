@@ -5,7 +5,7 @@
  */
 import { acceptAsCollaborator, acceptAsViewer, declineRequest } from "./answer-request.ts";
 import type { AdmissionError, AdmissionStart } from "./admission-machine.ts";
-import { err, ok } from "@ekrooh/bare/core";
+import { ErrorCode, err, ok } from "@ekrooh/bare/core";
 import { admissionMachine } from "./admission-machine.ts";
 import type { AnswerPorts } from "./answer-request.ts";
 import { Either } from "@mantaq/utils";
@@ -14,10 +14,15 @@ import type { FoundJoinRequest } from "../membership/join.ts";
 import { isHexKey } from "../membership/records.ts";
 import type { P2pLog } from "../p2p-log.ts";
 import { PhotoError } from "../photo-error.ts";
-import { readRemovedPeople } from "../albums/removed-people.ts";
+import {
+  addRemovedPerson,
+  dropRemovedPerson,
+  readRemovedPeople,
+} from "../albums/removed-people.ts";
 import type { RegistryFile } from "../membership/records.ts";
 import { replyTo } from "../membership/invites.ts";
 import type { Role } from "../membership/membership-machine.ts";
+import type { Seat } from "../albums/person-in-album-machine.ts";
 
 /** What answering needs beyond the writes; photo-store fills it per album. */
 export interface RespondPorts extends AnswerPorts {
@@ -27,6 +32,8 @@ export interface RespondPorts extends AnswerPorts {
   readRegistry(): Promise<RegistryFile>;
   /** What this phone learned this session about `requesterKey` (lowercase): the identity behind it (set once this phone saw the request), and whether it asked through an invite link. */
   requester(requesterKey: string): { identity: string | undefined; viaInvite: boolean };
+  /** The ask is from somebody removed, and not made through a link newer than the Remove. */
+  isRefusedReturn(request: FoundJoinRequest): boolean;
   log: P2pLog;
 }
 
@@ -46,6 +53,13 @@ export interface RespondOptions {
   askedBy?: string;
   /** The caller chose the key itself, with no row shown to a person: `askedBy` is not compared. Never set for an answer tapped in the app. */
   isUnseen?: boolean;
+  /** They ask with a drive that is still listed, though their accept ended: the ask is answered as if it was not. */
+  ownPlace?: OwnPlace;
+}
+
+export interface OwnPlace {
+  /** Takes that drive off the lists. Called only for an answer that counts. */
+  takeOff(): Promise<void>;
 }
 
 type WriteResult = EitherResult<{ ok: boolean }>;
@@ -64,6 +78,33 @@ function startOf(facts: StartFacts): AdmissionStart {
   if (facts.removed) return { kind: "removed" };
   if (facts.waiting) return { kind: "asking" };
   return { kind: "notAsked" };
+}
+
+interface LetBackInOptions {
+  key: string;
+  identity: string | undefined;
+  /** Writes them on the list. */
+  seat: () => Promise<WriteResult>;
+}
+
+/** Takes the person off the removed note, then seats them: the other order would tell someone in the album they were removed. A seat that fails or throws puts back every entry taken off. */
+async function letBackIn(ports: RespondPorts, options: LetBackInOptions): Promise<WriteResult> {
+  const { key, identity, seat } = options;
+  const { folderDrive, log } = ports;
+  const [noteError, dropped] = await dropRemovedPerson(folderDrive, { key, identity, log });
+  if (noteError) return err(ErrorCode.HOST_ERROR, `Cannot accept: ${noteError.reason}`);
+  let isSeated = false;
+  try {
+    const seated = await seat();
+    isSeated = !seated[0];
+    return seated;
+  } finally {
+    if (!isSeated) {
+      for (const person of dropped) {
+        await addRemovedPerson(folderDrive, { ...person, log });
+      }
+    }
+  }
 }
 
 /** The answer when the machine wrote nothing: the start says why. */
@@ -115,11 +156,19 @@ export async function respond(
   const who = ports.requester(key);
   const filed = found.some((request) => request.request.requesterKey === key);
   let listed: Role | undefined;
-  if (key in registry.members) listed = "member";
+  if (options.ownPlace) listed = undefined;
+  else if (key in registry.members) listed = "member";
   else if (key in ports.viewers()) listed = "reader";
   const waiting = filed || who.identity === undefined;
-  const start = startOf({ listed, removed: removedKeys.includes(key), waiting });
   const askedBy = options.hasInvite && who.viaInvite ? who.identity : undefined;
+  const isRemoved = removedKeys.includes(key);
+  // Filed before the Remove, or through a link from before it: a Yes must not let them back in.
+  const isRefused = found.some(
+    (request) => request.request.requesterKey === key && ports.isRefusedReturn(request),
+  );
+  // Someone removed is answered, Yes or No, only when they asked again through the invite link.
+  const asksAgain = filed && askedBy !== undefined;
+  const start = startOf({ listed, removed: isRefused || (isRemoved && !asksAgain), waiting });
   const reply = replyTo({ askedBy, enrolled: false }, { approve: options.approve });
   // The row the Admin tapped must still be the ask held here: same identity, or no ask held and none shown.
   const heldIdentities = [
@@ -140,30 +189,32 @@ export async function respond(
     start,
     port: {
       letIn: (seatRole) => {
-        const answer = {
-          requesterKey: key,
-          identity: askIdentity,
-          learned: who.identity,
-          registry,
-          found,
-        };
-        const write = !agreed
-          ? Promise.resolve(stale())
-          : seatRole === "reader"
+        async function seat(): Promise<WriteResult> {
+          await options.ownPlace?.takeOff();
+          const answer = {
+            requesterKey: key,
+            identity: askIdentity,
+            learned: who.identity,
+            registry: options.ownPlace ? await ports.readRegistry() : registry,
+            found,
+          };
+          return seatRole === "reader"
             ? acceptAsViewer(ports, answer)
             : acceptAsCollaborator(ports, answer);
+        }
+        const write = agreed
+          ? letBackIn(ports, { key, identity: who.identity, seat })
+          : Promise.resolve(stale());
         pending.write = write;
         return write.then(toEither);
       },
       turnDown: () => {
-        const write = new Promise<WriteResult>((resolve) => {
-          if (!agreed) {
-            resolve(stale());
-            return;
-          }
+        async function decline(): Promise<WriteResult> {
+          await options.ownPlace?.takeOff();
           declineRequest(ports, { requesterKey: key, askedBy: declinedAsk, found });
-          resolve(ok({ ok: true }));
-        });
+          return ok({ ok: true });
+        }
+        const write = agreed ? decline() : Promise.resolve(stale());
         pending.write = write;
         return write.then(toEither);
       },
@@ -179,4 +230,33 @@ export async function respond(
   const written = pending.write;
   if (written !== undefined) return written;
   return refusalFor(start);
+}
+
+export interface FinishAcceptOptions {
+  identity: string;
+  seat: Seat;
+}
+
+/** Finishes a yes that was cut short: every write again, as each does nothing when it is done already. */
+export async function finishAccept(
+  ports: RespondPorts,
+  options: FinishAcceptOptions,
+): Promise<WriteResult> {
+  const { identity, seat } = options;
+  const { key, role, name: savedName } = seat;
+  const registry = await ports.readRegistry();
+  if (key in registry.members || key in ports.viewers()) {
+    await ports.forgetFormer(identity, { key });
+    ports.changed({ cause: "enroll", memberKey: key });
+    ports.deliverAnswers(identity);
+    return ok({ ok: true });
+  }
+  const found = await ports.readRequests();
+  const answer = { requesterKey: key, identity, learned: identity, registry, found, savedName };
+  return letBackIn(ports, {
+    key,
+    identity,
+    seat: () =>
+      role === "reader" ? acceptAsViewer(ports, answer) : acceptAsCollaborator(ports, answer),
+  });
 }

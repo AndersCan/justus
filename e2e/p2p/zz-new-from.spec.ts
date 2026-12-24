@@ -52,7 +52,12 @@ test("new from: Ben scrolls Photos > All, then the album reads 3 new from Ada, 2
   await createAlbum(a, { name: album, file: `${run}-first.png`, colour: 71 });
   await letIn(a, { joiner: b, album, button: "album.accept_as_viewer" });
   await letIn(a, { joiner: c, album, button: "album.accept_as_collaborator" });
-  await expect(b.locator("img").first()).toBeAttached({ timeout: 60_000 });
+  // Ben's phone has to have shown the album's first photo: what a phone lists first is never New.
+  const first = b.locator(`img[alt="${run}-first.png"]`);
+  await expect(first).toBeAttached({ timeout: 60_000 });
+  await expect
+    .poll(() => first.evaluate((img: HTMLImageElement) => img.naturalWidth), { timeout: 60_000 })
+    .toBeGreaterThan(0);
   await b.close();
 
   function files(names: string[], options: FilesOptions) {

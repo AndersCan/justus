@@ -1,7 +1,9 @@
 /** A video in a shared album, played by both phones through their own real backend route. */
-import { readdirSync } from "node:fs";
+import * as nodeFs from "node:fs";
+import { type Dirent, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vite-plus/test";
+import { SPARE_BYTES } from "../src/albums/move-space.ts";
 import type { PhotoStoreDeps } from "../src/photo-store.ts";
 import { spoolNameFor } from "../src/spool-name.ts";
 import { writeVideo, videoBytes, type VideoAnswer } from "./contracts/video-media.contract.ts";
@@ -9,6 +11,7 @@ import { FakeLoopbackServer } from "./fakes/fake-store-deps.ts";
 import { nodeRouteServer, type NodeRouteServer } from "./node-video-client.ts";
 import { eventually, sharedAlbum, type Net, type Peer } from "./p2p-scenarios.ts";
 import { realNet } from "./real-peers.ts";
+import { joinAlbum, keyOf } from "./video-album.ts";
 
 const MB = 1024 * 1024;
 const BLOCK = 64 * 1024;
@@ -16,7 +19,16 @@ const BLOCK = 64 * 1024;
 const undo: (() => Promise<unknown>)[] = [];
 let net: Net;
 let servers: Map<string, NodeRouteServer>;
+/** What each phone's disk says is free; undefined: what the real one says. */
+let freeBytes: number | undefined;
+/** The largest video a phone fetches; undefined: the app's own limit. */
+let videoFetchBytes: number | undefined;
+/** The people blocked on the Admin's phone, by identity. */
+const blocked = new Set<string>();
 beforeEach(async () => {
+  freeBytes = undefined;
+  videoFetchBytes = undefined;
+  blocked.clear();
   servers = new Map();
   const real = await realNet();
   undo.push(real.destroy);
@@ -30,7 +42,16 @@ beforeEach(async () => {
         origin: async () => routes.origin,
         registerRoute: routes.registerRoute,
       }) as unknown as PhotoStoreDeps["server"];
-      return real.peer(name, storageDir, { ...opts, server } as typeof opts);
+      const fs = {
+        ...nodeFs,
+        statfsSync: (dir: string) =>
+          freeBytes === undefined ? nodeFs.statfsSync(dir) : { bavail: freeBytes, bsize: 1 },
+      };
+      function isBlocked(identity: string): boolean {
+        return name === "Phone" && blocked.has(identity);
+      }
+      const ours = { ...opts, server, fs, videoFetchBytes, isBlocked } as typeof opts;
+      return real.peer(name, storageDir, ours);
     },
   };
 });
@@ -68,9 +89,21 @@ function routeOf(url: string): string {
   return new URL(url).pathname;
 }
 
+/** Bytes this phone's files take on the disk. */
+function diskUse(peer: Peer): number {
+  const entries: Dirent[] = readdirSync(peer.storageDir, { withFileTypes: true, recursive: true });
+  const files = entries.filter((entry) => entry.isFile());
+  return files.reduce(
+    (sum, { parentPath, name }) => sum + statSync(join(parentPath, name)).blocks * 512,
+    0,
+  );
+}
+
 type Playing = {
   /** Resolves with how the answer ended, once the server closed it. */
   closed(): Promise<VideoAnswer["end"]>;
+  /** Plays on from where it stopped reading. */
+  readToEnd(): Promise<VideoAnswer>;
 };
 
 /** Starts playing and stops reading, as a paused player does. */
@@ -93,6 +126,10 @@ async function play(name: string, url: string): Promise<Playing> {
       );
       readOn();
       return (await answer).end;
+    },
+    readToEnd() {
+      readOn();
+      return answer;
     },
   };
 }
@@ -148,6 +185,33 @@ describe("a video in a shared album", { timeout: 60_000 }, () => {
     expect(await onJoiner.closed()).toBe("cut");
   });
 
+  it("ends when the Admin blocks who added it, and is back after the unblock", async () => {
+    const { admin, joiner } = await sharedAlbum(net);
+    const [addError, added] = await joiner.store.addBytes("b.jpg", new Uint8Array([9, 9, 9]));
+    if (addError) throw addError;
+    const { member } = await listed(joiner, added.id);
+    const size = 40 * MB;
+    await putVideo(joiner, { driveKey: member?.key ?? "", id: "clip", size });
+    const before = await listed(admin, "clip");
+    const playing = await play("Phone", before.url);
+
+    const { identityDrive } = joiner.store.debugState() as { identityDrive: string };
+    blocked.add(identityDrive);
+    admin.store.blocksChanged();
+    // The page lists again when a block changes.
+    const whileBlocked = await admin.store.list({ all: true });
+    expect(whileBlocked.map(({ id }) => id)).not.toContain("clip");
+    expect(await playing.closed()).toBe("cut");
+    const old = await servers.get("Phone")?.get(routeOf(before.url), { range: "bytes=0-1" });
+    expect(old?.status).toBe(404);
+
+    blocked.delete(identityDrive);
+    admin.store.blocksChanged();
+    const after = await listed(admin, "clip");
+    const whole = await servers.get("Phone")?.get(routeOf(after.url));
+    expect([whole?.status, whole?.body.length]).toEqual([200, size]);
+  });
+
   it("ends when this phone leaves the album", async () => {
     const { admin, joiner, shareKey, joinerFolderId } = await sharedAlbum(net);
     await putVideo(admin, { driveKey: shareKey, id: "clip", size: 40 * MB });
@@ -169,23 +233,63 @@ describe("a video in a shared album", { timeout: 60_000 }, () => {
     expect(await playing.closed()).toBe("cut");
   });
 
-  it("ends when the album moves, and plays from the new drive", async () => {
-    const { admin, joiner, folderId, shareKey } = await sharedAlbum(net);
+  it("goes on for who stays when the Admin removes somebody else", async () => {
+    const { admin, folderId, shareKey } = await sharedAlbum(net);
+    const { peer: cy } = await joinAlbum({ net, admin, name: "Cy" });
     const size = 40 * MB;
     await putVideo(admin, { driveKey: shareKey, id: "clip", size });
-    const before = await listed(admin, "clip");
-    const playing = await play("Phone", before.url);
-    const [addError, added] = await joiner.store.addBytes("b.jpg", new Uint8Array([9, 9, 9]));
-    if (addError) throw addError;
-    const key = (await listed(admin, added.id)).member?.key ?? "";
-    const [error] = await admin.store.removeMember(folderId, key);
+    const before = await listed(cy, "clip");
+    const onAdmin = await play("Phone", (await listed(admin, "clip")).url);
+    const onCy = await play("Cy", before.url);
+    const desktop = await keyOf(admin, "Desktop");
+    const [error] = await admin.store.removeMember(folderId, desktop);
     expect(error).toBeFalsy();
-    expect(await playing.closed()).toBe("cut");
-    const after = await listed(admin, "clip");
-    expect(after.url).not.toBe(before.url);
-    const server = servers.get("Phone");
-    const old = await server?.get(routeOf(before.url), { range: "bytes=0-1" });
-    const moved = await server?.get(routeOf(after.url));
-    expect([old?.status, moved?.status, moved?.body.length]).toEqual([404, 200, size]);
+    await eventually(
+      () => cy.store.status(),
+      ({ members }) => members.every((member: { name: string }) => member.name !== "Desktop"),
+      "Cy hears of the Remove",
+    );
+    expect((await listed(cy, "clip")).url).toBe(before.url);
+    for (const playing of [onAdmin, onCy]) {
+      const { end, body } = await playing.readToEnd();
+      expect([end, body.length]).toEqual(["whole", size]);
+    }
+  });
+});
+
+describe("a video that this phone should not fetch", { timeout: 180_000 }, () => {
+  it("is refused above the limit before any of it arrives, and plays at the limit", async () => {
+    videoFetchBytes = 5 * MB;
+    const { admin, joiner, shareKey } = await sharedAlbum(net);
+    await putVideo(admin, { driveKey: shareKey, id: "over", size: videoFetchBytes + 1 });
+    await putVideo(admin, { driveKey: shareKey, id: "at", size: videoFetchBytes });
+    const over = await listed(joiner, "over");
+    const at = await listed(joiner, "at");
+    const server = servers.get("Desktop");
+    const before = diskUse(joiner);
+    const refused = await server?.get(routeOf(over.url));
+    expect(refused?.status).toBe(503);
+    expect(diskUse(joiner) - before).toBeLessThan(MB);
+    const played = await server?.get(routeOf(at.url));
+    expect([played?.status, played?.body.length]).toEqual([200, videoFetchBytes]);
+  });
+
+  it("is refused while the disk has no room for it, and plays once it has", async () => {
+    const { admin, joiner, shareKey } = await sharedAlbum(net);
+    const size = 20 * MB;
+    await putVideo(admin, { driveKey: shareKey, id: "clip", size });
+    const video = await listed(joiner, "clip");
+    const server = servers.get("Desktop");
+    freeBytes = SPARE_BYTES + size - 1;
+    const before = diskUse(joiner);
+    const refused = await server?.get(routeOf(video.url));
+    expect(refused?.status).toBe(507);
+    expect(diskUse(joiner) - before).toBeLessThan(MB);
+    freeBytes = SPARE_BYTES + size;
+    const played = await server?.get(routeOf(video.url));
+    expect([played?.status, played?.body.length]).toEqual([200, size]);
+    freeBytes = 0;
+    const again = await server?.get(routeOf(video.url), { range: "bytes=0-1" });
+    expect(again?.status).toBe(206);
   });
 });

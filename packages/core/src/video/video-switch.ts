@@ -2,8 +2,7 @@
 export type VideoSwitch = "on" | "off";
 
 /**
- * Off until every host can add and play videos; turned on together with the
- * peer protocol version that carries them. Callers take the switch as an input
- * with this as its default, so a test can pass "on".
+ * On since peer protocol 7, which carries videos. Callers take the switch as an
+ * input with this as its default, so a test can pass "off".
  */
-export const VIDEO_SWITCH: VideoSwitch = "off";
+export const VIDEO_SWITCH: VideoSwitch = "on";

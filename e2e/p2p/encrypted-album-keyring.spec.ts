@@ -148,8 +148,8 @@ test("B joins an encrypted album and reads the photo; A's keyring holds only cip
       { timeout: 60_000 },
     )
     .toBe(0);
-  const rotated = await keyringOf(a, { albumId });
-  expect(rotated?.entries.filter((entry) => memberPaths.includes(entry.path))).toEqual([]);
+  const kept = await keyringOf(a, { albumId });
+  expect(kept?.entries.filter((entry) => memberPaths.includes(entry.path))).toEqual([]);
 
   // B is told it is no longer in the album, and A's later photo never reaches B.
   await expect(b.getByText(copyText("gallery.you_re_no_longer_in", { name: ALBUM }))).toBeVisible({

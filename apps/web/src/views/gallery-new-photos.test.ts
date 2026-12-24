@@ -65,9 +65,9 @@ describe("the album's new photos line", () => {
   it("says how many are new and who added them", async () => {
     await ready();
     expect(await line([by("a", ada), by("b", ada), by("c", ada), by("d", cara, true)])).toBe(
-      "2 new photos from Ada",
+      "New from Ada: 2 photos",
     );
-    expect(await line([by("a", ada), by("b", ada), by("c", ada)])).toBe("2 new photos from Ada");
+    expect(await line([by("a", ada), by("b", ada), by("c", ada)])).toBe("New from Ada: 2 photos");
   });
 
   it("names everyone who added new photos, most first", async () => {
@@ -99,7 +99,7 @@ describe("the album's new photos line", () => {
   it("is absent with nothing new, and counts one as one", async () => {
     await ready();
     expect(await line([by("a", ada)])).toBeUndefined();
-    expect(await line([by("a", ada), by("b", ada)])).toBe("1 new photo from Ada");
+    expect(await line([by("a", ada), by("b", ada)])).toBe("New from Ada: 1 photo");
   });
 });
 
@@ -199,6 +199,6 @@ describe("the album's new photos line counts this album only", () => {
     await ready();
     seen.albumsListed([{ albumId: "f2", photoIds: ["y"] }]);
     const elsewhere = { ...by("z", ada), folderId: "f2" };
-    expect(await line([by("a", ada), by("e", ada), elsewhere])).toBe("1 new photo from Ada");
+    expect(await line([by("a", ada), by("e", ada), elsewhere])).toBe("New from Ada: 1 photo");
   });
 });

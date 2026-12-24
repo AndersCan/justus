@@ -1,7 +1,9 @@
 import {
+  COPY_ENCODER,
   TAKEN_AT_RE,
   VIDEO_LIMITS,
   findVideoProfile,
+  fitsAsCopy,
   isSha256Hex,
   isVideoProfileName,
   validateVideo,
@@ -24,7 +26,6 @@ import { refuse, refuseThrown, type VideoRefusal } from "./video-refusal.ts";
 const VIDEO_MIME = "video/mp4";
 /** One storage block, so no block of the album is shorter than it has to be. */
 const PIECE_BYTES = 65_536;
-export const MAX_POSTER_BYTES = 2 * 1024 * 1024;
 const MAX_NAME_LENGTH = 255;
 const JPEG_START = [0xff, 0xd8, 0xff];
 const LOG_WORD = /^[\w.-]{1,40}$/;
@@ -38,7 +39,7 @@ export interface VideoSourceClaim {
   takenAt?: string;
   /** For the log line only. */
   codec?: string;
-  /** For the log line only. */
+  /** For the log line, and `COPY_ENCODER` for a copy, which may be a little larger than its source. */
   encoder?: string;
 }
 
@@ -147,7 +148,7 @@ async function checkAndStore(claim: VideoClaim, deps: AddVideoDeps): Promise<Add
   if (deps.file.size > VIDEO_LIMITS.bytes) {
     return refuse("too-big");
   }
-  if (deps.file.size > claim.source.size) {
+  if (isLargerThanSource(claim, { bytes: deps.file.size })) {
     return refuse("larger-than-source");
   }
   const profile = findVideoProfile(claim.quality);
@@ -170,6 +171,19 @@ async function checkAndStore(claim: VideoClaim, deps: AddVideoDeps): Promise<Add
   });
 }
 
+interface FinishedFile {
+  bytes: number;
+}
+
+/** The size the person was shown is the most an encode may have; a copy may need room for its index. */
+function isLargerThanSource(claim: VideoClaim, file: FinishedFile): boolean {
+  const { size: sourceBytes, encoder } = claim.source;
+  if (encoder === COPY_ENCODER) {
+    return !fitsAsCopy(file.bytes, { sourceBytes });
+  }
+  return file.bytes > sourceBytes;
+}
+
 /** The file, with nothing more to read after a cancel, so the check of a long video ends at once. */
 function untilCancelled(deps: AddVideoDeps): VideoFile {
   const { file, cancelSwitch } = deps;
@@ -181,10 +195,10 @@ function untilCancelled(deps: AddVideoDeps): VideoFile {
 }
 
 /** Runs the work in the album's turn. A cancel while waiting answers at once; the turn then does nothing. */
-async function takeTurn(
-  deps: AddVideoDeps,
-  work: () => Promise<AddVideoResult>,
-): Promise<AddVideoResult> {
+export async function takeTurn<Result>(
+  deps: Pick<AddVideoDeps, "cancelSwitch" | "inTurn">,
+  work: () => Promise<Result | VideoRefusal>,
+): Promise<Result | VideoRefusal> {
   const { cancelSwitch } = deps;
   let hasStarted = false;
   const turn = deps.inTurn(async () => {
@@ -301,8 +315,10 @@ async function writeFile(
   }
 }
 
-/** Why the add must stop here: it was cancelled, or the album is no longer this phone's to write. */
-function findStop(deps: AddVideoDeps): VideoRefusal | undefined {
+/** Why an add, or a copy from another album, must stop here: it was cancelled, or the album is no longer this phone's to write. */
+export function findStop(
+  deps: Pick<AddVideoDeps, "cancelSwitch" | "target">,
+): VideoRefusal | undefined {
   return deps.cancelSwitch.isCancelled() ? refuse("cancelled") : deps.target.findRefusal();
 }
 
@@ -339,7 +355,7 @@ async function hasSource(drive: Drive, source: SourceHash): Promise<boolean> {
 }
 
 function isPoster(poster: Uint8Array): boolean {
-  if (poster.byteLength > MAX_POSTER_BYTES) {
+  if (poster.byteLength > VIDEO_LIMITS.posterBytes) {
     return false;
   }
   return JPEG_START.every((byte, index) => poster[index] === byte);

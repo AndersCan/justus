@@ -1,9 +1,11 @@
 import { errText, short, createP2pLog, type P2pLog } from "../p2p-log";
 import type { ChannelMessage } from "../membership/records";
-import type { PeerEvent, PeerNetwork } from "../ports/peer-network";
+import type { DriveStore } from "../ports/drive-store";
+import type { MayServe, PeerEvent, PeerNetwork } from "../ports/peer-network";
 import { emptyAnswersIn, noteAnswerIn } from "./answers-in";
 import { openAnswers } from "./peer-answer";
 import { greetPeer } from "./peer-identity";
+import { provePeer } from "./peer-proof";
 import { openVersion } from "./peer-version";
 import { PEER_PROTOCOL } from "../versions";
 import Hyperswarm from "hyperswarm";
@@ -107,7 +109,11 @@ function toHex(bytes: Uint8Array): string {
 export function createHyperPeerNetwork(deps: {
   bootstrap?: string[];
   /** Replicates the drive store over a connection (the store adapter's `replicate`). */
-  replicate(conn: unknown): unknown;
+  replicate(conn: unknown, mayOffer?: (discoveryKey: string) => boolean): unknown;
+  /** Proves this phone's identity to peers and checks theirs, and holds what a peer asks for until then. Without it no identity is proven. */
+  identity?: Pick<DriveStore, "signAsIdentity" | "verifyIdentity"> & {
+    holdAsks(conn: { destroy(): void }): { answer(): void };
+  };
   log?: P2pLog;
   /** Dev builds: note every address the peer network uses, shown in `debug().addresses`. */
   recordAddresses?: boolean;
@@ -134,6 +140,8 @@ export function createHyperPeerNetwork(deps: {
     {
       noiseKey?: string;
       identityKey?: string;
+      /** The identity the peer proved with its secret key. `identityKey` is only what it says. */
+      provenIdentity?: string;
       openedAt: number;
       initiator?: boolean;
       destroy(): void;
@@ -143,7 +151,59 @@ export function createHyperPeerNetwork(deps: {
   let connSeq = 0;
   let ownIdentity = "";
   let ownProtocol = PEER_PROTOCOL;
+  let mayServe: MayServe | undefined;
   let closed = false;
+
+  /** With a serving rule nothing is replicated before the peer's identity is settled. */
+  function replicateTo(conn: any, connId: number) {
+    const rule = mayServe;
+    const { identity: prover } = deps;
+    const offer = (identity: string | undefined) => {
+      try {
+        if (rule) deps.replicate(conn, (discoveryKey) => rule({ identity, discoveryKey }));
+        else deps.replicate(conn);
+      } catch (e: unknown) {
+        log("error", { where: "replicate", conn: connId, err: errText(e) });
+      }
+    };
+    if (!rule || !prover) offer(undefined);
+    if (!prover) return;
+    const held = rule && prover.holdAsks(conn);
+    const startedAt = Date.now();
+    provePeer(conn, {
+      ownIdentity,
+      sign: (message) => prover.signAsIdentity(message),
+      verify: (proof) => prover.verifyIdentity(proof),
+      onSettled(identity) {
+        const c = conns.get(connId);
+        // Settled by the connection closing.
+        if (!c || conn.destroying) return;
+        log("identity.proven", {
+          conn: connId,
+          identity: short(identity),
+          ms: Date.now() - startedAt,
+        });
+        c.provenIdentity = identity;
+        if (isMismatch(c) || !held) return;
+        offer(identity);
+        held.answer();
+      },
+      onInvalid: () => log("identity.invalid", { conn: connId }),
+      onSilent: () => log("identity.silent", { conn: connId }),
+      onSignError: (e) => log("error", { where: "identity.sign", conn: connId, err: errText(e) }),
+    });
+  }
+
+  /** Closes a connection whose peer says one identity and proves another. */
+  function isMismatch(c: {
+    identityKey?: string;
+    provenIdentity?: string;
+    destroy(): void;
+  }): boolean {
+    if (!c.identityKey || !c.provenIdentity || c.identityKey === c.provenIdentity) return false;
+    c.destroy();
+    return true;
+  }
 
   function logLeave(topic: string) {
     return (e: unknown) =>
@@ -181,11 +241,7 @@ export function createHyperPeerNetwork(deps: {
       log("conn.close", { conn: connId, noise: short(noiseKey), ms: Date.now() - openedAt });
       if (noiseKey) emit({ type: "disconnected", conn: connId, peerKey: noiseKey });
     });
-    try {
-      deps.replicate(conn);
-    } catch (e: unknown) {
-      log("error", { where: "replicate", conn: connId, err: errText(e) });
-    }
+    replicateTo(conn, connId);
     if (noiseKey) {
       emit({
         type: "connected",
@@ -208,6 +264,7 @@ export function createHyperPeerNetwork(deps: {
         log("identity.learned", { conn: connId, identity: short(identityKey), new: isNew });
         const c = conns.get(connId);
         if (c) c.identityKey = identityKey;
+        if (c && isMismatch(c)) return;
         if (isNew) peerIdentities.add(identityKey);
         emit({ type: "identified", conn: connId, identityKey });
       });
@@ -306,7 +363,8 @@ export function createHyperPeerNetwork(deps: {
     peerKey() {
       return toHex(swarm.keyPair.publicKey);
     },
-    start(identityKey, onEvent, protocol) {
+    start(identityKey, onEvent, protocol, rule) {
+      mayServe = rule;
       ownIdentity = identityKey;
       if (protocol !== undefined) ownProtocol = protocol;
       swarm.on("connection", (conn: any) => onConnection(conn, onEvent));
@@ -316,6 +374,11 @@ export function createHyperPeerNetwork(deps: {
     },
     drop(conn) {
       conns.get(conn)?.destroy();
+    },
+    servingChanged(identity) {
+      for (const c of [...conns.values()]) {
+        if ((c.provenIdentity ?? c.identityKey) === identity) c.destroy();
+      }
     },
     join(topic, opts) {
       if (closed) return;
@@ -370,6 +433,7 @@ export function createHyperPeerNetwork(deps: {
           conn,
           noiseKey: c.noiseKey ?? null,
           identityKey: c.identityKey ?? null,
+          provenIdentity: c.provenIdentity ?? null,
           initiator: c.initiator ?? null,
           openedAt: c.openedAt,
         })),

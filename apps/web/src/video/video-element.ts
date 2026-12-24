@@ -25,6 +25,9 @@ interface PhoneVideo extends HTMLVideoElement {
   webkitExitFullscreen?: () => void;
 }
 
+/** What the backend answers when this phone has too little free space to fetch the video. */
+const NO_SPACE_STATUS = 507;
+
 /** The video element's error codes; named here because the constants need a DOM. */
 const NETWORK_ERROR = 2;
 const DECODE_ERROR = 3;
@@ -33,8 +36,28 @@ const SOURCE_ERROR = 4;
 /** One refusal can be a phone that came back just after the load failed; the next load has the video to read. */
 const REFUSALS_TO_GIVE_UP = 2;
 
-/** A slow link can miss the backend's time limit while its phone stays connected, so no news of a holder comes. After the last wait the person has to press play. */
-const RETRY_WAITS_MS = [1_000, 2_000, 4_000, 8_000, 16_000, 30_000];
+/** A slow link can miss the backend's time limit while its phone stays connected, so no news of a holder comes. The last wait repeats while the viewer is open, because the viewer says that it keeps trying. */
+const RETRY_WAITS_MS = [1_000, 2_000, 4_000, 8_000, 16_000];
+
+const LAST_WAIT_MS = 30_000;
+
+/** Twice the backend's own limit for one step, so a link that still moves, however slowly, is never cut off. */
+const NO_DATA_LIMIT_MS = 20_000;
+
+/** The clock is reported about four times a second, so one that stands still this long has nothing left to play. */
+const CLOCK_LIMIT_MS = 2_000;
+
+/** A load that plays this long works. One that plays for a moment only may be the same fault again, so the wait before the next try goes on growing. */
+const STEADY_PLAY_MS = 20_000;
+
+/** From this ready state on, the element has video to play and waits for no data. */
+const HAS_VIDEO_TO_PLAY = 3;
+
+/** The states that show the poster or a message, which full screen would hide. */
+const WITHOUT_VIDEO = new Set(["poster", "noSpace", "cannotPlay"]);
+
+/** The states in which the device's own play button, on a headphone or the lock screen, counts as a press on play. */
+const PLAYABLE_BY_DEVICE = new Set(["paused", "holderDropped", "noSpace"]);
 
 const FIRST_BYTE = { method: "GET", headers: { Range: "bytes=0-0" } };
 
@@ -47,10 +70,20 @@ interface VideoLink extends AttachVideoOptions {
   lastFetchFailed: boolean;
   /** How often in a row the video would not open although it is sent. */
   refusals: number;
-  /** Fetches tried again without a press since the video last played. */
+  /** Fetches tried again without a press since the video last played for a while. */
   retries: number;
+  /** Runs out when the video has played for a while; set only while it plays. */
+  steadyTimer: ReturnType<typeof setTimeout> | undefined;
   /** Where to go on once the video that was loaded again knows its length. */
   resumeAt: number | undefined;
+  /** Runs out when no data came for too long; set only while the video is fetched. */
+  dataTimer: ReturnType<typeof setTimeout> | undefined;
+  /** The place last seen, by playing or by a jump. A clock that moves on from it plays. */
+  clockAt: number;
+  /** Runs out when the clock stands still; set only after a jump, or while the clock and not the browser says that the video plays. */
+  clockTimer: ReturnType<typeof setTimeout> | undefined;
+  /** The clock has not moved since the last jump. */
+  isJumpPending: boolean;
 }
 
 /** Joins a video element to the player machine. Nothing is fetched before the first play. */
@@ -63,7 +96,12 @@ export function attachVideo(options: AttachVideoOptions): AttachedVideo {
     lastFetchFailed: false,
     refusals: 0,
     retries: 0,
+    steadyTimer: undefined,
     resumeAt: undefined,
+    dataTimer: undefined,
+    clockAt: 0,
+    clockTimer: undefined,
+    isJumpPending: false,
   };
   const stopWatching = link.actor.on("change", { fn: () => followState(link) });
   listenToVideo(link);
@@ -88,9 +126,16 @@ function detachVideo(link: VideoLink): void {
     return;
   }
   link.listening.abort();
-  link.video.pause();
-  link.video.removeAttribute("src");
-  link.video.load();
+  clearTimeout(link.dataTimer);
+  clearTimeout(link.steadyTimer);
+  stopWatchingClock(link);
+  dropSource(link.video);
+}
+
+function dropSource(video: HTMLVideoElement): void {
+  video.pause();
+  video.removeAttribute("src");
+  video.load();
 }
 
 function listenToVideo(link: VideoLink): void {
@@ -100,8 +145,11 @@ function listenToVideo(link: VideoLink): void {
     playing: () => playingSeen(link),
     waiting: () => waitingSeen(link),
     pause: () => pauseSeen(link),
-    timeupdate: () => sendPosition(link),
-    seeked: () => sendPosition(link),
+    timeupdate: () => clockSeen(link),
+    // A jump counts from its start: one that never lands is tried again at the place it went to.
+    seeking: () => jumpStarted(link),
+    seeked: () => jumpSeen(link),
+    progress: () => dataSeen(link),
     loadedmetadata: () => opened(link),
     ended: () => link.actor.send(videoPlayerEvents.ended.create()),
     error: () => void errorSeen(link),
@@ -132,18 +180,64 @@ function followState(link: VideoLink): void {
     return;
   }
   link.lastState = state;
+  clearTimeout(link.dataTimer);
+  clearTimeout(link.steadyTimer);
+  stopWatchingClock(link);
   if (state === "fetchingVideo") {
     startFetching(link);
   }
-  if (state === "paused") {
+  if (state === "playing") {
+    link.steadyTimer = setTimeout(() => {
+      link.retries = 0;
+    }, STEADY_PLAY_MS);
+  }
+  // A load without an error may still get data, and would play behind the message.
+  if (state === "paused" || state === "noSpace") {
     link.video.pause();
   }
-  if (state === "poster" || state === "cannotPlay") {
+  // The device's own play button would start what was fetched before, behind the message.
+  if (state === "nobodyHasIt") {
+    dropSource(link.video);
+  }
+  if (WITHOUT_VIDEO.has(state)) {
     leaveFullScreen(link.video);
   }
 }
 
+/** Data that comes after it stopped belongs to a load that still works, so the next try keeps that load. */
+function dataSeen(link: VideoLink): void {
+  if (link.video.error === null) {
+    link.lastFetchFailed = false;
+  }
+  if (link.lastState === "fetchingVideo") {
+    waitForData(link);
+  }
+}
+
+/** A link can drop without an error, so the time since the last data is measured, never the time since the start. */
+function waitForData(link: VideoLink): void {
+  clearTimeout(link.dataTimer);
+  link.dataTimer = setTimeout(() => {
+    if (hasVideoToPlay(link)) {
+      waitForData(link);
+      return;
+    }
+    void fetchStopped(link);
+  }, NO_DATA_LIMIT_MS);
+}
+
+function hasVideoToPlay(link: VideoLink): boolean {
+  const { video } = link;
+  // During a jump WebKit still reports the readiness of the place it came from.
+  if (video.seeking || video.readyState < HAS_VIDEO_TO_PLAY) {
+    return false;
+  }
+  const isStuck = link.isJumpPending && !video.paused && video.currentTime === link.clockAt;
+  return !isStuck;
+}
+
 function startFetching(link: VideoLink): void {
+  waitForData(link);
   if (needsLoad(link)) {
     loadVideo(link);
   }
@@ -166,6 +260,7 @@ function loadVideo(link: VideoLink): void {
 }
 
 function opened(link: VideoLink): void {
+  dataSeen(link);
   link.refusals = 0;
   resume(link);
 }
@@ -192,17 +287,76 @@ function playRefused(link: VideoLink, refusal: PlayRefusal): void {
 
 /** The device's own controls started the video. */
 function playSeen(link: VideoLink): void {
-  const canPress = link.lastState === "paused" || link.lastState === "holderDropped";
-  if (canPress && !link.video.paused) {
+  if (PLAYABLE_BY_DEVICE.has(link.lastState) && !link.video.paused) {
     pressPlay(link);
   }
 }
 
+/** Without a decoder for the picture some web views play the sound alone, over black, and give no error. */
 function playingSeen(link: VideoLink): void {
-  if (!link.video.paused) {
-    link.retries = 0;
-    link.actor.send(videoPlayerEvents.started.create());
+  if (link.video.videoWidth === 0) {
+    link.actor.send(videoPlayerEvents.decodeFailed.create());
+    link.video.pause();
+    return;
   }
+  if (!link.video.paused) {
+    stopWatchingClock(link);
+    begin(link);
+  }
+}
+
+/** A load that plays works, so what failed before is over. */
+function begin(link: VideoLink): void {
+  link.lastFetchFailed = false;
+  link.isJumpPending = false;
+  link.actor.send(videoPlayerEvents.started.create());
+}
+
+/** WebKit says nothing more when the bytes for a jump never come, so the clock tells whether it landed. */
+function jumpStarted(link: VideoLink): void {
+  jumpSeen(link);
+  link.isJumpPending = true;
+  if (link.lastState === "playing") {
+    watchClock(link);
+  }
+}
+
+function jumpSeen(link: VideoLink): void {
+  link.clockAt = link.video.currentTime;
+  sendPosition(link);
+}
+
+function clockSeen(link: VideoLink): void {
+  const { currentTime, seeking, paused } = link.video;
+  const isMoving = !seeking && !paused && currentTime > link.clockAt;
+  link.clockAt = currentTime;
+  sendPosition(link);
+  if (isMoving && link.resumeAt === undefined) {
+    clockMoved(link);
+  }
+}
+
+/** After a jump WebKit on Linux can play on without saying so, and then does not say either when it runs out of video. */
+function clockMoved(link: VideoLink): void {
+  link.isJumpPending = false;
+  const isWaiting = link.lastState === "fetchingVideo" || link.lastState === "holderDropped";
+  const isUnsaid = isWaiting && link.video.videoWidth !== 0;
+  if (isUnsaid) {
+    begin(link);
+  }
+  if (isUnsaid || link.clockTimer !== undefined) {
+    watchClock(link);
+  }
+}
+
+function watchClock(link: VideoLink): void {
+  clearTimeout(link.clockTimer);
+  link.clockTimer = setTimeout(() => waitingSeen(link), CLOCK_LIMIT_MS);
+}
+
+function stopWatchingClock(link: VideoLink): void {
+  clearTimeout(link.clockTimer);
+  link.clockTimer = undefined;
 }
 
 function waitingSeen(link: VideoLink): void {
@@ -231,7 +385,7 @@ function sendPosition(link: VideoLink): void {
 async function errorSeen(link: VideoLink): Promise<void> {
   const code = link.video.error?.code;
   if (code === NETWORK_ERROR) {
-    fetchFailed(link);
+    await fetchStopped(link);
   }
   if (code === DECODE_ERROR) {
     link.actor.send(videoPlayerEvents.decodeFailed.create());
@@ -241,18 +395,24 @@ async function errorSeen(link: VideoLink): Promise<void> {
   }
 }
 
-/** A video that cannot be sent and one that cannot be decoded give the same error; asking for one byte tells them apart. */
+/** A video that cannot be sent, one without space for it and one that cannot be decoded give the same error; asking for one byte tells them apart. */
 async function explainSourceError(link: VideoLink): Promise<void> {
   const load = link.loads;
-  const isSent = await isVideoSent(link);
+  const answer = await askFirstByte(link);
   if (link.listening.signal.aborted || load !== link.loads) {
     return;
   }
-  if (isSent) {
-    refusedThoughSent(link);
-    return;
+  switch (answer) {
+    case "sent":
+      refusedThoughSent(link);
+      return;
+    case "noSpace":
+      link.refusals = 0;
+      link.actor.send(videoPlayerEvents.noSpaceFound.create());
+      return;
+    case "notSent":
+      fetchFailed(link);
   }
-  fetchFailed(link);
 }
 
 /** The video is there to read, so it is opened once more before this device is said not to decode it. */
@@ -269,15 +429,32 @@ function refusedThoughSent(link: VideoLink): void {
   link.actor.send(videoPlayerEvents.stalled.create());
 }
 
-function isVideoSent(link: VideoLink): Promise<boolean> {
+type FirstByteAnswer = "sent" | "noSpace" | "notSent";
+
+function askFirstByte(link: VideoLink): Promise<FirstByteAnswer> {
   const { signal } = link.listening;
   return link.fetchPart(link.url, { ...FIRST_BYTE, signal }).then(
     (response) => {
       void response.body?.cancel();
-      return response.ok;
+      if (response.status === NO_SPACE_STATUS) {
+        return "noSpace";
+      }
+      return response.ok ? "sent" : "notSent";
     },
-    () => false,
+    () => "notSent",
   );
+}
+
+/** A fetch that stops halfway gives no reason, and Chrome plays what it kept on each new load, so the space is asked about at once. */
+async function fetchStopped(link: VideoLink): Promise<void> {
+  fetchFailed(link);
+  const load = link.loads;
+  const answer = await askFirstByte(link);
+  // Playing again, or new data, clears the failure that this answer is about.
+  const isCurrent = !link.listening.signal.aborted && load === link.loads && link.lastFetchFailed;
+  if (isCurrent && answer === "noSpace") {
+    link.actor.send(videoPlayerEvents.noSpaceFound.create());
+  }
 }
 
 function fetchFailed(link: VideoLink): void {
@@ -288,10 +465,7 @@ function fetchFailed(link: VideoLink): void {
 }
 
 function retryLater(link: VideoLink): void {
-  const wait = RETRY_WAITS_MS[link.retries];
-  if (wait === undefined) {
-    return;
-  }
+  const wait = RETRY_WAITS_MS[link.retries] ?? LAST_WAIT_MS;
   link.retries += 1;
   const { loads, listening } = link;
   setTimeout(() => {

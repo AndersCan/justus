@@ -2,7 +2,7 @@
  * A member who heard the Admin's delete keeps the note and passes it on, so a member who
  * was away hears it when the Admin's phone is gone. Over the checked fake drives.
  */
-import { describe, expect, it } from "vite-plus/test";
+import { afterEach, describe, expect, it } from "vite-plus/test";
 import { join } from "node:path";
 import { createPhotoStore, type PhotoStore } from "../../src/photo-store.ts";
 import { PASS_ON_DELETE_MS } from "../../src/albums/lifecycle.ts";
@@ -27,11 +27,19 @@ async function until(done: () => boolean | Promise<boolean>, ms = 15_000): Promi
 
 type Phone = { deps: FakeStoreDeps; store: PhotoStore };
 
+const phones: Phone[] = [];
+// One left open goes on after the last test, while the runner closes.
+afterEach(async () => {
+  await Promise.all(phones.splice(0).map(({ store }) => store.close()));
+});
+
 function phone(hub: ReturnType<typeof createFakeHub>, deviceName: string): Phone {
   const node = addFakeNode(hub);
   setFakeNodeConnected({ hub, node, connected: true });
   const deps = fakeStoreDeps({ hub, node, deviceName });
-  return { deps, store: createPhotoStore(deps) };
+  const made = { deps, store: createPhotoStore(deps) };
+  phones.push(made);
+  return made;
 }
 
 async function away(p: Phone) {
@@ -47,14 +55,16 @@ async function back(p: Phone, restart = true) {
   await p.store.ready();
 }
 
+const timedOut = Object.assign(new Error("no answer in time"), { code: "REQUEST_TIMEOUT" });
+
 /** A restart after which this phone's drives all fail `keepOnly`. */
-async function restartWithFailingKeep(p: Phone) {
+async function restartWithFailingKeep(p: Phone, error = new Error("keepOnly failed")) {
   await p.store.close();
   const fresh = restarted(p.deps);
   const open = async (...args: Parameters<typeof fresh.drives.open>) => {
-    const [error, drive] = await fresh.drives.open(...args);
-    if (error) return [error, null];
-    return [null, { ...drive, keepOnly: async () => [new Error("keepOnly failed"), null] }];
+    const [openError, drive] = await fresh.drives.open(...args);
+    if (openError) return [openError, null];
+    return [null, { ...drive, keepOnly: async () => [error, null] }];
   };
   p.deps = { ...fresh, drives: { ...fresh.drives, open } };
   p.store = createPhotoStore(p.deps);
@@ -223,5 +233,26 @@ describe("a member passes a delete on", () => {
     expect(await noticeOf(s.nils)).toEqual(HYTTA);
     expect(deletedByAdminOf(s.nils)[0].passOn).toBeUndefined();
     expect(s.nils.deps.node.replicas.has(s.shareKey)).toBe(false);
+  }, 40_000);
+
+  it("still passes it on when keeping the note ran out of time at boot", async () => {
+    const s = await nilsHeard();
+    await away(s.anna);
+    await restartWithFailingKeep(s.nils, timedOut);
+    expect(s.nils.deps.node.replicas.has(s.shareKey)).toBe(true);
+    expect(deletedByAdminOf(s.nils)[0].passOn).toBe(true);
+    await back(s.maya);
+    await until(async () => (await s.maya.store.folders()).deleted.length === 1);
+    expect(await noticeOf(s.maya)).toEqual(HYTTA);
+  }, 40_000);
+
+  it("still passes it on when keeping the note ran out of time on hearing", async () => {
+    const s = await album();
+    await away(s.maya);
+    await restartWithFailingKeep(s.nils, timedOut);
+    expect((await s.anna.store.deleteAlbum(s.id))[0]).toBeNull();
+    await until(async () => (await s.nils.store.folders()).deleted.length === 1);
+    expect(s.nils.deps.node.replicas.has(s.shareKey)).toBe(true);
+    expect(deletedByAdminOf(s.nils)[0].passOn).toBe(true);
   }, 40_000);
 });

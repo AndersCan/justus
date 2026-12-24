@@ -18,14 +18,30 @@ export type PeerEvent =
   | { type: "answer"; conn: number; value: unknown }
   | { type: "disconnected"; conn: number; peerKey: string };
 
+/** Asked before a core of ours is offered or answered on a connection. */
+export type MayServe = (ask: {
+  /** The peer's identity drive key, proven with its secret key on this connection. Undefined when the peer gave no proof. */
+  identity: string | undefined;
+  /** The core's discovery key, 64 hex. A drive has two cores: its file index and its blobs. */
+  discoveryKey: string;
+}) => boolean;
+
 export type PeerNetwork = {
   /** Own noise key. A new one every boot. */
   peerKey(): string;
   /**
    * Starts greeting peers with `identityKey` and reporting connections. Call once, before joining topics.
    * `protocol` is the peer protocol number announced to each peer.
+   * `mayServe` decides which cores each peer gets; without it every peer gets every core.
    */
-  start(identityKey: string, onEvent: (e: PeerEvent) => void, protocol?: number): void;
+  start(
+    identityKey: string,
+    onEvent: (e: PeerEvent) => void,
+    protocol?: number,
+    mayServe?: MayServe,
+  ): void;
+  /** `mayServe` now answers differently for this identity: closes its connections, and they open again under the new answer. */
+  servingChanged(identity: string): void;
   /** Sends an answer on the answer channel of connection `conn`. False when the channel is not open. */
   sendAnswer(conn: number, answer: ChannelMessage): boolean;
   /** Closes connection `conn`. */

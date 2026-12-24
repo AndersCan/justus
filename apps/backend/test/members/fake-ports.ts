@@ -5,11 +5,7 @@
  * drive is the checked in-memory drive, with one path that can be made to fail.
  */
 import { addFakeNode, createFakeDriveStore, createFakeHub } from "../fakes/fake-world.ts";
-import type {
-  Leaving,
-  NoteFormerOptions,
-  NoteRemovalOptions,
-} from "../../src/members/take-off-lists.ts";
+import type { Leaving, NoteFormerOptions } from "../../src/members/take-off-lists.ts";
 import type {
   LoadMemberDriveOptions,
   RecordAnswerOptions,
@@ -43,9 +39,9 @@ export interface FakeWorld {
   /** What `identityOf` resolves to. */
   identity: string | undefined;
   leaving: Leaving | undefined;
-  /** What `checkRoom` resolves to. */
-  noRoom?: string;
-  /** What `moveAfterRemove` resolves to. */
+  /** Every ask is one of a removed person who did not ask again. */
+  refusesReturns?: boolean;
+  /** What `finishRemove` resolves to. */
   moveFailure: string | undefined;
   selfKeys: string[];
   moving: string[];
@@ -151,17 +147,15 @@ export async function fakePorts(): Promise<{
     readRequests: () => answer(world.found, "readRequests"),
     readRegistry: () => answer(world.registry, "readRegistry"),
     requester: (key) => world.requesters[key] ?? { identity: undefined, viaInvite: false },
-    markMoveOwed: (key) => log("markMoveOwed", key),
+    isRefusedReturn: () => world.refusesReturns ?? false,
+    markMoveOwed: (key, removal) => log("markMoveOwed", key, removal.identity, removal.name),
     clearMoveOwed: (key) => log("clearMoveOwed", key),
-    clearAnswer: (identity) => log("clearAnswer", identity),
+    clearAnswer: (identity) => Promise.resolve(log("clearAnswer", identity)),
     leaving: (key) => answer(world.leaving, "leaving", key),
     identityOf: (key) => answer(world.identity, "identityOf", key),
-    noteRemoval: (identity, options: NoteRemovalOptions) =>
-      log("noteRemoval", identity, options.name),
     noteFormer: (leaving, options: NoteFormerOptions) =>
       answer(undefined, "noteFormer", leaving?.name, options.identity),
-    checkRoom: async () => world.noRoom,
-    moveAfterRemove: (key) => answer(world.moveFailure, "moveAfterRemove", key),
+    finishRemove: (key) => answer(world.moveFailure, "finishRemove", key),
     refreshMembers: () => answer(undefined, "refreshMembers"),
     refreshViewers: () => answer(world.viewers, "refreshViewers"),
     isSelf: (key) => world.selfKeys.includes(key),
