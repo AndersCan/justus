@@ -29,11 +29,14 @@ import { registerVideoUploadRoute } from "./video/video-upload-route";
 import { createLogCollector } from "./log-collector";
 import type { FsLike, PathLike } from "./log-collector";
 import { registerLogRoutes } from "./log-routes";
+import { logUncaught } from "./uncaught-log";
 import { sendHandoff, watchParentDeath } from "./desktop";
 
 declare const Bare: {
   exit(code?: number): void;
   on(event: "suspend" | "resume", handler: () => void): void;
+  on(event: "uncaughtException" | "unhandledRejection", handler: (thrown: unknown) => void): void;
+  off(event: "uncaughtException" | "unhandledRejection", handler: (thrown: unknown) => void): void;
   /** Stops the event loop until `resume`. Does nothing when the app is back already. */
   idle(): void;
 };
@@ -55,6 +58,9 @@ const logCollector = createLogCollector({
   path: path as unknown as PathLike,
 });
 logCollector.start();
+logUncaught(Bare, (message) => {
+  logCollector.append({ level: "error", source: "backend", message });
+});
 
 const runtime = createWorkletRuntime({
   webAssets: config.webAssets,
