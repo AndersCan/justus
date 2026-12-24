@@ -686,7 +686,7 @@ type FolderRecord = {
   handedBy?: { identity: string; name: string };
   /** Album drive keys the Admin role passed along, starting with the share key. The last is the Admin's drive now. */
   adminChain?: string[];
-  /** Drive keys of the Admins before this one, kept after a Remove moves the album off the chain. */
+  /** Drive keys of the Admins before this one, kept after the album moved to new drives, off the chain. */
   earlierAdmins?: string[];
   /** New Admin: the proof chain for each invite code the earlier Admin handed over. */
   handoverChains?: Record<string, HandoverProof[]>;
