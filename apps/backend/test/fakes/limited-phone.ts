@@ -42,8 +42,8 @@ export interface Reach {
   isWithoutNotes?: boolean;
   /** The phone cannot sign notes now. */
   isUnsigned?: boolean;
-  /** Hears each file that is about to be copied to another drive. That copy never ends, as when the app is killed. */
-  onStuckCopy?: (path: string) => void;
+  /** Each file waits for this before it is copied to another drive. One that never ends is an app killed meanwhile. */
+  beforeCopy?: (path: string) => Promise<void>;
 }
 
 /** The parts of a saved album these tests change. */
@@ -97,11 +97,10 @@ function limitTo(reach: Reach, deps: FakeStoreDeps): void {
   deps.drives.openOwn = async (...args: Parameters<DriveStore["openOwn"]>) => {
     const drive = await openOwn(...args);
     const copyTo = drive.copyTo.bind(drive);
-    drive.copyTo = (...asked: Parameters<Drive["copyTo"]>) => {
-      if (!reach.onStuckCopy) return copyTo(...asked);
+    drive.copyTo = async (...asked: Parameters<Drive["copyTo"]>) => {
       const [path] = asked;
-      reach.onStuckCopy(path);
-      return new Promise(() => {});
+      await reach.beforeCopy?.(path);
+      return copyTo(...asked);
     };
     return drive;
   };
@@ -174,7 +173,7 @@ export async function eveAccepted() {
   const eveKey = (await asks())[0]?.requesterKey ?? "";
   expect((await ada.store.respond(id, eveKey, true, "reader"))[0]).toBeNull();
   await Promise.all([turnOff(ada), turnOff(dora)]);
-  return { ada, eve, id, doraKey, doraId, eveId };
+  return { ada, eve, id, doraKey, doraId, eveKey, eveId };
 }
 
 /** v0.6.0 saved no word about who stands where, signed nothing and did not keep whose drive is whose. */
@@ -239,4 +238,37 @@ interface FileOnOptions {
 export function fileOn({ node }: Phone, options: FileOnOptions): string {
   const { drive, path } = options;
   return Buffer.from(node.replicas.get(drive)?.files.get(path)?.bytes ?? []).toString();
+}
+
+/** The album is open on the phone, and nothing says that they were removed. */
+export async function expectInAlbum(who: Phone): Promise<void> {
+  async function albums() {
+    return (await who.store.folders()).folders.map((one) => one.notice?.kind);
+  }
+  await expect.poll(albums, { timeout: 10_000 }).toEqual([undefined]);
+}
+
+export async function expectRemoved(who: Phone): Promise<void> {
+  async function notice() {
+    return (await who.store.folders()).folders[0]?.notice?.kind;
+  }
+  await expect.poll(notice, { timeout: 8_000 }).toBe("removed");
+}
+
+/** Dora is in Ada's album and added `dora.jpg` to it. */
+export async function doraWithAPhoto() {
+  const album = await doraInAdasAlbum();
+  const { ada, dora } = album;
+  const file = join(dora.deps.cacheDir, "dora.jpg");
+  dora.deps.fs.writeFileSync(file, new Uint8Array([1, 2, 3]));
+  const albumOnDora = (await dora.store.folders()).folders[0]?.id;
+  expect((await dora.store.add(file, "dora.jpg", albumOnDora))[0]).toBeNull();
+  await expect.poll(() => photosOn(ada), { timeout: 5_000 }).toEqual(["dora.jpg"]);
+  return album;
+}
+
+/** The names of the photos this phone shows. */
+export async function photosOn(who: Phone): Promise<string[]> {
+  const names = (await who.store.list({ all: true })).map(({ name }) => name);
+  return names.toSorted();
 }

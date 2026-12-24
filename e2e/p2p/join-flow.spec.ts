@@ -608,6 +608,67 @@ test("A makes B a Viewer: B loses Add photos, B's photo stays on both phones; A 
   await expectOwnCopyOnly(b);
 });
 
+test("B asks from the first-run screen, closes the waiting sheet, A accepts, B opens the album by itself", async ({
+  instancePages,
+}) => {
+  test.setTimeout(150_000);
+  // The third phone has no album yet; a phone with one skips the intro this test starts on. So this test comes
+  // before every one that lets the third phone in.
+  const [a, , b] = instancePages;
+  await skipIntro([a]);
+  await createAlbum(a, { name: ALBUM, file: PHOTO, colour: 31 });
+  const link = await copyInviteLink(a);
+
+  // A fresh phone: the terms come first, then the welcome screen.
+  await b.goto("/");
+  await expect(b.getByRole("heading", { name: copyText("terms.before_you_start") })).toBeVisible();
+  await b.getByRole("button", { name: copyText("terms.agree") }).click();
+  await expect(b).toHaveURL(/\/welcome/);
+  await b.getByRole("button", { name: copyText("welcome.skip") }).click();
+  await b.getByLabel(copyText("settings.your_name")).fill("Ben");
+  await b.getByRole("button", { name: copyText("welcome.continue"), exact: true }).click();
+  await expect(b.getByRole("heading", { name: copyText("welcome.start_sharing") })).toBeVisible();
+
+  await b.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+  await b.evaluate((l) => navigator.clipboard.writeText(l), link);
+  await b.getByRole("button", { name: copyText("albums.paste_from_clipboard") }).click();
+  await expect(b.getByLabel(copyText("albums.invite_link"))).toHaveValue(link);
+  await b.getByRole("button", { name: copyText("albums.ask_to_join"), exact: true }).click();
+  const waiting = b.getByRole("dialog", { name: pattern("invite.waiting_for_to_let_you_in") });
+  await expect(waiting).toBeVisible({ timeout: 20_000 });
+  await waiting
+    .getByRole("button", { name: copyText("add_friend_sheet.close") })
+    .first()
+    .click();
+  await expect(b.getByRole("dialog")).toHaveCount(0);
+  await expect(b).toHaveURL(/\/welcome/);
+  await expect(b.getByRole("region", { name: copyText("albums.waiting_to_join") })).toContainText(
+    /Waiting for .+ to accept/,
+  );
+  await expect(b.getByLabel(copyText("albums.invite_link"))).toHaveValue("");
+  await expect(b.getByRole("region", { name: copyText("albums.waiting_to_join") })).toHaveCount(1);
+
+  await expect(a.getByText(copyText("album.wants_to_join", { folderName: ALBUM }))).toBeVisible({
+    timeout: 60_000,
+  });
+  await a.getByRole("button", { name: copyText("album.accept_as_viewer"), exact: true }).click();
+  const t0 = Date.now();
+
+  await expect(b).toHaveURL(/\/albums\/[^/]+$/, { timeout: 60_000 });
+  const bImg = b
+    .getByRole("button", { name: copyText("gallery.view", { name: PHOTO }) })
+    .locator("img");
+  await expect(bImg).toBeAttached({ timeout: 60_000 });
+  await expect
+    .poll(() => bImg.evaluate((i: HTMLImageElement) => i.naturalWidth), { timeout: 60_000 })
+    .toBeGreaterThan(0);
+  await expect(b.getByText(copyText("gallery.this_album_isn_t_on"))).toHaveCount(0);
+  test.info().annotations.push({
+    type: "accept-to-album-ms",
+    description: String(Date.now() - t0),
+  });
+});
+
 test("Back trip: A removes B while C waits on the same link; the link and C's ask stay; A does not see an ask from B through that link; B asks with a link made later, A accepts: B has the album once", async ({
   instancePages,
 }) => {
@@ -990,66 +1051,6 @@ test("A turns off the links before anyone asks: C is told under the box, never s
   await expect(
     a.getByText(copyText("album.wants_to_join", { folderName: "Closed trip" })),
   ).toHaveCount(0);
-});
-
-test("B asks from the first-run screen, closes the waiting sheet, A accepts, B opens the album by itself", async ({
-  instancePages,
-}) => {
-  test.setTimeout(150_000);
-  // The third phone has no album yet; a phone with one skips the intro this test starts on.
-  const [a, , b] = instancePages;
-  await skipIntro([a]);
-  await createAlbum(a, { name: ALBUM, file: PHOTO, colour: 31 });
-  const link = await copyInviteLink(a);
-
-  // A fresh phone: the terms come first, then the welcome screen.
-  await b.goto("/");
-  await expect(b.getByRole("heading", { name: copyText("terms.before_you_start") })).toBeVisible();
-  await b.getByRole("button", { name: copyText("terms.agree") }).click();
-  await expect(b).toHaveURL(/\/welcome/);
-  await b.getByRole("button", { name: copyText("welcome.skip") }).click();
-  await b.getByLabel(copyText("settings.your_name")).fill("Ben");
-  await b.getByRole("button", { name: copyText("welcome.continue"), exact: true }).click();
-  await expect(b.getByRole("heading", { name: copyText("welcome.start_sharing") })).toBeVisible();
-
-  await b.context().grantPermissions(["clipboard-read", "clipboard-write"]);
-  await b.evaluate((l) => navigator.clipboard.writeText(l), link);
-  await b.getByRole("button", { name: copyText("albums.paste_from_clipboard") }).click();
-  await expect(b.getByLabel(copyText("albums.invite_link"))).toHaveValue(link);
-  await b.getByRole("button", { name: copyText("albums.ask_to_join"), exact: true }).click();
-  const waiting = b.getByRole("dialog", { name: pattern("invite.waiting_for_to_let_you_in") });
-  await expect(waiting).toBeVisible({ timeout: 20_000 });
-  await waiting
-    .getByRole("button", { name: copyText("add_friend_sheet.close") })
-    .first()
-    .click();
-  await expect(b.getByRole("dialog")).toHaveCount(0);
-  await expect(b).toHaveURL(/\/welcome/);
-  await expect(b.getByRole("region", { name: copyText("albums.waiting_to_join") })).toContainText(
-    /Waiting for .+ to accept/,
-  );
-  await expect(b.getByLabel(copyText("albums.invite_link"))).toHaveValue("");
-  await expect(b.getByRole("region", { name: copyText("albums.waiting_to_join") })).toHaveCount(1);
-
-  await expect(a.getByText(copyText("album.wants_to_join", { folderName: ALBUM }))).toBeVisible({
-    timeout: 60_000,
-  });
-  await a.getByRole("button", { name: copyText("album.accept_as_viewer"), exact: true }).click();
-  const t0 = Date.now();
-
-  await expect(b).toHaveURL(/\/albums\/[^/]+$/, { timeout: 60_000 });
-  const bImg = b
-    .getByRole("button", { name: copyText("gallery.view", { name: PHOTO }) })
-    .locator("img");
-  await expect(bImg).toBeAttached({ timeout: 60_000 });
-  await expect
-    .poll(() => bImg.evaluate((i: HTMLImageElement) => i.naturalWidth), { timeout: 60_000 })
-    .toBeGreaterThan(0);
-  await expect(b.getByText(copyText("gallery.this_album_isn_t_on"))).toHaveCount(0);
-  test.info().annotations.push({
-    type: "accept-to-album-ms",
-    description: String(Date.now() - t0),
-  });
 });
 
 test("B reloads while waiting, A declines, B sees the decline on Photos", async ({

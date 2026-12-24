@@ -615,6 +615,8 @@ type FolderRecord = {
   /** Creator only: invite codes turned off. A joiner that asked through one
    * still gets its answer under that code. */
   retiredInvites?: string[];
+  /** Not the Admin: codes this phone asked to come back through before the one in `invite`. The lists may name its drive for any of them. */
+  askedCodes?: string[];
   /** Creator only: invite code -> why it was retired. Missing for codes retired before this was kept. */
   retiredWhy?: Record<string, "turnedOff" | "replaced">;
   /** Creator only: ids of reports (see flags/flags.ts) the Admin dismissed. */
@@ -1451,6 +1453,11 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     if (Array.isArray(f.retiredInvites)) {
       out.retiredInvites = (f.retiredInvites as unknown[]).filter(
         (c): c is string => typeof c === "string" && isHexKey(c),
+      );
+    }
+    if (Array.isArray(f.askedCodes)) {
+      out.askedCodes = f.askedCodes.flatMap((code: unknown) =>
+        typeof code === "string" && isHexKey(code) ? [code] : [],
       );
     }
     if (isTextJSON(f.retiredWhy)) {
@@ -3429,37 +3436,63 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       (each) => each.status === "accepted" && each.shareKey === rt.record.shareKey,
     );
     if (ask) return completeAccepted(ask);
-    const { id, invite } = rt.record;
-    if (!invite?.owner || returning.has(id)) return;
+    const { id } = rt.record;
+    if (returning.has(id)) return;
     returning.add(id);
     try {
       // An accept that looked needless when it came: this phone had not heard of a Remove before it.
-      const { code, owner } = invite;
-      const selfNs = `ask/${code}`;
-      if (await isListedWith(rt, { selfNs })) {
-        await takeUpAccept(rt, { invite: { code, owner }, selfNs });
-        await upgradePendingRole(rt);
-      }
+      const listed = await listedKeys(rt);
+      const via = listed.has(selfKeyOf(rt)) ? undefined : await listedAsk(rt, { listed });
+      if (via && (await takeUpAccept(rt, via))) await upgradePendingRole(rt);
     } finally {
       returning.delete(id);
     }
   }
 
-  interface OtherDriveOptions {
-    /** What this phone's other drive is named by. */
-    selfNs: string;
+  /**
+   * The newest note about this phone's person says "out". Nobody gives them the album then, so the lists here can
+   * be from before that Remove. An accept that is newer brings an "in" note with it.
+   */
+  function isNotedOut(runtime: FolderRuntime): boolean {
+    return runtime.record.notes?.[ownDrive.key]?.state === "out";
   }
 
-  /** The lists name this phone's drive for `selfNs`, and no longer the one it uses. */
-  async function isListedWith(
-    runtime: FolderRuntime,
-    options: OtherDriveOptions,
-  ): Promise<boolean> {
-    const askKey = await deps.drives.keyOf(options.selfNs);
-    if (askKey === selfKeyOf(runtime)) return false;
+  /** Every drive the album's lists name, as they are here now. */
+  async function listedKeys(runtime: FolderRuntime): Promise<Set<string>> {
     const { members } = await readRegistryIn(runtime.folderDrive);
-    const listed = new Set([...Object.keys(runtime.viewers), ...Object.keys(members)]);
-    return listed.has(askKey) && !listed.has(selfKeyOf(runtime));
+    return new Set([...Object.keys(runtime.viewers), ...Object.keys(members)]);
+  }
+
+  interface ListedAskOptions {
+    listed: ReadonlySet<string>;
+  }
+
+  /** The ask of this phone, through any link of this album, whose drive the lists name. */
+  async function listedAsk(
+    runtime: FolderRuntime,
+    options: ListedAskOptions,
+  ): Promise<JoinVia | undefined> {
+    const { invite, askedCodes = [] } = runtime.record;
+    if (!invite?.owner) return undefined;
+    const { owner } = invite;
+    for (const code of [invite.code, ...askedCodes]) {
+      const selfNs = `ask/${code}`;
+      const key = await deps.drives.keyOf(selfNs);
+      if (options.listed.has(key)) return { invite: { code, owner }, selfNs };
+    }
+    return undefined;
+  }
+
+  /** The album's link is now the one in `via`. The code it had is kept: the lists may still come to name its drive. */
+  function withAskOf(runtime: FolderRuntime, via: JoinVia) {
+    const { invite, askedCodes = [] } = runtime.record;
+    const { code } = via.invite;
+    const others = [invite?.code, ...askedCodes].filter((each) => each !== code);
+    const kept = [...new Set(others)].flatMap((each) => each ?? []);
+    return {
+      invite: { ...invite, ...via.invite },
+      askedCodes: kept.length > 0 ? kept.slice(0, MAX_PAST_KEYS) : undefined,
+    };
   }
 
   /**
@@ -3470,21 +3503,23 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
   async function takeUpAccept(runtime: FolderRuntime, via: JoinVia): Promise<boolean> {
     await withTimeout(runtime.folderDrive.update(), 5_000);
     await refreshViewers(runtime);
-    const { members } = await readRegistryIn(runtime.folderDrive);
-    const listed = new Set([...Object.keys(runtime.viewers), ...Object.keys(members)]);
+    if (isNotedOut(runtime)) return false;
+    const listed = await listedKeys(runtime);
     const isListed = listed.has(selfKeyOf(runtime));
     const isRemoved = runtime.record.notice?.kind === "removed";
     const askKey = await deps.drives.keyOf(via.selfNs);
-    if (askKey === selfKeyOf(runtime)) {
-      if (isRemoved && !isListed) return false;
-    } else {
-      if (!listed.has(askKey)) {
-        if (isRemoved || !isListed) return false;
-        // The lists can be from before a Remove and this accept: `resumeReturn` looks again when they change.
-        patchRecord(runtime, { invite: { ...runtime.record.invite, ...via.invite } });
-        return true;
-      }
-      if (!isListed) await goOnWithDrive(runtime, via);
+    const isOtherDrive = askKey !== selfKeyOf(runtime);
+    const isStillIn = isListed && !listed.has(askKey);
+    if (isStillIn && isOtherDrive) {
+      if (isRemoved) return false;
+      // The lists can be from before a Remove and this accept: `resumeReturn` looks again when they change.
+      patchRecord(runtime, withAskOf(runtime, via));
+      return true;
+    }
+    const mayHaveOther = isOtherDrive || isRemoved;
+    if (!isListed && mayHaveOther) {
+      const listedVia = listed.has(askKey) ? via : await listedAsk(runtime, { listed });
+      if (!listedVia || !(await goOnWithDrive(runtime, listedVia))) return false;
     }
     if (isRemoved) {
       patchRecord(runtime, { notice: undefined, keptUntil: undefined });
@@ -3499,8 +3534,9 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
   /**
    * The Admin let this phone in with another drive than the one it had. Its photos are copied over before the
    * album goes on with that drive: an app closed half-way still has the accept, and starts again from there.
+   * False when they were removed again meanwhile.
    */
-  async function goOnWithDrive(runtime: FolderRuntime, via: JoinVia): Promise<void> {
+  async function goOnWithDrive(runtime: FolderRuntime, via: JoinVia): Promise<boolean> {
     const { record } = runtime;
     const fresh = await openSelfDrive(record.shareKey, {
       selfNs: via.selfNs,
@@ -3512,6 +3548,10 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     await catchUpFormerSelf(runtime, { old, key: old.key, to: fresh }).catch((thrown: unknown) =>
       log("error", { where: "return.copy", folder: short(record.id), err: errText(thrown) }),
     );
+    // The copy can take long: a new Remove may have come meanwhile. A removed notice alone can be about the old drive.
+    if (isNotedOut(runtime)) return false;
+    await refreshViewers(runtime);
+    if (!(await listedKeys(runtime)).has(fresh.key)) return false;
     const earlier = (record.formerSelf ?? []).filter((key) => key !== fresh.key);
     const former = [...new Set([selfKeyOf(runtime), ...earlier])];
     runtime.selfDrive = fresh;
@@ -3520,9 +3560,12 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       driveKey: "",
       selfNs: via.selfNs,
       formerSelf: former.slice(0, MAX_PAST_KEYS),
-      invite: { ...record.invite, ...via.invite },
+      ...withAskOf(runtime, via),
+      notice: undefined,
+      keptUntil: undefined,
     });
     void refreshServing(runtime);
+    return true;
   }
 
   /** What answering a request in `rt` needs from this store. */
@@ -3804,7 +3847,11 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
         dropWaysBackIn(rt, { identity });
         if (identity === undefined) return;
         const spared = await acceptedWithOwnPlace(rt);
-        const ended = acceptedWithoutPlace(rt).filter((each) => !spared.has(each));
+        // A signed "in" note says this phone met them itself: only an unknown Remove can be about them.
+        const { notes = {} } = rt.record;
+        const ended = acceptedWithoutPlace(rt).filter((each) => {
+          return !spared.has(each) && notes[each]?.state !== "in";
+        });
         endAccepts(rt, { ended });
       },
       noteFormer: (leaving, options: NoteFormerOptions) =>
@@ -8805,6 +8852,22 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     });
   }
 
+  /** A Remove came after this accept: its "out" note is newer than the "in" note the accept brought. */
+  function isAcceptOver(ask: AskRecord): boolean {
+    const known = [...runtimes.values()].find((rt) => rt.record.shareKey === ask.shareKey);
+    return known !== undefined && ask.note !== undefined && isNotedOut(known);
+  }
+
+  /** An ask whose accept is over goes, so this person can ask through the same link again. */
+  async function dropEndedAsk(ask: AskRecord): Promise<void> {
+    const { code } = ask;
+    state.asks = state.asks.filter((other) => other.code !== code);
+    saveState();
+    leaveTopic(hex(inviteTopic(code, crypto)));
+    await pruneJoinRequests();
+    deps.onChanged({ cause: "ask", code });
+  }
+
   async function joinAccepted(ask: AskRecord): Promise<void> {
     if (!ask.shareKey || !setupDone) return;
     if (completing.has(ask.code)) {
@@ -8837,6 +8900,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       // The album is on this phone already: the note is kept before anything else is heard about it.
       const known = [...runtimes.values()].find((rt) => rt.record.shareKey === ask.shareKey);
       if (known && ask.note) await hearNote(known, { sender: ask.owner, text: ask.note });
+      if (isAcceptOver(ask)) return await dropEndedAsk(ask);
       const joined = await joinAlbum(ask.shareKey, ask.names?.album, {
         invite: { code: ask.code, owner: ask.owner },
         selfNs: `ask/${ask.code}`,
@@ -8846,6 +8910,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
         ...(ask.keyring && albumKeys ? { keyring: ask.keyring, albumKeys } : {}),
       });
       if (joined[0]) {
+        if (isAcceptOver(ask)) return await dropEndedAsk(ask);
         log("error", { where: "ask.join", code: short(ask.code), err: joined[0].message });
         return;
       }
@@ -9429,8 +9494,10 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     }
     if (amRemoved) return hearRemoved(rt);
     if (!isKept) return;
-    if (identity === self) giveNotesToConnected();
-    else await giveNotes(identity);
+    if (identity === self) {
+      giveNotesToConnected();
+      if (rt.record.role !== "creator") void resumeReturn(rt).catch(answerErr("return"));
+    } else await giveNotes(identity);
   }
 
   /** Sets `patch` on the live record and the saved one, then saves. */
