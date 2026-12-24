@@ -4,7 +4,7 @@ import { render } from "lit-html";
 import type { FolderSummary } from "@justus/core";
 import { gateway } from "../gateway";
 import { inviteLink } from "../machines/sharing/invite-link";
-import { inviteRow } from "./invite";
+import { invitePanel } from "./invite";
 
 vi.mock("../gateway", () => ({
   gateway: {
@@ -30,8 +30,13 @@ const folder = (code: string) =>
 const rowButtons = (code: string) => {
   const host = document.createElement("div");
   document.body.append(host);
-  render(inviteRow(folder(code), "Nils"), host);
-  return [...host.querySelectorAll("button")];
+  render(
+    invitePanel(folder(code), "Nils", "Nils", false, () => {}),
+    host,
+  );
+  return [...host.querySelectorAll("button")].filter((b) =>
+    /^(Send|Copy) invite link$/.test(b.textContent?.trim() ?? ""),
+  );
 };
 
 const settle = () => new Promise((r) => setTimeout(r, 0));
@@ -41,7 +46,7 @@ afterEach(() => {
   document.body.replaceChildren();
 });
 
-describe("invite row while links are turned off", () => {
+describe("invite buttons while links are turned off", () => {
   test("the buttons stay off for the turned-off code once the turn-off finishes", async () => {
     vi.stubGlobal("navigator", { ...navigator, share: vi.fn() });
     vi.mocked(gateway.turnOffInvite).mockResolvedValueOnce([null, {}] as never);

@@ -160,12 +160,22 @@ async function sendInviteMessage(folder: FolderSummary, link: string) {
   );
 }
 
-/** Makes one more link while others work, copies it inside the tap and says so. */
-async function copyNewLink(folder: FolderSummary, myName: string) {
+/** A second tap while the first copy is still working does nothing. */
+let copyWaiting = false;
+
+interface CopyMadeLinkOptions {
+  myName: string;
+  /** Makes one more link while others work. */
+  another: boolean;
+}
+
+/** Copies a link inside the tap and says so. A toast says it: the card redraws once the album lists its first link. */
+async function copyMadeLink(folder: FolderSummary, options: CopyMadeLinkOptions) {
   if (copyWaiting) return;
   copyWaiting = true;
   try {
-    const pending = madeLink(folder, myName, true);
+    // The write starts inside the tap, before the end time is saved.
+    const pending = madeLink(folder, options.myName, options.another);
     const ok = await copyWhenReady(pending.then((made) => made?.link ?? null));
     if (!(await pending)) return;
     toast(ok ? copy("invite.invite_link_copied") : copy("invite.couldn_t_copy_the_invite_2"));
@@ -258,64 +268,6 @@ function linkList(
         },
       )}
     </ul>`;
-}
-
-type CopiedLine = "with-end" | "plain";
-
-/** A second tap while the first copy is still working does nothing. */
-let copyWaiting = false;
-
-async function copyInvite(
-  folder: FolderSummary,
-  options: { myName: string; button: HTMLElement; copiedLine: CopiedLine },
-) {
-  if (copyWaiting) return;
-  copyWaiting = true;
-  try {
-    await copyMadeInvite(folder, options);
-  } finally {
-    copyWaiting = false;
-  }
-}
-
-async function copyMadeInvite(
-  folder: FolderSummary,
-  options: { myName: string; button: HTMLElement; copiedLine: CopiedLine },
-) {
-  const { myName, button, copiedLine } = options;
-  // The write starts inside the tap, before the end time is saved.
-  const pending = madeLink(folder, myName);
-  const ok = await copyWhenReady(pending.then((made) => made?.link ?? null));
-  const made = await pending;
-  if (!made) return;
-  if (!ok) {
-    toast(copy("invite.couldn_t_copy_the_invite_2"));
-    return;
-  }
-  const label = button.dataset.label ?? button.textContent ?? "";
-  button.dataset.label = label;
-  button.textContent = copy("invite.copied");
-  const hint = button.parentElement?.parentElement
-    ?.querySelector("[data-invite-hint]")
-    ?.querySelector<HTMLElement>("[data-copy-id]");
-  if (hint) {
-    hint.dataset.text = hint.dataset.text ?? hint.textContent ?? "";
-    hint.dataset.idWas = hint.dataset.idWas ?? hint.dataset.copyId ?? "";
-    if (copiedLine === "with-end") {
-      hint.textContent = copy("invite.copied_works_until", { end: linkEndText(made.expiresAt) });
-      hint.dataset.copyId = "invite.copied_works_until";
-    } else {
-      hint.textContent = copy("invite.copied_paste_it");
-      hint.dataset.copyId = "invite.copied_paste_it";
-    }
-  }
-  setTimeout(() => {
-    button.textContent = label;
-    if (hint) {
-      hint.textContent = hint.dataset.text ?? "";
-      hint.dataset.copyId = hint.dataset.idWas ?? "";
-    }
-  }, 6000);
 }
 
 /** Copies the album's current link and says whether it worked; used by the toast after a removal. */
@@ -525,13 +477,11 @@ function linkBlockedFor(folder: FolderSummary, view: InviteLinkView) {
   return view.state === "turningOff" || folder.invite?.code === view.offCode;
 }
 
-function inviteButtons(
-  folder: FolderSummary,
-  options: { myName: string; blocked: boolean; copiedLine: CopiedLine },
-) {
-  const { myName, blocked, copiedLine } = options;
-  const copyClick = (e: Event) =>
-    void copyInvite(folder, { myName, button: e.currentTarget as HTMLElement, copiedLine });
+function inviteButtons(folder: FolderSummary, options: { myName: string; blocked: boolean }) {
+  const { myName, blocked } = options;
+  function copyClick() {
+    void copyMadeLink(folder, { myName, another: false });
+  }
   return html`<div class="flex flex-wrap gap-2">
     ${
       canShareInvite()
@@ -550,22 +500,6 @@ function inviteButtons(
           </button>`
     }
   </div>`;
-}
-
-/** The album's Send/Copy buttons with an empty hint under them that Copy fills for a moment. Admin only: renders nothing for anyone else or without an invite code. */
-export function inviteRow(folder: FolderSummary, myName: string) {
-  if (folder.role !== "creator" || !folder.invite) return null;
-  return watch(
-    inviteLinkActor,
-    (snapshot) => html`<div>
-      ${inviteButtons(folder, {
-        myName,
-        blocked: linkBlockedFor(folder, inviteLinkViewOf(snapshot)),
-        copiedLine: "with-end",
-      })}
-      <p class="mt-1 text-xs text-muted" data-invite-hint><span data-copy-id></span></p>
-    </div>`,
-  );
 }
 
 function invitePanelBody(
@@ -652,16 +586,16 @@ function invitePanelBody(
           ? html`<button
               class="ui-btn-ghost"
               ?disabled=${linkBlocked}
-              @click=${() => void copyNewLink(folder, myName)}
+              @click=${() => void copyMadeLink(folder, { myName, another: true })}
             >
               ${t("invite.make_a_new_link")}
             </button>`
-          : inviteButtons(folder, { myName, blocked: linkBlocked, copiedLine: "plain" })
+          : inviteButtons(folder, { myName, blocked: linkBlocked })
       }
       ${
         linkBlocked
           ? null
-          : html`<p class="mt-2 text-sm text-muted" data-invite-hint>
+          : html`<p class="mt-2 text-sm text-muted">
               ${t("invite.send_it_in_any_chat")}
             </p>`
       }

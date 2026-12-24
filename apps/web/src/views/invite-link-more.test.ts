@@ -125,24 +125,18 @@ describe("repro #948", () => {
     expect(button(host, /Make a new link/)?.disabled).toBe(true);
   });
 
-  test("plan: the album row's Copy reuses the newest live link instead of making one", async () => {
-    const writeText = vi.fn(async () => {});
+  test("plan: copying the album's link reuses the newest live one instead of making one", async () => {
+    const writeText = vi.fn(async (_text: string) => {});
     vi.stubGlobal("navigator", { clipboard: { writeText } });
-    const host = document.createElement("div");
-    document.body.append(host);
-    render(
-      mod.inviteRow(
-        folder([
-          { madeAt: NOW, endsAt: LATER },
-          { madeAt: NOW - 1000, endsAt: SOON },
-        ]),
-        "Nils",
-      ),
-      host,
+    await mod.copyInviteLink(
+      folder([
+        { madeAt: NOW, endsAt: LATER },
+        { madeAt: NOW - 1000, endsAt: SOON },
+      ]),
+      "Nils",
     );
-    button(host, /Copy invite link|Copy invite link/)?.click();
-    await vi.waitFor(() => expect(writeText).toHaveBeenCalledTimes(1));
+    expect(writeText).toHaveBeenCalledTimes(1);
     expect(mock.saveInviteLink).not.toHaveBeenCalled();
-    expect((writeText.mock.calls[0] as unknown as [string])[0]).toContain(`e=${LATER / 1000}`);
+    expect(writeText.mock.calls[0]?.[0]).toContain(`e=${LATER / 1000}`);
   });
 });

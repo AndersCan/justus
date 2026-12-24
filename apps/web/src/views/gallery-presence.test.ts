@@ -68,6 +68,38 @@ describe("presenceStrip", () => {
   });
 });
 
+describe("presenceStrip alone: Only you so far", () => {
+  function aloneIn(role: string) {
+    return {
+      folder: { id: "f1", role },
+      members: [{ key: "k0", name: "Me", connected: true }],
+    } as never;
+  }
+  function drawAlone(soloStatus: never) {
+    const host = document.createElement("div");
+    render(presenceStrip(soloStatus, undefined, { now: Date.now() }), host);
+    return host;
+  }
+
+  test("a solo Admin's Only you so far links to People", () => {
+    const host = drawAlone(aloneIn("creator"));
+    const link = host.querySelector('a[href="/sharing/f1"]');
+    expect(link?.textContent?.trim()).toBe("Only you so far");
+  });
+
+  test("a solo member sees the same text with no link", () => {
+    const host = drawAlone(aloneIn("member"));
+    expect(host.textContent?.replace(/\s+/g, " ").trim()).toBe("Only you so far");
+    expect(host.querySelector("a")).toBeNull();
+  });
+
+  test("a solo reader sees the same text with no link", () => {
+    const host = drawAlone(aloneIn("reader"));
+    expect(host.textContent?.replace(/\s+/g, " ").trim()).toBe("Only you so far");
+    expect(host.querySelector("a")).toBeNull();
+  });
+});
+
 describe("whoIsIn", () => {
   const people = (names: string[]) =>
     ({

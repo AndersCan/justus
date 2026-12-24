@@ -2932,13 +2932,6 @@
     "who": "Everyone in an album with other people, in front of their names",
     "screen": ""
   },
-  "gallery.alone_next_step": {
-    "text": "Friends who open your link ask to join, and you accept them. You both need Justus open.",
-    "status": "approved",
-    "where": "Album › Photos › above the invite buttons",
-    "who": "The Admin, while nobody else is in the album",
-    "screen": ""
-  },
   "gallery.adding": {
     "text": "Adding {current} of {total}…",
     "status": "approved",
@@ -3673,27 +3666,6 @@
     "where": "Invite & join › toast",
     "who": "Admins sending invites; people joining by a link",
     "screen": ""
-  },
-  "invite.copied": {
-    "text": "Copied ✓",
-    "status": "approved",
-    "where": "Invite & join › text",
-    "who": "Admins sending invites; people joining by a link",
-    "screen": ""
-  },
-  "invite.copied_paste_it": {
-    "text": "Copied. Paste it in a chat.",
-    "status": "approved",
-    "where": "Invite & join › text",
-    "who": "Admins sending invites; people joining by a link",
-    "screen": "album"
-  },
-  "invite.copied_works_until": {
-    "text": "Copied. Works until {end}. Paste it in a chat.",
-    "status": "approved",
-    "where": "Invite & join › text",
-    "who": "Admins sending invites; people joining by a link",
-    "screen": "album"
   },
   "invite.turn_off_links_you_sent": {
     "text": "Turn off links you sent?",

@@ -69,12 +69,7 @@ for (const [name, hold] of [
     await expect
       .poll(() => page.evaluate(() => navigator.clipboard.readText()), { timeout: 10_000 })
       .toMatch(/^https:\/\/anderscan\.github\.io\/justus\/join\/#i=.*[#&]e=\d+/);
-    // First link: the button says Copied. A link already shown: Make a new link says so in a toast.
-    await expect(
-      page
-        .locator('[data-copy-id="invite.copied_paste_it"]')
-        .or(page.locator(".justus-toast", { hasText: "copied" })),
-    ).toBeVisible();
+    await expect(page.getByText(copyText("invite.invite_link_copied"))).toBeVisible();
   });
 }
 

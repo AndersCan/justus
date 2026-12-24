@@ -3,13 +3,11 @@ import { afterEach, describe, expect, test, vi } from "vite-plus/test";
 import { render } from "lit-html";
 import type { FolderSummary } from "@justus/core";
 import { copy } from "../copy/copy";
-import { linkEndText } from "../utils/time";
 import { gateway } from "../gateway";
-import { inviteLink, inviteLinkActor, inviteLinkViewOf } from "../machines/sharing/invite-link";
+import { inviteLink } from "../machines/sharing/invite-link";
 import {
   checkCodeLine,
   friendNamesLine,
-  inviteRow,
   invitePanel,
   joinSheet,
   pendingCard,
@@ -78,7 +76,7 @@ const mount = (role: string) => {
 
 const copyButton = (host: HTMLElement) =>
   [...host.querySelectorAll("button")].find((b) =>
-    /^(Copy invite link|Copy invite link|Copied ✓)$/.test(b.textContent?.trim() ?? ""),
+    /^Copy invite link$/.test(b.textContent?.trim() ?? ""),
   );
 
 afterEach(() => {
@@ -87,66 +85,47 @@ afterEach(() => {
   document.body.replaceChildren();
 });
 
-describe("invite row", () => {
-  const mountRow = (role: string, withInvite = true) => {
-    const host = document.createElement("div");
-    document.body.append(host);
-    const f = { ...folder(role), ...(withInvite ? {} : { invite: undefined }) } as FolderSummary;
-    render(inviteRow(f, "Nils"), host);
-    return host;
-  };
-  const labels = (host: HTMLElement) =>
-    [...host.querySelectorAll("button")].map((b) => b.textContent?.trim());
+interface MountButtonsOptions {
+  withInvite?: boolean;
+}
 
+function mountButtons(role: string, options: MountButtonsOptions = {}): HTMLElement {
+  const host = document.createElement("div");
+  document.body.append(host);
+  const withInvite = options.withInvite ?? true;
+  const f = { ...folder(role), ...(withInvite ? {} : { invite: undefined }) } as FolderSummary;
+  render(
+    invitePanel(f, "Nils", "Nils", false, () => {}),
+    host,
+  );
+  return host;
+}
+
+function inviteButtons(host: HTMLElement): string[] {
+  const labels: string[] = [];
+  for (const b of host.querySelectorAll("button")) {
+    const text = b.textContent?.trim() ?? "";
+    if (/^(Send invite link|Copy invite link)$/.test(text)) labels.push(text);
+  }
+  return labels;
+}
+
+describe("invite buttons", () => {
   test("the Admin gets the Copy button on the web", () => {
-    expect(labels(mountRow("creator"))).toEqual(["Copy invite link"]);
+    expect(inviteButtons(mountButtons("creator"))).toEqual(["Copy invite link"]);
   });
 
   test("the Admin gets Send and Copy where the app can share", () => {
     vi.stubGlobal("navigator", { ...navigator, share: vi.fn() });
-    expect(labels(mountRow("creator"))).toEqual(["Send invite link", "Copy invite link"]);
+    expect(inviteButtons(mountButtons("creator"))).toEqual([
+      "Send invite link",
+      "Copy invite link",
+    ]);
   });
 
-  test("Copy fills the empty hint, then empties it", async () => {
-    vi.useFakeTimers();
-    Object.defineProperty(navigator, "clipboard", {
-      value: { writeText: vi.fn(async () => {}) },
-      configurable: true,
-    });
-    const host = mountRow("creator");
-    copyButton(host)!.click();
-    await vi.advanceTimersByTimeAsync(0);
-    expect(copyButton(host)!.textContent).toBe("Copied ✓");
-    const { expiresAt } = inviteLinkViewOf(inviteLinkActor.snapshot());
-    expect(
-      host.querySelector('[data-invite-hint] [data-copy-id="invite.copied_works_until"]')
-        ?.textContent,
-    ).toBe(copy("invite.copied_works_until", { end: linkEndText(expiresAt!) }));
-    await vi.advanceTimersByTimeAsync(7000);
-    expect(copyButton(host)!.textContent!.trim()).toBe("Copy invite link");
-    expect(host.querySelector("[data-invite-hint]")?.textContent?.trim()).toBe("");
-    expect(host.querySelector("[data-invite-hint] [data-copy-id]")).not.toBeNull();
-  });
-
-  test("two quick Copy taps leave the hint empty again", async () => {
-    vi.useFakeTimers();
-    Object.defineProperty(navigator, "clipboard", {
-      value: { writeText: vi.fn(async () => {}) },
-      configurable: true,
-    });
-    const host = mountRow("creator");
-    copyButton(host)!.click();
-    await vi.advanceTimersByTimeAsync(500);
-    copyButton(host)!.click();
-    await vi.advanceTimersByTimeAsync(7000);
-    const slot = host.querySelector("[data-invite-hint] [data-copy-id]");
-    expect(slot?.textContent).toBe("");
-    expect(slot?.getAttribute("data-copy-id")).toBe("");
-  });
-
-  test("a reader or a missing invite code renders no button", () => {
-    expect(mountRow("reader").querySelectorAll("button")).toHaveLength(0);
-    expect(mountRow("creator", false).querySelectorAll("button")).toHaveLength(0);
+  test("a reader or a missing invite code renders no invite button", () => {
+    expect(inviteButtons(mountButtons("reader"))).toHaveLength(0);
+    expect(inviteButtons(mountButtons("creator", { withInvite: false }))).toHaveLength(0);
   });
 });
 
@@ -156,61 +135,26 @@ describe("invite card send hint", () => {
     expect(host.textContent).toContain(LINE);
   });
 
-  test("without a share menu, the line stays after Copy turns back", async () => {
-    vi.useFakeTimers();
+  test("Copy says so in a toast and leaves the button and the line as they were", async () => {
     Object.defineProperty(navigator, "clipboard", {
       value: { writeText: vi.fn(async () => {}) },
       configurable: true,
     });
     const host = mount("creator");
-    const label = copyButton(host)!.textContent!.trim();
     copyButton(host)!.click();
-    await vi.advanceTimersByTimeAsync(0);
-    expect(copyButton(host)!.textContent).toBe("Copied ✓");
-    expect(
-      host.querySelector('[data-invite-hint] [data-copy-id="invite.copied_paste_it"]'),
-    ).not.toBeNull();
-    expect(host.textContent).not.toContain(LINE);
-    await vi.advanceTimersByTimeAsync(7000);
-    expect(copyButton(host)!.textContent!.trim()).toBe(label);
+    await vi.waitFor(() =>
+      expect(document.querySelector("[data-toast-host]")?.textContent).toContain(
+        copy("invite.invite_link_copied"),
+      ),
+    );
+    expect(copyButton(host)!.textContent!.trim()).toBe("Copy invite link");
     expect(host.textContent).toContain(LINE);
-  });
-
-  test("without a share menu, the copied hint stays long enough to read", async () => {
-    vi.useFakeTimers();
-    Object.defineProperty(navigator, "clipboard", {
-      value: { writeText: vi.fn(async () => {}) },
-      configurable: true,
-    });
-    const host = mount("creator");
-    copyButton(host)!.click();
-    await vi.advanceTimersByTimeAsync(5000);
-    expect(
-      host.querySelector('[data-invite-hint] [data-copy-id="invite.copied_paste_it"]'),
-    ).not.toBeNull();
   });
 
   test("the invite buttons are plain", () => {
     const host = mount("creator");
     expect(copyButton(host)!.className).toContain("ui-btn-ghost");
     expect(host.querySelectorAll(".ui-btn-primary")).toHaveLength(0);
-  });
-
-  test("two quick Copy taps still bring the send line back, with its span", async () => {
-    vi.useFakeTimers();
-    Object.defineProperty(navigator, "clipboard", {
-      value: { writeText: vi.fn(async () => {}) },
-      configurable: true,
-    });
-    const host = mount("creator");
-    copyButton(host)!.click();
-    await vi.advanceTimersByTimeAsync(500);
-    copyButton(host)!.click();
-    await vi.advanceTimersByTimeAsync(7000);
-    expect(host.textContent).toContain(LINE);
-    expect(
-      host.querySelector('[data-invite-hint] [data-copy-id="invite.send_it_in_any_chat"]'),
-    ).not.toBeNull();
   });
 
   test("with the share sheet, both buttons are plain", () => {

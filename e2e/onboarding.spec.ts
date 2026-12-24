@@ -167,10 +167,18 @@ test("creating the first album opens it", async ({ page }) => {
   const bottom = (box?.y ?? Number.POSITIVE_INFINITY) + (box?.height ?? 0);
   expect(bottom).toBeLessThanOrEqual(Math.min(640, nav?.y ?? 0));
 
-  // The solo Admin's invite is the next step, so its Copy button must also sit above the tabs.
-  const copy = page.getByRole("button", { name: copyText("invite.copy_invite_link") });
-  await expect(copy).toBeVisible();
-  const copyBox = await copy.boundingBox();
-  const copyBottom = (copyBox?.y ?? Number.POSITIVE_INFINITY) + (copyBox?.height ?? 0);
-  expect(copyBottom).toBeLessThanOrEqual(Math.min(640, nav?.y ?? 0));
+  // The solo Admin invites from People, a link above the tabs. The album page has no Copy button.
+  const people = page.getByRole("link", { name: copyText("gallery.invite_members"), exact: true });
+  await expect(people).toBeVisible();
+  const peopleBox = await people.boundingBox();
+  const peopleBottom = (peopleBox?.y ?? Number.POSITIVE_INFINITY) + (peopleBox?.height ?? 0);
+  expect(peopleBottom).toBeLessThanOrEqual(Math.min(640, nav?.y ?? 0));
+  await expect(
+    page.getByRole("button", { name: copyText("invite.copy_invite_link"), exact: true }),
+  ).toHaveCount(0);
+
+  await people.click();
+  await expect(
+    page.getByRole("button", { name: copyText("invite.copy_invite_link"), exact: true }),
+  ).toBeVisible();
 });

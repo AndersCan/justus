@@ -55,20 +55,17 @@ afterEach(() => {
 const button = (host: HTMLElement, label: RegExp) =>
   [...host.querySelectorAll("button")].find((b) => label.test(b.textContent ?? ""));
 
-const rowCopy = async (f: FolderSummary) => {
-  const writeText = vi.fn(async () => {});
+async function copiedLink(album: FolderSummary) {
+  const writeText = vi.fn(async (_text: string) => {});
   vi.stubGlobal("navigator", { clipboard: { writeText } });
-  const host = document.createElement("div");
-  document.body.append(host);
-  render(mod.inviteRow(f, "Nils"), host);
-  button(host, /Copy invite link|Copy invite link/)?.click();
-  await vi.waitFor(() => expect(writeText).toHaveBeenCalledTimes(1));
-  return (writeText.mock.calls[0] as unknown as [string])[0];
-};
+  await mod.copyInviteLink(album, "Nils");
+  expect(writeText).toHaveBeenCalledTimes(1);
+  return writeText.mock.calls[0]?.[0] ?? "";
+}
 
-describe("repro #948 r2: which link the album row's Copy reuses", () => {
+describe("repro #948 r2: which link copying an album's link reuses", () => {
   test("plan: the newest made link, the top row, even when an older one ends later", async () => {
-    const copied = await rowCopy(
+    const copied = await copiedLink(
       folder([
         { madeAt: NOW, endsAt: SOON },
         { madeAt: NOW - 1000, endsAt: LATER },
@@ -80,7 +77,7 @@ describe("repro #948 r2: which link the album row's Copy reuses", () => {
 
   test("a link that ran out since the list was read is not reused: a new end is saved", async () => {
     const gone = Math.floor((NOW - 1000) / 1000) * 1000;
-    const copied = await rowCopy(folder([{ madeAt: NOW - 2 * DAY, endsAt: gone }]));
+    const copied = await copiedLink(folder([{ madeAt: NOW - 2 * DAY, endsAt: gone }]));
     expect(mock.saveInviteLink).toHaveBeenCalledTimes(1);
     expect(copied).not.toContain(`e=${gone / 1000}`);
   });
@@ -90,13 +87,13 @@ describe("after somebody was removed", () => {
   const old = { madeAt: NOW - 1000, endsAt: LATER, beforeRemove: true };
 
   test("Copy skips the links from before it and saves a new one", async () => {
-    const copied = await rowCopy(folder([old]));
+    const copied = await copiedLink(folder([old]));
     expect(mock.saveInviteLink).toHaveBeenCalledTimes(1);
     expect(copied).not.toContain(`e=${LATER / 1000}`);
   });
 
   test("Copy reuses a link made after it", async () => {
-    const copied = await rowCopy(folder([{ madeAt: NOW, endsAt: SOON }, old]));
+    const copied = await copiedLink(folder([{ madeAt: NOW, endsAt: SOON }, old]));
     expect(mock.saveInviteLink).not.toHaveBeenCalled();
     expect(copied).toContain(`e=${SOON / 1000}`);
   });
@@ -116,18 +113,18 @@ describe("after somebody was removed", () => {
   });
 
   test("Copy makes a new link when the app itself made the old one, and then reuses that", async () => {
-    const first = await rowCopy(folder([]));
+    const first = await copiedLink(folder([]));
     const endsAt: number = mock.saveInviteLink.mock.calls[0]?.[1];
     document.body.replaceChildren();
 
     const before = { madeAt: NOW, endsAt, beforeRemove: true };
-    const second = await rowCopy(folder([before]));
+    const second = await copiedLink(folder([before]));
     expect(second).not.toBe(first);
     expect(mock.saveInviteLink).toHaveBeenCalledTimes(2);
     document.body.replaceChildren();
 
     // The album's list of links is not read again yet.
-    expect(await rowCopy(folder([before]))).toBe(second);
+    expect(await copiedLink(folder([before]))).toBe(second);
     expect(mock.saveInviteLink).toHaveBeenCalledTimes(2);
   });
 
@@ -151,7 +148,7 @@ describe("after somebody was removed", () => {
   });
 });
 
-test("the first link's Copy says Copied on the button and shows no toast", async () => {
+test("the first link's Copy says so in a toast", async () => {
   const writeText = vi.fn(async () => {});
   vi.stubGlobal("navigator", { clipboard: { writeText } });
   const host = document.createElement("div");
@@ -161,7 +158,6 @@ test("the first link's Copy says Copied on the button and shows no toast", async
     host,
   );
   button(host, /Copy invite link/)?.click();
-  await vi.waitFor(() => expect(button(host, /Copied/)).toBeDefined());
+  await vi.waitFor(() => expect(mock.toast).toHaveBeenCalledWith("Invite link copied"));
   expect(writeText).toHaveBeenCalledTimes(1);
-  expect(mock.toast).not.toHaveBeenCalled();
 });

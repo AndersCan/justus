@@ -3,7 +3,7 @@ import { afterEach, describe, expect, test, vi } from "vite-plus/test";
 import { render } from "lit-html";
 import type { FolderSummary } from "@justus/core";
 import { inviteLink } from "../machines/sharing/invite-link";
-import { inviteRow } from "./invite";
+import { invitePanel } from "./invite";
 
 vi.mock("../gateway", () => ({
   gateway: {
@@ -30,15 +30,20 @@ afterEach(() => {
   document.body.replaceChildren();
 });
 
-describe("invite row while links are being turned off", () => {
+describe("invite buttons while links are being turned off", () => {
   test("Send and Copy invite link are both off", async () => {
     vi.stubGlobal("navigator", { ...navigator, share: vi.fn() });
     inviteLink.turnOffLink("f1", "c");
     await new Promise((r) => setTimeout(r, 0));
     const host = document.createElement("div");
     document.body.append(host);
-    render(inviteRow(folder, "Nils"), host);
-    const buttons = [...host.querySelectorAll("button")];
+    render(
+      invitePanel(folder, "Nils", "Nils", false, () => {}),
+      host,
+    );
+    const buttons = [...host.querySelectorAll("button")].filter((b) =>
+      /^(Send|Copy) invite link$/.test(b.textContent?.trim() ?? ""),
+    );
     expect(buttons.map((b) => b.textContent?.trim())).toEqual([
       "Send invite link",
       "Copy invite link",

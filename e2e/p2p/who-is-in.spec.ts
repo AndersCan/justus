@@ -153,7 +153,7 @@ test("Ben's invite to Trip reads who is already in, Ada's sheet says so, and Ben
   await expect(offered, "the take back travels to Ben").toHaveCount(0, { timeout: 60_000 });
 });
 
-test("Ada reads what comes next once she sends the link, and the album page says who is in Summer on both phones", async ({
+test("Ada sends the link from People, and the album page says who is in Summer on both phones", async ({
   instancePages,
 }) => {
   test.setTimeout(150_000);
@@ -176,16 +176,18 @@ test("Ada reads what comes next once she sends the link, and the album page says
 
   await createAlbum(a, { name: summer, file: `summer-${run}.png`, colour: 73 });
   const albumUrl = a.url();
-  const next = a.locator('[data-copy-id="gallery.alone_next_step"]');
-  await expect(next, "before the send").toHaveText(words("gallery.alone_next_step"));
+  const onlyYou = a.getByText(words("gallery.only_you_so_far_invite"), { exact: true });
+  await expect(onlyYou, "before the send").toBeVisible();
   await expect(a.locator("[data-who-is-in]"), "alone").toHaveCount(0);
+  await a.getByRole("link", { name: words("gallery.invite_members"), exact: true }).click();
   await a.getByRole("button", { name: words("invite.send_invite_link"), exact: true }).click();
   await expect.poll(() => a.evaluate(() => window.__sent)).toContain("#i=");
   const link = await sharedInviteLink(a);
   if (!link) throw new Error("no invite link in the shared text");
-  await expect(next, "after the send").toBeVisible();
+  await a.goto(albumUrl);
+  await expect(onlyYou, "after the send, back on the album").toBeVisible({ timeout: 20_000 });
   await a.reload();
-  await expect(next, "after a reload").toBeVisible({ timeout: 20_000 });
+  await expect(onlyYou, "after a reload").toBeVisible({ timeout: 20_000 });
 
   await askToJoin(b, { link });
   await expect(a.locator("[data-request-line]"), "Ben asks").toContainText(
@@ -209,6 +211,9 @@ test("Ada reads what comes next once she sends the link, and the album page says
       timeout: 20_000,
     },
   );
-  await expect(next, copyText("album.name_is_in", { name: "Ben" })).toHaveCount(0);
-  await expect(b.locator('[data-copy-id="gallery.alone_next_step"]')).toHaveCount(0);
+  await expect(onlyYou, copyText("album.name_is_in", { name: "Ben" })).toHaveCount(0);
+  await expect(
+    b.getByText(words("gallery.only_you_so_far_invite"), { exact: true }),
+    "Ben's page",
+  ).toHaveCount(0);
 });

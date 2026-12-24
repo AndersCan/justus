@@ -67,16 +67,17 @@ test("a new album made in Sharing opens its invite page; All shows every photo; 
   await expect(page).toHaveURL(/\/albums\/[^/]+$/, { timeout: 20_000 });
   await expect(page.getByRole("heading", { name: "Trip 2026" })).toBeVisible({ timeout: 20_000 });
   await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
-  const inviteButtons = [
-    copyText("invite.send_invite_link"),
-    copyText("invite.copy_invite_link"),
-    copyText("invite.make_a_new_link"),
-  ].join("|");
-  await page.getByRole("button", { name: new RegExp(`^(${inviteButtons})$`) }).click();
-  await expect(page.locator('[data-copy-id="invite.copied_works_until"]')).toBeVisible();
+  await page.getByRole("link", { name: copyText("gallery.invite_members"), exact: true }).click();
+  await expect(page).toHaveURL(/\/sharing\/[^/]+$/, { timeout: 20_000 });
+  await page
+    .getByRole("button", { name: copyText("invite.copy_invite_link"), exact: true })
+    .click();
+  await expect(page.getByText(copyText("invite.invite_link_copied"))).toBeVisible();
   expect(await page.evaluate(() => navigator.clipboard.readText())).toMatch(
     /^https:\/\/anderscan\.github\.io\/justus\/join\/#i=/,
   );
+  await page.getByRole("link", { name: copyText("album.see_photos_in_this_album") }).click();
+  await expect(page).toHaveURL(/\/albums\/[^/]+$/, { timeout: 20_000 });
   // A new album gets the same sample photos as the seed album, plus the one added above.
   const inTrip = total + 1;
   await expect(page.locator("figure img")).toHaveCount(inTrip, { timeout: 20_000 });
