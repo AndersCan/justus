@@ -78,6 +78,41 @@ describe("modalDialog", () => {
     expect(host.querySelector("dialog")).toBeNull();
   });
 
+  it("a dialog the browser closed is not shown again while the app takes a moment to remove it", async () => {
+    const host = document.body.appendChild(document.createElement("div"));
+    const removed = new Promise<void>((resolve) => {
+      sheet(host, modalDialog(), () => {
+        setTimeout(() => {
+          render(null, host);
+          resolve();
+        }, 5);
+      });
+    });
+    await tick();
+    const dialog = host.querySelector("dialog");
+    if (dialog === null) throw new Error("no dialog");
+    const shown = vi.spyOn(dialog, "showModal");
+    dialog.close();
+    const isOpenMeanwhile = dialog.open;
+    await removed;
+    expect({ isOpenMeanwhile, shownAgain: shown.mock.calls.length }).toEqual({
+      isOpenMeanwhile: false,
+      shownAgain: 0,
+    });
+  });
+
+  it("a sheet that closes and removes itself is dismissed no second time", async () => {
+    const host = document.body.appendChild(document.createElement("div"));
+    let pressed = 0;
+    sheet(host, modalDialog(), () => pressed++);
+    await tick();
+    const dialog = host.querySelector("dialog");
+    // Browsers send the close event after the sheet's own code has run.
+    host.remove();
+    dialog?.close();
+    expect({ pressed, isOpen: dialog?.open }).toEqual({ pressed: 0, isOpen: false });
+  });
+
   it("a dialog the browser closed comes back while it cannot be dismissed", async () => {
     const host = document.body.appendChild(document.createElement("div"));
     sheet(host, modalDialog(), () => {}, true);

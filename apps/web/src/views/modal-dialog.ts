@@ -30,9 +30,12 @@ export function modalDialog(returnFocus?: () => Element | undefined): (el?: Elem
   let opener: HTMLElement | undefined;
   let pressStartedOnDialog = false;
 
-  function dismiss(dialog: HTMLDialogElement) {
+  /** False when the sheet cannot be dismissed now. */
+  function dismiss(dialog: HTMLDialogElement): boolean {
     const button = dialog.querySelector("[data-dismiss]");
-    if (button instanceof HTMLButtonElement) button.click();
+    if (!(button instanceof HTMLButtonElement) || button.disabled) return false;
+    button.click();
+    return true;
   }
 
   function onCancel(e: Event) {
@@ -43,9 +46,10 @@ export function modalDialog(returnFocus?: () => Element | undefined): (el?: Elem
   function onClose(e: Event) {
     const dialog = e.currentTarget;
     if (!(dialog instanceof HTMLDialogElement) || dialog !== current || dialog.open) return;
-    dismiss(dialog);
-    // A sheet that cannot be dismissed now comes back.
-    open(dialog);
+    // The sheet took itself off the page.
+    if (!dialog.isConnected) return;
+    // A dismissed sheet stays closed: the app takes it off the page, perhaps only a moment later.
+    if (!dismiss(dialog)) open(dialog);
   }
   function onPointerDown(e: Event) {
     pressStartedOnDialog = e.target === e.currentTarget;
