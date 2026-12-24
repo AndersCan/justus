@@ -14,6 +14,7 @@ import {
   withinOrThrow,
 } from "./drive-range";
 import { isTimeout } from "../ports/drive-timeout";
+import { untilSilent } from "./until-silent";
 import { BLOCK_BYTES, openDriveWriter, sweepOpenWrite } from "./drive-writer";
 import { createIdleCompactor } from "./idle-compactor";
 import { keepProofs } from "./kept-proofs";
@@ -202,9 +203,6 @@ function readOnlyCopy(): never {
 
 /** How long a read without a limit waits for connected peers to send what it lacks before it reads an older version. */
 const NEWEST_WAIT_MS = 5_000;
-
-/** How long such a read goes on in the newest version before it looks again which one is here. */
-const NEWEST_TRY_MS = 1_000;
 
 interface ReadFromOptions {
   /** What the read needs of the version it goes through. */
@@ -438,24 +436,50 @@ function wrap(raw: any, wrapOpts: WrapOptions = {}): { drive: Drive; closeReads(
 
   interface PatientOptions<T> {
     need: Need;
-    read: (from: any, limit?: { timeout: number }) => Promise<T>;
+    read: (from: any) => Promise<T>;
   }
 
   /**
-   * A read without a time limit. A newer version can arrive in the middle of it, and the read goes on in that
-   * one. When the connection goes then, as at a Remove, the rest never comes, and a read that waits for it also
-   * keeps every later one waiting. So it gives up, and looks again for a version that is here.
+   * Reads the newest version there is, for as long as phones send something. It stays in that version, also
+   * when a newer one comes, and closing the checkout ends a lookup that nobody answers. Undefined when given up.
+   */
+  async function readWhileSent<T>(
+    read: PatientOptions<T>["read"],
+  ): Promise<{ answer: T } | undefined> {
+    const silence = untilSilent(raw.core);
+    let from: any;
+    let isGivenUp = false;
+    async function readNewest(): Promise<{ answer: T } | undefined> {
+      await raw.update();
+      if (isGivenUp) return undefined;
+      from = raw.checkout(raw.version);
+      await from.ready();
+      return { answer: await read(from) };
+    }
+    const newest = readNewest();
+    // Closing the checkout makes a given up read fail.
+    newest.catch(() => {});
+    try {
+      return await Promise.race([newest, silence.comes]);
+    } finally {
+      isGivenUp = true;
+      silence.stop();
+      await from?.close();
+    }
+  }
+
+  /**
+   * A read without a time limit. When the connection goes in the middle of it, as at a Remove, the rest never
+   * comes. So it gives up then, and looks again for a version that is here. While a phone goes on sending it
+   * waits, however slow that is: an older version can lack the file, and that would read as "there is none".
    */
   async function readPatiently<T>({ need, read }: PatientOptions<T>): Promise<T> {
     const isOwn = readOnly || raw.core.writable;
     while (true) {
       const from = await readFrom({ need });
       if (from !== raw || isOwn) return read(from);
-      try {
-        return await withinOrThrow(read(raw, { timeout: NEWEST_TRY_MS }), { ms: NEWEST_TRY_MS });
-      } catch (thrown: unknown) {
-        if (!isTimeout(thrown)) throw thrown;
-      }
+      const done = await readWhileSent(read);
+      if (done) return done.answer;
     }
   }
 
@@ -470,10 +494,10 @@ function wrap(raw: any, wrapOpts: WrapOptions = {}): { drive: Drive; closeReads(
   ): Promise<Uint8Array | undefined> {
     return readPatiently({
       need: smallFile(raw, { path, maxBytes }),
-      async read(from, limit) {
-        const node = await from.entry(path, limit);
+      async read(from) {
+        const node = await from.entry(path);
         if (!node?.value?.blob || node.value.blob.byteLength > maxBytes) return undefined;
-        const bytes: Uint8Array | null = await from.get(path, limit);
+        const bytes: Uint8Array | null = await from.get(path);
         return bytes === null || bytes.byteLength > maxBytes ? undefined : bytes;
       },
     });
