@@ -362,8 +362,9 @@ export function createLogCollector(options: LogCollectorOptions = {}): LogCollec
             // Skip a corrupt line rather than fail the whole load.
           }
         }
+        // After each file: the lines of all of them together can be more than the worklet's memory.
+        if (buffer.length > maxEntries) buffer.splice(0, buffer.length - maxEntries);
       }
-      if (buffer.length > maxEntries) buffer.splice(0, buffer.length - maxEntries);
       const last = files[files.length - 1];
       currentFile = pathMod.join(dir, last);
       try {
