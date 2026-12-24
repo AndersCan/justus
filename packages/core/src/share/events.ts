@@ -14,12 +14,22 @@ export const shareSpecs = {
     args: {} as { text: string },
     result: {} as { shown: true },
   },
+  sendLogs: {
+    pluginId: "justus.share",
+    name: "share.send_logs",
+    // The name `logs.save` answered with. The host knows the folder.
+    args: {} as { name: string },
+    result: {} as { shown: true },
+  },
 } as const satisfies Record<string, EventSpec<any, any>>;
 
 export const justusShareEvents = {
   share: {
     send(text: string): InvokeEnvelope<"share.send", { text: string }, { shown: true }> {
       return invokeEvent(shareSpecs.send, { text });
+    },
+    sendLogs(name: string): InvokeEnvelope<"share.send_logs", { name: string }, { shown: true }> {
+      return invokeEvent(shareSpecs.sendLogs, { name });
     },
   },
 };

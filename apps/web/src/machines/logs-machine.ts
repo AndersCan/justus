@@ -11,6 +11,8 @@ export type LogsContext = {
   paused: boolean;
   error: string | undefined;
   loading: boolean;
+  /** A file with the logs is being made or handed over. */
+  downloading: boolean;
   updatedAt: number | undefined;
 };
 
@@ -29,13 +31,28 @@ const paused = event("PAUSED")<{ paused: boolean }>();
 /** The log buffer was cleared. */
 const cleared = event("CLEARED")<{ at: number }>();
 
+/** A download began. */
+const downloadStarted = event("DOWNLOAD_STARTED")();
+/** The download is done, or failed. */
+const downloadEnded = event("DOWNLOAD_ENDED")();
+
 /** The tail is shown and can be filtered at any time. */
 const holdingLogs = state("holdingLogs")();
 
 export const logsMachine = machine("logs", {
   create: () => {
     return Actor({
-      inputs: [loadingStarted, loaded, loadFailed, levelChosen, sourceToggled, paused, cleared],
+      inputs: [
+        loadingStarted,
+        loaded,
+        loadFailed,
+        levelChosen,
+        sourceToggled,
+        paused,
+        cleared,
+        downloadStarted,
+        downloadEnded,
+      ],
       internal: [],
       outputs: [],
       states: [holdingLogs],
@@ -47,6 +64,7 @@ export const logsMachine = machine("logs", {
         paused: false,
         error: undefined,
         loading: false,
+        downloading: false,
         updatedAt: undefined,
       } as LogsContext,
       setup: (m) => {
@@ -111,6 +129,20 @@ export const logsMachine = machine("logs", {
               opts.context.set({ ...opts.context.get(), entries: [], updatedAt: e.payload.at });
               return {};
             },
+          })
+          /** Until it ends, a second download cannot start. */
+          .on(downloadStarted, {
+            handler: (_e, opts) => {
+              opts.context.set({ ...opts.context.get(), downloading: true });
+              return {};
+            },
+          })
+          /** Another download may start. */
+          .on(downloadEnded, {
+            handler: (_e, opts) => {
+              opts.context.set({ ...opts.context.get(), downloading: false });
+              return {};
+            },
           });
       },
     });
@@ -127,6 +159,8 @@ export const logsEvents = {
   sourceToggled,
   paused,
   cleared,
+  downloadStarted,
+  downloadEnded,
 };
 
 /** Origin sources present in the entries (backend / web / …). */

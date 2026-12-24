@@ -81,13 +81,15 @@ describe("filterLogEntries", () => {
 });
 
 describe("buildLogDownloadUrl", () => {
-  it("encodes format, level and sources", () => {
-    const url = buildLogDownloadUrl({ level: "warn", sources: new Set(["web"]) });
-    expect(url).toContain("format=text");
-    expect(url).toContain("level=warn");
-    expect(url).toContain("sources=web");
+  it("asks for every kept file, with the filters on screen", () => {
+    expect(buildLogDownloadUrl({})).toBe("/__logs?files=all");
+    expect(buildLogDownloadUrl({ level: "warn", sources: ["web", "backend"] })).toBe(
+      "/__logs?files=all&level=warn&sources=web%2Cbackend",
+    );
   });
 });
+
+const downloadLogs = async () => true;
 
 describe("LogsController", () => {
   const backend = entry({ seq: 1, level: "info", source: "backend", message: "b" });
@@ -99,7 +101,7 @@ describe("LogsController", () => {
       null,
       { cleared: 2 },
     ]);
-    const c = createLogsController({ fetchLogs, clearLogs, intervalMs: 10 });
+    const c = createLogsController({ fetchLogs, clearLogs, downloadLogs, intervalMs: 10 });
     c.start();
 
     // initial refresh is async
@@ -145,7 +147,11 @@ describe("LogsController failures", () => {
     const fetchLogs = vi.fn<LogsFetch>(async () =>
       fail ? [new Error("down"), null] : [null, { entries: [good] }],
     );
-    const c = createLogsController({ fetchLogs, clearLogs: async () => [null, { cleared: 0 }] });
+    const c = createLogsController({
+      fetchLogs,
+      clearLogs: async () => [null, { cleared: 0 }],
+      downloadLogs,
+    });
     c.start();
     await new Promise((r) => setTimeout(r, 5));
     fail = true;

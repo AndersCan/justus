@@ -23,6 +23,12 @@ export interface LogEntry {
   message: string;
 }
 
+/** Which lines to take: this severity and above, from these sources (none named: all). */
+export interface LogFilter {
+  level?: LogLevel;
+  sources?: string[];
+}
+
 export interface LogQuery {
   format?: "jsonl" | "text";
   tail?: number;
@@ -89,10 +95,14 @@ export interface LogCollector {
   }): LogEntry;
   entries(): LogEntry[];
   /** Bounded, filterable snapshot for the `logs.view` plugin surface. */
-  view(opts?: { tail?: number; level?: LogLevel; sources?: string[] }): LogEntry[];
+  view(opts?: LogFilter & { tail?: number }): LogEntry[];
+  /** Every kept line that passes, as text, one log file at a time: together they can be more than the worklet's memory. */
+  textOfFiles(filter?: LogFilter): AsyncGenerator<string>;
+  /** Writes `textOfFiles` to one file in `SAVED_LOGS_DIR` and answers with its name. The one before it goes. */
+  save(filter?: LogFilter): Promise<string>;
   query(opts?: LogQuery): { contentType: string; body: string };
   ingestBatch(raw: unknown): IngestResult;
-  /** Admin diagnostic: reset the in-memory ring buffer. Returns entries cleared. */
+  /** Forgets every line, in memory and on disk. Returns entries cleared, and throws when a file could not be deleted. */
   clear(): number;
   installConsoleCapture(): boolean;
   setDir(dir: string): void;
@@ -102,6 +112,19 @@ export interface LogCollector {
   readonly captureInstalled: boolean;
   /** Max POST `/__logs` batch size in bytes (mirrored by the route's DoS guard). */
   readonly maxBatchBytes: number;
+}
+
+/** Inside the cache dir. The host apps share a file from here by its name. */
+export const SAVED_LOGS_DIR = "saved-logs";
+const LOG_FILE = /^justus-log-\d+\.jsonl$/;
+
+/** Lets the worklet answer others between two files. */
+const pause = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
+
+function passes(filter: LogFilter): (entry: LogEntry) => boolean {
+  const min = filter.level ? LEVEL_RANK[filter.level] : 0;
+  const sources = new Set(filter.sources);
+  return (e) => LEVEL_RANK[e.level] >= min && (sources.size === 0 || sources.has(e.source));
 }
 
 const LEVEL_RANK: Record<LogLevel, number> = {
@@ -202,29 +225,106 @@ export function createLogCollector(options: LogCollectorOptions = {}): LogCollec
     return buffer.slice();
   }
 
-  function view(opts: { tail?: number; level?: LogLevel; sources?: string[] } = {}): LogEntry[] {
-    const min = opts.level ? LEVEL_RANK[opts.level] : 0;
-    const sources = new Set(opts.sources);
-    const keep = (e: LogEntry) =>
-      LEVEL_RANK[e.level] >= min && (sources.size === 0 || sources.has(e.source));
-    return select(keep, opts.tail);
+  function view(opts: LogFilter & { tail?: number } = {}): LogEntry[] {
+    return select(passes(opts), opts.tail);
+  }
+
+  /** The names of the log files, oldest first. */
+  function logFiles(): string[] {
+    if (!dir || !fs) return [];
+    try {
+      return fs
+        .readdirSync(dir)
+        .filter((name) => LOG_FILE.test(name))
+        .sort();
+    } catch {
+      return [];
+    }
+  }
+
+  /** The lines of one log file. A damaged line is left out, and a file that cannot be read has none. */
+  function readLines(name: string): LogEntry[] {
+    if (!dir || !fs || !pathMod) return [];
+    let text: string;
+    try {
+      text = fs.readFileSync(pathMod.join(dir, name), "utf8");
+    } catch {
+      return [];
+    }
+    return text.split("\n").flatMap((line) => {
+      try {
+        const entry = JSON.parse(line) as LogEntry | null;
+        const isWhole =
+          typeof entry?.seq === "number" &&
+          Number.isFinite(new Date(entry.ts).getTime()) &&
+          typeof entry.message === "string";
+        return isWhole ? [entry] : [];
+      } catch {
+        return [];
+      }
+    });
+  }
+
+  async function* textOfFiles(filter: LogFilter = {}): AsyncGenerator<string> {
+    const files = logFiles();
+    if (files.length === 0) {
+      yield view(filter).map(formatText).join("\n") + "\n";
+      return;
+    }
+    const keep = passes(filter);
+    for (const name of files) {
+      const lines = readLines(name).filter(keep).map(formatText);
+      if (lines.length > 0) yield lines.join("\n") + "\n";
+      await pause();
+    }
+  }
+
+  function removeSaved(): void {
+    if (!dir || !fs || !pathMod) return;
+    const folder = pathMod.join(dir, SAVED_LOGS_DIR);
+    try {
+      for (const name of fs.readdirSync(folder)) fs.unlinkSync(pathMod.join(folder, name));
+    } catch {
+      // Nothing was saved.
+    }
+  }
+
+  async function write(filter: LogFilter): Promise<string> {
+    if (!dir || !fs || !pathMod) throw new Error("No folder to save the logs in");
+    removeSaved();
+    const folder = pathMod.join(dir, SAVED_LOGS_DIR);
+    fs.mkdirSync(folder, { recursive: true });
+    const name = `justus-logs-${new Date(now()).toISOString().slice(0, 19).replace(/[:T]/g, "-")}.txt`;
+    const file = pathMod.join(folder, name);
+    fs.appendFileSync(file, "");
+    for await (const text of textOfFiles(filter)) fs.appendFileSync(file, text);
+    return name;
+  }
+
+  let saving: Promise<string> = Promise.resolve("");
+  function save(filter: LogFilter = {}): Promise<string> {
+    // One after the other: a second tap must not remove the file the first one still writes.
+    saving = saving.catch(() => "").then(() => write(filter));
+    return saving;
   }
 
   function clear(): number {
     const cleared = buffer.length;
     buffer.length = 0;
     appEnded = undefined;
-    // A diagnostic reset also truncates the active on-disk file so a fresh
-    // capture starts clean; best-effort, never breaks the caller.
-    if (dir && fs && currentFile) {
+    let left = 0;
+    for (const name of logFiles()) {
       try {
-        fs.unlinkSync(currentFile);
+        if (dir && pathMod) fs?.unlinkSync(pathMod.join(dir, name));
       } catch {
-        // ignore — persistence is optional
+        // The others still go.
+        left += 1;
       }
-      currentFile = undefined;
-      currentSize = 0;
     }
+    removeSaved();
+    currentFile = undefined;
+    currentSize = 0;
+    if (left > 0) throw new Error(`Log files that could not be deleted: ${left}`);
     return cleared;
   }
 
@@ -336,31 +436,16 @@ export function createLogCollector(options: LogCollectorOptions = {}): LogCollec
     if (!dir || !fs || !pathMod) return;
     try {
       fs.mkdirSync(dir, { recursive: true });
-      const files = fs
-        .readdirSync(dir)
-        .filter((f) => f.endsWith(".jsonl"))
-        .sort();
+      removeSaved();
+      const files = logFiles();
       if (files.length === 0) return;
       // A rotation produces multiple files; reseed the ring buffer from all of
       // them (oldest first) so history across rotations survives a restart.
       for (const f of files) {
-        let text: string;
-        try {
-          text = fs.readFileSync(pathMod.join(dir, f), "utf8");
-        } catch {
-          continue;
-        }
-        for (const line of text.split("\n").filter(Boolean)) {
-          try {
-            const e = JSON.parse(line) as LogEntry;
-            if (typeof e.seq === "number") {
-              buffer.push(e);
-              if (e.seq > seq) seq = e.seq;
-              if (isAppEnded(e)) appEnded = e;
-            }
-          } catch {
-            // Skip a corrupt line rather than fail the whole load.
-          }
+        for (const e of readLines(f)) {
+          buffer.push(e);
+          if (e.seq > seq) seq = e.seq;
+          if (isAppEnded(e)) appEnded = e;
         }
         // After each file: the lines of all of them together can be more than the worklet's memory.
         if (buffer.length > maxEntries) buffer.splice(0, buffer.length - maxEntries);
@@ -396,6 +481,8 @@ export function createLogCollector(options: LogCollectorOptions = {}): LogCollec
     append,
     entries,
     view,
+    textOfFiles,
+    save,
     query,
     ingestBatch,
     clear,

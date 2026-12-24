@@ -6,6 +6,7 @@ import { watch } from "@mantaq/lit";
 import { join, joinActor, joinViewOf } from "../machines/sharing/join-request";
 import { people } from "../machines/people-machine";
 import { friendlyError } from "../utils/friendly-error";
+import { isStoreApp } from "../utils/is-store-app";
 import { foldersActor } from "../machines/folders-machine";
 import { syncActor } from "../machines/sync-machine";
 import { buildInviteLink, ownerShown } from "../utils/invite-link";
@@ -118,10 +119,6 @@ async function madeLink(
     return null;
   const link = inviteLinkFor(folder, myName, view.expiresAt);
   return link === null ? null : { link, expiresAt: view.expiresAt };
-}
-
-function isStoreApp(): boolean {
-  return (window as { BareShell?: boolean }).BareShell === true;
 }
 
 /** The store apps' WebViews have no Web Share, so they open the phone's own sheet. */

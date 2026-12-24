@@ -4,6 +4,7 @@ import { repeat } from "lit-html/directives/repeat.js";
 import type { LogEntry, LogLevel } from "@justus/core";
 import { LOGS_VIEW_MAX_ENTRIES } from "@justus/core";
 import { gateway } from "../gateway";
+import { isStoreApp } from "../utils/is-store-app";
 import {
   availableSources,
   logsMachine,
@@ -48,18 +49,17 @@ function errorMessage(e: unknown): string {
   }
 }
 
-/** Build the loopback bulk-download URL (GET /__logs). Same-origin in the shell. */
-export function buildLogDownloadUrl(opts: {
-  level?: LogLevel | "all";
-  sources?: ReadonlySet<string>;
-  tail?: number;
-}): string {
-  const q = new URLSearchParams();
-  q.set("format", "text");
-  if (opts.level && opts.level !== "all") q.set("level", opts.level);
-  if (opts.tail && opts.tail > 0) q.set("tail", String(opts.tail));
-  if (opts.sources && opts.sources.size > 0) q.set("sources", [...opts.sources].join(","));
+/** Every kept line that passes the filters, not only what the page shows. Same-origin in the shell. */
+export function buildLogDownloadUrl(filter: LogFilter): string {
+  const q = new URLSearchParams({ files: "all" });
+  if (filter.level) q.set("level", filter.level);
+  if (filter.sources?.length) q.set("sources", filter.sources.join(","));
   return `/__logs?${q.toString()}`;
+}
+
+interface LogFilter {
+  level?: LogLevel;
+  sources?: string[];
 }
 
 export type LogsFetch = (opts: {
@@ -71,6 +71,8 @@ export type LogsFetch = (opts: {
 export interface LogsControllerDeps {
   fetchLogs: LogsFetch;
   clearLogs: () => Promise<[unknown, { cleared: number } | null]>;
+  /** Answers whether the person got the file, or the sheet to send it. */
+  downloadLogs: (filter: LogFilter) => Promise<boolean>;
   intervalMs?: number;
 }
 
@@ -83,6 +85,7 @@ export interface LogsController {
   toggleSource(source: string): void;
   setPaused(paused: boolean): void;
   clear(): Promise<boolean>;
+  download(): Promise<void>;
 }
 
 export function createLogsController(deps: LogsControllerDeps): LogsController {
@@ -93,10 +96,9 @@ export function createLogsController(deps: LogsControllerDeps): LogsController {
   let timer: ReturnType<typeof setInterval> | undefined;
   let stopped = true;
 
-  function currentOpts() {
+  function currentFilter(): LogFilter {
     const { level, sources } = actor.snapshot().context;
     return {
-      tail: LOGS_VIEW_MAX_ENTRIES,
       ...(level !== "all" ? { level } : {}),
       ...(sources.length ? { sources } : {}),
     };
@@ -105,7 +107,7 @@ export function createLogsController(deps: LogsControllerDeps): LogsController {
   async function refresh() {
     if (stopped) return;
     send(logsEvents.loadingStarted.create());
-    const [err, res] = await deps.fetchLogs(currentOpts());
+    const [err, res] = await deps.fetchLogs({ tail: LOGS_VIEW_MAX_ENTRIES, ...currentFilter() });
     if (err) {
       send(logsEvents.loadFailed.create({ message: errorMessage(err) }));
       return;
@@ -152,13 +154,47 @@ export function createLogsController(deps: LogsControllerDeps): LogsController {
     return true;
   }
 
-  return { actor, start, stop, refresh, setLevel, toggleSource, setPaused, clear };
+  /** One at a time: a second one would remove the file that the first still hands over. */
+  async function download(): Promise<void> {
+    if (actor.snapshot().context.downloading) return;
+    send(logsEvents.downloadStarted.create());
+    const isDone = await deps.downloadLogs(currentFilter()).catch(() => false);
+    send(logsEvents.downloadEnded.create());
+    if (!isDone) toast(copy("logs.couldn_t_download_logs"));
+  }
+
+  return { actor, start, stop, refresh, setLevel, toggleSource, setPaused, clear, download };
+}
+
+/** The store apps' web views save no files, so there the worklet writes one and the phone's share sheet takes it. */
+async function shareLogFile(filter: LogFilter): Promise<boolean> {
+  const [saveError, saved] = await gateway.logs.save(filter);
+  if (saveError || !saved) return false;
+  const [sendError] = await gateway.share.sendLogs(saved.name);
+  return !sendError;
+}
+
+async function downloadLogFile(filter: LogFilter): Promise<boolean> {
+  try {
+    const response = await fetch(buildLogDownloadUrl(filter));
+    if (!response.ok) return false;
+    const url = URL.createObjectURL(await response.blob());
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = `justus-logs-${new Date().toISOString().slice(0, 19).replace(/[:T]/g, "-")}.txt`;
+    link.click();
+    URL.revokeObjectURL(url);
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 /** The live Logs controller the panel binds to (talks to the worklet backend). */
 export const logsController = createLogsController({
   fetchLogs: (opts) => gateway.logs.view(opts),
   clearLogs: () => gateway.logs.clear(),
+  downloadLogs: (filter) => (isStoreApp() ? shareLogFile(filter) : downloadLogFile(filter)),
 });
 
 let started = false;
@@ -175,26 +211,6 @@ async function copyAll(entries: LogEntry[]) {
     toast(copy("logs.logs_copied"));
   } catch {
     toast(copy("logs.couldn_t_copy_select_and"));
-  }
-}
-
-async function downloadLogs(level: LogLevel | "all", sources: ReadonlySet<string>) {
-  try {
-    const res = await fetch(buildLogDownloadUrl({ level, sources }));
-    if (!res.ok) {
-      toast(copy("logs.couldn_t_download_logs"));
-      return;
-    }
-    const text = await res.text();
-    const blob = new Blob([text], { type: "text/plain;charset=utf-8" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `justus-logs-${new Date().toISOString().slice(0, 19).replace(/[:T]/g, "-")}.txt`;
-    a.click();
-    URL.revokeObjectURL(url);
-  } catch {
-    toast(copy("logs.couldn_t_download_logs"));
   }
 }
 
@@ -215,6 +231,7 @@ export function logsPanel() {
 function logsBody(ctx: {
   error: string | undefined;
   loading: boolean;
+  downloading: boolean;
   paused: boolean;
   updatedAt: number | undefined;
   level: LogLevel | "all";
@@ -223,7 +240,8 @@ function logsBody(ctx: {
   visible: LogEntry[];
   c: LogsController;
 }) {
-  const { error, loading, paused, updatedAt, level, available, sources, visible, c } = ctx;
+  const { error, loading, downloading, paused, updatedAt, level, available, sources, visible, c } =
+    ctx;
   return html`
     <section class="ui-card p-5">
       <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
@@ -285,8 +303,8 @@ function logsBody(ctx: {
           </button>
           <button
             class="ui-btn-ghost"
-            @click=${() => void downloadLogs(level, new Set(sources))}
-            ?disabled=${visible.length === 0}
+            @click=${() => void c.download()}
+            ?disabled=${visible.length === 0 || downloading}
           >
             ${t("logs.download")}
           </button>
