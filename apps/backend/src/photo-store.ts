@@ -460,6 +460,11 @@ type GoneRecord = {
   admin?: string;
   /** Identities of the people in the album when it was put away, the Admin too: they still get its notes. Absent on a record from v0.6.0 until `fillGonePeople` has looked for them. */
   people?: string[];
+  /**
+   * Every drive of the album when it was put away, so that another album that names one of them does not decide
+   * alone who gets it. Absent on a record from v0.6.0.
+   */
+  drives?: string[];
   /** Which Admin list the leaver was on; absent means `/members.json`. */
   listedIn?: "viewers";
   /** `waitingForAdminToSeeYouLeft`: the Admin's newest note about this phone's owner. An "out" says the leave was seen. */
@@ -1702,6 +1707,11 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     return people ? { people } : {};
   }
 
+  function withDrives(raw: unknown): { drives?: string[] } {
+    if (!Array.isArray(raw)) return {};
+    return { drives: raw.filter((key): key is string => typeof key === "string" && isHexKey(key)) };
+  }
+
   function withToMeet(raw: unknown, options: { shareKey: string }): Pick<GoneRecord, "toMeet"> {
     if (!isTextJSON(raw)) return {};
     const standings = parseStandings(raw.standings);
@@ -1744,6 +1754,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
         ...(typeof g.selfNs === "string" ? { selfNs: g.selfNs } : {}),
         ...(typeof g.admin === "string" ? { admin: g.admin } : {}),
         ...withPeople(g.people),
+        ...withDrives(g.drives),
         ...(g.listedIn === "viewers" ? { listedIn: "viewers" as const } : {}),
         ...withOwnNote(g.ownNote, { shareKey: g.shareKey }),
         ...(typeof g.adminName === "string"
@@ -2165,13 +2176,14 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       const rt = runtimes.get(saved.id);
       return servingAlbumOf(rt?.record ?? saved, servingOptionsOf(rt));
     });
-    const gone = state.gone.map(({ id, shareKey, admin, people, toMeet }) =>
+    const gone = state.gone.map(({ id, shareKey, admin, people, drives, toMeet }) =>
       servingAlbumOf(
         {
           id,
           shareKey,
           role: "reader",
           isPutAway: true,
+          pastKeys: drives,
           invite: { owner: admin },
           ...(toMeet ? { standings: toMeet.standings } : { people }),
         },
@@ -4628,6 +4640,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     const id = rt.record.id;
     const served = servingAlbum(rt)?.serving;
     const people = served ? peopleServed(served) : [];
+    const drives = drivesNow(rt);
     // Kept to know the Admin's word that the leave was seen, and to tell the Admin if the album is deleted before.
     const { invite, notes } = rt.record;
     const waitsFor =
@@ -4648,6 +4661,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
         shareKey: rt.record.shareKey,
         kind,
         people,
+        drives,
         ...waitsFor,
         ...meets,
         ...(rt.record.albumKeys?.length ? { albumKeys: rt.record.albumKeys } : {}),
@@ -4719,12 +4733,14 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       case "leftAlbum": {
         const removed = rt.record.notice?.kind === "removed";
         const admin = adminToTellDeleted(rt.record);
+        const drives = drivesNow(rt);
         finishLeave(id);
-        if (admin) noteDeleted(rt.record, admin);
+        if (admin) noteDeleted({ ...rt.record, drives }, { admin });
         else if (removed) log("copyDeleted.noAdmin", { folder: id });
         return;
       }
       case "deletedByAdmin": {
+        const drives = drivesNow(rt);
         const adminName =
           isTextJSON(payload) && typeof payload.adminName === "string"
             ? payload.adminName
@@ -4738,7 +4754,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
           keptDeleteNotes.delete(id) ? true : undefined,
         );
         const admin = rt.record.invite?.owner;
-        if (admin) noteDeleted(rt.record, admin);
+        if (admin) noteDeleted({ ...rt.record, drives }, { admin });
         return;
       }
     }
@@ -4779,18 +4795,33 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     if (state.activeFolderId === id) state.activeFolderId = shownFolders()[0]?.id ?? null;
     saveState();
     if (wasShown) deps.onChanged({ cause: "remove", folderId: id });
-    if (deletedMeanwhile?.admin) noteDeleted(deletedMeanwhile, deletedMeanwhile.admin);
+    if (deletedMeanwhile?.admin) noteDeleted(deletedMeanwhile, { admin: deletedMeanwhile.admin });
   }
 
   /** Albums a Member left whose Admin deleted them before seeing the leave. */
   const leftThenDeleted = new Set<string>();
 
+  /** The drives of an album that is about to be put away. */
+  function drivesNow(runtime: FolderRuntime): string[] {
+    return [...(servingAlbum(runtime)?.drives ?? [])];
+  }
+
+  interface NoteDeletedOptions {
+    admin: string;
+  }
+
   /** This phone deleted its copy of a removed or deleted album: keeps a record and tells the Admin's phone. */
-  function noteDeleted(record: { id: string; name: string; shareKey: string }, admin: string) {
+  function noteDeleted(
+    record: Pick<GoneRecord, "id" | "name" | "shareKey" | "drives">,
+    options: NoteDeletedOptions,
+  ) {
+    const { admin } = options;
+    const { id, name, shareKey, drives } = record;
     state.gone.push({
-      id: record.id,
-      name: record.name,
-      shareKey: record.shareKey,
+      id,
+      name,
+      shareKey,
+      ...(drives === undefined ? {} : { drives }),
       kind: "waitingForAdminToHearYouDeleted",
       admin,
       at: Date.now(),

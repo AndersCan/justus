@@ -478,6 +478,26 @@ function wrap(raw: any, wrapOpts: WrapOptions = {}): { drive: Drive; closeReads(
     });
   }
 
+  interface ReadNewestOptions {
+    maxBytes: number;
+    timeoutMs: number;
+  }
+
+  /** Never an older version: a timeout when the newest one is not all here in time. */
+  async function readNewestNow(
+    path: string,
+    options: ReadNewestOptions,
+  ): Promise<string | undefined> {
+    const { maxBytes, timeoutMs } = options;
+    const node = await entryWithin(raw, { path, timeoutMs });
+    const size = node?.value?.blob?.byteLength;
+    if (typeof size !== "number" || size > maxBytes) return undefined;
+    const bytes = await withinOrThrow<Uint8Array | null>(raw.get(path, { timeout: timeoutMs }), {
+      ms: timeoutMs,
+    });
+    return bytes === null ? undefined : Buffer.from(bytes).toString("utf8");
+  }
+
   async function readSmallNow(
     path: string,
     maxBytes: number,
@@ -580,7 +600,12 @@ function wrap(raw: any, wrapOpts: WrapOptions = {}): { drive: Drive; closeReads(
   const drive: Drive = {
     key: toHex(raw.key),
     discoveryKey: toHex(raw.discoveryKey),
-    readSmall: (path, maxBytes, opts) => whileReading(() => readSmallNow(path, maxBytes, opts)),
+    readSmall: (path, maxBytes, opts) =>
+      whileReading(() =>
+        opts?.older === false
+          ? readNewestNow(path, { maxBytes, timeoutMs: opts.timeoutMs })
+          : readSmallNow(path, maxBytes, opts),
+      ),
     download: (path, opts) => whileReading(() => downloadNow(path, opts.timeoutMs)),
     readBytes: (path) =>
       whileReading(() => readWithoutLimit(path, { maxBytes: Number.POSITIVE_INFINITY })),

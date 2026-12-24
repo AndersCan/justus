@@ -6,6 +6,7 @@ import {
   type FakeHub,
 } from "../../test/fakes/fake-world";
 import type { DriveStore } from "../ports/drive-store";
+import { MAX_KNOWN_PEOPLE } from "./album-standings";
 import {
   leaveSeenIn,
   nextClaim,
@@ -105,6 +106,22 @@ function refusal(note: MembershipNote, arrival: Arrival): string | undefined {
 }
 
 describe("receiveNote", () => {
+  it("refuses somebody new once it has notes about too many people, but hears of who it knows", async () => {
+    const { ada, ben } = await world();
+    const known = await noteBy(ada, {});
+    const others = Array.from({ length: MAX_KNOWN_PEOPLE }, (_, at) => {
+      return { ...known, identity: at.toString(16).padStart(64, "0") };
+    });
+    const notes = saved(known, ...others);
+    const arrival = { at: ben, from: ada, admin: ada, notes };
+    const somebodyNew = await noteBy(ada, { identity: "d".repeat(64), state: "out" });
+    expect(refusal(somebodyNew, arrival)).toBe("too many people in the album's notes");
+    const newer = await noteBy(ada, { state: "out", counter: 2 });
+    expect(arrive(newer, arrival)[1]?.isKept).toBe(true);
+    const aboutBen = await noteBy(ada, { identity: ben.identity });
+    expect(arrive(aboutBen, arrival)[1]?.isKept).toBe(true);
+  });
+
   it("keeps a member's own note with the share key put back", async () => {
     const { ada, ben, cy } = await world();
     const note = await noteBy(ada, { identity: cy.identity });

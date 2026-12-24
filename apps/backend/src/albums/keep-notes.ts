@@ -6,6 +6,7 @@
  * Every key here is 64 lower-case hex.
  */
 import type { IdentityProof, OpenResult } from "../ports/drive-store";
+import { MAX_KNOWN_PEOPLE } from "./album-standings";
 import {
   checkNote,
   type MembershipClaim,
@@ -132,6 +133,11 @@ export function receiveNote(
   // Only its owner shows an "in" note.
   const isAboutUs = identity === sender || identity === self;
   if (state === "in" && !isAboutUs) return [new Error('an "in" note about somebody else'), null];
+
+  const isNew = notes[identity] === undefined && identity !== self;
+  if (isNew && Object.keys(notes).length >= MAX_KNOWN_PEOPLE) {
+    return [new Error("too many people in the album's notes"), null];
+  }
 
   const check = { album: shareKey, admin, verify };
   const [error, note] = checkNote({ ...wire, album: shareKey.toLowerCase() }, check);

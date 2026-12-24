@@ -6,6 +6,7 @@
  * it for Bare. A runtime supplies a {@link DriveWorld} and a `Check`.
  */
 import type { Drive, DriveStore, OpenResult } from "../../src/ports/drive-store.ts";
+import { isTimeout } from "../../src/ports/drive-timeout.ts";
 import { eventually, type Check } from "../p2p-scenarios.ts";
 import { streamCases } from "./drive-streams.contract.ts";
 
@@ -1855,6 +1856,28 @@ export const realOnlyCases: DriveCase[] = [
       ]);
       t.eq(outcome, "timedOut", "entry timed out");
       t.ok(Date.now() - started < 1_500, "bounded by the timeout");
+    },
+  },
+  {
+    name: "D46 readSmall of the newest version only throws a timeout when that is not here, and is undefined for no file",
+    async run(world, t) {
+      const { a, own, remote } = await pair(world, t);
+      const newest = { timeoutMs: 500, older: false } as const;
+      await own.put("/t", bytes("before"));
+      await eventually(
+        () => remote.readSmall("/t", 100),
+        (text) => text === "before",
+        "b has the first version",
+      );
+      t.eq(await remote.readSmall("/t", 100, newest), "before", "the newest one is here");
+      t.eq(await remote.readSmall("/nope", 100, newest), undefined, "no such file");
+      await a.disconnect();
+      await remote.clear("/t");
+      const thrown = await remote.readSmall("/t", 100, newest).then(
+        () => undefined,
+        (error: unknown) => error,
+      );
+      t.ok(isTimeout(thrown), "not here, and says so");
     },
   },
 ];

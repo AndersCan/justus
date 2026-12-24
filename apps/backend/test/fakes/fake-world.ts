@@ -356,9 +356,12 @@ function makeEntry(options: { hub: FakeHub; node: FakeNode; replica: Replica }):
   const drive: Drive = {
     key,
     discoveryKey: sha256Hex(`disc:${key}`),
-    async readSmall(path, maxBytes) {
+    async readSmall(path, maxBytes, opts) {
       assertOpen();
       const file = replica.files.get(path);
+      if (file?.clearedSize !== undefined && opts?.older === false) {
+        throw Object.assign(new Error(`${path} is not here`), { code: "REQUEST_TIMEOUT" });
+      }
       if (!file || file.clearedSize !== undefined || file.bytes.length > maxBytes) return undefined;
       return Buffer.from(file.bytes).toString("utf8");
     },

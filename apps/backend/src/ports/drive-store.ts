@@ -59,15 +59,20 @@ export type DownloadResult = "here" | "missing" | "timedOut";
 
 export type ListOptions = { wait?: boolean; older?: false } | { wait: false; older: true };
 
+export interface ReadSmallOptions {
+  timeoutMs: number;
+  older?: false;
+}
+
 export type Drive = {
   key: string;
   discoveryKey: string;
-  /** utf8 text, or undefined when missing or larger than `maxBytes`. The size is checked before the blob downloads. */
-  readSmall(
-    path: string,
-    maxBytes: number,
-    opts?: { timeoutMs: number },
-  ): Promise<string | undefined>;
+  /**
+   * utf8 text, or undefined when missing or larger than `maxBytes`. The size is checked before the blob downloads.
+   * A file whose newest version cannot be read reads as it was before, or as missing. With `older: false` that
+   * throws a timeout (see `isTimeout`), so undefined then means that there is no such file.
+   */
+  readSmall(path: string, maxBytes: number, opts?: ReadSmallOptions): Promise<string | undefined>;
   readBytes(path: string): Promise<Uint8Array | undefined>;
   /**
    * Makes sure this device has the bytes of `path`, fetching them from a peer if needed; returns no bytes.
