@@ -1,6 +1,7 @@
 import { CoreError, definePlugin } from "@ekrooh/bare/core";
 import { type LogEntry, LOGS_VIEW_MAX_ENTRIES, logSpecs } from "@justus/core";
 import type { LogCollector } from "./log-collector";
+import { isAppEnded } from "./uncaught-log";
 
 /** The collector surface the plugin needs (kept narrow so tests can stub it). */
 export type LogCollectorLike = Pick<LogCollector, "view" | "clear">;
@@ -42,21 +43,24 @@ function clampEntry(entry: LogEntry, limit: number): LogEntry {
 /**
  * Keeps the newest entries whose JSON fits in `options.maxBytes`, preserving order.
  * An entry larger than a quarter of the budget has its message cut with an ellipsis,
- * so one oversized line cannot empty the result.
+ * so one oversized line cannot empty the result. The last error that ended the app always stays.
  */
 export function fitLogEntries(entries: LogEntry[], options: FitLogEntriesOptions): LogEntry[] {
   const { maxBytes } = options;
   const perEntry = Math.floor(maxBytes / 4);
   const clamped = entries.map((entry) => clampEntry(entry, perEntry));
-  let bytes = 0;
+  const appEnded = clamped.filter(isAppEnded).at(-1);
+  let bytes = appEnded ? entryBytes(appEnded) : 0;
   let start = clamped.length;
   while (start > 0) {
-    const size = entryBytes(clamped[start - 1]);
+    const entry = clamped[start - 1];
+    const size = entry === appEnded ? 0 : entryBytes(entry);
     if (bytes + size > maxBytes) break;
     bytes += size;
     start -= 1;
   }
-  return start === 0 ? clamped : clamped.slice(start);
+  const newest = clamped.slice(start);
+  return !appEnded || newest.includes(appEnded) ? newest : [appEnded, ...newest];
 }
 
 function errResult(error: unknown): [CoreError, null] {

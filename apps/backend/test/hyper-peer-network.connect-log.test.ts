@@ -53,11 +53,12 @@ it("logs the DHT state at join, each lookup's peers and each dial", async () => 
   const lookups = bLog.filter((e) => e.event === "lookup.done" && e.fields.kind === "lookup");
   expect(lookups.length).toBeGreaterThan(1);
   expect(Number(lookups[1].fields.peers)).toBeGreaterThan(0);
-  // Each lookup counts only its own peers: no more than were reported since the previous one finished.
-  const at = lookups.map((e) => bLog.indexOf(e));
-  for (let i = 1; i < lookups.length; i++) {
-    const reported = bLog.slice(at[i - 1] + 1, at[i]).filter((e) => e.event === "lookup.peer");
-    expect(Number(lookups[i].fields.peers)).toBeLessThanOrEqual(reported.length);
+  // Several nodes answer with the same phone: each answer counts, and the phone is named once per lookup.
+  expect(Math.max(...lookups.map((e) => Number(e.fields.peers)))).toBeGreaterThan(1);
+  const at = [-1, ...lookups.map((e) => bLog.indexOf(e))];
+  for (let i = 1; i < at.length; i++) {
+    const named = bLog.slice(at[i - 1] + 1, at[i]).filter((e) => e.event === "lookup.peer");
+    expect(named).toHaveLength(Number(bLog[at[i]].fields.peers) > 0 ? 1 : 0);
   }
 }, 20_000);
 

@@ -8,6 +8,8 @@
  * committed here first.
  */
 
+import { isAppEnded } from "./uncaught-log";
+
 export type LogLevel = "debug" | "info" | "warn" | "error";
 
 export const LOG_LEVELS: LogLevel[] = ["debug", "info", "warn", "error"];
@@ -119,6 +121,8 @@ export function createLogCollector(options: LogCollectorOptions = {}): LogCollec
   const target = options.targetConsole ?? (globalThis.console as unknown as ConsoleLike);
 
   const buffer: LogEntry[] = [];
+  /** The last error that ended the app: shown also when newer lines pushed it out of the buffer. */
+  let appEnded: LogEntry | undefined;
   let seq = 0;
   let dropped = 0;
   let captureInstalled = false;
@@ -180,9 +184,18 @@ export function createLogCollector(options: LogCollectorOptions = {}): LogCollec
       ...(partial.tag !== undefined ? { tag: partial.tag } : {}),
     };
     buffer.push(entry);
+    if (isAppEnded(entry)) appEnded = entry;
     if (buffer.length > maxEntries) buffer.shift();
     persist(entry);
     return entry;
+  }
+
+  /** The buffer's lines that `keep` takes, the newest `tail` of them, and always the error that ended the app. */
+  function select(keep: (entry: LogEntry) => boolean, tail: number | undefined): LogEntry[] {
+    let rows = buffer.filter(keep);
+    if (typeof tail === "number" && tail >= 0) rows = rows.slice(Math.max(0, rows.length - tail));
+    if (!appEnded || !keep(appEnded) || rows.includes(appEnded)) return rows;
+    return [appEnded, ...rows];
   }
 
   function entries(): LogEntry[] {
@@ -190,24 +203,17 @@ export function createLogCollector(options: LogCollectorOptions = {}): LogCollec
   }
 
   function view(opts: { tail?: number; level?: LogLevel; sources?: string[] } = {}): LogEntry[] {
-    let rows = buffer;
-    if (opts.level) {
-      const min = LEVEL_RANK[opts.level];
-      rows = rows.filter((e) => LEVEL_RANK[e.level] >= min);
-    }
-    if (opts.sources && opts.sources.length > 0) {
-      const set = new Set(opts.sources);
-      rows = rows.filter((e) => set.has(e.source));
-    }
-    if (typeof opts.tail === "number" && opts.tail >= 0) {
-      rows = rows.slice(Math.max(0, rows.length - opts.tail));
-    }
-    return rows.slice();
+    const min = opts.level ? LEVEL_RANK[opts.level] : 0;
+    const sources = new Set(opts.sources);
+    const keep = (e: LogEntry) =>
+      LEVEL_RANK[e.level] >= min && (sources.size === 0 || sources.has(e.source));
+    return select(keep, opts.tail);
   }
 
   function clear(): number {
     const cleared = buffer.length;
     buffer.length = 0;
+    appEnded = undefined;
     // A diagnostic reset also truncates the active on-disk file so a fresh
     // capture starts clean; best-effort, never breaks the caller.
     if (dir && fs && currentFile) {
@@ -223,11 +229,7 @@ export function createLogCollector(options: LogCollectorOptions = {}): LogCollec
   }
 
   function query(opts: LogQuery = {}): { contentType: string; body: string } {
-    let rows = buffer;
-    if (opts.level) rows = rows.filter((e) => e.level === opts.level);
-    if (typeof opts.tail === "number" && opts.tail >= 0) {
-      rows = rows.slice(Math.max(0, rows.length - opts.tail));
-    }
+    const rows = select((e) => !opts.level || e.level === opts.level, opts.tail);
     const format = opts.format ?? "jsonl";
     if (format === "text") {
       return {
@@ -354,6 +356,7 @@ export function createLogCollector(options: LogCollectorOptions = {}): LogCollec
             if (typeof e.seq === "number") {
               buffer.push(e);
               if (e.seq > seq) seq = e.seq;
+              if (isAppEnded(e)) appEnded = e;
             }
           } catch {
             // Skip a corrupt line rather than fail the whole load.

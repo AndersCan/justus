@@ -1,6 +1,7 @@
 import { describe, expect, test } from "vite-plus/test";
 import { createLogCollector, type LogCollector } from "./log-collector";
-import { createLogsPlugin } from "./logs-plugin";
+import { createLogsPlugin, LOGS_VIEW_MAX_BYTES } from "./logs-plugin";
+import { uncaughtLine } from "./uncaught-log";
 
 function makeCollector(): LogCollector {
   const c = createLogCollector({ now: () => 1_000 });
@@ -148,4 +149,18 @@ describe("logs-plugin", () => {
     expect(plugin.events).toContain("logs.view");
     expect(plugin.events).toContain("logs.clear");
   });
+});
+
+test("the error that ended the app stays when newer lines fill the view", async () => {
+  const collector = createLogCollector({ now: () => 1_000 });
+  const ended = uncaughtLine("unhandledRejection", new TypeError());
+  collector.append({ level: "error", source: "backend", message: ended });
+  for (let i = 0; i < 1001; i++) {
+    collector.append({ source: "backend", message: `${i} ${"x".repeat(300)}` });
+  }
+  const [, res] = await invoke(createLogsPlugin({ collector }), "logs.view", {});
+  const { entries } = res as { entries: { message: string }[] };
+  expect(entries[0].message).toBe(ended);
+  expect(entries.at(-1)?.message).toMatch(/^1000 /);
+  expect(Buffer.byteLength(JSON.stringify(entries))).toBeLessThanOrEqual(LOGS_VIEW_MAX_BYTES);
 });

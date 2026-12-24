@@ -22,6 +22,8 @@ const WATCH_MS = 5000;
 function watchSwarm(swarm: any, log: P2pLog) {
   const dht = swarm.dht;
   const peersSeen = new Map<string, number>();
+  /** The peers named in the log since a topic's lookup began: many nodes answer with the same one. */
+  const peersLogged = new Map<string, Set<string>>();
   const connect = dht.connect.bind(dht);
   dht.connect = (key: Uint8Array, ...rest: unknown[]) => {
     const conn = connect(key, ...rest);
@@ -62,6 +64,7 @@ function watchSwarm(swarm: any, log: P2pLog) {
       const hex = Buffer.from(topic).toString("hex");
       const startedAt = Date.now();
       peersSeen.set(hex, 0);
+      peersLogged.set(hex, new Set());
       q.on("error", (e: unknown) =>
         log("lookup.error", { kind: name, topic: short(topic), err: errText(e) }),
       );
@@ -84,7 +87,11 @@ function watchSwarm(swarm: any, log: P2pLog) {
     swarm._handlePeer = (peer: { publicKey: Uint8Array }, topic: Uint8Array) => {
       const hex = Buffer.from(topic).toString("hex");
       peersSeen.set(hex, (peersSeen.get(hex) ?? 0) + 1);
-      log("lookup.peer", { topic: short(topic), peer: short(peer.publicKey) });
+      const logged = peersLogged.get(hex) ?? new Set();
+      peersLogged.set(hex, logged);
+      const key = Buffer.from(peer.publicKey).toString("hex");
+      if (!logged.has(key)) log("lookup.peer", { topic: short(topic), peer: short(key) });
+      logged.add(key);
       return handlePeer(peer, topic);
     };
   }

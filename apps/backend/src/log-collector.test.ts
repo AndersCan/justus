@@ -1,5 +1,6 @@
 import { describe, expect, test } from "vite-plus/test";
 import { createLogCollector, type ConsoleLike, type FsLike, type LogEntry } from "./log-collector";
+import { uncaughtLine } from "./uncaught-log";
 
 /** In-memory fs implementing the FsLike surface, for fast persistence tests. */
 function memFs(): FsLike & { files: Map<string, string>; writes: number } {
@@ -188,5 +189,49 @@ describe("log-collector", () => {
     } finally {
       Date.now = realNow;
     }
+  });
+
+  test("the last error that ended the app is still there after 1000 later lines and a restart", () => {
+    const fs = memFs();
+    const open = () => {
+      const collector = createLogCollector({
+        dir: "/logs",
+        fs,
+        path: memPath(),
+        maxFileBytes: 20_000,
+        now: () => 1000,
+        targetConsole: { ...console },
+      });
+      collector.start();
+      return collector;
+    };
+    const [first, second] = ["EFIRST", "ESECOND"].map((code) =>
+      uncaughtLine("uncaughtException", Object.assign(new Error(), { code })),
+    );
+    const fill = (collector: ReturnType<typeof open>) => {
+      for (let i = 0; i < 1001; i++) collector.append({ source: "backend", message: `line ${i}` });
+    };
+    open().append({ level: "error", source: "backend", message: first });
+    const before = open();
+    before.append({ level: "error", source: "backend", message: second });
+    fill(before);
+    const after = open();
+    fill(after);
+
+    for (const collector of [before, after, open()]) {
+      const downloaded = collector.query({ format: "text" }).body.split("\n");
+      expect(downloaded).toHaveLength(1001);
+      expect(downloaded[0]).toContain("[justus] the app ended: uncaughtException Error ESECOND");
+      expect(downloaded.join()).not.toContain("EFIRST");
+      expect(collector.view({ level: "error" }).map((e) => e.message)).toEqual([second]);
+      expect(collector.view({ tail: 2 }).map((e) => e.message)).toEqual([
+        second,
+        "line 999",
+        "line 1000",
+      ]);
+      expect(collector.view({ sources: ["web"] })).toEqual([]);
+    }
+    after.clear();
+    expect(after.view()).toEqual([]);
   });
 });
