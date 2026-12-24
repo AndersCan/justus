@@ -11,6 +11,7 @@ import {
   joinAsMember,
   restarted,
 } from "./fakes/fake-store-deps.ts";
+import { moveAlbum, startMove } from "./fakes/move-album.ts";
 
 /** Ada's album with Ben and one photo in it. */
 async function album() {
@@ -30,78 +31,107 @@ async function album() {
   }
   const deps = phone("Ada");
   const targets: Drive[] = [];
-  const openOwn = deps.drives.openOwn.bind(deps.drives);
-  deps.drives.openOwn = async (...args: Parameters<typeof openOwn>) => {
-    const drive = await openOwn(...args);
-    if (args[0]?.includes("/m1-")) targets.push(drive);
-    return drive;
-  };
-  const ada = createPhotoStore(deps);
+  /** Notes each new drive the move opens. */
+  function seesTargets({ drives }: typeof deps): void {
+    const openOwn = drives.openOwn.bind(drives);
+    drives.openOwn = async (...args: Parameters<typeof openOwn>) => {
+      const drive = await openOwn(...args);
+      const isNew = targets.every(({ key }) => key !== drive.key);
+      if (args[0]?.includes("/m1-") && isNew) targets.push(drive);
+      return drive;
+    };
+  }
+  const ada = { deps, store: createPhotoStore(deps) };
   const ben = createPhotoStore(phone("Ben"));
-  await ada.ready();
+  await ada.store.ready();
   await ben.ready();
-  const created = await ada.createFolder("Trip");
+  const created = await ada.store.createFolder("Trip");
   const { id: folderId, shareKey } = created[1]!.folder;
-  const benKey = await joinAsMember(ada, folderId, ben, shareKey);
+  await joinAsMember(ada.store, folderId, ben, shareKey);
   const file = join(deps.cacheDir, "one.jpg");
   deps.fs.writeFileSync(file, new Uint8Array([1, 2, 3]));
-  expect((await ada.add(file, "one.jpg", folderId))[0]).toBeNull();
+  expect((await ada.store.add(file, "one.jpg", folderId))[0]).toBeNull();
   const marks = () =>
     deps.fs
       .readdirSync(deps.storageDir)
       .filter((name: unknown) => String(name).startsWith("unfinished"));
   const filesOn = (key: string) => deps.node.replicas.get(key)?.files.size ?? 0;
-  return { deps, ada, ben, folderId, benKey, targets, events, marks, filesOn };
+  const keyOf = async (store: typeof ben) => (await store.folders()).folders[0]?.shareKey;
+  const until = async (done: () => boolean) => {
+    for (let tries = 0; tries < 200 && !done(); tries++) {
+      await new Promise<void>((resolve) => setTimeout(resolve, 20));
+    }
+  };
+  const heard = (name: string) => events.some(({ event }) => event === name);
+  return { ada, ben, folderId, targets, seesTargets, marks, filesOn, keyOf, until, heard };
 }
 
 describe("a move that does not finish", () => {
-  it("leaves nothing behind when it fails after the copy", async () => {
-    const { deps, ada, ben, folderId, benKey, targets, marks, filesOn } = await album();
-    const open = deps.drives.open.bind(deps.drives);
-    deps.drives.open = async (...args: Parameters<typeof open>) => {
-      const fails = targets.length === 1 && args[0] === targets[0]?.key;
-      if (!fails) return open(...args);
-      deps.drives.open = open;
-      return [new Error("not ready"), null];
-    };
-    expect((await ada.removeMember(folderId, benKey))[0]).not.toBeNull();
-    expect(filesOn(targets[0]!.key)).toBe(0);
+  it("leaves nothing behind when it fails after the copy, and the next start moves the album", async () => {
+    const { ada, ben, folderId, targets, seesTargets, marks, filesOn, keyOf, until, heard } =
+      await album();
+    const before = await startMove(ada, {
+      folderId,
+      prepare(deps) {
+        seesTargets(deps);
+        const open = deps.drives.open.bind(deps.drives);
+        deps.drives.open = async (...args: Parameters<typeof open>) => {
+          if (args[0] !== targets[0]?.key) return open(...args);
+          deps.drives.open = open;
+          return [new Error("not ready"), null];
+        };
+      },
+    });
+    await until(() => heard("albumKey.moveFailed"));
+    expect(heard("albumKey.moveFailed")).toBe(true);
+    // One for the album, one for the photos of the Admin from before.
+    expect(targets.map(({ key }) => filesOn(key))).toEqual([0, 0]);
     expect(marks()).toEqual([]);
-    expect((await ada.removeMember(folderId, benKey))[0]).toBeNull();
-    expect((await ada.list()).map((photo) => photo.name)).toEqual(["one.jpg"]);
+    expect(await keyOf(ada.store)).toBe(before);
+    expect((await ada.store.list()).map((photo) => photo.name)).toEqual(["one.jpg"]);
+
+    const next = await moveAlbum(ada, { folderId });
+    expect((await ada.store.list()).map((photo) => photo.name)).toEqual(["one.jpg"]);
+    await until(() => marks().length === 0);
     expect(marks()).toEqual([]);
-    await Promise.all([ada.close(), ben.close()]);
+    expect(await keyOf(ada.store)).toBe(next);
+    await Promise.all([ada.store.close(), ben.close()]);
   }, 30_000);
 
   it("is cleared at the next start when the app was killed during it", async () => {
-    const { deps, ada, ben, folderId, benKey, targets, events, marks, filesOn } = await album();
-    const openOwn = deps.drives.openOwn;
-    const reached = new Promise<void>((resolve) => {
-      deps.drives.openOwn = async (...args: Parameters<typeof openOwn>) => {
-        const drive = await openOwn(...args);
-        const put = drive.put.bind(drive);
-        drive.put = (...file: Parameters<typeof put>) => {
-          if (file[0] !== "/device.json" || !targets.includes(drive)) return put(...file);
-          resolve();
-          return new Promise<void>(() => {});
+    const { ada, ben, folderId, targets, seesTargets, marks, filesOn, keyOf, until, heard } =
+      await album();
+    const { promise: reached, resolve: onReached } = Promise.withResolvers<void>();
+    const before = await startMove(ada, {
+      folderId,
+      prepare(deps) {
+        seesTargets(deps);
+        const openOwn = deps.drives.openOwn;
+        deps.drives.openOwn = async (...args: Parameters<typeof openOwn>) => {
+          const drive = await openOwn(...args);
+          const put = drive.put.bind(drive);
+          drive.put = (...file: Parameters<typeof put>) => {
+            if (file[0] !== "/device.json" || !targets.includes(drive)) return put(...file);
+            onReached();
+            return new Promise<void>(() => {});
+          };
+          return drive;
         };
-        return drive;
-      };
+      },
     });
-    void ada.removeMember(folderId, benKey);
     await reached;
     const [target] = targets;
     expect(filesOn(target!.key)).toBeGreaterThan(0);
     expect(marks()).toHaveLength(1);
 
-    const again = createPhotoStore(restarted(deps));
+    // Killed, so never closed. The next start clears the drive and moves the album anew.
+    const again = createPhotoStore(restarted(ada.deps));
     await again.ready();
-    const cleared = () => events.some((event) => event.event === "move.targetCleared");
-    for (let tries = 0; tries < 100 && !cleared(); tries++) {
-      await new Promise<void>((resolve) => setTimeout(resolve, 20));
-    }
+    await until(() => heard("move.targetCleared") && heard("albumKey.moved"));
     expect(filesOn(target!.key)).toBe(0);
+    await until(() => marks().length === 0);
     expect(marks()).toEqual([]);
+    expect(await keyOf(again)).not.toBe(before);
     expect((await again.list()).map((photo) => photo.name)).toEqual(["one.jpg"]);
     await Promise.all([again.close(), ben.close()]);
   }, 30_000);

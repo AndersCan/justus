@@ -63,11 +63,18 @@ describe("classifyInvite", () => {
     }
   });
 
-  test("a removed album's code is stopped as replaced, for member and reader", () => {
+  test("a removed album's code can be asked through again, for member and reader", () => {
     for (const role of ["member", "reader"] as const) {
       const removed = { ...folder("f2", role, "c1"), notice: { kind: "removed" } } as FolderSummary;
-      expect(classifyInvite("c1", [removed], [])).toEqual({ kind: "stopped", why: "replaced" });
-      expect(classifyInvite("c2", [removed], [])).toEqual({ kind: "new" });
+      expect(classifyInvite("c1", [removed], [], 2000)).toEqual({ kind: "new" });
+      const waiting = [{ ...ask("c1", "waiting"), linkEnd: 1000 }];
+      expect(classifyInvite("c1", [removed], waiting, 1000)).toEqual({ kind: "waiting" });
+      expect(classifyInvite("c1", [removed], waiting)).toEqual({ kind: "waiting" });
+      expect(classifyInvite("c1", [removed], waiting, 2000)).toEqual({ kind: "new" });
+      expect(classifyInvite("c1", [removed], [ask("c1", "linkOff")])).toEqual({
+        kind: "stopped",
+        why: undefined,
+      });
     }
   });
 

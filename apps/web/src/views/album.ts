@@ -34,7 +34,6 @@ import { galleryActor, galleryViewModel } from "../machines/gallery-machine";
 import { flags, flagsActor, flagsList, flagsSheetOpen } from "../machines/flags-machine";
 import { reportsSheet } from "./reports-sheet.ts";
 import { onPageChange, open } from "../machines/router-machine";
-import { inviteLink } from "../machines/sharing/invite-link";
 import { sync, syncActor, syncViewModel } from "../machines/sync-machine";
 import { friendlyError } from "../utils/friendly-error";
 import { nameKey, nameList, requestRowOf, requestsHint, type Person } from "../utils/people";
@@ -46,7 +45,7 @@ import { memberBadge } from "./avatar";
 import { roleLabel } from "./albums";
 import { confirmAction } from "./confirm";
 import { errorBanner } from "./error-banner";
-import { adminName, copyInviteLink, invitePanel } from "./invite";
+import { adminName, invitePanel } from "./invite";
 import { albumNotice } from "./notices";
 import { addFriendSheetView } from "./add-friend-sheet";
 import { albumFromAlbum } from "../machines/sharing/album-from-album";
@@ -359,8 +358,6 @@ const removedPeople = new Map<
   {
     name: string;
     album: string;
-    folderId: string;
-    code: string;
     /** The row read as connected when the Admin tapped Remove; the toast says so. */
     connected: boolean;
   }
@@ -394,24 +391,11 @@ onOutput(peopleActor, (e) => {
   const removed = removedPeople.get(key);
   removedPeople.delete(key);
   if (!removed) return;
-  inviteLink.linkReplaced(removed.folderId, removed.code, removed.name);
   const text = removed.connected
     ? copy("album.no_longer_in_phone_on", { name: removed.name, album: removed.album })
     : copy("album.no_longer_in_phone_off", { name: removed.name, album: removed.album });
-  toast(text, {
-    action: { label: copy("album.copy_new_link"), run: () => void copyNewLink(removed.folderId) },
-  });
+  toast(text);
 });
-
-/** Reads the album at tap time, so the link is made with the refreshed code. */
-async function copyNewLink(folderId: string) {
-  const status = syncViewModel(syncActor.snapshot()).status;
-  if (status?.folder.id !== folderId) {
-    toast(copy("invite.couldn_t_copy_the_invite_2"));
-    return;
-  }
-  await copyInviteLink(status.folder, status.name);
-}
 
 /** The toast when Decline is tapped: who was declined, with Undo until it closes. */
 export function declinedToast(requesterName: string): string {
@@ -742,8 +726,6 @@ function memberRow(vm: PeopleVm, p: PeopleVm["people"][number]) {
                 removedPeople.set(p.key, {
                   name: p.name,
                   album: vm.folder.name,
-                  folderId: vm.folder.id,
-                  code: vm.folder.invite?.code ?? "",
                   connected: p.connected,
                 });
                 people.remove(vm.folder.id, p.key);

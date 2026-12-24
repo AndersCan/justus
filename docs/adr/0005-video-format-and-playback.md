@@ -57,8 +57,9 @@ video does not allow.
    It never rewrites a file.
 7. **Range playback.** The poster, a JPEG made from the shrunk file, reaches every
    phone by itself. Video bytes move only after someone presses play. The one
-   exception is an album moving to new drives, after a removal or a handover: the
-   videos are copied along without anyone pressing play. The backend
+   exception is an album from before album keys, or one handed over, that moves to new
+   drives once: the videos are copied along without anyone pressing play. A removal
+   moves nothing ([ADR 0006](0006-remove-by-list.md)). The backend
    answers HTTP Range requests straight from the drive, behind the same session
    check as photos and with `no-store`. It gets the first block before it answers,
    so a video nobody connected holds gives a 503 instead of a hang. A phone counts

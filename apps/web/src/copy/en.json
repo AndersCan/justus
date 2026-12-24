@@ -1043,21 +1043,21 @@
     "screen": ""
   },
   "album.leave_come_back": {
-    "text": " To come back you need a new invite link from {adminName}.",
+    "text": " To come back you need an invite link from {adminName}.",
     "status": "approved",
     "where": "Album › Leave dialog",
     "who": "Collaborators leaving an album",
     "screen": ""
   },
   "album.it_disappears_from_this_phone": {
-    "text": "It disappears from this phone, along with the photos and videos you added. To come back you need a new invite link from {adminName}.",
+    "text": "It disappears from this phone, along with the photos and videos you added. To come back you need an invite link from {adminName}.",
     "status": "approved",
     "where": "Album › People › text",
     "who": "Album members, whenever they open an album's people",
     "screen": ""
   },
   "album.it_disappears_from_this_phone_2": {
-    "text": "It disappears from this phone. To come back you need a new invite link from {adminName}.",
+    "text": "It disappears from this phone. To come back you need an invite link from {adminName}.",
     "status": "approved",
     "where": "Album › People › text",
     "who": "Album members, whenever they open an album's people",
@@ -1760,13 +1760,6 @@
     "text": "{name} is no longer in {album}. They'll see that the next time they connect.",
     "status": "approved",
     "where": "Album › People › toast",
-    "who": "Album Admin, right after removing someone",
-    "screen": ""
-  },
-  "album.copy_new_link": {
-    "text": "Copy new link",
-    "status": "approved",
-    "where": "Album › People › toast action",
     "who": "Album Admin, right after removing someone",
     "screen": ""
   },
@@ -3410,7 +3403,7 @@
   },
   "help.your_photos_are_stored_on": {
     "text": "Photos and videos are only on the phones in the album that have received them, not in the cloud. A photo is safe once another phone has it, a video once someone else has played all of it. What was only on the lost phone is gone.",
-    "status": "draft",
+    "status": "approved",
     "where": "Help › text",
     "who": "People who open Help from Settings",
     "screen": ""
@@ -3458,7 +3451,7 @@
     "screen": ""
   },
   "help.removing_someone_moves_the_album": {
-    "text": "Once removed, they get nothing new. They keep the photos and videos they have and see they're no longer in the album.",
+    "text": "They keep the photos and videos they have and see they're no longer in the album. Each phone in the album stops sending to them once it hears of it.",
     "status": "approved",
     "where": "Help › text",
     "who": "People who open Help from Settings",
@@ -3578,7 +3571,7 @@
   },
   "help.when_does_a_video_come_answer": {
     "text": "When you play it, from the phone of someone who has it. You both need Justus open. Once you have played all of it, it stays on your phone. Photos come by themselves.",
-    "status": "draft",
+    "status": "approved",
     "where": "Help › text",
     "who": "People who open Help from Settings",
     "screen": ""
@@ -3592,7 +3585,7 @@
   },
   "help.is_my_video_safe_answer": {
     "text": "Only if someone else in the album has played all of it. Until then it's only on your phone. Under the video you can see who has it.",
-    "status": "draft",
+    "status": "approved",
     "where": "Help › text",
     "who": "People who open Help from Settings",
     "screen": ""
@@ -3840,13 +3833,6 @@
     "status": "approved",
     "where": "Invite & join › text",
     "who": "Admins sending invites; people joining by a link",
-    "screen": ""
-  },
-  "invite.link_replaced_by_removal": {
-    "text": "{name} was removed, so your old invite link stopped working. Copy a new one to send.",
-    "status": "approved",
-    "where": "Invite & join › text",
-    "who": "Admins sending invites",
     "screen": ""
   },
   "invite.links_turned_off_links_you": {
@@ -5397,7 +5383,7 @@
     "screen": ""
   },
   "settings_friends.also_remove_hint": {
-    "text": "{name}'s phone keeps what it has. What {name} added leaves {n?that album:those albums}, and the invite links you sent for {n?it:them} stop working.",
+    "text": "{name}'s phone keeps what it has. What {name} added leaves {n?that album:those albums}.",
     "status": "approved",
     "where": "Settings › Friends › dialog checkbox hint",
     "who": "People with saved friends",

@@ -17,6 +17,7 @@ import {
   parseRegistry,
   parseRemoved,
   type LinkTime,
+  type Removal,
   type RegistryFile,
 } from "../membership/records";
 import { copyAlbumEntries } from "../rotate-album";
@@ -100,6 +101,8 @@ export type AlbumSummarySource = {
     invited?: string[];
     invitedRoles?: Record<string, "reader" | "member">;
     declinedFriends?: string[];
+    removals?: Readonly<Record<string, Removal>>;
+    unknownRemovals?: Readonly<Record<string, Removal>>;
     earlier?: Array<{ key: string; name: string }>;
     adminChain?: string[];
     moving?: Record<string, { key: string }>;
@@ -120,14 +123,19 @@ export type AlbumSummarySource = {
 };
 
 /** The links that still work (not ended, not run out), newest first. */
-function liveLinks(links: readonly LinkTime[] | undefined, now: number): InviteLinkSummary[] {
-  return (links ?? [])
+function liveLinks(record: AlbumSummarySource["record"], now: number): InviteLinkSummary[] {
+  const removals = [record.removals, record.unknownRemovals].flatMap((kept) =>
+    Object.values(kept ?? {}),
+  );
+  const lastRemoveAt = Math.max(0, ...removals.map((removal) => removal.at));
+  return (record.invite?.links ?? [])
     .filter((l) => l.ended === undefined && l.to > now)
     .sort((a, b) => b.from - a.from)
     .map((l) => ({
       madeAt: l.from,
       endsAt: l.to,
       ...(l.by !== undefined ? { madeBy: l.by } : {}),
+      ...(l.from <= lastRemoveAt ? { beforeRemove: true } : {}),
     }));
 }
 
@@ -222,7 +230,7 @@ export function albumSummary(
           invite: {
             code: record.invite.code,
             owner: record.invite.owner ?? options.ownIdentity,
-            ...(role === "creator" ? { links: liveLinks(record.invite.links, Date.now()) } : {}),
+            ...(role === "creator" ? { links: liveLinks(record, Date.now()) } : {}),
           },
         }
       : {}),

@@ -57,6 +57,8 @@ export type CopyResult = "copied" | "missing" | "timedOut";
 /** What `Drive.download` found. */
 export type DownloadResult = "here" | "missing" | "timedOut";
 
+export type ListOptions = { wait?: boolean; older?: false } | { wait: false; older: true };
+
 export type Drive = {
   key: string;
   discoveryKey: string;
@@ -138,8 +140,11 @@ export type Drive = {
     ids: readonly string[],
     opts: { timeoutMs: number },
   ): Promise<OpenResult<{ cleared: number }>>;
-  /** `wait: false` throws for an entry whose block is not on this device instead of waiting for a peer. */
-  list(dir: string, opts?: { wait?: boolean }): AsyncIterable<DriveEntry>;
+  /**
+   * `wait: false` throws for an entry whose block is not on this device instead of waiting for a peer.
+   * With `older` it then lists the newest version whose list is all on this device, if there is one.
+   */
+  list(dir: string, opts?: ListOptions): AsyncIterable<DriveEntry>;
   /**
    * Fetches the parts of the file index that peers have and this device lacks, up to the length
    * known now. "nothing": none were missing, or this is an `openAt` copy. "fetched": all arrived.
@@ -223,6 +228,12 @@ export type DriveStore = {
   ): Promise<OpenResult<Drive>>;
   /** The topic a drive with this key is served on. Known before the drive opens, so a caller can join it first. */
   discoveryKeyOf(key: string): string;
+  /** The key of the drive a core (64 hex discovery key) belongs to, its index or its files, for every drive opened in this run, also after it closed, and for every files' core that was on the disk at the start together with its drive. Undefined for any other core. */
+  driveOfCore(discoveryKey: string): string | undefined;
+  /** The keys of the drives on this device that open with `albumKey`, also ones not open now. Reads this disk only. */
+  drivesUnder(albumKey: Uint8Array): Promise<string[]>;
+  /** Calls `listener` each time `driveOfCore` learns a core of a drive, before that core opens. For an own drive the core can be open already: ask again then for what was refused. `isMoved`: the core passed for a drive of its own until now, so what was given of it must stop at once. Returns a stop function. */
+  onDrivePlaced(listener: (driveKey: string, options: { isMoved: boolean }) => void): () => void;
   /** Deletes this device's copy of the drive with this key and closes every handle to it. Other devices' copies are untouched; opening the key again starts empty and fills from peers. A drive of an encrypted album that is not open needs `albumKey`: without it the files cannot be found, and stay on the disk. */
   purge(key: string, options?: PurgeOptions): Promise<void>;
   /** Drops one reference; the drive really closes at zero. */

@@ -2,7 +2,7 @@
  * A member who heard the Admin's delete keeps the note and passes it on, so a member who
  * was away hears it when the Admin's phone is gone. Over the checked fake drives.
  */
-import { describe, expect, it } from "vite-plus/test";
+import { afterEach, describe, expect, it } from "vite-plus/test";
 import { join } from "node:path";
 import { createPhotoStore, type PhotoStore } from "../../src/photo-store.ts";
 import { PASS_ON_DELETE_MS } from "../../src/albums/lifecycle.ts";
@@ -27,11 +27,19 @@ async function until(done: () => boolean | Promise<boolean>, ms = 15_000): Promi
 
 type Phone = { deps: FakeStoreDeps; store: PhotoStore };
 
+const phones: Phone[] = [];
+// One left open goes on after the last test, while the runner closes.
+afterEach(async () => {
+  await Promise.all(phones.splice(0).map(({ store }) => store.close()));
+});
+
 function phone(hub: ReturnType<typeof createFakeHub>, deviceName: string): Phone {
   const node = addFakeNode(hub);
   setFakeNodeConnected({ hub, node, connected: true });
   const deps = fakeStoreDeps({ hub, node, deviceName });
-  return { deps, store: createPhotoStore(deps) };
+  const made = { deps, store: createPhotoStore(deps) };
+  phones.push(made);
+  return made;
 }
 
 async function away(p: Phone) {

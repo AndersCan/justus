@@ -107,6 +107,8 @@ const SCAN_TIMEOUT_MS = 3000;
 
 export interface ListPhotosOptions {
   wait: false;
+  /** As in `Drive.list`. */
+  older?: true;
 }
 
 /**
@@ -135,7 +137,7 @@ export async function listPhotosInTime(
 
 /**
  * Reads the album's gallery off its drives. A drive it cannot list is logged and shown as
- * `lastEntries` has it, or skipped when never read.
+ * `lastEntries` has it, else as far as its list is all here, or skipped when no version is.
  */
 export async function listGallery(
   sources: GallerySource[],
@@ -153,6 +155,15 @@ export async function listGallery(
     unread.push(source);
     const entries = lastEntries?.get(source.key);
     return entries ? { key: source.key, entries } : null;
+  }
+  /** The drive as last read whole, or not read since the app started: the newest version that is all here. */
+  async function lastReadOrOlder(source: GallerySource): Promise<DriveScan | null> {
+    const last = lastRead(source);
+    if (last) return last;
+    const older = await listPhotosInTime(source.drive, { wait: false, older: true }).catch(
+      () => "timeout" as const,
+    );
+    return older === "timeout" ? null : { key: source.key, entries: older };
   }
   let complete = true;
   let removedText: string | null = null;
@@ -186,7 +197,7 @@ export async function listGallery(
       } catch (e: unknown) {
         complete = false;
         log("error", { where: "drive.scan", drive: short(key), err: errText(e) });
-        return lastRead({ key, drive });
+        return lastReadOrOlder({ key, drive });
       }
     }),
   );

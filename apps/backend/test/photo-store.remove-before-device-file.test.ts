@@ -47,7 +47,9 @@ it("Remove finishes though the removed person's phone never sent the file that n
 
   expect(removed).toEqual({ ok: true });
   const { folders: adasAlbums } = await ada.folders();
-  expect(adasAlbums.find((album) => album.id === id)?.shareKey).not.toBe(shareKey);
+  expect(adasAlbums.find((album) => album.id === id)?.shareKey).toBe(shareKey);
+  const { members } = await ada.status();
+  expect(members.map((member: { name: string }) => member.name)).toEqual(["Ada"]);
   async function bensNotice() {
     const { folders: bensAlbums } = await ben.folders();
     return bensAlbums.find((album) => album.shareKey === shareKey)?.notice?.kind;

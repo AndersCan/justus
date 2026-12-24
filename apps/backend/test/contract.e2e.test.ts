@@ -60,6 +60,14 @@ function shapeOf(value: unknown, path = "$", out = new Set<string>()): Set<strin
   return out;
 }
 
+/**
+ * These answer with the status too. Whether somebody is on at that moment, and so whether they have a
+ * `lastSeenAt`, differs per run: a field the fixture has for `photos.status` is known for them as well.
+ */
+function asStatus(line: string): string {
+  return line.replace(/^\$\.results\.photos\.(setActive|join)\[\]/, "$.results.photos.status[]");
+}
+
 describe("backend -> web contract, from real backend output", () => {
   it("every payload passes the core validators and matches the checked-in fixture", async () => {
     const net = await realNet();
@@ -329,6 +337,10 @@ describe("backend -> web contract, from real backend output", () => {
     );
     await a("photos.dismissFlag", { folderId: folder.id, id: flags[0].id });
 
+    // The share-key join is the old protocol: a phone in the album that taps it gets the album
+    // it has. After the delete it cannot: the phone still holds the drive with the delete note.
+    await w("photos.join", { key: folder.shareKey, name: "From invite" });
+
     // The Admin archives the album and brings it back, then deletes it for everyone.
     await a("photos.archiveAlbum", { folderId: folder.id });
     await a("photos.folders");
@@ -340,10 +352,6 @@ describe("backend -> web contract, from real backend output", () => {
       "the delete notice on the asker",
     );
     await c("photos.dismissAlbumNotice", { folderId: deleted[0].id });
-
-    // The share-key join is the old protocol: a phone that taps it still gets a
-    // result the web reads, even though the album key only comes from the ask.
-    await w("photos.join", { key: folder.shareKey, name: "From invite" });
 
     const [, own] = await watcher.store.createFolder("Videos");
     const cache = join(watcher.storageDir, "cache");
@@ -383,15 +391,21 @@ describe("backend -> web contract, from real backend output", () => {
 
     if (process.env.JUSTUS_UPDATE_FIXTURES) {
       // One push per distinct cause is enough for the web replay.
-      const byCause = new Map<unknown, unknown>();
-      for (const p of fresh.pushes) byCause.set((p as { cause: string }).cause, p);
+      const byCause = new Map<string, object>();
+      // The one with the most fields: which comes last differs per run.
+      for (const p of fresh.pushes as { cause: string }[]) {
+        const kept = byCause.get(p.cause) ?? {};
+        if (Object.keys(p).length >= Object.keys(kept).length) byCause.set(p.cause, p);
+      }
       const out = { results: fresh.results, pushes: [...byCause.values()] };
       writeFileSync(FIXTURE, JSON.stringify(out, null, 2) + "\n");
       return;
     }
 
     const have = shapeOf(JSON.parse(readFileSync(FIXTURE, "utf8")));
-    const missing = [...shapeOf(fresh)].filter((line) => !have.has(line));
+    const missing = [...shapeOf(fresh)].filter((line) => {
+      return !have.has(line) && !have.has(asStatus(line));
+    });
     expect(
       missing,
       "backend output has fields the web fixture lacks: regenerate with JUSTUS_UPDATE_FIXTURES=1 and check the web consumers",

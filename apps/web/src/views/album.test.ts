@@ -1809,11 +1809,7 @@ describe("album viewer rows", () => {
     render(albumView("f1"), host);
     const remove = buttonNamed(memberRows(host)[1], /^Remove /);
     remove?.click();
-    await vi.waitFor(() =>
-      expect(toast).toHaveBeenCalledWith("Kimmy is no longer in Trip.", {
-        action: { label: "Copy new link", run: expect.any(Function) },
-      }),
-    );
+    await vi.waitFor(() => expect(toast).toHaveBeenCalledWith("Kimmy is no longer in Trip."));
   });
 
   test("a removed person whose row read not connected gets the next-connect toast", async () => {
@@ -1828,7 +1824,6 @@ describe("album viewer rows", () => {
     await vi.waitFor(() =>
       expect(toast).toHaveBeenCalledWith(
         "Zed is no longer in Trip. They'll see that the next time they connect.",
-        { action: { label: "Copy new link", run: expect.any(Function) } },
       ),
     );
   });
@@ -1858,18 +1853,13 @@ describe("album viewer rows", () => {
     } as unknown as SyncStatus;
     syncActor.send(statusSeen.create({ status: away }));
     finish([null, { ok: true }]);
-    await vi.waitFor(() =>
-      expect(toast).toHaveBeenCalledWith("Kimmy is no longer in Trip.", expect.anything()),
-    );
+    await vi.waitFor(() => expect(toast).toHaveBeenCalledWith("Kimmy is no longer in Trip."));
   });
 
-  test("Copy new link in the removal toast saves a time and copies a link", async () => {
+  test("a removal leaves the shown invite link as it is", async () => {
     vi.mocked(gateway.removeMember).mockResolvedValue([null, { ok: true }] as any);
-    vi.mocked(gateway.saveInviteLink).mockClear();
     vi.mocked(toast).mockClear();
     vi.mocked(confirmAction).mockResolvedValueOnce(true);
-    const writeText = vi.fn().mockResolvedValue(undefined);
-    Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
     const withInvite = {
       ...status,
       folder: { ...status.folder, invite: { code: "c1", owner: "o" } },
@@ -1880,59 +1870,14 @@ describe("album viewer rows", () => {
     render(albumView("f1"), host);
     inviteLink.createLink("f1", "c1");
     await inviteLinkActor.settled();
-    expect(inviteLinkViewOf(inviteLinkActor.snapshot()).state).toBe("linkMade");
+    const before = inviteLinkViewOf(inviteLinkActor.snapshot());
+    expect(before.state).toBe("linkMade");
     buttonNamed(memberRows(host)[1], /^Remove /)?.click();
-    await vi.waitFor(() => expect(toast).toHaveBeenCalledTimes(1));
-    expect(inviteLinkViewOf(inviteLinkActor.snapshot())).toMatchObject({
-      state: "noLinkYet",
-      replacedFolderId: "f1",
-      removedName: "Kimmy",
-    });
-    const options = vi.mocked(toast).mock.calls[0][1] as { action: { run: () => void } };
-    vi.mocked(toast).mockClear();
-    // The refresh after the removal brings the album's new code.
-    syncActor.send(
-      statusSeen.create({
-        status: {
-          ...withInvite,
-          folder: { ...withInvite.folder, invite: { code: "c2", owner: "o" } },
-        },
-      } as never),
-    );
-    options.action.run();
-    await vi.waitFor(() => expect(toast).toHaveBeenCalledWith("Invite link copied"));
-    expect(gateway.saveInviteLink).toHaveBeenCalledWith("f1", expect.any(Number));
-    expect(writeText).toHaveBeenCalledWith(
-      expect.stringContaining("https://anderscan.github.io/justus/join/#i="),
-    );
+    await vi.waitFor(() => expect(toast).toHaveBeenCalledWith("Kimmy is no longer in Trip."));
+    expect(inviteLinkViewOf(inviteLinkActor.snapshot())).toEqual(before);
   });
 
-  test("Copy new link on another album's page says it could not copy", async () => {
-    vi.mocked(gateway.removeMember).mockResolvedValue([null, { ok: true }] as any);
-    vi.mocked(gateway.saveInviteLink).mockClear();
-    vi.mocked(toast).mockClear();
-    vi.mocked(confirmAction).mockResolvedValueOnce(true);
-    const host = document.createElement("div");
-    syncActor.send(statusSeen.create({ status }));
-    people.open();
-    render(albumView("f1"), host);
-    buttonNamed(memberRows(host)[1], /^Remove /)?.click();
-    await vi.waitFor(() => expect(toast).toHaveBeenCalledTimes(1));
-    const options = vi.mocked(toast).mock.calls[0][1] as { action: { run: () => void } };
-    vi.mocked(toast).mockClear();
-    syncActor.send(
-      statusSeen.create({
-        status: { ...status, folder: { ...status.folder, id: "f2" } },
-      } as never),
-    );
-    options.action.run();
-    await vi.waitFor(() =>
-      expect(toast).toHaveBeenCalledWith("Couldn't copy the invite link. Try again."),
-    );
-    expect(gateway.saveInviteLink).not.toHaveBeenCalled();
-  });
-
-  test("a failed removal sends no toast and leaves the invite link alone", async () => {
+  test("a failed removal sends no toast", async () => {
     vi.mocked(gateway.removeMember).mockResolvedValue([new Error("no"), null] as any);
     vi.mocked(toast).mockClear();
     vi.mocked(confirmAction).mockResolvedValueOnce(true);
@@ -1944,7 +1889,6 @@ describe("album viewer rows", () => {
     await vi.waitFor(() => expect(gateway.removeMember).toHaveBeenCalled());
     await new Promise((r) => setTimeout(r, 20));
     expect(toast).not.toHaveBeenCalled();
-    expect(inviteLinkViewOf(inviteLinkActor.snapshot()).replacedFolderId).toBe("");
   });
 
   test("both member buttons are disabled while Let add photos is in progress", async () => {
@@ -2147,7 +2091,7 @@ describe("leave and delete copy", () => {
     leaveDetail({ role: "member", adminName: "Ada", mine: mine as never, people: who });
   const base = (n: string) =>
     `It disappears from this phone, along with the ${n} you added. Your ${n} will be deleted for everyone.`;
-  const back = " To come back you need a new invite link from Ada.";
+  const back = " To come back you need an invite link from Ada.";
   const adaHas = { others: [ada] };
 
   test("A: Ada's phone is on, Cy has previews", () => {
@@ -2183,7 +2127,7 @@ describe("leave and delete copy", () => {
 
   test("D: a Viewer reads the plain sheet", () => {
     expect(leaveDetail({ role: "reader", adminName: "the Admin", mine: undefined, people })).toBe(
-      "It disappears from this phone. To come back you need a new invite link from the Admin.",
+      "It disappears from this phone. To come back you need an invite link from the Admin.",
     );
   });
 
@@ -2880,7 +2824,7 @@ describe("the Leave sheet reads this phone's photos", () => {
         expect.objectContaining({
           title: "Leave “Trip”?",
           detail:
-            "It disappears from this phone, along with the 1 photo you added. Your 1 photo will be deleted for everyone. Ada loses it now. To come back you need a new invite link from Ada.",
+            "It disappears from this phone, along with the 1 photo you added. Your 1 photo will be deleted for everyone. Ada loses it now. To come back you need an invite link from Ada.",
         }),
       ),
     );
@@ -2939,7 +2883,7 @@ describe("the Leave sheet counts only this phone's photos in this album", () => 
       expect(confirmAction).toHaveBeenCalledWith(
         expect.objectContaining({
           detail:
-            "It disappears from this phone, along with the 1 photo you added. Your 1 photo will be deleted for everyone. Ada loses it now. To come back you need a new invite link from Ada.",
+            "It disappears from this phone, along with the 1 photo you added. Your 1 photo will be deleted for everyone. Ada loses it now. To come back you need an invite link from Ada.",
         }),
       ),
     );
@@ -2957,7 +2901,7 @@ describe("the Leave sheet counts only this phone's photos in this album", () => 
       expect(confirmAction).toHaveBeenCalledWith(
         expect.objectContaining({
           detail:
-            "It disappears from this phone, along with the photos and videos you added. To come back you need a new invite link from Ada.",
+            "It disappears from this phone, along with the photos and videos you added. To come back you need an invite link from Ada.",
         }),
       ),
     );

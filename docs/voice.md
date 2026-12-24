@@ -70,7 +70,7 @@ The same moment always gets the same words:
 - Waiting: "Waiting for Ada to accept". Answer: "Ada didn't accept."
 - Failure: "Couldn't delete the photo. Try again." A video that did not go in: "Not added.", then the reason, then what to do.
 - Way out: **Keep** when the other button destroys something, **Cancel** in a form, **Close** on a sheet that only shows.
-- Coming back after leaving or being removed: "To come back you need a new invite link from Ada."
+- Coming back after leaving: "To come back you need an invite link from Ada." The link from before still works. After being removed: "a new invite link".
 - Copies outside the app: "Copies saved outside Justus stay."
 
 ## From the owner's rewrites

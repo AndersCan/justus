@@ -82,7 +82,8 @@ it("a photo that is here opens at once when a connected phone names a list it do
     .poll(async () => (await drive.update(), drive.version()), { timeout: 5_000 })
     .toBeGreaterThan(known);
   const listed: string[] = [];
-  for await (const entry of drive.list("/photos", { wait: false })) listed.push(entry.path);
+  for await (const entry of drive.list("/photos", { wait: false, older: true }))
+    listed.push(entry.path);
   expect(listed).toEqual(["/photos/a.jpg", "/photos/b.jpg"]);
 
   const started = performance.now();

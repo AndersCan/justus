@@ -48,6 +48,40 @@ describe("respond", () => {
     );
   });
 
+  it("refuses a Yes to an ask filed before the Remove, and writes nothing", async () => {
+    const { world, ports } = await fakePorts();
+    world.found = [foundRequest({ requesterKey: KEY, identity: DRIVE_IDENTITY, viaInvite: true })];
+    world.refusesReturns = true;
+    expect(await respond(ports, base)).toEqual(
+      err(PhotoError.NOT_PENDING, "They were removed from this album"),
+    );
+    expect(world.calls).toEqual(["readRequests", "readRegistry"]);
+  });
+
+  it("takes a No to a removed person's new ask, and leaves them on the removed note", async () => {
+    const { world, ports } = await fakePorts();
+    const note = JSON.stringify({ version: 1, keys: [KEY] });
+    await ports.folderDrive.put(DRIVE_PATH_REMOVED, Buffer.from(note));
+    world.found = [foundRequest({ requesterKey: KEY, identity: DRIVE_IDENTITY, viaInvite: true })];
+    world.requesters[KEY] = { identity: DRIVE_IDENTITY, viaInvite: true };
+    expect(await respond(ports, { ...base, approve: false })).toEqual(ok({ ok: true }));
+    expect(await ports.folderDrive.readSmall(DRIVE_PATH_REMOVED, 10_000)).toBe(note);
+  });
+
+  it("puts every entry back on the removed note when the seat fails", async () => {
+    const { world, ports } = await fakePorts();
+    const earlierKey = "9".repeat(64);
+    const people = [KEY, earlierKey].map((key) => ({ key, identity: DRIVE_IDENTITY }));
+    const note = { version: 1, keys: [KEY, earlierKey], people };
+    await ports.folderDrive.put(DRIVE_PATH_REMOVED, Buffer.from(JSON.stringify(note)));
+    world.found = [foundRequest({ requesterKey: KEY, identity: DRIVE_IDENTITY, viaInvite: true })];
+    world.requesters[KEY] = { identity: DRIVE_IDENTITY, viaInvite: true };
+    world.failPutOn = "/members.json";
+    await respond(ports, base).catch(() => undefined);
+    const text = await ports.folderDrive.readSmall(DRIVE_PATH_REMOVED, 10_000);
+    expect(JSON.parse(text ?? "")).toEqual(note);
+  });
+
   it("refuses a malformed key before any write, even when a request is filed", async () => {
     const { world, ports } = await fakePorts();
     world.found = [foundRequest({ requesterKey: KEY, identity: IDENTITY, viaInvite: true })];

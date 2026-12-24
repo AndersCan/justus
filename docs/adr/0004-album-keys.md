@@ -19,7 +19,7 @@ the album key, and removing someone must stop them reading later photos.
 2. **Key ids.** A key's id is the first 8 bytes of BLAKE2b with the context
    `"justus-albumkey-id/v1"` over the key. `/earlier.json` entries and
    `/folder.json` carry a `keyId`; no `keyId` means an old plain drive.
-3. **Removing someone rotates the key.** The Admin writes a new key into every
+3. **Removing someone rotates the key.** (Replaced by [ADR 0006](0006-remove-by-list.md).) The Admin writes a new key into every
    remaining entry and deletes the removed person's entry. Photos from then on
    use the new key; earlier entries keep their old key id.
 4. **Handover makes a new keyring.** The new Admin writes its own keyring and

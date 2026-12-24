@@ -16,8 +16,6 @@ vi.mock("../gateway", () => ({
 }));
 vi.mock("./toast", () => ({ toast: mock.toast }));
 
-const LINE = "Cy was removed, so your old invite link stopped working. Copy a new one to send.";
-
 const END = Date.now() + 86_400_000;
 const folder = (id: string, code: string, live = false) =>
   ({
@@ -53,35 +51,7 @@ const mount = (id: string, code: string, live = false) => {
   return host;
 };
 
-function hasLine(host: HTMLElement) {
-  return [...host.querySelectorAll("p")].some((e) => e.textContent?.includes(LINE));
-}
-
-describe("invite card after a removal", () => {
-  test("the line replaces the rows, the picker stays; a new link clears the line", async () => {
-    inviteLink.createLink("f1", "c");
-    await actor.settled();
-    expect(mount("f1", "c", true).textContent).toContain("Works until");
-    inviteLink.linkReplaced("f1", "c", "Cy");
-    await actor.settled();
-    const f1 = mount("f1", "c2");
-    expect(hasLine(f1)).toBe(true);
-    expect(f1.textContent).not.toContain("Works until");
-    expect(f1.querySelector("select")).not.toBeNull();
-    expect(hasLine(mount("f2", "x"))).toBe(false);
-    inviteLink.createLink("f1", "c2");
-    await actor.settled();
-    const again = mount("f1", "c2", true);
-    expect(hasLine(again)).toBe(false);
-    expect(again.textContent).toContain("Works until");
-  });
-
-  test("a removal with no link shown adds no line", async () => {
-    inviteLink.linkReplaced("f1", "c", "Cy");
-    await actor.settled();
-    expect(hasLine(mount("f1", "c2"))).toBe(false);
-  });
-
+describe("invite card when the album's code is not the link's", () => {
   test("a made link whose code differs from the album's shows the picker and no link", async () => {
     inviteLink.createLink("f1", "c");
     await actor.settled();
@@ -93,7 +63,7 @@ describe("invite card after a removal", () => {
   test("copying when the album's code is refused hands out no link for the old code", async () => {
     inviteLink.createLink("f1", "c");
     await actor.settled();
-    inviteLink.linkReplaced("f2", "d", "Cy");
+    inviteLink.turnOffLink("f2", "d");
     await actor.settled();
     const writeText = vi.fn(async () => {});
     vi.stubGlobal("navigator", { clipboard: { writeText } });

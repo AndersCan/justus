@@ -44,6 +44,15 @@ Walks of the Admin's side:
 
 After someone is in, `membership` runs on the Admin's phone for them: Let them add photos, and their phone saying they left (`membership.leftAlbum`).
 
+**Who gets the photos.** Every phone in the album keeps, for each person, where they stand: `personInAlbum`. Only `personInAlbum.lettingIn` and `personInAlbum.inAlbum` get photos from it. The phone moves a person on by what it did itself (an accept, a Remove), by the Admin's signed notes and by the album's lists, in whatever order they arrive.
+
+- [Nils lets Ana in](?machine=personInAlbum&run=Nils%20lets%20Ana%20in)
+- [Nils removes Ana, and she gets nothing from the tap on](?machine=personInAlbum&run=Nils%20removes%20Ana%2C%20and%20she%20gets%20nothing%20from%20the%20tap%20on)
+- [Nils lets Ana in again after a Remove](?machine=personInAlbum&run=Nils%20lets%20Ana%20in%20again%20after%20a%20Remove)
+- [Ana leaves on her own](?machine=personInAlbum&run=Ana%20leaves%20on%20her%20own)
+- [Ben's phone hears late that Ana was let in, after her Remove](?machine=personInAlbum&run=Ben's%20phone%20hears%20late%20that%20Ana%20was%20let%20in%2C%20after%20her%20Remove)
+- [Ben's phone has only the lists, and Ana is no longer on them](?machine=personInAlbum&run=Ben's%20phone%20has%20only%20the%20lists%2C%20and%20Ana%20is%20no%20longer%20on%20them)
+
 Albums joined by key before invite links existed show "Waiting for an answer" until the Admin opens Justus (`sync.waitingForAdminApproval`).
 
 **When it goes wrong.**
@@ -65,6 +74,8 @@ Albums joined by key before invite links existed show "Waiting for an answer" un
 <Machine src="apps/backend/src/albums/album-key-machine.ts" />
 
 <Machine src="apps/backend/src/members/admission-machine.ts" />
+
+<Machine src="apps/backend/src/albums/person-in-album-machine.ts" />
 
 <Machine src="apps/backend/src/membership/membership-machine.ts" />
 
