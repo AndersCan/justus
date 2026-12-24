@@ -1,0 +1,164 @@
+diff --git a/dist/runtime.mjs b/dist/runtime.mjs
+index 7ff026290a8a31e6b9de95a17ddfedade4eb56a7..3eeba983290afc156d061e7b8296b2feb5bdd46a 100644
+--- a/dist/runtime.mjs
++++ b/dist/runtime.mjs
+@@ -8,6 +8,10 @@ import path from "bare-path";
+ import crypto from "bare-crypto";
+ import http from "bare-http1";
+ import ws from "bare-ws";
++/** How long the server gets to answer itself after the app returns. */
++const REOPEN_PROBE_MS = 1e3;
++const REOPEN_ATTEMPTS = 20;
++const REOPEN_RETRY_MS = 100;
+ // core/lib/bare-platform.ts
+ /** `Platform` for the Bare worklet, which has no Web Crypto global. */
+ const barePlatform = {
+@@ -1696,13 +1700,95 @@ function createLoopbackServer(options = {}) {
+ 		}
+ 		serveFile(req, res, resolved, cachePolicyFor(resolved.rel, mount.public), !mount.public);
+ 	}
+-	const server = http.createServer((req, res) => {
+-		try {
+-			handleRequest(req, res);
++	function createHttpServer() {
++		const created = http.createServer((req, res) => {
++			try {
++				handleRequest(req, res);
++			} catch (err) {
++				writeInternalError(res, `${req.method} request`, err);
++			}
++		});
++		created.on("upgrade", onUpgrade);
++		return created;
++	}
++	let server = createHttpServer();
++	let closed = false;
++	let dropped = null;
++	let lastReopen = Promise.resolve();
++	/** Asks the server itself: "alive", "refused" or "silent". iOS takes the sockets of
++	* a suspended app, and the listening one reports nothing when that happens. */
++	function probe(boundPort) {
++		return new Promise((resolve) => {
++			const timer = setTimeout(() => done("silent"), REOPEN_PROBE_MS);
++			const req = http.request({
++				host: bindHost,
++				port: boundPort,
++				path: "/",
++				method: "HEAD",
++				agent: false
++			}, (res) => {
++				res.on("error", () => {});
++				done("alive");
++			});
++			function done(result) {
++				clearTimeout(timer);
++				resolve(result);
++				req.destroy();
++			}
++			req.on("error", () => done("refused"));
++			req.end();
++		});
++	}
++	async function isListening(boundPort) {
++		const answer = await probe(boundPort);
++		// A busy thread is silent too, and its server must not be cut off.
++		return (answer === "silent" ? await probe(boundPort) : answer) === "alive";
++	}
++	/** Closes the lost listening socket with all its connections. */
++	function dropServer(lost) {
++		// Closed by an earlier try that could not listen again.
++		if (dropped === lost) return Promise.resolve();
++		dropped = lost;
++		return new Promise((resolve) => {
++			lost.close(() => resolve());
++			for (const socket of [...lost.connections ?? []]) socket.destroy();
++			lost.closeAllConnections?.();
++		});
++	}
++	function listenAgain(boundPort) {
++		return new Promise((resolve, reject) => {
++			const next = createHttpServer();
++			next.on("error", reject);
++			next.listen(boundPort, bindHost, () => {
++				server = next;
++				if (closed) next.close();
++				resolve();
++			});
++		});
++	}
++	async function reopenOnce() {
++		if (!originPromise || closed) return false;
++		const bound = await originPromise;
++		const boundPort = Number(bound.slice(bound.lastIndexOf(":") + 1));
++		if (await isListening(boundPort) || closed) return false;
++		console.warn("[loopback] the listening socket was lost; listening again");
++		await dropServer(server);
++		for (let attempt = 1; !closed; attempt++) try {
++			await listenAgain(boundPort);
++			return true;
+ 		} catch (err) {
+-			writeInternalError(res, `${req.method} request`, err);
++			if (attempt === REOPEN_ATTEMPTS) throw err;
++			await new Promise((resolve) => setTimeout(resolve, REOPEN_RETRY_MS));
+ 		}
+-	});
++		return false;
++	}
++	/** Listens again on the same port when the socket was lost, so the page keeps
++	* its origin. Resolves true when it had to. */
++	function reopen() {
++		const next = lastReopen.then(reopenOnce);
++		lastReopen = next.catch(() => {});
++		return next;
++	}
+ 	function origin() {
+ 		if (!originPromise) originPromise = new Promise((resolve, reject) => {
+ 			server.on("error", reject);
+@@ -1715,7 +1801,7 @@ function createLoopbackServer(options = {}) {
+ 		});
+ 		return originPromise;
+ 	}
+-	server.on("upgrade", (req, socket, head) => {
++	function onUpgrade(req, socket, head) {
+ 		const reject = (reason, status) => {
+ 			logUpgradeRejection(reason);
+ 			if (status === void 0) {
+@@ -1736,7 +1822,7 @@ Referrer-Policy: no-referrer\r
+ 			return;
+ 		}
+ 		slot.accept(req, socket, head, reject);
+-	});
++	}
+ 	async function url(path) {
+ 		return `${await origin()}${path}`;
+ 	}
+@@ -1746,6 +1832,7 @@ Referrer-Policy: no-referrer\r
+ 		token: () => gate.token(),
+ 		pauseBootstrapClock: () => gate.pauseBootstrapClock(),
+ 		resumeBootstrapClock: () => gate.resumeBootstrapClock(),
++		reopen,
+ 		async credentials() {
+ 			const originUrl = await origin();
+ 			return {
+@@ -1784,6 +1871,7 @@ Referrer-Policy: no-referrer\r
+ 		},
+ 		push: (frame) => slot.push(frame),
+ 		close(cb) {
++			closed = true;
+ 			slot.close();
+ 			server.close(cb);
+ 		}
+@@ -2186,7 +2274,12 @@ function createWorkletRuntime(options = {}) {
+ 	for (const plugin of options.plugins ?? []) pluginRegistry.register(plugin);
+ 	const detachConsole = attachConsoleSink(logStore, options.logsMinLevel);
+ 	const onSuspend = () => server.pauseBootstrapClock?.();
+-	const onResume = () => server.resumeBootstrapClock?.();
++	const onResume = () => {
++		server.resumeBootstrapClock?.();
++		server.reopen?.().catch((err) => {
++			console.error(`[loopback] could not listen again: ${err instanceof Error ? err.message : String(err)}`);
++		});
++	};
+ 	const bareEvents = typeof Bare !== "undefined" && typeof Bare?.on === "function" ? Bare : null;
+ 	bareEvents?.on?.("suspend", onSuspend);
+ 	bareEvents?.on?.("resume", onResume);

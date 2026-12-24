@@ -31,7 +31,12 @@ import type { FsLike, PathLike } from "./log-collector";
 import { registerLogRoutes } from "./log-routes";
 import { sendHandoff, watchParentDeath } from "./desktop";
 
-declare const Bare: { exit(code?: number): void };
+declare const Bare: {
+  exit(code?: number): void;
+  on(event: "suspend" | "resume", handler: () => void): void;
+  /** Stops the event loop until `resume`. Does nothing when the app is back already. */
+  idle(): void;
+};
 
 const config = resolveJustusConfig();
 
@@ -92,6 +97,16 @@ const network = createHyperPeerNetwork({
   replicate: (conn, mayOffer) => drives.replicate(conn, mayOffer),
   identity: drives,
 });
+
+// The iPhone app leaves (`suspend`) and returns (`resume`). iOS takes the sockets in between;
+// the runtime opens its own server again.
+// It ends an app that is not idle within 30 s of being left, so the goodbye gets 5.
+const GOODBYE_MS = 5_000;
+Bare.on("suspend", () => {
+  const limit = new Promise<void>((resolve) => setTimeout(resolve, GOODBYE_MS));
+  void Promise.race([network.pause(), limit]).then(() => Bare.idle());
+});
+Bare.on("resume", () => void network.resume());
 
 const bareFiles = createBareFiles();
 const friendsStore = createFriendsStore({

@@ -113,6 +113,19 @@ final class BareRuntime {
       worklet.terminate()
       self.worklet = nil
     }
+    followAppVisibility()
+  }
+
+  /// iOS takes the sockets of an app it suspends. The worklet lets go of its peers when
+  /// Justus is left, and opens its server and its peer network again on return.
+  private func followAppVisibility() {
+    let center = NotificationCenter.default
+    center.addObserver(
+      forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: .main
+    ) { [weak self] _ in self?.worklet?.suspend(linger: 0) }
+    center.addObserver(
+      forName: UIApplication.willEnterForegroundNotification, object: nil, queue: .main
+    ) { [weak self] _ in self?.worklet?.resume() }
   }
 
   /// Attaches the web layer once the WKWebView exists. The coordinator handles

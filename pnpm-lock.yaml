@@ -284,6 +284,9 @@ catalogs:
 overrides:
   vite: npm:@voidzero-dev/vite-plus-core@0.2.8
 
+patchedDependencies:
+  '@ekrooh/bare@0.7.0': 26baa2c39bb7721916fd167a715c3842d8d1c2f57b4e73863a4ccc776c0e3db4
+
 importers:
 
   .:
@@ -328,7 +331,7 @@ importers:
     dependencies:
       '@ekrooh/bare':
         specifier: ^0.7.0
-        version: 0.7.0(bare-buffer@3.7.0)(bare-events@2.9.1)(bare-pipe@4.4.0(bare-buffer@3.7.0))(bare-url@2.5.2)
+        version: 0.7.0(patch_hash=26baa2c39bb7721916fd167a715c3842d8d1c2f57b4e73863a4ccc776c0e3db4)(bare-buffer@3.7.0)(bare-events@2.9.1)(bare-pipe@4.4.0(bare-buffer@3.7.0))(bare-url@2.5.2)
       '@justus/core':
         specifier: workspace:*
         version: link:../../packages/core
@@ -427,7 +430,7 @@ importers:
         version: 3.14.0(@floating-ui/utils@0.2.12)(@types/node@24.13.3)(@types/react@19.3.0)
       '@ekrooh/bare':
         specifier: ^0.7.0
-        version: 0.7.0(bare-buffer@3.7.0)(bare-events@2.9.1)(bare-pipe@4.4.0(bare-buffer@3.7.0))(bare-url@2.5.2)
+        version: 0.7.0(patch_hash=26baa2c39bb7721916fd167a715c3842d8d1c2f57b4e73863a4ccc776c0e3db4)(bare-buffer@3.7.0)(bare-events@2.9.1)(bare-pipe@4.4.0(bare-buffer@3.7.0))(bare-url@2.5.2)
       '@justus/core':
         specifier: workspace:*
         version: link:../../packages/core
@@ -482,7 +485,7 @@ importers:
     dependencies:
       '@ekrooh/bare':
         specifier: ^0.7.0
-        version: 0.7.0(bare-buffer@3.7.0)(bare-events@2.9.1)(bare-pipe@4.4.0(bare-buffer@3.7.0))(bare-url@2.5.2)
+        version: 0.7.0(patch_hash=26baa2c39bb7721916fd167a715c3842d8d1c2f57b4e73863a4ccc776c0e3db4)(bare-buffer@3.7.0)(bare-events@2.9.1)(bare-pipe@4.4.0(bare-buffer@3.7.0))(bare-url@2.5.2)
 
 packages:
 
@@ -4560,7 +4563,7 @@ snapshots:
 
   '@dagrejs/graphlib@4.0.6': {}
 
-  '@ekrooh/bare@0.7.0(bare-buffer@3.7.0)(bare-events@2.9.1)(bare-pipe@4.4.0(bare-buffer@3.7.0))(bare-url@2.5.2)':
+  '@ekrooh/bare@0.7.0(patch_hash=26baa2c39bb7721916fd167a715c3842d8d1c2f57b4e73863a4ccc776c0e3db4)(bare-buffer@3.7.0)(bare-events@2.9.1)(bare-pipe@4.4.0(bare-buffer@3.7.0))(bare-url@2.5.2)':
     dependencies:
       '@mantaq/core': 0.2.0
       bare-crypto: 1.15.3(bare-buffer@3.7.0)(bare-events@2.9.1)
