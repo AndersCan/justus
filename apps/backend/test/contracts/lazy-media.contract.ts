@@ -24,6 +24,8 @@ export type LazyMediaWorld = {
     path: string,
     abortAfterBytes?: number,
   ): Promise<{ status: number; bytes: number; aborted: boolean }>;
+  /** Asks for `path` and returns the function that drops the connection before an answer came. */
+  ask(path: string): () => void;
 };
 
 export type LazyMediaCase = {
@@ -32,6 +34,29 @@ export type LazyMediaCase = {
 };
 
 const SIZE = 8 * 1024 * 1024;
+
+/** The same files, with a count of the photo files that are open for reading. */
+function countingReads(files: Files) {
+  let open = 0;
+  let opened = 0;
+  const counted = {
+    statSync: (file: string) => files.statSync(file),
+    createReadStream(file: string) {
+      const stream = files.createReadStream(file);
+      open += 1;
+      opened += 1;
+      stream.on("close", () => {
+        open -= 1;
+      });
+      return stream;
+    },
+  };
+  return { fs: counted, open: () => open, opened: () => opened };
+}
+
+function pause(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
 
 export const cases: LazyMediaCase[] = [
   {
@@ -64,6 +89,73 @@ export const cases: LazyMediaCase[] = [
         console.error = original;
       }
       t.eq(errors, [], "a client abort is not logged");
+    },
+  },
+  {
+    name: "L2 leaves no file open for a photo that was left before it was fetched",
+    async run(world, t) {
+      const { fs, path, dir, server } = world;
+      const file = path.join(dir, "late.bin");
+      fs.writeFileSync(file, new Uint8Array(SIZE));
+      const reads = countingReads(fs);
+      let asked = 0;
+      let arrive = () => {};
+      const fetched = new Promise<void>((resolve) => {
+        arrive = resolve;
+      });
+      createLazyMedia(server as LoopbackServer, reads.fs).serve("/photo/late", {
+        mime: "application/octet-stream",
+        async open() {
+          asked += 1;
+          await fetched;
+          return file;
+        },
+      });
+
+      const drops = Array.from({ length: 5 }, () => world.ask("/photo/late"));
+      for (let turn = 0; asked < drops.length && turn < 100; turn += 1) await pause(20);
+      t.eq(asked, drops.length, "every load asked for the photo");
+      for (const drop of drops) drop();
+      await pause(300);
+      arrive();
+      await pause(300);
+      t.eq(reads.open(), 0, "files left open");
+
+      const whole = await world.get("/photo/late");
+      t.eq([whole.status, whole.bytes], [200, SIZE], "a later load is served in full");
+      await pause(100);
+      t.eq([reads.opened(), reads.open()], [1, 0], "files opened, files left open");
+    },
+  },
+  {
+    name: "L3 a photo file that cannot be opened ends its own answer only",
+    async run(world, t) {
+      const { fs, path, dir, server } = world;
+      const file = path.join(dir, "photo.bin");
+      fs.writeFileSync(file, new Uint8Array(SIZE));
+      let isBroken = true;
+      const files = {
+        statSync: (name: string) => fs.statSync(name),
+        createReadStream: (name: string) => fs.createReadStream(isBroken ? `${name}.gone` : name),
+      };
+      createLazyMedia(server as LoopbackServer, files).serve("/photo/broken", {
+        mime: "application/octet-stream",
+        open: () => Promise.resolve(file),
+      });
+
+      const original = console.error;
+      console.error = () => {};
+      try {
+        const drop = world.ask("/photo/broken");
+        await pause(300);
+        drop();
+      } finally {
+        console.error = original;
+      }
+
+      isBroken = false;
+      const whole = await world.get("/photo/broken");
+      t.eq([whole.status, whole.bytes], [200, SIZE], "the next load is served in full");
     },
   },
 ];

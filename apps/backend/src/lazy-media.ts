@@ -92,6 +92,8 @@ export function createLazyMedia(server: RouteServer, fs: FileSystem): LazyMedia 
               res.end("Photo unavailable");
               return;
             }
+            // A file piped to a response that has closed stays open for good.
+            if (!isWanted) return;
             res.writeHead(200, {
               "Content-Type": servedPictureMime(current.mime),
               "Content-Security-Policy": "default-src 'none'; sandbox",
@@ -101,6 +103,7 @@ export function createLazyMedia(server: RouteServer, fs: FileSystem): LazyMedia 
               "Cache-Control": "no-store",
             });
             // A client abort destroys the pipe; unhandled, PREMATURE_CLOSE crashes the backend.
+            // So does a read error that the pipe hands on to the response, so that is ended first.
             const stream = fs.createReadStream(file) as unknown as {
               on(event: "error", cb: (e: Error) => void): void;
               pipe(dest: unknown): void;
@@ -109,6 +112,7 @@ export function createLazyMedia(server: RouteServer, fs: FileSystem): LazyMedia 
               // The client went away (the grid cancels loads as it scrolls): expected.
               if ((e as { code?: string }).code === "PREMATURE_CLOSE") return;
               console.error(`[justus] read of ${loggable(route)} failed: ${e.message}`);
+              res.destroy();
             });
             stream.pipe(res);
           } catch (e) {
