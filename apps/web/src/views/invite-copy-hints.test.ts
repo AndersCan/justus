@@ -2,7 +2,6 @@
 import { describe, expect, test, vi } from "vite-plus/test";
 import { render } from "lit-html";
 import type { FolderSummary } from "@justus/core";
-import { copy } from "../copy/copy";
 import { invitePanel } from "./invite";
 
 vi.mock("../gateway", () => ({
@@ -30,11 +29,5 @@ describe("invite copy hints", () => {
     );
     expect(host.querySelector('[data-copy-id="invite.link_works_for_hint"]')).toBeNull();
     expect(host.querySelector("select")).not.toBeNull();
-  });
-
-  test("the copied note leads with when the link stops working and says where to paste it", () => {
-    expect(copy("invite.copied_works_until", { end: "Fri 11 Dec 1:21 AM" })).toBe(
-      "Copied. Works until Fri 11 Dec 1:21 AM. Paste it in a chat.",
-    );
   });
 });

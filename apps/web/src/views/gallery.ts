@@ -83,7 +83,7 @@ import {
   whoJoinedNotices,
   whoLeftNotice,
 } from "./notices";
-import { adminName, inviteRow, knownAdminName, waitingForAdmin } from "./invite";
+import { adminName, knownAdminName, waitingForAdmin } from "./invite";
 import { pendingAsks } from "./albums";
 import { openLightbox } from "./lightbox";
 import { tabs } from "./tabs";
@@ -319,15 +319,13 @@ function pageView(body: (page: PhotosPage) => unknown) {
   );
 }
 
-/** Empty-state illustration for the empty state. */
-function emptyIllustration(className = "") {
+/** Empty-state illustration, smaller on phones so the words under it fit the first screen. */
+function emptyIllustration() {
   return html`<svg
-    width="120"
-    height="120"
     viewBox="0 0 120 120"
     fill="none"
     aria-hidden="true"
-    class="mx-auto mb-4 ${className}"
+    class="mx-auto mb-4 h-24 w-24 sm:h-30 sm:w-30"
   >
     <rect
       class="fill-surface stroke-line"
@@ -565,6 +563,18 @@ export function scopePhotos(
 
 const NAMED_AT_MOST = 4;
 
+/** "Only you so far". For the Admin it opens People, where inviting is. */
+function onlyYouText(status: SyncStatus) {
+  const { folder } = status;
+  const text = t("gallery.only_you_so_far_invite");
+  if (folder.role !== "creator") return text;
+  return html`<a
+    class="ui-focus py-1 underline underline-offset-2 hover:text-fg"
+    href="/sharing/${encodeURIComponent(folder.id)}"
+    >${text}</a
+  >`;
+}
+
 export function presenceStrip(
   status: SyncStatus,
   connectingTo: string | undefined,
@@ -582,7 +592,7 @@ export function presenceStrip(
   const dotLabel = online
     ? copy("gallery.connected_now", { connected })
     : alone
-      ? copy("gallery.only_you_so_far_invite")
+      ? onlyYouText(status)
       : connecting
         ? connectingTo
           ? copy("gallery.connecting_to", { name: connectingTo })
@@ -630,15 +640,10 @@ export function whoIsIn(status: SyncStatus, friends: Readonly<Record<string, str
   </p>`;
 }
 
-/**
- * `lead` (the solo Admin's next step) sits above the illustration, so the invite stays in the first
- * screen on a phone; there the illustration yields to it, and wider screens keep it.
- */
-function emptyState(title: string, body: string, actions: unknown, lead: unknown = null) {
+function emptyState(title: string, body: string, actions: unknown) {
   return html`
     <div class="ui-card mt-4 px-6 py-6 text-center sm:py-10">
-      ${lead}
-      ${emptyIllustration(lead === null ? "" : "hidden sm:block")}
+      ${emptyIllustration()}
       <h2 class="text-xl font-semibold text-fg">${title}</h2>
       <p class="mx-auto mt-2 max-w-sm text-sm text-fg">${body}</p>
       <div class="mt-5 flex flex-wrap justify-center gap-2">${actions}</div>
@@ -758,7 +763,7 @@ function askToAdd(page: PhotosPage, album: FolderSummary) {
   return html`<div class="mt-2" role="status" data-ask-line>${line}</div>${button}`;
 }
 
-/** The album's add row: the picker and the camera, then Copy/Send while the Admin is alone.
+/** The album's add row: the picker and the camera.
  * Or, when this device can't add here, why not. */
 export function albumAddRow(page: PhotosPage, album: FolderSummary) {
   // The status region is the same element in every state, so the removed line is announced as it arrives.
@@ -796,28 +801,7 @@ function albumAddBody(page: PhotosPage, album: FolderSummary) {
     </div>
     ${addVideosButton({ press: () => void addVideos(album.id) })}
   </div>`;
-  const progress = html`${addProgress(page.batch, album)}${videoAddRows([album.id])}`;
-  const solo = soloInviteStatus(page, album);
-  // An empty album shows the solo invite above its empty state instead (scopeEmptyState).
-  if (solo === undefined || isEmptyAlbum(page, album)) return html`${row}${progress}`;
-  return html`${row}${progress}
-    <p class="mt-2 text-sm text-muted">${t("gallery.alone_next_step")}</p>
-    <div class="mt-2">${inviteRow(solo.folder, solo.name)}</div>`;
-}
-
-/** The album's status when its only member is this Admin and its invite is ready: the next step is inviting. */
-function soloInviteStatus(page: PhotosPage, album: FolderSummary) {
-  const status = page.status?.folder.id === album.id ? page.status : undefined;
-  if (status === undefined) return undefined;
-  const invitable = status.folder.role === "creator" && status.folder.invite !== undefined;
-  const alone = album.members <= 1 && status.members.length <= 1;
-  return invitable && alone ? status : undefined;
-}
-
-/** Empty only once the photos have loaded: while they load, the list is empty too but says nothing yet. */
-function isEmptyAlbum(page: PhotosPage, album: FolderSummary) {
-  if (page.state === "loadingPhotos" || page.state === "photosNotLoaded") return false;
-  return photosInScope(page.photos, { kind: "album", id: album.id }).length === 0;
+  return html`${row}${addProgress(page.batch, album)}${videoAddRows([album.id])}`;
 }
 
 /** Under the add row: progress while this album adds, then its failures (with Retry) if any. */
@@ -915,17 +899,10 @@ export function scopeEmptyState(page: PhotosPage, scope: PhotoScope, album: Fold
   }
   if (album) {
     const canAdd = addTargets([album]).length > 0;
-    const solo = soloInviteStatus(page, album);
     return emptyState(
       copy("gallery.no_photos_in_this_album"),
       canAdd ? copy("gallery.add_the_first_one_with") : copy("gallery.photos_show_up_here_when"),
       nothing,
-      solo
-        ? html`<div class="mb-5 w-full">
-            <p class="text-sm text-muted">${t("gallery.alone_next_step")}</p>
-            <div class="mt-2">${inviteRow(solo.folder, solo.name)}</div>
-          </div>`
-        : null,
     );
   }
   if (page.folders.length === 0) {

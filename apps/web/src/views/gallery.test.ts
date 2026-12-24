@@ -456,130 +456,42 @@ describe("albumAddRow for a pending album", () => {
   });
 });
 
-describe("albumAddRow invite buttons while the Admin is alone", () => {
-  const album = (role: string, members: number) => ({
+describe("albumAddRow for a solo Admin", () => {
+  const album = {
     id: "f1",
     name: "Trip",
-    role,
-    members,
+    role: "creator",
+    members: 1,
     invite: { code: "c", owner: "o" },
-  });
-  const statusOf = (id: string, role: string, withInvite = true) => ({
-    name: "Nils",
-    members: [],
-    folder: {
-      id,
-      name: "Trip",
-      role,
-      members: 1,
-      ...(withInvite ? { invite: { code: "c", owner: "o" } } : {}),
-    },
-  });
-  // One photo in the album: the invite stays in the header. An empty album moves it under its empty state.
-  const row = (a: ReturnType<typeof album>, status: unknown) => {
-    const host = document.createElement("div");
-    const photos = [{ id: "p1", folderId: "f1" }];
-    render(albumAddRow({ status, folders: [a], photos } as never, a as never), host);
-    const buttons = [...host.querySelectorAll("button")].map((b) => b.textContent?.trim());
-    return { buttons, host };
   };
-  test("alone creator gets the invite button after Add photos and an empty hint", () => {
-    const { buttons, host } = row(album("creator", 1), statusOf("f1", "creator"));
-    expect(buttons.filter((b) => b === "Copy invite link")).toHaveLength(1);
-    expect(buttons.indexOf("Copy invite link")).toBeGreaterThan(
-      buttons.findIndex((b) => b?.includes("Add photos")),
-    );
-    expect(host.querySelector("[data-invite-hint] [data-copy-id]")).not.toBeNull();
-    expect(host.querySelector("[data-invite-hint]")?.textContent?.trim()).toBe("");
-    const line = host.querySelector("p");
-    expect(line?.textContent).toBe(copy("gallery.alone_next_step"));
-    expect(host.innerHTML.indexOf("gallery.alone_next_step")).toBeLessThan(
-      host.innerHTML.indexOf("data-invite-hint"),
-    );
-  });
-
-  test("the status lists only this phone: still alone, the button stays", () => {
-    const status = { ...statusOf("f1", "creator"), members: [{ key: "k0" }] };
-    const { buttons } = row(album("creator", 1), status);
-    expect(buttons).toContain("Copy invite link");
-  });
-
-  test("two people in the status, one in the folder list: no line beside the names", () => {
-    const status = {
-      ...statusOf("f1", "creator"),
-      members: [{ key: "k0" }, { key: "k1" }],
-    };
-    const { buttons, host } = row(album("creator", 1), status);
-    expect(buttons).not.toContain("Copy invite link");
-    expect(host.querySelectorAll("p")).toHaveLength(0);
-  });
-
-  test("with a second person there is no invite button", () => {
-    const { buttons, host } = row(album("creator", 2), statusOf("f1", "creator"));
-    expect(buttons).not.toContain("Copy invite link");
-    expect(host.querySelector("[data-invite-hint]")).toBeNull();
-    expect(host.querySelectorAll("p")).toHaveLength(0);
-  });
-
-  test("status for another album or none: no button and no line", () => {
-    for (const status of [statusOf("other", "creator"), null]) {
-      const { buttons, host } = row(album("creator", 1), status);
-      expect(buttons).not.toContain("Copy invite link");
-      expect(host.querySelectorAll("p")).toHaveLength(0);
-    }
-  });
-
-  test("creator without an invite: no button", () => {
-    const { buttons, host } = row(album("creator", 1), statusOf("f1", "creator", false));
-    expect(buttons).not.toContain("Copy invite link");
-    expect(host.querySelectorAll("p")).toHaveLength(0);
-  });
-
-  test("Collaborator whose list still counts one: no invite button", () => {
-    const { buttons, host } = row(album("member", 1), statusOf("f1", "member"));
-    expect(buttons).not.toContain("Copy invite link");
-    expect(host.textContent).not.toContain(copy("gallery.alone_next_step"));
-  });
-
-  test("buttons come from the open album's status, not the list entry", () => {
-    const { invite: _invite, ...listEntry } = album("creator", 1);
-    const { buttons } = row(listEntry as never, statusOf("f1", "creator"));
-    expect(buttons).toContain("Copy invite link");
-  });
-
-  test("reader alone: no invite button", () => {
-    const { buttons } = row(album("reader", 1), statusOf("f1", "reader"));
-    expect(buttons).not.toContain("Copy invite link");
-  });
-
-  test("an empty album keeps the invite out of the header; its empty state carries it", () => {
+  // A loaded status: the Admin's own entry is the only member.
+  const status = {
+    name: "Nils",
+    members: [{ key: "k0", name: "Nils", connected: true }],
+    folder: { ...album },
+  };
+  const rowOf = (photos: unknown[]) => {
     const host = document.createElement("div");
-    const a = album("creator", 1);
-    render(
-      albumAddRow(
-        { status: statusOf("f1", "creator"), folders: [a], photos: [] } as never,
-        a as never,
-      ),
-      host,
-    );
-    expect(host.querySelector("button, [data-invite-hint]")).toBeNull();
-    expect(host.querySelectorAll("p")).toHaveLength(0);
+    render(albumAddRow({ status, folders: [album], photos } as never, album as never), host);
+    return host;
+  };
+  const buttonTexts = (host: HTMLElement) =>
+    [...host.querySelectorAll("button")].map((b) => b.textContent?.trim() ?? "");
+
+  test("with one photo: Add photos shows, with no invite button", () => {
+    const host = rowOf([{ id: "p1", folderId: "f1" }]);
+    expect(host.querySelector("[data-add-photos]")).not.toBeNull();
+    expect(buttonTexts(host).filter((b) => /invite link/i.test(b))).toEqual([]);
   });
 
-  test("an empty album whose photos are all in another album still keeps the invite out of the header", () => {
-    const host = document.createElement("div");
-    const a = album("creator", 1);
-    const photos = [{ id: "p1", folderId: "other" }];
-    render(
-      albumAddRow({ status: statusOf("f1", "creator"), folders: [a], photos } as never, a as never),
-      host,
-    );
-    expect(host.querySelector("button, [data-invite-hint]")).toBeNull();
+  test("with no photos: no invite button", () => {
+    const host = rowOf([]);
+    expect(buttonTexts(host).filter((b) => /invite link/i.test(b))).toEqual([]);
   });
 });
 
 describe("scopeEmptyState for a solo Admin's empty album", () => {
-  test("the next step and the invite sit above the empty text", () => {
+  test("the empty text and the add hint show, with no invite button", () => {
     const host = document.createElement("div");
     const a = {
       id: "f1",
@@ -588,7 +500,11 @@ describe("scopeEmptyState for a solo Admin's empty album", () => {
       members: 1,
       invite: { code: "c", owner: "o" },
     };
-    const status = { name: "Nils", members: [], folder: { ...a } };
+    const status = {
+      name: "Nils",
+      members: [{ key: "k0", name: "Nils", connected: true }],
+      folder: { ...a },
+    };
     render(
       scopeEmptyState({ folders: [a], status, photos: [] } as never, {} as never, a as never),
       host,
@@ -597,33 +513,7 @@ describe("scopeEmptyState for a solo Admin's empty album", () => {
     expect([...host.querySelectorAll("p")].map((p) => p.textContent)).toContain(
       copy("gallery.add_the_first_one_with"),
     );
-    // The next step comes first, so the invite stays in the first screen on a phone.
-    const nextStep = [...host.querySelectorAll("p")].find(
-      (p) => p.textContent === copy("gallery.alone_next_step"),
-    );
-    const heading = host.querySelector("h2");
-    expect(nextStep && heading?.compareDocumentPosition(nextStep)).toBe(
-      Node.DOCUMENT_POSITION_PRECEDING,
-    );
-    expect(host.querySelector("[data-invite-hint]")).not.toBeNull();
-  });
-
-  test("two people: the empty state has no invite", () => {
-    const host = document.createElement("div");
-    const a = {
-      id: "f1",
-      name: "M",
-      role: "creator",
-      members: 2,
-      invite: { code: "c", owner: "o" },
-    };
-    const status = { name: "Nils", members: [{ key: "k0" }, { key: "k1" }], folder: { ...a } };
-    render(
-      scopeEmptyState({ folders: [a], status, photos: [] } as never, {} as never, a as never),
-      host,
-    );
-    expect(host.querySelector("[data-invite-hint]")).toBeNull();
-    expect(host.textContent).not.toContain(copy("gallery.alone_next_step"));
+    expect(host.querySelector("button")).toBeNull();
   });
 });
 

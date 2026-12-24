@@ -87,7 +87,7 @@ describe("copy starts inside the tap", () => {
     expect(navigator.clipboard.writeText).not.toHaveBeenCalled();
   });
 
-  test("a click with the save pending writes at once, then shows Copied; a second click does nothing", async () => {
+  test("a click with the save pending writes at once, then says so; a second click does nothing", async () => {
     const write = stubClipboard();
     let finish: (v: [unknown, unknown]) => void = () => {};
     save.fn.mockReturnValueOnce(new Promise((r) => (finish = r)));
@@ -102,8 +102,23 @@ describe("copy starts inside the tap", () => {
     button.click();
     expect(write).toHaveBeenCalledTimes(1);
     finish([null, { ok: true }]);
-    await vi.waitFor(() => expect(button.textContent).toBe(copy("invite.copied")));
-    expect(host.querySelector('[data-copy-id="invite.copied_paste_it"]')).not.toBeNull();
+    await vi.waitFor(() =>
+      expect(document.body.textContent).toContain(copy("invite.invite_link_copied")),
+    );
     expect(write).toHaveBeenCalledTimes(1);
+  });
+
+  test("a click whose write is refused says the link was not copied", async () => {
+    stubClipboard().mockRejectedValue(new Error("refused"));
+    const host = document.createElement("div");
+    document.body.append(host);
+    render(
+      invitePanel(folder, "Nils", "Nils", false, () => {}),
+      host,
+    );
+    copyButton(host)!.click();
+    await vi.waitFor(() =>
+      expect(document.body.textContent).toContain(copy("invite.couldn_t_copy_the_invite_2")),
+    );
   });
 });
