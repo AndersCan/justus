@@ -5248,7 +5248,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
   async function fetchUnread(rt: FolderRuntime, { key, drive }: GallerySource): Promise<void> {
     const id = rt.record.id;
     if (runtimes.get(id) !== rt || freezesAlbum(rt.record)) return;
-    if (key !== selfKeyOf(rt) && isBlockedKey(key)) return;
+    if (key !== selfKeyOf(rt) && isBlockedIn(rt, { key })) return;
     try {
       const { length, peers } = drive.stats();
       const before = rt.indexFetches.get(key);
@@ -5310,7 +5310,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       const drive = driveByKey.get(d.driveKey);
       if (!drive) continue;
       // A blocked person's photos never reach this phone; a removed phone lists only the photos it holds in full.
-      if (d.driveKey !== selfKey && isBlockedKey(d.driveKey)) {
+      if (d.driveKey !== selfKey && isBlockedIn(rt, { key: d.driveKey })) {
         unservePhoto(rt, d.driveKey, d.id, d.ext);
         continue;
       }
@@ -8369,8 +8369,14 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
   const lateAskPushed = new Set<string>();
   /** Blocked people's join requests already declined this session, as identity:requestedAt. */
   const blockDeclined = new Set<string>();
-  function isBlockedKey(key: string): boolean {
-    const identity = presence.identities.get(key);
+  interface DriveKeyOptions {
+    key: string;
+  }
+
+  /** The album's saved holder counts too: after a start a drive's own device file may not be read yet. */
+  function isBlockedIn(runtime: FolderRuntime, options: DriveKeyOptions): boolean {
+    const { key } = options;
+    const identity = presence.identities.get(key) ?? runtime.record.holders?.[key];
     return identity !== undefined && (deps.isBlocked?.(identity) ?? false);
   }
 
