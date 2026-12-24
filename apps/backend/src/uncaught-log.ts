@@ -9,6 +9,9 @@ const MAX_STACK = 16_000;
 const FRAME =
   /^\s+at (?:(?:async )?([\w$.<>#[\] ]{1,80}) \()?[^()]*?([\w.-]{1,60}\.[cm]?[jt]s:\d+:\d+)\)?$/;
 
+/** How the line begins; the log collector finds the last one by it. */
+const APP_ENDED = "[justus] the app ended: ";
+
 type Uncaught = "uncaughtException" | "unhandledRejection";
 
 interface Runtime {
@@ -28,8 +31,12 @@ function framesOf(error: Error): string[] {
   return frames.slice(0, MAX_FRAMES);
 }
 
+export function isAppEnded(entry: { source: string; message: string }): boolean {
+  return entry.source === "backend" && entry.message.startsWith(APP_ENDED);
+}
+
 export function uncaughtLine(event: Uncaught, thrown: unknown): string {
-  const start = `[justus] the app ended: ${event}`;
+  const start = `${APP_ENDED}${event}`;
   if (!(thrown instanceof Error)) return `${start} ${typeof thrown}`;
   const { name } = thrown;
   const code = "code" in thrown ? thrown.code : undefined;
