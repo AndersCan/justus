@@ -230,6 +230,20 @@ test("a swipe that starts while the picture still glides takes it up where it is
   });
 });
 
+test("a swipe goes on when what it started on leaves the page", async ({ page }) => {
+  await openIt(page);
+  const button = await playButton(page).boundingBox();
+  if (button === null) throw new Error("The play button has no place on the page");
+  const from = { x: button.x + button.width / 2, y: button.y + button.height / 2 };
+  const lift = await drag(page, { from, to: { x: 40, y: from.y } });
+  await playButton(page).evaluate((play: HTMLElement) => play.click());
+  await expect(playButton(page)).toHaveCount(0);
+  await lift();
+  await expect(page.locator("video")).toHaveCount(0);
+  await expect(page.locator("[data-dragged]")).toHaveCount(0);
+  await expect.poll(() => pulledBy(page)).toBe(0);
+});
+
 test("a finger on the video's own controls moves the scrubber, not the picture", async ({
   page,
 }) => {
