@@ -3,8 +3,9 @@ import { join } from "node:path";
 import { expect, it } from "vite-plus/test";
 import { DRIVE_PATH_MEMBERS, DRIVE_PATH_VIEWERS } from "../src/membership/join.ts";
 import { joinAsMember } from "./fakes/fake-store-deps.ts";
-import { createFakeHub } from "./fakes/fake-world.ts";
+import { createFakeHub, setFakeNodeConnected } from "./fakes/fake-world.ts";
 import {
+  changeSaved,
   doraInAdasAlbum,
   type Phone,
   phone,
@@ -147,3 +148,65 @@ it("goes on giving the album to a new Viewer whose list is not here yet", async 
   expect(isGiven()).toBe(true);
   await Promise.all([ben, again].map(turnOff));
 }, 30_000);
+
+function goneOn(who: Phone): unknown[] {
+  const { fs, storageDir } = who.deps;
+  return JSON.parse(String(fs.readFileSync(join(storageDir, "justus.json"), "utf8"))).gone ?? [];
+}
+
+// Start-up puts the album away before it opens the drives of the people in it.
+it.each([{ how: "a leave that a restart cut short" }, { how: "the Admin deleted it meanwhile" }])(
+  "remembers whose drives an album had that is put away at start-up: $how",
+  async ({ how }) => {
+    const reach: Reach = { devices: true };
+    const { ada, ben, cy, dora, trip, bait, cysDrive } = await twoAlbums({
+      reach,
+      isCyKnown: true,
+    });
+    const baitToBen = { to: ben, drive: bait.shareKey };
+    await expect.poll(() => gives(dora, baitToBen), { timeout: 5_000 }).toBe(true);
+    await turnOff(dora);
+    if (how.startsWith("a leave")) {
+      changeSaved(dora.deps, (album) => ({ ...album, lifecycle: "leaving" }));
+    } else {
+      expect((await ada.store.deleteAlbum(trip.id))[0]).toBeFalsy();
+    }
+    const first = await turnOn(dora, reach);
+    await expect.poll(() => goneOn(first).length, { timeout: 8_000 }).toBeGreaterThan(0);
+    await turnOff(ada);
+    await turnOff(first);
+
+    const again = await turnOn(first, reach);
+    await expect.poll(() => gives(again, baitToBen), { timeout: 5_000 }).toBe(true);
+    expect(gives(again, { to: ben, drive: cysDrive })).toBe(false);
+    await Promise.all([ben, cy, again].map(turnOff));
+  },
+  40_000,
+);
+
+it("takes somebody who left off once the bytes of the lists are here", async () => {
+  const { hub, ada, dora, id, shareKey } = await doraInAdasAlbum();
+  const cy = phone(hub, "Cy");
+  await cy.store.ready();
+  const cysDrive = await joinAsMember(ada.store, id, cy.store, shareKey);
+  const cysId = cy.store.identity() ?? "";
+  await expect.poll(() => savedAlbum(dora.deps).standings?.[cysId]?.name).toBe("inAlbum");
+  await turnOff(dora);
+  const unread = new Set([DRIVE_PATH_VIEWERS]);
+  const again = await turnOn(dora, { devices: true, unread, isWithoutNotes: true });
+  const isGiven = () => gives(again, { to: cy, drive: shareKey });
+  await expect.poll(isGiven, { timeout: 5_000 }).toBe(true);
+
+  await leaves(cy, { shareKey });
+  const onAda = () => Object.keys(savedAlbum(ada.deps).holders ?? {});
+  await expect.poll(onAda, { timeout: 8_000 }).not.toContain(cysDrive);
+  // Long enough to hear of the change and read as much of it as there is.
+  await new Promise((resolve) => setTimeout(resolve, 2_500));
+  expect(isGiven()).toBe(true);
+
+  setFakeNodeConnected({ hub, node: ada.node, connected: false });
+  unread.clear();
+  setFakeNodeConnected({ hub, node: ada.node, connected: true });
+  await expect.poll(isGiven, { timeout: 12_000 }).toBe(false);
+  await Promise.all([ada, cy, again].map(turnOff));
+}, 50_000);

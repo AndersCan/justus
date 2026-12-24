@@ -1026,7 +1026,9 @@ type FolderRuntime = {
   servingLists?: ServingLists;
   servingReads?: number;
   /** Watches the Admin's drive for new lists, also while another album is shown. */
-  servingWatch?: { drive: Drive; stop(): void };
+  servingWatch?: { drive: Drive; readAgainLater(): void; stop(): void };
+  /** The drives it had when saved, for an album put away at start-up: that comes before they are opened. */
+  savedDrives?: string[];
   /** Set while a check is turning this phone's Viewer into a Collaborator, so an overlapping check still reports it as a role change. */
   upgradingViewer?: boolean;
   /** Loopback routes served for this folder's photos (see `lazyMedia`). */
@@ -1082,6 +1084,9 @@ function withoutHeld(
 
 /** How long an add waits for this phone to follow the album's move before it is refused. */
 const FOLLOW_WAIT_MS = 5_000;
+
+/** How long until the lists of an album are read again when not all of them was here. */
+const LISTS_AGAIN_MS = 5_000;
 /** How often a copy to another album gives way to photos and people let in, before it keeps its turn. Two: a photo, and one thing after it. Each time throws away what was written, up to 250 MB of the phone's flash; a row of photos waits once for the copy whatever the number is. */
 const MAX_TIMES_GIVEN_WAY = 2;
 /** How long one join of a moved album may keep a newer one waiting. */
@@ -2217,6 +2222,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     if (rt.servingWatch?.drive === drive) return;
     rt.servingWatch?.stop();
     let timer: ReturnType<typeof setTimeout> | undefined;
+    let again: ReturnType<typeof setTimeout> | undefined;
     const off = drive.onChange(() => {
       timer ??= setTimeout(() => {
         timer = undefined;
@@ -2225,10 +2231,21 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
         catchUpMembers(rt);
       }, 400);
     });
+    function readAgainLater(): void {
+      clearTimeout(again);
+      again = setTimeout(() => {
+        if (runtimes.get(rt.record.id) !== rt) return rt.servingWatch?.stop();
+        // Only a phone that is connected can have the rest.
+        if (drive.stats().peers === 0) return readAgainLater();
+        void refreshServing(rt);
+      }, LISTS_AGAIN_MS);
+    }
     rt.servingWatch = {
       drive,
+      readAgainLater,
       stop() {
         clearTimeout(timer);
+        clearTimeout(again);
         off();
       },
     };
@@ -2253,6 +2270,8 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     if (rt.servingReads !== read) return;
     const listed = peopleListed(rt.servingLists);
     rt.servingLists = lists;
+    // The bytes of a list can arrive after the change that names them, and nothing tells that they did.
+    if (!lists.areNewest) rt.servingWatch?.readAgainLater();
     keepHolders(rt);
     tellWhatListsSay(rt);
     cutOffRemoved();
@@ -4440,7 +4459,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       [rt.selfDrive.key, rt.selfDrive],
       [rt.folderDrive.key, rt.folderDrive],
     ]);
-    drivesPutAway.set(id, [...rt.memberDrives.keys()]);
+    drivesPutAway.set(id, openOrSavedDrives(rt));
     try {
       await unmountRuntime(rt);
     } catch (e) {
@@ -4809,8 +4828,12 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
    * The drives of an album that is put away. Only those it had open: its lists can name a drive of another album,
    * which opens there and not here, as each album has its own key.
    */
-  function drivesNow({ record, memberDrives }: FolderRuntime): string[] {
-    return drivesPutAway.get(record.id) ?? [...memberDrives.keys()];
+  function drivesNow(runtime: FolderRuntime): string[] {
+    return drivesPutAway.get(runtime.record.id) ?? openOrSavedDrives(runtime);
+  }
+
+  function openOrSavedDrives(runtime: FolderRuntime): string[] {
+    return [...new Set([...runtime.memberDrives.keys(), ...(runtime.savedDrives ?? [])])];
   }
 
   interface NoteDeletedOptions {
@@ -7756,6 +7779,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
         ? undefined
         : await readDeleteNote(fd, { log, timeoutMs: 2_000 });
       if (deleteNote || rt.record.lifecycle === "deleting" || rt.record.lifecycle === "leaving") {
+        rt.savedDrives = Object.keys(rt.record.holders ?? {});
         await lifecycleOf(rt, deleteNote).settled();
         continue;
       }
