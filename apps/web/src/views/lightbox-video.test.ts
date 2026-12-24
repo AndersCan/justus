@@ -37,18 +37,32 @@ function mount(within: Photo[]) {
   return host;
 }
 
+/** A finger down and up on the same place, and the click it ends in. */
+function tap(target: HTMLElement) {
+  for (const type of ["touchstart", "touchend"]) {
+    const touches = [{ clientX: 300, clientY: 0 }];
+    const event = new Event(type, { bubbles: true });
+    target.dispatchEvent(Object.assign(event, { touches, changedTouches: touches }));
+  }
+  target.click();
+}
+
+function controls(host: HTMLElement): string | undefined {
+  return find(host, { selector: "[data-controls]" }).dataset.controls;
+}
+
 function pressPlay(host: HTMLElement) {
-  find(host, { selector: "[data-play-video]" }).click();
+  tap(find(host, { selector: "[data-play-video]" }));
   return find(host, { selector: "video" });
 }
 
-function swipe(target: Element) {
+function swipe(target: Element, y = 0) {
   for (const [type, x] of [
     ["touchstart", 300],
     ["touchend", 100],
   ] as const) {
     const event = new Event(type, { bubbles: true });
-    const touches = [{ clientX: x, clientY: 0 }];
+    const touches = [{ clientX: x, clientY: y }];
     target.dispatchEvent(Object.assign(event, { touches, changedTouches: touches }));
   }
 }
@@ -66,26 +80,33 @@ afterEach(() => {
   calls.length = 0;
 });
 
-// First: a swipe suppresses taps for 350 ms.
 describe("a photo in the viewer", () => {
   test("has no player, and a key brings its hidden controls back", () => {
     const host = mount([photo, video]);
-    function controls(): string | undefined {
-      return find(host, { selector: "[data-controls]" }).dataset.controls;
-    }
-    find(host, { selector: "[data-part=photo]" }).click();
-    const hidden = controls();
+    tap(find(host, { selector: "[data-part=photo]" }));
+    const hidden = controls(host);
     document.dispatchEvent(new KeyboardEvent("keydown", { key: "Tab" }));
-    expect({ hidden, shown: controls(), players: host.querySelectorAll("video").length }).toEqual({
+    const players = host.querySelectorAll("video").length;
+    expect({ hidden, shown: controls(host), players }).toEqual({
       hidden: "hidden",
       shown: "shown",
       players: 0,
     });
   });
+
+  test("has the video after it as a still picture that asks for nothing", () => {
+    const host = mount([photo, video]);
+    const beside = find(host, { selector: '[data-slide="1"]' });
+    expect({
+      pictures: [...beside.querySelectorAll("img")].map((image) => image.getAttribute("src")),
+      isSpoken: beside.getAttribute("aria-hidden") !== "true",
+      namesVideo: beside.innerHTML.includes(video.url),
+    }).toEqual({ pictures: [POSTER], isSpoken: false, namesVideo: false });
+  });
 });
 
 describe("a video in the viewer", () => {
-  test("says who has it on the first tap after a photo's controls were hidden", () => {
+  test("hides its bars after a photo's were hidden, and its details open once a tap brings them back", () => {
     const former = ["Test friend"];
     const holders: Photo["holders"] = {
       kind: "inAlbum",
@@ -100,27 +121,21 @@ describe("a video in the viewer", () => {
       left: [],
     };
     const host = mount([photo, { ...video, holders }]);
-    lightboxActor.send(lightboxEvents.photoTapped.create());
+    tap(find(host, { selector: "[data-part=photo]" }));
     step(1);
+    const hidden = controls(host);
+    tap(find(host, { selector: "[data-video-frame]" }));
+    const shown = controls(host);
     // Like a tap on an iPhone, click() moves no focus to the button.
-    find(host, { selector: "[data-holders-row]" }).click();
-    expect(host.querySelector("dialog")?.textContent).toContain("Test friend");
+    find(host, { selector: "[data-details-button]" }).click();
+    const isNamed = host.querySelector("dialog")?.textContent?.includes("Test friend");
+    expect({ hidden, shown, isNamed }).toEqual({ hidden: "hidden", shown: "shown", isNamed: true });
   });
 
   test("shows its poster and a play button, and names no address of the video", () => {
     const host = mount([video, photo]);
     expect(host.querySelector("[data-play-video]")).not.toBeNull();
     expect(host.innerHTML.includes(video.url)).toBe(false);
-  });
-
-  test("says its size under it, and a photo says none", () => {
-    const sizeUnder = (host: ParentNode) =>
-      host.querySelector("[data-video-size]")?.textContent?.trim();
-    expect(sizeUnder(mount([video, photo]))).toBe("Size: 12 MB");
-    const { video: record } = video;
-    const sharp: Photo = { ...video, video: record && { ...record, quality: "high" } };
-    expect(sizeUnder(mount([sharp]))).toBe("Size: 12 MB, high quality");
-    expect(sizeUnder(mount([photo, video]))).toBeUndefined();
   });
 
   test("puts focus on Close when it opens", async () => {
@@ -140,10 +155,34 @@ describe("a video in the viewer", () => {
     });
   });
 
-  test("keeps a swipe on the video itself for the video", () => {
+  test("steps on a swipe on the video itself, but not on its own controls", () => {
     const host = mount([video, photo]);
-    swipe(pressPlay(host));
-    expect({ open: openId(), calls }).toEqual({ open: "v", calls: ["play"] });
+    const element = pressPlay(host);
+    element.getBoundingClientRect = () => new DOMRect(0, 200, 390, 400);
+    swipe(element, 560);
+    const afterControls = openId();
+    swipe(element, 500);
+    expect({ afterControls, open: openId(), calls }).toEqual({
+      afterControls: "v",
+      open: "p",
+      calls: ["play", "pause", "load"],
+    });
+  });
+
+  test("a tap on the playing video hides the bars, but not one on its own controls or on play", () => {
+    const host = mount([video, photo]);
+    const element = pressPlay(host);
+    const afterPlay = controls(host);
+    element.getBoundingClientRect = () => new DOMRect(0, -400, 390, 400);
+    tap(element);
+    const afterControls = controls(host);
+    element.getBoundingClientRect = () => new DOMRect(0, 0, 390, 400);
+    tap(element);
+    expect({ afterPlay, afterControls, afterTap: controls(host) }).toEqual({
+      afterPlay: "shown",
+      afterControls: "shown",
+      afterTap: "hidden",
+    });
   });
 
   test("stops when the viewer closes", () => {

@@ -11,6 +11,7 @@ import { syncActor } from "../machines/sync-machine";
 import { membersChanged, presenceClockActor } from "../machines/presence-clock-machine";
 import { friendsActor } from "../machines/friends-machine";
 import type { Photo } from "@justus/core";
+import { openDetails } from "./photo-holders";
 
 const hoisted = vi.hoisted(() => ({
   gateway: { list: vi.fn(), add: vi.fn(), upload: vi.fn(), remove: vi.fn(), folders: vi.fn() },
@@ -607,6 +608,7 @@ describe("the line reads the photo, not the open album", () => {
     setPhotos([p]);
     vi.spyOn(syncActor, "snapshot").mockReturnValue(statusFor(open));
     openLightbox(p);
+    openDetails();
     const host = document.createElement("div");
     render(lightboxView(), host);
     expect(host.querySelector(".justus-holders-text")?.textContent).toBe(
@@ -616,7 +618,7 @@ describe("the line reads the photo, not the open album", () => {
   });
 });
 
-describe("a removed phone's holders sheet", () => {
+describe("a removed phone's details", () => {
   afterEach(() => {
     closeLightbox();
     vi.restoreAllMocks();
@@ -662,9 +664,7 @@ describe("a removed phone's holders sheet", () => {
     return host.querySelector('[data-copy-id^="photo_holders.removed_"]')?.textContent;
   }
   function yourInitials(host: Element) {
-    return host
-      .querySelector('dialog[aria-label="Who has this photo"] li span')
-      ?.textContent?.trim();
+    return host.querySelector('dialog[aria-label="Details"] li span')?.textContent?.trim();
   }
 
   it("names the Admin of the photo's album", () => {
@@ -770,7 +770,7 @@ describe("pinch zoom of the page", () => {
     zoom.reset.mockClear();
     const photos = [photo("a"), photo("b")];
     setPhotos(photos);
-    openLightbox(photos[0]);
+    openLightbox(photos[0], photos);
     const el = document.createElement("div");
     document.body.append(el);
     render(lightboxView(), el);
@@ -947,6 +947,7 @@ describe("the line ages with the presence clock", () => {
     setPhotos([p]);
     presenceClockActor.send(membersChanged.create({ someoneNotConnected: true }));
     openLightbox(p);
+    openDetails();
     const host = document.createElement("div");
     render(lightboxView(), host);
     const line = () => host.querySelector(".justus-holders-text")?.textContent;

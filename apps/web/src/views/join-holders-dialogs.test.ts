@@ -85,7 +85,7 @@ const photo: Photo = {
   },
 };
 
-describe("Who has this photo: focus", () => {
+describe("Details: focus", () => {
   afterEach(() => {
     closeLightbox();
     document.body.innerHTML = "";
@@ -103,8 +103,8 @@ describe("Who has this photo: focus", () => {
   });
 
   // WebKit (iPhone, macOS) does not focus a tapped button, so the opener is body:
-  // focus must still go back to the row.
-  it("Close puts focus back on the row even when the row was not focused on open", async () => {
+  // focus must still go back to the details button.
+  it("Close puts focus back on the button even when it was not focused on open", async () => {
     openLightbox(photo);
     const el = document.createElement("div");
     document.body.append(el);
@@ -114,8 +114,8 @@ describe("Who has this photo: focus", () => {
     await tick();
     el.querySelector<HTMLButtonElement>("dialog button[data-dismiss]")!.click();
     await vi.waitFor(() => expect(el.querySelector("dialog")).toBeNull());
-    expect(el.querySelector("[data-holders-row]")).not.toBeNull();
+    expect(el.querySelector("[data-details-button]")).not.toBeNull();
     await tick();
-    expect(document.activeElement).toBe(el.querySelector("[data-holders-row]"));
+    expect(document.activeElement).toBe(el.querySelector("[data-details-button]"));
   });
 });
