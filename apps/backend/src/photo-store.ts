@@ -3224,6 +3224,8 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
   interface CatchUpFormerSelfOptions {
     old: Drive;
     key: string;
+    /** Where the photos go. */
+    to: Drive;
   }
 
   /** Options for `clearFormerDrive`. */
@@ -3248,7 +3250,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     for (const id of Object.keys(removed)) {
       if (id.startsWith(prefix)) removedIds.add(id.slice(prefix.length));
     }
-    await copyOwnEntries(options.old, runtime.selfDrive, removedIds);
+    await copyOwnEntries(options.old, options.to, removedIds);
   }
 
   /** One former drive of a Collaborator's phone: the photo bytes its current drive holds are cleared. */
@@ -3267,7 +3269,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     }
     try {
       if (key === runtime.record.formerSelf?.[0]) {
-        const caughtUp = await catchUpFormerSelf(runtime, { old, key }).then(
+        const caughtUp = await catchUpFormerSelf(runtime, { old, key, to: runtime.selfDrive }).then(
           () => undefined,
           (thrown: unknown) => thrown,
         );
@@ -3434,7 +3436,10 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     return true;
   }
 
-  /** The Admin let this phone in with another drive than the one it had: `upgradePendingRole` copies its photos over. */
+  /**
+   * The Admin let this phone in with another drive than the one it had. Its photos are copied over before the
+   * album goes on with that drive: an app closed half-way still has the accept, and starts again from there.
+   */
   async function goOnWithDrive(runtime: FolderRuntime, via: JoinVia): Promise<void> {
     const { record } = runtime;
     const fresh = await openSelfDrive(record.shareKey, {
@@ -3442,6 +3447,11 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       albumKey: albumKeyOf(record),
     });
     await clearLeftNote(fresh, { log });
+    const old = runtime.selfDrive;
+    // One photo that cannot be read keeps nobody out: `upgradePendingRole` tries once more.
+    await catchUpFormerSelf(runtime, { old, key: old.key, to: fresh }).catch((thrown: unknown) =>
+      log("error", { where: "return.copy", folder: short(record.id), err: errText(thrown) }),
+    );
     const earlier = (record.formerSelf ?? []).filter((key) => key !== fresh.key);
     const former = [...new Set([selfKeyOf(runtime), ...earlier])];
     runtime.selfDrive = fresh;

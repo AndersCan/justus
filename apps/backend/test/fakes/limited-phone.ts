@@ -41,6 +41,8 @@ export interface Reach {
   isWithoutNotes?: boolean;
   /** The phone cannot sign notes now. */
   isUnsigned?: boolean;
+  /** Hears each file that is about to be copied to another drive. That copy never ends, as when the app is killed. */
+  onStuckCopy?: (path: string) => void;
 }
 
 /** The parts of a saved album these tests change. */
@@ -88,6 +90,18 @@ function limitTo(reach: Reach, deps: FakeStoreDeps): void {
       if (!reach.isWithoutNotes || !isNote) onEvent(event);
     }
     start(identityKey, hear, ...rest);
+  };
+  const openOwn = deps.drives.openOwn.bind(deps.drives);
+  deps.drives.openOwn = async (...args: Parameters<DriveStore["openOwn"]>) => {
+    const drive = await openOwn(...args);
+    const copyTo = drive.copyTo.bind(drive);
+    drive.copyTo = (...asked: Parameters<Drive["copyTo"]>) => {
+      if (!reach.onStuckCopy) return copyTo(...asked);
+      const [path] = asked;
+      reach.onStuckCopy(path);
+      return new Promise(() => {});
+    };
+    return drive;
   };
   const openDrive = deps.drives.open.bind(deps.drives);
   deps.drives.open = async (...args: Parameters<DriveStore["open"]>) => {

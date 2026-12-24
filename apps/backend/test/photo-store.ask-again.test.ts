@@ -146,7 +146,8 @@ it("a link made after the Admin's clock was put right brings somebody back who w
   await Promise.all([ada.store.close(), dora.store.close()]);
 }, 40_000);
 
-it("somebody removed comes back through a link made after every older link was turned off, with their photos", async () => {
+/** Dora added `dora.jpg`, was removed, and every link Ada had made is turned off. */
+async function doraRemovedWithAPhoto() {
   const { ada, dora, id, doraKey } = await doraInAdasAlbum();
   const file = join(dora.deps.cacheDir, "dora.jpg");
   dora.deps.fs.writeFileSync(file, new Uint8Array([1, 2, 3]));
@@ -162,12 +163,35 @@ it("somebody removed comes back through a link made after every older link was t
     .toBe("removed");
   await expect.poll(photosOnAda, { timeout: 5_000 }).toEqual([]);
   expect((await ada.store.turnOffInvite(id))[0]).toBeNull();
+  return { ada, dora, id, photosOnAda };
+}
 
+it("somebody removed comes back through a link made after every older link was turned off, with their photos", async () => {
+  const { ada, dora, id, photosOnAda } = await doraRemovedWithAPhoto();
   await askThroughNewLink(dora, { admin: ada, albumId: id });
   await acceptAsk(ada, { albumId: id });
   await expectInAlbum(dora);
   await expect.poll(photosOnAda, { timeout: 8_000 }).toEqual(["dora.jpg"]);
   await Promise.all([ada.store.close(), dora.store.close()]);
+}, 40_000);
+
+it("their photos come along too when the app is killed while they come back", async () => {
+  const { ada, dora, id, photosOnAda } = await doraRemovedWithAPhoto();
+  await turnOff(dora);
+  const stuck: string[] = [];
+  const doraStuck = await turnOn(dora, {
+    devices: true,
+    onStuckCopy: (path) => stuck.push(path),
+  });
+  await askThroughNewLink(doraStuck, { admin: ada, albumId: id });
+  await acceptAsk(ada, { albumId: id });
+  await expect.poll(() => stuck, { timeout: 8_000 }).toHaveLength(1);
+
+  await turnOff(doraStuck);
+  const doraAgain = await turnOn(doraStuck, { devices: true });
+  await expectInAlbum(doraAgain);
+  await expect.poll(photosOnAda, { timeout: 8_000 }).toEqual(["dora.jpg"]);
+  await Promise.all([ada.store.close(), doraAgain.store.close()]);
 }, 40_000);
 
 it("somebody removed while they were off, and let in again before their phone read the new lists, comes back", async () => {
