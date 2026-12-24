@@ -4,7 +4,7 @@ import Foundation
 enum StagedPick {
   /// A photo's `PickedMedia`; nil when it could not be prepared.
   case photo([String: Any]?)
-  /// A video as `media.pickVideos` gives it, failures included.
+  /// A `PickedVideoItem`, one that could not be read included.
   case video([String: Any])
 }
 

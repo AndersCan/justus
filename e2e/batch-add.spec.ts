@@ -45,7 +45,7 @@ test("one photo that fails doesn't stop the rest, and can be retried", async ({ 
   ]);
 
   const alert = page.getByRole("alert").filter({ hasText: "couldn't be added" });
-  await expect(alert).toContainText("1 photo couldn't be added. 1 added to", {
+  await expect(alert).toContainText("1 couldn't be added. 1 added to", {
     timeout: 20_000,
   });
   await expect(alert).toContainText("partial-empty.png");
@@ -53,7 +53,7 @@ test("one photo that fails doesn't stop the rest, and can be retried", async ({ 
 
   // Retry only re-sends the failed one (it fails again), then Dismiss clears it.
   await alert.getByRole("button", { name: copyText("error_banner.retry") }).click();
-  await expect(alert).toContainText("1 photo couldn't be added to", { timeout: 20_000 });
+  await expect(alert).toContainText("1 couldn't be added to", { timeout: 20_000 });
   await alert.getByRole("button", { name: copyText("albums.dismiss") }).click();
   await expect(alert).toHaveCount(0);
   await expect(page.locator("figure img")).toHaveCount(before + 1);

@@ -78,7 +78,7 @@ appId: no.cankode.justus
     waitToSettleTimeoutMs: 500
 - inputText: "M"
 - pressKey: Enter
-# The first album opens itself; its add button names it and goes straight to the system picker.
+# The first album opens itself; its add button goes straight to the system picker.
 - extendedWaitUntil:
     visible: "No photos or videos in this album yet."
     timeout: 20000
@@ -88,7 +88,7 @@ appId: no.cankode.justus
       platform: Android
     commands:
       - tapOn:
-          text: "Add photos to M"
+          text: "Add photos or videos"
           retryTapIfNoChange: false
           waitToSettleTimeoutMs: 500
       # The picker is a NATIVE surface whose labels differ by picker version (the Play-updated one has

@@ -252,17 +252,24 @@
     "screen": "not-found"
   },
   "add_photos.1_photo_couldn_t_be": {
-    "text": "1 photo couldn't be added",
+    "text": "1 couldn't be added",
     "status": "approved",
     "where": "Toasts › Adding photos › text",
     "who": "Everyone adding photos",
     "screen": ""
   },
   "add_photos.photos_couldn_t_be_added": {
-    "text": "{failed} photos couldn't be added",
+    "text": "{failed} couldn't be added",
     "status": "approved",
     "where": "Toasts › Adding photos › text",
     "who": "Everyone adding photos",
+    "screen": ""
+  },
+  "add_photos.left_out": {
+    "text": "You can pick {limit} at a time. {n} {n?was:were} left out",
+    "status": "approved",
+    "where": "Photos › toast",
+    "who": "Everyone who picks more than one pick can hold, on an older phone",
     "screen": ""
   },
   "add_photos.added_to": {
@@ -280,21 +287,21 @@
     "screen": ""
   },
   "add_photos.that_photo_is_already_in": {
-    "text": "That photo is already in {album}",
+    "text": "That's already in {album}",
     "status": "approved",
     "where": "Toasts › Adding photos › text",
     "who": "Everyone adding photos",
     "screen": ""
   },
   "add_photos.those_photos_are_already_in": {
-    "text": "Those photos are already in {album}",
+    "text": "Those are already in {album}",
     "status": "approved",
     "where": "Toasts › Adding photos › text",
     "who": "Everyone adding photos",
     "screen": ""
   },
   "add_photos.added_a_photo_to": {
-    "text": "Added a photo to {album}",
+    "text": "Added to {album}",
     "status": "approved",
     "where": "Toasts › Adding photos › text",
     "who": "Everyone adding photos",
@@ -315,7 +322,7 @@
     "screen": ""
   },
   "add_photos.added_photos_to": {
-    "text": "Added {added} photos to {album}",
+    "text": "Added {added} to {album}",
     "status": "approved",
     "where": "Toasts › Adding photos › text",
     "who": "Everyone adding photos",
@@ -427,7 +434,7 @@
     "screen": ""
   },
   "error.couldn_t_add_that_photo": {
-    "text": "Couldn't add that photo. Try again.",
+    "text": "Couldn't add that. Try again.",
     "status": "approved",
     "where": "Error messages › text",
     "who": "Anyone when an action fails",
@@ -742,28 +749,28 @@
     "screen": ""
   },
   "link_kind.10_minute": {
-    "text": "10\u2011minute",
+    "text": "10‑minute",
     "status": "approved",
     "where": "Album › People › request card, the kind of link",
     "who": "The Admin, on a request that came through one of the album's links",
     "screen": ""
   },
   "link_kind.1_hour": {
-    "text": "1\u2011hour",
+    "text": "1‑hour",
     "status": "approved",
     "where": "Album › People › request card, the kind of link",
     "who": "The Admin, on a request that came through one of the album's links",
     "screen": ""
   },
   "link_kind.1_day": {
-    "text": "1\u2011day",
+    "text": "1‑day",
     "status": "approved",
     "where": "Album › People › request card, the kind of link",
     "who": "The Admin, on a request that came through one of the album's links",
     "screen": ""
   },
   "link_kind.7_day": {
-    "text": "7\u2011day",
+    "text": "7‑day",
     "status": "approved",
     "where": "Album › People › request card, the kind of link",
     "who": "The Admin, on a request that came through one of the album's links",
@@ -1721,13 +1728,6 @@
     "who": "Album members, whenever they open an album's people",
     "screen": ""
   },
-  "album.add_photos": {
-    "text": "Add photos",
-    "status": "approved",
-    "where": "Album › People › button",
-    "who": "Admins and Collaborators, on an album's people page",
-    "screen": "album"
-  },
   "album.reports": {
     "text": "Reports",
     "status": "approved",
@@ -2667,7 +2667,7 @@
     "screen": ""
   },
   "gallery.still_adding_the_last_photos": {
-    "text": "Still adding the last photos. Try again in a moment",
+    "text": "Still adding. Try again in a moment",
     "status": "approved",
     "where": "Photos › toast",
     "who": "Everyone, on the Photos tab and inside an album",
@@ -2949,15 +2949,8 @@
   "gallery.add_photos": {
     "text": "Add photos",
     "status": "approved",
-    "where": "Photos › All and Added by me › button",
+    "where": "Photos, an album and its people page › button, where videos can't be added",
     "who": "Admins and Collaborators, on the Photos tab",
-    "screen": ""
-  },
-  "gallery.add_photos_to": {
-    "text": "Add photos to {name}",
-    "status": "approved",
-    "where": "Photos › text",
-    "who": "Everyone, on the Photos tab and inside an album",
     "screen": ""
   },
   "gallery.take_a_photo_for": {
@@ -3038,7 +3031,7 @@
     "screen": ""
   },
   "gallery.adding_photos": {
-    "text": "Adding photos",
+    "text": "Adding",
     "status": "approved",
     "where": "Photos › screen reader label",
     "who": "Everyone, on the Photos tab and inside an album",
@@ -3289,17 +3282,10 @@
     "who": "Everyone, on the Photos tab and inside an album",
     "screen": "start-album"
   },
-  "gallery.add_photos_or_videos_to": {
-    "text": "Add photos or videos to {name}",
-    "status": "approved",
-    "where": "Album › Photos › button, browser",
-    "who": "Admins and Collaborators, on the Photos tab",
-    "screen": ""
-  },
   "gallery.add_photos_or_videos": {
     "text": "Add photos or videos",
     "status": "approved",
-    "where": "Photos › All and Added by me › button, browser",
+    "where": "Photos, an album and its people page › button",
     "who": "Admins and Collaborators, on the Photos tab",
     "screen": ""
   },
@@ -5915,28 +5901,21 @@
     "screen": ""
   },
   "video_add.reading": {
-    "text": "Reading your videos…",
+    "text": "Getting what you picked ready…",
     "status": "approved",
     "where": "Photos › text",
     "who": "Everyone who can add to the album",
     "screen": ""
   },
-  "video_add.list": {
-    "text": "Videos being added",
+  "add_progress.photos": {
+    "text": "{count} photo{count?:s}",
     "status": "approved",
-    "where": "Photos › screen reader label",
-    "who": "Everyone who can add to the album",
-    "screen": ""
-  },
-  "video_add.waiting_for_photos": {
-    "text": "Starts after your photos",
-    "status": "approved",
-    "where": "Photos › text",
+    "where": "Photos › the row of the photos being added",
     "who": "Everyone who can add to the album",
     "screen": ""
   },
   "video_add.waiting": {
-    "text": "Waiting for another video to finish",
+    "text": "Waiting",
     "status": "approved",
     "where": "Photos › text",
     "who": "Everyone who can add to the album",
@@ -6051,20 +6030,6 @@
     "text": "Turn off to make a smaller copy instead.",
     "status": "approved",
     "where": "Photos › videos being added › text, before the sizes are known",
-    "who": "Everyone who can add to the album",
-    "screen": ""
-  },
-  "video_add.ok": {
-    "text": "OK",
-    "status": "approved",
-    "where": "Photos › videos being added › button that closes the row of a video that has ended",
-    "who": "Everyone who can add to the album",
-    "screen": ""
-  },
-  "video_add.add_videos": {
-    "text": "Add videos",
-    "status": "approved",
-    "where": "Photos › button",
     "who": "Everyone who can add to the album",
     "screen": ""
   },
@@ -6205,20 +6170,6 @@
     "text": "You can no longer add to this album.",
     "status": "approved",
     "where": "Photos › text",
-    "who": "Everyone who can add to the album",
-    "screen": ""
-  },
-  "video_add.stay_on_phone": {
-    "text": "You can open other pages in Justus. If you leave Justus before {n?it's:they're} done, {n?the video:the rest} may not be added.",
-    "status": "approved",
-    "where": "Photos › videos being added › text, phone apps",
-    "who": "Everyone who can add to the album",
-    "screen": ""
-  },
-  "video_add.keep_open": {
-    "text": "You can open other pages in Justus. If you close Justus before {n?it's:they're} done, {n?the video isn't:the rest aren't} added.",
-    "status": "approved",
-    "where": "Photos › videos being added › text, browser and computer",
     "who": "Everyone who can add to the album",
     "screen": ""
   },

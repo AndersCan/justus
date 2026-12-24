@@ -25,7 +25,7 @@ describe("add batch toast", () => {
     await galleryActor.settled();
     await vi.waitFor(() => expect(batchOf()).toBeNull());
     expect(hoisted.toast).toHaveBeenCalledTimes(1);
-    expect(hoisted.toast.mock.calls[0][0]).toBe("Added a photo to the album");
+    expect(hoisted.toast.mock.calls[0][0]).toBe("Added to the album");
     expect(hoisted.toast.mock.calls[0][1].action.label).toBe("Open the album");
 
     open("/albums/f1");
@@ -48,7 +48,7 @@ describe("add batch toast", () => {
       "f1",
     );
     await vi.waitFor(() => expect(hoisted.toast).toHaveBeenCalledTimes(1));
-    expect(hoisted.toast.mock.calls[0][0]).toBe("Added 5 photos to the album");
+    expect(hoisted.toast.mock.calls[0][0]).toBe("Added 5 to the album");
     expect(hoisted.toast.mock.calls[0][1].action.label).toBe("Dismiss");
     hoisted.gateway.add.mockReset();
     await vi.waitFor(() => expect(batchOf()).toBeNull());

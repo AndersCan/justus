@@ -21,6 +21,7 @@ import {
   type FlagReason,
   type LogLevel,
   type AddVideoArgs,
+  type PickMediaArgs,
   type CopyToArgs,
 } from "@justus/core";
 import { guardResult } from "./contract-guard";
@@ -181,7 +182,7 @@ export const gateway = {
   }) => invoke(photoEvents.photos.report(args.folderId, args.about, args.reason, args.note)),
   /** Native-host pick/capture (`justus.media`): staged file paths. */
   media: {
-    pickMany: () => invoke(justusMediaEvents.media.pickMany()),
+    pickMedia: (args: PickMediaArgs) => invoke(justusMediaEvents.media.pickMedia(args)),
     capture: () => invoke(justusMediaEvents.media.capture()),
   },
   share: {

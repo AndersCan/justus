@@ -237,7 +237,7 @@ test("a member deletes only their own photo, the Admin's delete closes Ben's ope
   ).toBeVisible({ timeout: 60_000 });
   // Ben is a Viewer until the Admin's enrolment reaches his phone; adds before that are refused.
   await expect(
-    b.getByRole("button", { name: copyText("gallery.add_photos_or_videos_to", { name: ALBUM }) }),
+    b.getByRole("button", { name: copyText("gallery.add_photos_or_videos") }),
   ).toBeVisible({
     timeout: 60_000,
   });
@@ -723,9 +723,7 @@ test("a photo Ben deletes while Ada's phone is off leaves her phone when it come
   await expect(b).toHaveURL(/\/albums\/[^/]+$/, { timeout: 60_000 });
   await expect(viewB(KEEP)).toBeVisible({ timeout: 60_000 });
   // 60 s: Ben is a Viewer until the Admin's enrolment reaches his phone; adds before that are refused.
-  await expect(
-    b.getByRole("button", { name: words("gallery.add_photos_or_videos_to", { name: OWN_ALBUM }) }),
-  ).toBeVisible({
+  await expect(b.getByRole("button", { name: words("gallery.add_photos_or_videos") })).toBeVisible({
     timeout: 60_000,
   });
   const adaFolder = new URL(a.url()).pathname.split("/").filter(Boolean)[1];

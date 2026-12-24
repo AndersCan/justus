@@ -55,7 +55,7 @@ function fakePhone(ids: string[]) {
   }
 
   function invoke(call: Call): Promise<string> {
-    if (call.name === "media.pickVideos") {
+    if (call.name === "media.takeSharedVideos") {
       return Promise.resolve(answerOf({ items: ids.map((id) => phoneClip(id)) }));
     }
     if (!isConnected) {
@@ -133,7 +133,7 @@ async function addOnPhone(ids: string[]) {
     wait: () => Promise.resolve(),
     log: () => {},
   });
-  await addVideo.pick({ folderId: "home", limit: 50 });
+  await addVideo.pick({ folderId: "home", limit: 50, shared: ["batch"] });
   await settle();
   function lines() {
     return videoRowsOf(addVideo.actor.snapshot()).map(({ id, state, reason = "" }) =>

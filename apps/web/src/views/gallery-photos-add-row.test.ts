@@ -56,10 +56,11 @@ describe("Add photos on All and Added by me", () => {
     expect(pick).toHaveBeenCalledWith(pickedPhotos.picked);
   });
 
-  test("adding: the button counts and is disabled, the bar shows", () => {
+  test("adding: the button keeps its label and is disabled, the list counts", () => {
     const host = rowOf([summer], batch);
     const button = host.querySelector("wa-button");
-    expect(button?.textContent).toContain(copy("gallery.adding", { current: 3, total: 5 }));
+    expect(button?.textContent).toContain(copy("gallery.add_photos"));
+    expect(host.textContent).toContain(copy("gallery.adding", { current: 3, total: 5 }));
     expect(button?.hasAttribute("disabled")).toBe(true);
     expect(host.querySelector('[role="progressbar"]')).not.toBeNull();
   });
@@ -93,7 +94,7 @@ describe("where the row is drawn, and which album its card names", () => {
     expect(alert?.textContent).toContain("Winter");
   });
 
-  test("no Add photos row on the album grid or on an album page", async () => {
+  test("no add button on the album grid, and only the album's own on an album page", async () => {
     const { foldersActor } = await import("../machines/folders-machine");
     const real = foldersActor.snapshot();
     vi.spyOn(foldersActor, "snapshot").mockReturnValue({
@@ -102,10 +103,11 @@ describe("where the row is drawn, and which album its card names", () => {
       context: { ...real.context, folders: [summer] },
     } as never);
     const { albumGridView, galleryView } = await import("./gallery");
-    for (const view of [albumGridView(), galleryView({ kind: "album", id: "f1" })]) {
+    const buttons = [albumGridView(), galleryView({ kind: "album", id: "f1" })].map((view) => {
       const host = document.createElement("div");
       render(view, host);
-      expect(host.querySelector('[data-copy-id="gallery.add_photos"]')).toBeNull();
-    }
+      return host.querySelectorAll("[data-add-photos]").length;
+    });
+    expect(buttons).toEqual([0, 1]);
   });
 });

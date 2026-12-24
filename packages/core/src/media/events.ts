@@ -1,7 +1,6 @@
 import { invokeEvent, type EventSpec, type InvokeEnvelope } from "@ekrooh/bare/core";
 import type {
   PickedVideoItem,
-  PickVideosArgs,
   PickVideosResult,
   ShrinkVideoArgs,
   ShrinkVideoResult,
@@ -23,13 +22,6 @@ export type PickedMedia = {
   takenAt?: string;
 };
 
-/** What `media.pickMany` answers with. */
-export type PickManyResult = {
-  items: PickedMedia[];
-  /** Photos picked that this phone could not prepare. */
-  skipped?: number;
-};
-
 export type PickMediaArgs = {
   /** Most photos and videos together that one pick may return. */
   limit: number;
@@ -37,6 +29,12 @@ export type PickMediaArgs = {
   maxDurationMs?: number;
   /** Show no videos in the picker. */
   photosOnly?: boolean;
+};
+
+export type TakeSharedVideosArgs = {
+  batches: string[];
+  /** A longer video answers `too-long`. */
+  maxDurationMs?: number;
 };
 
 export type PickedMediaItem =
@@ -57,7 +55,7 @@ export type PickMediaResult = {
 const MEDIA_TIMEOUT_MS = 300_000;
 
 /** After the pick the phone copies up to 50 videos, and downloads those that are only in the cloud. */
-const PICK_VIDEOS_TIMEOUT_MS = 3_600_000;
+const READ_VIDEOS_TIMEOUT_MS = 3_600_000;
 
 /** A phone answers an interrupted shrink when the app is in front again, which can be the next
  * morning. The person can cancel any time. */
@@ -66,7 +64,7 @@ const SHRINK_TIMEOUT_MS = 86_400_000;
 /** Pushed by the host while a video shrinks; the payload is a `VideoProgress`. */
 export const VIDEO_PROGRESS_EVENT = "media.videoProgress";
 
-/** Most photos one pick may return (each is staged on the device first). */
+/** Most photos and videos one pick or one share may hold (each is staged on the device first). */
 export const MAX_PICK = 50;
 
 /**
@@ -77,19 +75,12 @@ export const MAX_PICK = 50;
  * Without a `hostTimeoutMs` the router gives up on the phone after 30 seconds.
  */
 export const mediaSpecs = {
-  pickMany: {
-    pluginId: "justus.media",
-    name: "media.pickMany",
-    args: {} as { kind?: "image" | "video"; limit?: number },
-    result: {} as { items: PickedMedia[] },
-    hostTimeoutMs: MEDIA_TIMEOUT_MS,
-  },
   pickMedia: {
     pluginId: "justus.media",
     name: "media.pickMedia",
     args: {} as PickMediaArgs,
     result: {} as PickMediaResult | VideoEncoderFailure,
-    hostTimeoutMs: PICK_VIDEOS_TIMEOUT_MS,
+    hostTimeoutMs: READ_VIDEOS_TIMEOUT_MS,
   },
   capture: {
     pluginId: "justus.media",
@@ -98,12 +89,12 @@ export const mediaSpecs = {
     result: {} as PickedMedia,
     hostTimeoutMs: MEDIA_TIMEOUT_MS,
   },
-  pickVideos: {
+  takeSharedVideos: {
     pluginId: "justus.media",
-    name: "media.pickVideos",
-    args: {} as PickVideosArgs,
+    name: "media.takeSharedVideos",
+    args: {} as TakeSharedVideosArgs,
     result: {} as PickVideosResult,
-    hostTimeoutMs: PICK_VIDEOS_TIMEOUT_MS,
+    hostTimeoutMs: READ_VIDEOS_TIMEOUT_MS,
   },
   shrinkVideo: {
     pluginId: "justus.media",
@@ -128,28 +119,20 @@ export const mediaSpecs = {
 
 export const justusMediaEvents = {
   media: {
-    pickMany(
-      limit = MAX_PICK,
-    ): InvokeEnvelope<
-      "media.pickMany",
-      { kind?: "image" | "video"; limit?: number },
-      PickManyResult
-    > {
-      return invokeEvent(mediaSpecs.pickMany, { kind: "image", limit }, null, MEDIA_TIMEOUT_MS);
-    },
     /** The system picker with photos and videos together. A phone still reading an earlier pick answers `busy`. */
     pickMedia(
       args: PickMediaArgs,
     ): InvokeEnvelope<"media.pickMedia", PickMediaArgs, PickMediaResult | VideoEncoderFailure> {
-      return invokeEvent(mediaSpecs.pickMedia, args, null, PICK_VIDEOS_TIMEOUT_MS);
+      return invokeEvent(mediaSpecs.pickMedia, args, null, READ_VIDEOS_TIMEOUT_MS);
     },
     capture(): InvokeEnvelope<"media.capture", { kind?: "image" | "video" }, PickedMedia> {
       return invokeEvent(mediaSpecs.capture, { kind: "image" }, null, MEDIA_TIMEOUT_MS);
     },
-    pickVideos(
-      args: PickVideosArgs,
-    ): InvokeEnvelope<"media.pickVideos", PickVideosArgs, PickVideosResult> {
-      return invokeEvent(mediaSpecs.pickVideos, args, null, PICK_VIDEOS_TIMEOUT_MS);
+    /** Takes the videos of these shared batches out of the inbox. */
+    takeSharedVideos(
+      args: TakeSharedVideosArgs,
+    ): InvokeEnvelope<"media.takeSharedVideos", TakeSharedVideosArgs, PickVideosResult> {
+      return invokeEvent(mediaSpecs.takeSharedVideos, args, null, READ_VIDEOS_TIMEOUT_MS);
     },
     shrinkVideo(
       args: ShrinkVideoArgs,

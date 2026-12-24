@@ -28,7 +28,7 @@ private typealias VideoReply = (HostPluginRegistry.HostInvokeOutcome) -> Unit
 /** What the picker shows, and the most the user may choose. */
 internal class PickRequest(val limit: Int, val shown: ActivityResultContracts.PickVisualMedia.VisualMediaType)
 
-/** The system picker for videos, photos or both. */
+/** The system picker for photos, or photos and videos together. */
 internal class PickSeveral : ActivityResultContract<PickRequest, List<Uri>>() {
     private val many = ActivityResultContracts.PickMultipleVisualMedia()
 
@@ -44,7 +44,7 @@ internal class PickSeveral : ActivityResultContract<PickRequest, List<Uri>>() {
 
 private class PickedItem(val json: JSONObject, val source: VideoSource?)
 
-/** What was picked, ready for the page: photos and videos together, or videos alone. */
+/** What was picked or shared, ready for the page. */
 private class Picked(val items: List<PickedItem>, val skipped: Int = 0, val leftOut: Int = 0) {
     fun toJson(): JSONObject {
         val json = JSONObject().put("items", JSONArray(items.map { it.json }))
@@ -73,7 +73,6 @@ class VideoHost(
     private val shrink = VideoShrink(activity)
     private val sources = HashMap<String, VideoSource>()
     private var pickLimit = MAX_PICK
-    private var picksPhotos = false
     private var maxLengthMs = Long.MAX_VALUE
     private var pickReply: VideoReply? = null
     private var jobId: String? = null
@@ -110,11 +109,11 @@ class VideoHost(
     }
 
     fun register(registry: HostPluginRegistry) {
-        registry.register(PLUGIN, PICK_METHOD, PICK_TIMEOUT_MS) { args, _, respond ->
-            main.post { startVideoPick(args, respond) }
+        registry.register(PLUGIN, SHARED_METHOD, PICK_TIMEOUT_MS) { args, _, respond ->
+            main.post { takeSharedVideos(args, respond) }
         }
-        registry.register(PLUGIN, PICK_MEDIA_METHOD, PICK_TIMEOUT_MS) { args, _, respond ->
-            main.post { startMediaPick(args, respond) }
+        registry.register(PLUGIN, PICK_METHOD, PICK_TIMEOUT_MS) { args, _, respond ->
+            main.post { startPick(args, respond) }
         }
         registry.register(PLUGIN, SHRINK_METHOD, SHRINK_TIMEOUT_MS) { args, _, respond ->
             main.post { startShrink(args, respond) }
@@ -156,20 +155,16 @@ class VideoHost(
         if (files.clear()) main.post { if (!closed) pageScript(SHARED_NUDGE) }
     }
 
-    private fun startVideoPick(args: JSONObject?, reply: VideoReply) {
+    private fun takeSharedVideos(args: JSONObject?, reply: VideoReply) {
         if (!beginPick(args, reply)) return
-        picksPhotos = false
-        args?.optJSONArray(SHARED_KEY)?.let { ids ->
-            val batches = (0 until ids.length()).map { ids.optString(it) }
-            val longest = maxLengthMs
-            return stageAll(reply) { Picked(sharedVideos(sharedInDir, batches).map { takeShared(it, longest) }) }
-        }
-        openPicker(reply, ActivityResultContracts.PickVisualMedia.VideoOnly)
+        val ids = args?.optJSONArray(BATCHES_KEY) ?: JSONArray()
+        val batches = (0 until ids.length()).map { ids.optString(it) }
+        val longest = maxLengthMs
+        stageAll(reply) { Picked(sharedVideos(sharedInDir, batches).map { takeShared(it, longest) }) }
     }
 
-    private fun startMediaPick(args: JSONObject?, reply: VideoReply) {
+    private fun startPick(args: JSONObject?, reply: VideoReply) {
         if (!beginPick(args, reply)) return
-        picksPhotos = true
         val photosOnly = args?.optBoolean(PHOTOS_ONLY_KEY) == true
         openPicker(
             reply,
@@ -209,7 +204,6 @@ class VideoHost(
         if (uris.isEmpty()) return finishPick(reply, Picked(emptyList()))
         val chosen = uris.take(pickLimit)
         val longest = maxLengthMs
-        if (!picksPhotos) return stageAll(reply) { Picked(chosen.map { stagePicked(it, longest) }) }
         val leftOut = uris.size - chosen.size
         stageAll(reply) { stageMedia(chosen, longest, leftOut) }
     }
@@ -396,18 +390,19 @@ class VideoHost(
         ok(JSONObject().put("error", error.code))
 
     companion object {
+        /** Mirrors `MAX_PICK` in packages/core/src/media/events.ts. */
         const val MAX_PICK = 50
         private const val TAG = "VideoHost"
         private const val PLUGIN = "justus.media"
-        private const val PICK_METHOD = "media.pickVideos"
-        private const val PICK_MEDIA_METHOD = "media.pickMedia"
+        private const val PICK_METHOD = "media.pickMedia"
+        private const val SHARED_METHOD = "media.takeSharedVideos"
         private const val SHRINK_METHOD = "media.shrinkVideo"
         private const val CANCEL_METHOD = "media.cancelVideo"
         private const val RELEASE_METHOD = "media.releaseVideo"
         private const val STAGING_DIR = "video-staging"
         private const val LIMIT_KEY = "limit"
         private const val MAX_LENGTH_KEY = "maxDurationMs"
-        private const val SHARED_KEY = "shared"
+        private const val BATCHES_KEY = "batches"
         private const val PHOTOS_ONLY_KEY = "photosOnly"
         private const val KIND_KEY = "kind"
         private const val FALLBACK_NAME = "video"

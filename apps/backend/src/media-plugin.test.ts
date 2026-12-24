@@ -18,10 +18,9 @@ const shrink: ShrinkVideoArgs = {
 };
 
 it.each([
-  media.pickMany(),
   media.pickMedia({ limit: 1 }),
   media.capture(),
-  media.pickVideos({ limit: 1 }),
+  media.takeSharedVideos({ batches: [] }),
   media.shrinkVideo(shrink),
 ])("waits for the phone as long as the page does: $event", ({ event, timeoutMs }) => {
   const { hostTimeoutsMs } = createMediaPluginStub();
@@ -31,7 +30,7 @@ it.each([
 
 it("leaves time for the phone to fetch the picked videos from the cloud", () => {
   expect(media.pickMedia({ limit: 1 }).timeoutMs).toBeGreaterThanOrEqual(HOUR_MS);
-  expect(media.pickVideos({ limit: 1 }).timeoutMs).toBeGreaterThanOrEqual(HOUR_MS);
+  expect(media.takeSharedVideos({ batches: [] }).timeoutMs).toBeGreaterThanOrEqual(HOUR_MS);
 });
 
 it("keeps a shrink that was interrupted overnight, which the phone answers when the app is opened", () => {

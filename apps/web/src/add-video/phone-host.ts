@@ -26,24 +26,22 @@ export interface PhoneHostOptions extends PhoneCalls {
 /** Fired on the page by the Android and iOS apps, with a `VideoProgress` as its detail. */
 export const PHONE_PROGRESS_EVENT = "justus:videoProgress";
 
-/** Picks and shrinks in the phone app around the page; the backend reads the files from disk. */
+/** Reads and shrinks in the phone app around the page; the backend reads the files from disk. */
 export function createPhoneHost(options: PhoneHostOptions): VideoHost {
   const { media } = justusMediaEvents;
   const jobs = createPhoneJobs(options);
   return {
     async pick(request) {
-      const { limit, shared } = request;
       const [failure, result] = await options.invoke(
-        media.pickVideos({
-          limit,
+        media.takeSharedVideos({
+          batches: request.shared ?? [],
           maxDurationMs: VIDEO_LIMITS.durationMs,
-          ...(shared ? { shared } : {}),
         }),
       );
       if (!result) {
         return { failure: codeOf(failure) };
       }
-      // A phone still reading an earlier pick answers `busy` without items.
+      // A phone still reading a pick answers `busy` without items.
       return isVideoEncoderFailure(result) ? { failure: result.error } : result;
     },
     rateControl: "loose",

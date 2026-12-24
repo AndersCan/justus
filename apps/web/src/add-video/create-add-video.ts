@@ -16,7 +16,7 @@ export interface PickOptions {
   limit: number;
   /** In a browser: the videos among the files the person picked, in picked order. */
   files?: File[];
-  /** On a phone: the batches another app shared, instead of the picker. */
+  /** On a phone: the batches another app shared. */
   shared?: string[];
 }
 
@@ -79,12 +79,15 @@ export function createAddVideo(options: AddVideoOptions) {
   actor.on("change", { fn: tidy });
   void marker.reportClosed(reportClosed);
 
+  /** Says on this album's page that a pick is being read, until it answers. */
+  function whileReading<T>(folderId: string, pick: () => Promise<T>): Promise<T> {
+    actor.send({ type: "READING_STARTED", payload: { folderId } });
+    return pick().finally(() => actor.send({ type: "READING_ENDED", payload: { folderId } }));
+  }
+
   async function read(request: PickOptions): Promise<ReadVideos | Exclude<PickOutcome, "picked">> {
     const { folderId, ...pick } = request;
-    actor.send({ type: "READING_STARTED", payload: { folderId } });
-    const result = await host
-      .pick(pick)
-      .finally(() => actor.send({ type: "READING_ENDED", payload: { folderId } }));
+    const result = await whileReading(folderId, () => host.pick(pick));
     if ("failure" in result) {
       log(`pick failed: ${result.failure}`);
       return "pickFailed";
@@ -92,7 +95,7 @@ export function createAddVideo(options: AddVideoOptions) {
     return result.items.length === 0 ? "nothingPicked" : { items: result.items };
   }
 
-  /** Adds videos read before, by `readAhead`. */
+  /** Adds videos the phone read with the photos of one pick. End such a pick with this or with `drop`. */
   function place(chosen: PlaceOptions): void {
     const { folderId, items } = chosen;
     port.accept(items);
@@ -111,9 +114,7 @@ export function createAddVideo(options: AddVideoOptions) {
       place({ folderId: request.folderId, items: result.items });
       return "picked";
     },
-    /** A phone's pick before an album is chosen. End it with `place` or `drop`. */
-    readAhead: (request: Pick<PickOptions, "limit">) =>
-      read({ ...request, folderId: NO_ALBUM_YET }),
+    whileReading,
     place,
     /** The person chose no album: the files the phone made for these videos are deleted. */
     drop(unused: ReadVideos): void {

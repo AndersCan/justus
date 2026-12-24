@@ -204,7 +204,7 @@ describe("a toast and the page it was raised on", () => {
 
   test("raised on an album photos page, closes when its sharing page opens", () => {
     open("/albums/f1");
-    toast("Those photos are already in Summer");
+    toast("Those are already in Summer");
     open("/sharing/f1");
     expect(text()).not.toContain("already in Summer");
   });

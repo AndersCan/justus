@@ -11,7 +11,7 @@ tests are manual. Everything a browser can show is tested in Playwright with a m
 ## What the flow covers
 
 **first-run.yaml** is one fresh-install pass: intro → name → create album → the new, empty album
-(proves the worklet starts inside the APK and answers the WebView), then "Add photos to M" opens
+(proves the worklet starts inside the APK and answers the WebView), then "Add photos or videos" opens
 the system photo picker (web → worklet → host invoke → native picker), and cancelling returns to
 the album.
 It is one flow on purpose: every check needs onboarding first, and onboarding is the slow part.
@@ -33,7 +33,7 @@ out even though the text is on screen.
   picker's other labels differ by picker version (`Collections` exists only in the Play-updated
   one, not on the `google_apis` CI image). Prove the picker by our page being covered
   (`notVisible` on our own text), then visible again after `back`.
-- Adding happens only inside an album: its button is `Add photos to <album name>`.
+- Adding happens only inside an album: its button is `Add photos or videos`.
 - An empty album says `No photos or videos in this album yet.`
 
 ## App lock strings
@@ -69,7 +69,7 @@ intent, an update keeping data, and the iOS share sheet. Run `first-run.yaml` on
   2. Put the photo on the phone and make the media store list it:
      `adb -s <serial> push e2e/fixtures/share-in/share-a.jpg /sdcard/Download/justus-share-a.jpg`, then
      `adb -s <serial> shell content call --uri content://media/external/file --method scan_volume --arg external_primary`.
-  3. In `Walk`, tap `Add photos to Walk` and pick `justus-share-a.jpg` in the system picker. The
+  3. In `Walk`, tap `Add photos or videos` and pick `justus-share-a.jpg` in the system picker. The
      tile `View justus-share-a.jpg` shows.
   4. Install this build over it: `adb -s <serial> install -r <this-build.apk>`.
   5. Run the flow, with the copy words from `apps/web/src/copy/en.json` (`app.sharing`,

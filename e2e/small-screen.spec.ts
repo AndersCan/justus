@@ -30,7 +30,7 @@ test("at 320 px the heading and the add button name the album in full, and its c
   expect(await isCut(heading)).toBe(false);
   await page.getByRole("link", { name: copyText("album.see_photos_in_this_album") }).click();
   const add = page.locator("[data-add-photos]");
-  await expect(add).toContainText(copyText("gallery.add_photos_or_videos_to", { name: NAME }));
+  await expect(add).toContainText(copyText("gallery.add_photos_or_videos"));
   expect(await isCut(add)).toBe(false);
 
   await page.goto("/albums");

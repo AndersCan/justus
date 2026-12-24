@@ -57,7 +57,7 @@
 
   /** What the app says about the video it is adding, without the numbers that count up. */
   function rowText() {
-    const state = document.querySelector("[data-video-row] p + p");
+    const state = document.querySelector("[data-add-row] p + p");
     return state ? state.innerText.replaceAll(/\d+/g, "#") : "no row";
   }
 

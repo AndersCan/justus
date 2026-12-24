@@ -525,7 +525,7 @@ test("a link holder with an edited link who opens, asks, waits, is declined, ask
   await expect(c.locator("[data-link-named-other]")).toHaveCount(0);
   await a.getByRole("button", { name: words("album.accept_as_collaborator"), exact: true }).click();
   await expect(
-    c.getByRole("button", { name: copyText("gallery.add_photos_or_videos_to", { name: album }) }),
+    c.getByRole("button", { name: copyText("gallery.add_photos_or_videos") }),
   ).toBeVisible({
     timeout: 60_000,
   });
@@ -666,7 +666,7 @@ test("a removed person never gets a later photo, even while connected to a Colla
       .click();
     await expect(
       joiner.getByRole("button", {
-        name: words("gallery.add_photos_or_videos_to", { name: album }),
+        name: words("gallery.add_photos_or_videos"),
       }),
     ).toBeVisible({ timeout: 60_000 });
   }

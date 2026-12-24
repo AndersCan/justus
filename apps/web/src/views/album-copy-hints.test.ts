@@ -30,7 +30,7 @@ vi.mock("../gateway", () => ({
     takeBackOffer: vi.fn().mockResolvedValue([null, { ok: true }]),
     respond: vi.fn().mockResolvedValue([null, { ok: true }]),
     logs: { view: vi.fn(), clear: vi.fn() },
-    media: { pickMany: vi.fn() },
+    media: { pickMedia: vi.fn() },
     list: vi.fn().mockResolvedValue([null, { photos: [] }]),
     add: vi.fn(),
     upload: vi.fn(),
