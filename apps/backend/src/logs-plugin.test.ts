@@ -153,7 +153,7 @@ describe("logs-plugin", () => {
 
 test("the error that ended the app stays when newer lines fill the view", async () => {
   const collector = createLogCollector({ now: () => 1_000 });
-  const ended = uncaughtLine("unhandledRejection", new TypeError());
+  const ended = uncaughtLine("uncaughtException", new TypeError());
   collector.append({ level: "error", source: "backend", message: ended });
   for (let i = 0; i < 1001; i++) {
     collector.append({ source: "backend", message: `${i} ${"x".repeat(300)}` });
