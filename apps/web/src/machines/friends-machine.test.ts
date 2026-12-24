@@ -435,7 +435,15 @@ describe("friendSheetOf", () => {
 describe("friends machine matching words", () => {
   test("opening a person reads their words once and the sheet carries them", async () => {
     const { actor, port } = await setup({
-      words: async () => [null, { words: "early steel produce clap" }],
+      words: async () => [
+        null,
+        {
+          words: {
+            theirs: "early steel produce clap ocean lamp",
+            yours: "maple river stone goat unit zoo",
+          },
+        },
+      ],
     });
     actor.send(open("k1", "Kim"));
     await actor.settled();
@@ -444,7 +452,10 @@ describe("friends machine matching words", () => {
     expect(friendSheetOf(actor.snapshot() as never).target).toEqual({
       identity: "k1",
       ownName: "Kim",
-      words: "early steel produce clap",
+      words: {
+        theirs: "early steel produce clap ocean lamp",
+        yours: "maple river stone goat unit zoo",
+      },
     });
     await actor.settled();
     expect(port.words).toHaveBeenCalledTimes(1);
@@ -455,7 +466,7 @@ describe("friends machine matching words", () => {
     for (const words of [
       async () => [new Error("down"), null] as [unknown, unknown],
       async () => [null, {}] as [unknown, unknown],
-      async () => [null, { words: "" }] as [unknown, unknown],
+      async () => [null, { words: { theirs: "", yours: "" } }] as [unknown, unknown],
     ]) {
       const { actor, port } = await setup({ words });
       actor.send(open("k1", "Kim"));

@@ -780,7 +780,7 @@ function removedLine(removed: { name: string; at: number; by?: string }): Templa
     : t("album.removed_by", { by: removed.by, name: removed.name, when });
 }
 
-/** Who is asking: name, Friend tag, removed earlier, warning, real name, when, three words and declined earlier. The card and the sheet share it. */
+/** Who is asking: name, Friend tag, removed earlier, warning, real name, when, six words and declined earlier. The card and the sheet share it. */
 export function requestIdentity(r: PeopleVm["requests"][number], joining: TemplateResult | null) {
   return html` <p class="text-sm text-fg">
       <span class="font-semibold"><bdi>${r.name}</bdi></span>
@@ -809,7 +809,7 @@ export function requestIdentity(r: PeopleVm["requests"][number], joining: Templa
 }
 
 /**
- * Under the three words: for a name clash, why to be careful; otherwise to ask for the words.
+ * Under the six words: for a name clash, why to be careful; otherwise to ask for the words.
  * Nothing without words.
  */
 function checkSentence(r: PeopleVm["requests"][number]) {

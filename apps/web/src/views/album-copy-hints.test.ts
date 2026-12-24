@@ -94,7 +94,7 @@ describe("album join request copy hints", () => {
     const host = await show([ask("a", "maple river stone")]);
     const row = host.querySelector<HTMLElement>('li[data-motion-key^="request:"]');
     const hint = row?.querySelector('[data-copy-id="album.ask_for_the_words"]');
-    expect(hint?.textContent).toBe("Unsure this is Ben? Ask them for the three words.");
+    expect(hint?.textContent).toBe("Unsure this is Ben? Ask them for the six words.");
   });
 
   test("a name clash shows the friends warning and no ask for the words", async () => {
@@ -115,8 +115,8 @@ describe("album join request copy hints", () => {
     expect(row?.querySelector('[data-copy-id="album.ask_for_the_words"]')).toBeNull();
   });
 
-  test("a request without three words shows no ask for the words", async () => {
-    // An empty check code is how a request without three words arrives (checkSentence drops falsy codes).
+  test("a request without six words shows no ask for the words", async () => {
+    // An empty check code is how a request without six words arrives (checkSentence drops falsy codes).
     const host = await show([{ ...ask("c", "x"), checkCode: "" }]);
     const row = host.querySelector<HTMLElement>('li[data-motion-key^="request:"]');
     expect(row?.querySelector('[data-copy-id="album.ask_for_the_words"]')).toBeNull();

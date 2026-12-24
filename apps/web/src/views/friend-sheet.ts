@@ -2,7 +2,7 @@ import { folders, foldersActor } from "../machines/folders-machine";
 import { friendSheetOf, friends, friendsActor } from "../machines/friends-machine";
 import { html, nothing } from "lit-html";
 import { addFriend } from "../machines/sharing/add-friend";
-import type { FolderSummary } from "@justus/core";
+import type { FolderSummary, FriendWords } from "@justus/core";
 import { friendAlbums } from "../utils/friend-albums";
 import { openAddFriend } from "./add-friend-sheet";
 import { ref } from "lit-html/directives/ref.js";
@@ -215,15 +215,15 @@ function focusName(el?: Element) {
   });
 }
 
-/** Four words that match on both phones; absent when they could not be worked out. */
-function wordsBlock(name: string, words: string | undefined) {
+/** The person's six words, which their phone shows as its own, and yours for them to check; absent when they could not be worked out. */
+function wordsBlock(name: string, words: FriendWords | undefined) {
   if (!words) return null;
   const unnamed = name.trim() === "" || name === copy("people.unknown_device");
   return html`<div class="mt-3">
     <p class="text-sm font-medium text-fg">
       ${unnamed ? t("friend_sheet.check_who_this_is") : t("friend_sheet.check_its_name", { name })}
     </p>
-    <p class="mt-1 break-words text-lg font-semibold text-fg" data-friend-words>${words}</p>
+    <p class="mt-1 break-words text-lg font-semibold text-fg" data-friend-words>${words.theirs}</p>
     <p class="mt-1 text-xs text-muted">
       ${
         unnamed
@@ -231,6 +231,8 @@ function wordsBlock(name: string, words: string | undefined) {
           : t("friend_sheet.same_words_on_name", { name })
       }
     </p>
+    <p class="mt-3 text-sm font-medium text-fg">${t("friend_sheet.your_words")}</p>
+    <p class="mt-1 break-words text-lg font-semibold text-fg" data-own-words>${words.yours}</p>
   </div>`;
 }
 

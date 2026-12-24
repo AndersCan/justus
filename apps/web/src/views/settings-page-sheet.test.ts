@@ -11,7 +11,15 @@ vi.mock("../gateway", () => {
     });
   const friends = {
     list: vi.fn(async () => [null, { friends: [{ identity: SAM, name: "Sam" }] }]),
-    words: vi.fn(async () => [null, { words: "early steel produce clap" }]),
+    words: vi.fn(async () => [
+      null,
+      {
+        words: {
+          theirs: "early steel produce clap ocean lamp",
+          yours: "maple river stone goat unit zoo",
+        },
+      },
+    ]),
     add: vi.fn(),
     remove: vi.fn(),
   };
@@ -28,7 +36,9 @@ test("Settings page: tapping a friend opens the sheet with the words", async () 
   await vi.waitFor(() => expect(host.querySelector("[data-friend-open]")).not.toBeNull());
   host.querySelector<HTMLButtonElement>("[data-friend-open]")!.click();
   await vi.waitFor(() =>
-    expect(host.querySelector("[data-friend-words]")?.textContent).toBe("early steel produce clap"),
+    expect(host.querySelector("[data-friend-words]")?.textContent).toBe(
+      "early steel produce clap ocean lamp",
+    ),
   );
 });
 

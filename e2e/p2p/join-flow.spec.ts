@@ -220,7 +220,7 @@ test("B asks to join A's album by link, A accepts, B sees the photo", async ({ i
   await expect(asked).toHaveCount(0);
   const codeSpan = b
     .getByRole("dialog", { name: pattern("invite.waiting_for_to_let_you_in") })
-    .getByText(/^[a-z]+ [a-z]+ [a-z]+$/);
+    .getByText(/^[a-z]+( [a-z]+){5}$/);
   await expect(codeSpan).toBeVisible({ timeout: 20_000 });
   const code = must((await codeSpan.textContent()) ?? undefined, { what: "invite code text" });
 
@@ -794,8 +794,9 @@ test("A saves B as a friend from the Members list and the name stays after a rel
   const ownName = (((await tap.locator("p").first().innerText()) ?? "").split("·")[0] ?? "").trim();
   await tap.click();
   const aWords = a.locator("[data-friend-words]");
-  await expect(aWords).toHaveText(/^[a-z]+( [a-z]+){3}$/, { timeout: 30_000 });
-  const sameWords = (await aWords.innerText()).trim();
+  await expect(aWords).toHaveText(/^[a-z]+( [a-z]+){5}$/, { timeout: 30_000 });
+  const wordsOfB = (await aWords.innerText()).trim();
+  const wordsOfA = (await a.locator("[data-own-words]").innerText()).trim();
   await a
     .getByRole("button", { name: copyText("friend_sheet.add_to_friends"), exact: true })
     .click();
@@ -822,7 +823,8 @@ test("A saves B as a friend from the Members list and the name stays after a rel
   await expect(
     b.getByText(copyText("friend_sheet.check_its_name", { name: "" }).trim(), { exact: false }),
   ).toBeVisible();
-  await expect(b.locator("[data-friend-words]")).toHaveText(sameWords);
+  await expect(b.locator("[data-own-words]")).toHaveText(wordsOfB);
+  await expect(b.locator("[data-friend-words]")).toHaveText(wordsOfA);
 
   await a.reload();
   await a.goto("/sharing");
