@@ -231,12 +231,14 @@ describe("lightbox machine: photo alone", () => {
     expect(path(a)).toBe("noPhotoOpen");
   });
 
-  test("the sheet does not open while the controls are hidden", () => {
+  test("the sheet opens after a tap hid the controls, and closing it shows them", () => {
     const a = make();
     open(a, ps[0], ps);
     tap(a);
     a.send(lightboxEvents.holdersOpened.create());
-    expect(path(a)).toBe("showingPhotoAlone");
+    expect(path(a)).toBe("showingWhoHasThisPhoto");
+    a.send(lightboxEvents.holdersClosed.create());
+    expect(path(a)).toBe("showingPhoto");
   });
 
   test("a tap does nothing while the sheet is open", () => {
