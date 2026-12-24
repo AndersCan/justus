@@ -188,8 +188,9 @@ The review notes (`apps/ios/fastlane/metadata/review_information/notes.txt`) cov
    submission is withdrawn first.
    Manual fallback: App Store Connect → **+ Version** with the same number, fill
    in What's New, choose the build, and submit for review.
-4. Once Apple has approved it, the version says **Pending Developer Release**:
-   App Store Connect → the app → the version → **Release This Version**.
+   Run it again for a build that is already in review to have it go live by
+   itself, if it was submitted to wait.
+4. It goes live once Apple has approved it.
 
 ## Local builds
 

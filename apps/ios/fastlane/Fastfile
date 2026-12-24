@@ -40,6 +40,28 @@ def marketing_version(version_name)
   version
 end
 
+# Returns false when this build is not in review and has still to be submitted.
+def release_once_approved(app, version, build_number)
+  ios = Spaceship::ConnectAPI::Platform::IOS
+  states = Spaceship::ConnectAPI::AppStoreVersion::AppVersionState
+  current = [
+    app.get_edit_app_store_version(platform: ios),
+    app.get_in_review_app_store_version(platform: ios),
+    app.get_pending_release_app_store_version(platform: ios)
+  ].compact.find { |item| item.version_string == version && item.build&.version == build_number }
+  case current&.app_version_state
+  when states::WAITING_FOR_REVIEW, states::IN_REVIEW
+    current.update(attributes: { "releaseType" => Spaceship::ConnectAPI::AppStoreVersion::ReleaseType::AFTER_APPROVAL })
+    UI.success("#{version} (#{build_number}) is in review and goes live once approved")
+  when states::PENDING_DEVELOPER_RELEASE
+    current.create_app_store_version_release_request
+    UI.success("#{version} (#{build_number}) was approved and is being released")
+  else
+    return false
+  end
+  true
+end
+
 platform :ios do
   desc "App Store Connect API key from ASC_KEY_ID, ASC_ISSUER_ID and ASC_KEY_PATH (the .p8 file)"
   private_lane :api_key do
@@ -96,7 +118,7 @@ platform :ios do
     File.open(ENV["GITHUB_OUTPUT"], "a") { |f| f.puts("build_number=#{build_number}") } if ENV["GITHUB_OUTPUT"]
   end
 
-  desc "Submit an uploaded TestFlight build for App Store review. Once Apple approves it, it waits for Release in App Store Connect. Options: version_name, build_number, replace (true withdraws the submission in progress first)"
+  desc "Submit an uploaded TestFlight build for App Store review. It goes live once Apple approves it. A build already in review is only set to do so. Options: version_name, build_number, replace (true withdraws the submission in progress first)"
   lane :submit do |options|
     version = marketing_version(options[:version_name])
     build_number = options[:build_number].to_s
@@ -110,6 +132,7 @@ platform :ios do
     Spaceship::ConnectAPI.token = Spaceship::ConnectAPI::Token.from(hash: key)
     app = Spaceship::ConnectAPI::App.find(BUNDLE_ID)
     UI.user_error!("No App Store Connect app for #{BUNDLE_ID}") unless app
+    next if release_once_approved(app, version, build_number)
     # Same check deliver runs before it creates a review submission (submit_for_review.rb:33-36). Runs before any change.
     in_progress = app.get_in_progress_review_submissions(platform: Spaceship::ConnectAPI::Platform::IOS)
     UI.user_error!("A review submission is already in progress; run again with replace to withdraw it") unless replace || in_progress.all?(&:items_only?)
@@ -144,8 +167,7 @@ platform :ios do
         skip_screenshots: true,
         submit_for_review: true,
         reject_if_possible: replace,
-        # "Manually release this version": phones on another PEER_PROTOCOL stop syncing, so both stores go live at a picked moment.
-        automatic_release: false,
+        automatic_release: true,
         phased_release: false,
         run_precheck_before_submit: false,
         force: true # no HTML preview to confirm in CI

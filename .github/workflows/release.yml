@@ -76,7 +76,7 @@ jobs:
     secrets: inherit
 
   ios-production:
-    # Only when both uploads succeeded. Submits to App Review; once approved, the build waits for Release in App Store Connect.
+    # Only when both uploads succeeded. Submits to App Review; the build goes live once Apple approves it.
     needs: [preflight, android, ios]
     if: ${{ inputs.production }}
     uses: ./.github/workflows/submit-ios.yml
