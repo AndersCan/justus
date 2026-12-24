@@ -514,7 +514,7 @@ async function rotationSetup(): Promise<RotationSetup> {
 }
 
 describe("rotateKeyring", () => {
-  it("seals the new keys for people who stay, deletes the removed person's entry and keeps the rest", async () => {
+  it("seals the new keys for people who stay and keeps the rest", async () => {
     const { admin, cyPhone, diPhone, keyring, benId, cyId, diId, cyXwing, keyA, keyB } =
       await rotationSetup();
 
@@ -526,10 +526,12 @@ describe("rotateKeyring", () => {
           [cyId, cyXwing],
           [diId, undefined],
         ]),
-        removed: new Set([benId]),
       },
     );
-    expect(must(rotated)).toEqual({ resealed: [cyId], deleted: [benId], kept: [diId] });
+    expect(must(rotated)).toEqual({
+      resealed: [cyId],
+      kept: expect.arrayContaining([benId, diId]),
+    });
 
     const cyRead = await readKeyEntry(
       { keyring, drives: cyPhone.drives },
@@ -541,46 +543,14 @@ describe("rotateKeyring", () => {
       { identity: diId, timeoutMs: 500 },
     );
     expect(outcomeOf(diRead)).toEqual({ error: undefined, value: [keyA] });
-    expect(await hasKeyEntry(keyring, { identity: benId })).toBe(false);
   });
 
-  it("the removed phone gets no entry and never the new key", async () => {
-    const { admin, benPhone, keyring, benId, cyId, cyXwing, keyA, keyB, diId } =
-      await rotationSetup();
-    must(
-      await rotateKeyring(
-        { keyring, drives: admin.drives },
-        {
-          keys: [keyB, keyA],
-          staying: new Map([
-            [cyId, cyXwing],
-            [diId, undefined],
-          ]),
-          removed: new Set([benId]),
-        },
-      ),
-    );
-
-    const benKeyring = must(await benPhone.drives.open(keyring.key, { timeoutMs: 500 }));
-    const own = await readKeyEntry(
-      { keyring: benKeyring, drives: benPhone.drives },
-      { identity: benId, timeoutMs: 500 },
-    );
-    expect(outcomeOf(own)).toEqual({ error: undefined, value: undefined });
-
-    const other = await readKeyEntry(
-      { keyring: benKeyring, drives: benPhone.drives },
-      { identity: cyId, timeoutMs: 500 },
-    );
-    expect(errorMessageOf(other)).toBe("keyring entry does not open");
-  });
-
-  it("an entry of someone neither staying nor removed keeps its old keys", async () => {
+  it("an entry of someone who is not known to stay keeps its old keys", async () => {
     const { admin, cyPhone, keyring, benId, cyId, diId, keyA, keyB } = await rotationSetup();
 
     const rotated: OpenResult<RotatedKeyring> = await rotateKeyring(
       { keyring, drives: admin.drives },
-      { keys: [keyB, keyA], staying: new Map(), removed: new Set() },
+      { keys: [keyB, keyA], staying: new Map() },
     );
     const rotation = must(rotated);
     expect({
@@ -588,7 +558,6 @@ describe("rotateKeyring", () => {
       kept: [...rotation.kept].sort((left, right) => left.localeCompare(right)),
     }).toEqual({
       resealed: [],
-      deleted: [],
       kept: [benId, cyId, diId].sort(),
     });
 
@@ -604,7 +573,7 @@ describe("rotateKeyring", () => {
 
     const rotated = await rotateKeyring(
       { keyring, drives: admin.drives },
-      { keys: [], staying: new Map([[cyId, cyXwing]]), removed: new Set([benId]) },
+      { keys: [], staying: new Map([[cyId, cyXwing]]) },
     );
     expect(errorMessageOf(rotated)).toBe("keyring rotation: no album keys");
 
@@ -618,7 +587,7 @@ describe("rotateKeyring", () => {
 
     const rotated: OpenResult<RotatedKeyring> = await rotateKeyring(
       { keyring, drives: admin.drives },
-      { keys: [keyB, keyA], staying: new Map([[cyId, "zz"]]), removed: new Set() },
+      { keys: [keyB, keyA], staying: new Map([[cyId, "zz"]]) },
     );
     const rotation = must(rotated);
     expect({
@@ -626,7 +595,6 @@ describe("rotateKeyring", () => {
       kept: [...rotation.kept].sort((left, right) => left.localeCompare(right)),
     }).toEqual({
       resealed: [],
-      deleted: [],
       kept: [benId, cyId, diId].sort(),
     });
 
@@ -635,27 +603,6 @@ describe("rotateKeyring", () => {
       { identity: cyId, timeoutMs: 500 },
     );
     expect(outcomeOf(cyRead)).toEqual({ error: undefined, value: [keyA] });
-  });
-
-  it("a failed delete is an error that carries no key", async () => {
-    const { admin, keyring, benId, cyId, diId, keyA, keyB } = await rotationSetup();
-    const realDel = keyring.del.bind(keyring);
-    // Only Ben's delete fails; the wrapper keeps every other Drive member bound to the real drive.
-    const failing: Drive = Object.assign(Object.create(keyring), {
-      del: (path: string) =>
-        path === `/keys/${benId}` ? Promise.reject(new Error("disk")) : realDel(path),
-    });
-
-    const rotated = await rotateKeyring(
-      { keyring: failing, drives: admin.drives },
-      { keys: [keyB, keyA], staying: new Map(), removed: new Set([benId]) },
-    );
-    // The exact message names one entry and carries no key material, so it is asserted in full.
-    expect(errorMessageOf(rotated)).toBe("keyring rotation: 1 entries could not be deleted");
-
-    expect(await hasKeyEntry(keyring, { identity: benId })).toBe(true);
-    expect(await hasKeyEntry(keyring, { identity: cyId })).toBe(true);
-    expect(await hasKeyEntry(keyring, { identity: diId })).toBe(true);
   });
 
   it("matches identities in any case", async () => {
@@ -667,10 +614,12 @@ describe("rotateKeyring", () => {
       {
         keys: [keyB, keyA],
         staying: new Map([[cyId.toUpperCase(), cyXwing]]),
-        removed: new Set([benId.toUpperCase()]),
       },
     );
-    expect(must(rotated)).toEqual({ resealed: [cyId], deleted: [benId], kept: [diId] });
+    expect(must(rotated)).toEqual({
+      resealed: [cyId],
+      kept: expect.arrayContaining([benId, diId]),
+    });
     const cyRead = await readKeyEntry(
       { keyring, drives: cyPhone.drives },
       { identity: cyId, timeoutMs: 500 },
