@@ -85,6 +85,28 @@ describe("a photo in the viewer", () => {
 });
 
 describe("a video in the viewer", () => {
+  test("says who has it on the first tap after a photo's controls were hidden", () => {
+    const former = ["Test friend"];
+    const holders: Photo["holders"] = {
+      kind: "inAlbum",
+      here: true,
+      previewHere: false,
+      others: [],
+      quiet: [],
+      unsure: [],
+      waiting: [],
+      previews: [],
+      former,
+      left: [],
+    };
+    const host = mount([photo, { ...video, holders }]);
+    lightboxActor.send(lightboxEvents.photoTapped.create());
+    step(1);
+    // Like a tap on an iPhone, click() moves no focus to the button.
+    find(host, { selector: "[data-holders-row]" }).click();
+    expect(host.querySelector("dialog")?.textContent).toContain("Test friend");
+  });
+
   test("shows its poster and a play button, and names no address of the video", () => {
     const host = mount([video, photo]);
     expect(host.querySelector("[data-play-video]")).not.toBeNull();

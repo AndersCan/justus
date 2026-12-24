@@ -83,12 +83,14 @@ export const lightboxMachine = machine("lightbox", {
             to: [showingPhoto],
             handler: () => ({ state: showingPhoto }),
           });
-        m.state(showingPhoto)
-          /** The holders row is tapped: the sheet listing which phones hold the photo opens. */
-          .on(holdersOpened, {
-            to: [showingWhoHasThisPhoto],
-            handler: () => ({ state: showingWhoHasThisPhoto }),
-          });
+        for (const at of [showingPhoto, showingPhotoAlone]) {
+          m.state(at)
+            /** The holders row is tapped: the sheet listing which phones hold the photo opens. A video keeps its row on screen while a photo's is hidden, and a tap on an iPhone moves no focus, so the row can be tapped before any key brings the controls back. */
+            .on(holdersOpened, {
+              to: [showingWhoHasThisPhoto],
+              handler: () => ({ state: showingWhoHasThisPhoto }),
+            });
+        }
         m.state(showingWhoHasThisPhoto)
           /** The sheet is dismissed: back to the photo. */
           .on(holdersClosed, {

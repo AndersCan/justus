@@ -39,6 +39,14 @@ export function modalDialog(returnFocus?: () => Element | undefined): (el?: Elem
     e.preventDefault();
     if (e.currentTarget instanceof HTMLDialogElement) dismiss(e.currentTarget);
   }
+  /** The browser can close a dialog without asking first. The sheet is told, or it would count as open with nothing on screen, and its opener would do nothing. */
+  function onClose(e: Event) {
+    const dialog = e.currentTarget;
+    if (!(dialog instanceof HTMLDialogElement) || dialog !== current || dialog.open) return;
+    dismiss(dialog);
+    // A sheet that cannot be dismissed now comes back.
+    open(dialog);
+  }
   function onPointerDown(e: Event) {
     pressStartedOnDialog = e.target === e.currentTarget;
   }
@@ -72,8 +80,9 @@ export function modalDialog(returnFocus?: () => Element | undefined): (el?: Elem
 
   return (el) => {
     if (el === undefined) {
-      if (current) close(current);
+      const closing = current;
       current = undefined;
+      if (closing) close(closing);
       return;
     }
     if (!(el instanceof HTMLDialogElement) || el === current) return;
@@ -81,6 +90,7 @@ export function modalDialog(returnFocus?: () => Element | undefined): (el?: Elem
     const active = document.activeElement;
     opener = active instanceof HTMLElement && active !== document.body ? active : undefined;
     el.addEventListener("cancel", onCancel);
+    el.addEventListener("close", onClose);
     el.addEventListener("pointerdown", onPointerDown);
     el.addEventListener("click", onClick);
     // lit hands over the element before it is in the page.

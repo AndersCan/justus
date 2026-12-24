@@ -64,6 +64,29 @@ describe("modalDialog", () => {
     expect(pressed).toBe(0);
   });
 
+  it("a dialog the browser closed by itself counts as dismissed", async () => {
+    const host = document.body.appendChild(document.createElement("div"));
+    let pressed = 0;
+    sheet(host, modalDialog(), () => {
+      pressed++;
+      render(null, host);
+    });
+    await tick();
+    host.querySelector("dialog")!.close();
+    await tick();
+    expect(pressed).toBe(1);
+    expect(host.querySelector("dialog")).toBeNull();
+  });
+
+  it("a dialog the browser closed comes back while it cannot be dismissed", async () => {
+    const host = document.body.appendChild(document.createElement("div"));
+    sheet(host, modalDialog(), () => {}, true);
+    await tick();
+    host.querySelector("dialog")!.close();
+    await tick();
+    expect(host.querySelector("dialog")!.open).toBe(true);
+  });
+
   it("a tap on the dim area dismisses", async () => {
     const host = document.body.appendChild(document.createElement("div"));
     let pressed = 0;
