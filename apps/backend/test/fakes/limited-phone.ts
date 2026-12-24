@@ -10,6 +10,7 @@ import {
   joinAsMember,
   restarted,
 } from "./fake-store-deps.ts";
+import type { PeerEvent, PeerNetwork } from "../../src/ports/peer-network.ts";
 import { addFakeNode, createFakeHub, type FakeNode, setFakeNodeConnected } from "./fake-world.ts";
 
 const DEVICE = "/device.json";
@@ -34,6 +35,8 @@ export interface Reach {
   hidden?: string;
   /** A drive whose file somebody else signed: what a changed app can put there. */
   signedFor?: { driveKey: string; text: string };
+  /** No note about anybody arrives from other phones. */
+  isWithoutNotes?: boolean;
   /** The phone cannot sign notes now. */
   isUnsigned?: boolean;
 }
@@ -75,6 +78,14 @@ function limitTo(reach: Reach, deps: FakeStoreDeps): void {
   const sign = deps.drives.signAsIdentity.bind(deps.drives);
   deps.drives.signAsIdentity = async (message: Uint8Array) =>
     reach.isUnsigned ? [new Error("cannot sign now"), null] : sign(message);
+  const start = deps.network.start.bind(deps.network);
+  deps.network.start = (...[identityKey, onEvent, ...rest]: Parameters<PeerNetwork["start"]>) => {
+    function hear(event: PeerEvent): void {
+      const isNote = event.type === "answer" && kindOf(event.value) === "membershipNote";
+      if (!reach.isWithoutNotes || !isNote) onEvent(event);
+    }
+    start(identityKey, hear, ...rest);
+  };
   const openDrive = deps.drives.open.bind(deps.drives);
   deps.drives.open = async (...args: Parameters<DriveStore["open"]>) => {
     const opened = await openDrive(...args);
@@ -98,6 +109,10 @@ function limitTo(reach: Reach, deps: FakeStoreDeps): void {
     }
     return opened;
   };
+}
+
+function kindOf(message: unknown): unknown {
+  return (message as { kind?: unknown }).kind;
 }
 
 function stateFile(deps: FakeStoreDeps): string {
