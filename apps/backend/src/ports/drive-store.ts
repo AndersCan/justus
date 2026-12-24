@@ -70,7 +70,8 @@ export type Drive = {
   /**
    * utf8 text, or undefined when missing or larger than `maxBytes`. The size is checked before the blob downloads.
    * A file whose newest version cannot be read reads as it was before, or as missing. With `older: false` that
-   * throws a timeout (see `isTimeout`), so undefined then means that there is no such file.
+   * throws a timeout (see `isTimeout`), and so does a file that is too large: undefined then means that there is
+   * no such file.
    */
   readSmall(path: string, maxBytes: number, opts?: ReadSmallOptions): Promise<string | undefined>;
   readBytes(path: string): Promise<Uint8Array | undefined>;

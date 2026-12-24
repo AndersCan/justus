@@ -461,8 +461,8 @@ type GoneRecord = {
   /** Identities of the people in the album when it was put away, the Admin too: they still get its notes. Absent on a record from v0.6.0 until `fillGonePeople` has looked for them. */
   people?: string[];
   /**
-   * Every drive of the album when it was put away, so that another album that names one of them does not decide
-   * alone who gets it. Absent on a record from v0.6.0.
+   * The drives this phone had open in the album when it was put away, so that another album that names one of them
+   * does not decide alone who gets it. Absent on a record from v0.6.0.
    */
   drives?: string[];
   /** Which Admin list the leaver was on; absent means `/members.json`. */
@@ -4440,6 +4440,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       [rt.selfDrive.key, rt.selfDrive],
       [rt.folderDrive.key, rt.folderDrive],
     ]);
+    drivesPutAway.set(id, [...rt.memberDrives.keys()]);
     try {
       await unmountRuntime(rt);
     } catch (e) {
@@ -4801,9 +4802,15 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
   /** Albums a Member left whose Admin deleted them before seeing the leave. */
   const leftThenDeleted = new Set<string>();
 
-  /** The drives of an album that is about to be put away. */
-  function drivesNow(runtime: FolderRuntime): string[] {
-    return [...(servingAlbum(runtime)?.drives ?? [])];
+  /** Album id to the drives it had open when its copy began to go. */
+  const drivesPutAway = new Map<string, string[]>();
+
+  /**
+   * The drives of an album that is put away. Only those it had open: its lists can name a drive of another album,
+   * which opens there and not here, as each album has its own key.
+   */
+  function drivesNow({ record, memberDrives }: FolderRuntime): string[] {
+    return drivesPutAway.get(record.id) ?? [...memberDrives.keys()];
   }
 
   interface NoteDeletedOptions {

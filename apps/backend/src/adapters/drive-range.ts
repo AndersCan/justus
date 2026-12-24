@@ -101,10 +101,13 @@ function within<T>(work: Promise<T>, ms: number): Promise<T | typeof TIMED_OUT> 
 export async function withinOrThrow<T>(work: Promise<T>, options: LimitOptions): Promise<T> {
   const { ms } = options;
   const value = await within(work, ms);
-  if (value === TIMED_OUT) {
-    throw Object.assign(new Error(`no answer within ${ms} ms`), { code: "REQUEST_TIMEOUT" });
-  }
+  if (value === TIMED_OUT) throw noAnswerWithin(ms);
   return value as T;
+}
+
+/** An error that `isTimeout` knows. */
+export function noAnswerWithin(ms: number): Error {
+  return Object.assign(new Error(`no answer within ${ms} ms`), { code: "REQUEST_TIMEOUT" });
 }
 
 /** The same items, with an error when one takes longer than `ms`. */

@@ -53,35 +53,78 @@ async function listsFalsely(admin: Phone, options: ListOptions): Promise<void> {
   await albumDrive.put(DRIVE_PATH_MEMBERS, Buffer.from(JSON.stringify(list)));
 }
 
-it("does not go by another album's list for a drive of an album this phone left, also after a restart", async () => {
+interface LeaveOptions {
+  shareKey: string;
+}
+
+async function leaves(who: Phone, options: LeaveOptions): Promise<void> {
+  const { folders } = await who.store.folders();
+  const album = folders.find(({ shareKey }) => shareKey === options.shareKey);
+  expect((await who.store.leaveAlbum(album?.id ?? ""))[0]).toBeFalsy();
+}
+
+interface TwoAlbumsOptions {
+  /** What Dora's phone can read. */
+  reach: Reach;
+  /** Whether Cy's drive says whose it is there. */
+  isCyKnown: boolean;
+}
+
+/** Dora is in Ada's Trip with Cy, and in Ben's Bait, whose list names Cy's drive of Trip. */
+async function twoAlbums(options: TwoAlbumsOptions) {
+  const { reach, isCyKnown } = options;
   const hub = createFakeHub();
-  const [ada, ben, cy, dora] = [
+  const [ada, ben, cy, off] = [
     phone(hub, "Ada"),
     phone(hub, "Ben"),
     phone(hub, "Cy"),
     phone(hub, "Dora"),
   ];
-  await Promise.all([ada, ben, cy, dora].map(({ store }) => store.ready()));
+  await Promise.all([ada, ben, cy, off].map(({ store }) => store.ready()));
+  await turnOff(off);
+  const dora = await turnOn(off, reach);
   const trip = await makesAlbum(ada, "Trip");
   const cysDrive = await joinAsMember(ada.store, trip.id, cy.store, trip.shareKey);
+  if (!isCyKnown) reach.hidden = cysDrive;
   await joinAsMember(ada.store, trip.id, dora.store, trip.shareKey);
+  await expect.poll(() => dora.node.replicas.has(cysDrive), { timeout: 5_000 }).toBe(true);
   const bait = await makesAlbum(ben, "Bait");
   await joinAsMember(ben.store, bait.id, dora.store, bait.shareKey);
   await listsFalsely(ben, { shareKey: bait.shareKey, drive: cysDrive });
-  await expect.poll(() => dora.node.replicas.has(cysDrive), { timeout: 5_000 }).toBe(true);
+  return { ada, ben, cy, dora, trip, bait, cysDrive };
+}
 
-  // Nobody sees the leave, so it still waits after the restart.
-  await turnOff(ada);
-  const { folders } = await dora.store.folders();
-  const onDora = folders.find(({ shareKey }) => shareKey === trip.shareKey)?.id ?? "";
-  expect((await dora.store.leaveAlbum(onDora))[0]).toBeFalsy();
+// Nobody sees the leave in these tests, so it still waits after the restart.
+it.each([{ isCyKnown: true }, { isCyKnown: false }])(
+  "does not go by another album's list for a drive of an album this phone left (its holder known: $isCyKnown)",
+  async ({ isCyKnown }) => {
+    const reach: Reach = { devices: true };
+    const { ada, ben, cy, dora, trip, bait, cysDrive } = await twoAlbums({ reach, isCyKnown });
+    const baitToBen = { to: ben, drive: bait.shareKey };
+    await expect.poll(() => gives(dora, baitToBen), { timeout: 5_000 }).toBe(true);
+    await turnOff(ada);
+    await leaves(dora, trip);
+    await turnOff(dora);
+    const again = await turnOn(dora, reach);
+    // The other album's lists are read again, so its own drive goes to Ben.
+    await expect.poll(() => gives(again, baitToBen), { timeout: 5_000 }).toBe(true);
+    expect(gives(again, { to: ben, drive: cysDrive })).toBe(false);
+    await Promise.all([ben, cy, again].map(turnOff));
+  },
+  30_000,
+);
+
+it("gives a drive to the album it is of again once this phone left the one that listed it falsely", async () => {
+  const reach: Reach = { devices: true };
+  const { ada, ben, cy, dora, bait, cysDrive } = await twoAlbums({ reach, isCyKnown: true });
+  const cysToAda = { to: ada, drive: cysDrive };
+  await expect.poll(() => gives(dora, cysToAda), { timeout: 5_000 }).toBe(false);
+  await turnOff(ben);
+  await leaves(dora, bait);
   await turnOff(dora);
-  const again = await turnOn(dora, { devices: true });
-  // The other album's lists are read again, so its own drive goes to Ben.
-  const toBen = (drive: string) => gives(again, { to: ben, drive });
-  await expect.poll(() => toBen(bait.shareKey), { timeout: 5_000 }).toBe(true);
-  expect(toBen(cysDrive)).toBe(false);
-  await Promise.all([ben, cy, again].map(turnOff));
+  const again = await turnOn(dora, reach);
+  await expect.poll(() => gives(again, cysToAda), { timeout: 5_000 }).toBe(true);
+  await Promise.all([ada, cy, again].map(turnOff));
 }, 30_000);
 
 it("goes on giving the album to a new Viewer whose list is not here yet", async () => {

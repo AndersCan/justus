@@ -33,8 +33,6 @@ export const NO_LISTS: ServingLists = {
   areNewest: false,
 };
 
-const PEOPLE_LISTS = [DRIVE_PATH_MEMBERS, DRIVE_PATH_VIEWERS];
-
 /** The drives of the people listed, as one text to compare two readings by. */
 export function peopleListed(lists: ServingLists | undefined): string {
   return [...(lists?.members ?? []), ...(lists?.viewers ?? [])].toSorted().join();
@@ -47,19 +45,27 @@ interface ReadListsOptions {
   before: ServingLists | undefined;
 }
 
-type NewestOptions = Pick<ReadListsOptions, "timeoutMs"> & { path: string };
+type ReadListOptions = Omit<ReadListsOptions, "before"> & { path: string };
+
+interface ReadList {
+  /** Null for a list that is not there or could not be read. */
+  text: string | null;
+  isNewest: boolean;
+}
 
 /**
- * Whether this phone has the newest version of a file, or knows that there is none. Part of a change to an
- * album can be here without the rest: a new Viewer is off one list before the other one names them.
+ * One list, and whether it is the newest or this phone knows that there is none. Part of a change to an album
+ * can be here without the rest: a new Viewer is off one list before the other one names them.
  */
-async function hasNewest(drive: Drive, options: NewestOptions): Promise<boolean> {
+async function readPeopleList(drive: Drive, options: ReadListOptions): Promise<ReadList> {
   const { path, timeoutMs } = options;
-  const read = drive.readSmall(path, MAX_PEER_JSON_BYTES, { timeoutMs, older: false });
-  return read.then(
-    () => true,
-    () => false,
+  const newest = drive.readSmall(path, MAX_PEER_JSON_BYTES, { timeoutMs, older: false }).then(
+    (text) => ({ text: text ?? null, isNewest: true }),
+    () => undefined,
   );
+  // Both at once, so that together they take no longer than one.
+  const older = readRecord(drive, options);
+  return (await newest) ?? { text: await older, isNewest: false };
 }
 
 /** Never throws, and ends within `timeoutMs` also when no phone online has the lists. */
@@ -67,17 +73,19 @@ export async function readServingLists(
   drive: Drive,
   options: ReadListsOptions,
 ): Promise<ServingLists> {
-  const { log, timeoutMs, before } = options;
-  const paths = [DRIVE_PATH_MEMBERS, DRIVE_PATH_VIEWERS, DRIVE_PATH_REMOVED];
-  const [[members = null, viewers = null, removed = null], newest] = await Promise.all([
-    Promise.all(paths.map((path) => readRecord(drive, { path, log, timeoutMs }))),
-    Promise.all(PEOPLE_LISTS.map((path) => hasNewest(drive, { path, timeoutMs }))),
+  const { before, ...reading } = options;
+  const [members, viewers, removed] = await Promise.all([
+    readPeopleList(drive, { ...reading, path: DRIVE_PATH_MEMBERS }),
+    readPeopleList(drive, { ...reading, path: DRIVE_PATH_VIEWERS }),
+    readRecord(drive, { ...reading, path: DRIVE_PATH_REMOVED }),
   ]);
+  const { text } = members;
   return {
-    members: members === null ? before?.members : Object.keys(parseRegistry(members).members),
-    viewers: viewers === null ? before?.viewers : Object.keys(parseViewers(viewers).viewers),
+    members: text === null ? before?.members : Object.keys(parseRegistry(text).members),
+    viewers:
+      viewers.text === null ? before?.viewers : Object.keys(parseViewers(viewers.text).viewers),
     removed: removed === null ? before?.removed : removedPeopleIn(removed),
-    areNewest: newest.every(Boolean),
+    areNewest: members.isNewest && viewers.isNewest,
   };
 }
 
