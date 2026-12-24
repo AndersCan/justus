@@ -4157,6 +4157,8 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       const news = { type: "leaveRead" } as const;
       const standings = tellPerson(standingsIn(rt.record), { identity, news });
       patchRecord(rt, { standings, outOwed: withOutsOwed(rt, [identity]) });
+    } else {
+      dropWaysBackIn(rt, { identity, going: key });
     }
     if (registry.members[key]) {
       await noteFormer(rt, markLeft(await formerSnapshot(rt, key)), identity);
@@ -4186,7 +4188,8 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       dropWaysBackIn(rt, { identity, going: key });
     }
     // Every phone still has their "in" note, which would go on giving them the album.
-    const unsigned = await writeOutNote(rt, { key, identity });
+    const unsigned =
+      identity === undefined ? await signOutsOwed(rt) : await writeOutNote(rt, { key, identity });
     if (unsigned) log("error", { where: "signLeaverOut", err: unsigned });
     else if (identity !== undefined) dropOutOwed(rt, { identity });
     if (leaver !== undefined) {
