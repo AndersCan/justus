@@ -499,42 +499,42 @@
   "holders.can_t_tell_who_has": {
     "text": "Can't tell who has this photo yet",
     "status": "approved",
-    "where": "Photo viewer › Who has this photo › text",
+    "where": "Photo viewer › Details › text",
     "who": "People who tap the photo's holders",
     "screen": ""
   },
   "holders.can_t_tell_who_has_video": {
     "text": "Can't tell who has this video yet",
     "status": "approved",
-    "where": "Video viewer › Who has this video › text",
+    "where": "Video viewer › Details › text",
     "who": "People who tap the video's holders",
     "screen": "lightbox"
   },
   "holders.on_your_phone": {
     "text": "On your phone",
     "status": "approved",
-    "where": "Photo viewer › Who has this photo › text",
+    "where": "Photo viewer › Details › text",
     "who": "People who tap the photo's holders",
     "screen": ""
   },
   "holders.line_and_quiet": {
     "text": "{line}. {quiet}",
     "status": "approved",
-    "where": "Photo viewer › Who has this photo › text",
+    "where": "Photo viewer › Details › text",
     "who": "People who tap the photo's holders",
     "screen": ""
   },
   "holders.quiet_one_when": {
     "text": "{name} phone last had it {when}",
     "status": "approved",
-    "where": "Photo viewer › Who has this photo › text",
+    "where": "Photo viewer › Details › text",
     "who": "People who tap the photo's holders",
     "screen": ""
   },
   "holders.only_on_your_phone": {
     "text": "Only on your phone",
     "status": "approved",
-    "where": "Photo viewer › Who has this photo › text",
+    "where": "Photo viewer › Details › text",
     "who": "People who tap the photo's holders",
     "screen": ""
   },
@@ -548,91 +548,91 @@
   "holders.on_its_way_to_names": {
     "text": "On its way to {names} {n?phone:phones}",
     "status": "approved",
-    "where": "Photo viewer › Who has this photo › text",
+    "where": "Photo viewer › Details › text",
     "who": "People who tap the photo's holders",
     "screen": ""
   },
   "holders.waiting_for_names": {
     "text": "Waiting for {names} {n?phone:phones}",
     "status": "approved",
-    "where": "Photo viewer › Who has this photo › text",
+    "where": "Photo viewer › Details › text",
     "who": "People who tap the photo's holders",
     "screen": ""
   },
   "holders.line_and_waiting": {
     "text": "{line}. {waiting}",
     "status": "approved",
-    "where": "Photo viewer › Who has this photo › text",
+    "where": "Photo viewer › Details › text",
     "who": "People who tap the photo's holders",
     "screen": ""
   },
   "holders.on_your_phone_others_haven": {
     "text": "On your phone. Others haven't said",
     "status": "approved",
-    "where": "Photo viewer › Who has this photo › text",
+    "where": "Photo viewer › Details › text",
     "who": "People who tap the photo's holders",
     "screen": ""
   },
   "holders.on_and_your_phone": {
     "text": "On {names} and your phone",
     "status": "approved",
-    "where": "Photo viewer › Who has this photo › text",
+    "where": "Photo viewer › Details › text",
     "who": "People who tap the photo's holders",
     "screen": ""
   },
   "holders.on_your_phone_and": {
     "text": "On your phone and {k} {k?other:others}",
     "status": "approved",
-    "where": "Photo viewer › Who has this photo › text",
+    "where": "Photo viewer › Details › text",
     "who": "People who tap the photo's holders",
     "screen": ""
   },
   "holders.on_your_phone_name_removed": {
     "text": "On your phone. {name} was removed and keeps a copy",
     "status": "approved",
-    "where": "Photo viewer › Who has this photo › text",
+    "where": "Photo viewer › Details › text",
     "who": "People who open a photo someone removed from the album kept",
     "screen": ""
   },
   "holders.on_your_phone_removed": {
     "text": "On your phone",
     "status": "approved",
-    "where": "Photo viewer › Who has this photo › text",
+    "where": "Photo viewer › Details › text",
     "who": "People removed from an album who open a photo they kept",
     "screen": ""
   },
   "holders.arriving_on_your_phone": {
     "text": "Arriving on your phone…",
     "status": "approved",
-    "where": "Photo viewer › Who has this photo › text",
+    "where": "Photo viewer › Details › text",
     "who": "People who tap the photo's holders",
     "screen": ""
   },
   "holders.on_phone_arriving_on_yours": {
     "text": "On {name} phone. Arriving on yours…",
     "status": "approved",
-    "where": "Photo viewer › Who has this photo › text",
+    "where": "Photo viewer › Details › text",
     "who": "People who tap the photo's holders",
     "screen": ""
   },
   "holders.on_arriving_on_yours": {
     "text": "On {k} {k?phone:phones}. Arriving on yours…",
     "status": "approved",
-    "where": "Photo viewer › Who has this photo › text",
+    "where": "Photo viewer › Details › text",
     "who": "People who tap the photo's holders",
     "screen": ""
   },
   "holders.video_on_names": {
     "text": "On {names} {n?phone:phones}. Downloads to yours when you play it.",
     "status": "approved",
-    "where": "Video viewer › Who has this video › text",
+    "where": "Video viewer › Details › text",
     "who": "People who tap the video's holders",
     "screen": "lightbox"
   },
   "holders.video_comes_when_played": {
     "text": "Not on your phone yet. It downloads when you play it.",
     "status": "approved",
-    "where": "Video viewer › Who has this video › text",
+    "where": "Video viewer › Details › text",
     "who": "People who tap the video's holders",
     "screen": "lightbox"
   },
@@ -4692,112 +4692,112 @@
   "photo_holders.you": {
     "text": "You",
     "status": "approved",
-    "where": "Photo viewer › Who has this photo › text",
+    "where": "Photo viewer › Details › text",
     "who": "People who tap the photo's holders",
     "screen": ""
   },
   "photo_holders.arriving": {
     "text": "Arriving…",
     "status": "approved",
-    "where": "Photo viewer › Who has this photo › text",
+    "where": "Photo viewer › Details › text",
     "who": "People who tap the photo's holders",
     "screen": ""
   },
   "photo_holders.when_you_play_it": {
     "text": "When you play it",
     "status": "approved",
-    "where": "Video viewer › Who has this video › beside You",
+    "where": "Video viewer › Details › beside You",
     "who": "People who tap the video's holders",
     "screen": "lightbox"
   },
   "photo_holders.hasn_t_said_yet": {
     "text": "Hasn't said yet",
     "status": "approved",
-    "where": "Photo viewer › Who has this photo › heading",
+    "where": "Photo viewer › Details › heading",
     "who": "People who tap the photo's holders",
     "screen": ""
   },
   "photo_holders.can_still_get_it_from": {
     "text": "Can still get it from {names}",
     "status": "approved",
-    "where": "Photo viewer › Who has this photo › text",
+    "where": "Photo viewer › Details › text",
     "who": "People who tap the photo's holders",
     "screen": ""
   },
   "photo_holders.you_in_a_sentence": {
     "text": "you",
     "status": "approved",
-    "where": "Photo viewer › Who has this photo › text; Invite & join › a link row of an unusual length",
+    "where": "Photo viewer › Details › text; Invite & join › a link row of an unusual length",
     "who": "People who tap the photo's holders; the Admin, on the album's live links",
     "screen": ""
   },
   "photo_holders.a_phone_says_what_it": {
     "text": "A phone says what it has once it runs the latest Justus and connects to yours.",
     "status": "approved",
-    "where": "Photo viewer › Who has this photo › text",
+    "where": "Photo viewer › Details › text",
     "who": "People who tap the photo's holders",
     "screen": ""
   },
   "photo_holders.no_longer_in_this_album": {
     "text": "No longer in this album",
     "status": "approved",
-    "where": "Photo viewer › Who has this photo › heading",
+    "where": "Photo viewer › Details › heading",
     "who": "People who tap the photo's holders",
     "screen": ""
   },
   "photo_holders.left_their_phone_deleted_its": {
     "text": "Their phone deleted its copy.",
     "status": "approved",
-    "where": "Photo viewer › Who has this photo › text",
+    "where": "Photo viewer › Details › text",
     "who": "People who tap the photo's holders",
     "screen": ""
   },
   "photo_holders.last_had_full_photo": {
     "text": "Last had the full photo",
     "status": "approved",
-    "where": "Photo viewer › Who has this photo › heading",
+    "where": "Photo viewer › Details › heading",
     "who": "People who tap the photo's holders",
     "screen": ""
   },
   "photo_holders.last_had_full_video": {
     "text": "Last had the full video",
     "status": "approved",
-    "where": "Video viewer › Who has this video › heading",
+    "where": "Video viewer › Details › heading",
     "who": "People who tap the video's holders",
     "screen": "lightbox"
   },
   "photo_holders.last_confirmed": {
     "text": "Last confirmed {when}",
     "status": "approved",
-    "where": "Photo viewer › Who has this photo › text",
+    "where": "Photo viewer › Details › text",
     "who": "People who tap the photo's holders",
     "screen": ""
   },
   "photo_holders.off_or_wiped": {
     "text": "A phone that is off or wiped can't say. {names} may still have it.",
     "status": "approved",
-    "where": "Photo viewer › Who has this photo › text",
+    "where": "Photo viewer › Details › text",
     "who": "People who tap the photo's holders",
     "screen": ""
   },
   "photo_holders.close": {
     "text": "Close",
     "status": "approved",
-    "where": "Photo viewer › Who has this photo › button",
+    "where": "Photo viewer › Details › button",
     "who": "People who tap the photo's holders",
     "screen": ""
   },
   "photo_holders.no_server_keeps_a_copy": {
     "text": "No server in the middle keeps a copy.",
     "status": "approved",
-    "where": "Photo viewer › Who has this photo › under the list",
+    "where": "Photo viewer › Details › under the list",
     "who": "People who tap the photo's holders",
     "screen": ""
   },
   "photo_holders.copies_outside_justus_not_listed": {
     "text": "Copies someone saved or sent outside Justus aren't on this list.",
     "status": "approved",
-    "where": "Photo viewer › Who has this photo › under the list",
+    "where": "Photo viewer › Details › under the list",
     "who": "People who tap the photo's holders",
     "screen": ""
   },
@@ -5567,28 +5567,28 @@
   "full_photo.has": {
     "text": "Has the full photo",
     "status": "approved",
-    "where": "Photo viewer › Who has this photo › heading",
+    "where": "Photo viewer › Details › heading",
     "who": "People who tap the photo's holders or delete a photo",
     "screen": ""
   },
   "full_photo.has_video": {
     "text": "Has the full video",
     "status": "approved",
-    "where": "Video viewer › Who has this video › heading",
+    "where": "Video viewer › Details › heading",
     "who": "People who tap the video's holders",
     "screen": "lightbox"
   },
   "full_photo.lacks": {
     "text": "Doesn't have the full photo",
     "status": "approved",
-    "where": "Photo viewer › Who has this photo › heading",
+    "where": "Photo viewer › Details › heading",
     "who": "People who tap the photo's holders or delete a photo",
     "screen": ""
   },
   "full_photo.lacks_video": {
     "text": "Doesn't have the full video",
     "status": "approved",
-    "where": "Video viewer › Who has this video › heading",
+    "where": "Video viewer › Details › heading",
     "who": "People who tap the video's holders",
     "screen": "lightbox"
   },
@@ -5602,35 +5602,35 @@
   "full_photo.only_preview": {
     "text": "Has a small copy",
     "status": "approved",
-    "where": "Photo viewer › Who has this photo › heading",
+    "where": "Photo viewer › Details › heading",
     "who": "People who tap the photo's holders or delete a photo",
     "screen": ""
   },
   "full_photo.only_picture_video": {
     "text": "Only has a still picture",
     "status": "approved",
-    "where": "Photo viewer › Who has this video › heading",
+    "where": "Photo viewer › Details › heading",
     "who": "People who tap who has a video",
     "screen": ""
   },
   "photo_holders.removed_your_photo": {
     "text": "{who} removed you from “{album}”, so {whose} phone no longer shows this photo there.",
     "status": "approved",
-    "where": "Photo viewer › Who has this photo › under the list, on a photo you added",
+    "where": "Photo viewer › Details › under the list, on a photo you added",
     "who": "People removed from an album who open a photo they kept",
     "screen": ""
   },
   "photo_holders.removed_your_video": {
     "text": "{who} removed you from “{album}”, so {whose} phone no longer shows this video there.",
     "status": "approved",
-    "where": "Video viewer › Who has this video › under the list, on a photo you added",
+    "where": "Video viewer › Details › under the list, on a photo you added",
     "who": "People removed from an album who open a video they kept",
     "screen": "lightbox"
   },
   "photo_holders.removed_other_photo": {
     "text": "{who} removed you from “{album}”. This list shows only your phone now.",
     "status": "approved",
-    "where": "Photo viewer › Who has this photo › under the list, on a photo someone else added",
+    "where": "Photo viewer › Details › under the list, on a photo someone else added",
     "who": "People removed from an album who open a photo they kept",
     "screen": ""
   },
@@ -5665,14 +5665,14 @@
   "photo_holders.has_the_full_photo_from": {
     "text": "Has the full photo from before they were removed.",
     "status": "approved",
-    "where": "Photo viewer › Who has this photo › text",
+    "where": "Photo viewer › Details › text",
     "who": "People who tap the photo's holders",
     "screen": ""
   },
   "photo_holders.has_the_full_video_from": {
     "text": "Has the full video from before they were removed.",
     "status": "approved",
-    "where": "Video viewer › Who has this video › text",
+    "where": "Video viewer › Details › text",
     "who": "People who tap the video's holders",
     "screen": "lightbox"
   },

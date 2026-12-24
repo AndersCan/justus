@@ -157,7 +157,7 @@ export type HoldersSheetRows = {
   left: string[];
 };
 
-/** What the "Who has this photo" sheet lists; empty sections are left out by the view. */
+/** What the details sheet lists; empty sections are left out by the view. */
 export function holdersSheetRows(h: PhotoHolders | undefined): HoldersSheetRows {
   if (h?.kind === "removed") {
     return {

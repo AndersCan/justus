@@ -60,7 +60,8 @@ export function viewerSlides(photo: Photo, options: ViewerSlidesOptions): Templa
 function slideView(slide: Slide, options: ViewerSlidesOptions): TemplateResult {
   const { photo, place } = slide;
   const hiddenValue = place === 0 ? nothing : "true";
-  return html`<div data-slide=${place} aria-hidden=${hiddenValue}>${content(photo, { place, ...options })}</div>`;
+  const picture = content(photo, { place, ...options });
+  return html`<div data-slide=${place} aria-hidden=${hiddenValue}>${picture}</div>`;
 }
 
 interface ContentOptions extends ViewerSlidesOptions {
@@ -80,11 +81,11 @@ function photoLayers(photo: Photo, isOpen: boolean): TemplateResult {
   const alt = isOpen ? photo.name : "";
   return html`${thumbnail(photo.thumbUrl)}<img
       class="relative h-full w-full object-contain"
-      ?data-open-photo=${isOpen}
       src=${photo.url}
       alt=${alt}
       referrerpolicy="no-referrer"
       draggable="false"
+      ?data-open-photo=${isOpen}
     />`;
 }
 

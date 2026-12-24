@@ -152,7 +152,7 @@
       ]
     },
     {
-      "name": "Anna opens Who has this photo, then closes it",
+      "name": "Anna opens the details, then closes them",
       "end": "showingPhoto",
       "steps": [
         {

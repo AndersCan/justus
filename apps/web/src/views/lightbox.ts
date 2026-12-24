@@ -449,6 +449,8 @@ function lightboxBody(photo: Photo, options: LightboxBodyOptions) {
         isLinuxComputer: isLinuxComputer(navigator.userAgent),
       })
     : undefined;
+  const picture = viewerSlides(photo, { sequence, player });
+  const controls = isHidden ? "hidden" : "shown";
   return html`
     <div
       class="fixed inset-0 z-30"
@@ -466,8 +468,8 @@ function lightboxBody(photo: Photo, options: LightboxBodyOptions) {
       ${photoViewer({
         src: photo.url,
         alt: photo.name,
-        picture: viewerSlides(photo, { sequence, player }),
-        controls: isHidden ? "hidden" : "shown",
+        picture,
+        controls,
         closeLabel: copy("lightbox.close"),
         onClose: () => closeLightbox(),
         previous: { label: copy("lightbox.previous_photo"), onClick: () => step(-1) },

@@ -9,6 +9,11 @@ interface Point {
   after?: number;
 }
 
+interface Fingers {
+  points: Point[];
+  lifted?: Point[];
+}
+
 const START: Point = { x: 200, y: 400 };
 
 interface PhoneOptions {
@@ -36,7 +41,8 @@ function phone(options: PhoneOptions = {}) {
     now: () => clock,
   });
 
-  function touch(type: string, points: Point[], lifted: Point[] = []): TouchEvent {
+  function touch(type: string, fingers: Fingers): TouchEvent {
+    const { points, lifted = [] } = fingers;
     const event = new Event(type, { cancelable: true });
     const touches = points.map(({ x, y }) => ({ clientX: x, clientY: y }));
     const changedTouches = lifted.map(({ x, y }) => ({ clientX: x, clientY: y }));
@@ -44,20 +50,20 @@ function phone(options: PhoneOptions = {}) {
   }
 
   function press(...points: Point[]) {
-    drag.touchStarted(touch("touchstart", points));
+    drag.touchStarted(touch("touchstart", { points }));
   }
 
   /** Moves there; true when the browser is told to leave the touch alone. */
   function move(point: Point): boolean {
     clock += point.after ?? 200;
-    const event = touch("touchmove", [point]);
+    const event = touch("touchmove", { points: [point] });
     drag.touchMoved(event);
     return event.defaultPrevented;
   }
 
   function lift(point: Point, left: Point[] = []) {
     clock += point.after ?? 200;
-    drag.touchEnded(touch("touchend", left, [point]));
+    drag.touchEnded(touch("touchend", { points: left, lifted: [point] }));
   }
 
   function place() {
@@ -213,11 +219,11 @@ describe("a touch that is not a drag", () => {
 
 describe("the click after a drag", () => {
   function dragged() {
-    const it = phone();
-    it.press(START);
-    it.move({ x: 20, y: 400 });
-    it.lift({ x: 20, y: 400 });
-    return it;
+    const viewer = phone();
+    viewer.press(START);
+    viewer.move({ x: 20, y: 400 });
+    viewer.lift({ x: 20, y: 400 });
+    return viewer;
   }
 
   test("is late for a moment", () => {
