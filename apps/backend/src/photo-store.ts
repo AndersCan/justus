@@ -472,8 +472,8 @@ type GoneRecord = {
   /** `deletedByAdmin`: this phone keeps the Admin's album drive with only the delete note and serves it until `at` + PASS_ON_DELETE_MS. */
   passOn?: true;
   /**
-   * `deletedByAdmin` with `passOn`: set when the album listed somebody this phone never met. The Admin's signed
-   * notes then tell the two phones who the other is, as in an album that is still there.
+   * `deletedByAdmin` with `passOn`: the Admin's signed notes, which tell this phone and somebody it never met who
+   * the other is, as in an album that is still there.
    */
   toMeet?: { notes: SavedNotes; standings: Standings };
   /** `deletedByAdmin`: the notice was dismissed; the record stays only to pass the note on. */
@@ -4233,14 +4233,13 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     await deps.drives.release(old).catch(() => {});
   }
 
-  /** What a member's phone keeps of a deleted album to get to know somebody listed whom it never met. */
-  function stillToMeet(runtime: FolderRuntime): Pick<GoneRecord, "admin" | "toMeet"> {
-    const { record, servingLists } = runtime;
+  /**
+   * What a member's phone keeps of a deleted album to get to know somebody it never met. Always, not only when
+   * the lists named somebody unknown: whoever was let in just before the delete was not in the lists read last.
+   */
+  function stillToMeet({ record }: FolderRuntime): Pick<GoneRecord, "admin" | "toMeet"> {
     const { invite, notes = {} } = record;
-    // Asked of this runtime: the album is closed by now, and its saved record has no lists.
-    const { unknownHolders } = servingAlbumOf(record, servingOptionsOf(runtime));
-    const hasMetAll = servingLists?.members !== undefined && unknownHolders.size === 0;
-    if (hasMetAll || invite?.owner === undefined) return {};
+    if (invite?.owner === undefined) return {};
     return { admin: invite.owner, toMeet: { notes, standings: standingsIn(record) } };
   }
 
