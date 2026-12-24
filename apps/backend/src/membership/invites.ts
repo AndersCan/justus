@@ -55,12 +55,10 @@ export function checkAsk<
   const holds = held.folders.some((f) => f.invite?.code === code && f.notice?.kind !== "removed");
   if (holds) return { kind: "have-album" };
   const known = held.asks.find((a) => a.code === code);
-  // The Admin's phone says nothing about an ask through a link from before the Remove, so it still waits here.
+  // The Admin's phone says nothing about an ask through a link from before a Remove: it waits here until another link is opened.
   const end = validLinkEnd(input.linkEnd);
-  const isReturning = held.folders.some((f) => f.invite?.code === code);
-  if (known?.status === "waiting" && isReturning && end !== undefined && end !== known.linkEnd) {
-    return { kind: "new", code, owner };
-  }
+  const isOtherLink = end !== undefined && end !== known?.linkEnd;
+  if (known?.status === "waiting" && isOtherLink) return { kind: "new", code, owner };
   if (known && known.status !== "declined" && !turnedAwayByOtherLink(known, input.linkEnd))
     return { kind: "known", ask: known };
   return { kind: "new", code, owner };

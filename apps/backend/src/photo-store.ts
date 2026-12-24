@@ -8062,9 +8062,11 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
   ): Promise<EitherResult<{ ask: AskSummary }>> {
     try {
       await serveAskTopic(code);
-      const ask = newInviteAsk({ code, owner, now: Date.now() });
       const end = validLinkEnd(linkEnd);
       const before = state.asks.find((a) => a.code === code);
+      // `askIsFiled` tells two asks through the same code apart by their time.
+      const now = Math.max(Date.now(), (before?.askedAt ?? 0) + 1);
+      const ask = newInviteAsk({ code, owner, now });
       const filed = {
         ...ask,
         ...(before?.status === "declined" && before.linkEnd === end
@@ -8156,9 +8158,10 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
         return;
       }
       await outboxTurn("outbox", async () => {
-        // Read again in the turn: a Cancel may have landed while the Admin's drive was read.
+        // Read again in the turn: a Cancel may have landed meanwhile, or an ask through another link, which sends its own.
         const ask = waiting();
-        if (!ask || (await askIsFiled(ask, "sealed"))) return;
+        const isSameLink = ask?.linkEnd === linkEnd;
+        if (!ask || !isSameLink || (await askIsFiled(ask, "sealed"))) return;
         const [fileErr] = await fileInviteAsk(ownDrive, {
           sealedKey,
           code,
