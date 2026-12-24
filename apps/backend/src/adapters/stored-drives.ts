@@ -1,10 +1,13 @@
 /** Finds drives by what this device has on its disk, for records that do not name them. */
+import type { StoredDrive } from "../ports/drive-store";
 
 /** How a Hyperdrive's index starts, once decrypted with the right key: a protobuf header with the protocol's name first. */
 const INDEX_START = Buffer.from("\n\bhyperbee");
 
 interface StoredCore {
   key: Uint8Array;
+  /** Known once `ready`: this device has the key to sign with. */
+  writable: boolean;
   ready(): Promise<void>;
   /** Null when the block is not on this device. */
   get(index: number, options: { wait: false }): Promise<Uint8Array | null>;
@@ -35,11 +38,13 @@ async function isIndex(core: StoredCore): Promise<boolean> {
 export async function storedDrivesUnder(
   cores: StoredCores,
   options: UnderOptions,
-): Promise<string[]> {
-  const found: string[] = [];
+): Promise<StoredDrive[]> {
+  const found: StoredDrive[] = [];
   for await (const discoveryKey of cores.list()) {
     const core = cores.get({ discoveryKey, encryptionKey: options.albumKey, active: false });
-    if (await isIndex(core)) found.push(Buffer.from(core.key).toString("hex"));
+    if (await isIndex(core)) {
+      found.push({ key: Buffer.from(core.key).toString("hex"), isOwn: core.writable });
+    }
     await core.close().catch(() => {});
   }
   return found;

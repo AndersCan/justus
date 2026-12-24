@@ -3,6 +3,7 @@ import {
   type JoinLog,
   DRIVE_PATH_MEMBERS,
   DRIVE_PATH_VIEWERS,
+  MAX_PEER_JSON_BYTES,
   readRecord,
 } from "../membership/join";
 import { isHexKey, isTextJSON, parseRegistry, parseViewers } from "../membership/records";
@@ -20,6 +21,8 @@ export type ServingLists = {
   members: string[] | undefined;
   viewers: string[] | undefined;
   removed: RemovedPerson[] | undefined;
+  /** Both lists of people are the newest this phone knows of, so whoever is on neither is off them. */
+  areNewest: boolean;
 };
 
 /** For an album whose lists cannot be read any more: nothing is left to wait for. */
@@ -27,6 +30,7 @@ export const NO_LISTS: ServingLists = {
   members: undefined,
   viewers: undefined,
   removed: undefined,
+  areNewest: false,
 };
 
 /** The drives of the people listed, as one text to compare two readings by. */
@@ -41,20 +45,47 @@ interface ReadListsOptions {
   before: ServingLists | undefined;
 }
 
+type ReadListOptions = Omit<ReadListsOptions, "before"> & { path: string };
+
+interface ReadList {
+  /** Null for a list that is not there or could not be read. */
+  text: string | null;
+  isNewest: boolean;
+}
+
+/**
+ * One list, and whether it is the newest or this phone knows that there is none. Part of a change to an album
+ * can be here without the rest: a new Viewer is off one list before the other one names them.
+ */
+async function readPeopleList(drive: Drive, options: ReadListOptions): Promise<ReadList> {
+  const { path, timeoutMs } = options;
+  const newest = drive.readSmall(path, MAX_PEER_JSON_BYTES, { timeoutMs, older: false }).then(
+    (text) => ({ text: text ?? null, isNewest: true }),
+    () => undefined,
+  );
+  // Both at once, so that together they take no longer than one.
+  const older = readRecord(drive, options);
+  return (await newest) ?? { text: await older, isNewest: false };
+}
+
 /** Never throws, and ends within `timeoutMs` also when no phone online has the lists. */
 export async function readServingLists(
   drive: Drive,
   options: ReadListsOptions,
 ): Promise<ServingLists> {
-  const { log, timeoutMs, before } = options;
-  const paths = [DRIVE_PATH_MEMBERS, DRIVE_PATH_VIEWERS, DRIVE_PATH_REMOVED];
-  const [members = null, viewers = null, removed = null] = await Promise.all(
-    paths.map((path) => readRecord(drive, { path, log, timeoutMs })),
-  );
+  const { before, ...reading } = options;
+  const [members, viewers, removed] = await Promise.all([
+    readPeopleList(drive, { ...reading, path: DRIVE_PATH_MEMBERS }),
+    readPeopleList(drive, { ...reading, path: DRIVE_PATH_VIEWERS }),
+    readRecord(drive, { ...reading, path: DRIVE_PATH_REMOVED }),
+  ]);
+  const { text } = members;
   return {
-    members: members === null ? before?.members : Object.keys(parseRegistry(members).members),
-    viewers: viewers === null ? before?.viewers : Object.keys(parseViewers(viewers).viewers),
+    members: text === null ? before?.members : Object.keys(parseRegistry(text).members),
+    viewers:
+      viewers.text === null ? before?.viewers : Object.keys(parseViewers(viewers.text).viewers),
     removed: removed === null ? before?.removed : removedPeopleIn(removed),
+    areNewest: members.isNewest && viewers.isNewest,
   };
 }
 
@@ -242,7 +273,8 @@ export function listsNewsOf(
     // On their way to the album's new drives: the lists there do not name them yet.
     listed: new Set([...Object.values(known), ...Object.keys(record.moving ?? {})]),
     removed: removedOf(record, { ...options, known }),
-    isSomebodyUnknown: listedDrives(record, options).some((key) => known[key] === undefined),
+    isSomebodyUnknown:
+      !lists.areNewest || listedDrives(record, options).some((key) => known[key] === undefined),
   };
 }
 

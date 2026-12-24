@@ -10,6 +10,7 @@ import {
   hasFile,
   localBytes,
   openRange,
+  noAnswerWithin,
   withinOrThrow,
 } from "./drive-range";
 import { isTimeout } from "../ports/drive-timeout";
@@ -478,6 +479,37 @@ function wrap(raw: any, wrapOpts: WrapOptions = {}): { drive: Drive; closeReads(
     });
   }
 
+  interface ReadNewestOptions {
+    maxBytes: number;
+    timeoutMs: number;
+  }
+
+  /** Whether a small file can be read as the newest version has it, after asking connected peers for what is missing. */
+  async function isNewestHere(path: string, options: ReadNewestOptions): Promise<boolean> {
+    const { maxBytes, timeoutMs } = options;
+    if (raw.core.writable) return true;
+    const newest: number = raw.core.length;
+    const need = smallFile(raw, { path, maxBytes });
+    const version = await versions.find({ need, waitMs: timeoutMs });
+    return version !== undefined && version >= newest;
+  }
+
+  /** Never an older version: an error when the newest one is not all here in time, or the file is too large. */
+  async function readNewestNow(
+    path: string,
+    options: ReadNewestOptions,
+  ): Promise<string | undefined> {
+    const { maxBytes, timeoutMs } = options;
+    if (!(await isNewestHere(path, options))) throw noAnswerWithin(timeoutMs);
+    const node = await entryWithin(raw, { path, timeoutMs: LOCAL_LOOKUP_MS });
+    const size = node?.value?.blob?.byteLength;
+    if (typeof size !== "number") return undefined;
+    if (size > maxBytes) throw new Error(`${path} is larger than ${maxBytes} bytes`);
+    const file = raw.get(path, { timeout: LOCAL_LOOKUP_MS });
+    const bytes = await withinOrThrow<Uint8Array | null>(file, { ms: LOCAL_LOOKUP_MS });
+    return bytes === null ? undefined : Buffer.from(bytes).toString("utf8");
+  }
+
   async function readSmallNow(
     path: string,
     maxBytes: number,
@@ -580,7 +612,12 @@ function wrap(raw: any, wrapOpts: WrapOptions = {}): { drive: Drive; closeReads(
   const drive: Drive = {
     key: toHex(raw.key),
     discoveryKey: toHex(raw.discoveryKey),
-    readSmall: (path, maxBytes, opts) => whileReading(() => readSmallNow(path, maxBytes, opts)),
+    readSmall: (path, maxBytes, opts) =>
+      whileReading(() =>
+        opts?.older === false
+          ? readNewestNow(path, { maxBytes, timeoutMs: opts.timeoutMs })
+          : readSmallNow(path, maxBytes, opts),
+      ),
     download: (path, opts) => whileReading(() => downloadNow(path, opts.timeoutMs)),
     readBytes: (path) =>
       whileReading(() => readWithoutLimit(path, { maxBytes: Number.POSITIVE_INFINITY })),

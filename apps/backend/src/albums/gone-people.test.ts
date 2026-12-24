@@ -11,7 +11,8 @@ function disk(signedBy: Record<string, string | undefined>) {
     released,
     ports: {
       drives: {
-        drivesUnder: async () => [...Object.keys(signedBy), "unopenable"],
+        drivesUnder: async () =>
+          [...Object.keys(signedBy), "unopenable"].map((key) => ({ key, isOwn: false })),
         async open(key: string): Promise<[Error, null] | [null, Drive]> {
           if (key === "unopenable") return [new Error("timeout"), null];
           return [null, { key } as Drive];

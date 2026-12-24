@@ -35,7 +35,13 @@ function record(overrides: Partial<ServingRecord> = {}): ServingRecord {
 }
 
 function lists(overrides: Partial<ServingLists> = {}): ServingLists {
-  return { members: [SELF, BENS_DRIVE, CYS_DRIVE], viewers: [], removed: [], ...overrides };
+  return {
+    members: [SELF, BENS_DRIVE, CYS_DRIVE],
+    viewers: [],
+    removed: [],
+    areNewest: true,
+    ...overrides,
+  };
 }
 
 /** The identities that are given the album, in the order of the standings. */
@@ -152,6 +158,14 @@ describe("what this phone knows of an album", () => {
     });
     const unread = lists({ members: undefined, viewers: undefined });
     expect(listsNewsOf(record(), known({ lists: unread }))).toBeUndefined();
+  });
+
+  it("takes nobody off lists that are not the newest this phone knows of", () => {
+    const holders = { [BENS_DRIVE]: BEN };
+    const areNewest = false;
+    const mixed = lists({ members: [SELF], viewers: undefined, areNewest });
+    const news = listsNewsOf(record({ holders }), known({ lists: mixed }));
+    expect(news?.isSomebodyUnknown).toBe(true);
   });
 
   it("holds a Remove on the Admin's phone before the list is written", () => {
