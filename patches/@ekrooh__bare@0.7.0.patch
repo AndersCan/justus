@@ -1,5 +1,5 @@
 diff --git a/dist/runtime.mjs b/dist/runtime.mjs
-index 7ff026290a8a31e6b9de95a17ddfedade4eb56a7..3ba4dc243743dee5f6ea429b72343b90d5b4a2a0 100644
+index 7ff026290a8a31e6b9de95a17ddfedade4eb56a7..3eeba983290afc156d061e7b8296b2feb5bdd46a 100644
 --- a/dist/runtime.mjs
 +++ b/dist/runtime.mjs
 @@ -8,6 +8,10 @@ import path from "bare-path";
@@ -13,7 +13,7 @@ index 7ff026290a8a31e6b9de95a17ddfedade4eb56a7..3ba4dc243743dee5f6ea429b72343b90
  // core/lib/bare-platform.ts
  /** `Platform` for the Bare worklet, which has no Web Crypto global. */
  const barePlatform = {
-@@ -1696,13 +1700,87 @@ function createLoopbackServer(options = {}) {
+@@ -1696,13 +1700,95 @@ function createLoopbackServer(options = {}) {
  		}
  		serveFile(req, res, resolved, cachePolicyFor(resolved.rel, mount.public), !mount.public);
  	}
@@ -33,12 +33,13 @@ index 7ff026290a8a31e6b9de95a17ddfedade4eb56a7..3ba4dc243743dee5f6ea429b72343b90
 +	}
 +	let server = createHttpServer();
 +	let closed = false;
-+	let reopening = null;
-+	/** True when the server still accepts connections. iOS takes the sockets of a
-+	* suspended app, and the listening one reports nothing when that happens. */
-+	function isListening(boundPort) {
++	let dropped = null;
++	let lastReopen = Promise.resolve();
++	/** Asks the server itself: "alive", "refused" or "silent". iOS takes the sockets of
++	* a suspended app, and the listening one reports nothing when that happens. */
++	function probe(boundPort) {
 +		return new Promise((resolve) => {
-+			const timer = setTimeout(() => done(false), REOPEN_PROBE_MS);
++			const timer = setTimeout(() => done("silent"), REOPEN_PROBE_MS);
 +			const req = http.request({
 +				host: bindHost,
 +				port: boundPort,
@@ -47,19 +48,27 @@ index 7ff026290a8a31e6b9de95a17ddfedade4eb56a7..3ba4dc243743dee5f6ea429b72343b90
 +				agent: false
 +			}, (res) => {
 +				res.on("error", () => {});
-+				done(true);
++				done("alive");
 +			});
 +			function done(result) {
 +				clearTimeout(timer);
 +				resolve(result);
 +				req.destroy();
 +			}
-+			req.on("error", () => done(false));
++			req.on("error", () => done("refused"));
 +			req.end();
 +		});
 +	}
++	async function isListening(boundPort) {
++		const answer = await probe(boundPort);
++		// A busy thread is silent too, and its server must not be cut off.
++		return (answer === "silent" ? await probe(boundPort) : answer) === "alive";
++	}
 +	/** Closes the lost listening socket with all its connections. */
 +	function dropServer(lost) {
++		// Closed by an earlier try that could not listen again.
++		if (dropped === lost) return Promise.resolve();
++		dropped = lost;
 +		return new Promise((resolve) => {
 +			lost.close(() => resolve());
 +			for (const socket of [...lost.connections ?? []]) socket.destroy();
@@ -98,15 +107,14 @@ index 7ff026290a8a31e6b9de95a17ddfedade4eb56a7..3ba4dc243743dee5f6ea429b72343b90
 +	/** Listens again on the same port when the socket was lost, so the page keeps
 +	* its origin. Resolves true when it had to. */
 +	function reopen() {
-+		reopening ??= reopenOnce().finally(() => {
-+			reopening = null;
-+		});
-+		return reopening;
++		const next = lastReopen.then(reopenOnce);
++		lastReopen = next.catch(() => {});
++		return next;
 +	}
  	function origin() {
  		if (!originPromise) originPromise = new Promise((resolve, reject) => {
  			server.on("error", reject);
-@@ -1715,7 +1793,7 @@ function createLoopbackServer(options = {}) {
+@@ -1715,7 +1801,7 @@ function createLoopbackServer(options = {}) {
  		});
  		return originPromise;
  	}
@@ -115,7 +123,7 @@ index 7ff026290a8a31e6b9de95a17ddfedade4eb56a7..3ba4dc243743dee5f6ea429b72343b90
  		const reject = (reason, status) => {
  			logUpgradeRejection(reason);
  			if (status === void 0) {
-@@ -1736,7 +1814,7 @@ Referrer-Policy: no-referrer\r
+@@ -1736,7 +1822,7 @@ Referrer-Policy: no-referrer\r
  			return;
  		}
  		slot.accept(req, socket, head, reject);
@@ -124,7 +132,7 @@ index 7ff026290a8a31e6b9de95a17ddfedade4eb56a7..3ba4dc243743dee5f6ea429b72343b90
  	async function url(path) {
  		return `${await origin()}${path}`;
  	}
-@@ -1746,6 +1824,7 @@ Referrer-Policy: no-referrer\r
+@@ -1746,6 +1832,7 @@ Referrer-Policy: no-referrer\r
  		token: () => gate.token(),
  		pauseBootstrapClock: () => gate.pauseBootstrapClock(),
  		resumeBootstrapClock: () => gate.resumeBootstrapClock(),
@@ -132,7 +140,7 @@ index 7ff026290a8a31e6b9de95a17ddfedade4eb56a7..3ba4dc243743dee5f6ea429b72343b90
  		async credentials() {
  			const originUrl = await origin();
  			return {
-@@ -1784,6 +1863,7 @@ Referrer-Policy: no-referrer\r
+@@ -1784,6 +1871,7 @@ Referrer-Policy: no-referrer\r
  		},
  		push: (frame) => slot.push(frame),
  		close(cb) {
@@ -140,7 +148,7 @@ index 7ff026290a8a31e6b9de95a17ddfedade4eb56a7..3ba4dc243743dee5f6ea429b72343b90
  			slot.close();
  			server.close(cb);
  		}
-@@ -2186,7 +2266,12 @@ function createWorkletRuntime(options = {}) {
+@@ -2186,7 +2274,12 @@ function createWorkletRuntime(options = {}) {
  	for (const plugin of options.plugins ?? []) pluginRegistry.register(plugin);
  	const detachConsole = attachConsoleSink(logStore, options.logsMinLevel);
  	const onSuspend = () => server.pauseBootstrapClock?.();

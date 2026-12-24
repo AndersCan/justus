@@ -301,6 +301,8 @@ export function createHyperPeerNetwork(deps: {
   };
   /** One lookup loop per topic: repeat calls join it instead of starting another. */
   const watches = new Map<string, Watch>();
+  /** The last lookup asked for per topic, also after it gave up. */
+  const wanted = new Map<string, Pick<Watch, "hasPeer" | "info">>();
 
   function stopWatch(topic: string) {
     const watch = watches.get(topic);
@@ -355,7 +357,21 @@ export function createHyperPeerNetwork(deps: {
     schedule(topic, watch, REDISCOVER_MS[watch.attempt]);
   }
 
+  function lookFor(topic: string, { hasPeer, info }: Pick<Watch, "hasPeer" | "info">) {
+    const running = watches.get(topic);
+    if (running) {
+      running.hasPeer = hasPeer;
+      running.info = info;
+      if (!running.watching) running.attempt = 0;
+      return;
+    }
+    const watch: Watch = { hasPeer, info, attempt: 0, watching: false, timer: undefined };
+    watches.set(topic, watch);
+    schedule(topic, watch, REDISCOVER_MS[0]);
+  }
+
   function leave(topic: string) {
+    wanted.delete(topic);
     stopWatch(topic);
     const handle = joins.get(topic);
     if (!handle) return;
@@ -372,7 +388,12 @@ export function createHyperPeerNetwork(deps: {
   function switchNetwork(name: "suspend" | "resume"): Promise<void> {
     lastSwitch = lastSwitch
       .then(() => (closed ? undefined : swarm[name]()))
-      .then(() => log(`network.${name}`, dhtState(swarm)))
+      .then(() => {
+        if (closed) return;
+        log(`network.${name}`, dhtState(swarm));
+        // The radio may need a while: a lookup that gave up before the phone was left starts over.
+        if (name === "resume") for (const [topic, watch] of wanted) lookFor(topic, watch);
+      })
       .catch((error: unknown) => log("error", { where: `network.${name}`, err: errText(error) }));
     return lastSwitch;
   }
@@ -428,16 +449,8 @@ export function createHyperPeerNetwork(deps: {
     },
     leave,
     findPeers(topic, hasPeer, info) {
-      const running = watches.get(topic);
-      if (running) {
-        running.hasPeer = hasPeer;
-        running.info = info;
-        if (!running.watching) running.attempt = 0;
-        return;
-      }
-      const watch: Watch = { hasPeer, info, attempt: 0, watching: false, timer: undefined };
-      watches.set(topic, watch);
-      schedule(topic, watch, REDISCOVER_MS[0]);
+      wanted.set(topic, { hasPeer, info });
+      lookFor(topic, { hasPeer, info });
     },
     connectionCount() {
       return swarm.connections.size;

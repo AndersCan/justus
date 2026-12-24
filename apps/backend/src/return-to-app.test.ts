@@ -1,5 +1,6 @@
 import { EventEmitter } from "node:events";
 import type { Server } from "node:http";
+import net from "node:net";
 import { afterEach, expect, test, vi } from "vite-plus/test";
 import { createWorkletRuntime } from "@ekrooh/bare/runtime";
 
@@ -87,3 +88,18 @@ test("an app closed while its server comes back stays closed", async () => {
   await new Promise((resolve) => setTimeout(resolve, 300));
   expect(await answers()).toBe(false);
 });
+
+test("a port that was taken for a while is used again on the next return", async () => {
+  const { app, runtime, answers } = await startApp();
+  const { port } = await runtime.start();
+  loseListeningSocket();
+  const other = net.createServer((socket) => socket.destroy()).listen(port, "127.0.0.1");
+  cleanups.push(() => other.close());
+  const failed = vi.spyOn(console, "error").mockImplementation(() => {});
+  app.emit("resume");
+  await vi.waitFor(() => expect(failed).toHaveBeenCalled(), { timeout: 10_000 });
+  failed.mockRestore();
+  await new Promise((resolve) => other.close(resolve));
+  app.emit("resume");
+  await vi.waitFor(async () => expect(await answers()).toBe(true), { timeout: 5_000 });
+}, 20_000);
