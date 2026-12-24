@@ -107,6 +107,8 @@ export interface AcceptOptions {
   registry: RegistryFile;
   /** The requests found on the requesters' drives, read for this answer. */
   found: readonly FoundJoinRequest[];
+  /** Their name as saved with a yes that was cut short. */
+  savedName?: string;
 }
 
 /**
@@ -117,7 +119,7 @@ export async function acceptAsViewer(
   ports: AnswerPorts,
   options: AcceptOptions,
 ): Promise<EitherResult<{ ok: boolean }>> {
-  const { requesterKey, identity, registry, found } = options;
+  const { requesterKey, identity, registry, found, savedName } = options;
   if (identity === undefined) {
     return err(
       PhotoError.VIEWER_NEEDS_INVITE,
@@ -126,7 +128,7 @@ export async function acceptAsViewer(
   }
   const undo = ports.recordAnswer(identity, {
     answer: "accepted",
-    seat: { key: requesterKey, role: "reader" },
+    seat: seatOf(options, { role: "reader" }),
   });
   const { color, addedAt } = ports.seatFor(identity, { registry });
   const [seatError, seated] = await seatViewer(ports.folderDrive, {
@@ -134,6 +136,7 @@ export async function acceptAsViewer(
     registry,
     requesterKey,
     requests: requestsOf(found),
+    savedName,
     color,
     addedAt,
   });
@@ -158,17 +161,20 @@ export async function acceptAsCollaborator(
   ports: AnswerPorts,
   options: AcceptOptions,
 ): Promise<EitherResult<{ ok: boolean }>> {
-  const { requesterKey, identity, learned, registry, found } = options;
+  const { requesterKey, identity, learned, registry, found, savedName } = options;
   let undo: (() => void) | undefined;
   if (identity !== undefined) {
-    const seat = { key: requesterKey, role: "member" } as const;
-    undo = ports.recordAnswer(identity, { answer: "accepted", seat });
+    undo = ports.recordAnswer(identity, {
+      answer: "accepted",
+      seat: seatOf(options, { role: "member" }),
+    });
   }
   const { color, addedAt } = ports.seatFor(identity, { registry });
   const [joinError, joined] = await acceptJoinRequest(ports.folderDrive, {
     registry,
     requesterKey,
     requests: requestsOf(found),
+    savedName,
     color,
     addedAt,
   });
@@ -186,6 +192,14 @@ export async function acceptAsCollaborator(
   ports.changed({ cause: "enroll", memberKey: requesterKey });
   if (identity !== undefined) ports.deliverAnswers(identity);
   return ok({ ok: true });
+}
+
+/** What a yes to this request has to write. */
+function seatOf(answer: AcceptOptions, options: Pick<Seat, "role">): Seat {
+  const { requesterKey, found, savedName } = answer;
+  const asked = requestsOf(found).find((request) => request.requesterKey === requesterKey);
+  const name = asked?.requesterName ?? savedName;
+  return { key: requesterKey, role: options.role, ...(name !== undefined && { name }) };
 }
 
 /** The join requests themselves, without the identity each was found under. */

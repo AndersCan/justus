@@ -192,15 +192,26 @@ function provenDrivesOf(record: ServingRecord, options: ServingAlbumOptions): Se
   ]);
 }
 
-function removedOf(record: ServingRecord, options: ServingAlbumOptions) {
-  const { lists, identityOf } = options;
+interface RemovedOptions extends ServingAlbumOptions {
+  /** Drive key to identity of the drives listed now. */
+  known: SavedHolders;
+}
+
+function removedOf(record: ServingRecord, options: RemovedOptions) {
+  const { lists, identityOf, known } = options;
+  const placed = new Set(Object.values(known));
   const removed = new Map<string, number | undefined>();
   if (record.role === "creator") {
     for (const identity of Object.keys(record.removals ?? {})) removed.set(identity, undefined);
   }
   for (const person of lists?.removed ?? []) {
-    const identity = person.identity ?? identityOf(person.key);
-    if (identity !== undefined) removed.set(identity, person.counter);
+    const holder = identityOf(person.key);
+    // The Admin did not know who it was, and has let them in again since with another drive.
+    const isBack = person.identity === undefined && holder !== undefined && placed.has(holder);
+    const identity = person.identity ?? holder;
+    // Written before the Admin signed anything about them, so any signed note is newer.
+    const counter = person.identity === undefined ? 0 : person.counter;
+    if (identity !== undefined && !isBack) removed.set(identity, counter);
   }
   return removed;
 }
@@ -229,7 +240,7 @@ export function listsNewsOf(
   return {
     // On their way to the album's new drives: the lists there do not name them yet.
     listed: new Set([...Object.values(known), ...Object.keys(record.moving ?? {})]),
-    removed: removedOf(record, options),
+    removed: removedOf(record, { ...options, known }),
     isSomebodyUnknown: listedDrives(record, options).some((key) => known[key] === undefined),
   };
 }

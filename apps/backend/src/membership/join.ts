@@ -572,16 +572,18 @@ export async function acceptJoinRequest(
     registry: RegistryFile;
     requesterKey: string;
     requests: JoinRequest[];
+    /** Their name when the request cannot be read any more. */
+    savedName?: string;
     color: number;
     /** Keeps the time they were first let in, when they are only moving. */
     addedAt?: number;
   },
 ): Promise<JoinResult<{ registry: RegistryFile; member: RegistryFile["members"][string] }>> {
-  const { registry, requesterKey, requests, color, addedAt } = options;
+  const { registry, requesterKey, requests, savedName = "New member", color, addedAt } = options;
   if (registry.members[requesterKey]) {
     return [{ kind: "already-enrolled", message: "Member already enrolled" }, null];
   }
-  const name = requests.find((r) => r.requesterKey === requesterKey)?.requesterName ?? "New member";
+  const name = requests.find((r) => r.requesterKey === requesterKey)?.requesterName ?? savedName;
   const next: RegistryFile = {
     ...registry,
     members: {

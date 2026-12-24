@@ -1,0 +1,210 @@
+/** Somebody has to be able to come (back) in after a Remove: their own, or one of somebody else. */
+import { join } from "node:path";
+import { expect, it, vi } from "vite-plus/test";
+import { joinAsMember } from "./fakes/fake-store-deps.ts";
+import { createFakeHub } from "./fakes/fake-world.ts";
+import {
+  changeSaved,
+  eveAccepted,
+  phone,
+  type Phone,
+  type Reach,
+  type SavedAlbum,
+  savedAlbum,
+  turnOff,
+  turnOn,
+} from "./fakes/limited-phone.ts";
+
+const DAY_MS = 86_400_000;
+
+/** v0.6.0 saved no word about who stands where, signed nothing and did not keep whose drive is whose. */
+function fromOldVersion(album: SavedAlbum): SavedAlbum {
+  const { standings: _standings, notes: _notes, holders: _holders, ...old } = album;
+  return old;
+}
+
+interface AskOptions {
+  /** Whose album it is. */
+  admin: Phone;
+  albumId: string;
+}
+
+/** The Admin makes a new link, and `asker` asks through it. */
+async function askThroughNewLink(asker: Phone, options: AskOptions): Promise<void> {
+  const { admin, albumId } = options;
+  const linkEnd = Date.now() + DAY_MS;
+  expect((await admin.store.saveInviteLink(albumId, linkEnd))[0]).toBeNull();
+  const code = (await admin.store.folders()).folders[0]?.invite?.code ?? "";
+  await asker.store.ask({ code, owner: admin.store.identity() ?? "", linkEnd });
+}
+
+/** The Admin says yes to the one request there is. Resolves to the drive they asked with. */
+async function acceptAsk(admin: Phone, options: { albumId: string }): Promise<string> {
+  const asks = async () => (await admin.store.requests()).requests;
+  await expect.poll(async () => (await asks()).length, { timeout: 8_000 }).toBe(1);
+  const [request] = await asks();
+  const { requesterKey = "", requesterIdentity } = request ?? {};
+  const [error] = await admin.store.respond(options.albumId, requesterKey, true, "member", {
+    askedBy: requesterIdentity,
+  });
+  expect(error).toBeNull();
+  return requesterKey;
+}
+
+/** The album is open on the phone, and nothing says that they were removed. */
+async function expectInAlbum(who: Phone): Promise<void> {
+  const albums = async () => (await who.store.folders()).folders.map((one) => one.notice?.kind);
+  await expect.poll(albums, { timeout: 10_000 }).toEqual([undefined]);
+}
+
+async function doraInAdasAlbum() {
+  const hub = createFakeHub();
+  const [ada, dora] = [phone(hub, "Ada"), phone(hub, "Dora")];
+  await Promise.all([ada.store.ready(), dora.store.ready()]);
+  const [failed, created] = await ada.store.createFolder("Trip");
+  if (failed) throw new Error(failed.message);
+  const { id, shareKey } = created.folder;
+  const doraKey = await joinAsMember(ada.store, id, dora.store, shareKey);
+  return { hub, ada, dora, id, shareKey, doraKey, doraId: dora.store.identity() ?? "" };
+}
+
+it("a Remove leaves the accept v0.6.0 gave somebody else whose phone is off", async () => {
+  const { ada, eve, id, doraKey, doraId } = await eveAccepted();
+  changeSaved(ada.deps, (album) => ({ ...fromOldVersion(album), holders: { [doraKey]: doraId } }));
+  const reach = { devices: false };
+  const adaAgain = await turnOn(ada, reach);
+  expect((await adaAgain.store.removeMember(id, doraKey))[0]).toBeNull();
+
+  reach.devices = true;
+  const eveAgain = await turnOn(eve, reach);
+  await expectInAlbum(eveAgain);
+  await Promise.all([adaAgain.store.close(), eveAgain.store.close()]);
+}, 40_000);
+
+it("somebody whose accept ended with the Remove of a stranger asks again and gets in", async () => {
+  const { ada, eve, id, doraKey } = await eveAccepted();
+  changeSaved(ada.deps, fromOldVersion);
+  const reach = { devices: false, noAsks: true };
+  const adaAgain = await turnOn(ada, reach);
+  expect((await adaAgain.store.removeMember(id, doraKey))[0]).toBeNull();
+  expect(savedAlbum(adaAgain.deps).answers).toEqual({});
+  reach.noAsks = false;
+
+  const eveAgain = await turnOn(eve, { devices: true });
+  await askThroughNewLink(eveAgain, { admin: adaAgain, albumId: id });
+  await acceptAsk(adaAgain, { albumId: id });
+  reach.devices = true;
+  await turnOff(eveAgain);
+  const eveLast = await turnOn(eveAgain, { devices: true });
+  await expectInAlbum(eveLast);
+  expect((await adaAgain.store.status()).members).toHaveLength(2);
+  await Promise.all([adaAgain.store.close(), eveLast.store.close()]);
+}, 40_000);
+
+it("a No to somebody who asks with a drive nobody is known to hold takes nobody off", async () => {
+  const { ada, eve, id, doraKey } = await eveAccepted();
+  changeSaved(ada.deps, fromOldVersion);
+  const reach = { devices: false, noAsks: true };
+  const adaAgain = await turnOn(ada, reach);
+  expect((await adaAgain.store.removeMember(id, doraKey))[0]).toBeNull();
+  reach.noAsks = false;
+  const eveAgain = await turnOn(eve, { devices: true });
+  await askThroughNewLink(eveAgain, { admin: adaAgain, albumId: id });
+  async function asks() {
+    return (await adaAgain.store.requests()).requests;
+  }
+  await expect.poll(async () => (await asks()).length, { timeout: 8_000 }).toBe(1);
+  const [request] = await asks();
+  const shown = { askedBy: request?.requesterIdentity };
+  const key = request?.requesterKey ?? "";
+
+  expect((await adaAgain.store.respond(id, key, false, "member", shown))[0]).toBeNull();
+  expect(await asks()).toEqual([]);
+  // Still on the lists: only who is there can be removed.
+  expect((await adaAgain.store.removeMember(id, key))[0]).toBeNull();
+  await Promise.all([adaAgain.store.close(), eveAgain.store.close()]);
+}, 40_000);
+
+it("a link made after the Admin's clock was put right brings somebody back who was removed while it ran ahead", async () => {
+  const { ada, dora, id, doraKey } = await doraInAdasAlbum();
+  const realNow = Date.now.bind(Date);
+  const clock = vi.spyOn(Date, "now").mockImplementation(() => realNow() + 30 * DAY_MS);
+  try {
+    expect((await ada.store.removeMember(id, doraKey))[0]).toBeNull();
+  } finally {
+    clock.mockRestore();
+  }
+  await expect
+    .poll(async () => (await dora.store.folders()).folders[0]?.notice?.kind, { timeout: 5_000 })
+    .toBe("removed");
+
+  await askThroughNewLink(dora, { admin: ada, albumId: id });
+  await acceptAsk(ada, { albumId: id });
+  await expectInAlbum(dora);
+  await Promise.all([ada.store.close(), dora.store.close()]);
+}, 40_000);
+
+it("somebody removed comes back through a link made after every older link was turned off, with their photos", async () => {
+  const { ada, dora, id, doraKey } = await doraInAdasAlbum();
+  const file = join(dora.deps.cacheDir, "dora.jpg");
+  dora.deps.fs.writeFileSync(file, new Uint8Array([1, 2, 3]));
+  const albumOnDora = (await dora.store.folders()).folders[0]?.id;
+  expect((await dora.store.add(file, "dora.jpg", albumOnDora))[0]).toBeNull();
+  async function photosOnAda(): Promise<string[]> {
+    return (await ada.store.list({ all: true })).map(({ name }) => name);
+  }
+  await expect.poll(photosOnAda, { timeout: 5_000 }).toEqual(["dora.jpg"]);
+  expect((await ada.store.removeMember(id, doraKey))[0]).toBeNull();
+  await expect
+    .poll(async () => (await dora.store.folders()).folders[0]?.notice?.kind, { timeout: 5_000 })
+    .toBe("removed");
+  await expect.poll(photosOnAda, { timeout: 5_000 }).toEqual([]);
+  expect((await ada.store.turnOffInvite(id))[0]).toBeNull();
+
+  await askThroughNewLink(dora, { admin: ada, albumId: id });
+  await acceptAsk(ada, { albumId: id });
+  await expectInAlbum(dora);
+  await expect.poll(photosOnAda, { timeout: 8_000 }).toEqual(["dora.jpg"]);
+  await Promise.all([ada.store.close(), dora.store.close()]);
+}, 40_000);
+
+it("somebody removed before anybody knew who they are stays in after they were let in again", async () => {
+  const { hub, ada, dora, id, shareKey, doraKey, doraId } = await doraInAdasAlbum();
+  const cyrus = phone(hub, "Cyrus");
+  await cyrus.store.ready();
+  await joinAsMember(ada.store, id, cyrus.store, shareKey);
+  await expect
+    .poll(() => savedAlbum(cyrus.deps).holders?.[doraKey], { timeout: 8_000 })
+    .toBe(doraId);
+  await Promise.all([ada, dora, cyrus].map(turnOff));
+  for (const each of [dora, cyrus]) changeSaved(each.deps, fromOldVersion);
+  // After a Remove on v0.6.0 people ask with another drive than the one they had.
+  changeSaved(ada.deps, (album) => ({
+    ...fromOldVersion(album),
+    invite: { ...album.invite, code: "c7".repeat(32) },
+  }));
+
+  const reach: Reach = { devices: true, hidden: doraKey };
+  const adaAgain = await turnOn(ada, reach);
+  const cyrusAgain = await turnOn(cyrus, { devices: true });
+  const cyrusSays = () => savedAlbum(cyrusAgain.deps).standings?.[doraId]?.name;
+  await expect.poll(cyrusSays, { timeout: 8_000 }).toBe("inAlbum");
+  expect((await adaAgain.store.removeMember(id, doraKey))[0]).toBeNull();
+  await expect.poll(cyrusSays, { timeout: 8_000 }).toBe("removed");
+
+  const doraAgain = await turnOn(dora, { devices: true });
+  await askThroughNewLink(doraAgain, { admin: adaAgain, albumId: id });
+  expect(await acceptAsk(adaAgain, { albumId: id })).not.toBe(doraKey);
+  await expectInAlbum(doraAgain);
+  await expect.poll(cyrusSays, { timeout: 8_000 }).toBe("inAlbum");
+
+  // Now the drive she was removed with says whose it was.
+  await turnOff(adaAgain);
+  const adaLast = await turnOn(adaAgain, { devices: true });
+  const removals = () => savedAlbum(adaLast.deps).unknownRemovals ?? {};
+  await expect.poll(() => Object.keys(removals()), { timeout: 8_000 }).toEqual([]);
+  expect(savedAlbum(adaLast.deps).standings?.[doraId]?.name).toBe("inAlbum");
+  expect(cyrusSays()).toBe("inAlbum");
+  await expectInAlbum(doraAgain);
+  await Promise.all([adaLast, doraAgain, cyrusAgain].map(({ store }) => store.close()));
+}, 60_000);

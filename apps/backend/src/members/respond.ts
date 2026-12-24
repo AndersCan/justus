@@ -53,6 +53,8 @@ export interface RespondOptions {
   askedBy?: string;
   /** The caller chose the key itself, with no row shown to a person: `askedBy` is not compared. Never set for an answer tapped in the app. */
   isUnseen?: boolean;
+  /** A No to somebody who asks with a listed drive that nobody is known to hold: it is answered as if not listed. */
+  staysListed?: boolean;
 }
 
 type WriteResult = EitherResult<{ ok: boolean }>;
@@ -149,7 +151,8 @@ export async function respond(
   const who = ports.requester(key);
   const filed = found.some((request) => request.request.requesterKey === key);
   let listed: Role | undefined;
-  if (key in registry.members) listed = "member";
+  if (options.staysListed) listed = undefined;
+  else if (key in registry.members) listed = "member";
   else if (key in ports.viewers()) listed = "reader";
   const waiting = filed || who.identity === undefined;
   const askedBy = options.hasInvite && who.viaInvite ? who.identity : undefined;
@@ -236,7 +239,7 @@ export async function finishAccept(
   options: FinishAcceptOptions,
 ): Promise<WriteResult> {
   const { identity, seat } = options;
-  const { key, role } = seat;
+  const { key, role, name: savedName } = seat;
   const registry = await ports.readRegistry();
   if (key in registry.members || key in ports.viewers()) {
     await ports.forgetFormer(identity, { key });
@@ -245,7 +248,7 @@ export async function finishAccept(
     return ok({ ok: true });
   }
   const found = await ports.readRequests();
-  const answer = { requesterKey: key, identity, learned: identity, registry, found };
+  const answer = { requesterKey: key, identity, learned: identity, registry, found, savedName };
   return letBackIn(ports, {
     key,
     identity,

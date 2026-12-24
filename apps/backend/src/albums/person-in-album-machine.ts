@@ -18,8 +18,8 @@ const STANDINGS = [
 ] as const;
 export type StandingName = (typeof STANDINGS)[number];
 
-/** What a yes still has to write: which drive they asked with, and as what. */
-export type Seat = { key: string; role: Role };
+/** What a yes still has to write: which drive they asked with, as what, and the name in their ask. */
+export type Seat = { key: string; role: Role; name?: string };
 
 /** What is saved per person. */
 export type Standing = {
@@ -283,9 +283,11 @@ function isStandingName(value: unknown): value is StandingName {
 
 function parseSeat(raw: unknown): Seat | undefined {
   if (typeof raw !== "object" || raw === null) return undefined;
-  const { key, role }: { [Key in keyof Seat]?: unknown } = raw;
+  const { key, role, name }: { [Key in keyof Seat]?: unknown } = raw;
   const isRole = role === "reader" || role === "member";
-  return typeof key === "string" && isHexKey(key) && isRole ? { key, role } : undefined;
+  const isDriveKey = typeof key === "string" && isHexKey(key);
+  if (!isDriveKey || !isRole) return undefined;
+  return { key, role, ...(typeof name === "string" && { name }) };
 }
 
 export function standingOf(actor: PersonActor): Standing {
