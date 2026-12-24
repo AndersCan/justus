@@ -4206,17 +4206,24 @@
     "who": "Everyone who opens a video",
     "screen": "lightbox"
   },
+  "lightbox.details": {
+    "text": "Details",
+    "status": "approved",
+    "where": "Photo viewer › details button and the title of its sheet",
+    "who": "Everyone who opens a photo or video",
+    "screen": "lightbox"
+  },
   "lightbox.size": {
     "text": "Size: {size}",
     "status": "approved",
-    "where": "Photo viewer › text under a video",
-    "who": "Everyone who opens a video",
+    "where": "Photo viewer › Details › size",
+    "who": "Everyone who opens a photo or video's details",
     "screen": "lightbox"
   },
   "lightbox.size_high": {
     "text": "Size: {size}, high quality",
     "status": "approved",
-    "where": "Photo viewer › text under a video",
+    "where": "Photo viewer › Details › size",
     "who": "Everyone who opens a video that was added in high quality",
     "screen": "lightbox"
   },
@@ -4342,14 +4349,14 @@
   "lightbox.who_deletes_viewer": {
     "text": "You can only look, so you can't delete anything.",
     "status": "approved",
-    "where": "Photo viewer › who can delete",
+    "where": "Photo viewer › Details › who can delete",
     "who": "Viewers and Collaborators",
     "screen": ""
   },
   "lightbox.who_deletes_adder_admin": {
     "text": "Only the person who added this and the Admin can delete it.",
     "status": "approved",
-    "where": "Photo viewer › who can delete",
+    "where": "Photo viewer › Details › who can delete",
     "who": "Viewers and Collaborators",
     "screen": ""
   },
@@ -4398,7 +4405,7 @@
   "lightbox.taken": {
     "text": "Taken {date}",
     "status": "approved",
-    "where": "Photo viewer › text",
+    "where": "Photo viewer › Details › date taken",
     "who": "Everyone who opens a photo",
     "screen": ""
   },
@@ -4668,31 +4675,17 @@
     "who": "Everyone, when an album changes or Justus needs an update",
     "screen": ""
   },
-  "photo_holders.show_who_has_this_photo": {
-    "text": "{text}, show who has this photo",
-    "status": "approved",
-    "where": "Photo viewer › Who has this photo › screen reader label",
-    "who": "People who tap the photo's holders",
-    "screen": ""
-  },
-  "photo_holders.show_who_has_this_video": {
-    "text": "{text}, show who has this video",
-    "status": "approved",
-    "where": "Video viewer › Who has this video › screen reader label",
-    "who": "People who tap the video's holders",
-    "screen": "lightbox"
-  },
   "photo_holders.who_has_this_photo": {
     "text": "Who has this photo",
     "status": "approved",
-    "where": "Photo viewer › Who has this photo › screen reader label",
-    "who": "People who tap the photo's holders",
+    "where": "Photo viewer › Details › heading",
+    "who": "Everyone who opens a photo's details",
     "screen": ""
   },
   "photo_holders.who_has_this_video": {
     "text": "Who has this video",
     "status": "approved",
-    "where": "Video viewer › Who has this video › screen reader label",
+    "where": "Photo viewer › Details › heading",
     "who": "People who tap the video's holders",
     "screen": "lightbox"
   },

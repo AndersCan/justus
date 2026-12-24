@@ -16,7 +16,6 @@ import {
 import { photoSwap, tileOf } from "./album-transition";
 import { lightboxActor, lightboxEvents } from "../machines/lightbox-machine";
 import { formatFullDate, formatRelative } from "../utils/time";
-import { takenTime } from "../utils/photo-scope";
 import { memberColor } from "../utils/palette";
 import { confirmAction } from "./confirm";
 import { openReportSheet } from "./report-sheet";
@@ -27,17 +26,18 @@ import { deleteDetail, deletedMessage, videoDeleteDetail } from "../utils/holder
 import { presenceClockActor } from "../machines/presence-clock-machine";
 import type { PresenceClock } from "../utils/presence";
 import { buildPeople } from "../utils/people";
-import { videoSize } from "../utils/video-words";
 import { isPageZoomed, resetPageZoom, watchPageZoom } from "../utils/page-zoom";
 import { friendsActor } from "../machines/friends-machine";
 import { syncActor } from "../machines/sync-machine";
 import { photoViewer } from "#design/components/photo-viewer.ts";
 import { knownAdminName } from "./invite";
-import { isVideoPhoto, videoPlayer } from "./video-player";
+import { isOnVideoControls, isVideoPhoto, videoPlayer } from "./video-player";
+import { viewerDrag } from "./viewer-drag";
+import { neighbourOf, retryOpenPhoto, viewerSlides } from "./viewer-slides";
 import { openVideos } from "../video/open-video";
 import { closeButton } from "../video/player-focus";
 import { isLinuxComputer, videoBrowser } from "../video/this-browser";
-import { holdersRow, holdersSheet, closeHolders } from "./photo-holders";
+import { closeDetails, detailsButton, detailsSheet, notHereYet } from "./photo-holders";
 import { viewerBack } from "./viewer-back";
 import { pageHold } from "../machines/router-machine";
 
@@ -90,39 +90,84 @@ lightboxActor.on("change", {
   },
 });
 
-// A swipe must not also fire the photo's click (browsers synthesize a
-// click after touchend on the touched element).
-let suppressClickUntil = 0;
 // Module scope: a status update re-renders the body mid-swipe and must not drop the gesture.
-let touchStart: { x: number; y: number; zoomed: boolean } | undefined;
-// A gesture that ever had a second finger is a pinch, never a swipe.
-let pinched = false;
-// Pinch zoom of the page: while zoomed, a one-finger swipe pans the photo and never steps or closes it.
-function pageZoomed(): boolean {
-  return isPageZoomed(window.visualViewport ?? undefined);
+const drag = viewerDrag({
+  stage: () => document.querySelector<HTMLElement>("[data-viewer-stage]") ?? undefined,
+  hasNeighbour: (direction) => {
+    const { photo, sequence = [] } = lightboxActor.snapshot().context;
+    return photo !== undefined && neighbourOf(photo, { sequence, direction }) !== undefined;
+  },
+  step,
+  close: closeLightbox,
+  isLeftAlone,
+  now: () => performance.now(),
+});
+
+/** While the page is zoomed, one finger pans the photo. A video full screen or under a finger on its scrubber keeps the touch. */
+function isLeftAlone(touchEvent: TouchEvent): boolean {
+  if (isPageZoomed(window.visualViewport ?? undefined) || document.fullscreenElement) {
+    return true;
+  }
+  const isStart = touchEvent.type === "touchstart";
+  return isStart && isOnVideoControls(touchEvent.target, touchEvent.touches[0].clientY);
 }
+
+const touchStart = { handleEvent: drag.touchStarted, passive: true };
+// Not passive: a drag tells the browser to leave the touch alone.
+const touchMove = { handleEvent: drag.touchMoved, passive: false };
+
+/** The click that ends a drag or a pinch presses nothing: not the picture, and not a play button under the finger. */
+const lateClick = {
+  handleEvent: (event: Event) => {
+    const isOnPicture =
+      event.target instanceof Element && event.target.closest("[data-part=photo]");
+    if (!isOnPicture || !drag.isLateClick()) return;
+    event.preventDefault();
+    event.stopPropagation();
+  },
+  capture: true,
+};
 
 const MENU_OR_DIALOG = "wa-dropdown[open], wa-dialog[open], dialog[open]";
 // A tap that only closes the ⋮ menu must not hide the controls: the menu is still open at pointerdown.
 let pressStartedOverMenu = false;
 
-function notePress() {
+// A press moves focus too, and must not count as the keyboard.
+let isPressing = false;
+let isMouse = false;
+
+function notePress(event: PointerEvent) {
   pressStartedOverMenu = document.querySelector(MENU_OR_DIALOG) !== null;
+  isPressing = true;
+  isMouse = event.pointerType === "mouse";
 }
 
-function tapPhoto() {
-  if (Date.now() < suppressClickUntil || pressStartedOverMenu) return;
+function tapPhoto(event: MouseEvent) {
+  if (pressStartedOverMenu || isForVideo(event)) return;
   lightboxActor.send(lightboxEvents.photoTapped.create());
+}
+
+/** A press on play, on the video's own controls, or with a mouse on a video that has them, where it plays and pauses. */
+function isForVideo(event: MouseEvent): boolean {
+  const { target, clientY } = event;
+  if (target instanceof Element && target.closest("button")) return true;
+  const isOnVideo = target instanceof HTMLVideoElement && target.controls;
+  return isOnVideo && (isMouse || isOnVideoControls(target, clientY));
 }
 
 /** Hidden controls cannot take focus, so using the keyboard brings them back. */
 function useKeyboard() {
+  isPressing = false;
   lightboxActor.send(lightboxEvents.keyUsed.create());
+}
+
+function focusMoved() {
+  if (!isPressing) useKeyboard();
 }
 
 function pressEscape() {
   if (document.querySelector(MENU_OR_DIALOG)) return;
-  if (lightboxActor.snapshot().path[0] === "showingWhoHasThisPhoto") closeHolders();
+  if (lightboxActor.snapshot().path[0] === "showingDetails") closeDetails();
   else closeLightbox();
 }
 
@@ -164,7 +209,7 @@ if (typeof document !== "undefined") {
     if (document.querySelector(MENU_OR_DIALOG)) return;
     if (!lightboxActor.snapshot().context.photo) return;
     if (e.key === "Escape") return pressEscape();
-    if (lightboxActor.snapshot().path[0] === "showingWhoHasThisPhoto") return;
+    if (lightboxActor.snapshot().path[0] === "showingDetails") return;
     // The arrows step without bringing hidden controls back.
     if (e.key === "ArrowLeft") return step(-1);
     if (e.key === "ArrowRight") return step(1);
@@ -287,52 +332,17 @@ function removeWhenFree(photo: Photo) {
   });
 }
 
-/** A video comes only when it is played, so its size counts. High is named, since it is why a video is larger than others. */
-function videoSizeLine(photo: Photo) {
-  if (!isVideoPhoto(photo)) {
-    return nothing;
-  }
-  const size = videoSize(photo.size);
-  const isHigh = photo.video.quality === "high";
-  const line = isHigh ? t("lightbox.size_high", { size }) : t("lightbox.size", { size });
-  return html`<div class="mt-0.5 text-xs text-muted" data-video-size>${line}</div>`;
+interface LightboxBodyOptions {
+  people: ReturnType<typeof peopleIn>;
+  /** The grid the photo was opened from. */
+  sequence: readonly Photo[];
+  isHidden: boolean;
+  now: number;
 }
 
-function lightboxBody(
-  photo: Photo,
-  people: ReturnType<typeof peopleIn>,
-  hidden: boolean,
-  now: number,
-) {
+function lightboxBody(photo: Photo, options: LightboxBodyOptions) {
+  const { people, sequence, isHidden, now } = options;
   const adderFill = memberColor(people.find((p) => p.key === photo.member.key)?.color);
-  function onTouchStart(touchEvent: TouchEvent) {
-    pinched = touchEvent.touches.length > 1;
-    const firstTouch = touchEvent.touches[0];
-    touchStart = pinched
-      ? undefined
-      : { x: firstTouch.clientX, y: firstTouch.clientY, zoomed: pageZoomed() };
-  }
-  function onTouchEnd(touchEvent: TouchEvent) {
-    const start = touchStart;
-    const wasPinched = pinched;
-    touchStart = undefined;
-    if (touchEvent.touches.length === 0) pinched = false;
-    // A pinch can end in a click on the photo; the click must not toggle the controls.
-    if (wasPinched) suppressClickUntil = Date.now() + 350;
-    const gestureIgnored = start === undefined || wasPinched || start.zoomed || pageZoomed();
-    if (gestureIgnored) return;
-    const endTouch = touchEvent.changedTouches[0];
-    const deltaX = endTouch.clientX - start.x;
-    const deltaY = endTouch.clientY - start.y;
-    const isHorizontalSwipe = Math.abs(deltaX) > 48 && Math.abs(deltaX) > Math.abs(deltaY) * 1.5;
-    const isDownwardSwipe = deltaY > 80 && deltaY > Math.abs(deltaX);
-    if (isHorizontalSwipe) {
-      suppressClickUntil = Date.now() + 350;
-      step(deltaX < 0 ? 1 : -1);
-    } else if (isDownwardSwipe) {
-      closeLightbox();
-    }
-  }
   const info = html`
     <div class="flex items-center justify-between gap-3">
       <div class="min-w-0">
@@ -351,25 +361,10 @@ function lightboxBody(
             >${t("lightbox.added", { when: formatRelative(photo.addedAt) })}</span
           >
         </div>
-        ${
-          photo.takenAt
-            ? html`<div class="mt-0.5 text-xs text-muted">
-                ${t("lightbox.taken", { date: formatFullDate(takenTime(photo)) })}
-              </div>`
-            : null
-        }
-        ${videoSizeLine(photo)}
-        ${watch(foldersActor, (f) => {
-          const why = whyNoDelete(
-            photo,
-            f.context.folders.find((x) => x.id === photo.folderId),
-          );
-          if (why === undefined) return null;
-          return html`<div class="mt-0.5 text-xs text-muted">
-            ${why === "viewer" ? t("lightbox.who_deletes_viewer") : t("lightbox.who_deletes_adder_admin")}
-          </div>`;
-        })}
+        ${notHereYet(photo, now)}
       </div>
+      <div class="flex shrink-0 items-center gap-1">
+      ${detailsButton()}
       ${watch(foldersActor, (f) => {
         const removable = canRemove(photo, roleFor(photo, f.context.folders));
         const reportable = !photo.mine && photo.folderId !== undefined;
@@ -444,8 +439,8 @@ function lightboxBody(
             })
           : nothing;
       })}
+      </div>
     </div>
-    ${holdersRow(photo, now)}
   `;
   const player = isVideoPhoto(photo)
     ? videoPlayer(photo, {
@@ -454,8 +449,6 @@ function lightboxBody(
         isLinuxComputer: isLinuxComputer(navigator.userAgent),
       })
     : undefined;
-  // Nothing covers a video, so its controls never need to hide.
-  const controls = hidden && player === undefined ? "hidden" : "shown";
   return html`
     <div
       class="fixed inset-0 z-30"
@@ -463,22 +456,24 @@ function lightboxBody(
       role="dialog"
       aria-label=${photo.name}
       @pointerdown=${notePress}
-      @touchstart=${onTouchStart}
-      @touchend=${onTouchEnd}
-      @focusin=${useKeyboard}
+      @click=${lateClick}
+      @touchstart=${touchStart}
+      @touchmove=${touchMove}
+      @touchend=${drag.touchEnded}
+      @touchcancel=${drag.touchCancelled}
+      @focusin=${focusMoved}
     >
       ${photoViewer({
         src: photo.url,
-        placeholder: photo.thumbUrl,
         alt: photo.name,
-        controls,
+        picture: viewerSlides(photo, { sequence, player }),
+        controls: isHidden ? "hidden" : "shown",
         closeLabel: copy("lightbox.close"),
         onClose: () => closeLightbox(),
         previous: { label: copy("lightbox.previous_photo"), onClick: () => step(-1) },
         next: { label: copy("lightbox.next_photo"), onClick: () => step(1) },
         info,
         onPhotoTap: tapPhoto,
-        player,
       })}
     </div>
   `;
@@ -505,6 +500,7 @@ lightboxActor.on("change", {
       queueMicrotask(() => focusTile(key));
     }
     const nextKey = photo ? photoKey(photo) : undefined;
+    if (nextKey !== undefined && nextKey !== key) queueMicrotask(() => retryOpenPhoto(document));
     // An open photo that closes or gives way to another leaves the page unzoomed.
     const photoLeft = key !== undefined && nextKey !== key;
     if (photoLeft) resetPageZoom(window.visualViewport ?? undefined, { doc: document });
@@ -512,21 +508,25 @@ lightboxActor.on("change", {
   },
 });
 
-/** The holders sheet, with the album and Admin names a removed phone's note needs. */
-interface HoldersSheetOptions {
+/** The details sheet, with the album and Admin names a removed phone's note needs. */
+interface DetailsSheetOptions {
   photo: Photo;
+  now: number;
   status: SyncStatus | undefined;
 }
-function holdersSheetFor(options: HoldersSheetOptions) {
-  const { photo, status } = options;
-  return watch(foldersActor, (f) =>
-    holdersSheet(photo, {
+function detailsSheetFor(options: DetailsSheetOptions) {
+  const { photo, now, status } = options;
+  return watch(foldersActor, (f) => {
+    const album = f.context.folders.find((x) => x.id === photo.folderId);
+    const who = {
       yourName: status?.name ?? "",
       friends: friendsActor.snapshot().context.friends,
-      album: f.context.folders.find((x) => x.id === photo.folderId)?.name ?? "",
+      album: album?.name ?? "",
       admin: status?.folder.id === photo.folderId ? knownAdminName(status) : "",
-    }),
-  );
+      noDelete: whyNoDelete(photo, album),
+    };
+    return detailsSheet(photo, who, now);
+  });
 }
 
 export function lightboxView() {
@@ -536,9 +536,14 @@ export function lightboxView() {
     return watch(syncActor, (sync) =>
       watch(presenceClockActor, (pc) => {
         const people = peopleIn(sync.context.status, photo.folderId, pc.context);
-        const body = lightboxBody(photo, people, s.path[0] === "showingPhotoAlone", pc.context.now);
-        const sheet = when(s.path[0] === "showingWhoHasThisPhoto", () =>
-          holdersSheetFor({ photo, status: sync.context.status ?? undefined }),
+        const body = lightboxBody(photo, {
+          people,
+          sequence: s.context.sequence ?? [],
+          isHidden: s.path[0] === "showingPhotoAlone",
+          now: pc.context.now,
+        });
+        const sheet = when(s.path[0] === "showingDetails", () =>
+          detailsSheetFor({ photo, now: pc.context.now, status: sync.context.status ?? undefined }),
         );
         return html`${body}${sheet}`;
       }),

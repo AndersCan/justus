@@ -5,7 +5,7 @@ import type { Photo } from "@justus/core";
 import type { JoinView } from "../machines/sharing/join-request";
 import { renderJoinSheet } from "./join-sheet";
 import { closeLightbox, lightboxView, openLightbox } from "./lightbox";
-import { openHolders } from "./photo-holders";
+import { openDetails } from "./photo-holders";
 
 vi.mock("../gateway", () => ({
   gateway: { list: vi.fn(), add: vi.fn(), upload: vi.fn(), remove: vi.fn() },
@@ -96,7 +96,7 @@ describe("Who has this photo: focus", () => {
     const el = document.createElement("div");
     document.body.append(el);
     render(lightboxView(), el);
-    openHolders();
+    openDetails();
     await tick();
     const close = el.querySelector("dialog button[data-dismiss]");
     expect(document.activeElement).toBe(close);
@@ -110,7 +110,7 @@ describe("Who has this photo: focus", () => {
     document.body.append(el);
     render(lightboxView(), el);
     (document.activeElement as HTMLElement | null)?.blur();
-    openHolders();
+    openDetails();
     await tick();
     el.querySelector<HTMLButtonElement>("dialog button[data-dismiss]")!.click();
     await vi.waitFor(() => expect(el.querySelector("dialog")).toBeNull());

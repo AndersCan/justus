@@ -2,7 +2,7 @@
 import { describe, it, expect, afterEach, vi } from "vite-plus/test";
 import type { Photo } from "@justus/core";
 import { openLightbox, closeLightbox } from "./lightbox";
-import { openHolders } from "./photo-holders";
+import { openDetails } from "./photo-holders";
 import { render } from "lit-html";
 import { lightboxActor } from "../machines/lightbox-machine";
 import { syncActor, statusSeen } from "../machines/sync-machine";
@@ -33,8 +33,8 @@ describe("Escape in the lightbox", () => {
 
   it("closes only the holders sheet first, then the photo", () => {
     openLightbox(photo);
-    openHolders();
-    expect(lightboxActor.snapshot().path[0]).toBe("showingWhoHasThisPhoto");
+    openDetails();
+    expect(lightboxActor.snapshot().path[0]).toBe("showingDetails");
     escape();
     expect(lightboxActor.snapshot().path[0]).toBe("showingPhoto");
     expect(lightboxActor.snapshot().context.photo?.id).toBe("a");
@@ -87,7 +87,7 @@ describe("holders sheet in the lightbox", () => {
         statusSeen.create({ status: { folder: { id }, name: "Ada", members: [] } as never }),
       );
       openLightbox({ ...photo, folderId: "trip", holders });
-      openHolders();
+      openDetails();
       const el = document.createElement("div");
       render(lightboxView(), el);
       const rows = [...el.querySelectorAll("dialog li")].map((li) => [

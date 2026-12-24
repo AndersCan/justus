@@ -653,7 +653,7 @@ describe("a removed phone's holders sheet", () => {
       },
     } as never);
     openLightbox(removed);
-    lightboxActor.send(lightboxEvents.holdersOpened.create());
+    lightboxActor.send(lightboxEvents.detailsOpened.create());
     const host = document.createElement("div");
     render(lightboxView(), host);
     return host;

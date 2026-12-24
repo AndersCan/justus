@@ -22,10 +22,10 @@ const photoTapped = event("TAP_PHOTO")();
 /** A key was pressed or focus moved inside the viewer: while the controls are hidden, they come back. */
 const keyUsed = event("KEY_USED")();
 
-/** The "Who has this photo" sheet was opened over the photo. */
-const holdersOpened = event("OPEN_HOLDERS")();
-/** The "Who has this photo" sheet was closed. */
-const holdersClosed = event("CLOSE_HOLDERS")();
+/** The details sheet was opened over the photo. */
+const detailsOpened = event("OPEN_DETAILS")();
+/** The details sheet was closed. */
+const detailsClosed = event("CLOSE_DETAILS")();
 
 /** No photo is open. */
 const noPhotoOpen = state("noPhotoOpen")();
@@ -33,8 +33,8 @@ const noPhotoOpen = state("noPhotoOpen")();
 const showingPhoto = state("showingPhoto")();
 /** A photo is open full-screen, its controls hidden. */
 const showingPhotoAlone = state("showingPhotoAlone")();
-/** A photo is open with the sheet of who has it over it. */
-const showingWhoHasThisPhoto = state("showingWhoHasThisPhoto")();
+/** A photo is open with its details over it: who has it, its date and its size. */
+const showingDetails = state("showingDetails")();
 
 export const lightboxMachine = machine("lightbox", {
   create: () => {
@@ -44,18 +44,18 @@ export const lightboxMachine = machine("lightbox", {
         closed,
         stepped,
         photoListChanged,
-        holdersOpened,
-        holdersClosed,
+        detailsOpened,
+        detailsClosed,
         photoTapped,
         keyUsed,
       ],
       internal: [],
       outputs: [],
-      states: [noPhotoOpen, showingPhoto, showingPhotoAlone, showingWhoHasThisPhoto],
+      states: [noPhotoOpen, showingPhoto, showingPhotoAlone, showingDetails],
       initial: noPhotoOpen,
       context: { photo: undefined, sequence: undefined } as LightboxContext,
       setup: (m) => {
-        for (const at of [noPhotoOpen, showingPhoto, showingPhotoAlone, showingWhoHasThisPhoto]) {
+        for (const at of [noPhotoOpen, showingPhoto, showingPhotoAlone, showingDetails]) {
           m.state(at)
             /** Opening a photo works from any state; it also replaces the open photo. */
             .on(opened, {
@@ -83,21 +83,19 @@ export const lightboxMachine = machine("lightbox", {
             to: [showingPhoto],
             handler: () => ({ state: showingPhoto }),
           });
-        for (const at of [showingPhoto, showingPhotoAlone]) {
-          m.state(at)
-            /** The holders row is tapped: the sheet listing which phones hold the photo opens. A video keeps its row on screen while a photo's is hidden, and a tap on an iPhone moves no focus, so the row can be tapped before any key brings the controls back. */
-            .on(holdersOpened, {
-              to: [showingWhoHasThisPhoto],
-              handler: () => ({ state: showingWhoHasThisPhoto }),
-            });
-        }
-        m.state(showingWhoHasThisPhoto)
+        m.state(showingPhoto)
+          /** The details button is tapped: the sheet about the photo opens. */
+          .on(detailsOpened, {
+            to: [showingDetails],
+            handler: () => ({ state: showingDetails }),
+          });
+        m.state(showingDetails)
           /** The sheet is dismissed: back to the photo. */
-          .on(holdersClosed, {
+          .on(detailsClosed, {
             to: [showingPhoto],
             handler: () => ({ state: showingPhoto }),
           });
-        for (const at of [showingPhoto, showingPhotoAlone, showingWhoHasThisPhoto]) {
+        for (const at of [showingPhoto, showingPhotoAlone, showingDetails]) {
           m.state(at)
             /** Closing forgets the photo and its grid. */
             .on(closed, {
@@ -158,8 +156,8 @@ export const lightboxEvents = {
   closed,
   stepped,
   photoListChanged,
-  holdersOpened,
-  holdersClosed,
+  detailsOpened,
+  detailsClosed,
   photoTapped,
   keyUsed,
 };

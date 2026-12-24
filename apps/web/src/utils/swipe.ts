@@ -1,0 +1,79 @@
+/** The numbers behind a finger that moves the open photo or video: where it goes, and what letting go means. */
+
+/** A finger moves this far before it counts as a drag and not a tap. */
+const DRAG_START_PX = 10;
+
+/** Faster than this at the release is a flick, in px per ms. */
+const FLICK_SPEED = 0.3;
+
+/** A flick shorter than this is a tap that slipped. */
+const FLICK_MIN_PX = 24;
+
+/** The speed is read over the last moment before the release, so a finger that rests first has none. */
+const SPEED_WINDOW_MS = 100;
+
+/** How much of the finger's way the picture still follows where there is nothing to go to. */
+const RESISTANCE = 0.55;
+
+export interface Move {
+  x: number;
+  y: number;
+}
+
+/** Where the finger was, and when. */
+export interface Sample extends Move {
+  at: number;
+}
+
+/** What a drag does, settled by the way it starts: sideways to the next picture, down to close. */
+export type DragKind = "sideways" | "down" | "none";
+
+/** The kind of drag this move starts; undefined while it may still be a tap. */
+export function dragKind(move: Move): DragKind | undefined {
+  const across = Math.abs(move.x);
+  const along = Math.abs(move.y);
+  if (Math.max(across, along) < DRAG_START_PX) {
+    return undefined;
+  }
+  if (across > along) {
+    return "sideways";
+  }
+  return move.y > 0 ? "down" : "none";
+}
+
+/** How far the picture follows where there is nothing to go to: less with every px, never the whole `size`. */
+export function resisted(distance: number, size: number): number {
+  const pulled = Math.abs(distance) * RESISTANCE;
+  const followed = size === 0 ? 0 : (pulled * size) / (pulled + size);
+  return Math.sign(distance) * followed;
+}
+
+/** The speed at the last sample, in px per ms, each way. */
+export function speedOf(samples: readonly Sample[]): Move {
+  const last = samples.at(-1);
+  if (last === undefined) {
+    return { x: 0, y: 0 };
+  }
+  const first = samples.find((sample) => last.at - sample.at <= SPEED_WINDOW_MS) ?? last;
+  const elapsed = Math.max(1, last.at - first.at);
+  return { x: (last.x - first.x) / elapsed, y: (last.y - first.y) / elapsed };
+}
+
+export interface Release {
+  /** How far the finger is from its start, with its direction. */
+  travel: number;
+  speed: number;
+  /** Past this the picture goes on without a flick. */
+  limit: number;
+}
+
+/** Whether the picture goes on after the release; else it springs back. A flick back always springs back. */
+export function goesOn(release: Release): boolean {
+  const { travel, speed, limit } = release;
+  const distance = Math.abs(travel);
+  const onward = speed * Math.sign(travel);
+  if (onward <= -FLICK_SPEED) {
+    return false;
+  }
+  return distance > limit || (onward >= FLICK_SPEED && distance > FLICK_MIN_PX);
+}

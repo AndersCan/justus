@@ -204,12 +204,12 @@
         },
         {
           "kind": "event",
-          "event": "OPEN_HOLDERS",
+          "event": "OPEN_DETAILS",
           "payload": {}
         },
         {
           "kind": "event",
-          "event": "CLOSE_HOLDERS",
+          "event": "CLOSE_DETAILS",
           "payload": {}
         }
       ]

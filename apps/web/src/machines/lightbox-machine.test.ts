@@ -154,15 +154,15 @@ describe("lightbox machine: who has this photo", () => {
   test("the sheet opens and closes", () => {
     const a = make();
     open(a, photo("a"));
-    a.send(lightboxEvents.holdersOpened.create());
-    expect(state(a)).toBe("showingWhoHasThisPhoto");
-    a.send(lightboxEvents.holdersClosed.create());
+    a.send(lightboxEvents.detailsOpened.create());
+    expect(state(a)).toBe("showingDetails");
+    a.send(lightboxEvents.detailsClosed.create());
     expect(state(a)).toBe("showingPhoto");
   });
 
   test("the sheet does not open with no photo", () => {
     const a = make();
-    a.send(lightboxEvents.holdersOpened.create());
+    a.send(lightboxEvents.detailsOpened.create());
     expect(state(a)).toBe("noPhotoOpen");
   });
 
@@ -170,7 +170,7 @@ describe("lightbox machine: who has this photo", () => {
     const a = make();
     const ps = [photo("a"), photo("b")];
     open(a, ps[0]);
-    a.send(lightboxEvents.holdersOpened.create());
+    a.send(lightboxEvents.detailsOpened.create());
     step(a, 1, ps);
     expect(state(a)).toBe("showingPhoto");
     expect(id(a)).toBe("b");
@@ -179,7 +179,7 @@ describe("lightbox machine: who has this photo", () => {
   test("closing from the sheet closes the photo", () => {
     const a = make();
     open(a, photo("a"));
-    a.send(lightboxEvents.holdersOpened.create());
+    a.send(lightboxEvents.detailsOpened.create());
     a.send(lightboxEvents.closed.create());
     expect(state(a)).toBe("noPhotoOpen");
   });
@@ -187,7 +187,7 @@ describe("lightbox machine: who has this photo", () => {
   test("the photo removed while the sheet is open closes everything", () => {
     const a = make();
     open(a, photo("a"));
-    a.send(lightboxEvents.holdersOpened.create());
+    a.send(lightboxEvents.detailsOpened.create());
     a.send(lightboxEvents.photoListChanged.create({ photos: [photo("b")] }));
     expect(state(a)).toBe("noPhotoOpen");
   });
@@ -195,17 +195,17 @@ describe("lightbox machine: who has this photo", () => {
   test("a list refresh keeps the sheet open on the fresh photo", () => {
     const a = make();
     open(a, photo("a"));
-    a.send(lightboxEvents.holdersOpened.create());
+    a.send(lightboxEvents.detailsOpened.create());
     const fresh = photo("a");
     a.send(lightboxEvents.photoListChanged.create({ photos: [fresh] }));
-    expect(state(a)).toBe("showingWhoHasThisPhoto");
+    expect(state(a)).toBe("showingDetails");
     expect(a.snapshot().context.photo).toBe(fresh);
   });
 
   test("opening another photo from the sheet shows the photo", () => {
     const a = make();
     open(a, photo("a"));
-    a.send(lightboxEvents.holdersOpened.create());
+    a.send(lightboxEvents.detailsOpened.create());
     open(a, photo("b"));
     expect(state(a)).toBe("showingPhoto");
   });
@@ -235,18 +235,18 @@ describe("lightbox machine: photo alone", () => {
     const a = make();
     open(a, ps[0], ps);
     tap(a);
-    a.send(lightboxEvents.holdersOpened.create());
-    expect(path(a)).toBe("showingWhoHasThisPhoto");
-    a.send(lightboxEvents.holdersClosed.create());
+    a.send(lightboxEvents.detailsOpened.create());
+    expect(path(a)).toBe("showingDetails");
+    a.send(lightboxEvents.detailsClosed.create());
     expect(path(a)).toBe("showingPhoto");
   });
 
   test("a tap does nothing while the sheet is open", () => {
     const a = make();
     open(a, ps[0], ps);
-    a.send(lightboxEvents.holdersOpened.create());
+    a.send(lightboxEvents.detailsOpened.create());
     tap(a);
-    expect(path(a)).toBe("showingWhoHasThisPhoto");
+    expect(path(a)).toBe("showingDetails");
   });
 
   test("stepping while alone stays alone; stepping from the sheet shows the controls", () => {
@@ -257,7 +257,7 @@ describe("lightbox machine: photo alone", () => {
     expect(path(a)).toBe("showingPhotoAlone");
     expect(id(a)).toBe("b");
     tap(a);
-    a.send(lightboxEvents.holdersOpened.create());
+    a.send(lightboxEvents.detailsOpened.create());
     step(a, 1, ps);
     expect(path(a)).toBe("showingPhoto");
   });
@@ -315,8 +315,8 @@ describe("lightbox machine: key use", () => {
   test("a key press while the sheet is open does nothing", () => {
     const a = make();
     open(a, ps[0], ps);
-    a.send(lightboxEvents.holdersOpened.create());
+    a.send(lightboxEvents.detailsOpened.create());
     key(a);
-    expect(path(a)).toBe("showingWhoHasThisPhoto");
+    expect(path(a)).toBe("showingDetails");
   });
 });
