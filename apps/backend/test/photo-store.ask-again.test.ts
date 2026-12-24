@@ -1,6 +1,7 @@
 /** Somebody has to be able to come (back) in after a Remove: their own, or one of somebody else. */
 import { join } from "node:path";
 import { expect, it, vi } from "vite-plus/test";
+import { DRIVE_PATH_REQUESTS } from "../src/membership/join.ts";
 import { joinAsMember } from "./fakes/fake-store-deps.ts";
 import { createFakeHub } from "./fakes/fake-world.ts";
 import {
@@ -84,11 +85,11 @@ it("a Remove leaves the accept v0.6.0 gave somebody else whose phone is off", as
 it("somebody whose accept ended with the Remove of a stranger asks again and gets in", async () => {
   const { ada, eve, id, doraKey } = await eveAccepted();
   changeSaved(ada.deps, fromOldVersion);
-  const reach = { devices: false, noAsks: true };
+  const reach = { devices: false, unread: new Set([DRIVE_PATH_REQUESTS]) };
   const adaAgain = await turnOn(ada, reach);
   expect((await adaAgain.store.removeMember(id, doraKey))[0]).toBeNull();
   expect(savedAlbum(adaAgain.deps).answers).toEqual({});
-  reach.noAsks = false;
+  reach.unread.clear();
 
   const eveAgain = await turnOn(eve, { devices: true });
   await askThroughNewLink(eveAgain, { admin: adaAgain, albumId: id });
@@ -104,10 +105,10 @@ it("somebody whose accept ended with the Remove of a stranger asks again and get
 it("a No to somebody who asks with a drive nobody is known to hold takes nobody off", async () => {
   const { ada, eve, id, doraKey } = await eveAccepted();
   changeSaved(ada.deps, fromOldVersion);
-  const reach = { devices: false, noAsks: true };
+  const reach = { devices: false, unread: new Set([DRIVE_PATH_REQUESTS]) };
   const adaAgain = await turnOn(ada, reach);
   expect((await adaAgain.store.removeMember(id, doraKey))[0]).toBeNull();
-  reach.noAsks = false;
+  reach.unread.clear();
   const eveAgain = await turnOn(eve, { devices: true });
   await askThroughNewLink(eveAgain, { admin: adaAgain, albumId: id });
   async function asks() {

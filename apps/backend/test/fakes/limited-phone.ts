@@ -2,7 +2,6 @@
 import { join } from "node:path";
 import { expect } from "vite-plus/test";
 import { createPhotoStore, type PhotoStore } from "../../src/photo-store.ts";
-import { DRIVE_PATH_REQUESTS } from "../../src/membership/join.ts";
 import type { Drive, DriveStore } from "../../src/ports/drive-store.ts";
 import {
   FakeLoopbackServer,
@@ -27,8 +26,10 @@ export interface Phone {
 export interface Reach {
   /** The files that say whose drive it is can be read. */
   devices: boolean;
-  /** No join request can be read. */
-  noAsks?: boolean;
+  /** These files are not on the phone yet: they read as missing. */
+  unread?: Set<string>;
+  /** These read as missing one time: each arrives right after. */
+  unreadOnce?: Set<string>;
   /** Only this drive does not say whose it is. */
   hidden?: string;
   /** A drive whose file somebody else signed: what a changed app can put there. */
@@ -80,7 +81,7 @@ function limitTo(reach: Reach, deps: FakeStoreDeps): void {
     const [, drive] = opened;
     if (drive) {
       function isHidden(path: string): boolean {
-        if (path === DRIVE_PATH_REQUESTS) return reach.noAsks === true;
+        if (reach.unread?.has(path) || reach.unreadOnce?.delete(path)) return true;
         return path === DEVICE && (!reach.devices || reach.hidden === drive.key);
       }
       const readSmall = drive.readSmall.bind(drive);
