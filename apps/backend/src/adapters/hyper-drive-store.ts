@@ -394,6 +394,8 @@ function wrap(raw: any, wrapOpts: WrapOptions = {}): { drive: Drive; closeReads(
   }
 
   async function closeReads(): Promise<void> {
+    // A read still under way when the drive closes would fail on a closed session: let it settle first.
+    await Promise.allSettled([...reading]);
     versions.forget();
     const old = [...behind.values()];
     behind.clear();
