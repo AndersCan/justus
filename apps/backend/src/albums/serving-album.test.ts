@@ -111,9 +111,25 @@ describe("what this phone knows of an album", () => {
     expect(news?.removed).toEqual(
       new Map([
         [CYRUS, 4],
-        [BEN, undefined],
+        // Whoever has a signed note by now stays what that note says.
+        [BEN, 0],
       ]),
     );
+  });
+
+  it("takes nobody for removed by an entry without a name once they are listed with another drive", () => {
+    const removed = [{ key: "ef".repeat(32) }];
+    const options = known({ lists: lists({ members: [SELF, BENS_DRIVE], removed }) });
+    const { identityOf } = options;
+    const news = listsNewsOf(record(), {
+      ...options,
+      identityOf: (key) => (key === "ef".repeat(32) ? BEN : identityOf(key)),
+    });
+    expect(news).toEqual({
+      listed: new Set([ADMIN, BEN]),
+      removed: new Map(),
+      isSomebodyUnknown: false,
+    });
   });
 
   it("gives the album to who the Admin accepted or moves along, on the Admin's phone", () => {

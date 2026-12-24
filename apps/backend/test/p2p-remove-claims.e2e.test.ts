@@ -115,7 +115,10 @@ function album(id: string, options: AlbumOptions): ServingAlbum {
   ]);
   return {
     id,
+    shareKey: id,
+    isPutAway: false,
     drives: new Set(drives),
+    provenDrives: new Set(),
     ownDrives: new Set(),
     unknownHolders: new Set(),
     serving: { areListsRead: true, admin, standings },

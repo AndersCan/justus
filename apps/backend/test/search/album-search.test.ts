@@ -67,6 +67,11 @@ it.each<Search>([
   {
     name: "from an album that Ben is in",
     options: { doraHearsOutNotes: true, isBenIn: true },
+    kills: KILLED_STEPS,
+  },
+  {
+    name: "with an album of Ben's that lists the same drives",
+    options: { doraHearsOutNotes: true, isBenIn: true, hasBensOwnAlbum: true },
     kills: [],
   },
 ])(

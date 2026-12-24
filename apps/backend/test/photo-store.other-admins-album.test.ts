@@ -155,7 +155,7 @@ it("a removed person whose own album names a drive of the old one gets it at no 
   const start = network.start.bind(network);
   const given: boolean[] = [];
   // No list was read yet when the first peer can ask.
-  network.start = (...how) => {
+  network.start = (...how: Parameters<typeof start>) => {
     start(...how);
     given.push(gives(vera, { by: pat, drive: wims }));
   };

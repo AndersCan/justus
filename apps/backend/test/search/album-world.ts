@@ -4,6 +4,7 @@
  * `whoIsWrong` asks each phone's own serving rule, the one its network runs.
  */
 import { join } from "node:path";
+import { DRIVE_PATH_MEMBERS } from "../../src/membership/join.ts";
 import { createPhotoStore, type PhotoStore } from "../../src/photo-store.ts";
 import type { MayServe, PeerEvent, PeerNetwork } from "../../src/ports/peer-network.ts";
 import {
@@ -19,6 +20,7 @@ import {
   type FakeHub,
   setFakeNodeConnected,
 } from "../fakes/fake-world.ts";
+import { albumKeysIn } from "../p2p-scenarios.ts";
 
 export const PEOPLE = ["ada", "ben", "dora"] as const;
 export type Person = (typeof PEOPLE)[number];
@@ -27,6 +29,7 @@ export const STEPS = [
   "benAsks",
   "adaAccepts",
   "adaRemovesBen",
+  "adaTurnsLinksOff",
   "benLeaves",
   "adaDeletes",
   "adaDeletesAndGoes",
@@ -36,7 +39,7 @@ export const STEPS = [
 ] as const;
 type PlainStep = (typeof STEPS)[number];
 /** The app is killed after so many writes of the step, and started again. */
-const KILLED = ["adaAccepts", "adaRemovesBen", "benLeaves"] as const;
+const KILLED = ["adaAccepts", "adaRemovesBen", "benLeaves", "adaHearsBenLeave"] as const;
 type KilledStep = { killed: (typeof KILLED)[number]; writes: number };
 export type Step = PlainStep | KilledStep;
 
@@ -72,6 +75,8 @@ export interface AlbumWorld {
   phones: Record<Person, Phone>;
   folderId: string;
   shareKey: string;
+  /** The drives of the album Ben made himself, when there is one. */
+  bensOwnAlbum: ReadonlySet<string>;
   standing: Standing;
   /** Phones that were on together with Ada since Ben's standing last changed. */
   hasHeard: Set<Person>;
@@ -149,6 +154,39 @@ export interface WorldOptions {
   doraHearsOutNotes: boolean;
   /** Ben is in the album from the start, which saves the steps that let him in. */
   isBenIn: boolean;
+  /** Everybody is in an album of Ben's too, and his changed app lists the drives of Ada's album in it. */
+  hasBensOwnAlbum?: boolean;
+}
+
+/** The drives any phone holds. */
+function allDrives(phones: AlbumWorld["phones"]): Set<string> {
+  return new Set(PEOPLE.flatMap((person) => [...phones[person].deps.node.replicas.keys()]));
+}
+
+/** Resolves to the drives of the new album. */
+async function makeBensOwnAlbum(phones: AlbumWorld["phones"]): Promise<Set<string>> {
+  const before = allDrives(phones);
+  const { ada, ben, dora } = phones;
+  const [failed, created] = await ben.store.createFolder("Bait");
+  if (failed) throw new Error(failed.message);
+  const { id, shareKey } = created.folder;
+  await joinAsMember(ben.store, id, ada.store, shareKey);
+  await joinAsMember(ben.store, id, dora.store, shareKey);
+  const others = [...allDrives(phones)].filter((key) => !before.has(key));
+  const [hex = ""] = albumKeysIn(savedText(ben), { driveKey: shareKey });
+  const [error, drive] = await ben.deps.drives.open(shareKey, {
+    timeoutMs: 1_000,
+    albumKey: new Uint8Array(Buffer.from(hex, "hex")),
+  });
+  if (error) throw error;
+  const list = JSON.parse(String(await drive.readSmall(DRIVE_PATH_MEMBERS, 100_000)));
+  // A key says the same in upper case.
+  const named = [...before].flatMap((key) => [key, key.toUpperCase()]);
+  for (const key of named) {
+    list.members[key] = { key, name: "Bait", addedAt: Date.now(), color: 9 };
+  }
+  await drive.put(DRIVE_PATH_MEMBERS, Buffer.from(JSON.stringify(list)));
+  return new Set(others);
 }
 
 export async function openAlbumWorld(options: WorldOptions): Promise<AlbumWorld> {
@@ -165,9 +203,11 @@ export async function openAlbumWorld(options: WorldOptions): Promise<AlbumWorld>
   await phones.ada.store.addBytes("a.jpg", new Uint8Array([1, 2, 3]), id);
   await joinAsMember(phones.ada.store, id, phones.dora.store, shareKey);
   if (options.isBenIn) await joinAsMember(phones.ada.store, id, phones.ben.store, shareKey);
+  const bensOwnAlbum = options.hasBensOwnAlbum ? await makeBensOwnAlbum(phones) : new Set<string>();
   await pause(QUIET_MS);
   const standing = options.isBenIn ? "in" : "stranger";
-  return { phones, folderId: id, shareKey, standing, hasHeard: new Set(PEOPLE) };
+  const hasHeard = new Set(PEOPLE);
+  return { phones, folderId: id, shareKey, bensOwnAlbum, standing, hasHeard };
 }
 
 export async function closeAlbumWorld(world: AlbumWorld): Promise<void> {
@@ -189,7 +229,9 @@ function albumDrives(world: AlbumWorld, server: Person): string[] {
   const identities = new Set(PEOPLE.map((person) => identityOf(world, person)));
   const bens = new Set(world.phones.ben.deps.node.ownKeys.values());
   const held = [...world.phones[server].deps.node.replicas.keys()];
-  return held.filter((key) => !identities.has(key) && !bens.has(key));
+  return held.filter((key) => {
+    return !identities.has(key) && !bens.has(key) && !world.bensOwnAlbum.has(key);
+  });
 }
 
 interface AskOptions {
@@ -282,7 +324,9 @@ async function showsDeleted(world: AlbumWorld): Promise<string[]> {
   const wrong = await Promise.all(
     people.map(async (person) => {
       const { folders } = await phones[person].store.folders();
-      const isShown = folders.some(({ notice }) => notice?.kind !== "removed");
+      const isShown = folders.some(({ notice, shareKey }) => {
+        return shareKey === world.shareKey && notice?.kind !== "removed";
+      });
       return isShown ? [`${person} never hears that ada deleted the album`] : [];
     }),
   );
@@ -314,6 +358,14 @@ function waitsForever(world: AlbumWorld): string[] {
   return isWaiting ? ["ben still waits for ada to see that he left"] : [];
 }
 
+/** Ben let in, and his own phone going on to say that he was removed. */
+async function isKeptOut(world: AlbumWorld): Promise<string[]> {
+  const { phones, standing, hasHeard, deleted } = world;
+  const shouldKnow = phones.ben.isOn && hasHeard.has("ben") && !deleted;
+  if (standing !== "in" || !shouldKnow || (await bensAlbum(world)) !== undefined) return [];
+  return ["ben is in the album, and his phone does not show it"];
+}
+
 async function hasRequest(world: AlbumWorld): Promise<string | undefined> {
   const { requests } = await world.phones.ada.store.requests();
   return requests.find((one) => one.requesterIdentity === identityOf(world, "ben"))?.requesterKey;
@@ -321,7 +373,9 @@ async function hasRequest(world: AlbumWorld): Promise<string | undefined> {
 
 async function bensAlbum(world: AlbumWorld): Promise<string | undefined> {
   const { folders } = await world.phones.ben.store.folders();
-  return folders.find(({ notice }) => notice?.kind !== "removed")?.id;
+  return folders.find(({ notice, shareKey }) => {
+    return shareKey === world.shareKey && notice?.kind !== "removed";
+  })?.id;
 }
 
 /** Ben's drive as the Admin lists it. */
@@ -365,8 +419,25 @@ function changeStanding(world: AlbumWorld, options: { to: Standing; by: Person }
   world.hasHeard = new Set([options.by]);
 }
 
+/** Ben leaves, and Ada's app is killed while it deals with that. */
+async function hearLeaveKilled(world: AlbumWorld, step: KilledStep): Promise<boolean> {
+  const { ada, ben } = world.phones;
+  if (!ada.isOn || !ben.isOn) return false;
+  ada.disk.left = step.writes;
+  if (!(await act(world, "benLeaves"))) {
+    ada.disk.left = undefined;
+    return false;
+  }
+  await pause(QUIET_MS);
+  if (ada.disk.left > 0) return false;
+  await switchPower(world, "ada");
+  await switchPower(world, "ada");
+  return true;
+}
+
 /** Does the step on a phone that is killed on the way; what the phone says after its next start is what counts. */
 async function actKilled(world: AlbumWorld, step: KilledStep): Promise<boolean> {
+  if (step.killed === "adaHearsBenLeave") return hearLeaveKilled(world, step);
   const person = step.killed === "benLeaves" ? "ben" : "ada";
   const { standing, hasHeard } = world;
   const { disk } = world.phones[person];
@@ -435,6 +506,11 @@ async function act(world: AlbumWorld, step: PlainStep): Promise<boolean> {
       changeStanding(world, { to: "removed", by: "ada" });
       return true;
     }
+    case "adaTurnsLinksOff": {
+      if (!ada.isOn || world.deleted) return false;
+      const [failed] = await ada.store.turnOffInvite(world.folderId);
+      return !failed;
+    }
     case "benLeaves": {
       const id = ben.isOn && world.standing === "in" ? await bensAlbum(world) : undefined;
       if (id === undefined) return false;
@@ -501,6 +577,7 @@ async function wrongNow(world: AlbumWorld): Promise<string[]> {
     ...givesTooMuch(world, world.hasHeard),
     ...givesTooLittle(world),
     ...waitsForever(world),
+    ...(await isKeptOut(world)),
   ];
 }
 
@@ -550,6 +627,8 @@ interface SavedAlbum {
   moving?: Record<string, unknown>;
   movingUnknown?: Record<string, unknown>;
   outOwed?: string[];
+  standings?: Record<string, { name: string; counter: number; wasListed: boolean }>;
+  unknownRemovals?: Record<string, unknown>;
 }
 
 function sorted(parts: string[]): string {
@@ -570,6 +649,12 @@ function describeAlbum(world: AlbumWorld, album: SavedAlbum): unknown {
     sorted(Object.keys(album.moving ?? {}).map(name)),
     Object.keys(album.movingUnknown ?? {}).length,
     sorted((album.outOwed ?? []).map(name)),
+    sorted(
+      Object.entries(album.standings ?? {}).map(([who, one]) => {
+        return `${name(who)}:${one.name}:${one.wasListed}`;
+      }),
+    ),
+    Object.keys(album.unknownRemovals ?? {}).length,
   ];
 }
 

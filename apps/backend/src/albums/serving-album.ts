@@ -199,7 +199,6 @@ interface RemovedOptions extends ServingAlbumOptions {
 
 function removedOf(record: ServingRecord, options: RemovedOptions) {
   const { lists, identityOf, known } = options;
-  const placed = new Set(Object.values(known));
   const removed = new Map<string, number | undefined>();
   if (record.role === "creator") {
     for (const identity of Object.keys(record.removals ?? {})) removed.set(identity, undefined);
@@ -207,7 +206,9 @@ function removedOf(record: ServingRecord, options: RemovedOptions) {
   for (const person of lists?.removed ?? []) {
     const holder = identityOf(person.key);
     // The Admin did not know who it was, and has let them in again since with another drive.
-    const isBack = person.identity === undefined && holder !== undefined && placed.has(holder);
+    const isBack =
+      person.identity === undefined &&
+      Object.keys(known).some((key) => key !== person.key && known[key] === holder);
     const identity = person.identity ?? holder;
     // Written before the Admin signed anything about them, so any signed note is newer.
     const counter = person.identity === undefined ? 0 : person.counter;
