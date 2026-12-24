@@ -112,18 +112,21 @@ it("a small file whose newest bytes never came reads as it was before", async ()
 it.each([
   { missing: "its bytes", index: [1, 2, 3, 4, 5] },
   { missing: "a part of the index", index: [1, 2, 3, 5] },
-])("a read of the newest version alone does not wait with nobody online: $missing", async (part) => {
-  const holder = holderStore();
-  const own = await album(holder);
-  const { drive } = await cutOff(holder, { own, arrived: { index: part.index, bytes: 3 } });
-  const started = Date.now();
-  const read = drive.readSmall("/members.json", 100, { timeoutMs: 5_000, older: false });
-  const outcome = await read.catch(isTimeout);
-  expect({ outcome, isAtOnce: Date.now() - started < 1_000 }).toEqual({
-    outcome: true,
-    isAtOnce: true,
-  });
-});
+])(
+  "a read of the newest version alone does not wait with nobody online: $missing",
+  async (part) => {
+    const holder = holderStore();
+    const own = await album(holder);
+    const { drive } = await cutOff(holder, { own, arrived: { index: part.index, bytes: 3 } });
+    const started = Date.now();
+    const read = drive.readSmall("/members.json", 100, { timeoutMs: 5_000, older: false });
+    const outcome = await read.catch(isTimeout);
+    expect({ outcome, isAtOnce: Date.now() - started < 1_000 }).toEqual({
+      outcome: true,
+      isAtOnce: true,
+    });
+  },
+);
 
 it("a block no longer needed does not hold back the newest version", async () => {
   const holder = holderStore();
