@@ -1,5 +1,223 @@
 # Changelog
 
+## 0.2.0
+
+<sub>2026-12-24</sub>
+
+- _(minor)_
+  Videos can be stored in an album: photos.addVideo, photos.cancelAddVideo and POST /photos/video check a finished MP4 and its poster and put them in the adder's drive.
+- _(minor)_
+  [user]: You can add videos of up to 10 minutes to an album. Your device makes them smaller first, and the others download a video only when they play it. Everyone in the album needs this update to keep getting new photos and videos.
+  Peer protocol 7: albums can hold videos. Deleted photos sent to the web layer say when they were a video.
+- _(minor)_
+  [user]: You can share videos from your gallery to Justus, alone or together with photos, and choose the album they go into.
+  [user]: When you share more than 50 photos and videos to Justus at once, it now says that only the first 50 were taken.
+  Shared videos wait in the shared-photos inbox (`SharedBatch.videos`), and `media.pickVideos` takes them out by batch id, so they join the same add flow as picked videos. A shared video is copied by the same rule as a picked one: any size that fits in the free space. One that is too long is refused before it is copied. A shared video goes back to the inbox when the app is closed before it was added.
+- _(minor)_
+  [user]: You now check a person with six words, the same six everywhere. Update both phones first.
+  `checkCode` gives six words, and the friend sheet shows the friend's and your own instead of four shared ones. `friends.words` returns `{ theirs, yours }`; `pairWords` is gone.
+- _(minor)_
+  [user]: Copy your own photos to another album: open a photo's or an album's ••• menu.
+  New `photos.copyTo`. Only photos this phone added are copied, and only ones with a small copy.
+- _(patch)_ Fix untilTraced so a trace that cannot be serialized still reports the timeout assertion.
+- _(patch)_ Add a per-phone block list: blocks.list, blocks.add and blocks.remove events backed by blocked.json.
+- _(patch)_
+  Album drives can write, read a range of, and copy a file without holding it in memory. A file left half written is cleared at once, or at the next start.
+- _(patch)_
+  Moving an album, following it and handing it over copy files a piece at a time instead of holding each in memory. A handover fetch stops only when nothing new arrives for 30 seconds, and no longer holds up other changes to the album.
+- _(patch)_ After an album moves, a phone says it holds a photo only when the photo's bytes are there.
+- _(patch)_
+  After 64 MB or more of files are deleted from a phone, its storage is compacted once it has been idle for 30 seconds, so the disk space comes back.
+- _(patch)_ [user]: Photos you add or delete while someone is being removed from an album now stay added or deleted.
+- _(patch)_ [user]: Removing someone from an album no longer fills your phone when it fails or is cut short.
+- _(patch)_ A video in an album plays straight from the encrypted drive, in the ranges the player asks for.
+- _(patch)_
+  [user]: After you remove someone from an album, it no longer keeps saying a photo is on your phone when it is not, even if your phone's storage was full at that moment.
+
+  - backend: a "this phone has it" mark that could not be deleted, or whose photo could not be looked up, is checked again after 2 seconds, then at doubling waits of up to 5 minutes.
+
+- _(patch)_ Test a Remove that fails at its last step, and clearing or fetching a drive file while it is being read.
+- _(patch)_
+  [user]: Removing someone from an album no longer loses photos when the phone is full or a photo could not be copied.
+
+  A move is announced and its old drives cleared only after the state that names the new drives is saved; when a save fails, the clearing waits for the next one that works. The state is written to a temporary file first, so a failed write keeps the old one. An earlier Admin's drive that could not be copied is no longer cleared against itself at the next start. A Remove right after a killed one deletes the drives the killed one filled.
+
+- _(patch)_ An album that already lost the last Admin's photos lists them again at the next start of the new Admin's phone.
+- _(patch)_
+  A video that lost its end or has a hole in it is refused as one that cannot be read. Before, the part that was left was added as if it were the whole video.
+- _(patch)_
+  [user]: Removing someone from an album no longer hangs when another person's phone is off.
+  [user]: Photos now come through from a phone with a slow connection.
+
+  A file is asked for 8 blocks at a time, so a slow holder's answer never looks like silence. Reading a small file and listing a person's photos now end in time when nobody has the missing part.
+
+- _(patch)_
+  A video that is already small enough is added as it is, also when the copy comes out a few kilobytes larger.
+
+  A copied video may be larger than its source by the room its own index needs: 0.5% and 4 KiB. An encode may not be larger at all.
+
+- _(patch)_
+  Short videos of water, confetti and other busy scenes can be added too. Some of them were refused every time.
+  The app and the backend now apply one limit to a finished video: the profile's rates over its length plus 10%, with five seconds to spare. A copy over it is made again at a lower rate, then with a smaller picture.
+- _(patch)_
+  A video upload that names no length is refused and cut off at the size limit, and a poster may have 512 KiB instead of 2 MiB.
+- _(patch)_
+  [user]: Removing someone from an album no longer hangs when their phone went off right after they joined.
+
+  A Remove read the removed person's `/device.json` without a time limit. When that file had not arrived before their phone went off, the Remove never ended: the album stayed on its old key and every later change to its people waited behind it. The read now ends after 5 seconds.
+
+- _(patch)_
+  [user]: Removing someone no longer hangs in an album that got a new Admin while the first Admin's phone is off.
+
+  A Remove copies the first Admin's photos to the album's new drives. When part of her photo list had not arrived before her phone went off, listing it waited without an end. The list now has the same 5-second limit for each next part as the photos, and then her own drive stays in the album as it does when a photo cannot be copied.
+
+- _(patch)_
+  A video you add in high quality stays in high quality when it was stopped and you press Retry.
+  A cut MP4 is refused when it is picked, also when a box the reader does not know comes before its footage.
+  The log names a failed video file step by its error code: the text could hold a path with the drive's key.
+- _(patch)_
+  [user]: When someone leaves an album and their phone goes off, you can still add and remove other people.
+
+  Taking a person who left off the lists read their `/device.json` without a time limit while it held the album's lock. It now gives up after 5 seconds, as a Remove does. The same limit holds for the next Admin's name in a handover.
+
+- _(patch)_ Split the old-drives e2e test into four files so CI runs them in parallel.
+- _(patch)_ Cap logs.view responses to the framed header limit so long logs no longer drop the Logs page.
+- _(patch)_
+  [user]: Taking more than 30 seconds to choose photos or take one no longer makes adding them fail.
+
+  The router and the Android and iOS apps wait 5 minutes for the pickers and the camera, as the page already did, instead of their own 30 seconds. The router waits 2 hours for shrinking a video.
+
+- _(patch)_
+  Picking videos may take an hour instead of 5 minutes, since a phone may have to download them first. A video that is interrupted while it shrinks is waited for a day instead of 2 hours (3 on Android), since the phone answers when the app is opened again.
+  Tests on an emulator that a shared video plays in the app after it was shrunk, with sound, and that it can jump ahead.
+- _(patch)_ [user]: Accept now lets in only the person you saw on the request, even if the request changes while you tap.
+- _(patch)_
+  An add waits for a Remove that is running or owed, and on a member's phone for the album's move it has heard of. It is refused when that does not finish.
+- _(patch)_ An add that is waiting while its rights are removed or lowered now stops before writing anything.
+- _(patch)_ [user]: An album move is now followed only when it comes from the album's current Admin.
+- _(patch)_ [user]: Names from other phones can no longer hide or reorder letters.
+- _(patch)_ [user]: A photo deleted from an album is now also cleared from the copies your phone keeps of other people's photos.
+- _(patch)_ [user]: Photos are served to the web view only as pictures, and previews over 2 MB are no longer fetched.
+- _(patch)_ [user]: Photos from your very first albums stay off the network until they are in their own protected place.
+- _(patch)_
+  [user]: When someone leaves an album, photos added after that are closed to them, as they already were after a Remove.
+  [user]: If removing someone was interrupted, your phone now finishes it by itself.
+  A leave signs the person out of the album, as a Remove does. Work owed after either survives a restart, is retried, and is done before anyone is let in. A removed or departed person's standing invitation is dropped.
+- _(patch)_
+  [user]: A photo that can't be prepared for sharing is now left out of the album.
+
+  Refuse a still picture that arrives without its shareable copy, and drop the raw original when the copy fails on Android and iOS.
+
+- _(patch)_ [user]: If your phone loses an album's key, it adds no photos to that album until it has the key again.
+- _(patch)_
+  [user]: When an album can't take photos because someone is being removed, Justus now says so.
+  An invitation that ends while it is looked up or sent is not kept. A failed owed move gives its reason. Old copies are cleared in one pass over the index.
+- _(patch)_ [user]: A join request for a key this album already knows under another person is no longer shown.
+- _(patch)_ [user]: Your phone now trusts only the first identity another phone shows on a connection.
+- _(patch)_
+  [user]: When a photo can't be prepared for sharing, Justus now tells you it was left out.
+  An Admin's phone clears a person's old drive only once their new one lists each photo and small copy, not as many.
+  A `photos.add` always needs a prepared copy and its small copy; the in-band bytes path is gone. `PickManyResult` and the share inbox carry `skipped`.
+- _(patch)_
+  [user]: Someone you block after inviting them is no longer let into the album.
+  [user]: An invite you send to a friend whose phone is off is now kept, even if you close Justus right away.
+  An invite is saved as owed before it is sent, and one taken back while it is being sent stays taken back.
+- _(patch)_
+  A phone that saw the note of a new Admin before that Admin's lists arrived looks again on the album's next change, instead of only after a restart.
+- _(patch)_
+  A move is followed when it comes from the owner of the drive with the album's lists, also when the saved record still names an earlier Admin.
+- _(patch)_
+  [user]: An album stays with the Admin who made it. To hand things on, make a new album and invite the same people.
+
+  [user]: If someone made you the Admin of their album, its old invite links end once. Share a new one from the album.
+
+  Phones no longer start or take a handover. An album an earlier version handed over is still followed, and moves once to a new key at the new Admin's next start.
+
+- _(patch)_
+  [user]: Removing someone from an album now also takes them out when an older album lists them twice.
+  A move after a Remove leaves out every drive a removed person had before the Remove. Someone removed while still on their way to the new drives loses their open invitations too.
+- _(patch)_ The album key is sealed only to someone who is still in the album when their device file has been read.
+- _(patch)_
+  [user]: After you remove someone from an album, everyone who stays keeps getting new photos, also when the album was still sending one of them its key.
+
+  Writing a person's key entry takes turns with the album's change of drives, so an entry with the older key never lands on top of the newer one.
+
+- _(patch)_
+  Playing someone's video no longer fills up a phone that is nearly out of space.
+  A video from another phone is not fetched above the size limit for adding one, or when it would leave less than the spare space free. The check on the push about deleted photos covers `video` and `preview`.
+- _(patch)_
+  [user]: Someone you let in while a photo is still being saved to the album no longer stays on "waiting".
+
+  The accepted answer is sent once the album key is written, also when that took longer than the wait for it.
+
+- _(patch)_
+  [user]: Remove now finishes also when the person's phone went off right after you let them in.
+
+  A drive read with a time limit ends in time, also when another read of the same drive waits for a phone that is off.
+
+- _(patch)_
+  When your phone is too full to play someone's video, Justus now says so, and you can play it once you've made room.
+  The video route answers 507 when there is no space, and the player stops trying until play is pressed.
+- _(patch)_
+  A video that takes more space than it says can no longer fill up your phone.
+  A stored file whose entry gives another number of blocks than its size needs, or that has a block above 64 KB, is not fetched; a large block that arrives is deleted.
+- _(patch)_
+  A broken video from another phone no longer keeps loading and using data after you close it.
+  A file from another phone with a block that is not full, other than its last one, is refused and its blocks are deleted. A read finds its place by the size of a full block and never goes past the end of the file.
+- _(patch)_
+  Playing another person's video no longer waits without end for the look at how much of it is already on the phone. When that look runs out of time, the phone asks for room for the whole video.
+- _(patch)_
+  A video from someone else no longer stops for lack of space while there is still enough for the rest of it.
+  Once let in, a video may use half of the spare space. The headphone and lock screen buttons try again like play does, and a late 507 no longer stops a video that plays.
+- _(patch)_
+  Copying a video to another album stops at once when you tap Stop, and no longer holds up leaving, deleting or changing that album.
+  A copy gives way twice to photos and people let in, then keeps its turn; Stop, Leave, Delete and Remove always get in. A copy that waits behind another can be stopped too.
+- _(patch)_
+  [user]: A photo now opens from another phone in the album when the phone that added it is away. Before, it sometimes never loaded.
+  hypercore 11.40.5: a phone that learns a new length while another phone's own announcement arrives no longer keeps that length to itself.
+- _(patch)_
+  Phones prove their identity to each other on every connection, and the backend can refuse one album's drives to one peer without closing the connection.
+- _(patch)_
+  [user]: A photo that is larger than Justus shows no longer fills up your phone when you open it.
+
+  A photo's size is read before any of it is fetched, and a copy to the cache that fails, or that nobody waits for any more, ends the fetch.
+
+- _(patch)_ The drive store tells which drive a core belongs to, its index or its files, before that core opens onto a connection.
+- _(patch)_
+  After a Remove the app sends a new invite link instead of one from before it, which the removed person cannot ask through. The album's links carry an optional `beforeRemove` mark for this. An ask through a new link also arrives when the asker's clock is a little behind.
+- _(patch)_
+  [user]: If Justus closed while you were letting someone in, your phone now finishes it the next time you open it.
+  [user]: A friend you invited to two albums now gets in when they tap Join, also just after your phone looked for their first answer.
+  [user]: When a viewer asks to add photos, their ask now reaches you also when the connection dropped just then.
+  After your phone's clock was wrong for a while, somebody you removed can still come back with a new invite link.
+  One machine per person and album, `personInAlbum`, decides who gets an album's drives. Its state is saved with the album. An accept cut short is finished at the next start, and somebody who left hears from the Admin's signed note that it was seen. A drive that albums of two Admins list needs a yes from both. Somebody who leaves before any phone asked theirs for a drive is seen by the Admin too. A person removed on v0.6.0 while their phone was off hears of it: the Admin signs their note for the album's former keys as well. A member passes the news of a deleted album on also while it still owes the Admin word of its own. Looking at every answer on who gets what takes 2 ms instead of 1.3 s for 40 albums of 10 people. A phone tells each album at once whose drive a device file proves, without waiting for phones that do not answer. Somebody who comes back with another drive has their photos copied before the album goes on with it, so an app closed half-way starts the copy again. After a Remove the copy button makes a new link instead of handing out the last one made. A Remove that comes while somebody's photos are copied for their return counts, and their old accept ends. A phone that asked through two links goes on with the drive the lists name. The Remove of somebody known leaves everybody else's signed note alone. The leave of somebody whose drive nobody has named is signed at once when nobody else is unnamed, also when the app is closed in the middle; otherwise a name that comes later still keeps its person in. Lists of an earlier Remove that arrive late no longer keep somebody out who is back in.
+- _(patch)_
+  [user]: A phone that was off while somebody deleted photos no longer stops getting that person's new ones.
+
+  Hypercore's `clear` also deletes the tree nodes over the cleared blocks, and a phone whose copy ended there got no proof for anything newer. The nodes stay now. A delete note that arrives while the app starts is read too.
+
+- _(patch)_
+  [user]: Removing someone from an album no longer changes anything for the people who stay, and the invite link keeps working.
+- _(patch)_
+  Someone removed from an album while their phone was off now hears it from any member's phone, also when the Admin's phone is off.
+- _(patch)_
+  An album's move to new drives no longer knows of a removed person: a Remove has not moved the album since the list of removed people. It still runs once for albums from before album keys and for albums an earlier Admin handed over.
+- _(patch)_
+  Photos of somebody blocked no longer show for a moment after the app starts.
+  The block check knew whose drive it was only once that drive's own device file was read; the album's saved holder counts now too.
+- _(patch)_
+  Somebody removed who opened the album's old link first, and had deleted the album from their phone, can still ask through a new link. The first ask waited for an answer that never comes, and every link of an album shares one code, so the new one counted as asked already. Two links opened right after each other end with the ask of the second.
+- _(patch)_
+  [user]: An album no longer stops updating until you restart Justus when the connection dropped in the middle of a change.
+  A read without a time limit that had begun in the newest version waited for ever when a newer one came and the connection went before the rest of it. It now looks again for a version that is here. A Remove did this to the removed person's phone nearly every time.
+- _(patch)_
+  [user]: Photos other people added no longer stay on your phone when an album was deleted while Justus was closed.
+  An album put away at start-up goes before the other people's drives are opened, so those were not deleted, and the record of the album did not name them. They are now found on the disk by the album's own key.
+- _(patch)_
+  Three gaps in the rule on who gets an album's drives. An album this phone left or deleted keeps the names of the drives it had open there, so another album that lists one of them does not decide alone who gets it, also after a restart. Of the people the lists and notes name this phone keeps at most 2,000 per album, and reading long lists no longer blocks the app. Somebody is off an album only when both lists are the newest ones: a new Viewer kept being refused by a phone that had half of the change. Lists that are not the newest ones are read again every 5 seconds while a phone is connected, as nothing tells when the rest of them arrived.
+- _(patch)_
+  A read without a time limit gives up only when no phone is connected, or none has sent anything for 30 seconds. It gave up after a second, also while the data was coming slowly: a photo the Admin removed could then show again for a moment.
+
 ## 0.1.1
 
 <sub>2026-12-15</sub>
