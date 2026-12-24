@@ -1,10 +1,8 @@
 /**
  * Join-request outboxes are written by the requester, so every field is a
  * claim from a peer the Admin does not trust yet. These tests pin the intake
- * rules: malformed entries are dropped, names are clipped, an oversized outbox
- * is ignored, and a device's own outbox forgets an album once it is enrolled
- * (the outbox is readable by every holder of a pre-#195 album, and its keys
- * are share keys).
+ * rules: malformed entries are dropped, names are clipped and an oversized
+ * outbox is ignored.
  */
 import { describe, it, expect } from "vite-plus/test";
 import { createPhotoStore } from "../src/photo-store.ts";
@@ -62,7 +60,15 @@ async function scenario() {
     await creator.close();
     await requester.close();
   };
-  return { creator, requester, outbox, folderId, shareKey, close };
+  const savedHolders = () => {
+    const file = join(first.deps.storageDir, "justus.json");
+    const { folders } = JSON.parse(first.deps.fs.readFileSync(file, "utf8")) as {
+      folders: { id: string; holders?: Record<string, string> }[];
+    };
+    return folders.find(({ id }) => id === folderId)?.holders;
+  };
+  const requesterIdentity = requesterBuilt.identity();
+  return { creator, outbox, folderId, shareKey, requesterIdentity, savedHolders, close };
 }
 
 /** Removes `albumKeys` from the saved record of a folder while the phone is stopped. */
@@ -124,16 +130,11 @@ describe("join-request intake", () => {
     await s.close();
   });
 
-  it("removes an album from the outbox once the device is enrolled", async () => {
+  it("saves whose drive it is when the Admin accepts, before that drive says so", async () => {
     const s = await scenario();
-    expect(Object.keys(await readOutbox(s.outbox))).toEqual([s.shareKey]);
-
     const [pending] = (await s.creator.requests()).requests;
     expect((await s.creator.respond(s.folderId, pending.requesterKey, true))[0]).toBeNull();
-    // Re-joining makes the requester notice the approval.
-    expect((await s.requester.join(s.shareKey))[0]).toBeNull();
-
-    expect(await readOutbox(s.outbox)).toEqual({});
+    expect(s.savedHolders()).toEqual({ [pending.requesterKey]: s.requesterIdentity });
     await s.close();
   });
 });

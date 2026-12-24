@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vite-plus/test";
-import type { Photo, PhotoHolders } from "@justus/core";
+import type { InAlbumHolders, Photo, PhotoHolders } from "@justus/core";
 import { copy } from "../copy/copy";
 import {
   deleteDetail,
@@ -12,6 +12,7 @@ import {
   lacksFullPhoto,
   memberKeeps,
   previewOnly,
+  videoDeleteDetail,
 } from "./holders";
 
 const m = (name: string) => ({ key: name, name, connected: true });
@@ -512,7 +513,7 @@ describe("leaverHolders", () => {
     }) as never;
 
   it("knows an empty list, with nothing only on this phone", () => {
-    expect(leaverHolders([])).toEqual({ kind: "known", keys: new Set(), sole: 0 });
+    expect(leaverHolders([])).toEqual({ kind: "known", keys: new Set(), sole: [] });
   });
   it("is unknown when any photo's list is unset or from a removed phone", () => {
     expect(leaverHolders([ph({}), ph()])).toEqual({ kind: "unknown" });
@@ -524,27 +525,58 @@ describe("leaverHolders", () => {
       ph({ others: [m("A")] }),
       ph({ quiet: [quiet], previews: [m("P")] }),
     ]);
-    expect(got).toEqual({ kind: "known", keys: new Set(["A", "Q", "P"]), sole: 0 });
+    expect(got).toEqual({ kind: "known", keys: new Set(["A", "Q", "P"]), sole: [] });
   });
   it("counts a photo only waiting on others as sole", () => {
-    expect(leaverHolders([ph({ waiting: [m("A")] })])).toMatchObject({ sole: 1 });
+    expect(leaverHolders([ph({ waiting: [m("A")] })])).toMatchObject({
+      sole: [{ holders: { waiting: [m("A")] } }],
+    });
   });
   it("does not count a photo someone is unsure about, or a removed person kept, as sole", () => {
-    expect(leaverHolders([ph({ unsure: [m("A")] })])).toMatchObject({ sole: 0 });
-    expect(leaverHolders([ph({ former: ["Z"] })])).toMatchObject({ sole: 0 });
+    expect(leaverHolders([ph({ unsure: [m("A")] })])).toMatchObject({ sole: [] });
+    expect(leaverHolders([ph({ former: ["Z"] })])).toMatchObject({ sole: [] });
   });
   it("does not count a photo only previewed, or only held by a quiet phone, as sole", () => {
-    expect(leaverHolders([ph({ previews: [m("P")] })])).toMatchObject({ sole: 0 });
+    expect(leaverHolders([ph({ previews: [m("P")] })])).toMatchObject({ sole: [] });
     expect(leaverHolders([ph({ quiet: [{ ...m("Q"), lastSeenAt: 1 }] })])).toMatchObject({
-      sole: 0,
+      sole: [],
     });
+  });
+});
+
+describe("leaverHolders of a video", () => {
+  function video(over: Partial<InAlbumHolders>): Photo {
+    return { id: "v", video: { durationMs: 1000 }, holders: h(over) } as unknown as Photo;
+  }
+
+  it("does not count a phone with only its still picture", () => {
+    const still = video({ previews: [m("P")] });
+    expect(leaverHolders([still])).toEqual({ kind: "known", keys: new Set(), sole: [still] });
+  });
+
+  it("counts a phone with all of it, also one that has been quiet", () => {
+    const quiet = [{ ...m("Q"), lastSeenAt: 1 }];
+    const videos = [video({ others: [m("A")], previews: [m("P")] }), video({ quiet })];
+    expect(leaverHolders(videos)).toEqual({
+      kind: "known",
+      keys: new Set(["A", "Q"]),
+      sole: [],
+    });
+  });
+
+  it("is not only here while a phone has not said, or a removed person kept it", () => {
+    const videos = [
+      video({ previews: [m("P")], unsure: [m("A")] }),
+      video({ previews: [m("P")], former: ["Z"] }),
+    ];
+    expect(leaverHolders(videos)).toMatchObject({ sole: [] });
   });
 });
 
 describe("memberKeeps", () => {
   const ph = (id: string, by: string, mine: boolean, holders?: PhotoHolders) =>
     ({ id, mine, member: m(by), holders }) as unknown as Photo;
-  it("counts full copies by whose photo, never previews or the person's own", () => {
+  it("lists full copies, never previews or the person's own", () => {
     const ben = m("Ben");
     const photos = [
       ph("a", "Ada", true, h({ others: [ben] })),
@@ -553,8 +585,11 @@ describe("memberKeeps", () => {
       ph("d", "Cy", false, h({ waiting: [ben] })),
       ph("e", "Ben", false, h({})),
     ];
-    expect(memberKeeps(photos, "Ben")).toEqual({ kind: "known", yours: 1, others: 1 });
-    expect(memberKeeps([], "Ben")).toEqual({ kind: "known", yours: 0, others: 0 });
+    expect(memberKeeps(photos, "Ben")).toEqual({
+      kind: "known",
+      photos: [photos[0], photos[1]],
+    });
+    expect(memberKeeps([], "Ben")).toEqual({ kind: "known", photos: [] });
   });
   it("is unknown when Ben has not said for a photo or a list is missing", () => {
     expect(memberKeeps([ph("a", "Ada", true, h({ unsure: [m("Ben")] }))], "Ben").kind).toBe(
@@ -581,19 +616,54 @@ describe("a video", () => {
       h({ others: [m("Ben")], waiting: [w("Cy"), w("Dan", false)] }),
     ].map((holders) => videoHoldersLine(holders, now).text);
     expect(lines).toEqual([
-      "On Ben's phone. Comes to yours when you play it.",
-      "On Ana's and Ben's phones. Comes to yours when you play it.",
-      "On 2 phones. Comes to yours when you play it.",
-      "Comes to your phone when you play it.",
+      "On Ben's phone. Downloads to yours when you play it.",
+      "On Ana's and Ben's phones. Downloads to yours when you play it.",
+      "On 2 phones. Downloads to yours when you play it.",
+      "Not on your phone yet. It downloads when you play it.",
       "On Ben's and your phone",
     ]);
   });
 
-  it("is called a video when it is deleted", () => {
-    const holders = h({ others: [m("Ben")], previews: [m("Ana")], waiting: [w("Cy")] });
-    expect(deleteDetail(holders, "video")).toContain("Cy doesn't have the full video.");
+  it("is only on this phone until someone else plays it, when nobody else has it", () => {
+    const quiet = [{ ...m("Ben"), lastSeenAt: now }];
+    const texts = [
+      h({ previews: [m("Ana")], waiting: [w("Cy")] }),
+      h({}),
+      h({ previews: [m("Ana")], unsure: [m("Cy")] }),
+      h({ former: ["Eve"], previews: [m("Ana")] }),
+      h({ quiet, previews: [m("Ana")] }),
+    ].map((holders) => videoHoldersLine(holders, now).text);
+    expect(texts.map((text) => text === copy("holders.video_only_here"))).toEqual([
+      true,
+      false,
+      false,
+      false,
+      false,
+    ]);
+  });
+
+  it("says what its deletion takes from this phone and from others", () => {
+    const others = [m("Ana"), m("Ben")];
+    const back = "Copies saved outside Justus stay.";
+    const gone = "It will be deleted for everyone";
+    const details = [
+      { mine: true, holders: h({ waiting: [w("Cy")] }) },
+      { mine: true, holders: h({ others: [m("Ben")] }) },
+      { mine: false, holders: h({ others }) },
+      { mine: false, holders: h({ here: false, others: [m("Ben")] }) },
+    ].map((video) => videoDeleteDetail(video));
+    expect(details).toEqual([
+      `${gone}, also from Justus on this phone. Your original video stays. ${back}`,
+      `${gone}, also from Justus on this phone. Your original video stays. Ben's phone deletes its copy once it's connected. ${back}`,
+      `${gone}, your own copy in Justus too. Ana's and Ben's phones delete their copies once they're connected. ${back}`,
+      `${gone}. Ben's phone deletes its copy once it's connected. ${back}`,
+    ]);
+  });
+
+  it("does not say who had it once it is deleted", () => {
+    const holders = h({ others: [w("Ben", false)], previews: [m("Ana")], waiting: [w("Cy")] });
     expect(deletedMessage("Sunset", holders, {}, now, "video")).toBe(
-      "Deleted “Sunset”. Ben has the full video. The video no longer shows for Ana. Cy doesn't have the full video.",
+      "Deleted “Sunset”. Ben will see it's gone when connected.",
     );
   });
 });

@@ -22,6 +22,7 @@
           "event": "CHECK_PASSED",
           "payload": {
             "sizes": {
+              "original": 120000000,
               "default": 20000000,
               "high": 38000000
             }
@@ -70,6 +71,7 @@
           "event": "CHECK_PASSED",
           "payload": {
             "sizes": {
+              "original": 120000000,
               "default": 20000000,
               "high": 38000000
             }
@@ -85,6 +87,7 @@
           "event": "CHECK_PASSED",
           "payload": {
             "sizes": {
+              "original": 120000000,
               "default": 20000000,
               "high": 38000000
             }
@@ -139,6 +142,7 @@
           "event": "CHECK_PASSED",
           "payload": {
             "sizes": {
+              "original": 120000000,
               "default": 20000000,
               "high": 38000000
             }
@@ -154,6 +158,7 @@
           "event": "CHECK_PASSED",
           "payload": {
             "sizes": {
+              "original": 120000000,
               "default": 20000000,
               "high": 38000000
             }
@@ -174,6 +179,7 @@
           "event": "CHECK_PASSED",
           "payload": {
             "sizes": {
+              "original": 120000000,
               "default": 20000000,
               "high": 38000000
             }
@@ -223,6 +229,7 @@
           "event": "CHECK_PASSED",
           "payload": {
             "sizes": {
+              "original": 120000000,
               "default": 20000000,
               "high": 38000000
             }
@@ -238,6 +245,7 @@
           "event": "CHECK_PASSED",
           "payload": {
             "sizes": {
+              "original": 120000000,
               "default": 20000000,
               "high": 38000000
             }
@@ -265,6 +273,7 @@
           "event": "CHECK_PASSED",
           "payload": {
             "sizes": {
+              "original": 120000000,
               "default": 20000000,
               "high": 38000000
             }
@@ -362,6 +371,7 @@
           "event": "CHECK_PASSED",
           "payload": {
             "sizes": {
+              "original": 120000000,
               "default": 20000000,
               "high": 38000000
             }
@@ -430,6 +440,7 @@
           "event": "CHECK_PASSED",
           "payload": {
             "sizes": {
+              "original": 120000000,
               "default": 20000000,
               "high": 38000000
             }
@@ -501,6 +512,7 @@
           "event": "CHECK_PASSED",
           "payload": {
             "sizes": {
+              "original": 120000000,
               "default": 20000000,
               "high": 38000000
             }
@@ -550,6 +562,7 @@
           "event": "CHECK_PASSED",
           "payload": {
             "sizes": {
+              "original": 120000000,
               "default": 20000000,
               "high": 38000000
             }
@@ -624,6 +637,7 @@
           "event": "CHECK_PASSED",
           "payload": {
             "sizes": {
+              "original": 120000000,
               "default": 20000000,
               "high": 38000000
             }
@@ -667,6 +681,7 @@
           "event": "CHECK_PASSED",
           "payload": {
             "sizes": {
+              "original": 120000000,
               "default": 20000000,
               "high": 38000000
             }
@@ -696,6 +711,7 @@
           "event": "CHECK_PASSED",
           "payload": {
             "sizes": {
+              "original": 120000000,
               "default": 20000000,
               "high": 38000000
             }
@@ -773,6 +789,7 @@
           "event": "CHECK_PASSED",
           "payload": {
             "sizes": {
+              "original": 120000000,
               "default": 20000000,
               "high": 38000000
             }
@@ -794,6 +811,100 @@
           "payload": {
             "folderId": "home"
           }
+        },
+        {
+          "kind": "event",
+          "event": "CLEANED_UP",
+          "payload": {}
+        }
+      ]
+    },
+    {
+      "name": "The person turns High on for the second of two videos while it waits: only that one is made in high quality",
+      "end": "nothingToAdd",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "VIDEOS_PICKED",
+          "payload": {
+            "videos": [
+              {
+                "id": "a",
+                "name": "first.mp4",
+                "folderId": "home"
+              },
+              {
+                "id": "b",
+                "name": "second.mp4",
+                "folderId": "home"
+              }
+            ]
+          }
+        },
+        {
+          "kind": "event",
+          "event": "QUALITY_PICKED",
+          "payload": {
+            "id": "b",
+            "quality": "high"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "CHECK_PASSED",
+          "payload": {
+            "sizes": {
+              "original": 120000000,
+              "default": 20000000,
+              "high": 38000000
+            }
+          }
+        },
+        {
+          "kind": "event",
+          "event": "SHRUNK",
+          "payload": {
+            "file": {
+              "path": "a.tmp",
+              "posterPath": "a.jpg"
+            }
+          }
+        },
+        {
+          "kind": "event",
+          "event": "SAVED",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "CLEANED_UP",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "CHECK_PASSED",
+          "payload": {
+            "sizes": {
+              "original": 120000000,
+              "default": 20000000,
+              "high": 38000000
+            }
+          }
+        },
+        {
+          "kind": "event",
+          "event": "SHRUNK",
+          "payload": {
+            "file": {
+              "path": "b.tmp",
+              "posterPath": "b.jpg"
+            }
+          }
+        },
+        {
+          "kind": "event",
+          "event": "SAVED",
+          "payload": {}
         },
         {
           "kind": "event",
@@ -829,6 +940,7 @@
           "event": "CHECK_PASSED",
           "payload": {
             "sizes": {
+              "original": 120000000,
               "default": 20000000,
               "high": 38000000
             }
@@ -859,6 +971,7 @@
           "event": "CHECK_PASSED",
           "payload": {
             "sizes": {
+              "original": 120000000,
               "default": 20000000,
               "high": 38000000
             }

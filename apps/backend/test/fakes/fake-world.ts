@@ -6,7 +6,8 @@
  * worlds never see each other's keys.
  *
  * A `FakePeerNetwork` attaches to the same hub: networks that joined one topic,
- * at least one of them serving it, get a connection.
+ * at least one of them serving it, get a connection. The serving rule a phone's
+ * network was started with decides which drives pass between it and each other phone.
  */
 import type {
   Drive,
@@ -16,7 +17,7 @@ import type {
   IdentitySignature,
   OpenResult,
 } from "../../src/ports/drive-store.ts";
-import type { PeerEvent, PeerNetwork } from "../../src/ports/peer-network.ts";
+import type { MayServe, PeerEvent, PeerNetwork } from "../../src/ports/peer-network.ts";
 import { copyFile } from "../../src/drive-copy.ts";
 import { openFakeWriter, readFakeRange } from "./fake-streams.ts";
 import type { DriveNode, DriveWorld } from "../contracts/drive-store.contract.ts";
@@ -73,6 +74,10 @@ export type FakeNode = {
   replicas: Map<string, Replica>;
   /** namespace ("" for identity) to key. */
   ownKeys: Map<string, string>;
+  /** The serving rule of this phone's network, kept after a close until the next start. Without one its drives go to everybody. */
+  mayServe?: MayServe;
+  /** Asked before each write to one of its drives; throws when the app was killed. */
+  beforeWrite?: () => void;
 };
 
 export type FakeHub = {
@@ -241,12 +246,34 @@ function clearOlderVersions(replica: Replica, path: string): boolean {
   return true;
 }
 
-/** Brings every connected holder of `key` up to the longest copy among them. */
+/** True when both phones give each other the drive `key`: a phone that refuses it does not fetch it there either. */
+function passesBetween(key: string, phones: { one: FakeNode; other: FakeNode }): boolean {
+  const { one, other } = phones;
+  const discoveryKey = sha256Hex(`disc:${key}`);
+  const gives = [
+    one.mayServe?.({ identity: other.ownKeys.get(""), discoveryKey }) ?? true,
+    other.mayServe?.({ identity: one.ownKeys.get(""), discoveryKey }) ?? true,
+  ];
+  return gives.every(Boolean);
+}
+
+/** Brings the connected holders of `key` up to the longest copy that reaches them, also through each other. */
 function replicateKey(options: { hub: FakeHub; key: string }): void {
-  const holders = connectedNodes(options.hub).flatMap((node) => {
-    const replica = node.replicas.get(options.key);
-    return replica ? [replica] : [];
-  });
+  const { hub, key } = options;
+  let left = connectedNodes(hub).filter((node) => node.replicas.has(key));
+  while (left.length > 0) {
+    const group = left.splice(0, 1);
+    for (const one of group) {
+      const near = left.filter((other) => passesBetween(key, { one, other }));
+      group.push(...near);
+      left = left.filter((node) => !near.includes(node));
+    }
+    levelCopies(group.flatMap((node) => node.replicas.get(key) ?? []));
+  }
+}
+
+/** Brings `holders` up to the longest copy among them. */
+function levelCopies(holders: Replica[]): void {
   let source: Replica | undefined;
   for (const replica of holders) {
     if (!source || replica.length > source.length) source = replica;
@@ -280,9 +307,11 @@ export function setFakeNodeConnected(options: {
   node: FakeNode;
   connected: boolean;
 }): void {
-  const { hub } = options;
   options.node.connected = options.connected;
-  if (!options.connected) return;
+  if (options.connected) replicateAll(options.hub);
+}
+
+function replicateAll(hub: FakeHub): void {
   const keys = new Set<string>();
   for (const node of hub.nodes) for (const key of node.replicas.keys()) keys.add(key);
   for (const key of keys) replicateKey({ hub, key });
@@ -327,9 +356,12 @@ function makeEntry(options: { hub: FakeHub; node: FakeNode; replica: Replica }):
   const drive: Drive = {
     key,
     discoveryKey: sha256Hex(`disc:${key}`),
-    async readSmall(path, maxBytes) {
+    async readSmall(path, maxBytes, opts) {
       assertOpen();
       const file = replica.files.get(path);
+      if (file?.clearedSize !== undefined && opts?.older === false) {
+        throw Object.assign(new Error(`${path} is not here`), { code: "REQUEST_TIMEOUT" });
+      }
       if (!file || file.clearedSize !== undefined || file.bytes.length > maxBytes) return undefined;
       return Buffer.from(file.bytes).toString("utf8");
     },
@@ -343,6 +375,11 @@ function makeEntry(options: { hub: FakeHub; node: FakeNode; replica: Replica }):
       assertOpen();
       const file = replica.files.get(path);
       return file !== undefined && file.clearedSize === undefined;
+    },
+    async bytesHere(path) {
+      assertOpen();
+      const file = replica.files.get(path);
+      return file !== undefined && file.clearedSize === undefined ? file.bytes.byteLength : 0;
     },
     async readRange(path, opts) {
       assertOpen();
@@ -360,12 +397,14 @@ function makeEntry(options: { hub: FakeHub; node: FakeNode; replica: Replica }):
       return file && file.clearedSize === undefined ? new Uint8Array(file.bytes) : undefined;
     },
     async put(path, bytes, opts) {
+      node.beforeWrite?.();
       write(() => {
         replica.files.set(path, { bytes: new Uint8Array(bytes), metadata: opts?.metadata ?? {} });
         replica.lastPut = path;
       });
     },
     async del(path) {
+      node.beforeWrite?.();
       write(() => {
         replica.files.delete(path);
         replica.lastPut = undefined;
@@ -527,6 +566,10 @@ function makeCopy(options: {
       const file = files.get(path);
       return file !== undefined && file.clearedSize === undefined;
     },
+    async bytesHere(path) {
+      const file = files.get(path);
+      return file !== undefined && file.clearedSize === undefined ? file.bytes.byteLength : 0;
+    },
     readRange: async (path, opts) => readFakeRange(files.get(path), opts),
     writeStream: () => readOnly(),
     copyTo: (path, to, opts) => copyFile({ from: copy, to, path, timeoutMs: opts.timeoutMs }),
@@ -581,7 +624,18 @@ export function createFakeDriveStore(deps: FakeDriveStoreDeps): DriveStore {
   const copies = new Map<Drive, Drive>();
   /** The album key each open drive was opened with (hex), or undefined for a plain drive. */
   const albumKeys = new Map<string, string | undefined>();
+  /** The drive of each core, by discovery key; kept after the drive closes. */
+  const drivesOfCores = new Map<string, string>();
+  const placedListeners = new Set<(driveKey: string, options: { isMoved: boolean }) => void>();
   let closed = false;
+
+  function placeCores(key: string): void {
+    const index = sha256Hex(`disc:${key}`);
+    if (drivesOfCores.has(index)) return;
+    drivesOfCores.set(index, key);
+    drivesOfCores.set(sha256Hex(`disc:${key}:blobs`), key);
+    for (const listener of placedListeners) listener(key, { isMoved: false });
+  }
 
   function assertOpen(): void {
     if (closed) throw new Error("store is closed");
@@ -623,6 +677,7 @@ export function createFakeDriveStore(deps: FakeDriveStoreDeps): DriveStore {
       entry = makeEntry({ hub, node, replica });
       entries.set(replica.key, entry);
       albumKeys.set(replica.key, albumKey);
+      placeCores(replica.key);
     }
     entry.refs++;
     return entry.drive;
@@ -639,6 +694,18 @@ export function createFakeDriveStore(deps: FakeDriveStoreDeps): DriveStore {
       assertOpen();
     },
     discoveryKeyOf: (key) => sha256Hex(`disc:${key}`),
+    driveOfCore: (discoveryKey) => drivesOfCores.get(discoveryKey),
+    async drivesUnder(albumKey) {
+      const wanted = Buffer.from(albumKey).toString("hex");
+      // Found on the disk by what the writer sealed it with, whoever opened it, and whether it is open now.
+      return [...node.replicas.values()].flatMap(({ key, length, writable }) =>
+        length > 0 && hub.writerAlbumKeys.get(key) === wanted ? { key, isOwn: writable } : [],
+      );
+    },
+    onDrivePlaced(listener) {
+      placedListeners.add(listener);
+      return () => placedListeners.delete(listener);
+    },
     keyOf(namespace: string): Promise<string> {
       if (closed) return Promise.reject(new Error("store is closed"));
       return Promise.resolve(ownDriveKey(namespace).key);
@@ -752,6 +819,7 @@ export function createFakeDriveStore(deps: FakeDriveStoreDeps): DriveStore {
       if (!replica) {
         replica = emptyReplica({ key, writable: false });
         node.replicas.set(key, replica);
+        placeCores(key);
         replicateKey({ hub, key });
       }
       const mismatch = keyMismatch({ key, albumKey });
@@ -902,6 +970,7 @@ function matchNetworks(hub: FakeHub): void {
         }
         a.onEvent({ type: "identified", conn: aConn, identityKey: b.identityKey });
         b.onEvent({ type: "identified", conn: bConn, identityKey: a.identityKey });
+        replicateAll(hub);
       });
     }
   }
@@ -921,9 +990,16 @@ function dropConn(options: { state: NetworkState; conn: number }): void {
   });
 }
 
+interface FakePeerNetworkOptions {
+  hub: FakeHub;
+  /** The phone whose drives this network carries. Without one it carries none. */
+  node?: FakeNode;
+  legacy?: boolean;
+}
+
 /** Each call is a new network with a fresh random peer key, unrelated to any identity key. */
-export function createFakePeerNetwork(options: { hub: FakeHub; legacy?: boolean }): PeerNetwork {
-  const { hub } = options;
+export function createFakePeerNetwork(options: FakePeerNetworkOptions): PeerNetwork {
+  const { hub, node } = options;
   const state: NetworkState = {
     peerKey: randomBytes(32).toString("hex"),
     identityKey: "",
@@ -940,10 +1016,13 @@ export function createFakePeerNetwork(options: { hub: FakeHub; legacy?: boolean 
     peerKey() {
       return state.peerKey;
     },
-    start(identityKey, onEvent, protocol) {
+    start(identityKey, onEvent, protocol, mayServe) {
       state.identityKey = identityKey;
       state.onEvent = onEvent;
       if (protocol !== undefined) state.protocol = protocol;
+      if (!node) return;
+      node.mayServe = mayServe;
+      replicateAll(hub);
     },
     sendAnswer(conn, answer) {
       if (state.closed) return false;
@@ -960,6 +1039,9 @@ export function createFakePeerNetwork(options: { hub: FakeHub; legacy?: boolean 
     },
     drop(conn) {
       dropConn({ state, conn });
+    },
+    servingChanged() {
+      setImmediate(() => replicateAll(hub));
     },
     join(topic, opts) {
       if (state.closed) return;

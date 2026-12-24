@@ -1,4 +1,10 @@
-import { acceptAsCollaborator, acceptAsViewer, declineRequest } from "./answer-request.ts";
+import type { Seat } from "../albums/person-in-album-machine.ts";
+import {
+  acceptAsCollaborator,
+  acceptAsViewer,
+  declineRequest,
+  type RecordAnswerOptions,
+} from "./answer-request.ts";
 import { describe, expect, it } from "vite-plus/test";
 import {
   DRIVE_IDENTITY,
@@ -9,7 +15,7 @@ import {
   LEARNED,
 } from "../../test/members/fake-ports.ts";
 import { err, ErrorCode, ok } from "@ekrooh/bare/core";
-import { DRIVE_PATH_MEMBERS } from "../membership/join.ts";
+import { DRIVE_PATH_MEMBERS, DRIVE_PATH_VIEWERS } from "../membership/join.ts";
 import { PhotoError } from "../photo-error.ts";
 
 describe("declineRequest edges", () => {
@@ -97,4 +103,39 @@ describe("acceptAsViewer edges", () => {
     );
     expect(world.calls).toEqual([]);
   });
+});
+
+describe("a yes cut short", () => {
+  it.each([
+    { role: "member", accept: acceptAsCollaborator, path: DRIVE_PATH_MEMBERS },
+    { role: "reader", accept: acceptAsViewer, path: DRIVE_PATH_VIEWERS },
+  ] as const)(
+    "saves the name in the ask, and seats the $role with it when the ask cannot be read later",
+    async ({ role, accept, path }) => {
+      const { ports } = await fakePorts();
+      const seats: (Seat | undefined)[] = [];
+      const recorded = {
+        ...ports,
+        recordAnswer: (identity: string, options: RecordAnswerOptions) => {
+          seats.push(options.seat);
+          return ports.recordAnswer(identity, options);
+        },
+      };
+      const asked = foundRequest({ requesterKey: KEY, identity: IDENTITY, viaInvite: true });
+      const name = asked.request.requesterName;
+      const answer = {
+        requesterKey: KEY,
+        identity: IDENTITY,
+        learned: undefined,
+        registry: { version: 1, members: {} },
+      } as const;
+      await accept(recorded, { ...answer, found: [asked] });
+      const later = (await fakePorts()).ports;
+      await accept(later, { ...answer, found: [], savedName: name });
+
+      expect(seats).toEqual([{ key: KEY, role, name }]);
+      const file = JSON.parse(String(await later.folderDrive.readSmall(path, 10_000)));
+      expect((file.members ?? file.viewers)[KEY].name).toBe(name);
+    },
+  );
 });

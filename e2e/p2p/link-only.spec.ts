@@ -2,7 +2,7 @@
  * A phone that holds only the invite link never gets the album key, a photo or another
  * member's key, in what it stored, in every answer message that reached it, or on its disk.
  * The stranger is instance 2; instances keep earlier specs' state, so every secret is per album.
- * The removed test adds Cleo (instance 3), who stays in and follows the move.
+ * The removed test adds Cleo (instance 3), who stays in.
  *
  *   pnpm test:e2e-p2p e2e/p2p/link-only.spec.ts
  */
@@ -525,7 +525,7 @@ test("a link holder with an edited link who opens, asks, waits, is declined, ask
   await expect(c.locator("[data-link-named-other]")).toHaveCount(0);
   await a.getByRole("button", { name: words("album.accept_as_collaborator"), exact: true }).click();
   await expect(
-    c.getByRole("button", { name: copyText("gallery.add_photos_to", { name: album }) }),
+    c.getByRole("button", { name: copyText("gallery.add_photos_or_videos_to", { name: album }) }),
   ).toBeVisible({
     timeout: 60_000,
   });
@@ -641,7 +641,7 @@ async function nameIs(page: Page, options: NameIsOptions) {
   await expect(box).toHaveValue(name);
 }
 
-test("a removed person never gets the new key or a later photo, even after a Collaborator followed the move and a reload; the old link does not let them back", async ({
+test("a removed person never gets a later photo, even while connected to a Collaborator who has it and after a reload; the album stays where it was, and the old link does not let them back", async ({
   instancePages,
   instances,
 }) => {
@@ -665,13 +665,15 @@ test("a removed person never gets the new key or a later photo, even after a Col
       .getByRole("button", { name: words("album.accept_as_collaborator"), exact: true })
       .click();
     await expect(
-      joiner.getByRole("button", { name: words("gallery.add_photos_to", { name: album }) }),
+      joiner.getByRole("button", {
+        name: words("gallery.add_photos_or_videos_to", { name: album }),
+      }),
     ).toBeVisible({ timeout: 60_000 });
   }
   const cIdentity = (await stateOf(c, cInst)).identityDrive;
-  const oldKey = (await folderOf(a, { inst: aInst, id })).shareKey;
+  const albumKey = (await folderOf(a, { inst: aInst, id })).shareKey;
   // The scanner must find a key the stranger really holds, in the store and on disk.
-  const held = await leaksOn(b, { inst: bInst, secrets: [keyOf(oldKey)] });
+  const held = await leaksOn(b, { inst: bInst, secrets: [keyOf(albumKey)] });
   expect(held.some((h) => h.startsWith("store:"))).toBe(true);
   expect(held.some((h) => h.startsWith("disk:"))).toBe(true);
   // ...and a photo it really holds.
@@ -751,8 +753,7 @@ test("a removed person never gets the new key or a later photo, even after a Col
   });
 
   await expect(p0Tile(b)).toHaveCount(0, { timeout: 30_000 });
-  const newKey = (await folderOf(a, { inst: aInst, id })).shareKey;
-  expect(newKey).not.toBe(oldKey);
+  expect((await folderOf(a, { inst: aInst, id })).shareKey).toBe(albumKey);
   await a.goto(`/albums/${id}`);
   await a.setInputFiles("input[type=file]", {
     name: "link-removed-2.png",
@@ -766,7 +767,6 @@ test("a removed person never gets the new key or a later photo, even after a Col
   ).toBeAttached({
     timeout: 20_000,
   });
-  // The move re-files P1 under the new key, same bytes: only P2's bytes are new.
   function later() {
     return photosOf(aInst, { id }).filter(
       (p) => ![...firstPhotos, ...p0].some((q) => q.bytes.equals(p.bytes)),
@@ -777,15 +777,10 @@ test("a removed person never gets the new key or a later photo, even after a Col
     .toBeGreaterThan(0);
   const adaLater = later();
 
-  // Cleo stays in, follows the album to the new key and opens Ada's later photo.
-  const followed = async () =>
-    (await stateOf(c, cInst)).folders.find(
-      (f) => f.shareKey === newKey && f.role === "member" && !f.pending,
-    );
-  await expect.poll(followed, { timeout: 90_000, message: "Cleo follows the move" }).toBeTruthy();
-  const cNew = await followed();
-  if (!cNew) throw new Error("Cleo has not followed the move");
-  await c.goto(`/albums/${cNew.id}`);
+  // Cleo stays in and opens Ada's later photo.
+  const cFolder = (await stateOf(c, cInst)).folders.find((f) => f.shareKey === albumKey);
+  if (!cFolder) throw new Error("Cleo does not hold the album");
+  await c.goto(`/albums/${cFolder.id}`);
   await c
     .getByRole("button", { name: words("gallery.view", { name: "link-removed-2.png" }) })
     .click({
@@ -794,7 +789,7 @@ test("a removed person never gets the new key or a later photo, even after a Col
   await expect
     .poll(
       () => {
-        const dir = join(cInst.storageDir, "cache", "photos", cNew.id);
+        const dir = join(cInst.storageDir, "cache", "photos", cFolder.id);
         return readdirSync(dir).some((name) => {
           let bytes: Buffer;
           try {
@@ -813,8 +808,6 @@ test("a removed person never gets the new key or a later photo, even after a Col
   await c.keyboard.press("Escape");
 
   const secrets: Secret[] = [
-    { label: "new album key", hex: newKey },
-    { label: "Cleo's new drive key", hex: cNew.selfDrive.key },
     ...adaLater.map((p) => ({
       label: "later photo bytes",
       bytes: p.bytes,
@@ -837,13 +830,13 @@ test("a removed person never gets the new key or a later photo, even after a Col
     )
     .toBeGreaterThan(0);
   await watchNames(b, { names: ["link-removed-2.png"] });
-  await staysClean(b, { inst: bInst, secrets, step: "removed, Cleo on the new key" });
+  await staysClean(b, { inst: bInst, secrets, step: "removed, Cleo holds the later photo" });
   expect(await photoSeen(b), "later photo name on screen: removed").toBe(false);
 
   // Reloads: the same checks hold, and the photo he had before is still his.
   await b.reload();
-  const bFolder = (await stateOf(b, bInst)).folders.find((f) => f.shareKey === oldKey);
-  if (!bFolder) throw new Error("Ben holds no folder for the old key");
+  const bFolder = (await stateOf(b, bInst)).folders.find((f) => f.shareKey === albumKey);
+  if (!bFolder) throw new Error("Ben no longer holds the album");
   await b.goto(`/albums/${bFolder.id}`);
   await expect(
     b.getByRole("button", { name: words("gallery.view", { name: "link-removed-1.png" }) }),
@@ -861,11 +854,16 @@ test("a removed person never gets the new key or a later photo, even after a Col
   await b.goto("/join");
   await b.getByLabel(words("albums.invite_link")).fill(link);
   await b.getByRole("button", { name: words("albums.ask_to_join"), exact: true }).click();
-  // B's phone learned of the replacement when it was removed, so it answers by itself.
-  await expect(b.getByRole("alert")).toContainText(
-    words("join_request.owner_replaced_this_link").replace("{owner} ", ""),
-    { timeout: 30_000 },
-  );
+  // The Admin's phone does not answer an ask through a link from before the Remove, so B's waits.
+  await expect(
+    b.getByRole("dialog", { name: pattern("invite.waiting_for_to_let_you_in") }),
+  ).toBeVisible({ timeout: 30_000 });
   await staysClean(b, { inst: bInst, secrets, step: "old link" });
   expect(await photoSeen(b), "later photo name on screen: old link").toBe(false);
+  await a
+    .getByRole("link", { name: /People/ })
+    .first()
+    .click();
+  await expect(members).toBeVisible();
+  await expect(a.getByText(words("album.wants_to_join", { folderName: album }))).toHaveCount(0);
 });

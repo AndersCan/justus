@@ -148,11 +148,16 @@ async function createAlbum(a: Page, options: CreateAlbumOptions) {
 }
 
 async function copyInviteLink(a: Page): Promise<string> {
-  await a.context().grantPermissions(["clipboard-read", "clipboard-write"]);
   await a
     .getByRole("link", { name: /People/ })
     .first()
     .click();
+  return copyLinkOnPage(a);
+}
+
+/** On the album's People page. The button says something else while a link there still works. */
+async function copyLinkOnPage(a: Page): Promise<string> {
+  await a.context().grantPermissions(["clipboard-read", "clipboard-write"]);
   await a.evaluate(() => navigator.clipboard.writeText(""));
   await a
     .getByRole("button", {
@@ -243,7 +248,7 @@ test("B asks to join A's album by link, A accepts, B sees the photo", async ({ i
   });
   await expect(
     b.getByRole("button", {
-      name: copyText("friend_sheet.add_to_album_label", { name: "photos", albumName: ALBUM }),
+      name: copyText("gallery.add_photos_or_videos_to", { name: ALBUM }),
     }),
   ).toBeVisible({
     timeout: 60_000,
@@ -346,13 +351,18 @@ test("A accepts B as a Viewer: B sees the photo, has no Add photos button, A's M
   const [a, b] = instancePages;
   await skipIntro([a, b]);
   const album = "Viewer trip";
-  // A's first answer never leaves A's phone; frames are decoded as text to find it.
-  let blockAnswer = true;
+  // A's connection to its backend breaks before its first answer gets there; frames are decoded as text to find it.
+  let isAnswerLost = false;
   await a.routeWebSocket(/.*/, (ws) => {
     const server = ws.connectToServer();
     ws.onMessage((m) => {
       const text = typeof m === "string" ? m : Buffer.from(m).toString("latin1");
-      if (blockAnswer && text.includes('"photos.respond"')) return;
+      if (!isAnswerLost && text.includes('"photos.respond"')) {
+        isAnswerLost = true;
+        void server.close();
+        void ws.close();
+        return;
+      }
       server.send(m);
     });
     server.onMessage((m) => ws.send(m));
@@ -367,10 +377,12 @@ test("A accepts B as a Viewer: B sees the photo, has no Add photos button, A's M
   await a.getByRole("button", { name: copyText("album.accept_as_viewer"), exact: true }).click();
 
   const card = a.locator("li", { hasText: copyText("album.wants_to_join", { folderName: album }) });
-  await expect(card.getByRole("alert")).toContainText("Couldn't connect", { timeout: 40_000 });
+  await expect(card.getByRole("alert")).toContainText(
+    copyText("error.something_went_wrong_try_again"),
+    { timeout: 5_000 },
+  );
   await expect(a.locator("[data-member-key]")).toHaveCount(1);
   expect(b.url()).not.toMatch(/\/albums\//);
-  blockAnswer = false;
   // A phone.
   await a.setViewportSize({ width: 390, height: 844 });
   await card.getByRole("button", { name: copyText("error_banner.retry") }).click();
@@ -391,7 +403,7 @@ test("A accepts B as a Viewer: B sees the photo, has no Add photos button, A's M
   await expect(bImg).toBeAttached({ timeout: 60_000 });
   await expect(
     b.getByRole("button", {
-      name: copyText("friend_sheet.add_to_album_label", { name: "photos", albumName: album }),
+      name: copyText("gallery.add_photos_or_videos_to", { name: album }),
     }),
   ).toHaveCount(0);
   const bToasts = await recordToasts(b);
@@ -403,17 +415,17 @@ test("A accepts B as a Viewer: B sees the photo, has no Add photos button, A's M
   await expect(row).toBeVisible({ timeout: 60_000 });
   await expect(row.locator(connectedDot())).toBeVisible({ timeout: 30_000 });
 
-  await row.getByRole("button", { name: /^Let .* add photos$/ }).click();
+  await row.getByRole("button", { name: /^Let .* add photos and videos$/ }).click();
   await expect(
     b.getByRole("button", {
-      name: copyText("friend_sheet.add_to_album_label", { name: "photos", albumName: album }),
+      name: copyText("gallery.add_photos_or_videos_to", { name: album }),
     }),
   ).toBeVisible({
     timeout: 60_000,
   });
   await expect
     .poll(async () =>
-      (await bToasts()).filter((t) => t.endsWith("let you add photos to Viewer trip")),
+      (await bToasts()).filter((t) => t.endsWith("let you add photos and videos to Viewer trip")),
     )
     .toHaveLength(1);
   expect((await bToasts()).filter((t) => /stopped you adding photos/.test(t))).toEqual([]);
@@ -446,7 +458,7 @@ test("A makes B a Viewer: B loses Add photos, B's photo stays on both phones; A 
   await expect(b).toHaveURL(/\/albums\/[^/]+$/, { timeout: 60_000 });
   await expect(
     b.getByRole("button", {
-      name: copyText("friend_sheet.add_to_album_label", { name: "photos", albumName: album }),
+      name: copyText("gallery.add_photos_or_videos_to", { name: album }),
     }),
   ).toBeVisible({
     timeout: 60_000,
@@ -477,13 +489,13 @@ test("A makes B a Viewer: B loses Add photos, B's photo stays on both phones; A 
   });
   await expect(members).toBeVisible({ timeout: 60_000 });
   await expectRowFits(a, LONG_NAME);
-  await members.getByRole("button", { name: /^Stop .* adding photos$/ }).click();
+  await members.getByRole("button", { name: /^Stop .* adding photos and videos$/ }).click();
   await a.getByRole("button", { name: copyText("album.make_viewer"), exact: true }).click();
   await expect(a.getByText(/can only look now$/)).toBeVisible({ timeout: 60_000 });
 
   await expect(
     b.getByRole("button", {
-      name: copyText("friend_sheet.add_to_album_label", { name: "photos", albumName: album }),
+      name: copyText("gallery.add_photos_or_videos_to", { name: album }),
     }),
   ).toHaveCount(0, {
     timeout: 60_000,
@@ -493,7 +505,9 @@ test("A makes B a Viewer: B loses Add photos, B's photo stays on both phones; A 
   });
   await expect
     .poll(async () =>
-      (await bFirst()).filter((t) => t.endsWith("stopped you adding photos to Kept trip")),
+      (await bFirst()).filter((t) =>
+        t.endsWith("stopped you adding photos and videos to Kept trip"),
+      ),
     )
     .toHaveLength(1);
 
@@ -512,7 +526,7 @@ test("A makes B a Viewer: B loses Add photos, B's photo stays on both phones; A 
   ).toBeVisible({ timeout: 60_000 });
   await expect(
     b.getByRole("button", {
-      name: copyText("friend_sheet.add_to_album_label", { name: "photos", albumName: album }),
+      name: copyText("gallery.add_photos_or_videos_to", { name: album }),
     }),
   ).toHaveCount(0);
 
@@ -549,7 +563,7 @@ test("A makes B a Viewer: B loses Add photos, B's photo stays on both phones; A 
   await expect(b.locator("[data-presence-dots]")).toHaveCount(0);
   await expect(
     b.getByRole("button", {
-      name: copyText("friend_sheet.add_to_album_label", { name: "photos", albumName: album }),
+      name: copyText("gallery.add_photos_or_videos_to", { name: album }),
     }),
   ).toHaveCount(0);
   await expect(
@@ -594,7 +608,68 @@ test("A makes B a Viewer: B loses Add photos, B's photo stays on both phones; A 
   await expectOwnCopyOnly(b);
 });
 
-test("Back trip: A removes B while C waits on the same link; C is told the link was replaced; B's old link no longer works, B asks with A's new link, A accepts: B has the album once", async ({
+test("B asks from the first-run screen, closes the waiting sheet, A accepts, B opens the album by itself", async ({
+  instancePages,
+}) => {
+  test.setTimeout(150_000);
+  // The third phone has no album yet; a phone with one skips the intro this test starts on. So this test comes
+  // before every one that lets the third phone in.
+  const [a, , b] = instancePages;
+  await skipIntro([a]);
+  await createAlbum(a, { name: ALBUM, file: PHOTO, colour: 31 });
+  const link = await copyInviteLink(a);
+
+  // A fresh phone: the terms come first, then the welcome screen.
+  await b.goto("/");
+  await expect(b.getByRole("heading", { name: copyText("terms.before_you_start") })).toBeVisible();
+  await b.getByRole("button", { name: copyText("terms.agree") }).click();
+  await expect(b).toHaveURL(/\/welcome/);
+  await b.getByRole("button", { name: copyText("welcome.skip") }).click();
+  await b.getByLabel(copyText("settings.your_name")).fill("Ben");
+  await b.getByRole("button", { name: copyText("welcome.continue"), exact: true }).click();
+  await expect(b.getByRole("heading", { name: copyText("welcome.start_sharing") })).toBeVisible();
+
+  await b.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+  await b.evaluate((l) => navigator.clipboard.writeText(l), link);
+  await b.getByRole("button", { name: copyText("albums.paste_from_clipboard") }).click();
+  await expect(b.getByLabel(copyText("albums.invite_link"))).toHaveValue(link);
+  await b.getByRole("button", { name: copyText("albums.ask_to_join"), exact: true }).click();
+  const waiting = b.getByRole("dialog", { name: pattern("invite.waiting_for_to_let_you_in") });
+  await expect(waiting).toBeVisible({ timeout: 20_000 });
+  await waiting
+    .getByRole("button", { name: copyText("add_friend_sheet.close") })
+    .first()
+    .click();
+  await expect(b.getByRole("dialog")).toHaveCount(0);
+  await expect(b).toHaveURL(/\/welcome/);
+  await expect(b.getByRole("region", { name: copyText("albums.waiting_to_join") })).toContainText(
+    /Waiting for .+ to accept/,
+  );
+  await expect(b.getByLabel(copyText("albums.invite_link"))).toHaveValue("");
+  await expect(b.getByRole("region", { name: copyText("albums.waiting_to_join") })).toHaveCount(1);
+
+  await expect(a.getByText(copyText("album.wants_to_join", { folderName: ALBUM }))).toBeVisible({
+    timeout: 60_000,
+  });
+  await a.getByRole("button", { name: copyText("album.accept_as_viewer"), exact: true }).click();
+  const t0 = Date.now();
+
+  await expect(b).toHaveURL(/\/albums\/[^/]+$/, { timeout: 60_000 });
+  const bImg = b
+    .getByRole("button", { name: copyText("gallery.view", { name: PHOTO }) })
+    .locator("img");
+  await expect(bImg).toBeAttached({ timeout: 60_000 });
+  await expect
+    .poll(() => bImg.evaluate((i: HTMLImageElement) => i.naturalWidth), { timeout: 60_000 })
+    .toBeGreaterThan(0);
+  await expect(b.getByText(copyText("gallery.this_album_isn_t_on"))).toHaveCount(0);
+  test.info().annotations.push({
+    type: "accept-to-album-ms",
+    description: String(Date.now() - t0),
+  });
+});
+
+test("Back trip: A removes B while C waits on the same link; the link and C's ask stay; A does not see an ask from B through that link; B asks with a link made later, A accepts: B has the album once", async ({
   instancePages,
 }) => {
   test.setTimeout(240_000);
@@ -612,7 +687,7 @@ test("Back trip: A removes B while C waits on the same link; C is told the link 
     .click();
   await expect(
     b.getByRole("button", {
-      name: copyText("friend_sheet.add_to_album_label", { name: "photos", albumName: album }),
+      name: copyText("gallery.add_photos_or_videos_to", { name: album }),
     }),
   ).toBeVisible({
     timeout: 60_000,
@@ -640,60 +715,30 @@ test("Back trip: A removes B while C waits on the same link; C is told the link 
     a.getByRole("status").filter({ hasText: `is no longer in ${album}.` }),
     "remove · Ada: the toast is said once",
   ).toHaveCount(1);
-  await expect(a.getByText(copyText("album.wants_to_join", { folderName: album }))).toHaveCount(0, {
-    timeout: 30_000,
-  });
-  const replacedSheet = c.getByRole("dialog", { name: /turned off this link\.$/ });
-  await expect(replacedSheet).toBeVisible({ timeout: 60_000 });
-  await expect(
-    replacedSheet.getByText(copyText("join_request.your_request_wasn_t_answered")),
-  ).toBeVisible();
-  await expect(
-    replacedSheet.getByRole("button", { name: copyText("invite.cancel_request") }),
-  ).toHaveCount(0);
-  await replacedSheet
-    .getByRole("button", { name: copyText("add_friend_sheet.close"), exact: true })
-    .click();
-  await c.goto("/join");
-  await expect(c.getByRole("button", { name: new RegExp(`${album}$`) })).toHaveCount(0);
-  await c.reload();
-  await expect(c.getByRole("button", { name: new RegExp(`${album}$`) })).toHaveCount(0);
-  const replaced = a.getByText("was removed, so your old invite link stopped working");
-  await expect(replaced).toBeVisible({ timeout: 60_000 });
-  await expect(
-    a
-      .getByRole("status")
-      .filter({ hasText: "was removed, so your old invite link stopped working" }),
-    "remove · Ada: the old-link line is not announced",
-  ).toHaveCount(0);
-  await expect(a.getByText("Works until")).toHaveCount(0);
   await expect(b.getByText(copyText("gallery.you_re_no_longer_in", { name: album }))).toBeVisible({
     timeout: 60_000,
   });
 
-  await b.goto("/join");
-  await b.getByLabel(copyText("albums.invite_link")).fill(link);
-  await b.getByRole("button", { name: copyText("albums.ask_to_join"), exact: true }).click();
-  await expect(b.getByRole("alert")).toHaveText(
-    /^.+ turned off this link\. Ask .+ for the new link\.$/,
-    { timeout: 20_000 },
-  );
-
-  await a.evaluate(() => navigator.clipboard.writeText(""));
-  await a
-    .getByRole("button", {
-      name: new RegExp(
-        `^(${[copyText("invite.copy_invite_link"), copyText("invite.copy_link"), copyText("invite.make_a_new_link")].join("|")})$`,
-      ),
-    })
-    .click();
-  await expect
-    .poll(() => a.evaluate(() => navigator.clipboard.readText()))
-    .toMatch(/^https:\/\/anderscan\.github\.io\/justus\/join\/#i=/);
-  const newLink = await a.evaluate(() => navigator.clipboard.readText());
-  expect(newLink).not.toBe(link);
-  await expect(replaced).toHaveCount(0);
+  // The link and C's ask through it are as they were: A lets C in after the Remove.
   await expect(a.getByText("Works until")).toBeVisible();
+  await a
+    .getByRole("button", { name: copyText("album.accept_as_collaborator"), exact: true })
+    .click();
+  await expect(
+    c.getByRole("button", {
+      name: copyText("gallery.add_photos_or_videos_to", { name: album }),
+    }),
+  ).toBeVisible({ timeout: 60_000 });
+  const asking = a.getByText(copyText("album.wants_to_join", { folderName: album }));
+  await expect(asking).toHaveCount(0);
+
+  // The link from before the Remove: B's phone waits, and A is told nothing.
+  await askToJoin(b, { link, _album: album });
+  await a.waitForTimeout(8_000);
+  await expect(asking).toHaveCount(0);
+
+  const newLink = await copyLinkOnPage(a);
+  expect(newLink).not.toBe(link);
 
   await askToJoin(b, { link: newLink, _album: album });
   await expect(a.getByText(copyText("album.wants_to_join", { folderName: album }))).toBeVisible({
@@ -1008,66 +1053,6 @@ test("A turns off the links before anyone asks: C is told under the box, never s
   ).toHaveCount(0);
 });
 
-test("B asks from the first-run screen, closes the waiting sheet, A accepts, B opens the album by itself", async ({
-  instancePages,
-}) => {
-  test.setTimeout(150_000);
-  // The third phone has no album yet; a phone with one skips the intro this test starts on.
-  const [a, , b] = instancePages;
-  await skipIntro([a]);
-  await createAlbum(a, { name: ALBUM, file: PHOTO, colour: 31 });
-  const link = await copyInviteLink(a);
-
-  // A fresh phone: the terms come first, then the welcome screen.
-  await b.goto("/");
-  await expect(b.getByRole("heading", { name: copyText("terms.before_you_start") })).toBeVisible();
-  await b.getByRole("button", { name: copyText("terms.agree") }).click();
-  await expect(b).toHaveURL(/\/welcome/);
-  await b.getByRole("button", { name: copyText("welcome.skip") }).click();
-  await b.getByLabel(copyText("settings.your_name")).fill("Ben");
-  await b.getByRole("button", { name: copyText("welcome.continue"), exact: true }).click();
-  await expect(b.getByRole("heading", { name: copyText("welcome.start_sharing") })).toBeVisible();
-
-  await b.context().grantPermissions(["clipboard-read", "clipboard-write"]);
-  await b.evaluate((l) => navigator.clipboard.writeText(l), link);
-  await b.getByRole("button", { name: copyText("albums.paste_from_clipboard") }).click();
-  await expect(b.getByLabel(copyText("albums.invite_link"))).toHaveValue(link);
-  await b.getByRole("button", { name: copyText("albums.ask_to_join"), exact: true }).click();
-  const waiting = b.getByRole("dialog", { name: pattern("invite.waiting_for_to_let_you_in") });
-  await expect(waiting).toBeVisible({ timeout: 20_000 });
-  await waiting
-    .getByRole("button", { name: copyText("add_friend_sheet.close") })
-    .first()
-    .click();
-  await expect(b.getByRole("dialog")).toHaveCount(0);
-  await expect(b).toHaveURL(/\/welcome/);
-  await expect(b.getByRole("region", { name: copyText("albums.waiting_to_join") })).toContainText(
-    /Waiting for .+ to accept/,
-  );
-  await expect(b.getByLabel(copyText("albums.invite_link"))).toHaveValue("");
-  await expect(b.getByRole("region", { name: copyText("albums.waiting_to_join") })).toHaveCount(1);
-
-  await expect(a.getByText(copyText("album.wants_to_join", { folderName: ALBUM }))).toBeVisible({
-    timeout: 60_000,
-  });
-  await a.getByRole("button", { name: copyText("album.accept_as_viewer"), exact: true }).click();
-  const t0 = Date.now();
-
-  await expect(b).toHaveURL(/\/albums\/[^/]+$/, { timeout: 60_000 });
-  const bImg = b
-    .getByRole("button", { name: copyText("gallery.view", { name: PHOTO }) })
-    .locator("img");
-  await expect(bImg).toBeAttached({ timeout: 60_000 });
-  await expect
-    .poll(() => bImg.evaluate((i: HTMLImageElement) => i.naturalWidth), { timeout: 60_000 })
-    .toBeGreaterThan(0);
-  await expect(b.getByText(copyText("gallery.this_album_isn_t_on"))).toHaveCount(0);
-  test.info().annotations.push({
-    type: "accept-to-album-ms",
-    description: String(Date.now() - t0),
-  });
-});
-
 test("B reloads while waiting, A declines, B sees the decline on Photos", async ({
   instancePages,
 }) => {
@@ -1197,7 +1182,7 @@ test("A adds friend B to a new album without a link; B joins and sees the photo"
     .toBeGreaterThan(0);
   await expect(
     b.getByRole("button", {
-      name: copyText("friend_sheet.add_to_album_label", { name: "photos", albumName: lisbon }),
+      name: copyText("gallery.add_photos_or_videos_to", { name: lisbon }),
     }),
   ).toHaveCount(0);
   await b.goto("/");
@@ -1272,7 +1257,7 @@ test("A accepts B and C in one tap as Viewers: both land, A's waiting list is em
     await expect(p).toHaveURL(/\/albums\/[^/]+$/, { timeout: 60_000 });
     await expect(
       p.getByRole("button", {
-        name: copyText("friend_sheet.add_to_album_label", { name: "photos", albumName: album }),
+        name: copyText("gallery.add_photos_or_videos_to", { name: album }),
       }),
     ).toHaveCount(0);
   }

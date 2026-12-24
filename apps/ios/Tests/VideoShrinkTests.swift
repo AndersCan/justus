@@ -36,6 +36,7 @@ final class VideoShrinkTests: XCTestCase {
   /// Copies the source (so the test keeps it), stages the copy and builds a job for it.
   private func prepare(
     _ source: URL, _ request: VideoShrinkJob.Request,
+    stallLooks: Int = VideoShrinkJob.stallLooks,
     onPercent: @escaping (Int) -> Void = { _ in }
   ) throws -> Run {
     let id = UUID().uuidString
@@ -44,7 +45,9 @@ final class VideoShrinkTests: XCTestCase {
     try FileManager.default.copyItem(at: source, to: picked)
     let staged = try store.stage(picked, id: id)
     guard let folder = store.folder(for: id) else { throw VideoFailure(.failed, "no folder") }
-    let job = VideoShrinkJob(source: staged, folder: folder, request: request, onPercent: onPercent)
+    let job = VideoShrinkJob(
+      source: staged, folder: folder, request: request, stallLooks: stallLooks,
+      onPercent: onPercent)
     return Run(job: job, store: store, id: id, folder: folder)
   }
 
@@ -315,6 +318,49 @@ final class VideoShrinkTests: XCTestCase {
       XCTFail("stopped job succeeded")
       return
     }
+    XCTAssertEqual(failure.code, .cancelled)
+  }
+
+  /// The pictures hang far longer than a job may stand still, as a call that never returns would.
+  private func hangingRun(
+    stallLooks: Int = 4, onHang: @escaping () -> Void = {}
+  ) async throws -> Run {
+    let clip = try await VideoClips.make(ClipSpec(seconds: 2), in: dir)
+    return try prepare(clip, VideoShrinkTests.defaultRequest, stallLooks: stallLooks) { _ in
+      onHang()
+      Thread.sleep(forTimeInterval: 40)
+    }
+  }
+
+  private func requireFailure(of run: Run, withinSeconds limit: Double) async throws -> VideoFailure {
+    let started = Date()
+    let result = await run.job.run()
+    XCTAssertLessThan(Date().timeIntervalSince(started), limit)
+    guard case .failure(let failure) = result else { throw VideoFailure(.failed, "went on") }
+    return failure
+  }
+
+  func testAJobThatHangsEndsAsStalled() async throws {
+    let run = try await hangingRun()
+    let failure = try await requireFailure(of: run, withinSeconds: 30)
+    XCTAssertEqual(failure.code, .failed)
+    XCTAssertEqual(failure.detail, "stalled")
+  }
+
+  func testAJobThatHangsAfterTheAppWasLeftIsInterrupted() async throws {
+    let run = try await hangingRun()
+    run.job.noteBackground()
+    let failure = try await requireFailure(of: run, withinSeconds: 30)
+    XCTAssertEqual(failure.code, .interrupted)
+  }
+
+  func testAJobThatHangsCanStillBeCancelled() async throws {
+    let stopper = Stopper()
+    let run = try await hangingRun(stallLooks: VideoShrinkJob.stallLooks) {
+      stopper.fire(.cancelled)
+    }
+    stopper.job = run.job
+    let failure = try await requireFailure(of: run, withinSeconds: 30)
     XCTAssertEqual(failure.code, .cancelled)
   }
 

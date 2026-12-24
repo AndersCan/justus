@@ -68,8 +68,8 @@ it("a read with a limit ends in time while another read of the same file waits w
 
   const read = drive.readSmall("/device.json", 1024, { timeoutMs: 200 });
   await expect(read).rejects.toMatchObject({ code: "REQUEST_TIMEOUT" });
-  // Not "false": whether the file is here is not known.
-  await expect(drive.has("/device.json")).rejects.toMatchObject({ code: "REQUEST_TIMEOUT" });
+  // The waiting read keeps nobody else waiting: the file's bytes are not here, and that is known at once.
+  expect(await drive.has("/device.json")).toBe(false);
   async function listed(): Promise<string[]> {
     const paths: string[] = [];
     for await (const entry of drive.list("/", { wait: false })) paths.push(entry.path);

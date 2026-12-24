@@ -39,7 +39,7 @@ enum VideoPoster {
     return grey.reduce(0) { $0 + Int($1) } < 12 * edge * edge
   }
 
-  private static func save(_ image: CGImage, to file: URL) throws {
+  static func save(_ image: CGImage, to file: URL) throws {
     guard
       let target = CGImageDestinationCreateWithURL(
         file as CFURL, UTType.jpeg.identifier as CFString, 1, nil)

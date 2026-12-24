@@ -30,6 +30,7 @@ Plain, calm, brief. Like a helpful friend reading over your shoulder: says the o
 - Say what the person can do, not how it works. Bad: "Your key is stored locally." Good: "Only your devices can open these photos."
 - No hedging or reassurance. Not "Don't worry", "Something may have gone wrong", "Hopefully". State what happened and what to do next.
 - Say a fact once per screen.
+- Videos: name both ("photos and videos") only where the line would be wrong or vague without it. Else "what you have", "everything in the album".
 - A button says what happens when tapped: "Delete album", not "OK".
 - Before something is lost, say what is lost and for whom. Nothing else.
 - An error says what did not happen, then the one thing to do: "Couldn't add the photo. Try again."
@@ -38,26 +39,26 @@ Plain, calm, brief. Like a helpful friend reading over your shoulder: says the o
 
 Use the word on the left, for that thing only. New words need the owner.
 
-| Say                            | For                                                            | Never                                          |
-| ------------------------------ | -------------------------------------------------------------- | ---------------------------------------------- |
-| album                          | a set of shared photos                                         | folder, gallery, group, collection             |
-| people                         | everyone in an album; the screen that lists them is **People** | members, devices, peers, users                 |
-| friend                         | someone saved under Friends                                    | contact                                        |
-| Admin                          | the person who runs the album; use their name when it is known | owner, creator, host, "started this album"     |
-| can add photos / can only look | what a person may do                                           | Collaborator, Viewer, role, access, permission |
-| invite link                    | what you send to let someone ask                               | invite, share link, code, access code          |
-| ask to join                    | what the person does with the link                             | request, apply, enroll                         |
-| accept / decline               | the Admin's answer                                             | approve, let in, put away, reject              |
-| add                            | put photos into an album                                       | upload, share, send, sync                      |
-| delete                         | a photo or an album, gone for everyone                         | remove, drop, take back                        |
-| remove                         | a person, by the Admin                                         | kick, delete, drop                             |
-| leave                          | go out of an album yourself                                    | exit, drop off                                 |
-| turn off                       | an invite link                                                 | end, take back, revoke, replace                |
-| phone                          | what Justus runs on                                            | device                                         |
-| connected / not connected      | whether two phones reach each other now                        | online, reachable, nearby, phone off, syncing  |
-| WiFi                           | wireless internet                                              | Wi-Fi, wireless                                |
-| the words                      | the three or four words two phones compare                     | code, check code, fingerprint                  |
-| small copy                     | what a phone has before the full photo arrives                 | preview                                        |
+| Say                                       | For                                                            | Never                                          |
+| ----------------------------------------- | -------------------------------------------------------------- | ---------------------------------------------- |
+| album                                     | a set of shared photos                                         | folder, gallery, group, collection             |
+| people                                    | everyone in an album; the screen that lists them is **People** | members, devices, peers, users                 |
+| friend                                    | someone saved under Friends                                    | contact                                        |
+| Admin                                     | the person who runs the album; use their name when it is known | owner, creator, host, "started this album"     |
+| can add photos and videos / can only look | what a person may do                                           | Collaborator, Viewer, role, access, permission |
+| invite link                               | what you send to let someone ask                               | invite, share link, code, access code          |
+| ask to join                               | what the person does with the link                             | request, apply, enroll                         |
+| accept / decline                          | the Admin's answer                                             | approve, let in, put away, reject              |
+| add                                       | put photos or videos into an album                             | upload, share, send, sync                      |
+| delete                                    | a photo or an album, gone for everyone                         | remove, drop, take back                        |
+| remove                                    | a person, by the Admin                                         | kick, delete, drop                             |
+| leave                                     | go out of an album yourself                                    | exit, drop off                                 |
+| turn off                                  | an invite link                                                 | end, take back, revoke, replace                |
+| phone                                     | what Justus runs on                                            | device                                         |
+| connected / not connected                 | whether two phones reach each other now                        | online, reachable, nearby, phone off, syncing  |
+| WiFi                                      | wireless internet                                              | Wi-Fi, wireless                                |
+| the words                                 | the three or four words two phones compare                     | code, check code, fingerprint                  |
+| small copy                                | what a phone has before the full photo arrives                 | preview                                        |
 
 ## Set phrases
 
@@ -67,9 +68,9 @@ The same moment always gets the same words:
 - Invite link: "Copy invite link", "Paste", "Turn off link". A dead one: "This invite link no longer works."
 - Both phones: "You both need Justus open."
 - Waiting: "Waiting for Ada to accept". Answer: "Ada didn't accept."
-- Failure: "Couldn't delete the photo. Try again."
+- Failure: "Couldn't delete the photo. Try again." A video that did not go in: "Not added.", then the reason, then what to do.
 - Way out: **Keep** when the other button destroys something, **Cancel** in a form, **Close** on a sheet that only shows.
-- Coming back after leaving or being removed: "To come back you need a new invite link from Ada."
+- Coming back after leaving: "To come back you need an invite link from Ada." The link from before still works. After being removed: "a new invite link".
 - Copies outside the app: "Copies saved outside Justus stay."
 
 ## From the owner's rewrites

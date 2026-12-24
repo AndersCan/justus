@@ -353,11 +353,7 @@ function checkBudget(video: VideoTrack, options: FormatOptions): VideoRejection 
   if (sizeProblem !== undefined) {
     return sizeProblem;
   }
-  const clip = {
-    width: video.displayed.width,
-    height: video.displayed.height,
-    durationMs: video.durationMs,
-  };
-  const limit = maxOutputBytes(clip, { profile: options.profile });
+  const durationMs = longestDurationMs({ video, audio: options.audio });
+  const limit = maxOutputBytes({ durationMs, profile: options.profile });
   return options.bytes > limit ? "bitrate" : undefined;
 }

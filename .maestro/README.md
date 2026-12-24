@@ -34,7 +34,7 @@ out even though the text is on screen.
   one, not on the `google_apis` CI image). Prove the picker by our page being covered
   (`notVisible` on our own text), then visible again after `back`.
 - Adding happens only inside an album: its button is `Add photos to <album name>`.
-- An empty album says `No photos in this album yet.`
+- An empty album says `No photos or videos in this album yet.`
 
 ## App lock strings
 

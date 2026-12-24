@@ -4,6 +4,7 @@
  * Ports only (ADR 0002).
  */
 import { err, ErrorCode, ok } from "@ekrooh/bare/core";
+import type { Seat } from "../albums/person-in-album-machine.ts";
 import type { RegistryFile, ViewersFile } from "../membership/records.ts";
 import { acceptJoinRequest } from "../membership/join.ts";
 import type { Drive } from "../ports/drive-store.ts";
@@ -17,6 +18,8 @@ export type MemberChange = { cause: "request" | "enroll"; memberKey?: string };
 
 export interface RecordAnswerOptions {
   answer: "accepted" | "declined";
+  /** What a yes gives them, saved with it so that a yes cut short is finished at the next start. */
+  seat?: Seat;
 }
 
 export interface SeatForOptions {
@@ -27,6 +30,11 @@ export interface SeatForOptions {
 export interface LoadMemberDriveOptions {
   /** Their name on the Collaborators list. */
   name: string;
+}
+
+export interface ForgetFormerOptions {
+  /** Lowercase hex drive key they are in the album with. */
+  key: string;
 }
 
 /** What answering one request needs from the album; photo-store fills it per album. */
@@ -55,8 +63,8 @@ export interface AnswerPorts {
   ): Promise<Drive | undefined>;
   /** The identity a drive's `/device.json` proves, or undefined. */
   identityOfDrive(drive: Drive): Promise<string | undefined>;
-  /** The person is back in the album: no longer listed as removed or former. Undefined does nothing. */
-  forgetFormer(identity: string | undefined): Promise<void>;
+  /** The person is back in the album with drive `key`: no longer listed as removed or former, and no unfinished Remove takes them off again. */
+  forgetFormer(identity: string | undefined, options: ForgetFormerOptions): Promise<void>;
   changed(change: MemberChange): void;
   /** Sends what is owed to `identity`, in the background. */
   deliverAnswers(identity: string): void;
@@ -99,6 +107,8 @@ export interface AcceptOptions {
   registry: RegistryFile;
   /** The requests found on the requesters' drives, read for this answer. */
   found: readonly FoundJoinRequest[];
+  /** Their name as saved with a yes that was cut short. */
+  savedName?: string;
 }
 
 /**
@@ -109,20 +119,24 @@ export async function acceptAsViewer(
   ports: AnswerPorts,
   options: AcceptOptions,
 ): Promise<EitherResult<{ ok: boolean }>> {
-  const { requesterKey, identity, registry, found } = options;
+  const { requesterKey, identity, registry, found, savedName } = options;
   if (identity === undefined) {
     return err(
       PhotoError.VIEWER_NEEDS_INVITE,
       "Only someone who asked through an invite link can join as a Viewer",
     );
   }
-  const undo = ports.recordAnswer(identity, { answer: "accepted" });
+  const undo = ports.recordAnswer(identity, {
+    answer: "accepted",
+    seat: seatOf(options, { role: "reader" }),
+  });
   const { color, addedAt } = ports.seatFor(identity, { registry });
   const [seatError, seated] = await seatViewer(ports.folderDrive, {
     viewers: { version: 1, viewers: ports.viewers() },
     registry,
     requesterKey,
     requests: requestsOf(found),
+    savedName,
     color,
     addedAt,
   });
@@ -134,7 +148,7 @@ export async function acceptAsViewer(
     return err(ErrorCode.HOST_ERROR, "Cannot add the Viewer: " + seatError.message);
   }
   ports.keepViewers(seated.viewers.viewers);
-  await ports.forgetFormer(identity);
+  await ports.forgetFormer(identity, { key: requesterKey });
   ports.changed({ cause: "enroll", memberKey: requesterKey });
   ports.deliverAnswers(identity);
   return ok({ ok: true });
@@ -147,14 +161,20 @@ export async function acceptAsCollaborator(
   ports: AnswerPorts,
   options: AcceptOptions,
 ): Promise<EitherResult<{ ok: boolean }>> {
-  const { requesterKey, identity, learned, registry, found } = options;
+  const { requesterKey, identity, learned, registry, found, savedName } = options;
   let undo: (() => void) | undefined;
-  if (identity !== undefined) undo = ports.recordAnswer(identity, { answer: "accepted" });
+  if (identity !== undefined) {
+    undo = ports.recordAnswer(identity, {
+      answer: "accepted",
+      seat: seatOf(options, { role: "member" }),
+    });
+  }
   const { color, addedAt } = ports.seatFor(identity, { registry });
   const [joinError, joined] = await acceptJoinRequest(ports.folderDrive, {
     registry,
     requesterKey,
     requests: requestsOf(found),
+    savedName,
     color,
     addedAt,
   });
@@ -168,10 +188,18 @@ export async function acceptAsCollaborator(
   const drive = await ports.loadMemberDrive(requesterKey, { name: joined.member.name });
   const known = identity ?? learned;
   const former = known ?? (drive ? await ports.identityOfDrive(drive) : undefined);
-  await ports.forgetFormer(former);
+  await ports.forgetFormer(former, { key: requesterKey });
   ports.changed({ cause: "enroll", memberKey: requesterKey });
   if (identity !== undefined) ports.deliverAnswers(identity);
   return ok({ ok: true });
+}
+
+/** What a yes to this request has to write. */
+function seatOf(answer: AcceptOptions, options: Pick<Seat, "role">): Seat {
+  const { requesterKey, found, savedName } = answer;
+  const asked = requestsOf(found).find((request) => request.requesterKey === requesterKey);
+  const name = asked?.requesterName ?? savedName;
+  return { key: requesterKey, role: options.role, ...(name !== undefined && { name }) };
 }
 
 /** The join requests themselves, without the identity each was found under. */

@@ -276,6 +276,21 @@ describe("listSharedIn", () => {
     expect(photos.at(-1)?.url).toBe(`/shared-in/${ID}/49`);
   });
 
+  test("a batch says how many files its share had past the limit", () => {
+    batch(ID, manifest({ leftOut: 3 }), fixtureFiles);
+    expect(list()[0]?.batch.leftOut).toBe(3);
+  });
+
+  test("a batch says apart how many files could not be prepared and how many were past the limit", () => {
+    batch(ID, manifest({ skipped: 2, leftOut: 3 }), fixtureFiles);
+    expect(list()[0]?.batch).toMatchObject({ skipped: 2, leftOut: 3 });
+  });
+
+  test.each([undefined, 0, -1, 1.5, "3", null])("a left-out count of %j is no count", (leftOut) => {
+    batch(ID, manifest({ leftOut }), fixtureFiles);
+    expect(list()[0]?.batch).not.toHaveProperty("leftOut");
+  });
+
   test("a batch whose items are all dropped is not listed", () => {
     batch(ID, manifest({ items: [{ file: "0.svg" }] }), ["0.svg"]);
     expect(list()).toEqual([]);
@@ -360,5 +375,35 @@ describe("removeSharedIn", () => {
     const [e] = removeSharedIn({ dir, files: failing, paths }, [ID]);
     expect(e?.code).toBe("HOST_ERROR");
     expect(e?.message).toBe("Cannot remove the shared photos: Error: denied");
+  });
+});
+
+describe("shared videos", () => {
+  const items = [
+    { file: "0.jpeg" },
+    { file: "1.video", name: "Waves.mp4" },
+    { file: "2.video", error: "no-space" },
+  ];
+
+  test("are counted beside the photos, refused ones too", () => {
+    batch(ID, manifest({ items }), ["0.jpeg", "1.video", "2.video"]);
+    const [listing] = list();
+    expect(listing?.batch.videos).toBe(2);
+    expect(listing?.batch.photos.map((p) => p.name)).toEqual(["0.jpeg"]);
+  });
+
+  test("a batch of videos alone is listed", () => {
+    batch(ID, manifest({ items: items.slice(1) }), ["1.video", "2.video"]);
+    expect(list().map((l) => l.batch)).toEqual([
+      { id: ID, receivedAt: fixture.receivedAt, photos: [], videos: 2 },
+    ]);
+  });
+
+  test("a video the phone has already taken no longer waits", () => {
+    batch(ID, manifest({ items }), ["0.jpeg"]);
+    expect(list()[0]?.batch).not.toHaveProperty("videos");
+    batch(ID, manifest({ items: items.slice(1) }));
+    files.rmSync(nodePath.join(dir, ID, "0.jpeg"));
+    expect(list()).toEqual([]);
   });
 });

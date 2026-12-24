@@ -1,0 +1,67 @@
+import { execFileSync } from "node:child_process";
+import { describe, expect, it } from "vite-plus/test";
+import { firstStandings, type StandingRecord } from "../src/albums/first-standings.ts";
+import type { Standing } from "../src/albums/person-in-album-machine.ts";
+
+const FIXTURES = new URL("./fixtures/v0.6.0/", import.meta.url).pathname;
+
+const REMOVED_0: Standing = { name: "removed", counter: 0, wasListed: false };
+
+/** The justus.json of one fixture, read from its tarball without writing anything to disk. */
+function savedFile(name: string): unknown {
+  const text = execFileSync("tar", ["-xzOf", `${FIXTURES}${name}.tar.gz`, "justus.json"], {
+    encoding: "utf8",
+  });
+  return JSON.parse(text);
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+/** The saved albums in a justus.json, as the record the rules read. */
+function savedRecords(file: unknown): StandingRecord[] {
+  if (!isRecord(file) || !Array.isArray(file.folders)) return [];
+  const folders: unknown[] = file.folders;
+  return folders.flatMap((folder): StandingRecord[] => {
+    if (!isRecord(folder) || typeof folder.role !== "string") return [];
+    const answers: Record<string, "accepted" | "declined"> = {};
+    const saved = isRecord(folder.answers) ? folder.answers : {};
+    for (const [identity, answer] of Object.entries(saved)) {
+      if (answer === "accepted" || answer === "declined") answers[identity] = answer;
+    }
+    const removals = isRecord(folder.removals) ? folder.removals : {};
+    return [{ role: folder.role, answers, removals }];
+  });
+}
+
+describe("firstStandings on the saved albums of the v0.6.0 fixtures", () => {
+  // Identities are the keys the fixture files hold. Which person a key is comes from
+  // the order the Admin accepted them in (Ben first, as the test that made them did)
+  // and, for removed-ada, from the Remove naming Ben. No file names the others.
+  const NORMAL_BEN = "8850f3f7cc1c01c470a0b7d079c6f3d7389ba6052e6228b1f2f43a1f83ec4b44";
+  const NORMAL_CY = "2db1376b6d4d05aee64f3d9c1eaaa6f130e08af8a6d74c40c45784e7ab43fa51";
+  const REMOVED_BEN = "9e9acf1af7197a3880eaf4aa0688419fc0bde49b425abd6170e83912864961b2";
+  const REMOVED_CY = "c4e2f8839955671dd1b5f0f959584610c7b2e43e62dc5e5dffaaf028195a48fc";
+  const LEFT_BEN = "a9b95793b51c12061ca6f8db630a7b1df8a3404444973b9008fdced61c26149c";
+  const LEFT_CY = "f93936fd9d93aec53abbdd559f32b6af5e92cfe3526e108af347338eab24fde4";
+  const ACCEPTED: Standing = { name: "inAlbum", counter: 0, wasListed: true };
+
+  it.each<[string, Record<string, Standing>]>([
+    // Ada created it; Ben and Cy were let in, and both answers are still there.
+    ["normal-ada", { [NORMAL_BEN]: ACCEPTED, [NORMAL_CY]: ACCEPTED }],
+    // Ben and Cy are members: their own record names nobody else.
+    ["normal-ben", {}],
+    ["normal-cy", {}],
+    // Ada removed Ben; Cy's accepted answer stays.
+    ["removed-ada", { [REMOVED_BEN]: REMOVED_0, [REMOVED_CY]: ACCEPTED }],
+    ["removed-ben", {}],
+    ["removed-cy", {}],
+    // Cy left while Ada was off: her phone cannot know before it reads the lists and Cy's note.
+    ["left-ada", { [LEFT_BEN]: ACCEPTED, [LEFT_CY]: ACCEPTED }],
+    ["deleted-cy", {}],
+  ])("%s", (name, expected) => {
+    const records = savedRecords(savedFile(name));
+    expect(records.map((record) => firstStandings(record))).toEqual([expected]);
+  });
+});

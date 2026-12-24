@@ -19,6 +19,7 @@ final class BareRuntime {
   private let handoffURL: URL
   private var navigationDelegate: BareNavigationDelegate?
   private let videosURL: URL
+  private var videoHost: VideoHost?
 
   // Debug builds get a much longer handoff window so slow cold simulator boots
   // (worklet bundle + worklet boot) don't make the WebView give up before
@@ -162,6 +163,7 @@ final class BareRuntime {
         VideoHost(store: store) { [weak self] script in self?.webView?.evaluateJavaScript(script) }
       }
       registerVideoHostPlugins(hostPlugins, host: host)
+      videoHost = host
     } catch {
       // Without its own folder a video could end up in a backup; photos still work.
       BareHostLogger.log("Failed to prepare the video folder")
@@ -198,6 +200,9 @@ final class BareRuntime {
       if let originURL = URL(string: origin) {
         navigationDelegate?.allowedHost = originURL.host
         navigationDelegate?.allowedPort = originURL.port
+      }
+      navigationDelegate?.onPageLoad = { [weak self] in
+        MainActor.assumeIsolated { self?.videoHost?.pageRestarted() }
       }
       let payloadJSON =
         (try? JSONSerialization.data(withJSONObject: ["bootstrap": bootstrap]))
@@ -263,6 +268,12 @@ final class BareRuntime {
 final class BareNavigationDelegate: NSObject, WKNavigationDelegate {
   var allowedHost: String?
   var allowedPort: Int?
+  /// Called for the first page and each time it loads again, once the old one is gone.
+  var onPageLoad: (() -> Void)?
+
+  func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
+    onPageLoad?()
+  }
 
   func webView(
     _ webView: WKWebView,

@@ -1,7 +1,7 @@
 /**
- * Remove moves the album on the Admin's phone: a new key, a new invite code,
- * and everyone who stays is told to follow. Phones on the checked fakes share
- * one hub.
+ * Remove takes a person off the album's lists and moves nothing. An album from
+ * before keys still moves to its first key, and everyone in it follows. Phones
+ * on the checked fakes share one hub.
  */
 import { describe, it, expect } from "vite-plus/test";
 import { join } from "node:path";
@@ -20,6 +20,7 @@ import {
   joinThroughAsk,
   restarted,
 } from "./fakes/fake-store-deps.ts";
+import { moveAlbum } from "./fakes/move-album.ts";
 
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 
@@ -95,66 +96,50 @@ async function album() {
   return { hub, admin, nils, ben, vera, folderId, shareKey, keys, saved, record, close };
 }
 
-describe("Remove moves the album", () => {
-  it("removing a Collaborator gives the album a new key and a new invite code", async () => {
-    const s = await album();
-    const before = (await s.admin.store.folders()).folders.find((f) => f.id === s.folderId)!;
-    const [error] = await s.admin.store.removeMember(s.folderId, s.keys.ben);
-    expect(error).toBeNull();
-    const after = (await s.admin.store.folders()).folders.find((f) => f.id === s.folderId)!;
-    expect(after.shareKey).not.toBe(before.shareKey);
-    expect(after.invite!.code).not.toBe(before.invite!.code);
-    const record = s.record();
-    expect(record.shareKey).toBe(after.shareKey);
-    expect(record.pastKeys).toEqual([before.shareKey]);
-    expect(record.moves).toBe(1);
-    expect(record.retiredInvites).toContain(before.invite!.code);
-    await s.close();
-  });
+describe("Remove takes a person off the lists and moves nothing", () => {
+  it.each(["ben", "vera"] as const)(
+    "removing %s keeps the album's key, its drives and its invite link",
+    async (who) => {
+      const s = await album();
+      const before = (await s.admin.store.folders()).folders.find((f) => f.id === s.folderId)!;
+      const [error] = await s.admin.store.removeMember(s.folderId, s.keys[who]);
+      expect(error).toBeNull();
+      const after = (await s.admin.store.folders()).folders.find((f) => f.id === s.folderId)!;
+      expect(after.shareKey).toBe(before.shareKey);
+      expect(after.driveKey).toBe(before.driveKey);
+      expect(after.invite!.code).toBe(before.invite!.code);
+      const record = s.record();
+      expect(record.shareKey).toBe(before.shareKey);
+      expect(record.pastKeys).toBeUndefined();
+      expect(record.moves).toBeUndefined();
+      expect(record.moveOwed).toBeUndefined();
+      const members = (await s.admin.store.status()).members;
+      expect(members.some((m: { key: string }) => m.key === s.keys[who])).toBe(false);
+      await s.close();
+    },
+  );
 
-  it("removing a Viewer moves the album too", async () => {
-    const s = await album();
-    const before = (await s.admin.store.folders()).folders.find((f) => f.id === s.folderId)!;
-    const [error] = await s.admin.store.removeMember(s.folderId, s.keys.vera);
-    expect(error).toBeNull();
-    const after = (await s.admin.store.folders()).folders.find((f) => f.id === s.folderId)!;
-    expect(after.shareKey).not.toBe(before.shareKey);
-    const members = (await s.admin.store.status()).members;
-    expect(members.some((m: { key: string }) => m.key === s.keys.vera)).toBe(false);
-    await s.close();
-  });
-
-  it("lists everyone who stays as moving, with their role, until they arrive", async () => {
+  it("keeps everyone who stays on the list, with their role", async () => {
     const s = await album();
     await s.admin.store.removeMember(s.folderId, s.keys.ben);
-    const moving = s.record().moving as Record<string, { role: string; key: string }>;
-    const rows = Object.values(moving).map((m) => [m.key, m.role]);
-    expect(rows).toContainEqual([s.keys.nils, "member"]);
-    expect(rows).toContainEqual([s.keys.vera, "reader"]);
-    expect(rows.some(([key]) => key === s.keys.ben)).toBe(false);
-    const status = (await s.admin.store.status()).members;
-    expect(
-      status.find((m: { key: string; viewer?: boolean }) => m.key === s.keys.nils)?.viewer,
-    ).toBeUndefined();
-    expect(
-      status.find((m: { key: string; viewer?: boolean }) => m.key === s.keys.vera)?.viewer,
-    ).toBe(true);
-    expect(status.some((m: { key: string; viewer?: boolean }) => m.key === s.keys.ben)).toBe(false);
+    expect(s.record().moving).toBeUndefined();
+    const status = (await s.admin.store.status()).members as { key: string; viewer?: boolean }[];
+    expect(status).toHaveLength(3);
+    const nils = status.find((m) => m.key === s.keys.nils);
+    expect(nils).toBeDefined();
+    expect(nils!.viewer).toBeUndefined();
+    expect(status.find((m) => m.key === s.keys.vera)?.viewer).toBe(true);
+    expect(status.some((m) => m.key === s.keys.ben)).toBe(false);
     await s.close();
   });
 
-  it("never owes the removed person the new key", async () => {
+  it("never owes the removed person an answer", async () => {
     const s = await album();
     await s.admin.store.removeMember(s.folderId, s.keys.ben);
     const record = s.record();
-    const answers = (record.answers ?? {}) as Record<string, string>;
-    const movingIdentities = new Set(Object.keys(record.moving));
     expect(identityOf(s.ben)).not.toBe(identityOf(s.admin));
-    expect(movingIdentities.has(identityOf(s.ben))).toBe(false);
-    for (const [identity, answer] of Object.entries(answers)) {
-      if (answer === "accepted") expect(movingIdentities.has(identity)).toBe(true);
-    }
-    expect(answers[identityOf(s.ben)]).toBeUndefined();
+    expect(record.moving?.[identityOf(s.ben)]).toBeUndefined();
+    expect(record.answers?.[identityOf(s.ben)]).toBeUndefined();
     await s.close();
   });
 
@@ -171,33 +156,38 @@ describe("Remove moves the album", () => {
     await s.close();
   });
 
-  it("a second Remove keeps people who have not moved, and both old keys", async () => {
+  it("a second Remove takes the second person off too, and keeps who stays", async () => {
     const s = await album();
     const first = s.record().shareKey;
     await s.admin.store.removeMember(s.folderId, s.keys.ben);
-    const second = s.record().shareKey;
-    await s.admin.store.removeMember(s.folderId, s.keys.nils);
-    const record = s.record();
-    expect(record.pastKeys).toEqual([second, first]);
-    expect(record.moves).toBe(2);
-    const keys = Object.values(record.moving as Record<string, { key: string }>).map((m) => m.key);
-    expect(keys).toContain(s.keys.vera);
-    expect(keys).not.toContain(s.keys.nils);
-    await s.close();
-  });
-
-  it("removing someone who has not moved yet removes them from the list", async () => {
-    const s = await album();
-    await s.admin.store.removeMember(s.folderId, s.keys.ben);
     const [error] = await s.admin.store.removeMember(s.folderId, s.keys.nils);
     expect(error).toBeNull();
-    expect(
-      (await s.admin.store.status()).members.some((m: { key: string }) => m.key === s.keys.nils),
-    ).toBe(false);
+    const keys = (await s.admin.store.status()).members.map((m: { key: string }) => m.key);
+    expect(keys).toHaveLength(2);
+    expect(keys).toContain(s.keys.vera);
+    expect(s.record().shareKey).toBe(first);
     await s.close();
   });
 
-  it("keeps moving and the old keys across a restart", async () => {
+  it("the album list counts who stays, and a photo added after the Remove reaches them", async () => {
+    const s = await album();
+    const count = async () =>
+      (await s.admin.store.folders()).folders.find((f) => f.id === s.folderId)!.members;
+    expect(await count(), "before the Remove").toBe(4);
+    await s.admin.store.removeMember(s.folderId, s.keys.ben);
+    expect((await s.admin.store.status()).members, "people list after the Remove").toHaveLength(3);
+    const listed = await count();
+    await s.admin.store.addBytes("after.jpg", new Uint8Array([7, 7, 1]), s.folderId);
+    await until(
+      async () => (await s.nils.store.list({ all: true })).some((p) => p.name === "after.jpg"),
+      6_000,
+    );
+    expect((await s.nils.store.list({ all: true })).map((p) => p.name)).toContain("after.jpg");
+    expect(listed, "album list after the Remove").toBe(3);
+    await s.close();
+  }, 20_000);
+
+  it("keeps the album's key and who is in it across a restart", async () => {
     const s = await album();
     await s.admin.store.removeMember(s.folderId, s.keys.ben);
     const expected = s.record();
@@ -205,40 +195,59 @@ describe("Remove moves the album", () => {
     const again = createPhotoStore(restarted(s.admin.deps));
     await again.ready();
     const record = s.record();
-    expect(record.moving).toEqual(expected.moving);
-    expect(record.pastKeys).toEqual(expected.pastKeys);
+    expect(record.shareKey).toBe(expected.shareKey);
     expect((await again.folders()).folders.find((f) => f.id === s.folderId)!.shareKey).toBe(
       expected.shareKey,
     );
-    expect((await again.status()).members.some((m: { key: string }) => m.key === s.keys.nils)).toBe(
-      true,
-    );
+    const keys = (await again.status()).members.map((m: { key: string }) => m.key);
+    expect(keys).toHaveLength(3);
+    expect(keys).toContain(s.keys.nils);
+    expect(keys).not.toContain(s.keys.ben);
     await again.close();
     for (const p of [s.nils, s.ben, s.vera]) await p.store.close();
   });
 });
 
-/** Their phone asks through the new invite code, then reconnects, as after a restart. */
-async function follow(
-  s: Pick<Awaited<ReturnType<typeof album>>, "admin" | "folderId">,
-  who: ReturnType<typeof phone>,
-  { away = false }: { away?: boolean } = {},
-) {
-  const folder = (await s.admin.store.folders()).folders.find((f) => f.id === s.folderId)!;
-  const ask = { code: folder.invite!.code, owner: identityOf(s.admin) };
-  if (away) {
-    // The phone's store was closed while it was away, so it asks from a fresh one.
-    const asker = createPhotoStore(restarted(who.deps));
-    await asker.ready();
-    expect((await asker.ask(ask))[0]).toBeNull();
-    await asker.close();
-  } else {
-    expect((await who.store.ask(ask))[0]).toBeNull();
-    await who.store.close();
-  }
-  const again = createPhotoStore(restarted(who.deps));
-  await again.ready();
-  return again;
+type SavedAlbum = Record<string, unknown> & { shareKey: string };
+
+function savedAlbums(deps: ReturnType<typeof phone>["deps"]): { folders: SavedAlbum[] } {
+  return JSON.parse(deps.fs.readFileSync(join(deps.storageDir, "justus.json"), "utf8"));
+}
+
+/**
+ * `album()` as saved before album keys, on phones that restarted: the Admin's phone moves it to its
+ * first key at start. Until `learn()` that phone cannot tell who `unknown` is.
+ */
+async function albumBeforeKeys(unknown: "nils" | "vera") {
+  const s = await album();
+  const id = identityOf(s[unknown]);
+  const { shareKey } = s.record();
+  const albumKey = albumKeyFor(s.admin.deps, { driveKey: shareKey });
+  const drive = (await s.admin.deps.drives.open(shareKey, { timeoutMs: 1000, albumKey }))[1]!;
+  await drive.put("/folder.json", Buffer.from(JSON.stringify({ name: "Trip", version: 1 })));
+  await s.close();
+  const restart = (p: ReturnType<typeof phone>) => {
+    const saved = savedAlbums(p.deps);
+    for (const folder of saved.folders)
+      for (const field of ["albumKeys", "keyEntries", "keyring", "pastKeyIds"])
+        delete folder[field];
+    p.deps.fs.writeFileSync(join(p.deps.storageDir, "justus.json"), JSON.stringify(saved));
+    const deps = restarted(p.deps);
+    return { deps, node: p.node, store: createPhotoStore(deps) };
+  };
+  const [admin, nils, ben, vera] = [s.admin, s.nils, s.ben, s.vera].map(restart);
+  let blocked = true;
+  const real = admin!.deps.drives.verifyIdentity.bind(admin!.deps.drives);
+  admin!.deps.drives.verifyIdentity = (proof: Parameters<typeof real>[0]) =>
+    blocked && proof.identityKey === id ? false : real(proof);
+  for (const p of [admin, nils, ben, vera]) await p!.store.ready();
+  await until(() => s.record().shareKey !== shareKey, 10_000);
+  expect(s.record().shareKey).not.toBe(shareKey);
+  const learn = () => {
+    blocked = false;
+  };
+  const people = { admin: admin!, nils: nils!, ben: ben!, vera: vera! };
+  return { ...people, hub: s.hub, keys: s.keys, id, record: s.record, learn };
 }
 
 /** Like `album()`, but the Admin's phone cannot yet tell who `who` is. */
@@ -250,10 +259,9 @@ async function albumWithUnknown(who: "nils" | "vera") {
   const vera = phone(hub, "Vera");
   for (const p of [admin, nils, ben, vera]) await p.store.ready();
   const target = identityOf(who === "nils" ? nils : vera);
-  let blocked = true;
   const real = admin.deps.drives.verifyIdentity.bind(admin.deps.drives);
   admin.deps.drives.verifyIdentity = (proof: Parameters<typeof real>[0]) =>
-    blocked && proof.identityKey === target ? false : real(proof);
+    proof.identityKey === target ? false : real(proof);
   const created = await admin.store.createFolder("Trip");
   const folderId = created[1]!.folder.id;
   const shareKey = created[1]!.folder.shareKey;
@@ -270,17 +278,6 @@ async function albumWithUnknown(who: "nils" | "vera") {
     const m = (await admin.store.status()).members as { identity?: string }[];
     return m.length === 4 && m.filter((x) => x.identity !== undefined).length >= 3;
   });
-  function saved() {
-    return JSON.parse(
-      admin.deps.fs.readFileSync(join(admin.deps.storageDir, "justus.json"), "utf8"),
-    );
-  }
-  function record() {
-    return saved().folders.find((f: { id: string }) => f.id === folderId);
-  }
-  const unblock = () => {
-    blocked = false;
-  };
   const reconnect = async (p: typeof nils) => {
     setFakeNodeConnected({ hub, node: p.node, connected: false });
     await sleep(50);
@@ -289,7 +286,7 @@ async function albumWithUnknown(who: "nils" | "vera") {
   const close = async () => {
     for (const p of [admin, nils, ben, vera]) await p.store.close();
   };
-  return { hub, admin, nils, ben, vera, folderId, keys, record, unblock, reconnect, close };
+  return { hub, admin, nils, ben, vera, folderId, keys, reconnect, close };
 }
 
 describe("someone not known at the Remove", () => {
@@ -308,68 +305,15 @@ describe("someone not known at the Remove", () => {
     await s.close();
   }, 20_000);
 
-  it("gets the move once the Admin's phone learns who they are", async () => {
+  it("is still in the album after a restart", async () => {
     const s = await albumWithUnknown("nils");
     await s.admin.store.removeMember(s.folderId, s.keys.ben);
-    const id = identityOf(s.nils);
-    // Away: the phone is closed and off the network, so it cannot answer the move early.
-    await s.nils.store.close();
-    setFakeNodeConnected({ hub: s.hub, node: s.nils.node, connected: false });
-    s.unblock();
-    await until(() => s.record().moving?.[id] !== undefined, 15_000);
-    expect(s.record().moving[id].key).toBe(s.keys.nils);
-    expect(s.record().movingUnknown).toBeUndefined();
-    setFakeNodeConnected({ hub: s.hub, node: s.nils.node, connected: true });
-    const again = await follow(s, s.nils, { away: true });
-    await until(() => !s.record().moving?.[id], 15_000);
-    expect(s.record().moving?.[id]).toBeUndefined();
-    expect(s.record().answers[id]).toBe("accepted");
-    await again.close();
-    for (const p of [s.admin, s.ben, s.vera]) await p.store.close();
-  }, 40_000);
-
-  it("a Viewer not known at the Remove follows as a Viewer", async () => {
-    const s = await albumWithUnknown("vera");
-    await s.admin.store.removeMember(s.folderId, s.keys.ben);
-    expect((await listed(s, s.keys.vera))?.viewer).toBe(true);
-    const id = identityOf(s.vera);
-    // Away: closed and off the network, so the phone cannot answer the move early.
-    await s.vera.store.close();
-    setFakeNodeConnected({ hub: s.hub, node: s.vera.node, connected: false });
-    s.unblock();
-    await until(() => s.record().moving?.[id] !== undefined, 6_000);
-    expect(s.record().moving[id].role).toBe("reader");
-    setFakeNodeConnected({ hub: s.hub, node: s.vera.node, connected: true });
-    const again = await follow(s, s.vera, { away: true });
-    await until(() => !s.record().moving?.[id], 6_000);
-    expect(s.record().answers[id]).toBe("accepted");
-    expect((await again.folders()).folders[0]!.role).toBe("reader");
-    await again.close();
-    for (const p of [s.admin, s.nils, s.ben]) await p.store.close();
-  }, 20_000);
-
-  it("is kept across a restart", async () => {
-    const s = await albumWithUnknown("nils");
-    await s.admin.store.removeMember(s.folderId, s.keys.ben);
-    const unknown = Object.values(s.record().movingUnknown ?? {}) as { key: string }[];
-    expect(unknown.map((m) => m.key)).toEqual([s.keys.nils]);
     await s.admin.store.close();
     const again = createPhotoStore(restarted(s.admin.deps));
     await again.ready();
     expect(
       ((await again.status()).members as { key: string }[]).some((m) => m.key === s.keys.nils),
     ).toBe(true);
-    s.unblock();
-    await s.reconnect(s.nils);
-    const id = identityOf(s.nils);
-    function saved() {
-      return JSON.parse(
-        s.admin.deps.fs.readFileSync(join(s.admin.deps.storageDir, "justus.json"), "utf8"),
-      );
-    }
-    await until(() => saved().folders[0].moving?.[id] !== undefined, 6_000);
-    expect(saved().folders[0].moving[id].key).toBe(s.keys.nils);
-    expect(saved().folders[0].movingUnknown).toBeUndefined();
     await again.close();
     for (const p of [s.nils, s.ben, s.vera]) await p.store.close();
   }, 20_000);
@@ -399,79 +343,53 @@ describe("someone not known at the Remove", () => {
   }, 20_000);
 });
 
-describe("someone who is moving asks through the new code", () => {
-  it("seats a Collaborator with their role and takes them off the moving list", async () => {
-    const s = await album();
-    await s.admin.store.removeMember(s.folderId, s.keys.ben);
-    const nilsIdentity = identityOf(s.nils);
-    expect(s.record().moving[nilsIdentity]).toBeDefined();
-    const again = await follow(s, s.nils);
-    await until(() => !s.record().moving?.[nilsIdentity]);
-    expect(s.record().moving?.[nilsIdentity]).toBeUndefined();
-    const registry = JSON.parse(
-      (await (
-        await s.admin.deps.drives.open(s.record().shareKey, {
-          timeoutMs: 1000,
-          albumKey: albumKeyFor(s.admin.deps, { driveKey: s.record().shareKey }),
-        })
-      )[1]!.readSmall("/members.json", 1 << 20)) ?? "{}",
-    );
-    expect(Object.keys(registry.members)).toHaveLength(1);
-    expect(s.record().answers[nilsIdentity]).toBe("accepted");
-    await again.close();
-    await s.close();
-  });
-
-  it("the album list counts people still moving, and a photo added meanwhile reaches them", async () => {
-    const s = await album();
-    const count = async () =>
-      (await s.admin.store.folders()).folders.find((f) => f.id === s.folderId)!.members;
-    expect(await count(), "before the Remove").toBe(4);
-    await s.admin.store.removeMember(s.folderId, s.keys.ben);
-    expect((await s.admin.store.status()).members, "people list after the Remove").toHaveLength(3);
-    const listed = await count();
-    await s.admin.store.addBytes("after.jpg", new Uint8Array([7, 7, 1]), s.folderId);
-    const again = await follow(s, s.nils);
-    await until(
-      async () => (await again.list({ all: true })).some((p) => p.name === "after.jpg"),
-      6_000,
-    );
-    expect((await again.list({ all: true })).map((p) => p.name)).toContain("after.jpg");
-    expect(listed, "album list after the Remove").toBe(3);
-    expect(await count(), "once Nils has followed").toBe(3);
-    await again.close();
-    await s.close();
-  }, 20_000);
-
-  it("seats a Viewer as a Viewer", async () => {
-    const s = await album();
-    await s.admin.store.removeMember(s.folderId, s.keys.ben);
-    const veraIdentity = identityOf(s.vera);
-    const again = await follow(s, s.vera);
-    await until(() => !s.record().moving?.[veraIdentity]);
-    expect(s.record().moving?.[veraIdentity]).toBeUndefined();
-    const drive = (
-      await s.admin.deps.drives.open(s.record().shareKey, {
-        timeoutMs: 1000,
-        albumKey: albumKeyFor(s.admin.deps, { driveKey: s.record().shareKey }),
-      })
-    )[1]!;
-    const viewers = JSON.parse((await drive.readSmall("/viewers.json", 1 << 20)) ?? "{}");
-    expect(Object.keys(viewers.viewers)).toHaveLength(1);
-    const memberNames = async () => {
-      const members = JSON.parse((await drive.readSmall("/members.json", 1 << 20)) ?? "{}");
-      return Object.values(members.members ?? {}).map((m) => (m as { name: string }).name);
-    };
-    await until(async () => (await memberNames()).length > 0);
-    // Nils stays a Collaborator and is still on the registry; Vera must not be.
-    expect(await memberNames()).toEqual(["Nils"]);
-    await again.close();
-    await s.close();
-  });
+describe("someone not known when an album from before keys moves to its first key", () => {
+  it.each([
+    ["nils", "later", "member", undefined],
+    ["vera", "later", "reader", true],
+    ["nils", "after a restart", "member", undefined],
+  ] as const)(
+    "%s, known %s, follows with their role",
+    async (who, when, role, viewer) => {
+      const s = await albumBeforeKeys(who);
+      const waiting = () =>
+        Object.values(s.record().movingUnknown ?? {}).map((m) => (m as { key: string }).key);
+      await until(() => waiting().length === 1, 10_000);
+      expect(waiting()).toEqual([s.keys[who]]);
+      const folder = async () => (await s[who].store.folders()).folders[0]!;
+      expect((await folder()).shareKey).not.toBe(s.record().shareKey);
+      let { store } = s.admin;
+      if (when === "later") {
+        s.learn();
+        setFakeNodeConnected({ hub: s.hub, node: s[who].node, connected: false });
+        await sleep(50);
+        setFakeNodeConnected({ hub: s.hub, node: s[who].node, connected: true });
+      } else {
+        await store.close();
+        store = createPhotoStore(restarted(s.admin.deps));
+        await store.ready();
+      }
+      await until(async () => (await folder()).shareKey === s.record().shareKey, 15_000);
+      await until(() => s.record().answers?.[s.id] === "accepted", 10_000);
+      expect(s.record().answers[s.id]).toBe("accepted");
+      expect(waiting()).toEqual([]);
+      expect((await folder()).shareKey).toBe(s.record().shareKey);
+      expect((await folder()).role).toBe(role);
+      const listed = async () =>
+        ((await store.status()).members as { identity?: string; viewer?: boolean }[]).filter(
+          (m) => m.identity === s.id,
+        );
+      await until(async () => (await listed()).length === 1, 10_000);
+      expect((await listed()).map((m) => m.viewer)).toEqual([viewer]);
+      await store.close();
+      for (const p of [s.nils, s.ben, s.vera]) await p.store.close();
+    },
+    60_000,
+  );
 });
 
 describe("someone who asked through the invite and is removed", () => {
-  it("is no longer owed an answer, so the new key never reaches them", async () => {
+  it("is no longer owed an answer, so an old accept never reaches them", async () => {
     const s = await album();
     const carl = phone(s.hub, "Carl");
     await carl.store.ready();
@@ -495,13 +413,13 @@ describe("someone who asked through the invite and is removed", () => {
     expect((await s.admin.store.removeMember(s.folderId, requesterKey))[0]).toBeNull();
     const answers = s.record().answers as Record<string, string>;
     expect(answers[identityOf(carl)]).toBeUndefined();
-    expect(s.record().moving[identityOf(carl)]).toBeUndefined();
+    expect(s.record().moving?.[identityOf(carl)]).toBeUndefined();
     await carl.store.close();
     await s.close();
   });
 });
 
-describe("someone removed who asks again with the new code", () => {
+describe("someone removed who asks again with the invite link", () => {
   it("is accepted: the kept album becomes the live one under the same id, another kept album stays", async () => {
     const s = await album();
     const carl = phone(s.hub, "Carl");
@@ -550,7 +468,7 @@ describe("someone removed who asks again with the new code", () => {
     );
 
     const now = (await s.admin.store.folders()).folders.find((f) => f.id === otherId)!;
-    expect(now.invite!.code).not.toBe(otherCode);
+    expect(now.invite!.code).toBe(otherCode);
     expect(
       (
         await carl.store.ask({
@@ -712,48 +630,45 @@ describe("an answer that names a kept album", () => {
 
   it("still replaces the kept album when the phone restarts before the join finishes", async () => {
     const { s, carl, owner, kept, now, carlFolders } = await removedCarl();
-    const drives = carl.deps.drives;
-    const real = drives.open.bind(drives);
-    let offline = false;
-    drives.open = (async (...args: Parameters<typeof drives.open>) => {
-      if (offline && args[0] === now.shareKey) throw new Error("offline");
-      return real(...args);
-    }) as typeof drives.open;
-    expect(
-      (
-        await carl.store.ask({
-          code: now.invite!.code,
-          owner,
-        })
-      )[0],
-    ).toBeNull();
-    offline = true;
+    const code = now.invite?.code ?? "";
+    expect((await carl.store.ask({ code, owner }))[0]).toBeNull();
     await until(async () => (await s.admin.store.requests()).requests.length > 0, 10_000);
+    // The answer reaches Carl's phone, the lists that name him again do not.
+    setFakeNodeConnected({ hub: s.hub, node: carl.deps.node, connected: false });
     const again = (await s.admin.store.requests()).requests[0]!.requesterKey;
     expect((await s.admin.store.respond(s.folderId, again, true))[0]).toBeNull();
-    function savedAsks(): { status: string; replaces?: string }[] {
-      const saved: { asks: { status: string; replaces?: string }[] } = JSON.parse(
+    function savedAsks(): { status: string }[] {
+      const saved: { asks: { status: string }[] } = JSON.parse(
         carl.deps.fs.readFileSync(join(carl.deps.storageDir, "justus.json"), "utf8"),
       );
       return saved.asks;
     }
     await until(() => savedAsks().some((a) => a.status === "accepted"), 15_000);
-    expect(savedAsks().map((a) => a.replaces)).toEqual([kept.id]);
-    expect(await carlFolders()).toHaveLength(1);
+    expect((await carlFolders()).map((f) => f.notice?.kind)).toEqual(["removed"]);
     await carl.store.close();
+    setFakeNodeConnected({ hub: s.hub, node: carl.deps.node, connected: true });
     const reopened = createPhotoStore(restarted(carl.deps));
     await reopened.ready();
     await until(async () => (await reopened.folders()).folders[0]?.notice === undefined, 15_000);
     const folders = (await reopened.folders()).folders;
-    expect(folders.map((f) => f.id)).toEqual([kept.id]);
-    expect(folders[0]!.shareKey).toBe(now.shareKey);
-    expect(folders[0]!.notice).toBeUndefined();
+    expect(folders.map((f) => [f.id, f.shareKey, f.role])).toEqual([
+      [kept.id, now.shareKey, "member"],
+    ]);
+    expect(savedAsks()).toEqual([]);
+    // He is in again for real: what he adds reaches the Admin.
+    await reopened.setActive(kept.id);
+    expect((await reopened.addBytes("back.jpg", new Uint8Array([9, 8, 7])))[0]).toBeNull();
+    await s.admin.store.setActive(s.folderId);
+    await until(
+      async () => (await s.admin.store.list()).some((photo) => photo.name === "back.jpg"),
+      15_000,
+    );
     await reopened.close();
     await s.close();
-  }, 40_000);
+  }, 60_000);
 });
 
-describe("someone who asked with the link the Remove replaced", () => {
+describe("someone who asked through the invite link before a Remove", () => {
   async function waiting(opts: { declineFirst?: boolean; remove?: boolean } = {}) {
     const s = await album();
     const kim = phone(s.hub, "Kim");
@@ -785,94 +700,64 @@ describe("someone who asked with the link the Remove replaced", () => {
     }
     if (opts.remove !== false)
       expect((await s.admin.store.removeMember(s.folderId, s.keys.ben))[0]).toBeNull();
-    const kimAsk = async () => (await kim.store.folders()).asks?.[0];
-    return { ...s, kim, key, kimAsk, folder };
+    return { ...s, kim, key, folder };
   }
 
-  const replaced = { status: "linkOff", why: "replaced" };
+  /** Kim's ask is still listed, and Accept lets her into the same album. */
+  async function acceptLetsIn(
+    s: { folderId: string; folder: { shareKey: string } },
+    { admin, kim }: Record<"admin" | "kim", ReturnType<typeof createPhotoStore>>,
+  ) {
+    await until(async () => (await admin.requests()).requests.length > 0, 10_000);
+    const { requests } = await admin.requests();
+    expect(requests).toHaveLength(1);
+    expect((await kim.folders()).asks?.[0]?.status).not.toBe("linkOff");
+    const { requesterKey } = requests[0]!;
+    expect((await admin.respond(s.folderId, requesterKey, true, "reader"))[0]).toBeNull();
+    await until(async () => (await kim.folders()).folders.length > 0, 10_000);
+    const joined = (await kim.folders()).folders.map(({ shareKey, role }) => ({ shareKey, role }));
+    expect(joined).toEqual([{ shareKey: s.folder.shareKey, role: "reader" }]);
+  }
 
-  it("leaves the Admin's list and hears the link was replaced", async () => {
-    const s = await waiting();
-    await until(async () => (await s.kimAsk())?.status === "linkOff");
-    await until(async () => (await s.admin.store.requests()).requests.length === 0);
-    expect((await s.admin.store.requests()).requests).toHaveLength(0);
-    expect(await s.kimAsk()).toMatchObject(replaced);
-    expect(s.record().heldAsks).toBeUndefined();
+  it.each([
+    ["an ask", false],
+    ["an ask again after a Decline", true],
+  ])(
+    "%s stays listed, and Accept lets them in",
+    async (_, declineFirst) => {
+      const s = await waiting({ declineFirst });
+      await acceptLetsIn(s, { admin: s.admin.store, kim: s.kim.store });
+      await s.kim.store.close();
+      await s.close();
+    },
+    30_000,
+  );
+
+  it("Kim's phone off at the Remove is let in when back", async () => {
+    const s = await waiting({ remove: false });
     await s.kim.store.close();
-    await s.close();
-  });
-
-  it("a re-ask after a Decline also leaves", async () => {
-    const s = await waiting({ declineFirst: true });
-    await until(async () => (await s.kimAsk())?.status === "linkOff");
-    await until(async () => (await s.admin.store.requests()).requests.length === 0);
-    expect((await s.admin.store.requests()).requests).toHaveLength(0);
-    expect(await s.kimAsk()).toMatchObject(replaced);
-    await s.kim.store.close();
-    await s.close();
-  });
-
-  it("an Accept after the Remove does not let them in", async () => {
-    const s = await waiting();
-    await until(async () => (await s.kimAsk())?.status === "linkOff");
-    const [error] = await s.admin.store.respond(s.folderId, s.key, true, "reader");
-    expect(error).not.toBeNull();
-    await sleep(300);
-    const newKey = s.record().shareKey;
-    expect((await s.kim.store.folders()).folders.some((f) => f.shareKey === newKey)).toBe(false);
-    await s.kim.store.close();
-    await s.close();
-  });
-
-  it("Kim's phone off at the Remove hears it when back", async () => {
-    const s = await album();
-    const kim = phone(s.hub, "Kim");
-    await kim.store.ready();
-    const folder = (await s.admin.store.folders()).folders.find((f) => f.id === s.folderId)!;
-    expect(
-      (
-        await kim.store.ask({
-          code: folder.invite!.code,
-          owner: identityOf(s.admin),
-        })
-      )[0],
-    ).toBeNull();
-    await until(async () => (await s.admin.store.requests()).requests.length === 1);
-    await kim.store.close();
     expect((await s.admin.store.removeMember(s.folderId, s.keys.ben))[0]).toBeNull();
-    expect((await s.admin.store.requests()).requests).toHaveLength(0);
-    const back = createPhotoStore(restarted(kim.deps));
-    await back.ready();
-    await until(async () => (await back.folders()).asks?.[0]?.status === "linkOff", 10_000);
-    expect((await back.folders()).asks?.[0]).toMatchObject(replaced);
-    await back.close();
+    const kim = createPhotoStore(restarted(s.kim.deps));
+    await kim.ready();
+    await acceptLetsIn(s, { admin: s.admin.store, kim });
+    await kim.close();
     await s.close();
-  });
+  }, 30_000);
 
-  it("Anna's phone off when Kim asked: never listed after the Remove", async () => {
+  it("Anna's phone off when Kim asked: listed after the Remove, and Accept lets her in", async () => {
     const s = await album();
     const kim = phone(s.hub, "Kim");
     await kim.store.ready();
     const folder = (await s.admin.store.folders()).folders.find((f) => f.id === s.folderId)!;
-    const owner = identityOf(s.admin);
+    const ask = { code: folder.invite!.code, owner: identityOf(s.admin) };
     await s.admin.store.close();
-    expect(
-      (
-        await kim.store.ask({
-          code: folder.invite!.code,
-          owner,
-        })
-      )[0],
-    ).toBeNull();
+    expect((await kim.store.ask(ask))[0]).toBeNull();
     const admin = createPhotoStore(restarted(s.admin.deps));
     await admin.ready();
     expect((await admin.removeMember(s.folderId, s.keys.ben))[0]).toBeNull();
-    expect((await admin.requests()).requests).toHaveLength(0);
-    await until(async () => (await kim.store.folders()).asks?.[0]?.status === "linkOff", 10_000);
-    expect((await kim.store.folders()).asks?.[0]).toMatchObject(replaced);
+    await acceptLetsIn({ ...s, folder }, { admin, kim: kim.store });
     await admin.close();
-    await kim.store.close();
-    for (const p of [s.nils, s.ben, s.vera]) await p.store.close();
+    for (const p of [kim, s.nils, s.ben, s.vera]) await p.store.close();
   }, 30_000);
 
   it("an Accept tapped with an upper-case key during the Remove still lets them in", async () => {
@@ -890,28 +775,18 @@ describe("someone who asked with the link the Remove replaced", () => {
   });
 
   it("Turn off clears a request kept by an earlier build", async () => {
-    const s = await album();
-    const kim = phone(s.hub, "Kim");
-    await kim.store.ready();
-    const folder = (await s.admin.store.folders()).folders.find((f) => f.id === s.folderId)!;
-    expect(
-      (
-        await kim.store.ask({
-          code: folder.invite!.code,
-          owner: identityOf(s.admin),
-        })
-      )[0],
-    ).toBeNull();
-    await until(async () => (await s.admin.store.requests()).requests.length === 1);
-    setFakeNodeConnected({ hub: s.hub, node: kim.node, connected: false });
-    expect((await s.admin.store.removeMember(s.folderId, s.keys.ben))[0]).toBeNull();
-    const retired = s.record().retiredInvites[0] as string;
+    const s = await waiting({ remove: false });
     await s.admin.store.close();
+    // As an earlier build saved it: the Remove replaced the link and held Kim's request.
+    const saved = savedAlbums(s.admin.deps);
+    const code = s.folder.invite!.code;
+    const invite = { code: "c".repeat(64) };
+    const held = { invite, retiredInvites: [code], heldAsks: { [identityOf(s.kim)]: code } };
+    Object.assign(
+      saved.folders.find((f) => f.id === s.folderId)!,
+      held,
+    );
     const file = join(s.admin.deps.storageDir, "justus.json");
-    const saved = JSON.parse(s.admin.deps.fs.readFileSync(file, "utf8"));
-    saved.folders.find((f: { id: string }) => f.id === s.folderId).heldAsks = {
-      [identityOf(kim)]: retired,
-    };
     s.admin.deps.fs.writeFileSync(file, JSON.stringify(saved));
     const admin = createPhotoStore(restarted(s.admin.deps));
     await admin.ready();
@@ -919,60 +794,79 @@ describe("someone who asked with the link the Remove replaced", () => {
     expect((await admin.requests()).requests).toHaveLength(1);
     expect((await admin.turnOffInvite(s.folderId))[0]).toBeNull();
     expect((await admin.requests()).requests).toHaveLength(0);
-    setFakeNodeConnected({ hub: s.hub, node: kim.node, connected: true });
-    await until(async () => (await kim.store.folders()).asks?.[0]?.status === "linkOff", 10_000);
-    expect((await kim.store.folders()).asks?.[0]).toMatchObject({ status: "linkOff" });
-    const after = JSON.parse(s.admin.deps.fs.readFileSync(file, "utf8"));
-    expect(after.folders.find((f: { id: string }) => f.id === s.folderId).heldAsks).toBeUndefined();
+    await until(async () => (await s.kim.store.folders()).asks?.[0]?.status === "linkOff", 10_000);
+    expect((await s.kim.store.folders()).asks?.[0]?.status).toBe("linkOff");
+    expect(s.record().heldAsks).toBeUndefined();
     await admin.close();
-    await kim.store.close();
-    for (const p of [s.nils, s.ben, s.vera]) await p.store.close();
+    for (const p of [s.kim, s.nils, s.ben, s.vera]) await p.store.close();
   }, 30_000);
 });
 
-describe("a Remove whose move fails", () => {
-  it("can be retried and still moves the album", async () => {
-    const s = await album();
-    const before = (await s.admin.store.folders()).folders.find((f) => f.id === s.folderId)!;
-    const drives = s.admin.deps.drives;
-    const realOpen = drives.open.bind(drives);
+describe("a Remove cut short", () => {
+  /** Makes the Admin's phone fail to write one of the album's files until `mend()`. */
+  async function failWrites(s: Awaited<ReturnType<typeof album>>, broken: string) {
+    const { shareKey } = s.record();
+    const albumKey = albumKeyFor(s.admin.deps, { driveKey: shareKey });
+    const drive = (await s.admin.deps.drives.open(shareKey, { timeoutMs: 1000, albumKey }))[1]!;
+    const put = drive.put.bind(drive);
     let failing = true;
-    drives.open = (async (...args: Parameters<typeof realOpen>) => {
-      if (failing) return [new Error("drive offline"), null];
-      return realOpen(...args);
-    }) as typeof drives.open;
-    const [first] = await s.admin.store.removeMember(s.folderId, s.keys.ben);
-    expect(first).not.toBeNull();
-    expect(s.record().moveOwed).toEqual([s.keys.ben]);
-    expect(s.record().shareKey).toBe(before.shareKey);
-    failing = false;
-    const [retry] = await s.admin.store.removeMember(s.folderId, s.keys.ben);
-    expect(retry).toBeNull();
-    const record = s.record();
-    expect(record.shareKey).not.toBe(before.shareKey);
-    expect(record.pastKeys).toEqual([before.shareKey]);
-    expect(record.moveOwed).toBeUndefined();
-    expect(Object.values(record.moving ?? {}).map((m) => (m as { key: string }).key)).not.toContain(
-      s.keys.ben,
-    );
-    await s.close();
-  });
+    drive.put = async (path: string, ...rest: never[]) => {
+      if (failing && path === broken) throw new Error("disk full");
+      return put(path, ...rest);
+    };
+    return () => {
+      failing = false;
+    };
+  }
 
-  it("keeps the owed move across a restart", async () => {
+  const listedKeys = async (store: ReturnType<typeof createPhotoStore>) =>
+    (await store.status()).members.map((m: { key: string }) => m.key);
+
+  it.each([
+    ["ben", "/members.json"],
+    ["vera", "/viewers.json"],
+  ] as const)(
+    "takes nobody off when %s's list cannot be written, and a retry does",
+    async (who, file) => {
+      const s = await album();
+      const before = await listedKeys(s.admin.store);
+      const mend = await failWrites(s, file);
+      // A Collaborator's failed write is thrown, a Viewer's is returned.
+      const failed = await s.admin.store.removeMember(s.folderId, s.keys[who]).then(
+        ([error]) => error,
+        (thrown: Error) => thrown,
+      );
+      expect(failed?.message).toMatch(/disk full/);
+      expect(await listedKeys(s.admin.store)).toEqual(before);
+      expect(s.record().moveOwed).toBeUndefined();
+      mend();
+      expect((await s.admin.store.removeMember(s.folderId, s.keys[who]))[0]).toBeNull();
+      expect(await listedKeys(s.admin.store)).toEqual(
+        before.filter((key: string) => key !== s.keys[who]),
+      );
+      await s.close();
+    },
+  );
+
+  it("is finished by the phone itself after a restart once the list is written", async () => {
     const s = await album();
-    const drives = s.admin.deps.drives;
-    drives.open = (async () => [new Error("drive offline"), null]) as unknown as typeof drives.open;
-    await s.admin.store.removeMember(s.folderId, s.keys.vera);
+    await failWrites(s, "/removed-people.json");
+    const [error] = await s.admin.store.removeMember(s.folderId, s.keys.vera);
+    expect(error?.code).toBe(ErrorCode.HOST_ERROR);
     expect(s.record().moveOwed).toEqual([s.keys.vera]);
     await s.admin.store.close();
     const again = createPhotoStore(restarted(s.admin.deps));
     await again.ready();
-    // The phone finishes the owed move by itself: nobody has to press Remove again.
+    // Nobody has to press Remove again.
     await until(() => s.record().moveOwed === undefined, 10_000);
-    expect(s.record().moves).toBe(1);
+    expect(s.record().moveOwed).toBeUndefined();
+    expect(await listedKeys(again)).not.toContain(s.keys.vera);
+    const notice = async () => (await s.vera.store.folders()).folders[0]!.notice?.kind;
+    await until(async () => (await notice()) === "removed", 10_000);
+    expect(await notice()).toBe("removed");
     await again.close();
     for (const p of [s.nils, s.ben, s.vera]) await p.store.close();
-  });
+  }, 30_000);
 });
 
 describe("the other phones follow the move by themselves", () => {
@@ -1021,8 +915,7 @@ describe("the other phones follow the move by themselves", () => {
 
   it("a Collaborator and a Viewer end on the new key under the same local id", async () => {
     const s = await invited();
-    await s.admin.store.removeMember(s.folderId, s.keys.ben);
-    const next = s.record().shareKey;
+    const next = await moveAlbum(s.admin, s);
     await until(async () => (await albumOf(s.nils, s.ids.nils))?.shareKey === next, 15_000);
     await until(async () => (await albumOf(s.vera, s.ids.vera))?.shareKey === next, 15_000);
     expect((await albumOf(s.nils, s.ids.nils))?.shareKey).toBe(next);
@@ -1030,7 +923,6 @@ describe("the other phones follow the move by themselves", () => {
     expect((await s.nils.store.folders()).folders).toHaveLength(1);
     await until(() => Object.keys(s.record().moving ?? {}).length === 0, 15_000);
     expect(s.record().moving).toBeUndefined();
-    expect((await albumOf(s.ben, s.ids.ben))?.shareKey).not.toBe(next);
     await s.close();
   }, 40_000);
 
@@ -1039,8 +931,7 @@ describe("the other phones follow the move by themselves", () => {
     expect(
       (await s.nils.store.addBytes("mine.jpg", new Uint8Array([5, 5, 5]), s.ids.nils))[0],
     ).toBeNull();
-    await s.admin.store.removeMember(s.folderId, s.keys.ben);
-    const next = s.record().shareKey;
+    const next = await moveAlbum(s.admin, s);
     await until(async () => (await albumOf(s.nils, s.ids.nils))?.shareKey === next, 15_000);
     await until(async () => {
       const mine = (await s.admin.store.list({ all: true })).filter((p) => p.name === "mine.jpg");
@@ -1059,8 +950,7 @@ describe("the other phones follow the move by themselves", () => {
     s.nils.store = createPhotoStore(s.nils.deps);
     await s.nils.store.ready();
     await s.nils.store.addBytes("mine.jpg", new Uint8Array([5, 5, 5]), s.ids.nils);
-    await s.admin.store.removeMember(s.folderId, s.keys.ben);
-    const next = s.record().shareKey;
+    const next = await moveAlbum(s.admin, s);
     await until(async () => (await albumOf(s.nils, s.ids.nils))?.shareKey === next, 15_000);
     const own = () =>
       logs.find(
@@ -1078,8 +968,7 @@ describe("the other phones follow the move by themselves", () => {
     const photo = (await s.nils.store.list({ all: true }))[0];
     expect((await s.nils.server.getForTest(new URL(photo.url).pathname)).status).toBe(200);
     await until(async () => (await s.admin.store.list())[0].holders!.others.length === 1);
-    await s.admin.store.removeMember(s.folderId, s.keys.ben);
-    const next = s.record().shareKey;
+    const next = await moveAlbum(s.admin, s);
     await until(async () => (await albumOf(s.nils, s.ids.nils))?.shareKey === next, 15_000);
     const code = s.record().invite.code as string;
     const ask = await openOwnAsStore(s.nils, { namespace: `ask/${code}`, folderId: s.ids.nils });
@@ -1138,8 +1027,7 @@ describe("the other phones follow the move by themselves", () => {
       }
       return drive;
     }) as typeof drives.openOwn;
-    await s.admin.store.removeMember(s.folderId, s.keys.ben);
-    const next = s.record().shareKey;
+    const next = await moveAlbum(s.admin, s);
     await until(() => fired, 15_000);
     await s.nils.store.addBytes("while.jpg", new Uint8Array([2, 2]), s.ids.nils);
     setFakeNodeConnected({ hub: s.hub, node: s.admin.node, connected: true });
@@ -1162,18 +1050,21 @@ describe("the other phones follow the move by themselves", () => {
   it("the Admin drops a Collaborator's old drive once the new one has all their photos", async () => {
     const s = await invited();
     await s.nils.store.addBytes("mine.jpg", new Uint8Array([5, 5, 5]), s.ids.nils);
-    await s.admin.store.removeMember(s.folderId, s.keys.ben);
+    // Nils's phone is off, so the old drive is seen listed before he follows.
+    setFakeNodeConnected({ hub: s.hub, node: s.nils.node, connected: false });
+    await moveAlbum(s.admin, s);
     expect(earlierKeys(s)).toContain(s.keys.nils);
+    setFakeNodeConnected({ hub: s.hub, node: s.nils.node, connected: true });
     await until(() => !earlierKeys(s).includes(s.keys.nils), 15_000);
     expect(earlierKeys(s)).not.toContain(s.keys.nils);
     await s.close();
   }, 40_000);
 
-  it("after a removal the Admin lists each photo once, all the way through the follow", async () => {
+  it("the Admin lists each photo once, all the way through the follow", async () => {
     const s = await invited();
     await s.nils.store.addBytes("mine.jpg", new Uint8Array([5, 5, 5]), s.ids.nils);
     await until(async () => (await names(s.admin)).includes("mine.jpg"));
-    await s.admin.store.removeMember(s.folderId, s.keys.ben);
+    const next = await moveAlbum(s.admin, s);
     const seen: string[][] = [];
     const end = Date.now() + 12_000;
     while (Date.now() < end) {
@@ -1181,6 +1072,7 @@ describe("the other phones follow the move by themselves", () => {
       await sleep(100);
     }
     expect(seen.filter((l) => l.join() !== "mine.jpg")).toEqual([]);
+    expect((await albumOf(s.nils, s.ids.nils))?.shareKey).toBe(next);
     await s.close();
   }, 40_000);
 
@@ -1188,8 +1080,7 @@ describe("the other phones follow the move by themselves", () => {
     const s = await invited();
     limitCopies(s.nils, () => false);
     await s.nils.store.addBytes("mine.jpg", new Uint8Array([5, 5, 5]), s.ids.nils);
-    await s.admin.store.removeMember(s.folderId, s.keys.ben);
-    const next = s.record().shareKey;
+    const next = await moveAlbum(s.admin, s);
     await until(async () => (await albumOf(s.nils, s.ids.nils))?.shareKey === next, 15_000);
     await sleep(2_000);
     expect(earlierKeys(s)).toContain(s.keys.nils);
@@ -1202,8 +1093,7 @@ describe("the other phones follow the move by themselves", () => {
     limitCopies(s.nils, () => false);
     await s.nils.store.addBytes("mine.jpg", new Uint8Array([5, 5, 5]), s.ids.nils);
     await until(async () => (await names(s.admin)).includes("mine.jpg"));
-    await s.admin.store.removeMember(s.folderId, s.keys.ben);
-    const next = s.record().shareKey;
+    const next = await moveAlbum(s.admin, s);
     await until(async () => (await albumOf(s.nils, s.ids.nils))?.shareKey === next, 15_000);
     await s.nils.store.addBytes("new.jpg", new Uint8Array([6, 6, 6]), s.ids.nils);
     await until(async () => (await names(s.admin)).includes("new.jpg"), 15_000);
@@ -1227,8 +1117,7 @@ describe("the other phones follow the move by themselves", () => {
     await until(async () => (await names(s.admin)).length === 2);
     // A new name: only the identity can tell the new drive is Nils's.
     await s.nils.store.setName("Nils B");
-    await s.admin.store.removeMember(s.folderId, s.keys.ben);
-    const next = s.record().shareKey;
+    const next = await moveAlbum(s.admin, s);
     await until(async () => (await albumOf(s.nils, s.ids.nils))?.shareKey === next, 15_000);
     await until(async () => (await albumOf(s.vera, s.ids.vera))?.shareKey === next, 15_000);
     await sleep(2_000);
@@ -1258,8 +1147,7 @@ describe("the other phones follow the move by themselves", () => {
     await s.nils.store.addBytes("b.jpg", new Uint8Array([2, 2, 2]), s.ids.nils);
     await until(async () => (await names(s.admin)).length === 2);
     await s.nils.store.setName("Nils B");
-    await s.admin.store.removeMember(s.folderId, s.keys.ben);
-    const next = s.record().shareKey;
+    const next = await moveAlbum(s.admin, s);
     await until(async () => (await albumOf(s.nils, s.ids.nils))?.shareKey === next, 15_000);
     await sleep(2_000);
     await s.nils.store.close();
@@ -1277,12 +1165,10 @@ describe("the other phones follow the move by themselves", () => {
     await s.close();
   }, 40_000);
 
-  it("after a second removal, the Admin and the Collaborator still list each photo once", async () => {
+  it("after a Remove while the old drive is kept, the Admin and the Collaborator still list each photo once", async () => {
     const s = await invited();
-    let all = false;
     let first = true;
     limitCopies(s.nils, () => {
-      if (all) return true;
       const keep = first;
       first = false;
       return keep;
@@ -1291,18 +1177,16 @@ describe("the other phones follow the move by themselves", () => {
     await s.nils.store.addBytes("b.jpg", new Uint8Array([2, 2, 2]), s.ids.nils);
     await until(async () => (await names(s.admin)).length === 2);
     await s.nils.store.setName("Nils B");
-    await s.admin.store.removeMember(s.folderId, s.keys.ben);
-    const next = s.record().shareKey;
+    const next = await moveAlbum(s.admin, s);
     await until(async () => (await albumOf(s.nils, s.ids.nils))?.shareKey === next, 15_000);
     await sleep(2_000);
     const code = s.record().invite.code as string;
     const veraNew = (
       await openOwnAsStore(s.vera, { namespace: `ask/${code}`, folderId: s.ids.vera })
     ).key;
-    all = true;
-    await s.admin.store.removeMember(s.folderId, veraNew);
-    const after = s.record().shareKey;
-    await until(async () => (await albumOf(s.nils, s.ids.nils))?.shareKey === after, 15_000);
+    await until(async () => (await albumOf(s.vera, s.ids.vera))?.shareKey === next, 15_000);
+    expect((await s.admin.store.removeMember(s.folderId, veraNew))[0]).toBeNull();
+    expect(earlierKeys(s)).toContain(s.keys.nils);
     await sleep(2_000);
     const bad: string[] = [];
     const end = Date.now() + 6_000;
@@ -1323,8 +1207,7 @@ describe("the other phones follow the move by themselves", () => {
     if (!selfNs) throw new Error("Vera's album record has no selfNs");
     const old = await openOwnAsStore(s.vera, { namespace: selfNs, folderId: s.ids.vera });
     await old.put("/photos/stray.jpg", Buffer.from("stray"));
-    await s.admin.store.removeMember(s.folderId, s.keys.ben);
-    const next = s.record().shareKey;
+    const next = await moveAlbum(s.admin, s);
     const code = s.record().invite.code as string;
     await until(async () => (await albumOf(s.vera, s.ids.vera))?.shareKey === next, 15_000);
     const fresh = await openOwnAsStore(s.vera, { namespace: `ask/${code}`, folderId: s.ids.vera });
@@ -1345,11 +1228,16 @@ describe("the other phones follow the move by themselves", () => {
       return sendAnswer(conn, msg as never);
     }) as typeof network.sendAnswer;
     const oldKey = s.record().shareKey;
-    await s.admin.store.removeMember(s.folderId, s.keys.ben);
+    // Nils's phone is off until the move is made, so the offers meet the first one it gets.
+    setFakeNodeConnected({ hub: s.hub, node: s.nils.node, connected: false });
+    const next = await moveAlbum(s.admin, s);
     const code = s.record().invite.code as string;
-    const links = (
-      s.admin.store.debugState() as { connections: { conn: number; identityKey: string | null }[] }
-    ).connections.filter((c) => c.identityKey === nilsKey);
+    const linksToNils = () =>
+      (
+        s.admin.store.debugState() as {
+          connections: { conn: number; identityKey: string | null }[];
+        }
+      ).connections.filter((c) => c.identityKey === nilsKey);
     /**
      * Nils files one ask per follow. Sample the asks for this code while the
      * offers land: two follows would show two.
@@ -1363,6 +1251,9 @@ describe("the other phones follow the move by themselves", () => {
     const sampler = setInterval(() => {
       maxAsks = Math.max(maxAsks, asksFor());
     }, 1);
+    setFakeNodeConnected({ hub: s.hub, node: s.nils.node, connected: true });
+    await until(() => linksToNils().length > 0);
+    const links = linksToNils();
     for (const link of links) {
       for (let i = 0; i < 2; i++) {
         s.admin.deps.network.sendAnswer(link.conn, {
@@ -1374,7 +1265,6 @@ describe("the other phones follow the move by themselves", () => {
         });
       }
     }
-    const next = s.record().shareKey;
     await until(async () => (await albumOf(s.nils, s.ids.nils))?.shareKey === next, 15_000);
     await sleep(500);
     clearInterval(sampler);
@@ -1397,8 +1287,7 @@ describe("the other phones follow the move by themselves", () => {
       }
       return onChanged(change);
     }) as typeof deps.onChanged;
-    await s.admin.store.removeMember(s.folderId, s.keys.ben);
-    const next = s.record().shareKey;
+    const next = await moveAlbum(s.admin, s);
     await until(async () => (await albumOf(s.nils, s.ids.nils))?.shareKey === next, 15_000);
     await sleep(100);
     expect(asked).toBeGreaterThan(0);
@@ -1421,8 +1310,7 @@ describe("the other phones follow the move by themselves", () => {
       }
       return onChanged(change);
     }) as typeof deps.onChanged;
-    await s.admin.store.removeMember(s.folderId, s.keys.ben);
-    const next = s.record().shareKey;
+    const next = await moveAlbum(s.admin, s);
     await until(async () => (await albumOf(s.nils, s.ids.nils))?.shareKey === next, 15_000);
     expect(names).toContainEqual({ album: "Trip", owner: "Anna" });
     await s.close();
@@ -1438,8 +1326,7 @@ describe("the other phones follow the move by themselves", () => {
       released.push(String((drive as { key: unknown }).key));
       return realRelease(drive);
     };
-    await s.admin.store.removeMember(s.folderId, s.keys.ben);
-    const next = s.record().shareKey;
+    const next = await moveAlbum(s.admin, s);
     await until(async () => (await albumOf(s.nils, s.ids.nils))?.shareKey === next, 15_000);
     await until(() => released.includes(before.shareKey), 5_000);
     expect(released.filter((k) => k === before.shareKey)).toHaveLength(1);
@@ -1453,8 +1340,7 @@ describe("the other phones follow the move by themselves", () => {
 
   it("a repeated offer for the same code does not start a second follow", async () => {
     const s = await invited();
-    await s.admin.store.removeMember(s.folderId, s.keys.ben);
-    const next = s.record().shareKey;
+    const next = await moveAlbum(s.admin, s);
     await until(async () => (await albumOf(s.nils, s.ids.nils))?.shareKey === next, 15_000);
     const code = s.record().invite.code as string;
     const asksBefore = JSON.stringify(savedOf(s.nils).asks);
@@ -1567,8 +1453,6 @@ describe("the removed phone sees the album turn read-only", () => {
     const s = await album();
     const nilsId = (await albumOf(s.nils)).id;
     expect((await s.admin.store.removeMember(s.folderId, s.keys.ben))[0]).toBeNull();
-    const next = (await s.admin.store.folders()).folders.find((f) => f.id === s.folderId)!.shareKey;
-    await until(async () => (await albumOf(s.nils)).shareKey === next, 15_000);
     await until(async () => (await noticeOf(s.ben))?.kind === "removed", 15_000);
     const nils = (await s.nils.store.folders()).folders.find((f) => f.id === nilsId)!;
     expect(nils.notice).toBeUndefined();
@@ -1668,21 +1552,18 @@ describe("the removed phone sees the album turn read-only", () => {
     for (const p of [s.admin, s.nils, s.vera]) await p.store.close();
   }, 40_000);
 
-  it("Remove changes nothing and says the phone is full when a second copy does not fit, and works once it does", async () => {
+  it("Remove works on a full phone, as it copies nothing", async () => {
     const s = await album();
     await s.admin.store.addBytes("mine.jpg", new Uint8Array([1, 2, 3]), s.folderId);
-    const before = s.record();
     const real = s.admin.deps.fs.statfsSync;
     s.admin.deps.fs.statfsSync = (dir: string) => ({ ...real(dir), bavail: 1 });
-    const listed = (await s.admin.store.status()).members;
-    const [error] = await s.admin.store.removeMember(s.folderId, s.keys.ben);
-    expect(error?.code).toBe(ErrorCode.HOST_ERROR);
-    expect(error?.message).toMatch(/disk full/);
-    expect(s.record().shareKey).toBe(before.shareKey);
-    expect((await s.admin.store.status()).members).toEqual(listed);
-    s.admin.deps.fs.statfsSync = real;
     expect((await s.admin.store.removeMember(s.folderId, s.keys.ben))[0]).toBeNull();
-    expect(s.record().shareKey).not.toBe(before.shareKey);
+    const members = (await s.admin.store.status()).members as { key: string }[];
+    expect(members).toHaveLength(3);
+    expect(members.some((m) => m.key === s.keys.ben)).toBe(false);
+    expect((await s.admin.store.list({ all: true })).map((p) => p.name)).toEqual(["mine.jpg"]);
+    await until(async () => (await noticeOf(s.ben))?.kind === "removed", 15_000);
+    expect(await noticeOf(s.ben)).toEqual({ kind: "removed" });
     await s.close();
   }, 40_000);
 
@@ -1728,9 +1609,9 @@ describe("away when removed", () => {
 
   it("the removed phone never lists a photo added after it heard", async () => {
     const { s, nilsId } = await benHearsWhileNilsIsAway();
-    // Nils's phone knows of the move and cannot follow it while the Admin's phone is off.
-    const [refused] = await s.nils.store.addBytes("late.jpg", new Uint8Array([9]), nilsId);
-    expect(refused?.code).toBe(PhotoError.ALBUM_NOT_CHANGED);
+    // Nils's phone has not heard of the Remove and cannot ask the Admin's, which is off.
+    const [error] = await s.nils.store.addBytes("late.jpg", new Uint8Array([9]), nilsId);
+    expect(error).toBeNull();
     setFakeNodeConnected({ hub: s.hub, node: s.ben.node, connected: true });
     await sleep(3_000);
     expect(await names(s.ben)).toEqual(["nils.jpg"]);
@@ -1739,7 +1620,8 @@ describe("away when removed", () => {
 
   it("the kept versions survive a restart", async () => {
     const { s, nilsId } = await benHearsWhileNilsIsAway();
-    await s.nils.store.addBytes("late.jpg", new Uint8Array([9]), nilsId);
+    const [error] = await s.nils.store.addBytes("late.jpg", new Uint8Array([9]), nilsId);
+    expect(error).toBeNull();
     const saved = JSON.parse(
       s.ben.deps.fs.readFileSync(join(s.ben.deps.storageDir, "justus.json"), "utf8"),
     );
@@ -1776,40 +1658,40 @@ describe("an Accept or a Remove during a Remove", () => {
     return { ...s, kim, key, status };
   }
 
-  /** Pauses the move's new-drive open on the Admin's phone. */
-  function holdMove(s: { admin: { deps: { drives: unknown } }; folderId: string }) {
-    const drives = s.admin.deps.drives as {
-      openOwn(ns?: string, options?: OpenOwnOptions): Promise<unknown>;
-    };
-    const open = drives.openOwn.bind(drives);
+  /** Pauses the Remove on the Admin's phone as it writes the note of removed people. */
+  async function holdRemove(s: Awaited<ReturnType<typeof album>>) {
+    const { shareKey } = s.record();
+    const [, drive] = await s.admin.deps.drives.open(shareKey, {
+      timeoutMs: 1000,
+      albumKey: albumKeyFor(s.admin.deps, { driveKey: shareKey }),
+    });
+    const put = drive!.put.bind(drive);
     let reached = false;
     let release = () => {};
     const gate = new Promise<void>((r) => (release = r));
-    drives.openOwn = async (ns?: string, options?: OpenOwnOptions) => {
-      if (ns?.startsWith(`folder/${s.folderId}/m`)) {
+    drive!.put = async (path: string, ...rest: never[]) => {
+      if (path === "/removed-people.json") {
         reached = true;
         await gate;
       }
-      return open(ns, options);
+      return put(path, ...rest);
     };
     return { reached: () => reached, release: () => release() };
   }
 
-  async function kimOnNewKey(s: Awaited<ReturnType<typeof asking>>) {
-    const newKey = s.record().shareKey;
-    await until(async () =>
-      (await s.kim.store.folders()).folders.some((f) => f.shareKey === newKey && !f.pending),
-    );
-    const got = (await s.kim.store.folders()).folders.find((f) => f.shareKey === newKey);
-    expect(got).toBeDefined();
-    expect(got?.pending).toBeFalsy();
+  async function kimIsIn(s: Awaited<ReturnType<typeof asking>>) {
+    const { shareKey } = s.record();
+    const kims = async () =>
+      (await s.kim.store.folders()).folders.find((f) => f.shareKey === shareKey && !f.pending);
+    await until(async () => (await kims()) !== undefined);
+    expect(await kims()).toBeDefined();
   }
 
   it.each(["member", "reader"] as const)(
-    "Accept tapped during a Remove lets them into the new key (%s)",
+    "Accept tapped during a Remove lets them in (%s)",
     async (role) => {
       const s = await asking();
-      const hold = holdMove(s);
+      const hold = await holdRemove(s);
       const removing = s.admin.store.removeMember(s.folderId, s.keys.ben);
       await until(() => hold.reached());
       expect(hold.reached()).toBe(true);
@@ -1823,7 +1705,7 @@ describe("an Accept or a Remove during a Remove", () => {
       hold.release();
       expect((await removing)[0]).toBeNull();
       expect((await accepting)[0]).toBeNull();
-      await kimOnNewKey(s);
+      await kimIsIn(s);
       const members = (await s.admin.store.status()).members as {
         key: string;
         viewer?: boolean;
@@ -1832,7 +1714,6 @@ describe("an Accept or a Remove during a Remove", () => {
       expect(row).toBeDefined();
       expect(Boolean(row?.viewer)).toBe(role === "reader");
       expect(members.some((m) => m.key === s.keys.ben)).toBe(false);
-      expect(s.record().heldAsks).toBeUndefined();
       await s.kim.store.close();
       await s.close();
     },
@@ -1840,9 +1721,10 @@ describe("an Accept or a Remove during a Remove", () => {
 
   it("Decline tapped during a Remove reaches them", async () => {
     const s = await asking();
-    const hold = holdMove(s);
+    const hold = await holdRemove(s);
     const removing = s.admin.store.removeMember(s.folderId, s.keys.ben);
     await until(() => hold.reached());
+    expect(hold.reached()).toBe(true);
     const declining = s.admin.store.respond(s.folderId, s.key, false);
     hold.release();
     expect((await removing)[0]).toBeNull();
@@ -1861,9 +1743,7 @@ describe("an Accept or a Remove during a Remove", () => {
     expect((await removing)[0]).toBeNull();
     const members = (await s.admin.store.status()).members as { key: string }[];
     expect(members.some((m) => m.key === s.keys.ben)).toBe(false);
-    const moving = Object.values(s.record().moving ?? {}) as { key: string }[];
-    expect(moving.some((m) => m.key === s.keys.ben)).toBe(false);
-    await kimOnNewKey(s);
+    await kimIsIn(s);
     await s.kim.store.close();
     await s.close();
   });

@@ -89,7 +89,8 @@ const drives = createHyperDriveStore(path.join(storageDir, "corestore"));
 const network = createHyperPeerNetwork({
   bootstrap: config.bootstrap,
   recordAddresses: config.dev,
-  replicate: (conn) => drives.replicate(conn),
+  replicate: (conn, mayOffer) => drives.replicate(conn, mayOffer),
+  identity: drives,
 });
 
 const bareFiles = createBareFiles();

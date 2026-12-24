@@ -3,7 +3,12 @@ import { expect, it } from "vite-plus/test";
 import { join } from "node:path";
 import type { P2pEvent } from "../src/p2p-log.ts";
 import { createPhotoStore, type PhotoStore } from "../src/photo-store.ts";
-import { addFakeNode, createFakeHub, setFakeNodeConnected } from "./fakes/fake-world.ts";
+import {
+  addFakeNode,
+  albumKeyFor,
+  createFakeHub,
+  setFakeNodeConnected,
+} from "./fakes/fake-world.ts";
 import {
   FakeLoopbackServer,
   fakeStoreDeps,
@@ -12,18 +17,6 @@ import {
 } from "./fakes/fake-store-deps.ts";
 
 type Phone = ReturnType<typeof fakeStoreDeps>;
-
-/** Makes the phone's next moves stop for ever where the new drive is made, as when the app closes there. */
-function stopAtMove(phone: Phone): { reached: boolean } {
-  const seen = { reached: false };
-  const openOwn = phone.drives.openOwn.bind(phone.drives);
-  phone.drives.openOwn = (...args: Parameters<typeof openOwn>) => {
-    if (!args[0]?.includes("/m1-")) return openOwn(...args);
-    seen.reached = true;
-    return new Promise(() => {});
-  };
-  return seen;
-}
 
 function savedRecord(phone: Phone) {
   const file = join(phone.storageDir, "justus.json");
@@ -77,14 +70,21 @@ async function album() {
   return { adaPhone, ada, benPhone, ben, benKey, cyrus, cyrusKey, id, shareKey, count };
 }
 
-/** The same album after Ada removed Cy and her app closed before the move. */
+/** The same album after Ada's Remove of Cy stopped halfway, off the lists but not noted as removed, and her app closed. */
 async function cutOffAlbum() {
   const made = await album();
-  const seen = stopAtMove(made.adaPhone);
-  void made.ada.removeMember(made.id, made.cyrusKey);
-  await expect.poll(() => seen.reached, { timeout: 5_000 }).toBe(true);
+  const { adaPhone, shareKey } = made;
+  const [failed, drive] = await adaPhone.drives.open(shareKey, {
+    albumKey: albumKeyFor(adaPhone, { driveKey: shareKey }),
+  });
+  if (failed) throw failed;
+  const put = drive.put.bind(drive);
+  drive.put = (...args: Parameters<typeof put>) =>
+    args[0] === "/removed-people.json" ? Promise.reject(new Error("disk full")) : put(...args);
+  expect((await made.ada.removeMember(made.id, made.cyrusKey))[0]).not.toBeNull();
   await made.ada.close();
-  expect(savedRecord(made.adaPhone).moveOwed).toEqual([made.cyrusKey]);
+  drive.put = put;
+  expect(savedRecord(adaPhone).moveOwed).toEqual([made.cyrusKey]);
   return made;
 }
 
@@ -105,18 +105,15 @@ async function albumOn(store: PhotoStore) {
   return folder && { shareKey: folder.shareKey, role: folder.role, driveKey: folder.driveKey };
 }
 
-it("a start leaves an owed person who is on the lists in the album, and finishes the move for one who is not", async () => {
+it("a start leaves an owed person who is on the lists in the album, and finishes the Remove of one who is not", async () => {
   const { adaPhone, ben, benKey, cyrus, cyrusKey, shareKey } = await cutOffAlbum();
   saveOwed(adaPhone, { keys: [benKey, cyrusKey] });
   const ada = createPhotoStore(restarted(adaPhone));
   await ada.ready();
-  await expect.poll(() => shareKeyOn(ada), { timeout: 5_000 }).not.toBe(shareKey);
-  expect(savedRecord(adaPhone).moveOwed).toBeUndefined();
-  const newKey = await shareKeyOn(ada);
-  await expect
-    .poll(() => albumOn(ben), { timeout: 5_000 })
-    .toMatchObject({ shareKey: newKey, role: "member" });
+  await expect.poll(() => savedRecord(adaPhone).moveOwed, { timeout: 5_000 }).toBeUndefined();
+  expect(await shareKeyOn(ada)).toBe(shareKey);
   await expect.poll(() => albumOn(cyrus), { timeout: 5_000 }).toBeUndefined();
+  expect(await albumOn(ben)).toEqual({ shareKey, role: "member", driveKey: benKey });
   await expect.poll(() => namesOn(ada), { timeout: 5_000 }).toEqual(["ada.jpg", "ben.jpg"]);
   await Promise.all([ada, ben, cyrus].map((store) => store.close()));
 }, 30_000);

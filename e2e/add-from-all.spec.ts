@@ -18,7 +18,10 @@ test("Ada adds 5 photos from All into a chosen album, in picked order", async ({
 
   await page.goto("/");
   await expect(page.locator("figure img").first()).toBeAttached({ timeout: 20_000 });
-  const add = page.getByRole("button", { name: words("gallery.add_photos"), exact: true });
+  const add = page.getByRole("button", {
+    name: words("gallery.add_photos_or_videos"),
+    exact: true,
+  });
   await expect(add).toBeVisible();
 
   const order = ["pick-3.png", "pick-1.png", "pick-5.png", "pick-2.png", "pick-4.png"];

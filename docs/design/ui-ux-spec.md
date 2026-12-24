@@ -109,7 +109,7 @@ there are several. Joining or creating lands in that album.
   confirm: _"You'll see every photo in this album, old and new, and a copy is
   kept on this phone. People in the album can see when you have Justus open."_
   The invite alone grants viewing; approval is only needed to add photos.
-- After joining, the requester sees _"You can look, but not add photos yet."_
+- After joining, the requester sees _"You can look, but not add anything yet."_
   naming the Admin who needs to approve.
 - Admin approves in the album's People sheet (§2.6) with "Let them add".
 - The Admin's device decides who can add photos. If it is lost, no one new can be
@@ -180,6 +180,11 @@ photos) carries the color; chrome stays quiet.
   Requests live in the People sheet.
 - **Grid:** tight 2px gutters, month headers, captions and remove only on
   hover for pointer devices. Detail and Delete live in the photo's full view (More options).
+- **Video:** its tile shows the poster with the length. The full view shows the poster and a
+  play button with the length and size; nothing is fetched before play. Videos being added show
+  as rows under Add photos: poster, the size of the picked file and of the copy, progress,
+  Cancel or Retry, and a High quality switch that says the size it would give when High is offered.
+- **Software by others** is listed at the end of Help, one closed row for each library.
 - **Theme:** follows the system by default; a header/rail toggle cycles
   Auto → Light → Dark and persists to `localStorage` (`utils/theme.ts`, applied
   to `<html data-theme>` before first paint).

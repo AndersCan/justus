@@ -196,11 +196,17 @@ export async function learnDevices(
     timeoutMs: number;
     log: PresenceLog;
     verify: (proof: IdentityProof) => boolean;
+    /** Runs for each one learned, without waiting for a phone that does not answer. */
+    onLearned?: () => void;
   },
 ): Promise<boolean> {
-  const { sources, timeoutMs, log, verify } = options;
+  const { sources, timeoutMs, log, verify, onLearned } = options;
   const results = await Promise.all(
-    sources.map((source) => learnDevice(presence, { source, timeoutMs, log, verify })),
+    sources.map(async (source) => {
+      const isLearned = await learnDevice(presence, { source, timeoutMs, log, verify });
+      if (isLearned) onLearned?.();
+      return isLearned;
+    }),
   );
   return results.some(Boolean);
 }

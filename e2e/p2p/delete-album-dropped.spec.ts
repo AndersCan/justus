@@ -126,15 +126,14 @@ interface SheetDetailOptions {
 /** The whole Delete sheet detail for one photo, with the given "now" and "later" sentences. */
 function sheetDetail(options: SheetDetailOptions) {
   return words("album.the_album_and_its_including", {
-    count: words("album.1_photo"),
+    count: words("count.photos", { photos: 1 }),
     ...options,
   })
     .replace(/\s+/g, " ")
     .trim();
 }
 
-// LIMITATION(#1418): the Admin's clear of the deleted album drops tree nodes Ben's phone needs to read the note, at some block counts.
-test.fixme("Ben's phone is off when Ada deletes the album: her record lists Ben, then clears when his phone drops it", async ({
+test("Ben's phone is off when Ada deletes the album: her record lists Ben, then clears when his phone drops it", async ({
   instancePages,
   instances,
 }) => {

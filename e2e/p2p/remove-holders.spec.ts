@@ -129,8 +129,12 @@ test("Ada reads her Remove sheet, removes Ben, and his photo leaves her album an
   const benRow = rows.locator("[data-member-key]", { hasText: "Ben" });
   // The lines for this album, written out: a wording change to the Remove sheet fails here.
   const expected = [
-    words("album.remove_phone_keeps", { name: "Ben", count: words("album.photos", { n: 2 }) }),
-    words("album.remove_added_leave_now", { count: words("album.1_photo"), name: "Ben", a: 1 }),
+    words("album.remove_phone_keeps", { name: "Ben", count: words("count.photos", { photos: 2 }) }),
+    words("album.remove_added_leave_now", {
+      count: words("count.photos", { photos: 1 }),
+      name: "Ben",
+      a: 1,
+    }),
     words("album.remove_others_drop_now", { list: "Cy's", n: 1, k: 1 }),
   ].join("\n");
 
@@ -219,13 +223,12 @@ test("Ada reads her Remove sheet, removes Ben, and his photo leaves her album an
     params: { who: "Ada", album: ALBUM },
   });
 
-  // The removal gives the album a new key: Ben's phone must not see what comes after it.
+  // Nobody gives Ben's phone the album any more: it must not see what comes after the Remove.
   await a.setInputFiles("input[type=file]", {
     name: ADA_AFTER,
     mimeType: "image/png",
     buffer: pngOf(...runColour(85)),
   });
-  // 90 s: Cy's phone follows the album to its new drives and new key first.
   await expect(
     c.getByRole("button", { name: copyText("gallery.view", { name: ADA_AFTER }) }).locator("img"),
     "after remove · Cy: Ada's new photo",

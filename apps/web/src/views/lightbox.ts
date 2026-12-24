@@ -2,6 +2,7 @@ import { html, nothing } from "lit-html";
 import { when } from "lit-html/directives/when.js";
 import { watch } from "@mantaq/lit";
 import { copyPhotos } from "../machines/copy-photos/copy-photos";
+import { photosToCopy } from "./copy-photos-sheet";
 import type { Photo, SyncStatus } from "@justus/core";
 import {
   gallery,
@@ -22,10 +23,11 @@ import { openReportSheet } from "./report-sheet";
 import { foldersActor } from "../machines/folders-machine";
 import { canRemove, roleFor, whyNoDelete } from "../utils/can-remove";
 import { toast } from "./toast";
-import { deleteDetail, deletedMessage } from "../utils/holders";
+import { deleteDetail, deletedMessage, videoDeleteDetail } from "../utils/holders";
 import { presenceClockActor } from "../machines/presence-clock-machine";
 import type { PresenceClock } from "../utils/presence";
 import { buildPeople } from "../utils/people";
+import { videoSize } from "../utils/video-words";
 import { isPageZoomed, resetPageZoom, watchPageZoom } from "../utils/page-zoom";
 import { friendsActor } from "../machines/friends-machine";
 import { syncActor } from "../machines/sync-machine";
@@ -36,6 +38,8 @@ import { openVideos } from "../video/open-video";
 import { closeButton } from "../video/player-focus";
 import { isLinuxComputer, videoBrowser } from "../video/this-browser";
 import { holdersRow, holdersSheet, closeHolders } from "./photo-holders";
+import { viewerBack } from "./viewer-back";
+import { pageHold } from "../machines/router-machine";
 
 import { copy, t } from "../copy/copy";
 /** Full-screen photo detail. The open photo lives in the lightbox machine. */
@@ -82,13 +86,7 @@ lightboxActor.on("change", {
     const key = photo && photoKey(photo);
     if (key !== videoKey) videos.closeVideo();
     videoKey = key;
-    if (photo) videos.photoRefreshed({ photo, now: Date.now() });
-  },
-});
-presenceClockActor.on("change", {
-  fn: (clock) => {
-    const photo = lightboxActor.snapshot().context.photo;
-    if (photo) videos.photoRefreshed({ photo, now: clock.context.now });
+    if (photo) videos.photoRefreshed(photo);
   },
 });
 
@@ -126,6 +124,35 @@ function pressEscape() {
   if (document.querySelector(MENU_OR_DIALOG)) return;
   if (lightboxActor.snapshot().path[0] === "showingWhoHasThisPhoto") closeHolders();
   else closeLightbox();
+}
+
+/** Closes the menu, sheet or question over the viewer the way Escape does; false when there is none. */
+function closeTopLayer(): boolean {
+  const layer = [...document.querySelectorAll(MENU_OR_DIALOG)].at(-1);
+  if (layer === undefined) {
+    return false;
+  }
+  if (layer instanceof HTMLDialogElement) {
+    layer.dispatchEvent(new Event("cancel", { cancelable: true }));
+    return true;
+  }
+  Object.assign(layer, { open: false });
+  return true;
+}
+
+if (typeof window !== "undefined") {
+  const back = viewerBack({
+    history,
+    isViewerOpen: () => lightboxActor.snapshot().context.photo !== undefined,
+    closeViewer: closeLightbox,
+    closeTopLayer,
+    afterMove: (run) => void setTimeout(run),
+    pageHold,
+  });
+  window.addEventListener("popstate", back.historyMoved);
+  lightboxActor.on("change", { fn: back.matchHistory });
+  // A reload with a photo open starts on its entry with the photo closed.
+  back.matchHistory();
 }
 
 // The web unit suite runs in node (no DOM) and must stay import-safe, so only
@@ -179,7 +206,7 @@ export async function deleteFromLightbox(photo: Photo) {
   const item = isVideoPhoto(photo) ? "video" : "photo";
   const ok = await confirmAction({
     title: copy("lightbox.delete", { name: photo.name }),
-    detail: deleteDetail(photo.holders, item),
+    detail: isVideoPhoto(photo) ? videoDeleteDetail(photo) : deleteDetail(photo.holders),
     confirmLabel: copy("lightbox.delete_2"),
     tone: "danger",
   });
@@ -260,6 +287,17 @@ function removeWhenFree(photo: Photo) {
   });
 }
 
+/** A video comes only when it is played, so its size counts. High is named, since it is why a video is larger than others. */
+function videoSizeLine(photo: Photo) {
+  if (!isVideoPhoto(photo)) {
+    return nothing;
+  }
+  const size = videoSize(photo.size);
+  const isHigh = photo.video.quality === "high";
+  const line = isHigh ? t("lightbox.size_high", { size }) : t("lightbox.size", { size });
+  return html`<div class="mt-0.5 text-xs text-muted" data-video-size>${line}</div>`;
+}
+
 function lightboxBody(
   photo: Photo,
   people: ReturnType<typeof peopleIn>,
@@ -320,6 +358,7 @@ function lightboxBody(
               </div>`
             : null
         }
+        ${videoSizeLine(photo)}
         ${watch(foldersActor, (f) => {
           const why = whyNoDelete(
             photo,
@@ -345,7 +384,7 @@ function lightboxBody(
                   if (e.detail.item.value === "delete") void deleteFromLightbox(photo);
                   if (e.detail.item.value === "report") reportPhoto(photo);
                   if (e.detail.item.value === "copy" && copyable) {
-                    copyPhotos.start({ fromFolderId: folderId, ids: [photo.id] });
+                    copyPhotos.start(photosToCopy([photo], { folderId }));
                   }
                 }}
               >
@@ -410,7 +449,7 @@ function lightboxBody(
   `;
   const player = isVideoPhoto(photo)
     ? videoPlayer(photo, {
-        open: videos.openVideoFor({ photo, now }),
+        open: videos.openVideoFor(photo),
         onEscape: pressEscape,
         isLinuxComputer: isLinuxComputer(navigator.userAgent),
       })

@@ -237,7 +237,7 @@ test("a member deletes only their own photo, the Admin's delete closes Ben's ope
   ).toBeVisible({ timeout: 60_000 });
   // Ben is a Viewer until the Admin's enrolment reaches his phone; adds before that are refused.
   await expect(
-    b.getByRole("button", { name: copyText("gallery.add_photos_to", { name: ALBUM }) }),
+    b.getByRole("button", { name: copyText("gallery.add_photos_or_videos_to", { name: ALBUM }) }),
   ).toBeVisible({
     timeout: 60_000,
   });
@@ -724,7 +724,7 @@ test("a photo Ben deletes while Ada's phone is off leaves her phone when it come
   await expect(viewB(KEEP)).toBeVisible({ timeout: 60_000 });
   // 60 s: Ben is a Viewer until the Admin's enrolment reaches his phone; adds before that are refused.
   await expect(
-    b.getByRole("button", { name: words("gallery.add_photos_to", { name: OWN_ALBUM }) }),
+    b.getByRole("button", { name: words("gallery.add_photos_or_videos_to", { name: OWN_ALBUM }) }),
   ).toBeVisible({
     timeout: 60_000,
   });

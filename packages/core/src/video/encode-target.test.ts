@@ -5,8 +5,6 @@ import {
   checkFinishedSize,
   type EncodeTarget,
   estimateBytes,
-  judgeEncode,
-  maxOutputBytes,
   planEncode,
   type VideoSource,
 } from "./encode-target";
@@ -215,113 +213,5 @@ describe("sizes and limits", () => {
     expect(checkFinishedSize(VIDEO_LIMITS.bytes + 1)).toBe("too-big");
     expect(checkFinishedSize(Number.NaN)).toBe("too-big");
     expect(checkFinishedSize(Number.POSITIVE_INFINITY)).toBe("too-big");
-  });
-
-  it("allows a tenth over the planned rate and 256 KiB, so a short noisy clip passes", () => {
-    const second = maxOutputBytes({ width: 1280, height: 720, durationMs: 1000 }, options);
-    const tenSeconds = maxOutputBytes({ width: 1280, height: 720, durationMs: 10_000 }, options);
-    const { videoBitrate, audioBitrate } = VIDEO_PROFILES.default;
-    const plannedBytes = (videoBitrate + audioBitrate) / 8;
-    expect([second, tenSeconds]).toEqual([
-      Math.floor(plannedBytes * 1.1 + 262_144),
-      Math.floor(plannedBytes * 11 + 262_144),
-    ]);
-  });
-
-  it("still refuses a copy one byte larger than its source, whatever the allowance", () => {
-    const target = planEncode(
-      { width: 640, height: 360, framesPerSecond: 30, bitrate: 400_000, audio: "none" },
-      { profile: VIDEO_PROFILES.default },
-    );
-    const finished = {
-      target,
-      outputBytes: 50_001,
-      sourceBytes: 50_000,
-      attempt: "retry",
-    } as const;
-    expect(judgeEncode(finished, { profile: VIDEO_PROFILES.default })).toEqual({
-      action: "refuse",
-      reason: "larger-than-source",
-    });
-  });
-
-  it("bounds one full-size minute of the default row", () => {
-    const bytes = maxOutputBytes({ width: 1280, height: 720, durationMs: 60_000 }, options);
-    expect(bytes).toBeLessThanOrEqual(24_000_000);
-  });
-});
-
-describe("judgeEncode", () => {
-  it("keeps a finished encode not larger than the source", () => {
-    expect(
-      judgeEncode(
-        { target: hdTarget, outputBytes: 100, sourceBytes: 200, attempt: "first" },
-        options,
-      ),
-    ).toEqual({ action: "keep" });
-  });
-
-  it("refuses too-big before anything else", () => {
-    expect(
-      judgeEncode(
-        {
-          target: hdTarget,
-          outputBytes: VIDEO_LIMITS.bytes + 1,
-          sourceBytes: VIDEO_LIMITS.bytes * 2,
-          attempt: "first",
-        },
-        options,
-      ),
-    ).toEqual({ action: "refuse", reason: "too-big" });
-    expect(
-      judgeEncode(
-        { target: hdTarget, outputBytes: Number.NaN, sourceBytes: 200, attempt: "first" },
-        options,
-      ),
-    ).toEqual({ action: "refuse", reason: "too-big" });
-  });
-
-  it("retries one step lower with a strictly cheaper rate", () => {
-    const verdict = judgeEncode(
-      { target: hdTarget, outputBytes: 300, sourceBytes: 200, attempt: "first" },
-      options,
-    );
-    expect(verdict).toEqual({
-      action: "retry",
-      target: {
-        width: 960,
-        height: 540,
-        framesPerSecond: profile.framesPerSecond,
-        videoBitrate: 1_406_250,
-        audioBitrate: profile.audioBitrate,
-      },
-    });
-    expect(verdict.action === "retry" && verdict.target.videoBitrate < hdTarget.videoBitrate).toBe(
-      true,
-    );
-    expect(
-      verdict.action === "retry" &&
-        estimateBytes(verdict.target, { durationMs: 60_000 }) <
-          estimateBytes(hdTarget, { durationMs: 60_000 }),
-    ).toBe(true);
-  });
-
-  it("refuses a retry that is still larger than the source", () => {
-    expect(
-      judgeEncode(
-        { target: hdTarget, outputBytes: 300, sourceBytes: 200, attempt: "retry" },
-        options,
-      ),
-    ).toEqual({ action: "refuse", reason: "larger-than-source" });
-  });
-
-  it("refuses when no lower step exists", () => {
-    const smallest = planFor({ width: 640, height: 360 }, plain);
-    expect(
-      judgeEncode(
-        { target: smallest, outputBytes: 300, sourceBytes: 200, attempt: "first" },
-        options,
-      ),
-    ).toEqual({ action: "refuse", reason: "larger-than-source" });
   });
 });

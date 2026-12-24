@@ -38,8 +38,9 @@ Inputs:
 - `production` off stops after Play internal and TestFlight. Nothing reaches public users.
 - `android_rollout`: keep `1`. Phones sync only on equal `PEER_PROTOCOL`, so a partial rollout splits users.
 
-Android normally goes live first. iOS goes live only after Apple approves it, so
-the stores can run different versions for a while. Phones on different protocols
+Android normally goes live first. iOS goes live only after Apple approves it and
+you press **Release This Version** in App Store Connect, so the stores can run
+different versions for a while. Phones on different protocols
 do not sync in between.
 
 The version must be above the live App Store version (1.0 when this was written),

@@ -31,8 +31,12 @@ export type PickManyResult = {
 /** Pickers wait on the user; give them as long as ekrooh's `vendor.media`. */
 const MEDIA_TIMEOUT_MS = 300_000;
 
-/** A long video on a slow phone takes many minutes; the person can cancel it any time. */
-const SHRINK_TIMEOUT_MS = 7_200_000;
+/** After the pick the phone copies up to 50 videos, and downloads those that are only in the cloud. */
+const PICK_VIDEOS_TIMEOUT_MS = 3_600_000;
+
+/** A phone answers an interrupted shrink when the app is in front again, which can be the next
+ * morning. The person can cancel any time. */
+const SHRINK_TIMEOUT_MS = 86_400_000;
 
 /** Pushed by the host while a video shrinks; the payload is a `VideoProgress`. */
 export const VIDEO_PROGRESS_EVENT = "media.videoProgress";
@@ -67,7 +71,7 @@ export const mediaSpecs = {
     name: "media.pickVideos",
     args: {} as PickVideosArgs,
     result: {} as PickVideosResult,
-    hostTimeoutMs: MEDIA_TIMEOUT_MS,
+    hostTimeoutMs: PICK_VIDEOS_TIMEOUT_MS,
   },
   shrinkVideo: {
     pluginId: "justus.media",
@@ -107,7 +111,7 @@ export const justusMediaEvents = {
     pickVideos(
       args: PickVideosArgs,
     ): InvokeEnvelope<"media.pickVideos", PickVideosArgs, PickVideosResult> {
-      return invokeEvent(mediaSpecs.pickVideos, args, null, MEDIA_TIMEOUT_MS);
+      return invokeEvent(mediaSpecs.pickVideos, args, null, PICK_VIDEOS_TIMEOUT_MS);
     },
     shrinkVideo(
       args: ShrinkVideoArgs,

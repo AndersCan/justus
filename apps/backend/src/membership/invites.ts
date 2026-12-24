@@ -38,18 +38,27 @@ export type AskCheck<A> =
   | { kind: "new"; code: string; owner: string };
 
 /** Whether a link can be asked through: both keys hex, not an album this phone
- * already holds (its own included), and not asked before or asked and declined. Keys are lowercased. */
+ * already holds (its own included; a copy kept after a Remove does not count, so
+ * they can ask to come back), and not asked before or asked and declined. Keys are lowercased. */
 export function checkAsk<
   A extends { code: string; status: string; why?: string; linkEnd?: number },
 >(
   input: { code: unknown; owner: unknown; linkEnd?: unknown },
-  held: { folders: ReadonlyArray<{ invite?: { code: string } }>; asks: readonly A[] },
+  held: {
+    folders: ReadonlyArray<{ invite?: { code: string }; notice?: { kind: string } }>;
+    asks: readonly A[];
+  },
 ): AskCheck<A> {
   const code = typeof input.code === "string" ? input.code.toLowerCase() : "";
   const owner = typeof input.owner === "string" ? input.owner.toLowerCase() : "";
   if (!isHexKey(code) || !isHexKey(owner)) return { kind: "invalid" };
-  if (held.folders.some((f) => f.invite?.code === code)) return { kind: "have-album" };
+  const holds = held.folders.some((f) => f.invite?.code === code && f.notice?.kind !== "removed");
+  if (holds) return { kind: "have-album" };
   const known = held.asks.find((a) => a.code === code);
+  // The Admin's phone says nothing about an ask through a link from before a Remove: it waits here until another link is opened.
+  const end = validLinkEnd(input.linkEnd);
+  const isOtherLink = end !== undefined && end !== known?.linkEnd;
+  if (known?.status === "waiting" && isOtherLink) return { kind: "new", code, owner };
   if (known && known.status !== "declined" && !turnedAwayByOtherLink(known, input.linkEnd))
     return { kind: "known", ask: known };
   return { kind: "new", code, owner };

@@ -1,7 +1,6 @@
 import type { Photo } from "@justus/core";
 
 import { copy } from "../copy/copy";
-import { presenceOf } from "./presence";
 
 const BYTES_PER_MEGABYTE = 1_000_000;
 
@@ -10,11 +9,6 @@ const DECIMAL_LIMIT_MB = 9.95;
 
 const SECONDS_PER_HOUR = 3600;
 const SECONDS_PER_MINUTE = 60;
-
-interface HolderCheckInput {
-  photo: Pick<Photo, "holders">;
-  now: number;
-}
 
 /** The length as "0:42", or "1:02:03" from an hour on. Whole seconds, at least 0:01. */
 export function videoLength(durationMs: number): string {
@@ -43,15 +37,15 @@ export function videoSize(bytes: number): string {
 }
 
 /** True when a phone that has the full video is connected now, or when the list of holders is not known yet (the playing attempt tells). */
-export function isHolderConnected(input: HolderCheckInput): boolean {
-  const holders = input.photo.holders;
+export function isHolderConnected(photo: Pick<Photo, "holders">): boolean {
+  const { holders } = photo;
   if (holders === undefined) {
     return true;
   }
   if (holders.kind === "removed") {
     return false;
   }
-  return holders.others.some((member) => presenceOf(member, { now: input.now }) === "connected");
+  return holders.others.some((member) => member.connected);
 }
 
 /** True when this phone has the full copy: it added the photo, or the copy arrived. */

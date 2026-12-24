@@ -78,20 +78,34 @@ export function inviteLinkFor(
   });
 }
 
-/** Makes the album's link (or reuses the one already made) and returns it once its end time is saved. */
+/** Whether the app may send this link itself. One from before a Remove works for everybody but the person removed. */
+function isSendable(link: InviteLinkSummary): boolean {
+  return link.endsAt > Date.now() && link.beforeRemove !== true;
+}
+
+/** Whether the link that ends at `endsAt` was made before somebody was removed. */
+function isFromBeforeRemove(folder: FolderSummary, endsAt: number | undefined): boolean {
+  const links = folder.invite?.links ?? [];
+  return links.some((l) => l.endsAt === endsAt && l.beforeRemove === true);
+}
+
+/** Makes the album's link (or reuses the newest one already made that anybody can use) and returns it once its end time is saved. */
 async function madeLink(
   folder: FolderSummary,
   myName: string,
   another = false,
 ): Promise<{ link: string; expiresAt: number } | null> {
   if (!another) {
-    const newest = (folder.invite?.links ?? []).find((l) => l.endsAt > Date.now())?.endsAt ?? null;
+    const newest = (folder.invite?.links ?? []).find(isSendable)?.endsAt ?? null;
     if (newest !== null) {
       const link = inviteLinkFor(folder, myName, newest);
       return link === null ? null : { link, expiresAt: newest };
     }
   }
-  if (another) inviteLink.makeNewLink(folder.id, folder.invite?.code ?? "");
+  // The machine keeps the link it made last, also when that one is from before a Remove.
+  const { expiresAt: lastMade } = inviteLinkViewOf(inviteLinkActor.snapshot());
+  if (another || isFromBeforeRemove(folder, lastMade))
+    inviteLink.makeNewLink(folder.id, folder.invite?.code ?? "");
   else inviteLink.createLink(folder.id, folder.invite?.code ?? "");
   await inviteLinkActor.settled();
   const view = inviteLinkViewOf(inviteLinkActor.snapshot());
@@ -573,26 +587,21 @@ function invitePanelBody(
     taken,
   );
   const waiting = waitingLine(folder.waitingFor);
-  const link = expiresAt === null ? null : inviteLinkFor(folder, myName, expiresAt);
+  const link =
+    expiresAt === null || isFromBeforeRemove(folder, expiresAt)
+      ? null
+      : inviteLinkFor(folder, myName, expiresAt);
   // Until the album shows its new code, a fresh link would carry the one just turned off.
   const linksOff = view.offFolderId === folder.id;
-  const replaced = view.replacedFolderId === folder.id;
   const linkBlocked = linkBlockedFor(folder, view);
   const now = Date.now();
   const liveLinks = (folder.invite?.links ?? []).filter((l) => l.endsAt > now);
-  const hasLive = liveLinks.length > 0;
+  const hasSendable = liveLinks.some(isSendable);
   return html`
     <section class="ui-card p-5">
       <h2 class="ui-label ui-focus mb-1" data-invite-heading tabindex="-1">
         ${t("invite.invite_people")}
       </h2>
-      ${
-        replaced
-          ? html`<p class="mb-4 text-sm text-fg">
-              ${t("invite.link_replaced_by_removal", { name: view.removedName })}
-            </p>`
-          : null
-      }
       ${
         linksOff
           ? html`<p class="mb-4 text-sm text-fg" role="status">
@@ -639,7 +648,7 @@ function invitePanelBody(
         </select>
       </label>
       ${
-        hasLive
+        hasSendable
           ? html`<button
               class="ui-btn-ghost"
               ?disabled=${linkBlocked}

@@ -23,7 +23,9 @@ test("Restore on an archived album's page puts focus back on More options", asyn
   await expect(page.getByRole("menuitem")).toHaveText([copyText("albums.restore_2")]);
   await expect(page.getByRole("menuitem", { name: copyText("albums.restore_2") })).toBeFocused();
   await page.keyboard.press("Enter");
-  await expect(page.getByRole("button", { name: copyText("album.add_photos") })).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: copyText("gallery.add_photos_or_videos") }),
+  ).toBeVisible();
   await expect
     .poll(
       () =>

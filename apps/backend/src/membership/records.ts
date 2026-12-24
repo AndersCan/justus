@@ -141,16 +141,21 @@ export function isEnrolled(registry: RegistryFile, key: string): boolean {
   return Object.values(registry.members).some((m) => m.key === key);
 }
 
-/** Keeps a valid `color` on each entry and drops an invalid one; the rest of the entry is as read. */
-function withValidColors(members: RegistryFile["members"]): RegistryFile["members"] {
-  return Object.fromEntries(
-    Object.entries(members).map(([key, entry]) => {
-      if (!isTextJSON(entry)) return [key, entry];
-      const { color, ...rest } = entry as typeof entry & { color?: unknown };
-      const valid = parseColor(color);
-      return [key, valid === undefined ? rest : { ...rest, color: valid }];
-    }),
-  );
+/**
+ * The entries that name a drive, under its key in lower case: a list can come from anybody, and a drive must not
+ * pass for another one by how its key is written. Keeps a valid `color` and drops an invalid one; the rest is as read.
+ */
+function readMembers(members: { [key: string]: unknown }): RegistryFile["members"] {
+  const read: RegistryFile["members"] = {};
+  for (const entry of Object.values(members)) {
+    if (!isTextJSON(entry) || typeof entry.key !== "string" || !isHexKey(entry.key)) continue;
+    const key = entry.key.toLowerCase();
+    const { color, ...rest } = entry;
+    const valid = parseColor(color);
+    const member = { ...rest, key } as RegistryFile["members"][string];
+    read[key] = valid === undefined ? member : { ...member, color: valid };
+  }
+  return read;
 }
 
 export function parseRegistry(text: string | null): RegistryFile {
@@ -158,7 +163,7 @@ export function parseRegistry(text: string | null): RegistryFile {
   try {
     const parsed = JSON.parse(text) as { version?: unknown; members?: unknown };
     if (parsed.version === 1 && isTextJSON(parsed.members)) {
-      return { version: 1, members: withValidColors(parsed.members as RegistryFile["members"]) };
+      return { version: 1, members: readMembers(parsed.members) };
     }
   } catch {
     // malformed
@@ -176,9 +181,10 @@ export function parseViewers(text: string | null): ViewersFile {
     const parsed = JSON.parse(text) as { version?: unknown; viewers?: unknown };
     if (parsed.version !== 1 || !isTextJSON(parsed.viewers)) return empty;
     const viewers: ViewersFile["viewers"] = {};
-    for (const [recordKey, raw] of Object.entries(parsed.viewers)) {
-      if (!isTextJSON(raw) || !isHexKey(recordKey)) continue;
-      if (raw.key !== recordKey) continue;
+    for (const [listedKey, raw] of Object.entries(parsed.viewers)) {
+      if (!isTextJSON(raw) || !isHexKey(listedKey)) continue;
+      if (raw.key !== listedKey) continue;
+      const recordKey = listedKey.toLowerCase();
       if (typeof raw.addedAt !== "number" || !Number.isFinite(raw.addedAt)) continue;
       const keptVersion =
         typeof raw.keptVersion === "number" &&
@@ -543,6 +549,14 @@ export function invitesAsked(text: string): Array<{ code: string; requestedAt: n
   return out;
 }
 
+/** The longest text of a membership note; a real one is about 500 characters. Peers control these bytes. */
+export const MAX_MEMBERSHIP_NOTE_CHARS = 1024;
+
+/** True for text short enough to be a membership note. The receiver checks the rest with `parseNote`. */
+export function isNoteText(value: unknown): value is string {
+  return typeof value === "string" && value.length > 0 && value.length <= MAX_MEMBERSHIP_NOTE_CHARS;
+}
+
 /** What an Admin tells a joiner who asked through an invite code (`justus/answer/v1`). */
 export type Answer =
   | {
@@ -554,6 +568,8 @@ export type Answer =
       adminDrive?: string;
       /** The album's keyring drive (64 hex) when the album is encrypted: the asker reads its album keys there. */
       keyring?: string;
+      /** The text of the joiner's "in" note, its `album` the discovery key of the share key. */
+      note?: string;
     }
   | { code: string; answer: "declined"; askedAt?: number }
   /** The Admin handed the album on: `chain` signs the asker's code over to the new Admin's identity. */
@@ -646,7 +662,15 @@ export function parseAnswer(value: unknown): Answer | undefined {
       typeof keyringText === "string" && isHexKey(keyringText)
         ? { keyring: keyringText.toLowerCase() }
         : {};
-    return { code, answer, shareKey, ...(moved ? { movedFrom } : {}), ...handed, ...keyringField };
+    return {
+      code,
+      answer,
+      shareKey,
+      ...(moved ? { movedFrom } : {}),
+      ...handed,
+      ...keyringField,
+      ...(isNoteText(value.note) ? { note: value.note } : {}),
+    };
   }
   return undefined;
 }
@@ -680,7 +704,9 @@ export type FriendMessage =
   /** The Admin's phone handled `copyDeleted` for `album`; the sender can stop telling it. */
   | { kind: "copyDeletedSeen"; album: string }
   /** Next Admin to the Admin: the next Admin's phone is the Admin now. */
-  | { kind: "handoverDone"; album: string };
+  | { kind: "handoverDone"; album: string }
+  /** `note` is the text of a membership note, its `album` the discovery key of the share key. */
+  | { kind: "membershipNote"; note: string };
 
 export type MoveOffer = { from: string[]; role: "member" | "reader" };
 
@@ -750,6 +776,9 @@ export function parseFriendMessage(value: unknown): FriendMessage | undefined {
   }
   if (kind === "copyDeleted" || kind === "copyDeletedSeen") {
     return typeof album === "string" && isHexKey(album) ? { kind, album } : undefined;
+  }
+  if (kind === "membershipNote") {
+    return isNoteText(value.note) ? { kind, note: value.note } : undefined;
   }
   if (typeof code !== "string" || !isHexKey(code)) return undefined;
   if (kind === "offer") {

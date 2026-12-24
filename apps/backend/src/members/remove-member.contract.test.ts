@@ -104,14 +104,13 @@ describe("removeMember contract", () => {
     expect(world.calls).toEqual([
       "refreshViewers",
       "readRegistry",
-      `markMoveOwed:${KEY}`,
-      `leaving:${KEY}`,
       `identityOf:${KEY}`,
+      `markMoveOwed:${KEY}:${IDENTITY}:Nils`,
+      `leaving:${KEY}`,
       `clearAnswer:${IDENTITY}`,
-      `noteRemoval:${IDENTITY}:Nils`,
       `noteFormer:Nils:${IDENTITY}`,
       `denyForSession:${KEY}`,
-      `moveAfterRemove:${KEY}`,
+      `finishRemove:${KEY}`,
       "refreshMembers",
       `changed:{"cause":"enroll","memberKey":"${KEY}"}`,
     ]);
@@ -152,7 +151,7 @@ describe("removeMember contract", () => {
     expect(world.calls).toEqual(["refreshViewers", "readRegistry"]);
   });
 
-  it("takes off a key that is still being moved to the album's new key, with their open invitations", async () => {
+  it("takes off a key that is still following an earlier move of the album, with their open invitations", async () => {
     const { world, ports } = await fakePorts();
     world.moving = [KEY];
     const result = await removeMember(ports, {
@@ -164,17 +163,17 @@ describe("removeMember contract", () => {
     expect(world.calls).toEqual([
       "refreshViewers",
       "readRegistry",
-      `leaving:${KEY}`,
       `identityOf:${KEY}`,
+      `leaving:${KEY}`,
       "clearAnswer:none",
       `denyForSession:${KEY}`,
-      `moveAfterRemove:${KEY}`,
+      `finishRemove:${KEY}`,
       "refreshMembers",
       `changed:{"cause":"enroll","memberKey":"${KEY}"}`,
     ]);
   });
 
-  it("takes off a key whose key move is owed, and skips the removal note when no list names it", async () => {
+  it("takes off a key whose Remove is owed, and skips the removal note when no list names it", async () => {
     const { world, ports } = await fakePorts();
     world.owed = [KEY];
     world.identity = IDENTITY;
@@ -188,12 +187,12 @@ describe("removeMember contract", () => {
     expect(world.calls).toEqual([
       "refreshViewers",
       "readRegistry",
-      `leaving:${KEY}`,
       `identityOf:${KEY}`,
+      `leaving:${KEY}`,
       `clearAnswer:${IDENTITY}`,
       `noteFormer:Nils:${IDENTITY}`,
       `denyForSession:${KEY}`,
-      `moveAfterRemove:${KEY}`,
+      `finishRemove:${KEY}`,
       "refreshMembers",
       `changed:{"cause":"enroll","memberKey":"${KEY}"}`,
     ]);
@@ -210,20 +209,19 @@ describe("removeMember contract", () => {
     expect(world.calls).toEqual([
       "refreshViewers",
       "readRegistry",
-      `markMoveOwed:${KEY}`,
-      `leaving:${KEY}`,
       `identityOf:${KEY}`,
+      `markMoveOwed:${KEY}:${IDENTITY}:Nils`,
+      `leaving:${KEY}`,
       `clearAnswer:${IDENTITY}`,
-      `noteRemoval:${IDENTITY}:Nils`,
       `noteFormer:Nils:${IDENTITY}`,
       `denyForSession:${KEY}`,
-      `moveAfterRemove:${KEY}`,
+      `finishRemove:${KEY}`,
       "refreshMembers",
       `changed:{"cause":"enroll","memberKey":"${KEY}"}`,
     ]);
   });
 
-  it("skips the removal note when the identity of the Collaborator is unknown", async () => {
+  it("notes the removal by drive key when the identity of the Collaborator is unknown", async () => {
     const { world, ports } = await collaborator();
     world.identity = undefined;
     const result = await removeMember(ports, {
@@ -235,13 +233,13 @@ describe("removeMember contract", () => {
     expect(world.calls).toEqual([
       "refreshViewers",
       "readRegistry",
-      `markMoveOwed:${KEY}`,
-      `leaving:${KEY}`,
       `identityOf:${KEY}`,
+      `markMoveOwed:${KEY}:none:Nils`,
+      `leaving:${KEY}`,
       "clearAnswer:none",
       "noteFormer:Nils:none",
       `denyForSession:${KEY}`,
-      `moveAfterRemove:${KEY}`,
+      `finishRemove:${KEY}`,
       "refreshMembers",
       `changed:{"cause":"enroll","memberKey":"${KEY}"}`,
     ]);
@@ -264,15 +262,14 @@ describe("removeMember contract", () => {
     expect(world.calls).toEqual([
       "refreshViewers",
       "readRegistry",
-      `markMoveOwed:${KEY}`,
+      `identityOf:${KEY}`,
+      `markMoveOwed:${KEY}:${IDENTITY}:Mira`,
       `leaving:${KEY}`,
       `keepViewers:${OTHER_KEY}`,
-      `identityOf:${KEY}`,
       `clearAnswer:${IDENTITY}`,
-      `noteRemoval:${IDENTITY}:Mira`,
       `noteFormer:Mira:${IDENTITY}`,
       `denyForSession:${KEY}`,
-      `moveAfterRemove:${KEY}`,
+      `finishRemove:${KEY}`,
       "refreshMembers",
       `changed:{"cause":"enroll","memberKey":"${KEY}"}`,
     ]);
@@ -290,21 +287,20 @@ describe("removeMember contract", () => {
     expect(world.calls).toEqual([
       "refreshViewers",
       "readRegistry",
-      `markMoveOwed:${KEY}`,
+      `identityOf:${KEY}`,
+      `markMoveOwed:${KEY}:${IDENTITY}:Nils`,
       `leaving:${KEY}`,
       "keepViewers:",
-      `identityOf:${KEY}`,
       `clearAnswer:${IDENTITY}`,
-      `noteRemoval:${IDENTITY}:Nils`,
       `noteFormer:Nils:${IDENTITY}`,
       `denyForSession:${KEY}`,
-      `moveAfterRemove:${KEY}`,
+      `finishRemove:${KEY}`,
       "refreshMembers",
       `changed:{"cause":"enroll","memberKey":"${KEY}"}`,
     ]);
   });
 
-  it("clears the owed key move and returns NOT_FOUND when the album drive has no such member", async () => {
+  it("clears the owed Remove and returns NOT_FOUND when the album drive has no such member", async () => {
     const { world, ports } = await fakePorts();
     world.registry = { version: 1, members: { [KEY]: { key: KEY, name: "Nils", addedAt: 1 } } };
     await ports.folderDrive.put(
@@ -320,13 +316,14 @@ describe("removeMember contract", () => {
     expect(world.calls).toEqual([
       "refreshViewers",
       "readRegistry",
-      `markMoveOwed:${KEY}`,
+      `identityOf:${KEY}`,
+      `markMoveOwed:${KEY}:none:Nils`,
       `leaving:${KEY}`,
       `clearMoveOwed:${KEY}`,
     ]);
   });
 
-  it("rethrows an album write failure and clears the owed key move", async () => {
+  it("rethrows an album write failure and clears the owed Remove", async () => {
     const { world, ports } = await collaborator();
     world.failPutOn = "/members.json";
     await expect(
@@ -335,13 +332,14 @@ describe("removeMember contract", () => {
     expect(world.calls).toEqual([
       "refreshViewers",
       "readRegistry",
-      `markMoveOwed:${KEY}`,
+      `identityOf:${KEY}`,
+      `markMoveOwed:${KEY}:${IDENTITY}:Nils`,
       `leaving:${KEY}`,
       `clearMoveOwed:${KEY}`,
     ]);
   });
 
-  it("returns HOST_ERROR with the move failure reason and stops before refreshing members", async () => {
+  it("returns HOST_ERROR with the reason the Remove is unfinished and stops before refreshing members", async () => {
     const { world, ports } = await collaborator();
     world.moveFailure = "relay offline";
     const result = await removeMember(ports, {
@@ -353,14 +351,13 @@ describe("removeMember contract", () => {
     expect(world.calls).toEqual([
       "refreshViewers",
       "readRegistry",
-      `markMoveOwed:${KEY}`,
-      `leaving:${KEY}`,
       `identityOf:${KEY}`,
+      `markMoveOwed:${KEY}:${IDENTITY}:Nils`,
+      `leaving:${KEY}`,
       `clearAnswer:${IDENTITY}`,
-      `noteRemoval:${IDENTITY}:Nils`,
       `noteFormer:Nils:${IDENTITY}`,
       `denyForSession:${KEY}`,
-      `moveAfterRemove:${KEY}`,
+      `finishRemove:${KEY}`,
     ]);
   });
 });

@@ -219,6 +219,35 @@ it("invites a friend whose phone is on, however many others are asked at the sam
   await ben.store.close();
 });
 
+interface TwoPhones {
+  ada: Phone;
+  ben: Phone;
+}
+
+/** Ada invites Ben to a new album and he taps Join. */
+async function joinNewAlbum(name: string, options: TwoPhones): Promise<void> {
+  const { ada, ben } = options;
+  const album = await createAlbum(ada.store, name);
+  expect((await ada.store.offerAlbum(album.id, identityOf(ben)))[0]).toBeNull();
+  const [card] = (await ben.store.folders()).offers.filter((offer) => offer.albumName === name);
+  if (!card) throw new Error(`Ben holds no invite to ${name}`);
+  expect((await ben.store.joinOffer(card.code, card.owner))[0]).toBeNull();
+}
+
+it("lets a friend in who taps Join just as the Admin's phone stops looking for an earlier invite", async () => {
+  // Ben leaves the invite to Trip open, so Ada's phone looks for his answer five times, a second apart.
+  const { ada, ben } = await invitedPair();
+  await joinNewAlbum("Hytta", { ada, ben });
+  // The last look was at 4 s, and it ends at 5 s.
+  await sleep(4_400);
+  await joinNewAlbum("Lisbon", { ada, ben });
+  await expect
+    .poll(async () => (await ben.store.folders()).folders.map((f) => f.name), { timeout: 6_000 })
+    .toEqual(["Hytta", "Lisbon"]);
+  await ada.store.close();
+  await ben.store.close();
+}, 20_000);
+
 /** The first album a phone lists. */
 async function firstAlbum(phone: Phone) {
   const [album] = (await phone.store.folders()).folders;
@@ -334,7 +363,10 @@ describe("the Admin's answer", () => {
       firstSaved(saved).invited = [];
       firstSaved(saved).offerOwed = { [benIdentity]: Date.now() };
     });
-    await expect.poll(async () => (await firstAlbum(ada)).declinedFriends).toEqual([benIdentity]);
+    // Longer than the pause before an invite without an answer is sent again.
+    await expect
+      .poll(async () => (await firstAlbum(ada)).declinedFriends, { timeout: 10_000 })
+      .toEqual([benIdentity]);
     expect((await firstAlbum(ada)).waitingFor).toBeUndefined();
     await ada.store.close();
     await ben.store.close();
@@ -372,7 +404,9 @@ describe("the Admin's answer", () => {
     await sleep(200);
     release();
     await ready;
-    await expect.poll(async () => (await firstAlbum(ada)).declinedFriends).toEqual([benIdentity]);
+    await expect
+      .poll(async () => (await firstAlbum(ada)).declinedFriends, { timeout: 10_000 })
+      .toEqual([benIdentity]);
     await ada.store.close();
     await ben.store.close();
   });

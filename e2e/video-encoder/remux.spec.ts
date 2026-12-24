@@ -1,3 +1,4 @@
+import { statSync } from "node:fs";
 import { expect, test } from "@playwright/test";
 import { clip } from "./clips.ts";
 import { shrinkFile } from "./encoder-page.ts";
@@ -17,6 +18,8 @@ for (const name of ["corners", "turned-90", "tagged", "silent"]) {
       args: { mode: "remux" },
     });
     expectDelivery(out, { remux: true });
+    // The app turns down a copy that is larger than its source.
+    expect(statSync(out.video).size).toBeLessThanOrEqual(statSync(source).size);
     expect(frameTimes(out.video)).toHaveLength(frameTimes(source).length);
     expectUpright(out, name === "turned-90" ? 90 : 0);
     expectNoSecrets(out, holdsText);

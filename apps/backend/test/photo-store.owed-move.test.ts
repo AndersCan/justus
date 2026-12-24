@@ -1,28 +1,22 @@
 /**
- * When a member is removed and the key change for the album is cut short, the move is owed.
- * The Admin's phone tries it again, after a restart or without one, so photos added afterwards
- * are not shared with the removed member.
+ * A Remove that stops halfway, off the lists but not yet noted as removed, is owed. The
+ * Admin's phone finishes it, after a restart or without one, and the removed person gets no
+ * photos added in between or afterwards.
  */
 import { join } from "node:path";
 import { expect, it } from "vite-plus/test";
 import { createPhotoStore, PhotoError } from "../src/photo-store.ts";
-import type { DriveStore } from "../src/ports/drive-store.ts";
-import { addFakeNode, createFakeHub, setFakeNodeConnected } from "./fakes/fake-world.ts";
+import {
+  addFakeNode,
+  albumKeyFor,
+  createFakeHub,
+  setFakeNodeConnected,
+} from "./fakes/fake-world.ts";
 import { FakeLoopbackServer, fakeStoreDeps, restarted } from "./fakes/fake-store-deps.ts";
 
 interface PhoneOptions {
   deviceName: string;
-  cut?: CutShort;
   owedRetryMs?: number;
-}
-
-interface CutShort {
-  armed?: boolean;
-  firstKey?: string;
-  abandoned?: string;
-  /** Cut every open of a key made while armed, until this is cleared. */
-  stuck?: boolean;
-  stuckKeys?: string[];
 }
 
 interface SavedAlbumOptions {
@@ -33,38 +27,28 @@ interface SavedAlbum {
   invited?: string[];
   invitedRoles?: Record<string, string>;
   id: string;
-  albumKeys?: { id: string }[];
+  shareKey: string;
   moveOwed?: string[];
 }
 
 type Hub = ReturnType<typeof createFakeHub>;
 type Phone = ReturnType<typeof phone>;
 type PhoneDeps = Phone["deps"];
-type Drives = DriveStore;
-type OpenOptions = Parameters<DriveStore["open"]>[1];
 
-/** Fails the one open on the new key of a key change, once `cut.armed` is set. Every other call is the real store's. */
-function cutMoveDrives(deps: PhoneDeps, cut: CutShort): Drives {
-  const drives: Drives = Object.create(deps.drives);
-  drives.newAlbumKey = () => {
-    const made = deps.drives.newAlbumKey();
-    if (!made[0] && cut.armed && cut.firstKey === undefined) cut.firstKey = made[1].key;
-    const madeWhileStuck = !made[0] && cut.armed === true && cut.stuck === true;
-    if (madeWhileStuck) (cut.stuckKeys ??= []).push(made[1].key);
-    return made;
-  };
-  drives.open = (key: string, options: OpenOptions) => {
-    const hex = options.albumKey ? Buffer.from(options.albumKey).toString("hex") : undefined;
-    const isStuckKey = hex !== undefined && (cut.stuckKeys ?? []).includes(hex);
-    const isFirstKey = cut.abandoned === undefined && hex !== undefined && hex === cut.firstKey;
-    const isCut = cut.stuck === true ? isStuckKey : isFirstKey;
-    if (isCut) {
-      cut.abandoned = key;
-      return Promise.resolve([new Error("cut short"), null]);
-    }
-    return deps.drives.open(key, options);
-  };
-  return drives;
+/** Every write of the removed note fails on this phone while `isStuck`, as on a full disk. */
+async function stopAtNote(deps: PhoneDeps, options: SavedAlbumOptions) {
+  const { shareKey } = savedAlbum(deps, options);
+  const [failed, drive] = await deps.drives.open(shareKey, {
+    albumKey: albumKeyFor(deps, { driveKey: shareKey }),
+  });
+  if (failed) throw failed;
+  const stop = { isStuck: true };
+  const put = drive.put.bind(drive);
+  drive.put = (...args: Parameters<typeof put>) =>
+    stop.isStuck && args[0] === "/removed-people.json"
+      ? Promise.reject(new Error("disk full"))
+      : put(...args);
+  return stop;
 }
 
 function phone(hub: Hub, options: PhoneOptions) {
@@ -78,10 +62,7 @@ function phone(hub: Hub, options: PhoneOptions) {
     owedRetryMs: options.owedRetryMs,
   });
   deps.isFriend = () => true;
-  const store = createPhotoStore(
-    options.cut ? { ...deps, drives: cutMoveDrives(deps, options.cut) } : deps,
-  );
-  return { deps, store };
+  return { deps, store: createPhotoStore(deps) };
 }
 
 async function until(done: () => boolean | Promise<boolean>): Promise<void> {
@@ -138,72 +119,51 @@ async function threeInAlbum(anna: Omit<PhoneOptions, "deviceName">) {
   return { hub, anna: annaPhone, nils, cleo, folderId, cleoKey, inviteCode };
 }
 
-it("a removal whose key change was cut short is finished after a restart", async () => {
-  const cut: CutShort = {};
-  const album = await threeInAlbum({ cut });
-  await album.anna.store.addBytes("before.jpg", new Uint8Array([1, 2, 3]));
-  await until(async () => (await album.cleo.store.list()).length === 1);
-  const oldKeyId = savedAlbum(album.anna.deps, { folderId: album.folderId }).albumKeys?.[0]?.id;
-  expect(oldKeyId).toBeDefined();
+async function namesOn(holder: Pick<Phone, "store">): Promise<string[]> {
+  return (await holder.store.list()).map((photo) => photo.name).toSorted();
+}
 
-  cut.armed = true;
-  await album.anna.store.removeMember(album.folderId, album.cleoKey);
-  await until(() => cut.abandoned !== undefined);
-  await album.anna.store.close();
+for (const how of ["after a restart", "without a restart"] as const) {
+  it(`a removal that stopped halfway is finished ${how}`, async () => {
+    const album = await threeInAlbum({ owedRetryMs: 50 });
+    await album.anna.store.addBytes("before.jpg", new Uint8Array([1, 2, 3]));
+    await until(async () => (await album.cleo.store.list()).length === 1);
 
-  const annaDeps = restarted(album.anna.deps);
-  const anna = createPhotoStore(annaDeps);
-  await anna.ready();
-  await until(
-    () => savedAlbum(annaDeps, { folderId: album.folderId }).albumKeys?.[0]?.id !== oldKeyId,
-  );
-  await until(() => savedAlbum(annaDeps, { folderId: album.folderId }).moveOwed === undefined);
+    const stop = await stopAtNote(album.anna.deps, { folderId: album.folderId });
+    const [failed] = await album.anna.store.removeMember(album.folderId, album.cleoKey);
+    expect(failed?.message).toContain("Cannot remove");
+    let anna = album.anna;
+    expect(savedAlbum(anna.deps, { folderId: album.folderId }).moveOwed).toEqual([album.cleoKey]);
+    if (how === "after a restart") {
+      await anna.store.close();
+      const deps = restarted(anna.deps);
+      anna = { deps, store: createPhotoStore(deps) };
+      stop.isStuck = false;
+      await anna.store.ready();
+    }
+    stop.isStuck = false;
+    await until(() => savedAlbum(anna.deps, { folderId: album.folderId }).moveOwed === undefined);
+    // Cleo is told, so the album stops there.
+    await until(
+      async () => (await album.cleo.store.folders()).folders[0]?.notice?.kind === "removed",
+    );
 
-  await anna.addBytes("after.jpg", new Uint8Array([4, 5, 6]));
-  await until(async () =>
-    (await album.nils.store.list()).some((photo) => photo.name === "after.jpg"),
-  );
-  await settled();
-  expect((await album.cleo.store.list()).map((photo) => photo.name)).not.toContain("after.jpg");
-  await Promise.all([anna.close(), album.nils.store.close(), album.cleo.store.close()]);
-}, 60_000);
+    await anna.store.addBytes("after.jpg", new Uint8Array([4, 5, 6]));
+    await until(async () => (await namesOn(album.nils)).includes("after.jpg"));
+    await settled();
+    expect(await namesOn(album.cleo)).not.toContain("after.jpg");
+    expect(await namesOn(album.nils)).toEqual(["after.jpg", "before.jpg"]);
+    expect(await namesOn(anna)).toEqual(["after.jpg", "before.jpg"]);
+    await Promise.all([anna, album.nils, album.cleo].map((each) => each.store.close()));
+  }, 60_000);
+}
 
-it("a removal whose key change was cut short is tried again without a restart", async () => {
-  const cut: CutShort = {};
-  const album = await threeInAlbum({ cut, owedRetryMs: 50 });
-  await album.anna.store.addBytes("before.jpg", new Uint8Array([1, 2, 3]));
-  await until(async () => (await album.cleo.store.list()).length === 1);
-  const oldKeyId = savedAlbum(album.anna.deps, { folderId: album.folderId }).albumKeys?.[0]?.id;
-  expect(oldKeyId).toBeDefined();
-
-  cut.armed = true;
-  await album.anna.store.removeMember(album.folderId, album.cleoKey);
-  await until(() => cut.abandoned !== undefined);
-  await until(
-    () => savedAlbum(album.anna.deps, { folderId: album.folderId }).albumKeys?.[0]?.id !== oldKeyId,
-  );
-  await until(
-    () => savedAlbum(album.anna.deps, { folderId: album.folderId }).moveOwed === undefined,
-  );
-
-  await album.anna.store.addBytes("after.jpg", new Uint8Array([4, 5, 6]));
-  await until(async () =>
-    (await album.nils.store.list()).some((photo) => photo.name === "after.jpg"),
-  );
-  await settled();
-  expect((await album.cleo.store.list()).map((photo) => photo.name)).not.toContain("after.jpg");
-  await Promise.all([album.anna.store.close(), album.nils.store.close(), album.cleo.store.close()]);
-}, 60_000);
-
-it("a person let in again while the key change is owed gets in only once it is done", async () => {
-  const cut: CutShort = { stuck: true };
-  const album = await threeInAlbum({ cut });
+it("a person let in again while their removal is unfinished gets in only by asking again", async () => {
+  const album = await threeInAlbum({});
   function saved() {
     return savedAlbum(album.anna.deps, { folderId: album.folderId });
   }
-  const oldKeyId = saved().albumKeys?.[0]?.id;
-  expect(oldKeyId).toBeDefined();
-  cut.armed = true;
+  const stop = await stopAtNote(album.anna.deps, { folderId: album.folderId });
   await album.anna.store.removeMember(album.folderId, album.cleoKey);
   expect(saved().moveOwed).toEqual([album.cleoKey]);
 
@@ -213,17 +173,16 @@ it("a person let in again while the key change is owed gets in only once it is d
   expect((await letIn())[0]?.code).toBe(PhotoError.ALBUM_NOT_CHANGED);
   expect(saved().moveOwed).toEqual([album.cleoKey]);
 
-  // The keys open again: the same tap makes the owed change first.
-  cut.stuck = false;
-  await letIn();
+  // The disk has room again: the same tap finishes the removal first, and Cleo has not asked.
+  stop.isStuck = false;
+  expect((await letIn())[0]).not.toBeNull();
   expect(saved().moveOwed).toBeUndefined();
-  expect(saved().albumKeys?.[0]?.id).not.toBe(oldKeyId);
+  expect((await album.anna.store.status()).members).toHaveLength(2);
   for (const member of [album.anna, album.nils, album.cleo]) await member.store.close();
 }, 60_000);
 
-it("an invite sent while the key change is owed lets nobody in, and one from before stays", async () => {
-  const cut: CutShort = { stuck: true };
-  const album = await threeInAlbum({ cut });
+it("an invite sent while a removal is unfinished lets nobody in, and one from before stays", async () => {
+  const album = await threeInAlbum({});
   const kim = phone(album.hub, { deviceName: "Kim" });
   const liv = phone(album.hub, { deviceName: "Liv" });
   await Promise.all([kim.store.ready(), liv.store.ready()]);
@@ -231,7 +190,7 @@ it("an invite sent while the key change is owed lets nobody in, and one from bef
     return album.anna.store.offerAlbum(album.folderId, identityOf(person), options.role);
   }
   expect((await invite(liv, { role: "reader" }))[0]).toBeNull();
-  cut.armed = true;
+  await stopAtNote(album.anna.deps, { folderId: album.folderId });
   await album.anna.store.removeMember(album.folderId, album.cleoKey);
 
   expect((await invite(kim, { role: "reader" }))[0]?.code).toBe(PhotoError.FRIEND_UNREACHABLE);

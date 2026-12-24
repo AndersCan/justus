@@ -1,6 +1,63 @@
 {
   "videoPlayer": [
     {
+      "name": "A jump never lands, and the video goes on at the place it went to",
+      "end": "playing",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "HOLDERS_CHANGED",
+          "payload": {
+            "connected": true
+          }
+        },
+        {
+          "kind": "event",
+          "event": "PLAY_PRESSED",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "PLAYBACK_BEGAN",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "POSITION_CHANGED",
+          "payload": {
+            "seconds": 5
+          }
+        },
+        {
+          "kind": "event",
+          "event": "POSITION_CHANGED",
+          "payload": {
+            "seconds": 175
+          }
+        },
+        {
+          "kind": "event",
+          "event": "STALLED",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "FETCH_FAILED",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "RETRY_DUE",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "PLAYBACK_BEGAN",
+          "payload": {}
+        }
+      ]
+    },
+    {
       "name": "A part could not be fetched, and play is pressed again",
       "end": "playing",
       "steps": [
@@ -125,6 +182,82 @@
         {
           "kind": "event",
           "event": "PLAY_PRESSED",
+          "payload": {}
+        }
+      ]
+    },
+    {
+      "name": "The link drops without an error, and the video goes on by itself",
+      "end": "playing",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "HOLDERS_CHANGED",
+          "payload": {
+            "connected": true
+          }
+        },
+        {
+          "kind": "event",
+          "event": "PLAY_PRESSED",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "FETCH_FAILED",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "RETRY_DUE",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "FETCH_FAILED",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "RETRY_DUE",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "PLAYBACK_BEGAN",
+          "payload": {}
+        }
+      ]
+    },
+    {
+      "name": "The phone is nearly full, and play is pressed again once there is room",
+      "end": "playing",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "HOLDERS_CHANGED",
+          "payload": {
+            "connected": true
+          }
+        },
+        {
+          "kind": "event",
+          "event": "PLAY_PRESSED",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "NO_SPACE_FOUND",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "PLAY_PRESSED",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "PLAYBACK_BEGAN",
           "payload": {}
         }
       ]

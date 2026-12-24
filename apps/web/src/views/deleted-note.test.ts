@@ -17,6 +17,31 @@ const album = (photos: ReturnType<typeof photo>[], albumName = "Trip") => ({ alb
 
 describe("deletedNoteText", () => {
   test.each([
+    [{ deletedBy: "Ada" }, "Ada deleted “Sunset” from Trip."],
+    [{ deletedBy: "Ada", mine: true }, "Ada deleted your video “Sunset” from Trip."],
+    [{}, "Cara's video “Sunset” was deleted from Trip."],
+    [{ mine: true }, "Your video “Sunset” was deleted from Trip."],
+  ])("one video %#", (over, text) => {
+    expect(deletedNoteText([album([photo({ video: true, ...over })])])).toBe(
+      `${text} No longer shown on your phone.`,
+    );
+  });
+
+  test("a video of which this phone only had the still picture never arrived", () => {
+    const still = photo({ video: true, deletedBy: "Ada", held: false, preview: true });
+    expect(deletedNoteText([album([still])])).toBe(
+      "Ada deleted “Sunset” from Trip. It had not reached your phone.",
+    );
+  });
+
+  test("photos and videos deleted together are counted apart", () => {
+    const several = [photo(), photo(), photo({ video: true })];
+    expect(deletedNoteText([album(several)])).toBe(
+      "2 photos and 1 video deleted from Trip. No longer shown on your phone.",
+    );
+  });
+
+  test.each([
     [
       [photo({ deletedBy: "Ada" })],
       "Ada deleted “Sunset” from Trip. No longer shown on your phone.",
@@ -36,13 +61,13 @@ describe("deletedNoteText", () => {
     ],
     [
       [photo({ deletedBy: "Ada" }), photo({ deletedBy: "Cara" })],
-      "2 photos were deleted from Trip. No longer shown on your phone.",
+      "2 photos deleted from Trip. No longer shown on your phone.",
     ],
     [
       [photo({ deletedBy: "Ada" }), photo()],
-      "2 photos were deleted from Trip. No longer shown on your phone.",
+      "2 photos deleted from Trip. No longer shown on your phone.",
     ],
-    [[photo(), photo()], "2 photos were deleted from Trip. No longer shown on your phone."],
+    [[photo(), photo()], "2 photos deleted from Trip. No longer shown on your phone."],
   ])("one album %#", (photos, text) => {
     expect(deletedNoteText([album(photos)])).toBe(text);
   });
@@ -70,11 +95,11 @@ describe("deletedNoteText", () => {
     ],
     [
       [photo({ held: false, preview: true }), photo({ held: false, preview: true })],
-      "2 photos were deleted from Trip. No longer shown on your phone.",
+      "2 photos deleted from Trip. No longer shown on your phone.",
     ],
     [
       [photo({ held: true }), photo({ held: true })],
-      "2 photos were deleted from Trip. No longer shown on your phone.",
+      "2 photos deleted from Trip. No longer shown on your phone.",
     ],
   ])("held %#", (photos, text) => {
     expect(deletedNoteText([album(photos)])).toBe(text);
@@ -84,7 +109,7 @@ describe("deletedNoteText", () => {
   test("one photo in each of two albums stays plain", () => {
     expect(
       deletedNoteText([album([photo({ held: true })]), album([photo({ held: false })], "Home")]),
-    ).toBe("2 photos were deleted. No longer shown on your phone.");
+    ).toBe("2 photos deleted. No longer shown on your phone.");
   });
 
   test("no albums make no note", () => {
@@ -93,7 +118,7 @@ describe("deletedNoteText", () => {
 
   test("more than one album", () => {
     expect(deletedNoteText([album([photo(), photo()]), album([photo(), photo()], "Home")])).toBe(
-      "4 photos were deleted. No longer shown on your phone.",
+      "4 photos deleted. No longer shown on your phone.",
     );
   });
 });
@@ -123,7 +148,7 @@ describe("deletedNote.add", () => {
     deletedNote.add({ folderId: "f1", ...album([photo()]) });
     deletedNote.add({ folderId: "f2", ...album([photo()], "Home") });
     vi.advanceTimersByTime(300);
-    expect(toast).toHaveBeenCalledWith("2 photos were deleted. No longer shown on your phone.", {
+    expect(toast).toHaveBeenCalledWith("2 photos deleted. No longer shown on your phone.", {
       duration: 8000,
     });
   });

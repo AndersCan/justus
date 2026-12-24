@@ -44,7 +44,7 @@ import Machine from "@mantaq/inspect/astro/Machine.astro";
 
 ## Copy your photos to another album
 
-"Copy to another album" is in the ••• menu of a photo you added, and "Copy your photos to another album" in the menu of an album. Only your own photos can be copied: other people's were shared with that album alone. The photos stay in the first album too.
+"Copy to another album" is in the ••• menu of a photo you added, and "Copy your photos to another album" in the menu of an album. Only your own photos can be copied: other people's were shared with that album alone. The photos stay in the first album too. A video you added goes the same way; the menu then says "Copy your photos and videos to another album".
 
 | What the person sees                        | What they do        | State                              |
 | ------------------------------------------- | ------------------- | ---------------------------------- |
@@ -54,6 +54,7 @@ import Machine from "@mantaq/inspect/astro/Machine.astro";
 
 - [Maya copies her three photos from Hytta to Family](?machine=copyPhotos&run=Maya%20copies%20her%20three%20photos%20from%20Hytta%20to%20Family)
 - [One photo is in Family already, and only the other two are copied](?machine=copyPhotos&run=One%20photo%20is%20in%20Family%20already%2C%20and%20only%20the%20other%20two%20are%20copied)
+- [Maya copies a photo and a video, and the app can say which was which](?machine=copyPhotos&run=Maya%20copies%20a%20photo%20and%20a%20video%2C%20and%20the%20app%20can%20say%20which%20was%20which)
 - [One photo cannot be copied, and the others still are](?machine=copyPhotos&run=One%20photo%20cannot%20be%20copied%2C%20and%20the%20others%20still%20are)
 - [Maya stops the copying: the photo on its way is counted, and the others stay out](?machine=copyPhotos&run=Maya%20stops%20the%20copying%3A%20the%20photo%20on%20its%20way%20is%20counted%2C%20and%20the%20others%20stay%20out)
 - [Maya copies again while the stopped photo is still on its way, and is told to wait](?machine=copyPhotos&run=Maya%20copies%20again%20while%20the%20stopped%20photo%20is%20still%20on%20its%20way%2C%20and%20is%20told%20to%20wait)
@@ -63,7 +64,11 @@ import Machine from "@mantaq/inspect/astro/Machine.astro";
 
 ## Share a video
 
-Sharing a video is drawn here and is not in the app yet. A video in a format this Justus does not know goes straight to `videoPlayer.cannotPlay`.
+On Android, videos can also come from another app's share menu, alone or with photos: the same sheet asks for the album. A share holds at most 50 files, and the sheet says when there were more. On an iPhone, Justus is not in the share menu.
+
+A video is made smaller on the phone that adds it. Everyone in the album gets its poster by itself, and the video when they press play. A video in a format this Justus does not know goes straight to `videoPlayer.cannotPlay`.
+
+The Linux app can play videos but not add them; add them from a phone. On Ubuntu, playing also needs the package `gstreamer1.0-libav`; on Fedora, `gstreamer1-plugin-libav` and `openh264`.
 
 | What the person sees                                                                          | What they do                           | State                                                                    |
 | --------------------------------------------------------------------------------------------- | -------------------------------------- | ------------------------------------------------------------------------ |
@@ -75,8 +80,9 @@ Sharing a video is drawn here and is not in the app yet. A video in a format thi
 | Videos wait while photos are added                                                            | Waits, or cancels a video              | `addVideo.waitingForPhotos`                                              |
 | The video's poster; nothing is fetched yet                                                    | Presses play                           | `videoPlayer.poster`                                                     |
 | The first part is fetched, then the video plays with sound                                    | Watches or pauses                      | `videoPlayer.fetchingVideo`, `videoPlayer.playing`, `videoPlayer.paused` |
-| The video cannot be fetched now; it goes on from the same place when a phone with it connects | Waits, or presses play to try again    | `videoPlayer.holderDropped`                                              |
+| The video cannot be fetched now; it is tried again, and goes on when a phone with it connects | Waits, or presses play to try again    | `videoPlayer.holderDropped`                                              |
 | Nobody connected has the video; play works again when someone who has it connects             | Comes back later                       | `videoPlayer.nobodyHasIt`                                                |
+| This phone has too little free space for the video; nothing is tried until play is pressed    | Makes room, then presses play          | `videoPlayer.noSpace`                                                    |
 | The video cannot be played on this phone                                                      | Nothing                                | `videoPlayer.cannotPlay`                                                 |
 
 <Machine src="apps/web/src/machines/video/add-video-machine.ts" />

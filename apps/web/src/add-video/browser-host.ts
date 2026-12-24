@@ -37,6 +37,7 @@ export function createBrowserHost(options: BrowserHostOptions): VideoHost {
       }
       return result;
     },
+    rateControl: "strict",
     encoder: {
       ...encoder,
       releaseVideo(args) {

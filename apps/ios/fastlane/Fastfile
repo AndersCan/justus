@@ -96,7 +96,7 @@ platform :ios do
     File.open(ENV["GITHUB_OUTPUT"], "a") { |f| f.puts("build_number=#{build_number}") } if ENV["GITHUB_OUTPUT"]
   end
 
-  desc "Submit an uploaded TestFlight build for App Store review; Apple's approval releases it. Options: version_name, build_number"
+  desc "Submit an uploaded TestFlight build for App Store review. Once Apple approves it, it waits for Release in App Store Connect. Options: version_name, build_number"
   lane :submit do |options|
     version = marketing_version(options[:version_name])
     build_number = options[:build_number].to_s
@@ -142,7 +142,8 @@ platform :ios do
         skip_binary_upload: true,
         skip_screenshots: true,
         submit_for_review: true,
-        automatic_release: true,
+        # "Manually release this version": phones on another PEER_PROTOCOL stop syncing, so both stores go live at a picked moment.
+        automatic_release: false,
         phased_release: false,
         run_precheck_before_submit: false,
         force: true # no HTML preview to confirm in CI

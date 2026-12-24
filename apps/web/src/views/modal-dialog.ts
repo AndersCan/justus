@@ -53,6 +53,9 @@ export function modalDialog(returnFocus?: () => Element | undefined): (el?: Elem
   function open(dialog: HTMLDialogElement) {
     if (current !== dialog || !dialog.isConnected || dialog.open) return;
     dialog.showModal();
+    // A toast shown just before would lie behind the sheet.
+    const toasts = document.querySelector("[data-toast-host]");
+    if (toasts) dialog.appendChild(toasts);
     // Browsers focus it already; happy-dom does not.
     const first = dialog.querySelector("[autofocus]");
     if (first instanceof HTMLElement && !dialog.contains(document.activeElement)) first.focus();
