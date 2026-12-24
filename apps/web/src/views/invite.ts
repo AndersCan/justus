@@ -436,6 +436,8 @@ export function invitePanel(
   friends: Record<string, string> = {},
   busy = false,
   takeBackError: string | null = null,
+  /** The page's one primary button, unless someone waits for an answer there. */
+  mainButton: MainButton = "ui-btn-primary",
 ) {
   if (folder.role !== "creator" || !folder.invite) {
     return html`
@@ -466,6 +468,7 @@ export function invitePanel(
       friends,
       busy,
       takeBackError,
+      mainButton,
     );
   });
 }
@@ -474,8 +477,16 @@ function linkBlockedFor(folder: FolderSummary, view: InviteLinkView) {
   return view.state === "turningOff" || folder.invite?.code === view.offCode;
 }
 
-function inviteButtons(folder: FolderSummary, options: { myName: string; blocked: boolean }) {
-  const { myName, blocked } = options;
+type MainButton = "ui-btn-primary" | "ui-btn-ghost";
+
+interface InviteButtonsOptions {
+  myName: string;
+  blocked: boolean;
+  mainButton: MainButton;
+}
+
+function inviteButtons(folder: FolderSummary, options: InviteButtonsOptions) {
+  const { myName, blocked, mainButton } = options;
   function copyClick() {
     void copyMadeLink(folder, { myName, another: false });
   }
@@ -483,7 +494,7 @@ function inviteButtons(folder: FolderSummary, options: { myName: string; blocked
     ${
       canShareInvite()
         ? html`<button
-              class="ui-btn-ghost"
+              class=${mainButton}
               ?disabled=${blocked}
               @click=${() => void shareInvite(folder, myName)}
             >
@@ -492,7 +503,7 @@ function inviteButtons(folder: FolderSummary, options: { myName: string; blocked
             <button class="ui-btn-ghost" ?disabled=${blocked} @click=${copyClick}>
               ${t("invite.copy_link")}
             </button>`
-        : html`<button class="ui-btn-ghost" ?disabled=${blocked} @click=${copyClick}>
+        : html`<button class=${mainButton} ?disabled=${blocked} @click=${copyClick}>
             ${t("invite.copy_invite_link")}
           </button>`
     }
@@ -510,6 +521,7 @@ function invitePanelBody(
   friends: Record<string, string>,
   busy: boolean,
   takeBackError: string | null,
+  mainButton: MainButton,
 ) {
   // A friend who already holds an invite is listed under Invited, not offered again.
   const taken = [...memberIdentities, ...(folder.invitedFriends ?? []).map((f) => f.identity)];
@@ -587,7 +599,7 @@ function invitePanelBody(
             >
               ${t("invite.make_a_new_link")}
             </button>`
-          : inviteButtons(folder, { myName, blocked: linkBlocked })
+          : inviteButtons(folder, { myName, blocked: linkBlocked, mainButton })
       }
       ${
         linkBlocked

@@ -62,7 +62,7 @@ describe("add row progress", () => {
       const bar = host.querySelector('[role="progressbar"]');
       expect(bar?.getAttribute("aria-valuemax")).toBe(String(total));
       expect(bar?.getAttribute("aria-valuenow")).toBe(String(11 % total));
-      expect(host.textContent).toContain("You can leave this page.");
+      expect(host.textContent).toContain("Keep Justus open until it's done.");
     }
   });
 

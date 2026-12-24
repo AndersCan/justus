@@ -163,6 +163,7 @@ test("a failed re-read keeps the albums already known and adds no banner", async
   hoisted.gateway.folders.mockResolvedValueOnce(oneAlbum);
   folders.refresh();
   await vi.waitFor(() => expect(grid.querySelector("[data-album-card]")).not.toBeNull());
+  expect(grid.querySelector("[data-album-items]")?.textContent).toMatch(/· Only you\s*$/);
   hoisted.gateway.folders.mockResolvedValueOnce(failed);
   folders.refresh();
   await foldersAt("couldNotLoadAlbums");

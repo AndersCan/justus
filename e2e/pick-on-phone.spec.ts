@@ -96,7 +96,7 @@ test("one button picks photos and videos on a phone, and one list shows them goi
       copyText("video_add.too_long", { minutes: 10 }),
     );
     await expect(rows).toHaveCount(2);
-    for (const row of ["long.mov", copyText("add_progress.photos", { count: 1 })]) {
+    for (const row of ["long.mov", copyText("add_photos.added_a_photo_to", { album })]) {
       await rows
         .filter({ hasText: row })
         .getByRole("button", { name: copyText("gallery.dismiss") })

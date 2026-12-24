@@ -21,7 +21,11 @@ import { personInAlbumMachine } from "../../src/albums/person-in-album-machine.t
 import { membershipMachine } from "../../src/membership/membership-machine.ts";
 import { Either } from "@mantaq/utils";
 
-declare const Bare: { argv: string[]; exit(code?: number): never };
+declare const Bare: {
+  argv: string[];
+  exit(code?: number): never;
+  on(event: "unhandledRejection", handler: (thrown: unknown) => void): void;
+};
 
 const arg = (name: string) =>
   Bare.argv.find((a) => a.startsWith(`${name}=`))?.slice(name.length + 1);
@@ -36,6 +40,21 @@ const only = arg("only");
 const SCENARIO_TIMEOUT_MS = 180_000;
 
 let failed = 0;
+let letThrough = 0;
+/** What a read of a closing drive rejects with. */
+const CLOSING_CODES: ReadonlySet<unknown> = new Set(["SESSION_CLOSED", "REQUEST_CANCELLED"]);
+/** The functions of `hyper-drive-store.ts` that read a drive's small files. */
+const DRIVE_READ = /^\s+at (?:async )?(?:readSmallNow|entryWithin) /m;
+/** WORKAROUND(#1629): Bare calls a rejection uncaught although it has a handler, when a connection closes in the same turn. Only a drive read that fails so is let through. */
+Bare.on("unhandledRejection", (thrown) => {
+  const isError = thrown instanceof Error;
+  const text = isError ? (thrown.stack ?? thrown.message) : String(thrown);
+  const isClosing = isError && "code" in thrown && CLOSING_CODES.has(thrown.code);
+  const isLetThrough = isClosing && DRIVE_READ.test(text);
+  if (isLetThrough) letThrough++;
+  else failed++;
+  console.log(`${isLetThrough ? "note" : "FAIL"} uncaught rejection: ${text}`);
+});
 for (const s of scenarios) {
   if (only && !s.name.includes(only)) continue;
   if (s.limitation) {
@@ -289,5 +308,6 @@ await Promise.race([wiredWorlds.destroy(), new Promise((r) => setTimeout(r, 5_00
     );
   }
 }
+console.log(`${letThrough} uncaught rejection(s) of a drive read let through (#1629)`);
 console.log(failed ? `${failed} scenario(s) or case(s) failed` : "all scenarios passed");
 Bare.exit(failed ? 1 : 0);

@@ -3,7 +3,7 @@
     <string name="lock_title">Justus is locked</string>
     <string name="lock_unlock">Unlock</string>
     <string name="lock_prompt_title">Unlock Justus</string>
-    <!-- The same words as add_photos.photos_couldn_t_be_added in the web copy. -->
+    <!-- As add_photos.picked_not_added in the web copy, which does not know whether it was a photo or a video. -->
     <plurals name="share_no_photo_added">
         <item quantity="one">%d photo couldn\'t be added</item>
         <item quantity="other">%d photos couldn\'t be added</item>

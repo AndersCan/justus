@@ -141,7 +141,10 @@ test("runs with no server: Ada's photo stays on Ben's phone and every phone and 
     a.getByText(words("album.wants_to_join", { folderName: ALBUM })).first(),
   ).toBeVisible({ timeout: 60_000 });
   await a.getByRole("button", { name: words("album.accept_as_collaborator"), exact: true }).click();
-  await a.getByRole("link", { name: words("album.see_photos_in_this_album") }).click();
+  await a
+    .getByRole("link", { name: words("album.see_photos_in_this_album") })
+    .first()
+    .click();
   const benPhoto = b.getByRole("button", { name: words("gallery.view", { name: FILE }) });
   // 60 s: the album and its photo sync to Ben's phone after Ada accepts.
   await expect(benPhoto).toBeVisible({ timeout: 60_000 });

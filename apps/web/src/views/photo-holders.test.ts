@@ -2,7 +2,6 @@
 import { describe, expect, it, vi } from "vite-plus/test";
 import { render } from "lit-html";
 import type { Photo, PhotoHolders } from "@justus/core";
-import { copy } from "../copy/copy";
 import { detailsSheet, notHereYet } from "./photo-holders";
 import { memberColor } from "../utils/palette";
 
@@ -161,7 +160,7 @@ describe("a removed phone's sheet", () => {
     ).toEqual([
       "Size: 0.1 MB",
       "On your phone",
-      "No server in the middle keeps a copy. Copies someone saved or sent outside Justus aren't on this list.",
+      "Copies someone saved or sent outside Justus aren't shown here.",
     ]);
   });
   it("leaves the note out on a phone still in the album", () => {
@@ -268,7 +267,7 @@ describe("detailsSheet colours", () => {
     expect(fillOf(row)).toBe(`background:${memberColor(1)}`);
   });
   it("shows your own row as You with your initials and colour, here or arriving", () => {
-    const here = draw(detailsSheet(photo(ours({})), ben)).querySelector("li")!;
+    const here = draw(detailsSheet(photo(ours({ waiting: [m("Cy")] })), ben)).querySelector("li")!;
     expect(here.querySelector(".text-fg")?.textContent).toBe("You");
     expect(initialsOfRow(here)).toBe("BE");
     expect(fillOf(here)).toBe(`background:${memberColor(0)}`);
@@ -343,7 +342,7 @@ describe("detailsSheet colours", () => {
 
 describe("detailsSheet without a colour for you", () => {
   it("shows your own row as You outlined when the album gave you none", () => {
-    const row = draw(detailsSheet(photo(h({})), nobody)).querySelector("li")!;
+    const row = draw(detailsSheet(photo(h({ waiting: [m("Cy")] })), nobody)).querySelector("li")!;
     expect(row.querySelector(".text-fg")?.textContent).toBe("You");
     expect(fillOf(row)).toBeUndefined();
   });
@@ -444,16 +443,37 @@ describe("detailsSheet outside Justus", () => {
     );
     expect(line.length).toBe(1);
     expect(line[0]?.textContent).toBe(
-      "Copies someone saved or sent outside Justus aren't on this list.",
+      "Copies someone saved or sent outside Justus aren't shown here.",
     );
   });
-  it("says no server keeps a copy, before the outside-Justus line", () => {
-    const el = draw(detailsSheet(photo(h({ others: [m("Ben")] })), nobody));
-    const line = el.querySelectorAll('[data-copy-id="photo_holders.no_server_keeps_a_copy"]');
-    expect(line.length).toBe(1);
-    expect(line[0]?.closest("p")?.textContent?.replace(/\s+/g, " ").trim()).toBe(
-      `${copy("photo_holders.no_server_keeps_a_copy")} ${copy("photo_holders.copies_outside_justus_not_listed")}`,
-    );
+});
+
+describe("detailsSheet while only you have it", () => {
+  function sheetOf(shown: Photo) {
+    return draw(detailsSheet(shown, nobody));
+  }
+  it.each([
+    ["photo", {}],
+    ["video", { video }],
+  ])("a %s: one line says so, with no list under it", (_what, kind) => {
+    const sheet = sheetOf({ ...photo(h({})), ...kind });
+    expect(sheet.querySelector(".justus-holders-text")?.textContent).toBe("Only on your phone");
+    expect(sheet.querySelectorAll("h4, li")).toHaveLength(0);
+  });
+  it.each([
+    ["still waits for it", { waiting: [m("Ben")] }],
+    ["has not said", { unsure: [m("Ben")] }],
+    ["has the small copy", { previews: [m("Ben")] }],
+    ["had it", { quiet: [{ ...m("Ben"), lastSeenAt: 1 }] }],
+    ["was removed and keeps it", { former: ["Ben"] }],
+    ["left", { left: ["Ben"] }],
+  ])("the list names someone who %s", (_what, others) => {
+    const names = [...sheetOf(photo(h(others))).querySelectorAll("li")].map((li) => li.textContent);
+    expect(names.some((name) => name?.includes("Ben"))).toBe(true);
+  });
+  it("a removed phone keeps the list its note is about", () => {
+    const sheet = draw(detailsSheet(photo(h({ kind: "removed" })), removedBen));
+    expect(sheet.querySelectorAll("li")).toHaveLength(1);
   });
 });
 

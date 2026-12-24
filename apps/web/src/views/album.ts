@@ -950,10 +950,9 @@ function focusOnce(el: Element | undefined) {
   queueMicrotask(() => el.focus({ preventScroll: true }));
 }
 
-/** After Accept: who is in, and a button to the photos. Primary only while no other request waits, so the page has one primary action. */
+/** After Accept: who is in, and a button to the album. Inviting stays the page's primary action. */
 function acceptedCard(
   id: string,
-  vm: PeopleVm,
   reqVm: ReturnType<typeof requestsViewModel>,
   friends: Record<string, string>,
 ) {
@@ -966,7 +965,7 @@ function acceptedCard(
       <p class="text-sm text-fg">${t("album.name_is_in", { name })}</p>
       <a
         ${ref(focusOnce)}
-        class="${vm.requests.length > 0 ? "ui-btn-ghost" : "ui-btn-primary"} mt-3 inline-flex items-center"
+        class="ui-btn-ghost mt-3 inline-flex items-center"
         href="/albums/${encodeURIComponent(id)}"
         >${t("album.see_photos")}</a
       >
@@ -1202,6 +1201,7 @@ function albumBody(
   const inviteLinks = status.folder.invite?.links ?? [];
   const isWaiting = !removed && status.folder.pending;
   const waitingLabel = isWaiting ? roleLabel(status.folder.role, true) : undefined;
+  const mainButton = vm.requests.length > 0 ? "ui-btn-ghost" : "ui-btn-primary";
   return html`<div
     class="contents"
     ${gridMotion({ keys: vm.requests.map(requestKey), settle: id })}
@@ -1247,7 +1247,7 @@ function albumBody(
         state === "couldNotCheckAlbum" && !fatal ? () => sync.retry() : undefined,
         fatal ? () => window.location.reload() : undefined,
       )}`,
-      requests: html`${requestsSection(vm, id, reqVm)}${acceptedCard(id, vm, reqVm, friends)}${declinedLines({ id, reqVm, links: inviteLinks })}${reportsRow(vm)}`,
+      requests: html`${requestsSection(vm, id, reqVm)}${acceptedCard(id, reqVm, friends)}${declinedLines({ id, reqVm, links: inviteLinks })}${reportsRow(vm)}`,
       invite: html`<div data-motion-key="section:invite">
         ${invitePanel(
           status.folder,
@@ -1259,6 +1259,7 @@ function albumBody(
           friends,
           vm.busy,
           vm.takeBackError,
+          mainButton,
         )}
       </div>`,
       members: html`${removed ? null : membersSection(vm, id)}`,
@@ -1306,7 +1307,7 @@ function addPhotosButton(id: string) {
     const vm = galleryViewModel(g, null);
     return withReading(
       (reading) => html`<button
-        class="ui-btn-action"
+        class="ui-btn-ghost"
         ?disabled=${!vm.settled || reading.length > 0}
         @click=${() => void startAdd(id, "library", after)}
       >

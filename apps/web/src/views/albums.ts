@@ -184,10 +184,13 @@ followPagePeople(currentPage(), undefined);
 
 type FoldersViewModel = ReturnType<typeof foldersViewModel>;
 
-/** "Admin · 3 people", one text node so it reads (and matches) as one line. */
+/** "Yours · 3 people" or "Yours · Only you", one text node so it reads (and matches) as one line. */
 export function roleAndCount(folder: FolderSummary): string {
   if (folder.notice?.kind === "removed") return copy("albums.no_longer_in_this_album");
-  const count = copy("albums.member", { members: folder.members });
+  const count =
+    folder.members === 1
+      ? copy("albums.only_you")
+      : copy("albums.member", { members: folder.members });
   return `${roleLabel(folder.role, folder.pending)} · ${count}`;
 }
 
