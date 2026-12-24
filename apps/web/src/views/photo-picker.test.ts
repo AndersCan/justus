@@ -19,7 +19,12 @@ import { toast } from "./toast";
 
 vi.mock("./toast", () => ({ toast: vi.fn() }));
 const hoisted = vi.hoisted(() => ({
-  gateway: { list: vi.fn(), add: vi.fn(), upload: vi.fn(), media: { pickMedia: vi.fn() } },
+  gateway: {
+    list: vi.fn(),
+    add: vi.fn(),
+    upload: vi.fn(),
+    media: { pickMedia: vi.fn(), capture: vi.fn() },
+  },
 }));
 vi.mock("../gateway", () => ({ gateway: hoisted.gateway }));
 
@@ -78,6 +83,54 @@ describe("addPicked", () => {
   });
 });
 
+describe("startAdd with the camera", () => {
+  let addMany: ReturnType<typeof vi.spyOn>;
+  const onAdding = vi.fn();
+  beforeEach(() => {
+    addMany = vi.spyOn(gallery, "addMany").mockImplementation(() => {});
+    onAdding.mockClear();
+    vi.mocked(toast).mockClear();
+  });
+
+  async function shoot(answer: [Error | undefined, object | undefined]) {
+    hoisted.gateway.media.capture.mockResolvedValueOnce(answer);
+    await startAdd("f1", "camera", onAdding);
+  }
+
+  test("the photo taken goes into the album, and the page is told", async () => {
+    await shoot([undefined, { path: "/shot.jpg", name: "shot.jpg" }]);
+    const shot = { kind: "path", path: "/shot.jpg", name: "shot.jpg" };
+    expect(addMany).toHaveBeenCalledWith([shot], "f1");
+    expect(onAdding).toHaveBeenCalledTimes(1);
+    expect(toast).not.toHaveBeenCalled();
+  });
+
+  test.each(["Capture cancelled", "CANCELLED"])(
+    "closing the camera (%s) says nothing",
+    async (reason) => {
+      await shoot([new Error(reason), undefined]);
+      expect(toast).not.toHaveBeenCalled();
+      expect(addMany).not.toHaveBeenCalled();
+      expect(onAdding).not.toHaveBeenCalled();
+    },
+  );
+
+  test.each([
+    [
+      "a photo the phone can't get ready",
+      new Error("Could not prepare the photo"),
+      "Couldn't add the photo. Try again.",
+    ],
+    ["a camera that fails", new Error("Camera unavailable"), "Couldn't use the camera. Try again?"],
+    ["an answer with no photo in it", undefined, "Couldn't use the camera. Try again?"],
+  ])("%s: one toast says so and nothing is added", async (_what, failure, text) => {
+    await shoot([failure, undefined]);
+    expect(vi.mocked(toast).mock.calls).toEqual([[text]]);
+    expect(addMany).not.toHaveBeenCalled();
+    expect(onAdding).not.toHaveBeenCalled();
+  });
+});
+
 describe("startAdd in the native shell", () => {
   afterEach(() => {
     (window as { BareShell?: boolean }).BareShell = false;
@@ -106,9 +159,9 @@ describe("startAdd in the native shell", () => {
   });
 
   test.each([
-    [1, () => copy("add_photos.1_photo_couldn_t_be")],
-    [3, () => copy("add_photos.photos_couldn_t_be_added", { failed: 3 })],
-  ])("%i photo(s) left out by the phone: one toast says so", async (skipped, text) => {
+    [1, () => "1 photo or video couldn't be added"],
+    [3, () => "3 photos or videos couldn't be added"],
+  ])("%i left out by the phone: one toast says so", async (skipped, text) => {
     (window as { BareShell?: boolean }).BareShell = true;
     vi.spyOn(gallery, "addMany").mockImplementation(() => {});
     vi.spyOn(foldersActor, "snapshot").mockReturnValue({
@@ -232,7 +285,9 @@ describe("what one pick on a phone can end in", () => {
     await startAdd("f1");
     const [[said]] = vi.mocked(toast).mock.calls;
     expect(vi.mocked(toast)).toHaveBeenCalledTimes(1);
-    expect(said).toBe("2 couldn't be added. You can pick 50 at a time. 3 were left out");
+    expect(said).toBe(
+      "2 photos or videos couldn't be added. You can pick 50 at a time. 3 were left out",
+    );
   });
 });
 

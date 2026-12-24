@@ -14,7 +14,7 @@ import {
 
 describe("updateBanner", () => {
   const url = "https://play.google.com/store/apps/details?id=no.cankode.justus";
-  const lines = ["Update Justus to see new photos"];
+  const lines = ["Update Justus to see new photos and videos"];
 
   it("shows an Update Justus link to the store when given a URL", () => {
     const div = document.createElement("div");
@@ -30,7 +30,7 @@ describe("updateBanner", () => {
     const div = document.createElement("div");
     render(updateBanner(lines), div);
     expect(div.querySelectorAll("a")).toHaveLength(0);
-    expect(div.textContent).toContain("Update Justus to see new photos");
+    expect(div.textContent).toContain("Update Justus to see new photos and videos");
   });
 });
 
@@ -127,7 +127,7 @@ describe("updateLines", () => {
 
   it("says who must update", () => {
     expect(updateLines({ updateNeeded: true, peersBehind: ["Nils", "Ida"] })).toEqual([
-      "Update Justus to see new photos",
+      "Update Justus to see new photos and videos",
       "Nils needs to update Justus",
       "Ida needs to update Justus",
     ]);

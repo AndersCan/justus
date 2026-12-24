@@ -26,7 +26,7 @@ test("a new album made in Sharing opens its invite page; All shows every photo; 
   ).toBeVisible();
   const list = page.getByRole("list", { name: copyText("albums.your_albums") });
   await expect(list.getByRole("listitem")).toHaveCount(1, { timeout: 20_000 });
-  await expect(list.getByText(/Yours · Only you/)).toBeVisible();
+  await expect(list.getByText(copyText("albums.only_you"))).toBeVisible();
   const seedName = (
     await list.locator('a[aria-label^="People in "] span').first().innerText()
   ).trim();

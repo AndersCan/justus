@@ -1201,6 +1201,7 @@ function albumBody(
   const inviteLinks = status.folder.invite?.links ?? [];
   const isWaiting = !removed && status.folder.pending;
   const waitingLabel = isWaiting ? roleLabel(status.folder.role, true) : undefined;
+  const mainButton = vm.requests.length > 0 ? "ui-btn-ghost" : "ui-btn-primary";
   return html`<div
     class="contents"
     ${gridMotion({ keys: vm.requests.map(requestKey), settle: id })}
@@ -1258,7 +1259,7 @@ function albumBody(
           friends,
           vm.busy,
           vm.takeBackError,
-          vm.requests.length > 0 ? "ui-btn-ghost" : "ui-btn-primary",
+          mainButton,
         )}
       </div>`,
       members: html`${removed ? null : membersSection(vm, id)}`,

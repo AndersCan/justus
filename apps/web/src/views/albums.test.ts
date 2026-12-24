@@ -1412,7 +1412,12 @@ describe("roleAndCount", () => {
     expect(roleAndCount({ ...album("a", "reader"), notice: { kind: "removed" } } as never)).toBe(
       "No longer in this album",
     );
-    expect(roleAndCount(album("a", "reader") as never)).toBe("Can only look · 1 person");
+    expect(roleAndCount({ ...album("a", "reader"), members: 3 } as never)).toBe(
+      "Can only look · 3 people",
+    );
+  });
+  test("an album with nobody else in it says so", () => {
+    expect(roleAndCount(album("a") as never)).toBe("Yours · Only you");
   });
 });
 

@@ -86,7 +86,7 @@ describe("listenForSharedPhotos", () => {
     await tick();
     expect(list).toHaveBeenCalledTimes(2);
     expect(toast).toHaveBeenCalledTimes(1);
-    expect(toast).toHaveBeenCalledWith(copy("add_photos.photos_couldn_t_be_added", { failed: 2 }));
+    expect(toast).toHaveBeenCalledWith(copy("add_photos.picked_not_added", { skipped: 2 }));
   });
 
   test("a batch with nothing left out is not toasted", async () => {

@@ -95,6 +95,11 @@ const memberRows = (host: HTMLElement) => [
 ];
 
 const controls = (row: Element) => [...row.querySelectorAll("button")].map((b) => flat(b).trim());
+/** What the buttons the eye goes to first say. */
+function coloured(host: ParentNode) {
+  const buttons = [...host.querySelectorAll(".ui-btn-primary, .ui-btn-action")];
+  return buttons.map((button) => flat(button).trim());
+}
 const buttonNamed = (host: ParentNode, re: RegExp) =>
   [...host.querySelectorAll<HTMLButtonElement>("button")].find((b) => re.test(flat(b).trim()));
 
@@ -799,20 +804,21 @@ describe("album join requests", () => {
   const acceptedSection = (host: HTMLElement) =>
     host.querySelector<HTMLElement>('[data-motion-key="section:accepted"]');
 
-  test("after Accept the card says who is in, with a primary See photos to the photos", async () => {
+  test("after Accept the card says who is in, with a plain See the album to the photos", async () => {
     const host = await show([ask("nils", true)]);
+    const folder = { ...status.folder, invite: { code: "c1", owner: "o" } };
+    syncActor.send(statusSeen.create({ status: { ...status, folder } }));
     button(host, "Accept, can only look")!.click();
     await vi.waitFor(() => expect(acceptedSection(host)).not.toBeNull());
     const card = acceptedSection(host)!;
     expect(card.textContent).toContain("nils is in");
     const link = card.querySelector("a")!;
-    expect(link.textContent?.trim()).toBe("See photos");
+    expect(link.textContent?.trim()).toBe("See the album");
     expect(link.getAttribute("href")).toBe("/albums/f1");
-    expect(link.className).toContain("ui-btn-primary");
-    expect(link.className).not.toContain("ui-btn-ghost");
+    expect(coloured(host)).toEqual(["Copy invite link"]);
   });
 
-  test("focus moves to See photos after Accept, and stays through a re-render", async () => {
+  test("focus moves to See the album after Accept, and stays through a re-render", async () => {
     const host = await show([ask("nils", true)]);
     document.body.append(host);
     button(host, "Accept, can only look")!.focus();
@@ -828,7 +834,7 @@ describe("album join requests", () => {
     open("/");
   });
 
-  test("a second Accept also moves focus to See photos", async () => {
+  test("a second Accept also moves focus to See the album", async () => {
     const host = await show([ask("nils", true), ask("ola", true)]);
     document.body.append(host);
     button(host, "Accept, can only look")!.focus();
@@ -888,7 +894,7 @@ describe("album join requests", () => {
     await vi.waitFor(() => expect(nilsRow(host)).toBeNull());
     expect(acceptedSection(host)).toBeNull();
     const link = host.querySelector("[data-album-photos-link]")!;
-    expect(link.textContent?.trim()).toBe("See photos in this album");
+    expect(link.textContent?.trim()).toBe("See the album");
     expect(document.activeElement).toBe(link);
   });
 
@@ -927,13 +933,11 @@ describe("album join requests", () => {
     expect(acceptedSection(host)!.textContent).toContain("Dad is in");
   });
 
-  test("See photos is ghost while another request waits", async () => {
+  test("while another request waits, its Accept is the only coloured button", async () => {
     const host = await show([ask("nils", true), ask("ola", true)]);
     button(host, "Accept, can only look")!.click();
     await vi.waitFor(() => expect(acceptedSection(host)).not.toBeNull());
-    const link = acceptedSection(host)!.querySelector("a")!;
-    expect(link.className).toContain("ui-btn-ghost");
-    expect(link.className).not.toContain("ui-btn-primary");
+    expect(coloured(host)).toEqual(["Accept, can only look"]);
   });
 
   test("no card shows before an Accept or after a Decline", async () => {
@@ -3004,7 +3008,7 @@ describe("Add photos on the album page", () => {
       statusSeen.create({
         status: {
           ...status,
-          folder: { ...status.folder, role, notice },
+          folder: { ...status.folder, role, notice, invite: { code: "c1", owner: "o" } },
         } as unknown as SyncStatus,
       }),
     );
@@ -3014,18 +3018,12 @@ describe("Add photos on the album page", () => {
     return host;
   };
 
-  test("an Admin gets the page's one coloured button, beside See photos", () => {
+  test("an Admin gets it plain, beside See the album: inviting is the page's one coloured button", () => {
     const host = mountWith("creator");
     const add = buttonNamed(host, /^Add photos$/)!;
-    expect(add.classList.contains("ui-btn-action")).toBe(true);
-    expect(add.classList.contains("ui-btn-primary")).toBe(false);
-    expect(add.classList.contains("bg-accent")).toBe(false);
-    expect(
-      [...host.querySelectorAll(".ui-btn-primary, .ui-btn-action")]
-        .filter((b) => !b.closest('li[data-motion-key^="request:"]'))
-        .map((b) => flat(b).trim()),
-    ).toEqual(["Add photos"]);
-    expect(host.textContent).toContain("See photos in this album");
+    expect(add.classList.contains("ui-btn-ghost")).toBe(true);
+    expect(coloured(host)).toEqual(["Copy invite link"]);
+    expect(host.textContent).toContain("See the album");
   });
 
   test("after Create album the page's heading has focus", async () => {
@@ -3050,10 +3048,10 @@ describe("Add photos on the album page", () => {
     expect(buttonNamed(mountWith("member"), /^Add photos$/)).toBeDefined();
   });
 
-  test("a Viewer, or someone removed, gets only See photos", () => {
+  test("a Viewer, or someone removed, gets only See the album", () => {
     for (const host of [mountWith("reader"), mountWith("member", { kind: "removed" })]) {
       expect(buttonNamed(host, /^Add photos$/)).toBeUndefined();
-      expect(host.textContent).toContain("See photos in this album");
+      expect(host.textContent).toContain("See the album");
     }
   });
 

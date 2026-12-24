@@ -151,18 +151,22 @@ describe("invite card send hint", () => {
     expect(host.textContent).toContain(LINE);
   });
 
-  test("the invite buttons are plain", () => {
-    const host = mount("creator");
-    expect(copyButton(host)!.className).toContain("ui-btn-ghost");
-    expect(host.querySelectorAll(".ui-btn-primary")).toHaveLength(0);
+  function primaryButtons(host: HTMLElement) {
+    return [...host.querySelectorAll(".ui-btn-primary")].map((button) =>
+      button.textContent?.trim(),
+    );
+  }
+
+  test("where nothing can be shared, Copy is the one primary button", () => {
+    expect(primaryButtons(mount("creator"))).toEqual(["Copy invite link"]);
   });
 
-  test("with the share sheet, both buttons are plain", () => {
+  test("with the share sheet, Send is the one primary button and Copy is plain", () => {
     vi.stubGlobal("navigator", { ...navigator, share: vi.fn() });
     const host = mount("creator");
     expect(copyButton(host)!.textContent!.trim()).toBe("Copy invite link");
     expect(copyButton(host)!.className).toContain("ui-btn-ghost");
-    expect(host.querySelectorAll(".ui-btn-primary")).toHaveLength(0);
+    expect(primaryButtons(host)).toEqual(["Send invite link"]);
   });
 
   test("a member sees no line", () => {
