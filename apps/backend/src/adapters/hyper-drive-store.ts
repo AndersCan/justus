@@ -1050,8 +1050,9 @@ export function createHyperDriveStore(dir: string, log: P2pLog = () => {}): Hype
       }
     },
     verifyIdentity: (proof) => verifyIdentityProof(proof),
-    open: (key, options) => open(key, options),
-    openAt: (key, version, options) => openAt(key, { ...options, version }),
+    // One drive has one name here, however a list from another phone writes its key.
+    open: (key, options) => open(key.toLowerCase(), options),
+    openAt: (key, version, options) => openAt(key.toLowerCase(), { ...options, version }),
     release,
     async purge(key, options = {}) {
       const pending = byKey.get(key);

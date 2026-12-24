@@ -195,10 +195,23 @@ describe("the drive of a core", () => {
     await before.close();
 
     const ben = await phone(dir);
+    // Before the drive opens: an album could list its files' core as a drive until then.
+    expect(ben.driveOfCore(files)).toBe(own.key);
     const placed = placedDrives(ben);
-    expect(ben.driveOfCore(files)).toBeUndefined();
     await openForeign(ben, { key: own.key });
     expect(ben.driveOfCore(files)).toBe(own.key);
+    expect(placed).toEqual([own.key]);
+  }, 30_000);
+
+  test("is one drive, also when a list writes its key in upper case", async () => {
+    const [ada, ben] = [await phone(), await phone()];
+    const own = await ada.openOwn("album");
+    await own.put("/file", FILE);
+    const placed = placedDrives(ben);
+    const shouted = await openForeign(ben, { key: own.key.toUpperCase() });
+    await connectPlacedOnly(ben, ada);
+    await readsFile(shouted);
+    expect(await openForeign(ben, { key: own.key })).toBe(shouted);
     expect(placed).toEqual([own.key, own.key]);
   }, 30_000);
 

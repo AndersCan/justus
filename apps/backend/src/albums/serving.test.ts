@@ -22,13 +22,20 @@ interface AlbumOptions {
   drives?: string[];
   unknownHolders?: string[];
   ownDrives?: string[];
+  provenDrives?: string[];
+  /** Set only for a second record of an album. */
+  shareKey?: string;
+  isPutAway?: boolean;
 }
 
 function album(serving: Partial<AlbumServing> = {}, options: AlbumOptions = {}): ServingAlbum {
   const { id = "album", drives = [SHARE, BENS_DRIVE] } = options;
-  const { unknownHolders = [], ownDrives = [] } = options;
+  const { unknownHolders = [], ownDrives = [], provenDrives = drives } = options;
   return {
     id,
+    shareKey: options.shareKey ?? id,
+    isPutAway: options.isPutAway ?? false,
+    provenDrives: new Set(provenDrives),
     drives: new Set(drives),
     unknownHolders: new Set(unknownHolders),
     ownDrives: new Set(ownDrives),
@@ -153,27 +160,43 @@ describe("which drive a core belongs to", () => {
     expect(isServed(BEN, { drive: FILES })).toBe(false);
   });
 
-  it("gives a drive that albums of two Admins list only when both say yes", () => {
-    const falseAlbum = album({ admin: BEN }, { id: "false", drives: [SHARE] });
-    const { known, isServed } = setUp([album(), falseAlbum]);
+  it.each([BEN, ADMIN])(
+    "gives a drive that two albums list only when both say yes, Admin %s",
+    (admin) => {
+      const falseAlbum = album({ admin, ...holder }, { id: "false", drives: [SHARE] });
+      const { known, isServed } = setUp([album(), falseAlbum]);
+      expect(isServed(BEN, { drive: SHARE })).toBe(false);
+      known.albums = [album(holder), falseAlbum];
+      expect(isServed(BEN, { drive: SHARE })).toBe(true);
+    },
+  );
+
+  it("goes by the album this phone has now, not by who was in it when it was put away before", () => {
+    const before = album(holder, { id: "before", shareKey: "album", isPutAway: true });
+    const { known, isServed } = setUp([before, album()]);
     expect(isServed(BEN, { drive: SHARE })).toBe(false);
-    known.albums = [album(holder), falseAlbum];
-    expect(isServed(BEN, { drive: SHARE })).toBe(true);
+    const people = { standings: { [OTHER]: standingOf("inAlbum") } };
+    known.albums = [before, album(people)];
+    expect(isServed(OTHER, { drive: SHARE })).toBe(true);
   });
 
-  it("gives a drive in two albums of one Admin when one of them says yes", () => {
-    const { isServed } = setUp([album(), album(holder, { id: "second", drives: [SHARE] })]);
-    expect(isServed(BEN, { drive: SHARE })).toBe(true);
-    expect(isServed(BEN, { drive: BENS_DRIVE })).toBe(false);
-  });
-
-  it("takes two records of one album as one, also when only one of them names the Admin", () => {
-    const deleted = album({ admin: undefined, ...holder });
-    const newsOwed = album({ standings: {} });
+  it("gives a drive of an album put away twice when one of the records knows them", () => {
+    const deleted = album({ admin: undefined, ...holder }, { isPutAway: true });
+    const newsOwed = album({ standings: {} }, { isPutAway: true });
     const { known, isServed } = setUp([deleted, newsOwed]);
     const first = isServed(BEN, { drive: SHARE });
     known.albums = [newsOwed, deleted];
     expect([first, isServed(BEN, { drive: SHARE })]).toEqual([true, true]);
+  });
+
+  it("waits for every album's lists before it gives a drive of somebody unknown that one album names", () => {
+    const names = album(holder, { drives: [SHARE, BENS_DRIVE], provenDrives: [SHARE] });
+    const unread = album({ areListsRead: false }, { id: "unread", drives: [OTHER] });
+    const { known, isServed } = setUp([names, unread]);
+    expect(isServed(BEN, { drive: BENS_DRIVE })).toBe(false);
+    expect(isServed(BEN, { drive: SHARE })).toBe(true);
+    known.albums = [names, album({}, { id: "unread", drives: [OTHER] })];
+    expect(isServed(BEN, { drive: BENS_DRIVE })).toBe(true);
   });
 
   it("keeps this phone's own drive under its own album, whatever another album lists", () => {

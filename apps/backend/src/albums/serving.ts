@@ -10,10 +10,16 @@ import { type AlbumServing, decideServing, isOut } from "./serve-rule";
 /** One album as this phone knows it now. */
 export type ServingAlbum = {
   id: string;
+  /** The same for two records of one album: put away, and joined again. */
+  shareKey: string;
+  /** This phone put the album away, and only owes its people some news. */
+  isPutAway: boolean;
   /** Every drive of the album, also earlier ones and this phone's own. Other drives come as another set: one is never changed. */
   drives: ReadonlySet<string>;
   /** The drives among them that this phone made for this album. No other album can have them. */
   ownDrives: ReadonlySet<string>;
+  /** The drives among them of which this phone knows whose they are, also before the lists are read. */
+  provenDrives: ReadonlySet<string>;
   /** Drives on the album's lists whose holder's identity is not known yet. */
   unknownHolders: ReadonlySet<string>;
   serving: AlbumServing;
@@ -161,22 +167,30 @@ export function createServing(ports: ServingPorts): Serving {
   }
 
   /**
-   * Every person has a drive of their own in each album, so a drive that albums of two Admins name is in one
-   * of them by a false list. Nobody can tell which, so both must say yes. One Admin's albums agree, and so do
-   * the records of one album: a deleted one has a second for the news it still owes, and not each names the Admin.
+   * Every person has a drive of their own in each album, so a drive that two albums name is in one of them by a
+   * false list. Nobody can tell which, so both must say yes, also when both seem to have the same Admin: a list
+   * can name anybody as the next one. Only the records of one album count as one. There the album this phone has
+   * now decides; of those it put away not each knows the people, so one yes is enough.
    */
   function isServedByAll(identity: string | undefined, holding: readonly ServingAlbum[]): boolean {
-    const byAdmin = new Map<string, boolean>();
-    const adminOf = new Map(holding.map(({ id, serving }) => [id, serving.admin]));
-    for (const { id, serving } of holding) {
-      if (serving.admin !== undefined) adminOf.set(id, serving.admin);
+    const says = ({ serving }: ServingAlbum) => decideServing(identity, serving).isServed;
+    const isHeld = new Set(holding.flatMap((each) => (each.isPutAway ? [] : [each.shareKey])));
+    const putAway = new Map<string, boolean>();
+    for (const each of holding) {
+      if (!each.isPutAway && !says(each)) return false;
+      if (!each.isPutAway || isHeld.has(each.shareKey)) continue;
+      putAway.set(each.shareKey, putAway.get(each.shareKey) === true || says(each));
     }
-    for (const { id, serving } of holding) {
-      const admin = adminOf.get(id) ?? id;
-      const isServed = decideServing(identity, serving).isServed;
-      byAdmin.set(admin, isServed || byAdmin.get(admin) === true);
-    }
-    return [...byAdmin.values()].every(Boolean);
+    return [...putAway.values()].every(Boolean);
+  }
+
+  /**
+   * An album whose lists were not looked for since the start can turn out to hold the drive too. Until then
+   * another album's word is enough only for a drive of which this phone knows whose it is.
+   */
+  function mayBeInAnother(drive: string, look: Look): boolean {
+    if (holdingOf(drive, look).some(({ provenDrives }) => provenDrives.has(drive))) return false;
+    return look.albums.some(({ serving }) => !serving.areListsRead);
   }
 
   function isAskDrive(drive: string): boolean {
@@ -200,7 +214,7 @@ export function createServing(ports: ServingPorts): Serving {
     if (drive === ports.ownDriveKey() || drive === identity) return true;
     const holding = holdingOf(drive, look);
     if (holding.length === 0) return identity !== undefined && isAskDrive(drive);
-    return isServedByAll(identity, holding);
+    return !mayBeInAnother(drive, look) && isServedByAll(identity, holding);
   }
 
   function hasNewAnswer(identity: string, look: Look): boolean {

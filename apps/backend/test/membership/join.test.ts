@@ -122,7 +122,7 @@ describe("openAlbum", () => {
     const folder = await admin.ports.drives.openOwn("folder/a");
     const registry = {
       version: 1,
-      members: { k: { key: "k", name: "Ann", addedAt: 1 } },
+      members: { ["d".repeat(64)]: { key: "d".repeat(64), name: "Ann", addedAt: 1 } },
     };
     await folder.put("/folder.json", json({ version: 1, name: "Trip" }));
     await folder.put("/members.json", json(registry));
@@ -863,7 +863,7 @@ describe("declinesShown", () => {
 });
 
 describe("acceptJoinRequest", () => {
-  const registry = { version: 1, members: { k: { key: "k", name: "Ann", addedAt: 1 } } };
+  const registry = { version: 1, members: { ["d".repeat(64)]: { key: "d".repeat(64), name: "Ann", addedAt: 1 } } };
   const asked = (key: string, name: string) => ({
     folderId: "f1",
     folderName: "Trip",
@@ -894,7 +894,7 @@ describe("acceptJoinRequest", () => {
       }).toEqual({
         result: [null, { registry: next, member }],
         stored: next,
-        input: { version: 1, members: { k: { key: "k", name: "Ann", addedAt: 1 } } },
+        input: { version: 1, members: { ["d".repeat(64)]: { key: "d".repeat(64), name: "Ann", addedAt: 1 } } },
       });
     } finally {
       vi.useRealTimers();
@@ -931,7 +931,7 @@ describe("acceptJoinRequest", () => {
     const folder = await admin.ports.drives.openOwn("folder/a");
     const result = await acceptJoinRequest(folder, {
       registry,
-      requesterKey: "k",
+      requesterKey: "d".repeat(64),
       requests: [],
       color: 1,
     });

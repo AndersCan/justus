@@ -238,3 +238,25 @@ describe("the people on the removed list", () => {
     expect(removedPeopleIn(text)).toEqual([{ key: CYS_DRIVE, identity: CYRUS }]);
   });
 });
+
+describe("which drives an album names", () => {
+  const holders = { [CYS_DRIVE]: CYRUS };
+
+  it("names the drives of people it knew before any list is read, as proven", () => {
+    const album = servingAlbumOf(record({ holders }), known({ lists: undefined }));
+    expect([album.drives.has(CYS_DRIVE), album.provenDrives.has(CYS_DRIVE)]).toEqual([true, true]);
+  });
+
+  it("proves nothing about a drive that only a list names", () => {
+    const album = servingAlbumOf(record({ earlier: [{ key: BENS_DRIVE }] }), known());
+    const named = [BENS_DRIVE, CYS_DRIVE].map((key) => album.drives.has(key));
+    expect(named).toEqual([true, true]);
+    expect([...album.provenDrives]).toEqual([SELF, SHARE]);
+  });
+
+  it("knows a drive named in upper case as the same one", () => {
+    const keyring = "ab".repeat(32);
+    const album = servingAlbumOf(record({ keyring: keyring.toUpperCase() }), known());
+    expect([...album.drives].filter((key) => key.toLowerCase() === keyring)).toEqual([keyring]);
+  });
+});

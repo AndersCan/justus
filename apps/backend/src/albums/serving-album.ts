@@ -78,6 +78,8 @@ export type ServingRecord = {
   movingUnknown?: Record<string, { key: string }>;
   notes?: Record<string, MembershipNote>;
   holders?: SavedHolders;
+  /** Set when this phone put the album away. */
+  isPutAway?: true;
   /** Missing on an album saved by an earlier version. */
   standings?: Standings;
   /** An album put away: who was in it then. */
@@ -144,6 +146,8 @@ function drivesOf(record: ServingRecord, options: ServingAlbumOptions): Readonly
     ...(record.earlier ?? []).map(({ key }) => key),
     ...(record.formerSelf ?? []),
     ...(record.unreadDrives ?? []),
+    // Before the lists are read: another album must not be the only one that names them.
+    ...Object.keys(record.holders ?? {}),
     ...Object.values(record.moving ?? {}).map(({ key }) => key),
     ...Object.values(record.movingUnknown ?? {}).map(({ key }) => key),
     ...(lists?.members ?? []),
@@ -155,16 +159,37 @@ function drivesOf(record: ServingRecord, options: ServingAlbumOptions): Readonly
   const isSame =
     last?.named.length === named.length && named.every((key, at) => key === last.named[at]);
   if (last && isSame) return last.drives;
-  const drives = new Set(named.filter((key): key is string => key !== undefined && key !== ""));
+  const drives = keysAmong(named);
   lastNamed.set(record, { named, drives });
   return drives;
+}
+
+/** A key names the same drive in upper case, and must not pass for another one. */
+function keysAmong(named: readonly (string | undefined)[]): Set<string> {
+  return new Set(named.flatMap((key) => (key ? [key.toLowerCase()] : [])));
 }
 
 function ownDrivesOf(record: ServingRecord, options: ServingAlbumOptions): Set<string> {
   const { selfDrive, ownKeyring } = options;
   const asAdmin = record.role === "creator" ? [record.shareKey] : [];
-  const own = [record.driveKey, selfDrive, ownKeyring, ...(record.formerSelf ?? []), ...asAdmin];
-  return new Set(own.filter((key): key is string => key !== undefined && key !== ""));
+  return keysAmong([
+    record.driveKey,
+    selfDrive,
+    ownKeyring,
+    ...(record.formerSelf ?? []),
+    ...asAdmin,
+  ]);
+}
+
+/** The Admin's drives were checked when the album was joined, and a holder is saved once their drive proved who they are. */
+function provenDrivesOf(record: ServingRecord, options: ServingAlbumOptions): Set<string> {
+  return keysAmong([
+    ...ownDrivesOf(record, options),
+    record.shareKey,
+    options.adminDrive,
+    ...(record.adminChain ?? []),
+    ...Object.keys(record.holders ?? {}),
+  ]);
 }
 
 function removedOf(record: ServingRecord, options: ServingAlbumOptions) {
@@ -279,8 +304,13 @@ export function servingAlbumOf(record: ServingRecord, options: ServingAlbumOptio
   let serving: AlbumServing | undefined;
   return {
     id: record.id,
+    shareKey: record.shareKey,
+    isPutAway: record.isPutAway === true,
     drives: drivesOf(record, options),
     ownDrives: ownDrivesOf(record, options),
+    get provenDrives() {
+      return provenDrivesOf(record, options);
+    },
     get unknownHolders() {
       return unknownHoldersOf(record, options);
     },
@@ -314,13 +344,19 @@ export function joiningAlbumOf(
 ): ServingAlbum {
   const { code, owner, shareKey, adminDrive, keyring, askDrive } = ask;
   // The answer names these drives, and must not open those of another album.
-  const drives = [shareKey, adminDrive, keyring, askDrive].filter((key): key is string => {
-    return key !== undefined && !options.saved.some((album) => album.drives.has(key));
-  });
+  const drives = new Set(
+    [...keysAmong([shareKey, adminDrive, keyring, askDrive])].filter((key) => {
+      return !options.saved.some((album) => album.drives.has(key));
+    }),
+  );
+  const ownDrives = new Set(askDrive !== undefined && drives.has(askDrive) ? [askDrive] : []);
   return {
     id: `ask/${code}`,
-    drives: new Set(drives),
-    ownDrives: new Set(askDrive !== undefined && drives.includes(askDrive) ? [askDrive] : []),
+    shareKey,
+    isPutAway: false,
+    drives,
+    ownDrives,
+    provenDrives: ownDrives,
     unknownHolders: new Set(),
     serving: {
       areListsRead: true,

@@ -2131,6 +2131,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
           id,
           shareKey,
           role: "reader",
+          isPutAway: true,
           invite: { owner: admin },
           ...(toMeet ? { standings: toMeet.standings } : { people }),
         },

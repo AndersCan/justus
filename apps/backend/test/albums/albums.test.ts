@@ -459,8 +459,8 @@ describe("remove", () => {
     await drive.put("/members.json", json({ version: 1, members }));
     return drive;
   }
-  const M = "m".repeat(64);
-  const N = "n".repeat(64);
+  const M = "1a".repeat(32);
+  const N = "1b".repeat(32);
 
   it("a removed member drops out of the album on every device", async () => {
     const [admin, friend] = devices(2);
@@ -508,8 +508,8 @@ describe("remove", () => {
 });
 
 describe("rotate", () => {
-  const M = "m".repeat(64);
-  const N = "n".repeat(64);
+  const M = "1a".repeat(32);
+  const N = "1b".repeat(32);
   const device = json({ name: "Maya" });
 
   // A plain album from before album keys: rotateAlbum only migrates these.
@@ -529,7 +529,7 @@ describe("rotate", () => {
     );
     await drive.put(
       "/removed.json",
-      json({ version: 1, removed: { [`${M}:1`]: { at: 1 }, [`${"z".repeat(64)}:1`]: { at: 2 } } }),
+      json({ version: 1, removed: { [`${M}:1`]: { at: 1 }, [`${"1c".repeat(32)}:1`]: { at: 2 } } }),
     );
     return drive;
   }

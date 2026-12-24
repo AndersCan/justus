@@ -141,16 +141,21 @@ export function isEnrolled(registry: RegistryFile, key: string): boolean {
   return Object.values(registry.members).some((m) => m.key === key);
 }
 
-/** Keeps a valid `color` on each entry and drops an invalid one; the rest of the entry is as read. */
-function withValidColors(members: RegistryFile["members"]): RegistryFile["members"] {
-  return Object.fromEntries(
-    Object.entries(members).map(([key, entry]) => {
-      if (!isTextJSON(entry)) return [key, entry];
-      const { color, ...rest } = entry as typeof entry & { color?: unknown };
-      const valid = parseColor(color);
-      return [key, valid === undefined ? rest : { ...rest, color: valid }];
-    }),
-  );
+/**
+ * The entries that name a drive, under its key in lower case: a list can come from anybody, and a drive must not
+ * pass for another one by how its key is written. Keeps a valid `color` and drops an invalid one; the rest is as read.
+ */
+function readMembers(members: { [key: string]: unknown }): RegistryFile["members"] {
+  const read: RegistryFile["members"] = {};
+  for (const entry of Object.values(members)) {
+    if (!isTextJSON(entry) || typeof entry.key !== "string" || !isHexKey(entry.key)) continue;
+    const key = entry.key.toLowerCase();
+    const { color, ...rest } = entry;
+    const valid = parseColor(color);
+    const member = { ...rest, key } as RegistryFile["members"][string];
+    read[key] = valid === undefined ? member : { ...member, color: valid };
+  }
+  return read;
 }
 
 export function parseRegistry(text: string | null): RegistryFile {
@@ -158,7 +163,7 @@ export function parseRegistry(text: string | null): RegistryFile {
   try {
     const parsed = JSON.parse(text) as { version?: unknown; members?: unknown };
     if (parsed.version === 1 && isTextJSON(parsed.members)) {
-      return { version: 1, members: withValidColors(parsed.members as RegistryFile["members"]) };
+      return { version: 1, members: readMembers(parsed.members) };
     }
   } catch {
     // malformed
@@ -176,9 +181,10 @@ export function parseViewers(text: string | null): ViewersFile {
     const parsed = JSON.parse(text) as { version?: unknown; viewers?: unknown };
     if (parsed.version !== 1 || !isTextJSON(parsed.viewers)) return empty;
     const viewers: ViewersFile["viewers"] = {};
-    for (const [recordKey, raw] of Object.entries(parsed.viewers)) {
-      if (!isTextJSON(raw) || !isHexKey(recordKey)) continue;
-      if (raw.key !== recordKey) continue;
+    for (const [listedKey, raw] of Object.entries(parsed.viewers)) {
+      if (!isTextJSON(raw) || !isHexKey(listedKey)) continue;
+      if (raw.key !== listedKey) continue;
+      const recordKey = listedKey.toLowerCase();
       if (typeof raw.addedAt !== "number" || !Number.isFinite(raw.addedAt)) continue;
       const keptVersion =
         typeof raw.keptVersion === "number" &&

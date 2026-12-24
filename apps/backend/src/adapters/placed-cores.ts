@@ -134,8 +134,9 @@ export function createPlacedCores(): PlacedCores {
       for (const info of infos) {
         const made = info?.auth;
         if (!made?.manifest) continue;
-        const files: Uint8Array | undefined = Hyperdrive.getContentKey(made.manifest, made.key);
-        const isHere = files !== undefined && stored.has(hexOfCore(files));
+        // Null for a core that is no drive's index, or a drive from before manifests had versions.
+        const files: Uint8Array | null = Hyperdrive.getContentKey(made.manifest, made.key);
+        const isHere = files !== null && stored.has(hexOfCore(files));
         if (isHere) place(files, { driveKey: hexOf(made.key), isWorkedOut: true });
       }
     },
