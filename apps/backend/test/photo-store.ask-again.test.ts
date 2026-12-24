@@ -170,18 +170,21 @@ it("somebody removed comes back through a link made after every older link was t
   await Promise.all([ada.store.close(), dora.store.close()]);
 }, 40_000);
 
-it("somebody removed while they were off, and let in again before their phone read the lists, comes back", async () => {
-  const { ada, dora, id, doraKey } = await doraInAdasAlbum();
+it("somebody removed while they were off, and let in again before their phone read the new lists, comes back", async () => {
+  const { ada, dora, id, shareKey, doraKey } = await doraInAdasAlbum();
   await turnOff(dora);
+  const files = ada.deps.node.replicas.get(shareKey)?.files;
+  const old = new Map([[DRIVE_PATH_MEMBERS, String(files?.get(DRIVE_PATH_MEMBERS)?.bytes)]]);
   expect((await ada.store.removeMember(id, doraKey))[0]).toBeNull();
   expect((await ada.store.turnOffInvite(id))[0]).toBeNull();
-  const unread = new Set([DRIVE_PATH_MEMBERS, DRIVE_PATH_REMOVED]);
-  const doraAgain = await turnOn(dora, { devices: true, unread, isWithoutNotes: true });
+  const unread = new Set([DRIVE_PATH_REMOVED]);
+  const doraAgain = await turnOn(dora, { devices: true, old, unread, isWithoutNotes: true });
   await askThroughNewLink(doraAgain, { admin: ada, albumId: id });
   const newKey = await acceptAsk(ada, { albumId: id });
   await new Promise((resolve) => setTimeout(resolve, 1_000));
 
   unread.clear();
+  old.clear();
   // Any change on the Admin's drive makes the phone look again.
   expect((await ada.store.addBytes("a.jpg", new Uint8Array([1, 2, 3]), id))[0]).toBeNull();
   const driveKeys = async () =>
@@ -224,9 +227,13 @@ it("somebody removed before anybody knew who they are stays in after they were l
   // Now the drive she was removed with says whose it was.
   await turnOff(adaAgain);
   const adaLast = await turnOn(adaAgain, { devices: true });
-  const removals = () => savedAlbum(adaLast.deps).unknownRemovals ?? {};
-  await expect.poll(() => Object.keys(removals()), { timeout: 8_000 }).toEqual([]);
-  expect(savedAlbum(adaLast.deps).standings?.[doraId]?.name).toBe("inAlbum");
+  const unknown = () => savedAlbum(adaLast.deps).unknownRemovals ?? {};
+  await expect.poll(() => Object.keys(unknown()), { timeout: 8_000 }).toEqual([]);
+  // Longer than the phone waits before it reads its own changed lists.
+  await new Promise((resolve) => setTimeout(resolve, 1_500));
+  const { removals = {}, standings } = savedAlbum(adaLast.deps);
+  expect(Object.keys(removals)).toEqual([]);
+  expect(standings?.[doraId]?.name).toBe("inAlbum");
   expect(cyrusSays()).toBe("inAlbum");
   await expectInAlbum(doraAgain);
   await Promise.all([adaLast, doraAgain, cyrusAgain].map(({ store }) => store.close()));

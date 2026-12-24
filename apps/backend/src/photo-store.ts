@@ -3418,11 +3418,13 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     const listed = new Set([...Object.keys(runtime.viewers), ...Object.keys(members)]);
     const isListed = listed.has(selfKeyOf(runtime));
     const isRemoved = runtime.record.notice?.kind === "removed";
-    if (!isListed) {
-      const askKey = await deps.drives.keyOf(via.selfNs);
-      const isOtherDrive = askKey !== selfKeyOf(runtime);
-      if (!listed.has(askKey)) return !isRemoved && !isOtherDrive;
-      await goOnWithDrive(runtime, via);
+    const askKey = await deps.drives.keyOf(via.selfNs);
+    if (askKey === selfKeyOf(runtime)) {
+      if (isRemoved && !isListed) return false;
+    } else {
+      // Lists from before the accept can still name the drive this phone had then.
+      if (!listed.has(askKey)) return false;
+      if (!isListed) await goOnWithDrive(runtime, via);
     }
     if (isRemoved) {
       patchRecord(runtime, { notice: undefined, keptUntil: undefined });

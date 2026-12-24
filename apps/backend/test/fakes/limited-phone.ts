@@ -29,6 +29,8 @@ export interface Reach {
   devices: boolean;
   /** These files are not on the phone yet: they read as missing. */
   unread?: Set<string>;
+  /** What these files said before, while the change to them is not on the phone yet. */
+  old?: Map<string, string>;
   /** These read as missing one time: each arrives right after. */
   unreadOnce?: Set<string>;
   /** Only this drive does not say whose it is. */
@@ -48,6 +50,7 @@ export interface SavedAlbum {
   notes?: Record<string, { state: string }>;
   standings?: Record<string, { name: string; counter: number }>;
   invite?: { code: string; owner?: string };
+  removals?: Record<string, unknown>;
   unknownRemovals?: Record<string, unknown>;
   outOwed?: string[];
 }
@@ -100,12 +103,18 @@ function limitTo(reach: Reach, deps: FakeStoreDeps): void {
       drive.readSmall = async (...asked: Parameters<Drive["readSmall"]>) => {
         const [path] = asked;
         if (isHidden(path)) return undefined;
+        const oldText = reach.old?.get(path);
+        if (oldText !== undefined) return oldText;
         const { signedFor } = reach;
         if (path === DEVICE && signedFor && signedFor.driveKey === drive.key) return signedFor.text;
         return readSmall(...asked);
       };
-      drive.readBytes = async (...asked: Parameters<Drive["readBytes"]>) =>
-        isHidden(asked[0]) ? undefined : readBytes(...asked);
+      drive.readBytes = async (...asked: Parameters<Drive["readBytes"]>) => {
+        const [path] = asked;
+        if (isHidden(path)) return undefined;
+        const oldText = reach.old?.get(path);
+        return oldText === undefined ? readBytes(...asked) : Buffer.from(oldText);
+      };
     }
     return opened;
   };
