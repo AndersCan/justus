@@ -94,6 +94,15 @@ test("two saves at once give one whole file, and the next start removes it", asy
   expect(fs.readdirSync(path.join(dir, SAVED_LOGS_DIR))).toEqual([]);
 });
 
+test("clear says so when a file cannot be deleted, and removes the others", () => {
+  putThreeFiles();
+  fs.mkdirSync(path.join(dir, "justus-log-2000.jsonl"));
+  const collector = start();
+  expect(() => collector.clear()).toThrow("could not be deleted: 1");
+  expect(fs.readdirSync(dir)).toEqual(["justus-log-2000.jsonl"]);
+  expect(collector.view()).toEqual([]);
+});
+
 test("clear removes every log file and the saved one, and nothing else", async () => {
   putThreeFiles();
   fs.writeFileSync(path.join(dir, "other.jsonl"), "keep");

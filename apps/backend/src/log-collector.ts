@@ -102,7 +102,7 @@ export interface LogCollector {
   save(filter?: LogFilter): Promise<string>;
   query(opts?: LogQuery): { contentType: string; body: string };
   ingestBatch(raw: unknown): IngestResult;
-  /** Forgets every line, in memory and on disk. Returns entries cleared. */
+  /** Forgets every line, in memory and on disk. Returns entries cleared, and throws when a file could not be deleted. */
   clear(): number;
   installConsoleCapture(): boolean;
   setDir(dir: string): void;
@@ -312,16 +312,19 @@ export function createLogCollector(options: LogCollectorOptions = {}): LogCollec
     const cleared = buffer.length;
     buffer.length = 0;
     appEnded = undefined;
+    let left = 0;
     for (const name of logFiles()) {
       try {
         if (dir && pathMod) fs?.unlinkSync(pathMod.join(dir, name));
       } catch {
         // The others still go.
+        left += 1;
       }
     }
     removeSaved();
     currentFile = undefined;
     currentSize = 0;
+    if (left > 0) throw new Error(`Log files that could not be deleted: ${left}`);
     return cleared;
   }
 

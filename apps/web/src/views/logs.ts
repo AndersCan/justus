@@ -71,6 +71,8 @@ export type LogsFetch = (opts: {
 export interface LogsControllerDeps {
   fetchLogs: LogsFetch;
   clearLogs: () => Promise<[unknown, { cleared: number } | null]>;
+  /** Answers whether the person got the file, or the sheet to send it. */
+  downloadLogs: (filter: LogFilter) => Promise<boolean>;
   intervalMs?: number;
 }
 
@@ -83,6 +85,7 @@ export interface LogsController {
   toggleSource(source: string): void;
   setPaused(paused: boolean): void;
   clear(): Promise<boolean>;
+  download(): Promise<void>;
 }
 
 export function createLogsController(deps: LogsControllerDeps): LogsController {
@@ -93,10 +96,9 @@ export function createLogsController(deps: LogsControllerDeps): LogsController {
   let timer: ReturnType<typeof setInterval> | undefined;
   let stopped = true;
 
-  function currentOpts() {
+  function currentFilter(): LogFilter {
     const { level, sources } = actor.snapshot().context;
     return {
-      tail: LOGS_VIEW_MAX_ENTRIES,
       ...(level !== "all" ? { level } : {}),
       ...(sources.length ? { sources } : {}),
     };
@@ -105,7 +107,7 @@ export function createLogsController(deps: LogsControllerDeps): LogsController {
   async function refresh() {
     if (stopped) return;
     send(logsEvents.loadingStarted.create());
-    const [err, res] = await deps.fetchLogs(currentOpts());
+    const [err, res] = await deps.fetchLogs({ tail: LOGS_VIEW_MAX_ENTRIES, ...currentFilter() });
     if (err) {
       send(logsEvents.loadFailed.create({ message: errorMessage(err) }));
       return;
@@ -152,30 +154,16 @@ export function createLogsController(deps: LogsControllerDeps): LogsController {
     return true;
   }
 
-  return { actor, start, stop, refresh, setLevel, toggleSource, setPaused, clear };
-}
-
-/** The live Logs controller the panel binds to (talks to the worklet backend). */
-export const logsController = createLogsController({
-  fetchLogs: (opts) => gateway.logs.view(opts),
-  clearLogs: () => gateway.logs.clear(),
-});
-
-let started = false;
-function ensureStarted() {
-  if (started) return;
-  started = true;
-  logsController.start();
-}
-
-async function copyAll(entries: LogEntry[]) {
-  const text = entries.map(formatLogLine).join("\n");
-  try {
-    await navigator.clipboard.writeText(text);
-    toast(copy("logs.logs_copied"));
-  } catch {
-    toast(copy("logs.couldn_t_copy_select_and"));
+  /** One at a time: a second one would remove the file that the first still hands over. */
+  async function download(): Promise<void> {
+    if (actor.snapshot().context.downloading) return;
+    send(logsEvents.downloadStarted.create());
+    const isDone = await deps.downloadLogs(currentFilter()).catch(() => false);
+    send(logsEvents.downloadEnded.create());
+    if (!isDone) toast(copy("logs.couldn_t_download_logs"));
   }
+
+  return { actor, start, stop, refresh, setLevel, toggleSource, setPaused, clear, download };
 }
 
 /** The store apps' web views save no files, so there the worklet writes one and the phone's share sheet takes it. */
@@ -202,10 +190,28 @@ async function downloadLogFile(filter: LogFilter): Promise<boolean> {
   }
 }
 
-export async function downloadLogs(level: LogLevel | "all", sources: string[]): Promise<void> {
-  const filter = { ...(level === "all" ? {} : { level }), ...(sources.length ? { sources } : {}) };
-  const isDone = isStoreApp() ? await shareLogFile(filter) : await downloadLogFile(filter);
-  if (!isDone) toast(copy("logs.couldn_t_download_logs"));
+/** The live Logs controller the panel binds to (talks to the worklet backend). */
+export const logsController = createLogsController({
+  fetchLogs: (opts) => gateway.logs.view(opts),
+  clearLogs: () => gateway.logs.clear(),
+  downloadLogs: (filter) => (isStoreApp() ? shareLogFile(filter) : downloadLogFile(filter)),
+});
+
+let started = false;
+function ensureStarted() {
+  if (started) return;
+  started = true;
+  logsController.start();
+}
+
+async function copyAll(entries: LogEntry[]) {
+  const text = entries.map(formatLogLine).join("\n");
+  try {
+    await navigator.clipboard.writeText(text);
+    toast(copy("logs.logs_copied"));
+  } catch {
+    toast(copy("logs.couldn_t_copy_select_and"));
+  }
 }
 
 /** The Logs live-tail panel — rendered inside Settings' "Advanced" disclosure. */
@@ -225,6 +231,7 @@ export function logsPanel() {
 function logsBody(ctx: {
   error: string | undefined;
   loading: boolean;
+  downloading: boolean;
   paused: boolean;
   updatedAt: number | undefined;
   level: LogLevel | "all";
@@ -233,7 +240,8 @@ function logsBody(ctx: {
   visible: LogEntry[];
   c: LogsController;
 }) {
-  const { error, loading, paused, updatedAt, level, available, sources, visible, c } = ctx;
+  const { error, loading, downloading, paused, updatedAt, level, available, sources, visible, c } =
+    ctx;
   return html`
     <section class="ui-card p-5">
       <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
@@ -295,8 +303,8 @@ function logsBody(ctx: {
           </button>
           <button
             class="ui-btn-ghost"
-            @click=${() => void downloadLogs(level, sources)}
-            ?disabled=${visible.length === 0}
+            @click=${() => void c.download()}
+            ?disabled=${visible.length === 0 || downloading}
           >
             ${t("logs.download")}
           </button>

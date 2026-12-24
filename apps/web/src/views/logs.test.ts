@@ -89,6 +89,8 @@ describe("buildLogDownloadUrl", () => {
   });
 });
 
+const downloadLogs = async () => true;
+
 describe("LogsController", () => {
   const backend = entry({ seq: 1, level: "info", source: "backend", message: "b" });
   const web = entry({ seq: 2, level: "warn", source: "web", message: "w" });
@@ -99,7 +101,7 @@ describe("LogsController", () => {
       null,
       { cleared: 2 },
     ]);
-    const c = createLogsController({ fetchLogs, clearLogs, intervalMs: 10 });
+    const c = createLogsController({ fetchLogs, clearLogs, downloadLogs, intervalMs: 10 });
     c.start();
 
     // initial refresh is async
@@ -145,7 +147,11 @@ describe("LogsController failures", () => {
     const fetchLogs = vi.fn<LogsFetch>(async () =>
       fail ? [new Error("down"), null] : [null, { entries: [good] }],
     );
-    const c = createLogsController({ fetchLogs, clearLogs: async () => [null, { cleared: 0 }] });
+    const c = createLogsController({
+      fetchLogs,
+      clearLogs: async () => [null, { cleared: 0 }],
+      downloadLogs,
+    });
     c.start();
     await new Promise((r) => setTimeout(r, 5));
     fail = true;
