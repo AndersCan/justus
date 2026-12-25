@@ -54,7 +54,7 @@ export function densitySetting() {
     ({ context: { density } }) => html`<div
       class="grid grid-cols-2 gap-2"
       role="radiogroup"
-      aria-label=${copy("theme_toggle.photo_grid")}
+      aria-label=${copy("settings.photo_grid")}
     >
       ${DENSITIES.map(
         (o) => html`<button

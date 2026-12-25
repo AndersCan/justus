@@ -84,7 +84,7 @@ export function deleteSheet(options: DeleteSheetOptions) {
   const count = items === undefined ? copy("count.uncounted") : itemsText(items);
   if (others.length === 0) {
     return {
-      title: copy("album.delete", { name }),
+      title: copy("lightbox.delete", { name }),
       detail: copy("album.the_album_and_its_are", { count }),
     };
   }

@@ -47,7 +47,7 @@ export async function toggleAppLock(
   appLockActor.send(
     appLockEvents.statusRead.create({ status: { ...status, enabled: result.enabled } }),
   );
-  toast(result.enabled ? copy("app_lock.app_lock_is_on") : copy("app_lock.app_lock_is_off"));
+  toast(result.enabled ? copy("welcome.app_lock_is_on") : copy("app_lock.app_lock_is_off"));
 }
 
 const HINT_AVAILABLE = copy("app_lock.uses_your_phone_s_fingerprint");

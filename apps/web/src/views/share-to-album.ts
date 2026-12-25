@@ -113,7 +113,7 @@ export function shareSheetPanel(v: ShareSheetView, on: ShareSheetActions): Templ
           data-dismiss
           @click=${on.notNow}
         >
-          ${copy("share_to_album.not_now")}
+          ${copy("invite.not_now")}
         </button>
         ${
           noRows

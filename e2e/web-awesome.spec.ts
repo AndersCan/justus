@@ -3,7 +3,7 @@ import { copyText } from "./copy.js";
 
 async function expectCreateButton(page: Page) {
   await page.getByRole("button", { name: copyText("gallery.new_album"), exact: true }).click();
-  const button = page.getByRole("button", { name: copyText("gallery.create_album") });
+  const button = page.getByRole("button", { name: copyText("start_album.create_album") });
   await expect(button).toBeVisible({ timeout: 20_000 });
   // The role query resolves to the real <button> inside the component's shadow DOM.
   const style = await button.evaluate((inner) => {

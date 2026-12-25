@@ -41,7 +41,7 @@ function askAlbumName(options: AskAlbumNameOptions): Promise<string | undefined>
       html`
         <dialog
           class="ui-sheet-dialog"
-          aria-label=${copy("start_album.start_an_album")}
+          aria-label=${copy("gallery.new_album")}
           ${ref(albumModal)}
         >
           <form
@@ -53,7 +53,7 @@ function askAlbumName(options: AskAlbumNameOptions): Promise<string | undefined>
               if (name) close(name);
             }}
           >
-            <h3 class="text-base font-semibold text-fg">${t("start_album.start_an_album")}</h3>
+            <h3 class="text-base font-semibold text-fg">${t("gallery.new_album")}</h3>
             <input
               class="ui-input mt-4 w-full"
               placeholder=${copy("start_album.album_name_e_g_summer")}

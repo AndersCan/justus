@@ -105,11 +105,11 @@ function sheet({ draft, isMaking, hasFailed }: SheetState): TemplateResult {
         autofocus
         required
         maxlength="60"
-        aria-label=${copy("album_from_album.name")}
-        placeholder=${copy("album_from_album.name")}
+        aria-label=${copy("start_album.album_name")}
+        placeholder=${copy("start_album.album_name")}
         ?disabled=${isMaking}
       />
-      <p class="ui-label mt-4">${t("album_from_album.people")}</p>
+      <p class="ui-label mt-4">${t("albums.ask_to_join")}</p>
       <ul class="max-h-[40vh] divide-y divide-line overflow-y-auto">
         ${draft.people.map((person) => personRow(person, draft.ticked.includes(person.identity)))}
       </ul>

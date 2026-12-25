@@ -53,7 +53,7 @@ test("Ada's album sheet says only her phone, then 1 phone once Ben joins", async
   const before = await openSheet(a, { cacheDir });
   await expect(before.row(SOLO), "before · Ada: solo row").toContainText(onlyYou);
   await expect(before.row(TRIP), "before · Ada: trip row").toContainText(onlyYou);
-  await before.sheet.getByRole("button", { name: words("share_to_album.not_now") }).click();
+  await before.sheet.getByRole("button", { name: words("invite.not_now") }).click();
   await expect(before.sheet).toBeHidden();
 
   await a.goto("/albums");
@@ -78,6 +78,6 @@ test("Ada's album sheet says only her phone, then 1 phone once Ben joins", async
   });
   await expect(after.row(SOLO), "after · Ada: solo row").toContainText(onlyYou);
   // The phones are shared: a photo left waiting would open the sheet in the next spec.
-  await after.sheet.getByRole("button", { name: words("share_to_album.not_now") }).click();
+  await after.sheet.getByRole("button", { name: words("invite.not_now") }).click();
   await expect(after.sheet).toBeHidden();
 });

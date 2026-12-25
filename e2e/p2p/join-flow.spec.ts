@@ -572,7 +572,7 @@ test("A makes B a Viewer: B loses Add photos, B's photo stays on both phones; A 
   await b.goto("/albums");
   // Other specs on the same hub leave B removed from their own albums: read this album's card.
   await expect(albumCard(b, { name: album })).toContainText(
-    copyText("albums.no_longer_in_this_album"),
+    copyText("photo_holders.no_longer_in_this_album"),
     { timeout: 60_000 },
   );
   expect(
@@ -754,7 +754,7 @@ test("Back trip: A removes B while C waits on the same link; the link and C's as
     await b.goto("/albums");
     const card = albumCard(b, { name: album });
     await expect(card).toHaveCount(1, { timeout: 5_000 });
-    await expect(card).not.toContainText(copyText("albums.no_longer_in_this_album"));
+    await expect(card).not.toContainText(copyText("photo_holders.no_longer_in_this_album"));
     await card.click();
     await expect(
       b.getByRole("button", { name: copyText("gallery.add_photos_or_videos") }),
@@ -1087,7 +1087,7 @@ test("B reloads while waiting, A declines, B sees the decline on Photos", async 
   await expect(b.getByText(pattern("invite.didn_t_accept_your_request"))).toBeVisible({
     timeout: 60_000,
   });
-  await b.getByRole("button", { name: copyText("gallery.ask_not_now"), exact: true }).click();
+  await b.getByRole("button", { name: copyText("invite.not_now"), exact: true }).click();
   await expect(waitingRow).toHaveCount(0);
   await expect(
     b.getByRole("button", { name: copyText("gallery.view", { name: RELOAD_PHOTO }) }),
