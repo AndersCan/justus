@@ -1,55 +1,6 @@
-import { type CDPSession, expect, type Page, test } from "@playwright/test";
+import { expect, type Page, test } from "@playwright/test";
 import { copyText } from "./copy.js";
-
-interface Move {
-  across?: number;
-  down?: number;
-  fingers?: number;
-}
-
-/** A finger on the screen, moved through the browser's own input, so the page scrolls or pulls as on a phone. */
-class Finger {
-  readonly #cdp: CDPSession;
-  readonly #from = { x: 200, y: 150 };
-
-  constructor(cdp: CDPSession) {
-    this.#cdp = cdp;
-  }
-
-  static async on(page: Page) {
-    return new Finger(await page.context().newCDPSession(page));
-  }
-
-  #points(move: Move) {
-    const { across = 0, down = 0, fingers = 1 } = move;
-    return Array.from({ length: fingers }, (_, id) => ({
-      x: this.#from.x + across + id * 60,
-      y: this.#from.y + down,
-      id,
-    }));
-  }
-
-  async drag(move: Move) {
-    await this.#cdp.send("Input.dispatchTouchEvent", {
-      type: "touchStart",
-      touchPoints: this.#points({ fingers: move.fingers }),
-    });
-    for (let part = 1; part <= 10; part += 1) {
-      await this.#cdp.send("Input.dispatchTouchEvent", {
-        type: "touchMove",
-        touchPoints: this.#points({
-          across: ((move.across ?? 0) * part) / 10,
-          down: ((move.down ?? 0) * part) / 10,
-          fingers: move.fingers,
-        }),
-      });
-    }
-  }
-
-  async letGo() {
-    await this.#cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
-  }
-}
+import { Finger } from "./finger.ts";
 
 /** Every page with a Refresh button; "album" is the first album on /albums. */
 const REFRESH_PAGES = ["/", "/mine", "/albums", "album", "/sharing"];

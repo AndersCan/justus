@@ -1,3 +1,5 @@
+import { sheetDrag } from "./sheet-drag";
+
 /** How long a closed sheet looks after the focus it gave back. */
 const FOCUS_CARE_MS = 5000;
 
@@ -22,7 +24,7 @@ function focusWhenEnabled(el: Element | undefined) {
  *   const sheetModal = modalDialog();
  *   html`<dialog class="ui-sheet-dialog" aria-label=${title} ${ref(sheetModal)}>
  *          <div class="justus-sheet ui-sheet">…<button data-dismiss>Cancel</button>…</div></dialog>`
- * `data-dismiss`: the button Escape and a tap outside the panel press; none, or disabled,
+ * `data-dismiss`: the button Escape, a tap outside the panel and a swipe down press; none, or disabled,
  * means the sheet cannot be dismissed now. `autofocus`: where focus goes when it opens (showModal does it).
  * `returnFocus` names where focus goes on close; the element focused on open otherwise. */
 export function modalDialog(returnFocus?: () => Element | undefined): (el?: Element) => void {
@@ -30,10 +32,16 @@ export function modalDialog(returnFocus?: () => Element | undefined): (el?: Elem
   let opener: HTMLElement | undefined;
   let pressStartedOnDialog = false;
 
+  /** The button that dismisses the sheet; undefined when it cannot be dismissed now. */
+  function dismissButton(dialog: HTMLDialogElement): HTMLButtonElement | undefined {
+    const button = dialog.querySelector("[data-dismiss]");
+    return button instanceof HTMLButtonElement && !button.disabled ? button : undefined;
+  }
+
   /** False when the sheet cannot be dismissed now. */
   function dismiss(dialog: HTMLDialogElement): boolean {
-    const button = dialog.querySelector("[data-dismiss]");
-    if (!(button instanceof HTMLButtonElement) || button.disabled) return false;
+    const button = dismissButton(dialog);
+    if (button === undefined) return false;
     button.click();
     return true;
   }
@@ -97,6 +105,11 @@ export function modalDialog(returnFocus?: () => Element | undefined): (el?: Elem
     el.addEventListener("close", onClose);
     el.addEventListener("pointerdown", onPointerDown);
     el.addEventListener("click", onClick);
+    sheetDrag(el, {
+      canDismiss: () => dismissButton(el) !== undefined,
+      dismiss: () => void dismiss(el),
+      now: () => performance.now(),
+    });
     // lit hands over the element before it is in the page.
     queueMicrotask(() => open(el));
   };
