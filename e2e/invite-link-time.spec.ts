@@ -51,7 +51,9 @@ test("copies a link that works for the time picked while its end time saved", as
   const picker = page.getByRole("combobox", { name: copyText("invite.link_works_for") });
   await expect(picker).toHaveValue("1d");
   // With a link already shown, the button makes another one at the time picked before the tap.
-  const another = page.locator('button:has([data-copy-id="invite.make_a_new_link"])');
+  const fold = page.locator("[data-new-link] summary");
+  if (await fold.isVisible()) await fold.click();
+  const another = page.locator('button:has([data-copy-id="invite.make_and_copy_link"])');
   if (await another.isVisible()) await picker.selectOption("7d");
   await page.evaluate(() => navigator.clipboard.writeText(""));
   const tappedAt = Date.now();
