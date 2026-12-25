@@ -3870,6 +3870,13 @@
     "who": "Admins sending invites; people joining by a link",
     "screen": ""
   },
+  "invite.all_friends_in_or_invited": {
+    "text": "All your friends are in this album or invited.",
+    "status": "approved",
+    "where": "Invite & join › text",
+    "who": "Admins with saved friends, all of them in the album or invited",
+    "screen": "album"
+  },
   "invite.or_send_a_link": {
     "text": "Or send a link",
     "status": "approved",
@@ -3980,6 +3987,13 @@
     "status": "approved",
     "where": "Invite & join › text",
     "who": "Admins sending invites",
+    "screen": "album"
+  },
+  "invite.make_and_copy_link": {
+    "text": "Make and copy link",
+    "status": "approved",
+    "where": "Invite & join › button",
+    "who": "Admins making one more link while another works",
     "screen": "album"
   },
   "invite.make_a_new_link": {
