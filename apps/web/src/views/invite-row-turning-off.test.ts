@@ -38,7 +38,7 @@ describe("invite buttons while links are being turned off", () => {
     const host = document.createElement("div");
     document.body.append(host);
     render(
-      invitePanel(folder, "Nils", "Nils", false, () => {}),
+      invitePanel(folder, { myName: "Nils", admin: "Nils", qrShown: false }),
       host,
     );
     const buttons = [...host.querySelectorAll("button")].filter((b) =>

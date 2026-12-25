@@ -31,7 +31,7 @@ const rowButtons = (code: string) => {
   const host = document.createElement("div");
   document.body.append(host);
   render(
-    invitePanel(folder(code), "Nils", "Nils", false, () => {}),
+    invitePanel(folder(code), { myName: "Nils", admin: "Nils", qrShown: false }),
     host,
   );
   return [...host.querySelectorAll("button")].filter((b) =>

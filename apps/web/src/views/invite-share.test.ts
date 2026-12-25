@@ -52,7 +52,7 @@ const setWebShare = (on: boolean) =>
 const buttons = () => {
   const host = document.createElement("div");
   render(
-    invitePanel(folder, "Nils", "Nils", false, () => {}),
+    invitePanel(folder, { myName: "Nils", admin: "Nils", qrShown: false }),
     host,
   );
   return [...host.querySelectorAll("button")].map((b) => b.textContent?.trim());
@@ -62,7 +62,7 @@ const mountRows = () => {
   const host = document.createElement("div");
   document.body.append(host);
   render(
-    invitePanel(withLinks, "Nils", "Nils", false, () => {}),
+    invitePanel(withLinks, { myName: "Nils", admin: "Nils", qrShown: false }),
     host,
   );
   return [...host.querySelectorAll<HTMLElement>("[data-link-row]")];

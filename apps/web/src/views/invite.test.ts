@@ -68,7 +68,7 @@ const mount = (role: string) => {
   const host = document.createElement("div");
   document.body.append(host);
   render(
-    invitePanel(folder(role), "Nils", "Nils", false, () => {}),
+    invitePanel(folder(role), { myName: "Nils", admin: "Nils", qrShown: false }),
     host,
   );
   return host;
@@ -95,7 +95,7 @@ function mountButtons(role: string, options: MountButtonsOptions = {}): HTMLElem
   const withInvite = options.withInvite ?? true;
   const f = { ...folder(role), ...(withInvite ? {} : { invite: undefined }) } as FolderSummary;
   render(
-    invitePanel(f, "Nils", "Nils", false, () => {}),
+    invitePanel(f, { myName: "Nils", admin: "Nils", qrShown: false }),
     host,
   );
   return host;
@@ -262,7 +262,7 @@ describe("waiting invites line", () => {
     document.body.append(host);
     const f = { ...folder(role), waitingFor } as FolderSummary;
     render(
-      invitePanel(f, "Nils", "Nils", false, () => {}, [], friends),
+      invitePanel(f, { myName: "Nils", admin: "Nils", qrShown: false, friends }),
       host,
     );
     return host;

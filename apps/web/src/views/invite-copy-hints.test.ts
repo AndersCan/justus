@@ -24,7 +24,7 @@ describe("invite copy hints", () => {
   test("the Link works for picker has no hint under its label", () => {
     const host = document.createElement("div");
     render(
-      invitePanel(folder, "Nils", "Nils", false, () => {}),
+      invitePanel(folder, { myName: "Nils", admin: "Nils", qrShown: false }),
       host,
     );
     expect(host.querySelector('[data-copy-id="invite.link_works_for_hint"]')).toBeNull();

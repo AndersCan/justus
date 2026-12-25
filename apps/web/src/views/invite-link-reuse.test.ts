@@ -104,7 +104,7 @@ describe("after somebody was removed", () => {
     const host = document.createElement("div");
     document.body.append(host);
     render(
-      mod.invitePanel(folder([old]), "Nils", "Nils", false, () => {}),
+      mod.invitePanel(folder([old]), { myName: "Nils", admin: "Nils", qrShown: false }),
       host,
     );
     expect(host.querySelectorAll("[data-link-row]")).toHaveLength(1);
@@ -133,7 +133,7 @@ describe("after somebody was removed", () => {
     document.body.append(host);
     const show = (links: InviteLinkSummary[]) =>
       render(
-        mod.invitePanel(folder(links), "Nils", "Nils", true, () => {}),
+        mod.invitePanel(folder(links), { myName: "Nils", admin: "Nils", qrShown: true }),
         host,
       );
     show([]);
@@ -154,7 +154,7 @@ test("the first link's Copy says so in a toast", async () => {
   const host = document.createElement("div");
   document.body.append(host);
   render(
-    mod.invitePanel(folder([]), "Nils", "Nils", false, () => {}),
+    mod.invitePanel(folder([]), { myName: "Nils", admin: "Nils", qrShown: false }),
     host,
   );
   button(host, /Copy invite link/)?.click();

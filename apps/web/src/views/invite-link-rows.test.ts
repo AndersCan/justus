@@ -54,7 +54,7 @@ const mount = (links: InviteLinkSummary[]) => {
   const host = document.createElement("div");
   document.body.append(host);
   render(
-    invitePanel(folder(links), "Nils", "Nils", false, () => {}),
+    invitePanel(folder(links), { myName: "Nils", admin: "Nils", qrShown: false }),
     host,
   );
   return host;
