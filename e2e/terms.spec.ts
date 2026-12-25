@@ -34,7 +34,9 @@ test("the terms do not come back when the app starts again on a new port", async
 
 test("an invite link opened before the terms asks only after Agree", async ({ page }) => {
   // The phone has an album, so there is no intro to hold the invite: the terms alone stand before it.
-  await page.goto(`/join?i=${"a".repeat(64)}&o=${"b".repeat(64)}`);
+  const code = "a".repeat(64);
+  const owner = "b".repeat(64);
+  await page.goto(`/join?i=${code}&o=${owner}`);
   const agree = page.getByRole("button", { name: copyText("terms.agree") });
   await expect(agree).toBeVisible();
   await expect(page).toHaveURL(/\/albums$/);
