@@ -74,6 +74,8 @@ jobs:
         uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: "22.18"
+      - name: Gate on approved app text
+        run: node scripts/check-copy-release.ts app
       - name: Write the App Store Connect key
         env:
           ASC_KEY_P8_BASE64: ${{ secrets.ASC_KEY_P8_BASE64 }}
