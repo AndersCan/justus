@@ -1362,6 +1362,16 @@
         "name": "Phone"
       }
     ],
+    "photos.pictures": [
+      {
+        "people": []
+      },
+      {
+        "own": "http://localhost:0/profile-pictures/fbeab13471137548a21bb1c7fce9db9e.jpg",
+        "people": []
+      }
+    ],
+    "photos.setPicture": [{}],
     "photos.add": [
       {
         "id": "my0ehrh3-2ea786ad",
@@ -1377,6 +1387,11 @@
         },
         "folderId": "my0ehrgo-27b9d990",
         "mine": true
+      }
+    ],
+    "photos.readStaged": [
+      {
+        "picture": "http://localhost:0/picked-picture/00000000000000000000000000000000.jpg"
       }
     ],
     "photos.list": [

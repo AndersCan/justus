@@ -34,6 +34,7 @@ vi.mock("./gateway", () => ({
     createFolder: vi.fn(),
     setActive: vi.fn(),
     setName: vi.fn(),
+    pictures: () => Promise.resolve([null, { people: [] }]),
     respond: vi.fn(),
     turnOffInvite: vi.fn(),
     remove: vi.fn(),

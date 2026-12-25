@@ -59,6 +59,11 @@ import { nextDriveChange } from "./drive-change.ts";
 import { runClearUnread } from "./photos/clear-unread.ts";
 import type { Files, Paths } from "./ports/files";
 import type { PeerEvent, PeerNetwork } from "./ports/peer-network";
+import type { PictureStore } from "./profile-pictures/picture-store";
+import type { ProfilePictures } from "@justus/core";
+import { createPictureCalls } from "./profile-pictures/picture-calls";
+import { createPictureSharing } from "./profile-pictures/sharing";
+import { relationOf } from "./profile-pictures/relation";
 import { guessMime } from "./mime";
 import { type EitherResult, PhotoError } from "./photo-error.ts";
 import type {
@@ -753,6 +758,8 @@ export type PhotoStoreDeps = {
   isFriend?: (identity: string) => boolean;
   /** True when this phone has blocked `identity`: their photos are hidden and not fetched, and their join requests are declined. */
   isBlocked?: (identity: string) => boolean;
+  /** Profile pictures on disk. Unset: sharing is off. */
+  pictureStore?: PictureStore;
   /** How long `offerAlbum` waits for the friend's phone. Defaults to {@link OFFER_REACH_MS}. */
   offerReachMs?: number;
   /** Peers: topics, connections, and the identity, version and answer channels. */
@@ -832,6 +839,14 @@ export interface PhotoStore {
   requests(): Promise<{ requests: JoinRequest[]; declined: DeclinedAsk[] }>;
   /** A block was added or removed on this phone: every shown album lists again. */
   blocksChanged(): void;
+  /** This phone's profile picture, and those of friends and people in its albums. */
+  pictures(): Promise<ProfilePictures>;
+  /** Sets this phone's profile picture, a JPEG data URL; without one, removes it. */
+  setPicture(picture?: string): Promise<EitherResult<Record<string, never>>>;
+  /** A URL for a photo the phone's picker just staged, for the crop sheet. */
+  readStaged(filePath: string): Promise<EitherResult<{ picture: string }>>;
+  /** A friend was added or removed on this phone: profile pictures may be shared or dropped. */
+  friendsChanged(): void;
   /** Admin only: take a member out of the album (their copies stay on their
    * own devices, but the album stops syncing with them). */
   makeMember(folderId: string, memberKey: string): Promise<EitherResult<{ ok: boolean }>>;
@@ -1161,6 +1176,70 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
   }
   const network = deps.network;
   const stateFile = path.join(deps.storageDir, STATE_FILE);
+  /** Profile picture sharing. Off without `pictureStore`; on once the network starts. */
+  const pictureSharing = deps.pictureStore
+    ? createPictureSharing({
+        store: deps.pictureStore,
+        relationOf: (identity) => {
+          if (!picturesReady) return "unknown";
+          return relationOf({
+            identity,
+            isBlocked: deps.isBlocked?.(identity) ?? false,
+            isFriend: deps.isFriend?.(identity) ?? false,
+            albums: albumsForPictures ?? albumsWithPictures(),
+          });
+        },
+        send: (message) => {
+          network.sendPicture(message.conn, message.picture);
+        },
+        onChanged: () => deps.onChanged({ cause: "pictures" }),
+      })
+    : undefined;
+  let picturesReady = false;
+  /** The albums during one recheck, which asks about everybody. */
+  let albumsForPictures: ServingAlbum[] | undefined;
+  const pictureCalls =
+    deps.pictureStore && pictureSharing
+      ? createPictureCalls({
+          store: deps.pictureStore,
+          sharing: pictureSharing,
+          media: lazyMedia,
+          origin: () => deps.server.origin(),
+          digest: (text) => crypto.createHash("sha-256").update(text).digest("hex"),
+          decodeBase64: base64ToBytes,
+          memberKeys: memberKeysByIdentity,
+          stagedFile,
+          onChanged: () => deps.onChanged({ cause: "pictures" }),
+        })
+      : undefined;
+
+  /** The file behind a path the picker handed over, or undefined when it is outside the import roots. */
+  function stagedFile(filePath: string): string | undefined {
+    const file = path.resolve(filePath);
+    const root = importRoots.find((each) => isWithinRoot(file, each));
+    if (!root) return undefined;
+    try {
+      assertNoSymlink(file, root);
+      return fs.statSync(file).isFile() ? file : undefined;
+    } catch {
+      return undefined;
+    }
+  }
+
+  /** An album this phone left or deleted shares no pictures any more. */
+  function albumsWithPictures(): ServingAlbum[] {
+    return servingAlbums().filter((album) => !album.isPutAway);
+  }
+
+  /** Every member key of each identity, over all albums: one key per album a person is in. */
+  function memberKeysByIdentity(): Map<string, string[]> {
+    const keys = new Map<string, Set<string>>();
+    const saved = state.folders.flatMap((record) => Object.entries(record.holders ?? {}));
+    for (const [key, identity] of [...saved, ...presence.identities]) {
+      keys.set(identity, (keys.get(identity) ?? new Set<string>()).add(key));
+    }
+    return new Map([...keys].map(([identity, found]) => [identity, [...found]]));
+  }
 
   /** The saved state was written by a newer Justus: touch nothing. */
   let tooNew = false;
@@ -2078,10 +2157,21 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
   /** What a peer may get can be different now. Without an identity: for everybody. */
   function servingMayHaveChanged(identity?: string) {
     if (!closed) serving.mayHaveChanged(identity);
+    recheckPictures();
   }
 
   function cutOffRemoved() {
     if (!closed) serving.cutOffRemoved();
+    recheckPictures();
+  }
+
+  /** Re-derives who sees our picture and whom we keep. No-op before start or after close, and
+   * sends nothing when no relation changed. */
+  function recheckPictures(): void {
+    if (!pictureSharing || !picturesReady || closed) return;
+    albumsForPictures = albumsWithPictures();
+    pictureSharing.recheck();
+    albumsForPictures = undefined;
   }
 
   function servingOptionsOf(rt: FolderRuntime | undefined): ServingAlbumOptions {
@@ -2285,7 +2375,11 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
   }
 
   function onPeerEvent(e: PeerEvent) {
-    if (e.type === "connected") {
+    if (e.type === "proven") {
+      pictureSharing?.proven({ conn: e.conn, identity: e.identity });
+    } else if (e.type === "picture") {
+      pictureSharing?.received({ conn: e.conn, picture: e.picture });
+    } else if (e.type === "connected") {
       conns.set(e.conn, {
         noiseKey: e.peerKey,
         openedAt: Date.now(),
@@ -2303,7 +2397,8 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       } else {
         void onAnswerMessage(e.conn, e.value).catch(answerErr("answer"));
       }
-    } else {
+    } else if (e.type === "disconnected") {
+      pictureSharing?.closed(e.conn);
       const identity = conns.get(e.conn)?.identityKey;
       conns.delete(e.conn);
       // A greeting is only a claim, so one that has not greeted yet may be this person too.
@@ -7629,6 +7724,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
 
   /** Starts the network and reopens the folders; runs once the identity drive is clean. */
   async function startUp(): Promise<void> {
+    picturesReady = true;
     // Registered before any topic join so early connections replicate too.
     whenClean(() => network.start(ownDrive.key, onPeerEvent, deps.peerProtocol, serving.mayServe));
     joinTopic(topicOf(ownDrive));
@@ -11654,6 +11750,28 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     blocksChanged() {
       for (const rt of runtimes.values())
         deps.onChanged({ cause: "blocks", folderId: rt.record.id });
+      recheckPictures();
+    },
+
+    friendsChanged() {
+      recheckPictures();
+    },
+
+    async pictures() {
+      await readyPromise;
+      return pictureCalls ? pictureCalls.pictures() : { people: [] };
+    },
+
+    async setPicture(picture) {
+      await readyPromise;
+      if (!pictureCalls) return err(PhotoError.UPDATE_REQUIRED, "Profile pictures are off");
+      return pictureCalls.setPicture(picture);
+    },
+
+    async readStaged(filePath) {
+      await readyPromise;
+      if (!pictureCalls) return err(PhotoError.UPDATE_REQUIRED, "Profile pictures are off");
+      return pictureCalls.readStaged(filePath);
     },
 
     respond(folderId, requesterKey, approve, role = "member", shown) {
@@ -12470,6 +12588,10 @@ function updateRequiredStore(inner: PhotoStore): PhotoStore {
     setName: refuse,
     requests: fail,
     blocksChanged: () => {},
+    friendsChanged: () => {},
+    pictures: fail,
+    setPicture: refuse,
+    readStaged: refuse,
     makeMember: refuse,
     makeViewer: refuse,
     removeMember: refuse,

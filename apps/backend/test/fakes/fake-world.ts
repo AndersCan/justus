@@ -926,8 +926,11 @@ type NetworkState = {
   onEvent: (e: PeerEvent) => void;
   /** topic to whether this network serves it. */
   joins: Map<string, { server: boolean }>;
-  /** announced: `connected` was emitted, so `disconnected` may follow. */
-  conns: Map<number, { other: NetworkState; otherConn: number; announced: boolean }>;
+  /** announced: `connected` was emitted, so `disconnected` may follow. proven: `proven` was emitted on this side. */
+  conns: Map<
+    number,
+    { other: NetworkState; otherConn: number; announced: boolean; proven: boolean }
+  >;
   closed: boolean;
 };
 
@@ -954,8 +957,8 @@ function matchNetworks(hub: FakeHub): void {
       if (linked(a, b) || !shareServedTopic(a, b)) continue;
       const aConn = ++connSeq;
       const bConn = ++connSeq;
-      const aLink = { other: b, otherConn: bConn, announced: false };
-      const bLink = { other: a, otherConn: aConn, announced: false };
+      const aLink = { other: b, otherConn: bConn, announced: false, proven: false };
+      const bLink = { other: a, otherConn: aConn, announced: false, proven: false };
       a.conns.set(aConn, aLink);
       b.conns.set(bConn, bLink);
       setImmediate(() => {
@@ -970,6 +973,10 @@ function matchNetworks(hub: FakeHub): void {
         }
         a.onEvent({ type: "identified", conn: aConn, identityKey: b.identityKey });
         b.onEvent({ type: "identified", conn: bConn, identityKey: a.identityKey });
+        aLink.proven = true;
+        bLink.proven = true;
+        a.onEvent({ type: "proven", conn: aConn, identity: b.identityKey });
+        b.onEvent({ type: "proven", conn: bConn, identity: a.identityKey });
         replicateAll(hub);
       });
     }
@@ -1034,6 +1041,20 @@ export function createFakePeerNetwork(options: FakePeerNetworkOptions): PeerNetw
       setImmediate(() => {
         if (!other.conns.has(otherConn)) return;
         other.onEvent({ type: "answer", conn: otherConn, value });
+      });
+      return true;
+    },
+    sendPicture(conn, picture) {
+      if (state.closed) return false;
+      const link = state.conns.get(conn);
+      // Like the real channel: nothing goes out before both sides have proven.
+      if (!link || !link.announced || !link.proven) return false;
+      const { other, otherConn } = link;
+      const copy = picture && new Uint8Array(picture);
+      setImmediate(() => {
+        const receiverProven = other.conns.get(otherConn)?.proven === true;
+        if (!receiverProven) return;
+        other.onEvent({ type: "picture", conn: otherConn, picture: copy });
       });
       return true;
     },

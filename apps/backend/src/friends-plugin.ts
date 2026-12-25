@@ -4,12 +4,16 @@ import type { FriendsStore } from "./friends-store";
 import { isHexKey } from "./membership/records";
 import { checkCode } from "./membership/check-code";
 
-/** The `justus.friends` plugin: the names this device gave to people. */
-export function createFriendsPlugin(deps: {
+export interface FriendsPluginOptions {
   store: FriendsStore;
   ownIdentity: () => string | undefined;
   crypto: Pick<typeof import("bare-crypto"), "createHash">;
-}) {
+  /** Called after a friend is added or removed, so profile pictures can be rechecked. */
+  onChanged?: () => void;
+}
+
+/** The `justus.friends` plugin: the names this device gave to people. */
+export function createFriendsPlugin(deps: FriendsPluginOptions) {
   return definePlugin("justus.friends", friendSpecs, {
     capabilities: ["friends"],
     invoke: {
@@ -19,6 +23,7 @@ export function createFriendsPlugin(deps: {
       },
       add: async (args) => {
         const [e, friend] = await deps.store.add(args.identity, args.name);
+        if (!e) deps.onChanged?.();
         return e ? [e, null] : [null, { friend }];
       },
       rename: async (args) => {
@@ -27,6 +32,7 @@ export function createFriendsPlugin(deps: {
       },
       remove: async (args) => {
         const [e, result] = await deps.store.remove(args.identity);
+        if (!e) deps.onChanged?.();
         return e ? [e, null] : [null, result];
       },
       words: async (args) => {

@@ -5,7 +5,6 @@ export const DEVICE_PREF_KEYS = [
   "theme",
   "photo-sort",
   "gallery-density",
-  "profile-picture",
 ] as const;
 
 export type DevicePrefKey = (typeof DEVICE_PREF_KEYS)[number];
@@ -13,7 +12,7 @@ export type DevicePrefKey = (typeof DEVICE_PREF_KEYS)[number];
 /** The saved choices. A key that was never set is missing. */
 export type DevicePrefValues = Partial<Record<DevicePrefKey, string>>;
 
-/** One choice to save. Going back to the default is saved too (theme `system`, an empty picture). */
+/** One choice to save. Going back to the default is saved too (theme `system`). */
 export type DevicePrefChange = { key: DevicePrefKey; value: string };
 
 /** Longest value kept. All values are read in one message, and a message header holds 65,535 bytes. */

@@ -301,6 +301,46 @@ describe("photo contract", () => {
   });
 });
 
+describe("profile picture calls", () => {
+  const jpeg = "data:image/jpeg;base64,/9j/";
+  const person = { identity: "id1", keys: ["k1", "k2"], picture: jpeg };
+
+  it("accepts pictures with and without an own picture", () => {
+    expect(checkPhotoResult("photos.pictures", { people: [] })).toBeNull();
+    expect(checkPhotoResult("photos.pictures", { own: jpeg, people: [person] })).toBeNull();
+  });
+
+  it("refuses an own picture that is not a string", () => {
+    expect(checkPhotoResult("photos.pictures", { own: 0, people: [] })).toBe(
+      "photos.pictures contract violation: result.own: expected string, got number",
+    );
+  });
+
+  it("refuses a person without keys", () => {
+    expect(
+      checkPhotoResult("photos.pictures", { people: [{ identity: "id1", picture: jpeg }] }),
+    ).toBe("photos.pictures contract violation: result.people[0].keys: missing required field");
+  });
+
+  it("refuses a person whose picture is not a string", () => {
+    expect(checkPhotoResult("photos.pictures", { people: [{ ...person, picture: 3 }] })).toBe(
+      "photos.pictures contract violation: result.people[0].picture: expected string, got number",
+    );
+  });
+
+  it("accepts setPicture with a picture or with none", () => {
+    expect(checkPhotoResult("photos.setPicture", { picture: jpeg })).toBeNull();
+    expect(checkPhotoResult("photos.setPicture", {})).toBeNull();
+  });
+
+  it("accepts readStaged with a picture and refuses one without", () => {
+    expect(checkPhotoResult("photos.readStaged", { picture: jpeg })).toBeNull();
+    expect(checkPhotoResult("photos.readStaged", {})).toBe(
+      "photos.readStaged contract violation: result.picture: missing required field",
+    );
+  });
+});
+
 describe("deleted push", () => {
   const deleted = {
     albumName: "Trip",

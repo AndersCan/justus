@@ -346,7 +346,8 @@ export type PhotoChangedCause =
   | "role"
   | "deleted"
   | "dropped"
-  | "blocks";
+  | "blocks"
+  | "pictures";
 
 /** A role this phone can be moved between by the Admin. The Admin's own role never changes. */
 export type ChangedRole = "member" | "reader";
@@ -404,4 +405,11 @@ export type PhotoChanged = {
   deleted?: DeletedPhotos;
   /** For cause "dropped": who dropped the photo. */
   dropped?: DroppedPhoto;
+};
+
+/** This phone's profile picture, and those of friends and people in its albums, as loopback URLs. */
+export type ProfilePictures = {
+  own?: string;
+  /** `keys`: the person's member keys, one per album. */
+  people: { identity: string; keys: string[]; picture: string }[];
 };

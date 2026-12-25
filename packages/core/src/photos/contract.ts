@@ -328,6 +328,7 @@ export const photoChangedSchema = s.object({
     "deleted",
     "dropped",
     "blocks",
+    "pictures",
   ),
   folderId: s.optional(s.string),
   memberKey: s.optional(s.string),
@@ -362,6 +363,13 @@ export const photoChangedSchema = s.object({
 });
 
 /** Result schema of every `photos.*` invoke the web reads, by event name. */
+/** A friend's or album member's profile picture, as a loopback URL. `keys` are their member keys, one per album. */
+export const profilePictureSchema = s.object({
+  identity: s.string,
+  keys: s.array(s.string),
+  picture: s.string,
+});
+
 export const photoResultSchemas = {
   "photos.list": s.object({
     photos: s.array(photoSchema),
@@ -388,6 +396,9 @@ export const photoResultSchemas = {
   "photos.createFolder": s.object({ folder: folderSummarySchema }),
   "photos.setActive": syncStatusSchema,
   "photos.setName": s.object({ name: s.string }),
+  "photos.pictures": s.object({ own: s.optional(s.string), people: s.array(profilePictureSchema) }),
+  "photos.setPicture": s.object({}),
+  "photos.readStaged": s.object({ picture: s.string }),
   "photos.requests": s.object({
     requests: s.array(joinRequestSchema),
     declined: s.array(declinedAskSchema),

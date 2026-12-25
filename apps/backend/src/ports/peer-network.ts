@@ -16,6 +16,10 @@ export type PeerEvent =
   | { type: "version"; conn: number; protocol: number }
   /** A raw message on the answer channel; the caller validates it. */
   | { type: "answer"; conn: number; value: unknown }
+  /** The peer proved `identity` with its secret key on connection `conn`. Arrives before any `picture` of that connection. */
+  | { type: "proven"; conn: number; identity: string }
+  /** The peer's profile picture (JPEG bytes), or `undefined` for none. Only on a proven connection. */
+  | { type: "picture"; conn: number; picture: Uint8Array | undefined }
   | { type: "disconnected"; conn: number; peerKey: string };
 
 /** Asked before a core of ours is offered or answered on a connection. */
@@ -44,6 +48,8 @@ export type PeerNetwork = {
   servingChanged(identity: string): void;
   /** Sends an answer on the answer channel of connection `conn`. False when the channel is not open. */
   sendAnswer(conn: number, answer: ChannelMessage): boolean;
+  /** Sends this phone's picture (JPEG bytes, or `undefined` for none) to connection `conn`. False when it is gone or not proven. */
+  sendPicture(conn: number, picture: Uint8Array | undefined): boolean;
   /** Closes connection `conn`. */
   drop(conn: number): void;
   /** Idempotent. Joining a client-only topic again with `server: true` starts announcing it. */

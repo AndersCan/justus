@@ -31,6 +31,8 @@ describe("calls that wait while a video is written", () => {
     photos.makeViewer("f1", "k1"),
     photos.putAskAway("f1", "k1", 1),
     photos.setName("Ada"),
+    photos.setPicture("data:image/jpeg;base64,/9j/"),
+    photos.readStaged("p.jpg"),
     photos.report("f1", { driveKey: "k1" }, "other"),
     photos.enroll("k1", "Ben"),
     photos.askToAddPhotos("f1"),

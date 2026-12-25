@@ -7,6 +7,7 @@ import { openAnswers } from "./peer-answer";
 import { greetPeer } from "./peer-identity";
 import { provePeer } from "./peer-proof";
 import { openVersion } from "./peer-version";
+import { openPicture } from "./peer-picture";
 import { PEER_PROTOCOL } from "../versions";
 import Hyperswarm from "hyperswarm";
 import { emptyAddressLog, watchAddresses } from "./address-log";
@@ -136,6 +137,8 @@ export function createHyperPeerNetwork(deps: {
   greetPeer?: typeof greetPeer;
   openVersion?: typeof openVersion;
   openAnswers?: typeof openAnswers;
+  /** Tests only: replace the picture channel. */
+  openPicture?: typeof openPicture;
 }): PeerNetwork & PausableNetwork {
   const log = deps.log ?? createP2pLog();
   const swarm: any = new Hyperswarm(deps.bootstrap ? { bootstrap: deps.bootstrap } : undefined);
@@ -161,6 +164,10 @@ export function createHyperPeerNetwork(deps: {
       initiator?: boolean;
       destroy(): void;
       answers?: { send(answer: ChannelMessage): boolean };
+      /** Open from the start of the connection; sends wait for the proof. */
+      picture?: ReturnType<typeof openPicture>;
+      /** A picture that arrived before the proof: handed on once proven, dropped with the connection. */
+      heldPicture?: { picture: Uint8Array | undefined };
     }
   >();
   let connSeq = 0;
@@ -170,7 +177,7 @@ export function createHyperPeerNetwork(deps: {
   let closed = false;
 
   /** With a serving rule nothing is replicated before the peer's identity is settled. */
-  function replicateTo(conn: any, connId: number) {
+  function replicateTo(conn: any, connId: number, emit: (e: PeerEvent) => void) {
     const rule = mayServe;
     const { identity: prover } = deps;
     const offer = (identity: string | undefined) => {
@@ -198,8 +205,20 @@ export function createHyperPeerNetwork(deps: {
           identity: short(identity),
           ms: Date.now() - startedAt,
         });
-        c.provenIdentity = identity;
-        if (isMismatch(c) || !held) return;
+        if (identity !== undefined) {
+          c.provenIdentity = identity;
+          if (isMismatch(c)) return;
+          emit({ type: "proven", conn: connId, identity });
+          const { heldPicture } = c;
+          if (heldPicture) {
+            c.heldPicture = undefined;
+            emit({ type: "picture", conn: connId, picture: heldPicture.picture });
+          }
+        } else {
+          // The peer refused the proof: nothing is proven, so a held picture is never handed on.
+          c.heldPicture = undefined;
+        }
+        if (!held) return;
         offer(identity);
         held.answer();
       },
@@ -256,7 +275,7 @@ export function createHyperPeerNetwork(deps: {
       log("conn.close", { conn: connId, noise: short(noiseKey), ms: Date.now() - openedAt });
       if (noiseKey) emit({ type: "disconnected", conn: connId, peerKey: noiseKey });
     });
-    replicateTo(conn, connId);
+    replicateTo(conn, connId, emit);
     if (noiseKey) {
       emit({
         type: "connected",
@@ -285,6 +304,22 @@ export function createHyperPeerNetwork(deps: {
       });
     } catch (e: unknown) {
       log("error", { where: "identity.greet", conn: connId, err: errText(e) });
+    }
+    try {
+      const channel = (deps.openPicture ?? openPicture)({
+        conn,
+        onPicture(picture) {
+          const c = conns.get(connId);
+          if (!c) return;
+          // Unproven: hold the latest until the proof settles, else it is dropped with the connection.
+          if (c.provenIdentity === undefined) c.heldPicture = { picture };
+          else emit({ type: "picture", conn: connId, picture });
+        },
+      });
+      const c = conns.get(connId);
+      if (c) c.picture = channel;
+    } catch (e: unknown) {
+      log("error", { where: "picture.open", conn: connId, err: errText(e) });
     }
     try {
       const channel = (deps.openAnswers ?? openAnswers)(conn, (value) => {
@@ -419,6 +454,12 @@ export function createHyperPeerNetwork(deps: {
     },
     sendAnswer(conn, answer) {
       return conns.get(conn)?.answers?.send(answer) ?? false;
+    },
+    sendPicture(conn, picture) {
+      const c = conns.get(conn);
+      if (!c?.provenIdentity || !c.picture) return false;
+      const [error] = c.picture.send(picture);
+      return !error;
     },
     drop(conn) {
       conns.get(conn)?.destroy();

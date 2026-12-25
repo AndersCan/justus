@@ -118,6 +118,12 @@ export const gateway = {
   createFolder: (name: string) => invoke(photoEvents.photos.createFolder(name)),
   setActive: (folderId: string) => invoke(photoEvents.photos.setActive(folderId)),
   setName: (name: string) => invoke(photoEvents.photos.setName(name)),
+  /** This phone's and its friends' profile pictures, as loopback URLs. */
+  pictures: () => invoke(photoEvents.photos.pictures()),
+  /** Sets this phone's profile picture (a JPEG data URL); no picture removes it. */
+  setPicture: (picture?: string) => invoke(photoEvents.photos.setPicture(picture)),
+  /** A loopback URL for a photo just picked on the phone, for the crop sheet. */
+  readStaged: (path: string) => invoke(photoEvents.photos.readStaged(path)),
   requests: () => invoke(photoEvents.photos.requests()),
   respond: (
     folderId: string,

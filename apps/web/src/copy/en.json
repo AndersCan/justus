@@ -370,6 +370,55 @@
     "who": "Everyone adding photos",
     "screen": ""
   },
+  "avatar_crop.title": {
+    "text": "Move and zoom",
+    "status": "approved",
+    "where": "Profile picture › crop sheet › title",
+    "who": "People setting a profile picture",
+    "screen": ""
+  },
+  "avatar_crop.area_label": {
+    "text": "Your photo. Arrow keys move it, plus and minus zoom.",
+    "status": "approved",
+    "where": "Profile picture › crop sheet › photo area label",
+    "who": "People setting a profile picture with a keyboard or a screen reader",
+    "screen": ""
+  },
+  "avatar_crop.zoom_label": {
+    "text": "Zoom",
+    "status": "approved",
+    "where": "Profile picture › crop sheet › slider",
+    "who": "People setting a profile picture",
+    "screen": ""
+  },
+  "avatar_crop.cannot_read": {
+    "text": "Couldn't open the photo. Pick another one.",
+    "status": "approved",
+    "where": "Profile picture › crop sheet › text",
+    "who": "People setting a profile picture",
+    "screen": ""
+  },
+  "avatar_crop.cancel": {
+    "text": "Cancel",
+    "status": "approved",
+    "where": "Profile picture › crop sheet › button",
+    "who": "People setting a profile picture",
+    "screen": ""
+  },
+  "avatar_crop.save": {
+    "text": "Save",
+    "status": "approved",
+    "where": "Profile picture › crop sheet › button",
+    "who": "People setting a profile picture",
+    "screen": ""
+  },
+  "avatar_crop.saving": {
+    "text": "Saving…",
+    "status": "approved",
+    "where": "Profile picture › crop sheet › button",
+    "who": "People setting a profile picture",
+    "screen": ""
+  },
   "encode_photo.this_photo_s_format_can": {
     "text": "This phone can't open this photo's format.",
     "status": "approved",
@@ -4829,15 +4878,15 @@
     "who": "People who tap the photo's holders",
     "screen": ""
   },
-  "settings.couldn_t_save_the_picture": {
-    "text": "Couldn't save the picture. Try again.",
+  "settings.couldn_t_remove_the_picture": {
+    "text": "Couldn't remove the picture. Try again.",
     "status": "approved",
     "where": "Settings › toast",
     "who": "Everyone who opens Settings",
     "screen": ""
   },
-  "settings.that_file_isn_t_a": {
-    "text": "That file isn't a picture we can read",
+  "settings.couldn_t_save_the_picture": {
+    "text": "Couldn't save the picture. Try again.",
     "status": "approved",
     "where": "Settings › toast",
     "who": "Everyone who opens Settings",
@@ -4872,7 +4921,7 @@
     "screen": "settings"
   },
   "settings.your_name_is_shown_to": {
-    "text": "Your name shows on the photos and videos you add and when you ask to join. Your picture stays on this phone.",
+    "text": "People in your albums see your name and picture. Friends see your picture too. The Admin sees your name when you ask to join.",
     "status": "approved",
     "where": "Settings › text",
     "who": "Everyone who opens Settings",

@@ -35,12 +35,4 @@ describe("prefs", () => {
     expect(prefsActor.snapshot().context.sort).toBe("taken");
     expect(localStorage.getItem("justus:photo-sort")).toBeNull();
   });
-
-  it("sets and clears the picture", () => {
-    expect(prefs.setPicture("data:image/jpeg;base64,AAAA")).toBe(true);
-    expect(prefsActor.snapshot().context.picture).toBe("data:image/jpeg;base64,AAAA");
-    expect(prefs.setPicture("")).toBe(true);
-    expect(prefsActor.snapshot().context.picture).toBe("");
-    expect(localStorage.getItem("justus:profile-picture")).toBeNull();
-  });
 });
