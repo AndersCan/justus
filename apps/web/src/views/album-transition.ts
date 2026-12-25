@@ -1,4 +1,5 @@
 import type { AppPage } from "../machines/router-machine";
+import { canMove, movePages } from "./page-transition";
 
 const NAME = "data-vt";
 
@@ -14,15 +15,32 @@ function cardOf(id: string): HTMLElement | undefined {
   );
 }
 
-export function reducedMotion(): boolean {
-  return window.matchMedia?.("(prefers-reduced-motion: reduce)").matches === true;
+function inView(el: HTMLElement | undefined): el is HTMLElement {
+  if (el === undefined) return false;
+  const { top, bottom } = el.getBoundingClientRect();
+  return bottom > 0 && top < window.innerHeight;
+}
+
+/** The cover's place: on the album's card in the grid, and among the album's own photos. */
+function coverOnCard(id: string): HTMLElement | undefined {
+  return cardOf(id)?.querySelector<HTMLElement>("[data-album-cover]") ?? undefined;
+}
+
+function coverInAlbum(): HTMLElement | undefined {
+  const key = document.querySelector<HTMLElement>("[data-album-page]")?.dataset.albumPage;
+  return key ? tileOf(key) : undefined;
+}
+
+function clearCover(): void {
+  for (const el of document.querySelectorAll(`[${NAME}="cover"]`)) el.removeAttribute(NAME);
 }
 
 /**
- * Runs `apply` (the page swap). Opening an album from the grid grows its card
- * into the page; going back shrinks the page into the card. Anything else, Reduce
- * motion, or a web view without view transitions swaps plainly. The grid scroll
- * is restored in every case.
+ * Runs `apply` (the page swap). Opening an album from the grid moves its cover
+ * to that photo's place in the album while the rest fades; going back moves it to the
+ * card again. A cover that is off screen on either page fades with the rest. Anything
+ * else, Reduce motion, or a web view without view transitions swaps plainly. The grid
+ * scroll is restored in every case.
  */
 export function albumSwap(
   from: AppPage | undefined,
@@ -51,23 +69,23 @@ export function albumSwap(
     apply();
     window.scrollTo(0, opening ? 0 : gridY);
   };
-  if (reducedMotion() || typeof document.startViewTransition !== "function") return land();
+  if (!canMove()) return land();
 
-  const card = opening ? cardOf(id) : undefined;
-  card?.setAttribute(NAME, "album");
-  const transition = document.startViewTransition(() => {
-    card?.removeAttribute(NAME);
-    land();
-    if (closing) cardOf(id)?.setAttribute(NAME, "album");
+  clearCover();
+  const leaving = opening ? coverOnCard(id) : coverInAlbum();
+  const moves = inView(leaving);
+  if (moves) leaving.setAttribute(NAME, "cover");
+  movePages(opening ? "album-open" : "album-close", {
+    apply: () => {
+      clearCover();
+      land();
+      // A tab tapped mid-way leaves the name on a page that is kept for later: this one, perhaps.
+      clearCover();
+      const arriving = opening ? coverInAlbum() : coverOnCard(id);
+      if (moves && inView(arriving)) arriving.setAttribute(NAME, "cover");
+    },
+    done: clearCover,
   });
-  transition.ready.catch(() => {});
-  transition.finished
-    .catch(() => {})
-    .finally(() => {
-      for (const el of document.querySelectorAll(`[data-album-card][${NAME}]`)) {
-        el.removeAttribute(NAME);
-      }
-    });
 }
 
 export function tileOf(key: string): HTMLElement | undefined {
@@ -130,7 +148,7 @@ let photoTransition: ViewTransition | undefined;
  */
 export function photoSwap(key: string, move: PhotoMove, apply: () => void): void {
   const tile = tileOf(key);
-  if (tile === undefined || reducedMotion() || typeof document.startViewTransition !== "function") {
+  if (tile === undefined || !canMove()) {
     return apply();
   }
   const root = document.documentElement;

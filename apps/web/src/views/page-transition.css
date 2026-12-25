@@ -1,0 +1,18 @@
+/* The menu stays still above the pages and shows the new place at once. */
+html[data-vt-page] :is([data-tab-bar], [data-side-rail]) {
+  view-transition-name: app-menu;
+}
+
+html[data-vt-page]::view-transition-group(app-menu),
+html[data-vt-page]::view-transition-new(app-menu) {
+  animation: none;
+}
+
+html[data-vt-page]::view-transition-old(app-menu) {
+  display: none;
+}
+
+html[data-vt-page]::view-transition-old(root),
+html[data-vt-page]::view-transition-new(root) {
+  mix-blend-mode: normal;
+}

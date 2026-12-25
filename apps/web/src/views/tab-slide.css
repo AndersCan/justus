@@ -10,34 +10,19 @@
   }
 }
 
-html[data-vt-tab="left"] {
+html[data-vt-page="left"] {
   --tab-slide: -100%;
 }
 
-html[data-vt-tab="right"] {
+html[data-vt-page="right"] {
   --tab-slide: 100%;
 }
 
-html[data-vt-tab]::view-transition-old(root),
-html[data-vt-tab]::view-transition-new(root) {
+html:is([data-vt-page="left"], [data-vt-page="right"])::view-transition-old(root),
+html:is([data-vt-page="left"], [data-vt-page="right"])::view-transition-new(root) {
   animation: tab-leave var(--duration-normal) var(--easing-standard) both;
-  mix-blend-mode: normal;
 }
 
-html[data-vt-tab]::view-transition-new(root) {
+html:is([data-vt-page="left"], [data-vt-page="right"])::view-transition-new(root) {
   animation-name: tab-enter;
-}
-
-/* The bar stays still above the pages and shows the new tab at once. */
-html[data-vt-tab] [data-tab-bar] {
-  view-transition-name: tab-bar;
-}
-
-html[data-vt-tab]::view-transition-group(tab-bar),
-html[data-vt-tab]::view-transition-new(tab-bar) {
-  animation: none;
-}
-
-html[data-vt-tab]::view-transition-old(tab-bar) {
-  display: none;
 }

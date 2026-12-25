@@ -2,10 +2,10 @@ import { expect, test } from "@playwright/test";
 import { copyText } from "./copy.js";
 
 /**
- * An album card grows into its page and the page shrinks back on Back. Wraps
+ * An album's cover moves from its card to its place in the album, and back again on Back. Wraps
  * document.startViewTransition to count calls and the named elements at each.
  */
-test("the album card grows into its page and shrinks back; Reduce motion has no transition", async ({
+test("the cover moves into the album and back to its card; Reduce motion has no transition", async ({
   page,
 }) => {
   await page.addInitScript(() => {
@@ -14,7 +14,7 @@ test("the album card grows into its page and shrinks back; Reduce motion has no 
     const real = document.startViewTransition?.bind(document);
     if (!real) return;
     document.startViewTransition = ((cb: () => void) => {
-      w.__vt.push(document.querySelectorAll('[data-vt="album"]').length);
+      w.__vt.push(document.querySelectorAll('[data-vt="cover"]').length);
       return real(cb);
     }) as never;
   });
@@ -32,7 +32,7 @@ test("the album card grows into its page and shrinks back; Reduce motion has no 
   await expect(page).toHaveURL(/\/albums$/);
   await expect(card).toBeVisible();
   expect(await calls()).toEqual([1, 1]);
-  await expect(page.locator("[data-album-card][data-vt]")).toHaveCount(0);
+  await expect(page.locator("[data-vt], html[data-vt-page]")).toHaveCount(0);
 
   await page.goBack();
   await expect(page).not.toHaveURL(/\/albums\/[^/]+$/);
