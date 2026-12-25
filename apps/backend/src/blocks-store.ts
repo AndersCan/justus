@@ -3,6 +3,7 @@ import { BLOCK_NAME_MAX, BlockError, type Blocked } from "@justus/core";
 import { readJsonFile, writeJsonFile } from "./json-file";
 import { isHexKey } from "./membership/records";
 import type { Files, Paths } from "./ports/files";
+import { cutName } from "./cut-name";
 
 type BlocksStoreOpts = { dir: string; files: Files; paths: Paths };
 
@@ -77,7 +78,7 @@ export function createBlocksStore(opts: BlocksStoreOpts): BlocksStore {
       const blocked = load();
       const existing = blocked.get(key);
       if (existing !== undefined) return ok(existing);
-      const trimmed = name.trim().slice(0, BLOCK_NAME_MAX);
+      const trimmed = cutName(name.trim(), { max: BLOCK_NAME_MAX });
       if (trimmed === "") return err(BlockError.NAME_REQUIRED, "name is required");
       const entry: Blocked = { identity: key, name: trimmed, at: Date.now() };
       const next = new Map(blocked).set(key, entry);
