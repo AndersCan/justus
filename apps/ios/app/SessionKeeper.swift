@@ -34,18 +34,8 @@ final class SessionKeeper {
   }
 
   private static func logIn(origin: URL, code: String) async -> HTTPCookie? {
-    var request = URLRequest(url: origin.appendingPathComponent("login"), timeoutInterval: 5)
-    request.httpMethod = "POST"
-    request.httpBody = Data(code.utf8)
-    let configuration = URLSessionConfiguration.ephemeral
-    // The backend is in this app: a proxy set on the phone must not see the code.
-    configuration.connectionProxyDictionary = [:]
-    let session = URLSession(configuration: configuration)
-    defer { session.finishTasksAndInvalidate() }
     do {
-      let (_, answer) = try await session.data(for: request)
-      let headers = (answer as? HTTPURLResponse)?.allHeaderFields as? [String: String] ?? [:]
-      return lastingSessionCookie(headers: headers, origin: origin, now: Date())
+      return try await sessionCookie(origin: origin, code: code)
     } catch {
       BareHostLogger.log("Could not log in for the page: \(error.localizedDescription)")
       return nil
