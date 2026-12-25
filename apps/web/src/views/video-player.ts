@@ -1,3 +1,4 @@
+import { isRefusingChanges } from "../kid-mode/refusing";
 import type { Photo, VideoRecord } from "@justus/core";
 import { watch } from "@mantaq/lit";
 import { html, nothing, type TemplateResult } from "lit-html";
@@ -137,6 +138,7 @@ function videoElement(photo: VideoPhoto, face: PlayerFace): TemplateResult {
     class="block h-full w-full"
     playsinline
     disablepictureinpicture
+    controlslist=${isRefusingChanges() ? "nodownload" : nothing}
     preload="none"
     poster=${poster}
     aria-label=${label}

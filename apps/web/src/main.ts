@@ -42,6 +42,9 @@ import { welcomeView, hasSeenWelcome, readLockForOnboarding } from "./views/welc
 import { afterTerms, navAllowedByTerms, termsView } from "./views/terms";
 import { pictures } from "./machines/pictures-machine";
 import { prefsActor } from "./machines/prefs-machine";
+import { isKidModeOn } from "./machines/kid-mode-machine";
+import { kidModeActor } from "./kid-mode/kid-mode";
+import { invitesNow, startKidMode } from "./kid-mode/start-kid-mode";
 import { joinSheet, listenForHostInvites } from "./views/invite";
 import { listenForSharedPhotos } from "./views/shared-in";
 import { startWebLogCapture } from "./log-capture";
@@ -75,8 +78,9 @@ if (appStart) {
   open("/albums", { replace: true });
 }
 
+startKidMode({ openInvite: join.openLink });
 // First run: show the "no servers" welcome screen once per install.
-const addressInvite = inviteLinkFromAddress(location.pathname, location.search);
+const addressInvite = invitesNow(inviteLinkFromAddress(location.pathname, location.search));
 if (!hasSeenWelcome()) {
   join.welcomeStarted();
   open("/welcome", { replace: true });
@@ -221,7 +225,13 @@ function navLink(
 }
 
 function navLinks(page: AppPage | undefined, layout: "rail" | "tab") {
-  return waitingForYou((waiting) => NAV.map((item) => navLink(page, item, layout, waiting)));
+  return watch(kidModeActor, (kid) => {
+    if (isKidModeOn(kid)) {
+      const kidLinks = NAV.filter((link) => link.route !== "sharing");
+      return kidLinks.map((link) => navLink(page, link, layout, 0));
+    }
+    return waitingForYou((waiting) => NAV.map((item) => navLink(page, item, layout, waiting)));
+  });
 }
 
 function withAppNav<T>(pick: (shows: boolean, page: AppPage | undefined) => T) {
@@ -297,18 +307,19 @@ render(
         data-pull-page
       >
         ${pullSpinner()}
-        ${watch(syncActor, (s) =>
-          updateBanner(
-            updateLines(s.context.status),
-            updateStoreUrl(
-              s.context.status,
-              storeUrlFor({
-                userAgent: navigator.userAgent,
-                maxTouchPoints: navigator.maxTouchPoints,
-              }),
+        ${exceptInKidMode(
+          () => html`${watch(syncActor, (s) =>
+            updateBanner(
+              updateLines(s.context.status),
+              updateStoreUrl(
+                s.context.status,
+                storeUrlFor({
+                  userAgent: navigator.userAgent,
+                  maxTouchPoints: navigator.maxTouchPoints,
+                }),
+              ),
             ),
-          ),
-        )}
+          )}
         ${watch(reachActor, (s) => {
           const hint = reachHintOf(s);
           return hint
@@ -319,18 +330,27 @@ render(
                 ${hint} <a class="underline" href="${pathFor("help")}">${t("app.more_help")}</a>
               </p>`
             : null;
-        })}
+        })}`,
+        )}
         ${mainContent()}
       </main>
       ${withAppNav((shows, page) => (shows ? bottomTabs(page) : null))}
     </div>
-    ${statusRegion()} ${lightboxView()} ${copyPhotosSheet()}
-    ${afterTerms(() => html`${joinSheet()} ${sharedPhotosSheet()}`)}
+    ${statusRegion()} ${lightboxView()}
+    ${exceptInKidMode(
+      () =>
+        html`${afterTerms(() => html`${joinSheet()} ${sharedPhotosSheet()}`)} ${copyPhotosSheet()}`,
+    )}
   `,
   renderRoot!,
 );
 const pulledPage = renderRoot?.querySelector<HTMLElement>("[data-pull-page]");
 if (pulledPage) startPullToRefresh(pulledPage);
+
+/** What asks for an answer or leads out of the app waits until Kid mode is off. */
+function exceptInKidMode(draw: () => unknown) {
+  return watch(kidModeActor, (kid) => (isKidModeOn(kid) ? nothing : draw()));
+}
 
 function routeView(page: AppPage | undefined) {
   if (!page) {

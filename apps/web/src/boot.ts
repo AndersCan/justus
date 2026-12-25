@@ -1,6 +1,9 @@
+import { ErrorCode } from "@ekrooh/bare/core";
+import type { DevicePrefValues } from "@justus/core";
 import { gateway } from "./gateway";
 import { isAppStart } from "./utils/app-start";
 import { connectDevicePrefs, loadDevicePrefs } from "./utils/device-prefs";
+import { writeKidModeInPage } from "./utils/kid-mode-choices";
 import { applyTheme, readTheme } from "./utils/theme";
 
 /**
@@ -18,9 +21,29 @@ function holdInvite(event: Event) {
   }
 }
 
+/** How often the choices are asked for while the backend does not answer. */
+const READ_TRIES = 12;
+
+async function readSavedChoices() {
+  for (let attempt = 1; attempt <= READ_TRIES; attempt += 1) {
+    const [failure, saved] = await gateway.prefs.read();
+    if (saved) return saved.values;
+    if (failure.code !== ErrorCode.TIMEOUT) return undefined;
+  }
+  return undefined;
+}
+
+/** A slow start must not open the whole app to a child: Kid mode goes on as soon as it is known. */
+function choicesCameLate(saved: DevicePrefValues) {
+  if (saved["kid-mode"] !== "on") return;
+  writeKidModeInPage("on");
+  void import("./kid-mode/kid-mode").then(({ kidMode }) => kidMode.foundOn());
+}
+
 async function loadSavedChoices() {
   await loadDevicePrefs({
-    read: async () => (await gateway.prefs.read())[1]?.values,
+    read: readSavedChoices,
+    cameLate: choicesCameLate,
     storage: localStorage,
     waitMs: PREFS_WAIT_MS,
   });

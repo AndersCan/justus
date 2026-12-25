@@ -1,0 +1,35 @@
+html[data-kid-mode] {
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+
+  & [data-toast-host] {
+    display: none;
+  }
+}
+
+[data-slide-handle] {
+  touch-action: none;
+  transform: translateX(var(--slide, 0));
+  transition: transform var(--duration-normal) var(--easing-standard);
+}
+
+[data-slide-fill] {
+  width: calc(var(--slide, 0px) + 3.5rem);
+  transition: width var(--duration-normal) var(--easing-standard);
+}
+
+[data-hold-slide="holding"] [data-slide-handle] {
+  transform: scale(1.12);
+}
+
+[data-hold-slide="sliding"] :is([data-slide-handle], [data-slide-fill]) {
+  transition: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-slide-handle],
+  [data-slide-fill] {
+    transition: none;
+  }
+}
