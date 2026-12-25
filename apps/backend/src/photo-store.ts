@@ -8417,8 +8417,14 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
         ...(replaces ? { replaces, replacedKey: runtimes.get(replaces)?.record.shareKey } : {}),
         ...(end === undefined ? {} : { linkEnd: end }),
       };
-      state.asks = [...state.asks.filter((a) => a.code !== code), filed];
-      saveState();
+      const asksBefore = state.asks;
+      state.asks = [...asksBefore.filter((a) => a.code !== code), filed];
+      const isSaved = saveState();
+      // Once asked, the Admin stops offering the move: unsaved, a restart would leave this phone on the old album for good.
+      if (replaces !== undefined && !isSaved) {
+        state.asks = asksBefore;
+        return err(ErrorCode.HOST_ERROR, "Cannot save the request to follow the album");
+      }
       await watchInvite(filed);
       deps.onChanged({ cause: "ask", code });
       void sendAsk(filed);
