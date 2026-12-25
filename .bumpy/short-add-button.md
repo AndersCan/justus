@@ -3,4 +3,4 @@
 "@justus/web": patch
 ---
 
-[user]: The add button just says "Add".
+[user]: The add button just says "Add" and shares a line with the sort.

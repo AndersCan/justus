@@ -469,8 +469,8 @@ function sortControl(sort: PhotoSort) {
       ${label}
     </button>`;
   };
-  return html`<div class="flex items-center justify-end gap-2">
-    <span class="text-xs text-muted" id="photo-sort-label">${t("gallery.sort_by")}</span>
+  return html`<div class="relative ml-auto flex w-fit items-center" data-photo-sort>
+    <span id="photo-sort-label" class="sr-only">${t("gallery.sort_by")}</span>
     <div
       class="inline-flex gap-0.5 rounded-lg bg-subtle p-0.5"
       role="radiogroup"
@@ -479,6 +479,22 @@ function sortControl(sort: PhotoSort) {
       ${option("added", copy("gallery.date_added"))} ${option("taken", copy("gallery.date_taken"))}
     </div>
   </div>`;
+}
+
+/** Whether this page can add here, so its add row is there to carry the sort. */
+function hasAddRow(page: PhotosPage, scope: PhotoScope): boolean {
+  if (scope.kind !== "album") return addableAlbums(page.folders).length > 0;
+  const album = page.folders.find((folder) => folder.id === scope.id);
+  if (album === undefined || album.notice?.kind === "removed") return false;
+  return planAdd(album.id, page.folders, page.status).kind === "direct";
+}
+
+/** The sort at the end of the add row, once there is something to sort. */
+function sortBesideAdd(page: PhotosPage, scope: PhotoScope) {
+  return watch(galleryActor, (s) => {
+    const photos = photosInScope(shownPhotos(s.context), scope);
+    return photos.length === 0 ? nothing : sortControl(page.sort);
+  });
 }
 
 /** The timeline, newest first: by date added ("Recently added", then months)
@@ -527,39 +543,40 @@ function photoSettle(scope: PhotoScope, options: PhotoSettleView): string {
   return `${scopeKey}|${options.sort}|${options.density}`;
 }
 
+interface ScopePhotosView {
+  scope: PhotoScope;
+  sort: PhotoSort;
+  density: Density;
+  empty: () => unknown;
+  members?: readonly SyncMember[];
+  /** The add row above already shows the sort. */
+  sortShownAbove?: boolean;
+}
+
 /** A scope's photos, read straight from the actor so tiles and their
  * month headings keep their elements (and loaded images) and move together
  * when photos arrive or leave. */
-export function scopePhotos(
-  actor: GalleryActor,
-  view: {
-    scope: PhotoScope;
-    sort: PhotoSort;
-    density: Density;
-    empty: () => unknown;
-    members?: readonly SyncMember[];
-  },
-) {
+export function scopePhotos(actor: GalleryActor, view: ScopePhotosView) {
   return watch(actor, (s) => {
     const photos = photosInScope(shownPhotos(s.context), view.scope);
-    const members = view.members !== undefined && showsAdderDots(photos) ? view.members : undefined;
     const keys = sortPhotos(photos, view.sort).map(photoKey);
     const settle = photoSettle(view.scope, view);
+    const shown = photos.length === 0 ? view.empty() : sortedPhotos(photos, view);
     return html`<div
       class="space-y-5"
       data-album-photos
       ${gridMotion({ keys, settle, hold: holdAnchor })}
     >
-      ${
-        photos.length === 0
-          ? view.empty()
-          : html`
-              ${sortControl(view.sort)}
-              ${photoTimeline(photos, view.sort, view.density, members, view.scope.kind)}
-            `
-      }
+      ${shown}
     </div>`;
   });
+}
+
+function sortedPhotos(photos: Photo[], view: ScopePhotosView) {
+  const members = view.members !== undefined && showsAdderDots(photos) ? view.members : undefined;
+  const sort = view.sortShownAbove === true ? nothing : sortControl(view.sort);
+  const timeline = photoTimeline(photos, view.sort, view.density, members, view.scope.kind);
+  return html`${sort} ${timeline}`;
 }
 
 const NAMED_AT_MOST = 4;
@@ -789,6 +806,7 @@ function albumAddBody(page: PhotosPage, album: FolderSummary) {
     <div class="flex min-w-0 max-w-full gap-2">
       ${cameraButton(page, album)} ${addButton(page, () => void startAdd(album.id))}
     </div>
+    ${sortBesideAdd(page, { kind: "album", id: album.id })}
   </div>`;
   return html`${row}${addProgress({ batch: page.batch, albums: [album] })}`;
 }
@@ -898,7 +916,7 @@ function pageHeader(page: PhotosPage, active: PhotoTab) {
       ${refreshButton({ disabled: page.fatal })}
     </div>
     ${page.folders.length === 0 ? null : photoTabs(active)}
-    ${active === "album" ? null : photosAddRow(page)}
+    ${active === "album" ? null : photosAddRow(page, { kind: active })}
   `;
 }
 
@@ -909,11 +927,14 @@ function addRowBatchAlbum(folders: FolderSummary[], batch: AddBatch | null): Fol
 }
 
 /** The add button on All and Added by me: pick first, the sheet asks which album. */
-export function photosAddRow(page: PhotosPage) {
+export function photosAddRow(page: PhotosPage, scope: PhotoScope = { kind: "all" }) {
   if (addableAlbums(page.folders).length === 0) return null;
+  const add = addButton(page, () => void pickPhotos(pickedPhotos.picked));
   return html`<div class="mt-3">
     ${pickedPhotosInput(pickedPhotos.picked)}
-    ${addButton(page, () => void pickPhotos(pickedPhotos.picked))}
+    <div class="flex flex-wrap items-center gap-x-3 gap-y-1.5">
+      ${add} ${sortBesideAdd(page, scope)}
+    </div>
     ${addProgress({ batch: page.batch, albums: page.folders, noAlbum: NO_ALBUM_YET })}
   </div>`;
 }
@@ -1224,6 +1245,7 @@ function photosBody(page: PhotosPage, scope: PhotoScope) {
           density: page.density,
           empty: () => scopeEmptyState(page, scope, album),
           members: dotMembers(scope, page.status),
+          sortShownAbove: hasAddRow(page, scope),
         });
   return html`
     <div
