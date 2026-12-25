@@ -1407,6 +1407,8 @@ export function albumGridBody(
 /** Photos → Albums: one cover card per album; tap one to see its photos. */
 export function albumGridView() {
   return pageView((page) =>
-    watch(seenActor, (s) => watch(foldersActor, (f) => albumGridBody(page, s.context, foldersViewModel(f)))),
+    watch(seenActor, (s) =>
+      watch(foldersActor, (f) => albumGridBody(page, s.context, foldersViewModel(f))),
+    ),
   );
 }

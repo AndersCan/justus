@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vite-plus/test";
-import { roleLabel } from "./albums";
+import { roleLabel } from "./album-rows";
 import { adminName } from "./invite";
 
 describe("roleLabel", () => {
