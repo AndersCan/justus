@@ -105,7 +105,7 @@ async function openAlbumPhotos(page: Page): Promise<void> {
 
 async function openAlbumMoreOptions(page: Page): Promise<void> {
   await openAlbumPhotos(page);
-  await page.getByRole("button", { name: "More options" }).click();
+  await page.getByRole("button", { name: "Album options" }).click();
   await page.getByRole("menuitem").first().waitFor();
 }
 
