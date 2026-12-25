@@ -1,6 +1,6 @@
 import { CoreError, err, ok } from "@ekrooh/bare/core";
 import { BLOCK_NAME_MAX, BlockError, type Blocked } from "@justus/core";
-import { readJsonFile, writeJsonFile } from "./json-file";
+import { createKeptJsonFile } from "./kept-json-file";
 import { isHexKey } from "./membership/records";
 import type { Files, Paths } from "./ports/files";
 
@@ -14,16 +14,13 @@ export type BlocksStore = {
   remove(identity: string): Promise<[null, { removed: boolean }] | [CoreError, null]>;
 };
 
-function readBlocks(files: Files, file: string): Map<string, Blocked> {
+/** The people in the parsed file; undefined when it has an unexpected shape. */
+function blocksFromJson(parsed: unknown): Map<string, Blocked> | undefined {
   const blocked = new Map<string, Blocked>();
-  const parsed = readJsonFile(files, file, "blocked.json");
-  if (parsed === undefined) return blocked;
   const entries =
     typeof parsed === "object" && parsed !== null && "blocked" in parsed ? parsed.blocked : null;
-  if (typeof entries !== "object" || entries === null || Array.isArray(entries)) {
-    console.error("[justus] blocked.json has an unexpected shape");
-    return blocked;
-  }
+  const isKeyed = typeof entries === "object" && entries !== null && !Array.isArray(entries);
+  if (!isKeyed) return undefined;
   for (const [identity, entry] of Object.entries(entries)) {
     if (!isHexKey(identity)) continue;
     if (typeof entry !== "object" || entry === null) continue;
@@ -38,28 +35,22 @@ function readBlocks(files: Files, file: string): Map<string, Blocked> {
   return blocked;
 }
 
+function blocksToJson(blocked: Map<string, Blocked>) {
+  const entries = [...blocked].map(([identity, b]) => [identity, { name: b.name, at: b.at }]);
+  return { version: 1, blocked: Object.fromEntries(entries) };
+}
+
 /** The blocks file in `dir`: `{ version: 1, blocked: { <identity>: { name, at } } }`.
- * Read once on first use, then served from memory. Writes go to a temp file and
- * are renamed over the real one, so a crash keeps the old file. */
+ * Writes go to a temp file and are renamed over the real one, so a crash keeps
+ * the old file. A damaged file is kept beside the new one. */
 export function createBlocksStore(opts: BlocksStoreOpts): BlocksStore {
-  const { files, paths } = opts;
-  const file = paths.join(opts.dir, "blocked.json");
-  let cache: Map<string, Blocked> | null = null;
-
-  function load(): Map<string, Blocked> {
-    cache ??= readBlocks(files, file);
-    return cache;
-  }
-
-  function write(blocked: Map<string, Blocked>): void {
-    const body = {
-      version: 1,
-      blocked: Object.fromEntries(
-        [...blocked].map(([identity, b]) => [identity, { name: b.name, at: b.at }]),
-      ),
-    };
-    writeJsonFile(files, opts.dir, file, body);
-  }
+  const { load, save } = createKeptJsonFile<Map<string, Blocked>>({
+    ...opts,
+    name: "blocked.json",
+    empty: new Map(),
+    fromJson: blocksFromJson,
+    toJson: blocksToJson,
+  });
 
   return {
     list() {
@@ -82,11 +73,10 @@ export function createBlocksStore(opts: BlocksStoreOpts): BlocksStore {
       const entry: Blocked = { identity: key, name: trimmed, at: Date.now() };
       const next = new Map(blocked).set(key, entry);
       try {
-        write(next);
+        save(next);
       } catch (e) {
         return err(BlockError.WRITE_FAILED, `could not save blocks: ${String(e)}`);
       }
-      cache = next;
       return ok(entry);
     },
     async remove(identity) {
@@ -99,11 +89,10 @@ export function createBlocksStore(opts: BlocksStoreOpts): BlocksStore {
       const next = new Map(blocked);
       next.delete(key);
       try {
-        write(next);
+        save(next);
       } catch (e) {
         return err(BlockError.WRITE_FAILED, `could not save blocks: ${String(e)}`);
       }
-      cache = next;
       return ok({ removed: true });
     },
   };
