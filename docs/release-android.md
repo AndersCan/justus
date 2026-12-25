@@ -53,6 +53,9 @@ Recovery:
 - No free Mac: GitHub drops the job after about 15 minutes. `release-rerun` runs the dropped jobs again by itself, up to five times.
   It leaves a real failure alone, and a release you cancelled. To stop a release for good, cancel the run while it is going.
 - Re-run the failed jobs from the same run. `tag` accepts an existing tag only on the same commit.
+- An earlier version is still in App Review: `ios-production` fails and `android-production` is skipped.
+  To replace that version, run `submit-ios` with **replace** ticked and the build number from the `ios` job,
+  then `promote-android` with the version code from the `android` job and rollout `1`.
 - If one store's production step fails, run `promote-android` (version code from the `android` job) or `submit-ios` (build number from the `ios` job) by itself.
 
 Still by hand in App Store Connect: new legal agreements, changed App Privacy
