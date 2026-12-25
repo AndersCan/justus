@@ -1,5 +1,6 @@
 import { VIDEO_SWITCH, type VideoSwitch } from "@justus/core";
 import { bus, gateway } from "../gateway";
+import { isRefusingChanges } from "../kid-mode/refusing";
 import { foldersActor } from "../machines/folders-machine";
 import { gallery, galleryActor, isBeingRemoved } from "../machines/gallery-machine";
 import { wireAddVideoToFolders, wireAddVideoToGallery } from "../machines/video/wire-add-video";
@@ -105,12 +106,18 @@ function createHost(options: StartOptions): VideoHost {
   return phoneHost(options.album);
 }
 
+/** The browser sends a video past the bus, so Kid mode is asked here. */
+async function sendVideo(...request: Parameters<typeof fetch>): Promise<Response> {
+  if (isRefusingChanges()) throw new Error("photos.addVideo is refused while Kid mode is on");
+  return fetch(...request);
+}
+
 function browserHost(album: VideoAlbumCalls): VideoHost {
   void clearVideoLeftovers();
   return createBrowserHost({
     createEncoder: browserVideoEncoder,
     openFile: openVideoFile,
-    fetch: (input, init) => fetch(input, init),
+    fetch: sendVideo,
     baseUrl: workletBase,
     cancelAddVideo: (jobId) => album.cancelAddVideo(jobId),
   });

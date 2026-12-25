@@ -1,5 +1,6 @@
 package io.justus.app
 
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -21,5 +22,16 @@ class AppLockTest {
     @Test fun ownScreenUsesLongerLimit() {
         assertFalse(lockDue(true, 0L, 299_999L, OWN_SCREEN_LOCK_AFTER_MS))
         assertTrue(lockDue(true, 0L, 300_000L, OWN_SCREEN_LOCK_AFTER_MS))
+    }
+
+    @Test fun onePromptAtATime() {
+        assertEquals(ConfirmStep.NO_SCREEN_LOCK, confirmStep(isSecure = false, isPromptOpen = false, isStateSaved = false))
+        assertEquals(ConfirmStep.NOT_NOW, confirmStep(isSecure = true, isPromptOpen = true, isStateSaved = false))
+        assertEquals(ConfirmStep.PROMPT, confirmStep(isSecure = true, isPromptOpen = false, isStateSaved = false))
+    }
+
+    @Test fun noPromptOnceTheStateIsSaved() {
+        assertEquals(ConfirmStep.NOT_NOW, confirmStep(isSecure = true, isPromptOpen = false, isStateSaved = true))
+        assertEquals(ConfirmStep.NO_SCREEN_LOCK, confirmStep(isSecure = false, isPromptOpen = false, isStateSaved = true))
     }
 }

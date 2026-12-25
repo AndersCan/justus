@@ -7,7 +7,7 @@ import { parse, scanSource, walk, type Ast } from "./scan";
 const SRC = join(import.meta.dirname, "..");
 
 function sources(): string[] {
-  const dirs = ["views", "machines", "utils"];
+  const dirs = ["kid-mode", "views", "machines", "utils"];
   const files = dirs.flatMap((d) =>
     (readdirSync(join(SRC, d), { recursive: true }) as string[]).map((f) => join(d, f)),
   );
@@ -21,6 +21,7 @@ const NOT_COPY = [
   / returned no /,
   /^unknown error$/,
   /^invoke timeout$/,
+  / is refused while Kid mode is on$/,
   /^friends: could not load$/,
   /^blocks: could not load$/,
   /^pictures: could not (load|save)$/,

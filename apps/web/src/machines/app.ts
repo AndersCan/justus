@@ -6,6 +6,7 @@ import { foldersMachine, wireFoldersToSync } from "./folders-machine";
 import { friendsMachine } from "./friends-machine";
 import { galleryMachine } from "./gallery-machine";
 import { lightboxMachine } from "./lightbox-machine";
+import { kidModeMachine } from "./kid-mode-machine";
 import { logsMachine } from "./logs-machine";
 import { onboardingMachine, wireOnboardingToFolders } from "./onboarding-machine";
 import { peopleMachine, wirePeopleToRequests } from "./people-machine";
@@ -63,6 +64,7 @@ export const justusMachine = machine("justus", {
       report: reportMachine.create({}),
       friends: friendsMachine.create(),
       gallery,
+      kidMode: kidModeMachine.create({ clock }),
       lightbox: lightboxMachine.create(),
       logs: logsMachine.create(),
       onboarding,
