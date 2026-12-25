@@ -28,6 +28,9 @@ async function until(check: () => boolean | Promise<boolean>, ms = 12_000) {
   expect(await check()).toBe(true);
 }
 
+/** How long a trace may take before the failure is reported without it. */
+const TRACE_MS = 1_000;
+
 interface UntilTracedOptions {
   ms: number;
   /** Printed before the failure, so a flake shows each phone's state, not just "expected false". */
@@ -39,8 +42,12 @@ async function untilTraced(check: () => boolean | Promise<boolean>, options: Unt
   while (!(await check()) && Date.now() < deadline) await sleep(25);
   const ok = await check();
   if (!ok) {
-    const trace = await Promise.resolve()
-      .then(() => options.trace())
+    const trace = await Promise.race([
+      Promise.resolve().then(() => options.trace()),
+      sleep(TRACE_MS).then(() => {
+        throw new Error("it never settled");
+      }),
+    ])
       .then((traced) => JSON.stringify(traced, undefined, 2))
       .catch((error: unknown) => {
         const reason = error instanceof Error ? error.message : String(error);
@@ -744,6 +751,7 @@ describe("untilTraced", () => {
       },
     ],
     ["a trace with a BigInt", () => ({ n: 1n })],
+    ["a trace that never settles", () => new Promise(() => {})],
   ])("keeps the timeout assertion for %s", async (_name, trace) => {
     const silence = vi.spyOn(console, "error").mockImplementation(() => {});
     try {
