@@ -482,6 +482,13 @@
     "who": "Anyone when an action fails",
     "screen": ""
   },
+  "error.couldn_t_add_this_phone": {
+    "text": "Couldn't add that phone. Send them the invite link instead.",
+    "status": "approved",
+    "where": "Album › People › Add a phone by its code",
+    "who": "An Admin whose pasted phone code is of nobody Justus knows or of somebody blocked, or whose invite that phone turned down",
+    "screen": ""
+  },
   "error.that_is_this_phone_s": {
     "text": "That is this phone's own code.",
     "status": "approved",
@@ -1729,7 +1736,7 @@
     "screen": "album"
   },
   "album.paste_a_device_s_drive": {
-    "text": "Paste a phone's code and a name to let it add photos and videos without asking.",
+    "text": "Paste the code of someone you already share an album with to let them add photos and videos. If they're not in this album yet, they'll be invited.",
     "status": "approved",
     "where": "Album › People › text",
     "who": "Album members, whenever they open an album's people",
@@ -1749,18 +1756,25 @@
     "who": "Album members, whenever they open an album's people",
     "screen": ""
   },
-  "album.device_name": {
-    "text": "phone name",
+  "album.adding_phone": {
+    "text": "Adding…",
     "status": "approved",
-    "where": "Album › People › input hint",
-    "who": "Album members, whenever they open an album's people",
+    "where": "Album › People › button",
+    "who": "An Admin, while Justus asks the phone whose code they pasted",
     "screen": ""
   },
-  "album.device_name_2": {
-    "text": "Phone name",
+  "album.phone_invited": {
+    "text": "Invited. You both need Justus open.",
     "status": "approved",
-    "where": "Album › People › screen reader label",
-    "who": "Album members, whenever they open an album's people",
+    "where": "Album › People › toast",
+    "who": "An Admin who added a phone by its code, of someone not in the album yet",
+    "screen": ""
+  },
+  "album.phone_can_add": {
+    "text": "They can now add photos and videos.",
+    "status": "approved",
+    "where": "Album › People › toast",
+    "who": "An Admin who added a phone by its code, of someone who could only look",
     "screen": ""
   },
   "album.enroll": {

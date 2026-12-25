@@ -326,6 +326,7 @@ import {
   proveIdentity,
   keysSealedFor,
 } from "./membership/answers";
+import { holderOfPhoneCode } from "./membership/phone-code";
 import {
   albumNameUpdate,
   albumSummary,
@@ -826,7 +827,8 @@ export interface PhotoStore {
   /** `nameHint` is the album name from the invite, used until the Admin's
    * `/folder.json` replicates in. */
   join(key: string, nameHint?: string): Promise<EitherResult<SyncStatus>>;
-  enroll(key: string, name: string): Promise<EitherResult<SyncStatus>>;
+  /** Adds the person whose phone shows `code`: a Viewer may add photos from now on, somebody this phone knows from another album gets an invite. */
+  enroll(code: string): Promise<EitherResult<SyncStatus>>;
   status(): Promise<SyncStatus>;
   folders(): Promise<{
     folders: FolderSummary[];
@@ -11556,6 +11558,12 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     return ok(await computeStatus());
   }
 
+  /** Whether an invite for `identity` stands: their phone has it, or it goes out when both are open. */
+  function invitedIn(folderId: string, identity: string): boolean {
+    const { invited, offerOwed } = runtimes.get(folderId)?.record ?? {};
+    return invited?.includes(identity) || offerOwed?.[identity] !== undefined;
+  }
+
   const store: PhotoStore = {
     async ready() {
       if (readyPromise) return readyPromise;
@@ -11717,7 +11725,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       return joinAlbum(key, nameHint);
     },
 
-    async enroll(key, name) {
+    async enroll(code) {
       await readyPromise;
       const rt = activeRuntime();
       if (!rt) return err(PhotoError.NO_ACTIVE_FOLDER, "No album is active");
@@ -11725,37 +11733,36 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
         return err(PhotoError.NOT_CREATOR, "Only the creator can enroll members");
       if (rt.record.handover?.written)
         return err(PhotoError.HANDOVER_REFUSED, "The album has been handed over");
-      if (!isHexKey(key)) return err(PhotoError.INVALID_KEY, "Drive key must be a 64-char hex key");
-      if (key === rt.folderDrive.key)
+      if (!isHexKey(code)) {
+        return err(PhotoError.INVALID_KEY, "Drive key must be a 64-char hex key");
+      }
+      const ownKeys = new Set([...runtimes.values()].map(selfKeyOf));
+      const holder = holderOfPhoneCode(code.toLowerCase(), {
+        people: await albumPeople(rt),
+        self: ownDrive.key,
+        identityOf: (key) => (ownKeys.has(key) ? ownDrive.key : presence.identities.get(key)),
+      });
+      if (holder.kind === "thisPhone") {
         return err(PhotoError.INVALID_KEY, "You cannot enroll yourself");
-      const registry = await readRegistryIn(rt.folderDrive);
-      if (registry.members[key]) {
+      }
+      if (holder.kind === "collaborator") {
         return err(PhotoError.ALREADY_ENROLLED, "Member already enrolled");
       }
-      // Someone removed is let in again on purpose, as by an accept.
-      const people = await readPeople(rt.folderDrive, { log });
-      const isMarked = rt.record.unknownRemovals?.[key] !== undefined;
-      const wasOut = isMarked || people.some((person) => person.key === key);
-      const identity = wasOut ? await identityOfGone(rt, key) : presence.identities.get(key);
-      const [noteError] = await dropRemovedPerson(rt.folderDrive, { key, identity, log });
-      if (noteError) return err(ErrorCode.HOST_ERROR, `Cannot enroll: ${noteError.reason}`);
-      registry.members[key] = {
-        key,
-        name,
-        addedAt: Date.now(),
-        color: pickColor(takenColors(registry, rt.viewers)),
-      };
-      await rt.folderDrive.put(DRIVE_PATH_MEMBERS, Buffer.from(JSON.stringify(registry)));
-      await forgetFormer(rt, { key, identity });
-      await loadMemberDrive(rt, key, name);
-      if (identity !== undefined) {
-        await writeNote(rt, (album) =>
-          claimOwed(album, { identity, state: "in", now: Date.now(), verify: verifyNote }),
-        );
-        giveNotesToConnected();
+      const isBlocked = holder.kind === "notInAlbum" && deps.isBlocked?.(holder.identity);
+      // The album's key goes only to a proven identity: nobody else is listed or invited.
+      if (holder.kind === "unknown" || isBlocked) {
+        return err(PhotoError.PHONE_CODE_UNKNOWN, "Nobody known has this phone code");
       }
-      void writeListedNotes().catch(answerErr("notes"));
-      deps.onChanged({ cause: "enroll", folderId: rt.record.id, memberKey: key });
+      const [failed] =
+        holder.kind === "viewer"
+          ? await store.makeMember(rt.record.id, holder.key)
+          : await store.offerAlbum(rt.record.id, holder.identity, "member");
+      if (failed) return [failed, null];
+      const isTurnedDown =
+        holder.kind === "notInAlbum" && !invitedIn(rt.record.id, holder.identity);
+      if (isTurnedDown) {
+        return err(PhotoError.FRIEND_REFUSED, "The friend's phone turned the invite down");
+      }
       return ok(await computeStatus());
     },
     async status() {

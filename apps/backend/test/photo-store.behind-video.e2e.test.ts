@@ -67,7 +67,6 @@ const changes: Array<[string, "admin" | "joiner", (phone: Phone) => Promise<unkn
   ],
   ["add", "admin", addPhoto],
   ["setName", "admin", ({ peer }) => peer.store.setName("Ada Two")],
-  ["enroll", "admin", ({ peer }) => peer.store.enroll("e".repeat(64), "Cat")],
   [
     "report",
     "admin",

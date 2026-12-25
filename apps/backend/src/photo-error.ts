@@ -8,6 +8,7 @@ export const PhotoError = {
   NOT_FOUND: "justus.photos/not-found",
   ASK_GONE: "justus.photos/ask-gone",
   INVALID_KEY: "justus.photos/invalid-key",
+  PHONE_CODE_UNKNOWN: "justus.photos/phone-code-unknown",
   FOLDER_NOT_FOUND: "justus.photos/folder-not-found",
   NAME_REQUIRED: "justus.photos/name-required",
   NO_ACTIVE_FOLDER: "justus.photos/no-active-folder",

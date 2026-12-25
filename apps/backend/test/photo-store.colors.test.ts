@@ -43,6 +43,22 @@ const seats = async (p: P) =>
     ]),
   );
 
+interface DeeJoinsOptions {
+  admin: P["store"];
+  folderId: string;
+  shareKey: string;
+}
+
+/** Dee joins the album after everybody else; answers her drive's key there. */
+async function deeJoins(hub: ReturnType<typeof createFakeHub>, options: DeeJoinsOptions) {
+  const { admin, folderId, shareKey } = options;
+  const dee = phone(hub, "Dee");
+  await dee.store.ready();
+  const key = await joinThroughAsk(admin, folderId, dee.store, shareKey);
+  await dee.store.close();
+  return key;
+}
+
 async function album() {
   const hub = createFakeHub();
   const admin = phone(hub, "Anna");
@@ -168,8 +184,7 @@ describe("colour seats", () => {
     const filledEnrolls = pushed.filter((e) => (e as { cause: string }).cause === "enroll").length;
     expect((await seats({ store: again } as P))[s.keys.ben]).toBe(2);
     // The filled seat is the one the next person is kept away from.
-    const key = "ab".repeat(32);
-    expect((await again.enroll(key, "Dee"))[0]).toBeNull();
+    const key = await deeJoins(s.hub, { ...s, admin: again });
     expect((await seats({ store: again } as P))[key]).toBe(4);
     await again.close();
 
@@ -188,19 +203,17 @@ describe("colour seats", () => {
     await s.vera.store.close();
   });
 
-  it("does not give a person added by key a Viewer's seat", async () => {
+  it("does not give a new person a Viewer's seat", async () => {
     const s = await album();
     expect((await s.admin.store.makeViewer(s.folderId, s.keys.ben))[0]).toBeNull();
-    const key = "ab".repeat(32);
-    expect((await s.admin.store.enroll(key, "Dee"))[0]).toBeNull();
+    const key = await deeJoins(s.hub, { ...s, admin: s.admin.store });
     expect((await seats(s.admin))[key]).toBe(4);
     await s.close();
   });
 
-  it("gives a person added by key the lowest free seat", async () => {
+  it("gives a new person the lowest free seat", async () => {
     const s = await album();
-    const key = "ab".repeat(32);
-    expect((await s.admin.store.enroll(key, "Dee"))[0]).toBeNull();
+    const key = await deeJoins(s.hub, { ...s, admin: s.admin.store });
     expect((await seats(s.admin))[key]).toBe(4);
     await s.close();
   });
