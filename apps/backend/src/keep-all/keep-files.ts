@@ -66,6 +66,8 @@ export interface KeepFilesOptions {
 export interface KeepRun {
   /** Files that became whole on this phone. */
   kept: number;
+  /** Files whose bytes stopped coming although a phone that has them is connected. */
+  gaveUp: number;
   /** Unset when every file was tried. */
   stopped?: KeepStop;
 }
@@ -78,7 +80,7 @@ export interface KeepRun {
  * - the first `readRange` says "missing" or "outside" -> next file.
  * - `whyNotFetch` says "tooLarge" -> next file; "noSpace" -> `stopped: "noSpace"`.
  * - "timedOut", or an error from a read or its stream -> logged as `keepAll.gaveUp` with the file's id cut to 8
- *   characters, then next file: one phone out of reach must not hold up files another phone has.
+ *   characters and counted in `gaveUp`, then next file: one phone out of reach must not hold up files another phone has.
  * - after the last piece `has(path)` is true -> `landed(id)`, counted in `kept`; false -> next file, not counted.
  * - `landed` rejects -> logged as an error, the file still counts.
  */
