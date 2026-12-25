@@ -35,7 +35,11 @@ html[data-page-zoomed]:has([data-lightbox]) {
   display: flex;
   align-items: center;
   justify-content: center;
-  /* A layer each: a step then only moves the pictures, and never draws a large photo again mid-glide. */
+}
+
+/* A layer each: a step then only moves the pictures, and never draws a large photo again mid-glide.
+ * Not while the page is zoomed: a layer kept this way may stay as coarse as it was drawn. */
+html:not([data-page-zoomed]) [data-slide] {
   will-change: transform;
 }
 
