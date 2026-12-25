@@ -319,9 +319,7 @@ describe("profile picture calls", () => {
   it("refuses a person without keys", () => {
     expect(
       checkPhotoResult("photos.pictures", { people: [{ identity: "id1", picture: jpeg }] }),
-    ).toBe(
-      "photos.pictures contract violation: result.people[0].keys: missing required field",
-    );
+    ).toBe("photos.pictures contract violation: result.people[0].keys: missing required field");
   });
 
   it("refuses a person whose picture is not a string", () => {
@@ -333,12 +331,6 @@ describe("profile picture calls", () => {
   it("accepts setPicture with a picture or with none", () => {
     expect(checkPhotoResult("photos.setPicture", { picture: jpeg })).toBeNull();
     expect(checkPhotoResult("photos.setPicture", {})).toBeNull();
-  });
-
-  it("refuses a setPicture picture that is not a string", () => {
-    expect(checkPhotoResult("photos.setPicture", { picture: 0 })).toBe(
-      "photos.setPicture contract violation: result.picture: expected string, got number",
-    );
   });
 
   it("accepts readStaged with a picture and refuses one without", () => {

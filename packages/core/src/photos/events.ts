@@ -1,6 +1,7 @@
 import type { VideoProfileName } from "../video/profiles";
 import { invokeEvent, type EventSpec, type InvokeEnvelope } from "@ekrooh/bare/core";
-import type { ProfilePictures,
+import type {
+  ProfilePictures,
   AskSummary,
   DeclinedAsk,
   DeletedAlbum,
