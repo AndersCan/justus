@@ -1,0 +1,43 @@
+@keyframes tab-leave {
+  to {
+    transform: translateX(var(--tab-slide));
+  }
+}
+
+@keyframes tab-enter {
+  from {
+    transform: translateX(calc(-1 * var(--tab-slide)));
+  }
+}
+
+html[data-vt-tab="left"] {
+  --tab-slide: -100%;
+}
+
+html[data-vt-tab="right"] {
+  --tab-slide: 100%;
+}
+
+html[data-vt-tab]::view-transition-old(root),
+html[data-vt-tab]::view-transition-new(root) {
+  animation: tab-leave var(--duration-normal) var(--easing-standard) both;
+  mix-blend-mode: normal;
+}
+
+html[data-vt-tab]::view-transition-new(root) {
+  animation-name: tab-enter;
+}
+
+/* The bar stays still above the pages and shows the new tab at once. */
+html[data-vt-tab] [data-tab-bar] {
+  view-transition-name: tab-bar;
+}
+
+html[data-vt-tab]::view-transition-group(tab-bar),
+html[data-vt-tab]::view-transition-new(tab-bar) {
+  animation: none;
+}
+
+html[data-vt-tab]::view-transition-old(tab-bar) {
+  display: none;
+}
