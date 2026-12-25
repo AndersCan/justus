@@ -2,15 +2,9 @@ name: store-captures-ios
 
 # Takes the Settings and Help screens framed in the App Store images on an iPhone Simulator
 # (`node scripts/maestro-ios.ts --captures`) and uploads them as artifact `store-captures-ios`.
-# Unzip it into store-listing/captures/ios/ and commit. Manual, plus pull requests that change
-# the capture walk itself.
+# Unzip it into store-listing/captures/ios/ and commit. Manual only: it needs a Mac.
 on:
   workflow_dispatch:
-  pull_request:
-    types: [opened, synchronize, reopened, ready_for_review]
-    paths:
-      - ".maestro/ios/store-captures.yaml"
-      - ".github/workflows/store-captures-ios.yml"
 
 concurrency:
   group: store-captures-ios-${{ github.ref }}
@@ -21,8 +15,6 @@ permissions:
 
 jobs:
   captures:
-    # On PRs only with the `ios` label (label, then push or re-run); always on manual dispatch.
-    if: ${{ github.event_name != 'pull_request' || (!github.event.pull_request.draft && contains(github.event.pull_request.labels.*.name, 'ios')) }}
     runs-on: xcode-27
     timeout-minutes: 60
     steps:

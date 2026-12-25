@@ -49,8 +49,13 @@ jobs:
           GITHUB_SHA: ${{ github.sha }}
         run: node scripts/release-preflight.ts
 
-  android:
+  mac:
+    # Before the uploads: a failed test, or no free Mac, stops the release with nothing uploaded.
     needs: preflight
+    uses: ./.github/workflows/mac.yml
+
+  android:
+    needs: [preflight, mac]
     uses: ./.github/workflows/release-android.yml
     with:
       version_name: ${{ needs.preflight.outputs.version }}
@@ -58,7 +63,7 @@ jobs:
     secrets: inherit
 
   ios:
-    needs: preflight
+    needs: [preflight, mac]
     uses: ./.github/workflows/release-ios.yml
     with:
       version_name: ${{ needs.preflight.outputs.version }}
