@@ -111,7 +111,7 @@ there are several. Joining or creating lands in that album.
   The invite alone grants viewing; approval is only needed to add photos.
 - After joining, the requester sees _"You can look, but not add anything yet."_
   naming the Admin who needs to approve.
-- Admin approves in the album's People sheet (§2.6) with "Let them add".
+- Admin approves on the album's People page (§2.6).
 - The Admin's device decides who can add photos. If it is lost, no one new can be
   approved; existing members keep their photos. State this plainly in Help.
   Admin transfer is tracked in a GitHub issue, not designed here.
@@ -141,16 +141,23 @@ success, the connection indicator shows a calm hint, not a modal: _"Can't reach
 Maya. If you're both on mobile data, ask one of you to switch to WiFi."_ It is
 time-based; the app does not try to detect the network type.
 
-### 2.6 People sheet and presence
+### 2.6 One page per album, People and presence
 
-- The header shows a chip next to the connection indicator: **"● 3 of 5
-  connected"**. Tapping it opens the album's **People** sheet.
+- An album has one page: its photos. Everything about it opens from there, with a
+  back link that names where it leads. Albums are listed only under Photos, where
+  New album and Archived live too.
+- **People** on the album page shows the faces of who is in it and opens the People
+  page: requests to join first, then the members, then Advanced. A request also
+  shows as a row above the photos and as a count on Sharing.
+- Tapping a person opens one sheet with everything about them. Block and Report
+  sit apart from the everyday choices.
+- **Invite people** opens one sheet with every link tool. The main button opens the
+  phone's share sheet; Copy stays.
+- **Sharing** shows who waits for you, then what you asked to join, then joining
+  with a link. It lists no albums.
+- Leave album and Delete album sit last in the album's menu, below a line.
 - Wording is **connected**, never "online": it means "your device can reach
-  them right now". Others show "last seen 2h ago". The sheet
-  explains this in one line. Your own device always counts.
-- Sheet contents: members (name, connected / last seen, "started by" marking
-  the Admin), **Invite**, and for the Admin pending requests and Remove.
-  Pending requests also badge the chip. This replaces the Requests tab.
+  them right now".
 - Presence is visible to all members and is disclosed in the join consent.
 
 ## 3. Visual system (implemented)
@@ -176,9 +183,8 @@ photos) carries the color; chrome stays quiet.
 - **Components** are Uno shortcuts: `ui-card`, `ui-btn-primary`, `ui-btn-ghost`,
   `ui-input`, `ui-label`.
 - **Shell:** left rail at `md+` with the wordmark, bottom tab bar below it.
-  No top bar on mobile; a canvas-colored strip covers the status-bar inset. Primary routes: Photos, Albums
-  (the shared albums list), Sharing, Settings; Help is a row in Settings.
-  Requests live in the People sheet.
+  No top bar on mobile; a canvas-colored strip covers the status-bar inset. Primary routes: Photos
+  (Albums, All, Added by me), Sharing, Settings; Help is a row in Settings.
 - **Grid:** tight 2px gutters, month headers, captions and remove only on
   hover for pointer devices. Detail and Delete live in the photo's full view (More options).
 - **Video:** its tile shows the poster with the length. The full view shows the poster and a
