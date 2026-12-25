@@ -1559,7 +1559,8 @@
             "name": "Desktop",
             "admin": false,
             "connected": false,
-            "color": 1
+            "color": 1,
+            "joinedAs": "Desktop"
           }
         ],
         "updateNeeded": false,
@@ -1661,7 +1662,8 @@
             "connected": true,
             "identity": "0505050505050505050505050505050505050505050505050505050505050505",
             "viewer": true,
-            "color": 1
+            "color": 1,
+            "joinedAs": "Watcher"
           }
         ],
         "updateNeeded": false,
@@ -1715,7 +1717,8 @@
             "connected": true,
             "identity": "0505050505050505050505050505050505050505050505050505050505050505",
             "viewer": true,
-            "color": 1
+            "color": 1,
+            "joinedAs": "Watcher"
           }
         ],
         "updateNeeded": false,
@@ -1769,7 +1772,8 @@
             "connected": true,
             "identity": "0505050505050505050505050505050505050505050505050505050505050505",
             "viewer": true,
-            "color": 1
+            "color": 1,
+            "joinedAs": "Watcher"
           }
         ],
         "updateNeeded": false,
@@ -1824,7 +1828,8 @@
             "lastSeenAt": 1700000000000,
             "identity": "0505050505050505050505050505050505050505050505050505050505050505",
             "viewer": true,
-            "color": 1
+            "color": 1,
+            "joinedAs": "Watcher"
           }
         ],
         "updateNeeded": false,
@@ -1879,7 +1884,8 @@
             "lastSeenAt": 1700000000000,
             "identity": "0505050505050505050505050505050505050505050505050505050505050505",
             "viewer": true,
-            "color": 1
+            "color": 1,
+            "joinedAs": "Watcher"
           }
         ],
         "updateNeeded": false,
@@ -1934,7 +1940,8 @@
             "lastSeenAt": 1700000000000,
             "identity": "0505050505050505050505050505050505050505050505050505050505050505",
             "viewer": true,
-            "color": 1
+            "color": 1,
+            "joinedAs": "Watcher"
           }
         ],
         "updateNeeded": false,
@@ -2565,7 +2572,8 @@
             "connected": true,
             "lastSeenAt": 1700000000000,
             "identity": "0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a",
-            "color": 2
+            "color": 2,
+            "joinedAs": "Tablet"
           }
         ],
         "updateNeeded": false,

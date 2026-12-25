@@ -2582,6 +2582,13 @@
     "who": "People saving someone as a friend",
     "screen": ""
   },
+  "friend_sheet.joined_as": {
+    "text": "Joined this album as {name}",
+    "status": "draft",
+    "where": "Friend sheet › line under the name",
+    "who": "Everyone who opens a person whose name is not the one they joined with",
+    "screen": ""
+  },
   "friend_sheet.check_its_name": {
     "text": "Check it's {name}",
     "status": "approved",

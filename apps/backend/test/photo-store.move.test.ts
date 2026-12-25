@@ -1102,6 +1102,26 @@ describe("the other phones follow the move by themselves", () => {
     await s.close();
   }, 40_000);
 
+  it("a Collaborator and a Viewer with new names keep the names they joined with after the move", async () => {
+    const s = await invited();
+    await s.nils.store.setName("Nils B");
+    await s.vera.store.setName("Vera B");
+    const next = await moveAlbum(s.admin, s);
+    await until(async () => (await albumOf(s.nils, s.ids.nils))?.shareKey === next, 15_000);
+    await until(async () => (await albumOf(s.vera, s.ids.vera))?.shareKey === next, 15_000);
+    await s.admin.store.setActive(s.folderId);
+    const old = Object.values(s.keys);
+    let listed: { key: string; name: string; joinedAs?: string }[] = [];
+    // Under their new drives, so listed again and not just on their way.
+    await until(async () => {
+      listed = (await s.admin.store.status()).members;
+      return listed.length === 4 && listed.every(({ key }) => !old.includes(key));
+    }, 15_000);
+    const joined = listed.map(({ joinedAs }) => joinedAs);
+    expect(joined).toEqual([undefined, "Nils", "Vera", "Ben"]);
+    await s.close();
+  }, 40_000);
+
   it("while the old drive is kept, the Admin, a Viewer and the Collaborator list a copied photo once and the other photo once", async () => {
     const s = await invited();
     // Copy exactly one photo, whatever its random path: the other stays only on the old drive.

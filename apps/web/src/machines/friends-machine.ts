@@ -11,8 +11,14 @@ import { copy } from "../copy/copy";
  * The friends list is loaded once when the app starts.
  */
 
-/** `words` are the six words of this person and of you; absent until read or if they cannot be. */
-export type FriendTarget = { identity: string; ownName: string; words?: FriendWords };
+/** `words` are the six words of this person and of you; absent until read or if they cannot be.
+ * `joinedAs` is the name they joined the open album with; absent when the sheet is not opened from an album. */
+export type FriendTarget = {
+  identity: string;
+  ownName: string;
+  joinedAs?: string;
+  words?: FriendWords;
+};
 export type FriendsPort = Pick<
   typeof gateway.friends,
   "list" | "add" | "rename" | "remove" | "words"
@@ -447,6 +453,7 @@ export function friendSheetOf(snapshot: Snapshot<FriendsContext>): FriendSheet {
       ? {
           identity: payload.identity,
           ownName: payload.ownName,
+          joinedAs: payload.joinedAs,
           words: payload.words,
         }
       : null;

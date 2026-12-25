@@ -195,6 +195,7 @@ export const syncMemberSchema = s.object({
   askPutAway: s.optional(s.boolean),
   color: s.optional(s.number),
   handedBy: s.optional(s.string),
+  joinedAs: s.optional(s.string),
   stillToDrop: s.optional(s.array(s.string)),
 });
 
