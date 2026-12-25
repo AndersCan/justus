@@ -4,6 +4,7 @@ import { randomBytes } from "node:crypto";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import Hypercore from "hypercore";
 import { afterAll, describe, expect, it } from "vite-plus/test";
 
 /** A reopen that hangs must fail the test, not the whole run. */
@@ -63,6 +64,20 @@ async function writePlainOwnDrive(
   await plain.put("/device.json", Buffer.from("plain"));
   if (options.photo) await plain.put("/photos/a.jpg", Buffer.from(options.photo));
   await store.release(plain);
+}
+
+/** Connects two phones; the call it resolves to ends that. */
+async function connect(one: HyperDriveStore, other: HyperDriveStore): Promise<() => void> {
+  const [left, right] = [true, false].map((isFirst) => Hypercore.createProtocolStream(isFirst));
+  left.pipe(right).pipe(left);
+  const ends = [left.noiseStream, right.noiseStream];
+  for (const end of ends) end.on("error", () => {});
+  await Promise.all(ends.map((end) => end.opened));
+  one.replicate(ends[0]);
+  other.replicate(ends[1]);
+  return () => {
+    for (const end of ends) end.destroy();
+  };
 }
 
 describe("own drive first written without a key, then opened with an album key", () => {
@@ -130,6 +145,35 @@ describe("own drive first written without a key, then opened with an album key",
 
     const again = await store.openOwn("ask/key-a-then-b", { albumKey: keyA });
     expect(await again.readSmall("/device.json", 100)).toBe("key A");
+  }, 30_000);
+
+  it("another phone's copy of a plain drive with a photo in it is kept", async () => {
+    const [owner, friend] = ["f", "g"].map((name) =>
+      createHyperDriveStore(makeDir(`plain-then-key-${name}-`)),
+    );
+    if (!owner || !friend) throw new Error("two phones");
+    closers.push(
+      () => owner.close(),
+      () => friend.close(),
+    );
+    const own = await owner.openOwn("ask/used");
+    await own.put("/device.json", Buffer.from("plain"));
+    await own.put("/photos/a.jpg", Buffer.from("photo"));
+    const disconnect = await connect(owner, friend);
+    const [openErr, copy] = await friend.open(own.key, { timeoutMs: 5_000 });
+    if (openErr) throw openErr;
+    await expect.poll(() => copy.readSmall("/photos/a.jpg", 100), { timeout: 5_000 }).toBe("photo");
+    await friend.release(copy);
+    disconnect();
+
+    const [, keyed] = await friend.open(own.key, { timeoutMs: 1_000, albumKey: randomBytes(32) });
+    if (keyed) await friend.release(keyed);
+    const [againErr, again] = await friend.open(own.key, { timeoutMs: 1_000 });
+    if (againErr) throw againErr;
+    // The first read right after an open can find nothing yet.
+    await expect
+      .poll(() => again.readSmall("/photos/a.jpg", 100), { timeout: 5_000 })
+      .toBe("photo");
   }, 30_000);
 
   it("opening one by its key fails or opens each time, and never waits for the open before it", async () => {
