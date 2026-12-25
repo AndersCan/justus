@@ -2647,7 +2647,7 @@
   },
   "friend_sheet.joined_as": {
     "text": "Joined this album as {name}",
-    "status": "draft",
+    "status": "approved",
     "where": "Friend sheet › line under the name",
     "who": "Everyone who opens a person whose name is not the one they joined with",
     "screen": ""
@@ -3858,7 +3858,7 @@
   },
   "invite.all_friends_in_or_invited": {
     "text": "All your friends are in this album or invited.",
-    "status": "draft",
+    "status": "approved",
     "where": "Invite & join › text",
     "who": "Admins with saved friends, all of them in the album or invited",
     "screen": "album"
@@ -3977,7 +3977,7 @@
   },
   "invite.make_and_copy_link": {
     "text": "Make and copy link",
-    "status": "draft",
+    "status": "approved",
     "where": "Invite & join › button",
     "who": "Admins making one more link while another works",
     "screen": "album"
