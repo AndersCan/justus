@@ -6,6 +6,7 @@
  *
  *   pnpm test:e2e-p2p e2e/p2p/link-only.spec.ts
  */
+import { askToRemove } from "../person-sheet.js";
 import { copyText } from "../copy.js";
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
@@ -741,10 +742,7 @@ test("a removed person never gets a later photo, even while connected to a Colla
   const members = a.locator("section", {
     has: a.getByRole("heading", { name: words("album.members"), exact: true }),
   });
-  await members
-    .locator("li", { hasText: "Ben" })
-    .getByRole("button", { name: pattern("album.remove_name") })
-    .click();
+  await askToRemove(members.locator("li", { hasText: "Ben" }), { album });
   await a
     .getByRole("button", { name: words("album.remove_2"), exact: true })
     .last()

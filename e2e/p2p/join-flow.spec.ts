@@ -7,10 +7,11 @@
  *
  * Set JUSTUS_HUB_DHT_PORT / JUSTUS_HUB_BASE_PORT when the defaults are taken.
  */
+import { askToRemove, openPersonSheet } from "../person-sheet.js";
 import { copyText } from "../copy.js";
 import { closeInviteSheet, openInviteSheet } from "../invite-sheet.ts";
 import { readFileSync } from "node:fs";
-import type { Page } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
 import { expect, test } from "../hub/fixtures.ts";
 import { pngOf, runColour } from "../add-photos.js";
 import { closeDetails, openDetails } from "./steps.ts";
@@ -300,21 +301,22 @@ test("A sees B's request on the album page, the line opens the card, Accept lets
 
 const LONG_NAME = "Alexandra Montgomery-Featherstonehaugh";
 
-async function expectRowFits(page: Page, name: string) {
+/** On a narrow phone the Admin's rows in a person's sheet are tall enough to tap, and Remove looks like what it is. */
+async function expectSheetFits(sheet: Locator) {
+  const page = sheet.page();
   const original = page.viewportSize();
   await page.setViewportSize({ width: 360, height: 800 });
-  const buttons = [
-    copyText("album.make_a_viewer", { name: name }),
-    copyText("album.remove_name", { name: name }),
-  ].map((label) => page.getByRole("button", { name: label, exact: true }));
+  const rows = [
+    sheet.getByRole("switch", { name: copyText("member.role_collaborator"), exact: true }),
+    sheet.getByRole("button", { name: /^Remove from / }),
+  ];
   const colours: string[] = [];
-  for (const button of buttons) {
-    await expect(button).toBeVisible();
-    expect(
-      must((await button.boundingBox()) ?? undefined, { what: "button box" }).height,
-    ).toBeGreaterThanOrEqual(44);
-    expect(await button.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
-    colours.push(await button.evaluate((el) => getComputedStyle(el).color));
+  for (const row of rows) {
+    await expect(row).toBeVisible();
+    const box = must((await row.boundingBox()) ?? undefined, { what: "row box" });
+    expect(box.height).toBeGreaterThanOrEqual(44);
+    expect(await row.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+    colours.push(await row.evaluate((el) => getComputedStyle(el).color));
   }
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
   expect(colours[1]).not.toBe(colours[0]);
@@ -418,7 +420,8 @@ test("A accepts B as a Viewer: B sees the photo, has no Add photos button, A's M
   await expect(row).toBeVisible({ timeout: 60_000 });
   await expect(row.locator(connectedDot())).toBeVisible({ timeout: 30_000 });
 
-  await row.getByRole("button", { name: /^Let .* add photos and videos$/ }).click();
+  const sheet = await openPersonSheet(row);
+  await sheet.getByRole("switch").click();
   await expect(
     b.getByRole("button", {
       name: copyText("gallery.add_photos_or_videos"),
@@ -494,8 +497,10 @@ test("A makes B a Viewer: B loses Add photos, B's photo stays on both phones; A 
     has: a.getByRole("heading", { name: copyText("album.members"), exact: true }),
   });
   await expect(members).toBeVisible({ timeout: 60_000 });
-  await expectRowFits(a, LONG_NAME);
-  await members.getByRole("button", { name: /^Stop .* adding photos and videos$/ }).click();
+  const other = members.getByRole("listitem").filter({ hasNot: a.getByText("(you)") });
+  const sheet = await openPersonSheet(other);
+  await expectSheetFits(sheet);
+  await sheet.getByRole("switch").click();
   await a.getByRole("button", { name: copyText("album.make_viewer"), exact: true }).click();
   await expect(a.getByText(/can only look now$/)).toBeVisible({ timeout: 60_000 });
 
@@ -561,7 +566,7 @@ test("A makes B a Viewer: B loses Add photos, B's photo stays on both phones; A 
   const people = a.locator("section", {
     has: a.getByRole("heading", { name: copyText("album.members"), exact: true }),
   });
-  await people.getByRole("button", { name: /^Remove /, exact: false }).click();
+  await askToRemove(people, { album });
   // B added one photo: whether or not A's list has loaded, the sheet says it leaves her album now.
   await expect(a.getByText(/added (leaves|leave) this album on your phone now\./)).toBeVisible();
   await a
@@ -720,10 +725,7 @@ test("Back trip: A removes B while C waits on the same link; the link and C's as
   const members = a.locator("section", {
     has: a.getByRole("heading", { name: copyText("album.members"), exact: true }),
   });
-  await expect(members.getByRole("button", { name: /^Remove /, exact: false })).toBeVisible({
-    timeout: 60_000,
-  });
-  await members.getByRole("button", { name: /^Remove /, exact: false }).click();
+  await askToRemove(members, { album });
   await a
     .getByRole("button", { name: copyText("album.remove_2"), exact: true })
     .last()
@@ -815,6 +817,7 @@ test("A saves B as a friend from the Members list and the name stays after a rel
   await expect(tap).toBeVisible({ timeout: 60_000 });
   const ownName = (((await tap.locator("p").first().innerText()) ?? "").split("·")[0] ?? "").trim();
   await tap.click();
+  await a.locator("[data-friend-check] summary").click();
   const aWords = a.locator("[data-friend-words]");
   await expect(aWords).toHaveText(/^[a-z]+( [a-z]+){5}$/, { timeout: 30_000 });
   const wordsOfB = (await aWords.innerText()).trim();
@@ -842,9 +845,9 @@ test("A saves B as a friend from the Members list and the name stays after a rel
     .first();
   await expect(bTap).toBeVisible({ timeout: 60_000 });
   await bTap.click();
-  await expect(
-    b.getByText(copyText("friend_sheet.check_its_name", { name: "" }).trim(), { exact: false }),
-  ).toBeVisible();
+  await b
+    .getByText(copyText("friend_sheet.check_its_name", { name: "" }).trim(), { exact: false })
+    .click();
   await expect(b.locator("[data-own-words]")).toHaveText(wordsOfB);
   await expect(b.locator("[data-friend-words]")).toHaveText(wordsOfA);
 

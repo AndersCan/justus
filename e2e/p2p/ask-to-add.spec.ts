@@ -3,6 +3,7 @@
  * Once it runs again she lets him with one tap and his photo reaches her. She stops him adding,
  * he asks again, her card returns. Run: pnpm test:e2e-p2p -g "ask to add"
  */
+import { openPersonSheet } from "../person-sheet.js";
 import { copyText } from "../copy.js";
 import {
   askToJoin,
@@ -116,7 +117,9 @@ test("ask to add: Ben asks while Ada's phone is stopped, Ada lets him, his photo
       .getByRole("link", { name: /People/ })
       .first()
       .click();
-    await a.getByRole("button", { name: benOrSam("album.make_a_viewer") }).click();
+    const benRow = a.getByRole("listitem").filter({ hasText: /Ben|Sam/ });
+    const sheet = await openPersonSheet(benRow);
+    await sheet.getByRole("switch", { name: words("member.role_collaborator") }).click();
     await a.getByRole("button", { name: words("album.make_viewer"), exact: true }).click();
     // 60 s: Ben's new role crosses the hub to his phone.
     await expect(ask).toBeVisible({ timeout: 60_000 });

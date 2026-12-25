@@ -4,6 +4,7 @@
  *
  *   pnpm test:e2e-p2p e2e/p2p/remove-told.spec.ts
  */
+import { askToRemove } from "../person-sheet.js";
 import { copyText } from "../copy.js";
 import { expect, test } from "../hub/fixtures.ts";
 import {
@@ -73,7 +74,7 @@ test("Ada removes Ben while his phone is off, reads that it learns later, and Be
       benRow.locator("[data-member-presence]"),
       "Ben off · Ada's Members: Ben's row",
     ).toHaveText(phoneOff(words("time.just_now")), { timeout: 180_000 });
-    await benRow.getByRole("button", { name: words("album.remove_name", { name: "Ben" }) }).click();
+    await askToRemove(benRow, { album: ALBUM });
     await a
       .locator("wa-dialog[open]")
       .getByRole("button", { name: copyText("album.remove_2"), exact: true })

@@ -642,7 +642,11 @@ function memberRow(vm: PeopleVm, p: PeopleVm["people"][number]) {
     friends.open({ identity, ownName: p.ownName });
   }
   const line = tappable
-    ? html`<button class="flex w-full min-w-0 items-center gap-3 text-left" @click=${openPerson}>
+    ? html`<button
+        class="flex w-full min-w-0 items-center gap-3 text-left"
+        data-person-open
+        @click=${openPerson}
+      >
         ${body}
         <span class="shrink-0 text-muted" aria-hidden="true">›</span>
       </button>`

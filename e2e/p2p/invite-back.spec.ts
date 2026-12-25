@@ -9,6 +9,7 @@
  * stale page (#234).
  */
 import type { Page } from "@playwright/test";
+import { openPersonSheet } from "../person-sheet.js";
 import { copyText } from "../copy.js";
 import { expect, test } from "../hub/fixtures.ts";
 import { pngOf, runColour } from "../add-photos.js";
@@ -78,7 +79,8 @@ test("Back from the invite page shows Sharing after Ben adds photos", async ({
   });
   const row = members.locator("li", { hasText: copyText("albums.viewer") });
   await expect(row).toBeVisible({ timeout: 60_000 });
-  await row.getByRole("button", { name: /^Let .* add photos and videos$/ }).click();
+  const benSheet = await openPersonSheet(row);
+  await benSheet.getByRole("switch").click();
   await expect(
     b.getByRole("button", { name: copyText("gallery.add_photos_or_videos") }),
   ).toBeVisible({

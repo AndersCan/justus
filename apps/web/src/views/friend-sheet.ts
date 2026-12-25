@@ -159,7 +159,7 @@ async function toggleBlock(target: FriendTarget, blockedNow: boolean) {
 
 /** One thing to do with the person: a full-width row. The list draws the lines between. */
 export const SHEET_ROW =
-  "ui-focus flex min-h-13 w-full items-center justify-between gap-4 border-0 bg-transparent py-3 text-left text-sm font-medium text-fg [overflow-wrap:anywhere] disabled:opacity-50";
+  "ui-focus flex min-h-13 w-full items-center justify-between gap-4 border-0 bg-transparent py-3 text-left text-sm font-medium [overflow-wrap:anywhere] disabled:opacity-50";
 
 /** The Block or Unblock row for this person, following the blocked list. */
 function blockControl(target: FriendTarget) {

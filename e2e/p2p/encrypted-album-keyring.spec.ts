@@ -1,5 +1,6 @@
 /** An encrypted album: B joins and reads the photo, A's keyring holds only ciphertext, and removing B drops her keyring entry, and she gets nothing new. */
 import type { Page } from "@playwright/test";
+import { askToRemove } from "../person-sheet.js";
 import { copyText } from "../copy.js";
 import { expect, test } from "../hub/fixtures.ts";
 import { pngOf, runColour } from "../add-photos.js";
@@ -131,7 +132,7 @@ test("B joins an encrypted album and reads the photo; A's keyring holds only cip
   const people = a.locator("section", {
     has: a.getByRole("heading", { name: copyText("album.members"), exact: true }),
   });
-  await people.getByRole("button", { name: /^Remove /, exact: false }).click();
+  await askToRemove(people, { album: ALBUM });
   await a
     .getByRole("button", { name: copyText("album.remove_2"), exact: true })
     .last()
