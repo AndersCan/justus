@@ -34,7 +34,8 @@ function videoRow(row: VideoRow, options: RowOptions) {
   const { addVideo, closer } = options;
   const hasFailed = row.state === "notAdded";
   const isCloser = typeof closer === "object" && closer.videoId === row.id;
-  const isRunning = !hasEnded(row) && row.state !== "waiting";
+  const isWaiting = row.state === "waiting" || row.state === "waitingForPhotos";
+  const isRunning = !hasEnded(row) && !isWaiting;
   return addRow({
     id: row.id,
     title: row.name,

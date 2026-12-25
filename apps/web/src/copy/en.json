@@ -5956,6 +5956,13 @@
     "who": "Everyone who can add to the album",
     "screen": ""
   },
+  "video_add.waiting_for_photos": {
+    "text": "Waiting for the photos",
+    "status": "draft",
+    "where": "Photos › text",
+    "who": "Everyone who can add to the album",
+    "screen": ""
+  },
   "video_add.checking": {
     "text": "Checking…",
     "status": "approved",

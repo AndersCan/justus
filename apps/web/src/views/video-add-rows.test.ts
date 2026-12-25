@@ -127,6 +127,37 @@ describe("High quality on videos that wait", () => {
   });
 });
 
+/** What each row says its video is doing, top to bottom. */
+function stateTexts() {
+  return rows().map((row) =>
+    row.querySelector(".text-muted:not([aria-hidden])")?.textContent?.trim(),
+  );
+}
+
+describe("videos that wait", () => {
+  it("say what they wait for: the photos for the first, then the one before", async () => {
+    const actor = start();
+    actor.send({ type: "PHOTOS_STARTED" });
+    actor.send(threePicked);
+    const before = copy("video_add.waiting");
+    expect(stateTexts()).toEqual([copy("video_add.waiting_for_photos"), before, before]);
+    expect(document.querySelector("[role=progressbar]")).toBeNull();
+
+    actor.send({ type: "PHOTOS_ENDED" });
+    await settle();
+    expect(stateTexts().slice(1)).toEqual([before, before]);
+  });
+
+  it("wait for the one before while a video runs, also when photos are being added", async () => {
+    const actor = start();
+    actor.send(threePicked);
+    await settle();
+    actor.send({ type: "PHOTOS_STARTED" });
+    const before = copy("video_add.waiting");
+    expect(stateTexts().slice(1)).toEqual([before, before]);
+  });
+});
+
 describe("a large video", () => {
   function largeNotes() {
     return [...document.querySelectorAll("[data-large-video]")].map(
