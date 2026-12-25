@@ -9,6 +9,8 @@ import { isVideoPhoto, videoPoster } from "./video-player";
 
 /** The open photo or video with the ones beside it, each in its own place, so a finger can pull a neighbour in. */
 
+const SMALL_FILE_BYTES = 2 * 1024 * 1024;
+
 interface Slide {
   photo: Photo;
   /** 0 is the open one. */
@@ -98,10 +100,11 @@ function photoLayers(photo: Photo, isOpen: boolean): TemplateResult {
 
 /**
  * Asking for a photo in full brings it from another phone and keeps it on this one, which only opening it may do.
- * One without a small picture was shared as the camera's own file, which may be too large to hold three of.
+ * One without a small picture was shared as the camera's own file, which may be too large to hold three of;
+ * a small file is not, and without it the finger would pull in black.
  */
 function isLoadedAhead(photo: Photo): boolean {
-  return isHeldHere(photo) && photo.thumbUrl !== undefined;
+  return isHeldHere(photo) && (photo.thumbUrl !== undefined || photo.size <= SMALL_FILE_BYTES);
 }
 
 function thumbnail(url: string | undefined) {

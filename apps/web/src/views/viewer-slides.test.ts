@@ -60,11 +60,17 @@ describe("the photo beside the open one", () => {
   });
 
   test("is not loaded before it opens when it has no small picture: it may be the camera's own file", () => {
-    const next = photo("next", { thumbUrl: undefined, mine: true });
+    const next = photo("next", { thumbUrl: undefined, mine: true, size: 9_000_000 });
     const host = show(open, [open, next]);
     const beside = picturesAt(host, "1");
     show(next, [open, next], host);
     expect([beside, picturesAt(host, "0")]).toEqual([[], ["/full/next"]]);
+  });
+
+  test("is loaded in full without a small picture when its file is small, but only from this phone", () => {
+    const old = { thumbUrl: undefined, size: 90_000 };
+    const host = show(open, [photo("before", old), open, photo("next", { ...old, mine: true })]);
+    expect([picturesAt(host, "-1"), picturesAt(host, "1")]).toEqual([[], ["/full/next"]]);
   });
 
   test("keeps its small picture on screen as it opens, with the full one over it", () => {
