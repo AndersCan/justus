@@ -131,7 +131,7 @@ final class BareRuntime {
     ) { [weak self] _ in
       self?.worklet?.resume()
       // The page's connection tries again by itself, and needs its cookie for that.
-      MainActor.assumeIsolated { self?.sessionKeeper?.check {} }
+      MainActor.assumeIsolated { self?.sessionKeeper?.putCookie {} }
     }
   }
 
@@ -191,7 +191,7 @@ final class BareRuntime {
   }
 
   /// Polls the worklet's `handoff.json` (written once the loopback server is
-  /// up), injects the one-time bootstrap nonce + shell marker, then loads the page.
+  /// up), logs in with the one-time bootstrap nonce, injects the shell marker, then loads the page.
   private func waitForHandoffAndLoad(webView: WKWebView) {
     handoffTask = Task { @MainActor in
       let deadline = Date().addingTimeInterval(handoffTimeout)
@@ -214,18 +214,20 @@ final class BareRuntime {
         BareHostLogger.log("Timed out waiting for worklet handoff")
         return
       }
+      // Without a session the page gets the code, and logs in itself.
+      var pageCode = ["bootstrap": bootstrap]
       // Confine the WebView to exactly this loopback origin (host + port)
       // before the first load; until then every main-frame navigation is
       // cancelled.
       if let originURL = URL(string: origin) {
         navigationDelegate?.allowedHost = originURL.host
         navigationDelegate?.allowedPort = originURL.port
-        if let port = originURL.port {
-          let cookies = webView.configuration.websiteDataStore.httpCookieStore
-          let keeper = SessionKeeper(store: cookies, port: port)
+        let cookies = webView.configuration.websiteDataStore.httpCookieStore
+        if let keeper = await SessionKeeper(store: cookies, origin: originURL, code: bootstrap) {
+          pageCode = [:]
           sessionKeeper = keeper
           navigationDelegate?.beforePageLoad = { load in
-            MainActor.assumeIsolated { keeper.check(done: load) }
+            MainActor.assumeIsolated { keeper.putCookie(done: load) }
           }
         }
       }
@@ -233,7 +235,7 @@ final class BareRuntime {
         MainActor.assumeIsolated { self?.videoHost?.pageRestarted() }
       }
       let payloadJSON =
-        (try? JSONSerialization.data(withJSONObject: ["bootstrap": bootstrap]))
+        (try? JSONSerialization.data(withJSONObject: pageCode))
         .flatMap { String(data: $0, encoding: .utf8) } ?? "{}"
       var bootScript = "window.__ekrooh=" + payloadJSON + ";window.BareShell=true;"
       if let invite = pendingInvite {
@@ -249,8 +251,7 @@ final class BareRuntime {
       )
       webView.load(URLRequest(url: url))
       pageLoaded = true
-      // The bootstrap is single-use; the page keeps its own HttpOnly session
-      // cookie and the worklet writes a fresh handoff on the next boot.
+      // The bootstrap is single-use, and the worklet writes a fresh handoff on the next boot.
       try? FileManager.default.removeItem(at: handoffURL)
     }
   }

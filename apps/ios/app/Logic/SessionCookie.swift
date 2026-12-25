@@ -1,20 +1,21 @@
 import Foundation
 
-/// What to do about the page's session cookie after a look at the cookie store.
-enum SessionCookieStep: Equatable {
-  /// The store has it: remember this copy.
-  case remember(HTTPCookie)
-  /// The store lost it: put the remembered copy back.
-  case putBack(HTTPCookie)
-  /// The page has not logged in yet.
-  case wait
+/// The backend's cookie name is this and the port it listens on.
+private let sessionCookiePrefix = "bare_session_"
+
+/// Longer than an app stays in memory; the backend forgets the session when the app ends.
+private let sessionCookieLifetime: TimeInterval = 365 * 24 * 60 * 60
+
+/// The session cookie from the backend's answer to a login, with an end date.
+func lastingSessionCookie(headers: [String: String], origin: URL, now: Date) -> HTTPCookie? {
+  let sent = HTTPCookie.cookies(withResponseHeaderFields: headers, for: origin)
+  guard var properties = sent.first(where: { $0.name.hasPrefix(sessionCookiePrefix) })?.properties else { return nil }
+  properties[.discard] = nil
+  properties[.expires] = now.addingTimeInterval(sessionCookieLifetime)
+  return HTTPCookie(properties: properties)
 }
 
-/// The backend's cookie name for the port it listens on.
-func sessionCookieName(port: Int) -> String { "bare_session_\(port)" }
-
-func sessionCookieStep(name: String, stored: [HTTPCookie], remembered: HTTPCookie?) -> SessionCookieStep {
-  if let found = stored.first(where: { $0.name == name }) { return .remember(found) }
-  if let remembered { return .putBack(remembered) }
-  return .wait
+/// Session cookies of earlier app starts. Each start has its own port and session.
+func oldSessionCookies(stored: [HTTPCookie], current: HTTPCookie) -> [HTTPCookie] {
+  stored.filter { $0.name.hasPrefix(sessionCookiePrefix) && $0.name != current.name }
 }

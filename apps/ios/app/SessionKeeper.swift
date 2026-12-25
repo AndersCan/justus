@@ -1,47 +1,54 @@
 import BareHost
 import WebKit
 
-/// Keeps the page logged in. WebKit holds the session cookie only in its network process, and
-/// iOS may end that process. The page has already used its one-time login code by then, so
-/// without the cookie the backend refuses it until the app is restarted.
+/// Logs in for the page and keeps it logged in. The one-time login code works once, so a page
+/// that loses its session cookie is refused until the app is restarted.
 ///
-/// The copy stays in memory: the cookie is worth nothing once the worklet is gone.
+/// WebKit holds a cookie without an end date only in its network process. iOS may end that
+/// process, and nothing tells the app. So the cookie gets an end date: WebKit then has it on
+/// disk too, and reads it back by itself. Writing it takes WebKit a second or two; the copy
+/// here covers that on the next page load or return to the app.
+///
+/// A cookie left on disk is worth nothing once the worklet is gone.
 /// WORKAROUND(ekrooh#577): the shared iOS host does not keep the session itself.
 @MainActor
 final class SessionKeeper {
-  /// WebKit says nothing when its network process ends, so the cookie is looked at this often.
-  private static let lookEvery: TimeInterval = 5
-
   private let store: WKHTTPCookieStore
-  private let name: String
-  private var remembered: HTTPCookie?
-  private var looks: Timer?
+  private let cookie: HTTPCookie
 
-  init(store: WKHTTPCookieStore, port: Int) {
+  /// Uses up the login code. `nil` when the backend gave no session for it.
+  init?(store: WKHTTPCookieStore, origin: URL, code: String) async {
+    guard let cookie = await Self.logIn(origin: origin, code: code) else { return nil }
     self.store = store
-    self.name = sessionCookieName(port: port)
-    looks = Timer.scheduledTimer(withTimeInterval: Self.lookEvery, repeats: true) { [weak self] _ in
-      MainActor.assumeIsolated { self?.check {} }
+    self.cookie = cookie
+    // First: until WebKit's network process runs, it says that there are no cookies.
+    await store.setCookie(cookie)
+    for old in oldSessionCookies(stored: await store.allCookies(), current: cookie) {
+      await store.deleteCookie(old)
     }
   }
 
-  deinit { looks?.invalidate() }
+  /// Gives WebKit the cookie, also when it still has it; then calls `done`.
+  func putCookie(done: @escaping @MainActor () -> Void) {
+    store.setCookie(cookie) { MainActor.assumeIsolated { done() } }
+  }
 
-  /// Remembers the cookie, or puts it back when it is gone; then calls `done`.
-  func check(done: @escaping @MainActor () -> Void) {
-    store.getAllCookies { stored in
-      MainActor.assumeIsolated {
-        switch sessionCookieStep(name: self.name, stored: stored, remembered: self.remembered) {
-        case .remember(let cookie):
-          self.remembered = cookie
-          done()
-        case .putBack(let cookie):
-          BareHostLogger.log("The page lost its session cookie; putting it back")
-          self.store.setCookie(cookie) { MainActor.assumeIsolated { done() } }
-        case .wait:
-          done()
-        }
-      }
+  private static func logIn(origin: URL, code: String) async -> HTTPCookie? {
+    var request = URLRequest(url: origin.appendingPathComponent("login"), timeoutInterval: 5)
+    request.httpMethod = "POST"
+    request.httpBody = Data(code.utf8)
+    let configuration = URLSessionConfiguration.ephemeral
+    // The backend is in this app: a proxy set on the phone must not see the code.
+    configuration.connectionProxyDictionary = [:]
+    let session = URLSession(configuration: configuration)
+    defer { session.finishTasksAndInvalidate() }
+    do {
+      let (_, answer) = try await session.data(for: request)
+      let headers = (answer as? HTTPURLResponse)?.allHeaderFields as? [String: String] ?? [:]
+      return lastingSessionCookie(headers: headers, origin: origin, now: Date())
+    } catch {
+      BareHostLogger.log("Could not log in for the page: \(error.localizedDescription)")
+      return nil
     }
   }
 }
