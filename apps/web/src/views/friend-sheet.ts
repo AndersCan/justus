@@ -332,7 +332,10 @@ export function friendSheetView(options: FriendSheetOptions = {}) {
           >
             ${primary}
           </button>
-          ${reportControl(friend)} ${albumPart?.remove} ${blockControl(friend)}
+          ${albumPart?.remove}
+        </div>
+        <div class="mt-6 divide-y divide-line border-y border-line">
+          ${reportControl(friend)} ${blockControl(friend)}
         </div>
         ${albums}
         <div class="mt-4 flex justify-end">

@@ -1,5 +1,5 @@
 import type { Photo } from "@justus/core";
-import { html } from "lit-html";
+import { html, nothing } from "lit-html";
 import { watch } from "@mantaq/lit";
 import { copy } from "../copy/copy";
 import { blocksActor } from "../machines/blocks-machine";
@@ -109,6 +109,35 @@ export function removedDeleteSheet(name: string, adminName: string) {
     detail: copy("album.you_re_no_longer_in_this", { adminName }),
     confirmLabel: copy("album.delete_2"),
   };
+}
+
+interface MenuItem {
+  value: string;
+  label: string;
+  hint?: string;
+  danger: boolean;
+}
+
+interface MenuEntryOptions {
+  busy: boolean;
+}
+
+/** One line of the album menu. Leaving or deleting stands apart, below a line. */
+function menuEntry(item: MenuItem, options: MenuEntryOptions) {
+  const variant = item.danger ? "danger" : "default";
+  const line = item.danger
+    ? html`<div class="mt-2 border-t border-line" role="separator"></div>`
+    : nothing;
+  const hint =
+    item.hint === undefined
+      ? nothing
+      : html`<span class="block max-w-64 text-xs text-muted">${item.hint}</span>`;
+  return html`${line}<wa-dropdown-item
+    value=${item.value}
+    variant=${variant}
+    ?disabled=${options.busy}
+    >${item.label}${hint}</wa-dropdown-item
+  >`;
 }
 
 /** The ••• menu entries by role: everyone archives; the Admin deletes, others leave. */
@@ -269,20 +298,7 @@ function menuButton(status: Status, options: AlbumMenuOptions) {
         <circle cx="12" cy="19" r="2" />
       </svg>
     </button>
-    ${steadyEntries(
-      items,
-      (item) =>
-        html`<wa-dropdown-item
-          value=${item.value}
-          variant=${item.danger ? "danger" : "default"}
-          ?disabled=${busy}
-          >${item.label}${
-            item.hint
-              ? html`<span class="block max-w-64 text-xs text-muted">${item.hint}</span>`
-              : null
-          }</wa-dropdown-item
-        >`,
-    )}
+    ${steadyEntries(items, (item) => menuEntry(item, { busy }))}
   </wa-dropdown>`;
 }
 
