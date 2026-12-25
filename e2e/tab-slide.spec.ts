@@ -18,7 +18,7 @@ async function recordSlides(page: Page) {
   return () => page.evaluate(() => (window as any).__slides as (string | null)[]);
 }
 
-test.describe("on a phone", () => {
+test.describe("phone", () => {
   test.use({ viewport: { width: 390, height: 844 } });
 
   test("the bottom tabs slide the way the tab lies", async ({ page }) => {
