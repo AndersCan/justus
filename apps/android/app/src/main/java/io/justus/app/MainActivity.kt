@@ -20,6 +20,7 @@ import android.webkit.WebSettings
 import android.webkit.WebView
 import android.widget.Toast
 import androidx.activity.OnBackPressedCallback
+import io.justus.app.network.NetworkHost
 import io.justus.app.video.FullscreenVideo
 import io.justus.app.video.VideoError
 import io.justus.app.video.VideoFailure
@@ -86,6 +87,7 @@ class MainActivity : AppCompatActivity() {
     }
     private val hostPlugins = HostPluginRegistry()
     private var videoHost: VideoHost? = null
+    private var networkHost: NetworkHost? = null
     private lateinit var storageDir: File
     private lateinit var webappDir: File
     private val mainHandler = Handler(Looper.getMainLooper())
@@ -178,6 +180,7 @@ class MainActivity : AppCompatActivity() {
             registerDefaultHostPlugins(hostPlugins)
             registerMediaHostPlugins(hostPlugins)
             registerLockHostPlugins(hostPlugins)
+            registerNetworkHostPlugins(hostPlugins)
             registerShareHostPlugins(hostPlugins)
             HostIpcCoordinator(ipc, hostPlugins).start()
         } catch (e: Exception) {
@@ -348,6 +351,14 @@ class MainActivity : AppCompatActivity() {
                 renderLock()
             }
         }
+    }
+
+    /** justus.network host handler: whether the connection is paid for by use. */
+    private fun registerNetworkHostPlugins(registry: HostPluginRegistry) {
+        networkHost = NetworkHost(
+            this,
+            pageScript = { js -> if (pageLoaded) webView.evaluateJavascript(js, null) },
+        ).also { it.register(registry) }
     }
 
     /** justus.lock host handlers: status and the (prompt-guarded) on/off switch. */
@@ -618,6 +629,7 @@ class MainActivity : AppCompatActivity() {
         }
         fullscreen.exit()
         videoHost?.close()
+        networkHost?.close()
         super.onDestroy()
         stagingExecutor.shutdown()
         if (current === this) current = null

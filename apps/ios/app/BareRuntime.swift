@@ -154,6 +154,10 @@ final class BareRuntime {
     registerLockHostPlugins(hostPlugins, lock: lock)
     registerShareHostPlugins(hostPlugins, cache: cacheURL)
     registerVideos(hostPlugins)
+    let network = MainActor.assumeIsolated {
+      NetworkHostPlugin { [weak self] script in self?.webView?.evaluateJavaScript(script) }
+    }
+    registerNetworkHostPlugins(hostPlugins, host: network)
 
     coordinator = HostIpcCoordinator(ipc: ipc, hostPlugins: hostPlugins)
     coordinator?.start()

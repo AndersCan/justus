@@ -299,3 +299,36 @@ describe("a video that this phone should not fetch", { timeout: 180_000 }, () =>
     expect(again?.status).toBe(206);
   });
 });
+
+describe("an album kept in full", { timeout: 180_000 }, () => {
+  it("fetches a video nobody plays once the disk has room, and plays it with the other phone away", async () => {
+    const { admin, joiner, joinerFolderId, shareKey } = await sharedAlbum(net);
+    const size = 20 * MB;
+    await putVideo(admin, { driveKey: shareKey, id: "clip", size });
+    await listed(joiner, "clip");
+    freeBytes = SPARE_BYTES + size - 1;
+    const before = diskUse(joiner);
+    await joiner.store.setNetwork({ mobileData: false });
+    await joiner.store.setKeepAll({ folderId: joinerFolderId, isOn: true, mobileData: false });
+    await eventually(
+      async () => {
+        await joiner.store.list({ all: true });
+        return joiner.store.folders();
+      },
+      ({ folders }) => folders.some((folder) => folder.keepAll?.paused === "noSpace"),
+      "the album says the phone is full",
+    );
+    expect(diskUse(joiner) - before).toBeLessThan(MB);
+
+    freeBytes = undefined;
+    await eventually(
+      () => joiner.store.list({ all: true }),
+      (photos) => photos.some((photo) => photo.id === "clip" && photo.holders?.here === true),
+      "the video is here",
+    );
+    const { url } = await listed(joiner, "clip");
+    await admin.store.close();
+    const played = await servers.get("Desktop")?.get(routeOf(url));
+    expect([played?.status, played?.body.length]).toEqual([200, size]);
+  });
+});

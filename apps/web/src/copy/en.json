@@ -1224,6 +1224,48 @@
     "who": "Album members, whenever they open an album's people",
     "screen": ""
   },
+  "keep_all.title": {
+    "text": "Keep everything on this phone",
+    "status": "approved",
+    "where": "Album › More options",
+    "who": "Everyone, when they open an album's More options",
+    "screen": ""
+  },
+  "keep_all.saved": {
+    "text": "{here} of {total} saved. Keep Justus open.",
+    "status": "approved",
+    "where": "Album › More options",
+    "who": "People who keep everything in this album, while photos and videos arrive",
+    "screen": ""
+  },
+  "keep_all.saved_wifi": {
+    "text": "{here} of {total} saved. Waiting for WiFi.",
+    "status": "approved",
+    "where": "Album › More options",
+    "who": "People who keep everything in this album, while their phone is on mobile data",
+    "screen": ""
+  },
+  "keep_all.saved_no_space": {
+    "text": "{here} of {total} saved. This phone is out of space.",
+    "status": "approved",
+    "where": "Album › More options",
+    "who": "People who keep everything in this album, when their phone is nearly full",
+    "screen": ""
+  },
+  "keep_all.all_saved": {
+    "text": "All saved",
+    "status": "approved",
+    "where": "Album › More options",
+    "who": "People who keep everything in this album, when nothing is missing",
+    "screen": ""
+  },
+  "keep_all.mobile_data": {
+    "text": "Use mobile data too",
+    "status": "approved",
+    "where": "Album › More options",
+    "who": "People who keep everything in this album, on a phone",
+    "screen": ""
+  },
   "album.archive_hint": {
     "text": "Hides “{name}” on this phone only.",
     "status": "approved",
@@ -1929,6 +1971,13 @@
     "status": "approved",
     "where": "Photos › album › top › failure toast",
     "who": "The album's Admin, when letting a Viewer add photos failed",
+    "screen": ""
+  },
+  "albums.verb_change": {
+    "text": "change the setting for",
+    "status": "approved",
+    "where": "Your albums › toast",
+    "who": "People whose choice to keep everything in an album could not be saved",
     "screen": ""
   },
   "albums.couldn_t_try_again": {

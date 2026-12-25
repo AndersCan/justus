@@ -8,6 +8,7 @@ import { createPhotoStore, type PhotoStore } from "./photo-store";
 import { createPhotosPlugin } from "./photos-plugin";
 import { createLogsPlugin } from "./logs-plugin";
 import { createLockPluginStub } from "./lock-plugin";
+import { createNetworkPluginStub } from "./keep-all/network-plugin";
 import { createSharePluginStub } from "./share-plugin";
 import { createSharedInPlugin } from "./shared-in-plugin";
 import { createLazyMedia } from "./lazy-media";
@@ -165,6 +166,7 @@ runtime.pluginRegistry.register(createPhotosPlugin({ store, checkContract: confi
 runtime.pluginRegistry.register(createLogsPlugin({ collector: logCollector }));
 runtime.pluginRegistry.register(createMediaPluginStub());
 runtime.pluginRegistry.register(createLockPluginStub());
+runtime.pluginRegistry.register(createNetworkPluginStub());
 runtime.pluginRegistry.register(createSharePluginStub());
 // Photos other apps shared to Justus wait in `<cacheDir>/shared-in` until an album takes them.
 runtime.pluginRegistry.register(

@@ -69,6 +69,7 @@ const changeVerbs = {
   dismiss: copy("albums.dismiss_the_notice_for"),
   dismissWhoLeft: copy("albums.dismiss_the_notice_for"),
   askToAdd: copy("albums.verb_ask_to_add"),
+  keepAll: copy("albums.verb_change"),
   dismissWhoJoined: copy("albums.dismiss_the_notice_for"),
   dismissAdminChanged: copy("albums.dismiss_the_notice_for"),
 } as const;

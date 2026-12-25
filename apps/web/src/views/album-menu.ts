@@ -1,4 +1,4 @@
-import type { Photo } from "@justus/core";
+import type { FolderSummary, KeepAll, Photo } from "@justus/core";
 import { html, nothing } from "lit-html";
 import { live } from "lit-html/directives/live.js";
 import { watch } from "@mantaq/lit";
@@ -21,6 +21,7 @@ import { peopleToAsk } from "./album-from-album-sheet";
 import { confirmAction } from "./confirm";
 import { ownPhotosToCopy } from "./copy-photos-sheet";
 import { adminName } from "./invite";
+import { inNativeShell } from "./photo-picker";
 import { steadyEntries } from "./steady-menu";
 
 type Status = NonNullable<ReturnType<typeof syncViewModel>["status"]>;
@@ -229,10 +230,72 @@ function sortItems(sort: PhotoSort): MenuItem[] {
   ];
 }
 
+const KEEP_ALL = "keepAll";
+const KEEP_MOBILE_DATA = "keepMobileData";
+
+interface SavedCount {
+  here: number;
+  total: number;
+}
+
+/** How many of the album's photos and videos this phone has in full. */
+export function countSaved(photos: readonly Pick<Photo, "mine" | "holders">[]): SavedCount {
+  const saved = photos.filter((photo) => photo.mine === true || photo.holders?.here === true);
+  return { here: saved.length, total: photos.length };
+}
+
+/** What the line under "Keep everything on this phone" says while it is on. */
+export function savedText(keepAll: KeepAll, saved: SavedCount): string | undefined {
+  const { here, total } = saved;
+  if (total === 0) return undefined;
+  if (here === total) return copy("keep_all.all_saved");
+  if (keepAll.paused === "mobileData") return copy("keep_all.saved_wifi", { here, total });
+  if (keepAll.paused === "noSpace") return copy("keep_all.saved_no_space", { here, total });
+  return copy("keep_all.saved", { here, total });
+}
+
+interface KeepItemsOptions {
+  /** Unset while the list of photos is not loaded. */
+  saved: SavedCount | undefined;
+  /** Only a phone has mobile data. */
+  isPhone: boolean;
+}
+
+/** Whether this phone fetches everything in the album by itself, and whether mobile data may be used for it. */
+export function keepItems(folder: FolderSummary, options: KeepItemsOptions): MenuItem[] {
+  const { keepAll } = folder;
+  const { saved, isPhone } = options;
+  const everything: MenuItem = {
+    value: KEEP_ALL,
+    label: copy("keep_all.title"),
+    hint: keepAll && saved ? savedText(keepAll, saved) : undefined,
+    danger: false,
+    isChosen: keepAll !== undefined,
+    isApart: true,
+  };
+  if (!keepAll || !isPhone) return [everything];
+  const mobileData: MenuItem = {
+    value: KEEP_MOBILE_DATA,
+    label: copy("keep_all.mobile_data"),
+    danger: false,
+    isChosen: keepAll.mobileData,
+  };
+  return [everything, mobileData];
+}
+
 async function chooseAlbumAction(value: string, status: Status, people: readonly Person[]) {
   const { id, name, role } = status.folder;
   if (value === SORT_ADDED || value === SORT_TAKEN) {
     prefs.setSort(value === SORT_ADDED ? "added" : "taken");
+    return;
+  }
+  const { keepAll } = status.folder;
+  if (value === KEEP_ALL) {
+    folders.setKeepAll({ folderId: id, isOn: !keepAll, mobileData: false }, name);
+    return;
+  }
+  if (value === KEEP_MOBILE_DATA && keepAll) {
+    folders.setKeepAll({ folderId: id, isOn: true, mobileData: !keepAll.mobileData }, name);
     return;
   }
   if (value === "copyPhotos") {
@@ -309,10 +372,12 @@ interface AlbumMenuOptions {
   own: PhotosToCopy;
   /** The order of the photos; undefined while there are none to sort. */
   sort: PhotoSort | undefined;
+  /** How much of the album this phone has; undefined while the list is not loaded. */
+  saved: SavedCount | undefined;
 }
 
 function menuButton(status: Status, options: AlbumMenuOptions) {
-  const { people, blocked, busy, own, sort } = options;
+  const { people, blocked, busy, own, sort, saved } = options;
   const canCopy = own.ids.length > 0 && !status.folder.pending;
   const copyItem = {
     value: "copyPhotos",
@@ -331,10 +396,11 @@ function menuButton(status: Status, options: AlbumMenuOptions) {
     peopleToAsk(people, { blocked }).length,
   );
   const [first, ...rest]: MenuItem[] = canCopy ? [copyItem, ...others] : others;
-  const items =
-    sort === undefined
-      ? [first, ...rest]
-      : [...sortItems(sort), { ...first, isApart: true }, ...rest];
+  const isOut = Boolean(status.folder.pending) || status.folder.notice?.kind === "removed";
+  const keep = isOut ? [] : keepItems(status.folder, { saved, isPhone: inNativeShell() });
+  const sorting = sort === undefined ? [] : sortItems(sort);
+  const isFirst = sorting.length + keep.length === 0;
+  const items = [...sorting, ...keep, { ...first, isApart: !isFirst }, ...rest];
   return html`<wa-dropdown
     placement="bottom-end"
     @wa-select=${(e: CustomEvent<{ item: { value: string } }>) =>
@@ -374,14 +440,16 @@ export function albumMenu(status: Status, options: AlbumMenuView) {
       watch(galleryActor, (g) =>
         watch(friendsActor, (f) =>
           watch(presenceClockActor, (pc) => {
-            const { photos } = galleryViewModel(g, null);
-            const hasPhotos = photosInScope(photos, { kind: "album", id }).length > 0;
+            const { photos, settled } = galleryViewModel(g, null);
+            const inAlbum = photosInScope(photos, { kind: "album", id });
+            const hasPhotos = inAlbum.length > 0;
             return menuButton(status, {
               sort: hasPhotos ? options.sort : undefined,
               people: buildPeople(status, [], f.context.friends, pc.context).people,
               blocked: bs.context.blocked,
               busy: !menuReady(foldersViewModel(fs)),
               own: ownPhotosToCopy(photos, { folderId: id }),
+              saved: settled || hasPhotos ? countSaved(inAlbum) : undefined,
             });
           }),
         ),

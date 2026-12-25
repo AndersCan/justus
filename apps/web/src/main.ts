@@ -58,6 +58,7 @@ import { startAddVideo } from "./add-video/start-add-video";
 import { useAddVideo } from "./add-video/current-add-video";
 import { inNativeShell } from "./views/photo-picker";
 import { followVideoRows } from "./views/video-add-changes";
+import { startTellingNetwork } from "./network/tell-network";
 import { landOnLastAlbum } from "./views/landing";
 
 import { copy, t } from "./copy/copy";
@@ -270,6 +271,12 @@ const addVideo = startAddVideo({
 });
 useAddVideo(addVideo);
 if (addVideo) followVideoRows(addVideo);
+startTellingNetwork({
+  shell: inNativeShell() ? "phone" : "browser",
+  read: gateway.network.read,
+  tell: (status) => gateway.setNetwork(status),
+  page: window,
+});
 
 render(
   html`

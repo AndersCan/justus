@@ -24,6 +24,9 @@
               "code": "0202020202020202020202020202020202020202020202020202020202020202",
               "owner": "0303030303030303030303030303030303030303030303030303030303030303",
               "links": []
+            },
+            "keepAll": {
+              "mobileData": false
             }
           }
         ],
@@ -1050,6 +1053,9 @@
               "code": "0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b",
               "owner": "0303030303030303030303030303030303030303030303030303030303030303",
               "links": []
+            },
+            "keepAll": {
+              "mobileData": false
             }
           }
         ],
@@ -2580,6 +2586,16 @@
         ],
         "updateNeeded": false,
         "peersBehind": []
+      }
+    ],
+    "photos.setNetwork": [
+      {
+        "ok": true
+      }
+    ],
+    "photos.setKeepAll": [
+      {
+        "ok": true
       }
     ],
     "photos.archiveAlbum": [

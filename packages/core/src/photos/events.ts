@@ -1,4 +1,5 @@
 import type { VideoProfileName } from "../video/profiles";
+import type { NetworkStatus } from "../network/events";
 import { invokeEvent, type EventSpec, type InvokeEnvelope } from "@ekrooh/bare/core";
 import type {
   ProfilePictures,
@@ -79,6 +80,9 @@ export type ListArgs = ListOptions & { all?: boolean };
 
 /** One page of photos. `next` is where the next page starts and `listId` the list it comes from; both unset on the last page. */
 export type ListResult = { photos: Photo[]; next?: number; listId?: string };
+
+/** `isOn: false` stops the fetching; what is already on this phone stays. */
+export type KeepAllChange = { folderId: string; isOn: boolean; mobileData: boolean };
 
 export const photoSpecs = {
   list: {
@@ -328,6 +332,18 @@ export const photoSpecs = {
     pluginId: "justus.photos",
     name: "photos.restoreAlbum",
     args: {} as { folderId: string },
+    result: {} as { ok: boolean },
+  },
+  setKeepAll: {
+    pluginId: "justus.photos",
+    name: "photos.setKeepAll",
+    args: {} as KeepAllChange,
+    result: {} as { ok: boolean },
+  },
+  setNetwork: {
+    pluginId: "justus.photos",
+    name: "photos.setNetwork",
+    args: {} as NetworkStatus,
     result: {} as { ok: boolean },
   },
   deleteAlbum: {
@@ -732,6 +748,18 @@ export const photoEvents = {
       folderId: string,
     ): InvokeEnvelope<"photos.restoreAlbum", { folderId: string }, { ok: boolean }> {
       return invokeEvent(photoSpecs.restoreAlbum, { folderId }, null, PHOTOS_SHORT_TIMEOUT_MS);
+    },
+    /** Turns "keep everything on this phone" on or off for one album. */
+    setKeepAll(
+      change: KeepAllChange,
+    ): InvokeEnvelope<"photos.setKeepAll", KeepAllChange, { ok: boolean }> {
+      return invokeEvent(photoSpecs.setKeepAll, change, null, PHOTOS_SHORT_TIMEOUT_MS);
+    },
+    /** Tells the backend, which cannot see it, whether the phone is on mobile data. */
+    setNetwork(
+      status: NetworkStatus,
+    ): InvokeEnvelope<"photos.setNetwork", NetworkStatus, { ok: boolean }> {
+      return invokeEvent(photoSpecs.setNetwork, status, null, PHOTOS_SHORT_TIMEOUT_MS);
     },
     deleteAlbum(
       folderId: string,

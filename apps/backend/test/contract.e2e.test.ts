@@ -356,6 +356,11 @@ describe("backend -> web contract, from real backend output", () => {
     // it has. After the delete it cannot: the phone still holds the drive with the delete note.
     await w("photos.join", { key: folder.shareKey, name: "From invite" });
 
+    // The Admin's phone keeps everything in the album, on WiFi only.
+    await a("photos.setNetwork", { mobileData: true });
+    await a("photos.setKeepAll", { folderId: folder.id, isOn: true, mobileData: false });
+    await a("photos.folders");
+
     // The Admin archives the album and brings it back, then deletes it for everyone.
     await a("photos.archiveAlbum", { folderId: folder.id });
     await a("photos.folders");

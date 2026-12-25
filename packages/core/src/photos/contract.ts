@@ -240,6 +240,12 @@ export const folderSummarySchema = s.object({
     s.array(s.object({ identity: s.string, role: s.oneOf("reader", "member") })),
   ),
   declinedFriends: s.optional(s.array(s.string)),
+  keepAll: s.optional(
+    s.object({
+      mobileData: s.boolean,
+      paused: s.optional(s.oneOf("mobileData", "noSpace")),
+    }),
+  ),
   identities: s.optional(s.array(s.object({ key: s.string, identity: s.string }))),
 });
 
@@ -419,6 +425,8 @@ export const photoResultSchemas = {
   "photos.joinOffer": s.object({ ask: askSummarySchema }),
   "photos.archiveAlbum": s.object({ ok: s.boolean }),
   "photos.restoreAlbum": s.object({ ok: s.boolean }),
+  "photos.setKeepAll": s.object({ ok: s.boolean }),
+  "photos.setNetwork": s.object({ ok: s.boolean }),
   "photos.deleteAlbum": s.object({ ok: s.boolean }),
   "photos.leaveAlbum": s.object({ ok: s.boolean }),
   "photos.dismissAlbumNotice": s.object({ ok: s.boolean }),

@@ -1,0 +1,229 @@
+import { Readable } from "node:stream";
+import type { InAlbumHolders } from "@justus/core";
+import { describe, expect, test } from "vite-plus/test";
+import type { RangeRead, ReadRangeOptions } from "../ports/drive-store";
+import {
+  type FileToKeep,
+  filesToKeep,
+  type KeepablePhoto,
+  keepFiles,
+  type KeepFilesOptions,
+  PIECE_BYTES,
+} from "./keep-files";
+
+const MB = 1024 * 1024;
+
+function heldBy(...keys: string[]): InAlbumHolders {
+  return {
+    kind: "inAlbum",
+    here: false,
+    previewHere: true,
+    others: keys.map((key) => ({ key, name: key, connected: true })),
+    quiet: [],
+    unsure: [],
+    waiting: [],
+    previews: [],
+    former: [],
+    left: [],
+  };
+}
+
+function photo(id: string, over: Partial<KeepablePhoto> = {}): KeepablePhoto {
+  return {
+    id,
+    path: `/photos/${id}.jpg`,
+    driveKey: "ada",
+    size: 1,
+    addedAt: 1,
+    isVideo: false,
+    holders: heldBy("ada"),
+    ...over,
+  };
+}
+
+describe("which files to fetch", () => {
+  const connected = (key: string) => key === "ada";
+  const idsOf = (photos: KeepablePhoto[]) =>
+    filesToKeep(photos, { connected }).map((file) => file.id);
+
+  test("only what is not here and a connected phone has", () => {
+    const here = { ...heldBy("ada"), here: true };
+    expect(
+      idsOf([
+        photo("lacking"),
+        photo("here", { holders: here }),
+        photo("unknown", { holders: undefined }),
+        photo("removed", { holders: { kind: "removed", here: false } }),
+        photo("away", { driveKey: "ben", holders: heldBy("ben") }),
+        photo("other-has-it", { driveKey: "ben", holders: heldBy("ben", "ada") }),
+      ]),
+    ).toEqual(["lacking", "other-has-it"]);
+  });
+
+  test("photos before videos, newest first, then by id", () => {
+    expect(
+      idsOf([
+        photo("new-video", { isVideo: true, addedAt: 9 }),
+        photo("old", { addedAt: 1 }),
+        photo("b", { addedAt: 5 }),
+        photo("a", { addedAt: 5 }),
+        photo("old-video", { isVideo: true, addedAt: 2 }),
+      ]),
+    ).toEqual(["a", "b", "old", "new-video", "old-video"]);
+  });
+});
+
+type Answer = "missing" | "timedOut" | "breaks" | { size: number; notWhole?: true };
+
+/** Phones as one drive that answers by path, and a record of what was asked. */
+function setup(files: Record<string, Answer>, over: Partial<KeepFilesOptions> = {}) {
+  const reads: string[] = [];
+  const landed: string[] = [];
+  const logged: string[] = [];
+  const streams: Readable[] = [];
+
+  function open(size: number, options: { range: ReadRangeOptions; breaks: boolean }): RangeRead {
+    const { start, end } = options.range;
+    const length = Math.min(end + 1, size) - start;
+    const stream = Readable.from(
+      (function* () {
+        yield new Uint8Array(length);
+        if (options.breaks) throw new Error("lost the phone");
+      })(),
+    );
+    streams.push(stream);
+    return { kind: "open", size, metadata: {}, stream, start, end: start + length - 1 };
+  }
+
+  const options: KeepFilesOptions = {
+    driveOf: () => ({
+      async readRange(path, range) {
+        const id = path.slice("/photos/".length);
+        reads.push(`${id}@${range.start / MB}`);
+        const answer = files[id] ?? "missing";
+        if (answer === "missing" || answer === "timedOut") return { kind: answer };
+        if (answer === "breaks") return open(MB, { range, breaks: true });
+        if (range.start >= answer.size) return { kind: "outside", size: answer.size, metadata: {} };
+        return open(answer.size, { range, breaks: false });
+      },
+      async has(path) {
+        const answer = files[path.slice("/photos/".length)];
+        return typeof answer === "object" && answer.notWhole === undefined;
+      },
+    }),
+    whyStop: () => undefined,
+    whyNotFetch: async () => undefined,
+    landed: async (id) => void landed.push(id),
+    log: (event) => void logged.push(event),
+    ...over,
+  };
+  function file(id: string): FileToKeep {
+    const answer = files[id];
+    const size = typeof answer === "object" ? answer.size : 1;
+    return { id, path: `/photos/${id}`, driveKey: "ada", size };
+  }
+  const run = (...ids: string[]) => keepFiles(ids.map(file), options);
+  /** Whether each stream was ended by its reader before its end. */
+  function cut() {
+    return streams.map((stream) => stream.destroyed && !stream.readableEnded);
+  }
+  return { run, reads, landed, logged, cut };
+}
+
+describe("fetching the files", () => {
+  test("reads a large file in pieces and tells when it is here", async () => {
+    const { run, reads, landed } = setup({ party: { size: 9 * MB } });
+    expect(await run("party")).toEqual({ kept: 1, gaveUp: 0 });
+    expect(reads).toEqual(["party@0", "party@4", "party@8"]);
+    expect(landed).toEqual(["party"]);
+  });
+
+  test("a file of exactly one piece is read once", async () => {
+    const { run, reads } = setup({ one: { size: PIECE_BYTES } });
+    expect(await run("one")).toEqual({ kept: 1, gaveUp: 0 });
+    expect(reads).toEqual(["one@0"]);
+  });
+
+  test.each(["ended", "mobileData", "noSpace"] as const)(
+    "stops in the middle of a piece: %s",
+    async (reason) => {
+      let asked = 0;
+      const { run, reads, landed, cut } = setup(
+        { party: { size: 9 * MB }, next: { size: 1 } },
+        // Asked before the piece, then again when its first bytes are in.
+        { whyStop: () => (++asked > 1 ? reason : undefined) },
+      );
+      expect(await run("party", "next")).toEqual({ kept: 0, gaveUp: 0, stopped: reason });
+      expect(reads).toEqual(["party@0"]);
+      expect(cut()).toEqual([true]);
+      expect(landed).toEqual([]);
+    },
+  );
+
+  test("stops before the next file", async () => {
+    let isOff = false;
+    const { run, reads } = setup(
+      { party: { size: 1 }, next: { size: 1 } },
+      {
+        whyStop: () => (isOff ? "ended" : undefined),
+        landed() {
+          isOff = true;
+          return Promise.resolve();
+        },
+      },
+    );
+    expect(await run("party", "next")).toEqual({ kept: 1, gaveUp: 0, stopped: "ended" });
+    expect(reads).toEqual(["party@0"]);
+  });
+
+  test("running out of space ends the run before the next piece", async () => {
+    const { run, reads } = setup(
+      { party: { size: 9 * MB }, next: { size: 1 } },
+      { whyNotFetch: async (_file, { isRunning }) => (isRunning ? "noSpace" : undefined) },
+    );
+    expect(await run("party", "next")).toEqual({ kept: 0, gaveUp: 0, stopped: "noSpace" });
+    expect(reads).toEqual(["party@0"]);
+  });
+
+  test("a file that is too large, gone or empty is passed over", async () => {
+    const { run, reads, landed } = setup(
+      { huge: { size: 5 * MB }, empty: { size: 0 }, small: { size: 1 } },
+      { whyNotFetch: async (_file, { size }) => (size > MB ? "tooLarge" : undefined) },
+    );
+    expect(await run("huge", "gone", "empty", "small")).toEqual({ kept: 1, gaveUp: 0 });
+    expect(landed).toEqual(["small"]);
+    expect(reads).not.toContain("huge@0");
+  });
+
+  test("one phone out of reach does not hold up the rest", async () => {
+    const { run, landed, logged } = setup({
+      slow: "timedOut",
+      broken: "breaks",
+      good: { size: 1 },
+    });
+    expect(await run("slow", "broken", "good")).toEqual({ kept: 1, gaveUp: 2 });
+    expect(landed).toEqual(["good"]);
+    expect(logged).toEqual(["keepAll.gaveUp", "keepAll.gaveUp"]);
+  });
+
+  test("a file that is not whole afterwards does not count", async () => {
+    const { run, landed } = setup({ holey: { size: 1, notWhole: true } });
+    expect(await run("holey")).toEqual({ kept: 0, gaveUp: 0 });
+    expect(landed).toEqual([]);
+  });
+
+  test("a failed note is logged and the file still counts", async () => {
+    const { run, logged } = setup(
+      { good: { size: 1 } },
+      { landed: () => Promise.reject(new Error("disk")) },
+    );
+    expect(await run("good")).toEqual({ kept: 1, gaveUp: 0 });
+    expect(logged).toEqual(["error"]);
+  });
+
+  test("a drive that is not open here is passed over", async () => {
+    const { run, reads } = setup({ good: { size: 1 } }, { driveOf: () => undefined });
+    expect(await run("good")).toEqual({ kept: 0, gaveUp: 0 });
+    expect(reads).toEqual([]);
+  });
+});

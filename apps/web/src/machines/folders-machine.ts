@@ -3,6 +3,7 @@ import type {
   AskSummary,
   DeletedAlbum,
   FolderSummary,
+  KeepAllChange,
   OfferSummary,
   SyncStatus,
 } from "@justus/core";
@@ -32,6 +33,7 @@ export const FOLDERS_STATES = [
   "dismissingWhoJoined",
   "dismissingAdminChanged",
   "askingToAddPhotos",
+  "settingKeepAll",
   "couldNotLoadAlbums",
   "couldNotCreateAlbum",
   "couldNotOpenAlbum",
@@ -69,7 +71,8 @@ export function foldersViewModel(s: Snapshot<FoldersContext>) {
       state === "dismissingWhoLeft" ||
       state === "dismissingWhoJoined" ||
       state === "dismissingAdminChanged" ||
-      state === "askingToAddPhotos",
+      state === "askingToAddPhotos" ||
+      state === "settingKeepAll",
     /** The albums are listed and nothing is in flight: fine, or the last action failed. */
     settled:
       state === "showingAlbums" ||
@@ -112,6 +115,8 @@ const dismissingWhoJoined = state("dismissingWhoJoined")();
 const dismissingAdminChanged = state("dismissingAdminChanged")();
 /** A Viewer's ask to add photos is being saved on this phone; it reaches the Admin's phone when both are open. */
 const askingToAddPhotos = state("askingToAddPhotos")();
+/** The album's keep-everything setting (and its mobile data choice) is being saved on this phone. */
+const settingKeepAll = state("settingKeepAll")();
 /** The albums could not be loaded; the person can try again. */
 const couldNotLoadAlbums = state("couldNotLoadAlbums")();
 
@@ -154,6 +159,8 @@ const dismissWhoJoined = event("DISMISS_WHO_JOINED")<AlbumTarget>();
 const dismissAdminChanged = event("DISMISS_ADMIN_CHANGED")<AlbumTarget>();
 /** A Viewer asks the Admin to let them add photos. */
 const askToAddPhotos = event("ASK_TO_ADD_PHOTOS")<AlbumTarget>();
+/** The person turns keeping everything in an album on or off, or changes whether that also uses mobile data. */
+const setKeepAll = event("SET_KEEP_ALL")<KeepAllTarget>();
 /** The person dismisses the line saying they left an album. */
 const dismissYouLeft = event("DISMISS_YOU_LEFT")();
 /** Archiving, restoring, leaving, deleting, dismissing or asking to add photos did not work. */
@@ -191,7 +198,8 @@ type AlbumTarget = {
   name: string;
   removed?: true;
 };
-type AlbumChange =
+type KeepAllTarget = AlbumTarget & KeepAllChange;
+type PlainChange =
   | "archive"
   | "restore"
   | "leave"
@@ -201,6 +209,8 @@ type AlbumChange =
   | "dismissWhoJoined"
   | "dismissAdminChanged"
   | "askToAdd";
+/** A change in flight or just finished: each kind carries exactly the data it needs. */
+type AlbumChange = (AlbumTarget & { kind: PlainChange }) | (KeepAllTarget & { kind: "keepAll" });
 
 type FoldersContext = {
   /** The name others see; the backend holds it, so status and onboarding report it here. */
@@ -223,8 +233,8 @@ type FoldersContext = {
   reloadAfterName: boolean;
   /** The album this person left last, until dismissed or the next leave replaces it. */
   youLeft: AlbumTarget | undefined;
-  /** The last archive, restore, leave, delete, dismiss or ask to add photos, kept after it ends so the screen can toast it. */
-  pendingChange: (AlbumTarget & { kind: AlbumChange }) | null;
+  /** The last archive, restore, leave, delete, dismiss, ask to add photos or keep-everything change, kept after it ends so the screen can toast it. */
+  pendingChange: AlbumChange | null;
 };
 type FoldersPort = Pick<
   typeof gateway,
@@ -241,6 +251,7 @@ type FoldersPort = Pick<
   | "dismissWhoJoined"
   | "dismissAdminChanged"
   | "askToAddPhotos"
+  | "setKeepAll"
 >;
 
 /** The states where the album list is shown and the person can act on it. */
@@ -274,12 +285,12 @@ const changeStates = [
   ["dismissWhoJoined", dismissingWhoJoined, dismissWhoJoined],
   ["dismissAdminChanged", dismissingAdminChanged, dismissAdminChanged],
   ["askToAdd", askingToAddPhotos, askToAddPhotos],
+  ["keepAll", settingKeepAll, setKeepAll],
 ] as const;
 
-type ChangeKind = (typeof changeStates)[number][0];
 type ChangeState = (typeof changeStates)[number][1];
 
-function startChange<S extends ChangeState>(kind: ChangeKind, inFlight: S) {
+function startChange<S extends ChangeState>(kind: PlainChange, inFlight: S) {
   return (
     e: { payload: AlbumTarget },
     opts: { context: { get(): FoldersContext; set(next: FoldersContext): void } },
@@ -292,6 +303,20 @@ function startChange<S extends ChangeState>(kind: ChangeKind, inFlight: S) {
     });
     return { state: inFlight };
   };
+}
+
+/** Starts the keep-everything change and keeps its isOn and mobileData with it. */
+function startKeepAll(
+  e: { payload: KeepAllTarget },
+  opts: { context: { get(): FoldersContext; set(next: FoldersContext): void } },
+) {
+  opts.context.set({
+    ...opts.context.get(),
+    ...noPending,
+    error: null,
+    pendingChange: { kind: "keepAll", ...e.payload },
+  });
+  return { state: settingKeepAll };
 }
 
 function runChange(
@@ -324,12 +349,17 @@ function runChange(
     dismissAdminChanged: port.dismissAdminChanged,
     askToAdd: port.askToAddPhotos,
   };
+  function run(change: AlbumChange) {
+    if (change.kind !== "keepAll") return calls[change.kind](change.folderId);
+    const { folderId, isOn, mobileData } = change;
+    return port.setKeepAll({ folderId, isOn, mobileData });
+  }
   let code: string | undefined;
   const fail = (message: string) => emit(albumChangeFailed.create({ message, code }));
   return runInvoke(
     signal,
     async () => {
-      const outcome = await calls[pending.kind](pending.folderId);
+      const outcome = await run(pending);
       code = (outcome[0] as { code?: string } | null)?.code;
       return outcome;
     },
@@ -377,6 +407,7 @@ export const foldersMachine = machine("folders", {
         retry,
         nameSeen,
         archiveAlbum,
+        setKeepAll,
         restoreAlbum,
         leaveAlbum,
         deleteAlbum,
@@ -415,6 +446,7 @@ export const foldersMachine = machine("folders", {
         dismissingWhoJoined,
         dismissingAdminChanged,
         askingToAddPhotos,
+        settingKeepAll,
         couldNotLoadAlbums,
         couldNotCreateAlbum,
         couldNotOpenAlbum,
@@ -906,6 +938,18 @@ export const foldersMachine = machine("folders", {
             sends: [loaded, albumChangeFailed],
             fn: (args) => runChange(port, args),
           });
+        for (const at of actableStates) {
+          m.state(at)
+            /** The person changes whether this phone keeps everything in the album; the screen shows it is busy. */
+            .on(setKeepAll, { to: [settingKeepAll], handler: startKeepAll });
+        }
+        m.state(settingKeepAll)
+          /** The setting is saved, then the lists are loaded again so the album shows it. */
+          .effect({
+            name: "settingKeepAll",
+            sends: [loaded, albumChangeFailed],
+            fn: (args) => runChange(port, args),
+          });
         for (const [, inFlight] of changeStates) {
           m.state(inFlight)
             /** The change is done and the lists are current. */
@@ -1008,4 +1052,6 @@ export const folders = {
     foldersActor.send(dismissAdminChanged.create({ folderId, name })),
   askToAddPhotos: (folderId: string, name: string) =>
     foldersActor.send(askToAddPhotos.create({ folderId, name })),
+  setKeepAll: (change: KeepAllChange, name: string) =>
+    foldersActor.send(setKeepAll.create({ ...change, name })),
 };
