@@ -1,0 +1,40 @@
+name: release-rerun
+
+# GitHub drops a job that finds no free Mac within about 15 minutes, and that stops a release.
+# This runs the dropped jobs again. A real failure, or a release somebody cancelled, stays stopped.
+on:
+  workflow_run:
+    workflows: [release]
+    types: [completed]
+
+concurrency:
+  # One follower per release: it also waits for the re-runs it asks for.
+  group: release-rerun-${{ github.event.workflow_run.id }}
+  cancel-in-progress: false
+
+permissions:
+  actions: write
+  checks: read
+  contents: read
+
+jobs:
+  rerun:
+    if: github.event.workflow_run.conclusion == 'failure'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 350
+    steps:
+      - name: Checkout
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+
+      - name: Install Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "22.18"
+
+      - name: Run the dropped jobs again
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+        run: node scripts/release-rerun/rerun-without-runner.ts "$GITHUB_REPOSITORY" "$RUN_ID"
