@@ -75,4 +75,21 @@ describe("loadDevicePrefs", () => {
     await loadDevicePrefs({ read, storage: localStorage, waitMs: 5 });
     expect(localStorage.getItem("justus:theme")).toBe("light");
   });
+
+  test("choices that come in after the app started are still told", async () => {
+    const { loadDevicePrefs } = await import("./device-prefs");
+    const late: DevicePrefValues[] = [];
+    const read = () =>
+      new Promise<DevicePrefValues>((resolve) => {
+        setTimeout(() => resolve({ "kid-mode": "on" }), 20);
+      });
+    await loadDevicePrefs({
+      read,
+      storage: localStorage,
+      waitMs: 5,
+      cameLate: (saved) => late.push(saved),
+    });
+    expect(localStorage.getItem("justus:kid-mode")).toBeNull();
+    await vi.waitFor(() => expect(late).toEqual([{ "kid-mode": "on" }]));
+  });
 });

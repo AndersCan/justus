@@ -57,7 +57,7 @@ test("fuzzing finds exactly the fifteen wires between the app's machines", async
     "sync → reach",
     "sync → requests",
   ]);
-  expect(machine!.regions).toHaveLength(27);
+  expect(machine!.regions).toHaveLength(28);
 }, 60_000);
 
 const recorded = recordRuns(justusMachine);
@@ -188,6 +188,7 @@ test("every timed part runs on the clock the app is given", () => {
   expect(Object.fromEntries(timed)).toEqual({
     reach: true,
     presenceClock: true,
+    kidMode: true,
     listRefresh: true,
     join: true,
     friendOffer: true,

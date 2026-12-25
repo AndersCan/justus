@@ -84,4 +84,10 @@ final class AppLockRuleTests: XCTestCase {
     XCTAssertEqual(toggleStep(requested: true, current: false, secure: true, promptOpen: true), .fail("Unlock already in progress"))
     XCTAssertEqual(toggleStep(requested: true, current: false, secure: true, promptOpen: false), .prompt)
   }
+
+  func testConfirmStep() {
+    XCTAssertEqual(confirmStep(secure: false, promptOpen: false), .noScreenLock)
+    XCTAssertEqual(confirmStep(secure: true, promptOpen: true), .alreadyAsking)
+    XCTAssertEqual(confirmStep(secure: true, promptOpen: false), .prompt)
+  }
 }
