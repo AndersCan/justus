@@ -79,6 +79,7 @@ test("taken month: Ben taps 4 taken in a past month on Photos and lands on it by
     ).toBeVisible({ timeout: 60_000 });
   }
 
+  await b.getByRole("link", { name: copyText("gallery.all_albums") }).click();
   await b
     .getByRole("navigation", { name: copyText("gallery.show_photos") })
     .getByRole("link", { name: copyText("gallery.all"), exact: true })

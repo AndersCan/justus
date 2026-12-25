@@ -553,6 +553,7 @@ test("a photo the Admin deletes while Ben's phone is off leaves his phone when i
     ]);
     // Ada's last album is now another one, as when she browses Photos > All after opening it.
     await createAlbum(a, { name: "Other trip", file: "other.png", colour: 55 });
+    await a.getByRole("link", { name: words("gallery.all_albums") }).click();
     await a.getByRole("link", { name: words("gallery.all"), exact: true }).click();
     expect(await sheetRows(a, { name: GONE }), "Ben off · Photos > All, other album open").toEqual(
       inAlbum,

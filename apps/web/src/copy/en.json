@@ -5784,8 +5784,8 @@
   "share_to_album.add_photos_and_videos_to": {
     "text": "Add {count} photo{count?:s} and {videos} video{videos?:s} to",
     "status": "approved",
-    "where": "Add photos › choose an album",
-    "who": "Someone who picked videos on All or Added by me",
+    "where": "Add shared photos › text",
+    "who": "Someone who shared videos to Justus from another app",
     "screen": ""
   },
   "share_to_album.add_photos_to": {
@@ -5805,8 +5805,8 @@
   "share_to_album.add_videos_to": {
     "text": "Add {videos} video{videos?:s} to",
     "status": "approved",
-    "where": "Add photos › choose an album",
-    "who": "Someone who picked videos on All or Added by me",
+    "where": "Add shared photos › text",
+    "who": "Someone who shared videos to Justus from another app",
     "screen": ""
   },
   "share_to_album.no_album_you_can_add_to": {

@@ -82,6 +82,7 @@ test("a new album made in Sharing opens its invite page; All shows every photo; 
   const inTrip = total + 1;
   await expect(page.locator("figure img")).toHaveCount(inTrip, { timeout: 20_000 });
 
+  await page.getByRole("link", { name: copyText("gallery.all_albums") }).click();
   const views = page.getByRole("navigation", { name: copyText("gallery.show_photos") });
   await views.getByRole("link", { name: copyText("gallery.all"), exact: true }).click();
   await expect(page.locator("figure img")).toHaveCount(total + inTrip, { timeout: 20_000 });

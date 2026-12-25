@@ -46,27 +46,22 @@ afterEach(() => {
 });
 
 describe("where the sort sits", () => {
-  test.each([{ kind: "all" }, { kind: "album", id: "f1" }] as const)(
-    "on the line of the add button, once: %o",
-    (scope) => {
-      useAlbums([holiday, lent]);
-      const sorts = sortsIn(pageFor(scope));
-      expect(sorts).toHaveLength(1);
-      expect(sorts[0]?.parentElement?.querySelector("[data-add-photos]")).not.toBeNull();
-    },
-  );
-
-  test("nothing added by me yet: the add button without a sort", () => {
+  test("in an album she can add to: on the line of the add button, once", () => {
     useAlbums([holiday, lent]);
-    const host = pageFor({ kind: "mine" });
-    expect(host.querySelector("[data-add-photos]")).not.toBeNull();
-    expect(sortsIn(host)).toHaveLength(0);
+    const sorts = sortsIn(pageFor({ kind: "album", id: "f1" }));
+    expect(sorts).toHaveLength(1);
+    expect(sorts[0]?.parentElement?.querySelector("[data-add-photos]")).not.toBeNull();
+  });
+
+  test("nothing added by me yet: no sort", () => {
+    useAlbums([holiday, lent]);
+    expect(sortsIn(pageFor({ kind: "mine" }))).toHaveLength(0);
   });
 
   test.each([{ kind: "all" }, { kind: "album", id: "f2" }] as const)(
-    "a person who can't add still gets it, above the photos: %o",
+    "on a page without an add button: before the first month, once: %o",
     (scope) => {
-      useAlbums([lent]);
+      useAlbums([holiday, lent]);
       const host = pageFor(scope);
       expect(host.querySelector("[data-add-photos]")).toBeNull();
       expect(sortsIn(host.querySelector("[data-album-photos]")!)).toHaveLength(1);

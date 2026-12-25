@@ -1,16 +1,10 @@
 import { listRow } from "#design/components/list-row.ts";
 import { html, nothing, type TemplateResult } from "lit-html";
-import { keyed } from "lit-html/directives/keyed.js";
 import { ref } from "lit-html/directives/ref.js";
 import { watch } from "@mantaq/lit";
 import { type FolderSummary, MAX_PICK } from "@justus/core";
 import { copy } from "../copy/copy";
 import { foldersActor, foldersViewModel } from "../machines/folders-machine";
-import {
-  pickedPhotos,
-  pickedPhotosActor,
-  pickedPhotosViewOf,
-} from "../machines/picked-photos-machine";
 import { open } from "../machines/router-machine";
 import {
   sharedPhotos,
@@ -20,7 +14,7 @@ import {
 import { planAdd } from "../utils/add-photos";
 import { roleLabel } from "./albums";
 import { modalDialog } from "./modal-dialog";
-import { addPicked, addSharedVideos, dropVideos, placeVideos, addableAlbum } from "./photo-picker";
+import { addableAlbum, addPicked, addSharedVideos } from "./photo-picker";
 import { startAlbum } from "./start-album";
 
 /** The albums shared photos can go into: the same rule as Add photos, minus albums she was removed from. */
@@ -155,11 +149,6 @@ export function addToAlbum(albumId: string) {
   );
 }
 
-interface PickedCounts {
-  count: number;
-  videos: number;
-}
-
 export async function createAndAdd() {
   const id = await startAlbum(copy("start_album.create_album"));
   if (id) addToAlbum(id);
@@ -181,7 +170,7 @@ export function albumsOf(f: Parameters<typeof foldersViewModel>[0]): ShareSheetV
       : addableAlbums(vm.folders);
 }
 
-/** The live sheet: open while the sharedPhotos machine asks. */
+/** The live sheet, rendered once in main.ts: open while the sharedPhotos machine asks. */
 export function sharedPhotosSheet(): unknown {
   return watch(sharedPhotosActor, (s) => {
     const v = sharedPhotosViewOf(s);
@@ -190,42 +179,5 @@ export function sharedPhotosSheet(): unknown {
     return watch(foldersActor, (f) =>
       shareSheetPanel({ count, videos, isCut, albums: albumsOf(f) }, actions),
     );
-  });
-}
-
-/** Photos she picked on Photos go into the album she taps; she stays where she is. */
-export function addPickedTo(albumId: string) {
-  const folderId = addableAlbum(albumId);
-  if (!folderId) return;
-  const { photos, videos } = pickedPhotosActor.snapshot().context;
-  // The photos go in first; the videos then wait for them.
-  if (photos.length > 0 && !addPicked(folderId, photos, "library")) return;
-  if (videos) placeVideos(folderId, videos);
-  sheetModal();
-  pickedPhotos.addStarted();
-}
-
-function pickedPhotosSheet(picked: PickedCounts): unknown {
-  const { count, videos } = picked;
-  const actions: ShareSheetActions = {
-    add: addPickedTo,
-    create: () =>
-      void startAlbum(copy("start_album.create_album")).then((id) => id && addPickedTo(id)),
-    notNow: () => {
-      sheetModal();
-      dropVideos(pickedPhotosActor.snapshot().context.videos);
-      pickedPhotos.cancel();
-    },
-  };
-  return watch(foldersActor, (f) =>
-    shareSheetPanel({ count, videos, albums: albumsOf(f) }, actions),
-  );
-}
-
-/** The one album sheet, rendered once in main.ts: photos she just picked first; photos shared from another app wait until it closes. */
-export function albumSheet(): unknown {
-  return watch(pickedPhotosActor, (p) => {
-    const v = pickedPhotosViewOf(p);
-    return v.asking ? keyed("picked", pickedPhotosSheet(v)) : keyed("shared", sharedPhotosSheet());
   });
 }

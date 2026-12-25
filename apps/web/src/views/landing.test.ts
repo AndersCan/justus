@@ -4,7 +4,7 @@ import { decideLanding, type LandingInput } from "./landing";
 
 const base: LandingInput = {
   appStart: true,
-  route: "gallery",
+  route: "photoAlbums",
   seen: "ready",
   lastAlbum: "f1",
   foldersSettled: true,
@@ -27,14 +27,17 @@ describe("decideLanding", () => {
     expect(decide({ seen: "unreadable" })).toEqual({ kind: "stay" });
     expect(decide({ lastAlbum: undefined })).toEqual({ kind: "stay" });
   });
-  test("waits on the welcome page, then opens once on the gallery", () => {
+  test("waits on the welcome page, then opens once on Albums", () => {
     expect(decide({ route: "welcome" })).toEqual({ kind: "wait" });
-    expect(decide({ route: "gallery" })).toEqual({ kind: "open", albumId: "f1" });
+    expect(decide({ route: "photoAlbums" })).toEqual({ kind: "open", albumId: "f1" });
   });
   test("another page stays, including the join page", () => {
     expect(decide({ route: "sharingJoin" })).toEqual({ kind: "stay" });
     expect(decide({ route: "settings" })).toEqual({ kind: "stay" });
     expect(decide({ route: undefined })).toEqual({ kind: "stay" });
+  });
+  test("a tap on All before the list arrives stays there", () => {
+    expect(decide({ route: "gallery" })).toEqual({ kind: "stay" });
   });
   test("an open invite stays", () => {
     expect(decide({ inviteOpen: true })).toEqual({ kind: "stay" });
@@ -42,10 +45,10 @@ describe("decideLanding", () => {
   test("waits until the album list is settled", () => {
     expect(decide({ foldersSettled: false })).toEqual({ kind: "wait" });
   });
-  test("an album that is gone from the list stays on All photos", () => {
+  test("an album that is gone from the list stays on Albums", () => {
     expect(decide({ folders: [{ id: "f2" }] })).toEqual({ kind: "stay" });
   });
-  test("an album with a removed notice stays on All photos", () => {
+  test("an album with a removed notice stays on Albums", () => {
     const folders = [{ id: "f1", notice: { kind: "removed" } }] as LandingInput["folders"];
     expect(decide({ folders })).toEqual({ kind: "stay" });
   });
@@ -88,9 +91,9 @@ async function start(path: string, appStart: boolean, lastAlbum: string, ids: st
 }
 
 describe("landOnLastAlbum", () => {
-  test("a phone start replaces / with the last album", async () => {
+  test("a phone start replaces /albums with the last album", async () => {
     const before = history.length;
-    await start("/", true, "f1", ["f1"]);
+    await start("/albums", true, "f1", ["f1"]);
     expect(location.pathname).toBe("/albums/f1");
     expect(history.length).toBe(before);
   });
@@ -98,9 +101,9 @@ describe("landOnLastAlbum", () => {
     await start("/", false, "f1", ["f1"]);
     expect(location.pathname).toBe("/");
   });
-  test("a gone album stays on All photos without a word", async () => {
-    await start("/", true, "f9", ["f1"]);
-    expect(location.pathname).toBe("/");
+  test("a gone album stays on Albums without a word", async () => {
+    await start("/albums", true, "f9", ["f1"]);
+    expect(location.pathname).toBe("/albums");
     expect(mock.write).not.toHaveBeenCalled();
     expect(document.querySelector('[data-copy-id="gallery.this_album_isn_t_on"]')).toBeNull();
   });

@@ -168,6 +168,8 @@ test("the Compact grid setting shrinks the photo tiles", async ({ page }) => {
   // Navigate in-app (no reload), the way a user switches tabs.
   async function tileWidth() {
     await nav.getByRole("link", { name: copyText("app.photos") }).click();
+    const views = page.getByRole("navigation", { name: copyText("gallery.show_photos") });
+    await views.getByRole("link", { name: copyText("gallery.all"), exact: true }).click();
     const tile = page.locator("figure").first();
     await expect(tile).toBeVisible({ timeout: 20_000 });
     return (await tile.boundingBox())!.width;

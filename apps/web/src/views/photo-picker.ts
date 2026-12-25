@@ -2,9 +2,8 @@ import { html } from "lit-html";
 import { createRef, ref } from "lit-html/directives/ref.js";
 import { foldersActor } from "../machines/folders-machine";
 import { gallery, galleryActor, type AddSource } from "../machines/gallery-machine";
-import type { HeldVideos } from "../machines/picked-photos-machine";
 import { syncActor } from "../machines/sync-machine";
-import { NO_ALBUM_YET, type PickOptions } from "../add-video/create-add-video";
+import type { PickOptions } from "../add-video/create-add-video";
 import { currentAddVideo } from "../add-video/current-add-video";
 import { imageFiles, planAdd, videoFiles } from "../utils/add-photos";
 import { ownerShown } from "../utils/invite-link";
@@ -22,8 +21,6 @@ import { toast } from "./toast";
 // stages the files where the worklet can import them. In a browser the
 // chosen files are posted to the worklet's `POST /photos` route.
 const fileInputRef = createRef<HTMLInputElement>();
-/** A second input for picks made before an album is chosen: route views are cached, so it never shares `fileInputRef`. */
-const pickedInputRef = createRef<HTMLInputElement>();
 export function inNativeShell(): boolean {
   return typeof window !== "undefined" && (window as { BareShell?: boolean }).BareShell === true;
 }
@@ -101,24 +98,6 @@ export async function addSharedVideos(folderId: string, videos: SharedVideos): P
   return (await readAndAdd({ folderId, limit, shared })) !== "pickFailed";
 }
 
-type PickedListener = (photos: AddSource[], options?: { videos: HeldVideos }) => void;
-
-/** Puts the videos held for the album sheet into the album. */
-export function placeVideos(folderId: string, videos: HeldVideos): void {
-  if ("files" in videos) {
-    void addVideoFiles(folderId, videos.files);
-  } else {
-    currentAddVideo()?.place({ folderId, items: videos.items });
-  }
-}
-
-/** The album sheet was closed without an album. A browser's files need no cleaning up. */
-export function dropVideos(videos: HeldVideos | undefined): void {
-  if (videos && "items" in videos) {
-    currentAddVideo()?.drop(videos);
-  }
-}
-
 /** The photos go in first; the videos then wait for them. Answers whether anything is being added. */
 export function addFiles(folderId: string, files: { images: File[]; videos: File[] }): boolean {
   const sources = files.images.map((file): AddSource => ({ kind: "file", file }));
@@ -164,7 +143,7 @@ export async function startAdd(
   if (inNativeShell()) {
     const { photos, videos } = await pickOnPhone(folderId);
     const isAdding = addPicked(folderId, photos, via);
-    if (videos.length > 0) placeVideos(folderId, { items: videos });
+    if (videos.length > 0) currentAddVideo()?.place({ folderId, items: videos });
     if (isAdding || videos.length > 0) onAdding?.();
     return;
   }
@@ -212,45 +191,6 @@ export function pickerInput(albumId: string, onAdding?: () => void) {
       const files = { images: imageFiles(input.files), videos: addableVideos(input.files) };
       if (addFiles(albumId, files)) onAdding?.();
       input.value = "";
-    }}
-  />`;
-}
-
-/** Picks on Photos before an album is chosen; `onPicked` gets what was picked, in picked order. */
-export async function pickPhotos(onPicked: PickedListener): Promise<void> {
-  if (!inNativeShell()) {
-    pickedInputRef.value?.click();
-    return;
-  }
-  const { photos, videos } = await pickOnPhone(NO_ALBUM_YET);
-  if (videos.length > 0) {
-    onPicked(photos, { videos: { items: videos } });
-  } else if (photos.length > 0) {
-    onPicked(photos);
-  }
-}
-
-/** The hidden file input behind `pickPhotos` in a browser. */
-export function pickedPhotosInput(onPicked: PickedListener) {
-  return html`<input
-    ${ref(pickedInputRef)}
-    type="file"
-    accept=${acceptedFiles()}
-    multiple
-    class="hidden"
-    @change=${(e: Event) => {
-      const input = e.target as HTMLInputElement;
-      const images = imageFiles(input.files);
-      const videos = addableVideos(input.files);
-      if (images.length + videos.length === 0) {
-        refuseOtherFiles(input.files);
-        input.value = "";
-        return;
-      }
-      input.value = "";
-      const photos = images.map((file): AddSource => ({ kind: "file", file }));
-      if (videos.length === 0) onPicked(photos);
-      else onPicked(photos, { videos: { files: videos } });
     }}
   />`;
 }

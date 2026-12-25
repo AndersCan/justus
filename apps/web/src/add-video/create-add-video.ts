@@ -31,9 +31,6 @@ export interface PlaceOptions extends ReadVideos {
   folderId: string;
 }
 
-/** Stands in the reading list for videos picked before their album is chosen. */
-export const NO_ALBUM_YET = "";
-
 interface QualityChoice {
   id: string;
   quality: VideoQuality;
@@ -95,7 +92,7 @@ export function createAddVideo(options: AddVideoOptions) {
     return result.items.length === 0 ? "nothingPicked" : { items: result.items };
   }
 
-  /** Adds videos the phone read with the photos of one pick. End such a pick with this or with `drop`. */
+  /** Adds videos the phone read with the photos of one pick. */
   function place(chosen: PlaceOptions): void {
     const { folderId, items } = chosen;
     port.accept(items);
@@ -116,11 +113,6 @@ export function createAddVideo(options: AddVideoOptions) {
     },
     whileReading,
     place,
-    /** The person chose no album: the files the phone made for these videos are deleted. */
-    drop(unused: ReadVideos): void {
-      port.accept(unused.items);
-      tidy();
-    },
     cancel: (id: string) => actor.send({ type: "CANCEL_PRESSED", payload: { id } }),
     retry: (id: string) => actor.send({ type: "RETRY_PRESSED", payload: { id } }),
     chooseQuality: (choice: QualityChoice) =>

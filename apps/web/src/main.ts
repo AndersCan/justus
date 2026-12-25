@@ -25,7 +25,7 @@ import {
 } from "./machines/router-machine";
 import { sharedPhotos } from "./machines/shared-photos-machine";
 import { copyPhotosSheet } from "./views/copy-photos-sheet";
-import { albumSheet } from "./views/share-to-album";
+import { sharedPhotosSheet } from "./views/share-to-album";
 import { albumGridView, galleryView } from "./views/gallery";
 import { lightboxView } from "./views/lightbox";
 import { albumView } from "./views/album";
@@ -64,10 +64,10 @@ import { copy, t } from "./copy/copy";
 const copyEditOn = import.meta.env.DEV && import.meta.env.VITE_COPY_EDIT === "1";
 if (copyEditOn) void loadCopyEditor();
 // The Android/iOS shells serve the app from a path ending in index.html —
-// normalize to the gallery route so first load never lands on "Not found".
+// normalize to Albums so first load never lands on "Not found".
 const appStart = isAppStart(window.location.pathname);
 if (appStart) {
-  open("/", { replace: true });
+  open("/albums", { replace: true });
 }
 
 // First run: show the "no servers" welcome screen once per install.
@@ -162,21 +162,30 @@ const icon = (paths: string) =>
     ${unsafeSVG(paths)}
   </svg>`;
 
-const NAV: { route: NavRoute; label: string; paths: string }[] = [
+/** `opens` is the page a tap leads to, `route` the section it lights up for. */
+const NAV: {
+  route: NavRoute;
+  opens: "photoAlbums" | "sharing" | "settings";
+  label: string;
+  paths: string;
+}[] = [
   {
     route: "gallery",
+    opens: "photoAlbums",
     label: copy("app.photos"),
     paths:
       '<rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="9" cy="9" r="1.8"/><path d="m21 15-5-5L5 21"/>',
   },
   {
     route: "sharing",
+    opens: "sharing",
     label: copy("app.sharing"),
     paths:
       '<circle cx="9" cy="8" r="3.2"/><path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6"/><path d="M16 5.2a3.2 3.2 0 0 1 0 5.6M18 14.4c1.8.8 3 2.7 3 5.6"/>',
   },
   {
     route: "settings",
+    opens: "settings",
     label: copy("app.settings"),
     paths:
       '<circle cx="12" cy="12" r="3"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/>',
@@ -205,7 +214,7 @@ function navLink(
       : "text-muted";
   return html`<a
     class="${base} ${tone}"
-    href="${pathFor(item.route)}"
+    href="${pathFor(item.opens)}"
     aria-current=${active ? "page" : undefined}
     ><span class="relative inline-flex"
       >${icon(item.paths)}${
@@ -317,7 +326,7 @@ render(
       </main>
       ${withAppNav((shows, page) => (shows ? bottomTabs(page) : null))}
     </div>
-    ${statusRegion()} ${lightboxView()} ${joinSheet()} ${albumSheet()} ${copyPhotosSheet()}
+    ${statusRegion()} ${lightboxView()} ${joinSheet()} ${sharedPhotosSheet()} ${copyPhotosSheet()}
   `,
   renderRoot!,
 );

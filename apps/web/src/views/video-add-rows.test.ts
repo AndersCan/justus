@@ -30,7 +30,6 @@ function start(port: Partial<AddVideoPort> = {}) {
     chooseQuality: (choice) => actor.send({ type: "QUALITY_PICKED", payload: choice }),
     whileReading: (_folderId, pick) => pick(),
     place: () => {},
-    drop: () => {},
     dismiss: (id) => actor.send({ type: "DISMISS_PRESSED", payload: { id } }),
   };
   useAddVideo(addVideo);

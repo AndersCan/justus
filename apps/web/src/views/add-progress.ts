@@ -16,8 +16,6 @@ interface AddProgressOptions {
   batch: AddBatch | null;
   /** The albums this page shows. */
   albums: readonly { id: string; name: string }[];
-  /** Also show the wait for a pick made before its album is chosen, by the id it is read under. */
-  noAlbum?: string;
 }
 
 /** Everything being added to these albums, photos and videos alike, under the add button. */
@@ -30,9 +28,8 @@ export function addProgress(options: AddProgressOptions) {
     return photos ? progressArea({ photos, videos: [] }) : nothing;
   }
   const ids = albums.map(({ id }) => id);
-  const readFor = options.noAlbum === undefined ? ids : [...ids, options.noAlbum];
   return watch(addVideo.actor, (snapshot) => {
-    const isReading = snapshot.context.reading.some((id) => readFor.includes(id));
+    const isReading = snapshot.context.reading.some((id) => ids.includes(id));
     const videos = videoRowsOf(snapshot).filter(
       (row) => ids.includes(row.folderId) && isWorthShowing(row),
     );

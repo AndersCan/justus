@@ -1,24 +1,21 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, test, vi } from "vite-plus/test";
 import { render } from "lit-html";
-import { albumHeader } from "./gallery";
+import { allAlbumsLink } from "./gallery";
 import { open } from "../machines/router-machine";
 
 vi.mock("../gateway", () => ({
   gateway: { list: vi.fn(), add: vi.fn(), upload: vi.fn(), remove: vi.fn() },
 }));
 
-const album = { id: "f1", name: "Trip", role: "creator", members: 1 };
-const alone = { folder: { id: "f1" }, members: [{ key: "k0", name: "Me", connected: true }] };
-const allAlbums = () => {
+function allAlbums() {
   const host = document.createElement("div");
   document.body.append(host);
-  const page = { status: alone, folders: [album], requests: [], photos: [] };
-  render(albumHeader(page as never, album as never), host);
+  render(allAlbumsLink(), host);
   const link = [...host.querySelectorAll("a")].find((a) => a.getAttribute("href") === "/albums");
   if (!link) throw new Error("no All albums link");
   return link;
-};
+}
 
 afterEach(() => {
   vi.restoreAllMocks();
