@@ -47,6 +47,7 @@ import { statusRegion } from "./views/announce";
 import { pullSpinner, startPullToRefresh } from "./views/pull-to-refresh";
 import { startPresenceAnnouncements } from "./views/presence-changes";
 import { isAppStart } from "./utils/app-start";
+import { reloadAfterFailedStart } from "./connection/reload-after-failed-start";
 import { inviteLinkFromAddress } from "./utils/invite-link";
 import { join } from "./machines/sharing/join-request";
 import { startAddVideo } from "./add-video/start-add-video";
@@ -90,6 +91,13 @@ if (webLogCapture) {
 transport.subscribe((message) => {
   handleMessage(message);
 });
+transport.subscribe(
+  reloadAfterFailedStart({
+    storage: sessionStorage,
+    now: Date.now,
+    reload: () => window.location.reload(),
+  }),
+);
 
 listenForHostInvites(addressInvite);
 sharedPhotos.pageShown(currentPage()?.route === "welcome");

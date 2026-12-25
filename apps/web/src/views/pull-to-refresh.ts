@@ -4,6 +4,7 @@ import { watch } from "@mantaq/lit";
 import { copy } from "../copy/copy";
 import { refresh, refreshActor, refreshEnded } from "../machines/refresh-machine";
 import { type AppPage, currentPage, onPageChange } from "../machines/router-machine";
+import { reconnect } from "../transport";
 import { announce } from "./announce";
 import { followPulls } from "./pull-gesture";
 import { toast } from "./toast";
@@ -34,6 +35,7 @@ function mayPull(target: EventTarget | null): boolean {
 function askForRefresh() {
   if (refresh.isRunning()) return;
   announce(copy("refresh.refreshing"));
+  reconnect();
   refresh.ask();
 }
 
