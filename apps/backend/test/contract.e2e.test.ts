@@ -72,7 +72,7 @@ describe("backend -> web contract, from real backend output", () => {
   it("every payload passes the core validators and matches the checked-in fixture", async () => {
     const net = await realNet();
     cleanups.push(() => net.destroy());
-    const admin = await net.peer("Phone");
+    const admin = await net.peer("Phone", undefined, { pictures: true });
     const joiner = await net.peer("Desktop");
     const asker = await net.peer("Tablet");
     const watcher = await net.peer("Watcher", undefined, { videoSwitch: "on" });
@@ -88,7 +88,12 @@ describe("backend -> web contract, from real backend output", () => {
         // The plugin already asserts (checkContract): surface its message.
         expect(err?.message ?? null, name).toBeNull();
         expect(checkPhotoResult(name, result), name).toBeNull();
-        (captured[name] ??= []).push(result);
+          // The staged route is named by a digest of the picked file's temp path: fixed here, so the fixture is stable.
+        const stable =
+          name === "photos.readStaged"
+            ? { picture: (result as { picture: string }).picture.replace(/[0-9a-f]{32}\.jpg$/, "0".repeat(32) + ".jpg") }
+            : result;
+        (captured[name] ??= []).push(stable);
         return result as any;
       };
     };
@@ -102,6 +107,10 @@ describe("backend -> web contract, from real backend output", () => {
     const { folder } = await a("photos.createFolder", { name: "Contract" });
     await a("photos.setActive", { folderId: folder.id });
     await a("photos.setName", { name: "Phone" });
+    await a("photos.pictures");
+    const jpeg = Buffer.from([0xff, 0xd8, 0xff, 1, 2, 3]).toString("base64");
+    await a("photos.setPicture", { picture: `data:image/jpeg;base64,${jpeg}` });
+    await a("photos.pictures");
     const adminCache = join(admin.storageDir, "cache");
     mkdirSync(adminCache, { recursive: true });
     const [picture, thumb] = [join(adminCache, "a.jpg"), join(adminCache, "a-thumb.jpg")];
@@ -113,6 +122,7 @@ describe("backend -> web contract, from real backend output", () => {
       name: "a.jpg",
       folderId: folder.id,
     });
+    await a("photos.readStaged", { path: picture });
     await a("photos.list", { all: true });
     await a("photos.status");
     await a("photos.folders");

@@ -960,7 +960,9 @@
             "driveKey": "0909090909090909090909090909090909090909090909090909090909090909",
             "members": 1,
             "addedAt": 1700000000000,
-            "declinedFriends": ["0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a"],
+            "declinedFriends": [
+              "0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a"
+            ],
             "invite": {
               "code": "0808080808080808080808080808080808080808080808080808080808080808",
               "owner": "0303030303030303030303030303030303030303030303030303030303030303",
@@ -1362,6 +1364,18 @@
         "name": "Phone"
       }
     ],
+    "photos.pictures": [
+      {
+        "people": []
+      },
+      {
+        "own": "http://localhost:0/profile-pictures/fbeab13471137548a21bb1c7fce9db9e.jpg",
+        "people": []
+      }
+    ],
+    "photos.setPicture": [
+      {}
+    ],
     "photos.add": [
       {
         "id": "my0ehrh3-2ea786ad",
@@ -1377,6 +1391,11 @@
         },
         "folderId": "my0ehrgo-27b9d990",
         "mine": true
+      }
+    ],
+    "photos.readStaged": [
+      {
+        "picture": "http://localhost:0/picked-picture/00000000000000000000000000000000.jpg"
       }
     ],
     "photos.list": [
@@ -2503,7 +2522,9 @@
           "addedAt": 1700000000000,
           "askedToAdd": 1700000000000,
           "askPutAway": true,
-          "whoJoined": ["Tablet"],
+          "whoJoined": [
+            "Tablet"
+          ],
           "identities": [
             {
               "key": "0101010101010101010101010101010101010101010101010101010101010101",

@@ -9,6 +9,7 @@ import { createHyperPeerNetwork } from "../src/adapters/hyper-peer-network.ts";
 import { createHyperDriveStore, type HyperDriveStore } from "../src/adapters/hyper-drive-store.ts";
 import { createP2pLog, type P2pEvent } from "../src/p2p-log.ts";
 import { createPhotoStore, type PhotoStoreDeps } from "../src/photo-store.ts";
+import { createPictureStore } from "../src/profile-pictures/picture-store.ts";
 import type { PeerEvent } from "../src/ports/peer-network.ts";
 import type { DriveWorld } from "./contracts/drive-store.contract.ts";
 import type { PeerNode, PeerWorld } from "./contracts/peer-network.contract.ts";
@@ -30,6 +31,7 @@ import { randomBytes } from "node:crypto";
 import { mkdtempSync, rmSync } from "node:fs";
 import * as nodeFs from "node:fs";
 import { tmpdir } from "node:os";
+import * as nodePath from "node:path";
 import { join } from "node:path";
 
 export { eventually, type Net } from "./p2p-scenarios.ts";
@@ -114,6 +116,8 @@ export async function realNet(): Promise<Net> {
       isBlocked?: (identity: string) => boolean;
       server?: PhotoStoreDeps["server"];
       fs?: PhotoStoreDeps["fs"];
+      /** Profile pictures on disk under the storage dir; sharing is off without it. */
+      pictures?: boolean;
     } = {},
   ): Promise<Peer> {
     const dir = storageDir ?? trackTmpPath(mkdtempSync(join(tmpdir(), `justus-real-${name}-`)));
@@ -156,6 +160,15 @@ export async function realNet(): Promise<Net> {
       videoFetchBytes: opts.videoFetchBytes,
       isBlocked: opts.isBlocked,
       ...(opts.server ? { server: opts.server } : {}),
+      ...(opts.pictures
+        ? {
+            pictureStore: createPictureStore({
+              dir: join(dir, "profile-pictures"),
+              files: nodeFs,
+              paths: nodePath,
+            }),
+          }
+        : {}),
       driveOpenTimeoutMs: 10_000,
       log: (e: P2pEvent) => events.push(e),
     });
