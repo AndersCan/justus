@@ -19,6 +19,8 @@ const mockReplies: Record<string, unknown> = {
   "photos.pictures": { people: [] },
   "seen.read": { seen: emptySeen() },
   "seen.write": {},
+  "photos.setKeepAll": { ok: true },
+  "photos.setNetwork": { ok: true },
   "prefs.read": { values: {} },
   "prefs.write": {},
 };

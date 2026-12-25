@@ -467,6 +467,7 @@ describe("album lifecycle in the folders machine", () => {
       dismissWhoJoined: ok(),
       dismissAdminChanged: ok(),
       askToAddPhotos: ok(),
+      setKeepAll: ok(),
       ...port,
     };
     const actor = foldersMachine.create({ gateway: gw as any });
@@ -509,6 +510,25 @@ describe("album lifecycle in the folders machine", () => {
     expect(foldersViewModel(actor.snapshot()).busy).toBe(true);
     await vi.waitFor(() => expect(path(actor)).toBe("showingAlbums"));
     expect((gw as any)[call]).toHaveBeenCalledWith("f1");
+  });
+
+  test("keeping everything in an album passes the whole setting on", async () => {
+    const { actor, gw } = await loaded();
+    const change = { folderId: "f1", isOn: true, mobileData: false };
+    send(actor, "SET_KEEP_ALL", { ...change, name: "Trip" });
+    expect(path(actor)).toBe("settingKeepAll");
+    expect(foldersViewModel(actor.snapshot()).busy).toBe(true);
+    await vi.waitFor(() => expect(path(actor)).toBe("showingAlbums"));
+    expect(gw.setKeepAll).toHaveBeenCalledWith(change);
+  });
+
+  test("a setting that could not be saved says so and the album stays", async () => {
+    const { actor } = await loaded({
+      setKeepAll: vi.fn().mockResolvedValue([new Error("disk full"), null]),
+    });
+    send(actor, "SET_KEEP_ALL", { folderId: "f1", isOn: true, mobileData: false, name: "Trip" });
+    await vi.waitFor(() => expect(path(actor)).toBe("couldNotChangeAlbum"));
+    expect(actor.snapshot().context.folders.map((f) => f.id)).toEqual(["f1"]);
   });
 
   test("a failed delete stays and keeps what failed", async () => {

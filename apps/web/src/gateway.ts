@@ -23,6 +23,9 @@ import {
   type AddVideoArgs,
   type PickMediaArgs,
   type CopyToArgs,
+  type KeepAllChange,
+  type NetworkStatus,
+  networkEvents,
 } from "@justus/core";
 import { guardResult } from "./contract-guard";
 import { listAllPhotos } from "./photo-list/list-all-photos";
@@ -154,6 +157,10 @@ export const gateway = {
   /** Hides an album on this phone only; it keeps syncing. */
   archiveAlbum: (folderId: string) => invoke(photoEvents.photos.archiveAlbum(folderId)),
   restoreAlbum: (folderId: string) => invoke(photoEvents.photos.restoreAlbum(folderId)),
+  /** Turns "keep everything on this phone" on or off for one album; `mobileData` also allows mobile data. */
+  setKeepAll: (change: KeepAllChange) => invoke(photoEvents.photos.setKeepAll(change)),
+  /** Tells the backend whether this phone is on mobile data right now. */
+  setNetwork: (status: NetworkStatus) => invoke(photoEvents.photos.setNetwork(status)),
   /** Takes the album and the photos this phone added off the phone; the Admin cannot leave. */
   leaveAlbum: (folderId: string) => invoke(photoEvents.photos.leaveAlbum(folderId)),
   /** Admin only: removes the album and every photo in it from every member's phone. */
@@ -198,6 +205,10 @@ export const gateway = {
   lock: {
     status: () => invoke(justusLockEvents.lock.status()),
     setEnabled: (enabled: boolean) => invoke(justusLockEvents.lock.setEnabled(enabled)),
+  },
+  /** Native phones only: whether the connection is one the phone pays for by use. */
+  network: {
+    read: () => invoke(networkEvents.read()),
   },
   logs: {
     view: (opts?: { tail?: number; level?: LogLevel; sources?: string[] }) =>

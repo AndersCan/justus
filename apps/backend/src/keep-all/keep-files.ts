@@ -2,9 +2,10 @@
  * Fetches every photo and video of an album this phone keeps in full, one file at a time. Ports only: no photo-store.
  */
 import type { KeepAllPause, PhotoHolders } from "@justus/core";
-import type { Drive } from "../ports/drive-store";
+import type { Drive, RangeStream } from "../ports/drive-store";
 import type { NotSent } from "../video/fetch-room";
 import type { GalleryLog } from "../photos/gallery";
+import { errText } from "../p2p-log";
 
 /** The longest wait for the next part of a file. */
 export const PIECE_TIMEOUT_MS = 20_000;
@@ -16,6 +17,7 @@ export interface KeepablePhoto {
   /** Path of the shared copy in the adder's drive. */
   path: string;
   driveKey: string;
+  size: number;
   addedAt: number;
   isVideo: boolean;
   holders: PhotoHolders | undefined;
@@ -25,6 +27,8 @@ export interface FileToKeep {
   id: string;
   path: string;
   driveKey: string;
+  /** As the album's list gives it; the drive's own answer counts once a piece was read. */
+  size: number;
 }
 
 export interface FilesToKeepOptions {
@@ -43,7 +47,30 @@ export function filesToKeep(
   photos: readonly KeepablePhoto[],
   options: FilesToKeepOptions,
 ): FileToKeep[] {
-  throw new Error("skeleton-notimplemented");
+  return photos
+    .filter((photo) => canFetchNow(photo, options))
+    .sort(comparePhotos)
+    .map(({ id, path, driveKey, size }) => ({ id, path, driveKey, size }));
+}
+
+function canFetchNow(photo: KeepablePhoto, options: FilesToKeepOptions): boolean {
+  const { holders } = photo;
+  if (holders === undefined || holders.kind !== "inAlbum" || holders.here) {
+    return false;
+  }
+  const sources = [photo.driveKey, ...holders.others.map((member) => member.key)];
+  return sources.some((key) => options.connected(key));
+}
+
+/** Photos first: many of them fit in the time one video takes. */
+function comparePhotos(left: KeepablePhoto, right: KeepablePhoto): number {
+  if (left.isVideo !== right.isVideo) {
+    return left.isVideo ? 1 : -1;
+  }
+  if (left.addedAt !== right.addedAt) {
+    return right.addedAt - left.addedAt;
+  }
+  return left.id < right.id ? -1 : 1;
 }
 
 /** Why a run ends before its last file. "ended": switched off, or the album is no longer open here. */
@@ -53,7 +80,7 @@ export interface KeepFilesOptions {
   driveOf: (driveKey: string) => Pick<Drive, "readRange" | "has"> | undefined;
   /** Asked before every file and before every piece of `PIECE_BYTES`; undefined: go on. */
   whyStop: () => KeepStop | undefined;
-  /** Whether a file of `size` bytes may be fetched, asked once its size is known and again before each further piece (`isRunning`). */
+  /** Whether a file of `size` bytes may be fetched, asked before its first piece and again before each further one (`isRunning`). */
   whyNotFetch: (
     file: FileToKeep,
     options: { size: number; isRunning: boolean },
@@ -88,5 +115,72 @@ export async function keepFiles(
   files: readonly FileToKeep[],
   options: KeepFilesOptions,
 ): Promise<KeepRun> {
-  throw new Error("skeleton-notimplemented");
+  const run: KeepRun = { kept: 0, gaveUp: 0 };
+  for (const file of files) {
+    const end = await fetchFile(file, options).catch((thrown: unknown): FileEnd => {
+      options.log("keepAll.gaveUp", { file: file.id.slice(0, 8), err: errText(thrown) });
+      return "gaveUp";
+    });
+    if (end === "kept") {
+      run.kept++;
+      await tellLanded(file, options);
+    } else if (end === "gaveUp") {
+      run.gaveUp++;
+    } else if (end !== "skipped") {
+      return { ...run, stopped: end };
+    }
+  }
+  return run;
+}
+
+type FileEnd = "kept" | "gaveUp" | "skipped" | KeepStop;
+
+async function tellLanded(file: FileToKeep, options: KeepFilesOptions): Promise<void> {
+  try {
+    await options.landed(file.id);
+  } catch (thrown: unknown) {
+    options.log("error", { where: "keepAll.landed", err: errText(thrown) });
+  }
+}
+
+async function fetchFile(file: FileToKeep, options: KeepFilesOptions): Promise<FileEnd> {
+  const drive = options.driveOf(file.driveKey);
+  if (drive === undefined) {
+    return "skipped";
+  }
+  let size = file.size;
+  let start = 0;
+  do {
+    const stop = options.whyStop();
+    if (stop !== undefined) {
+      return stop;
+    }
+    const refusal = await options.whyNotFetch(file, { size, isRunning: start > 0 });
+    if (refusal !== undefined) {
+      return refusal === "noSpace" ? "noSpace" : "skipped";
+    }
+    const end = start + PIECE_BYTES - 1;
+    const piece = await drive.readRange(file.path, { start, end, timeoutMs: PIECE_TIMEOUT_MS });
+    if (piece.kind === "timedOut") {
+      options.log("keepAll.gaveUp", { file: file.id.slice(0, 8), err: "timed out" });
+      return "gaveUp";
+    }
+    if (piece.kind !== "open") {
+      return "skipped";
+    }
+    await readAway(piece.stream);
+    size = piece.size;
+    start += PIECE_BYTES;
+  } while (start < size);
+  const isWhole = await drive.has(file.path);
+  return isWhole ? "kept" : "skipped";
+}
+
+/** Reads to the end without keeping the bytes: the drive has stored them by then. */
+async function readAway(stream: RangeStream): Promise<void> {
+  const chunks = stream[Symbol.asyncIterator]();
+  let next = await chunks.next();
+  while (next.done !== true) {
+    next = await chunks.next();
+  }
 }

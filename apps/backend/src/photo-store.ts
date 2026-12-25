@@ -33,6 +33,8 @@ import {
   type HeldReport,
 } from "./photos/holders";
 import { fetchThumbs, thumbsToFetch, type ThumbToFetch } from "./photos/thumbs";
+import { filesToKeep, type FileToKeep, keepFiles, type KeepStop } from "./keep-all/keep-files";
+import { readKeepAll } from "./keep-all/read-keep-all";
 import {
   RENDITION_EXT,
   VIDEO_SWITCH,
@@ -395,6 +397,9 @@ import type {
   FolderNotice,
   DeletedAlbum,
   FolderSummary,
+  KeepAllChange,
+  KeepAllPause,
+  NetworkStatus,
   DeclinedAsk,
   JoinRequest,
   Photo,
@@ -673,6 +678,8 @@ type FolderRecord = {
   whoLeft?: string[];
   /** Viewer only: when this phone asked the Admin to let it add photos (ms epoch). */
   askedToAdd?: number;
+  /** This phone fetches every photo and video of the album by itself. Never written to a drive. */
+  keepAll?: { mobileData: boolean };
   /** Viewer only: the `askedAt` of this phone's ask that the Admin put away for now, as read from the Admin's drive. Unset otherwise. */
   askPutAway?: number;
   /** Admin: the asks to add photos put away for now, Viewer key → that ask's `askedAt`. */
@@ -901,6 +908,10 @@ export interface PhotoStore {
   archiveAlbum(folderId: string): Promise<EitherResult<{ ok: boolean }>>;
   /** Brings an archived album back. */
   restoreAlbum(folderId: string): Promise<EitherResult<{ ok: boolean }>>;
+  /** Whether this phone fetches everything in the album by itself. Turned off, it keeps what it has. */
+  setKeepAll(change: KeepAllChange): Promise<EitherResult<{ ok: boolean }>>;
+  /** Whether this phone is on mobile data now. Until the first call no album is fetched in full. */
+  setNetwork(status: NetworkStatus): Promise<EitherResult<{ ok: boolean }>>;
   /** Admin only: removes the album and its photos from every phone. */
   deleteAlbum(folderId: string): Promise<EitherResult<{ ok: boolean }>>;
   /** Member or Viewer: takes the album off this phone. A Member's own drive keeps telling the Admin until the Admin's list drops it. */
@@ -1019,6 +1030,8 @@ type FolderRuntime = {
   record: FolderRecord;
   /** True when this phone does not hold the album key: its drives read as empty and nothing is written. */
   locked?: boolean;
+  /** Why the last pass over an album kept in full ended early. */
+  keepAllPaused?: KeepAllPause;
   /** The folder's share drive (creator drive): holds members.json, removed.json,
    * folder.json + the creator's own photos. */
   folderDrive: Drive;
@@ -1104,6 +1117,8 @@ const FOLLOW_WAIT_MS = 5_000;
 
 /** How long until the lists of an album are read again when not all of them was here. */
 const LISTS_AGAIN_MS = 5_000;
+/** How long until an album kept in full tries the files whose bytes stopped coming. */
+const KEEP_AGAIN_MS = 60_000;
 /** How often a copy to another album gives way to photos and people let in, before it keeps its turn. Two: a photo, and one thing after it. Each time throws away what was written, up to 250 MB of the phone's flash; a row of photos waits once for the copy whatever the number is. */
 const MAX_TIMES_GIVEN_WAY = 2;
 /** How long one join of a moved album may keep a newer one waiting. */
@@ -1460,6 +1475,8 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     const out: Partial<FolderRecord> = {};
     if (typeof f.askedToAdd === "number" && Number.isFinite(f.askedToAdd))
       out.askedToAdd = f.askedToAdd;
+    const keepAll = readKeepAll(f.keepAll);
+    if (keepAll) out.keepAll = keepAll;
     const putAwayAt = f.askPutAway;
     const isPutAwayAt =
       typeof putAwayAt === "number" && Number.isFinite(putAwayAt) && putAwayAt > 0;
@@ -5579,7 +5596,105 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       }),
       driveByKey,
     );
+    const kept = photos.map((photo, at) => {
+      const ext = listed[at]?.ext ?? "";
+      return {
+        id: photo.id,
+        path: `${DRIVE_PATH_PHOTOS}/${photo.id}${ext}`,
+        driveKey: photo.member.key,
+        size: photo.size,
+        addedAt: photo.addedAt,
+        isVideo: photo.video !== undefined,
+        holders: photo.holders,
+      };
+    });
+    void keepAllIn(
+      rt,
+      filesToKeep(kept, { connected: (k) => memberPresence(presence, k).connected }),
+      driveByKey,
+    );
     return photos;
+  }
+
+  /** What the page said last about this phone's connection; undefined until it says. */
+  let onMobileData: boolean | undefined;
+
+  function whyStopKeeping(rt: FolderRuntime): KeepStop | undefined {
+    const { keepAll, lifecycle } = rt.record;
+    const isOpen = !closed && runtimes.get(rt.record.id) === rt && !freezesAlbum(rt.record);
+    const isShown = isOpen && lifecycle === undefined;
+    if (!isShown || !keepAll || onMobileData === undefined) return "ended";
+    const mayFetch = !onMobileData || keepAll.mobileData;
+    return mayFetch ? undefined : "mobileData";
+  }
+
+  /**
+   * Fetches what an album kept in full still lacks, one pass at a time. As with previews, a call while a
+   * pass runs is kept, the latest one per album, and runs when the pass ends. Never rejects.
+   */
+  const keepRuns = new Set<string>();
+  const keepsWaiting = new Map<
+    string,
+    { rt: FolderRuntime; files: FileToKeep[]; driveByKey: ReadonlyMap<string, Drive> }
+  >();
+  async function keepAllIn(
+    rt: FolderRuntime,
+    files: FileToKeep[],
+    driveByKey: ReadonlyMap<string, Drive>,
+  ): Promise<void> {
+    const id = rt.record.id;
+    if (keepRuns.has(id)) {
+      keepsWaiting.set(id, { rt, files, driveByKey });
+      return;
+    }
+    if (whyStopKeeping(rt) === "ended") return;
+    keepRuns.add(id);
+    const run = await keepFiles(files, {
+      driveOf: (k) => driveByKey.get(k),
+      whyStop: () => whyStopKeeping(rt),
+      whyNotFetch: async (file, { size, isRunning }) => {
+        const drive = driveByKey.get(file.driveKey);
+        if (!drive) return undefined;
+        return whyNotFetchVideo({
+          drive,
+          path: file.path,
+          size,
+          limitBytes: deps.videoFetchBytes,
+          freeBytes: () => freeBytesIn(fs, deps.storageDir),
+          isRunning,
+          log,
+        });
+      },
+      landed: (photoId) => noteHeld(rt, photoId),
+      log,
+    });
+    keepRuns.delete(id);
+    if (files.length > 0) log("keepAll.pass", { folder: short(id), files: files.length, ...run });
+    const { stopped, gaveUp } = run;
+    if (stopped !== "ended") {
+      if (rt.keepAllPaused !== stopped) {
+        rt.keepAllPaused = stopped;
+        deps.onChanged({ cause: "enroll", folderId: id });
+      }
+      if (stopped === undefined && gaveUp > 0) keepAgainLater(rt);
+    }
+    const waiting = keepsWaiting.get(id);
+    keepsWaiting.delete(id);
+    if (waiting) await keepAllIn(waiting.rt, waiting.files, waiting.driveByKey);
+  }
+
+  /** Nothing else starts a pass while the phones stay connected and no photo changes. */
+  const keepTimers = new Set<string>();
+  function keepAgainLater(rt: FolderRuntime) {
+    const id = rt.record.id;
+    if (closed || keepTimers.has(id)) return;
+    keepTimers.add(id);
+    const timer = setTimeout(() => {
+      retryTimers.delete(timer);
+      keepTimers.delete(id);
+      if (whyStopKeeping(rt) !== "ended") deps.onChanged({ cause: "holders", folderId: id });
+    }, KEEP_AGAIN_MS);
+    retryTimers.add(timer);
   }
 
   /**
@@ -6590,10 +6705,14 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     const movingIdentities = new Map(
       Object.entries(rt.record.moving ?? {}).map(([identity, moved]) => [moved.key, identity]),
     );
-    return albumSummary(rt, {
+    const summary = albumSummary(rt, {
       ownIdentity: ownDrive.key,
       identityOf: (key) => presence.identities.get(key) ?? movingIdentities.get(key),
     });
+    const { keepAll } = rt.record;
+    if (!keepAll) return summary;
+    const paused = rt.keepAllPaused;
+    return { ...summary, keepAll: { ...keepAll, ...(paused ? { paused } : {}) } };
   }
 
   /** Drive keys of the Admins before the current one, oldest first. */
@@ -11307,6 +11426,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
         driveKey: enrolled ? selfKey : "",
         createdAt: old?.record.createdAt ?? Date.now(),
         ...(old?.record.lifecycle ? { lifecycle: old.record.lifecycle } : {}),
+        ...(old?.record.keepAll ? { keepAll: old.record.keepAll } : {}),
         ...(old
           ? old.record.joinedUpTo === undefined
             ? {}
@@ -12326,6 +12446,34 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       return changeLifecycle(rt, "restore");
     },
 
+    async setKeepAll({ folderId, isOn, mobileData }) {
+      await readyPromise;
+      const rt = runtimes.get(folderId);
+      if (!rt) return err(PhotoError.FOLDER_NOT_FOUND, `No album ${folderId}`);
+      for (const target of [rt.record, state.folders.find((f) => f.id === folderId)]) {
+        if (!target) continue;
+        if (isOn) target.keepAll = { mobileData };
+        else delete target.keepAll;
+      }
+      rt.keepAllPaused = undefined;
+      saveState();
+      log("keepAll.set", { folder: short(folderId), isOn, mobileData });
+      deps.onChanged({ cause: "enroll", folderId });
+      return ok({ ok: true });
+    },
+
+    async setNetwork({ mobileData }) {
+      await readyPromise;
+      if (onMobileData === mobileData) return ok({ ok: true });
+      onMobileData = mobileData;
+      log("network.told", { mobileData });
+      for (const rt of runtimes.values()) {
+        // The page lists the album again, and that starts a pass.
+        if (rt.record.keepAll) deps.onChanged({ cause: "holders", folderId: rt.record.id });
+      }
+      return ok({ ok: true });
+    },
+
     async deleteAlbum(folderId) {
       await readyPromise;
       const rt = runtimes.get(folderId);
@@ -12671,6 +12819,8 @@ function updateRequiredStore(inner: PhotoStore): PhotoStore {
     joinOffer: refuse,
     archiveAlbum: refuse,
     restoreAlbum: refuse,
+    setKeepAll: refuse,
+    setNetwork: refuse,
     deleteAlbum: refuse,
     leaveAlbum: refuse,
     dismissAdminChanged: refuse,

@@ -64,6 +64,13 @@ video does not allow.
    check as photos and with `no-store`. It gets the first block before it answers,
    so a video nobody connected holds gives a 503 instead of a hang. A phone counts
    as holding a video only when it has every block.
+8. **Everything, when asked.** A person can have their phone keep everything in one
+   album: it then fetches each photo and video by itself, photos first. It is off
+   until they turn it on, it is a choice of that phone, and the others are not told.
+   It waits for a connection that is not paid for by use, unless they allow mobile
+   data, and it stops where playing would: at the size limit and when the phone
+   runs out of space. It works while the app is open. The phones say what
+   connection they are on (`justus.network`); until one has, nothing is fetched.
 
 ## What others can still see
 
@@ -96,7 +103,7 @@ video does not allow.
   does, and removing boxes leaves a GPS track's bytes in the file.
 - **Fetching the whole video before playing:** a glance would cost all of its data.
 - **Fetching videos to every phone by themselves:** the same cost for videos nobody
-  opens.
+  opens. A person can choose it for their own phone, album by album (decision 8).
 
 ## Consequences
 

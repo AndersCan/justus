@@ -2,7 +2,14 @@
 import { focusOnArrival } from "./arrival-focus";
 import { afterEach, beforeEach, describe, expect, onTestFinished, test, vi } from "vite-plus/test";
 import { html, nothing, render } from "lit-html";
-import type { DeclinedAsk, JoinRequest, Photo, PhotoHolders, SyncStatus } from "@justus/core";
+import type {
+  DeclinedAsk,
+  JoinRequest,
+  KeepAll,
+  Photo,
+  PhotoHolders,
+  SyncStatus,
+} from "@justus/core";
 import { copy } from "../copy/copy";
 import { fakePhoneClock } from "../utils/phone-clock.fake";
 import { linkEndText, linkMadeAtText } from "../utils/time";
@@ -30,6 +37,9 @@ import "./albums";
 import {
   albumMenu,
   albumMenuItems,
+  countSaved,
+  keepItems,
+  savedText,
   deleteSheet,
   leaveDetail,
   removedDeleteSheet,
@@ -2307,15 +2317,16 @@ describe("album menu items", () => {
     expect(items.map(itemLabel)).toEqual([
       "Date added",
       "Date taken",
+      "Keep everything on this phone",
       "Copy your photos to another album",
       "Archive",
       "New album with these people",
       "Delete album",
     ]);
-    expect(items[3]?.querySelector("span")?.textContent).toBe(
+    expect(items[4]?.querySelector("span")?.textContent).toBe(
       copy("album.archive_hint", { name: status.folder.name }),
     );
-    expect(items[4]?.querySelector("span")).toBeNull();
+    expect(items[5]?.querySelector("span")).toBeNull();
   });
 
   test("the menu ticks the sort in use, and the other one changes it", () => {
@@ -2335,6 +2346,60 @@ describe("album menu items", () => {
     prefs.setSort("added");
   });
 
+  describe("keeping everything on this phone", () => {
+    const saved = { here: 120, total: 340 };
+    function linesOf(keepAll: KeepAll | undefined, options = { isPhone: true }) {
+      const lines = keepItems({ ...status.folder, keepAll }, { saved, ...options });
+      return lines.map((line) => [line.label, line.isChosen, line.hint]);
+    }
+
+    test("off, it is one line without a count", () => {
+      expect(linesOf(undefined)).toEqual([["Keep everything on this phone", false, undefined]]);
+    });
+
+    test.each([
+      [undefined, "120 of 340 saved"],
+      ["mobileData", "120 of 340 saved. Waiting for WiFi."],
+      ["noSpace", "120 of 340 saved. This phone is out of space."],
+    ] as const)("on and paused by %s, it says %s", (paused, hint) => {
+      expect(linesOf({ mobileData: false, paused })).toEqual([
+        ["Keep everything on this phone", true, hint],
+        ["Use mobile data too", false, undefined],
+      ]);
+    });
+
+    test("a computer has no mobile data to allow", () => {
+      expect(linesOf({ mobileData: false }, { isPhone: false })).toHaveLength(1);
+    });
+
+    test("all here, and an album with nothing in it", () => {
+      const keepAll = { mobileData: false };
+      expect(savedText(keepAll, { here: 3, total: 3 })).toBe("All saved");
+      expect(savedText(keepAll, { here: 0, total: 0 })).toBeUndefined();
+    });
+
+    test("your own and those that arrived in full are saved, a small copy is not", () => {
+      function removed(here: boolean) {
+        return { holders: { kind: "removed", here } as const };
+      }
+      expect(countSaved([{ mine: true }, removed(true), removed(false), {}])).toEqual({
+        here: 2,
+        total: 4,
+      });
+    });
+
+    test("a person who was removed or still waits to be let in is not offered it", () => {
+      for (const over of [{ pending: true }, { notice: { kind: "removed" as const } }]) {
+        const folder = { ...status.folder, ...over };
+        syncActor.send(statusSeen.create({ status: { ...status, folder } }));
+        const host = document.createElement("div");
+        render(shownMenu(), host);
+        const labels = [...host.querySelectorAll("wa-dropdown-item")].map(itemLabel);
+        expect(labels).not.toContain("Keep everything on this phone");
+      }
+    });
+  });
+
   test("an album that was handed over never offers Delete", () => {
     const handingOver = { key: "k1", name: "Kim", final: true };
     const handed = { ...status, folder: { ...status.folder, handingOver } };
@@ -2344,6 +2409,7 @@ describe("album menu items", () => {
     expect([...host.querySelectorAll("wa-dropdown-item")].map(itemLabel)).toEqual([
       "Date added",
       "Date taken",
+      "Keep everything on this phone",
       "Copy your photos to another album",
       "Archive",
     ]);
