@@ -1764,7 +1764,14 @@
     "screen": "album"
   },
   "album.technical_keys_for_troubleshooting_do": {
-    "text": "Codes for troubleshooting. Share one only with someone helping you fix a problem.",
+    "text": "Codes for troubleshooting",
+    "status": "approved",
+    "where": "Album › People › heading",
+    "who": "Album members, whenever they open an album's people",
+    "screen": "album"
+  },
+  "album.share_a_code_with_a_helper": {
+    "text": "Share one only with someone helping you fix a problem.",
     "status": "approved",
     "where": "Album › People › text",
     "who": "Album members, whenever they open an album's people",
@@ -1792,7 +1799,7 @@
     "screen": "album"
   },
   "album.anyone_with_one_of_these": {
-    "text": "Anyone with one of these can see the photos and videos, and they can't be changed.",
+    "text": "Anyone with this can see the photos and videos, and it can't be changed.",
     "status": "approved",
     "where": "Album › People › text",
     "who": "Album members, whenever they open an album's people",
@@ -1819,8 +1826,15 @@
     "who": "Album members, whenever they open an album's people",
     "screen": ""
   },
-  "album.where_this_device_keeps_the": {
-    "text": "Where this phone keeps the photos and videos it added to this album. The Admin needs it to add you.",
+  "album.phone_code_copied": {
+    "text": "Phone code copied",
+    "status": "approved",
+    "where": "Album › People › toast",
+    "who": "Album members, whenever they open an album's people",
+    "screen": ""
+  },
+  "album.send_your_phone_code": {
+    "text": "Send it only to an Admin you share an album with, so they can add you to another.",
     "status": "approved",
     "where": "Album › People › text",
     "who": "Album members, whenever they open an album's people",

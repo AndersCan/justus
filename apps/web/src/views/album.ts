@@ -42,7 +42,7 @@ import { roleLabel } from "./album-rows";
 import { backToAlbum } from "./back-links";
 import { confirmAction } from "./confirm";
 import { errorBanner } from "./error-banner";
-import { adminName, inviteSection } from "./invite";
+import { adminName, copyText, inviteSection } from "./invite";
 import { albumNotice } from "./notices";
 import { peoplePageButton } from "./people-page-button";
 import { addFriendSheetView } from "./add-friend-sheet";
@@ -801,11 +801,11 @@ function membersSection(vm: PeopleVm, id: string) {
 function keyRow(name: string, value: string, about: string, secret = false) {
   return html`<div class="space-y-1">
     <dt class="text-sm text-fg">${name}</dt>
-    <dd class="text-sm">${about}</dd>
+    <dd class="ml-0 text-sm">${about}</dd>
     ${
       secret && value
-        ? secretValue(name, value)
-        : html`<dd class="break-all font-mono">${value || "—"}</dd>`
+        ? html`<dd class="ml-0">${secretValue(name, value)}</dd>`
+        : html`<dd class="ml-0 break-all font-mono">${value || "—"}</dd>`
     }
   </div>`;
 }
@@ -831,9 +831,9 @@ const eyeIcon = (off: boolean, cls: string) => html`<svg
 // onlooker. One checkbox toggle drives it via `group-has-[:checked]:`, not
 // app state.
 function secretValue(name: string, value: string) {
-  return html`<dd class="group flex items-start gap-2">
+  return html`<div class="group flex items-start gap-2">
     <span class="min-w-0 flex-1 font-mono group-has-[:checked]:hidden">••••••••••••••••</span>
-    <span class="hidden min-w-0 flex-1 break-all font-mono group-has-[:checked]:block"
+    <span class="hidden min-w-0 flex-1 select-all break-all font-mono group-has-[:checked]:block"
       >${value}</span
     >
     <label
@@ -847,7 +847,42 @@ function secretValue(name: string, value: string) {
       ${eyeIcon(true, "group-has-[:checked]:hidden")}
       ${eyeIcon(false, "hidden group-has-[:checked]:block")}
     </label>
-  </dd>`;
+  </div>`;
+}
+
+interface CopyCodeOptions {
+  code: string;
+}
+
+/** Copies the phone code. When the phone refuses, the code is uncovered so it can be selected by hand. */
+async function copyPhoneCode(event: Event, options: CopyCodeOptions) {
+  const { currentTarget } = event;
+  if (!(currentTarget instanceof HTMLElement)) return;
+  const eye = currentTarget.closest("[data-phone-code]")?.querySelector("input");
+  if (await copyText(options.code)) {
+    toast(copy("album.phone_code_copied"));
+    return;
+  }
+  if (eye) eye.checked = true;
+  toast(copy("logs.couldn_t_copy_select_and"));
+}
+
+/** This phone's code, to be added to another album by it. It stands before the codes that are only for troubleshooting. */
+function phoneCodePart(code: string) {
+  function copyCode(event: Event) {
+    void copyPhoneCode(event, { code });
+  }
+  const coveredCode = code ? secretValue(copy("album.your_drive_key"), code) : "—";
+  const copyButton = code
+    ? html`<button class="ui-btn-ghost mt-3 w-full sm:w-auto" @click=${copyCode}>
+        ${t("invite.copy")}
+      </button>`
+    : nothing;
+  return html`<section class="mt-5 text-sm" data-phone-code>
+    <h3 class="font-semibold text-fg">${t("album.your_drive_key")}</h3>
+    <p class="mb-3 mt-1">${t("album.send_your_phone_code")}</p>
+    ${coveredCode} ${copyButton}
+  </section>`;
 }
 
 function advancedSection(syncVm: ReturnType<typeof syncViewModel>, status: Status) {
@@ -862,7 +897,11 @@ function advancedSection(syncVm: ReturnType<typeof syncViewModel>, status: Statu
       <dt class="text-muted">${t("gallery.invite_members")}</dt>
       <dd>${status.members.length}</dd>
     </dl>
-    <p class="mt-4 text-sm text-fg">${t("album.technical_keys_for_troubleshooting_do")}</p>
+    ${phoneCodePart(driveKey)}
+    <h3 class="mt-6 text-sm font-semibold text-fg">
+      ${t("album.technical_keys_for_troubleshooting_do")}
+    </h3>
+    <p class="mt-1 text-sm">${t("album.share_a_code_with_a_helper")}</p>
     <dl class="mt-3 space-y-4">
       ${keyRow(
         copy("album.discovery_key"),
@@ -877,12 +916,6 @@ function advancedSection(syncVm: ReturnType<typeof syncViewModel>, status: Statu
         copy("album.share_key"),
         status.folder.shareKey,
         copy("album.the_album_s_invite_it"),
-        true,
-      )}
-      ${keyRow(
-        copy("album.your_drive_key"),
-        driveKey,
-        copy("album.where_this_device_keeps_the"),
         true,
       )}
     </dl>
