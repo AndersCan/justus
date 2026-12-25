@@ -2303,7 +2303,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       } else {
         void onAnswerMessage(e.conn, e.value).catch(answerErr("answer"));
       }
-    } else {
+    } else if (e.type === "disconnected") {
       const identity = conns.get(e.conn)?.identityKey;
       conns.delete(e.conn);
       // A greeting is only a claim, so one that has not greeted yet may be this person too.

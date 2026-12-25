@@ -970,6 +970,8 @@ function matchNetworks(hub: FakeHub): void {
         }
         a.onEvent({ type: "identified", conn: aConn, identityKey: b.identityKey });
         b.onEvent({ type: "identified", conn: bConn, identityKey: a.identityKey });
+        a.onEvent({ type: "proven", conn: aConn, identity: b.identityKey });
+        b.onEvent({ type: "proven", conn: bConn, identity: a.identityKey });
         replicateAll(hub);
       });
     }
@@ -1034,6 +1036,18 @@ export function createFakePeerNetwork(options: FakePeerNetworkOptions): PeerNetw
       setImmediate(() => {
         if (!other.conns.has(otherConn)) return;
         other.onEvent({ type: "answer", conn: otherConn, value });
+      });
+      return true;
+    },
+    sendPicture(conn, picture) {
+      if (state.closed) return false;
+      const link = state.conns.get(conn);
+      if (!link || !link.announced) return false;
+      const { other, otherConn } = link;
+      const copy = picture && new Uint8Array(picture);
+      setImmediate(() => {
+        if (!other.conns.has(otherConn)) return;
+        other.onEvent({ type: "picture", conn: otherConn, picture: copy });
       });
       return true;
     },
