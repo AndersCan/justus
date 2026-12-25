@@ -13,7 +13,7 @@ export type JoinInvite = {
   owner: string;
   /** When the link stops working, in ms since the epoch. Absent: never. */
   expiresAt?: number;
-  /** The peer protocol of the phone that made the link: one above this phone's means Justus here is too old to join. Absent on links from before 1.2.3. */
+  /** The peer protocol of the phone that made the link: one above this phone's means Justus here is too old to join. Absent on links from 1.2.2 and before. */
   protocol?: number;
   /** The album name the link carried, trimmed. Absent when the link has none. */
   linkAlbum?: string;
