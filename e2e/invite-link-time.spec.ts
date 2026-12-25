@@ -52,7 +52,11 @@ test("copies a link that works for the time picked while its end time saved", as
   await expect(picker).toHaveValue("1d");
   // With a link already shown, the button makes another one at the time picked before the tap.
   const fold = page.locator("[data-new-link] summary");
-  if (await fold.isVisible()) await fold.click();
+  if (await fold.isVisible()) {
+    await fold.click();
+    // The buttons that send the older link are out of the way, so the time picked is the time sent.
+    await expect(page.locator("[data-send-link]")).toBeHidden();
+  }
   const another = page.locator('button:has([data-copy-id="invite.make_and_copy_link"])');
   if (await another.isVisible()) await picker.selectOption("7d");
   await page.evaluate(() => navigator.clipboard.writeText(""));
@@ -60,8 +64,11 @@ test("copies a link that works for the time picked while its end time saved", as
   const first = page.locator(
     'button:has([data-copy-id="invite.copy_invite_link"]), button:has([data-copy-id="invite.copy_link"])',
   );
-  if (await another.isVisible()) await another.click();
-  else await first.first().click();
+  if (await another.isVisible()) {
+    await another.click();
+    // Making the link folds the part with the picker away; open it to pick another time while the save runs.
+    await fold.click();
+  } else await first.first().click();
   await picker.selectOption("7d");
   await expect(picker).toHaveValue("7d");
   await expect(page.locator("[data-link-row]").first()).toBeVisible({

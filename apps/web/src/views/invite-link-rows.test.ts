@@ -148,8 +148,9 @@ describe("the links you sent", () => {
     const host = mount([{ madeAt: NOW, endsAt: SOON }]);
     const fold = host.querySelector<HTMLDetailsElement>("details[data-new-link]");
     expect(fold?.open).toBe(false);
-    // The picker is the lowest thing in the fold, so a second tap on its title cannot make a link.
-    expect(fold?.lastElementChild?.lastElementChild?.querySelector("select")).not.toBeNull();
+    // Text is the lowest thing in the fold, so a second tap on its title cannot make a link.
+    const parts = [...(fold?.lastElementChild?.children ?? [])].map((part) => part.localName);
+    expect(parts).toEqual(["label", "button", "p"]);
     fold!.open = true;
     button(host, /Make and copy link/)?.click();
     expect(fold?.open).toBe(false);

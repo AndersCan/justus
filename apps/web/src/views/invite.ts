@@ -26,6 +26,7 @@ import { friendChoices } from "../machines/sharing/add-friend-machine";
 import { confirmAction } from "./confirm";
 import { modalDialog } from "./modal-dialog";
 import { openAddFriend } from "./add-friend-sheet";
+import "./invite-new-link.css";
 import { renderJoinSheet } from "./join-sheet";
 import { toast } from "./toast";
 import { gateway } from "../gateway";
@@ -637,7 +638,8 @@ interface NewLinkPartOptions {
   blocked: boolean;
 }
 
-/** One more link while another works. The sheet grows upwards, so what stands lowest in here lands under the finger that made it grow: folded it is the title, open it is the time picker. A second tap there makes no link. */
+/** One more link while another works. Open, it hides the part that sends the old link (invite-new-link.css), so the time picked is the time sent.
+ * The sheet grows upwards: the lowest line lands under the finger that opened this, so it is text, and a second tap makes no link. */
 function newLinkPart(folder: FolderSummary, options: NewLinkPartOptions) {
   const { view, myName, blocked } = options;
   function makeAnother(event: Event) {
@@ -655,11 +657,12 @@ function newLinkPart(folder: FolderSummary, options: NewLinkPartOptions) {
       <span>${t("invite.make_a_new_link")}</span>
       <span class="text-muted transition group-open:rotate-90" aria-hidden="true">›</span>
     </summary>
-    <div class="flex flex-col gap-2 pb-2">
-      <button class="ui-btn-ghost w-full" ?disabled=${blocked} @click=${makeAnother}>
+    <div class="flex flex-col gap-2 pb-4">
+      ${linkTimePicker(view)}
+      <button class="ui-btn-primary w-full" ?disabled=${blocked} @click=${makeAnother}>
         ${t("invite.make_and_copy_link")}
       </button>
-      ${linkTimePicker(view)}
+      <p class="text-sm text-muted">${t("invite.send_it_in_any_chat")}</p>
     </div>
   </details>`;
 }
@@ -731,7 +734,7 @@ function invitePanelBody(folder: FolderSummary, options: InvitePanelBodyOptions)
       ${t("invite.send_the_link_to_people", { name: folder.name })}
     </p>
     ${pickerFirst}
-    <div class="mt-4 flex flex-col gap-2">
+    <div class="mt-4 flex flex-col gap-2" data-send-link>
       ${inviteButtons(folder, { myName, blocked })} ${chatLine} ${qrPart(link, { folder, myName, blocked, qrShown })}
     </div>
     ${linkList(folder, { links, myName, view, now })} ${newLink} ${allOff}
