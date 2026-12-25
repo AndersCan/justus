@@ -6,7 +6,7 @@ import WebKit
 /// without the cookie the backend refuses it until the app is restarted.
 ///
 /// The copy stays in memory: the cookie is worth nothing once the worklet is gone.
-/// WORKAROUND(ekrooh#574): the shared iOS host does not keep the session itself.
+/// WORKAROUND(ekrooh#577): the shared iOS host does not keep the session itself.
 @MainActor
 final class SessionKeeper: NSObject, WKHTTPCookieStoreObserver {
   private let store: WKHTTPCookieStore
