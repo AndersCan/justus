@@ -1,12 +1,9 @@
 import { expect, type Page, test } from "@playwright/test";
 import { copyText } from "./copy.js";
 
-function createButton(page: Page) {
-  return page.getByRole("button", { name: copyText("albums.create_album") });
-}
-
 async function expectCreateButton(page: Page) {
-  const button = createButton(page);
+  await page.getByRole("button", { name: copyText("gallery.new_album"), exact: true }).click();
+  const button = page.getByRole("button", { name: copyText("gallery.create_album") });
   await expect(button).toBeVisible({ timeout: 20_000 });
   // The role query resolves to the real <button> inside the component's shadow DOM.
   const style = await button.evaluate((inner) => {
@@ -19,12 +16,12 @@ async function expectCreateButton(page: Page) {
   });
   expect(style.background).toBe("rgb(189, 74, 34)");
   expect(style.color).toBe("rgb(255, 255, 255)");
-  const input = await page.getByLabel(copyText("albums.album_name")).boundingBox();
+  const input = await page.getByLabel(copyText("start_album.album_name")).boundingBox();
   expect(Math.abs(style.height - (input?.height ?? 0))).toBeLessThanOrEqual(1);
 }
 
 test("create button is deep coral with white text", async ({ page }) => {
-  await page.goto("/sharing");
+  await page.goto("/albums");
   await expectCreateButton(page);
   const dot = await page
     .locator("svg circle.fill-brand")
@@ -36,7 +33,7 @@ test("create button is deep coral with white text", async ({ page }) => {
 test.describe("dark", () => {
   test.use({ colorScheme: "dark" });
   test("create button keeps deep coral with white text", async ({ page }) => {
-    await page.goto("/sharing");
+    await page.goto("/albums");
     await expectCreateButton(page);
     const canvas = await page.evaluate(() => getComputedStyle(document.body).backgroundColor);
     expect(canvas).toBe("rgb(2, 6, 23)");

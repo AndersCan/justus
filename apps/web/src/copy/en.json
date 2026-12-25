@@ -833,28 +833,28 @@
     "screen": ""
   },
   "link_kind.10_minute": {
-    "text": "10\u2011minute",
+    "text": "10‑minute",
     "status": "approved",
     "where": "Album › People › request card, the kind of link",
     "who": "The Admin, on a request that came through one of the album's links",
     "screen": ""
   },
   "link_kind.1_hour": {
-    "text": "1\u2011hour",
+    "text": "1‑hour",
     "status": "approved",
     "where": "Album › People › request card, the kind of link",
     "who": "The Admin, on a request that came through one of the album's links",
     "screen": ""
   },
   "link_kind.1_day": {
-    "text": "1\u2011day",
+    "text": "1‑day",
     "status": "approved",
     "where": "Album › People › request card, the kind of link",
     "who": "The Admin, on a request that came through one of the album's links",
     "screen": ""
   },
   "link_kind.7_day": {
-    "text": "7\u2011day",
+    "text": "7‑day",
     "status": "approved",
     "where": "Album › People › request card, the kind of link",
     "who": "The Admin, on a request that came through one of the album's links",
@@ -1973,34 +1973,6 @@
     "who": "People whose album has nobody else in it yet",
     "screen": ""
   },
-  "albums.invite_members_of": {
-    "text": "People in {name}",
-    "status": "approved",
-    "where": "Your albums › screen reader label",
-    "who": "Everyone, every time they open Your albums",
-    "screen": ""
-  },
-  "albums.waiting_for_approval_2": {
-    "text": "{waiting} waiting for your answer",
-    "status": "approved",
-    "where": "Your albums › screen reader label",
-    "who": "Everyone, every time they open Your albums",
-    "screen": ""
-  },
-  "albums.photos_in": {
-    "text": "Photos in {name}",
-    "status": "approved",
-    "where": "Your albums › screen reader label",
-    "who": "Everyone, every time they open Your albums",
-    "screen": ""
-  },
-  "albums.photos": {
-    "text": "Photos",
-    "status": "approved",
-    "where": "Your albums › link",
-    "who": "Everyone, every time they open Your albums",
-    "screen": "sharing"
-  },
   "albums.archived_albums": {
     "text": "Archived albums",
     "status": "approved",
@@ -2141,69 +2113,6 @@
     "who": "Everyone invited by a friend",
     "screen": ""
   },
-  "albums.loading": {
-    "text": "Loading…",
-    "status": "approved",
-    "where": "Your albums › text",
-    "who": "Everyone, every time they open Your albums",
-    "screen": ""
-  },
-  "albums.no_albums_yet": {
-    "text": "No albums yet.",
-    "status": "approved",
-    "where": "Your albums › text",
-    "who": "Everyone, every time they open Your albums",
-    "screen": ""
-  },
-  "albums.start_one_below_or": {
-    "text": "Make one below, or",
-    "status": "approved",
-    "where": "Your albums › text",
-    "who": "Everyone, every time they open Your albums",
-    "screen": ""
-  },
-  "albums.join_a_friend_s": {
-    "text": "join one with an invite link",
-    "status": "approved",
-    "where": "Your albums › link",
-    "who": "Everyone, every time they open Your albums",
-    "screen": ""
-  },
-  "albums.your_albums": {
-    "text": "Your albums",
-    "status": "approved",
-    "where": "Your albums › screen reader label",
-    "who": "Everyone, every time they open Your albums",
-    "screen": ""
-  },
-  "albums.new_album": {
-    "text": "New album",
-    "status": "approved",
-    "where": "Your albums › heading",
-    "who": "Everyone, every time they open Your albums",
-    "screen": "sharing"
-  },
-  "albums.album_name": {
-    "text": "Album name",
-    "status": "approved",
-    "where": "Your albums › input hint",
-    "who": "Everyone, every time they open Your albums",
-    "screen": ""
-  },
-  "albums.creating": {
-    "text": "Creating…",
-    "status": "approved",
-    "where": "Your albums › text",
-    "who": "Everyone, every time they open Your albums",
-    "screen": ""
-  },
-  "albums.create_album": {
-    "text": "Create album",
-    "status": "approved",
-    "where": "Your albums › text",
-    "who": "Everyone, every time they open Your albums",
-    "screen": ""
-  },
   "albums.join_with_an_invite_link": {
     "text": "Join with an invite link",
     "status": "approved",
@@ -2288,25 +2197,11 @@
     "who": "People joining by a pasted link",
     "screen": "welcome-start"
   },
-  "albums.tap_an_album_to_invite": {
-    "text": "Tap an album to invite people.",
-    "status": "approved",
-    "where": "Your albums › text",
-    "who": "Everyone, every time they open Your albums",
-    "screen": ""
-  },
-  "albums.tap_an_album_to_see": {
-    "text": "Tap an album to see who's in it.",
-    "status": "approved",
-    "where": "Your albums › text",
-    "who": "Everyone, every time they open Your albums",
-    "screen": ""
-  },
   "albums.waiting_to_join": {
-    "text": "Waiting to join",
+    "text": "You asked to join",
     "status": "approved",
-    "where": "Your albums › screen reader label",
-    "who": "Everyone, every time they open Your albums",
+    "where": "Sharing, Photos and the start screen › heading",
+    "who": "Anyone who asked to join an album",
     "screen": ""
   },
   "albums.archived_2": {
@@ -4997,18 +4892,18 @@
     "who": "Everyone who opens the Sharing tab",
     "screen": "sharing"
   },
-  "sharing.your_albums": {
-    "text": "Your albums",
-    "status": "approved",
-    "where": "Sharing › text",
-    "who": "Everyone who opens the Sharing tab",
-    "screen": ""
-  },
   "sharing.join_an_album": {
     "text": "Join an album",
     "status": "approved",
     "where": "Sharing › text",
     "who": "Everyone who opens the Sharing tab",
+    "screen": ""
+  },
+  "sharing.waiting_for_you": {
+    "text": "Waiting for you",
+    "status": "approved",
+    "where": "Sharing › heading",
+    "who": "Anyone with a request or an invite to answer",
     "screen": ""
   },
   "start_album.start_an_album": {

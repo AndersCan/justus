@@ -1,12 +1,20 @@
-import { html, nothing } from "lit-html";
+import type { AskSummary, FolderSummary, JoinRequest } from "@justus/core";
 import { watch } from "@mantaq/lit";
-import { foldersActor } from "../machines/folders-machine";
+import { html, nothing } from "lit-html";
+import { repeat } from "lit-html/directives/repeat.js";
+import { t } from "../copy/copy";
+import { folders, foldersActor, foldersViewModel } from "../machines/folders-machine";
+import { friendsActor } from "../machines/friends-machine";
 import { requestsActor } from "../machines/requests-machine";
-import { albumsPanel, joinPanel, pendingAsks } from "./albums";
+import { requestRowOf } from "../utils/people";
+import { askRow, joinBox, offerKey, offerRow } from "./albums";
+import { avatarBadge } from "./avatar";
+import { errorBanner } from "./error-banner";
+import { requestLineText } from "./gallery";
+import { gridMotion } from "./grid-motion";
 import { refreshButton } from "./pull-to-refresh";
-import { tabs } from "./tabs";
 
-import { copy, t } from "../copy/copy";
+type FoldersView = ReturnType<typeof foldersViewModel>;
 
 /** Renders `view` with the number of things waiting for this person: join requests to answer plus friends' invites to join. */
 export function waitingForYou<T>(view: (waiting: number) => T) {
@@ -15,37 +23,117 @@ export function waitingForYou<T>(view: (waiting: number) => T) {
   );
 }
 
-export type SharingTab = "albums" | "join";
+function requestKey(request: JoinRequest) {
+  return `${request.folderId}|${request.requesterKey}`;
+}
 
-/** Sharing: your albums' people and invites, and joining with an invite link. */
-export function sharingView(tab: SharingTab) {
-  // No taller than the title, so the tabs stay where they are between the two.
-  const refresh =
-    tab === "albums"
-      ? html`<div class="-my-1.5">${refreshButton({ disabled: false })}</div>`
-      : nothing;
+interface RequestRowOptions {
+  albums: readonly FolderSummary[];
+}
+
+/** Someone who asks to join an album of yours: opens that album's People page, where they are answered. */
+function requestRow(request: JoinRequest, options: RequestRowOptions) {
+  return watch(friendsActor, (f) => {
+    const row = requestRowOf(request, f.context.friends);
+    const badge = row.clash === undefined ? avatarBadge(row.name) : nothing;
+    const album = options.albums.find((known) => known.id === request.folderId)?.name ?? "";
+    return html`<a
+      class="ui-card ui-focus flex min-h-13 items-center gap-3 p-4 text-fg"
+      href="/sharing/${encodeURIComponent(request.folderId)}"
+      data-request-row
+    >
+      ${badge}
+      <span class="min-w-0 flex-1 [overflow-wrap:anywhere]">
+        <span class="block text-lg font-medium">${requestLineText(row, 1)}</span>
+        <span class="mt-0.5 block text-xs text-muted">${album}</span>
+      </span>
+      <span class="shrink-0 text-muted" aria-hidden="true">›</span>
+    </a>`;
+  });
+}
+
+function requestItem(request: JoinRequest, options: RequestRowOptions) {
+  const motionKey = "request:" + requestKey(request);
+  return html`<li data-motion-key=${motionKey}>${requestRow(request, options)}</li>`;
+}
+
+interface WaitingSection {
+  requests: readonly JoinRequest[];
+  view: FoldersView;
+}
+
+/** What only you can answer: friends' invites to join, then who asks to join your albums, oldest first. */
+function waitingSection(options: WaitingSection) {
+  const { requests, view } = options;
+  if (requests.length === 0 && view.offers.length === 0) return nothing;
+  const albums = [...view.folders, ...view.archived];
+  const oldestFirst = requests.toSorted((a, b) => a.requestedAt - b.requestedAt);
+  return html`<section data-motion-key="section:waiting">
+    <h2 class="ui-label mb-2" id="waiting-for-you">${t("sharing.waiting_for_you")}</h2>
+    <ul class="space-y-3" aria-labelledby="waiting-for-you">
+      ${repeat(view.offers, offerKey, offerRow)}
+      ${repeat(oldestFirst, requestKey, (request) => requestItem(request, { albums }))}
+    </ul>
+  </section>`;
+}
+
+/** Every album you asked to join that is not yours yet, answered or not. */
+function askedSection(asks: readonly AskSummary[]) {
+  if (asks.length === 0) return nothing;
+  return html`<section data-motion-key="section:asked">
+    <h2 class="ui-label mb-2" id="asked-to-join">${t("albums.waiting_to_join")}</h2>
+    <ul class="space-y-3" aria-labelledby="asked-to-join">
+      ${repeat(asks, (ask) => ask.code, askRow)}
+    </ul>
+  </section>`;
+}
+
+/** The albums could not be read: what went wrong, with Try again or Reload. */
+function albumsError(view: FoldersView) {
+  const canRetry = view.state === "couldNotLoadAlbums" && !view.fatal;
+  const retry = canRetry ? () => folders.retry() : undefined;
+  const reload = view.fatal ? () => window.location.reload() : undefined;
+  return errorBanner(view.error, retry, reload);
+}
+
+function sharingSections(options: WaitingSection) {
+  const { requests, view } = options;
+  const keys = [
+    ...view.offers.map((offer) => "invite:" + offerKey(offer)),
+    ...requests.map((request) => "request:" + requestKey(request)),
+    ...view.asks.map((ask) => "ask:" + ask.code),
+  ];
+  const isLoading = view.state === "albumsNotLoaded" || view.state === "loadingAlbums";
+  const settle = isLoading ? "loading" : "sharing";
+  return html`<div class="space-y-6" ${gridMotion({ keys, settle })}>
+    ${albumsError(view)} ${waitingSection(options)}
+    <section data-motion-key="section:join">
+      <h2 class="ui-label mb-2">${t("sharing.join_an_album")}</h2>
+      <div class="ui-card p-4">${joinBox()}</div>
+    </section>
+    ${askedSection(view.asks)}
+  </div>`;
+}
+
+/** Sharing: who waits for your answer, joining with an invite link, and the albums you asked to join. */
+export function sharingView() {
   return html`
-    <div class="max-w-2xl space-y-5">
+    <div class="max-w-2xl space-y-6">
       <div class="flex items-center justify-between gap-3">
-        <h1 class="text-2xl font-semibold tracking-tight text-fg">${t("sharing.sharing_2")}</h1>
-        ${refresh}
+        <h1
+          class="text-2xl font-semibold tracking-tight text-fg outline-none"
+          tabindex="-1"
+          data-sharing-title
+        >
+          ${t("sharing.sharing_2")}
+        </h1>
+        <div class="-my-1.5">${refreshButton({ disabled: false })}</div>
       </div>
-      ${waitingForYou((waiting) =>
-        tabs(
-          copy("sharing.sharing_2"),
-          [
-            {
-              id: "albums",
-              label: copy("sharing.your_albums"),
-              href: "/sharing",
-              badge: waiting,
-            },
-            { id: "join", label: copy("sharing.join_an_album"), href: "/join" },
-          ],
-          tab,
+      ${watch(foldersActor, (f) =>
+        watch(requestsActor, (q) =>
+          sharingSections({ requests: q.context.requests, view: foldersViewModel(f) }),
         ),
       )}
-      ${tab === "albums" ? albumsPanel() : html`${pendingAsks()} ${joinPanel()}`}
     </div>
   `;
 }

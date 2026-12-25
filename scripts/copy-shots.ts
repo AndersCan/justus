@@ -74,20 +74,12 @@ const scenarios: Record<string, Scenario> = {
     },
   },
   albums: { open: (page) => settle(page, { path: "/albums" }) },
-  "album-photos": {
-    open: async (page) => {
-      await settle(page, { path: "/sharing", ready: 'a[href^="/sharing/"]' });
-      const href = await page.locator('a[href^="/sharing/"]').first().getAttribute("href");
-      if (href === null) throw new Error("album-photos: no album link");
-      const id = href.slice("/sharing/".length);
-      await page.goto(`/albums/${id}`);
-    },
-  },
-  sharing: { open: (page) => settle(page, { path: "/sharing", ready: 'a[href^="/sharing/"]' }) },
+  "album-photos": { open: firstAlbum },
+  sharing: { open: (page) => settle(page, { path: "/sharing", ready: "[data-paste]" }) },
   album: {
     open: async (page) => {
-      await settle(page, { path: "/sharing", ready: 'a[href^="/sharing/"]' });
-      await page.locator('a[href^="/sharing/"]').first().click();
+      await firstAlbum(page);
+      await page.locator("[data-people-link]").click();
       await page.waitForURL(/\/sharing\/.+/);
     },
   },
@@ -96,6 +88,12 @@ const scenarios: Record<string, Scenario> = {
   settings: { open: (page) => page.goto("/settings") },
   help: { open: (page) => page.goto("/help") },
 };
+
+async function firstAlbum(page: Page) {
+  await settle(page, { path: "/albums", ready: "[data-album-card]" });
+  await page.locator("[data-album-card]").first().click();
+  await page.waitForURL(/\/albums\/.+/);
+}
 
 interface WelcomeStepOptions {
   taps: number;

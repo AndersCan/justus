@@ -1,4 +1,4 @@
-import { openAlbum } from "../album-pages.ts";
+import { startAlbum } from "../album-pages.ts";
 import type { Page } from "@playwright/test";
 import { copyText } from "../copy.js";
 import { closeInviteSheet, openInviteSheet } from "../invite-sheet.ts";
@@ -28,12 +28,7 @@ export interface CreateAlbumOptions {
 
 export async function createAlbum(a: Page, options: CreateAlbumOptions) {
   const picture = options.picture ?? pngOf(...runColour(options.colour));
-  await a.goto("/sharing");
-  await a.getByLabel(copyText("albums.album_name")).fill(options.name);
-  await a.getByRole("button", { name: copyText("albums.create_album") }).click();
-  await expect(a).toHaveURL(/\/sharing\/[^/]+$/, { timeout: 20_000 });
-  await openAlbum(a);
-  await expect(a).toHaveURL(/\/albums\/[^/]+$/, { timeout: 20_000 });
+  await startAlbum(a, { name: options.name });
   await a.setInputFiles("input[type=file]", {
     name: options.file,
     mimeType: "image/png",

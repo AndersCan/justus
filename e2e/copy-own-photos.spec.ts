@@ -6,7 +6,7 @@ const ALBUM = "Copied here";
 
 async function makeAlbum(page: Page) {
   await page.goto("/albums");
-  await page.getByRole("button", { name: copyText("albums.new_album") }).click();
+  await page.getByRole("button", { name: copyText("gallery.new_album") }).click();
   await page.getByLabel(copyText("start_album.album_name")).fill(ALBUM);
   await page.keyboard.press("Enter");
   await expect(page).toHaveURL(/\/albums\/[^/]+$/, { timeout: 20_000 });

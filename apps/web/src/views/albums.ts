@@ -1,7 +1,6 @@
 import { listRow } from "#design/components/list-row.ts";
 import { html, nothing } from "lit-html";
-import { focusOnArrival } from "./arrival-focus";
-import type { AskSummary, DeletedAlbum, FolderSummary, OfferSummary } from "@justus/core";
+import type { AskSummary, DeletedAlbum, OfferSummary } from "@justus/core";
 import { watch } from "@mantaq/lit";
 import { onOutput } from "@mantaq/sugar";
 import { repeat } from "lit-html/directives/repeat.js";
@@ -13,7 +12,7 @@ import {
 } from "../machines/folders-machine";
 import { SYNC_STATES, syncActor, syncViewModel } from "../machines/sync-machine";
 import { JOIN_STATES, join, joinActor, joinViewOf } from "../machines/sharing/join-request";
-import { requests, requestsActor } from "../machines/requests-machine";
+import { requests } from "../machines/requests-machine";
 import { friendOffer, friendOfferActor } from "../machines/sharing/friend-offer";
 import { invitePeopleLine } from "../utils/people";
 import { friendsActor } from "../machines/friends-machine";
@@ -22,9 +21,6 @@ import { currentPage, onPageChange, open, type AppPage } from "../machines/route
 import { lightboxActor, lightboxEvents } from "../machines/lightbox-machine";
 import { onStateChange } from "../machines/actor-utils";
 import { ownerShown, parseInviteLink } from "../utils/invite-link";
-import { errorBanner } from "./error-banner";
-import { archivedSection, roleAndCount } from "./album-rows";
-import { gridMotion } from "./grid-motion";
 import { deletedNoticeText, noticeRow, youLeftText } from "./notices";
 import { toast } from "./toast";
 import { gateway } from "../gateway";
@@ -63,21 +59,6 @@ let syncSeen = false;
 onStateChange(syncActor, SYNC_STATES, () => {
   if (syncSeen) requests.refresh();
   syncSeen = true;
-});
-
-// A new album made in Sharing opens on its People page, ready to
-// send its link; a failed create stays here with its error.
-onStateChange(foldersActor, FOLDERS_STATES, (next, prev) => {
-  const { error, activeId } = foldersActor.snapshot().context;
-  if (
-    prev === "creatingAlbum" &&
-    next === "showingAlbums" &&
-    !error &&
-    currentPage()?.route === "sharing"
-  ) {
-    if (activeId) focusOnArrival(activeId);
-    open(activeId ? `/sharing/${activeId}` : "/sharing");
-  }
 });
 
 const changeVerbs = {
@@ -178,39 +159,6 @@ followPagePeople(currentPage(), undefined);
 
 type FoldersViewModel = ReturnType<typeof foldersViewModel>;
 
-function albumRow(folder: FolderSummary) {
-  const waitingBadge = watch(requestsActor, (q) => {
-    const waiting =
-      folder.role === "creator"
-        ? q.context.requests.filter((r) => r.folderId === folder.id).length
-        : 0;
-    return waiting > 0
-      ? html`<span
-          class="shrink-0 rounded-full bg-accent px-2 py-0.5 text-xs font-semibold text-on-fill"
-          aria-label=${copy("albums.waiting_for_approval_2", { waiting })}
-          >${waiting}</span
-        >`
-      : nothing;
-  });
-  const photos = html`<a
-    class="ui-btn-ghost inline-flex shrink-0 items-center"
-    href="/albums/${folder.id}"
-    aria-label=${copy("albums.photos_in", { name: folder.name })}
-    >${t("albums.photos")}</a
-  >`;
-  const row = listRow({
-    title: folder.name,
-    subtitle: roleAndCount(folder),
-    tone: folder.pending ? "warning" : "neutral",
-    label: copy("albums.invite_members_of", { name: folder.name }),
-    href: "/sharing/" + folder.id,
-    chevron: true,
-    trailing: html`${waitingBadge}${photos}`,
-  });
-  return html`<li data-motion-key=${"album:" + folder.id}>${row}</li>`;
-}
-
-/** "1 waiting" on an archived album's row, for the Admin only. */
 /** The line saying the person left an album, until dismissed; none otherwise. */
 function youLeftNotice(view: FoldersViewModel) {
   const left = view.youLeft;
@@ -238,7 +186,7 @@ export function goneAlbumNotices(view: FoldersViewModel) {
   return html`${youLeftNotice(view)} ${deletedNotices(view)}`;
 }
 
-function askRow(ask: AskSummary) {
+export function askRow(ask: AskSummary) {
   const title = ask.albumName || copy("albums.album_you_asked_to_join");
   const label =
     ask.status === "declined"
@@ -261,13 +209,13 @@ function askRow(ask: AskSummary) {
   return html`<li data-motion-key=${motionKey}>${row}</li>`;
 }
 
-/** The row leaves with its button, so focus moves to the list that stays. */
+/** The row leaves with its button, so focus moves to the page's title, which stays. */
 function declineInvite(offer: OfferSummary) {
-  document.querySelector<HTMLElement>("[data-albums-list]")?.focus();
+  document.querySelector<HTMLElement>("[data-sharing-title]")?.focus();
   void gateway.declineOffer(offer.code, offer.owner);
 }
 
-function offerRow(offer: OfferSummary) {
+export function offerRow(offer: OfferSummary) {
   return watch(friendsActor, (f) => {
     const owner = f.context.friends[offer.owner] ?? offer.ownerName;
     const others = invitePeopleLine(offer, f.context.friends);
@@ -316,97 +264,8 @@ function offerRow(offer: OfferSummary) {
   });
 }
 
-const offerKey = (o: OfferSummary) => `${o.code}|${o.owner}`;
-
-/** Row keys in the order albumList renders them, for the motion directive. */
-function albumListKeys(view: FoldersViewModel): string[] {
-  return [
-    ...view.offers.map((o) => "invite:" + offerKey(o)),
-    ...view.folders.map((f) => "album:" + f.id),
-    ...view.asks.map((a) => "ask:" + a.code),
-  ];
-}
-
-/** Every row key on Your albums: the page slides its sections when any of them changes. */
-function pageKeys(view: FoldersViewModel): string[] {
-  return [
-    ...(view.youLeft ? ["left:" + view.youLeft.folderId] : []),
-    ...view.deleted.map((d) => "notice:" + d.id),
-    ...albumListKeys(view),
-    ...view.archived.map((f) => "archived:" + f.id),
-  ];
-}
-
-/** The list shows "Loading…": nothing to animate from yet. */
-function listLoading(view: FoldersViewModel): boolean {
-  const empty = view.folders.length === 0 && view.asks.length === 0 && view.offers.length === 0;
-  return empty && (view.state === "albumsNotLoaded" || view.state === "loadingAlbums");
-}
-
-function albumList(view: FoldersViewModel) {
-  const empty = view.folders.length === 0 && view.asks.length === 0 && view.offers.length === 0;
-  if (listLoading(view)) {
-    return html`<p class="text-muted">${t("albums.loading")}</p>`;
-  }
-  const asks = view.asks;
-  const offers = view.offers;
-  if (empty) {
-    return html`<div class="ui-card p-5 text-center">
-      <p class="text-lg text-fg">${t("albums.no_albums_yet")}</p>
-      <p class="mt-1 text-sm text-fg">
-        ${t("albums.start_one_below_or")}
-        <a class="underline" href="/join">${t("albums.join_a_friend_s")}</a>.
-      </p>
-    </div>`;
-  }
-  return html`<ul
-    class="space-y-3"
-    aria-label=${copy("albums.your_albums")}
-    ${gridMotion({ keys: albumListKeys(view), settle: "albums" })}
-  >
-    ${repeat(offers, offerKey, (o) => offerRow(o))}
-    ${repeat(
-      view.folders,
-      (f) => f.id,
-      (f) => albumRow(f),
-    )}
-    ${repeat(
-      asks,
-      (a) => a.code,
-      (a) => askRow(a),
-    )}
-  </ul>`;
-}
-
-function newAlbumSection(view: FoldersViewModel) {
-  const busy = view.state === "creatingAlbum";
-  return html`
-    <section class="ui-card p-5" data-motion-key="section:new">
-      <h2 class="ui-label mb-1">${t("albums.new_album")}</h2>
-      <form
-        class="flex flex-col gap-2 sm:flex-row"
-        @submit=${(e: SubmitEvent) => {
-          e.preventDefault();
-          const input = (e.target as HTMLFormElement).querySelector("input") as HTMLInputElement;
-          const name = input.value.trim();
-          if (name) {
-            folders.create(name);
-            input.value = "";
-          }
-        }}
-      >
-        <input
-          class="ui-input flex-1"
-          placeholder=${copy("albums.album_name")}
-          aria-label=${copy("albums.album_name")}
-          maxlength="60"
-        />
-        <wa-button variant="brand" type="submit" ?disabled=${busy || !view.settled}>
-          ${busy ? copy("albums.creating") : copy("albums.create_album")}
-        </wa-button>
-      </form>
-    </section>
-  `;
+export function offerKey(offer: OfferSummary) {
+  return `${offer.code}|${offer.owner}`;
 }
 
 /** True when the pasted text is an invite link: then "Ask to join" is the next step, not Create album. */
@@ -423,7 +282,7 @@ export function mainAction(
   return naming ? "createAlbum" : "paste";
 }
 
-/** Gives the main action's button the filled style inside `scope` and quiets the rest. The start screen's scope holds Create; on the Join tab the form alone is the scope. */
+/** Gives the main action's button the filled style inside `scope` and quiets the rest. With nothing in the link box there is nothing to ask with, so only Paste shows. The start screen's scope holds Create; on the Join tab the form alone is the scope. */
 export function applyPrimaryButtons(scope: ParentNode) {
   const link = scope.querySelector<HTMLInputElement>("[data-join-input]");
   const name = scope.querySelector<HTMLInputElement>("[data-album-name]");
@@ -433,7 +292,9 @@ export function applyPrimaryButtons(scope: ParentNode) {
     el?.classList.toggle("ui-btn-ghost", !primary);
   };
   style(scope.querySelector("[data-paste]"), action === "paste");
-  style(scope.querySelector("[data-join-continue]"), action === "askToJoin");
+  const ask = scope.querySelector("[data-join-continue]");
+  style(ask, action === "askToJoin");
+  ask?.classList.toggle("hidden", (link?.value.trim() ?? "") === "");
   const create = scope.querySelector("[data-create-album]");
   if (action === "createAlbum") {
     create?.setAttribute("variant", "brand");
@@ -442,16 +303,6 @@ export function applyPrimaryButtons(scope: ParentNode) {
     create?.setAttribute("variant", "neutral");
     create?.setAttribute("appearance", "outlined");
   }
-}
-
-function joinSection(settled: boolean, busy: boolean) {
-  return html`
-    <section class="ui-card p-5">
-      <h2 class="ui-label mb-1">${t("albums.join_with_an_invite_link")}</h2>
-      <p class="mb-3 text-sm text-fg">${t("albums.your_friend_sends_the_invite")}</p>
-      ${joinForm(settled, busy)}
-    </section>
-  `;
 }
 
 /** The paste box, its buttons and the problem line. One template for every join state. The first-paint classes are static, so lit never rewrites what `applyPrimaryButtons` sets. */
@@ -500,7 +351,7 @@ function joinForm(settled: boolean, busy: boolean) {
             ${t("albums.paste")}
           </button>
           <button
-            class="ui-btn-ghost flex-1"
+            class="ui-btn-ghost hidden flex-1"
             data-join-continue
             type="submit"
             ?disabled=${busy || !settled}
@@ -562,47 +413,6 @@ onStateChange(joinActor, JOIN_STATES, (next) => {
   }
 });
 
-/** Sharing → Your albums: every album with its people, plus starting a new one. */
-export function albumsPanel() {
-  return watch(foldersActor, (s) => {
-    const view = foldersViewModel(s);
-    return html`<div
-      class="space-y-5"
-      ${gridMotion({ keys: pageKeys(view), settle: listLoading(view) ? "loading" : "albums-page" })}
-    >
-      ${errorBanner(
-        view.error,
-        view.state === "couldNotLoadAlbums" && !view.fatal ? () => folders.retry() : undefined,
-        view.fatal ? () => window.location.reload() : undefined,
-      )}
-      ${youLeftNotice(view)} ${deletedNotices(view)}
-      ${hintLine(view.folders)}
-      <div
-        class="ui-focus"
-        data-motion-key="section:albums"
-        data-albums-list
-        tabindex="-1"
-      >
-        ${albumList(view)}
-      </div>
-      ${archivedSection(view.archived, view.settled)} ${newAlbumSection(view)}
-    </div>`;
-  });
-}
-
-/** Sharing's hint: only an Admin can invite, so others are told what a tap does for them. */
-export function albumsHint(folders: readonly FolderSummary[]): string {
-  return folders.some((f) => f.role === "creator")
-    ? copy("albums.tap_an_album_to_invite")
-    : copy("albums.tap_an_album_to_see");
-}
-
-/** Nothing to tap yet: the empty card already says what to do. */
-function hintLine(albums: readonly FolderSummary[]) {
-  if (albums.length === 0) return nothing;
-  return html`<p class="text-sm text-muted" data-motion-key="section:hint">${albumsHint(albums)}</p>`;
-}
-
 /** Requests still waiting for an answer, shown on the start screen and on Photos. */
 export function pendingAsks() {
   return watch(foldersActor, (s) => {
@@ -623,10 +433,21 @@ export function pendingAsks() {
   });
 }
 
-/** Sharing → Join: paste an invite to ask into someone's album. */
+/** The start screen's card: paste an invite to ask into someone's album. */
 export function joinPanel() {
+  return html`
+    <section class="ui-card p-5">
+      <h2 class="ui-label mb-1">${t("albums.join_with_an_invite_link")}</h2>
+      ${joinBox()}
+    </section>
+  `;
+}
+
+/** What an invite link is, and the box to paste it in. */
+export function joinBox() {
   return watch(syncActor, (s) => {
     const syncVm = syncViewModel(s);
-    return joinSection(syncVm.settled, syncVm.busy);
+    return html`<p class="mb-3 text-sm text-fg">${t("albums.your_friend_sends_the_invite")}</p>
+      ${joinForm(syncVm.settled, syncVm.busy)}`;
   });
 }

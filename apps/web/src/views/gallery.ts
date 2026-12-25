@@ -1262,7 +1262,8 @@ export function galleryView(scope: PhotoScope) {
   return pageView((page) => photosBody(page, scope));
 }
 
-function peopleCount({ members }: FolderSummary) {
+function peopleCount({ members, notice }: FolderSummary) {
+  if (notice?.kind === "removed") return html`· ${t("albums.no_longer_in_this_album")}`;
   return members === 1 ? t("gallery.only_you") : t("gallery.member", { members });
 }
 

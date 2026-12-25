@@ -1,3 +1,4 @@
+import { openPeople } from "./album-pages.ts";
 import { expect, test, type Page } from "@playwright/test";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
@@ -190,11 +191,9 @@ test("the Compact grid setting shrinks the photo tiles", async ({ page }) => {
 });
 
 test("an album page offers the invite at once and keeps the QR behind a tap", async ({ page }) => {
-  await page.goto("/sharing");
-  await page
-    .getByRole("link", { name: /^People in / })
-    .first()
-    .click();
+  await page.goto("/albums");
+  await page.locator("[data-album-card]").first().click();
+  await openPeople(page);
   await expect(
     page.getByRole("heading", { name: copyText("album.members"), exact: true }),
   ).toBeVisible({
@@ -231,11 +230,9 @@ test("an album page offers the invite at once and keeps the QR behind a tap", as
 });
 
 async function openInvitePanel(page: Page) {
-  await page.goto("/sharing");
-  await page
-    .getByRole("link", { name: /^People in / })
-    .first()
-    .click();
+  await page.goto("/albums");
+  await page.locator("[data-album-card]").first().click();
+  await openPeople(page);
   await expect(
     page.getByRole("heading", { name: copyText("album.members"), exact: true }),
   ).toBeVisible({

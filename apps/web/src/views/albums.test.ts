@@ -2,8 +2,9 @@
 import type { OfferSummary } from "@justus/core";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vite-plus/test";
 import { html, render } from "lit-html";
+import { watch } from "@mantaq/lit";
 import { listRow } from "#design/components/list-row.ts";
-import { folders, foldersActor } from "../machines/folders-machine";
+import { folders, foldersActor, foldersViewModel } from "../machines/folders-machine";
 import { friends, friendsActor } from "../machines/friends-machine";
 import { friendOffer, friendOfferActor } from "../machines/sharing/friend-offer";
 import { join, joinActor } from "../machines/sharing/join-request";
@@ -12,8 +13,8 @@ import { copy } from "../copy/copy";
 import { lightboxActor, lightboxEvents } from "../machines/lightbox-machine";
 import { requests, requestsActor } from "../machines/requests-machine";
 import { sharingView, waitingForYou } from "./sharing";
-import { albumVanished, albumsHint, albumsPanel, joinPanel, pendingAsks } from "./albums";
-import { archivedSummary, roleAndCount } from "./album-rows";
+import { albumVanished, goneAlbumNotices, joinPanel, pendingAsks } from "./albums";
+import { archivedSection, archivedSummary, roleAndCount } from "./album-rows";
 
 const focusOnArrival = vi.hoisted(() => vi.fn());
 vi.mock("./arrival-focus", () => ({ focusOnArrival, arrivalFocus: () => undefined }));
@@ -117,65 +118,16 @@ async function endAnyJoin() {
 }
 
 const rows = (host: HTMLElement) => [
-  ...host.querySelectorAll<HTMLLIElement>("ul[aria-label='Your albums'] > li"),
+  ...host.querySelectorAll<HTMLLIElement>("ul[aria-labelledby='waiting-for-you'] > li"),
 ];
 
-describe("albums list", () => {
-  test("a pending album's line is in the warning colour; an ordinary album's is muted", async () => {
-    const host = document.createElement("div");
-    render(albumsPanel(), host);
-    mock.folders.mockResolvedValue([
-      null,
-      {
-        folders: [{ ...album("a"), pending: true }, album("b")],
-        asks: [],
-        offers: [],
-        activeFolderId: "a",
-      },
-    ]);
-    folders.refresh();
-    await vi.waitFor(() => expect(rows(host)).toHaveLength(2));
-    const [pending, ordinary] = rows(host).map((row) => row.querySelector("span.text-xs"));
-    expect(pending?.classList.contains("text-warn-fg")).toBe(true);
-    expect(ordinary?.classList.contains("text-muted")).toBe(true);
+/** What Albums says about albums you no longer see in its grid: left, deleted and archived ones. */
+function albumsNews() {
+  return watch(foldersActor, (snapshot) => {
+    const view = foldersViewModel(snapshot);
+    return html`${goneAlbumNotices(view)} ${archivedSection(view.archived, view.settled)}`;
   });
-
-  test("an archived album's row opens its sharing page and offers Restore for that album", async () => {
-    const host = document.createElement("div");
-    render(albumsPanel(), host);
-    mock.folders.mockResolvedValue([
-      undefined,
-      { folders: [album("a")], archived: [album("z")], deleted: [], activeFolderId: "a" },
-    ]);
-    folders.refresh();
-    await foldersActor.settled();
-    await vi.waitFor(() => expect(host.querySelector('a[href="/sharing/z"]')).toBeTruthy());
-    const row = host.querySelector<HTMLAnchorElement>('a[href="/sharing/z"]')?.parentElement;
-    expect(row?.querySelector("button")?.getAttribute("aria-label")).toBe("Restore Album z");
-  });
-
-  test("removing the middle album keeps the other rows, and adding one keeps every row", async () => {
-    const host = document.createElement("div");
-    render(albumsPanel(), host);
-    await load(["a", "b", "c"]);
-    const [first, middle, last] = rows(host);
-    expect({
-      rows: rows(host).length,
-      middleLabel: host.querySelector("a[href='/sharing/b']")?.getAttribute("aria-label"),
-    }).toEqual({ rows: 3, middleLabel: "People in Album b" });
-
-    await load(["a", "c"]);
-    expect(rows(host)).toHaveLength(2);
-    expect(rows(host)[0]).toBe(first);
-    expect(rows(host)[1]).toBe(last);
-    expect(middle.isConnected).toBe(false);
-
-    await load(["a", "c", "d"]);
-    expect(rows(host)).toHaveLength(3);
-    expect(rows(host)[0]).toBe(first);
-    expect(rows(host)[1]).toBe(last);
-  });
-});
+}
 
 describe("albums wiring", () => {
   test("sync-state changes after the first refresh requests", async () => {
@@ -189,19 +141,6 @@ describe("albums wiring", () => {
     expect(refresh).toHaveBeenCalledTimes(1);
     sync.refresh();
     await vi.waitFor(() => expect(refresh).toHaveBeenCalledTimes(3));
-  });
-
-  test("creating an album on Sharing opens its People page", async () => {
-    const { open, currentPage } = await import("../machines/router-machine");
-    mock.createFolder.mockResolvedValue([
-      null,
-      { folder: { id: "n", name: "Trip", role: "creator", members: 1, pending: false } },
-    ]);
-    await load(["a"]);
-    open("/sharing");
-    folders.create("Trip");
-    await vi.waitFor(() => expect(currentPage()).toEqual({ route: "album", params: { id: "n" } }));
-    expect(focusOnArrival).toHaveBeenCalledWith("n");
   });
 
   test("creating an album from Photos leaves the landing to Photos", async () => {
@@ -263,7 +202,7 @@ describe("pending asks", () => {
     const host = document.createElement("div");
     render(pendingAsks(), host);
     await load(["a"], [ask("waiting")]);
-    const section = host.querySelector("section[aria-label='Waiting to join']");
+    const section = host.querySelector("section[aria-label='You asked to join']");
     expect(section?.textContent).toContain("Waiting for Anna to accept");
     expect(section?.querySelectorAll("li")).toHaveLength(1);
     section?.querySelector("button")?.click();
@@ -275,7 +214,7 @@ describe("pending asks", () => {
     render(pendingAsks(), host);
     await load(["a"], [ask("waiting")]);
     function line() {
-      return host.querySelector("section[aria-label='Waiting to join'] span.text-xs");
+      return host.querySelector("section[aria-label='You asked to join'] span.text-xs");
     }
     expect(line()?.classList.contains("text-warn-fg")).toBe(true);
     await load(["a"], [ask("linkOff")]);
@@ -286,7 +225,7 @@ describe("pending asks", () => {
     const host = document.createElement("div");
     render(pendingAsks(), host);
     await load(["a"], [ask("linkOff")]);
-    const section = host.querySelector("section[aria-label='Waiting to join']");
+    const section = host.querySelector("section[aria-label='You asked to join']");
     expect(section?.textContent).toContain("Link no longer works");
     expect(
       section?.querySelector("button[aria-label='Link no longer works: Summer trip']"),
@@ -306,7 +245,7 @@ describe("pending asks", () => {
     const host = document.createElement("div");
     render(pendingAsks(), host);
     await load(["a"], [ask("linkOff")]);
-    host.querySelector("button")?.click();
+    host.querySelector<HTMLButtonElement>("li button")?.click();
     await vi.waitFor(() =>
       expect(joinActor.snapshot().path[0]).toBe("linkStoppedForUnknownReason"),
     );
@@ -314,14 +253,14 @@ describe("pending asks", () => {
 
   test("a stored ask from an older version reads as the person who invited you", async () => {
     const host = document.createElement("div");
-    render(albumsPanel(), host);
+    render(sharingView(), host);
     await load(["a"], [{ ...ask("waiting"), ownerName: "the Admin" }]);
     expect(host.textContent).toContain("Waiting for the person who invited you to accept");
   });
 
   test("a request whose Admin has not answered names no album", async () => {
     const host = document.createElement("div");
-    render(albumsPanel(), host);
+    render(sharingView(), host);
     await load(["a"], [{ ...ask("waiting"), albumName: "", ownerName: "" }]);
     const row = host.querySelector("button[aria-label*='Album you asked to join']");
     expect(row?.getAttribute("aria-label")).toBe(
@@ -332,7 +271,7 @@ describe("pending asks", () => {
 
   test("a waiting ask the phone is too old to send says update, not waiting", async () => {
     const host = document.createElement("div");
-    render(albumsPanel(), host);
+    render(sharingView(), host);
     await load(["a"], [{ ...ask("waiting"), whoMustUpdate: "you" } as never]);
     const row = host.querySelector("button[aria-label*='Summer trip']");
     const update = copy("albums.update_justus_to_send");
@@ -342,7 +281,7 @@ describe("pending asks", () => {
 
   test("a plain waiting ask keeps the waiting text", async () => {
     const host = document.createElement("div");
-    render(albumsPanel(), host);
+    render(sharingView(), host);
     await load(["a"], [ask("waiting")]);
     const row = host.querySelector("button[aria-label*='Summer trip']");
     const waiting = copy("albums.waiting_for_to_accept", { owner: "Anna" });
@@ -355,44 +294,34 @@ describe("pending asks", () => {
     ["linkOff", "albums.link_no_longer_works"],
   ] as const)("a %s ask keeps its own text even when it says update", async (status, key) => {
     const host = document.createElement("div");
-    render(albumsPanel(), host);
+    render(sharingView(), host);
     await load(["a"], [{ ...ask(status), whoMustUpdate: "you" } as never]);
     const row = host.querySelector("button[aria-label*='Summer trip']");
     expect(row?.getAttribute("aria-label")).toBe(`${copy(key)}: Summer trip`);
     expect(subtitleOf(host)).toBe(copy(key));
   });
 
-  test("the albums panel still lists waiting and declined rows", async () => {
+  test("Sharing lists waiting and declined rows", async () => {
     const host = document.createElement("div");
-    render(albumsPanel(), host);
+    render(sharingView(), host);
     await load(["a"], [ask("waiting"), { ...ask("declined"), code: "c2" }]);
     expect(host.textContent).toContain("Waiting for Anna to accept");
     expect(host.textContent).toContain("Not accepted");
   });
 });
 
-describe("Join tab", () => {
-  test("shows a waiting ask above the link box", async () => {
+describe("joining on Sharing", () => {
+  test("lists every ask below the link box, and no heading without one", async () => {
     const host = document.createElement("div");
-    render(sharingView("join"), host);
-    await load(["a"], [ask("waiting")]);
-    const sections = host.querySelectorAll("section[aria-label='Waiting to join']");
-    expect(sections).toHaveLength(1);
-    expect(sections[0].textContent).toContain("Summer trip");
-    expect(sections[0].textContent).toContain("Waiting for Anna to accept");
-    const input = host.querySelector("input[aria-label='Invite link']") as Node;
-    expect(
-      sections[0].compareDocumentPosition(input) & Node.DOCUMENT_POSITION_FOLLOWING,
-    ).toBeTruthy();
-  });
-
-  test("shows no waiting heading with nothing waiting or only a declined ask", async () => {
-    const host = document.createElement("div");
-    render(sharingView("join"), host);
+    render(sharingView(), host);
     await load(["a"]);
-    expect(host.querySelector("section[aria-label='Waiting to join']")).toBeNull();
-    await load(["a"], [ask("declined")]);
-    expect(host.querySelector("section[aria-label='Waiting to join']")).toBeNull();
+    const asked = () => host.querySelector("ul[aria-labelledby='asked-to-join']");
+    expect(asked()).toBeNull();
+    await load(["a"], [ask("waiting"), { ...ask("declined"), code: "c2" }]);
+    expect(asked()?.querySelectorAll("li")).toHaveLength(2);
+    expect(asked()?.textContent).toContain("Waiting for Anna to accept");
+    const input = host.querySelector("input[aria-label='Invite link']")!;
+    expect(input.compareDocumentPosition(asked()!)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
   });
 
   const submit = (host: HTMLElement, text: string) => {
@@ -579,9 +508,9 @@ describe("Photos page wiring", () => {
     render(galleryView({ kind: "album", id: "zzz" } as any), inAlbum);
     await load(["a"], [ask("waiting")]);
     await vi.waitFor(() =>
-      expect(all.querySelector("section[aria-label='Waiting to join']")).not.toBeNull(),
+      expect(all.querySelector("section[aria-label='You asked to join']")).not.toBeNull(),
     );
-    expect(inAlbum.querySelector("section[aria-label='Waiting to join']")).toBeNull();
+    expect(inAlbum.querySelector("section[aria-label='You asked to join']")).toBeNull();
   });
 });
 
@@ -661,34 +590,35 @@ describe("join card", () => {
     const host = document.createElement("div");
     render(html`${pendingAsks()}${joinPanel()}`, host);
     await load(["a"], [ask("waiting")]);
-    expect(host.querySelector("section[aria-label='Waiting to join']")).not.toBeNull();
+    expect(host.querySelector("section[aria-label='You asked to join']")).not.toBeNull();
     expect(host.querySelector("input[aria-label='Invite link']")).not.toBeNull();
   });
 });
 
 describe("friend invites", () => {
-  test("an invite row shows who invited you and a Join button above the albums", async () => {
+  test("an invite row shows who invited you and a Join button; your albums are not listed", async () => {
     const host = document.createElement("div");
-    render(albumsPanel(), host);
+    render(sharingView(), host);
     await load(["a"], [], [offer]);
     const [first, second] = rows(host);
     expect(first?.textContent).toContain("Lisbon trip");
     expect(first?.textContent).toContain("Nils invited you");
     expect(first?.querySelector("button")?.textContent?.trim()).toBe("Join");
-    expect(second?.textContent).toContain("Album a");
+    expect(second).toBeUndefined();
+    expect(host.textContent).not.toContain("Album a");
   });
 
   test("an invite names who is already in, before Join, and keeps the line while Joining", async () => {
     mock.joinOffer.mockReturnValue(new Promise(() => {}));
     const host = document.createElement("div");
-    render(albumsPanel(), host);
+    render(sharingView(), host);
     const people = [{ name: "Cara" }, { name: "Nils" }];
     await load([], [], [{ ...offer, others: { count: 2, people } }]);
     const line = () => host.querySelector("[data-invite-people]")!;
     expect(line().textContent?.trim()).toBe("With Cara and Nils");
     expect(line().querySelector('[data-copy-id="albums.invite_with_two"]')).toBeTruthy();
     expect(line().className).not.toContain("truncate");
-    const button = host.querySelector("button")!;
+    const button = host.querySelector<HTMLButtonElement>("li button")!;
     expect(line().compareDocumentPosition(button)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
     button.click();
     await vi.waitFor(() => expect(host.textContent).toContain("Joining “Lisbon trip”…"));
@@ -705,7 +635,7 @@ describe("friend invites", () => {
       expect(friendsActor.snapshot().context.friends).toEqual({ "nils-b-id": "Nils B" }),
     );
     const host = document.createElement("div");
-    render(albumsPanel(), host);
+    render(sharingView(), host);
     const people = [{ name: "Cara" }, { name: "Nils", identity: "nils-b-id" }];
     await load([], [], [{ ...offer, others: { count: 2, people } }]);
     expect(host.querySelector("[data-invite-people]")?.textContent?.trim()).toBe(
@@ -715,18 +645,10 @@ describe("friend invites", () => {
 
   test("an invite without names has no third line", async () => {
     const host = document.createElement("div");
-    render(albumsPanel(), host);
+    render(sharingView(), host);
     await load([], [], [offer]);
     expect(rows(host)).toHaveLength(1);
     expect(host.querySelector("[data-invite-people]")).toBeNull();
-  });
-
-  test("with invites only, the list shows instead of No albums yet", async () => {
-    const host = document.createElement("div");
-    render(albumsPanel(), host);
-    await load([], [], [offer]);
-    expect(host.textContent).not.toContain("No albums yet");
-    expect(rows(host)).toHaveLength(1);
   });
 
   test("an invite row has Join, then a grey Decline that names the saved friend and the album", async () => {
@@ -740,7 +662,7 @@ describe("friend invites", () => {
       expect(friendsActor.snapshot().context.friends["nils-id"]).toBe("Nils H"),
     );
     const host = document.createElement("div");
-    render(albumsPanel(), host);
+    render(sharingView(), host);
     await load([], [], [offer]);
     const buttons = [...host.querySelectorAll("li button")];
     expect(buttons.map((button) => button.textContent?.trim())).toEqual(["Join", "Decline"]);
@@ -750,16 +672,16 @@ describe("friend invites", () => {
     friends.remove("nils-id");
   });
 
-  test("Decline tells the backend at once and leaves focus on the list", async () => {
+  test("Decline tells the backend at once and leaves focus on the page title", async () => {
     await endAnyJoin();
     mock.declineOffer.mockResolvedValue([null, { ok: true }]);
     const host = document.createElement("div");
     document.body.append(host);
-    render(albumsPanel(), host);
+    render(sharingView(), host);
     await load([], [], [offer]);
     host.querySelectorAll<HTMLButtonElement>("li button")[1]?.click();
     expect(mock.declineOffer).toHaveBeenCalledWith("o1", "nils-id");
-    expect(document.activeElement).toBe(host.querySelector("[data-albums-list]"));
+    expect(document.activeElement).toBe(host.querySelector("[data-sharing-title]"));
     expect(document.activeElement?.getAttribute("tabindex")).toBe("-1");
     host.remove();
   });
@@ -767,9 +689,9 @@ describe("friend invites", () => {
   test("Join asks the backend and the row shows Joining", async () => {
     mock.joinOffer.mockReturnValue(new Promise(() => {}));
     const host = document.createElement("div");
-    render(albumsPanel(), host);
+    render(sharingView(), host);
     await load([], [], [offer]);
-    host.querySelector("button")?.click();
+    host.querySelector<HTMLButtonElement>("li button")?.click();
     await vi.waitFor(() => expect(friendOfferActor.snapshot().path[0]).toBe("joiningFriendsAlbum"));
     expect(mock.joinOffer).toHaveBeenCalledWith("o1", "nils-id");
     await vi.waitFor(() => expect(host.textContent).toContain("Joining “Lisbon trip”…"));
@@ -780,9 +702,9 @@ describe("friend invites", () => {
   test("an accepted answer opens the album", async () => {
     mock.joinOffer.mockReturnValue(new Promise(() => {}));
     const host = document.createElement("div");
-    render(albumsPanel(), host);
+    render(sharingView(), host);
     await load([], [], [offer]);
-    host.querySelector("button")?.click();
+    host.querySelector<HTMLButtonElement>("li button")?.click();
     await vi.waitFor(() => expect(friendOfferActor.snapshot().path[0]).toBe("joiningFriendsAlbum"));
     friendOffer.askAnswered("o1", "accepted", "f9");
     await vi.waitFor(() => expect(location.pathname + location.hash).toContain("/albums/f9"));
@@ -791,9 +713,9 @@ describe("friend invites", () => {
   test("a failed join says why in a toast", async () => {
     mock.joinOffer.mockRejectedValue(new Error("boom"));
     const host = document.createElement("div");
-    render(albumsPanel(), host);
+    render(sharingView(), host);
     await load([], [], [offer]);
-    host.querySelector("button")?.click();
+    host.querySelector<HTMLButtonElement>("li button")?.click();
     await vi.waitFor(() =>
       expect(document.body.textContent).toContain(
         "Couldn't join “Lisbon trip”. Nils needs Justus open too.",
@@ -802,333 +724,10 @@ describe("friend invites", () => {
   });
 });
 
-describe("albums list motion", () => {
-  type Call = { el: Element; keyframes: any; options: any };
-  let calls: Call[];
-  const saved = {
-    animate: Element.prototype.animate,
-    getAnimations: Element.prototype.getAnimations,
-    rect: Element.prototype.getBoundingClientRect,
-    matchMedia: window.matchMedia,
-  };
-
-  beforeEach(() => {
-    calls = [];
-    Element.prototype.animate = function (this: Element, keyframes: any, options: any) {
-      calls.push({ el: this, keyframes, options });
-      return { finished: Promise.resolve() } as any;
-    };
-    Element.prototype.getAnimations = (() => []) as any;
-    Element.prototype.getBoundingClientRect = function (this: Element) {
-      const i = this.parentElement ? [...this.parentElement.children].indexOf(this) : 0;
-      return { left: 0, top: i * 56, width: 300, height: 56 } as any;
-    };
-    window.matchMedia = (() => ({ matches: false })) as any;
-    window.innerWidth = 400;
-    window.innerHeight = 800;
-  });
-
-  afterEach(() => {
-    Element.prototype.animate = saved.animate;
-    Element.prototype.getAnimations = saved.getAnimations;
-    Element.prototype.getBoundingClientRect = saved.rect;
-    window.matchMedia = saved.matchMedia;
-    document.body.replaceChildren();
-  });
-
-  const mount = async (...args: Parameters<typeof load>) => {
-    await load(...args);
-    const host = document.createElement("div");
-    document.body.append(host);
-    render(albumsPanel(), host);
-    const before = rows(host);
-    calls = [];
-    return { host, before };
-  };
-  // Hosts from earlier tests stay subscribed to the shared actors.
-  const own = (host: HTMLElement) => calls.filter((c) => host.contains(c.el));
-
-  test("a new album fades in and the rows already there keep their elements", async () => {
-    const { host, before } = await mount(["a", "b"]);
-    await load(["a", "b", "c"]);
-    await Promise.resolve();
-    rows(host)
-      .slice(0, 2)
-      .forEach((row, i) => expect(row).toBe(before[i]));
-    const mine = own(host);
-    expect(mine).toHaveLength(1);
-    expect((mine[0].el as HTMLElement).dataset.motionKey).toBe("album:c");
-    expect(mine[0].keyframes).toEqual([{ opacity: 0 }, { opacity: 1 }]);
-  });
-
-  test("a row that leaves fades out in place and the rows below slide up", async () => {
-    const { host, before } = await mount(["a", "b", "c"]);
-    // Hold the animations open: load() awaits long enough for them to finish.
-    let finish = () => {};
-    const open = new Promise<void>((resolve) => (finish = resolve));
-    Element.prototype.animate = function (this: Element, keyframes: any, options: any) {
-      calls.push({ el: this, keyframes, options });
-      return { finished: open } as any;
-    };
-    await load(["a", "c"]);
-    await Promise.resolve();
-    expect(rows(host)[1]).toBe(before[2]);
-    expect(before[1].parentElement).toBe(document.body);
-    expect(before[1].inert).toBe(true);
-    const fade = calls.find((c) => c.el === before[1])!;
-    expect(fade.keyframes).toEqual([{ opacity: 1 }, { opacity: 0 }]);
-    const slide = calls.find((c) => c.el === before[2])!;
-    expect(slide.keyframes).toEqual([{ transform: "translate(0px, 56px)" }, { transform: "none" }]);
-    expect(slide.options.delay).toBe(150);
-    finish();
-    await Promise.resolve();
-    await Promise.resolve();
-    expect(before[1].isConnected).toBe(false);
-  });
-
-  test("an accepted request turns into an album row without rebuilding the list, even with no albums yet", async () => {
-    const { host, before } = await mount([], [ask("waiting")]);
-    const list = host.querySelector("ul[aria-label='Your albums']");
-    expect(list).not.toBeNull();
-    await load(["x"], []);
-    await Promise.resolve();
-    expect(host.querySelector("ul[aria-label='Your albums']")).toBe(list);
-    expect(host.textContent).not.toContain("Loading…");
-    expect(calls.find((c) => c.el === before[0])!.keyframes).toEqual([
-      { opacity: 1 },
-      { opacity: 0 },
-    ]);
-    const enter = own(host).find((c) => (c.el as HTMLElement).dataset.motionKey === "album:x")!;
-    expect(enter.keyframes).toEqual([{ opacity: 0 }, { opacity: 1 }]);
-  });
-
-  test("an invite arriving at the top slides the albums down", async () => {
-    const { host, before } = await mount(["a", "b"]);
-    await load(["a", "b"], [], [offer]);
-    await Promise.resolve();
-    const now = rows(host);
-    expect(now[1]).toBe(before[0]);
-    expect(now[2]).toBe(before[1]);
-    const enter = own(host).find((c) =>
-      (c.el as HTMLElement).dataset.motionKey?.startsWith("invite:"),
-    )!;
-    expect(enter.keyframes).toEqual([{ opacity: 0 }, { opacity: 1 }]);
-    const slide = calls.find((c) => c.el === before[0])!;
-    expect(slide.keyframes).toEqual([
-      { transform: "translate(0px, -56px)" },
-      { transform: "none" },
-    ]);
-  });
-
-  test("a refresh with the same rows animates nothing", async () => {
-    const { host, before } = await mount(["a", "b"]);
-    await load(["a", "b"]);
-    await Promise.resolve();
-    expect(own(host)).toHaveLength(0);
-    rows(host).forEach((row, i) => expect(row).toBe(before[i]));
-  });
-});
-
-describe("Your albums page motion", () => {
-  type Call = { el: Element; keyframes: any; options: any };
-  let calls: Call[];
-  const saved = {
-    animate: Element.prototype.animate,
-    getAnimations: Element.prototype.getAnimations,
-    rect: Element.prototype.getBoundingClientRect,
-    matchMedia: window.matchMedia,
-    innerWidth: window.innerWidth,
-    innerHeight: window.innerHeight,
-  };
-  const d1 = { id: "d1", name: "Old", adminName: "Nils" };
-
-  const H = (el: Element): number =>
-    el.matches('[data-motion-key^="notice:"]')
-      ? 48
-      : el.matches("li") || el.children.length === 0
-        ? 56
-        : [...el.children].reduce((n, c) => n + H(c), 0);
-  const top = (el: Element): number => {
-    const p = el.parentElement;
-    if (!p) return 0;
-    const i = [...p.children].indexOf(el);
-    return top(p) + [...p.children].slice(0, i).reduce((n, c) => n + H(c), 0);
-  };
-
-  beforeEach(() => {
-    calls = [];
-    Element.prototype.animate = function (this: Element, keyframes: any, options: any) {
-      calls.push({ el: this, keyframes, options });
-      return { finished: new Promise(() => {}) } as any;
-    };
-    Element.prototype.getAnimations = (() => []) as any;
-    Element.prototype.getBoundingClientRect = function (this: Element) {
-      return { top: top(this), left: 0, width: 300, height: H(this) } as any;
-    };
-    window.matchMedia = (() => ({ matches: false })) as any;
-    window.innerWidth = 400;
-    window.innerHeight = 4000;
-  });
-
-  afterEach(() => {
-    Element.prototype.animate = saved.animate;
-    Element.prototype.getAnimations = saved.getAnimations;
-    Element.prototype.getBoundingClientRect = saved.rect;
-    window.matchMedia = saved.matchMedia;
-    window.innerWidth = saved.innerWidth;
-    window.innerHeight = saved.innerHeight;
-    document.body.replaceChildren();
-  });
-
-  type Data = { folders: string[]; archived?: string[]; deleted?: (typeof d1)[] };
-  const loadAll = async ({ folders: ids, archived = [], deleted = [] }: Data) => {
-    mock.folders.mockResolvedValue([
-      null,
-      {
-        folders: ids.map((id) => album(id)),
-        archived: archived.map((id) => album(id)),
-        deleted,
-        asks: [],
-        offers: [],
-        activeFolderId: ids[0] ?? null,
-      },
-    ]);
-    folders.refresh();
-    await vi.waitFor(() => {
-      const c = foldersActor.snapshot().context;
-      expect(c.folders.map((f) => f.id)).toEqual(ids);
-      expect(c.archived.map((f) => f.id)).toEqual(archived);
-      expect(c.deleted).toEqual(deleted);
-    });
-    await foldersActor.settled();
-  };
-  const flush = async () => {
-    await Promise.resolve();
-    await Promise.resolve();
-  };
-  const mount = async (data: Data) => {
-    await loadAll(data);
-    const host = document.createElement("div");
-    document.body.append(host);
-    render(albumsPanel(), host);
-    await flush();
-    calls = [];
-    const byKey = (k: string) => host.querySelector<HTMLElement>(`[data-motion-key="${k}"]`)!;
-    const callsOn = (el: Element) => calls.filter((c) => c.el === el);
-    return { host, byKey, callsOn };
-  };
-  const change = async (data: Data) => {
-    await loadAll(data);
-    await flush();
-    await flush();
-  };
-  const fadedOut = (el: HTMLElement, callsOn: (e: Element) => Call[]) => {
-    expect(el.parentElement).toBe(document.body);
-    expect(el.inert).toBe(true);
-    expect(callsOn(el)[0].keyframes).toEqual([{ opacity: 1 }, { opacity: 0 }]);
-  };
-  const slid = (c: Call[], dy: number, delay?: number) => {
-    expect(c).toHaveLength(1);
-    expect(c[0].keyframes).toEqual([
-      { transform: `translate(0px, ${dy}px)` },
-      { transform: "none" },
-    ]);
-    if (delay !== undefined) expect(c[0].options.delay).toBe(delay);
-  };
-
-  test("a notice for a deleted album fades in and the albums slide down without moving twice", async () => {
-    const { byKey, callsOn } = await mount({ folders: ["a", "b"] });
-    const rowA = byKey("album:a");
-    const rowB = byKey("album:b");
-    await change({ folders: ["a"], deleted: [{ ...d1, id: "b" }] });
-    expect(callsOn(byKey("notice:b"))[0].keyframes).toEqual([{ opacity: 0 }, { opacity: 1 }]);
-    slid(callsOn(byKey("section:albums")), -48);
-    fadedOut(rowB, callsOn);
-    expect(callsOn(rowA)).toHaveLength(0);
-    expect(byKey("album:a")).toBe(rowA);
-  });
-
-  test("dismissing a notice fades it out and slides the page up", async () => {
-    const { byKey, callsOn } = await mount({ folders: ["a"], deleted: [d1] });
-    const notice = byKey("notice:d1");
-    await change({ folders: ["a"] });
-    fadedOut(notice, callsOn);
-    for (const k of ["section:hint", "section:albums", "section:new"]) {
-      slid(callsOn(byKey(k)), 48, 150);
-    }
-    expect(callsOn(byKey("album:a"))).toHaveLength(0);
-  });
-
-  test("Undo on the only archived album fades it into the list and fades the Archived card out", async () => {
-    const { byKey, callsOn } = await mount({ folders: ["a"], archived: ["z"] });
-    const card = byKey("section:archived");
-    const newCard = byKey("section:new");
-    await change({ folders: ["a", "z"] });
-    expect(callsOn(byKey("album:z"))[0].keyframes).toEqual([{ opacity: 0 }, { opacity: 1 }]);
-    fadedOut(card, callsOn);
-    expect(byKey("section:new")).toBe(newCard);
-    slid(callsOn(newCard), 56, 150);
-    expect(callsOn(byKey("album:a"))).toHaveLength(0);
-  });
-
-  test("Restore under an open Archived fades the row out and slides the rest", async () => {
-    const { byKey, callsOn } = await mount({ folders: ["a"], archived: ["y", "z"] });
-    const card = byKey("section:archived") as HTMLDetailsElement;
-    card.open = true;
-    const rowY = byKey("archived:y");
-    const rowZ = byKey("archived:z");
-    await change({ folders: ["a", "y"], archived: ["z"] });
-    expect(byKey("section:archived")).toBe(card);
-    expect(card.open).toBe(true);
-    slid(callsOn(card), -56);
-    fadedOut(rowY, callsOn);
-    expect(byKey("archived:z")).toBe(rowZ);
-    slid(callsOn(rowZ), 56, 150);
-    expect(callsOn(byKey("album:y"))[0].keyframes).toEqual([{ opacity: 0 }, { opacity: 1 }]);
-    expect(callsOn(byKey("section:new"))).toHaveLength(0);
-  });
-
-  test("an archived-only change slides the New album section", async () => {
-    const { byKey, callsOn } = await mount({ folders: ["a"], archived: ["y", "z"] });
-    (byKey("section:archived") as HTMLDetailsElement).open = true;
-    await change({ folders: ["a"], archived: ["z"] });
-    const moved = callsOn(byKey("section:new"));
-    expect(moved).toHaveLength(1);
-    expect(moved[0].keyframes[1]).toEqual({ transform: "none" });
-  });
-
-  test("the archived list's first render animates no rows", async () => {
-    const { byKey, callsOn } = await mount({ folders: ["a"], archived: [] });
-    await change({ folders: ["a"], archived: ["z"] });
-    expect(callsOn(byKey("archived:z"))).toHaveLength(0);
-  });
-
-  test("the first load and a refresh with the same rows animate nothing", async () => {
-    await loadAll({ folders: [] });
-    const host = document.createElement("div");
-    document.body.append(host);
-    render(albumsPanel(), host);
-    await flush();
-    calls = [];
-    const data = { folders: ["a"], archived: ["z"], deleted: [d1] };
-    await loadAll(data);
-    await vi.waitFor(() =>
-      expect(host.querySelector('[data-motion-key="album:a"]')).not.toBeNull(),
-    );
-    await flush();
-    await flush();
-    expect(calls.filter((c) => host.contains(c.el))).toHaveLength(0);
-    await loadAll(data);
-    await flush();
-    await flush();
-    expect(calls.filter((c) => host.contains(c.el))).toHaveLength(0);
-  });
-});
-
 describe("leaving an album", () => {
   const leave = async (removed: boolean) => {
     const host = document.createElement("div");
-    render(albumsPanel(), host);
+    render(albumsNews(), host);
     mock.folders.mockResolvedValue([null, { folders: [album("a")], activeFolderId: "a" }]);
     mock.leaveAlbum.mockResolvedValue([null, { ok: true }]);
     folders.refresh();
@@ -1164,7 +763,7 @@ describe("leaving an album", () => {
 describe("a failed dismiss of the who-left line", () => {
   test("says it couldn't dismiss the notice, by album name", async () => {
     const host = document.createElement("div");
-    render(albumsPanel(), host);
+    render(albumsNews(), host);
     mock.folders.mockResolvedValue([null, { folders: [album("a")], activeFolderId: "a" }]);
     mock.dismissWhoLeft.mockResolvedValue([new Error("NOT_CREATOR"), null]);
     folders.refresh();
@@ -1179,7 +778,7 @@ describe("a failed dismiss of the who-left line", () => {
 describe("a failed dismiss of the who-joined line", () => {
   test("says it couldn't dismiss the notice, by album name", async () => {
     const host = document.createElement("div");
-    render(albumsPanel(), host);
+    render(albumsNews(), host);
     mock.folders.mockResolvedValue([null, { folders: [album("a")], activeFolderId: "a" }]);
     mock.dismissWhoJoined.mockResolvedValue([new Error("NOT_MEMBER"), null]);
     folders.refresh();
@@ -1192,9 +791,23 @@ describe("a failed dismiss of the who-joined line", () => {
 });
 
 describe("archived and deleted sections", () => {
+  test("an archived album's row opens its sharing page and offers Restore for that album", async () => {
+    const host = document.createElement("div");
+    render(albumsNews(), host);
+    mock.folders.mockResolvedValue([
+      undefined,
+      { folders: [album("a")], archived: [album("z")], deleted: [], activeFolderId: "a" },
+    ]);
+    folders.refresh();
+    await foldersActor.settled();
+    await vi.waitFor(() => expect(host.querySelector('a[href="/sharing/z"]')).toBeTruthy());
+    const row = host.querySelector<HTMLAnchorElement>('a[href="/sharing/z"]')?.parentElement;
+    expect(row?.querySelector("button")?.getAttribute("aria-label")).toBe("Restore Album z");
+  });
+
   test("Archived shows with its count and Restore, and a notice has Dismiss", async () => {
     const host = document.createElement("div");
-    render(albumsPanel(), host);
+    render(albumsNews(), host);
     mock.folders.mockResolvedValue([
       null,
       {
@@ -1221,7 +834,7 @@ describe("archived and deleted sections", () => {
 
   test("a deleted album a phone still has shows its line, which leaves once the phone dropped it", async () => {
     const host = document.createElement("div");
-    render(albumsPanel(), host);
+    render(albumsNews(), host);
     const reply = (stillToDrop?: string[]) => [
       null,
       {
@@ -1249,7 +862,7 @@ describe("archived and deleted sections", () => {
   test("an archived row opens its page, and an Admin's row shows the requests waiting", async () => {
     vi.restoreAllMocks();
     const host = document.createElement("div");
-    render(albumsPanel(), host);
+    render(albumsNews(), host);
     mock.folders.mockResolvedValue([
       null,
       {
@@ -1328,7 +941,13 @@ describe("an album that vanishes under an open page", () => {
 });
 
 describe("waiting for you", () => {
-  const joinRequest = { folderId: "a", requesterKey: "k1", requesterName: "Kim", viaInvite: false };
+  const joinRequest = {
+    folderId: "a",
+    requesterKey: "k1",
+    requesterName: "Kim",
+    requestedAt: 1,
+    viaInvite: false,
+  };
   beforeEach(() => vi.restoreAllMocks());
   const loadRequests = async (list: (typeof joinRequest)[]) => {
     mock.requests.mockResolvedValue([null, { requests: list }]);
@@ -1351,51 +970,6 @@ describe("waiting for you", () => {
     await vi.waitFor(() => expect(host.textContent).toBe("1"));
     await load(["a"]);
     await vi.waitFor(() => expect(host.textContent).toBe("0"));
-    render(html``, host);
-  });
-
-  test("the Your albums tab carries the total and says what it is", async () => {
-    const host = document.createElement("div");
-    render(sharingView("albums"), host);
-    await loadRequests([joinRequest]);
-    await load(["a"], [], [offer]);
-    await vi.waitFor(() =>
-      expect(host.querySelector("[aria-label='2 waiting for you']")?.textContent).toBe("2"),
-    );
-    await loadRequests([]);
-    await load(["a"]);
-    await vi.waitFor(() =>
-      expect(host.querySelector("[aria-label$='waiting for you']")).toBeNull(),
-    );
-    render(html``, host);
-  });
-});
-
-describe("Sharing hint", () => {
-  const f = (role: string, pending = false) => ({ ...album("x", role), pending });
-  const invite = "Tap an album to invite people.";
-  const see = "Tap an album to see who's in it.";
-
-  test("an Admin album says the invite text", () => {
-    expect(albumsHint([f("creator"), f("member")] as never)).toBe(invite);
-  });
-
-  test("Admin of none says what a tap shows", () => {
-    expect(albumsHint([f("member"), f("reader")] as never)).toBe(see);
-    expect(albumsHint([f("reader", true)] as never)).toBe(see);
-  });
-
-  test("the panel shows it", async () => {
-    mock.folders.mockResolvedValue([
-      null,
-      { folders: [album("m", "member")], asks: [], offers: [], activeFolderId: "m" },
-    ]);
-    folders.refresh();
-    await vi.waitFor(() => expect(foldersActor.snapshot().context.folders.length).toBe(1));
-    const host = document.createElement("div");
-    render(albumsPanel(), host);
-    await vi.waitFor(() => expect(host.textContent).toContain(see));
-    expect(host.textContent).not.toContain("invite people");
     render(html``, host);
   });
 });

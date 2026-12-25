@@ -7,7 +7,7 @@
  *
  * Set JUSTUS_HUB_DHT_PORT / JUSTUS_HUB_BASE_PORT when the defaults are taken.
  */
-import { openAlbum } from "../album-pages.ts";
+import { albumCard, openAlbum, openPeopleOf, startAlbum } from "../album-pages.ts";
 import { askToRemove, openPersonSheet } from "../person-sheet.js";
 import { copyText } from "../copy.js";
 import { closeInviteSheet, openInviteSheet } from "../invite-sheet.ts";
@@ -126,12 +126,7 @@ interface AskToJoinOptions {
 }
 
 async function createAlbum(a: Page, options: CreateAlbumOptions) {
-  await a.goto("/sharing");
-  await a.getByLabel(copyText("albums.album_name")).fill(options.name);
-  await a.getByRole("button", { name: copyText("albums.create_album") }).click();
-  await expect(a).toHaveURL(/\/sharing\/[^/]+$/, { timeout: 20_000 });
-  await openAlbum(a);
-  await expect(a).toHaveURL(/\/albums\/[^/]+$/, { timeout: 20_000 });
+  await startAlbum(a, { name: options.name });
   await a.setInputFiles("input[type=file]", {
     name: options.file,
     mimeType: "image/png",
@@ -521,10 +516,9 @@ test("A makes B a Viewer: B loses Add photos, B's photo stays on both phones; A 
       page.getByRole("button", { name: copyText("gallery.view", { name: kept }) }),
     ).toBeVisible();
   }
-  await b.goto("/sharing");
+  await b.goto("/albums");
   const bAfter = await recordToasts(b);
-  await b.getByText(album).click();
-  await openAlbum(b);
+  await albumCard(b, { name: album }).click();
   await expect(
     b.getByRole("button", { name: copyText("gallery.view", { name: kept }) }),
   ).toBeVisible({ timeout: 60_000 });
@@ -575,14 +569,12 @@ test("A makes B a Viewer: B loses Add photos, B's photo stays on both phones; A 
   await expect(
     b.getByRole("button", { name: copyText("gallery.view", { name: kept }) }),
   ).toBeVisible();
-  await b.goto("/sharing");
-  // Other specs on the same hub leave B removed from their own albums: read this album's row.
-  await expect(
-    b.getByRole("link", {
-      name: copyText("albums.invite_members_of", { name: album }),
-      exact: true,
-    }),
-  ).toContainText(copyText("albums.no_longer_in_this_album"), { timeout: 60_000 });
+  await b.goto("/albums");
+  // Other specs on the same hub leave B removed from their own albums: read this album's card.
+  await expect(albumCard(b, { name: album })).toContainText(
+    copyText("albums.no_longer_in_this_album"),
+    { timeout: 60_000 },
+  );
   expect(
     (await bAfter()).filter((t) => /stopped you adding photos|let you add photos/.test(t)),
   ).toEqual([]);
@@ -760,14 +752,15 @@ test("Back trip: A removes B while C waits on the same link; the link and C's as
     .click();
 
   await expect(async () => {
-    await b.goto("/sharing");
-    await expect(b.getByText(album, { exact: true })).toHaveCount(1, { timeout: 5_000 });
-    const row = b.getByRole("link", {
-      name: copyText("albums.invite_members_of", { name: album }),
-      exact: true,
-    });
-    await expect(row).toContainText(copyText("albums.collaborator"), { timeout: 5_000 });
-    await expect(row).not.toContainText(copyText("albums.no_longer_in_this_album"));
+    await b.goto("/albums");
+    const card = albumCard(b, { name: album });
+    await expect(card).toHaveCount(1, { timeout: 5_000 });
+    await expect(card).not.toContainText(copyText("albums.no_longer_in_this_album"));
+    await card.click();
+    await expect(
+      b.getByRole("button", { name: copyText("gallery.add_photos_or_videos") }),
+      "B can add photos again",
+    ).toBeVisible({ timeout: 5_000 });
   }).toPass({ timeout: 90_000 });
 });
 
@@ -832,8 +825,7 @@ test("A saves B as a friend from the Members list and the name stays after a rel
   await expect(b.locator("[data-friend-words]")).toHaveText(wordsOfA);
 
   await a.reload();
-  await a.goto("/sharing");
-  await a.getByText(FRIEND_ALBUM).click();
+  await openPeopleOf(a, { name: FRIEND_ALBUM });
   await expect(
     a
       .locator("li", { hasText: words("album.friend") })

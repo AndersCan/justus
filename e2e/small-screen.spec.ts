@@ -1,4 +1,4 @@
-import { openAlbum } from "./album-pages.ts";
+import { openAlbum, openPeople, startAlbum } from "./album-pages.ts";
 import { expect, type Locator, test } from "@playwright/test";
 import { copyText } from "./copy.ts";
 
@@ -18,10 +18,8 @@ function isCut(element: Locator): Promise<boolean> {
 test("at 320 px the heading names the album in full, the add button fits, and the card shows the whole count", async ({
   page,
 }) => {
-  await page.goto("/sharing");
-  await page.getByLabel(copyText("albums.album_name")).fill(NAME);
-  await page.getByRole("button", { name: copyText("albums.create_album") }).click();
-  await expect(page).toHaveURL(/\/sharing\/[^/]+$/);
+  await startAlbum(page, { name: NAME });
+  await openPeople(page);
   const heading = page.getByRole("heading", { level: 1 });
   await expect(heading).toHaveText(copyText("album.people_title"));
   expect(await isCut(heading)).toBe(false);
