@@ -117,7 +117,7 @@ function paint(s: Session): void {
             autofocus
             aria-label=${copy("avatar_crop.area_label")}
             class="relative touch-none select-none overflow-hidden bg-black"
-            style="width: min(15rem, 50vh); height: min(15rem, 50vh)"
+            style="width: min(15rem, 44vh); height: min(15rem, 44vh)"
             ${ref((el) => {
               s.area = el instanceof HTMLElement ? el : undefined;
             })}
@@ -149,6 +149,7 @@ function paint(s: Session): void {
           <input
             type="range"
             class="w-full"
+            style="accent-color: rgb(var(--accent-strong))"
             min="1"
             max=${s.photo ? maxZoomFor(s.photo) : MAX_ZOOM}
             step="0.01"
