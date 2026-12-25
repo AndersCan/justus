@@ -184,6 +184,66 @@
       ]
     },
     {
+      "name": "Nils accepts Maya while the list reloads, and the list loads again after it",
+      "end": "showingRequests",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "REFRESH",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "REQUESTS_LOADED",
+          "payload": {
+            "requests": [
+              {
+                "requesterKey": "k1",
+                "requesterName": "Maya",
+                "folderId": "f1",
+                "folderName": "Spain 2026",
+                "shareKey": "ssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssss",
+                "requestedAt": 0,
+                "viaInvite": true
+              }
+            ],
+            "declined": []
+          }
+        },
+        {
+          "kind": "event",
+          "event": "REFRESH",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "RESPOND",
+          "payload": {
+            "folderId": "f1",
+            "requesterKey": "k1",
+            "approve": true,
+            "role": "member"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "RESPONDED",
+          "payload": {
+            "folderId": "f1",
+            "requesterKey": "k1"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "REQUESTS_LOADED",
+          "payload": {
+            "requests": [],
+            "declined": []
+          }
+        }
+      ]
+    },
+    {
       "name": "Nils taps Accept all for the family, spots someone he doesn't know and cancels: everyone still waits",
       "end": "showingRequests",
       "steps": [

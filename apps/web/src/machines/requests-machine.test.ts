@@ -519,6 +519,60 @@ describe("a reload asked for while the phone is busy", () => {
   }
 });
 
+describe("a tap while the list reloads", () => {
+  /** The list is on screen and the reload that started after it waits until the test lets it through. */
+  async function reloading(...keys: string[]) {
+    const reloads: ((answer: [unknown, unknown]) => void)[] = [];
+    const listed: [unknown, unknown] = [
+      null,
+      { requests: keys.map((key) => request("f1", key, true)) },
+    ];
+    const made = setup({
+      requests: vi
+        .fn(() => new Promise<[unknown, unknown]>((resolve) => reloads.push(resolve)))
+        .mockResolvedValueOnce(listed),
+    });
+    made.actor.send(refresh());
+    await made.actor.settled();
+    made.actor.send(refresh());
+    expect(made.actor.state.name).toBe("loadingRequests");
+    return { ...made, reloads };
+  }
+
+  test("Accept is sent for the person tapped, and the list loads again after it", async () => {
+    const { actor, port, reloads } = await reloading("k1", "k2");
+    actor.send(respond("f1", "k2", true));
+    // The reload that was under way comes back with another order: too late to matter.
+    reloads[0]!([null, { requests: [request("f1", "k2", true), request("f1", "k1", true)] }]);
+    await vi.waitFor(() => expect(reloads).toHaveLength(2));
+    expect(port.respond.mock.calls.map((call) => (call as unknown[])[1])).toEqual(["k2"]);
+    reloads[1]!([null, { requests: [request("f1", "k1", true)] }]);
+    await actor.settled();
+    const vm = requestsViewModel(actor.snapshot());
+    expect(vm.state).toBe("showingRequests");
+    expect(vm.requests.map((asked) => asked.requesterKey)).toEqual(["k1"]);
+  });
+
+  test("Accept all opens its sheet with the people shown", async () => {
+    const { actor } = await reloading("k1", "k2");
+    actor.send({
+      type: "ACCEPT_ALL",
+      payload: { folderId: "f1", requesterKeys: ["k1", "k2"], role: "reader", askedBy: {} },
+    });
+    expect(requestsViewModel(actor.snapshot()).acceptAllSheet?.requesterKeys).toEqual(["k1", "k2"]);
+  });
+
+  test("after a reload that failed, Accept is still sent", async () => {
+    const { actor, port, reloads } = await reloading("k1");
+    reloads[0]!([new Error("offline"), null]);
+    await actor.settled();
+    expect(actor.state.name).toBe("couldNotLoadRequests");
+    actor.send(respond("f1", "k1", true));
+    await vi.waitFor(() => expect(reloads).toHaveLength(2));
+    expect(port.respond).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe("accept all as Viewers", () => {
   const three = [request("f1", "k1", true), request("f1", "k2", true), request("f1", "k3", true)];
   const load = async (list: JoinRequest[]) => {
@@ -879,7 +933,6 @@ describe("requestsViewModel", () => {
     expect(requestsViewModel(actor.snapshot())).toEqual({
       requests: [],
       state: "requestsNotLoaded",
-      loading: false,
       responding: false,
       acceptAllSheet: null,
       failedAnswer: null,
@@ -900,24 +953,6 @@ describe("requestsViewModel", () => {
     const vm = requestsViewModel(actor.snapshot());
     expect(vm.state).toBe("sendingAnswer");
     expect(vm.responding).toBe(true);
-  });
-});
-
-describe("requestsViewModel loading", () => {
-  test("loading while a reload is under way, so the buttons wait", async () => {
-    const { actor } = setup({ requests: () => new Promise(() => {}) });
-    actor.send(refresh());
-    const vm = requestsViewModel(actor.snapshot());
-    expect(vm.state).toBe("loadingRequests");
-    expect(vm.loading).toBe(true);
-    expect(vm.responding).toBe(false);
-  });
-
-  test("not loading once the requests are shown", async () => {
-    const { actor } = setup();
-    actor.send(refresh());
-    await actor.settled();
-    expect(requestsViewModel(actor.snapshot()).loading).toBe(false);
   });
 });
 
