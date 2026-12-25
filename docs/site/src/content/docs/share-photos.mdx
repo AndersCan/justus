@@ -17,7 +17,7 @@ import Machine from "@mantaq/inspect/astro/Machine.astro";
 | A spinner above the page while photos, albums, requests and sync status are read again                                              | Pulls to refresh            | `listRefresh.refreshing`                    |
 | The photos leave the inbox, whether they went in or she closed the sheet                                                            | Nothing                     | `sharedPhotos.clearingSharedPhotos`         |
 | The page as it was                                                                                                                  | Taps Not now                | `sharedPhotos.noSharedPhotos`               |
-| On Photos > All or Added by me, after picking: the sheet "Add 5 photos to" with her albums and Not now                              | Taps an album               | `pickedPhotos.choosingAlbumForPickedPhotos` |
+| On Photos > Albums, All or Added by me, after picking: the sheet "Add 5 photos to" with her albums and Not now                              | Taps an album               | `pickedPhotos.choosingAlbumForPickedPhotos` |
 | The page as it was, nothing added                                                                                                   | Taps Not now                | `pickedPhotos.noPickedPhotos`               |
 | A photo full screen (see [Internals](../internals/))                                                                                | Taps a photo                | `lightbox.showingPhoto`                     |
 | Only the photo, its controls hidden                                                                                                 | Taps the photo              | `lightbox.showingPhotoAlone`                |
