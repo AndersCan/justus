@@ -310,9 +310,12 @@ export function parseFolderKeyId(text: string | undefined): string | undefined {
   return undefined;
 }
 
+/** What a person is called whose `/device.json` gives no name. */
+export const UNKNOWN_DEVICE = "Unknown device";
+
 /** The display name in a `/device.json`, or "Unknown device". */
 export function parseDeviceName(text: string | null): string {
-  const fallback = "Unknown device";
+  const fallback = UNKNOWN_DEVICE;
   if (!text) return fallback;
   try {
     const parsed = JSON.parse(text) as { name?: unknown };

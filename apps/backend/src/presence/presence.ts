@@ -4,7 +4,13 @@
  * connection events and keeps the stored file and the web notification.
  */
 import type { Drive, IdentityProof } from "../ports/drive-store";
-import { isTextJSON, verifiedDeviceIdentity, parseDeviceSwarmKey } from "../membership/records";
+import {
+  UNKNOWN_DEVICE,
+  isTextJSON,
+  parseDeviceName,
+  parseDeviceSwarmKey,
+  verifiedDeviceIdentity,
+} from "../membership/records";
 import { errText, short, type P2pLog } from "../p2p-log.ts";
 
 const DRIVE_PATH_DEVICE = "/device.json";
@@ -20,6 +26,8 @@ export type Presence = {
   peerKeys: Map<string, string>;
   /** Member drive key to the identity drive key named in their `/device.json`. */
   identities: Map<string, string>;
+  /** Member drive key to the name in their `/device.json`: what they call themselves now. The album's lists keep the name they joined with. */
+  names: Map<string, string>;
   /** Member drive key to why their `/device.json` identity is not trusted. */
   unverified: Map<string, "unsigned" | "rejected">;
   /** Member drive key to the last time (ms epoch) their last connection closed. */
@@ -34,6 +42,9 @@ export type MemberPresence = { connected: boolean; lastSeenAt?: number; identity
 /** What a closed connection meant. */
 export type PeerDown = "still-connected" | "unknown-peer-down" | "member-down";
 
+/** A name read for the first time (`before` is undefined) or changed. */
+export type NamedMember = { memberKey: string; name: string; before: string | undefined };
+
 export type DeviceSource = { memberKey: string; drive: Drive };
 
 export function createPresence(options: { lastSeen: [string, number][] }): Presence {
@@ -41,6 +52,7 @@ export function createPresence(options: { lastSeen: [string, number][] }): Prese
     connections: new Map(),
     peerKeys: new Map(),
     identities: new Map(),
+    names: new Map(),
     unverified: new Map(),
     lastSeen: new Map(options.lastSeen),
     closedAt: new Map(),
@@ -146,9 +158,10 @@ async function learnDevice(
     timeoutMs: number;
     log: PresenceLog;
     verify: (proof: IdentityProof) => boolean;
+    onNamed?: (named: NamedMember) => void;
   },
 ): Promise<boolean> {
-  const { source, timeoutMs, log, verify } = options;
+  const { source, timeoutMs, log, verify, onNamed } = options;
   const { memberKey } = source;
   let timer: ReturnType<typeof setTimeout> | undefined;
   const text = await Promise.race([
@@ -158,6 +171,12 @@ async function learnDevice(
     }),
   ]).finally(() => clearTimeout(timer));
   if (!text) return false;
+  const name = parseDeviceName(text);
+  const before = presence.names.get(memberKey);
+  if (name !== UNKNOWN_DEVICE && name !== before) {
+    presence.names.set(memberKey, name);
+    onNamed?.({ memberKey, name, before });
+  }
   let changed = false;
   const device = verifiedDeviceIdentity(text, { driveKey: source.drive.key, verify });
   if (device.status === "verified") {
@@ -198,12 +217,14 @@ export async function learnDevices(
     verify: (proof: IdentityProof) => boolean;
     /** Runs for each one learned, without waiting for a phone that does not answer. */
     onLearned?: () => void;
+    /** Runs when a member's name is new or changed. Does not count as learned. */
+    onNamed?: (named: NamedMember) => void;
   },
 ): Promise<boolean> {
-  const { sources, timeoutMs, log, verify, onLearned } = options;
+  const { sources, timeoutMs, log, verify, onLearned, onNamed } = options;
   const results = await Promise.all(
     sources.map(async (source) => {
-      const isLearned = await learnDevice(presence, { source, timeoutMs, log, verify });
+      const isLearned = await learnDevice(presence, { source, timeoutMs, log, verify, onNamed });
       if (isLearned) onLearned?.();
       return isLearned;
     }),
