@@ -1,6 +1,6 @@
 import { folders, foldersActor } from "../machines/folders-machine";
 import { friendSheetOf, friends, friendsActor } from "../machines/friends-machine";
-import { html, nothing } from "lit-html";
+import { html, nothing, type TemplateResult } from "lit-html";
 import { addFriend } from "../machines/sharing/add-friend";
 import type { FolderSummary, FriendWords } from "@justus/core";
 import { friendAlbums } from "../utils/friend-albums";
@@ -236,7 +236,12 @@ function wordsBlock(name: string, words: FriendWords | undefined) {
   </div>`;
 }
 
-export function friendSheetView() {
+interface FriendSheetOptions {
+  /** What this phone can do with the person in the album on screen; nothing outside an album. */
+  albumPart?: (identity: string) => TemplateResult | typeof nothing;
+}
+
+export function friendSheetView(options: FriendSheetOptions = {}) {
   return watch(friendsActor, (snapshot) => {
     const sheet = friendSheetOf(snapshot);
     const names = snapshot.context.friends;
@@ -256,7 +261,8 @@ export function friendSheetView() {
     if (sheet.state === "showingMember") {
       const albums =
         known === undefined ? nothing : albumsBlock({ identity: target.identity, name: title });
-      body = html` ${wordsBlock(title, target.words)}
+      const albumPart = options.albumPart?.(target.identity) ?? nothing;
+      body = html` ${albumPart} ${wordsBlock(title, target.words)}
         ${albums}
         ${blockControl({ identity: target.identity, name: title })}
         ${reportControl({ identity: target.identity, name: title })}
