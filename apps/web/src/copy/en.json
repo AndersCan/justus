@@ -3605,7 +3605,7 @@
     "screen": ""
   },
   "help.are_videos_full_size_answer": {
-    "text": "No. Videos are added in HD, or as they are if they're smaller. High quality adds them in Full HD, unless that makes them too large. Your original stays on your phone.",
+    "text": "No. Videos are added in up to HD, or up to Full HD with High quality on, unless that makes them too large. Your original stays on your phone.",
     "status": "approved",
     "where": "Help › text",
     "who": "People who open Help from Settings",
