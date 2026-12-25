@@ -116,6 +116,8 @@ export interface LogCollector {
 
 /** Inside the cache dir. The host apps share a file from here by its name. */
 export const SAVED_LOGS_DIR = "saved-logs";
+/** A start keeps this many of the newest log files, about 10 MB, and the one with the last error that ended the app. */
+const MAX_FILES = 10;
 const LOG_FILE = /^justus-log-\d+\.jsonl$/;
 
 /** Lets the worklet answer others between two files. */
@@ -314,12 +316,10 @@ export function createLogCollector(options: LogCollectorOptions = {}): LogCollec
     return saving;
   }
 
-  function clear(): number {
-    const cleared = buffer.length;
-    buffer.length = 0;
-    appEnded = undefined;
+  /** Deletes these log files, and answers how many it could not. */
+  function deleteFiles(names: string[]): number {
     let left = 0;
-    for (const name of logFiles()) {
+    for (const name of names) {
       try {
         if (dir && pathMod) fs?.unlinkSync(pathMod.join(dir, name));
       } catch {
@@ -327,6 +327,14 @@ export function createLogCollector(options: LogCollectorOptions = {}): LogCollec
         left += 1;
       }
     }
+    return left;
+  }
+
+  function clear(): number {
+    const cleared = buffer.length;
+    buffer.length = 0;
+    appEnded = undefined;
+    const left = deleteFiles(logFiles());
     removeSaved();
     currentFile = undefined;
     currentSize = 0;
@@ -447,15 +455,22 @@ export function createLogCollector(options: LogCollectorOptions = {}): LogCollec
       if (files.length === 0) return;
       // A rotation produces multiple files; reseed the ring buffer from all of
       // them (oldest first) so history across rotations survives a restart.
+      let endedFile: string | undefined;
       for (const f of files) {
         for (const e of readLines(f)) {
           buffer.push(e);
           if (e.seq > seq) seq = e.seq;
-          if (isAppEnded(e)) appEnded = e;
+          if (isAppEnded(e)) {
+            appEnded = e;
+            endedFile = f;
+          }
         }
         // After each file: the lines of all of them together can be more than the worklet's memory.
         if (buffer.length > maxEntries) buffer.splice(0, buffer.length - maxEntries);
       }
+      const oldFiles = files.slice(0, -MAX_FILES);
+      // One that cannot be deleted now is tried again at the next start.
+      deleteFiles(oldFiles.filter((name) => name !== endedFile));
       const last = files[files.length - 1];
       currentFile = pathMod.join(dir, last);
       isCutOff = true;
