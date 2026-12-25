@@ -377,13 +377,6 @@
     "who": "People setting a profile picture",
     "screen": ""
   },
-  "avatar_crop.hint": {
-    "text": "Drag or pinch the photo to choose what shows in your picture.",
-    "status": "draft",
-    "where": "Profile picture › crop sheet › text",
-    "who": "People setting a profile picture",
-    "screen": ""
-  },
   "avatar_crop.area_label": {
     "text": "Your photo. Arrow keys move it, plus and minus zoom.",
     "status": "draft",
@@ -399,7 +392,7 @@
     "screen": ""
   },
   "avatar_crop.cannot_read": {
-    "text": "This photo can't be opened. Pick another one.",
+    "text": "Couldn't open the photo. Pick another one.",
     "status": "draft",
     "where": "Profile picture › crop sheet › text",
     "who": "People setting a profile picture",
@@ -423,13 +416,6 @@
     "text": "Saving…",
     "status": "draft",
     "where": "Profile picture › crop sheet › button",
-    "who": "People setting a profile picture",
-    "screen": ""
-  },
-  "avatar_crop.too_big": {
-    "text": "Not saved. Even the smallest copy is too big. Pick a smaller photo.",
-    "status": "draft",
-    "where": "Profile picture › crop sheet › text",
     "who": "People setting a profile picture",
     "screen": ""
   },

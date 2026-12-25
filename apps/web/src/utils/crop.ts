@@ -135,15 +135,15 @@ export function pinchCrop(options: PinchCropOptions): Crop {
   const before = distance(from);
   const after = distance(now);
   const factor = before > 0 ? finiteOr(after / before, { fallback: 1 }) : 1;
+  const firstMiddle = midpoint(from);
+  const secondMiddle = midpoint(now);
   const zoomed = zoomCrop({
     crop: start,
     to: start.zoom * factor,
-    around: { x: 0, y: 0 },
+    around: firstMiddle,
     photo,
     frame,
   });
-  const firstMiddle = midpoint(from);
-  const secondMiddle = midpoint(now);
   return moveCrop({
     crop: zoomed,
     by: { x: secondMiddle.x - firstMiddle.x, y: secondMiddle.y - firstMiddle.y },
@@ -167,7 +167,8 @@ export function cutOf(options: CutOfOptions): SourceCut {
   };
 }
 
-function maxZoomFor(photo: PhotoSize): number {
+/** How far this photo zooms: less than MAX_ZOOM when it is small. */
+export function maxZoomFor(photo: PhotoSize): number {
   const shortSide = Math.min(photo.width, photo.height);
   return Math.max(1, Math.min(MAX_ZOOM, shortSide / MIN_CUT_PX));
 }

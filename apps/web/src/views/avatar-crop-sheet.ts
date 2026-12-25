@@ -1,9 +1,11 @@
 import { html, nothing, render } from "lit-html";
+import { live } from "lit-html/directives/live.js";
 import { ref } from "lit-html/directives/ref.js";
 import { copy } from "../copy/copy";
 import {
   MAX_ZOOM,
   cutOf,
+  maxZoomFor,
   moveCrop,
   pinchCrop,
   startCrop,
@@ -38,8 +40,6 @@ export const cropDeps = {
     createImageBitmap(photo, { imageOrientation: "from-image" }),
   encode: encodeJpeg,
 };
-
-class TooBigError extends Error {}
 
 type Settled<T> = { ok: true; value: T } | { ok: false; error: unknown };
 
@@ -109,7 +109,6 @@ function paint(s: Session): void {
     html`<dialog class="ui-sheet-dialog" aria-label=${title} ${ref(avatarModal)}>
       <div class="justus-sheet ui-sheet">
         <h3 class="break-words text-base font-semibold text-fg">${title}</h3>
-        <p class="mt-1 text-sm text-muted">${copy("avatar_crop.hint")}</p>
         <div class="mt-4 flex justify-center">
           <div
             data-crop-area
@@ -151,10 +150,10 @@ function paint(s: Session): void {
             type="range"
             class="w-full"
             min="1"
-            max=${MAX_ZOOM}
+            max=${s.photo ? maxZoomFor(s.photo) : MAX_ZOOM}
             step="0.01"
             data-crop-zoom
-            .value=${String(s.crop.zoom)}
+            .value=${live(String(s.crop.zoom))}
             ?disabled=${!ready || s.saving}
             @input=${(e: Event) => zoomAt(s, Number((e.target as HTMLInputElement).value), { x: 0, y: 0 })}
           />
@@ -191,17 +190,18 @@ function frameSize(s: Session): number {
   return s.area?.clientWidth || DEFAULT_FRAME;
 }
 
+/** Measured from the frame's centre, as the crop maths expects. */
 function localPoint(s: Session, e: MouseEvent): Point {
   const box = s.area?.getBoundingClientRect();
-  return { x: e.clientX - (box?.left ?? 0), y: e.clientY - (box?.top ?? 0) };
+  if (!box) return { x: 0, y: 0 };
+  return { x: e.clientX - box.left - box.width / 2, y: e.clientY - box.top - box.height / 2 };
 }
 
 /** Sets the gesture from the fingers down now. One finger moves; two pinch. */
 function regroup(s: Session): void {
   const points = [...s.pointers.values()];
   s.anchor = points.length === 1 ? points[0] : undefined;
-  s.pinch =
-    points.length === 2 ? { start: s.crop, from: [points[0], points[1]] } : undefined;
+  s.pinch = points.length === 2 ? { start: s.crop, from: [points[0], points[1]] } : undefined;
 }
 
 function pointerDown(s: Session, e: PointerEvent): void {
@@ -249,12 +249,7 @@ function pointerEnd(s: Session, e: PointerEvent): void {
 function wheel(s: Session, e: WheelEvent): void {
   if (!s.photo) return;
   e.preventDefault();
-  const here = localPoint(s, e);
-  const half = frameSize(s) / 2;
-  zoomAt(s, s.crop.zoom * Math.exp(-e.deltaY * WHEEL_ZOOM_RATE), {
-    x: here.x - half,
-    y: here.y - half,
-  });
+  zoomAt(s, s.crop.zoom * Math.exp(-e.deltaY * WHEEL_ZOOM_RATE), localPoint(s, e));
 }
 
 function keyDown(s: Session, e: KeyboardEvent): void {
@@ -297,7 +292,17 @@ function drawPreview(s: Session): void {
   const ctx = s.preview?.getContext("2d");
   if (!ctx || !s.preview || !s.bitmap || !s.photo) return;
   const cut = cutOf({ crop: s.crop, photo: s.photo, frame: frameSize(s) });
-  ctx.drawImage(s.bitmap, cut.x, cut.y, cut.size, cut.size, 0, 0, s.preview.width, s.preview.height);
+  ctx.drawImage(
+    s.bitmap,
+    cut.x,
+    cut.y,
+    cut.size,
+    cut.size,
+    0,
+    0,
+    s.preview.width,
+    s.preview.height,
+  );
 }
 
 async function save(s: Session): Promise<void> {
@@ -305,20 +310,19 @@ async function save(s: Session): Promise<void> {
   s.saving = true;
   s.error = undefined;
   paint(s);
-  try {
-    const cut = cutOf({ crop: s.crop, photo: s.photo, frame: frameSize(s) });
-    const picture = await blobToDataUrl(await encodeWithinLimit(s.bitmap, cut));
-    await s.input.onSave(picture);
-    s.saving = false;
+  const { bitmap } = s;
+  const cut = cutOf({ crop: s.crop, photo: s.photo, frame: frameSize(s) });
+  const saved = await settle(async () => {
+    const jpeg = await encodeWithinLimit(bitmap, cut);
+    await s.input.onSave(await blobToDataUrl(jpeg));
+  });
+  s.saving = false;
+  if (saved.ok) {
     close(s);
-  } catch (error) {
-    s.saving = false;
-    s.error =
-      error instanceof TooBigError
-        ? copy("avatar_crop.too_big")
-        : copy("settings.couldn_t_save_the_picture");
-    paint(s);
+    return;
   }
+  s.error = copy("settings.couldn_t_save_the_picture");
+  paint(s);
 }
 
 async function encodeWithinLimit(bitmap: ImageBitmap, cut: SourceCut): Promise<Blob> {
@@ -326,7 +330,7 @@ async function encodeWithinLimit(bitmap: ImageBitmap, cut: SourceCut): Promise<B
     const blob = await cropDeps.encode(bitmap, cut, quality);
     if (blob.size <= OUTPUT_MAX_BYTES) return blob;
   }
-  throw new TooBigError();
+  throw new Error("avatar-crop/too-big");
 }
 
 /** Escape, Android back and Cancel all come here through the dialog's data-dismiss button. */
@@ -344,14 +348,14 @@ function encodeJpeg(bitmap: ImageBitmap, cut: SourceCut, quality: number): Promi
   canvas.width = OUTPUT_EDGE;
   canvas.height = OUTPUT_EDGE;
   const ctx = canvas.getContext("2d");
-  if (!ctx) return Promise.reject(new Error("canvas unavailable"));
+  if (!ctx) return Promise.reject(new Error("avatar-crop/no-canvas"));
   // JPEG has no transparency: see-through pixels go white, not black.
   ctx.fillStyle = "#ffffff";
   ctx.fillRect(0, 0, OUTPUT_EDGE, OUTPUT_EDGE);
   ctx.drawImage(bitmap, cut.x, cut.y, cut.size, cut.size, 0, 0, OUTPUT_EDGE, OUTPUT_EDGE);
   return new Promise((resolve, reject) =>
     canvas.toBlob(
-      (blob) => (blob ? resolve(blob) : reject(new Error("encode failed"))),
+      (blob) => (blob ? resolve(blob) : reject(new Error("avatar-crop/encode"))),
       "image/jpeg",
       quality,
     ),

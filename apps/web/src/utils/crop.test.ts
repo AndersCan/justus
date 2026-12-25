@@ -244,33 +244,35 @@ describe("pinchCrop", () => {
     expect(result).toEqual({ zoom: 2, x: 0, y: 0 });
   });
 
-  it("doubles the zoom when the fingers spread to twice the distance", () => {
-    const result = pinchCrop({
-      start: { zoom: 1, x: 0, y: 0 },
-      from: [
-        { x: 0, y: 0 },
-        { x: 100, y: 0 },
-      ],
-      now: [
-        { x: -50, y: 0 },
-        { x: 150, y: 0 },
-      ],
-      photo,
-      frame,
-    });
-    expect(result).toEqual({ zoom: 2, x: 0, y: 0 });
+  it("keeps the same spot of the photo between the fingers while they spread and move", () => {
+    const large = { width: 1200, height: 900 };
+    const start: Crop = { zoom: 1.5, x: 10, y: -5 };
+    const from: [Point, Point] = [
+      { x: 10, y: 20 },
+      { x: 50, y: 20 },
+    ];
+    const now: [Point, Point] = [
+      { x: 5, y: 25 },
+      { x: 65, y: 25 },
+    ];
+    const result = pinchCrop({ start, from, now, photo: large, frame });
+    const before = photoPointUnder(start, large, frame, { x: 30, y: 20 });
+    const after = photoPointUnder(result, large, frame, { x: 35, y: 25 });
+    expect(result.zoom).toBeCloseTo(2.25);
+    expect(after.x).toBeCloseTo(before.x);
+    expect(after.y).toBeCloseTo(before.y);
   });
 
-  it("zooms out and moves with the midpoint when the fingers pinch in", () => {
+  it("stops at the edge of the photo when the fingers pinch in", () => {
     const result = pinchCrop({
       start: { zoom: 2, x: 20, y: 10 },
       from: [
-        { x: 0, y: 0 },
-        { x: 100, y: 0 },
+        { x: -50, y: 0 },
+        { x: 50, y: 0 },
       ],
       now: [
-        { x: 25, y: 0 },
-        { x: 75, y: 0 },
+        { x: -10, y: 0 },
+        { x: 10, y: 0 },
       ],
       photo: { width: 1200, height: 900 },
       frame,
