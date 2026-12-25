@@ -356,7 +356,7 @@ describe("invited friends list", () => {
     const host = mountInvited("creator", [{ identity: "k", role: "reader" }], {
       friends: { k: "Kari" },
     });
-    expect(host.textContent).not.toContain("Invite from friends list");
+    expect(host.textContent?.includes("Invite from friends list")).toBe(false);
     expect(host.textContent).toContain("Kari");
   });
 
@@ -448,7 +448,7 @@ describe("invited friends list", () => {
 
   test("a declined friend is offered from the friends list again", () => {
     const host = mountDeclined(["k"], { friends: { k: "Kari" }, shown: true });
-    expect(host.textContent).toContain("Invite from friends list");
+    expect(host.textContent?.includes("Invite from friends list")).toBe(true);
   });
 
   test("Clear takes the friend off the declined list and leaves focus on the Invite button", () => {

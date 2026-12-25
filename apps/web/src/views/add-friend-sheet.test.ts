@@ -66,6 +66,13 @@ const button = (host: HTMLElement, text: string) =>
       b.querySelector("span > span")?.textContent === text,
   );
 
+/** The invite sheet's button that opens the friend picker. */
+function friendsListButton(host: HTMLElement) {
+  const found = button(host, "Invite from friends list");
+  if (!found) throw new Error("the invite sheet has no friends list button");
+  return found;
+}
+
 const box = (host: HTMLElement, name: string) =>
   [...host.querySelectorAll<HTMLInputElement>("input[type=checkbox]")].find(
     (i) => i.closest("label")?.textContent?.trim() === name,
@@ -82,7 +89,7 @@ beforeEach(() => {
 describe("add a friend as a dialog", () => {
   test("focus goes back to the page's Invite button even when the tap did not focus it", async () => {
     const host = mount("creator", { i1: "Kari" });
-    const add = button(host, "Invite from friends list")!;
+    const add = friendsListButton(host);
     (document.activeElement as HTMLElement | null)?.blur();
     add.click();
     await vi.waitFor(() => expect(box(host, "Kari")).toBeTruthy());
@@ -100,7 +107,7 @@ describe("add a friend as a dialog", () => {
       { ok: true, waiting: true },
     ]);
     const host = mount("creator", { i1: "Kari" });
-    button(host, "Invite from friends list")!.click();
+    friendsListButton(host).click();
     await vi.waitFor(() => expect(box(host, "Kari")).toBeTruthy());
     box(host, "Kari").click();
     await vi.waitFor(() => expect(button(host, "Add Kari, can only look")).toBeTruthy());
@@ -127,22 +134,22 @@ describe("add a friend", () => {
 
   test("one friend: the invite button, and the friend's name is not written out", () => {
     const host = mount("creator", { i1: "Kari" });
-    expect(button(host, "Invite from friends list")).toBeTruthy();
-    expect(host.textContent).not.toContain("Kari");
+    expect(friendsListButton(host).textContent?.trim()).toBe("Invite from friends list");
+    expect(host.textContent?.includes("Kari")).toBe(false);
     expect(host.textContent).toContain("Or send a link");
   });
 
   test("the invite card colours only the button that gives the link, with friends saved or not", () => {
     const host = mount("creator", { i1: "Kari" });
     expect(primaries(host)).toEqual(["Copy invite link"]);
-    expect(button(host, "Invite from friends list")!.className).toContain("ui-btn-ghost");
+    expect(friendsListButton(host).classList.contains("ui-btn-ghost")).toBe(true);
     document.body.replaceChildren();
     expect(primaries(mount("creator"))).toEqual(["Copy invite link"]);
   });
 
   test("friend rows in the picker are checkboxes named by the friend", async () => {
     const host = mount("creator", { i1: "Kari", i2: "ole" });
-    button(host, "Invite from friends list")!.click();
+    friendsListButton(host).click();
     await vi.waitFor(() => expect(box(host, "Kari")).toBeTruthy());
     expect(box(host, "ole")).toBeTruthy();
     expect(box(host, "Kari").checked).toBe(false);
@@ -150,7 +157,7 @@ describe("add a friend", () => {
 
   test("the picker says the friends you add see who is in the album", async () => {
     const host = mount("creator", { i1: "Kari" });
-    button(host, "Invite from friends list")!.click();
+    friendsListButton(host).click();
     await vi.waitFor(() => expect(box(host, "Kari")).toBeTruthy());
     expect(
       host
@@ -161,7 +168,7 @@ describe("add a friend", () => {
 
   test("role buttons are disabled until someone is ticked and then name who", async () => {
     const host = mount("creator", { i1: "Kari", i2: "ole" });
-    button(host, "Invite from friends list")!.click();
+    friendsListButton(host).click();
     await vi.waitFor(() => expect(box(host, "Kari")).toBeTruthy());
     const viewers = () => button(host, "Add , can only look") as HTMLButtonElement;
     expect(viewers().disabled).toBe(true);
@@ -186,7 +193,7 @@ describe("add a friend", () => {
 
   test("focus moves into the sheet, Escape closes and focus goes to the page's Invite button", async () => {
     const host = mount("creator", { i1: "Kari" });
-    const add = button(host, "Invite from friends list")!;
+    const add = friendsListButton(host);
     add.focus();
     add.click();
     await vi.waitFor(() => expect(box(host, "Kari")).toBeTruthy());
@@ -205,7 +212,7 @@ describe("add a friend", () => {
     vi.mocked(gateway.offerAlbum).mockResolvedValue([null, { ok: true }]);
     vi.mocked(toast).mockClear();
     const host = mount("creator", { i1: "Kari", i2: "ole" });
-    button(host, "Invite from friends list")!.click();
+    friendsListButton(host).click();
     await vi.waitFor(() => expect(box(host, "Kari")).toBeTruthy());
     box(host, "Kari").click();
     box(host, "ole").click();
@@ -226,7 +233,7 @@ describe("add a friend", () => {
     vi.mocked(gateway.offerAlbum).mockReset();
     vi.mocked(gateway.offerAlbum).mockResolvedValue([null, { ok: true }]);
     const host = mount("creator", { i1: "Kari" });
-    button(host, "Invite from friends list")!.click();
+    friendsListButton(host).click();
     await vi.waitFor(() => expect(box(host, "Kari")).toBeTruthy());
     box(host, "Kari").click();
     await vi.waitFor(() =>
@@ -251,7 +258,7 @@ describe("add a friend", () => {
     );
     vi.mocked(toast).mockClear();
     const host = mount("creator", { i1: "Kari", i2: "ole" });
-    button(host, "Invite from friends list")!.click();
+    friendsListButton(host).click();
     await vi.waitFor(() => expect(box(host, "Kari")).toBeTruthy());
     box(host, "Kari").click();
     box(host, "ole").click();
@@ -274,7 +281,7 @@ describe("add a friend", () => {
 
   test("Escape while asking keeps the sheet", async () => {
     const host = mount("creator", { i1: "Kari", i2: "ole" });
-    button(host, "Invite from friends list")!.click();
+    friendsListButton(host).click();
     await vi.waitFor(() => expect(box(host, "Kari")).toBeTruthy());
     box(host, "Kari").click();
     await vi.waitFor(() => expect(button(host, "Add Kari, can only look")).toBeTruthy());
@@ -291,7 +298,7 @@ describe("add a friend", () => {
     vi.mocked(gateway.offerAlbum).mockReset();
     vi.mocked(gateway.offerAlbum).mockReturnValue(new Promise(() => {}));
     const host = mount("creator", { i1: "Kari", i2: "ole" });
-    const opener = button(host, "Invite from friends list")!;
+    const opener = friendsListButton(host);
     opener.focus();
     opener.click();
     await vi.waitFor(() => expect(box(host, "Kari")).toBeTruthy());

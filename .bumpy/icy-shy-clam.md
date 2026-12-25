@@ -2,4 +2,4 @@
 "@justus/android": patch
 ---
 
-[user]: The invite sheet's friend button now reads "Invite from friends list", and the names line under it is gone.
+[user]: In "Invite people", the button for inviting saved friends now says "Invite from friends list".
