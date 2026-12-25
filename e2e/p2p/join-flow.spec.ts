@@ -597,8 +597,7 @@ test("A makes B a Viewer: B loses Add photos, B's photo stays on both phones; A 
     timeout: 60_000,
   });
 
-  await b.getByText(album).click();
-  await openAlbum(b);
+  await albumCard(b, { name: album }).click();
   await b.getByRole("button", { name: copyText("gallery.view", { name: PHOTO }) }).click();
   await expectOwnCopyOnly(b);
   await b.reload();
