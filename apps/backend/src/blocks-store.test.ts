@@ -2,6 +2,7 @@ import path from "node:path";
 import { beforeEach, describe, expect, test } from "vite-plus/test";
 import { BlockError } from "@justus/core";
 import { createFakeFiles, type FakeFiles } from "../test/fakes/fake-files";
+import { failingReads } from "../test/fakes/failing-reads";
 import type { Paths } from "./ports/files";
 import { createBlocksStore } from "./blocks-store";
 
@@ -19,6 +20,17 @@ beforeEach(() => {
 
 function open() {
   return createBlocksStore({ dir, files, paths });
+}
+
+function blockedFile() {
+  return path.join(dir, "blocked.json");
+}
+
+/** What the damaged files kept beside the real one hold. */
+function keptAside() {
+  const names = files.readdirSync(dir).map(String);
+  const kept = names.filter((name) => name.startsWith("blocked.json.damaged-"));
+  return kept.map((name) => files.readFileSync(path.join(dir, name), "utf8"));
 }
 
 describe("blocks store", () => {
@@ -92,16 +104,54 @@ describe("blocks store", () => {
     expect(store.has(A)).toBe(false);
   });
 
-  test("corrupt file lists empty and add writes a valid file", async () => {
-    files.mkdirSync(dir, { recursive: true });
-    files.writeFileSync(path.join(dir, "blocked.json"), "{not json");
-    const store = open();
-    expect(store.list()).toEqual([null, []]);
-    await store.add(A, "Sam");
-    expect(JSON.parse(files.readFileSync(path.join(dir, "blocked.json"), "utf8"))).toMatchObject({
-      version: 1,
-      blocked: { [A]: { name: "Sam" } },
+  test.each(["{not json", "", "[]", '{"version":1,"blocked":[]}'])(
+    "a damaged file (%j) lists empty, and a new block keeps the damaged file beside the new one",
+    async (damaged) => {
+      files.writeFileSync(blockedFile(), damaged);
+      const store = open();
+      expect(store.list()).toEqual([null, []]);
+      await store.add(A, "Sam");
+      await store.add(B, "Kari");
+      expect(open().has(A)).toBe(true);
+      expect(open().has(B)).toBe(true);
+      expect(keptAside()).toEqual([damaged]);
+    },
+  );
+
+  test("a file that could not be read once keeps its people blocked, also after a new block", async () => {
+    await open().add(A, "Sam");
+    const store = createBlocksStore({ dir, files: failingReads(files, { times: 1 }), paths });
+    expect(store.has(A)).toBe(false);
+    expect(store.has(A)).toBe(true);
+    await store.add(B, "Kari");
+    expect(open().has(A)).toBe(true);
+    expect(open().has(B)).toBe(true);
+    expect(keptAside()).toEqual([]);
+  });
+
+  test("a file that can never be read is moved aside, so blocking still works", async () => {
+    await open().add(A, "Sam");
+    const old = files.readFileSync(blockedFile(), "utf8");
+    const store = createBlocksStore({
+      dir,
+      files: failingReads(files, { times: Infinity }),
+      paths,
     });
+    expect((await store.add(B, "Kari"))[0]).toBeNull();
+    expect(store.has(B)).toBe(true);
+    expect(open().has(B)).toBe(true);
+    expect(keptAside()).toEqual([old]);
+  });
+
+  test("a new file that cannot be written leaves the damaged one in place", async () => {
+    files.writeFileSync(blockedFile(), "{not json");
+    function writeFileSync() {
+      throw new Error("disk full");
+    }
+    const store = createBlocksStore({ dir, files: { ...files, writeFileSync }, paths });
+    expect((await store.add(A, "Sam"))[0]?.code).toBe(BlockError.WRITE_FAILED);
+    expect(files.readFileSync(blockedFile(), "utf8")).toBe("{not json");
+    expect(keptAside()).toEqual([]);
   });
 
   test("entries with a bad identity, name or time are dropped", () => {

@@ -5,7 +5,7 @@ import {
   type DevicePrefChange,
   type DevicePrefValues,
 } from "@justus/core";
-import { readJsonFile, writeJsonFile } from "../json-file";
+import { createKeptJsonFile } from "../kept-json-file";
 import type { Files, Paths } from "../ports/files";
 
 type DevicePrefsStoreOptions = { dir: string; files: Files; paths: Paths };
@@ -38,25 +38,30 @@ function knownValues(saved: unknown): DevicePrefValues {
   return values;
 }
 
-/** This phone's own choices in `dir`. Read once on first use, then served from memory; a bad file
- * reads as empty. A file from a newer app is never overwritten. */
-export function createDevicePrefsStore(options: DevicePrefsStoreOptions): DevicePrefsStore {
-  const { files, paths } = options;
-  const file = paths.join(options.dir, FILE_NAME);
-  let cache: { values: DevicePrefValues; newer?: number } | undefined;
+/** The file's choices, or the version of the newer app that wrote it. */
+interface SavedPrefs {
+  values: DevicePrefValues;
+  newer?: number;
+}
 
-  function load() {
-    if (cache) return cache;
-    cache = { values: {} };
-    const parsed = readJsonFile(files, file, FILE_NAME);
-    if (typeof parsed !== "object" || parsed === null || !("version" in parsed)) return cache;
-    if (parsed.version === FILE_VERSION) {
-      cache.values = knownValues("values" in parsed ? parsed.values : undefined);
-    } else if (typeof parsed.version === "number") {
-      cache.newer = parsed.version;
-    }
-    return cache;
-  }
+/** What the parsed file holds; undefined when it has an unexpected shape. */
+function prefsFromJson(parsed: unknown): SavedPrefs | undefined {
+  if (typeof parsed !== "object" || parsed === null) return undefined;
+  if (!("version" in parsed) || typeof parsed.version !== "number") return undefined;
+  if (parsed.version !== FILE_VERSION) return { values: {}, newer: parsed.version };
+  return { values: knownValues("values" in parsed ? parsed.values : undefined) };
+}
+
+/** This phone's own choices in `dir`. A bad file reads as empty and is kept beside the new one. A
+ * file from a newer app is never overwritten. */
+export function createDevicePrefsStore(options: DevicePrefsStoreOptions): DevicePrefsStore {
+  const { load, save } = createKeptJsonFile<SavedPrefs>({
+    ...options,
+    name: FILE_NAME,
+    empty: { values: {} },
+    fromJson: prefsFromJson,
+    toJson: ({ values }) => ({ version: FILE_VERSION, values }),
+  });
 
   function newerError(version: number) {
     return err(
@@ -81,9 +86,7 @@ export function createDevicePrefsStore(options: DevicePrefsStoreOptions): Device
       if (!isKeepable(value)) {
         return err(PREFS_BAD_VALUE, `${key} is not text of ${DEVICE_PREF_MAX_LENGTH} or less`);
       }
-      const values = { ...loaded.values, [key]: value };
-      writeJsonFile(files, options.dir, file, { version: FILE_VERSION, values });
-      cache = { values };
+      save({ values: { ...loaded.values, [key]: value } });
       return ok({});
     },
   };

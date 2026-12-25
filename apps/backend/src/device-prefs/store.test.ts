@@ -2,6 +2,7 @@ import path from "node:path";
 import { beforeEach, describe, expect, test } from "vite-plus/test";
 import { DEVICE_PREF_MAX_LENGTH, type DevicePrefKey } from "@justus/core";
 import { createFakeFiles, type FakeFiles } from "../../test/fakes/fake-files";
+import { failingReads } from "../../test/fakes/failing-reads";
 import { createDevicePrefsStore, PREFS_BAD_VALUE, PREFS_NEWER_VERSION } from "./store";
 
 let files: FakeFiles;
@@ -17,6 +18,13 @@ function open() {
 }
 function file() {
   return path.join(dir, "device-prefs.json");
+}
+
+/** What the damaged files kept beside the real one hold. */
+function keptAside() {
+  const names = files.readdirSync(dir).map(String);
+  const kept = names.filter((name) => name.startsWith("device-prefs.json.damaged-"));
+  return kept.map((name) => files.readFileSync(path.join(dir, name), "utf8"));
 }
 
 describe("device prefs store", () => {
@@ -45,12 +53,39 @@ describe("device prefs store", () => {
     expect(open().read()).toEqual([null, { "photo-sort": "" }]);
   });
 
-  test("a file that is not JSON reads as empty and is replaced on write", () => {
-    files.writeFileSync(file(), "not json {");
-    const store = open();
+  test.each(["not json {", "", "[]", '{"values":{}}'])(
+    "a damaged file (%j) reads as empty, and a new choice keeps it beside the new file",
+    (damaged) => {
+      files.writeFileSync(file(), damaged);
+      const store = open();
+      expect(store.read()).toEqual([null, {}]);
+      store.write({ key: "theme", value: "light" });
+      expect(open().read()).toEqual([null, { theme: "light" }]);
+      expect(keptAside()).toEqual([damaged]);
+    },
+  );
+
+  test("choices in a file that could not be read once survive the next choice", () => {
+    open().write({ key: "terms-accepted", value: "1" });
+    const store = createDevicePrefsStore({
+      dir,
+      files: failingReads(files, { times: 1 }),
+      paths: path,
+    });
     expect(store.read()).toEqual([null, {}]);
-    store.write({ key: "theme", value: "light" });
-    expect(open().read()).toEqual([null, { theme: "light" }]);
+    store.write({ key: "welcome-seen", value: "1" });
+    expect(open().read()).toEqual([null, { "terms-accepted": "1", "welcome-seen": "1" }]);
+    expect(keptAside()).toEqual([]);
+  });
+
+  test("a file that can never be read is moved aside, so the terms can still be agreed to", () => {
+    open().write({ key: "theme", value: "dark" });
+    const old = files.readFileSync(file(), "utf8");
+    const broken = failingReads(files, { times: Infinity });
+    const store = createDevicePrefsStore({ dir, files: broken, paths: path });
+    expect(store.write({ key: "terms-accepted", value: "1" })).toEqual([null, {}]);
+    expect(open().read()).toEqual([null, { "terms-accepted": "1" }]);
+    expect(keptAside()).toEqual([old]);
   });
 
   test("unknown keys and values that are not text are left out", () => {
