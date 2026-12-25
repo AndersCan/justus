@@ -48,7 +48,7 @@ const REQUESTS_STATES = [
 
 /** The inbox of requests to join the person's albums has not been loaded yet. */
 const requestsNotLoaded = state("requestsNotLoaded")();
-/** Loading the requests from people who want to join. */
+/** Loading the requests from people who want to join; those already listed stay on screen and can be answered. */
 const loadingRequests = state("loadingRequests")();
 /** The requests are shown, each with Yes and No. */
 const showingRequests = state("showingRequests")();
@@ -260,8 +260,6 @@ export function requestsViewModel(s: Snapshot<RequestsContext>) {
   return {
     requests: s.context.requests,
     state,
-    /** A reload is under way; a tap now would be dropped, so the buttons wait. */
-    loading: state === "loadingRequests",
     responding:
       state === "sendingAnswer" ||
       state === "sendingAnswersToAll" ||
@@ -473,14 +471,26 @@ export const requestsMachine = machine("requests", {
                 });
                 return { state: loadingRequests };
               },
-            })
-            /** Sending the Yes or No starts and any earlier error is cleared. */
+            });
+        }
+        // A reload under way or failed keeps the list on screen, so a tap on it counts there too.
+        for (const at of [
+          showingRequests,
+          couldNotSendAnswer,
+          loadingRequests,
+          couldNotLoadRequests,
+        ]) {
+          const isListOld = at === loadingRequests || at === couldNotLoadRequests;
+          m.state(at)
+            /** Sending the Yes or No starts and any earlier error is cleared. A reload it cuts short, or one that failed, runs again after the answer. */
             .on(respond, {
               to: [sendingAnswer],
               handler: (e, opts) => {
+                const context = opts.context.get();
                 opts.context.set({
-                  ...opts.context.get(),
+                  ...context,
                   error: null,
+                  reloadAsked: context.reloadAsked || isListOld,
                   stoppedBatch: null,
                   pendingRespond: {
                     folderId: e.payload.folderId,

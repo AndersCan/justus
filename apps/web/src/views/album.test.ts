@@ -517,7 +517,11 @@ describe("album join requests", () => {
     ...(checkCode ? { checkCode } : {}),
   });
 
+  /** Lets the loads a test held back finish, or the next test waits for them. */
+  const heldReloads: (() => void)[] = [];
+
   afterEach(async () => {
+    for (const release of heldReloads.splice(0)) release();
     requests.forgetAccepted();
     if (requests.state() === "confirmingAcceptAll") requests.cancelAcceptAll();
     // An open friend sheet from an earlier test renders into the next album and takes focus (autofocus).
@@ -1483,6 +1487,51 @@ describe("album join requests", () => {
     await requestsActor.settled();
     expect(sheetOf(host)).not.toBeNull();
     expect(requests.state()).toBe("confirmingAcceptAll");
+  });
+
+  /** The next load of the list waits until the test lets it through. */
+  function holdReload() {
+    let finish: (answer: unknown) => void = () => {};
+    const held = new Promise((resolve) => {
+      finish = resolve;
+    });
+    vi.mocked(gateway.requests).mockReturnValueOnce(held as never);
+    heldReloads.push(() => finish([null, { requests: [] }]));
+    return { resolve: finish };
+  }
+
+  test("a tap on Accept while the list reloads lets in the person on that card", async () => {
+    const host = await show([ask("nils", true), ask("ola", true)]);
+    const nils = button(host, "Accept, can only look")!;
+    const reload = holdReload();
+    requests.refresh();
+    reload.resolve([null, { requests: [ask("ola", true), ask("nils", true)] }]);
+    await requestsActor.settled();
+    await vi.waitFor(() => expect(button(host, "Accept, can only look")).not.toBe(nils));
+    holdReload();
+    requests.refresh();
+    await vi.waitFor(() => expect(requests.state()).toBe("loadingRequests"));
+    vi.mocked(gateway.respond).mockClear();
+    nils.click();
+    await vi.waitFor(() =>
+      expect(vi.mocked(gateway.respond).mock.calls).toEqual([
+        ["f1", "nils", true, "reader", "id-nils"],
+      ]),
+    );
+  });
+
+  test("closing the Accept all sheet puts focus on its button while the list still reloads", async () => {
+    document.body.replaceChildren();
+    const host = await show([ask("nils", true), ask("ola", true)]);
+    document.body.append(host);
+    await openSheet(host, 2);
+    holdReload();
+    host.querySelector<HTMLButtonElement>("[data-accept-all-cancel]")!.click();
+    await vi.waitFor(() => expect(sheetOf(host)).toBeNull());
+    expect(requests.state()).toBe("loadingRequests");
+    await vi.waitFor(() =>
+      expect(document.activeElement).toBe(button(host, "Accept all 2, can only look")),
+    );
   });
 
   test("focus lands on Cancel when the sheet opens and stays on Accept after a re-render", async () => {

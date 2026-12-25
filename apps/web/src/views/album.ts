@@ -624,7 +624,7 @@ interface AcceptAllButtons {
   requesterKeys: string[];
   /** The identity each row showed when the sheet was opened. */
   askedBy: Record<string, string | undefined>;
-  /** An answer or a reload is under way, so a tap now would be dropped. */
+  /** An answer is under way, so a tap now would be dropped. */
   busy: boolean;
 }
 
@@ -672,7 +672,7 @@ function requestsSection(vm: PeopleVm, id: string, reqVm: ReturnType<typeof requ
               .filter((r) => r.folderId === id)
               .map((r) => [r.requesterKey, r.requesterIdentity]),
           ),
-          busy: reqVm.responding || reqVm.loading,
+          busy: reqVm.responding,
         })
       : nothing;
   return html`<section
@@ -685,7 +685,7 @@ function requestsSection(vm: PeopleVm, id: string, reqVm: ReturnType<typeof requ
       ${repeat(vm.requests, requestKey, (r) =>
         requestRow(
           r,
-          reqVm.responding || reqVm.loading,
+          reqVm.responding,
           reqVm.failedAnswer?.folderId === r.folderId &&
             reqVm.failedAnswer.requesterKey === r.requesterKey
             ? reqVm.error
