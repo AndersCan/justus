@@ -266,10 +266,9 @@ test("a member deletes only their own photo, the Admin's delete closes Ben's ope
   // Ana opens her photo: Ben's phone does not have it in full. Her line then changes by itself, and the photo stays put, once Ben opens it.
   await a.getByRole("button", { name: copyText("gallery.view", { name: ANA }) }).click();
   const anaSheet = await openDetails(a);
-  await expect(anaSheet.locator(".justus-holders-text")).toContainText(
-    copyText("holders.only_on_your_phone"),
-    { timeout: 60_000 },
-  );
+  await expect(
+    anaSheet.getByText(copyText("full_photo.only_preview"), { exact: true }),
+  ).toBeVisible({ timeout: 60_000 });
   const lightboxImage = a.locator("[data-open-photo]");
   const before = await lightboxImage.boundingBox();
 
