@@ -279,6 +279,16 @@ describe("pending asks", () => {
     expect(subtitleOf(host)).toBe(update);
   });
 
+  test.each([
+    ["gettingAlbum", copy("albums.getting_the_album_from", { owner: "Anna" })],
+    ["cannotOpen", copy("albums.couldn_t_join")],
+  ] as const)("an accepted ask that is %s says so, not waiting", async (accepted, text) => {
+    const host = document.createElement("div");
+    render(sharingView(), host);
+    await load(["a"], [{ ...ask("waiting"), accepted } as never]);
+    expect(subtitleOf(host)).toBe(text);
+  });
+
   test("a plain waiting ask keeps the waiting text", async () => {
     const host = document.createElement("div");
     render(sharingView(), host);

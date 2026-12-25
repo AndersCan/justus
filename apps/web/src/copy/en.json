@@ -4192,6 +4192,41 @@
     "who": "People joining by a link",
     "screen": ""
   },
+  "invite.accepted": {
+    "text": "{owner} accepted.",
+    "status": "approved",
+    "where": "Invite & join › text",
+    "who": "People joining by a link, until the album is on their phone",
+    "screen": ""
+  },
+  "invite.keep_open_until_album_is_here": {
+    "text": "Keep Justus open on both phones until the album is here.",
+    "status": "approved",
+    "where": "Invite & join › text",
+    "who": "People joining by a link, until the album is on their phone",
+    "screen": ""
+  },
+  "invite.couldn_t_join": {
+    "text": "Couldn't join “{album}”",
+    "status": "approved",
+    "where": "Invite & join › text",
+    "who": "People joining by a link, when their phone cannot open the album",
+    "screen": ""
+  },
+  "invite.couldn_t_join_unnamed": {
+    "text": "Couldn't join this album",
+    "status": "approved",
+    "where": "Invite & join › text",
+    "who": "People joining by a link, when their phone cannot open the album",
+    "screen": ""
+  },
+  "invite.ask_for_a_fresh_start": {
+    "text": "Ask {owner} to remove you from the album, turn off its invite links and send you a new one.",
+    "status": "approved",
+    "where": "Invite & join › text",
+    "who": "People joining by a link, when their phone cannot open the album",
+    "screen": ""
+  },
   "invite.didn_t_accept_your_request": {
     "text": "{owner} didn't accept.",
     "status": "approved",
@@ -5891,6 +5926,20 @@
     "status": "approved",
     "where": "Your albums › text",
     "who": "Everyone, every time they open Your albums",
+    "screen": ""
+  },
+  "albums.getting_the_album_from": {
+    "text": "Getting the album from {owner}",
+    "status": "approved",
+    "where": "Your albums › text",
+    "who": "People the Admin accepted, until the album is on their phone",
+    "screen": ""
+  },
+  "albums.couldn_t_join": {
+    "text": "Couldn't join",
+    "status": "approved",
+    "where": "Your albums › text",
+    "who": "People the Admin accepted whose phone cannot open the album",
     "screen": ""
   },
   "albums.update_justus_to_send": {

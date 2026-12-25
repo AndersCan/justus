@@ -35,10 +35,15 @@
         },
         {
           "kind": "event",
-          "event": "whoMustUpdateChanged",
+          "event": "screenChosen",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "requestChanged",
           "payload": {
             "code": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
-            "who": "you"
+            "step": "youToUpdate"
           }
         }
       ]
@@ -78,6 +83,11 @@
         },
         {
           "kind": "event",
+          "event": "screenChosen",
+          "payload": {}
+        },
+        {
+          "kind": "event",
           "event": "requestAnswered",
           "payload": {
             "code": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
@@ -97,6 +107,11 @@
         {
           "kind": "event",
           "event": "requestSent",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "screenChosen",
           "payload": {}
         },
         {
@@ -150,6 +165,11 @@
         },
         {
           "kind": "event",
+          "event": "screenChosen",
+          "payload": {}
+        },
+        {
+          "kind": "event",
           "event": "requestAnswered",
           "payload": {
             "code": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
@@ -169,6 +189,11 @@
         {
           "kind": "event",
           "event": "requestSent",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "screenChosen",
           "payload": {}
         },
         {
@@ -276,6 +301,11 @@
         },
         {
           "kind": "event",
+          "event": "screenChosen",
+          "payload": {}
+        },
+        {
+          "kind": "event",
           "event": "requestAnswered",
           "payload": {
             "code": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
@@ -321,6 +351,11 @@
         {
           "kind": "event",
           "event": "requestSent",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "screenChosen",
           "payload": {}
         },
         {
@@ -389,6 +424,11 @@
         },
         {
           "kind": "event",
+          "event": "screenChosen",
+          "payload": {}
+        },
+        {
+          "kind": "event",
           "event": "requestAnswered",
           "payload": {
             "code": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
@@ -449,11 +489,21 @@
         },
         {
           "kind": "event",
-          "event": "whoMustUpdateChanged",
+          "event": "screenChosen",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "requestChanged",
           "payload": {
             "code": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-            "who": "you"
+            "step": "youToUpdate"
           }
+        },
+        {
+          "kind": "event",
+          "event": "screenChosen",
+          "payload": {}
         }
       ]
     },
@@ -483,6 +533,11 @@
         {
           "kind": "event",
           "event": "requestSent",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "screenChosen",
           "payload": {}
         },
         {
@@ -536,6 +591,11 @@
         },
         {
           "kind": "event",
+          "event": "screenChosen",
+          "payload": {}
+        },
+        {
+          "kind": "event",
           "event": "cancelRequest",
           "payload": {}
         }
@@ -572,6 +632,11 @@
         {
           "kind": "event",
           "event": "requestSent",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "screenChosen",
           "payload": {}
         },
         {
@@ -631,6 +696,11 @@
         {
           "kind": "event",
           "event": "requestSent",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "screenChosen",
           "payload": {}
         },
         {
@@ -705,6 +775,11 @@
         {
           "kind": "event",
           "event": "requestSent",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "screenChosen",
           "payload": {}
         },
         {
@@ -819,19 +894,34 @@
         },
         {
           "kind": "event",
-          "event": "whoMustUpdateChanged",
+          "event": "screenChosen",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "requestChanged",
           "payload": {
             "code": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-            "who": "you"
+            "step": "youToUpdate"
           }
         },
         {
           "kind": "event",
-          "event": "whoMustUpdateChanged",
+          "event": "screenChosen",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "requestChanged",
           "payload": {
             "code": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-            "who": "nobody"
+            "step": "adminToAccept"
           }
+        },
+        {
+          "kind": "event",
+          "event": "screenChosen",
+          "payload": {}
         }
       ]
     },
@@ -866,6 +956,11 @@
         {
           "kind": "event",
           "event": "requestSent",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "screenChosen",
           "payload": {}
         },
         {
@@ -919,6 +1014,11 @@
         },
         {
           "kind": "event",
+          "event": "screenChosen",
+          "payload": {}
+        },
+        {
+          "kind": "event",
           "event": "requestAnswered",
           "payload": {
             "code": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
@@ -968,6 +1068,11 @@
         },
         {
           "kind": "event",
+          "event": "screenChosen",
+          "payload": {}
+        },
+        {
+          "kind": "event",
           "event": "requestAnswered",
           "payload": {
             "code": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
@@ -1012,6 +1117,11 @@
         {
           "kind": "event",
           "event": "requestSent",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "screenChosen",
           "payload": {}
         },
         {
@@ -1065,11 +1175,21 @@
         },
         {
           "kind": "event",
-          "event": "whoMustUpdateChanged",
+          "event": "screenChosen",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "requestChanged",
           "payload": {
             "code": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-            "who": "you"
+            "step": "youToUpdate"
           }
+        },
+        {
+          "kind": "event",
+          "event": "screenChosen",
+          "payload": {}
         },
         {
           "kind": "event",
@@ -1109,6 +1229,11 @@
         {
           "kind": "event",
           "event": "requestSent",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "screenChosen",
           "payload": {}
         },
         {
@@ -1157,6 +1282,11 @@
         {
           "kind": "event",
           "event": "requestSent",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "screenChosen",
           "payload": {}
         },
         {
@@ -1214,6 +1344,11 @@
         },
         {
           "kind": "event",
+          "event": "screenChosen",
+          "payload": {}
+        },
+        {
+          "kind": "event",
           "event": "closeWaiting",
           "payload": {}
         },
@@ -1264,6 +1399,11 @@
         {
           "kind": "event",
           "event": "requestSent",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "screenChosen",
           "payload": {}
         },
         {
@@ -1335,6 +1475,11 @@
         {
           "kind": "event",
           "event": "requestSent",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "screenChosen",
           "payload": {}
         },
         {
@@ -1411,6 +1556,11 @@
         },
         {
           "kind": "event",
+          "event": "screenChosen",
+          "payload": {}
+        },
+        {
+          "kind": "event",
           "event": "closeWaiting",
           "payload": {}
         },
@@ -1470,19 +1620,34 @@
         },
         {
           "kind": "event",
-          "event": "whoMustUpdateChanged",
+          "event": "screenChosen",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "requestChanged",
           "payload": {
             "code": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-            "who": "you"
+            "step": "youToUpdate"
           }
         },
         {
           "kind": "event",
-          "event": "whoMustUpdateChanged",
+          "event": "screenChosen",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "requestChanged",
           "payload": {
             "code": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-            "who": "nobody"
+            "step": "adminToAccept"
           }
+        },
+        {
+          "kind": "event",
+          "event": "screenChosen",
+          "payload": {}
         },
         {
           "kind": "event",
@@ -1516,6 +1681,58 @@
               "askedAt": 1,
               "status": "waiting",
               "whoMustUpdate": "you"
+            }
+          }
+        },
+        {
+          "kind": "event",
+          "event": "screenChosen",
+          "payload": {}
+        }
+      ]
+    },
+    {
+      "name": "tapping the row of a request that is cannotOpen opens its screen",
+      "end": "acceptedButCannotOpen",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "reopenRequest",
+          "payload": {
+            "ask": {
+              "code": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "owner": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+              "albumName": "Spain 2026",
+              "ownerName": "Ada",
+              "askedAt": 1,
+              "status": "waiting",
+              "accepted": "cannotOpen"
+            }
+          }
+        },
+        {
+          "kind": "event",
+          "event": "screenChosen",
+          "payload": {}
+        }
+      ]
+    },
+    {
+      "name": "tapping the row of a request that is gettingAlbum opens its screen",
+      "end": "gettingAcceptedAlbum",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "reopenRequest",
+          "payload": {
+            "ask": {
+              "code": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "owner": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+              "albumName": "Spain 2026",
+              "ownerName": "Ada",
+              "askedAt": 1,
+              "status": "waiting",
+              "accepted": "gettingAlbum"
             }
           }
         },

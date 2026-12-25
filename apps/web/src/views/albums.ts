@@ -12,7 +12,11 @@ import {
 } from "../machines/folders-machine";
 import { SYNC_STATES, syncActor, syncViewModel } from "../machines/sync-machine";
 import { JOIN_STATES, join, joinActor, joinViewOf } from "../machines/sharing/join-request";
-import { SEND_FAILED } from "../machines/sharing/join-request-machine";
+import {
+  requestStep,
+  SEND_FAILED,
+  type RequestStep,
+} from "../machines/sharing/join-request-machine";
 import { requests } from "../machines/requests-machine";
 import { friendOffer, friendOfferActor } from "../machines/sharing/friend-offer";
 import { invitePeopleLine } from "../utils/people";
@@ -192,6 +196,17 @@ export function goneAlbumNotices(view: FoldersViewModel) {
   return html`${youLeftNotice(view)} ${deletedNotices(view)}`;
 }
 
+function pendingAskLabel(ask: AskSummary): string {
+  const owner = ownerShown(ask.ownerName, "mid");
+  const labels: Record<RequestStep, string> = {
+    adminToAccept: copy("albums.waiting_for_to_accept", { owner }),
+    youToUpdate: copy("albums.update_justus_to_send"),
+    gettingAlbum: copy("albums.getting_the_album_from", { owner }),
+    cannotOpen: copy("albums.couldn_t_join"),
+  };
+  return labels[requestStep(ask)];
+}
+
 export function askRow(ask: AskSummary) {
   const title = ask.albumName || copy("albums.album_you_asked_to_join");
   const label =
@@ -199,10 +214,9 @@ export function askRow(ask: AskSummary) {
       ? copy("albums.not_accepted")
       : ask.status === "linkOff"
         ? copy("albums.link_no_longer_works")
-        : ask.whoMustUpdate === "you"
-          ? copy("albums.update_justus_to_send")
-          : copy("albums.waiting_for_to_accept", { owner: ownerShown(ask.ownerName, "mid") });
-  const tone = ask.status === "waiting" ? "warning" : "neutral";
+        : pendingAskLabel(ask);
+  const onItsWay = ask.accepted === "gettingAlbum";
+  const tone = ask.status === "waiting" && !onItsWay ? "warning" : "neutral";
   const row = listRow({
     title,
     subtitle: label,
@@ -448,15 +462,18 @@ export function clearPasteBoxes(root: ParentNode) {
   }
 }
 
+/** The link was used: its request is on this phone, or its album is open. */
+const LINK_USED_STATES: readonly string[] = [
+  "waitingForAdminToAccept",
+  "waitingForYouToUpdate",
+  "gettingAcceptedAlbum",
+  "acceptedButCannotOpen",
+  "joinedAlbum",
+  "alreadyInAlbum",
+];
+
 onStateChange(joinActor, JOIN_STATES, (next) => {
-  if (
-    next === "waitingForAdminToAccept" ||
-    next === "waitingForYouToUpdate" ||
-    next === "joinedAlbum" ||
-    next === "alreadyInAlbum"
-  ) {
-    clearPasteBoxes(document);
-  }
+  if (LINK_USED_STATES.includes(next)) clearPasteBoxes(document);
   const { error } = joinViewOf(joinActor.snapshot());
   if (next === "showingLinkProblem" && error !== SEND_FAILED) markRefusedLinks(document);
 });

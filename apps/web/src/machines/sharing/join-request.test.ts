@@ -370,6 +370,21 @@ describe("wireAsksToJoin", () => {
     expect(view().state).toBe("waitingForAdminToAccept");
   });
 
+  test("an accept moves the open screen on, and an album that cannot be opened says so", async () => {
+    await wait();
+    const shown: string[] = [];
+    for (const accepted of ["gettingAlbum", "cannotOpen", "gettingAlbum"] as const) {
+      foldersContext.asks = [{ code: INVITE.code, albumName: "", ownerName: "", accepted }];
+      await foldersChanged();
+      shown.push(view().state);
+    }
+    expect(shown).toEqual([
+      "gettingAcceptedAlbum",
+      "acceptedButCannotOpen",
+      "gettingAcceptedAlbum",
+    ]);
+  });
+
   test("the same mark again sends nothing", async () => {
     await wait();
     mark("you");
