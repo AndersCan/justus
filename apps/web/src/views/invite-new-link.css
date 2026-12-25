@@ -1,0 +1,4 @@
+/* While Make a new link is open, the buttons that send the older link are out of the way. */
+.ui-sheet:has([data-new-link][open]) [data-send-link] {
+  display: none;
+}

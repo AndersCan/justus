@@ -74,7 +74,7 @@ describe("repro #948", () => {
     expect(mock.saveInviteLink).toHaveBeenCalledTimes(1);
     const [, first] = mock.saveInviteLink.mock.calls[0] as unknown as [string, number];
     const host = mount(folder([{ madeAt: NOW, endsAt: first }]));
-    button(host, /Make a new link/)?.click();
+    button(host, /Make and copy link/)?.click();
     await vi.waitFor(() => expect(mock.saveInviteLink).toHaveBeenCalledTimes(2));
     const [, second] = mock.saveInviteLink.mock.calls[1] as unknown as [string, number];
     expect(second).not.toBe(first);
@@ -91,7 +91,7 @@ describe("repro #948", () => {
       },
     });
     const host = mount(folder([{ madeAt: NOW, endsAt: SOON }]));
-    button(host, /Make a new link/)?.click();
+    button(host, /Make and copy link/)?.click();
     await vi.waitFor(() => expect(mock.toast).toHaveBeenCalledTimes(1));
     expect(mock.toast).not.toHaveBeenCalledWith("Invite link copied");
   });
@@ -119,7 +119,7 @@ describe("repro #948", () => {
     inviteLink.turnOffLink("f1", "c");
     await actor.settled();
     const host = mount(folder([{ madeAt: NOW, endsAt: SOON }], "c"));
-    expect(button(host, /Make a new link/)?.disabled).toBe(true);
+    expect(button(host, /Make and copy link/)?.disabled).toBe(true);
   });
 
   test("plan: copying the album's link reuses the newest live one instead of making one", async () => {

@@ -26,6 +26,7 @@ import { friendChoices } from "../machines/sharing/add-friend-machine";
 import { confirmAction } from "./confirm";
 import { modalDialog } from "./modal-dialog";
 import { openAddFriend } from "./add-friend-sheet";
+import "./invite-new-link.css";
 import { renderJoinSheet } from "./join-sheet";
 import { toast } from "./toast";
 import { gateway } from "../gateway";
@@ -592,7 +593,12 @@ function friendPart(folder: FolderSummary, options: AddFriendOptions) {
     Object.entries(friends).map(([identity, name]) => ({ identity, name })),
     taken,
   );
-  if (choices.length === 0) return nothing;
+  if (choices.length === 0) {
+    const hasFriends = Object.keys(friends).length > 0;
+    return hasFriends
+      ? html`<p class="mt-4 text-sm text-muted">${t("invite.all_friends_in_or_invited")}</p>`
+      : nothing;
+  }
   function open() {
     addFriendInstead(folder, options);
   }
@@ -604,7 +610,7 @@ function friendPart(folder: FolderSummary, options: AddFriendOptions) {
 
 const LINK_TIMES: ValidFor[] = ["10m", "1h", "1d", "7d"];
 
-/** How long the next link works. It says nothing about links already made, so it stands beside the button that makes one. */
+/** How long the next link works. It says nothing about links already made, so with one live it is folded away with the button that makes another. */
 function linkTimePicker({ validFor }: InviteLinkView) {
   function pick(event: Event) {
     const select = event.currentTarget;
@@ -624,6 +630,41 @@ function linkTimePicker({ validFor }: InviteLinkView) {
       ${choices}
     </select>
   </label>`;
+}
+
+interface NewLinkPartOptions {
+  view: InviteLinkView;
+  myName: string;
+  blocked: boolean;
+}
+
+/** One more link while another works. Open, it hides the part that sends the old link (invite-new-link.css), so the time picked is the time sent.
+ * The sheet grows upwards: the lowest line lands under the finger that opened this, so it is text, and a second tap makes no link. */
+function newLinkPart(folder: FolderSummary, options: NewLinkPartOptions) {
+  const { view, myName, blocked } = options;
+  function makeAnother(event: Event) {
+    const fold = event.currentTarget instanceof Element && event.currentTarget.closest("details");
+    if (fold) {
+      fold.open = false;
+      fold.querySelector("summary")?.focus();
+    }
+    void copyMadeLink(folder, { myName, another: true });
+  }
+  return html`<details class="group mt-4 border-t border-line" data-new-link>
+    <summary
+      class="ui-focus flex min-h-11 cursor-pointer list-none items-center justify-between text-sm font-medium text-fg"
+    >
+      <span>${t("invite.make_a_new_link")}</span>
+      <span class="text-muted transition group-open:rotate-90" aria-hidden="true">›</span>
+    </summary>
+    <div class="flex flex-col gap-2 pb-4">
+      ${linkTimePicker(view)}
+      <button class="ui-btn-primary w-full" ?disabled=${blocked} @click=${makeAnother}>
+        ${t("invite.make_and_copy_link")}
+      </button>
+      <p class="text-sm text-muted">${t("invite.send_it_in_any_chat")}</p>
+    </div>
+  </details>`;
 }
 
 interface QrPartOptions {
@@ -663,22 +704,11 @@ function invitePanelBody(folder: FolderSummary, options: InvitePanelBodyOptions)
   const now = Date.now();
   const links = (folder.invite?.links ?? []).filter((l) => l.endsAt > now);
   const hasSendable = links.some(isSendable);
-  function makeAnother() {
-    void copyMadeLink(folder, { myName, another: true });
-  }
   function turnAllOff() {
     void turnOff(folder);
   }
-  const picker = linkTimePicker(view);
-  const pickerFirst = hasSendable ? nothing : html`<div class="mt-4">${picker}</div>`;
-  const newLink = hasSendable
-    ? html`<div class="mt-4 flex flex-col gap-2 border-t border-line pt-4">
-        ${picker}
-        <button class="ui-btn-ghost w-full" ?disabled=${blocked} @click=${makeAnother}>
-          ${t("invite.make_a_new_link")}
-        </button>
-      </div>`
-    : nothing;
+  const pickerFirst = hasSendable ? nothing : html`<div class="mt-4">${linkTimePicker(view)}</div>`;
+  const newLink = hasSendable ? newLinkPart(folder, { view, myName, blocked }) : nothing;
   const offLine = linksOff
     ? html`<p class="mt-2 text-sm text-fg" role="status">
         ${t("invite.links_turned_off_links_you")}
@@ -704,7 +734,7 @@ function invitePanelBody(folder: FolderSummary, options: InvitePanelBodyOptions)
       ${t("invite.send_the_link_to_people", { name: folder.name })}
     </p>
     ${pickerFirst}
-    <div class="mt-4 flex flex-col gap-2">
+    <div class="mt-4 flex flex-col gap-2" data-send-link>
       ${inviteButtons(folder, { myName, blocked })} ${chatLine} ${qrPart(link, { folder, myName, blocked, qrShown })}
     </div>
     ${linkList(folder, { links, myName, view, now })} ${newLink} ${allOff}

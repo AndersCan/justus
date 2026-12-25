@@ -68,9 +68,10 @@ test.afterEach(() => resumeAll());
 async function makeTwoLinks(a: Page) {
   const linkA = await copyInviteLink(a);
   await openInviteSheet(a);
+  await a.locator("[data-new-link] summary").click();
   await a.getByRole("combobox", { name: copyText("invite.link_works_for") }).selectOption("7d");
   await a.evaluate(() => navigator.clipboard.writeText(""));
-  await a.getByRole("button", { name: words("invite.make_a_new_link"), exact: true }).click();
+  await a.getByRole("button", { name: words("invite.make_and_copy_link"), exact: true }).click();
   await expect.poll(() => a.evaluate(() => navigator.clipboard.readText())).toMatch(/#i=/);
   const linkB = await a.evaluate(() => navigator.clipboard.readText());
   expect(linkB).not.toBe(linkA);
