@@ -9,6 +9,7 @@ type RowFacts = Pick<VideoRow, "state" | "reason" | "quality" | "sizes">;
 const STATES: Readonly<
   Record<Exclude<VideoRowState, "notAdded">, (row: Pick<RowFacts, "quality" | "sizes">) => string>
 > = {
+  waitingForPhotos: () => copy("video_add.waiting_for_photos"),
   waiting: () => copy("video_add.waiting"),
   checking: () => copy("video_add.checking"),
   shrinking: (row) =>

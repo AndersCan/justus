@@ -12,7 +12,9 @@ import {
 
 /** What one video is doing. */
 export type VideoRowState =
-  /** Behind the photos, or another video. */
+  /** Behind the photos that are being added. */
+  | "waitingForPhotos"
+  /** Behind another video. */
   | "waiting"
   | "checking"
   | "shrinking"
@@ -54,13 +56,14 @@ export function hasEnded(row: Pick<VideoRow, "state">): boolean {
 /** One row per video: first those that have ended, then the running one, then those that wait. */
 export function videoRowsOf(snapshot: Snapshot<AddVideoContext>): VideoRow[] {
   const { outcomes, waiting, waitingInHigh } = snapshot.context;
+  const isHeldForPhotos = snapshot.path[0] === "waitingForPhotos";
   return [
     ...outcomes.map(endedRow),
     ...runningRows(snapshot),
     ...waiting.map(
-      (video): VideoRow => ({
+      (video, place): VideoRow => ({
         ...emptyRow(video),
-        state: "waiting",
+        state: place === 0 && isHeldForPhotos ? "waitingForPhotos" : "waiting",
         canChooseHigh: video.highTooLarge === undefined,
         highTooLarge: video.highTooLarge,
         quality: waitingInHigh.includes(video.id) ? "high" : "default",
