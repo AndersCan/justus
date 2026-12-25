@@ -6,6 +6,7 @@ import { copy } from "../copy/copy";
 import { foldersActor } from "../machines/folders-machine";
 import { galleryMachine } from "../machines/gallery-machine";
 import {
+  albumAddButtons,
   albumAddRow,
   albumHeader,
   dropOverlay,
@@ -469,7 +470,7 @@ describe("albumAddRow for a solo Admin", () => {
   };
   const rowOf = (photos: unknown[]) => {
     const host = document.createElement("div");
-    render(albumAddRow({ status, folders: [album], photos } as never, album as never), host);
+    render(albumAddButtons({ status, folders: [album], photos } as never, album as never), host);
     return host;
   };
   const buttonTexts = (host: HTMLElement) =>

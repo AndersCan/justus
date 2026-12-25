@@ -1,10 +1,10 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, test, vi } from "vite-plus/test";
-import { render } from "lit-html";
+import { html, render } from "lit-html";
 import type { AddVideo } from "../add-video/create-add-video";
 import { useAddVideo } from "../add-video/current-add-video";
 import { addVideoMachine } from "../machines/video/add-video-machine";
-import { albumAddRow } from "./gallery";
+import { albumAddButtons, albumAddRow } from "./gallery";
 
 vi.mock("../gateway", () => ({
   gateway: { list: vi.fn(), add: vi.fn(), upload: vi.fn(), remove: vi.fn() },
@@ -25,7 +25,8 @@ const rowFor = (album: typeof holiday, batch: object | null) => {
   const host = document.createElement("div");
   document.body.append(host);
   const page = { status: null, folders: [holiday, trip], requests: [], photos: [], batch };
-  render(albumAddRow(page as never, album as never), host);
+  const buttons = albumAddButtons(page as never, album as never);
+  render(html`${buttons}${albumAddRow(page as never, album as never)}`, host);
   return host;
 };
 

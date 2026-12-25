@@ -71,3 +71,16 @@ wa-button::part(label) {
 wa-dialog::part(title) {
   overflow-wrap: anywhere;
 }
+
+/* The tick at the choice in use: two sides of a turned box. Its label lines up with the lines that have none. */
+wa-dropdown-item::part(checkmark) {
+  margin-inline-end: 0.25em;
+}
+wa-dropdown-item::part(checkmark)::before {
+  width: 0.375rem;
+  height: 0.6875rem;
+  border: solid currentColor;
+  border-width: 0 2px 2px 0;
+  content: "";
+  transform: translateY(-0.0625rem) rotate(45deg);
+}

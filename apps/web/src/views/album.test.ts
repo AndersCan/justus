@@ -8,6 +8,7 @@ import { fakePhoneClock } from "../utils/phone-clock.fake";
 import { linkEndText, linkMadeAtText } from "../utils/time";
 import { friends, friendsActor } from "../machines/friends-machine";
 import { people, peopleActor } from "../machines/people-machine";
+import { prefs, prefsActor } from "../machines/prefs-machine";
 import { statusSeen, syncActor } from "../machines/sync-machine";
 import { membersChanged, presenceClockActor } from "../machines/presence-clock-machine";
 import { requests, requestsActor } from "../machines/requests-machine";
@@ -2253,7 +2254,7 @@ const itemLabel = (i: Element) =>
 /** The menu of the album this phone is reading, as the album's page shows it. */
 function shownMenu() {
   const { status: now } = syncActor.snapshot().context;
-  return now ? albumMenu(now) : nothing;
+  return now ? albumMenu(now, { sort: "added" }) : nothing;
 }
 
 describe("album menu items", () => {
@@ -2304,15 +2305,34 @@ describe("album menu items", () => {
     expect(host.querySelector("[aria-label='Album options']")?.className).toBe("ui-icon-btn");
     const items = [...host.querySelectorAll("wa-dropdown-item")];
     expect(items.map(itemLabel)).toEqual([
+      "Date added",
+      "Date taken",
       "Copy your photos to another album",
       "Archive",
       "New album with these people",
       "Delete album",
     ]);
-    expect(items[1]?.querySelector("span")?.textContent).toBe(
+    expect(items[3]?.querySelector("span")?.textContent).toBe(
       copy("album.archive_hint", { name: status.folder.name }),
     );
-    expect(items[2]?.querySelector("span")).toBeNull();
+    expect(items[4]?.querySelector("span")).toBeNull();
+  });
+
+  test("the menu ticks the sort in use, and the other one changes it", () => {
+    syncActor.send(statusSeen.create({ status }));
+    const host = document.createElement("div");
+    render(shownMenu(), host);
+    const [added, taken] = [...host.querySelectorAll("wa-dropdown-item")];
+    const ticks = [added, taken].map((sort) => [sort.getAttribute("aria-label"), sort.checked]);
+    expect(ticks).toEqual([
+      ["Sort by Date added", true],
+      ["Sort by Date taken", false],
+    ]);
+    const choice = new CustomEvent("wa-select", { detail: { item: taken } });
+    Object.assign(taken, { value: taken.getAttribute("value") });
+    host.querySelector("wa-dropdown")?.dispatchEvent(choice);
+    expect(prefsActor.snapshot().context.sort).toBe("taken");
+    prefs.setSort("added");
   });
 
   test("an album that was handed over never offers Delete", () => {
@@ -2322,6 +2342,8 @@ describe("album menu items", () => {
     const host = document.createElement("div");
     render(shownMenu(), host);
     expect([...host.querySelectorAll("wa-dropdown-item")].map(itemLabel)).toEqual([
+      "Date added",
+      "Date taken",
       "Copy your photos to another album",
       "Archive",
     ]);
