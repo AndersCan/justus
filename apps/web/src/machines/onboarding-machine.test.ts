@@ -454,7 +454,12 @@ describe("onboarding for an invited person", () => {
     const actor = build();
     send(actor, "NEXT");
     send(actor, "INVITE_HELD", { invite });
-    expect(view(actor)).toMatchObject({ state: "showingIntroCards", card: 1, cardCount: 2, invite });
+    expect(view(actor)).toMatchObject({
+      state: "showingIntroCards",
+      card: 1,
+      cardCount: 2,
+      invite,
+    });
   });
 
   test("an invite on the name step after Skip, then Back and Next, keeps the draft name", () => {

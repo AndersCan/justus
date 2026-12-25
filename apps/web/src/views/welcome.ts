@@ -18,7 +18,7 @@ import { onStateChange } from "../machines/actor-utils";
 import { currentPage, open } from "../machines/router-machine";
 import { avatarColor, initialsOf } from "../utils/avatar";
 import { gateway } from "../gateway";
-import { join, joinActor, joinViewOf } from "../machines/sharing/join-request";
+import { JOIN_STATES, join, joinActor, joinViewOf } from "../machines/sharing/join-request";
 import { isLockStatus } from "./app-lock";
 import { toast } from "./toast";
 import { errorBanner } from "./error-banner";
@@ -127,12 +127,15 @@ export async function readLockForOnboarding(load = gateway.lock.status) {
   onboarding.lockReadGaveUp();
 }
 
-// An invited person is joining, so the card about deciding who joins is not for them. A newer link replaces the one held.
-joinActor.on("change", {
-  fn: (snapshot) => {
-    const { state, invite } = joinViewOf(snapshot);
-    if (state === "holdingInviteUntilWelcomeEnds" && invite) onboarding.inviteHeld(invite);
-  },
+/** Tells the intro which invite link is held: an invited person skips the card about deciding who joins, and gets the link back on the last step. */
+function keepHeldInvite() {
+  const { state, invite } = joinViewOf(joinActor.snapshot());
+  if (state === "holdingInviteUntilWelcomeEnds" && invite) onboarding.inviteHeld(invite);
+}
+onStateChange(joinActor, JOIN_STATES, keepHeldInvite);
+// A newer link replaces the held one with no change of state, so it is read again when the name is being saved.
+onStateChange(onboardingActor, ONBOARDING_STATES, (state) => {
+  if (state === "savingName") keepHeldInvite();
 });
 
 // Creating an album finishes onboarding: open it once the create lands, so the

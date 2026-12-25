@@ -18,9 +18,10 @@ vi.mock("../machines/router-machine", async (importOriginal) => ({
   open: vi.fn(),
 }));
 
+import { gateway } from "../gateway";
 import { buildInviteLink } from "../utils/invite-link";
 import { join } from "../machines/sharing/join-request";
-import { onboardingActor, onboardingViewModel } from "../machines/onboarding-machine";
+import { onboarding, onboardingActor, onboardingViewModel } from "../machines/onboarding-machine";
 import { copy, t } from "../copy/copy";
 import { cardsStep, chooseStep } from "./welcome";
 
@@ -44,7 +45,7 @@ describe("an invited person's welcome", () => {
     );
   });
 
-  test("a newer link for the same album replaces the one kept, with its later end", () => {
+  test("a newer link for the same album replaces the one kept, with its later end", async () => {
     const expiresAt = 4_102_444_800_000;
     join.openLink(
       buildInviteLink({
@@ -55,7 +56,13 @@ describe("an invited person's welcome", () => {
         expiresAt,
       }),
     );
-    expect(onboardingActor.snapshot().context.invite?.expiresAt).toBe(expiresAt);
+    vi.mocked(gateway.setName).mockResolvedValue([null, { name: "Ingrid" }] as never);
+    onboarding.skip();
+    onboarding.editName("Ingrid");
+    onboarding.saveProfile();
+    await vi.waitFor(() =>
+      expect(onboardingActor.snapshot().context.invite?.expiresAt).toBe(expiresAt),
+    );
   });
 
   test("the last step keeps the invite first, and opens it again after Not now", async () => {
@@ -68,10 +75,12 @@ describe("an invited person's welcome", () => {
     render(chooseStep({ invite }), box);
     const opened = box.querySelector("[data-opened-invite]");
     const create = box.querySelector("[data-create-album]");
-    expect(opened!.compareDocumentPosition(create!)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(create && opened?.compareDocumentPosition(create)).toBe(
+      Node.DOCUMENT_POSITION_FOLLOWING,
+    );
     expect(box.querySelector("details [data-join-input]")).not.toBeNull();
     const openLink = vi.spyOn(join, "openLink");
-    opened!.querySelector("button")!.click();
+    opened?.querySelector("button")?.click();
     expect(openLink).toHaveBeenCalledWith(expect.stringContaining("a".repeat(64)));
     openLink.mockRestore();
   });
