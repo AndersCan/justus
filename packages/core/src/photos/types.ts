@@ -232,6 +232,8 @@ export type AskSummary = {
   askedAt: number;
   /** "linkOff": the Admin's phone said this link no longer works. */
   status: "waiting" | "declined" | "linkOff";
+  /** Set once the Admin accepted, while the album is not on this phone yet. "cannotOpen": this phone cannot open it, and trying again does not help. */
+  accepted?: "gettingAlbum" | "cannotOpen";
   /** Set only with status "linkOff": which way the link stopped. */
   why?: LinkOffWhy;
   /** The end time of the link this ask was made with, when it named one. */
